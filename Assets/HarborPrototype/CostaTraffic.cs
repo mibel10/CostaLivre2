@@ -15,7 +15,8 @@ namespace CostaLivre
             public Vector3 position;
             public float yaw;
             public float speed;
-            public bool retirado;
+            public bool retirado, oculto;
+            public float frente, tras;
             public float tempoRetirada;
         }
 
@@ -98,6 +99,15 @@ namespace CostaLivre
         internal Action<Vector3> AoColidir;
         internal Func<bool> EventoDeRuaAtivo;
         private Collider bloqueioReportado;
+        private RaycastHit contatoDaSonda;
+        internal Action<int, Vector3, RaycastHit> ContatoDaFrota;
+
+        internal void FrearAposContato(int i)
+        {
+            state[i].speed = 0f;
+            colisaoAte[i] = simulationTime + .6d;
+            cars[i].SetDamage(new Vector2(state[i].frente, state[i].tras));
+        }
         private Vector3 buzinaOrigem, buzinaFrente;
         private double buzinaAte;
 
@@ -361,7 +371,7 @@ namespace CostaLivre
 
         private void BuildSignal(HarborBlockout art, int site, int axis, Vector3 foot, Transform grupo = null)
         {
-            var poste = art.Box("Signal pole", foot + Vector3.up * 1.48f, new(.14f, 2.96f, .14f), new Color(.18f,.21f,.21f));
+            var poste = art.Box("Signal pole", foot + Vector3.up * 1.48f, new(.14f, 2.96f, .14f), new Color(.18f,.21f,.21f), solid: true, bake: grupo == null);
             var caixa = art.Box("Signal housing", foot + Vector3.up * 2.89f, new(.35f,.91f,.35f), new Color(.10f,.12f,.12f));
             var pedestrian = art.Box("Sinal de pedestres", foot + Vector3.up * 1.95f,
                 new(.24f,.24f,.28f), Color.gray).GetComponent<Renderer>();
@@ -454,7 +464,8 @@ namespace CostaLivre
                 state[i] = new Car
                 {
                     position = Vector3.Lerp(route[a], route[b], .45f),
-                    yaw = Yaw(route[b] - route[a])
+                    yaw = Yaw(route[b] - route[a]),
+                    oculto = true
                 };
                 cars[i].ApplyNetwork(state[i].position, state[i].yaw, 0, true);
             }
@@ -470,7 +481,8 @@ namespace CostaLivre
             carro.RetirarDoFluxo(false);
             carro.ApplyNetwork(npc.position, npc.yaw, 0f, true);
             npc.retirado = false;
-            npc.tempoRetirada = 0;
+            npc.tempoRetirada = npc.frente = npc.tras = 0f;
+            carro.SetDamage(Vector2.zero);
             progress[i] = default;
             return true;
         }
@@ -481,6 +493,21 @@ namespace CostaLivre
             state[i].speed = 0;
             cars[i].StopForBoarding();
             cars[i].RetirarDoFluxo(true);
+        }
+
+        internal void CancelarTransferencia(int i)
+        {
+            var npc = state[i];
+            npc.retirado = false;
+            npc.tempoRetirada = 0f;
+            cars[i].FollowPresentation();
+            cars[i].RetirarDoFluxo(false);
+            cars[i].PoseDoor(-1, 0f);
+            cars[i].ApplyNetwork(npc.position, npc.yaw, 0f, true);
+        }
+
+        internal void Testemunhar(int i)
+        {
             foreach (var pessoa in CostaNpcReactions.Active)
                 if (pessoa != null && (pessoa.transform.position - state[i].position).sqrMagnitude < 144f)
                     pessoa.ApplyThreat(.48f, false, state[i].position);
@@ -670,7 +697,17 @@ namespace CostaLivre
                 else
                     for (int i = 0; i < SharedCars; i++)
                         if (!state[i].retirado)
-                        collidersChanged |= StepCar(i, state[i], SharedRoute(i), dt, night, pursuit);
+                        {
+                            var npc = state[i];
+                            var rota = SharedRoute(i);
+                            if (npc.oculto)
+                            {
+                                if (!cars[i].PodeRestaurarEm(npc.position, Quaternion.Euler(0, npc.yaw, 0), null) &&
+                                    !TryRecover(i, npc, rota)) continue;
+                                npc.oculto = false;
+                            }
+                            collidersChanged |= StepCar(i, npc, rota, dt, night, pursuit);
+                        }
             }
             // A changed incident was already synchronized before the fleet queries.
             // Keep scene-wide synchronization for moved/spawned/retired fleet colliders.
@@ -894,8 +931,15 @@ namespace CostaLivre
             Vector3 heading = (direction + right * steer).normalized;
             float probe = Mathf.Max(3.3f, car.speed * 1.05f + 1.3f);
             float primeiroBloqueio = DistanciaDoBloqueio(vehicle, car.position, heading, probe, out bool sondagemCompleta);
-            bool acidente = localPopulation && sondagemCompleta && primeiroBloqueio <= .55f &&
-                car.speed > 3.2f && RegistrarColisaoDeFrota(index, car, bloqueioReportado);
+            bool acidente = sondagemCompleta && primeiroBloqueio <= Mathf.Min(.55f, car.speed * dt + .08f) &&
+                car.speed > 3.2f && bloqueioReportado != null;
+            if (acidente)
+            {
+                if (localPopulation)
+                    acidente = RegistrarColisaoDeFrota(index, car, bloqueioReportado);
+                else
+                    ContatoDaFrota?.Invoke(index, heading * car.speed, contatoDaSonda);
+            }
             bool clearCorridor = sondagemCompleta && float.IsPositiveInfinity(primeiroBloqueio);
             if (!clearCorridor)
             {
@@ -917,7 +961,7 @@ namespace CostaLivre
                         ? Mathf.Min(targetSpeed, Mathf.Sqrt(7.5f * Mathf.Max(0f, primeiroBloqueio - 1.8f))) : 0f;
             }
 
-            if (acidente || localPopulation && simulationTime < colisaoAte[index])
+            if (acidente || simulationTime < colisaoAte[index])
             {
                 car.speed = 0f;
                 targetSpeed = 0f;
@@ -935,7 +979,9 @@ namespace CostaLivre
             float moveProbe = advance + .23f;
             bool percursoLivre = advance > 0 && (sondagemCompleta && moveProbe <= probe
                 ? primeiroBloqueio > moveProbe + .45f : !Blocked(vehicle, car.position, heading, moveProbe + .45f));
-            if (percursoLivre)
+            float giro = Mathf.MoveTowardsAngle(car.yaw, idealYaw, dt * 116f);
+            if (percursoLivre && vehicle.TrajetoLivre(car.position, car.position + heading * advance,
+                Quaternion.Euler(0, car.yaw, 0), Quaternion.Euler(0, giro, 0)))
                 car.position += heading * advance;
             else if (advance > 0)
                 car.speed = 0;
@@ -947,7 +993,7 @@ namespace CostaLivre
                     TentarViagem(index, car, localRoute[index], b);
             }
             if (car.speed > .04f)
-                car.yaw = Mathf.MoveTowardsAngle(car.yaw, idealYaw, dt * 116f);
+                car.yaw = giro;
 
             // Esperar sinal/jogador não é falha de navegação. Bloqueio persistente tem recuperação
             // limitada, mas só muda de posição quando origem E destino estão fora de todas as vistas.
@@ -956,7 +1002,17 @@ namespace CostaLivre
             int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
                 !red && !waitingPerson && (!naParada || sairDaParada == 0d || simulationTime >= sairDaParada) &&
                 simulationTime >= colisaoAte[index] && distance > .5f);
-            if (stalled > 0) detourSide[index]++;
+            if (stalled > 0)
+            {
+                detourSide[index]++;
+                if (vehicle.CorrigirEncaixe(car.position, Quaternion.Euler(0, car.yaw, 0), out Vector3 saida))
+                {
+                    car.position = saida;
+                    car.speed = 0f;
+                    progress[index] = default;
+                    stalled = 0;
+                }
+            }
             if (stalled >= 3 && (!localPopulation || viagens[index].N == 0) &&
                 (localPopulation && Descongestionar(index, car, route) || TryRecover(index, car, route)))
             {
@@ -979,13 +1035,17 @@ namespace CostaLivre
                 if (i == origem || !activeLocal[i] || simulationTime < colisaoAte[i] ||
                     !cars[i].OwnsCollider(outro))
                     continue;
-                float diferenca = (Quaternion.Euler(0, carro.yaw, 0) * Vector3.forward * carro.speed -
-                    Quaternion.Euler(0, localState[i].yaw, 0) * Vector3.forward * localState[i].speed).magnitude;
+                Vector3 normal = contatoDaSonda.normal;
+                float diferenca = CostaConducao.VelocidadeDeContato(
+                    Vector3.Dot(Quaternion.Euler(0, carro.yaw, 0) * Vector3.forward * carro.speed, normal),
+                    Vector3.Dot(Quaternion.Euler(0, localState[i].yaw, 0) * Vector3.forward * localState[i].speed, normal));
                 if (diferenca < 2.7f) return false;
                 colisaoAte[i] = colisaoAte[origem] = simulationTime + Mathf.Clamp(diferenca, 4f, 10f);
                 localState[i].speed = 0f;
-                cars[i].SetDamage(Vector2.Max(cars[i].Damage, new Vector2(.12f,.30f)));
-                cars[origem].SetDamage(Vector2.Max(cars[origem].Damage, new Vector2(.30f,.12f)));
+                float avaria = Mathf.InverseLerp(2.7f, 15f, diferenca) * .55f;
+                bool frente = Vector3.Dot(contatoDaSonda.point - localState[i].position, cars[i].Root.forward) > 0;
+                cars[i].SetDamage(Vector2.Min(Vector2.one, cars[i].Damage + (frente ? Vector2.right : Vector2.up) * avaria));
+                cars[origem].SetDamage(Vector2.Min(Vector2.one, cars[origem].Damage + Vector2.right * avaria));
                 Vector3 ponto = (carro.position + localState[i].position) * .5f;
                 ReportarAcidente(ponto, ferido: true);
                 AoColidir?.Invoke(ponto);
@@ -1021,6 +1081,7 @@ namespace CostaLivre
                 {
                     maisProximo = obstacles[i].distance;
                     bloqueioReportado = obstacle;
+                    contatoDaSonda = obstacles[i];
                 }
             }
             // Um buffer saturado pode esconder um bloqueio mais próximo. Refaça a sondagem curta nesse caso.
@@ -1046,7 +1107,7 @@ namespace CostaLivre
             {
                 if (localPopulation && !activeLocal[i]) continue;
                 Car car = localPopulation ? localState[i] : state[i];
-                if (car == null || car.retirado || Mathf.Abs(car.position.y - from.y) > 2) continue;
+                if (car == null || car.oculto || car.retirado || Mathf.Abs(car.position.y - from.y) > 2) continue;
                 Vector3 forward = Quaternion.Euler(0f, car.yaw, 0f) * Vector3.forward;
                 Vector3 end = car.position + forward * (car.speed < .15f ? 2.4f : Mathf.Max(4f, car.speed * 1.4f));
                 float width = 1.12f + radius;
@@ -1087,8 +1148,7 @@ namespace CostaLivre
                 Vector3 candidate = Vector3.Lerp(route[part], route[(part + 1) % route.Length], i % 2 == 0 ? .3f : .65f);
                 if (!observers.CanChange(candidate, null, 30, size) ||
                     !Physics.Raycast(candidate + Vector3.up, Vector3.down, 1.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-                    Physics.CheckBox(candidate + Vector3.up * .8f, new Vector3(1.08f, .7f, 2.5f),
-                        Quaternion.LookRotation(direction), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    !cars[index].PodeRestaurarEm(candidate, Quaternion.LookRotation(direction), null) ||
                     Blocked(cars[index], candidate, direction, 3)) continue;
                 bool separated = true;
                 for (int j = 0; j < cars.Length; j++)
@@ -1118,19 +1178,38 @@ namespace CostaLivre
             {
                 if (remote[i]?.retirado == true)
                 {
-                    if (!cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(true);
+                    if (!cars[i].RetiradoDoFluxo)
+                    {
+                        // O colisor do trânsito seguia a pose recebida separadamente.
+                        // A partir da posse ele pertence ao carro dirigido, mesmo fora do recorte.
+                        cars[i].FollowPresentation();
+                        cars[i].RetirarDoFluxo(true);
+                        collisionChanged = true;
+                    }
                     continue;
                 }
                 if (remote[i] == null)
                     continue;
                 bool voltou = cars[i].RetiradoDoFluxo;
                 if (voltou) cars[i].RetirarDoFluxo(false);
+                if (remote[i].oculto)
+                {
+                    if (cars[i].Root.gameObject.activeSelf)
+                    {
+                        cars[i].FollowPresentation();
+                        cars[i].Root.gameObject.SetActive(false);
+                        collisionChanged = true;
+                    }
+                    continue;
+                }
+                cars[i].SetDamage(new Vector2(remote[i].frente, remote[i].tras));
                 bool spawn = voltou || !cars[i].Root.gameObject.activeSelf;
                 if (spawn)
                     cars[i].Root.gameObject.SetActive(true);
                 if (receivedTraffic || spawn)
                     collisionChanged |= cars[i].SetAuthoritativePose(remote[i].position, remote[i].yaw) || spawn;
-                cars[i].ApplyNetwork(remote[i].position, remote[i].yaw, remote[i].speed, spawn);
+                cars[i].ApplyNetwork(remote[i].position, remote[i].yaw, remote[i].speed,
+                    spawn || (cars[i].Root.position - remote[i].position).sqrMagnitude > 12f * 12f);
                 cars[i].SetRunningLights(night);
             }
             if (receivedEvent && worldEvent != null)

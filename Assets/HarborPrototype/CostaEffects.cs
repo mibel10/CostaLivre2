@@ -229,7 +229,7 @@ namespace CostaLivre
         private static CostaAudioMix.Canal CanalDoCue(Cue cue) => cue switch
         {
             Cue.Jump or Cue.Land or Cue.Roll or Cue.Mount => CostaAudioMix.Canal.Personagem,
-            Cue.Brake or Cue.CarEngine or Cue.BikeEngine => CostaAudioMix.Canal.Veiculos,
+            Cue.Brake or Cue.CarEngine or Cue.BikeEngine or Cue.Buzina => CostaAudioMix.Canal.Veiculos,
             Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.Reward or Cue.Discovery
                 => CostaAudioMix.Canal.Interface,
             Cue.Thunder => CostaAudioMix.Canal.Ambiente,
@@ -269,7 +269,10 @@ namespace CostaLivre
             if (cue is Cue.Buzina or Cue.Glass or Cue.DoorOpen or Cue.DoorShut or Cue.MetalHit)
             {
                 int indice = (int)cue;
-                if (Time.unscaledTime < repetirEm[indice] && (point - ultimaFonte[indice]).sqrMagnitude < 4f) return;
+                if (cue == Cue.Buzina && (!spatialAudio.TryGetListener(out var ouvinte) ||
+                    (point - ouvinte).sqrMagnitude >= 32f * 32f)) return;
+                if (Time.unscaledTime < repetirEm[indice] && (cue == Cue.Buzina ||
+                    (point - ultimaFonte[indice]).sqrMagnitude < 4f)) return;
                 repetirEm[indice] = Time.unscaledTime + (cue == Cue.Buzina ? .4f : .09f);
                 ultimaFonte[indice] = point;
             }

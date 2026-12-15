@@ -46,7 +46,8 @@ namespace CostaLivre
             if (!chatOpen)
             {
                 if (!inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay
-                    && Keyboard.current?.tKey.wasPressedThisFrame == true)
+                    && Keyboard.current is { } teclado && bindings.AtalhoDaSala("<Keyboard>/t",
+                        teclado.tKey.wasPressedThisFrame, teclado.enterKey.wasPressedThisFrame))
                 {
                     OpenChat();
                     return true;

@@ -7,10 +7,13 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
-        private enum CampaignIntent { Use, Choice, Retry, Abandon }
+        private enum CampaignIntent { Use, Choice, Retry, Abandon, Reunir, Separar, PularCena }
         private sealed class CampaignAuthorityRun
         {
             internal CostaCampaignExecution Execution;
+            internal GrupoDaHistoria Grupo;
+            internal int PedidoGrupo, RevisaoPedido;
+            internal float PedidoAte;
             internal readonly CostaSideJobs Escolta = new();
             internal float NextSave, LastSeen;
             internal float ProximaTatica, UltimoContatoAte;
@@ -20,7 +23,7 @@ namespace CostaLivre
             internal readonly float[] PressaoAte = new float[CostaCampaignExecution.Offsets.Length];
         }
 
-        // Identidade vem da conexão autenticada. Cada conta tem objetivos/inimigos pessoais;
+        // Identidade vem da conexão autenticada. Cada conta começa com objetivos pessoais;
         // não há voto que sobrescreva decisões pessoais dos demais membros da sala.
         private readonly Dictionary<string, CampaignAuthorityRun> campaignAuthorityRuns = new(StringComparer.Ordinal);
         private readonly List<string> campaignAuthorityExpired = new();
@@ -52,13 +55,16 @@ namespace CostaLivre
             peer.Pose != null && peers.Contains(peer) && !string.IsNullOrEmpty(peer.ResumeKey) &&
             string.Equals(peer.ResumeKey, peer.Account.key, StringComparison.Ordinal) && peer.Pose.playing &&
             !peer.Pose.police && peer.Pose.health > 0 && peer.Pose.held == 0 && Time.realtimeSinceStartup >= peer.HeldUntil &&
-            Time.realtimeSinceStartup >= peer.DoorUntil && peer.Football == null && peer.Pose.seat < 0 && peer.Pose.lift < 0;
+            Time.realtimeSinceStartup >= peer.DoorUntil && peer.Football == null && peer.Pose.seat < 0 && peer.Pose.lift < 0 &&
+            !TemGolpeAtivo(peer.ResumeKey, emCampo: true);
 
         private CampaignAuthorityRun GetCampaignAuthority(Peer peer)
         {
             if (!CampaignActor(peer) || Campaign == null) return null;
             var node = Campaign.Current(peer.Account.campaign);
-            if (node == null || node.soloOnly || node.ending != 0) return null;
+            if (node == null || node.soloOnly || node.ending != 0 ||
+                peer.Account.campaign != null && (peer.Account.campaign.consequenceVersion > CostaCampaignConsequences.Version ||
+                    !string.IsNullOrEmpty(peer.Account.campaign.node) && peer.Account.campaign.node != node.id)) return null;
             string key = peer.ResumeKey;
             if (campaignAuthorityRuns.TryGetValue(key, out var run) && run.Execution.Data.node == node.id)
                 return run;
@@ -97,6 +103,11 @@ namespace CostaLivre
             foreach (Peer peer in peers)
             {
                 if (peer?.Account == null || peer.Pose == null || string.IsNullOrEmpty(peer.ResumeKey)) continue;
+                if (campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var junto) && junto.Grupo != null)
+                {
+                    if (CampaignActor(peer)) TickCampaignWorkshopSupport(peer);
+                    continue;
+                }
                 if (!CampaignActor(peer))
                 {
                     if (campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var paused))
@@ -110,50 +121,70 @@ namespace CostaLivre
                 TickCampaignWorkshopSupport(peer);
                 var run = GetCampaignAuthority(peer);
                 if (run == null) continue;
-                run.LastSeen = now;
-                var observation = CampaignObservation(peer);
-                bool entregue = false;
-                var dados = run.Execution.Data;
-                var capitulo = Campaign.Current(peer.Account.campaign);
-                int carro = observation.Vehicle;
-                if (dados.outcome == CostaCampaignExecution.Outcome.Active && observation.CanAct &&
-                    carro >= 0 && carro == CostaCampaignExecution.VeiculoDaEtapa(capitulo, dados.stage) &&
-                    CostaCampaign.EmbarqueDaHistoria(dados.node, out var partida) &&
-                    peer.SideJob?.Active != true && !SeatOccupied(carro, 1) &&
-                    CostaCampaign.StagePoint(capitulo, capitulo.stages[dados.stage], out var destino))
-                {
-                    entregue = run.Escolta.Escoltar(partida, destino, sceneVehicles[carro],
-                        observation.Position, observation.Speed, dt);
-                    if (!entregue) hostCars[carro].corrida = run.Escolta.Current;
-                }
-                else if (run.Escolta.Active) run.Escolta.Cancel();
-                if (dados.node == "cl2_10" && dados.outcome == CostaCampaignExecution.Outcome.Active &&
-                    (dados.stage == 1 || dados.stage == 0 && carro == dados.targetVehicle))
-                    traffic?.AcompanharComboio(dados.stage == 1);
-                run.Execution.Step(observation, peer.Account.campaign, dt, false, CampaignGuardSpawn, CampaignVisible,
-                    stars => EscalateCampaignAuthority(peer, stars), entregue,
-                    traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
-                AvancarEsquadraoDaCampanha(run, observation, now);
-                int damage = run.Execution.DamageTaken;
-                if (damage > 0 && now >= peer.RespawnProtection)
-                {
-                    int absorbed = Math.Min(peer.Pose.armor, (damage + 1) / 2);
-                    peer.Pose.armor -= absorbed;
-                    damage -= absorbed;
-                    if (damage >= peer.Pose.health)
-                    {
-                        run.Execution.Fail();
-                        if (peer.Pose.vehicle >= 0) ReleaseVehicle(peer);
-                    }
-                    ApplyFallDamage(peer, damage, now);
-                    peer.Snapshot.harmSource = run.Execution.DamageSource;
-                }
-                SaveCampaignAuthority(peer, run, now);
+                if (!PedidoVigente(peer, run, now)) run.PedidoGrupo = 0;
+                AvancarExecucao(peer, run, dt, now);
             }
+            AtualizarGruposDaHistoria(dt, now);
             campaignAuthorityExpired.Clear();
             foreach (var pair in campaignAuthorityRuns)
                 if (now - pair.Value.LastSeen > ResumeLifetime) campaignAuthorityExpired.Add(pair.Key);
             foreach (string key in campaignAuthorityExpired) campaignAuthorityRuns.Remove(key);
+        }
+
+        private void AvancarExecucao(Peer peer, CampaignAuthorityRun run, float dt, float now)
+        {
+            int revisao = run.Execution.Data.revision;
+            run.LastSeen = now;
+            var observation = CampaignObservation(peer);
+            bool entregue = false;
+            var dados = run.Execution.Data;
+            var capitulo = Campaign.Current(peer.Account.campaign);
+            int carro = observation.Vehicle;
+            if (dados.outcome == CostaCampaignExecution.Outcome.Active && observation.CanAct &&
+                carro >= 0 && carro == CostaCampaignExecution.VeiculoDaEtapa(capitulo, dados.stage) &&
+                capitulo.stages[dados.stage].type == CostaCampaign.StageType.VehicleDelivery &&
+                CostaCampaign.EmbarqueDaHistoria(dados.node, out var partida) &&
+                peer.SideJob?.Active != true && !SeatOccupied(carro, 1) &&
+                CostaCampaign.StagePoint(capitulo, capitulo.stages[dados.stage], out var destino))
+            {
+                entregue = run.Escolta.Escoltar(partida, destino, sceneVehicles[carro],
+                    observation.Position, observation.Speed, dt);
+                if (run.Escolta.TempoEsgotado) run.Execution.Fail();
+                else if (!entregue) hostCars[carro].corrida = run.Escolta.Current;
+            }
+            else if (run.Escolta.Active) run.Escolta.Cancel();
+            if (dados.node == "cl2_10" && dados.outcome == CostaCampaignExecution.Outcome.Active &&
+                (dados.stage == 1 || dados.stage == 0 && carro == dados.targetVehicle))
+                traffic?.AcompanharComboio(dados.stage == 1);
+            var progresso = peer.Account.campaign;
+            if (run.Grupo != null && dados.outcome == CostaCampaignExecution.Outcome.Active && dados.guards.Length == 0 &&
+                capitulo.stages[dados.stage].type == CostaCampaign.StageType.CombatEliminate)
+            {
+                // Trocar de ator não pode reduzir a dificuldade da equipe.
+                var etapa = capitulo.stages[dados.stage];
+                foreach (var conta in run.Grupo.Contas)
+                    if (CostaCampaignConsequences.GuardCount(capitulo, etapa, conta.campaign) >
+                        CostaCampaignConsequences.GuardCount(capitulo, etapa, progresso)) progresso = conta.campaign;
+            }
+            run.Execution.Step(observation, progresso, dt, false, CampaignGuardSpawn, CampaignVisible,
+                stars => IniciarPerseguicaoDaHistoria(run, peer, stars), entregue,
+                traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
+            AvancarEsquadraoDaCampanha(run, observation, now);
+            int damage = run.Execution.DamageTaken;
+            if (damage > 0 && now >= peer.RespawnProtection)
+            {
+                int absorbed = Math.Min(peer.Pose.armor, (damage + 1) / 2);
+                peer.Pose.armor -= absorbed;
+                damage -= absorbed;
+                if (damage >= peer.Pose.health)
+                {
+                    run.Execution.Fail();
+                    if (peer.Pose.vehicle >= 0) ReleaseVehicle(peer);
+                }
+                ApplyFallDamage(peer, damage, now);
+                peer.Snapshot.harmSource = run.Execution.DamageSource;
+            }
+            SaveCampaignAuthority(peer, run, now, force: run.Grupo != null && dados.revision != revisao);
         }
 
         private static void AvancarEsquadraoDaCampanha(CampaignAuthorityRun run,
@@ -244,6 +275,12 @@ namespace CostaLivre
             if (!run.Execution.Dirty) return true;
             if (!force && now < run.NextSave) return false;
             run.NextSave = now + .75f;
+            if (run.Grupo != null)
+            {
+                if (!ledger.SalvarEtapaCompartilhada(run.Grupo.Contas, run.Execution.Data)) return false;
+                run.Execution.Saved();
+                return true;
+            }
             var old = peer.Account.campaign;
             var next = CostaCampaign.CopyProgress(old) ?? new CostaCampaign.Progress { node = run.Execution.Data.node };
             next.node = run.Execution.Data.node;
@@ -309,11 +346,23 @@ namespace CostaLivre
         private void ReceiveCampaignAuthority(Peer peer, Frame msg)
         {
             if (!CampaignActor(peer) || msg == null || msg.transaction <= 0 || msg.option < 1 || msg.option >= int.MaxValue ||
-                msg.index < 0 || msg.index > (int)CampaignIntent.Abandon || msg.name?.Length > 96 || msg.chatText?.Length != 32) return;
+                msg.index < 0 || msg.index > (int)CampaignIntent.PularCena || msg.name?.Length > 96 || msg.chatText?.Length != 32) return;
             var run = GetCampaignAuthority(peer);
             if (run == null || run.Execution.Data.node != msg.name ||
                 !run.Execution.Matches(msg.chatText, (int)msg.option, msg.amount)) { SetNotice(peer, 37); return; }
             var intent = (CampaignIntent)msg.index;
+            if (msg.transaction <= peer.UltimoComandoHistoria) return;
+            peer.UltimoComandoHistoria = msg.transaction;
+            if (intent is CampaignIntent.Reunir or CampaignIntent.Separar or CampaignIntent.PularCena)
+            {
+                if (!ComandoHistoriaEmGrupo(peer, run, intent)) SetNotice(peer, PedidoHistoriaRecusado);
+                return;
+            }
+            if (run.Grupo != null && (intent is CampaignIntent.Choice or CampaignIntent.Abandon ||
+                !GrupoJogavel(run))) { SetNotice(peer, 37); return; }
+            int papel = PapelDaEtapa(run);
+            if (intent == CampaignIntent.Use && papel >= 0 && run.Grupo.Contas[papel] != peer.Account)
+            { SetNotice(peer, AcaoDeOutro); return; }
             bool accepted = false;
             if (intent == CampaignIntent.Choice)
             {
@@ -350,7 +399,9 @@ namespace CostaLivre
                     accepted = revision != candidate.Data.revision && CommitCampaignIntent(peer, run, candidate);
                 }
             }
-            SetNotice(peer, accepted ? 39 : 37);
+            // Só o fechamento do capítulo concede XP. Retomar, abandonar ou interagir
+            // com cada contato não equivale ao recebimento de um prêmio por capítulo.
+            SetNotice(peer, !accepted ? 37 : intent == CampaignIntent.Choice ? 39 : EtapaHistoriaSalva);
         }
 
         private bool CommitCampaignIntent(Peer peer, CampaignAuthorityRun run, CostaCampaignExecution candidate)
@@ -370,7 +421,8 @@ namespace CostaLivre
         {
             killed = false;
             var run = GetCampaignAuthority(shooter);
-            if (run == null || damage <= 0 || run.Execution.Data.outcome != CostaCampaignExecution.Outcome.Active) return false;
+            if (run == null || damage <= 0 || run.Execution.Data.outcome != CostaCampaignExecution.Outcome.Active ||
+                run.Grupo != null && !GrupoJogavel(run)) return false;
             int target = -1;
             foreach (var guard in run.Execution.Data.guards)
             {
@@ -405,6 +457,7 @@ namespace CostaLivre
 
         internal void ClearCampaignAuthority()
         {
+            gruposDaHistoria.Clear(); GrupoHistoria = CenaHistoria = ResponsavelHistoria = 0; VotouHistoria = false;
             campaignAuthorityRuns.Clear(); campaignAuthorityExpired.Clear(); CampaignAuthorityView = null;
         }
     }

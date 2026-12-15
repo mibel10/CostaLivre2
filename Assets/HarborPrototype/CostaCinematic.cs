@@ -27,6 +27,21 @@ namespace CostaLivre
             [TextArea] public string portuguese, english;
         }
 
+        // Cenas cujo enquadramento depende do local: o jogo nunca exige internet ou
+        // síntese em tempo real. Se o arquivo de voz não foi entregue, mantenha só
+        // a legenda, sem animar a boca como se houvesse uma gravação.
+        internal static Line FalaLocal(string id, string personagem, float inicio, float duracao, string en, string pt)
+        {
+            var audio = Resources.Load<AudioClip>("Harbor/Falas/" + id);
+            return new Line
+            {
+                start = inicio, seconds = duracao,
+                voice = audio != null && audio.length <= duracao + .001f ? audio : null,
+                portuguese = personagem + ": " + pt,
+                english = (personagem == "Rádio" ? "Radio" : personagem == "Guia" ? "Guide" : personagem) + ": " + en
+            };
+        }
+
         public Shot[] shots;
         public Line[] lines;
 

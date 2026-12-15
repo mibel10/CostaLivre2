@@ -4,6 +4,45 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
+    // A simulação do passageiro usa a pose física. A apresentação pode interpolar
+    // o modelo sem alterar a porta, o desvio ou o cronômetro vistos pela sala.
+    internal interface ICostaAcessoAoCarro
+    {
+        bool Disponivel { get; }
+        Vector3 Direita { get; }
+        bool Saida(Vector3 centro, int lado, out Vector3 ponto);
+        bool Livre(Vector3 de, Vector3 ate);
+        bool Contorno(Vector3 porta, int indice, out Vector3 ponto);
+    }
+
+    internal sealed partial class CostaVehicle : ICostaAcessoAoCarro
+    {
+        bool ICostaAcessoAoCarro.Disponivel => !IsBike && !Wrecked && !FuelBurning;
+        Vector3 ICostaAcessoAoCarro.Direita => RotacaoDeColisao * Vector3.right;
+        bool ICostaAcessoAoCarro.Saida(Vector3 centro, int lado, out Vector3 ponto) =>
+            TryExit(centro, RotacaoDeColisao, lado, out ponto);
+
+        bool ICostaAcessoAoCarro.Livre(Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a;
+            if (Physics.CheckCapsule(b + Vector3.up * .39f, b + Vector3.up * 1.42f, .28f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+            return d.sqrMagnitude < .0001f || !Physics.CapsuleCast(a + Vector3.up * .39f,
+                a + Vector3.up * 1.42f, .28f, d.normalized, d.magnitude,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        bool ICostaAcessoAoCarro.Contorno(Vector3 porta, int indice, out Vector3 ponto)
+        {
+            ponto = porta + RotacaoDeColisao * Quaternion.Euler(0, 45f * indice, 0) * Vector3.forward * 2.8f;
+            if (!Physics.Raycast(ponto + Vector3.up, Vector3.down, out var piso, 1.45f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .65f ||
+                Mathf.Abs(piso.point.y - porta.y) > .30f) return false;
+            ponto.y = piso.point.y + .03f;
+            return true;
+        }
+    }
+
     internal sealed class CostaSideJobs
     {
         internal enum JobType { None, Taxi, Delivery }
@@ -14,7 +53,7 @@ namespace CostaLivre
         {
             public JobType job;
             public bool boarded, paymentPending, historia;
-            public Vector3 passageiro, porta;
+            public Vector3 passageiro, porta, passo;
             public float transicao;
             public int lado;
             public bool andando;
@@ -152,22 +191,44 @@ namespace CostaLivre
         }
 
         private Vector3 destinoHistoria;
+        private Vector3 referenciaVeiculo;
+        private bool aproximando;
+        internal bool TempoEsgotado { get; private set; }
+        internal CostaEffects Efeitos { get; set; }
 
-        internal bool Escoltar(Vector3 partida, Vector3 destino, CostaVehicle carro,
+        private ICostaAcessoAoCarro acesso;
+
+        private void InterromperPasso()
+        {
+            Current.transicao = 0;
+            Current.andando = false;
+            Current.passo = Current.passageiro;
+            aproximando = false;
+        }
+
+        internal bool Escoltar(Vector3 partida, Vector3 destino, ICostaAcessoAoCarro carro,
             Vector3 posicao, float velocidade, float dt)
         {
+            TempoEsgotado = false;
+            if (Active && (carro != acesso || destino != destinoHistoria)) Cancel();
             if (!Active)
             {
                 destinoHistoria = destino;
                 Current = new View { job = JobType.Taxi, historia = true, target = partida, passageiro = partida };
             }
             // O pagamento pertence à missão. Não abrir um serviço na carteira.
-            return Update(dt, posicao, true, true, velocidade, null, null, carro).notice == Notice.Paid;
+            var resultado = Update(dt, posicao, true, true, velocidade, null, null, carro);
+            TempoEsgotado = resultado.notice == Notice.TimedOut;
+            return resultado.notice == Notice.Paid;
         }
 
         internal void Cancel()
         {
             Current = idle;
+            aproximando = false;
+            taxi = null;
+            acesso = null;
+            TempoEsgotado = false;
             // Desvincula apenas a apresentação. O ledger mantém o crédito já conquistado.
             pagamento = null;
             falhaAvisada = false;
@@ -183,8 +244,12 @@ namespace CostaLivre
 
         internal void Present()
         {
-            if (passageira == null)
-                return;
+            // A simulação do anfitrião não precisa tocar no relógio ou na cena.
+            if (passageira != null) ApresentarNaCena();
+        }
+
+        private void ApresentarNaCena()
+        {
             beacon?.SetActive(Active);
             bool visivel = Current.job == JobType.Taxi && !Current.paymentPending;
             passageira.Root.gameObject.SetActive(visivel);
@@ -193,6 +258,10 @@ namespace CostaLivre
                 beacon.transform.position = Current.target + Vector3.up * 1.4f;
                 beacon.transform.Rotate(Vector3.up, 90f * Time.deltaTime);
             }
+            // O último quadro da porta pode cair entre dois snapshots.
+            if (embarque.Active && Current.transicao <= 0 &&
+                (visivel && embarque.Entering == Current.boarded || !visivel && !embarque.Entering))
+                embarque.Sample(passageira, Efeitos, false, 0f);
             if (!visivel || Current.transicao <= 0 || embarque.Vehicle != taxi ||
                 embarque.Entering == Current.boarded) embarque.Clear();
             if (!visivel) return;
@@ -201,7 +270,7 @@ namespace CostaLivre
                 if (!embarque.Active)
                     embarque.Begin(taxi, !Current.boarded, Current.lado, Current.porta, Current.porta,
                         taxi.Root.position, taxi.Root.eulerAngles.y, Current.transicao, 1);
-                embarque.Sample(passageira, tempoRestante: Current.transicao);
+                embarque.Sample(passageira, Efeitos, tempoRestante: Current.transicao);
             }
             else if (Current.boarded && taxi != null)
             {
@@ -210,7 +279,7 @@ namespace CostaLivre
             }
             else
             {
-                Vector3 rumo = Current.porta - Current.passageiro;
+                Vector3 rumo = Current.passo - Current.passageiro;
                 rumo.y = 0;
                 passageira.Root.position = Current.passageiro;
                 if (Current.andando && rumo.sqrMagnitude > .001f)
@@ -219,35 +288,29 @@ namespace CostaLivre
             }
         }
 
-        private static bool Livre(Vector3 a, Vector3 b)
-        {
-            Vector3 d = b - a;
-            return d.sqrMagnitude < .0001f || !Physics.CapsuleCast(a + Vector3.up * .39f,
-                a + Vector3.up * 1.42f, .28f, d.normalized, d.magnitude,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        }
-
         private bool CaminhoAtePorta(Vector3 centro, out int lado, out Vector3 porta, out Vector3 passo)
         {
-            var rumo = taxi.Root.rotation;
             Vector3 de = Current.passageiro;
-            lado = Vector3.Dot(de - centro, rumo * Vector3.right) < 0 ? -1 : 1;
+            lado = Vector3.Dot(de - centro, acesso.Direita) < 0 ? -1 : 1;
             porta = passo = de;
             for (int tentativa = 0; tentativa < 2; tentativa++, lado = -lado)
             {
-                if (!taxi.TryExit(centro, rumo, lado, out porta)) continue;
+                if (!acesso.Saida(centro, lado, out porta)) continue;
                 passo = porta;
-                if (Livre(de, porta)) return true;
+                if (acesso.Livre(de, porta)) return true;
+                // Reutilize o desvio apenas enquanto todo o caminho continuar livre.
+                if (Current.andando && lado == Current.lado && (de - Current.passo).sqrMagnitude > .0025f &&
+                    acesso.Livre(de, Current.passo) && acesso.Livre(Current.passo, porta))
+                {
+                    passo = Current.passo;
+                    return true;
+                }
                 float melhor = float.PositiveInfinity;
                 for (int i = 0; i < 8; i++)
                 {
-                    var ponto = porta + rumo * Quaternion.Euler(0, 45f * i, 0) * Vector3.forward * 2.8f;
-                    float custo = (de - ponto).sqrMagnitude;
-                    if (custo >= melhor || !Physics.Raycast(ponto + Vector3.up, Vector3.down, out var piso,
-                        1.45f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .65f)
-                        continue;
-                    ponto.y = piso.point.y + .03f;
-                    if (!Livre(de, ponto) || !Livre(ponto, porta)) continue;
+                    if (!acesso.Contorno(porta, i, out var ponto)) continue;
+                    float custo = Vector3.Distance(de, ponto) + Vector3.Distance(ponto, porta);
+                    if (custo >= melhor || !acesso.Livre(de, ponto) || !acesso.Livre(ponto, porta)) continue;
                     melhor = custo;
                     passo = ponto;
                 }
@@ -257,83 +320,93 @@ namespace CostaLivre
         }
 
         internal (Notice notice, int pay) Update(float dt, Vector3 point, bool inCar, bool taxiDriver, float speed,
-            CostaLedger ledger, CostaLedger.Account account, CostaVehicle veiculo = null)
+            CostaLedger ledger, CostaLedger.Account account, ICostaAcessoAoCarro veiculo = null)
         {
-            taxi = veiculo;
-            if (!Active)
+            if (!Active || !float.IsFinite(dt) || dt <= 0f)
                 return default;
+            if (Current.job == JobType.Taxi && !Current.paymentPending &&
+                (!taxiDriver || !inCar || veiculo == null || !veiculo.Disponivel ||
+                !float.IsFinite(speed) || acesso != null && acesso != veiculo))
+            {
+                Cancel();
+                return (Notice.LeftTaxi, 0);
+            }
+            acesso = veiculo;
+            taxi = veiculo as CostaVehicle;
+            speed = Mathf.Abs(speed);
             if (pagamento != null)
                 return ConferirPagamento(point);
 
-            if (Current.job == JobType.Taxi)
+            if (Current.job == JobType.Taxi && !Current.boarded)
             {
-                if (!taxiDriver)
+                bool afastou = aproximando && (point - referenciaVeiculo).sqrMagnitude > .4f * .4f;
+                if (afastou || (point - Current.target).sqrMagnitude > 4.2f * 4.2f || speed >= .45f ||
+                    !CaminhoAtePorta(point, out int lado, out Vector3 porta, out Vector3 passo))
                 {
-                    Cancel();
-                    return (Notice.LeftTaxi, 0);
+                    InterromperPasso();
+                    return default;
                 }
-
-                if (!Current.boarded)
+                if (!aproximando) referenciaVeiculo = point;
+                aproximando = true;
+                if (lado != Current.lado || (porta - Current.porta).sqrMagnitude > .04f ||
+                    (Current.passageiro - porta).sqrMagnitude > .06f * .06f)
+                    Current.transicao = 0;
+                Current.lado = lado;
+                Current.porta = porta;
+                Current.passo = passo;
+                if (Current.transicao <= 0)
                 {
-                    Current.andando = false;
-                    if (taxi == null || (point - Current.target).sqrMagnitude > 4.2f * 4.2f ||
-                        speed >= .45f || !CaminhoAtePorta(point,
-                            out int lado, out Vector3 porta, out Vector3 passo))
-                    {
-                        Current.transicao = 0;
-                        return default;
-                    }
-                    if (lado != Current.lado || (porta - Current.porta).sqrMagnitude > .04f)
-                        Current.transicao = 0;
-                    Current.lado = lado;
-                    Current.porta = porta;
-                    if (Current.transicao <= 0)
-                    {
-                        Current.passageiro = Vector3.MoveTowards(Current.passageiro, passo, 1.8f * dt);
-                        Current.andando = (Current.passageiro - porta).sqrMagnitude > .0025f;
-                        if (!Current.andando) Current.transicao = CostaVehicleMotion.EnterTime;
-                        return default;
-                    }
-                    Current.transicao = Mathf.Max(0, Current.transicao - dt);
-                    if (Current.transicao > 0) return default;
-                    Current.boarded = true;
-                    if (Current.historia)
-                    {
-                        Current.target = destinoHistoria;
-                        Current.seconds = -1;
-                    }
-                    else SetTimedStop(point);
-                    return (Notice.Boarded, 0);
+                    Current.passageiro = Vector3.MoveTowards(Current.passageiro, passo, 1.8f * Mathf.Min(dt,.15f));
+                    Current.andando = (Current.passageiro - porta).sqrMagnitude > .0025f;
+                    if (!Current.andando) Current.transicao = CostaVehicleMotion.EnterTime;
+                    return default;
                 }
+                Current.transicao = Mathf.Max(0, Current.transicao - dt);
+                if (Current.transicao > 0) return default;
+                Current.boarded = true;
+                aproximando = false;
+                if (Current.historia)
+                {
+                    Current.target = destinoHistoria;
+                    Current.seconds = CostaConducao.PrazoDeEscolta(Vector3.Distance(point, destinoHistoria));
+                }
+                else SetTimedStop(point);
+                return (Notice.Boarded, 0);
             }
 
             if (Current.boarded)
             {
-                if (taxi == null || speed >= .45f || (point - Current.target).sqrMagnitude > 4.5f * 4.5f)
-                    Current.transicao = 0;
-                else if (Current.transicao <= 0 && taxi.TryBestExit(1, out Current.lado, out Current.porta))
+                bool parado = speed < .45f && (point - Current.target).sqrMagnitude <= 4.5f * 4.5f;
+                if (Current.transicao > 0)
                 {
+                    // Um obstáculo pode entrar no vão mesmo depois que a porta começou a abrir.
+                    if (!parado || (point - referenciaVeiculo).sqrMagnitude > .04f ||
+                        !acesso.Saida(point, Current.lado, out var saida) ||
+                        (saida - Current.porta).sqrMagnitude > .04f) InterromperPasso();
+                    else
+                    {
+                        Current.transicao = Mathf.Max(0, Current.transicao - dt);
+                        if (Current.transicao > 0) return default;
+                        if (Current.historia)
+                        {
+                            Cancel();
+                            return (Notice.Paid, 0);
+                        }
+                        return PagarServico(ledger, account, point);
+                    }
+                }
+                else if (parado && (acesso.Saida(point, 1, out Current.porta) ||
+                    acesso.Saida(point, -1, out Current.porta)))
+                {
+                    Current.lado = Vector3.Dot(Current.porta - point, acesso.Direita) < 0 ? -1 : 1;
+                    referenciaVeiculo = point;
                     Current.transicao = CostaVehicleMotion.ExitTime;
                     return default;
                 }
-                if (Current.transicao > 0)
-                {
-                    Current.transicao = Mathf.Max(0, Current.transicao - dt);
-                    if (Current.transicao > 0) return default;
-                    if (Current.historia)
-                    {
-                        Cancel();
-                        return (Notice.Paid, 0);
-                    }
-                }
-                else
-                {
-                    if (Current.historia) return default;
-                    Current.seconds = Mathf.Max(0, Current.seconds - dt);
-                    if (Current.seconds > 0) return default;
-                    Cancel();
-                    return (Notice.TimedOut, 0);
-                }
+                Current.seconds = Mathf.Max(0, Current.seconds - dt);
+                if (Current.seconds > 0) return default;
+                Cancel();
+                return (Notice.TimedOut, 0);
             }
             Current.seconds = Mathf.Max(0f, Current.seconds - dt);
             if (Current.seconds <= 0f)
@@ -345,6 +418,11 @@ namespace CostaLivre
             if ((point - Current.target).sqrMagnitude > 4.5f * 4.5f || (inCar && speed >= 4.5f))
                 return default;
 
+            return PagarServico(ledger, account, point);
+        }
+
+        private (Notice notice, int pay) PagarServico(CostaLedger ledger, CostaLedger.Account account, Vector3 point)
+        {
             int speedBonus = Mathf.RoundToInt(Current.seconds / totalTime * 220f);
             int valor = basePay + speedBonus + Mathf.Min(Current.streak, 5) * 90;
             pagamento = ledger.RegistrarServico(account, valor, Time.unscaledTime);
@@ -372,6 +450,7 @@ namespace CostaLivre
             if (Current.job == JobType.Taxi)
             {
                 Current.boarded = false;
+                InterromperPasso();
                 Current.target = PickStop(point, 35f, 95f);
                 Current.passageiro = Current.target;
                 Current.seconds = -1f;

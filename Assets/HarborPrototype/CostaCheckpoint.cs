@@ -150,12 +150,12 @@ namespace CostaLivre
                 ? null : ponto;
         }
 
-        private void TrySaveStage()
+        private void TrySaveStage(bool fronteira = false)
         {
             if (!IsSinglePlayer || CampanhaAtual == null ||
                 suspendedCampaign != null || segundaFrentePorto || FalhaDaCampanhaAtiva || deathScreen.BlocksGameplay ||
                 harborJob || FreteAtivo || jobs.InProgress || cinematics?.Active == true || CampaignShowcaseActive ||
-                jobs.Ledger.GravacaoOcupada || Time.unscaledTime < checkpointRetry)
+                jobs.Ledger.GravacaoOcupada || !fronteira && Time.unscaledTime < checkpointRetry)
                 return;
 
             checkpointRetry = Time.unscaledTime + 1.25f;

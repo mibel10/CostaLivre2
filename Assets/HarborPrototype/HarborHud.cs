@@ -31,7 +31,7 @@ namespace CostaLivre
         private GUIStyle centered;
         private int minutoExibido = -1;
         private string horaExibida;
-        private GUIStyle marcadorCompacto;
+        private GUIStyle marcadorCompacto, iconeDoDestino;
         private GUIStyle textoComQuebra;
         private GUIStyle resultTitle;
         private readonly GUIContent measure = new();
@@ -235,20 +235,19 @@ namespace CostaLivre
                 objetivoDaRota = map.Waypoint ?? objetivoDaRota;
                 float limite = layout.Android ? layout.LarguraCentral : Mathf.Min(426f, width * .43f);
                 float centro = layout.Android ? layout.CentroAndroid : width * .5f;
-                if (yRota + 26f <= faixaToque)
+                // A distância exata já aparece sob o marcador. Só ocupar outra
+                // faixa quando houver instrução de navegação.
+                if (yRota + 26f <= faixaToque &&
+                    map.ProximaCurva(player, objetivoDaRota, out int curva, out int metros) && curva != 0)
                 {
-                    bool temCurva = map.ProximaCurva(player, objetivoDaRota, out int curva, out int metros);
-                    if (!temCurva)
-                        metros = Mathf.CeilToInt(Vector3.Distance(player, objetivoDaRota) / 5f) * 5;
-                    (int sentido, int distancia, bool pt) estado = (temCurva ? curva : 0, metros, Portuguese);
+                    (int sentido, int distancia, bool pt) estado = (curva, metros, Portuguese);
                     if (estadoRota != estado)
                     {
                         estadoRota = estado;
                         textoRota = estado.sentido switch
                         {
                             < 0 => L($"‹ Turn left in {metros} m", $"‹ Vire à esquerda em {metros} m"),
-                            > 0 => L($"› Turn right in {metros} m", $"› Vire à direita em {metros} m"),
-                            _ => L($"◆ Destination · {metros} m", $"◆ Destino · {metros} m"),
+                            _ => L($"› Turn right in {metros} m", $"› Vire à direita em {metros} m"),
                         };
                     }
                     DrawChip(centro - limite * .5f, yRota, limite, textoRota, HarborBlockout.Amber, 26f);
@@ -411,30 +410,33 @@ namespace CostaLivre
                 Box(new Rect(center - 62, y + 25, 124 * Mathf.Clamp01(arrest), 3), Danger);
             }
 
-            if (!rotaEmDestaque && destination is Vector3 target)
+            if (destination is Vector3 target && view != null && Event.current.type == EventType.Repaint)
             {
+                // O ícone e a legenda ficam acima do alvo; não cortar a cabeça
+                // do personagem nem o teto do veículo no terço inferior.
                 Vector2 point = safe.ViewportPoint(viewport.x, viewport.y);
-                bool offscreen = viewport.z <= 0 || point.x < width * .09f || point.x > width * .91f
-                    || point.y < height * .08f || point.y > height * .77f;
-                if (Event.current.type == EventType.Repaint)
-                    UpdateMarkerVisibility(view, player, target, offscreen);
-                float x = viewport.z <= 0 ? (side < 0 ? 174 : width - 174) : point.x;
-                float y = viewport.z <= 0 ? height * .46f : point.y;
+                Vector3 topoAtor = view.WorldToViewportPoint(player + Vector3.up * (driving ? 2.4f : 2.05f));
+                Vector2 ator = topoAtor.z > 0f ? safe.ViewportPoint(topoAtor.x, topoAtor.y) : new(width*.5f, height*.54f);
+                float margem = layout.Android ? layout.LimiteEsquerdoAndroid : layout.Xbox ? 222f : 179f;
+                float topo = layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 192f : 155f;
+                var selo = CostaControlesHud.Farol(point.x, point.y, width, height, margem,
+                    Mathf.Max(topo, fimObjetivo + 8f), ator.x, ator.y, driving, viewport.z <= 0f, side < 0f);
+                bool offscreen = selo.Seta != 0;
+                UpdateMarkerVisibility(view, player, target, offscreen);
                 var marker = (Mathf.CeilToInt(Vector3.Distance(player, target)),
-                    CostaHudTexto.NivelRelativo(target.y - player.y), offscreen ? (side < 0 ? -1 : 1) : 0);
+                    CostaHudTexto.NivelRelativo(target.y - player.y), selo.Seta);
                 if (markerState != marker)
                 {
                     markerState = marker;
                     markerText = CostaHudTexto.DistanciaComNivel(marker.Item1, marker.Item2);
                 }
                 marcadorCompacto ??= new GUIStyle(centered) { fontSize = 12 };
-                float cx = layout.PosicaoMarcador(x, 78f);
-                float cy = Mathf.Clamp(y - 32f, layout.Android ? CostaHudLayout.FaixaAndroid + 3f :
-                    layout.Xbox ? 176f : 151f, height * .65f);
+                iconeDoDestino ??= new GUIStyle(centered) { fontSize = 15 };
+                float cx = selo.X, cy = selo.Y;
                 GUI.color = Fade(color, offscreen ? 1f : markerOpacity * Mathf.Lerp(.25f, 1f, Mathf.InverseLerp(2, 22, marker.Item1)));
-                string icone = offscreen ? (side < 0 ? "‹" : "›") : "◆";
-                Label(new Rect(cx - 11, cy + 1, 22, 18), icone, centered, Color.black);
-                Label(new Rect(cx - 11, cy, 22, 18), icone, centered, HarborBlockout.Amber);
+                string icone = selo.Seta switch { -1 => "←", 1 => "→", -2 => "↑", 2 => "↓", _ => "◆" };
+                Label(new Rect(cx - 11, cy + 1, 22, 18), icone, iconeDoDestino, Color.black);
+                Label(new Rect(cx - 11, cy, 22, 18), icone, iconeDoDestino, HarborBlockout.Amber);
                 Label(new Rect(cx - 44, cy + 17, 88, 16), markerText, marcadorCompacto, Color.black);
                 Label(new Rect(cx - 44, cy + 16, 88, 16), markerText, marcadorCompacto, Paper);
                 GUI.color = color;

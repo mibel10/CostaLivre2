@@ -33,7 +33,8 @@ namespace CostaLivre
             return a * a + b * b <= 64f;
         }
 
-        internal static int Fala(float t) => t < 2.9f ? 0 : t < 5.6f ? 1 : 2;
+        internal static float InicioFala(int indice) => indice switch { 0 => 0f, 1 => 2.9f, _ => 5.6f };
+        internal static int Fala(float t) => t < InicioFala(1) ? 0 : t < InicioFala(2) ? 1 : 2;
     }
 
     // Só a Maré tem trechos cronometrados entre portões. Uma nova tentativa

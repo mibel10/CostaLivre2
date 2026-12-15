@@ -44,8 +44,7 @@ namespace CostaLivre
                     Vector3 afastamento = blindado.Root.position - jogador;
                     afastamento.y = 0f;
                     Vector3 dir = afastamento.sqrMagnitude > 0.01f ? afastamento.normalized : blindado.Root.forward;
-                    blindado.Root.rotation = Quaternion.RotateTowards(
-                        blindado.Root.rotation, Quaternion.LookRotation(dir), dt * 90f);
+                    VirarViatura(blindado.Root, dir, dt * 90f);
                     blindado.Speed = Mathf.MoveTowards(blindado.Speed, 11f, dt * 9f);
                     float percurso = CalcularPercursoSemObstaculo(
                         blindado.Root.position, blindado.Root.forward, blindado.Root.rotation,
@@ -72,9 +71,10 @@ namespace CostaLivre
 
                 Vector3 paraJogador = jogador - ponto;
                 paraJogador.y = 0f;
-                blindado.Root.position = ponto;
-                blindado.Root.rotation = Quaternion.LookRotation(
+                Quaternion orientacao = Quaternion.LookRotation(
                     paraJogador.sqrMagnitude > 1f ? paraJogador.normalized : Vector3.forward);
+                if (!VagaDaViatura(blindado.Root, ponto, orientacao)) return;
+                blindado.Root.SetPositionAndRotation(ponto, orientacao);
                 blindado.Speed = 12f;
                 blindado.Active = true;
                 blindado.EmApoio = true;

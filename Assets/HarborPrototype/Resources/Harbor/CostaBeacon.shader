@@ -21,7 +21,7 @@ Shader "CostaLivre/ObjectiveBeacon"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
-            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float proximity : TEXCOORD1; };
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
                 float _Fade;
@@ -32,6 +32,9 @@ Shader "CostaLivre/ObjectiveBeacon"
                 v2f o;
                 o.pos = TransformObjectToHClip(v.vertex.xyz);
                 o.uv = v.uv;
+                // Atenua no vértice, inclusive para a câmera do carro e telas divididas.
+                float dist = distance(TransformObjectToWorld(v.vertex.xyz), GetCameraPositionWS());
+                o.proximity = smoothstep(2.5, 14.0, dist);
                 return o;
             }
 
@@ -39,7 +42,7 @@ Shader "CostaLivre/ObjectiveBeacon"
             {
                 float vertical = smoothstep(0.0, 0.22, i.uv.y) * (1.0 - smoothstep(0.45, 1.0, i.uv.y));
                 float edge = smoothstep(0.0, 0.16, i.uv.x) * (1.0 - smoothstep(0.84, 1.0, i.uv.x));
-                return float4(_Color.rgb, _Color.a * _Fade * vertical * edge);
+                return float4(_Color.rgb, _Color.a * _Fade * vertical * edge * i.proximity);
             }
             ENDHLSL
         }

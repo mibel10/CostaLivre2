@@ -57,7 +57,7 @@ namespace CostaLivre
             new(new Vector3(-30f, 0f, 140f), new Vector3(-34f, 0f, 153f),
                 new Vector3(-31f, 0f, 165f), new Vector3(-40f, 0f, 144f), new Vector3(-30f, 0f, 105f), 4600),
             new(new(-72, 0, 726), new(-61, 0, 721), new(-78, 0, 734), new(-66, 0, 738), new(-30, 0, 653), 8200),
-            new(new(45, 0, 273), new(18, 0, 265), new(45, 0, 287), new(46, 0, 295), new(-30, 0, 203), 6800)
+            new(new(45, 0, 273), new(18, 0, 265), new(58, .3f, 289), new(46, 0, 295), new(-30, 0, 203), 6800)
         };
         internal static readonly Vector3 PracaDaOrla = new(18f, 0f, 34f);
         internal static readonly Vector3[] CaixasDaFesta = { new(16f, 0f, 52f), new(11f, 0f, 29f) };

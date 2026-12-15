@@ -47,12 +47,13 @@ namespace CostaLivre
         private Font signFont;
         private Material signMaterial, raisedSignMaterial;
         private Renderer bay;
-        private Renderer eastOcean, marAberto;
+        private Renderer eastOcean, marAberto, marEntreSerras;
         private Renderer aguaDaOrlaDeCalado;
         private Material bayBase;
         private Material water;
-        private static readonly int CoastWater = Shader.PropertyToID("_Coast");
-        private static readonly int CoastDaylight = Shader.PropertyToID("_Daylight");
+        // Consultar coordenadas do mapa na autoridade não deve inicializar shaders.
+        private readonly int CoastWater = Shader.PropertyToID("_Coast");
+        private readonly int CoastDaylight = Shader.PropertyToID("_Daylight");
         private float waterDaylight = float.NaN;
         private Vector4 lastCoast;
         private bool waterInitialized;
@@ -103,6 +104,11 @@ namespace CostaLivre
             marAberto = Box("Mar aberto", new(538, -.66f, 390), new(642, .15f, 1780),
                 waterColor, bake: false).GetComponent<Renderer>();
             marAberto.shadowCastingMode = ShadowCastingMode.Off;
+            // Lâmina inferior nos recortes entre as encostas e a costa, sem
+            // colisão, sem piso acústico e sem alterar a água navegável.
+            marEntreSerras = Box("Enseadas", new(100, -.91f, 724), new(236, .15f, 1112),
+                waterColor, bake: false).GetComponent<Renderer>();
+            marEntreSerras.shadowCastingMode = ShadowCastingMode.Off;
             eastOcean = Box("Coastal ocean", new(148, -0.65f, 390), new(140, 0.15f, 920), waterColor, bake: false).GetComponent<Renderer>();
             aguaDaOrlaDeCalado = Box("Mar da orla de Calado", new(64, -.65f, 265), new(28, .15f, 130),
                 waterColor, bake: false).GetComponent<Renderer>();
@@ -143,7 +149,7 @@ namespace CostaLivre
                     Box("Lane stripe", new(0, 0.015f, i * 4.5f), new(0.12f, 0.03f, 2.1f), paint);
                 }
                 Part(root, PrimitiveType.Cylinder, "Mooring bollard", new(23.4f, 0.34f, i * 4.4f),
-                    new(0.27f, 0.34f, 0.27f), new Color(0.20f, 0.20f, 0.18f));
+                    new(0.27f, 0.34f, 0.27f), new Color(0.20f, 0.20f, 0.18f), solid: true);
             }
 
             Warehouse(0, "REDE & CABO", 6.0f, new Color(0.42f, 0.70f, 0.66f));
@@ -698,7 +704,7 @@ namespace CostaLivre
             for (int i = -2; i <= 2; i++)
             {
                 float z = 7.5f * i + 2;
-                Box("Lamp column", new(23.3f, 2.7f, z), new(0.10f, 5.4f, 0.10f), steel);
+                Box("Lamp column", new(23.3f, 2.7f, z), new(0.10f, 5.4f, 0.10f), steel, true);
                 Box("Lamp arm", new(22.7f, 5.37f, z), new(1.29f, 0.12f, 0.10f), steel);
                 Box("Lamp head", new(22.06f, 5.31f, z), new(0.34f, 0.11f, 0.22f), steel);
                 StreetLampDiffuser(new Vector3(22.06f, 5.25f, z), new Vector3(0.27f, 0.025f, 0.17f));
@@ -1749,6 +1755,7 @@ namespace CostaLivre
             if (eastOcean != null)
                 eastOcean.sharedMaterial = activeWater;
             if (marAberto != null) marAberto.sharedMaterial = activeWater;
+            if (marEntreSerras != null) marEntreSerras.sharedMaterial = activeWater;
             if (aguaDaOrlaDeCalado != null)
                 aguaDaOrlaDeCalado.sharedMaterial = activeWater;
         }

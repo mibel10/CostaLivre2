@@ -13,6 +13,7 @@ namespace CostaLivre
         {
             public StageType type = StageType.ReachLocation;
             public string anchor, transfer;
+            [NonSerialized] public bool inserida;
             public string en, pt;
             public string speaker, responseEn, responsePt, alternateSpeaker, alternateEn, alternatePt;
             public int alternateFlag, requiresAnyFlag;
@@ -369,7 +370,7 @@ namespace CostaLivre
 
             // Flags e confiança derivam do histórico (Branch é o único escritor): recompor
             // apaga bits desconhecidos e repara campo perdido sem mudar save válido.
-            int flags = progress.flags & flagsConhecidas;
+            int flags = first == CostaCampaignDefinition.InicioLiberdade ? 0 : progress.flags & flagsConhecidas;
             int journalist = 0, mechanic = 0, inspector = 0;
             foreach (string id in decisoes)
             {
@@ -408,13 +409,11 @@ namespace CostaLivre
                 progress.flags |= desfecho;
             }
 
-            // A escolta foi inserida entre o bloqueio e a fuga. Preserve o
-            // ponto equivalente de quem já havia terminado a operação anterior.
-            if (node.id == "cl2_12" && progress.execution is { node: "cl2_12", targetVehicle: -1 } antiga)
+            var adaptada = CostaCampaignExecution.AtualizarEtapas(progress.execution, node);
+            if (adaptada != progress.execution)
             {
-                antiga.targetVehicle = CostaCampaignExecution.RequiredVehicle(node);
-                if (antiga.stage >= 2) antiga.stage++;
-                if (progress.stage >= 2) progress.stage++;
+                progress.execution = adaptada;
+                progress.stage = adaptada?.stage ?? 0;
             }
             progress.stage = Math.Clamp(progress.stage, 0, node.stages?.Length ?? 0);
             if (progress.nextSupportUtc < 0)
@@ -551,7 +550,8 @@ namespace CostaLivre
         {
             if (choice == null)
                 return false;
-            if (choice.id == "cl2_assumir" && progress?.mechanic >= 4) return false;
+            if (CostaCampaignConsequences.Desfecho(choice.id, progress) is bool liberado)
+                return liberado;
             int flags = progress?.flags ?? 0;
             int trust = choice.contact switch
             {
@@ -634,7 +634,9 @@ namespace CostaLivre
             if (choice == null || string.IsNullOrWhiteSpace(choice.next) || !nodes.ContainsKey(choice.next))
                 return false;
             // O histórico é permanente: retry/replay nunca aplica outra vez a mesma decisão.
-            if (Array.IndexOf(old.decisions ?? Array.Empty<string>(), choice.id) >= 0)
+            if (Array.IndexOf(old.decisions ?? Array.Empty<string>(), choice.id) >= 0 ||
+                first == CostaCampaignDefinition.InicioLiberdade &&
+                Array.Exists(old.decisions ?? Array.Empty<string>(), id => donos.TryGetValue(id, out var dono) && dono == node))
                 return false;
             if (!Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old))
                 return false;
@@ -691,6 +693,17 @@ namespace CostaLivre
 
             point = anchor switch
             {
+                "curva_taxi" => new(18,0,76),
+                "curva_oficina" => new(-30,0,123),
+                "curva_pier" => new(18,0,29),
+                "saida_santa_luz" => new(CostaCity.HighwayX,0,187),
+                "divisa_vice" => new(CostaCity.HighwayX,0,CostaCity.Districts[2].Center - 54f),
+                "orla_calado" => new(45f,.08f,273f),
+                "cais_calado" => new(58f,.30f,289f),
+                "desvio_oeste" => new(CostaCity.HighwayX - 16f,0,265f),
+                "desvio_leste" => new(CostaCity.HighwayX + 16f,0,265f),
+                "lista_hotel" => CostaCity.Hotel + new Vector3(0f,0f,4.5f),
+                "fundos_hotel" => CostaCity.Hotel + new Vector3(0f,0f,17f),
                 "press" => new(-48,0,43),
                 "workshop" => CostaBuildTuning.CityWorkshop + new Vector3(.9f,0,-5.4f),
                 "museum" => CostaCity.Museum + new Vector3(3.2f,0,-4.5f),

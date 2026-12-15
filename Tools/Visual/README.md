@@ -8,7 +8,7 @@ sRGB, 98.284 bytes com cabeçalho. São cenários analíticos pré-filtrados, n�
 capturas da cena, espelhos nem reflexos em tempo real.
 
 **Verificação A/B no jogo (Windows/Linux).** Entre em uma partida **solo**,
-em janela de até 1280×720, selecione a escala 3D a comparar e aperte **F6**.
+em janela de até 1280×720, selecione a escala 3D a comparar e aperte **F7**.
 Enquadre o letreiro da loja ao longo da rua, depois cabelo contra o céu,
 uma cerca com vãos e o asfalto em ângulo rasante. Faça **Shift+F8** uma vez
 por enquadramento. Não tire o foco da janela. **Esc** cancela. **F8** sem Shift

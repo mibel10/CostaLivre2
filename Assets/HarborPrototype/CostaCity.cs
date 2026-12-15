@@ -669,10 +669,10 @@ namespace CostaLivre
             art.MarkFootFloor(art.Box("Passeio da Orla de Calado", new(46f, .04f, 283f), new(6f, .08f, 30f),
                 LinenSign, true, "ExposedPaving", new Vector2(2f, 10f)), Floor.Stone);
             art.Box("Moldura do letreiro de Calado", LetreiroDeCalado + Vector3.right * .14f,
-                new(.22f, 1.24f, 7.6f), Districts[RegiaoCalado].Accent);
+                new(.22f, 1.24f, 7.6f), Districts[RegiaoCalado].Accent, solid: true);
             for (int lado = -1; lado <= 1; lado += 2)
                 art.Box("Suporte do letreiro de Calado", new(47.44f, 1.15f, 282.5f + lado * 3.4f),
-                    new(.24f, 2.3f, .24f), madeira);
+                    new(.24f, 2.3f, .24f), madeira, solid: true);
             PlacaDeCalado("ORLA DE CALADO", LetreiroDeCalado, 7.38f, 90);
             // Plantações baixas no lado de terra, fora do passeio e do acesso ao cais.
             for (int i = 0; i < 13; i++)
@@ -686,9 +686,11 @@ namespace CostaLivre
             for (int k = 0; k < 4; k++)
             {
                 float z = 275.75f + k * 1.63f;
-                art.BatchDecoration(new Vector3(59.37f,.69f,z), new(.107f,1.13f,.109f), verde);
+                art.Box("Poste do guarda-corpo do mirante",new Vector3(59.37f,.69f,z),
+                    new(.107f,1.13f,.109f), verde, solid: true);
             }
-            art.BatchDecoration(new Vector3(59.37f,1.19f,278.2f), new(.14f,.085f,5.12f), madeira);
+            art.Box("Corrimão do mirante",new Vector3(59.37f,1.19f,278.2f),
+                new(.14f,.085f,5.12f), madeira, solid: true);
             ApoiosDoDeck(madeira);
             PlacaDeCalado("MIRANTE DA MARÉ", new Vector3(53.32f,2.28f,280.71f), 3.4f, 0f);
 
@@ -699,7 +701,7 @@ namespace CostaLivre
                 float x = 53.5f + i * 6.4f;
                 for (int lado = -1; lado <= 1; lado += 2)
                     art.Box("Estaca do antigo cais de Calado", new(x, .28f, 289f + lado * 1.94f),
-                        new(.25f, 1.85f, .25f), madeira);
+                        new(.25f, 1.85f, .25f), madeira, solid: true);
             }
         }
 
@@ -921,8 +923,13 @@ namespace CostaLivre
 
         private void Barrier(Vector3 position, Vector3 size)
         {
-            art.Box("Perimeter seawall", position, size, Pavement, true, "Concrete",
-                new Vector2(Mathf.Max(size.x, size.z) / 3f, 1.2f));
+            // A física e a navegação mantêm exatamente o limite anterior.
+            var limite = new GameObject("Perimeter seawall");
+            limite.transform.SetParent(root, false);
+            limite.transform.localPosition = position;
+            limite.AddComponent<BoxCollider>().size = size;
+            art.AddNavigationBox(limite.transform.position, Quaternion.identity, size);
+            GuardaCorpo(position, size);
         }
 
         private static bool PontoNoRetangulo(float x, float z, Rect rect) =>
@@ -994,7 +1001,7 @@ namespace CostaLivre
                 art.Damage.Mark(pane, CostaWorldDamage.Surface.Glass, 10);
                 MontarVitrine(plan, wallX, wing, side);
                 art.Box("Metal entry column", new Vector3(entry.x + side * (opening*.5f+.13f), 1.58f, front - 0.22f),
-                    new Vector3(0.18f, 3.16f, 0.18f), trim, finish: HarborBlockout.Finish.Metal);
+                    new Vector3(0.18f, 3.16f, 0.18f), trim, solid: true, finish: HarborBlockout.Finish.Metal);
                 float bay = wallX;
                 Color frame = Color.Lerp(Glass, trim, 0.33f);
                 for (int mullion = -1; mullion <= 1; mullion++)
@@ -1005,8 +1012,23 @@ namespace CostaLivre
 
             }
 
-            art.Box("Lobby back", center + new Vector3(0, 1.65f, depth / 2 - 0.21f),
-                new Vector3(width - 0.84f, 3.3f, 0.42f), color, true, "Concrete", new Vector2(width / 2.4f, 2));
+            if (plan?.Purpose == CostaInteriorPlan.Use.Hotel)
+            {
+                // A saída de serviço no térreo é atravessável em ambos os sentidos.
+                // Duas paredes sólidas e verga, não um teleporte ou um gatilho atrás do muro.
+                const float vao = 2.6f;
+                float ala = (width - .84f - vao) / 2;
+                Vector3 fundos = center + Vector3.forward * (depth / 2 - .21f);
+                for (int lado = -1; lado <= 1; lado += 2)
+                    art.Box("Hotel · parede de serviço", fundos + new Vector3(lado * (ala + vao) / 2, 1.65f, 0),
+                        new Vector3(ala, 3.3f, .42f), color, true, "Concrete", new Vector2(ala / 2.4f, 2));
+                art.Box("Hotel · saída de serviço", fundos + Vector3.up * 2.9f,
+                    new Vector3(vao, .8f, .42f), trim, true);
+                art.NeonTrim(fundos + new Vector3(0, 2.7f, -.24f), new Vector3(vao, .08f, .07f), NeonCyan);
+            }
+            else
+                art.Box("Lobby back", center + new Vector3(0, 1.65f, depth / 2 - 0.21f),
+                    new Vector3(width - 0.84f, 3.3f, 0.42f), color, true, "Concrete", new Vector2(width / 2.4f, 2));
             if (plan == null || !plan.Vertical)
                 art.Box(name, center + new Vector3(0, (3.306f + height) / 2, 0),
                     new Vector3(width, height - 3.306f, depth), color, true, "Concrete", new Vector2(width / 2.4f, height / 2));

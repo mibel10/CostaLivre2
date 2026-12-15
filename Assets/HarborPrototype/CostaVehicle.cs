@@ -188,7 +188,53 @@ namespace CostaLivre
         internal float DirecaoAtual => steeringInput;
         internal float BodyLength => collisionSize.z;
         internal Vector3 CentroDeColisao => body.center;
-        internal Vector3 MeiasDimensoes => body.size * .5f - Vector3.one * .075f;
+        internal Quaternion RotacaoDeColisao => body.transform.rotation;
+        internal Vector3 MeiasDimensoes => body.size * .5f - new Vector3(.015f, .075f, .015f);
+
+        internal bool TrajetoLivre(Vector3 de, Vector3 ate, Quaternion inicio, Quaternion fim) =>
+            CostaVarredura.Livre(de, ate, inicio, fim, body.center, MeiasDimensoes,
+                body.transform, nearbyColliders, contacts);
+
+        // Proponha só uma correção curta pela normal de menor separação.
+        // O destino deve estar livre de TODOS os sólidos, no mesmo piso.
+        internal bool CorrigirEncaixe(Vector3 ponto, Quaternion rumo, out Vector3 livre)
+        {
+            livre = ponto;
+            int n = Physics.OverlapBoxNonAlloc(ponto + rumo * body.center, MeiasDimensoes, nearbyColliders,
+                rumo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (n == nearbyColliders.Length) return false;
+            float maior = .001f;
+            Vector3 ajuste = Vector3.zero;
+            for (int i = 0; i < n; i++)
+            {
+                var obstaculo = nearbyColliders[i];
+                if (obstaculo == body || obstaculo.transform.IsChildOf(Root)) continue;
+                if (!Physics.ComputePenetration(body, ponto, rumo, obstaculo, obstaculo.transform.position,
+                    obstaculo.transform.rotation, out Vector3 normal, out float profundidade)) continue;
+                if (Mathf.Abs(normal.y) > .2f || profundidade > .8f) return false;
+                if (profundidade <= maior) continue;
+                normal.y = 0;
+                ajuste = normal.normalized * (profundidade + .035f);
+                maior = profundidade;
+            }
+            if (ajuste.sqrMagnitude < .00001f) return false;
+            var proposto = ponto + ajuste;
+            if (!PodeRestaurarEm(proposto, rumo, null)) return false;
+            int pisos = Physics.RaycastNonAlloc(proposto + Vector3.up * .4f, Vector3.down,
+                contacts, .82f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (pisos == contacts.Length) return false;
+            bool apoiado = false;
+            for (int i = 0; i < pisos; ++i)
+                if (contacts[i].normal.y > .7f && !contacts[i].transform.IsChildOf(Root)) apoiado = true;
+            if (!apoiado) return false;
+            int hits = Physics.BoxCastNonAlloc(ponto + rumo * body.center, MeiasDimensoes, ajuste.normalized,
+                contacts, rumo, ajuste.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (hits == contacts.Length) return false;
+            for (int i = 0; i < hits; ++i)
+                if (contacts[i].collider != body && contacts[i].distance > .0001f) return false;
+            livre = proposto;
+            return true;
+        }
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
@@ -389,9 +435,7 @@ namespace CostaLivre
                         new(0.42f, 0.018f, 0.42f), new Color(0.51f, 0.53f, 0.54f), 90);
                 }
 
-                // O trânsito também pode entregar o carro ao jogador. Só a porta
-                // esquerda precisa de dobradiça no modelo simplificado.
-                if (detailed || side < 0)
+                // Mesmo no modelo reserva, ambos os lados precisam de dobradiça.
                 {
                     Transform door = new GameObject("Door hinge").transform;
                     door.SetParent(shell, false);
@@ -955,7 +999,9 @@ namespace CostaLivre
                 Vector3 heading = Quaternion.Euler(0, Mathf.LerpAngle(fromYaw, toYaw, 0.5f), 0) * Vector3.forward;
                 float speed = Mathf.Abs(currentSpeed) > Mathf.Abs(proposedSpeed) ? currentSpeed : proposedSpeed;
                 if ((!allowLateralSlide && Mathf.Abs(Vector3.Dot(direction, heading * Mathf.Sign(speed)) - 1f) * distance > 0.55f)
-                    || SimulatedTravel(from, rotation, direction, distance) + 0.25f < distance)
+                    || SimulatedTravel(from, rotation, direction, distance) + .075f < distance ||
+                    Mathf.Abs(Mathf.DeltaAngle(fromYaw, toYaw)) > .1f &&
+                    !TrajetoLivre(from, to, Quaternion.Euler(0, fromYaw, 0), rotation))
                     return false;
             }
 
@@ -1039,7 +1085,7 @@ namespace CostaLivre
         internal bool PodeRestaurarEm(Vector3 posicao, Quaternion rotacao, Collider jogador)
         {
             Vector3 centro = posicao + rotacao * body.center;
-            Vector3 metade = body.size * .5f - Vector3.one * .075f;
+            Vector3 metade = MeiasDimensoes;
             int n = Physics.OverlapBoxNonAlloc(centro, metade, nearbyColliders, rotacao,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             bool livre = n < nearbyColliders.Length;
@@ -1065,7 +1111,7 @@ namespace CostaLivre
             try
             {
                 Vector3 center = position + rotation * body.center;
-                Vector3 halves = body.size * 0.5f - Vector3.one * 0.075f;
+                Vector3 halves = MeiasDimensoes;
                 int overlaps = Physics.OverlapBoxNonAlloc(center, halves, nearbyColliders, rotation,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 if (overlaps == nearbyColliders.Length) return 0;
@@ -1251,15 +1297,21 @@ namespace CostaLivre
             {
                 Vector3 origin = Root.position;
                 Quaternion initial = Root.rotation;
+                bool encaixado = !PodeRestaurarEm(origin, initial, null);
+                if (encaixado && CorrigirEncaixe(origin, initial, out Vector3 solto))
+                {
+                    Root.position = solto;
+                    StopForBoarding();
+                    return true;
+                }
                 float requestedDistance = Speed * dt;
                 float requestedYaw = RollingYaw(steer * dt, requestedDistance, MaximumCurvature);
                 if (pitK > 0f)
                     requestedYaw += pitImpulso.Giro * pitK * dt;
                 Quaternion steering = initial * Quaternion.Euler(0, requestedYaw, 0);
                 Vector3 center = origin + Vector3.up * body.center.y;
-                Vector3 halves = body.size * 0.5f - Vector3.one * 0.075f;
-                if (requestedYaw != 0f && Physics.CheckBox(center, halves, steering,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                Vector3 halves = MeiasDimensoes;
+                if (requestedYaw != 0f && !TrajetoLivre(origin, origin, initial, steering))
                 {
                     steering = initial;
                     requestedYaw = 0f;
@@ -1267,6 +1319,10 @@ namespace CostaLivre
 
                 Quaternion bearing = Quaternion.Euler(0, slip, 0) * steering;
                 Vector3 direction = bearing * Vector3.forward * Mathf.Sign(speed);
+                // Uma sobreposição sem correção disponível só permite sair, nunca
+                // avançar para o lado oposto de uma parede a partir do interior.
+                if (encaixado)
+                    requestedDistance = SimulatedTravel(origin, initial, direction, requestedDistance);
                 float distance = requestedDistance;
                 Vector3 desvio = Vector3.zero;
                 if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, steering,
@@ -1387,6 +1443,13 @@ namespace CostaLivre
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                             Root.rotation = settled;
                     }
+                }
+                if (actualDistance > 0f && !PodeRestaurarEm(Root.position, Root.rotation, null) &&
+                    PodeRestaurarEm(origin, initial, null))
+                {
+                    Root.SetPositionAndRotation(origin, initial);
+                    StopForBoarding();
+                    return false;
                 }
                 if (actualDistance > 0f)
                     SpinWheels(Vector3.Dot(movement, Root.forward));

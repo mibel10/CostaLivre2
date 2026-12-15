@@ -306,11 +306,12 @@ namespace CostaLivre
                 if (outro != peer && outro.Ready && !outro.Pose.police && outro.Pose.squad == equipe)
                     membros++;
             // Se o grupo inteiro caiu, o primeiro a voltar pode não ser o líder.
-            // Só o plano ainda vigente no host comprova esse vínculo sem colegas online.
+            // Só o plano ou a campanha vigente no host comprovam o vínculo sem colegas online.
             bool vinculoDoPlano = golpes.TryGetValue(equipe, out var plano) && !plano.Encerrado &&
                 plano.fase != CostaHeistPlan.Fase.PagamentoPendente &&
                 (!plano.pausa || AgoraDoGolpe < plano.pausaAte) && plano.Indice(peer.ResumeKey) >= 0;
-            if (peer.Pose.police || membros >= 4 || membros == 0 && equipe != peer.Pose.id && !vinculoDoPlano)
+            if (peer.Pose.police || membros >= 4 || membros == 0 && equipe != peer.Pose.id && !vinculoDoPlano &&
+                !VinculoDaCampanha(peer, equipe))
                 peer.Pose.squad = 0;
         }
 

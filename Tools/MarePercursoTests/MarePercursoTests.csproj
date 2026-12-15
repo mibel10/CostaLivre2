@@ -19,15 +19,17 @@
     <Compile Include="../../Assets/HarborPrototype/CostaMareDeVirada.cs" Link="CostaMareDeVirada.cs" />
     <Compile Include="../../Assets/HarborPrototype/HarborRunMareDeVirada.cs" Link="HarborRunMareDeVirada.cs" />
     <Compile Include="../../Assets/HarborPrototype/HarborRunUltimoFrete.cs" Link="HarborRunUltimoFrete.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaVozFrete.cs" Link="CostaVozFrete.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaDialogueLevel.cs" Link="CostaDialogueLevel.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCheckpoint.cs" Link="CostaCheckpoint.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedger.cs" Link="CostaLedger.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLedgerPagamentos.cs" Link="CostaLedgerPagamentos.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSlots.cs" Link="CostaSlots.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaVagaDeRetomada.cs" Link="CostaVagaDeRetomada.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaArquivoTransacional.cs" Link="CostaArquivoTransacional.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaVehicle.Garagem.cs" Link="CostaVehicle.Garagem.cs" />
-    <Compile Include="../../Assets/HarborPrototype/CostaDesafioDeRitmo.cs" Link="CostaDesafioDeRitmo.cs" />
-    <Compile Include="../../Assets/HarborPrototype/CostaPulsoMusical.cs" Link="CostaPulsoMusical.cs" />
-    <Compile Include="../../Assets/HarborPrototype/CostaDueloDio.cs" Link="CostaDueloDio.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSideJobs.cs" Link="CostaSideJobs.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaConducao.cs" Link="CostaConducao.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaComercio.cs" Link="CostaComercio.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaBancoCampanha.cs" Link="CostaBancoCampanha.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaInvestigacao.cs" Link="CostaInvestigacao.cs" />

@@ -11,6 +11,13 @@ namespace CostaLivre
 
         internal static Estado Aplicar(Estado anterior, int efeito)
         {
+            // 4/5 = devolução discreta/acelerada; 6/7 = desvio nas duas abordagens.
+            // Os bits permanecem idempotentes mesmo depois de repetir o contrato.
+            if (efeito is >= 4 and <= 7)
+            {
+                anterior.rotas |= efeito < 6 ? 4 : 8;
+                efeito = (efeito & 1) + 1;
+            }
             if (efeito is 1 or 2)
             {
                 anterior.concluidos = Math.Min(1000000, anterior.concluidos + 1);
@@ -22,8 +29,15 @@ namespace CostaLivre
             return anterior;
         }
 
-        // Contato furtivo aumenta a venda de saque, sem alterar preços/IDs legados.
-        internal static int ValorDeVenda(Estado estado, int valor) => valor <= 0 ? 0 : valor + (estado.furtivos > 0 ? valor / 10 : 0);
+        internal static int Efeito(CostaHeistRun plano)
+        {
+            int abordagem = plano.abordagem == CostaHeistPlan.Abordagem.Furtiva ? 0 : 1;
+            return plano.alvo == 3 ? 4 + 2 * plano.rota + abordagem : 1 + abordagem;
+        }
+
+        internal static int ValorDeVenda(Estado estado, int valor) => valor <= 0 ? 0 :
+            (int)Math.Min(int.MaxValue, (long)valor + (estado.furtivos > 0 ? valor / 10 : 0) +
+                ((estado.rotas & 4) != 0 ? valor / 20 : 0));
     }
 
     [Serializable]
@@ -34,7 +48,7 @@ namespace CostaLivre
         public bool pago;
         internal CostaHeistReceipt Copiar() => (CostaHeistReceipt)MemberwiseClone();
         internal bool Valido() => !string.IsNullOrEmpty(run) && run.Length <= 100 && !string.IsNullOrEmpty(beneficiario) &&
-            beneficiario.Length <= 512 && valor is >= 0 and <= 1000000000 && efeito is >= 0 and <= 3;
+            beneficiario.Length <= 512 && valor is >= 0 and <= 1000000000 && efeito is >= 0 and <= 7;
 
         internal static bool Acrescentar(CostaHeistReceipt[] atual, CostaHeistReceipt[] pedidos, out CostaHeistReceipt[] novo)
         {

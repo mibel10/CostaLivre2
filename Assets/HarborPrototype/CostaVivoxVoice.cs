@@ -96,6 +96,19 @@ namespace CostaLivre
         internal bool IsTransmitting => IsInChannel && !inputMuted && PushToTalkActive;
         internal bool ProximityMode => proximityMode;
         internal int ParticipantCount => participants.Count;
+        internal bool FalandoAgora
+        {
+            get
+            {
+                if (OutputMuted || !IsInChannel) return false;
+                foreach (var item in participants)
+                {
+                    var p = item.Value;
+                    if (p != null && !p.IsSelf && !p.IsMuted && p.SpeechDetected) return true;
+                }
+                return false;
+            }
+        }
         internal VoiceState State { get; private set; } = VoiceState.Disabled;
         internal string Status { get; private set; } = "Voice off";
 
@@ -952,6 +965,7 @@ namespace CostaLivre
         internal bool IsInChannel => false;
         internal bool InputMuted => false;
         internal bool OutputMuted => false;
+        internal bool FalandoAgora => false;
         internal bool PushToTalk => true;
         internal bool PttNoControle => false;
         internal int GeracaoPtt => 0;

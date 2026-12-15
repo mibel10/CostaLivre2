@@ -154,16 +154,15 @@ namespace CostaLivre
             for (int side = -1; side <= 1; side += 2)
             {
                 int i = DoorIndex(side);
-                if (detailed)
-                {
-                    Transform hinge = new GameObject("Door hinge").transform;
-                    hinge.SetParent(shell, false);
-                    hinge.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : IsSportsBody ? 1.01f : .98f), .63f, .65f);
-                    doors[i] = hinge;
-                    if (Application.isMobilePlatform && art.MalhaDoAtelie("CabinesDaRua", "Macaneta") is Mesh puxador)
-                        art.FinishedModel(hinge, puxador, new Color(.16f,.18f,.20f), Finish.Rubber, true)
-                            .localPosition = MacanetaLocal(side);
-                }
+                // O trânsito também pode receber motorista e passageiro. O CLV1 Lite já
+                // contém as portas: use seus pivôs sem carregar a carroceria detalhada.
+                Transform hinge = new GameObject("Door hinge").transform;
+                hinge.SetParent(shell, false);
+                hinge.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : IsSportsBody ? 1.01f : .98f), .63f, .65f);
+                doors[i] = hinge;
+                if (detailed && Application.isMobilePlatform && art.MalhaDoAtelie("CabinesDaRua", "Macaneta") is Mesh puxador)
+                    art.FinishedModel(hinge, puxador, new Color(.16f,.18f,.20f), Finish.Rubber, true)
+                        .localPosition = MacanetaLocal(side);
                 for (int j = 0; j < 2; j++)
                 {
                     Transform wheel = new GameObject("Wheel").transform;
@@ -200,7 +199,7 @@ namespace CostaLivre
                     }
                     continue;
                 }
-                var parent = piece.Parent == 0 || !detailed ? shell : doors[piece.Parent - 1];
+                var parent = piece.Parent == 0 ? shell : doors[piece.Parent - 1];
                 Transform part = art.FinishedModel(parent, piece.Mesh, color, finish, true);
                 part.localPosition = parent == shell ? piece.Pivot : piece.Pivot - parent.localPosition;
                 if (piece.Kind is 0 or 2 or 8 or 13 or 14) art.Orla.Revestir(part, false);

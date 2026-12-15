@@ -432,20 +432,27 @@ namespace CostaLivre
                 Plano(exposicao, new(-2.3f, .67f, -3.3f), new(-1.8f, .59f, -2.6f)),
                 Plano(exposicao, new(1.9f, .95f, -3.4f), new(1.5f, .69f, -2.7f))
             };
-            cenaDoBanco.lines = new CostaCinematic.Line[]
+            cenaDoBanco.lines = new[]
             {
-                new() { start = .8f, seconds = 3.5f,
-                    portuguese = introducao
-                        ? capitulo == 0 ? "A maré deixou um núcleo adormecido na nossa galeria." : "O núcleo do Mirante guarda as últimas cores do crepúsculo."
-                        : capitulo == 0 ? "A primeira maré voltou a iluminar Calado." : "As duas exposições da costa voltaram a brilhar.",
-                    english = introducao
-                        ? capitulo == 0 ? "The tide left a sleeping core in our gallery." : "The Lookout core holds the last colors of dusk."
-                        : capitulo == 0 ? "The first tide brought Calado its light again." : "Both coastal exhibitions are shining again." },
-                new() { start = 4.3f, seconds = 3.4f,
-                    portuguese = introducao ? "Desperte-o com a partitura ou com o mosaico." :
-                        capitulo == 0 ? "A guia do Mirante agora pode receber você." : "As galerias continuam abertas para novos recordes.",
-                    english = introducao ? "Wake it with the score or the mosaic." :
-                        capitulo == 0 ? "The Lookout guide can now welcome you." : "The galleries remain open for new records." }
+                introducao
+                    ? capitulo == 0
+                        ? CostaCinematic.FalaLocal("galeria_calado_inicio", "Guia", .8f, 3.5f,
+                            "The tide left a sleeping core in our gallery.", "A maré deixou um núcleo adormecido na nossa galeria.")
+                        : CostaCinematic.FalaLocal("galeria_mirante_inicio", "Guia", .8f, 3.5f,
+                            "The Lookout core holds the last colors of dusk.", "O núcleo do Mirante guarda as últimas cores do crepúsculo.")
+                    : capitulo == 0
+                        ? CostaCinematic.FalaLocal("galeria_calado_retorno", "Guia", .8f, 3.5f,
+                            "The first tide brought Calado its light again.", "A primeira maré voltou a iluminar Calado.")
+                        : CostaCinematic.FalaLocal("galeria_mirante_retorno", "Guia", .8f, 3.5f,
+                            "Both coastal exhibitions are shining again.", "As duas exposições da costa voltaram a brilhar."),
+                introducao
+                    ? CostaCinematic.FalaLocal("galeria_instrucoes", "Guia", 4.3f, 3.4f,
+                        "Wake it with the score or the mosaic.", "Desperte-o com a partitura ou com o mosaico.")
+                    : capitulo == 0
+                        ? CostaCinematic.FalaLocal("galeria_calado_fim", "Guia", 4.3f, 3.4f,
+                            "The Lookout guide can now welcome you.", "A guia do Mirante agora pode receber você.")
+                        : CostaCinematic.FalaLocal("galeria_mirante_fim", "Guia", 4.3f, 3.4f,
+                            "The galleries remain open for new records.", "As galerias continuam abertas para novos recordes.")
             };
             if (cinematics.Play(cenaDoBanco, playerBody, player, () =>
             {
@@ -455,7 +462,7 @@ namespace CostaLivre
                     SetCursor(true);
                 if (resultado != null)
                     ShowWorldNotice(resultado);
-            }))
+            }, resposta: city?.Interiors?.GuiaDaExposicao(capitulo), narracaoLocal: true))
                 SetCursor(false);
             else
             {

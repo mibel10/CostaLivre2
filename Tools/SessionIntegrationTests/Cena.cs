@@ -44,8 +44,23 @@ namespace CostaLivre
         internal CostaSession(Mecanica[] carros, CostaWorldDamage dano, CostaTraffic trafego, CostaInteriors locais) =>
             throw new NotSupportedException();
 
-        internal sealed class CostaVehicle
+        internal sealed class CostaVehicle : ICostaAcessoAoCarro
         {
+            public bool Disponivel { get; set; } = true;
+            public Vector3 Direita => Vector3.right;
+            internal int portaBloqueada;
+            internal bool desviar;
+            public bool Saida(Vector3 centro, int lado, out Vector3 ponto)
+            {
+                ponto = centro + Vector3.right * lado * 1.64f;
+                return portaBloqueada != 2 && lado != portaBloqueada;
+            }
+            public bool Livre(Vector3 de, Vector3 ate) => !desviar || de.z > .8f || ate.z > .8f;
+            public bool Contorno(Vector3 porta, int indice, out Vector3 ponto)
+            {
+                ponto = porta + Vector3.forward;
+                return indice == 0;
+            }
             internal sealed class TransformTeste
             {
                 internal TransformTeste gameObject => this;
@@ -131,6 +146,14 @@ namespace CostaLivre
             internal bool TickCombat(float dt, object contexto, out bool explodiu) => explodiu = false;
             internal bool TryHitLocalized(Vector3 p, int dano, object contexto, out bool atingiu) => throw new NotSupportedException();
             internal void StopForBoarding() { }
+            internal void ResetCombat() { }
+            internal void SetDamage(Vector2 v) { }
+            internal bool PodeRestaurarEm(Vector3 p, Quaternion r, Collider jogador) => true;
+            internal bool CorrigirEncaixe(Vector3 p, Quaternion r, out Vector3 destino)
+            {
+                destino = p;
+                return false;
+            }
             internal void FollowPresentation() { }
         }
     }

@@ -152,7 +152,9 @@ namespace CostaLivre
                 noiteDoMirante.SetActive(true);
             float agora = Time.unscaledTime;
             luzDoMirante.intensity = 2.45f + .4f * Mathf.Sin(agora * .63f);
-            if (ambienteDoMirante.clip != null && agora >= proximaConversaDoMirante)
+            if (ambienteDoMirante.clip != null && agora >= proximaConversaDoMirante && !AudioDePrimeiroPlano &&
+                (player.transform.position - ambienteDoMirante.transform.position).sqrMagnitude < 15f * 15f &&
+                CostaAudioMix.TentarConversa(2, ambienteDoMirante.clip))
             {
                 ambienteDoMirante.Play();
                 proximaConversaDoMirante = agora + Mathf.Max(8f, ambienteDoMirante.clip.length + 4f);
@@ -216,6 +218,7 @@ namespace CostaLivre
             if ((followCamera.transform.position - CostaBanda.Locais[banda.local]).sqrMagnitude > 25f * 25f)
                 return;
             AudioSource som = audioDosPalcos[banda.local];
+            som.volume = CostaAudioMix.GanhoLocalDaMusica;
             float tempo = TempoDaBanda(banda);
             if (banda.fase == CostaBanda.Fase.Tocando && tempo >= 0)
             {

@@ -23,6 +23,17 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 
 ## Cenários
 
+- `historia`, `historia4` e `aberturas`: adesão no diário, não participantes,
+  comandos antigos, votação e saída da sala durante a cena, contatos,
+  decisões individuais, queda/retomada, falha, retry, expiração, falha de escrita
+  e encerramento de autoridade. A duração vem dos planos YAML de 16 aberturas;
+  a suíte não reproduz vídeo/áudio.
+- `liberdade`, `imperio` e `queda`: em dupla do capítulo 1 ao 16 por três rotas,
+  com papéis no Grande Golpe, tentativa de final indisponível e releitura do
+  livro por capítulo. Injeta-se a observação do carro e do comboio, a baixa
+  de cada guarda no domínio e o fim da perseguição, não o resultado da missão.
+  Seguem reais a máquina de estados, o embarque do passageiro, os comandos
+  e o processamento da recompensa. Não há direção nem combate físico na Unity.
 - `protocolo`: a pose completa e a compacta usam o mesmo receptor e a mesma
   versão. A comparação de bytes vale para o JSON desta suíte, não para a Unity.
 - `carona`: motorista e três passageiros, quedas, troca de banco e saída.

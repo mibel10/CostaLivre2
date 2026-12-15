@@ -52,11 +52,9 @@ namespace CostaLivre
                     Plano(mesa, new(2.1f,.7f,-3.4f), new(1.6f,.45f,-2.7f), 1.65f, 48)
                 };
                 planoDaAbertura.lines = new[] {
-                    new CostaCinematic.Line { start = .8f, seconds = 2.4f,
-                        expression = 0f }
+                    CostaCinematic.FalaLocal("orla_passagem", "Duda", .8f, 2.4f,
+                        "Rafa, over here. Something's wrong with the sound.", "Rafa, aqui. Tem alguma coisa errada no som.")
                 };
-                planoDaAbertura.lines[0].english = "Duda: Rafa, over here. Something's wrong with the sound.";
-                planoDaAbertura.lines[0].portuguese = "Duda: Rafa, aqui. Tem alguma coisa errada no som.";
             }
             else
             {
@@ -65,9 +63,9 @@ namespace CostaLivre
                     Plano(mesa, new(-3.3f,.65f,-4.1f), new(-2.65f,.52f,-3.5f), 2.1f, 49)
                 };
                 planoDaAbertura.lines = new[] {
-                    new CostaCinematic.Line { start = .47f, seconds = 2.4f,
-                        english = "Radio: Move before dawn. Take the manifest before anyone sees.",
-                        portuguese = "Rádio: Antes do amanhecer. Peguem o manifesto sem deixar ninguém ver." }
+                    CostaCinematic.FalaLocal("orla_transmissao", "Rádio", .47f, 2.4f,
+                        "Move before dawn. Take the manifest before anyone sees.",
+                        "Antes do amanhecer. Peguem o manifesto sem deixar ninguém ver.")
                 };
             }
             float yawAntes = yaw, pitchAntes = pitch;
@@ -77,7 +75,7 @@ namespace CostaLivre
                 pitch = pitchAntes;
                 SetCursor(true);
                 fim?.Invoke();
-            }))
+            }, resposta: chegada ? dudaDaAbertura : null, narracaoLocal: true))
                 return false;
             touch?.ResetInput();
             ClearFootInput();

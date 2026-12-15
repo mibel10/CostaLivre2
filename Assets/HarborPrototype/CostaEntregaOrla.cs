@@ -54,7 +54,7 @@ namespace CostaLivre
                 finish: HarborBlockout.Finish.Metal);
             for (int lado = -1; lado <= 1; lado += 2)
                 arte.Part(rota, PrimitiveType.Cube, "Coluna da marquise", Marquise + new Vector3(lado * 2f, -1.18f, .95f),
-                    new Vector3(.12f, 2.25f, .13f), reboco);
+                    new Vector3(.12f, 2.25f, .13f), reboco, solid: true);
             arte.Sign("TELHADOS", new Vector3(52.75f, 1.35f, 48.75f), .12f, destaque);
             arte.Sign("ENTREGAS", Destino + new Vector3(0, 1.5f, .8f), .13f, destaque);
             arte.Part(rota, PrimitiveType.Cube, "Área de entrega", Destino + Vector3.up * .021f,

@@ -57,14 +57,7 @@ namespace CostaLivre
             };
         }
 
-        internal float LimiteDosPneus(int mascara) => CountBits(mascara) switch
-        {
-            0 => TopSpeed,
-            1 => TopSpeed * .75f,
-            2 => TopSpeed * .45f,
-            3 => TopSpeed * .20f,
-            _ => 10f / 3.6f
-        };
+        internal float LimiteDosPneus(int mascara) => CostaConducao.LimiteAvariado(TopSpeed, CountBits(mascara));
 
         internal static float TracaoDanificada(int mascara) => CountBits(mascara) >= 3 ? .22f : 1f;
 

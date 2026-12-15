@@ -14,6 +14,7 @@ namespace CostaLivre
         {
             public int lojas, niveis, clientes, vendas;
             public long proximoAtendimento;
+            public long proximoLanche;
         }
 
         internal static string Nome(int local) => local switch
@@ -22,6 +23,12 @@ namespace CostaLivre
             2 => L("Heron Island stall", "Banca das Garças"),
             _ => L("Waterfront snack bar", "Lanchonete da Orla")
         };
+
+        internal const int Pastel = 3, Suco = 4;
+        internal static int PrecoLanche(int acao) => acao == Pastel ? 8 : acao == Suco ? 5 : 0;
+        internal static int VidaLanche(int acao) => acao == Pastel ? 15 : acao == Suco ? 8 : 0;
+        internal static bool PrecisaLanche(int vida, int limite, float folego, float maximo) =>
+            vida > 0 && (vida < limite || folego < maximo - .05f);
 
         internal static int Nivel(Conta conta, int local) => conta.niveis >> (local * 2) & 3;
         internal static int Custo(Conta conta, int local) => 300 + (Nivel(conta, local) + local) * 180;
@@ -52,6 +59,11 @@ namespace CostaLivre
                     conta.vendas += valor;
                     conta.proximoAtendimento = agora + 18;
                     return true;
+                case Pastel or Suco when local == 0 && dinheiro >= PrecoLanche(acao) && agora >= conta.proximoLanche:
+                    // Não misturar o intervalo do consumo com o atendimento de clientes.
+                    dinheiro -= PrecoLanche(acao);
+                    conta.proximoLanche = agora + 5;
+                    return true;
                 default:
                     return false;
             }
@@ -59,7 +71,11 @@ namespace CostaLivre
 
         internal static int Perto(Vector3 ponto)
         {
-            for (int i = 0; i < Pontos.Length; i++)
+            // Frente do balcão, sem atingir a cozinha ou atravessar a parede.
+            Vector3 delta = ponto - Pontos[0];
+            if (Math.Abs(delta.x) <= 1.7f && Math.Abs(delta.y) <= .65f && delta.z >= -2.15f && delta.z <= .87f)
+                return 0;
+            for (int i = 1; i < Pontos.Length; i++)
                 if (CostaSede.Perto(ponto, Pontos[i]))
                     return i;
             return -1;

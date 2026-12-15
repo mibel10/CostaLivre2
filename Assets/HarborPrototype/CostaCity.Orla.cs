@@ -47,9 +47,9 @@ namespace CostaLivre
                 // Taludes dos dois lados da estrada. O pé nunca entra na faixa
                 // transitável; os cortes terminam antes dos bairros seguintes.
                 float z = area.yMin;
-                float extensao = z-anterior-.16f;
-                art.Serra(new(HighwayArea.xMin-.04f,0,anterior+.08f), -90, extensao, 66, 12, 3+i, PedraDaSerra, leve);
-                art.Serra(new(HighwayArea.xMax+.04f,0,z-.08f), 90, extensao, 71, 7, 5+i, Musgo, leve);
+                float extensao = z-anterior;
+                art.Serra(new(HighwayArea.xMin,0,anterior), -90, extensao, 66, 12, 3+i, PedraDaSerra, leve);
+                art.Serra(new(HighwayArea.xMax,0,z), 90, extensao, 71, 7, 5+i, Musgo, leve);
                 art.Serra(new(area.xMin-.04f,0,z), -90, area.height, 59, 17+3*i, i*1.73f, PedraDaSerra, leve);
                 // O cais de Calado vê o mar; os demais bairros têm uma faixa
                 // de restinga baixa entre o muro e a lâmina d'água.
@@ -64,23 +64,14 @@ namespace CostaLivre
 
         private void HorizonteDaCosta(bool leve)
         {
-            // Silhuetas agrupadas por célula, sem física, moradores ou luzes em tempo real.
+            // Silhuetas agrupadas por bairro, sem física, moradores ou luzes em tempo real.
             for (int i = 0; i < Districts.Length; i++)
             {
                 float z = Districts[i].Center;
                 art.Serra(new(278, 0, z + 124), 90, 242, 105, 34 + 5 * i, 6 + i,
                     SerraDistante, leve, cabo: true);
-                for (int j = -5; j <= 5; j++)
-                {
-                    float x = -156 - (j * j + i) % 4 * 6;
-                    float centro = z + j * 11;
-                    float altura = 22 + ((j + 5) * 13 + i * 7) % 26;
-                    art.BatchDecoration(new(x, altura * .5f - 2, centro), new(10, altura, 9),
-                        j % 2 == 0 ? SerraDistante : PedraDaSerra);
-                    for (int andar = 0; andar < (leve ? 1 : 3); andar++)
-                        art.BatchDecoration(new(x + 5.05f, altura - 4 - 3 * andar, centro),
-                            new(.12f, .65f, 5), andar == 1 ? Brisa : Brass);
-                }
+                art.SilhuetaDoBairro(i, z, Color.Lerp(PedraDaSerra, SerraDistante, .35f + .2f*i),
+                    new(.75f, .53f, .28f), leve);
             }
             // Galeria além do limite norte, com o asfalto desaparecendo na sombra.
             float fim = HighwayEnd;
@@ -89,7 +80,60 @@ namespace CostaLivre
             art.BatchDecoration(new(HighwayX, 3.4f, fim + 4), new(17, 7, .3f), sombra);
             art.BatchDecoration(new(HighwayX, 7, fim + 2), new(21, 2, 5), PedraDaSerra);
             for (int lado = -1; lado <= 1; lado += 2)
+            {
                 art.BatchDecoration(new(HighwayX + lado * 9, 3, fim + 2), new(2, 6, 5), PedraDaSerra);
+                art.NeonTrim(new(HighwayX + lado * 6, 5.88f, fim + .54f), new(1,.10f,.22f), Brass);
+            }
+            // A cancela sobre o limite físico sinaliza por que o túnel não é transitável.
+            art.BatchDecoration(new(HighwayX, 1, fim), new(16,.36f,.26f), LinenSign);
+            for (int faixa = -7; faixa <= 7; faixa += 2)
+                art.BatchDecoration(new(HighwayX + faixa, 1, fim - .14f), new(.84f,.36f,.05f), Argila);
+            art.LetrasDoCais("COSTA", new(HighwayX, 7, fim - .53f), .85f, LinenSign, leve: leve);
+        }
+
+        private void GuardaCorpo(Vector3 p, Vector3 medida)
+        {
+            bool lateral = medida.z > medida.x;
+            float extensao = Mathf.Max(medida.x, medida.z);
+            bool tunel = !lateral && Mathf.Abs(p.z - HighwayEnd) < .05f;
+            bool cais = lateral ? p.x > 0 && p.z <= Districts[RegiaoCalado].Center : p.z == 22;
+            bool sul = p.z < 0;
+            if (!lateral)
+                foreach (var distrito in Districts)
+                    if (Mathf.Abs(distrito.Area.yMin - p.z) < .05f) sul = true;
+            Vector3 eixo = lateral ? Vector3.forward : Vector3.right;
+            Vector3 lado = lateral ? Vector3.right * (p.x > HighwayX ? 1 : -1) : Vector3.forward * (sul ? -1 : 1);
+            Vector3 Medida(float comprimento, float altura, float largura) =>
+                lateral ? new(largura, altura, comprimento) : new(comprimento, altura, largura);
+            void Trecho(float inicio, float fim)
+            {
+                int partes = Mathf.CeilToInt((fim-inicio) / 12f);
+                float passo = (fim-inicio) / partes;
+                for (int i = 0; i < partes; i++)
+                {
+                    Vector3 centro = p + eixo * (inicio + (i + .5f) * passo);
+                    // O avental fica sob o nível da rua e cobre o pé enterrado
+                    // da serra. Não prolongar a terra por cima do mar navegável.
+                    if (!cais)
+                    {
+                        float profundidade = 14f + i%3;
+                        art.BatchDecoration(centro + lado * (profundidade*.5f-.06f) - Vector3.up * (.25f+i%3*.015f),
+                            Medida(passo+.04f,.44f,profundidade), Musgo);
+                    }
+                    art.BatchDecoration(centro + Vector3.up*.21f, Medida(passo,.46f,.37f), Pavement);
+                    art.BatchDecoration(centro + Vector3.up*.95f, Medida(passo,.13f,.18f), cais ? Brisa : Stone);
+                    for (int j = -1; j <= 1; j+=2)
+                        art.BatchDecoration(centro + eixo * (passo*.25f*j) + Vector3.up*.69f,
+                            Medida(.14f,.54f,.14f), Stone);
+                }
+            }
+            p.y = 0;
+            if (tunel)
+            {
+                Trecho(-extensao*.5f, HighwayX-p.x-8);
+                Trecho(HighwayX-p.x+8, extensao*.5f);
+            }
+            else Trecho(-extensao*.5f, extensao*.5f);
         }
 
         private void LimitesDeSantaLuz(bool leve)
@@ -128,9 +172,9 @@ namespace CostaLivre
                 float x = lado*5.92f;
                 // Os pilares conservam os eixos e as bases originais. A canelura
                 // escura corre pelos dois lados; as faixas de latão não flutuam.
-                art.BatchDecoration(new(x,.39f,z),new(.56f,.78f,.56f),LinenSign);
+                art.Box("Base do pórtico",new(x,.39f,z),new(.56f,.78f,.56f),LinenSign,true);
                 art.BatchDecoration(new(x,.84f,z),new(.51f,.12f,.51f),Brass);
-                art.BatchDecoration(new(x,2.78f,z),new(.38f,3.76f,.38f),Brisa);
+                art.Box("Pilar do pórtico",new(x,2.78f,z),new(.38f,3.76f,.38f),Brisa,true);
                 if (!leve)
                     art.BatchDecoration(new(x,2.78f,z),new(.155f,3.76f,.42f),Marinho);
                 art.BatchDecoration(new(x,4.76f,z),new(.55f,.20f,.52f),Brass);
@@ -294,7 +338,7 @@ namespace CostaLivre
             var placa = CostaEntregaOrla.Destino + new Vector3(0,1.5f,.881f);
             art.BatchDecoration(placa,new(2.48f,.44f,.115f),Marinho);
             for(int s=-1; s<=1; s+=2)
-                art.BatchDecoration(placa+new Vector3(s*1.08f,-.71f,0),new(.073f,1.42f,.073f),Zinco);
+                art.Box("Apoio da placa de entrega",placa+new Vector3(s*1.08f,-.71f,0),new(.073f,1.42f,.073f),Zinco,true);
             // A primeira saliência apoia a seta pelo fundo, nas costas da placa.
             var seta = CostaEntregaOrla.PontosSeguros[2] + new Vector3(-2.25f,.51f,-2.165f);
             art.BatchDecoration(seta,new(2.28f,.404f,.12f),Marinho);
@@ -546,12 +590,14 @@ namespace CostaLivre
             foreach(float z in new[]{276.48f,279.95f})
             {
                 float y = .21f + CostaEscalaHumana.Assento;
-                art.BatchDecoration(new(56.3f,y-.054f,z),new(1.86f,.108f,.46f),madeira);
+                // O tampo bloqueia a passagem; os pés não precisam de três contatos.
+                art.Box("Banco do mirante",new(56.3f,y-.054f,z),new(1.86f,.108f,.46f),madeira,true);
                 for(int lado=-1; lado<=1; lado+=2)
                     art.BatchDecoration(new(56.3f+lado*.727f,.38f,z),new(.104f,.357f,.389f),Marinho);
             }
             for(int s=-1; s<=1; s+=2)
-                art.BatchDecoration(new(53.32f+s*1.415f,1.245f,280.771f),new(.107f,2.1f,.102f),madeira);
+                art.Box("Suporte da placa do mirante",new(53.32f+s*1.415f,1.245f,280.771f),
+                    new(.107f,2.1f,.102f),madeira,true);
         }
     }
 }

@@ -5,6 +5,32 @@ namespace CostaLivre
     // Cálculos em m/s e graus, sem depender da cena, de buffers nem do FPS.
     internal static class CostaConducao
     {
+        // Cronômetro concedido apenas ao concluir a animação de entrada.
+        internal static float PrazoDeEscolta(float metros) =>
+            Math.Clamp(25f + .42f * metros, 45f, 420f);
+
+        internal static float MargemDeGiro(float raio, float graus)
+        {
+            // A maior distância de um vértice à sua posição na orientação
+            // média é a corda correspondente à metade do giro.
+            return 2f * raio * (float)Math.Sin(Math.Min(180f, Math.Abs(graus)) * Math.PI / 720d);
+        }
+
+        internal static float VelocidadeDeContato(float normalOrigem, float normalDestino)
+        {
+            if (!float.IsFinite(normalOrigem) || !float.IsFinite(normalDestino)) return 0f;
+            return Math.Clamp(normalDestino - normalOrigem, 0f, 180f);
+        }
+
+        internal static float LimiteAvariado(float maxima, int quantidade) => quantidade switch
+        {
+            0 => maxima,
+            1 => maxima * .75f,
+            2 => maxima * .45f,
+            3 => maxima * .20f,
+            _ => Math.Min(maxima, 10f / 3.6f)
+        };
+
         private static float Faixa(float t)
         {
             t = Math.Clamp(t, 0f, 1f);

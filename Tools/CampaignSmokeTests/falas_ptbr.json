@@ -1,0 +1,77 @@
+{
+  "frete_avenida": {
+    "personagem": "Rui",
+    "pt": "Sobe a avenida e vira à direita no mercado.",
+    "sha256": "490e11a31105ac0e52a50ca0d293792c07c915614824a22f4c4571f5cfe13184"
+  },
+  "frete_barca": {
+    "personagem": "Rui",
+    "pt": "Ué, essa barca não tava parada?",
+    "sha256": "113fdbb247090dcad716ed1a3fdff5dc589422a9c224b24b9a95141282abd733"
+  },
+  "frete_convite": {
+    "personagem": "Rui",
+    "pt": "O show começa em dez. Não pergunta por que a barca tá acesa.",
+    "sha256": "8068c9350d2a607f860f328cd9ecb7968d31611ea8adccb1bcd69e911977f428"
+  },
+  "frete_enchente": {
+    "personagem": "Lia",
+    "pt": "Essa barca parou de rodar na enchente.",
+    "sha256": "e1ae3573a180b34250c6b9df2d1edd07984f1d86a3c641599b36159172bb4422"
+  },
+  "frete_mercado": {
+    "personagem": "Rui",
+    "pt": "Corta pelo mercado. Maneira nas curvas.",
+    "sha256": "c98464f8d4021b58d5c3d7d8a5356f2dd118ca35e209c602ad4bd47573e1aa75"
+  },
+  "frete_palco": {
+    "personagem": "Lia",
+    "pt": "Esquece o som. Olha atrás do palco.",
+    "sha256": "f5ae7ca21f6c1a1760b27c786192bbe4cd89a864010c2276ec2d66d115485a72"
+  },
+  "frete_portao": {
+    "personagem": "Lia",
+    "pt": "Portão aberto. Estaciona na faixa.",
+    "sha256": "0837ccf3d0f8abcb1e43402654b13c96ffbee3b13c512b4def20e170e86c86aa"
+  },
+  "frete_som": {
+    "personagem": "Rui",
+    "pt": "Um, dois. Tá me ouvindo aí no píer?",
+    "sha256": "910cfa4b3d0fe4d38c6655af1825c809a1ef7e0c220756c05a5c461d34d2d1e8"
+  },
+  "galeria_calado_fim": {
+    "personagem": "Guia",
+    "pt": "A guia do Mirante agora pode receber você.",
+    "sha256": "9483fd9257004e747d7398566add1c2c97d39ae6de2c41c55aa48b42db0d9611"
+  },
+  "galeria_calado_inicio": {
+    "personagem": "Guia",
+    "pt": "A maré deixou um núcleo adormecido na nossa galeria.",
+    "sha256": "fb6cc7c531ed598eeb76c2917d125fcef2e3b68d86b6ab7a1f10c27ff43c1da4"
+  },
+  "galeria_calado_retorno": {
+    "personagem": "Guia",
+    "pt": "A primeira maré voltou a iluminar Calado.",
+    "sha256": "2b8e7854b55cf91607be0fb5ee2e659590ad78738bb90e2335eee36669b606f9"
+  },
+  "galeria_instrucoes": {
+    "personagem": "Guia",
+    "pt": "Desperte-o com a partitura ou com o mosaico.",
+    "sha256": "7e887ad6e319c7fa60473c0af017a1a7d53eb87249f63c24df9203b01c7beb4d"
+  },
+  "galeria_mirante_fim": {
+    "personagem": "Guia",
+    "pt": "As galerias continuam abertas para novos recordes.",
+    "sha256": "47ac544b77259295ce0c941841fb143697a4666a13d4f327617fa49117e9f661"
+  },
+  "galeria_mirante_inicio": {
+    "personagem": "Guia",
+    "pt": "O núcleo do Mirante guarda as últimas cores do crepúsculo.",
+    "sha256": "6febecb6899d03a424fc92f4a8c720b2c05c8a6a68e8631d475acdb7530ae41c"
+  },
+  "galeria_mirante_retorno": {
+    "personagem": "Guia",
+    "pt": "As duas exposições da costa voltaram a brilhar.",
+    "sha256": "ddfff0b7dfa738a5c6f4e799c3da15e5ac3bf3aaf445b0613682501f6a132dad"
+  }
+}

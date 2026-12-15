@@ -92,6 +92,8 @@ class Program {
     int resets;
     bool Pressed(Button b,TouchControl c)=>b.WasPressedThisFrame();
     bool RestaurarUltimoFrete()=>false; bool RestoreCheckpoint()=>false;
+    bool replayAtivo;
+    bool ReiniciarReplayEmCurso()=>replayAtivo;
     void ResetRun()=>resets++;
     string L(string a,string b)=>a;
     void ShowMenu(bool pause) {InterromperPtt(); inMenu=true;}
@@ -170,6 +172,8 @@ class Program {
         Verify("tela de falha",false,false,1);deathScreen.BlocksGameplay=false;
         Frame(37);Frame(37.2,b:true);session.Online=false;Frame(37.3,b:true);
         Verify("offline interrompe",false,false,1);
+        Frame(38);replayAtivo=true;Frame(38.3,true);Frame(38.8,true);
+        Verify("Start em replay solo não reinicia a partida nem fala",false,false,1);
         Console.WriteLine($"{n} cenários PTT de ramos reais com Input, tempo e serviço Vivox de teste; {VivoxService.Instance.calls} atualizações simuladas do microfone.");
     }
     public static void Main()=>new Program().Run();

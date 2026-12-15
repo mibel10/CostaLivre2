@@ -41,16 +41,16 @@ ordem(sede, "if (IsSinglePlayer && secondPlayer == null)", "DesenharLinha02();")
 exige("IsSinglePlayer && CostaOrlaPorto.Clube.Dentro" in sede, "acesso interno solo")
 exige("if (linha02.Ativa) AtualizarLinha02();" in sede, "tick só durante a tentativa")
 for trava in ("!IsSinglePlayer", "secondPlayer != null", "deathScreen.BlocksGameplay", "suspendedCampaign != null",
-              "campaignRunner.BloqueiaDesafioDeRitmo", "campaignRunner.ContatoAtivoPerto",
+              "campaignRunner.BloqueiaAtividadeLocal", "campaignRunner.ContatoAtivoPerto",
               "inicio.transfer == CostaMareDeVirada.Frete", "campaignRunner.EtapaEmExecucao == 0",
               "Contexto.PriorizarCampanha(perto,bloqueio,OferecerFrete", "cityMap.Waypoint.HasValue", "CostaSlots.Atual", "campaignRunner?.NoEmExecucao",
               "campaignRunner?.ExecucaoSolo", "campaignRunner?.EtapaEmExecucao", "linha02.Compativel(ContextoLinha02())"):
     exige(trava in local, f"proteção: {trava}")
-ordem(campanha, "internal bool BloqueiaDesafioDeRitmo", "etapa.timeLimit > 0f",
+ordem(campanha, "internal bool BloqueiaAtividadeLocal", "etapa.timeLimit > 0f",
       "etapa.type == CostaCampaign.StageType.EscapePolice", "return true;",
       "if (etapa.type == CostaCampaign.StageType.ReachLocation)", "return false;")
 exige("new(38, 0, 40)" in ler("CostaSede"), "ponto externo da sede no ensaio de distância")
-exige("Pontos = { new(-28, 0, 44)" in ler("CostaComercio"), "lanchonete inicial no ensaio")
+exige("Pontos = { new(-15, 0, 46)" in ler("CostaComercio"), "lanchonete inicial no ensaio")
 exige("sqrMagnitude < 68f * 68f" in campanha, "limiar exato de proximidade da campanha")
 exige("etapaFrete == FreteEtapa.Disponivel && ProgressoFrete == 0" in ler("HarborRunUltimoFrete"),
       "só o convite não aceito pode ter exceção")

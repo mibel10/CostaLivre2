@@ -24,6 +24,7 @@ namespace CostaLivre
         private CinemachineTrack track;
         private CostaCinematic sequence;
         private HarborCharacter actor, interlocutor;
+        private bool narracao;
         private readonly Func<Vector3, Vector3, float, float> medirBraco;
         private readonly Func<bool> reduzirMovimento;
         private Pose anchor, gameplay;
@@ -47,6 +48,7 @@ namespace CostaLivre
         // fim da cena. A posse da câmera acaba em Release, não nesse descarte.
         internal bool Active => !ReferenceEquals(sequence, null);
         private bool VinculosValidos => sequence != null && camera != null && actor?.Root != null &&
+            (interlocutor == null || interlocutor.Root != null) &&
             stage != null && director != null && timeline != null && track != null && brain != null && voice != null &&
             clips != null && clips[^1] != null;
         internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
@@ -81,7 +83,7 @@ namespace CostaLivre
             ponto.x is >= -100000f and <= 100000f && ponto.y is >= -100000f and <= 100000f &&
             ponto.z is >= -100000f and <= 100000f;
 
-        internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false, HarborCharacter resposta = null)
+        internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false, HarborCharacter resposta = null, bool narracaoLocal = false)
         {
             if (Active || asset == null || body?.Root == null || collider == null || camera == null ||
                 stage == null || director == null || brain == null || voice == null ||
@@ -96,6 +98,7 @@ namespace CostaLivre
             usarCartaoInicial = cartaoInicial;
             actor = body;
             interlocutor = resposta;
+            narracao = narracaoLocal;
             anchor = new Pose(body.Root.position, body.Root.rotation);
             gameplay = new Pose(camera.transform.position, camera.transform.rotation);
             gameplayFov = camera.fieldOfView;
@@ -198,7 +201,11 @@ namespace CostaLivre
 
         internal void Sincronizar(float segundos)
         {
-            if (Active && skipElapsed < 0 && segundos > elapsed + .15f) elapsed = segundos;
+            if (!Active || skipElapsed >= 0 || !float.IsFinite(segundos) || segundos <= elapsed + .15f) return;
+            elapsed = segundos;
+            // O salto pode permanecer dentro da mesma fala. Reposicione também o áudio
+            // no próximo Sample, em vez de deixar a voz alguns segundos atrás da legenda.
+            if (activeLine >= 0) activeLine = -2;
         }
 
         internal void Tick(bool pularPeloAtalho = false)
@@ -235,6 +242,9 @@ namespace CostaLivre
             // infinita/indefinida do Playable não pode reter os comandos.
             if (CostaPlanos.Terminou(elapsed, clips[^1].end))
             {
+                // O início/fim do prólogo coletivo pertence ao host, não ao FPS local.
+                // Só segure o último quadro por uma folga curta se o snapshot atrasar.
+                if (VotarParaPular != null && elapsed < clips[^1].end + .75d) return;
                 Finish();
                 return;
             }
@@ -293,7 +303,7 @@ namespace CostaLivre
                 {
                     var entry = sequence.lines[line];
                     subtitle = L(entry.english, entry.portuguese);
-                    if (entry.voice != null)
+                    if (entry.voice != null && time - entry.start < entry.voice.length)
                     {
                         voice.clip = entry.voice;
                         // AudioSource.volume stays at unity or below; gain matching uses a
@@ -320,7 +330,11 @@ namespace CostaLivre
                     1 - Mathf.Exp(-Time.unscaledDeltaTime * 33));
                 float local = time - entry.start;
                 float foco = CostaPlanos.Atencao(local, entry.seconds);
-                (line == 1 && interlocutor != null ? interlocutor : actor).Speak(mouth, entry.expression, local / entry.seconds, World(entry.gestureTarget),
+                // A âncora de câmera pode ser o protagonista mesmo quando quem fala
+                // está fora do quadro (rádio, guia da galeria) ou na mesa de som.
+                var falante = narracao || (line & 1) != 0 && interlocutor != null ? interlocutor : actor;
+                falante?.Speak(mouth, entry.expression, local / entry.seconds,
+                    narracao ? actor.Root.position + Vector3.up * 1.5f : World(entry.gestureTarget),
                     gesticular: !suave, atencao: foco, emCena: !suave);
             }
 
@@ -432,6 +446,7 @@ namespace CostaLivre
             skipElapsed = 0f;
             voice.Stop();
             actor.ClearExpression();
+            interlocutor?.ClearExpression();
             brain.enabled = false;
             director.Stop();
             camera.transform.SetPositionAndRotation(skipFrom.position, skipFrom.rotation);
@@ -462,9 +477,9 @@ namespace CostaLivre
             VotarParaPular = null;
             VotoEnviado = false;
             sequence = null;
-            actor?.ClearExpression();
+            if (actor?.Root != null) actor.ClearExpression();
             actor = null;
-            interlocutor?.ClearExpression();
+            if (interlocutor?.Root != null) interlocutor.ClearExpression();
             interlocutor = null;
             ended = null;
             if (voice != null)

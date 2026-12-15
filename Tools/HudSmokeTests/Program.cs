@@ -136,4 +136,22 @@ foreach (bool direita in new[] { true, false })
     Verificar(coluna.Y > altura * .62f && coluna.Y + 2*coluna.Altura + 6 < altura &&
         coluna.Largura >= 48 && coluna.Altura >= 36, "alvos na área segura e abaixo de correr");
 }
+foreach (var (w, h, margem, topo) in new[]{ (745f,420f,179f,155f), (740f,520f,166f,213f),
+    (740f,520f,222f,192f), (960f,590f,179f,155f), (1500f,610f,166f,213f) })
+foreach (bool carro in new[] { false, true })
+foreach (float px in new[] { w*.37f, w*.5f, w*.63f })
+foreach (float py in new[] { h*.39f, h*.53f, h*.74f })
+foreach (bool atras in new[] { false, true })
+for (float x = -100; x < w + 110; x += 41)
+for (float y = -30; y < h + 60; y += 33)
+{
+    var b = CostaControlesHud.Farol(x, y, w, h, margem, topo, px, py, carro, atras, x < w*.5f);
+    Verificar(b.X >= margem + 43.99f && b.X <= w - margem - 43.99f && b.Y >= 0f &&
+        b.Y + 34f <= h*.66f + .01f, "distância na área segura antes das legendas");
+    Verificar(Math.Abs(b.X-px) >= 45.99f + (carro ? Math.Min(w*.17f,143f) : 49f) ||
+        b.Y + 34f <= py + .01f, "marcador fora da silhueta");
+    if (atras) Verificar(b.Seta == (x < w*.5f ? -1 : 1), "seta atrás da câmera");
+    else if (x > w*.09f && x < w*.91f)
+        Verificar(b.Seta == (y < h*.08f ? -2 : y > h*.77f ? 2 : 0), "seta vertical e marcador em tela");
+}
 Console.WriteLine($"{total} verificações de analógico, destino, resposta tátil, capa, pausa e PTT passaram.");

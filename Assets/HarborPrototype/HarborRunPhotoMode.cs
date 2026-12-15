@@ -33,7 +33,7 @@ namespace CostaLivre
         {
             Keyboard keys = Keyboard.current;
             Gamepad pad = CostaUi.MenuPad;
-            bool toggle = keys?.f6Key.wasPressedThisFrame == true;
+            bool toggle = keys?.f7Key.wasPressedThisFrame == true && (photoActive || !bindings.EmUso("<Keyboard>/f7"));
             bool padEnter = pad != null && pad.leftStickButton.isPressed && pad.rightStickButton.isPressed &&
                 (pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame);
 
@@ -550,8 +550,8 @@ namespace CostaLivre
                 : pad
                 ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: framing grid   Start: help\nHold LB + RB and press D-pad ← / → to tilt; ↑ to level",
                     "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda\nSegure LB + RB e use D-pad ← / → para inclinar; ↑ para nivelar")
-                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nR: pick target   G: framing grid   H: help\nHold Z / C to tilt; Z + C to level",
-                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F7 / Esc: exit\nR: pick target   G: framing grid   H: help\nHold Z / C to tilt; Z + C to level",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F7 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
             if (!pad)
                 instructions += L("\nF8: compare presets   Shift+F8: compare FSR in motion", "\nF8: comparar perfis   Shift+F8: comparar FSR em movimento");

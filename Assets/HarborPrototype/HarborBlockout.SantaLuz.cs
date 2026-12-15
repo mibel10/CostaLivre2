@@ -12,7 +12,7 @@ namespace CostaLivre
         private Mesh reservatorio, cinta, pneu, rampa;
         private Transform cortinaDeAco;
         private float ultimaAbertura = -1;
-        private static readonly int ChuvaNaRua = Shader.PropertyToID("_ChuvaNaRua");
+        private readonly int ChuvaNaRua = Shader.PropertyToID("_ChuvaNaRua");
         internal enum Marca { Contato, Poca, Remendo, Pneu, Tinta }
 
         private bool TemMarcas()

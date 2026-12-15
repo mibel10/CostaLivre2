@@ -1,0 +1,66 @@
+"""Reproduz conflitos de teclado e reabre preferências reais em processos isolados."""
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+assets = here.parents[2] / "Assets" / "HarborPrototype"
+dotnet = os.environ.get("DOTNET", "dotnet")
+
+
+def trecho(arquivo, inicio, fim):
+    texto = (assets / arquivo).read_text(encoding="utf-8")
+    a = texto.index(inicio)
+    return texto[a:texto.index(fim, a)]
+
+
+def executar(*args):
+    subprocess.run([dotnet, *args], cwd=pasta, check=True)
+
+
+with tempfile.TemporaryDirectory(prefix="costa-teclas-") as temp:
+    pasta = Path(temp)
+    for nome in ("CostaBindings", "CostaPreferencias", "CostaArquivoTransacional"):
+        shutil.copyfile(assets / (nome + ".cs"), pasta / (nome + ".cs"))
+    shutil.copyfile(here / "Bancada.cs", pasta / "Bancada.cs")
+    chat = trecho("HarborRunChat.cs", "private bool HandleChatInput()", "private void DesenharSinalDaEquipe")
+    f6 = trecho("HarborRun.cs", "if (!chatOpen && Keyboard.current?.f6Key", "UpdatePlayFeedback();")
+    banco = trecho("HarborRun.cs", "if (session.Online && Keyboard.current is { } tecladoDoBanco", "if (!isPassenger)")
+    cap = trecho("HarborMenu.cs", "private static int FrameCapValido(", "private static void SetFullscreen(")
+    prefs = trecho("HarborMenu.cs", "private int frameCap = FrameCapValido(", "private bool vsync =")
+    vsync = trecho("HarborMenu.cs", "private bool vsync =", ";") + ";"
+    (pasta / "Trechos.cs").write_text("""
+using UnityEngine;
+using UnityEngine.InputSystem;
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+namespace CostaLivre;
+internal partial class Bancada
+{
+""" + prefs + vsync + cap + chat + """
+    private void Quadro()
+    {
+""" + f6 + """
+        if (HandleChatInput()) return;
+""" + banco + """
+    }
+}
+""", encoding="utf-8")
+    (pasta / "NuGet.Config").write_text("<configuration><packageSources><clear/></packageSources></configuration>")
+    (pasta / "Teste.csproj").write_text("""
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>0649;0414</NoWarn>
+  </PropertyGroup>
+</Project>
+""")
+    executar("build", "Teste.csproj", "--nologo", "-p:NuGetAudit=false")
+    for limite in (30, 60, 90, 120, -1):
+        perfil = pasta / str(limite)
+        perfil.mkdir()
+        for fase in ("gravar", "reabrir"):
+            executar("bin/Debug/net8.0/Teste.dll", str(perfil), str(limite), fase)

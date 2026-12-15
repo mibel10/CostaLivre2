@@ -31,7 +31,6 @@ namespace CostaLivre
         private bool UsarAtividadeDaSala()
         {
             if (car == null && session.TentarColetarSaqueAutorizado(player.transform.position)) return true;
-            if (UsarObjetivoDoPlano()) return true;
             if (!session.Online || car != null)
                 return false;
             Vector3 pos = player.transform.position;
@@ -74,6 +73,12 @@ namespace CostaLivre
         private string StatusDaSala()
         {
             var vista = PlanoVisivel;
+            if (vista?.plano?.PodeDesviar == true)
+                return vista.membro == 0
+                    ? L("Cargo recovered · Choose the destination in the heist planner", "Carga recuperada · Escolha o destino no planejador")
+                    : L("Waiting for the leader's decision", "Aguardando decisão do líder");
+            if (vista?.plano?.TrechoDeFuga == true)
+                return InstrucaoDoPlano(vista);
             if (vista?.plano != null && (!vista.plano.Encerrado || vista.recebivel > 0))
                 return $"{CostaSession.NomeGolpe(vista.id)} · {NomeDaFase(vista.plano.fase)} {vista.feitos}/{vista.total} · {vista.segundos}s";
             if (!session.Online)
@@ -124,8 +129,37 @@ namespace CostaLivre
             return session.LevandoCaixa ? L($"{use} Deliver box", $"{use} Entregar caixa") : L($"{use} Pick up box", $"{use} Pegar caixa");
         }
 
+        private GameObject desfileDeCalado;
+
+        private void ApresentarDesfile()
+        {
+            bool perto = !inMenu && campaignRunner?.NoEmExecucao == "cl2_05" &&
+                campaignRunner.Active && !UsandoPlanoSolo && session.GolpeAtual?.plano?.EmJogo != true &&
+                CostaJobs.Near(player.transform.position, new Vector3(45, 0, 281), 85f);
+            if (perto && desfileDeCalado == null)
+            {
+                desfileDeCalado = new GameObject("Desfile da orla");
+                desfileDeCalado.transform.SetParent(transform, false);
+                // Cordões acima da passagem, sem colisão nem luz por lâmpada.
+                for (int i = 0; i < 3; ++i)
+                {
+                    Transform arco = new GameObject("Bandeirolas").transform;
+                    arco.SetParent(desfileDeCalado.transform, false);
+                    arco.position = new Vector3(45.5f, .92f, 270f + i * 9f);
+                    Color cor = i == 1 ? HarborBlockout.Amber : HarborBlockout.Mint;
+                    harbor.ExporAtelie(arco, "CidadeFesta", "CordaoDaPraca", cor);
+                    for (int lado = -1; lado <= 1; lado += 2)
+                        harbor.Part(arco, PrimitiveType.Cylinder, "Poste festivo", new Vector3(lado * 4.4f, .8f, 2.9f),
+                            new Vector3(.075f, 1.65f, .075f), cor, false);
+                }
+            }
+            if (desfileDeCalado != null && desfileDeCalado.activeSelf != perto)
+                desfileDeCalado.SetActive(perto);
+        }
+
         private void ApresentarAtividadesDaSala()
         {
+            ApresentarDesfile();
             ApresentarEntregaOrla();
             var projeto = session.Online ? session.ProjetoAtual : null;
             if (projeto != null && palcoDaFesta == null)

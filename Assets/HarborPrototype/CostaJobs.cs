@@ -416,7 +416,7 @@ namespace CostaLivre
         {
             if (Bag.PriceOfSale(item) <= 0)
                 return;
-            int amount = Bag.Sell(item);
+            int amount = CostaHeistConsequences.ValorDeVenda(Account.heists, Bag.Sell(item));
             if (Ledger.SaveSolo(Account, amount, bag: Bag.Amounts))
                 return;
             Bag.Replace(Account.soloBag);

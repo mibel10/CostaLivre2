@@ -39,6 +39,37 @@ namespace CostaLivre
 
         internal static bool Perto(Vector3 pe, Vector3 marco) => (pe - marco).sqrMagnitude <= 3f * 3f;
 
+        private readonly AudioSource vizinhanca, conversaDoBar;
+        private float proximaVizinhanca, proximaDoBar;
+
+        internal void AtualizarAmbiente(Vector3 ouvinte, bool ativo)
+        {
+            Conversa(vizinhanca, 2, ref proximaVizinhanca, 10f);
+            Conversa(conversaDoBar, 3, ref proximaDoBar, 13f);
+
+            void Conversa(AudioSource fonte, int numero, ref float proxima, float intervalo)
+            {
+                if (fonte == null) return;
+                float agora = Time.unscaledTime;
+                if (!ativo)
+                {
+                    if (fonte.isPlaying)
+                    {
+                        fonte.volume = Mathf.MoveTowards(fonte.volume, 0, Time.unscaledDeltaTime);
+                        if (fonte.volume == 0) fonte.Stop();
+                    }
+                    return;
+                }
+                if (agora < proxima) return;
+                proxima = agora + 1f;
+                if (fonte.isPlaying || (ouvinte - fonte.transform.position).sqrMagnitude >= fonte.maxDistance * fonte.maxDistance ||
+                    !CostaAudioMix.TentarConversa(numero, fonte.clip)) return;
+                fonte.volume = (numero == 2 ? .14f : .16f) * CostaAudioMix.GanhoLocalDoAmbiente;
+                fonte.Play();
+                proxima = agora + intervalo + fonte.clip.length;
+            }
+        }
+
         internal CostaSede(HarborBlockout arte, Transform pai)
         {
             // A sala aberta já está na geometria da cidade; a faixa continua personalizável.
@@ -51,16 +82,16 @@ namespace CostaLivre
             var bancada = arte.Box("Bancada personalizável da garagem", Garagem + new Vector3(0,.47f,1.35f),
                 new Vector3(2.05f,.94f,.47f), Color.white, finish: HarborBlockout.Finish.Paint).GetComponent<Renderer>();
             destaques = new[] { faixa, tapete, bancada };
-            Som(pai, "Sede · vizinhança", Clube + new Vector3(0, 1.2f, 2.4f), "Conversation2", .14f, 16f);
-            Som(pai, "Vila · vento no cais", CostaArquipelago.Vila, "Wind", .20f, 25f);
-            Som(pai, "Bar · conversa", Boteco, "Conversation3", .16f, 13f);
+            vizinhanca = Som(pai, "Sede · vizinhança", Clube + new Vector3(0, 1.2f, 2.4f), "Conversation2", .14f, 16f);
+            Som(pai, "Vila · vento no cais", CostaArquipelago.Vila, "Wind", .20f, 25f, continuo:true);
+            conversaDoBar = Som(pai, "Bar · conversa", Boteco, "Conversation3", .16f, 13f);
         }
 
-        private static void Som(Transform pai, string nome, Vector3 ponto, string recurso, float volume, float raio)
+        private static AudioSource Som(Transform pai, string nome, Vector3 ponto, string recurso, float volume, float raio, bool continuo = false)
         {
             AudioClip clip = Resources.Load<AudioClip>("Harbor/CityAudio/" + recurso);
             if (clip == null)
-                return;
+                return null;
             var fonte = new GameObject(nome).AddComponent<AudioSource>();
             fonte.transform.SetParent(pai, false);
             fonte.transform.position = ponto;
@@ -69,13 +100,14 @@ namespace CostaLivre
             fonte.priority = 165;
             fonte.dopplerLevel = 0f;
             fonte.clip = clip;
-            fonte.loop = true;
+            fonte.loop = continuo;
             fonte.spatialBlend = 1f;
             fonte.rolloffMode = AudioRolloffMode.Linear;
             fonte.minDistance = 1.5f;
             fonte.maxDistance = raio;
             fonte.volume = volume;
-            fonte.Play();
+            if (continuo) fonte.Play();
+            return fonte;
         }
 
         internal void Apresentar(Configuracao clube, int casa, int garagem)

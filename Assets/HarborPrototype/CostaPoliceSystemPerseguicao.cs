@@ -135,7 +135,7 @@ namespace CostaLivre
             Vector3 rumo = destino - posicao;
             rumo.y = 0f;
             if (rumo.sqrMagnitude > .01f)
-                carro.Root.rotation = Quaternion.RotateTowards(carro.Root.rotation, Quaternion.LookRotation(rumo), dt * 110f);
+                VirarViatura(carro.Root, rumo, dt * 110f);
 
             Vector3 direcao = carro.Root.forward;
             carro.Speed = Mathf.MoveTowards(carro.Speed, rumo.sqrMagnitude > .25f ? velocidadeAlvo : 0f, dt * 14f);

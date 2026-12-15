@@ -20,6 +20,26 @@ namespace CostaLivre
             _ => throw new ArgumentOutOfRangeException(nameof(run.alvo))
         }) +
             (run.abordagem == Abordagem.Furtiva ? 600 : 0) + (run.transporte == 1 ? 400 : 0);
+        // No cassino cada integrante recebe quatro cotas-base e uma por ação concluída.
+        // Até o último real é repartido deterministicamente; operações antigas mantêm
+        // a divisão igual. A carteira recebe o resultado pelo journal transacional.
+        internal static int Parcela(CostaHeistRun run, int indice)
+        {
+            int premio = Premio(run);
+            if (run.alvo != 2)
+                return premio / run.membros.Length + (indice == 0 ? premio % run.membros.Length : 0);
+            int peso = 0, destaque = 0;
+            for (int i = 0; i < run.membros.Length; i++)
+            {
+                peso += 4 + run.membros[i].contribuicao;
+                if (run.membros[i].contribuicao > run.membros[destaque].contribuicao) destaque = i;
+            }
+            int saldo = premio;
+            for (int i = 0; i < run.membros.Length; i++)
+                saldo -= premio * (4 + run.membros[i].contribuicao) / peso;
+            return premio * (4 + run.membros[indice].contribuicao) / peso + (indice == destaque ? saldo : 0);
+        }
+
         internal static int Objetivos(CostaHeistRun run) => run.fase == Fase.Execucao && run.membros.Length == 4 ? 3 : 2;
         internal static Papel PapelDoObjetivo(CostaHeistRun run, int objetivo) => objetivo == 0 ? Papel.Operador :
             run.fase == Fase.Preparacao && run.membros.Length >= 3 ? Papel.Motorista : objetivo == 2 ? Papel.Apoio : Papel.Vigia;

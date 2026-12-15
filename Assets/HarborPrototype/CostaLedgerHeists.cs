@@ -109,12 +109,11 @@ namespace CostaLivre
                 bool sucesso = run.fase == Fase.PagamentoPendente;
                 if (!sucesso && !run.Encerrado) return false;
                 if (run.fase == Fase.Concluido) return true;
-                int total = sucesso ? Premio(run) : 0;
                 var pedidos = new CostaHeistReceipt[run.membros.Length];
                 for (int i = 0; i < pedidos.Length; i++)
                     pedidos[i] = new CostaHeistReceipt { run = run.id, beneficiario = run.membros[i].chave,
-                        valor = total / pedidos.Length + (i == 0 ? total % pedidos.Length : 0),
-                        efeito = sucesso ? run.abordagem == Abordagem.Furtiva ? 1 : 2 : 3 };
+                        valor = sucesso ? Parcela(run, i) : 0,
+                        efeito = sucesso ? CostaHeistConsequences.Efeito(run) : 3 };
                 if (!CostaHeistReceipt.Acrescentar(book.heistReceipts, pedidos, out var recibos)) return false;
                 // Falha terminal já registrada (recibos valor 0 existentes): repetir não muda o livro.
                 if (!sucesso && recibos.Length == book.heistReceipts.Length) return true;

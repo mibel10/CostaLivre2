@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 43; // Posição e parada do comboio compartilhado.
+        internal const int Protocol = 45; // Adesão e consenso da história compartilhada.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -128,7 +128,7 @@ namespace CostaLivre
             public int driver;
             public CostaSideJobs.View corrida;
             [NonSerialized] internal int GeracaoDeUso;
-            [NonSerialized] internal float abandonadoDesde;
+            [NonSerialized] internal float abandonadoDesde, proximoImpacto, verificarEncaixe;
             public long tune;
             public float lean;
             public float frontDamage;
@@ -231,6 +231,7 @@ namespace CostaLivre
             public CostaPoliceFrame police;
             public CostaEventoCidadeFrame eventoCidade;
             public CostaCampaignExecution.State campaignAuthority;
+            public int grupoHistoria, cenaHistoria, votoHistoria, atorHistoria;
             public int harmSequence;
             public int harmAmount;
             public Vector3 harmSource;
@@ -349,6 +350,7 @@ namespace CostaLivre
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
             public CostaCampaignExecution.State campaignAuthority;
+            public int grupoHistoria, cenaHistoria, votoHistoria, atorHistoria;
             public EntregaOrlaVista entregaOrla;
             public bool caixaFesta;
             public int naufragio;
@@ -374,6 +376,8 @@ namespace CostaLivre
             internal readonly RosterEntry Roster=new();
             internal Avatar Pose;
             internal bool Ready;
+            internal int UltimoComandoHistoria;
+            internal float ProximoAvisoHistoria;
             internal string ResumeKey;
             internal float PedidoEventoAte;
             internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
@@ -873,13 +877,19 @@ namespace CostaLivre
                     listener.Start(MaxPlayers);
                     port = ((IPEndPoint)listener.LocalEndpoint).Port;
                     hostedTcpPort = port;
+                    if (traffic != null)
+                    {
+                        traffic.Reset();
+                        traffic.ContatoDaFrota = ContatoDoFluxo;
+                    }
+                    if (policiaDaSessao != null) policiaDaSessao.ContatoDeViatura = ContatoDaPolicia;
                     hostCars = new Vehicle[sceneVehicles.Length];
                     doorBusyUntil = new float[hostCars.Length];
                     for (int i = 0; i < hostCars.Length; i++)
                     {
                         hostCars[i] = new Vehicle { pos = sceneVehicles[i].Home, yaw = initialHomes[i] };
                         if (EmCirculacao(i)) continue;
-                    sceneVehicles[i].ApplyBuild(0);
+                        sceneVehicles[i].ApplyBuild(0);
                         sceneVehicles[i].SetAuthoritativePose(hostCars[i].pos, hostCars[i].yaw);
                     }
                     Physics.SyncTransforms();
@@ -1246,6 +1256,7 @@ namespace CostaLivre
                 // JsonUtility pode preencher referências nulas com um objeto vazio.
                 GolpeAtual = frame.temGolpe ? frame.golpe : null;
                 ApplyCampaignAuthoritySnapshot(frame.campaignAuthority);
+                LerHistoriaEmGrupo(frame);
                 SaquesRecebidos = frame.cashTokens ?? Array.Empty<SaqueAutorizado>();
                 if (Hosting) CitizensReceived = frame.citizens;
                 if (Hosting) EventoCidadeRecebido = frame.eventoCidade;
@@ -1485,7 +1496,7 @@ namespace CostaLivre
                         return true;
                 }
             }
-            if (!OcupacaoDaSalaCoerente(frame))
+            if (!MovimentosValidos(frame) || !OcupacaoDaSalaCoerente(frame))
                 return true;
             if (interiors != null && !CostaInteriors.Valid(frame.interiors))
                 return true;
@@ -1502,6 +1513,41 @@ namespace CostaLivre
                 || frame.reloading?.Length != HarborArsenal.WeaponNames.Length)
                 return true;
             return false;
+        }
+
+        private static bool PassageiroValido(CostaSideJobs.View v)
+        {
+            if (v == null || v.job == CostaSideJobs.JobType.None) return true;
+            return v.job is CostaSideJobs.JobType.Delivery or CostaSideJobs.JobType.Taxi &&
+                PosicaoFinita(v.passageiro) && PosicaoFinita(v.porta) && PosicaoFinita(v.passo) &&
+                PosicaoFinita(v.target) && Finite(v.seconds) && v.seconds >= -1f && Finite(v.transicao) &&
+                v.transicao >= 0f && v.transicao <= (v.boarded ? CostaVehicleMotion.ExitTime : CostaVehicleMotion.EnterTime) &&
+                (v.transicao == 0f || v.lado is -1 or 1);
+        }
+
+        private bool MovimentosValidos(Frame frame)
+        {
+            if (!PassageiroValido(frame.sideJob)) return false;
+            for (int j = 0; j < frame.vehicles.Length; j++)
+            {
+                var carro = frame.vehicles[j];
+                if (!PassageiroValido(carro.corrida) || (uint)carro.tireMask > 15 || (uint)carro.glassMask > 15)
+                    return false;
+                if (carro.corrida?.job != CostaSideJobs.JobType.Taxi) continue;
+                foreach (var pessoa in frame.players)
+                    if (pessoa.vehicle == frame.vehicleIds[j] && pessoa.seatIndex == 1) return false;
+            }
+            if (frame.traffic == null || frame.traffic.Length == 0) return true;
+            if (traffic == null || frame.traffic.Length != sceneVehicles.Length - CostaVehicle.NetworkGarageSize) return false;
+            for (int i = 0; i < frame.traffic.Length; i++)
+            {
+                var npc = frame.traffic[i];
+                if (npc == null || !PosicaoFinita(npc.position) || !CostaQuadrosDaSessao.MovimentoRepresentavel(npc.yaw, npc.speed) ||
+                    !Finite(npc.tempoRetirada) || npc.tempoRetirada < 0 || npc.tempoRetirada > 6f ||
+                    !CostaQuadrosDaSessao.EstadoVisualValido(0, npc.frente, npc.tras, 1f) ||
+                    !npc.retirado && idsRecebidos[i + CostaVehicle.NetworkGarageSize]) return false;
+            }
+            return true;
         }
 
         private bool TryAcceptPeer(out CostaWire wire)
@@ -1551,7 +1597,9 @@ namespace CostaLivre
                             temporadaHost.Cancelar(peer.ResumeKey);
                     }
                     LargarEntregaOrla(peer);
+                    bool interrompeuPorta = now < peer.DoorUntil;
                     DesembarcarNaQueda(peer, now);
+                    if (interrompeuPorta) peer.BancoAoCair = default;
                     ForgetGarageSummon(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);
@@ -1618,7 +1666,7 @@ namespace CostaLivre
                         peer.CommandCount++;
                     }
                     Frame message = Parse(text);
-                    if (message == null || (message.protocol != 0 && message.protocol != Protocol) ||
+                    if (message == null || message.protocol != Protocol ||
                         string.IsNullOrEmpty(message.type) || message.type.Length > 48)
                     {
                         peer.Wire.Dispose();
@@ -1789,6 +1837,17 @@ namespace CostaLivre
                 Vehicle vehicle = hostCars[i];
                 if (EmCirculacao(i)) continue;
                 TickChaosVehicle(i, vehicle, delta);
+                if (!HostUsesChaosRounds && now >= vehicle.verificarEncaixe && now >= doorBusyUntil[i] &&
+                    Mathf.Abs(vehicle.speed) < .65f && vehicle.pos.y < .15f)
+                {
+                    vehicle.verificarEncaixe = now + .85f + .015f * (i % 9);
+                    if (sceneVehicles[i].CorrigirEncaixe(vehicle.pos, Quaternion.Euler(0, vehicle.yaw, 0), out var posicao))
+                    {
+                        vehicle.pos = posicao;
+                        if (sceneVehicles[i].SetAuthoritativePose(posicao, vehicle.yaw)) Physics.SyncTransforms();
+                        ReconciliarOcupantes(i, now);
+                    }
+                }
                 if (vehicle.driver == 0)
                 {
                     vehicle.nitroCharge = CostaVehicle.StepNitro(vehicle.nitroCharge, false, delta);
@@ -1820,14 +1879,14 @@ namespace CostaLivre
                 Vector3 direction = rotation * Vector3.forward * Mathf.Sign(vehicle.speed);
                 float travel = Mathf.Abs(vehicle.speed) * delta;
                 Vector3 previous = vehicle.pos;
-                float safeTravel = sceneVehicles[i].SimulatedTravel(previous, rotation, direction, travel);
+                float safeTravel = sceneVehicles[i].SimulatedTravel(previous, rotation, direction, travel, out var contatoLivre);
                 vehicle.pos += direction * safeTravel;
                 if (sceneVehicles[i].SetAuthoritativePose(vehicle.pos, vehicle.yaw))
                     Physics.SyncTransforms();
                 ResolvePedestrianImpacts(sceneVehicles[i], previous, vehicle, Mathf.Abs(vehicle.speed), now);
                 vehicle.lean = Mathf.MoveTowards(vehicle.lean, 0, 80 * delta);
-                if (safeTravel + .045f < travel)
-                    DamageCar(vehicle, vehicle.speed);
+                if (safeTravel + .001f < travel && contatoLivre.collider != null)
+                    ContatoFisico(i, direction * Mathf.Abs(vehicle.speed), contatoLivre, now);
                 vehicle.speed = safeTravel < travel ? 0 : Mathf.MoveTowards(vehicle.speed, 0, 4.5f * delta);
             }
 
@@ -1867,13 +1926,20 @@ namespace CostaLivre
                     if (npc.tempoRetirada >= 6f)
                     {
                         var carro = hostCars[indice];
-                        bool livre = carro.driver == 0 && now >= doorBusyUntil[indice] && Mathf.Abs(carro.speed) < .1f;
+                        bool livre = carro.driver == 0 && carro.corrida == null &&
+                            now >= doorBusyUntil[indice] && Mathf.Abs(carro.speed) < .1f;
                         foreach (var presente in peers)
                         {
                             if (!livre) break;
-                            if (!presente.Ready || presente.Pose?.playing != true) continue;
+                            if (!presente.Ready || presente.Pose == null) continue;
+                            if (presente.Pose.vehicle == indice || presente.Pose.doorCar == indice)
+                            {
+                                livre = false;
+                                break;
+                            }
+                            if (!presente.Pose.playing) continue;
                             var pos = presente.Pose.pos;
-                            if (presente.Pose.vehicle == indice || (pos - carro.pos).sqrMagnitude < 180f * 180f ||
+                            if ((pos - carro.pos).sqrMagnitude < 180f * 180f ||
                                 (pos - npc.position).sqrMagnitude < 180f * 180f) livre = false;
                         }
                         if (!livre) carro.abandonadoDesde = 0;
@@ -1886,10 +1952,30 @@ namespace CostaLivre
                         }
                         continue;
                     }
+                    Vehicle reservado = hostCars[indice];
                     float anterior = npc.tempoRetirada;
+                    if (reservado.driver == 0 && anterior < CostaVehicleMotion.Quebra)
+                    {
+                        // Ainda não houve contato com a janela. Devolva o mesmo
+                        // veículo, no mesmo lugar, sem punir ou recriar o condutor.
+                        traffic.CancelarTransferencia(i);
+                        reservado.GeracaoDeUso++;
+                        doorBusyUntil[indice] = 0;
+                        Physics.SyncTransforms();
+                        continue;
+                    }
                     npc.tempoRetirada = Mathf.Min(6f, anterior + elapsed);
-                    if (anterior < .59f && npc.tempoRetirada >= .59f)
-                        hostCars[CostaVehicle.NetworkGarageSize + i].glassMask |= 2;
+                    if (anterior < CostaVehicleMotion.Quebra && npc.tempoRetirada >= CostaVehicleMotion.Quebra)
+                    {
+                        reservado.glassMask |= 2;
+                        traffic.Testemunhar(i);
+                        foreach (var presente in peers)
+                            if (presente.Ready && presente.Pose?.id == reservado.driver)
+                            {
+                                RaiseHeat(presente, now, false);
+                                break;
+                            }
+                    }
                 }
                 traffic.UpdateSignals(hour);
             }
@@ -2033,6 +2119,7 @@ namespace CostaLivre
                 snapshot.golpe = VistaGolpe(peer, now);
                 snapshot.temGolpe = snapshot.golpe != null;
                 snapshot.campaignAuthority = CampaignAuthoritySnapshot(peer);
+                EnviarHistoriaEmGrupo(peer, snapshot, now);
                 snapshot.cashTokens = SaquesPara(peer);
                 snapshot.entregaOrla = VistaEntregaOrla(peer, now);
                 snapshot.caixaFesta = peer.CaixaFesta;
@@ -2056,6 +2143,8 @@ namespace CostaLivre
 
         private void RememberDisconnected(Peer peer, float now)
         {
+            if (peer.ResumeKey != null && campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var pendente))
+                pendente.PedidoGrupo = 0;
             peer.Wire = null;
             if (disconnected.Count >= ResumeLimit)
             {
@@ -2097,6 +2186,27 @@ namespace CostaLivre
                 return;
             if (ComandoJogosBairro(peer, msg, now))
                 return;
+            if (msg.type is "comercio_3" or "comercio_4")
+            {
+                int acao = msg.type == "comercio_3" ? CostaComercio.Pastel : CostaComercio.Suco;
+                // O índice é o saldo visto na compra, não um preço definido pelo cliente.
+                // Valide local, pose e necessidade antes de gravar; só depois aplique o benefício.
+                if (HostUsesChaosRounds || !PodeCompetir(peer, now) || avatar.vehicle >= 0 ||
+                    avatar.rollPose >= 0 || avatar.sliding || now < peer.DoorUntil || now < peer.NextInteriorUse ||
+                    CostaComercio.Perto(avatar.pos) != 0 || !Supported(avatar.pos) ||
+                    !CostaComercio.PrecisaLanche(avatar.health, 100, peer.Stamina, HarborRun.FullStamina) ||
+                    !ledger.OperarComercio(peer.Account, 0, acao, msg.index, msg.comercio.proximoLanche))
+                {
+                    SetNotice(peer, 35);
+                    return;
+                }
+                avatar.health = Mathf.Min(100, avatar.health + CostaComercio.VidaLanche(acao));
+                peer.Stamina = HarborRun.FullStamina;
+                peer.SprintExhausted = false;
+                peer.StaminaRefill++;
+                SetNotice(peer, 34);
+                return;
+            }
             if (msg.type is "comercio_0" or "comercio_1" or "comercio_2")
             {
                 int local = CostaComercio.Perto(avatar.pos);
@@ -2230,6 +2340,9 @@ namespace CostaLivre
                 case "campaign_authority":
                     ReceiveCampaignAuthority(peer, msg);
                     break;
+                case "reparar_fluxo":
+                    RepararCarroDoFluxo(peer, msg);
+                    break;
                 case "workshop":
                     ReceiveWorkshop(peer,msg);
                     break;
@@ -2342,8 +2455,12 @@ namespace CostaLivre
                         if (tomar)
                         {
                             var fluxo = traffic.Cars?[msg.index - CostaVehicle.NetworkGarageSize];
-                            if (HostUsesChaosRounds || avatar.police || car.driver != 0 || fluxo == null ||
-                                fluxo.retirado || !vehicle.Root.gameObject.activeSelf || Mathf.Abs(fluxo.speed) >= 2.2f)
+                            if (HostUsesChaosRounds || avatar.police || avatar.mergulhando || avatar.health <= 0 ||
+                                avatar.sliding || avatar.parkour != CostaParkour.Move.None || car.driver != 0 ||
+                                car.corrida != null || vehicle.Wrecked || vehicle.FuelBurning || fluxo == null ||
+                                fluxo.retirado || fluxo.oculto || !vehicle.Root.gameObject.activeSelf ||
+                                !Finite(fluxo.speed) || Mathf.Abs(fluxo.speed) >= 2.2f ||
+                                !Near(fluxo.position, avatar.pos, 3.25f) || OcupadoPorPessoa(msg.index))
                                 break;
                             car.pos = fluxo.position;
                             car.yaw = fluxo.yaw;
@@ -2353,7 +2470,9 @@ namespace CostaLivre
                         if (carona && (!avatar.playing || car.driver == 0 || car.driver != msg.amount || car.driver == avatar.id))
                             break;
                         int freeSeat = car.driver == 0 ? 0 : FindFreePassengerSeat(msg.index, vehicle.SeatCount);
-                        if (freeSeat >= (carona ? 1 : 0) && !car.wrecked && now >= doorBusyUntil[msg.index] && Mathf.Abs(car.speed) < 3f
+                        if (freeSeat >= (carona ? 1 : 0) && !car.wrecked && !car.fuelBurning &&
+                            car.corrida?.transicao is not > 0f &&
+                            now >= doorBusyUntil[msg.index] && Mathf.Abs(car.speed) < 3f
                             && Mathf.Abs(car.chaosVerticalSpeed) < .01f && car.pos.y < .15f
                             && !avatar.crouched && avatar.rollPose < 0 && Supported(avatar.pos)
                             && Near(car.pos, avatar.pos, 4f)
@@ -2363,9 +2482,12 @@ namespace CostaLivre
                             {
                                 if (side != -1 || Vector3.Dot(avatar.pos - car.pos,
                                     Quaternion.Euler(0, car.yaw, 0) * Vector3.right) >= 0) break;
-                                traffic.Transferir(msg.index - CostaVehicle.NetworkGarageSize);
-                                vehicle.SetAuthoritativePose(car.pos, car.yaw);
-                                RaiseHeat(peer, now, false);
+                                int slot = msg.index - CostaVehicle.NetworkGarageSize;
+                                var fluxo = traffic.Cars[slot];
+                                car.frontDamage = fluxo.frente;
+                                car.rearDamage = fluxo.tras;
+                                traffic.Transferir(slot);
+                                if (vehicle.SetAuthoritativePose(car.pos, car.yaw)) Physics.SyncTransforms();
                             }
                             if (freeSeat == 0)
                             {
@@ -2416,7 +2538,7 @@ namespace CostaLivre
                     {
                         Vehicle car = hostCars[avatar.vehicle];
                         CostaVehicle vehicle = sceneVehicles[avatar.vehicle];
-                        if (Mathf.Abs(car.chaosVerticalSpeed) < .01f && car.pos.y < .15f &&
+                        if (car.corrida?.transicao is not > 0f && Mathf.Abs(car.chaosVerticalSpeed) < .01f && car.pos.y < .15f &&
                             vehicle.TryExit(car.pos, Quaternion.Euler(0, car.yaw, 0), msg.index, out Vector3 exit)
                             && ValidPoint(exit))
                         {
@@ -2589,6 +2711,14 @@ namespace CostaLivre
                 peer.StaminaRefill++;
                 SetNotice(peer,34);
             }
+        }
+
+        private bool OcupadoPorPessoa(int indice)
+        {
+            foreach (var presente in peers)
+                if (presente.Ready && presente.Pose != null && (presente.Pose.vehicle == indice ||
+                    presente.Pose.doorCar == indice && presente.DoorUntil > Time.realtimeSinceStartup)) return true;
+            return false;
         }
 
         private void StartDoorMotion(Peer peer, int index, int side, Vector3 start, Vector3 step,
@@ -2782,12 +2912,24 @@ namespace CostaLivre
                 float folgaPit = CostaPerseguicaoRegras.FolgaDeGiroRede(peer.PitRestante, peer.PitGiro, elapsed);
                 bool yawValido = rules.ValidTravelYaw(Mathf.Max(0f, turn - folgaPit), displacement, elapsed);
                 if (!bouncing && Mathf.Abs(pose.pos.y) > 0.45f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
-                    || pose.held < -encodedLimit || pose.held > encodedLimit || !yawValido
-                    || slack < 0 || (moving || turn > 0.02f) &&
-                    !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint, acceptedYaw, car.speed, speed, allowLateralSlide: peer.PitRestante > 0f))
+                    || pose.held < -encodedLimit || pose.held > encodedLimit || !yawValido || slack < 0)
                 {
                     if (distance > 12f || ++peer.ViolationStreak >= 3)
                         CorrectPose(peer, now);
+                    return false;
+                }
+                if ((moving || turn > .02f) && !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint,
+                    acceptedYaw, car.speed, speed, allowLateralSlide: peer.PitRestante > 0f))
+                {
+                    // Mantenha a última pose segura. Um salto de rede não deve
+                    // deixar o condutor prevendo movimento através da parede.
+                    var q = Quaternion.Euler(0, car.yaw, 0);
+                    Vector3 rumo = q * Vector3.forward * Mathf.Sign(car.speed);
+                    float alcance = Mathf.Min(distance, Mathf.Abs(car.speed) * elapsed);
+                    if (alcance > 0f && Vector3.Dot(displacement, rumo) > 0 &&
+                        rules.SimulatedTravel(car.pos, q, rumo, alcance, out var hit) < alcance && hit.collider != null)
+                        ContatoFisico(avatar.vehicle, rumo * Mathf.Abs(car.speed), hit, now);
+                    CorrectPose(peer, now);
                     return false;
                 }
                 if (peer.PitRestante > 0f)
@@ -2825,28 +2967,15 @@ namespace CostaLivre
             {
                 Vehicle car = hostCars[avatar.vehicle];
                 float oldSpeed = car.speed;
-                if (Mathf.Abs(oldSpeed) > 5 && Mathf.Abs(acceptedSpeed) < 1.15f)
+                if (Mathf.Abs(oldSpeed) - Mathf.Abs(acceptedSpeed) > 3.2f)
                 {
                     Quaternion facing = Quaternion.Euler(0, acceptedYaw, 0);
-                    float reach = .28f + Mathf.Min(elapsed * Mathf.Abs(oldSpeed), .65f);
+                    float reach = .14f + Mathf.Min(elapsed * Mathf.Abs(oldSpeed) * .2f, .23f);
                     Vector3 approach = facing * Vector3.forward * Mathf.Sign(oldSpeed);
                     if (sceneVehicles[avatar.vehicle].SimulatedTravel(acceptedPoint, facing, approach, reach,
                         out var contato) + .025f < reach && contato.collider != null)
                     {
-                        float impacto = Mathf.Abs(oldSpeed) * Mathf.Max(0f, -Vector3.Dot(approach, contato.normal));
-                        for (int i = 0; i < sceneVehicles.Length; i++)
-                        {
-                            if (i == avatar.vehicle || EmCirculacao(i) || !sceneVehicles[i].OwnsCollider(contato.collider))
-                                continue;
-                            var outro = hostCars[i];
-                            Vector3 frente = Quaternion.Euler(0, outro.yaw, 0) * Vector3.forward;
-                            impacto = Mathf.Max(0, impacto + Vector3.Dot(frente * outro.speed, contato.normal));
-                            bool dianteira = Vector3.Dot(contato.point - outro.pos, frente) >= 0;
-                            DamageCar(outro, dianteira ? impacto * .5f : -impacto * .5f);
-                            impacto *= .5f;
-                            break;
-                        }
-                        DamageCar(car, Mathf.Sign(oldSpeed) * impacto);
+                        ContatoFisico(avatar.vehicle, approach * Mathf.Abs(oldSpeed), contato, now);
                     }
                 }
                 Vector3 previousCarPosition = car.pos;
@@ -2904,6 +3033,86 @@ namespace CostaLivre
                 }
                 BeginGesture(peer, HarborCharacter.Gesture.Impact, now, previous);
                 body.impactStrength = Mathf.InverseLerp(4f, 26f, speed);
+            }
+        }
+
+        private void ContatoDoFluxo(int slot, Vector3 velocidade, RaycastHit contato) =>
+            ContatoFisico(CostaVehicle.NetworkGarageSize + slot, velocidade, contato, Time.realtimeSinceStartup);
+
+        private void ContatoDaPolicia(Vector3 velocidade, RaycastHit contato) =>
+            ContatoFisico(-1, velocidade, contato, Time.realtimeSinceStartup);
+
+        // A entidade que conduz reporta apenas movimento. Objeto atingido, normal,
+        // velocidade de fechamento e avarias vêm da simulação física do anfitrião.
+        private void ContatoFisico(int origem, Vector3 velocidade, RaycastHit contato, float agora)
+        {
+            if (!Hosting || contato.collider == null || !PosicaoFinita(contato.point) ||
+                !PosicaoFinita(contato.normal) || contato.normal.sqrMagnitude < .5f) return;
+            int destino = -1;
+            Vector3 velocidadeAlvo = default;
+            for (int i = 0; i < sceneVehicles.Length; ++i)
+            {
+                if (i == origem || !sceneVehicles[i].OwnsCollider(contato.collider)) continue;
+                destino = i;
+                if (EmCirculacao(i))
+                {
+                    var npc = traffic.Cars?[i - CostaVehicle.NetworkGarageSize];
+                    if (npc == null || npc.oculto) return;
+                    velocidadeAlvo = Quaternion.Euler(0, npc.yaw, 0) * Vector3.forward * npc.speed;
+                }
+                else velocidadeAlvo = Quaternion.Euler(0, hostCars[i].yaw, 0) * Vector3.forward * hostCars[i].speed;
+                break;
+            }
+            bool viatura = destino < 0 && policiaDaSessao != null &&
+                policiaDaSessao.IdentificarViatura(contato.collider, out velocidadeAlvo, false);
+            float intensidade = CostaConducao.VelocidadeDeContato(Vector3.Dot(velocidade, contato.normal),
+                Vector3.Dot(velocidadeAlvo, contato.normal));
+            if (intensidade < 3.5f || origem >= 0 && agora < hostCars[origem].proximoImpacto ||
+                destino >= 0 && agora < hostCars[destino].proximoImpacto) return;
+            if (viatura) policiaDaSessao.IdentificarViatura(contato.collider, out _, true);
+            if (origem >= 0)
+                AvariarFrota(origem, contato.point, intensidade * (destino >= 0 || viatura ? .6f : 1f), agora, false);
+            if (destino >= 0) AvariarFrota(destino, contato.point, intensidade * .6f, agora, true);
+            if (scenery != null && intensidade >= 5f) BroadcastImpact(contato, false);
+        }
+
+        private void AvariarFrota(int indice, Vector3 ponto, float intensidade, float agora, bool atingido)
+        {
+            var carro = hostCars[indice];
+            carro.proximoImpacto = agora + .24f;
+            if (EmCirculacao(indice))
+            {
+                int slot = indice - CostaVehicle.NetworkGarageSize;
+                var npc = traffic.Cars[slot];
+                carro.pos = npc.position;
+                carro.yaw = npc.yaw;
+                carro.frontDamage = npc.frente;
+                carro.rearDamage = npc.tras;
+            }
+            Vector3 frente = Quaternion.Euler(0, carro.yaw, 0) * Vector3.forward;
+            DamageCar(carro, Vector3.Dot(ponto - carro.pos, frente) >= 0 ? intensidade : -intensidade);
+            if (EmCirculacao(indice))
+            {
+                int slot = indice - CostaVehicle.NetworkGarageSize;
+                var npc = traffic.Cars[slot];
+                npc.frente = carro.frontDamage;
+                npc.tras = carro.rearDamage;
+                traffic.FrearAposContato(slot);
+            }
+            else if (atingido && intensidade > 4f) ReconciliarOcupantes(indice, agora);
+        }
+
+        private void ReconciliarOcupantes(int indice, float agora)
+        {
+            Vehicle carro = hostCars[indice];
+            carro.speed = 0f;
+            carro.nitroActive = false;
+            foreach (var ocupante in peers)
+            {
+                if (!ocupante.Ready || ocupante.Pose?.vehicle != indice) continue;
+                ocupante.Pose.pos = carro.pos;
+                ocupante.Pose.yaw = carro.yaw;
+                if (agora >= ocupante.DoorUntil) CorrectPose(ocupante, agora);
             }
         }
 
@@ -3297,7 +3506,7 @@ namespace CostaLivre
             float sweepHeight = avatar.rollPose >= 0f ? CostaRoll.Height : height;
             Vector3 upper = avatar.pos + Vector3.up * (sweepHeight - radius - 0.08f);
             return (Physics.CapsuleCast(lower, upper, radius, direction, out RaycastHit hit, distance,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance + 0.22f < distance)
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance + .035f < distance)
                 || Physics.CheckCapsule(pose.pos + Vector3.up * 0.58f,
                     pose.pos + Vector3.up * (height - radius - 0.08f), radius,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -3608,6 +3817,10 @@ namespace CostaLivre
                 case 38: return L("Bank transfer received.", "Transferência bancária recebida.");
                 case 41: return L("Bank is saving another operation. Try again.", "O banco está salvando outra operação. Tente novamente.");
                 case 40: return L("Police salary deposited.","Salário policial depositado.");
+                case AcaoDeOutro: return L("A squadmate is handling this objective.", "Este objetivo é de outro integrante da equipe.");
+                case ConviteDaHistoria: return L("Squad campaign: join in your journal within 45 s.", "Campanha em equipe: entre pelo diário em até 45 s.");
+                case PedidoHistoriaRecusado: return L("Check squad, stage, contacts and pending saves.", "Confira esquadrão, etapa, contatos e salvamentos pendentes.");
+                case EtapaHistoriaSalva: return L("Stage saved.", "Etapa salva.");
                 case 39: return L("Campaign checkpoint saved.","Progresso da campanha salvo.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
@@ -3722,6 +3935,12 @@ namespace CostaLivre
             connection?.Send(JsonUtility.ToJson(frame));
         }
 
+        internal void PedirLanche(int acao, int saldo, long ultimoPedido) => Send(new Frame
+        {
+            type = "comercio_" + acao, index = saldo,
+            comercio = new CostaComercio.Conta { proximoLanche = ultimoPedido }
+        });
+
         internal void Request(string type, int index = 0) => Send(new Frame { type = type, index = index });
 
         internal void Equip(int weapon, int sequence) =>
@@ -3754,6 +3973,8 @@ namespace CostaLivre
             LimparConvocacoesDaGaragem();
             ClearCampaignAuthority();
             ResetCitizensBridge();
+            if (traffic != null) traffic.ContatoDaFrota = null;
+            if (policiaDaSessao != null) policiaDaSessao.ContatoDeViatura = null;
             ResetPoliceBridge();
             ResetEventosBridge();
             UltimoSinal = default;

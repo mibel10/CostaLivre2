@@ -107,6 +107,32 @@ namespace CostaLivre
             SetNotice(peer,success ? 39 : 37);
         }
 
+        internal const int PrecoReparoFluxo = 120;
+        internal void PedirReparoFluxo() =>
+            Send(new Frame { type = "reparar_fluxo", id = Local.vehicle, transaction = NextTransaction() });
+
+        private void RepararCarroDoFluxo(Peer peer, Frame msg)
+        {
+            int i = msg.id;
+            if (peer?.Account == null || ledger == null || peer.Pose == null || i < CostaVehicle.NetworkGarageSize ||
+                i >= hostCars.Length || i != peer.Pose.vehicle || msg.transaction <= 0 || EmCirculacao(i)) return;
+            Vehicle carro = hostCars[i];
+            if (carro.driver != peer.Pose.id || carro.wrecked || carro.fuelBurning ||
+                Mathf.Abs(carro.speed) > .52f || !CostaBuildTuning.AtWorkshop(carro.pos) ||
+                !CostaBuildTuning.AtWorkshop(peer.Pose.pos) ||
+                carro.glassMask == 0 && carro.tireMask == 0 && carro.frontDamage == 0 && carro.rearDamage == 0 ||
+                !ledger.Apply(peer.Account, CostaLedger.Operation.Purchase, PrecoReparoFluxo, msg.transaction))
+            {
+                SetNotice(peer, 37);
+                return;
+            }
+            carro.glassMask = carro.tireMask = 0;
+            carro.frontDamage = carro.rearDamage = 0f;
+            sceneVehicles[i].ResetCombat();
+            sceneVehicles[i].SetDamage(Vector2.zero);
+            SetNotice(peer, 36);
+        }
+
         internal void WorkshopRequest(int vehicle,CostaBuildTuning.Part part,int value,bool bank) =>
             Send(new Frame { type = "workshop", id = vehicle, index = (int)part, option = value, amount = bank ? 1 : 0,
                 transaction = NextTransaction() });
@@ -296,7 +322,8 @@ namespace CostaLivre
                 SetNotice(peer, 37);
                 return;
             }
-            if (!CostaDealership.TryFindDeliverySpot(peer.Pose.pos, peer.Pose.yaw, out Vector3 spot, out float heading))
+            if (!CostaDealership.TryFindDeliverySpot(peer.Pose.pos, peer.Pose.yaw, out Vector3 spot, out float heading) ||
+                !sceneVehicles[idx].PodeRestaurarEm(spot, Quaternion.Euler(0, heading, 0), null))
             {
                 SetNotice(peer, 37);
                 return;

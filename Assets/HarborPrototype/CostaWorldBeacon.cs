@@ -16,6 +16,9 @@ namespace CostaLivre
         {
             root = new GameObject("Objective beacon").transform;
             root.SetParent(parent, false);
+            // A redução vale para a geometria inteira (pulso inclusive), não
+            // para o raio da missão, que pertence ao simulador.
+            root.localScale = Vector3.one * .40f;
             Shader shader = Resources.Load<Shader>("Harbor/CostaBeacon");
             material = new Material(shader != null ? shader : Shader.Find("Sprites/Default"))
             {

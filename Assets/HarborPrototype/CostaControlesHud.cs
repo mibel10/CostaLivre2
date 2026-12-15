@@ -175,6 +175,41 @@ namespace CostaLivre
             }
         }
 
+        // X é o centro do ícone; Y é o topo. O selo completo inclui a distância.
+        // Preservar primeiro a faixa de legendas. Se faltar altura acima do
+        // protagonista, contornar a silhueta pelo lado mais próximo.
+        internal static (float X, float Y, int Seta) Farol(float x, float y, float largura, float altura,
+            float margem, float topo, float atorX, float atorY, bool carro, bool atras, bool esquerda)
+        {
+            float centro = largura * .5f;
+            float min = Math.Min(centro, margem + 44f), max = largura - min;
+            float fim = Math.Max(0, altura * .66f - 34f);
+            topo = Math.Min(fim, topo);
+            int seta = atras ? (esquerda ? -1 : 1) : x < largura * .09f ? -1 : x > largura * .91f ? 1 :
+                y < altura * .08f ? -2 : y > altura * .77f ? 2 : 0;
+            float cx = seta == -1 ? min : seta == 1 ? max : Math.Clamp(x, min, max);
+            float cy = Math.Clamp(atras ? altura * .45f : y - 36f, topo, fim);
+            float reserva = carro ? Math.Min(largura * .17f, 143f) : 49f;
+            float lado = reserva + 46f;
+            if (cy + 34f > atorY && Math.Abs(cx-atorX) < lado)
+            {
+                if (atorY - 34f >= topo) cy = atorY - 34f;
+                else
+                {
+                    float a = atorX - lado, b = atorX + lado;
+                    if (a >= min && (b > max || cx < atorX)) cx = a;
+                    else if (b <= max) cx = b;
+                    else
+                    {
+                        // Tela estreita: a legenda continua abaixo do ícone;
+                        // acima do minimapa há mais espaço vertical do que lateral.
+                        cy = Math.Max(30f, Math.Min(fim, atorY - 34f));
+                    }
+                }
+            }
+            return (cx, cy, seta);
+        }
+
         internal static int MudarGuia(int atual, int total, bool anterior, bool proxima)
         {
             if (total < 2 || atual < 0 || atual >= total || anterior == proxima)

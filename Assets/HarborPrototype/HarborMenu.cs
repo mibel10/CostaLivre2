@@ -467,7 +467,8 @@ namespace CostaLivre
                 if (historia != null && MenuButton(new Rect(x, ultima, coluna, alturaBotao), L("Campaign", "Campanha"), false))
                 {
                     abaHistoria = 0;
-                    missaoHistoria = Mathf.Clamp((progresso?.decisions?.Length ?? 0) + 1, 1, 16);
+                    fichas = new CostaFichas(historia);
+                    missaoHistoria = fichas.Atual(progresso);
                     OpenPage(ScreenPage.Historia);
                 }
                 if (MenuButton(new Rect(historia == null ? x : direita, ultima, historia == null ? largura : coluna, alturaBotao), L("Main menu", "Menu principal"), false))
@@ -498,6 +499,7 @@ namespace CostaLivre
         }
 
         private int abaHistoria, missaoHistoria;
+        private CostaFichas fichas;
         private GUIStyle textoHistoria;
 
         private void DesenharHistoria(CostaCampaign historia, CostaCampaign.Progress progresso, Action continuar, Action golpes)
@@ -520,8 +522,8 @@ namespace CostaLivre
                 if (i == 3 && golpes != null) { ShowDeploy(); golpes(); return; }
                 abaHistoria = i;
             }
-            var decisoes = progresso?.decisions ?? Array.Empty<string>();
-            int total = Mathf.Min(16, decisoes.Length);
+            if (fichas == null || fichas.Campanha != historia) fichas = new CostaFichas(historia);
+            int total = fichas.Concluidas(progresso);
             Fill(new Rect(16, 400, 216, 5), Marinho);
             Fill(new Rect(16, 400, 216 * total / 16f, 5), Espuma);
             Text(new Rect(16, 414, 216, 40), L($"{total}/16 completed", $"{total}/16 concluídas"), label, Paper);
@@ -556,28 +558,34 @@ namespace CostaLivre
             {
                 Text(new Rect(x, 70, 352, 108), historia.ResumoDoCapitulo(progresso), textoHistoria, Paper);
                 int linha = 0;
-                foreach (string id in decisoes)
+                for (int n = 1; n <= CostaFichas.Quantidade && linha < 6; n++)
                 {
-                    if (id == null || id.EndsWith("_fim", StringComparison.Ordinal)) continue;
-                    Text(new Rect(x, 190 + 44 * linha++, 352, 42), historia.Caption(id), textoHistoria, Espuma);
+                    var ficha = fichas.Ler(n, progresso);
+                    if (ficha.Escolha == null || ficha.Missao.choices.Length < 2) continue;
+                    Text(new Rect(x, 190 + 44 * linha++, 352, 42),
+                        $"{n:00}  ·  {ficha.Escolha.Caption}", textoHistoria, Espuma);
                 }
+                if (linha == 0)
+                    Text(new Rect(x, 190, 352, 48), L("No choices yet.", "Você ainda não fez escolhas."), textoHistoria, Grey);
                 return;
             }
-            var no = abaHistoria == 1 ? historia.Current(new CostaCampaign.Progress { node = $"cl2_{missaoHistoria:00}" }) :
-                historia.Current(progresso);
-            int numero = abaHistoria == 1 ? missaoHistoria : Mathf.Min(16, total + 1);
+            int numero = abaHistoria == 1 ? missaoHistoria : fichas.Atual(progresso);
+            var dados = fichas.Ler(numero, progresso);
+            var no = dados.Missao;
             IlustrarMissao(x, 72, numero, no.act);
-            string estado = numero <= total ? L("Completed", "Concluída") :
-                numero == total + 1 ? L("In progress", "Em curso") : L("Locked", "Bloqueada");
-            Text(new Rect(x, 203, 352, 30), L($"Act {no.act}   /   {numero:00}    ·    {estado}",
+            string estado = dados.Concluida ? L("Completed", "Concluída") :
+                dados.EmCurso ? L("In progress", "Em curso") : L("Locked", "Bloqueada");
+            Text(new Rect(x, 201, 352, 29), L($"Act {no.act}   /   {numero:00}    ·    {estado}",
                 $"Ato {no.act}   /   {numero:00}    ·    {estado}"), label, Espuma);
-            Text(new Rect(x, 235, 352, 38), no.Title, subhead, Paper);
-            Text(new Rect(x, 272, 352, 90), CostaCampaign.Dialogue(no, progresso), textoHistoria, Paper);
-            int premio = 0;
-            foreach (var escolha in no.choices) premio = Mathf.Max(premio, escolha.pay);
-            if (premio > 0) Text(new Rect(x, 365, 352, 32), L($"Reward up to ${premio}", $"Recompensa até ${premio}"), label, Copper);
+            string titulo = abaHistoria == 0 && historia.Current(progresso).ending != 0
+                ? L("Ending · ", "Final · ") + historia.Current(progresso).Title : no.Title;
+            Text(new Rect(x, 231, 352, 35), titulo, subhead, Paper);
+            Text(new Rect(x, 270, 352, 89), dados.Descricao, textoHistoria, Paper);
+            Text(new Rect(x, 361, 352, 30), dados.Recompensa, label, Copper);
             if (abaHistoria == 1)
             {
+                if (!CostaUi.DicasDeToque)
+                    Text(new Rect(x, 390, 352, 24), CostaUi.DicasDeControle ? "LB  /  RB" : "PgUp  /  PgDn", textoHistoria, Grey);
                 if (MenuButton(new Rect(x, 418, 166, 46), L("Previous", "Anterior"), false, true, 8260))
                     missaoHistoria = (missaoHistoria + 14) % 16 + 1;
                 if (MenuButton(new Rect(x + 178, 418, 166, 46), L("Next", "Próxima"), false, true, 8261))
@@ -658,6 +666,87 @@ namespace CostaLivre
                 for (int i = 0; i < 6; i++) Bloco(119 + 20 * i, 46, 14, 17, Marinho);
                 Bloco(154, 69, 44, 27, Marinho);
                 Bloco(146, 65, 60, 6, numero == 5 ? Espuma : Copper);
+            }
+
+            // Símbolo narrativo próprio sobre cada vista, sem texturas externas.
+            // Silhuetas diferentes mesmo para capítulos no mesmo bairro.
+            void Poste(int px, int py, int altura, Color cor) => Bloco(px, py, 5, altura, cor);
+            switch (numero)
+            {
+                case 1: // Táxi com faixa quadriculada.
+                    for (int i=0; i<11; i++) Bloco(199+5*i, 83+3*(i%2), 5, 3, Marinho);
+                    break;
+                case 2: // Guindaste com um contêiner suspenso.
+                    Poste(59, 16, 75, Grey); Bloco(44, 14, 104, 5, Paper);
+                    Poste(108, 18, 13, Grey); Bloco(91, 31, 38, 19, Copper);
+                    for (int i=0; i<4; i++) Bloco(95+9*i, 34, 2, 13, Enseada);
+                    break;
+                case 3: // Relógio da estação.
+                    Bloco(50, 15, 45, 45, Paper); Poste(71, 21, 19, Marinho);
+                    Bloco(72, 36, 16, 4, Marinho); Poste(70, 60, 28, Paper);
+                    break;
+                case 4: // Pedágio.
+                    Poste(114, 47, 44, Paper); Poste(157, 47, 44, Paper);
+                    Bloco(108, 41, 59, 7, Copper); Bloco(119, 53, 38, 14, Espuma);
+                    break;
+                case 5: // Bandeirolas na orla.
+                    for (int i=0; i<12; ++i)
+                    {
+                        int h = 8 + i * (11 - i) / 3;
+                        Bloco(8+28*i, h, 28, 2, Paper);
+                        Bloco(10+28*i, h+2, 12, 8, i%2==0 ? Copper : Espuma);
+                    }
+                    break;
+                case 6: // Estilhaços.
+                    for (int i=0; i<7; ++i)
+                        Bloco(235+i*7, 74-i*5, 3+i%3, 5, Paper);
+                    break;
+                case 7: // Boia de salvamento.
+                    Bloco(182, 70, 24, 24, Paper); Bloco(187, 75, 14, 14, Copper);
+                    Bloco(192, 70, 5, 5, Copper); Bloco(192, 89, 5, 5, Copper);
+                    break;
+                case 8: // Apagão: cidade sem luz, farol ao fundo.
+                    Bloco(0, 0, 352, 124, new Color(.01f,.035f,.085f,.68f));
+                    Poste(282, 30, 57, Paper); Bloco(277, 23, 15, 9, Copper);
+                    for (int i=0; i<6; i++) Bloco(260-i*16, 26-i, 16, 3+i*2, new Color(1f,.86f,.52f,.48f-i*.06f));
+                    break;
+                case 9: // Gravação recuperada.
+                    Bloco(247, 47, 75, 38, Enseada);
+                    for (int i=0; i<13; ++i)
+                    {
+                        int a = 2 + (i*19)%14;
+                        Bloco(253+i*5, 66-a, 3, 2*a, Espuma);
+                    }
+                    break;
+                case 10: // Caminhão de escolta.
+                    Bloco(101, 54, 49, 31, Grey); Bloco(104, 57, 43, 24, Enseada);
+                    Bloco(107, 64, 37, 4, Copper);
+                    break;
+                case 11: // Hotel com terraço e quatro andares.
+                    Bloco(122, 5, 108, 30, Paper);
+                    for (int a=0; a<2; a++)
+                        for (int j=0; j<5; j++) Bloco(128+j*20, 10+a*11, 12, 7, Marinho);
+                    Bloco(110, 31, 132, 3, Copper);
+                    break;
+                case 12: // Sinal de socorro.
+                    Bloco(245, 74, 33, 11, Paper); Bloco(256, 63, 11, 33, Paper);
+                    break;
+                case 13: // Viaduto entre cidades.
+                    Bloco(0, 36, 352, 8, Grey); Poste(116, 44, 44, Grey); Poste(300, 44, 44, Grey);
+                    Bloco(105, 22, 112, 16, Enseada); Bloco(114, 28, 59, 4, Paper);
+                    break;
+                case 14: // Mesa de negociação.
+                    Bloco(56, 89, 240, 10, Paper); Poste(62, 99, 16, Paper); Poste(282, 99, 16, Paper);
+                    break;
+                case 15: // Cofre do cais.
+                    Bloco(108, 42, 61, 52, Grey); Bloco(113, 47, 51, 42, Marinho);
+                    Bloco(125, 66, 26, 4, Copper); Poste(136, 55, 26, Copper);
+                    break;
+                case 16: // Arquivos e rádio da cidade.
+                    Poste(82, 16, 72, Paper); Bloco(70, 22, 29, 3, Copper);
+                    Bloco(204, 51, 36, 44, Paper);
+                    for (int i=0; i<4; i++) Bloco(209, 58+8*i, 26, 3, Enseada);
+                    break;
             }
         }
 
@@ -879,6 +968,15 @@ namespace CostaLivre
         // duas guias no mesmo quadro ou reaproveitar o foco da guia anterior.
         internal void AtalhosDasGuias()
         {
+            if (page == ScreenPage.Historia && abaHistoria == 1)
+            {
+                var controle = CostaUi.MenuPad;
+                bool voltar = controle?.leftShoulder.wasPressedThisFrame == true || Keyboard.current?.pageUpKey.wasPressedThisFrame == true;
+                bool avancar = controle?.rightShoulder.wasPressedThisFrame == true || Keyboard.current?.pageDownKey.wasPressedThisFrame == true;
+                if (voltar != avancar && controle?.buttonSouth.wasPressedThisFrame != true)
+                    missaoHistoria = CostaControlesHud.MudarGuia(missaoHistoria - 1, CostaFichas.Quantidade, voltar, avancar) + 1;
+                return;
+            }
             if (!GuiasPeloPad || CostaUi.MenuPad is not { } pad || pad.buttonSouth.wasPressedThisFrame)
                 return;
             bool anterior = pad.leftShoulder.wasPressedThisFrame;
@@ -1831,27 +1929,27 @@ namespace CostaLivre
 
         private void DrawAudio(float x, float y)
         {
-            DrawAudioLevel(x, y + 348, CostaAudioMix.Canal.Radio, L("Radio", "Rádio"));
             DrawAudioLevel(x, y, CostaAudioMix.Canal.Geral, L("Master", "Geral"));
             DrawAudioLevel(x + 300, y, CostaAudioMix.Canal.Musica, L("Music", "Música"));
-            DrawAudioLevel(x, y + 87, CostaAudioMix.Canal.Veiculos, L("Vehicles", "Veículos"));
-            DrawAudioLevel(x + 300, y + 87, CostaAudioMix.Canal.Personagem, L("Character", "Personagem"));
-            DrawAudioLevel(x, y + 174, CostaAudioMix.Canal.Efeitos, L("Effects", "Efeitos"));
-            DrawAudioLevel(x + 300, y + 174, CostaAudioMix.Canal.Ambiente, L("Ambience", "Ambiente"));
-            DrawAudioLevel(x, y + 261, CostaAudioMix.Canal.Interface, L("Interface", "Interface"));
-            DrawAudioLevel(x + 300, y + 261, CostaAudioMix.Canal.Dialogo, L("Dialogue", "Diálogo"));
+            DrawAudioLevel(x, y + 75, CostaAudioMix.Canal.Veiculos, L("Vehicles", "Veículos"));
+            DrawAudioLevel(x + 300, y + 75, CostaAudioMix.Canal.Personagem, L("Character", "Personagem"));
+            DrawAudioLevel(x, y + 150, CostaAudioMix.Canal.Efeitos, L("Effects", "Efeitos"));
+            DrawAudioLevel(x + 300, y + 150, CostaAudioMix.Canal.Ambiente, L("Ambience", "Ambiente"));
+            DrawAudioLevel(x, y + 225, CostaAudioMix.Canal.Interface, L("Interface", "Interface"));
+            DrawAudioLevel(x + 300, y + 225, CostaAudioMix.Canal.Dialogo, L("Dialogue", "Diálogo"));
+            DrawAudioLevel(x, y + 300, CostaAudioMix.Canal.Radio, L("Radio", "Rádio"));
         }
 
         private void DrawAudioLevel(float x, float y, CostaAudioMix.Canal canal, string nome)
         {
             float nivel = CostaAudioMix.Nivel(canal);
-            Cartao(new Rect(x, y, 288, 79), new Color(.04f, .105f, .153f));
-            Text(new Rect(x + 12, y + 4, 190, 26), nome, label, Paper);
-            Text(new Rect(x + 218, y + 4, 67, 26), $"{nivel:P0}", label, Espuma);
-            nivel = GraphicsSlider(new Rect(x + 56, y + 32, 176, 38), nivel, 0, 1);
-            if (MenuButton(new Rect(x + 8, y + 32, 40, 38), "−", false, centered: true))
+            Cartao(new Rect(x, y, 288, 71), new Color(.04f, .105f, .153f));
+            Text(new Rect(x + 12, y + 1, 190, 26), nome, label, Paper);
+            Text(new Rect(x + 218, y + 1, 67, 26), $"{nivel:P0}", label, Espuma);
+            nivel = GraphicsSlider(new Rect(x + 56, y + 28, 176, 38), nivel, 0, 1);
+            if (MenuButton(new Rect(x + 8, y + 28, 40, 38), "−", false, centered: true))
                 nivel -= .10f;
-            if (MenuButton(new Rect(x + 240, y + 32, 40, 38), "+", false, centered: true))
+            if (MenuButton(new Rect(x + 240, y + 28, 40, 38), "+", false, centered: true))
                 nivel += .10f;
             CostaAudioMix.Ajustar(canal, nivel);
         }

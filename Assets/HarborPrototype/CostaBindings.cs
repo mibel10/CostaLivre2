@@ -99,7 +99,33 @@ namespace CostaLivre
 
         internal Entry GetEntry(int index) => index >= 0 && index < entries.Count ? entries[index] : default;
 
-        internal string Label(int index) => CostaText.L(entries[index].En, entries[index].Pt);
+        internal string Label(int index)
+        {
+            Entry e = entries[index];
+            if (e.SaveKey == "Vehicle" && !EmUso("<Keyboard>/enter"))
+            {
+                if (UsaAtalho(e, "<Keyboard>/t"))
+                    return CostaText.L("Car · Enter: chat", "Carro · Enter: chat");
+                if (UsaAtalho(e, "<Keyboard>/h"))
+                    return CostaText.L("Car · Enter: seat", "Carro · Enter: banco");
+            }
+            return CostaText.L(e.En, e.Pt);
+        }
+
+        private static bool UsaAtalho(Entry e, string caminho) =>
+            string.Equals(e.Action.bindings[e.BindingIndex].effectivePath, caminho, StringComparison.OrdinalIgnoreCase);
+
+        // T e H têm funções contextuais no online. Se um deles virou o comando
+        // de veículo, reserve-o para o carro. Enter já é reservado na remarcação;
+        // não assuma essa tecla quando ela veio ocupada num save anterior.
+        internal bool AtalhoDaSala(string caminho, bool pressionado, bool enter)
+        {
+            if (!pressionado && !enter) return false;
+            foreach (var e in entries)
+                if (e.SaveKey == "Vehicle" && UsaAtalho(e, caminho))
+                    return enter && !pressionado && !EmUso("<Keyboard>/enter");
+            return pressionado;
+        }
 
         internal string Name(int index)
         {
@@ -157,6 +183,16 @@ namespace CostaLivre
             return "-";
         }
 
+        // Um save anterior pode usar F6/F7. Respeitar o atalho já salvo
+        // em vez de disparar a câmera/planejador e a ação ao mesmo tempo.
+        internal bool EmUso(string caminho)
+        {
+            foreach (var e in entries)
+                if (UsaAtalho(e, caminho))
+                    return true;
+            return false;
+        }
+
         internal void Begin(int index)
         {
             Cancel();
@@ -204,7 +240,7 @@ namespace CostaLivre
                         Cancel();
                         return;
                     }
-                    if (key.keyCode == Key.Enter)
+                    if (key.keyCode is Key.Enter or Key.F6 or Key.F7)
                     {
                         Error = CostaText.L("That key is reserved.", "Essa tecla é reservada.");
                         return;

@@ -127,6 +127,7 @@ namespace CostaLivre
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                         !Physics.Raycast(fim + Vector3.up, Vector3.down, 1.5f,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        !ambulancia.PodeRestaurarEm(inicio, Quaternion.LookRotation(direcao), null) ||
                         Blocked(ambulancia, inicio, direcao, 6f))
                         continue;
                     saidaDoResgate = inicio;
@@ -278,7 +279,10 @@ namespace CostaLivre
             Vector3 heading = para / restante;
             float velocidade = hospital ? 8.4f : 6.3f;
             float passo = Mathf.Min(restante, dt * velocidade);
-            if (!Physics.Raycast(corpo.position + heading * passo + Vector3.up, Vector3.down, 1.4f,
+            float giro = Mathf.MoveTowardsAngle(corpo.eulerAngles.y, Yaw(heading), dt * 140f);
+            if (!ambulancia.TrajetoLivre(corpo.position, corpo.position + heading * passo,
+                    corpo.rotation, Quaternion.Euler(0, giro, 0)) ||
+                !Physics.Raycast(corpo.position + heading * passo + Vector3.up, Vector3.down, 1.4f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                 Blocked(ambulancia, corpo.position, heading, passo + .9f))
             {
@@ -286,7 +290,7 @@ namespace CostaLivre
                 return false;
             }
             return ambulancia.ApplyNetwork(corpo.position + heading * passo,
-                Mathf.MoveTowardsAngle(corpo.eulerAngles.y, Yaw(heading), dt * 140f), velocidade, true);
+                giro, velocidade, true);
         }
     }
 }

@@ -17,6 +17,15 @@ namespace CostaLivre
         private Vector3 ultimoObservadorStreaming;
         private bool observadorStreamingValido;
 
+        // A câmera não precisa de outro NPC. Enquanto o interior termina
+        // de vestir a sala, a guia pode falar fora de quadro.
+        internal HarborCharacter GuiaDaExposicao(int capitulo)
+        {
+            if ((uint)capitulo >= (uint)CostaInteriorPlan.Bancos.Length) return null;
+            var guia = buildings[CostaInteriorPlan.All.Length + capitulo].Rooms[0].Visitor?.Body;
+            return guia?.Root != null && guia.Root.gameObject.activeInHierarchy ? guia : null;
+        }
+
         internal void ApresentarNucleoDoBanco(int capitulo)
         {
             if (nucleoEmExposicao == capitulo)
@@ -676,14 +685,15 @@ namespace CostaLivre
             if (ambience.clip == null)
                 return;
             float agora = Time.unscaledTime;
-            if (!ambience.isPlaying && (ambience.loop || volume > .55f && agora >= proximaConversaInterior))
+            if (!ambience.isPlaying && (ambience.loop || volume > .55f && agora >= proximaConversaInterior &&
+                CostaAudioMix.TentarConversa(2, ambience.clip)))
             {
                 ambience.Play();
                 if (!ambience.loop)
                     proximaConversaInterior = agora + 11f;
             }
             float nivel = ambience.loop ? volume * .055f : volume > .55f ? volume * .09f : 0f;
-            ambience.volume = Mathf.MoveTowards(ambience.volume, nivel, dt * (nivel > ambience.volume ? .19f : .42f));
+            ambience.volume = Mathf.MoveTowards(ambience.volume, nivel * CostaAudioMix.GanhoLocalDoAmbiente, dt * (nivel > ambience.volume ? .19f : .42f));
         }
 
         internal void SilenciarAmbiencia(bool imediato = false)

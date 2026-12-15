@@ -22,6 +22,11 @@ namespace CostaLivre
         private string workshopMessage;
         private static readonly Vector3 PreviewSite = new(290,-360,600);
 
+        private bool PodeRepararFluxo() => session.Online && car?.RetiradoDoFluxo == true &&
+            session.Local?.seatIndex == 0 && !car.Wrecked && !car.FuelBurning && car.Speed <= .52f &&
+            (car.GlassMask != 0 || car.TireMask != 0 || car.Damage != Vector2.zero) &&
+            CostaBuildTuning.AtWorkshop(car.Root.position);
+
         private bool CanOpenWorkshop() => car != null && car.Customizable && !car.Wrecked && car.Speed < .52f
             && (!session.Online || session.Local?.seatIndex == 0) && CostaBuildTuning.AtWorkshop(car.Root.position);
 

@@ -12,15 +12,22 @@ namespace CostaLivre
             public string chave, nome;
             public Papel papel;
             public bool pronto, participou, extraido;
+            // Contribuições confirmadas no fechamento da fase. Nunca contar tentativa vencida.
+            public int contribuicao;
             [NonSerialized] internal bool pularCena;
             internal Membro Copiar() => (Membro)MemberwiseClone();
         }
 
         public int versao = 1, revisao, alvo, rota, transporte, veiculo = -1, objetivos;
         public string id, autoridade, motivo;
-        public bool solo, pausa, destinoRevisto;
-        internal bool PodeDesviar => alvo == 3 && fase == Fase.Fuga && !pausa && !destinoRevisto &&
+        public bool solo, pausa, destinoRevisto, passagemRegistrada;
+        internal bool TrechoDeFuga => alvo is 2 or 3 && fase == Fase.Fuga && !passagemRegistrada &&
             Array.TrueForAll(membros, m => !m.extraido);
+        internal bool PodeDesviar => alvo == 3 && TrechoDeFuga && !pausa && !destinoRevisto;
+        internal bool ConduzTrecho(int indice) => !PodeDesviar && TrechoDeFuga && !pausa &&
+            (uint)indice < (uint)membros.Length && (solo || (transporte == 1 && membros.Length >= 3
+                ? membros[indice].papel == Papel.Motorista : indice == 0));
+        internal bool Consenso => !solo && membros.Length >= 2 && Array.TrueForAll(membros, m => m.pularCena);
         public Abordagem abordagem;
         public Fase fase;
         public long prazo, pausaAte, pausadoEm, coordenacaoAte;
@@ -60,6 +67,14 @@ namespace CostaLivre
                 if (membros[i]?.chave == chave) return i;
             return -1;
         }
+        internal bool VotarCena(string chave, long agora)
+        {
+            int indice = Indice(chave);
+            if (solo || indice < 0 || TempoDaCena(agora) < 0 || membros[indice].pularCena) return false;
+            membros[indice].pularCena = true;
+            return true;
+        }
+
         internal int TempoDaCena(long agora)
         {
             if (alvo < 2 || fase != Fase.Preparacao || pausa) return -1;
@@ -101,7 +116,7 @@ namespace CostaLivre
             {
                 var membro = membros[i];
                 if (membro == null || string.IsNullOrEmpty(membro.chave) || membro.chave.Length > 512 || membro.nome?.Length > 80 ||
-                    membro.papel is < Papel.Operador or > Papel.Apoio) return false;
+                    membro.papel is < Papel.Operador or > Papel.Apoio || membro.contribuicao is < 0 or > 6) return false;
                 for (int j = 0; j < i; j++) if (membros[j].chave == membro.chave) return false;
             }
             foreach (int ator in atores) if (ator < -1 || ator >= membros.Length) return false;
@@ -139,10 +154,19 @@ namespace CostaLivre
                 return true;
             }
             if (EmJogo && agora >= prazo) return false;
-            if (acao == Acao.Rota && ator == 0 && PodeDesviar && valor == 1 - rota)
+            if (!solo && TempoDaCena(agora) >= 0 && !Consenso) return false;
+            // A proposta do planejamento não substitui a decisão depois da recuperação.
+            if (acao == Acao.Rota && ator == 0 && PodeDesviar && valor is 0 or 1)
             {
                 rota = valor;
                 destinoRevisto = true;
+                revisao++;
+                return true;
+            }
+            if (acao == Acao.Objetivo && ConduzTrecho(ator) && valor == 0)
+            {
+                passagemRegistrada = true;
+                membros[ator].contribuicao++;
                 revisao++;
                 return true;
             }
@@ -162,13 +186,16 @@ namespace CostaLivre
                 objetivos |= 1 << valor; atores[valor] = ator; membros[ator].participou = true;
                 if (objetivos == (1 << total) - 1)
                 {
+                    if (alvo is 2 or 3)
+                        for (int i = 0; i < total; i++)
+                            if (atores[i] >= 0) membros[atores[i]].contribuicao++;
                     fase = fase == Fase.Preparacao ? Fase.Execucao : Fase.Fuga;
                     objetivos = 0; coordenacaoAte = 0; Array.Fill(atores, -1);
                 }
                 revisao++;
                 return true;
             }
-            if (acao == Acao.Extrair && fase == Fase.Fuga && !membros[ator].extraido)
+            if (acao == Acao.Extrair && fase == Fase.Fuga && !TrechoDeFuga && !membros[ator].extraido)
             {
                 membros[ator].extraido = membros[ator].participou = true;
                 if (Array.TrueForAll(membros, m => m.extraido)) fase = Fase.PagamentoPendente;

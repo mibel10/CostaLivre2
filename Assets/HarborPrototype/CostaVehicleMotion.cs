@@ -6,7 +6,8 @@ namespace CostaLivre
     // Only the rendered body and the decorative door use this intermediate path.
     internal sealed class CostaVehicleMotion
     {
-        internal const float Retirada = 1.7f;
+        internal const float Retirada = 1.7f, Quebra = .59f;
+        private float retiradaAnterior;
         private bool retirando;
         internal const float EnterTime = 1.10f;
         internal const float ExitTime = 0.58f;
@@ -52,6 +53,7 @@ namespace CostaLivre
             vehicle = target;
             entering = enter;
             retirando = enter && target?.RetiradoDoFluxo == true && secondsLeft > EnterTime;
+            retiradaAnterior = Mathf.Max(0f, Retirada + EnterTime - secondsLeft);
             side = doorSide;
             seat = banco;
             if (!enter && target != null) CaptureExit();
@@ -107,6 +109,15 @@ namespace CostaLivre
             if (!Active)
                 return false;
             float remaining = tempoRestante ?? (endsAt - Time.realtimeSinceStartup);
+            if (retirando)
+            {
+                float decorrido = Retirada + EnterTime - remaining;
+                if (effects != null && retiradaAnterior < .9f && decorrido >= .9f)
+                    effects.PlayAt(CostaEffects.Cue.DoorOpen, step, .55f);
+                if (effects != null && retiradaAnterior < Retirada && decorrido >= Retirada)
+                    effects.PlayAt(CostaEffects.Cue.Land, step, .4f);
+                retiradaAnterior = decorrido;
+            }
             if (retirando && remaining > EnterTime)
             {
                 float t = Retirada + EnterTime - remaining;
@@ -202,10 +213,10 @@ namespace CostaLivre
             }
 
             Vector3 emitter = vehicle.DoorHandle(side) ?? step + Vector3.up * .95f;
-            if (entering && previousProgress < EntryGrip && progress >= EntryGrip)
+            if (entering && !retirando && previousProgress < EntryGrip && progress >= EntryGrip)
                 effects.PlayAt(CostaEffects.Cue.Lock, emitter, .59f);
             float open = (entering ? EntryGrip : ExitGrip) + .035f;
-            if (previousProgress < open && progress >= open)
+            if (!retirando && previousProgress < open && progress >= open)
                 effects.PlayAt(CostaEffects.Cue.DoorOpen, emitter, .41f);
             if (previousProgress < 0.98f && progress >= 0.98f)
                 effects.PlayAt(CostaEffects.Cue.DoorShut, emitter, .53f);

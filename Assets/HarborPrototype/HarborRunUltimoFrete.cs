@@ -22,6 +22,37 @@ namespace CostaLivre
         private CostaVehicle kombiDoFrete;
         private Transform caixaDoFrete, ganchoDoFrete, caboDoFrete;
         private AudioSource radioDoFrete, palcoDoFrete;
+        private CostaVozFrete vozFrete;
+        private CostaVozFrete VozFrete => vozFrete ??= new CostaVozFrete(gameObject);
+
+        private void AvisarFrete(CostaVozFrete.Recado recado)
+        {
+            ShowWorldNotice(recado.Texto);
+            VozFrete.Tocar(recado);
+        }
+
+        private void AtualizarVozFrete()
+        {
+            if (vozFrete == null || !vozFrete.Ativa && !EmCenaDoCais) return;
+            if (!worldReady || !soloFrete || TransicaoDaSala || inMenu && !pauseMenu ||
+                cinematics?.Active == true || deathScreen.BlocksGameplay || FalhaDaCampanhaAtiva ||
+                overlay is not (FieldOverlay.Frete or FieldOverlay.None))
+            {
+                vozFrete.Parar();
+                return;
+            }
+            bool pausa = aplicativoSuspenso || pausedForFocus || !Application.isFocused || inMenu || photoActive;
+            vozFrete.Pausar(pausa);
+            if (pausa) return;
+            if (!EmCenaDoCais && overlay != FieldOverlay.Frete &&
+                (Time.unscaledTime >= interiorNoticeUntil || !vozFrete.RecadoVisivel(interiorNotice)))
+            {
+                vozFrete.Parar();
+                return;
+            }
+            vozFrete.Atualizar(Time.unscaledDeltaTime, EmCenaDoCais ? revelacaoFrete : null);
+        }
+
         private CostaWorldBeacon farolDoFrete;
         private FreteEtapa etapaFrete;
         private int rotaFrete, paradaFrete, amostraFrete;
@@ -64,6 +95,7 @@ namespace CostaLivre
 
         private void EncerrarFreteReplay(bool restaurar)
         {
+            vozFrete?.Parar();
             etapaFrete = etapaAntesDoReplay;
             soloDaySeconds = diaAntesDoReplay;
             progressoFreteReplay = paradaFrete = amostraFrete = 0;
@@ -182,6 +214,7 @@ namespace CostaLivre
                     AvisarFalhaFrete();
                 return true;
             }
+            VozFrete.PrepararCais();
             etapaFrete = FreteEtapa.Revelar;
             revelacaoFrete = 0f;
             encurtarRevelacao = false;
@@ -204,8 +237,7 @@ namespace CostaLivre
         private void DesenharUltimoFrete()
         {
             DrawServiceFrame(L("THE LAST DELIVERY OF THE NIGHT", "O ÚLTIMO FRETE DA NOITE"), 260);
-            GUI.Label(new Rect(22, 55, 566, 54), L("Rui: The show is in ten. Don't ask why that ferry is lit.",
-                "Rui: O show começa em dez. Não pergunta por que a barca tá acesa."));
+            GUI.Label(new Rect(22, 55, 566, 54), CostaVozFrete.Convite.Texto);
             GUI.Label(new Rect(22, 82, 566, 30), L("Get the mixing desk to the crane on the pier.",
                 "Leve a mesa de som até o guindaste do píer."));
             if (CostaUi.Button(new Rect(22, 118, 276, 42), L("Take the avenue", "Ir pela avenida"), serviceButton))
@@ -228,9 +260,7 @@ namespace CostaLivre
             amostraFrete = 0;
             cityMap.ClearWaypoint();
             CloseOverlay();
-            ShowWorldNotice(rota == 0 ?
-                L("Rui: Up the avenue, then right by the market.", "Rui: Sobe a avenida e vira à direita no mercado.") :
-                L("Rui: Cut across the market. Easy on those corners.", "Rui: Corta pelo mercado. Maneira nas curvas."));
+            AvisarFrete(rota == 0 ? CostaVozFrete.Avenida : CostaVozFrete.Mercado);
         }
 
         private bool RestaurarUltimoFrete(bool retomarSalvo = false)
@@ -247,6 +277,7 @@ namespace CostaLivre
             animacaoFrete = 0;
             if (ProgressoFrete == 1)
             {
+                VozFrete.PrepararCais();
                 etapaFrete = FreteEtapa.Icar;
                 kombiDoFrete.Reset();
                 kombiDoFrete.ApplyNetwork(EstacionarFrete, 180f, 0f, true);
@@ -346,12 +377,7 @@ namespace CostaLivre
             legendaDoCais.fontSize = Mathf.RoundToInt((CostaUi.DicasDeControle ? 22f : 19f) * escala);
             pularNoCais ??= new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold };
             pularNoCais.fontSize = Mathf.RoundToInt(16f * escala);
-            string legenda = CostaPlanoDoCais.Fala(revelacaoFrete) switch
-            {
-                0 => L("Rui: One, two. Can you hear me on the pier?", "Rui: Um, dois. Tá me ouvindo aí no píer?"),
-                1 => L("Lia: Forget the sound. Look behind the stage.", "Lia: Esquece o som. Olha atrás do palco."),
-                _ => L("Lia: That ferry hasn't run since the flood.", "Lia: Essa barca parou de rodar na enchente.")
-            };
+            string legenda = CostaVozFrete.NoCais(revelacaoFrete).Texto;
             float largura = Mathf.Min(safe.width * .94f, 740f * escala);
             Rect ret = new(safe.center.x - largura * .5f, topo + safe.height - 96f * escala, largura, 72f * escala);
             Color antes = GUI.color;
@@ -386,6 +412,7 @@ namespace CostaLivre
                     EnquadrarRevelacaoDoCais();
                     return true;
                 }
+                vozFrete?.Parar();
                 soloDaySeconds = HarborDaylight.CycleSecondsFromHour(HoraDoFrete) -
                     HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour);
                 etapaFrete = FreteEtapa.Concluido;
@@ -412,9 +439,9 @@ namespace CostaLivre
                 {
                     paradaFrete++;
                     if (paradaFrete == rota.Length)
-                        ShowWorldNotice(L("Lia: The gate is open. Park on the stripes.", "Lia: Portão aberto. Estaciona na faixa."));
+                        AvisarFrete(CostaVozFrete.Portao);
                     else if (paradaFrete == 1)
-                        ShowWorldNotice(L("Rui: That ferry… wasn't it out of service?", "Rui: Ué, essa barca não tava parada?"));
+                        AvisarFrete(CostaVozFrete.Barca);
                 }
                 if (paradaFrete == rota.Length && car.Speed < .85f && CostaJobs.Near(pos, EstacionarFrete, 3.6f))
                 {

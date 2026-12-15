@@ -671,6 +671,36 @@ namespace CostaLivre
             }
         }
 
+        // O livro inteiro é transacional. Não fazer N SaveCampaign em sequência: uma
+        // falha no segundo membro deixaria o grupo em capítulos/etapas diferentes.
+        internal bool SalvarEtapaCompartilhada(Account[] contas, CostaCampaignExecution.State etapa)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || contas == null || contas.Length is < 2 or > 4 ||
+                    etapa == null || string.IsNullOrEmpty(etapa.node)) return false;
+                var antigos = new CostaCampaign.Progress[contas.Length];
+                var proximos = new CostaCampaign.Progress[contas.Length];
+                for (int i = 0; i < contas.Length; i++)
+                {
+                    var conta = contas[i];
+                    var p = conta?.campaign;
+                    if (p == null || conta.key == "solo" || !ContainsAccount(conta) || p.node != etapa.node ||
+                        p.stage > etapa.stage || p.consequenceVersion > CostaCampaignConsequences.Version) return false;
+                    for (int j = 0; j < i; j++) if (contas[j].key == conta.key) return false;
+                    antigos[i] = p;
+                    var proximo = proximos[i] = CostaCampaign.CopyProgress(p);
+                    proximo.stage = etapa.stage;
+                    proximo.execution = etapa.Copy();
+                    proximo.execution.savePending = false;
+                }
+                for (int i = 0; i < contas.Length; i++) contas[i].campaign = proximos[i];
+                if (Write()) return true;
+                for (int i = 0; i < contas.Length; i++) contas[i].campaign = antigos[i];
+                return false;
+            }
+        }
+
         internal bool TrocarCampanhaSolo(Account conta, bool paraMare)
         {
             lock (gate)
@@ -860,11 +890,16 @@ namespace CostaLivre
             }
         }
 
-        internal bool OperarComercio(Account conta, int local, int acao)
+        internal bool OperarComercio(Account conta, int local, int acao, int saldoExibido = -1, long ultimoPedido = -1)
         {
             lock (gate)
             {
                 if (!available || bankWrite != null || conta == null || !ContainsAccount(conta))
+                    return false;
+                // Mesmo se o saldo voltar ao valor anterior, não repetir uma
+                // compra velha após o período de espera ou uma reconexão.
+                if ((acao is CostaComercio.Pastel or CostaComercio.Suco) &&
+                    (saldoExibido != conta.cash || ultimoPedido != conta.comercio.proximoLanche))
                     return false;
                 var anterior = (conta.comercio, conta.cash);
                 if (!CostaComercio.Aplicar(ref conta.comercio, ref conta.cash, local, acao, DateTimeOffset.UtcNow.ToUnixTimeSeconds()))

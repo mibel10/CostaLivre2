@@ -14,7 +14,8 @@ namespace CostaLivre
             {
                 public Vector3 position = new(-35, 0, 48);
                 public float yaw, speed, tempoRetirada;
-                public bool retirado;
+                public bool retirado, oculto;
+                public float frente, tras;
             }
             internal sealed class CityEvent
             {
@@ -24,8 +25,14 @@ namespace CostaLivre
                 public bool interceptado;
                 public Vector3 escolta;
             }
-            internal void AcompanharComboio(bool coletar) => throw new NotSupportedException();
-            internal CityEvent Incident => null;
+            internal void AcompanharComboio(bool coletar)
+            {
+                // O tráfego real define a posição e o instante da interceptação. A cena de
+                // teste fornece a condição espacial e preserva as duas fases da missão.
+                if (Incident == null) throw new NotSupportedException();
+                if (coletar && !Incident.interceptado) throw new InvalidOperationException("coleta antes da parada");
+            }
+            internal CityEvent Incident { get; set; }
             internal Car[] Cars = { new() };
             private readonly CostaVehicle veiculo;
             internal CostaTraffic(CostaVehicle carro) => veiculo = carro;
@@ -43,10 +50,143 @@ namespace CostaLivre
             internal void AnimarRetiradas(Car[] quadro) { }
             internal void Reset() => veiculo.RetiradoDoFluxo = false;
             internal void Transferir(int i) => veiculo.RetiradoDoFluxo = Cars[i].retirado = true;
+            internal void CancelarTransferencia(int i)
+            {
+                Cars[i].tempoRetirada = 0;
+                Devolver(i);
+            }
+            internal int testemunhos;
+            internal Action<int, Vector3, RaycastHit> ContatoDaFrota;
+            internal void FrearAposContato(int i) => Cars[i].speed = 0;
+            internal void Testemunhar(int i) => testemunhos++;
             internal void Present(Car[] quadro, CityEvent evento, float hora)
             {
                 if (quadro != null) veiculo.RetiradoDoFluxo = quadro[0].retirado;
             }
+        }
+
+        private static void TestarEmbarqueDaEscolta()
+        {
+            var viagem = new CostaSideJobs();
+            var carro = new CostaVehicle { portaBloqueada = 2 };
+            Vector3 origem = Vector3.left * 3f, destino = Vector3.forward * 50f;
+            bool Passo(Vector3 pos, float velocidade = 0f, float dt = .05f) =>
+                viagem.Escoltar(origem, destino, carro, pos, velocidade, dt);
+            for (int i = 0; i < 60; i++) Passo(default, 0, 1f);
+            Verificar(!viagem.Current.boarded && viagem.Timer < 0 && viagem.Current.passageiro == origem,
+                "bloqueio prolongado não toma tempo nem faz o pedestre atravessar a porta");
+            carro.portaBloqueada = -1;
+            carro.desviar = true;
+            Passo(default);
+            Verificar(viagem.Current.lado == 1 && viagem.Current.passo.z > .8f && viagem.Current.andando,
+                "escolheu a porta livre com desvio");
+            carro.desviar = false;
+            carro.portaBloqueada = 1;
+            for (int i = 0; i < 80 && viagem.Current.transicao <= 0; ++i) Passo(default);
+            Verificar(viagem.Current.lado == -1 && viagem.Current.transicao > 0 && viagem.Timer < 0,
+                "recalculou a aproximação sem começar o prazo");
+            Passo(Vector3.forward, -3f);
+            Verificar(!viagem.Current.boarded && viagem.Current.transicao == 0 && viagem.Timer < 0, "ré cancela a entrada");
+            for (int i = 0; i < 100 && !viagem.Current.boarded; ++i) Passo(default);
+            Verificar(viagem.Timer > 0 && viagem.Current.boarded && viagem.Current.target == destino,
+                "cronômetro liberado após sentar");
+            Passo(destino);
+            Verificar(viagem.Current.transicao > 0, "abriu para sair");
+            carro.portaBloqueada = 2;
+            Passo(destino);
+            Verificar(viagem.Current.transicao == 0 && viagem.Current.boarded, "saída bloqueada não entrega");
+            carro.portaBloqueada = 0;
+            bool terminou = false;
+            for (int i = 0; i < 30 && !terminou; ++i) terminou = Passo(destino);
+            Verificar(terminou && !viagem.Active, "desembarque completo sem pagamento avulso");
+            for (int i = 0; i < 100 && !viagem.Current.boarded; ++i) Passo(default);
+            Verificar(!Passo(default, 0f, viagem.Timer + 1f) && viagem.TempoEsgotado && !viagem.Active,
+                "falha explicita ao esgotar o prazo");
+        }
+
+        private static void TestarInterrupcaoNoFluxo()
+        {
+            using var l = new Laboratorio(2, transito: true);
+            var local = l.salas[1];
+            var host = l.Host;
+            const int i = CostaVehicle.NetworkGarageSize;
+            var npc = host.traffic.Cars[0];
+            void Recusar(Vector3 offset, float velocidade)
+            {
+                npc.speed = velocidade;
+                l.Posicionar(1, npc.position + offset);
+                local.Request("tomar", i);
+                for (int k = 0; k < 7; ++k) l.Passo();
+                Verificar(!npc.retirado && host.hostCars[i].driver == 0, "rejeita tomada inválida");
+            }
+            Recusar(Vector3.left * 5, 0);
+            Recusar(Vector3.right * 2, 0);
+            Recusar(Vector3.left * 2, -2.21f);
+            Recusar(Vector3.left * 2, 2.2f);
+            npc.speed = 0;
+            local.Request("tomar", i);
+            l.Esperar(() => npc.retirado, "reserva inicial");
+            l.Cair(1);
+            Verificar(!npc.retirado && host.hostCars[i].driver == 0 && host.hostCars[i].glassMask == 0 &&
+                host.traffic.testemunhos == 0, "queda antes da quebra devolve veículo sem crime");
+            l.Voltar(1);
+            Verificar(local.Local.vehicle < 0, "não retoma carro em circulação");
+            l.Posicionar(1, npc.position + Vector3.left * 2);
+            local.Request("tomar", i);
+            l.Esperar(() => (host.hostCars[i].glassMask & 2) != 0, "quebra autorizada");
+            l.Cair(1);
+            Verificar(npc.retirado && host.hostCars[i].driver == 0 && host.traffic.testemunhos == 1,
+                "queda após a quebra mantém carro, motorista sai uma única vez");
+            l.Voltar(1);
+            Verificar(local.Local.vehicle < 0, "não retoma reserva interrompida");
+        }
+
+        private static void TestarReparoNoFluxo()
+        {
+            using var l = new Laboratorio(2, transito: true);
+            var local = l.salas[1];
+            var host = l.Host;
+            const int i = CostaVehicle.NetworkGarageSize;
+            var npc = host.traffic.Cars[0];
+            host.AvariarFrota(i, npc.position + Vector3.forward, 13f, l.Agora, true);
+            l.Posicionar(1, npc.position + Vector3.left * 2);
+            local.Request("tomar", i);
+            l.Esperar(() => l.salas.All(s => s.CarRelevant(i) && s.Cars[i].frontDamage > 0 &&
+                s.Cars[i].glassMask == 2 && s.Players.Any(p => p.vehicle == i && p.doorTime == 0)),
+                "avaria da frota e vidro replicados após a posse");
+            int antes = local.Cash;
+            local.PedirReparoFluxo();
+            local.PedirReparoFluxo();
+            l.Esperar(() => local.Cash == antes - PrecoReparoFluxo && l.salas.All(s =>
+                s.Cars[i].glassMask == 0 && s.Cars[i].frontDamage == 0), "reparo completo em todas as réplicas");
+            for (int k = 0; k < 12; ++k) l.Passo();
+            Verificar(l.Par(1).Account.cash == antes - PrecoReparoFluxo, "não cobra reparo duplicado");
+            int revisao = local.Local.revision;
+            host.AvariarFrota(i, npc.position - Vector3.forward, 11f, l.Agora, true);
+            l.Esperar(() => local.Local.revision > revisao && l.salas.All(s => s.Cars[i].rearDamage > 0),
+                "posição reconciliada e avaria traseira replicada");
+        }
+
+        private static void TestarAbandonoNoFluxo()
+        {
+            using var l = new Laboratorio(3, transito: true);
+            const int i = CostaVehicle.NetworkGarageSize;
+            var npc = l.Host.traffic.Cars[0];
+            for (int k = 0; k < 3; ++k) l.Posicionar(k, npc.position + Vector3.left * 2);
+            l.salas[1].Request("tomar", i);
+            l.Esperar(() => l.salas[1].Local.vehicle == i && l.salas[1].Local.doorTime == 0, "condutor entrou");
+            l.salas[2].Request("enter", i);
+            l.Esperar(() => l.salas[2].Local.seatIndex == 1 && l.salas[2].Local.doorTime == 0, "passageiro entrou");
+            l.salas[1].ExitVehicle(-1);
+            l.Esperar(() => l.salas[1].Local.vehicle < 0 && l.salas[1].Local.doorTime > 0, "início da saída");
+            l.Cair(1);
+            l.Posicionar(0, new Vector3(-25, 0, 405));
+            for (int k = 0; k < 80; k++) l.Passo(.5f);
+            Verificar(npc.retirado && l.Host.SeatOccupied(i, 1), "carona impede reciclagem sem condutor");
+            l.salas[2].ExitVehicle(1);
+            l.Esperar(() => l.salas[2].Local.vehicle < 0 && l.salas[2].Local.doorTime == 0, "carona saiu");
+            l.Posicionar(2, new Vector3(-25, 0, 409));
+            l.Esperar(() => !npc.retirado, "só retorna após afastamento e prazo de abandono", 100, .5f);
         }
 
         private static void TestarDisputaDeCarro()

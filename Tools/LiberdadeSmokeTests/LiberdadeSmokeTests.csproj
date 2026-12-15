@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MarePercursoTests/MotorSimulado.cs" Link="MotorSimulado.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLedger.cs" Link="CostaLedger.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLedgerHeists.cs" Link="CostaLedgerHeists.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaArquivoTransacional.cs" Link="CostaArquivoTransacional.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaVehicle.Garagem.cs" Link="CostaVehicle.Garagem.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaign.cs" Link="CostaCampaign.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignDefinition.cs" Link="CostaCampaignDefinition.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignConsequences.cs" Link="CostaCampaignConsequences.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignExecution.cs" Link="CostaCampaignExecution.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareDeVirada.cs" Link="CostaMareDeVirada.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaBancoCampanha.cs" Link="CostaBancoCampanha.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaInvestigacao.cs" Link="CostaInvestigacao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaComercio.cs" Link="CostaComercio.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaFashion.cs" Link="CostaFashion.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistRun.cs" Link="CostaHeistRun.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistPlan.cs" Link="CostaHeistPlan.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistConsequences.cs" Link="CostaHeistConsequences.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistCoopRegras.cs" Link="CostaHeistCoopRegras.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPerseguicao.cs" Link="CostaPerseguicao.cs" />
+  </ItemGroup>
+</Project>

@@ -54,6 +54,8 @@ namespace CostaLivre
         private readonly Officer[] officers;
         private readonly PatrolCar[] patrolCars = new PatrolCar[CostaPerseguicaoRegras.MaxViaturas + 1];
         private readonly RaycastHit[] patrolObstacleHits = new RaycastHit[16];
+        private readonly Collider[] patrolOverlaps = new Collider[16];
+        internal System.Action<Vector3, RaycastHit> ContatoDeViatura;
         private readonly GameObject[] roadblocks = new GameObject[2];
         private Transform helicopter;
         private Transform heliRotor;
@@ -79,7 +81,41 @@ namespace CostaLivre
         private int lastPatrolFlash = -1;
         private float heliSpotCos;
         private float heliSpotRangeSq;
-        private static readonly Vector3 PatrolBoxHalfExtents = new(.95f, .45f, 2.15f);
+        private static readonly Vector3 PatrolBoxHalfExtents = new(.96f, .60f, 2.175f);
+        private static readonly Vector3 CentroPatrulha = Vector3.up * .79f;
+
+        private static bool VagaDaViatura(Transform carro, Vector3 ponto, Quaternion rumo)
+        {
+            Vector3 escala = carro.lossyScale;
+            return Physics.Raycast(ponto + Vector3.up * .38f, Vector3.down, out var chao, .82f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && chao.normal.y > .68f &&
+                !Physics.CheckBox(ponto + CentroPatrulha * escala.y,
+                    Vector3.Scale(PatrolBoxHalfExtents, escala), rumo,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        private void VirarViatura(Transform carro, Vector3 rumo, float graus)
+        {
+            Quaternion proximo = Quaternion.RotateTowards(carro.rotation, Quaternion.LookRotation(rumo), graus);
+            var escala = carro.lossyScale;
+            if (CostaVarredura.Livre(carro.position, carro.position, carro.rotation, proximo,
+                CentroPatrulha * escala.y, Vector3.Scale(PatrolBoxHalfExtents, escala), carro,
+                patrolOverlaps, patrolObstacleHits))
+                carro.rotation = proximo;
+        }
+
+        internal bool IdentificarViatura(Collider contato, out Vector3 velocidade, bool frear)
+        {
+            velocidade = default;
+            foreach (var carro in patrolCars)
+            {
+                if (!carro.Active || !contato.transform.IsChildOf(carro.Root)) continue;
+                velocidade = carro.Root.forward * carro.Speed;
+                if (frear) carro.Speed = 0f;
+                return true;
+            }
+            return false;
+        }
 
         private const int MaxSirenesDesktop = 2;
         private const int MaxSirenesMobile = 2;
@@ -737,8 +773,8 @@ namespace CostaLivre
                     carro.TentarEm = agora + 1.6f;
                     float distancia = 33f + 7f * (carro.Entrada++ % 5) + i * 6f;
                     if (CostaTraffic.PontoDeApoioPolicial(centro, distancia, i, out Vector3 saida) &&
-                        ForaDaVista(saida, jogador, camera, 24f) && !Physics.CheckBox(saida + Vector3.up * .8f,
-                            new Vector3(.95f, .62f, 2.25f), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        ForaDaVista(saida, jogador, camera, 24f) &&
+                        VagaDaViatura(carro.Root, saida, Quaternion.LookRotation(CostaParkour.Planar(centro - saida))))
                     {
                         carro.Root.position = saida;
                         carro.Root.LookAt(new Vector3(centro.x, saida.y, centro.z));
@@ -939,7 +975,7 @@ namespace CostaLivre
                 }
                 bool recuar = agora < carro.Recuar;
                 if (!recuar && carro.Direcao.sqrMagnitude > .01f)
-                    carro.Root.rotation = Quaternion.RotateTowards(carro.Root.rotation, Quaternion.LookRotation(carro.Direcao), dt * 75f);
+                    VirarViatura(carro.Root, carro.Direcao, dt * 75f);
                 Vector3 direcao = carro.Root.forward * (recuar ? -1f : 1f);
                 carro.Speed = Mathf.MoveTowards(carro.Speed,
                     recuar ? 2.5f : carro.Direcao.sqrMagnitude > .01f ? 10.5f : 0f, dt * 9f);
@@ -969,8 +1005,11 @@ namespace CostaLivre
             return menorSq < float.MaxValue ? Mathf.Sqrt(menorSq) : float.MaxValue;
         }
 
+        internal bool TemSireneAtiva { get; private set; }
+
         private void PararSirenes()
         {
+            TemSireneAtiva = false;
             for (int i = 0; i < sirenes.Length; i++)
                 sirenes[i]?.Stop();
         }
@@ -1000,6 +1039,7 @@ namespace CostaLivre
                 if (!carro.Active || (carro.Blindado && !SwatAtivaNaRede))
                     continue;
                 float dSq = (carro.Root.position - ouvinte).sqrMagnitude;
+                if (!(dSq < 165f * 165f)) continue;
                 int pos = encontrados;
                 while (pos > 0 && dSq < distSirene[pos - 1])
                 {
@@ -1019,6 +1059,7 @@ namespace CostaLivre
                 }
             }
 
+            TemSireneAtiva = encontrados != 0;
             float ganho = GanhoSirene * Mathf.Lerp(0.75f, 1f, Mathf.InverseLerp(1f, 5f, nivel));
             float blend = 1f - Mathf.Exp(-6f * Mathf.Min(.1f, dt));
             for (int v = 0; v < sirenes.Length; v++)
@@ -1048,8 +1089,15 @@ namespace CostaLivre
         private float CalcularPercursoSemObstaculo(Vector3 posicao, Vector3 direcao, Quaternion rotacao,
             float percurso, Transform viatura, out bool colidiu)
         {
+            Vector3 centro = posicao + CentroPatrulha * viatura.lossyScale.y;
+            int n = Physics.OverlapBoxNonAlloc(centro, Vector3.Scale(PatrolBoxHalfExtents, viatura.lossyScale),
+                patrolOverlaps, rotacao, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            colidiu = true;
+            if (n == patrolOverlaps.Length) return 0f;
+            for (int i = 0; i < n; i++)
+                if (!patrolOverlaps[i].transform.IsChildOf(viatura)) return 0f;
             int hits = Physics.BoxCastNonAlloc(
-                posicao + Vector3.up * (.66f * viatura.lossyScale.y),
+                centro,
                 Vector3.Scale(PatrolBoxHalfExtents, viatura.lossyScale),
                 direcao,
                 patrolObstacleHits,
@@ -1057,19 +1105,30 @@ namespace CostaLivre
                 percurso + .14f,
                 Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
+            if (hits == patrolObstacleHits.Length) return 0f;
             float menorDistancia = float.MaxValue;
+            RaycastHit maisPerto = default;
             for (int h = 0; h < hits; h++)
             {
                 RaycastHit hit = patrolObstacleHits[h];
                 if (hit.collider.transform.IsChildOf(viatura))
                     continue;
                 if (hit.distance < menorDistancia)
+                {
                     menorDistancia = hit.distance;
+                    maisPerto = hit;
+                }
             }
             if (menorDistancia < float.MaxValue)
             {
-                colidiu = true;
-                return Mathf.Max(0f, menorDistancia - .14f);
+                if (modoRede == ModoPoliciaRede.Host && ContatoDeViatura != null)
+                    foreach (var carro in patrolCars)
+                        if (carro.Root == viatura)
+                        {
+                            ContatoDeViatura(direcao * carro.Speed, maisPerto);
+                            break;
+                        }
+                return Mathf.Clamp(menorDistancia - .14f, 0f, percurso);
             }
             colidiu = false;
             return percurso;

@@ -16,7 +16,8 @@ namespace CostaLivre
         private bool ConversarComMorador(string nome, HarborCharacter pessoa, System.Action depois = null)
         {
             if (pessoa?.Root == null || !pessoa.Root.gameObject.activeInHierarchy || car != null ||
-                secondPlayer != null || inMenu || deathScreen.BlocksGameplay || cinematics.Active) return false;
+                secondPlayer != null || inMenu || deathScreen.BlocksGameplay || cinematics.Active || vehicleMotion.Active ||
+                (session.Online ? session.Local?.wantedLevel > 0 : pursuit || wantedLevel > 0)) return false;
             var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + nome);
             if (cena?.lines == null || cena.lines.Length != 2) return false;
             Vector3 direcao = playerBody.Root.position - pessoa.Root.position;
@@ -29,8 +30,8 @@ namespace CostaLivre
             playerBody.Root.rotation = Quaternion.LookRotation(-direcao);
             void Restaurar()
             {
-                pessoa.Root.rotation = anterior;
-                playerBody.Root.rotation = olhar;
+                if (pessoa.Root != null) pessoa.Root.rotation = anterior;
+                if (playerBody?.Root != null) playerBody.Root.rotation = olhar;
             }
             if (!cinematics.Play(cena, pessoa, player, () =>
             {

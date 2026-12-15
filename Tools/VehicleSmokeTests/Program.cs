@@ -122,10 +122,11 @@ if (args.Length != 0)
     {
         using var r = new BinaryReader(File.OpenRead(arquivo));
         Check(r.ReadUInt32() == 0x31564C43, "CLV1");
-        int pecas = r.ReadUInt16(), ligas = 0;
+        int pecas = r.ReadUInt16(), ligas = 0, portas = 0;
         for (int i = 0; i < pecas; ++i)
         {
             int tipo = r.ReadByte(), pai = r.ReadByte();
+            if (tipo == 8 && pai is 1 or 2) portas |= 1 << (pai - 1);
             r.BaseStream.Position += 12;
             int v = r.ReadUInt16(), t = r.ReadInt32();
             if (tipo is 11 or 12) antes += t/3;
@@ -146,9 +147,28 @@ if (args.Length != 0)
             else r.BaseStream.Position += v * 12;
             r.BaseStream.Position += t * 2;
         }
+        Check(portas == 3, "dois pivôs de portas por modelo, inclusive Lite");
         Check(ligas == 2 && r.BaseStream.Position == r.BaseStream.Length, "duas faces do catálogo");
     }
     Check(depois < antes, "simplificação real dos aros e discos");
     Console.WriteLine($"Catálogo: {arquivos.Length} arquivos; aros+discos, 2 lados/arquivo: {antes} para {depois} triângulos no LOD distante.");
+}
+foreach (float raio in new[] { .8f, 2f, 3f })
+foreach (float angulo in new[] { -180f, -30f, -6f, 0f, .5f, 6f, 30f, 180f })
+for (int i = -10; i <= 10; ++i)
+{
+    double a = i / 10d * angulo * Math.PI / 360d;
+    double x = raio * (Math.Cos(a) - 1), z = raio * Math.Sin(a);
+    Check(Math.Sqrt(x * x + z * z) <= C.MargemDeGiro(raio, angulo) + 1e-6, "canto dentro da varredura angular");
+}
+Check(C.VelocidadeDeContato(-20, -20) == 0 && C.VelocidadeDeContato(4, -2) == 0, "sem dano afastando");
+Check(C.VelocidadeDeContato(-20, -10) == 10 && C.VelocidadeDeContato(-20, 10) == 30, "fechamento relativo");
+Check(C.VelocidadeDeContato(float.NaN, 1) == 0 && C.VelocidadeDeContato(0, 500) == 180, "contato limitado");
+Check(C.PrazoDeEscolta(0) == 45 && C.PrazoDeEscolta(100) == 67 && C.PrazoDeEscolta(10000) == 420, "prazo por rota");
+foreach (float maxima in new[] { 15f, 35f, 60f })
+{
+    float[] limites = { maxima, .75f * maxima, .45f * maxima, .20f * maxima, 10f / 3.6f };
+    for (int i = 0; i <= 4; ++i)
+        Check(Math.Abs(C.LimiteAvariado(maxima, i) - limites[i]) < .0001f, "limite real por pneu");
 }
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

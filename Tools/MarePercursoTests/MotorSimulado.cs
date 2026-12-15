@@ -12,7 +12,13 @@ namespace UnityEngine
     public sealed class RangeAttribute : Attribute { public RangeAttribute(float min, float max) { } }
     public sealed class TextAreaAttribute : Attribute { }
     public sealed class ContextMenuAttribute : Attribute { public ContextMenuAttribute(string text) { } }
-    public static class Resources { public static T Load<T>(string path) where T : class => null; }
+    // Sem banco de áudio: o pedido termina sem clipe para testar a rota com legendas.
+    public class ResourceRequest { public bool isDone => true; public object asset => null; }
+    public static class Resources
+    {
+        public static T Load<T>(string path) where T : class => null;
+        public static ResourceRequest LoadAsync<T>(string path) => new();
+    }
     public static class Debug
     {
         public static void Log(object text, object context = null) { }
@@ -40,6 +46,11 @@ namespace UnityEngine
         public float sqrMagnitude => x*x + y*y + z*z;
         public float magnitude => MathF.Sqrt(sqrMagnitude);
         public Vector3 normalized => magnitude > .00001f ? this/magnitude : zero;
+        public static Vector3 right => new(1,0,0);
+        public static bool operator ==(Vector3 a, Vector3 b) => (a-b).sqrMagnitude<1e-10f;
+        public static bool operator !=(Vector3 a, Vector3 b) => !(a==b);
+        public override bool Equals(object other) => other is Vector3 v && x.Equals(v.x) && y.Equals(v.y) && z.Equals(v.z);
+        public override int GetHashCode() => HashCode.Combine(x,y,z);
         public static Vector3 up => new(0, 1, 0);
         public static Vector3 down => new(0, -1, 0);
         public static Vector3 back => new(0, 0, -1);
@@ -67,11 +78,18 @@ namespace UnityEngine
         public Vector2 center => new(xMin+width/2f,yMin+height/2f);
         public bool Contains(Vector2 p) => xMin <= p.x && p.x < xMax && yMin <= p.y && p.y < yMax;
     }
-    public struct Quaternion
+    public partial struct Quaternion
     {
         internal Vector3 EulerAngles;
         public static Quaternion identity => default;
         public static Quaternion Euler(float x,float y,float z) => new(){ EulerAngles = new(x,y,z) };
+        // Os adaptadores de portas e frete trabalham apenas com a guinada em piso plano.
+        public static Quaternion operator *(Quaternion a, Quaternion b) => Euler(0,a.EulerAngles.y+b.EulerAngles.y,0);
+        public static Vector3 operator *(Quaternion q,Vector3 p)
+        {
+            float t=q.EulerAngles.y*MathF.PI/180;
+            return new(p.x*MathF.Cos(t)+p.z*MathF.Sin(t),p.y,p.z*MathF.Cos(t)-p.x*MathF.Sin(t));
+        }
         public static Quaternion LookRotation(Vector3 v) => Euler(0,Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg,0);
         public static Quaternion RotateTowards(Quaternion a, Quaternion b, float d) => b;
         public static Quaternion FromToRotation(Vector3 a,Vector3 b) => default;
@@ -125,6 +143,7 @@ namespace UnityEngine
         public Transform parent;
         public bool IsChildOf(Transform t) => this == t || parent?.IsChildOf(t) == true;
         public Vector3 TransformPoint(Vector3 p) => p+position;
+        public void Rotate(Vector3 eixo,float graus) => rotation*=Quaternion.Euler(0,eixo.y*graus,0);
         public void SetParent(Transform p,bool keep) => parent=p;
         public void SetPositionAndRotation(Vector3 p,Quaternion q) { position=p; rotation=q; }
     }
@@ -144,7 +163,7 @@ namespace UnityEngine
         public Transform transform => collider.transform;
     }
     public enum QueryTriggerInteraction { Ignore }
-    public static class Physics
+    public static partial class Physics
     {
         public const int DefaultRaycastLayers = 1;
         static readonly Collider Chao = new GameObject("piso").AddComponent<Collider>();
@@ -162,6 +181,7 @@ namespace UnityEngine
         public static bool Linecast(Vector3 a,Vector3 b,int m,QueryTriggerInteraction t) => Bloqueado;
         public static bool Linecast(Vector3 a,Vector3 b,out RaycastHit hit,int m,QueryTriggerInteraction t)
         { hit=default; return Bloqueado; }
+        public static bool CapsuleCast(Vector3 a,Vector3 b,float r,Vector3 d,float dist,int m,QueryTriggerInteraction t) => Bloqueado;
         public static bool CheckCapsule(Vector3 a,Vector3 b,float r,int m,QueryTriggerInteraction t) => Bloqueado;
         public static int OverlapCapsuleNonAlloc(Vector3 a,Vector3 b,float r,Collider[] c,int m,QueryTriggerInteraction t)
         { if (!Bloqueado) return 0; c[0]=Chao; return 1; }
@@ -173,14 +193,27 @@ namespace UnityEngine
         public static string persistentDataPath;
     }
     public static class Time { public static float deltaTime, unscaledDeltaTime, unscaledTime, time; }
-    public class AudioClip { public int samples; }
+    public enum AudioClipLoadType { DecompressOnLoad }
+    public enum AudioDataLoadState { Failed, Loaded, Unloaded }
+    public class AudioClip
+    {
+        public int samples,channels;
+        public float length;
+        public AudioClipLoadType loadType;
+        public AudioDataLoadState loadState;
+        public bool LoadAudioData() => false;
+        public bool GetData(float[] data,int frames) => false;
+    }
     public enum AudioRolloffMode { Linear }
     public class AudioSource : Component
     {
         public float dopplerLevel,spatialBlend,minDistance,maxDistance,volume;
         public bool playOnAwake,loop,isPlaying;
         public AudioRolloffMode rolloffMode;
-        public int timeSamples;
+        public int timeSamples,priority;
+        public float time;
+        public void Pause() => isPlaying=false;
+        public void UnPause() => isPlaying=clip!=null;
         public AudioClip clip;
         public void Play() => isPlaying=true;
         public void Stop() => isPlaying=false;

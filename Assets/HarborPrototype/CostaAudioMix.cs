@@ -3,6 +3,23 @@ using UnityEngine.Audio;
 
 namespace CostaLivre
 {
+    // Os três diálogos de fundo são compartilhados pela rua, sede, boteco,
+    // mirante e interiores. Nunca iniciar simultaneamente a mesma gravação.
+    internal sealed class CostaConversasAmbientes
+    {
+        private readonly float[] liberada = new float[3];
+        private float outraEm;
+
+        internal bool Reservar(int numero, float agora, float segundos, float tom)
+        {
+            if (numero < 1 || numero > liberada.Length || !(segundos > 0f) || !(tom > 0f) ||
+                agora < outraEm || agora < liberada[numero-1]) return false;
+            liberada[numero-1] = agora + segundos/tom + 2.5f;
+            outraEm = agora + 1.4f;
+            return true;
+        }
+    }
+
     internal static class CostaAudioMix
     {
         internal enum Canal { Geral, Musica, Veiculos, Personagem, Efeitos, Ambiente, Interface, Dialogo, Radio }
@@ -18,11 +35,21 @@ namespace CostaLivre
         private static readonly AudioMixerGroup[] Grupos = new AudioMixerGroup[Nomes.Length];
         private static AudioMixer mixer;
         private static bool carregado, sujo;
+        private static float foco = 1f;
+        private static int avisados;
+        private static CostaConversasAmbientes conversas = new();
+
+        internal static bool TentarConversa(int numero, AudioClip clip, float tom = 1f) =>
+            clip != null && clip.loadState == AudioDataLoadState.Loaded &&
+            conversas.Reservar(numero, Time.unscaledTime, clip.length, tom);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reiniciar()
         {
             carregado = false;
+            foco = 1f;
+            avisados = 0;
+            conversas = new();
             mixer = null;
             System.Array.Clear(Grupos, 0, Grupos.Length);
         }
@@ -35,7 +62,8 @@ namespace CostaLivre
             mixer = Resources.Load<AudioMixer>("Harbor/CostaAudio");
             for (int i = 0; i < Nomes.Length; i++)
             {
-                Niveis[i] = Mathf.Clamp01(CostaPreferencias.GetFloat(Preferencias[i], Padroes[i]));
+                float salvo = CostaPreferencias.GetFloat(Preferencias[i], Padroes[i]);
+                Niveis[i] = float.IsNaN(salvo) ? Padroes[i] : Mathf.Clamp01(salvo);
                 if (mixer == null || i == (int)Canal.Radio)
                     continue;
                 foreach (AudioMixerGroup grupo in mixer.FindMatchingGroups(Nomes[i]))
@@ -67,6 +95,7 @@ namespace CostaLivre
         {
             Carregar();
             int i = (int)canal;
+            if (float.IsNaN(nivel)) return;
             nivel = Mathf.Clamp01(nivel);
             if (Mathf.Approximately(Niveis[i], nivel))
                 return;
@@ -75,7 +104,48 @@ namespace CostaLivre
             sujo = true;
         }
 
-        internal static float GanhoLocalDaMusica => Grupos[(int)Canal.Musica] != null ? 1f : Nivel(Canal.Musica);
+        // A compensação é transitória; nunca substituir o nível salvo pelo
+        // ganho de uma fala. O rádio, fora do mixer, usa este mesmo envelope.
+        internal static float Transicao(float atual, bool fala, float dt)
+        {
+            float alvo = fala ? .28f : 1f;
+            float novo = Mathf.Lerp(atual, alvo, 1f - Mathf.Exp(-(fala ? 12f : 3f) * Mathf.Clamp(dt,0f,.1f)));
+            return Mathf.Abs(novo - alvo) < .0005f ? alvo : novo;
+        }
+
+        internal static float ComFoco(Canal canal, float valor, float ganho) => canal switch
+        {
+            Canal.Musica or Canal.Radio => valor * ganho,
+            Canal.Ambiente => valor * (.2f + .8f * ganho),
+            _ => valor
+        };
+
+        internal static float PriorizarFala(bool fala, float dt)
+        {
+            float novo = Transicao(foco, fala, dt);
+            if (novo == foco) return foco;
+            foco = novo;
+            if (mixer != null && !sujo)
+            {
+                AplicarCanal((int)Canal.Musica, "MusicVolume");
+                AplicarCanal((int)Canal.Ambiente, "AmbienceVolume");
+            }
+            return foco;
+        }
+
+        private static void AplicarCanal(int i, string parametro)
+        {
+            float nivel = ComFoco((Canal)i, Niveis[i], foco);
+            if (!mixer.SetFloat(parametro, Decibeis(nivel, MargemDb[i])) && (avisados & (1 << i)) == 0)
+            {
+                avisados |= 1 << i;
+                Debug.LogWarning("Parâmetro de áudio ausente: " + parametro);
+            }
+        }
+
+        internal static float GanhoLocalDaMusica => Grupos[(int)Canal.Musica] != null ? 1f : Nivel(Canal.Musica)*foco;
+        internal static float GanhoLocalDoAmbiente => Grupos[(int)Canal.Ambiente] != null
+            ? 1f : ComFoco(Canal.Ambiente, Nivel(Canal.Ambiente), foco);
 
         internal static float Decibeis(float nivel, float margem)
             => nivel <= .0001f ? -80f : Mathf.Max(-80f, 20f * Mathf.Log10(nivel) + margem);
@@ -92,8 +162,7 @@ namespace CostaLivre
                 return;
             // Rádio tem ganho local e segue diretamente para o volume geral.
             for (int i = 1; i < MargemDb.Length; i++)
-                if (!mixer.SetFloat(Nomes[i] + "Volume", Decibeis(Niveis[i], MargemDb[i])))
-                    Debug.LogWarning("Parâmetro de áudio ausente: " + Nomes[i] + "Volume");
+                AplicarCanal(i, Nomes[i] + "Volume");
         }
     }
 }

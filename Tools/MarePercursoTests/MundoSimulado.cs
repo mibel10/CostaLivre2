@@ -1,5 +1,5 @@
 // Adaptadores das dependências externas à campanha. Os nós, o runner, o frete,
-// o relógio do palco, o ledger, o checkpoint e o arquivo vêm direto de Assets.
+// a escolta de passageiros, o ledger, o checkpoint e o arquivo vêm direto de Assets.
 using UnityEngine;
 namespace CostaLivre
 {
@@ -15,6 +15,8 @@ namespace CostaLivre
         public readonly GameObject PortaoDoPier=new("portão");
         public GameObject Box(string nome,Vector3 ponto,Vector3 tamanho,Color cor,bool solid=false,string surface=null,bool bake=true)
         { var g=new GameObject(nome); g.transform.position=ponto; g.transform.localScale=tamanho; return g; }
+        public GameObject Part(Transform parent,PrimitiveType type,string nome,Vector3 p,Vector3 size,Color cor) =>
+            Box(nome,p,size,cor);
         public void Sign(string nome,Vector3 p,float size,Color c,float yaw=0) { }
         public void NeonTrim(Vector3 p,Vector3 size,Color c) { }
         public object MaterialNeon(Color c) => null;
@@ -33,6 +35,7 @@ namespace CostaLivre
         internal enum Motion { Idle,Run,Walk }
         internal readonly Transform Root=new GameObject("pessoa").transform;
         internal void Release() => Root.gameObject.SetActive(false);
+        internal void Passageiro(CostaVehicle taxi) { }
         internal void Animate(Motion m,bool snap=false) { }
         internal void HoldWeapon(bool a,int b,bool c) { }
         internal Vector3 WeaponHand => Root.position;
@@ -90,7 +93,23 @@ namespace CostaLivre
         internal float SimulatedTravel(Vector3 p,Quaternion r,Vector3 d,float metros) => ViaBloqueada ? 0 : metros;
         internal readonly Transform Root=new GameObject("veículo").transform;
         internal Vector3 Home;
-        internal bool Wrecked,IsBike;
+        internal bool Wrecked,IsBike,FuelBurning,RetiradoDoFluxo;
+        internal Quaternion RotacaoDeColisao => Root.rotation;
+        internal Quaternion RotacaoCabine => Root.rotation;
+        internal Vector3 RaizOcupante(int indice) => Root.position;
+        internal static int LadoBloqueado;
+        internal bool TryExit(Vector3 centro,Quaternion q,int lado,out Vector3 destino)
+        {
+            destino=centro+q*Vector3.right*(lado*1.5f);
+            return !Physics.Bloqueado && lado!=LadoBloqueado;
+        }
+        internal bool TryBestExit(int lado,out int escolhido,out Vector3 destino)
+        {
+            escolhido=lado;
+            if (TryExit(Root.position,Root.rotation,lado,out destino)) return true;
+            escolhido=-lado;
+            return TryExit(Root.position,Root.rotation,-lado,out destino);
+        }
         internal float Speed;
         internal Vector2 Damage;
         internal CostaVehicle(HarborBlockout art,Transform local,Vector3 pos,float yaw,Color cor,Style style=default,
@@ -127,9 +146,17 @@ namespace CostaLivre
         internal void Dispose() { OutroPortao=null; }
         internal void Update(float t) { }
     }
+    internal class CostaTraffic
+    {
+        internal static CostaTraffic Current;
+        internal class Evento { internal Vector3 escolta; internal bool interceptado; }
+        internal Evento Incident;
+        internal void AcompanharComboio(bool a) { }
+    }
     internal static class CostaAudioMix
     {
-        internal enum Canal { Musica }
+        internal enum Canal { Musica,Radio,Dialogo }
+        internal static float Nivel(Canal c) => 1;
         internal static void Roteiar(AudioSource som,Canal c) { }
         internal const float GanhoLocalDaMusica = 1f;
     }
@@ -192,7 +219,6 @@ namespace CostaLivre
         private readonly GameObject cargo=new("carga");
         private readonly CostaJobs jobs=new();
         private readonly CostaVehicle[] cars=new CostaVehicle[CostaVehicle.GarageSize];
-        private readonly CostaDesafioDeRitmo desafioDeRitmo=new();
         private CostaVehicle car;
         private Vector3 groundVelocity;
         private int CurrentSeat=-1,CurrentLift=-1,soloLift=-1,soloSeat=-1,wantedLevel;
@@ -202,6 +228,7 @@ namespace CostaLivre
             Mergulhando,grounded=true,pursuit,segundaFrentePorto,UsandoPlanoSolo,Sliding,CampaignShowcaseActive,
             photoActive,walking,runningPose,aimingPose;
         private const float MaxStamina=5,RaioDaCamera=.2f;
+        private float ganhoDeFundo=1;
         private object secondPlayer,football;
         private string replayRecord;
         private FieldOverlay overlay;
@@ -214,7 +241,16 @@ namespace CostaLivre
         private bool CanOpenCampaign() => suspendedCampaign==null && campaignRunner?.ReadyForChoice==true &&
             CampanhaAtual.Checkpoint(CampaignProgress,player.transform.position,car!=null,null,car?.Speed??0);
         private readonly List<string> avisos=new();
-        private void ShowWorldNotice(string texto) => avisos.Add(texto);
+        private GameObject gameObject => transform.gameObject;
+        private bool aplicativoSuspenso, pauseMenu, TransicaoDaSala;
+        private string interiorNotice;
+        private float interiorNoticeUntil;
+        private void ShowWorldNotice(string texto)
+        {
+            avisos.Add(texto);
+            interiorNotice = texto;
+            interiorNoticeUntil = Time.unscaledTime + 4.2f;
+        }
         private static bool HasSoloPerk(CostaProgression.Perk tipo) => false;
         private static bool AcertouVeiculoDaRetomada(Collider c,CostaVehicle[] lista) => false;
         private void OpenOverlay(FieldOverlay tipo) => overlay=tipo;
@@ -236,14 +272,30 @@ namespace CostaLivre
         private void EndServiceFrame() { }
         internal static Vector3 PracaDoDesafio => new(12f,0,CostaCity.Districts[0].Center-18f);
         internal static Vector3 PalcoDoDesafio => new(38,0,102);
-        private bool faixaEmCarga,semConvidado,bloquearPalco;
-        private bool PodeComecarDesafio(bool etapaDaCampanha) => etapaDaCampanha && !bloquearPalco;
-        private string RequisitoDoDesafio() => "Tente de novo";
-        private bool AguardarFaixa(CostaDesafioDeRitmo.Missao tipo) => faixaEmCarga;
-        private void IniciarDesafio(CostaDesafioDeRitmo.Missao tipo,bool etapaDaCampanha)
-        {
-            if (etapaDaCampanha && !semConvidado)
-                desafioDeRitmo.Iniciar(tipo,new(){ intervalo=tipo==CostaDesafioDeRitmo.Missao.Pose ? .5608f : 2f/3f },0,0);
-        }
+    }
+}
+
+namespace CostaLivre
+{
+    // Apenas o relógio da porta interessa à simulação. Sem animação no teste.
+    internal sealed class CostaVehicleMotion
+    {
+        internal const float EnterTime=1.10f, ExitTime=.58f;
+        internal bool Active => false;
+        internal bool Entering => false;
+        internal CostaVehicle Vehicle => null;
+        internal void Sample(HarborCharacter ator,CostaEffects efeitos,bool exibir=true,float tempoRestante=0) { }
+        internal void Begin(CostaVehicle taxi,bool entrar,int lado,Vector3 de,Vector3 ate,Vector3 pos,float yaw,float tempo,int banco) { }
+        internal void Clear() { }
+    }
+}
+
+namespace UnityEngine
+{
+    public enum PrimitiveType { Cylinder }
+    public static class Random
+    {
+        static readonly System.Random rng=new(173);
+        public static int Range(int de,int ate) => rng.Next(de,ate);
     }
 }

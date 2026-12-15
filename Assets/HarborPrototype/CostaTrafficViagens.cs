@@ -204,13 +204,17 @@ namespace CostaLivre
             carro.speed = Mathf.MoveTowards(carro.speed, alvo, dt * (alvo < carro.speed ? 8f : 3.4f));
             float passo = Mathf.Min(restante, carro.speed * dt);
             if (vermelho) passo = Mathf.Min(passo, Mathf.Max(0f, restante - reter));
+            float novoRumo = Mathf.MoveTowardsAngle(carro.yaw, Yaw(rumo), dt * 112f);
             if (passo > .001f && completa && folga > passo + .52f &&
+                veiculo.TrajetoLivre(carro.position, carro.position + rumo * passo, Quaternion.Euler(0, carro.yaw, 0),
+                    Quaternion.Euler(0, novoRumo, 0)) &&
                 Physics.Raycast(carro.position + rumo * passo + Vector3.up, Vector3.down, 1.5f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
                 carro.position += rumo * passo;
-            else
-                carro.speed = 0f;
-            carro.yaw = Mathf.MoveTowardsAngle(carro.yaw, Yaw(rumo), dt * 112f);
+                carro.yaw = novoRumo;
+            }
+            else carro.speed = 0f;
             bool mudou = veiculo.ApplyNetwork(carro.position, carro.yaw, carro.speed, true);
             veiculo.SetRunningLights(noite);
 

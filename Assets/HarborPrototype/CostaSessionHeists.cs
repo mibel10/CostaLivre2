@@ -20,7 +20,7 @@ namespace CostaLivre
         {
             var run = GolpeAtual?.plano;
             if (run == null || !Online) return;
-            if (acao == Acao.Objetivo && run.fase == Fase.Fuga) acao = Acao.Extrair;
+            if (acao == Acao.Objetivo && run.fase == Fase.Fuga && !run.TrechoDeFuga) acao = Acao.Extrair;
             Send(new Frame { type = "golpe_acao", name = run.id, heistAuthority = run.autoridade,
                 transaction = run.revisao, index = (int)acao, amount = valor });
         }
@@ -55,9 +55,10 @@ namespace CostaLivre
             return true;
         }
 
-        private bool TemGolpeAtivo(string chave)
+        private bool TemGolpeAtivo(string chave, bool emCampo = false)
         {
-            foreach (var run in golpes.Values) if (run.Indice(chave) >= 0) return true;
+            foreach (var run in golpes.Values)
+                if ((!emCampo || run.EmJogo) && run.Indice(chave) >= 0) return true;
             return false;
         }
 
@@ -132,6 +133,8 @@ namespace CostaLivre
         internal static Vector3 PontoDoPlano(CostaHeistRun run, int objetivo)
         {
             var rota = RotasDeGolpe[run.alvo];
+            if (run.TrechoDeFuga)
+                return run.alvo == 2 ? new Vector3(-48f, 0f, 721f) : new Vector3(34f, 0f, 265f);
             if (run.fase == Fase.Fuga)
                 return run.rota == 0 ? rota.Ponto(2, 0) : run.alvo switch
                 {
@@ -149,6 +152,7 @@ namespace CostaLivre
         internal static int ProximoObjetivo(CostaHeistRun run, int membro)
         {
             if (run == null || membro < 0 || membro >= run.membros.Length) return -1;
+            if (run.TrechoDeFuga) return run.ConduzTrecho(membro) ? 0 : -1;
             if (run.fase == Fase.Fuga) return run.membros[membro].extraido ? -1 : 0;
             if (run.fase is not (Fase.Preparacao or Fase.Execucao)) return -1;
             for (int i = 0; i < Objetivos(run); i++)
@@ -161,6 +165,9 @@ namespace CostaLivre
         {
             if (!apto || run == null || membro < 0 || membro >= run.membros.Length) return false;
             if (acao is not (Acao.Objetivo or Acao.Extrair)) return true;
+            if (run.TrechoDeFuga)
+                return acao == Acao.Objetivo && objetivo == 0 && run.ConduzTrecho(membro) &&
+                    NaMarca(pos, PontoDoPlano(run, 0), 5f) && (run.transporte == 0 ? veiculo < 0 : dirigindo && veiculo == run.veiculo);
             if (acao == Acao.Extrair)
                 return run.fase == Fase.Fuga && NaMarca(pos, PontoDoPlano(run, 0), 4.5f) && procurado == 0 &&
                     (run.transporte == 0 ? veiculo < 0 : veiculo == run.veiculo && Mathf.Abs(velocidade) < .8f);
@@ -181,8 +188,8 @@ namespace CostaLivre
             if (acao == Acao.PularCena)
             {
                 // Um voto por identidade do grupo original. Não altera a revisão do pagamento.
-                if (membro >= 0 && peer.Pose.playing && atual.TempoDaCena(AgoraDoGolpe) >= 0)
-                    atual.membros[membro].pularCena = true;
+                if (membro >= 0 && peer.Pose.playing && peer.Ready && peer.Pose.health > 0 && !peer.Pose.police)
+                    atual.VotarCena(peer.ResumeKey, AgoraDoGolpe);
                 return;
             }
             int objetivo = ProximoObjetivo(atual, membro);
@@ -217,8 +224,8 @@ namespace CostaLivre
                     var presente = EncontrarMembroDoGolpe(participante.chave);
                     if (presente != null) RaiseHeat(presente, now, false);
                 }
-            if (proximo.fase == Fase.Fuga && (atual.fase != proximo.fase ||
-                acao == Acao.Rota && proximo.rota == 1))
+            if (proximo.fase == Fase.Fuga && !proximo.PodeDesviar &&
+                (atual.fase != proximo.fase || acao == Acao.Rota && atual.PodeDesviar))
             {
                 int nivelFuga = CostaHeistCoopRegras.NivelDeFuga(proximo.membros.Length, proximo.abordagem == Abordagem.Forcada);
                 if (proximo.alvo == 3 && proximo.rota == 1) nivelFuga = Mathf.Min(5, nivelFuga + 1);

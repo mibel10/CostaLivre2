@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);CL2_QA_GEOMETRIA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/HarborPrototype/CostaConducao.cs" Link="CostaConducao.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaVarredura.cs" Link="CostaVarredura.cs" />
+    <Compile Include="../../MarePercursoTests/MotorSimulado.cs" Link="MotorSimulado.cs" />
+  </ItemGroup>
+</Project>

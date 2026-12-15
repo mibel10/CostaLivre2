@@ -144,72 +144,46 @@ namespace CostaLivre
         // Faixas irregulares de relevo, com contravertente de verdade para a
         // câmera elevada. O pé fica atrás da muralha; não altera colisão ou NavMesh.
         // As três dobras usam fases distintas, sem randomizar a cada carregamento.
+        // Duas malhas por bairro em vez de uma fonte de luz ou objeto por janela.
+        // O volume de cada bairro permite à câmera eliminar os distantes e não
+        // depende do streaming das lojas jogáveis do outro lado da serra.
+        internal void SilhuetaDoBairro(int bairro, float z, Color cor, Color lampada, bool leve)
+        {
+            var predios = new List<CombineInstance>();
+            var janelas = new List<CombineInstance>();
+            void Caixa(List<CombineInstance> lote, Vector3 centro, Vector3 escala) =>
+                lote.Add(new CombineInstance { mesh = cubeMesh, transform = Matrix4x4.TRS(centro, Quaternion.identity, escala) });
+            for (int j = 0; j < 11; j++)
+            {
+                float x = -(j*j + bairro) % 4 * 6;
+                float rua = (j - 5) * 11;
+                float altura = 22 + (j * 13 + bairro * 7) % 26;
+                Caixa(predios, new(x, altura * .5f - 2, rua), new(10, altura, 9));
+                if (!leve || (j & 1) == 0)
+                    Caixa(predios, new(x - 18, altura * .35f + 4, rua - 5), new(14, altura * .7f + 12, 10));
+                if ((j + bairro) % 3 == 0)
+                    Caixa(predios, new(x, altura - .25f, rua), new(5, 3.5f, 6));
+                for (int andar = 0; andar < (leve ? 1 : 3); andar++)
+                    if (andar != 0 || (j + bairro) % 4 != 0)
+                        Caixa(janelas, new(x + 5.04f, altura - 4 - 3 * andar, rua),
+                            new(.12f, .58f, 3 + (j+andar)%4));
+            }
+            Agrupar(predios, SolidMaterial(cor, Finish.Standard));
+            Agrupar(janelas, MaterialNeon(lampada));
+
+            void Agrupar(List<CombineInstance> lote, Material acabamento)
+            {
+                Mesh forma = new() { name = "Bairro ao longe" };
+                forma.CombineMeshes(lote.ToArray());
+                forma.UploadMeshData(true);
+                models.Add(forma);
+                MeshDaCidade(forma.name, forma, new(-152, 0, z), Vector3.one, Quaternion.identity, acabamento, false);
+            }
+        }
+
         internal static Mesh PerfilDaSerra(float comprimento, float fundo, float cota, float fase, int segmentos, bool cabo = false)
         {
-            const int colunas = 6;
-            // Vértices independentes mantêm as normais da encosta suaves junto à base.
-            int baseInicio = (segmentos + 1) * colunas;
-            int lateral = baseInicio + 2 * (segmentos + 1);
-            var v = new Vector3[lateral + (cabo ? 0 : 2 * (colunas + 1))];
-            var t = new int[segmentos * colunas * 6 + (cabo ? 0 : 6 * (colunas - 1))];
-            int id = 0;
-            for (int i=0; i<=segmentos; i++)
-            {
-                float x = comprimento * i / segmentos;
-                float u = x / Mathf.Max(10, cota) + fase;
-                float ondula = Mathf.Sin(u * 1.52f) * .18f + Mathf.Sin(u * 2.77f + 2f) * .105f
-                    + Mathf.Sin(u * 5.76f - .7f) * .067f + Mathf.Sin(u * .58f) * .17f;
-                float altura = cota * (.77f + ondula);
-                float ranhura = .06f * Mathf.Sin(u*4.1f - 1.6f);
-                int j = i * colunas;
-                // Em mar aberto os dois extremos afinam até uma praia estreita
-                // e acabam debaixo d’água. Evita ver por dentro da encosta ao
-                // retornar da ilha. Nos taludes contíguos a largura não muda.
-                float fundoLocal = fundo;
-                int borda = Mathf.Min(i, segmentos-i);
-                if (cabo)
-                {
-                    float rampa = Mathf.Clamp01((borda-1f) / Mathf.Max(1f, segmentos*.14f));
-                    rampa *= rampa * (3f - 2f*rampa);
-                    fundoLocal = Mathf.Lerp(4f, fundo, rampa);
-                    altura *= rampa;
-                }
-                v[j]   = new(x, -2.4f, 0);
-                v[j+1] = new(x, altura * .26f, fundoLocal * (.12f + ranhura));
-                v[j+2] = new(x, altura * (.62f - ranhura), fundoLocal * (.28f + ranhura));
-                v[j+3] = new(x, altura, fundoLocal * (.53f + ranhura));
-                v[j+4] = new(x, altura * .63f, fundoLocal * (.76f - ranhura));
-                v[j+5] = new(x, -2.4f, fundoLocal);
-                if (cabo && borda == 0)
-                    for (int k=j+1; k<j+5; k++) v[k].y=-2.4f;
-                int b = baseInicio + 2 * i;
-                v[b] = v[j];
-                v[b+1] = v[j+5];
-                if (i == 0) continue;
-                t[id++] = b-2; t[id++] = b; t[id++] = b-1;
-                t[id++] = b; t[id++] = b+1; t[id++] = b-1;
-                for (int k = j; k < j + colunas-1; k++)
-                {
-                    t[id++] = k - colunas; t[id++] = k - colunas + 1; t[id++] = k;
-                    t[id++] = k; t[id++] = k - colunas + 1; t[id++] = k + 1;
-                }
-            }
-            // Nas pontas do cabo o perfil já termina achatado sob a água.
-            if (!cabo)
-            {
-                int fim = lateral + colunas + 1;
-                System.Array.Copy(v, 0, v, lateral, colunas);
-                System.Array.Copy(v, segmentos * colunas, v, fim, colunas);
-                // A projeção do cume na base enxerga as duas encostas mesmo
-                // quando a borda inferior é côncava.
-                v[lateral + colunas] = new Vector3(0, -2.4f, v[lateral + 3].z);
-                v[fim + colunas] = new Vector3(comprimento, -2.4f, v[fim + 3].z);
-                for (int k = 0; k < colunas - 1; k++)
-                {
-                    t[id++] = lateral + colunas; t[id++] = lateral + k + 1; t[id++] = lateral + k;
-                    t[id++] = fim + colunas; t[id++] = fim + k; t[id++] = fim + k + 1;
-                }
-            }
+            var (v, t) = CostaSerra.Gerar(comprimento, fundo, cota, fase, segmentos, cabo);
             Mesh forma = new() {name = "Encosta da baía", vertices = v, triangles = t};
             forma.RecalculateNormals();
             forma.RecalculateBounds();

@@ -38,7 +38,14 @@ static class Program
                 int anterior = partida.Data.stage;
                 Check(Campaign.StagePoint(capitulo, etapa, out var ponto), etapa.Title);
                 var jogador = Actor(ponto, etapa.vehicleId);
-                if (numero == 11 && etapa.anchor == "lobby")
+                if (etapa.type == Campaign.StageType.DriveGate)
+                {
+                    Tick(partida, progresso, jogador);
+                    Check(partida.Data.stage == anterior, "Parado não cruza o portão " + capitulo.id);
+                    Tick(partida, progresso, Actor(ponto + new Vector3(0, 0, -10), etapa.vehicleId, speed: 8f));
+                    jogador = Actor(ponto, etapa.vehicleId, speed: 8f);
+                }
+                if (numero == 11 && etapa.anchor == "lista_hotel")
                 {
                     Tick(partida, progresso, jogador, true);
                     Check(partida.Data.stage == anterior, "A infiltração exige discrição");
@@ -50,6 +57,12 @@ static class Program
                     jogador = Actor(alternativa);
                 }
                 Tick(partida, progresso, jogador, true);
+                if (numero == 5 && etapa.anchor == "cais_calado")
+                {
+                    Check(partida.Data.stage == anterior, "O píer vazio não substitui o mensageiro");
+                    // Às 0,2 s ele ainda corre em linha reta no passeio antes da curva.
+                    Tick(partida, progresso, Actor(new Vector3(45.5f, .08f, 278.6f)), true);
+                }
                 if (numero == 10 && anterior < 2)
                 {
                     Check(partida.Data.stage == anterior, "A ponte vazia não substitui o comboio");

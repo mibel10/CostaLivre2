@@ -136,22 +136,15 @@ namespace CostaLivre
             CloseOverlay();
         }
 
-        private static string RelacaoDoContato(int nivel) => nivel switch
-        {
-            >= 3 => L("Ally", "Aliado"), > 0 => L("Trust", "Confiança"),
-            < 0 => L("Rivalry", "Rivalidade"), _ => L("Neutral", "Neutro")
-        };
-
         private void DesenharContatosDaCampanha(CostaCampaign.Progress progress)
         {
             if (CostaUi.Button(new Rect(18, 54, 205, 36), L("Back to journal", "Voltar ao diário"), serviceButton))
                 contatosNoDiario = false;
             GUI.Label(new Rect(18, 110, 560, 24), L("Relationships from campaign decisions", "Relações construídas pelas decisões da campanha"));
-            string[] nomes = { "Lia Navarro", "Rui “Chave”", "Inspetor" };
-            int[] valores = { progress?.journalist ?? 0, progress?.mechanic ?? 0, progress?.inspector ?? 0 };
-            for (int i = 0; i < nomes.Length; i++)
-                GUI.Label(new Rect(18, 150 + 44 * i, 560, 32),
-                    $"{nomes[i]} · {RelacaoDoContato(valores[i])} ({valores[i]:+0;-0;0})");
+            GUI.Label(new Rect(18, 150, 560, 32), L("Crew: ", "Equipe: ") + CostaCampaignConsequences.Equipe(progress));
+            int aliados = progress?.journalist ?? 0, acordos = progress?.mechanic ?? 0;
+            GUI.Label(new Rect(18, 194, 560, 32), L($"Support: {aliados} · Deals: {acordos}", $"Apoios: {aliados} · Negócios: {acordos}"));
+            GUI.Label(new Rect(18, 238, 560, 40), CostaCampaignConsequences.ConsequenciaFinal(progress));
             if (!session.Online)
                 for (int i = 0; i < 3; i++)
                 {
@@ -625,6 +618,130 @@ namespace CostaLivre
             }
         }
 
+        // A duração é dos planos publicados, não de um temporizador fixo por missão.
+        // O servidor não aceita durações, falas ou posições de câmera enviadas pelo cliente.
+        internal static float DuracaoDaAberturaColetiva(CostaCinematic.Shot[] planos)
+        {
+            if (planos == null || planos.Length == 0) return 0;
+            double anterior = .72f, tempo = anterior;
+            for (int i = 0; i < planos.Length; i++)
+            {
+                var plano = planos[i];
+                if (!float.IsFinite(plano.seconds) || plano.seconds <= 0 || !float.IsFinite(plano.dissolve)) return 0;
+                double fusao = System.Math.Min(i == 0 ? .52 : .9, System.Math.Max(0, plano.dissolve));
+                tempo += plano.seconds - CostaPlanos.Sobreposicao(anterior, plano.seconds, fusao);
+                anterior = plano.seconds;
+            }
+            return (float)(tempo + 1.02 - CostaPlanos.Sobreposicao(anterior, 1.02, .65));
+        }
+
+        private static float MedirAberturaDaHistoria(string id)
+        {
+            var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + id);
+            return cena?.lines == null || cena.lines.Length == 0 ? 0 : DuracaoDaAberturaColetiva(cena.shots);
+        }
+
+        private string aberturaColetiva;
+
+        private bool IniciarAberturaColetiva()
+        {
+            if (!session.Online || session.CenaHistoria == 0 || inMenu || pausedForFocus || !grounded ||
+                car != null || vehicleMotion.Active || deathScreen.BlocksGameplay || session.Local.wantedLevel > 0 ||
+                secondPlayer != null || encounter.Active || overlay is not (FieldOverlay.None or FieldOverlay.Campaign))
+                return false;
+            var dados = session.CampaignAuthorityView;
+            var no = CampanhaAtual?.Current(CampaignProgress);
+            if (dados == null || no == null || dados.node != no.id || dados.runId == aberturaColetiva ||
+                dados.stage != (no.id == "cl2_05" ? 1 : 0) || no.stages == null || dados.stage >= no.stages.Length) return false;
+            aberturaColetiva = dados.runId;
+            var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + no.id);
+            if (cena?.lines == null || cena.lines.Length == 0) return false;
+            if (overlay == FieldOverlay.Campaign) CloseOverlay();
+            if (!EncenaContato(cena, no.speaker, no.Title, CostaCampaign.Dialogue(no, CampaignProgress),
+                L(no.stages[dados.stage].en, no.stages[dados.stage].pt))) return false;
+            cinematics.VotarParaPular = VotarAberturaColetiva;
+            AtualizarAberturaColetiva();
+            return true;
+        }
+
+        private void VotarAberturaColetiva()
+        {
+            if (session.CampaignAuthorityView?.runId == aberturaColetiva && !session.VotouHistoria)
+                session.VotarNaHistoria();
+        }
+
+        private void AtualizarAberturaColetiva()
+        {
+            if (!session.Online || session.CampaignAuthorityView?.runId != aberturaColetiva ||
+                deathScreen.BlocksGameplay || car != null || session.Local.wantedLevel > 0)
+            {
+                cinematics.Finish();
+                return;
+            }
+            if (session.CenaHistoria == 0)
+            {
+                cinematics.VotarParaPular = null;
+                cinematics.Skip();
+                return;
+            }
+            cinematics.Sincronizar((session.CenaHistoria - 1) * .001f);
+            cinematics.VotoEnviado = session.VotouHistoria;
+        }
+
+        private string nomeDaVez, objetivoDaVez, avisoDePapel;
+
+        private string ObjetivoDaCampanha()
+        {
+            string atual = campaignRunner.Status;
+            if (!session.Online) return atual;
+            if (session.GrupoHistoria < 0) return L("Waiting for the crew", "Aguardando a equipe");
+            if (session.ResponsavelHistoria <= 0) return atual;
+            foreach (var colega in session.Players)
+            {
+                if (colega == null || colega.id != session.ResponsavelHistoria) continue;
+                string nome = colega.id == session.Local.id ? L("You", "Você") : colega.name;
+                if (nome != nomeDaVez || objetivoDaVez != atual)
+                {
+                    nomeDaVez = nome;
+                    objetivoDaVez = atual;
+                    avisoDePapel = nome + " · " + atual;
+                }
+                return avisoDePapel;
+            }
+            return atual;
+        }
+
+        private void DesenharHistoriaEmEquipe(CostaCampaign.Node no, CostaCampaignExecution.State dados)
+        {
+            if (dados == null || session.Local.squad <= 0 || session.Local.police || no == null ||
+                !no.id.StartsWith("cl2_", System.StringComparison.Ordinal) ||
+                dados.outcome == CostaCampaignExecution.Outcome.Ready) return;
+            int grupo = session.GrupoHistoria;
+            var texto = new Rect(18, 345, 577, 43);
+            var botao = new Rect(18, 394, 361, 36);
+            if (grupo == 0)
+            {
+                if (dados.outcome != CostaCampaignExecution.Outcome.Active) return;
+                GUI.Label(texto, L("Same stage and contacts. Everyone joins in 45 s. Personal decisions.",
+                    "Mesma etapa e contatos. Adesão em 45 s. Decisões pessoais."));
+                if (CostaSession.PodeUnirEtapa(dados) &&
+                    CostaUi.Button(botao, L("Play chapter with squad", "Jogar capítulo com esquadrão"), serviceButton))
+                    session.JogarHistoriaEmEquipe();
+                return;
+            }
+            GUI.Label(texto, grupo == 1 ? L("Waiting for squad members to join in their journals.",
+                "Aguardando os colegas aceitarem no diário.") :
+                grupo < 0 ? L("Waiting up to 45 s for the crew. Your stage is kept.", "Aguardando a equipe por até 45 s. A etapa será mantida.") :
+                L($"Shared stage · {grupo} players. Meet on foot for the final decision.",
+                    $"Etapa em grupo · {grupo} jogadores. Reúnam-se a pé na decisão final."));
+            if (CostaUi.Button(botao, grupo == 1 ? L("Withdraw", "Cancelar pedido") :
+                L("Split into individual runs", "Continuar cada um por si"), serviceButton))
+                session.SairDaHistoriaEmEquipe();
+            if (session.CenaHistoria > 0 && !session.VotouHistoria &&
+                CostaUi.Button(new Rect(400, 394, 195, 36), L("Vote to skip", "Votar para pular"), serviceButton))
+                session.VotarNaHistoria();
+        }
+
         private void DrawCampaign()
         {
             var campaign = CampanhaAtual;
@@ -720,17 +837,23 @@ namespace CostaLivre
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
             GUI.Label(new Rect(18, 86, 555, 54), CostaCampaign.Dialogue(node, progress), campaignProse);
+            if (node.ending != 0)
+            {
+                GUI.Label(new Rect(18, 152, 555, 64), CostaCampaignConsequences.ConsequenciaFinal(progress), campaignProse);
+                GUI.Label(new Rect(18, 222, 555, 58), CostaCampaignConsequences.Equipe(progress), campaignProse);
+            }
             bool progressoOcupado = !session.Online && jobs.Ledger.GravacaoOcupada;
             if (campaignRunner != null && node.ending == 0)
             {
                 string status = progressoOcupado ? L("Wait until the current save finishes.", "Aguarde o salvamento atual terminar.") :
                     session.Online && session.CampaignAuthorityView?.savePending == true
-                        ? L("Host save pending · decision not committed", "Save do anfitrião pendente · decisão não confirmada") : campaignRunner.Status;
+                        ? L("Host save pending · decision not committed", "Save do anfitrião pendente · decisão não confirmada") : ObjetivoDaCampanha();
                 GUI.Label(new Rect(18, 148, 570, 21), status);
             }
             if (session.Online)
             {
                 var execution = session.CampaignAuthorityView;
+                DesenharHistoriaEmEquipe(node, execution);
                 if (execution?.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned)
                 {
                     if (CostaUi.Button(new Rect(18, 266, 577, 36), L("Retry current stage (no reward)", "Retomar etapa atual (sem prêmio)"), serviceButton))
@@ -738,7 +861,7 @@ namespace CostaLivre
                     EndServiceFrame();
                     return;
                 }
-                else if (execution?.outcome == CostaCampaignExecution.Outcome.Active &&
+                else if (session.GrupoHistoria == 0 && execution?.outcome == CostaCampaignExecution.Outcome.Active &&
                     CostaUi.Button(new Rect(400, 401, 195, 28), L("Abandon operation", "Abandonar operação"), serviceButton))
                     session.CampaignAuthorityAbandon();
             }

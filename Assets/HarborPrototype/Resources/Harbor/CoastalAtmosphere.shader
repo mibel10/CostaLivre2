@@ -138,6 +138,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Random.hlsl"
+            #include "CostaFarolAtmosferico.hlsl"
+            float4 _CostaBrumaLocal; // xy: xz; z: raio; w: intensidade
 
             float _CostaFogLightCount;
             float4 _CostaFogLights[2];
@@ -159,6 +161,67 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     radiance += saturate(_CostaFogWeights[i]) * cone * rangeFade * rangeFade / max(1, squared);
                 }
                 return _CostaFogLightColor.rgb * (radiance * 0.42);
+            }
+
+            // Interseção de um segmento da câmera com a bruma. Integra as
+            // amostras no próprio volume, não ao longo dos 250 m do horizonte.
+            float2 CostaCortarVolume(float3 camera, float3 raio, float distancia, float3 centro, float raioVolume)
+            {
+                float3 delta = centro - camera;
+                float meio = dot(raio, delta);
+                float r2 = raioVolume * raioVolume - dot(delta, delta) + meio * meio;
+                float meiaCorda = sqrt(max(0, r2));
+                return float2(max(0, meio - meiaCorda), min(distancia, meio + meiaCorda));
+            }
+
+            void CostaBruma(float3 direcao, float distancia, float jitter, inout float3 luz, inout float passagem)
+            {
+                // A névoa úmida abraça o cais/entrada do túnel. O feixe pode
+                // acompanhá-la, sem afetar a qualidade dos faróis na pista.
+                UNITY_BRANCH if (_CostaBrumaLocal.w > .01)
+                {
+                    float3 centro = float3(_CostaBrumaLocal.x, .6, _CostaBrumaLocal.y);
+                    float2 intervalo = CostaCortarVolume(_WorldSpaceCameraPos, direcao, distancia, centro, _CostaBrumaLocal.z);
+                    float trecho = max(0, intervalo.y - intervalo.x) * .3333333;
+                    UNITY_BRANCH if (trecho > .02)
+                    {
+                        float trans = 1;
+                        float3 cor = 0;
+                        [unroll] for (int i = 0; i < 3; ++i)
+                        {
+                            float3 p = _WorldSpaceCameraPos + direcao * (intervalo.x + (i + jitter) * trecho);
+                            float3 d = p - centro;
+                            float ponto = saturate(1 - dot(d, d) / (_CostaBrumaLocal.z * _CostaBrumaLocal.z));
+                            float estrato = exp(-max(0, p.y) * .27);
+                            float ondas = .79 + .21 * sin(dot(p.xz, float2(.47, -.35)) + _Time.y * .23);
+                            float visivel = exp(-trecho * ponto * estrato * ondas * _CostaBrumaLocal.w * .024);
+                            float3 rad = _CostaMistColor.rgb * .87;
+                            if (_CostaFogLightCount > 0) rad += LampScattering(p);
+                            cor += trans * (1 - visivel) * rad;
+                            trans *= visivel;
+                        }
+                        luz = luz * trans + cor;
+                        passagem *= trans;
+                    }
+                }
+
+                UNITY_BRANCH if (_CostaFarolEnergia.w > .01 && _CostaFarolPonto.w > .1)
+                {
+                    float alcance = _CostaFarolPonto.w;
+                    float3 centro = _CostaFarolPonto.xyz + _CostaFarolDirecao.xyz * (alcance * .48);
+                    float2 intervalo = CostaCortarVolume(_WorldSpaceCameraPos, direcao, distancia, centro, alcance * .56);
+                    float trecho = max(0, intervalo.y - intervalo.x) * .25;
+                    UNITY_BRANCH if (trecho > .02)
+                    {
+                        float3 feixe = 0;
+                        [unroll] for (int i = 0; i < 4; ++i)
+                        {
+                            float3 p = _WorldSpaceCameraPos + direcao * (intervalo.x + (i + jitter) * trecho);
+                            feixe += CostaFarolNoAr(p) * exp(-max(0, p.y - _CostaFarolPonto.y) * .14);
+                        }
+                        luz += min(.20, trecho * _CostaMist.y * 2.4) * feixe * passagem;
+                    }
+                }
             }
 
             float3 SurfaceNormal(float2 uv, float3 center, float eyeDepth)
@@ -258,6 +321,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     airlight += transmittance * (1 - through) * light;
                     transmittance *= through;
                 }
+                UNITY_BRANCH if (_CostaMeterParams.x > .5 && (_CostaBrumaLocal.w > .01 || _CostaFarolEnergia.w > .01))
+                    CostaBruma(direction, rayLength, lerp(.20, .80, jitter), airlight, transmittance);
                 float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
                 if (_CostaMeterParams.x > 0.5 && depth < min(100, _ProjectionParams.z * 0.99))
                     airlight += transmittance * DiffuseBounce(uv, positionWS, depth);

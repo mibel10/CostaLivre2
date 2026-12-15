@@ -26,7 +26,31 @@ internal static class Chuva
         verificar(original.Length == reconstruido.Length && atual < antigo / 10 && quente == 0);
         for (int i = 0; i < original.Length; ++i)
             verificar(BitConverter.SingleToInt32Bits(original[i]) == BitConverter.SingleToInt32Bits(reconstruido[i]));
+        VerificarMiragem(verificar);
         Console.WriteLine($"Chuva: {original.Length} amostras iguais em {passos} blocos; gerador {antigo} B -> {atual} B; blocos {quente} B.");
+    }
+
+    private static void VerificarMiragem(Action<bool> verificar)
+    {
+        verificar(CostaClimaVisual.Miragem(1f, 0f, 0f, 0f) == 1f);
+        verificar(CostaClimaVisual.Miragem(.5f, 0f, 0f, 0f) == 0f);
+        verificar(CostaClimaVisual.Miragem(float.NaN, 0f, 0f, 0f) == 0f);
+        verificar(CostaClimaVisual.Miragem(1f, .2f, 0f, 0f) == 0f);
+        verificar(CostaClimaVisual.Miragem(1f, 0f, .9f, 0f) == 0f);
+        verificar(CostaClimaVisual.Miragem(1f, 0f, 0f, .3f) == 0f);
+
+        for (int i = 0; i <= 90; ++i)
+        {
+            float antes = i * .01f, depois = antes + .01f;
+            verificar(CostaClimaVisual.Miragem(depois, .02f, .1f, .05f) >=
+                CostaClimaVisual.Miragem(antes, .02f, .1f, .05f));
+            verificar(CostaClimaVisual.Miragem(.8f, depois, .1f, 0f) <=
+                CostaClimaVisual.Miragem(.8f, antes, .1f, 0f));
+            verificar(CostaClimaVisual.Miragem(.8f, 0f, depois, .05f) <=
+                CostaClimaVisual.Miragem(.8f, 0f, antes, .05f));
+            verificar(CostaClimaVisual.Miragem(.8f, .01f, .1f, depois) <=
+                CostaClimaVisual.Miragem(.8f, .01f, .1f, antes));
+        }
     }
 
     // Sequência de referência do gerador anterior, sem a camada nativa AudioClip.

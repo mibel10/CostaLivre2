@@ -60,7 +60,7 @@ namespace CostaLivre
         private readonly int CoastDaylight = Shader.PropertyToID("_Daylight");
         private float waterDaylight = float.NaN;
         private Vector4 lastCoast;
-        private bool waterInitialized;
+        private bool waterInitialized, waterOptica;
         private Material detailTemplate;
         private Material wearMaterial;
         private Texture2D muralTexture;
@@ -137,7 +137,7 @@ namespace CostaLivre
             GameObject cap = Box("Replaceable concrete cap", new(23.17f, .22f, 5.5f),
                 new(.30f, .28f, .55f), new Color(.53f, .51f, .46f), true, "Concrete", Vector2.one, bake: false);
             Damage.Mark(cap, CostaWorldDamage.Surface.Concrete, 80);
-            Box("Quay edge", new(23.7f, 0.04f, 0), new(2.6f, 0.08f, 44), concrete, false, "Concrete", new(3, 28));
+            Box("Quay edge", new(23.7f, 0.04f, 0), new(2.6f, 0.08f, 44), concrete, false, "ConcretoExposto", new(3, 28));
             MarkFootFloor(Box("Quay maintenance plate", new(22.85f, .084f, 3.18f), new(1.28f,.016f, 2.08f),
                 new Color(.39f,.42f,.41f), finish: Finish.Metal), CostaAcousticScene.Floor.Metal);
             MarkFootFloor(Box("Utility cover", new(-4.4f, .010f, -2.04f), new(.95f,.014f,.94f),
@@ -713,6 +713,7 @@ namespace CostaLivre
             modulosMetricos.Clear();
             recortesDaVia.Clear();
             pavimentos.Clear();
+            leitosVisuais.Clear();
             Object.Destroy(water);
             Object.Destroy(materialJanelaDistante);
             Object.Destroy(impressaoRua);
@@ -1720,7 +1721,8 @@ namespace CostaLivre
 
             bool pedraDePerto = surface == "BordaDeConcreto";
             string textureSet = pedraDePerto ? "Concrete" : surface == "Acostamento" ? "Asphalt" :
-                surface is "ExposedPaving" or "LadrilhoInterno" or "TijoloDaOrla" ? "CaisCalcada" : surface;
+                surface is "ExposedPaving" or "LadrilhoInterno" or "TijoloDaOrla" ? "CaisCalcada" :
+                surface == "ConcretoExposto" ? "Concrete" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
@@ -1774,12 +1776,13 @@ namespace CostaLivre
             surfaces.Add(key, material);
             if (detailedSurfaces)
                 ApplySurfaceDetail(surface, material);
-            if (surface is "Asphalt" or "Acostamento" or "TintaViaria" or "ExposedPaving")
+            if (surface is "Asphalt" or "Acostamento" or "TintaViaria" or "ExposedPaving" or "ConcretoExposto")
             {
                 var tipo = surface switch
                 {
                     "TintaViaria" => CostaReguaVisual.Piso.Faixa,
                     "ExposedPaving" => CostaReguaVisual.Piso.Passeio,
+                    "ConcretoExposto" => CostaReguaVisual.Piso.Concreto,
                     _ => CostaReguaVisual.Piso.Asfalto
                 };
                 // O albedo já contém o betume escuro. Reaplicar a cor inteira
@@ -1848,6 +1851,21 @@ namespace CostaLivre
                 return;
             waterDaylight = light;
             water.SetFloat(CoastDaylight, light);
+        }
+
+        internal void SetWaterOptica(bool ativa)
+        {
+            if (water == null || waterOptica == ativa)
+                return;
+            waterOptica = ativa;
+            // Na faixa transparente o terreno opaco e as respectivas cópias
+            // de cor/profundidade já existem. Ainda escrevemos a profundidade
+            // da água para testar vidro, chuva e espuma que chegam depois.
+            water.renderQueue = ativa ? (int)RenderQueue.Transparent - 65 : (int)RenderQueue.Geometry;
+            foreach (var leito in leitosVisuais)
+                if (leito != null) leito.enabled = ativa;
+            if (ativa) water.EnableKeyword("COSTA_AGUA_PROFUNDIDADE");
+            else water.DisableKeyword("COSTA_AGUA_PROFUNDIDADE");
         }
 
         private void ApplyWater()

@@ -69,6 +69,7 @@ namespace CostaLivre
         }
 
         private readonly Transform root;
+        private readonly CostaClimaOptico optica;
         private ParticleSystem rain;
         private Material rainMaterial;
         private readonly CostaSondasDaRua reflexosDeRua = new();
@@ -187,7 +188,24 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
-        internal HarborWeather(Transform root) => this.root = root;
+        internal HarborWeather(Transform root)
+        {
+            this.root = root;
+            optica = new CostaClimaOptico(root);
+        }
+
+        internal void AtualizarOpticaDoClima(float? hora, Conditions tempo, Camera camera, CostaVehicle local,
+            int preset, int pressao, bool emJogo, bool miragem)
+        {
+            bool chuvaProxima = emJogo && hora.HasValue && (tempo.Rain > .015f || tempo.Mist > .06f);
+            // Apenas o cone do farol já renderizado, nenhuma luz por partícula.
+            optica.AtualizarFarol(chuvaProxima && preset >= 2 && pressao < 4);
+            bool bruma = chuvaProxima && preset >= 3 && pressao < 2 && !Application.isMobilePlatform;
+            optica.AtualizarBruma(bruma ? camera : null, .61f * tempo.Mist + .39f * tempo.Rain);
+            float peso = hora.HasValue ? CostaClimaOptico.PesoDoCalor(HarborDaylight.SolarHeight(hora.Value),
+                tempo.Rain, tempo.Clouds, tempo.Wet) : 0f;
+            optica.AtualizarMiragem(camera, local, peso, emJogo && miragem);
+        }
 
         internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
             Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo, int pressaoGrafica)
@@ -351,6 +369,7 @@ namespace CostaLivre
                 Object.Destroy(rain.gameObject);
             Object.Destroy(rainMaterial);
             chuvaDaOrla?.Release();
+            optica.Liberar();
             Shader.SetGlobalVector(AbrigoShader, Vector4.zero);
             Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);

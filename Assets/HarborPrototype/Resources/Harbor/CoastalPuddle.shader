@@ -56,9 +56,13 @@ Shader "CostaLivre/CoastalPuddle"
                 float2 d = frac(pos) - (.36 + h.xy * .28);
                 float fase = frac(tempo + h.z);
                 float r = length(d);
-                float crista = saturate(1 - abs(r - fase * .28) * 17);
-                float peso = crista * crista * fase * (1 - fase) * 4;
-                return d * (peso / max(r,.03));
+                // Frente e vale da mesma onda: a normal inclina nos dois sentidos
+                // em vez de simplesmente mexer o reflexo para fora em todo o anel.
+                float diferenca = (r - fase * .27) * 20;
+                float crista = saturate(1 - diferenca * diferenca);
+                float vida = smoothstep(.025, .16, fase) * (1 - smoothstep(.49, .98, fase));
+                float declive = -diferenca * crista * crista * vida * 3;
+                return d * (declive / max(r, .025));
             }
 
             half4 Fragment(Varyings input) : SV_Target
@@ -87,7 +91,7 @@ Shader "CostaLivre/CoastalPuddle"
                     #if !defined(SHADER_API_MOBILE)
                         onda += .66 * Onda(p * 1.27 + .43, _Time.y * 2.16);
                     #endif
-                    onda *= .061 * nitidez * _Chuva;
+                    onda *= .080 * nitidez * _Chuva;
                     normal = normalize(half3(onda.x, 1, onda.y));
                 }
                 half3 vista = GetWorldSpaceNormalizeViewDir(input.positionWS);

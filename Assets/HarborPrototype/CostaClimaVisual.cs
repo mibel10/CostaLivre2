@@ -51,6 +51,21 @@ namespace CostaLivre
                 maximo, teto, perfil >= (movel ? 4 : 3) && custo == 0);
         }
 
+        // A evaporação apaga a miragem antes de surgir um filme de água.
+        internal static float Miragem(float alturaSolar, float chuva, float nuvens, float umidade)
+        {
+            float sol = Suave((Unidade(alturaSolar) - .51f) / .28f);
+            float seco = 1f - Suave(Math.Max(Unidade(chuva) * 2.4f, Unidade(umidade)) / .28f);
+            float claro = 1f - Suave(Unidade(nuvens) / .85f);
+            return sol * seco * claro;
+        }
+
+        private static float Suave(float x)
+        {
+            x = Unidade(x);
+            return x * x * (3f - 2f * x);
+        }
+
         internal static float HaloUrbano(float noite, float nuvens, float pisoMolhado, float relampago) =>
             Unidade(noite) * (.08f + .26f * Unidade(nuvens) + .18f * Unidade(pisoMolhado)) *
                 (1f - Unidade(relampago));

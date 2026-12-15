@@ -13,6 +13,7 @@ Shader "CostaLivre/CoastalRain"
             #pragma vertex Vertex
             #pragma fragment Fragment
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "CostaFarolAtmosferico.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
             struct Varyings
@@ -23,6 +24,7 @@ Shader "CostaLivre/CoastalRain"
                 float3 positionWS : TEXCOORD1;
                 float3 local : TEXCOORD2;
                 half2 depth : TEXCOORD3;
+                half feixe : TEXCOORD5;
             };
             float4 _CostaMistColor;
             CBUFFER_START(UnityPerMaterial)
@@ -51,6 +53,13 @@ Shader "CostaLivre/CoastalRain"
                 float3 gotas = _CostaMistColor.rgb * .75 + float3(.048, .068, .081);
                 output.cor = (half3)(gotas + _CostaTemporal.z * lerp(float3(.014,.034,.069),
                     float3(.145,.085,.042), rua));
+                output.feixe = 0;
+                UNITY_BRANCH if (_CostaFarolEnergia.w > .001)
+                {
+                    float3 farol = CostaFarolNoAr(output.positionWS);
+                    output.feixe = (half)saturate(dot(farol, float3(.2126, .7152, .0722)));
+                    output.cor += (half3)(farol * 2.2);
+                }
                 return output;
             }
 
@@ -79,7 +88,7 @@ Shader "CostaLivre/CoastalRain"
                 half edge = (half)saturate(1 - abs(input.uv.x * 2 - 1) * lerp(1.0h,1.42h,depth));
                 half lengthFade = (half)(smoothstep(0, 0.28, input.uv.y) * smoothstep(0, 0.32, 1 - input.uv.y));
                 half alpha = edge * lengthFade * input.depth.y * (half)lerp(.70h,.32h,depth);
-                return half4(input.cor, alpha);
+                return half4(input.cor, saturate(alpha * (1 + input.feixe * .64h)));
             }
             ENDHLSL
         }

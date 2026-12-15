@@ -71,17 +71,28 @@ namespace CostaLivre
             "ExposedPaving" or "LadrilhoInterno" => new Vector2(1.60f, 1.60f),
             "TijoloDaOrla" => new Vector2(.96f, .32f),
             "CaisMadeira" => new Vector2(2.4f, .72f),
-            "Concrete" => new Vector2(2.4f, 2.4f),
+            "Concrete" or "ConcretoExposto" => new Vector2(2.4f, 2.4f),
             _ => Vector2.zero
         };
 
-        internal enum Piso { Asfalto, Passeio, Faixa }
+        internal enum Piso { Asfalto, Passeio, Faixa, Concreto }
 
         // Multiplicadores para URP/Lit: a tinta selada forma filme primeiro, a
         // calçada porosa absorve mais água. Sem mapa, aplicar a resposta média.
         internal static (Color Cor, float Brilho, float Relevo) Filme(Piso piso, Color tinta, float chuva,
             bool mascara, bool detalhe, bool android)
         {
+            chuva = Mathf.Clamp01(chuva);
+            if (piso == Piso.Concreto)
+            {
+                // O substrato poroso escurece antes de criar um brilho contínuo.
+                // Interiores usam as superfícies existentes, não esta classificação.
+                float absorcao = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.04f, .62f, chuva));
+                float filmeConcreto = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.36f, .98f, chuva));
+                return (Color.Lerp(tinta, tinta * new Color(.67f, .73f, .75f, 1f), absorcao),
+                    Mathf.Lerp(.22f, android ? .55f : .72f, filmeConcreto) * (mascara ? 1f : .82f),
+                    Mathf.Lerp(detalhe ? .82f : .64f, .43f, filmeConcreto));
+            }
             if (piso == Piso.Passeio)
             {
                 float drenagem = Mathf.Lerp(.17f, .32f, Mathf.Clamp01(tinta.grayscale));
@@ -99,7 +110,8 @@ namespace CostaLivre
             }
             Color agua = android ? new Color(.72f, .75f, .77f, 1) : new Color(.66f, .71f, .75f, 1);
             float filme = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.24f, .92f, chuva));
-            return (Color.Lerp(tinta, tinta * agua, chuva),
+            float saturacao = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.02f, .69f, chuva));
+            return (Color.Lerp(tinta, tinta * agua, saturacao),
                 Mathf.Lerp(.28f, android ? .67f : .96f, filme) * (mascara ? 1f : .70f),
                 Mathf.Lerp(detalhe ? .82f : android ? .46f : .65f, .36f, chuva));
         }

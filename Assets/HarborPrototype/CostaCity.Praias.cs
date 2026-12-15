@@ -36,6 +36,7 @@ namespace CostaLivre
                 var piso = art.Box("Praia das Velas", new(r.center.x,-.25f,r.center.y),
                     new(r.width,.5f,r.height), AreiaQuente, true);
                 art.MarkFootFloor(piso, Floor.Sand);
+                art.LeitoDeAreia(new(r.xMin, 0, r.yMin), new(r.xMax, 0, r.yMin), Vector3.back, AreiaUmida);
                 BordaDaPraia(new(r.xMin,0,limite), new(r.xMin,0,r.yMin));
                 BordaDaPraia(new(r.xMin,0,r.yMin), new(r.xMax,0,r.yMin));
                 limite = r.yMin;
@@ -64,6 +65,7 @@ namespace CostaLivre
 
             // A praia oriental da Ilha das Garças usa o próprio solo de areia
             // da vila; não duplicar o collider, a rampa do barco ou a poça.
+            art.LeitoDeAreia(new(178.6f, 0, 48f), new(178.6f, 0, 81f), Vector3.right, AreiaUmida);
             Passadeira(new(169f,0,62f),13f,1.65f);
             Passadeira(new(174.6f,0,66f),1.8f,6.35f);
             Sombrinha(170.7f,55.3f,Brisa);

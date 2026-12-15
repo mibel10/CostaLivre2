@@ -274,6 +274,38 @@ namespace CostaLivre
 
         private readonly QuadroDePose quadroDePose = new();
 
+        // O mesmo leitor Frame aceita estes subconjuntos do JSON do protocolo 46.
+        // A serialização é síncrona no Tick; a fila guarda bytes, não os objetos.
+        [Serializable]
+        private sealed class PedidoCurto
+        {
+            public string type;
+            public int protocol = Protocol;
+            public int index;
+        }
+
+        [Serializable]
+        private sealed class EntradaCurta
+        {
+            public string type;
+            public int protocol = Protocol;
+            public int index, amount;
+            public long option;
+            public Vector3 direction;
+        }
+
+        [Serializable]
+        private sealed class TextoDaSala
+        {
+            public string type = "chat";
+            public int protocol = Protocol;
+            public int id;
+            public string name, chatText;
+        }
+
+        private readonly PedidoCurto pedidoCurto = new();
+        private readonly EntradaCurta entradaCurta = new();
+
         [Serializable]
         private sealed class WorldSnapshot
         {
@@ -761,7 +793,7 @@ namespace CostaLivre
                 return;
             if (clean.Length > 110)
                 clean = clean.Substring(0, 110);
-            Send(new Frame { type = "chat", chatText = clean });
+            connection.Send(JsonUtility.ToJson(new TextoDaSala { chatText = clean }));
         }
 
         internal void PushExternalChat(string sender, string text, bool system = false)
@@ -2388,9 +2420,9 @@ namespace CostaLivre
                         if (clean.Length > 110) clean = clean.Substring(0, 110);
                         if (clean.Length > 0)
                         {
-                            string packet = JsonUtility.ToJson(new Frame
+                            string packet = JsonUtility.ToJson(new TextoDaSala
                             {
-                                type = "chat", protocol = Protocol, name = peer.Pose.name, id = peer.Pose.id, chatText = clean
+                                name = peer.Pose.name, id = peer.Pose.id, chatText = clean
                             });
                             foreach (Peer recipient in peers)
                                 if (recipient.Ready && (recipient.Pose.pos - peer.Pose.pos).sqrMagnitude <= 60f * 60f)
@@ -3996,6 +4028,19 @@ namespace CostaLivre
 
         private void Send(Frame frame)
         {
+            // Só comandos cujos consumidores usam estes cinco campos. Não projetar
+            // transações, autenticação ou outros pedidos com estado adicional.
+            if (frame.type is "chaos_drive" or "football_input" or "ilha_nadar" or
+                "barco_pilotar" or "banda_nota" or "citizen_threat")
+            {
+                entradaCurta.type = frame.type;
+                entradaCurta.index = frame.index;
+                entradaCurta.amount = frame.amount;
+                entradaCurta.option = frame.option;
+                entradaCurta.direction = frame.direction;
+                connection?.Send(JsonUtility.ToJson(entradaCurta));
+                return;
+            }
             frame.protocol = Protocol;
             connection?.Send(JsonUtility.ToJson(frame));
         }
@@ -4006,10 +4051,17 @@ namespace CostaLivre
             comercio = new CostaComercio.Conta { proximoLanche = ultimoPedido }
         });
 
-        internal void Request(string type, int index = 0) => Send(new Frame
+        internal void Request(string type, int index = 0)
         {
-            type = type, index = index, transaction = type == "sell" ? NextTransaction() : 0
-        });
+            if (type == "sell")
+            {
+                Send(new Frame { type = type, index = index, transaction = NextTransaction() });
+                return;
+            }
+            pedidoCurto.type = type;
+            pedidoCurto.index = index;
+            connection?.Send(JsonUtility.ToJson(pedidoCurto));
+        }
 
         internal void Equip(int weapon, int sequence) =>
             Send(new Frame { type = "equip", index = weapon, equipSequence = sequence });

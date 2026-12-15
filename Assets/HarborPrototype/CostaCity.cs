@@ -321,6 +321,8 @@ namespace CostaLivre
             Block(new Vector3(5, 0, -43), 16, 14, 8);
             PlantarJuntoAoMercado();
             Fountain(new Vector3(-56, 0, 39), Brass);
+            foreach (float etapa in RenovarSantaLuz())
+                yield return .53f + .045f * etapa;
             yield return 0.58f;
             fatia.BeginFrame();
 
@@ -984,7 +986,9 @@ namespace CostaLivre
                     }
                 }
             }
-            art.ToldoDaFachada(new Vector3(entry.x, 3.08f, front - .21f), Mathf.Min(5.2f, width - 1f), trim);
+            // Galerias contínuas substituem os pequenos toldos nessas fachadas.
+            if (entry != Museum && entry != Hotel)
+                art.ToldoDaFachada(new Vector3(entry.x, 3.08f, front - .21f), Mathf.Min(5.2f, width - 1f), trim);
             float letreiro = Mathf.Min(width - 1, 10);
             art.Box("Facade sign panel", new Vector3(entry.x, 3.68f, front - 0.252f),
                 new Vector3(letreiro, 0.70f, 0.12f), trim);

@@ -24,6 +24,12 @@ static class Program
 
     static void Main()
     {
+        var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
+        Check(Campaign.Available(rotaSolo, null) && !Campaign.Available(rotaSolo, null, online: true),
+            "Desvio com executor do mundo local não aparece no online");
+        rotaSolo.somenteLocal = false;
+        Check(Campaign.Available(rotaSolo, null, online: true),
+            "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         var caminhos = liberdade.AuditarEscolhas();
         Check(caminhos.bloqueio == null && caminhos.finais >= 3, "Escolhas da campanha atual");

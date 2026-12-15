@@ -913,7 +913,9 @@ namespace CostaLivre
                 int linha = 0;
                 for (int i = 0; i < options.Length; i++)
                 {
-                    bool disponivel = CostaCampaign.Available(options[i], progress);
+                    if (options[i] == null || session.Online && options[i].somenteLocal)
+                        continue;
+                    bool disponivel = CostaCampaign.Available(options[i], progress, session.Online);
                     if (rotaDoEpilogo && !disponivel)
                         continue;
                     string title = options[i].Caption;

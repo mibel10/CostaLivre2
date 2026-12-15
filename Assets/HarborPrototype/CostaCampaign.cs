@@ -58,6 +58,8 @@ namespace CostaLivre
             public int needTrust, contact, excludes, bonusFlags, bonusPay;
             [Tooltip("Completa um objetivo no mesmo local. Exige uma flag exclusiva de recompensa.")]
             public bool optional;
+            [Tooltip("Este percurso exige o executor local da campanha.")]
+            public bool somenteLocal;
             public string Caption => L(en,pt);
         }
 
@@ -546,9 +548,9 @@ namespace CostaLivre
 
         internal string Caption(string id) => id != null && captions.TryGetValue(id,out string caption) ? caption : id;
 
-        internal static bool Available(Choice choice,Progress progress)
+        internal static bool Available(Choice choice,Progress progress, bool online = false)
         {
-            if (choice == null)
+            if (choice == null || online && choice.somenteLocal)
                 return false;
             if (CostaCampaignConsequences.Desfecho(choice.id, progress) is bool liberado)
                 return liberado;
@@ -638,7 +640,7 @@ namespace CostaLivre
                 first == CostaCampaignDefinition.InicioLiberdade &&
                 Array.Exists(old.decisions ?? Array.Empty<string>(), id => donos.TryGetValue(id, out var dono) && dono == node))
                 return false;
-            if (!Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old))
+            if (!Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old, online: snapshot == null))
                 return false;
             if (snapshot != null && !snapshot.Valid(old.node ?? node.id))
                 return false;

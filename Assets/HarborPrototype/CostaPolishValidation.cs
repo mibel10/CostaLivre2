@@ -116,9 +116,59 @@ namespace CostaLivre
             }
         }
 
+        private static IEnumerator TestarSetoresConcorrentes()
+        {
+            var exterior = new CostaExteriorStreaming();
+            var raiz = new GameObject("Validação de setores");
+            var vista = new GameObject("Câmera de viagem").AddComponent<Camera>();
+            var malha = new Mesh {
+                vertices = new[] { Vector3.zero, Vector3.right, Vector3.up },
+                triangles = new[] { 0, 1, 2 }
+            };
+            malha.RecalculateBounds();
+            try
+            {
+                vista.farClipPlane = 80f;
+                var fontes = new[] { new CombineInstance { mesh = malha, transform = Matrix4x4.identity } };
+                for (int i = 0; i < CostaRegioesExternas.MinimoAssincrono * 2; i++)
+                    exterior.Registrar(raiz.transform, new Vector3(i % 8, 0, i % 2 * 400f), null, false,
+                        ReflectionProbeUsage.Off, LightProbeUsage.Off, fontes, 0f);
+
+                exterior.Atualizar(vista, null, 0f);
+                // Corte de câmera enquanto o primeiro plano ainda pode estar em voo.
+                vista.transform.position = new Vector3(0, 0, 400);
+                for (int i = 1; i < 160; ++i)
+                {
+                    exterior.Atualizar(vista, null, i * .04f);
+                    yield return null;
+                }
+                int carregados = 0;
+                foreach (Transform filho in raiz.transform)
+                    if (filho.gameObject.activeSelf)
+                    {
+                        Require(filho.position.z >= 390f, "Teleporte não aplica lote antigo.");
+                        carregados++;
+                    }
+                Require(carregados == CostaRegioesExternas.MinimoAssincrono, "Setor completo sem duplicação.");
+                exterior.Atualizar(vista, null, 7f);
+                exterior.Liberar();
+                yield return null;
+                Require(exterior.BytesResidentesEstimados == 0 && raiz.transform.childCount == 0,
+                    "Fechamento durante pesquisa não mantém lotes na cena.");
+            }
+            finally
+            {
+                exterior.Liberar();
+                UnityEngine.Object.Destroy(malha);
+                UnityEngine.Object.Destroy(raiz);
+                UnityEngine.Object.Destroy(vista.gameObject);
+            }
+        }
+
         private IEnumerator PolishChecks()
         {
             TestarStreamingExterior();
+            yield return TestarSetoresConcorrentes();
             var poste = GameObject.CreatePrimitive(PrimitiveType.Cube);
             try
             {

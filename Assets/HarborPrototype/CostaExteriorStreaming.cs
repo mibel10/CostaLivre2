@@ -14,15 +14,16 @@ namespace CostaLivre
         private static readonly ProfilerMarker CriarMarcador = new("Costa.City.Exterior.Create");
         private static readonly ProfilerMarker SoltarMarcador = new("Costa.City.Exterior.Evict");
         private const int MaxFontesPorParte = 96;
-        private const float Intervalo = .16f, Retencao = 2.5f, Margem = 32f;
+        private const float Intervalo = .16f;
         private readonly List<Parte> partes = new();
         private Vector3 anterior, anterior2, olhar, olhar2;
         private bool mediu, mediu2;
         private float revisarEm, anteriorEm;
-        private readonly List<Parte> pendentes = new();
-        private static readonly Comparison<Parte> PorDistancia = (a, b) => a.Prioridade.CompareTo(b.Prioridade);
-        private static readonly Comparison<Parte> PorAntiguidade = (a, b) => a.UltimoUso.CompareTo(b.UltimoUso);
-        private readonly List<Parte> candidatosDespejo = new();
+        private CostaRegioesExternas grade;
+        private CostaRegioesExternas.Plano atual, proximo = new();
+        private readonly Dictionary<Transform, Matrix4x4> raizes = new();
+        private bool calculando;
+        private int auditar;
         private const int MaxRevalidacoes = 16;
         private long bytesResidentes, bytesRetidos;
         private readonly List<Parte> recentes = new(4);
@@ -55,10 +56,11 @@ namespace CostaLivre
             internal ReflectionProbeUsage Reflexos;
             internal LightProbeUsage Luz;
             internal CombineInstance[] Fontes;
-            internal bool IndiceLongo, PertoDaCamera;
+            internal bool IndiceLongo;
+            internal int Id;
             internal long BytesEstimados;
             internal Transform Pai;
-            internal float Limiar, Prioridade, UltimoUso = float.NegativeInfinity;
+            internal float Limiar;
             internal Visual Visual;
             internal Mesh Malha;
         }
@@ -66,6 +68,7 @@ namespace CostaLivre
         internal void Registrar(Transform pai, Vector3 centro, Material material, bool recebeSombras,
             ReflectionProbeUsage reflexos, LightProbeUsage luz, CombineInstance[] fontes, float limiar)
         {
+            if (grade != null) Invalidar();
             for (int inicio = 0; inicio < fontes.Length; inicio += MaxFontesPorParte)
             {
                 int tamanho = Math.Min(MaxFontesPorParte, fontes.Length - inicio);
@@ -100,10 +103,54 @@ namespace CostaLivre
 
         private static float Horizontal(Vector3 pos) => Mathf.Sqrt(pos.x * pos.x + pos.z * pos.z);
 
-        internal static float Folga(float x, float z, float raio, float alcance, bool residente)
+        private void Invalidar()
         {
-            float limite = alcance + raio + Margem + (residente ? Margem : 0f);
-            return limite * limite - (x * x + z * z);
+            proximo.Cancelar();
+            proximo = new CostaRegioesExternas.Plano();
+            calculando = false;
+            atual = null;
+            grade = null;
+            raizes.Clear();
+            revisarEm = 0f;
+            mediu = mediu2 = false;
+            auditar = 0;
+        }
+
+        private bool MudouOrigem()
+        {
+            foreach (var par in raizes)
+                if (par.Key == null || par.Key.localToWorldMatrix != par.Value) return true;
+            return false;
+        }
+
+        // O centro do lote já é a célula de 24 m calculada por FinishDecoration.
+        // Se a cena mover/remover uma raiz, compacte os ids ANTES do próximo plano.
+        private void Indexar(float agora)
+        {
+            if (grade != null) Invalidar();
+            var indice = new CostaRegioesExternas(partes.Count);
+            for (int i = 0; i < partes.Count; i++)
+            {
+                Parte p = partes[i];
+                if (p.Pai == null)
+                {
+                    DescartarOrfa(p);
+                    partes[i] = partes[partes.Count - 1];
+                    partes.RemoveAt(partes.Count - 1);
+                    i--;
+                    continue;
+                }
+                if (!raizes.TryGetValue(p.Pai, out var matriz))
+                {
+                    matriz = p.Pai.localToWorldMatrix;
+                    raizes.Add(p.Pai, matriz);
+                }
+                Vector3 centro = matriz.MultiplyPoint3x4(p.Centro);
+                p.Id = i;
+                indice.Adicionar(CostaCity.RegionAt(centro), centro.x, centro.z, p.Raio, p.BytesEstimados);
+                if (p.Visual != null) indice.Montou(i, agora);
+            }
+            grade = indice;
         }
 
         internal static Vector3 Prever(Vector3 atual, Vector3 anterior, float dt)
@@ -142,8 +189,22 @@ namespace CostaLivre
                 if (!memoria)
                     break;
             }
-            if (agora >= revisarEm || (pos - anterior).sqrMagnitude > 32f * 32f ||
-                dupla != mediu2 || dupla && (pos2 - anterior2).sqrMagnitude > 32f * 32f)
+            if (grade == null || MudouOrigem()) Indexar(agora);
+            if (partes.Count == 0) return;
+            // Verificação amortizada de componentes removidos sem destruir a raiz.
+            for (int i = 0; i < Math.Min(MaxRevalidacoes, partes.Count); i++)
+            {
+                Parte p = partes[auditar];
+                if (++auditar == partes.Count) auditar = 0;
+                if (p.Visual != null && !Disponivel(p.Visual)) Soltar(p, 0);
+            }
+
+            bool salto = !mediu || (pos - anterior).sqrMagnitude > 32f * 32f ||
+                dupla != mediu2 || dupla && (pos2 - anterior2).sqrMagnitude > 32f * 32f;
+            if (salto && calculando) proximo.Cancelar();
+            if (salto) atual = null;
+            Receber();
+            if (!calculando && (agora >= revisarEm || salto))
             {
                 olhar = mediu ? Prever(pos, anterior, agora - anteriorEm) : pos;
                 olhar2 = dupla && mediu2 ? Prever(pos2, anterior2, agora - anteriorEm) : pos2;
@@ -153,75 +214,31 @@ namespace CostaLivre
                 anterior = pos;
                 anterior2 = pos2;
                 revisarEm = agora + Intervalo;
-
-                // Fora de pressão, uma remoção por pesquisa. Sob pressão, várias até voltar
-                // ao orçamento (limitado), para não reter o excesso por muitos segundos.
-                pendentes.Clear();
-                candidatosDespejo.Clear();
-                Vector3 avanco = olhar - pos, avanco2 = olhar2 - pos2;
-                float alcance = vista.farClipPlane, alcance2 = dupla ? segunda.farClipPlane : 0f;
-                for (int i = 0; i < partes.Count; i++)
-                {
-                    Parte p = partes[i];
-                    if (p.Pai == null)
-                    {
-                        DescartarOrfa(p);
-                        partes[i] = partes[partes.Count - 1];
-                        partes.RemoveAt(partes.Count - 1);
-                        i--;
-                        continue;
-                    }
-                    if (p.Visual != null && !Disponivel(p.Visual))
-                        Soltar(p, 0);
-                    Vector3 centro = p.Pai.TransformPoint(p.Centro);
-                    p.PertoDaCamera = PertoImediato(centro - pos,p.Raio) || dupla && PertoImediato(centro - pos2,p.Raio);
-                    bool quer = Quer(p, centro, pos, olhar, alcance, dupla, pos2, olhar2, alcance2);
-                    if (quer && (!excedeuOrcamento || p.PertoDaCamera))
-                        p.UltimoUso = agora;
-                    if (quer && p.Visual == null)
-                    {
-                        p.Prioridade = CostaOrcamentoExterior.Prioridade(
-                            centro.x - pos.x, centro.z - pos.z, avanco.x, avanco.z);
-                        if (dupla) p.Prioridade = Mathf.Min(p.Prioridade, CostaOrcamentoExterior.Prioridade(
-                            centro.x - pos2.x, centro.z - pos2.z, avanco2.x, avanco2.z));
-                        if (p.PertoDaCamera) p.Prioridade -= 1_000_000f;
-                        if (p.PertoDaCamera || bytesResidentes + p.BytesEstimados <= orcamento)
-                            pendentes.Add(p);
-                    }
-                    else if ((!quer || excedeuOrcamento) && !p.PertoDaCamera && p.Visual != null &&
-                        agora - p.UltimoUso >= Retencao)
-                        candidatosDespejo.Add(p);
-                }
-                if (candidatosDespejo.Count > 0)
-                {
-                    candidatosDespejo.Sort(PorAntiguidade);
-                    int limiteDespejo = excedeuOrcamento ? 16 : 1;
-                    int despejados = 0;
-                    foreach (Parte candidato in candidatosDespejo)
-                    {
-                        if (despejados >= limiteDespejo || despejados > 0 && bytesResidentes <= orcamento)
-                            break;
-                        Soltar(candidato, limiteReserva, vagas, teto);
-                        despejados++;
-                    }
-                }
-                CostaOrcamentoExterior.Preparar(pendentes, PorDistancia);
+                proximo.Iniciar(grade, Visao(), agora, orcamento - bytesResidentes);
+                calculando = true;
+                Receber();
             }
-
-            // Uma curva ou mudança de orçamento pode invalidar muitas peças.
-            // Retome a fila no quadro seguinte em vez de esgotá-la de uma vez.
-            if (pendentes.Count == 0) return;
-            float limite = vista.farClipPlane, limite2 = dupla ? segunda.farClipPlane : 0f;
-            for (int i = 0; i < MaxRevalidacoes && pendentes.Count > 0; ++i)
+            if (atual == null) return;
+            var janela = Visao();
+            // Sempre revalidar na posição corrente. Na troca de câmera, a fila antiga
+            // não pode desmontar o segundo jogador nem criar lote que ficou para trás.
+            int limiteSaidas = excedeuOrcamento ? 12 : 2;
+            for (int i = 0; i < limiteSaidas && atual.Saidas > 0; i++)
             {
-                Parte p = CostaOrcamentoExterior.Retirar(pendentes, PorDistancia);
-                if (p.Pai == null) continue;
-                // Confere as posições atuais antes de montar uma peça enfileirada em
-                // revisão anterior (por exemplo, depois de descer de um carro rápido).
+                Parte p = partes[atual.ProximaSaida()];
+                if (p.Pai == null || p.Visual == null) continue;
                 Vector3 centro = p.Pai.TransformPoint(p.Centro);
-                bool perto = PertoImediato(centro - pos, p.Raio) || dupla && PertoImediato(centro - pos2, p.Raio);
-                if (!Quer(p, centro, pos, olhar, limite, dupla, pos2, olhar2, limite2) ||
-                    !perto && bytesResidentes + p.BytesEstimados > orcamento)
+                if (janela.Imediata(centro.x, centro.z, p.Raio) ||
+                    bytesResidentes <= orcamento && janela.Quer(centro.x, centro.z, p.Raio, true)) continue;
+                Soltar(p, limiteReserva, vagas, teto);
+            }
+            for (int i = 0; i < MaxRevalidacoes && atual.Entradas > 0; ++i)
+            {
+                Parte p = partes[atual.ProximaEntrada()];
+                if (p.Pai == null || p.Visual != null) continue;
+                Vector3 centro = p.Pai.TransformPoint(p.Centro);
+                if (!janela.Quer(centro.x, centro.z, p.Raio, false) ||
+                    !janela.Imediata(centro.x, centro.z, p.Raio) && bytesResidentes + p.BytesEstimados > orcamento)
                     continue;
                 if (recentes.Remove(p))
                 {
@@ -231,21 +248,24 @@ namespace CostaLivre
                 LimitarRetencao(vagas, Math.Min(teto, orcamento - bytesResidentes - p.BytesEstimados));
                 Montar(p);
                 bytesResidentes += p.BytesEstimados;
+                grade.Montou(p.Id, agora);
                 break;
             }
+
+            CostaRegioesExternas.Janela Visao() => new(
+                new(pos.x, pos.z, olhar.x, olhar.z, vista.farClipPlane),
+                new(pos2.x, pos2.z, olhar2.x, olhar2.z, dupla ? segunda.farClipPlane : 0f), dupla);
         }
 
-        private static bool PertoImediato(Vector3 delta, float raio) =>
-            delta.x * delta.x + delta.z * delta.z <= (raio + 65f) * (raio + 65f);
-
-        private static bool Quer(Parte p, Vector3 c, Vector3 pos, Vector3 futuro, float alcance,
-            bool dupla, Vector3 pos2, Vector3 futuro2, float alcance2)
+        private void Receber()
         {
-            bool residente = p.Visual != null;
-            return Perto(c - pos, alcance) || Perto(c - futuro, alcance) ||
-                dupla && (Perto(c - pos2, alcance2) || Perto(c - futuro2, alcance2));
-
-            bool Perto(Vector3 delta, float distancia) => Folga(delta.x, delta.z, p.Raio, distancia, residente) >= 0f;
+            if (!calculando || !proximo.Pronto) return;
+            calculando = false;
+            if (proximo.Falha != null) throw new InvalidOperationException("Falha no plano de regiões.", proximo.Falha);
+            if (!proximo.Confirmar(grade)) return;
+            var anteriorPlano = atual;
+            atual = proximo;
+            proximo = anteriorPlano ?? new CostaRegioesExternas.Plano();
         }
 
         private void DescartarOrfa(Parte p)
@@ -350,6 +370,7 @@ namespace CostaLivre
             {
                 Visual visual = p.Visual;
                 p.Visual = null;
+                grade?.Soltou(p.Id);
                 if (visual != null)
                     bytesResidentes = Math.Max(0, bytesResidentes - p.BytesEstimados);
                 if (visual != null && !Disponivel(visual))
@@ -395,10 +416,7 @@ namespace CostaLivre
             VisuaisCriados = VisuaisReutilizados = 0;
             partes.Clear();
             bytesResidentes = 0;
-            pendentes.Clear();
-            candidatosDespejo.Clear();
-            revisarEm = 0;
-            mediu = mediu2 = false;
+            Invalidar();
         }
     }
 }

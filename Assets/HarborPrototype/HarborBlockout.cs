@@ -33,7 +33,7 @@ namespace CostaLivre
         private readonly List<(Color Color, Material Material)> exposedPaving = new();
         private float wetness;
         private readonly List<Mesh> models = new();
-        private const float RenderCellSize = 24f;
+        private const float RenderCellSize = CostaRegioesExternas.Celula;
         private readonly CostaExteriorStreaming exterior = new();
 
         private readonly HashSet<GameObject> decoration = new();

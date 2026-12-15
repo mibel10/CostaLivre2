@@ -41,42 +41,64 @@ namespace CostaLivre
         {
             if (!posturaBaixa.Ativa) return;
             float peso = posturaBaixa.Peso;
-            Vector3 deslocamento = Vector3.back * posturaBaixa.Recuo;
+            Vector3 deslocamento = new(posturaBaixa.Balanco * peso,
+                posturaBaixa.Elevacao * peso, -posturaBaixa.Recuo);
             mesh.transform.localPosition += deslocamento;
             Vector3 eixo = Root.right;
+            float peito = CostaPosturaBaixa.Peito;
             if (coluna != null)
-                coluna.rotation = Quaternion.AngleAxis(30f * peso, eixo) * coluna.rotation;
-            Chest.rotation = Quaternion.AngleAxis((coluna == null ? 37f : 9f) * peso, eixo) * Chest.rotation;
-            Head.rotation = Quaternion.AngleAxis(-29f * peso, eixo) * Head.rotation;
+            {
+                coluna.rotation = Quaternion.AngleAxis(CostaPosturaBaixa.Lombar * peso, eixo) * coluna.rotation;
+                Transform dorsal = Chest.parent;
+                if (dorsal != null && dorsal.parent == coluna)
+                    dorsal.rotation = Quaternion.AngleAxis(CostaPosturaBaixa.Dorsal * peso, eixo) * dorsal.rotation;
+                else peito += CostaPosturaBaixa.Dorsal;
+            }
+            else peito = 44f;
+            Chest.rotation = Quaternion.AngleAxis(peito * peso, eixo) * Chest.rotation;
+            Head.rotation = Quaternion.AngleAxis((coluna == null ? -33f : CostaPosturaBaixa.Cabeca) * peso, eixo) * Head.rotation;
+            float giro = posturaBaixa.Torcao * peso * (1f - aimBlend);
+            if (Mathf.Abs(giro) > .01f)
+            {
+                Chest.rotation = Quaternion.AngleAxis(giro, Root.up) * Chest.rotation;
+                Head.rotation = Quaternion.AngleAxis(-giro * .75f, Root.up) * Head.rotation;
+            }
 
             // Dobrar os cotovelos e afastá-los dos joelhos. As camadas de
             // interação, aplicadas em seguida, mantêm a prioridade nas mãos.
             Quaternion cotovelo = Quaternion.AngleAxis(-36f * peso, eixo);
             Vector3 frente = Root.forward;
-            Quaternion ombro = Quaternion.AngleAxis(-24f * peso, eixo);
-            leftShoulder.rotation = Quaternion.AngleAxis(-11f * peso, frente) * ombro * leftShoulder.rotation;
-            rightShoulder.rotation = Quaternion.AngleAxis(11f * peso, frente) * ombro * rightShoulder.rotation;
+            leftShoulder.rotation = Quaternion.AngleAxis(-11f * peso, frente) *
+                Quaternion.AngleAxis(-51f * peso + giro, eixo) * leftShoulder.rotation;
+            rightShoulder.rotation = Quaternion.AngleAxis(11f * peso, frente) *
+                Quaternion.AngleAxis(-51f * peso - giro, eixo) * rightShoulder.rotation;
             leftElbow.rotation = cotovelo * leftElbow.rotation;
             rightElbow.rotation = cotovelo * rightElbow.rotation;
 
             if (!apoiado || activeMotion == Motion.Roll) return;
             Vector3 compensar = Root.TransformVector(deslocamento + Vector3.down * crouchDrop);
             PernaAgachada(leftThigh, leftCalf, leftFoot, baseDoPeEsquerdo,
-                new Vector3(-.159f, .081f, .047f), compensar, peso);
+                posturaBaixa.Pe(true), compensar, peso);
             PernaAgachada(rightThigh, rightCalf, rightFoot, baseDoPeDireito,
-                new Vector3(.159f, .081f, -.061f), compensar, peso);
+                posturaBaixa.Pe(false), compensar, peso);
         }
 
         private void PernaAgachada(Transform coxa, Transform canela, Transform pe, Quaternion basePe,
-            Vector3 destino, Vector3 compensar, float peso)
+            CostaPosturaBaixa.Alvo passo, Vector3 compensar, float peso)
         {
             // Reconstituir a posição do pé antes do abaixamento evita
             // enterrá-lo no meio da transição de entrada ou saída.
+            Vector3 destino = new(passo.X, passo.Y, passo.Z);
             Vector3 alvo = Vector3.Lerp(pe.position - compensar, Root.TransformPoint(destino), peso);
-            Quaternion sola = Quaternion.Slerp(pe.rotation, Root.rotation * basePe, peso);
-            Vector3 joelho = Root.forward + Root.right * (Mathf.Sign(destino.x) * .24f * peso);
-            AlignLimb(coxa, canela, pe, alvo, joelho);
+            Quaternion sola = Root.rotation * basePe;
+            if (Mathf.Abs(passo.Ponta) > .01f)
+                sola = Quaternion.AngleAxis(passo.Ponta, Root.right) * sola;
+            sola = Quaternion.Slerp(pe.rotation, sola, peso);
+            AlignLimb(coxa, canela, pe, alvo, PoloDoJoelho(destino.x < 0f));
             pe.rotation = sola;
         }
+
+        private Vector3 PoloDoJoelho(bool esquerdo) => !posturaBaixa.Ativa ? Root.forward :
+            Root.forward + Root.right * ((esquerdo ? -1f : 1f) * CostaPosturaBaixa.AberturaDoJoelho * posturaBaixa.Peso);
     }
 }

@@ -648,6 +648,12 @@ namespace CostaLivre
             lateralLean = Mathf.Lerp(lateralLean, grounded ? twist : twist * 0.42f, damping);
             pitchLean = Mathf.Lerp(pitchLean, drive, damping);
             posturaBaixa.Avancar(crouched && grounded, dt, reposicionar);
+            if (posturaBaixa.Ativa)
+            {
+                bool andarBaixo = grounded && activeMotion == Motion.Walk;
+                posturaBaixa.Deslocar(andarBaixo ? localVelocity.x : 0f, andarBaixo ? localVelocity.z : 0f,
+                    cicloDeApoio, dt, reposicionar);
+            }
             crouchDrop = posturaBaixa.Queda;
             float apoio = pesoLocal && grounded ? Mathf.InverseLerp(4f, 29f, localAccel.magnitude) * .048f : 0f;
             float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
@@ -745,10 +751,14 @@ namespace CostaLivre
                 {
                     float apoioDaFase = IsGait(activeMotion)
                         ? CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index) : 1f;
+                    // O balanço baixo não atinge o limiar de liberação da caminhada.
+                    // Preservar o arco sem desligar a correção de penetração no piso.
+                    if (gap >= 0f && posturaBaixa.Ativa)
+                        influence *= 1f - posturaBaixa.Peso * (1f - apoioDaFase);
                     bool corrida = activeMotion == Motion.Run;
                     float capturar = corrida ? .126f : .055f;
                     float soltar = corrida ? .204f : .14f;
-                    if (gap >= soltar || apoioDaFase <= 0f)
+                    if (gap >= soltar || apoioDaFase <= 0f || posturaBaixa.Ativa && activeMotion == Motion.Idle)
                         heldContact[index] = false;
                     else if (!heldContact[index] && gap <= capturar)
                     {
@@ -793,7 +803,7 @@ namespace CostaLivre
             if (footBlend[index] > 0.025f)
             {
                 Vector3 target = animated + planarCorrection + Vector3.up * (footHeightCorrection[index] * footBlend[index]);
-                AlignLimb(thigh, calf, foot, target, Root.forward);
+                AlignLimb(thigh, calf, foot, target, PoloDoJoelho(index == 0));
                 if (pressao > .001f)
                 {
                     Quaternion sola = Root.rotation * (index == 0 ? baseDoPeEsquerdo : baseDoPeDireito);

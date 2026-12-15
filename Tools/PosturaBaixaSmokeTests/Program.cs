@@ -23,7 +23,7 @@ foreach (int hz in new[] { 10, 15, 24, 30, 45, 60, 90, 120 })
                 float antes = pose.Peso;
                 pose.Avancar(baixo, dt);
                 Exigir(baixo ? pose.Peso >= antes : pose.Peso <= antes, "inversão");
-                Exigir(pose.Queda is >= 0f and <= .421f && pose.Recuo is >= 0f and <= .125f, "envelope");
+                Exigir(pose.Queda is >= 0f and <= .460f && pose.Recuo is >= 0f and <= .157f, "envelope");
                 Exigir(++i * dt <= (baixo ? .1481f : .1851f) + dt, "transição presa");
             }
             while (pose.Peso != (baixo ? 1f : 0f));
@@ -46,6 +46,100 @@ foreach (int hz in new[] { 10, 15, 24, 30, 45, 60, 90, 120 })
 }
 
 Console.WriteLine($"{testes} verificações de transições de postura OK (10 a 120 Hz).");
+
+int anteriores = testes;
+CostaPosturaBaixa furtiva = default;
+furtiva.Avancar(true, 0f, true);
+var parada = furtiva.Pe(true);
+foreach (int hz in new[] { 10, 15, 24, 30, 45, 60, 90, 120 })
+foreach (float velocidade in new[] { .42f, 1f, 2f })
+{
+    CostaPassada ritmo = default;
+    float dt = 1f / hz;
+    for (int i = 0; i < hz * 4; i++)
+    {
+        bool bateu = ritmo.Avancar(velocidade * dt, velocidade, false, true);
+        furtiva.Deslocar(0f, velocidade, ritmo.Ciclo, dt, i == 0);
+        var apoio = furtiva.Pe(ritmo.Esquerdo);
+        float fase = ritmo.Ciclo - (ritmo.Esquerdo ? 0f : .5f);
+        Exigir(MathF.Abs(apoio.Y - .081f) < 1e-5f, "apoio no ar");
+        Exigir(MathF.Abs(apoio.Z + 1.6f * fase - .46f) < 1e-5f, "apoio longitudinal deslizando");
+        if (bateu) Exigir(fase < velocidade * dt / 1.6f + .0001f, "som defasado");
+    }
+    for (int i = 0; i < hz; i++) furtiva.Deslocar(0f, 0f, 0f, dt, false);
+    Exigir(furtiva.Pe(true).Equals(parada), "passo fantasma após parada");
+}
+
+foreach (float invalido in new[] {float.NaN, float.NegativeInfinity, float.PositiveInfinity, -80f})
+{
+    furtiva.Deslocar(invalido, .1f, .2f, .1f, true);
+    Exigir(furtiva.Pe(true).Equals(parada), "velocidade inválida");
+    furtiva.Deslocar(1f, 0f, invalido, .1f, true);
+    Exigir(furtiva.Pe(true).Equals(parada), "fase inválida");
+}
+for (int direcao = 0; direcao < 24; direcao++)
+{
+    float angulo = direcao * (MathF.PI / 12f);
+    float x = MathF.Sin(angulo), z = MathF.Cos(angulo);
+    for (int i = 0; i < 1000; i++)
+    {
+        float fase = i / 1000f;
+        furtiva.Deslocar(x, z, fase, 0f, true);
+        var e = furtiva.Pe(true);
+        var d = furtiva.Pe(false);
+        Exigir(e.X < -.06f && d.X > .06f, "pés cruzados");
+        Exigir(e.Y is >= .08f and < .15f && d.Y is >= .08f and < .15f, "altura");
+        Exigir(e.Y == .081f || d.Y == .081f, "sem apoio");
+        Exigir(MathF.Abs(e.Ponta) < 8f && MathF.Abs(d.Ponta) < 8f, "ponta exagerada");
+        Exigir(MathF.Abs(furtiva.Balanco) < .025f && MathF.Abs(furtiva.Elevacao) < .013f, "balanço");
+        furtiva.Deslocar(-x, z, (fase + .5f) % 1f, 0f, true);
+        var outro = furtiva.Pe(false);
+        Exigir(MathF.Abs(e.X + outro.X) + MathF.Abs(e.Z - outro.Z) + MathF.Abs(e.Y - outro.Y) < .0001f, "assimetria");
+    }
+    furtiva.Deslocar(x, z, .99999f, 0f, true);
+    var fim = furtiva.Pe(true);
+    furtiva.Deslocar(x, z, 0f, 0f, true);
+    var comeco = furtiva.Pe(true);
+    Exigir(MathF.Abs(fim.X - comeco.X) + MathF.Abs(fim.Z - comeco.Z) + MathF.Abs(fim.Y - comeco.Y) < .0001f, "salto ao repetir");
+}
+
+static float Medir(int repeticoes)
+{
+    CostaPosturaBaixa pose = default;
+    float soma = 0f;
+    for (int i=0; i<repeticoes; i++)
+    {
+        pose.Avancar(i % 600 > 30, 1f / 60f);
+        pose.Deslocar(.2f, .8f, (i % 48) / 48f, 1f / 60f, false);
+        soma += pose.Pe(true).Y + pose.Pe(false).Y + pose.Balanco;
+    }
+    return soma;
+}
+Medir(10000);
+long inicio = GC.GetAllocatedBytesForCurrentThread();
+float soma = Medir(100000);
+long alocados = GC.GetAllocatedBytesForCurrentThread() - inicio;
+Exigir(soma > 0f && alocados == 0, "alocação recorrente na curva pura");
+Console.WriteLine($"{testes-anteriores} verificações de marcha baixa; 100 mil amostras puras: {alocados} B gerenciados (.NET, não Player).");
+
+// Exportar apenas alvos numéricos para o teste opcional de alcance no Blender.
+if (args.Length == 2 && args[0] == "--alvos")
+{
+    using var saida = new StreamWriter(args[1]);
+    saida.WriteLine(FormattableString.Invariant($"{CostaPosturaBaixa.Lombar},{CostaPosturaBaixa.Dorsal},{CostaPosturaBaixa.Peito},{CostaPosturaBaixa.Cabeca},{CostaPosturaBaixa.AberturaDoJoelho}"));
+    for (int direcao = -1; direcao < 16; direcao++)
+    for (int i = 0; i < 96; i++)
+    {
+        float angulo = direcao * (MathF.PI / 8f);
+        float ciclo = i / 96f;
+        furtiva.Deslocar(direcao < 0 ? 0f : MathF.Sin(angulo), direcao < 0 ? 0f : MathF.Cos(angulo), ciclo, 0f, true);
+        var e = furtiva.Pe(true);
+        var d = furtiva.Pe(false);
+        float fase = direcao < 0 ? ciclo : CostaPassada.NoClipe(ciclo, false);
+        saida.WriteLine(FormattableString.Invariant($"{direcao},{fase},{furtiva.Balanco},{furtiva.Elevacao-furtiva.Queda},{-furtiva.Recuo},{e.X},{e.Y},{e.Z},{d.X},{d.Y},{d.Z}"));
+    }
+    return;
+}
 
 // Opcional: dotnet PosturaBaixaSmokeTests.dll Assembly-CSharp.dll pasta-managed
 // Confere a entrada da camada no código efetivamente compilado, não só no fonte.
@@ -79,6 +173,8 @@ if (args.Length == 2)
         Exigir(movimento < postura && postura < piso, "ordem do apoio em " + de);
     }
     Ligacao(corpo, "BodyMotion", "CostaPosturaBaixa", "Avancar");
+    Ligacao(corpo, "BodyMotion", "CostaPosturaBaixa", "Deslocar");
+    Ligacao(corpo, "AplicarPosturaBaixa", "CostaPosturaBaixa", "Pe");
     Ligacao(corpo, "AmostrarMorador", corpo, "AgacharMorador");
     Ligacao(corpo, "AgacharMorador", corpo, "AplicarPosturaBaixa");
     Ligacao(corpo, "AplicarPosturaBaixa", corpo, "PernaAgachada");

@@ -85,5 +85,60 @@ internal static class NavegacaoDeTeste
         exigir(nav.Step(ref p,.18f,null,true,visao,transito,out _) && p.z * lado < 0, "Desviar pelo outro lado");
         Physics.SoFrente = false;
         exigir(!nav.Step(ref p,float.NaN,null,true,visao,transito,out _), "Recusar distância inválida");
+
+        foreach (int fps in new[] { 10, 30, 60, 120 })
+        foreach (bool leve in new[] { false, true })
+        {
+            Vector3 origem = new(-4,0,0), destino = new(4,0,0);
+            var outro = new CostaCitizenNavigation();
+            NavMesh.Cantos = new[] { origem, destino };
+            exigir(nav.Plan(origem, destino), "Primeiro caminho");
+            NavMesh.Cantos = new[] { destino, origem };
+            exigir(outro.Plan(destino, origem), "Segundo caminho");
+            Vector3 a = origem, b = destino, va = default, vb = default;
+            float minimo = 10f;
+            for (int quadro = 0; quadro < fps * 7 && (nav.HasPath || outro.HasPath); quadro++)
+            {
+                double agora = (double)quadro / fps;
+                Vector3 aa = a, bb = b;
+                if (nav.LerFluxo(a, agora, 1.65f, visao, true, leve)) nav.ConsiderarPassagem(b, vb);
+                if (outro.LerFluxo(b, agora, 1.65f, visao, true, leve)) outro.ConsiderarPassagem(a, va);
+                nav.Step(ref a,1.65f/fps,null,true,visao,transito,out _);
+                outro.Step(ref b,1.65f/fps,null,true,visao,transito,out _);
+                minimo = Math.Min(minimo, (a-b).magnitude);
+                va = (a-aa) * fps; vb = (b-bb) * fps;
+                exigir(va.magnitude < 1.651f && vb.magnitude < 1.651f, "Desvio não acelera a dupla");
+            }
+            exigir(minimo >= .76f && (a-destino).magnitude <= .101f && (b-origem).magnitude <= .101f,
+                $"Dupla em contrafluxo: {fps} Hz, leve={leve}, distância {minimo}, finais {a}, {b}");
+
+            a = origem;
+            visao.Solo(default, null);
+            NavMesh.Cantos = new[] { origem, destino };
+            exigir(nav.Plan(origem, destino), "Caminho com pessoa parada");
+            for (int quadro = 0; quadro < fps * 8 && nav.HasPath; quadro++)
+            {
+                nav.LerFluxo(a, (double)quadro / fps, 1.65f, visao, true, leve);
+                nav.Step(ref a,1.65f/fps,null,true,visao,transito,out _);
+                exigir(a.magnitude >= .84f, "Não atravessar jogador");
+            }
+            exigir((a-destino).magnitude <= .101f, $"Retoma a rota após contornar o jogador {a}");
+            visao.Set(null, 0);
+        }
+        p = default;
+        NavMesh.Cantos = new[] { p, fim };
+        exigir(nav.Plan(p, fim), "Faixa em teste");
+        nav.LerFluxo(p, 0, 2f, visao, true, false);
+        nav.ConsiderarPassagem(new(1.5f,0,0), new(2.1f,0,0));
+        nav.ConsiderarPassagem(new(1.5f,3,0), default);
+        nav.ConsiderarPassagem(new(-1.5f,0,0), default);
+        exigir(!nav.Cedendo, "Fila no mesmo ritmo, outro andar e pedestre atrás não provocam zigue-zague");
+        nav.ConsiderarPassagem(new(1.5f,0,1.2f), new(0,0,-1.4f));
+        exigir(nav.Cedendo, "Antecipa pedestre em cruzamento");
+        transito.Parado = true;
+        exigir(!nav.Step(ref p,.18f,null,true,visao,transito,out espera) && espera && p == default,
+            "Desvio preditivo não ultrapassa sinal");
+        exigir(!nav.LerFluxo(p, .01, 2f, visao, false, false) && !nav.Cedendo,
+            "Linha 02 conserva sua faixa mesmo com desvio ainda vigente");
     }
 }

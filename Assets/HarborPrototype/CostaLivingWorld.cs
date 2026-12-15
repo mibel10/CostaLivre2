@@ -19,7 +19,7 @@ namespace CostaLivre
             internal readonly CostaCitizenNavigation Navigation = new();
             internal CostaCitizenProgress Progress;
             internal CostaVidaDaOrla.Caminhada Linha02;
-            internal Vector3 Position, Target, DangerOrigin, RotinaAtual;
+            internal Vector3 Position, Target, DangerOrigin, RotinaAtual, VelocidadeDeRua;
             internal CostaCitizenGoal Goal;
             internal CostaCitizenActivity Activity;
             internal int Generation = 1, Slot = -1, FailedPaths, StallAttempts;
@@ -294,6 +294,7 @@ namespace CostaLivre
                 c.Conversa = null;
                 c.FailedPaths = c.StallAttempts = 0;
                 c.Progress = default;
+                c.VelocidadeDeRua = default;
                 c.Linha02 = default;
                 c.Navigation.Clear();
                 c.HasGoal = false;
@@ -589,6 +590,15 @@ namespace CostaLivre
                     if (c.Navigation.HasPath)
                     {
                         bool fisico = slot != null || c.Linha02.Ativa && distance < RetireRadius * RetireRadius;
+                        // Uma leitura a cada 100/160 ms, limitada ao pool. Fora
+                        // de cena e nas faixas da Linha 02 manter a rota exata.
+                        if (c.Navigation.LerFluxo(c.Position, now, speed, observers,
+                            slot != null && !c.Linha02.Ativa && distance < 45f * 45f,
+                            constrained || framePressure > .45f))
+                            foreach (BodySlot outro in bodies)
+                                if (outro?.Citizen is Citizen vizinho && vizinho != c && vizinho.Life.Alive)
+                                    c.Navigation.ConsiderarPassagem(vizinho.Position,
+                                        vizinho.Speed > .01f ? vizinho.VelocidadeDeRua : default);
                         int cursorAnterior = c.Navigation.Cursor;
                         c.Navigation.Step(ref c.Position, speed * dt, slot?.Body.Root, fisico,
                             observers, currentTraffic, out waiting);
@@ -607,8 +617,11 @@ namespace CostaLivre
                             c.RetryAt = now;
                         }
                     }
-                    c.Speed = dt > 0 ? (c.Position - before).magnitude / dt : 0;
-                    c.Activity = waiting ? CostaCitizenActivity.WaitingTraffic : ActivityFor(c);
+                    c.VelocidadeDeRua = dt > 0 ? (c.Position - before) / dt : default;
+                    c.Speed = c.VelocidadeDeRua.magnitude;
+                    c.Activity = waiting ? CostaCitizenActivity.WaitingTraffic :
+                        c.Navigation.HasPath && c.Navigation.Cedendo && c.Goal != CostaCitizenGoal.Escape
+                            ? CostaCitizenActivity.Yielding : ActivityFor(c);
                     bool shouldMove = c.Navigation.HasPath && !waiting;
                     int stuck = c.Progress.Tick(now, c.Position.x, c.Position.z, shouldMove);
                     if (stuck > 0)
@@ -1047,6 +1060,7 @@ namespace CostaLivre
                 slot.Citizen = c;
                 c.Slot = i;
                 c.MoveAt = simulationNow;
+                c.VelocidadeDeRua = default;
                 c.Progress = default;
                 slot.Body.Root.gameObject.SetActive(true);
                 collisionDirty = true;

@@ -24,6 +24,10 @@ namespace CostaLivre
             System.Array.Clear(groundHeights, 0, groundHeights.Length);
             System.Array.Clear(apoioVisual, 0, apoioVisual.Length);
             System.Array.Clear(decliveDoPiso, 0, decliveDoPiso.Length);
+            System.Array.Clear(contatoDeRoda, 0, contatoDeRoda.Length);
+            alvoDosEixos = pisoDosEixos = PisoDosEixos.Seco;
+            novaAmostra = false;
+            proximaLeituraDoPiso = atualizaAtritoDePiso = 0f;
             nextGroundSample = 0;
             apoioDePneu = null;
             UltimoRastro = -1f;

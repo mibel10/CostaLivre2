@@ -4,12 +4,6 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba }
-
-        internal const float BrakeAcceleration = 20f;
-        internal const float NitroSpeedMultiplier = 1.32f;
-        internal const float NitroAccelerationMultiplier = 1.48f;
-        internal const float NitroThreshold = .04f;
         internal readonly Transform Root;
         private readonly Transform shell;
         private readonly Style style;
@@ -20,55 +14,8 @@ namespace CostaLivre
         private readonly float engine;
         private readonly float steeringStrength;
         private readonly Handling handling;
+        private readonly Balanco balanco;
 
-        private readonly struct Handling
-        {
-            internal readonly float SteeringResponse, FastSteer, Cornering, Recovery, Coast, Brakes;
-            internal readonly float Launch, Midrange, HighGear, Spring, Damping, BodyRoll, WheelAngle;
-            internal Handling(float response, float fastSteer, float cornering, float recovery, float coast, float brakes,
-                float launch, float midrange, float highGear, float spring, float damping, float bodyRoll, float wheelAngle)
-            {
-                SteeringResponse = response;
-                FastSteer = fastSteer;
-                Cornering = cornering;
-                Recovery = recovery;
-                Coast = coast;
-                Brakes = brakes;
-                Launch = launch;
-                Midrange = midrange;
-                HighGear = highGear;
-                Spring = spring;
-                Damping = damping;
-                BodyRoll = bodyRoll;
-                WheelAngle = wheelAngle;
-            }
-
-            internal float PowerAt(float speedFraction)
-            {
-                float speed = Mathf.Clamp01(speedFraction);
-                return speed < .46f
-                    ? Mathf.Lerp(Launch, Midrange, speed * (1f / .46f))
-                    : Mathf.Lerp(Midrange, HighGear, (speed - .46f) * (1f / .54f));
-            }
-        }
-
-        private static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
-        {
-            Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f, .91f, 1.18f, .90f, 1.17f, 1.10f, .79f, 29f),
-            Style.Vento => new(23f, 52f, 1.48f, 1.38f, 5.1f, 1.88f, 1.18f, 1.28f, 1.14f, 1.39f, 1.29f, .49f, 26f),
-            Style.Duna => new(15f, 71f, .92f, .98f, 4.0f, .95f, 1.18f, 1.02f, .82f, .86f, 1.08f, 1.18f, 31f),
-            Style.Samba => new(18f, 80f, .97f, .91f, 4.3f, 1.01f, 1.08f, 1.05f, .93f, .97f, .96f, 1.07f, 29f),
-            Style.Arraia => new(20f, 67f, 1.28f, 1.01f, 4.7f, 1.31f, 1.04f, 1.24f, 1.06f, 1.37f, 1.23f, .57f, 27f),
-            Style.Vertice => new(17f, 72f, 1.24f, .88f, 4.9f, 1.27f, 1.14f, 1.07f, .96f, 1.34f, 1.20f, .62f, 25f),
-            Style.Compact => new(23f, 78f, 1f, 1.15f, 4.7f, 1.02f, 1.14f, 1f, .77f, .96f, 1.01f, 1.10f, 33f),
-            Style.Kombi => new(11f, 65f, .81f, .76f, 3.6f, .81f, .88f, 1.04f, .76f, .80f, .96f, 1.36f, 30f),
-            Style.Executive => new(14f, 80f, .94f, .87f, 3.8f, .94f, .97f, 1.07f, .97f, .82f, 1.18f, .93f, 27f),
-            Style.Super => new(17f, 78f, 1.07f, .91f, 4f, 1.11f, .98f, 1.12f, .88f, 1.13f, 1.10f, .76f, 28f),
-            Style.Track => new(22f, 81f, 1.18f, 1.16f, 4.8f, 1.19f, 1.10f, 1.10f, .94f, 1.29f, 1.18f, .69f, 26f),
-            Style.StreetBike => new(23f, 73f, 1.04f, .97f, 3.8f, .96f, 1.10f, 1.10f, .92f, 1.08f, 1.06f, 1f, 30f),
-            Style.Cruiser => new(15f, 68f, .90f, .84f, 3.5f, .89f, 1.17f, .96f, .74f, .89f, .97f, 1f, 27f),
-            _ => new(18f, 88f, 1f, 1f, 4.4f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 28f),
-        };
         private readonly Vector3 collisionSize;
         internal Vector3 TrafficSpawnBounds => new(
             Mathf.Max(1.04f, collisionSize.x * .5f + .07f),
@@ -119,7 +66,12 @@ namespace CostaLivre
         private Collider apoioDePneu;
         private Vector3 pontoDePneu;
         private float atualizaAtritoDePiso;
-        private float atritoDePiso = 1f, atritoAlvo = 1f;
+        private PisoDosEixos pisoDosEixos = PisoDosEixos.Seco, alvoDosEixos = PisoDosEixos.Seco;
+        private readonly Collider[] contatoDeRoda;
+        private readonly HarborBlockout mapaDaPista;
+        private bool novaAmostra;
+        private float proximaLeituraDoPiso;
+        private float atritoDePiso => pisoDosEixos.Medio;
         private float pitRestante, pitDuracao;
         private Vector3 pitDirecao;
         private PitImpulso pitImpulso;
@@ -145,7 +97,7 @@ namespace CostaLivre
         {
             if (efeitos == null)
             {
-                atritoAlvo = atritoDePiso = 1f;
+                alvoDosEixos = pisoDosEixos = PisoDosEixos.Seco;
                 atualizaAtritoDePiso = 0f;
                 cargaDePo = .5f;
                 AplicarPo(1);
@@ -153,35 +105,47 @@ namespace CostaLivre
             }
             if (pinturaDaRua != null && apoioDePneu != null)
                 metrosDePo += Speed * Mathf.Clamp(dt, 0f, .25f);
-            if (agora >= atualizaAtritoDePiso)
+            if (agora < atualizaAtritoDePiso || pinturaDaRua == null || metrosDePo <= 0f) return;
+            atualizaAtritoDePiso = agora + .19f;
+            if (apoioDePneu != null)
             {
-                atualizaAtritoDePiso = agora + .19f;
                 var piso = efeitos.SuperficieDaRoda(apoioDePneu, pontoDePneu);
-                if (pinturaDaRua != null && metrosDePo > 0f)
-                {
-                    if (apoioDePneu != null)
-                        cargaDePo = AcumuloDePo(cargaDePo, piso, metrosDePo, pinturaDaRua.FilmeDaRua);
-                    AplicarPo(GraduarPo(cargaDePo, camadaDePo));
-                }
-                float baseDePiso = piso switch
-                {
-                    CostaAcousticScene.Floor.Sand => .68f,
-                    CostaAcousticScene.Floor.Earth => .80f,
-                    CostaAcousticScene.Floor.Grass => .77f,
-                    CostaAcousticScene.Floor.Water => .71f,
-                    _ => 1f
-                };
-                float categoria = style switch
-                {
-                    Style.Duna => .58f, // pneu misto: perde menos força na areia
-                    Style.Kombi => .80f,
-                    Style.Vento or Style.Arraia or Style.Vertice or Style.Track => 1.16f,
-                    _ => 1f
-                };
-                atritoAlvo = 1f - (1f - baseDePiso) * categoria;
+                cargaDePo = AcumuloDePo(cargaDePo, piso, metrosDePo, pinturaDaRua.FilmeDaRua);
             }
-            atritoDePiso = Mathf.Lerp(atritoDePiso, atritoAlvo, 1f - Mathf.Exp(-6f * dt));
+            AplicarPo(GraduarPo(cargaDePo, camadaDePo));
         }
+
+        private void AtualizarContatoDosEixos(float dt)
+        {
+            // Também vale para o anfitrião em corridas, sem depender de som ou
+            // de partículas locais. O piso muda por roda; a suspensão já sondou
+            // esses pontos. Não refaça a classificação sem um novo contato.
+            float agora = Time.unscaledTime;
+            if (novaAmostra && agora >= proximaLeituraDoPiso)
+            {
+                novaAmostra = false;
+                proximaLeituraDoPiso = agora + (Application.isMobilePlatform ? .11f : .075f);
+                var amostra = new Apoios();
+                for (int i = 0; i < wheels.Length; i++)
+                {
+                    if (contatoDeRoda[i] == null) continue;
+                    var material = mapaDaPista.Acoustics.PisoDeRoda(contatoDeRoda[i], pontoDoPiso[i], mapaDaPista.Damage);
+                    amostra.Somar(wheelRest[i].z > 0f, wheelRest[i].x, balanco.Atrito(AtritoBase(material)), groundHeights[i]);
+                }
+                alvoDosEixos = amostra.NoTerreno(balanco);
+            }
+            pisoDosEixos.Aproximar(alvoDosEixos, dt);
+        }
+
+        private static float AtritoBase(CostaAcousticScene.Floor piso) => piso switch
+        {
+            CostaAcousticScene.Floor.Sand => .68f,
+            CostaAcousticScene.Floor.Earth => .80f,
+            CostaAcousticScene.Floor.Grass => .77f,
+            CostaAcousticScene.Floor.Water => .71f,
+            _ => 1f
+        };
+
         internal float NitroCharge { get; private set; } = 1f;
         internal bool NitroActive { get; private set; }
         internal bool HasNitro => CostaBuildTuning.HasNitro(appliedBuild);
@@ -276,30 +240,15 @@ namespace CostaLivre
         {
             this.style = style;
             handling = CategoryHandling(style);
+            balanco = Distribuicao(style);
+            mapaDaPista = art;
+            (topSpeed, engine, steeringStrength) = MotorOriginal(style);
             Root = new GameObject(service ? "Police cruiser" : style.ToString()).transform;
             Root.SetParent(parent, false);
             shell = new GameObject("Vehicle bodywork").transform;
             shell.SetParent(Root, false);
             Home = position;
             homeYaw = yaw;
-
-            switch (style)
-            {
-                case Style.Voluta: topSpeed = 36; engine = 14.1f; steeringStrength = 1.16f; break;
-                case Style.Vento: topSpeed = 60; engine = 22.5f; steeringStrength = 1.03f; break;
-                case Style.Duna: topSpeed = 23; engine = 9.9f; steeringStrength = 1.02f; break;
-                case Style.Samba: topSpeed = 29; engine = 11.4f; steeringStrength = 1.08f; break;
-                case Style.Arraia: topSpeed = 43; engine = 15.8f; steeringStrength = .99f; break;
-                case Style.Vertice: topSpeed = 40; engine = 15.4f; steeringStrength = 1.01f; break;
-                case Style.Kombi: topSpeed = 13.5f; engine = 5.2f; steeringStrength = .95f; break;
-                case Style.Super: topSpeed = 34; engine = 13; steeringStrength = 1.05f; break;
-                case Style.Track: topSpeed = 39; engine = 15; steeringStrength = 1.04f; break;
-                case Style.Compact: topSpeed = 20; engine = 8.8f; steeringStrength = 1.22f; break;
-                case Style.Executive: topSpeed = 24; engine = 8.4f; steeringStrength = 1.02f; break;
-                case Style.StreetBike: topSpeed = 31; engine = 14; steeringStrength = 1.32f; break;
-                case Style.Cruiser: topSpeed = 24; engine = 10.5f; steeringStrength = 1.18f; break;
-                default: topSpeed = 21; engine = 8; steeringStrength = 1.12f; break;
-            }
 
             wheels = new Transform[IsBike ? 2 : 4];
             if (IsBike)
@@ -323,6 +272,7 @@ namespace CostaLivre
             wheelSpin = new float[wheels.Length];
             apoioVisual = new float[wheels.Length];
             pontoDoPiso = new Vector3[wheels.Length];
+            contatoDeRoda = new Collider[wheels.Length];
             decliveDoPiso = new Vector3[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
                 wheelRest[i] = wheels[i].localPosition;
@@ -886,6 +836,7 @@ namespace CostaLivre
         internal void StopForBoarding()
         {
             speed = slip = steeringInput = wheelVisualAngle = 0;
+            Drifting = RiscandoAoFrear = false;
             PoseSteering();
             NitroActive = false;
         }
@@ -899,14 +850,13 @@ namespace CostaLivre
         internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build)
         {
             float aderencia = TireGripForBuild(build, 1f);
-            return (SpeedForBuild(build) * 3.6f, AccelerationForBuild(build) * Mathf.Lerp(.64f, 1f, aderencia),
+            return (SpeedForBuild(build) * 3.6f, AccelerationForBuild(build) * handling.PowerAt(0f) * Mathf.Lerp(.64f, 1f, aderencia),
                 BrakePowerForBuild(build) * aderencia, CorneringForGrip(aderencia));
         }
 
         private float CorneringForGrip(float grip) =>
-            Mathf.LerpUnclamped(3.6f, IsBike ? 11.5f : 9.2f, grip) * handling.Cornering;
+            ForcaEmCurva(IsBike, handling.Cornering, grip);
         internal float ReverseSpeed => IsBike ? 3f : 7f;
-        private const float YawPerMeter = 23f;
         internal float MaximumTurnRate => Mathf.Max(1, 155f * steeringStrength + Mathf.Abs(CombatSteerDrift));
         private float MaximumCurvature => YawPerMeter * steeringStrength;
 
@@ -1220,10 +1170,13 @@ namespace CostaLivre
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
             if (!(dt > 0) || !float.IsFinite(dt) || !float.IsFinite(input.x) || !float.IsFinite(input.y))
                 return false;
+            // Ao voltar de uma pausa não acumule segundos de comando antigo.
+            dt = Mathf.Min(dt, .25f);
+            if (!float.IsFinite(nitroMultiplier) || nitroMultiplier <= 0f) nitroMultiplier = 1f;
             // O relógio do empurrão avança mesmo se uma barreira parar o carro.
             // Use só o trecho que ainda resta do impulso neste quadro.
             float pitK = CostaConducao.ConsumirImpulso(ref pitRestante, pitDuracao, dt);
-            bool boosting = nitro && TireMask == 0 && !Wrecked && !braking && input.y > 0.1f
+            bool boosting = nitro && speed >= 0f && TireMask == 0 && !Wrecked && !braking && input.y > 0.1f
                 && (infiniteNitro || HasNitro && NitroCharge > (NitroActive ? 0f : NitroThreshold));
             NitroActive = boosting;
             if (HasNitro && !infiniteNitro)
@@ -1232,71 +1185,25 @@ namespace CostaLivre
             float before = speed;
             if (Wrecked)
             {
-                Drifting = false;
+                Drifting = RiscandoAoFrear = false;
                 speed = Mathf.MoveTowards(speed, 0f, BrakeAcceleration * dt);
                 slip = 0f;
                 AnimateChassis(dt, 0f, (speed - before) / dt, null, false);
                 return false;
             }
-            float effectiveGrip = TireGrip * CombatGripFactor * atritoDePiso;
-            if (pitK > 0f) effectiveGrip *= Mathf.Lerp(1f, .35f, pitK);
-            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor;
-            float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
-            float request = Mathf.Clamp(input.x, -1, 1);
-            if (pitK > 0f) request *= 1f - .8f * pitK;
-            float throttle = Mathf.Abs(input.y) > .03f ? Mathf.Clamp(input.y, -1f, 1f) : 0f;
-            bool handbrakeDrift = braking && speed > 7f && Mathf.Abs(request) > .12f && input.y >= -0.2f;
-            float target = braking ? 0 : throttle >= 0 ? top * throttle : ReverseSpeed * throttle;
-            bool changingDirection = target * speed < 0 && Speed > .045f;
-            if (changingDirection)
-                target = 0;
-            // A mesma curva determinística alimenta a condução local e a validação do anfitrião.
-            float power = throttle > 0f ? handling.PowerAt(Speed / Mathf.Max(top, 1f)) : 1f;
-            float accelBase = Acceleration * TracaoDanificada(TireMask) * power * (boosting ? NitroAccelerationMultiplier : 1f);
-            // O pneu já em deriva tem menos tração para acelerar. O freio de
-            // mão dissipa velocidade em vez de sustentar uma curva indefinida.
-            float acceleration = handbrakeDrift ? CostaConducao.PerdaEmDeriva(slip, effectiveGrip, handling.Recovery)
-                : braking || changingDirection ? BrakePower * effectiveGrip
-                : throttle != 0f ? accelBase * Mathf.Lerp(.64f, 1f, effectiveGrip) *
-                    CostaConducao.Tracao(slip, effectiveGrip, handling.Recovery) : handling.Coast;
-            speed = Mathf.MoveTowards(speed, target, acceleration * dt);
-            if (TireMask != 0) speed = Mathf.Clamp(speed, -Mathf.Min(ReverseSpeed, top), top);
             float y = Root.eulerAngles.y;
-            float steeringResponse = handling.SteeringResponse * (request * steeringInput < 0f ? 1.45f : 1f);
-            steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
-            // Feedback de baixa velocidade continua no volante. Em alta a roda usa
-            // um ângulo menor, consistente com a curva do chassi e sem girar o carro parado.
+            AtualizarContatoDosEixos(dt);
+            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor;
+            var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask),
+                BrakePower, steeringStrength, TireGrip * CombatGripFactor, CombatSteerDrift, IsBike, TireMask != 0);
+            var marcha = Integrar(handling, balanco, parametros, pisoDosEixos, ref speed, ref steeringInput, ref slip,
+                dt, input.x, input.y, braking, boosting, pitK);
+            Drifting = marcha.Derrapando;
+            RiscandoAoFrear = marcha.Riscando;
             wheelVisualAngle = steeringInput * handling.WheelAngle *
                 Mathf.Lerp(1f, .38f, Mathf.InverseLerp(2.5f, Mathf.Max(8f, effectiveTop), Speed));
             PoseSteering();
-            float steer = steeringInput * Mathf.Sign(speed)
-                * Mathf.Lerp(145f, handling.FastSteer, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
-                + CombatSteerDrift * Mathf.Clamp01(Speed / 6f);
-            // Progressively soften full-lock steering only on the solo flagship;
-            // keep parking response and intentional handbrake drifts intact.
-            if (style == Style.Vento && !handbrakeDrift)
-            {
-                float highSpeed = Mathf.InverseLerp(16f, 60f, Speed);
-                float limit = Mathf.Lerp(155f, 22f, Mathf.Sqrt(highSpeed));
-                steer = Mathf.Clamp(steer, -limit, limit);
-            }
-            float available = CorneringForGrip(effectiveGrip) *
-                CostaConducao.ReservaLateral((speed - before) / dt, braking || changingDirection, handbrakeDrift);
-            steer = CostaConducao.LimitarCurva(steer, Speed, available, handbrakeDrift);
-            steer = RollingYaw(steer, Speed, MaximumCurvature);
-            float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
-            float excess = Mathf.Clamp01((cornerLoad - available) / 12f);
-            float slipLimit = handbrakeDrift ? (IsBike ? 22f : 26f) : IsBike ? 8 : 13;
-            float targetSlip = -Mathf.Sign(steer) * excess * slipLimit;
-            if (Speed < 3)
-                targetSlip = 0;
-            slip = Mathf.Lerp(slip, targetSlip, 1 - Mathf.Exp(-dt * Mathf.Lerp(3.5f, 11f, effectiveGrip) * handling.Recovery));
-            Drifting = handbrakeDrift && Mathf.Abs(slip) > 6f;
-            RiscandoAoFrear = (braking || changingDirection) && Speed > 7f;
-            if (handbrakeDrift)
-                steer += -slip * .18f;
-            steer *= 1 - .14f * excess;
-            if (Speed < .04f)
+            if (marcha.Distancia < .00001f)
             {
                 AnimateChassis(dt, 0, (speed - before) / dt, null, false);
                 return false;
@@ -1315,8 +1222,8 @@ namespace CostaLivre
                     StopForBoarding();
                     return true;
                 }
-                float requestedDistance = Speed * dt;
-                float requestedYaw = RollingYaw(steer * dt, requestedDistance, MaximumCurvature);
+                float requestedDistance = marcha.Distancia;
+                float requestedYaw = RollingYaw(marcha.Giro, requestedDistance, MaximumCurvature);
                 if (pitK > 0f)
                     requestedYaw += pitImpulso.Giro * pitK * dt;
                 Quaternion steering = initial * Quaternion.Euler(0, requestedYaw, 0);
@@ -1328,8 +1235,12 @@ namespace CostaLivre
                     requestedYaw = 0f;
                 }
 
-                Quaternion bearing = Quaternion.Euler(0, slip, 0) * steering;
-                Vector3 direction = bearing * Vector3.forward * Mathf.Sign(speed);
+                // A corda do arco usa a direção média; não desloque o carro inteiro
+                // já com o rumo final. A parada ainda percorre o último trecho.
+                float rumo = requestedYaw == 0f ? marcha.DerivaMedia :
+                    marcha.RumoMedio + (requestedYaw - marcha.Giro) * .5f;
+                Quaternion bearing = Quaternion.Euler(0, rumo, 0) * initial;
+                Vector3 direction = bearing * Vector3.forward * marcha.Sentido;
                 // Uma sobreposição sem correção disponível só permite sair, nunca
                 // avançar para o lado oposto de uma parede a partir do interior.
                 if (encaixado)
@@ -1551,6 +1462,7 @@ namespace CostaLivre
         {
             if (sample && Time.unscaledTime >= nextGroundSample)
             {
+                novaAmostra = true;
                 nextGroundSample = Time.unscaledTime + CostaConducao.IntervaloDoPiso(Speed, Application.isMobilePlatform);
                 apoioDePneu = null;
                 float pisoMaisAlto = float.NegativeInfinity;
@@ -1562,6 +1474,7 @@ namespace CostaLivre
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     float offset = -.095f;
                     decliveDoPiso[i] = Vector3.zero;
+                    contatoDeRoda[i] = null;
                     for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
                     {
                         RaycastHit hit = contacts[j];
@@ -1571,6 +1484,7 @@ namespace CostaLivre
                         if (h >= offset)
                         {
                             offset = h;
+                            contatoDeRoda[i] = hit.collider;
                             pontoDoPiso[i] = hit.point;
                             decliveDoPiso[i] = hit.normal / hit.normal.y;
                         }
@@ -1585,18 +1499,28 @@ namespace CostaLivre
                 }
             }
 
-            float lateral = Mathf.Clamp(turn * Speed * Mathf.Deg2Rad, -14, 14);
+            float lateral = Mathf.Clamp(turn * speed * Mathf.Deg2Rad, -14, 14);
             float front = 0, rear = 0, left = 0, right = 0, mean = 0;
             float springRate = 115f * handling.Spring * CostaBuildTuning.Spring(appliedBuild);
             float damping = 15f * handling.Damping;
+            float desnivelFrontal = 0f, desnivelTraseiro = 0f;
+            if (!IsBike)
+                for (int i = 0; i < wheels.Length; i++)
+                {
+                    float lado = wheelRest[i].x > 0f ? 1f : -1f;
+                    if (wheelRest[i].z > 0f) desnivelFrontal += groundHeights[i] * lado;
+                    else desnivelTraseiro += groundHeights[i] * lado;
+                }
             for (int i = 0; i < wheels.Length; i++)
             {
                 Vector3 rest = wheelRest[i];
                 float eixo = rest.z > 0f ? 1f : -1f;
                 // Acelerar levanta a frente, frear comprime a dianteira.
                 float transferencia = CostaConducao.Transferencia(eixo, acceleration, handling.BodyRoll);
-                float cargaLateral = Mathf.Sign(rest.x) * lateral * .003f;
-                float target = groundHeights[i] + transferencia + cargaLateral +
+                float lado = IsBike ? 0f : Mathf.Sign(rest.x);
+                float cargaLateral = lado * lateral * .003f;
+                float piso = balanco.Apoio(groundHeights[i], lado, rest.z > 0f ? desnivelFrontal : desnivelTraseiro);
+                float target = piso + transferencia + cargaLateral +
                     (rest.z < 0 && NitroActive ? .045f : 0f);
                 float suporteDoEixo = (IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f)
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));

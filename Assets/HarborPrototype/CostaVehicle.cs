@@ -1336,8 +1336,9 @@ namespace CostaLivre
                     requestedDistance = SimulatedTravel(origin, initial, direction, requestedDistance);
                 float distance = requestedDistance;
                 Vector3 desvio = Vector3.zero;
+                float velocidadeDeEntrada = Speed, velocidadeNaTangente = 0f;
                 if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, steering,
-                    distance + 0.07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    distance + CostaContatoDaRua.Margem, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
                     CostaNpcReactions hitNpc = ResolveNpcReactions(hit.collider);
                     CostaKnockdownProp knockdown = hitNpc == null ? hit.collider.GetComponentInParent<CostaKnockdownProp>() : null;
@@ -1346,8 +1347,11 @@ namespace CostaLivre
                     {
                         atravessavel = true;
                         Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);
-                        hitNpc.LaunchFromVehicle(launch, Speed * 5f);
-                        speed *= 0.92f;
+                        if (!hitNpc.IsReplica && hitNpc.Alive && !hitNpc.IsLaunched)
+                        {
+                            hitNpc.LaunchFromVehicle(launch, Speed * 5f);
+                            speed *= .92f;
+                        }
                     }
                     else if (knockdown != null && !knockdown.IsKnocked && Speed >= 4.2f)
                     {
@@ -1361,76 +1365,85 @@ namespace CostaLivre
                     // quando houve esse tipo de contato.
                     if (!atravessavel || HaObstaculoAtras(center, halves, direction, steering, distance, ref hit))
                     {
+                        bool avante = Vector3.Dot(direction, steering * Vector3.forward) >= 0f;
+                        CostaContatoDaRua primeiro = ResolverContato(Speed, requestedDistance, direction, hit,
+                            out Vector3 tangent);
+                        distance = primeiro.Livre;
+                        float final = primeiro.Saida;
+                        float intensidade = primeiro.Normal;
+                        Vector3 centroNaBatida = center + direction * hit.distance;
                         DriveObstacle = hit.collider;
                         ImpactDirection = direction;
                         ImpactPoint = hit.point;
                         ImpactNormal = hit.normal;
                         ImpactSpeed = Speed;
-                        distance = Mathf.Clamp(hit.distance - 0.07f, 0f, requestedDistance);
-                        float impactoNormal = Mathf.Max(0f, -Vector3.Dot(direction, hit.normal)) * Speed;
-                        if (impactoNormal > 4f)
+                        Vector3 rumoFinal = tangent;
+                        if (primeiro.Desvio > .0001f && tangent.sqrMagnitude > .001f)
                         {
-                            Vector3 local = Quaternion.Inverse(steering) * (hit.point - center - direction * hit.distance);
-                            RegisterDamage(Mathf.Abs(local.z) > .23f ? local.z > 0f : speed > 0f, impactoNormal,
-                                CostaAvariaVisual.Lado(local.x, collisionSize.x));
-                        }
-                        // Em vez de substituir todo o movimento por uma diagonal
-                        // desde a origem, chegue ao contato e só então gaste a
-                        // distância restante, em XZ. A rampa não levanta a raiz.
-                        Vector3 normal = hit.normal;
-                        normal.y = 0f;
-                        float alinhamento = normal.sqrMagnitude < .0001f ? -1f :
-                            Vector3.Dot(direction, normal.normalized);
-                        float retencao = CostaConducao.RetencaoNaParede(alinhamento);
-                        Vector3 tangent = Vector3.ProjectOnPlane(direction, normal);
-                        if (retencao > .001f && tangent.sqrMagnitude > .001f)
-                        {
-                            tangent.Normalize();
-                            float restante = CostaConducao.DesvioRestante(requestedDistance, distance, retencao);
-                            float livre = restante;
-                            if (restante > .0001f &&
-                                Physics.BoxCast(center + direction * distance, halves, tangent, out RaycastHit segundo, steering,
-                                    restante + .07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                                livre = Mathf.Clamp(segundo.distance - .07f, 0f, restante);
+                            velocidadeNaTangente = primeiro.Saida;
+                            Vector3 quina = center + direction * distance;
+                            float livre = primeiro.Desvio;
+                            if (Physics.BoxCast(quina, halves, tangent, out RaycastHit segundo, steering,
+                                livre + CostaContatoDaRua.Margem, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                            {
+                                // Sem um terceiro avanço: o segundo contato decide
+                                // a velocidade do quadro seguinte e pode ser a batida principal.
+                                var colisao = ResolverContato(primeiro.Saida, livre, tangent, segundo, out rumoFinal);
+                                livre = colisao.Livre;
+                                final = colisao.Saida;
+                                if (colisao.PredominaSobre(primeiro))
+                                {
+                                    DriveObstacle = segundo.collider;
+                                    ImpactDirection = tangent;
+                                    ImpactPoint = segundo.point;
+                                    ImpactNormal = segundo.normal;
+                                    ImpactSpeed = primeiro.Saida;
+                                    intensidade = colisao.Normal;
+                                    centroNaBatida = quina + tangent * segundo.distance;
+                                }
+                            }
                             desvio = tangent * livre;
-                            speed *= retencao * (restante > .0001f ? livre / restante : 1f);
-                            slip *= .45f;
                         }
-                        else speed = slip = 0;
-                        if (Speed < 3.5f) Drifting = false;
+
+                        // Um contato já sobreposto pode vir sem ponto nem
+                        // normal útil. Pare sem disparar efeitos na origem do mapa.
+                        if (hit.distance <= .00001f && hit.point.sqrMagnitude < .000001f && intensidade <= 0f)
+                        {
+                            DriveObstacle = null;
+                            ImpactSpeed = 0f;
+                        }
+                        if (intensidade > 4f)
+                        {
+                            // Classifique no referencial do chassi no instante do
+                            // toque, não no ponto antes de percorrer o quadro.
+                            Vector3 local = Quaternion.Inverse(steering) * (ImpactPoint - centroNaBatida);
+                            RegisterDamage(Mathf.Abs(local.z) > .23f ? local.z > 0f : avante,
+                                intensidade, CostaAvariaVisual.Lado(local.x, collisionSize.x));
+                        }
+                        speed = avante ? final : -final;
+                        if (final < 3.5f)
+                        {
+                            slip = 0f;
+                            Drifting = false;
+                        }
+                        else
+                        {
+                            // Um roçar acompanha a parede em vez de repetir a
+                            // mesma batida a cada quadro. Nunca inverte a marcha.
+                            Vector3 local = Quaternion.Inverse(steering) * (avante ? rumoFinal : -rumoFinal);
+                            float ajuste = local.z > .01f ? Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg : 0f;
+                            float limite = IsBike ? 6f : 8f;
+                            slip = Mathf.Clamp(ajuste, -limite, limite);
+                        }
                     }
                 }
 
-                if (Speed >= 3.5f)
-                {
-                    // Em frames longos, varre o trecho em subpassos para não perder
-                    // pedestres ao lado do meio do caminho; Collide porque há NPCs
-                    // com hitbox trigger (ex.: policiais), resolvidos pelo cache.
-                    float meiaExtensao = halves.z + .15f;
-                    float trecho = distance + desvio.magnitude;
-                    int passos = trecho > meiaExtensao * 2f
-                        ? Mathf.Min(8, Mathf.CeilToInt(trecho / meiaExtensao)) : 0;
-                    for (int passo = 0; passo <= passos; passo++)
-                    {
-                        float fracao = passos > 0 ? passo / (float)passos : 1f;
-                        float percorrido = trecho * fracao;
-                        Vector3 sweepCenter = center + direction * Mathf.Min(percorrido, distance);
-                        if (DriveObstacle == null) sweepCenter += direction * .35f;
-                        else if (percorrido > distance)
-                            sweepCenter += desvio * ((percorrido - distance) / (trecho - distance));
-                        int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, steering,
-                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-                        for (int h = 0; h < Mathf.Min(hitCount, npcHitBuffer.Length); h++)
-                        {
-                            CostaNpcReactions npc = ResolveNpcReactions(npcHitBuffer[h]);
-                            if (npc != null && npc.Alive && !npc.IsLaunched)
-                            {
-                                Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);
-                                npc.LaunchFromVehicle(launch, Speed * 5f);
-                            }
-                        }
-                    }
-                }
+                // Consulte a trajetória que o carro de fato percorreu. Não
+                // prolongue a caixa além do fim nem atravesse a quina na diagonal.
+                VarrerContatoComAtores(center, halves, steering, direction, distance, velocidadeDeEntrada);
+                if (desvio.sqrMagnitude > .000001f)
+                    VarrerContatoComAtores(center + direction * distance, halves, steering,
+                        desvio.normalized, desvio.magnitude, velocidadeNaTangente);
 
                 Root.position += direction * distance + desvio;
                 if (pitK > 0f)
@@ -1472,6 +1485,45 @@ namespace CostaLivre
             finally
             {
                 body.enabled = bodyWasEnabled;
+            }
+        }
+
+        private static CostaContatoDaRua ResolverContato(float velocidade, float trecho, Vector3 rumo,
+            RaycastHit contato, out Vector3 tangente)
+        {
+            if (contato.distance <= .00001f && contato.point.sqrMagnitude < .000001f)
+            {
+                tangente = Vector3.zero;
+                return default;
+            }
+            Vector3 normal = contato.normal;
+            normal.y = 0f;
+            float projecao = normal.sqrMagnitude < .0001f ? -1f : Vector3.Dot(rumo, normal.normalized);
+            tangente = Vector3.ProjectOnPlane(rumo, normal).normalized;
+            return new CostaContatoDaRua(velocidade, trecho, contato.distance, projecao,
+                Vector3.Dot(rumo, contato.normal));
+        }
+
+        private void VarrerContatoComAtores(Vector3 centro, Vector3 metade, Quaternion rumo,
+            Vector3 direcao, float distancia, float velocidade)
+        {
+            if (velocidade < 3.5f) return;
+            int passos = CostaContatoDaRua.Amostras(distancia, metade.z);
+            for (int i = 1; i <= passos; i++)
+            {
+                Vector3 ponto = centro + direcao * (distancia * i / passos);
+                int n = Physics.OverlapBoxNonAlloc(ponto, metade, npcHitBuffer, rumo,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+                for (int j = 0; j < n; j++)
+                {
+                    var colisor = npcHitBuffer[j];
+                    npcHitBuffer[j] = null;
+                    if (colisor == null) continue;
+                    CostaNpcReactions npc = ResolveNpcReactions(colisor);
+                    if (npc == null || npc.IsReplica || !npc.Alive || npc.IsLaunched) continue;
+                    Vector3 impulso = direcao * velocidade * 1.2f + Vector3.up * Mathf.Clamp(velocidade * .45f, 3.8f, 9.5f);
+                    npc.LaunchFromVehicle(impulso, velocidade * 5f);
+                }
             }
         }
 

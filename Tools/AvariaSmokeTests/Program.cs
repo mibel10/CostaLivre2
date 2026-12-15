@@ -85,3 +85,35 @@ foreach (string arquivo in Directory.EnumerateFiles(pasta, "Orla*.bytes"))
 }
 Check(modelos >= 24 && paineis == modelos * 2, "frota incompleta");
 Console.WriteLine($"{n} verificações, {modelos} CLV1, {paineis} frisos, {triangulos} triângulos nos perfis. Sem PhysX ou renderização.");
+
+int deMalha = n;
+foreach (int hz in new[] { 10, 24, 30, 45, 60, 90, 120, 144 })
+foreach (float velocidade in new[] { 0f, 2f, 4f, 15f, 25f, 45f, 60f, 79.2f })
+foreach (float tamanho in new[] { 1.15f, 1.86f, 2.2f, 2.48f })
+{
+    float trecho = velocidade / hz;
+    int passos = CostaContatoDaRua.Amostras(trecho, tamanho);
+    Check(passos is >= 0 and <= 8 && (trecho == 0f ? passos == 0 : trecho / passos <= tamanho + .00001f),
+        "varredura continua sob diferentes taxas");
+    foreach (float plano in new[] { -.01f, -.10f, -.20f, -.50f, -.75f, -.95f, -1f })
+    foreach (float fracao in new[] { 0f, .1f, .75f, 1f })
+    {
+        var a = new CostaContatoDaRua(velocidade, trecho, fracao * trecho + CostaContatoDaRua.Margem, plano, plano);
+        Check(a.Livre >= 0f && a.Saida <= velocidade && a.Livre + a.Desvio <= trecho + .00001f, "1º contato");
+        Check(a.Normal == -plano * velocidade && Math.Abs(a.Livre - fracao * trecho) < .00001f, "normal real");
+        float anterior = -1f;
+        foreach (float posicao in new[] { 0f, .03f, .55f, .97f, 1f })
+        {
+            var b = new CostaContatoDaRua(a.Saida, a.Desvio, posicao * a.Desvio + CostaContatoDaRua.Margem, -.32f, -.32f);
+            Check(a.Livre + b.Livre <= trecho + .00001f && b.Saida <= a.Saida, "quina sem ganho de energia");
+            Check(anterior < 0f || anterior == b.Saida, "a fração não altera o atrito do segundo toque");
+            anterior = b.Saida;
+            var parede = new CostaContatoDaRua(a.Saida, a.Desvio, posicao * a.Desvio + CostaContatoDaRua.Margem, -1f, -1f);
+            Check(parede.Saida == 0f && parede.Desvio == 0f, "parede após quina deve parar mesmo ao fim do quadro");
+            Check(parede.PredominaSobre(a) == (a.Saida > a.Normal), "realimentação do contato dominante");
+        }
+    }
+}
+Check(CostaContatoDaRua.Amostras(float.NaN, 1f) == 0 &&
+    new CostaContatoDaRua(float.PositiveInfinity, 1f, 2f, 0f, 1f).Saida == 0f, "entradas inválidas");
+Console.WriteLine($"{n - deMalha} verificações de contato e quina de 10 a 144 Hz, sem consultas à cena.");

@@ -93,8 +93,8 @@ namespace CostaLivre
 
             internal readonly TransformTeste Root = new();
             internal Vector3 Home;
-            internal bool IsBike => false;
-            internal int SeatCount => 4;
+            internal bool IsBike { get; set; }
+            internal int SeatCount => IsBike ? 2 : 4;
             internal bool Customizable { get; set; }
             internal Color OriginalPaint => throw new NotSupportedException();
             internal Mecanica.Style VisualStyle => throw new NotSupportedException();

@@ -202,6 +202,52 @@ namespace CostaLivre
             }
         }
 
+        private static void TestarAcrobaciasNaSala()
+        {
+            using var l = new Laboratorio(2);
+            var host = l.Host;
+            var convidado = l.salas[1];
+            var carro = host.hostCars[0];
+            carro.yaw = l.Par(1).Pose.yaw;
+            l.Posicionar(1, carro.pos + Vector3.left * 2f);
+            l.Posicionar(0, carro.pos + Vector3.right * 2f);
+            convidado.Request("enter", 0);
+            l.Esperar(() => convidado.Local.vehicle == 0 && convidado.Local.doorTime == 0, "piloto no carro");
+
+            // O contato é injetado. A rotação, a recuperação pelo motorista e as
+            // réplicas passam pelo relógio e pelo transporte de CostaSession.
+            host.MarcarImpactoAcrobatico(0, Vector3.right, 16f);
+            l.Esperar(() => Mathf.Abs(convidado.Cars[0].capotamento) >= 179f, "carro virou");
+            for (int i = 0; i < 10; i++)
+                l.Passo(.05f, (indice, pose) => pose.pedirDesvirar = indice == 1);
+            Verificar(carro.capotamento == 0f && carro.sentidoTombo == 0f && carro.tempoCapotado == 0f &&
+                convidado.Cars[0].capotamento == 0f, "recuperação pelo piloto e confirmação pelo host");
+
+            // A bancada só tem um veículo. Trocar sua classe sem alterar o piloto.
+            foreach (var sala in l.salas) sala.sceneVehicles[0].IsBike = true;
+            host.Request("enter", 0);
+            l.Esperar(() => host.Local.vehicle == 0 && host.Local.seatIndex == 1 && host.Local.doorTime == 0,
+                "garupa na moto");
+            for (int i = 0; i < 38; i++)
+                l.Passo(.05f, (indice, pose) =>
+                {
+                    if (indice != 1) return;
+                    pose.held = CostaVehicle.EncodeSpeed(Mathf.Min(3.8f, carro.speed + .45f));
+                    pose.pedirGrau = true;
+                });
+            Verificar(carro.grau == 30f && convidado.Cars[0].grau == 30f, "grau replicado");
+            int saude = convidado.Local.health, dano = CostaVehicle.DanoDaEjecao(18f);
+            host.MarcarImpactoAcrobatico(0, Vector3.back, 18f);
+            l.Esperar(() => host.Local.ejetado && convidado.Local.ejetado, "ejeção dos dois ocupantes");
+            Verificar(carro.driver == 0 && host.Local.vehicle == -1 && convidado.Local.vehicle == -1 &&
+                Mathf.Abs(host.Local.pos.x - convidado.Local.pos.x) > 1f,
+                "piloto e garupa precisam de saídas separadas quando ambos os lados estão livres");
+            l.Esperar(() => !host.Local.ejetado && !convidado.Local.ejetado, "fim da queda");
+            Verificar(host.Local.health == saude - dano && convidado.Local.health == saude - dano &&
+                host.Local.pos.y == 0f && convidado.Local.pos.y == 0f && carro.grau == 0f,
+                "dano único, pouso e fim da empinada");
+        }
+
         private static void TestarAbandonoNoFluxo()
         {
             using var l = new Laboratorio(3, transito: true);

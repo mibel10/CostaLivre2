@@ -42,6 +42,7 @@ namespace CostaLivre
             Rodar("locomocao", () => TestarDeslocamentoAPe(null));
             Rodar("locomocaokcp", () => TestarRede(30, 1, 719, TestarDeslocamentoAPe));
             Rodar("recantos", TestarRelicarios);
+            Rodar("acrobacias", TestarAcrobaciasNaSala);
             Rodar("rampas", TestarRampaPorAmostras);
             Rodar("transito", TestarDisputaDeCarro);
             Rodar("comandoscurtos", TestarComandosCurtos);

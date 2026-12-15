@@ -62,12 +62,29 @@ namespace CostaLivre
             carro.fuelBurning = modelo.FuelBurning;
             if (ej <= 0f) return;
 
-            Vector3 rumo = Quaternion.Euler(0f, carro.yaw, 0f) * Vector3.forward;
+            Quaternion orientacao = Quaternion.Euler(0f, carro.yaw, 0f);
+            Vector3 rumo = orientacao * Vector3.forward;
+            int ladoUsado = 0;
             foreach (Peer ocupante in peers)
             {
-                if (!ocupante.Ready || ocupante.Pose.vehicle != indice ||
-                    !modelo.TryBestExit(carro.pos, Quaternion.Euler(0f, carro.yaw, 0f), -1, out _, out Vector3 saida))
+                if (!ocupante.Ready || ocupante.Pose.vehicle != indice) continue;
+                // A garupa e o piloto não podem iniciar a mesma parábola.
+                // Escolha a segunda saída livre de fato, sem atravessar paredes.
+                int lado = ocupante.Pose.seatIndex == 0 ? -1 : 1;
+                if (!modelo.TryBestExit(carro.pos, orientacao, lado, out int escolhido, out Vector3 saida))
                     continue;
+                if (escolhido == ladoUsado)
+                {
+                    if (modelo.TryExit(carro.pos, orientacao, -ladoUsado, out Vector3 oposta))
+                        saida = oposta;
+                    else
+                    {
+                        Vector3 atras = saida - rumo * .86f;
+                        if (Supported(atras) && CostaParkour.Fits(atras) && CostaParkour.Sweep(saida, atras))
+                            saida = atras;
+                    }
+                }
+                ladoUsado = escolhido;
                 ReleaseVehicle(ocupante);
                 CancelarRecarga(ocupante);
                 ResetMotion(ocupante);
@@ -82,6 +99,7 @@ namespace CostaLivre
                 ocupante.fimDaEjecao = agora + .9f;
                 ocupante.impulsoDaEjecao = rumo * Mathf.Min(10f, ej * .46f) + Vector3.up * 5.4f;
             }
+            carro.pediuGrau = false;
             carro.speed = 0f;
         }
 

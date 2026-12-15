@@ -374,6 +374,7 @@ namespace CostaLivre
                     finally { jogo.campaignRunner.Dispose(); }
                 }
                 TestarTinta(temp.FullName);
+                TestarOndaCurta(temp.FullName);
                 TrocaDeCena.Testar();
                 if (!finais.SetEquals(new[] { "cl2_liberdade", "cl2_imperio", "cl2_queda" }))
                     throw new Exception("Faltam finais");

@@ -3567,6 +3567,17 @@ namespace CostaLivre
             if (!session.Online && capitulo?.id?.StartsWith("cl2_", System.StringComparison.Ordinal) == true &&
                 campaignRunner.CompletedStages > anterior && campaignRunner.Active)
                 TrySaveStage(fronteira: true);
+            // A entrega já foi registrada. Pular a cena ou falhar ao montar
+            // a câmera não reaplica o contato, não paga e não trava a decisão.
+            if (capitulo?.id == CostaCampaignDefinition.OndaCurta && anterior == capitulo.stages.Length - 2 &&
+                campaignRunner.CompletedStages == anterior + 1 && consumed && IsSinglePlayer && secondPlayer == null &&
+                !session.Online && car == null && grounded && !vehicleMotion.Active && !deathScreen.BlocksGameplay &&
+                !pursuit && wanted == 0 && !encounter.Active && overlay == FieldOverlay.None)
+            {
+                var entrega = Resources.Load<CostaCinematic>("Harbor/Cinematics/onda_curta_entrega");
+                if (entrega != null && entrega.lines?.Length > 0 && EncenaContato(entrega, capitulo.speaker, capitulo.Title,
+                    L(entrega.lines[0].english, entrega.lines[0].portuguese), campaignRunner.Status)) return true;
+            }
             if (reuniao && campaignRunner.CompletedStages == anterior + 1 && car == null && !deathScreen.BlocksGameplay &&
                 !pursuit && wanted == 0 && !vehicleMotion.Active && !session.Online)
             {

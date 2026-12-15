@@ -106,6 +106,15 @@ namespace CostaLivre
                         Choice("cl2_02_tinta", "Investigate the seal · Ink Tide", "Investigar o lacre · Maré de Tinta", MareDeTinta, valor)
                     },
                     3 => new[] { Ramo(true, "Hide Nando", "Esconder Nando"), Ramo(false, "Sell his route", "Vender a rota dele") },
+                    6 => new[]
+                    {
+                        Choice(id + "_fim", "Go to the shipyard", "Seguir ao estaleiro", proxima, valor),
+                        new CostaCampaign.Choice
+                        {
+                            id = "cl2_06_onda_curta", next = OndaCurta, pay = valor, somenteLocal = true,
+                            en = "Take Tomé's call · Shortwave (solo)", pt = "Atender Tomé · Onda Curta (solo)"
+                        }
+                    },
                     7 => new[] { Ramo(true, "Evacuate the crew", "Evacuar a tripulação"), Ramo(false, "Keep the cargo", "Ficar com a carga") },
                     9 => new[] { Ramo(true, "Show Lia the wiretap", "Mostrar a escuta para Lia"), Ramo(false, "Blackmail the mole", "Chantagear o infiltrado") },
                     12 => new[] { Ramo(true, "Save Lia", "Salvar Lia"), Ramo(false, "Save Rui", "Salvar Rui") },
@@ -156,6 +165,7 @@ namespace CostaLivre
                     "Bring the car back intact. Its recorder caught the handoff.", "Traz o carro inteiro. A câmera gravou a entrega.",
                     Via(13, "curva_oficina", 2, "Recover the marked car and cross the avenue", "Recupere o carro marcado e cruze a avenida"),
                     Levar(13, "delivery", "Deliver the car with its recording", "Entregue o carro com a gravação"), Fuga(2)),
+                MissaoOndaCurta(),
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
                     "The crew is trapped on the jetty. We have one boat left.", "A tripulação ficou presa no píer. Sobrou um barco.",
                     EntradaDaMarina(),
@@ -916,6 +926,52 @@ namespace CostaLivre
         {
             type = CostaCampaign.StageType.KeyChoice, anchor = anchor, en = en, pt = pt, targetCount = 1
         };
+
+        internal const string OndaCurta = "cl2_onda_curta";
+
+        // Desvio depois de Vidro Quebrado. O carro da gravação é o mesmo do
+        // capítulo 6; só o primeiro cruzamento na rodovia liga o relógio.
+        private static CostaCampaign.Node MissaoOndaCurta()
+        {
+            const int carro = 13;
+            return Mission(OndaCurta, "press", 2, "Shortwave", "Onda Curta", "Tomé",
+                "There’s a distress call under the engine noise. Gaspar can tune in from that car.",
+                "Tem um pedido de socorro por baixo do ronco do motor. Gaspar consegue sintonizar no carro.",
+                new[]
+                {
+                    Contato("delivery", "Gaspar", "Get the receiver from Gaspar at the warehouse",
+                        "Busque o receptor com Gaspar no galpão",
+                        "Gaspar: Same car. Once you pass the highway sign, the backup battery kicks in.",
+                        "Gaspar: Use o mesmo carro. Passou da placa da rodovia, começa a contar a bateria."),
+                    new CostaCampaign.Stage
+                    {
+                        type = CostaCampaign.StageType.DriveGate, vehicleId = carro, anchor = "saida_santa_luz",
+                        en = "Drive the marked car past the Santa Luz exit",
+                        pt = "Cruze a saída de Santa Luz no carro marcado"
+                    },
+                    new CostaCampaign.Stage
+                    {
+                        type = CostaCampaign.StageType.DriveGate, vehicleId = carro, anchor = "desvio_oeste",
+                        transfer = "desvio_leste", timeLimit = 55f, limiteDeLeituraKmh = 40,
+                        en = "Pick up the signal · either side road, up to 40 km/h",
+                        pt = "Capte o sinal · qualquer via lateral, até 40 km/h"
+                    },
+                    new CostaCampaign.Stage
+                    {
+                        type = CostaCampaign.StageType.VehicleDelivery, vehicleId = carro, anchor = "plaza", timeLimit = 90f,
+                        en = "Signal locked! Stop at the square before the battery dies",
+                        pt = "Sinal captado! Pare na praça antes que a bateria acabe"
+                    },
+                    Contato("press", "Tomé", "Take the recording to Tomé at the press office",
+                        "Leve a gravação ao Tomé na redação",
+                        "Tomé: That bell… They’re stuck on the pier! Get Duda on the line.",
+                        "Tomé: Esse sino… Estão presos no píer! Chama a Duda."),
+                    Decision("press", "Call Duda on foot outside the press office",
+                        "Ligue para Duda na porta da redação")
+                },
+                new[] { Choice("cl2_onda_curta_fim", "Send the pier location to Duda",
+                    "Passar a localização do píer para Duda", "cl2_07", 1800) });
+        }
 
         [ContextMenu("Validar campanha")]
         private void ValidateCampaign()

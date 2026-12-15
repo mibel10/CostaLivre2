@@ -264,7 +264,14 @@ namespace CostaLivre
                 CostaCampaign.Node node = Current;
                 if (node == null || node.ending != 0 || !CostaCampaign.ChoicePoint(node, out Vector3 anchor))
                     return null;
-                if (trecho.Aguardando && node.id == nodeId) return trecho.Partida;
+                if (trecho.Aguardando && node.id == nodeId)
+                {
+                    int id = CostaCampaignExecution.VeiculoDaEtapa(node, stageIndex);
+                    if (node.id == CostaCampaignDefinition.OndaCurta && id >= 0 && CurrentVehicle?.Invoke() != id &&
+                        Vehicles?.Invoke() is { } carros && id < carros.Length && carros[id]?.Root != null)
+                        return carros[id].Root.position;
+                    return trecho.Partida;
+                }
                 CostaCampaign.Stage[] stages = node.stages;
                 int idx = Mathf.Clamp(stageIndex, 0, (stages?.Length ?? 1) - 1);
                 if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null)
@@ -335,6 +342,9 @@ namespace CostaLivre
                 CostaCampaign.Stage[] stages = node.stages;
                 if (node.ending != 0 || stages == null || stages.Length == 0)
                     return node.Title;
+                if (trecho.Aguardando && node.id == nodeId && node.id == CostaCampaignDefinition.OndaCurta &&
+                    CurrentVehicle?.Invoke() != CostaCampaignExecution.VeiculoDaEtapa(node, stageIndex))
+                    return L("Get back in the marked car", "Volte para o carro marcado");
                 if (trecho.Aguardando && node.id == nodeId)
                     return L("Drive through the last gate to restart the timer",
                         "Cruze o último portão de carro para reiniciar o prazo");
@@ -623,6 +633,18 @@ namespace CostaLivre
                 CompleteStage();
                 return false;
             }
+            if (trecho.Aguardando && node.id == CostaCampaignDefinition.OndaCurta)
+            {
+                var frotaDaEtapa = Vehicles?.Invoke();
+                int id = stage.vehicleId;
+                if (frotaDaEtapa == null || (uint)id >= (uint)frotaDaEtapa.Length || frotaDaEtapa[id] == null || frotaDaEtapa[id].Wrecked)
+                {
+                    Fail(L("The marked car is out of service. Retry to recover it.",
+                        "O carro marcado saiu de serviço. Reinicie a etapa para recuperá-lo."));
+                    return false;
+                }
+                if (CurrentVehicle?.Invoke() != id) return false;
+            }
             if (trecho.AguardarLargada(player, driving)) return false;
             if (node.id == "cl2_03" && stage.timeLimit > 0f && elapsed == 0f &&
                 CostaCampaign.StagePoint(node, stage, out var galpao) && !CostaJobs.Near(player, galpao, 68f))
@@ -838,8 +860,17 @@ namespace CostaLivre
                             escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, prog));
                         }
                         if (DesvioLiberado(stage) is Vector3 outroPortao) MostrarSegundoPortao(anchor, outroPortao);
+                        bool estavaArmado = portaoArmado;
                         if (CostaCampaignExecution.CruzouPortao(ref passagemDeCarro, ref portaoArmado,
-                            stage, player, driving ? idAtual : -1, speed, anchor)) CompleteStage();
+                            stage, player, driving ? idAtual : -1, speed, anchor))
+                            CompleteStage(node.id == CostaCampaignDefinition.OndaCurta ? player : (Vector3?)null);
+                        else if (estavaArmado && !portaoArmado && driving && idAtual == stage.vehicleId &&
+                            stage.limiteDeLeituraKmh > 0 && speed > stage.limiteDeLeituraKmh / 3.6f)
+                        {
+                            portaoAvisado = true;
+                            notice?.Invoke(L($"Signal lost. Cross again below {stage.limiteDeLeituraKmh} km/h.",
+                                $"Sinal perdido. Cruze outra vez abaixo de {stage.limiteDeLeituraKmh} km/h."));
+                        }
                         else if (!portaoArmado && near && !portaoAvisado && driving)
                         {
                             portaoAvisado = true;
@@ -1395,11 +1426,14 @@ namespace CostaLivre
                         scene.transform.SetParent(root, false);
                     }
                     string nome = ContatoDaEtapa(etapa);
-                    Color roupa = nome == "Lia" ? new Color(.23f, .51f, .54f) :
+                    Color roupa = nodeId == CostaCampaignDefinition.OndaCurta && nome == "Tomé"
+                        ? HarborBlockout.Amber : nome == "Lia" ? new Color(.23f, .51f, .54f) :
                         nome == "Duda" ? new Color(.62f, .36f, .21f) : new Color(.28f, .35f, .54f);
                     worldContact = art.Person(nome, scene.transform, ponto, roupa);
                     if (nodeId == CostaCampaignDefinition.MareDeTinta)
                         art.VestirCena(worldContact, nome == "Íris" ? "Arquivo" : "Marujo", roupa);
+                    else if (nodeId == CostaCampaignDefinition.OndaCurta)
+                        art.VestirCena(worldContact, nome == "Tomé" ? "Faroleiro" : "Estafeta", roupa);
                     worldContact.Animate(HarborCharacter.Motion.Idle);
                     break;
                 }

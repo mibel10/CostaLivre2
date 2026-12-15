@@ -205,7 +205,9 @@ namespace CostaLivre
             }
             if (!leitura.Observar(ponto, carro, alvo, outra)) return false;
             fora = false;
-            return velocidade >= .8f;
+            // A leitura é feita ao cruzar: não vale entrar rápido e só frear
+            // dentro da marca. É preciso sair e fazer outra passagem.
+            return velocidade >= .8f && (etapa.limiteDeLeituraKmh == 0 || velocidade <= etapa.limiteDeLeituraKmh / 3.6f);
         }
 
         internal static bool Valid(State state, CostaCampaign.Node node)

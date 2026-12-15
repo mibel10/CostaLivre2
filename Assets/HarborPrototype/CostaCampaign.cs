@@ -20,6 +20,8 @@ namespace CostaLivre
             public int targetCount = 1;
             public int wantedStars;
             public float timeLimit;
+            // Zero preserva a travessia livre dos demais portões.
+            public int limiteDeLeituraKmh;
             // Índice estável da frota jogável, não o carro escolhido pelo cliente.
             public int vehicleId = -1;
             public string Title => L(en, pt);
@@ -114,6 +116,9 @@ namespace CostaLivre
                     Stage stage = stages[i];
                     if (stage == null)
                         throw new ArgumentException("Etapa de campanha inválida em " + node.id + ".");
+                    if (stage.limiteDeLeituraKmh != 0 &&
+                        (stage.type != StageType.DriveGate || stage.limiteDeLeituraKmh < 3))
+                        throw new ArgumentException("Limite de passagem inválido em " + node.id + ".");
                     if (stage.targetCount < 0 || stage.wantedStars < 0 || !float.IsFinite(stage.timeLimit) || stage.timeLimit < 0f)
                         throw new ArgumentException("Valores inválidos na etapa de campanha em " + node.id + ".");
                 }

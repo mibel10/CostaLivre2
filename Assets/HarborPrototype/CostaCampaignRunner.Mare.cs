@@ -19,7 +19,8 @@ namespace CostaLivre
         // Memorize a passagem, não a pose que o carro terá ao gravar.
         private void RegistrarPortaoMare()
         {
-            if (emReplay || IsReplica || !CostaMareDeVirada.Pertence(nodeId)) return;
+            if (emReplay || IsReplica ||
+                (!CostaMareDeVirada.Pertence(nodeId) && nodeId != CostaCampaignDefinition.OndaCurta)) return;
             int id = CurrentVehicle?.Invoke() ?? -1;
             var frota = Vehicles?.Invoke();
             if (id < 0 || frota == null || id >= frota.Length || frota[id]?.Root == null || frota[id].Wrecked)

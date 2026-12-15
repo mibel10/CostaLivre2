@@ -37,7 +37,7 @@ namespace CostaLivre
         internal static int Fala(float t) => t < InicioFala(1) ? 0 : t < InicioFala(2) ? 1 : 2;
     }
 
-    // Só a Maré tem trechos cronometrados entre portões. Uma nova tentativa
+    // Maré e Onda Curta têm trechos cronometrados. Uma nova tentativa
     // parte da passagem já conquistada, nunca do destino que ainda falta.
     internal struct CostaTrechoDaMare
     {
@@ -47,9 +47,11 @@ namespace CostaLivre
         internal static CostaTrechoDaMare Em(Node no, int etapa, int flags, Vector3 passagem)
         {
             var etapas = no?.stages;
-            if (!CostaMareDeVirada.Pertence(no?.id) || etapas == null || etapa <= 0 || etapa >= etapas.Length ||
-                etapas[etapa]?.type != DriveGate || !(etapas[etapa].timeLimit > 0f) ||
-                etapas[etapa - 1]?.type != DriveGate) return default;
+            bool onda = no?.id == CostaCampaignDefinition.OndaCurta;
+            if ((!onda && !CostaMareDeVirada.Pertence(no?.id)) || etapas == null || etapa <= 0 || etapa >= etapas.Length ||
+                etapas[etapa] == null || !(etapas[etapa].timeLimit > 0f) || etapas[etapa - 1]?.type != DriveGate ||
+                (etapas[etapa].type != DriveGate && !(onda && etapas[etapa].type == VehicleDelivery)))
+                return default;
 
             var anterior = etapas[etapa - 1];
             if (!CostaCampaign.TryPoint(anterior.anchor, out Vector3 inicio)) return default;

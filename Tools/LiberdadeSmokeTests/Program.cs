@@ -38,6 +38,7 @@ try
     }
     Console.WriteLine("Livro: migração de cópia antiga e duas reaberturas sem perda ou pagamento, com backup legível.");
     var campanha = C.Load();
+    OndaCurtaTests.Run(campanha, dir);
     MareDeTintaTests.Run(campanha, dir);
     var auditoria = campanha.AuditarEscolhas();
     Check(auditoria.bloqueio == null, auditoria.bloqueio);

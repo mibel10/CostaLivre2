@@ -40,7 +40,12 @@ namespace CostaLivre
         internal sealed class Posto
         {
             internal readonly CostaSala Sala;
-            internal readonly Ponto Descanso;
+            internal readonly Ponto Descanso, Retirada;
+            internal readonly Ponto[] Cobertas;
+            internal readonly Ponto[] Externas;
+            internal readonly Bloco[] Estrutura;
+            internal bool NoGuiche(float x,float y,float z) =>
+                y >= -.45f && y <= 1.3f && Retirada.Distancia2(x,z) <= .96f*.96f;
             internal Posto(float centro)
             {
                 float z = centro + SulDoLote + 3.5f;
@@ -49,6 +54,20 @@ namespace CostaLivre
                     new Bloco(Peca.Balcao, Eixo+3.52f, .52f, z+.62f, 2.98f, 1.04f, .79f),
                     new Bloco(Peca.Estante, Eixo+3.38f, 1.08f, z-2.94f, 3.21f, 2.16f, .61f));
                 Descanso = new(Eixo-3.65f,z);
+
+                // O corredor central liga a travessa à sala, mesmo com as duas
+                // vagas ocupadas. A entrega autorizada não usa o pátio externo.
+                float entrada = centro + NorteDoLote;
+                Retirada = new(Eixo,entrada-4f);
+                Cobertas = new[] { new Ponto(Eixo-2.65f,Retirada.Z),new Ponto(Eixo+2.65f,Retirada.Z) };
+                Externas = new[] { new Ponto(-99.45f,centro-24.5f),new Ponto(-99.45f,centro-20.5f),
+                    new Ponto(-99.45f,centro-16.5f) };
+                Estrutura = new[]
+                {
+                    new Bloco(Peca.Parede,Eixo-5.35f,1.61f,Retirada.Z,.30f,3.22f,8f),
+                    new Bloco(Peca.Parede,Eixo+5.35f,1.61f,Retirada.Z,.30f,3.22f,8f),
+                    new Bloco(Peca.Teto,Eixo,3.39f,Retirada.Z,11f,.34f,8f)
+                };
             }
         }
     }

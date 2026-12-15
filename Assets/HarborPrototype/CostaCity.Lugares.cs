@@ -13,6 +13,11 @@ namespace CostaLivre
         internal static readonly CostaLugares.Comercio Fliperama = new("ARCADE NEON",14f,CostaCity.Districts[2].Center+15.2f,9,24,true);
         internal static Vector3 Balcao(CostaLugares.Comercio c) => new(c.Atendimento.X,0,c.Atendimento.Z);
 
+        internal static Vector3 Guiche(int indice)
+        {
+            var guiche = Postos[indice].Retirada;
+            return new(guiche.X,0,guiche.Z);
+        }
         internal static readonly CostaLugares.Posto[] Postos =
         {
             new(CostaCity.Districts[0].Center), new(CostaCity.Districts[1].Center), new(CostaCity.Districts[2].Center)
@@ -99,6 +104,58 @@ namespace CostaLivre
             }
         }
 
+        private void MontarGaragem(int regiao, float altura)
+        {
+            var patio = CostaEnderecos.Postos[regiao];
+            var s = patio.Sala;
+            var cor = Districts[regiao].Accent;
+            var centro = CostaEnderecos.Guiche(regiao);
+            float frente = centro.z+4f;
+            Footprints.Add(new Rect(s.X-5.5f,s.Fundo,11f,8f));
+            foreach (var p in patio.Estrutura)
+                art.Box("Garagem · "+p.Uso,new(p.X,p.Y,p.Z),new(p.L,p.A,p.P),
+                    Stone,true,"Concrete",new(4,2));
+            art.MarcarAbrigo(centro+Vector3.up*3.22f,11f,8f);
+            var area = new Bounds(centro+Vector3.up*1.61f,new(10.4f,3.22f,8f));
+            art.Acoustics.AddRoom(area,Piso.Asphalt,new Vector3(centro.x,0,frente),10.4f);
+            art.Box("Pavimentos sobre a garagem",centro+Vector3.up*((s.A+altura)*.5f),
+                new(11f,altura-s.A,8f),Stone,true,"Concrete",new(4,2));
+            for(int andar = 0;4.65f+andar*2.45f < altura-.67f;andar++)
+                for(int i=-1;i<=1;i++)
+                    art.BatchDecoration(new(s.X+i*3.12f,4.65f+andar*2.45f,frente+.07f),
+                        new(2.54f,1.2f,.17f),Glass);
+            art.BatchDecoration(new(s.X,3.54f,frente+.115f),new(11.08f,.64f,.24f),Marinho);
+            art.Sign("GARAGEM   /   "+Districts[regiao].Name.ToUpperInvariant(),
+                new(s.X,3.54f,frente+.25f),.161f,LinenSign,180f);
+            art.NeonTrim(new(s.X,3.86f,frente+.255f),new(11f,.08f,.058f),cor);
+            art.BatchDecoration(centro+Vector3.up*.018f,new(1.61f,.024f,1.73f),cor);
+            for (int lado=-1;lado<=1;lado+=2)
+                art.BatchDecoration(centro+new Vector3(lado*.79f,3.12f,0),new(.05f,.21f,.05f),Marinho);
+            art.BatchDecoration(centro+Vector3.up*2.81f,new(1.98f,.51f,.17f),Marinho);
+            art.Sign("RETIRADA",centro+new Vector3(0,2.81f,.099f),.104f,LinenSign,180);
+            art.Sign("RETIRADA",centro+new Vector3(0,2.81f,-.099f),.104f,LinenSign);
+            for(int i=0;i<2;i++)
+            {
+                var v = patio.Cobertas[i];
+                art.NeonTrim(new(v.X,3.15f,v.Z),new(.14f,.09f,5.36f),NeonGold);
+                art.Sign(i==0?"A":"B",new(v.X,2.24f,s.Fundo+.019f),.37f,Marinho,180f);
+                for(int lado=-1;lado<=1;lado+=2)
+                    art.BatchDecoration(new(v.X+lado*1.73f,.02f,v.Z),new(.106f,.029f,6.91f),LinenSign);
+                art.BatchDecoration(new(v.X,.019f,v.Z-3.12f),new(3.48f,.025f,.16f),Brass);
+            }
+            foreach (var v in patio.Externas)
+            {
+                art.BatchDecoration(new(v.X,.022f,v.Z+1.76f),new(5.8f,.029f,.12f),LinenSign);
+                art.BatchDecoration(new(v.X,.022f,v.Z-1.76f),new(5.8f,.029f,.12f),LinenSign);
+                art.BatchDecoration(new(v.X-2.91f,.022f,v.Z),new(.14f,.029f,3.66f),Brass);
+            }
+            // Nenhum poste no corredor que liga o acesso da rua às vagas.
+            var totem = new Vector3(-102.1f,1.40f,centro.z+21f);
+            art.Box("Totem do estacionamento",totem,new(.29f,2.8f,.26f),Marinho,true);
+            art.BatchDecoration(totem+Vector3.up*.86f,new(1.34f,1.30f,.21f),cor);
+            art.Sign("E",totem+new Vector3(0,.86f,.15f),.40f,LinenSign,180f);
+        }
+
         private void MontarPosto(int regiao, float altura)
         {
             Sala s = CostaEnderecos.Postos[regiao].Sala;
@@ -112,8 +169,9 @@ namespace CostaLivre
             for (int lado=-1;lado<=1;lado+=2)
             {
                 float z = s.Z + lado*(s.P*.5f+.06f);
-                art.BatchDecoration(new(s.X,3.11f,z),new(6.8f,.71f,.12f),Marinho);
-                art.Sign(faixa,new(s.X,3.11f,z+lado*.073f),.154f,LinenSign,lado>0?180f:0f);
+                art.BatchDecoration(new(s.X,2.94f,z),new(6.8f,.51f,.12f),Marinho);
+                art.Sign(faixa,new(s.X,2.94f,z+lado*.073f),.154f,LinenSign,lado>0?180f:0f);
+                if (lado>0) continue;
                 for (int n=-1;n<=1;n++)
                 {
                     float x = s.X + n*3.1f;
@@ -141,6 +199,7 @@ namespace CostaLivre
                         art.BatchDecoration(new(x,.84f+j*.37f,s.Z-2.57f),new(.29f,.062f,.045f),LinenSign,fine:true);
             }
             art.NeonTrim(new(s.X,3.32f,s.Z),new(2.32f,.069f,.22f),tinta);
+            MontarGaragem(regiao,altura);
         }
     }
 }

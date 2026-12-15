@@ -55,6 +55,26 @@ internal static class Program
             var p = new Posto(centros[i]);
             Acesso(p.Sala,p.Descanso);
             Exigir(p.Sala.Frente==centros[i]+SulDoLote,"fachada sul");
+            var r = p.Retirada;
+            Exigir(p.NoGuiche(r.X,0,r.Z) && !p.NoGuiche(r.X,3,r.Z) &&
+                !p.NoGuiche(float.NaN,0,r.Z) && !p.NoGuiche(r.X,0,r.Z+1.4f),"alcance do guichê");
+            Exigir(p.Cobertas.Length==2 && p.Externas.Length==3,"quantidade de vagas");
+            foreach (var vaga in p.Cobertas)
+            {
+                // Mesmo na borda do guichê a porta fica no raio validado pelo servidor.
+                Exigir(Math.Sqrt(vaga.Distancia2(r.X,r.Z))+.96f < 4f,"alcance de embarque");
+                Exigir(Math.Abs(vaga.X-r.X)-1.29f > .96f+.36f,"corredor para pedestre");
+                Exigir(vaga.Z-2.66f > p.Sala.Fundo,"traseira dentro do salão");
+                Exigir(!p.Estrutura.Any(b=>b.Y-b.A*.5f <= 2.26f &&
+                    Math.Abs(vaga.X-b.X) < b.L*.5f+1.29f && Math.Abs(vaga.Z-b.Z) < b.P*.5f+2.66f),
+                    "obstáculo dentro da vaga");
+                Exigir(Math.Abs(vaga.X+86)>1.29f+.60f,"saída bloqueada pela árvore");
+            }
+            foreach (var vaga in p.Externas)
+            {
+                Exigir(vaga.X-2.9f > -103.7f && vaga.X+2.9f < Eixo-5.5f,"pátio dentro do distrito");
+                Exigir(p.Externas.All(v=>v.Z==vaga.Z||Math.Abs(v.Z-vaga.Z)>3.6f),"vagas sobrepostas");
+            }
         }
         var lojas = new[]
         {

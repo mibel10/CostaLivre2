@@ -29,6 +29,7 @@ namespace CostaLivre
             Rodar("liberdade", () => TestarTodaHistoriaEmEquipe(0));
             Rodar("imperio", () => TestarTodaHistoriaEmEquipe(1));
             Rodar("queda", () => TestarTodaHistoriaEmEquipe(2));
+            Rodar("garagens", TestarGaragensRegionais);
             Rodar("transito", TestarDisputaDeCarro);
             Rodar("passageiro", TestarEmbarqueDaEscolta);
             Rodar("interrupcao", TestarInterrupcaoNoFluxo);

@@ -71,11 +71,20 @@ namespace CostaLivre
             ((point - SantaLuzShowroom).sqrMagnitude < 4.5f * 4.5f
              || (point - AntutuShowroom).sqrMagnitude < 4.8f * 4.8f);
 
+        private static CostaLugares.Posto PatioRegional(Vector3 ponto)
+        {
+            foreach (var patio in CostaEnderecos.Postos)
+                if (patio.NoGuiche(ponto.x,ponto.y,ponto.z))
+                    return patio;
+            return null;
+        }
+
         internal static bool AtGarage(Vector3 point, CostaJobs jobs, bool online)
         {
             if (Mathf.Abs(point.y) > 1.5f)
                 return false;
-            if ((point - CostaInteriorPlan.Garage.Entrance).sqrMagnitude < 5.5f * 5.5f)
+            if (PatioRegional(point) != null ||
+                (point - CostaInteriorPlan.Garage.Entrance).sqrMagnitude < 5.5f * 5.5f)
                 return true;
             if (!online && jobs != null)
             {
@@ -102,6 +111,22 @@ namespace CostaLivre
 
         internal static bool TryFindDeliverySpot(Vector3 near, float playerYaw, out Vector3 spot, out float heading)
         {
+            var patio = PatioRegional(near);
+            if (patio != null)
+            {
+                // A mesma escolha no anfitrião e no solo: não aceitar posição
+                // do cliente, nem empurrar carros para a parede se as vagas lotarem.
+                heading = 0f;
+                foreach (var vaga in patio.Cobertas)
+                {
+                    spot = new Vector3(vaga.X,0,vaga.Z);
+                    if (!Physics.CheckBox(spot+Vector3.up*1.18f,new(1.29f,1.08f,2.66f),
+                        Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        return true;
+                }
+                spot = default;
+                return false;
+            }
             Vector3 forward = Quaternion.Euler(0, playerYaw, 0) * Vector3.forward;
             Vector3 right = Quaternion.Euler(0, playerYaw, 0) * Vector3.right;
             Vector3[] offsets =

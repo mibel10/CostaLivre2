@@ -792,7 +792,7 @@ namespace CostaLivre
         private static CitizenSnapshot CaptureBody(BodySlot slot, Citizen citizen)
         {
             Transform body = slot.Body.Root;
-            Vector3 angles = body.eulerAngles;
+            Vector3 angles = slot.Reactions.RotacaoPublicada.eulerAngles;
             return new CitizenSnapshot { id = citizen.Profile.Id, generation = citizen.Generation,
                 position = body.position, yaw = angles.y, pitch = angles.x, roll = angles.z,
                 health = citizen.Life.Health, speed = citizen.Speed,

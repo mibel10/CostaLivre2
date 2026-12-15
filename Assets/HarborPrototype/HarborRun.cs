@@ -4008,6 +4008,7 @@ namespace CostaLivre
             }
             else if (!online && pursuit && Time.deltaTime > 0f)
                 policeSystem?.PausarBusca(Time.deltaTime);
+            CostaNpcReactions.ApresentarRespostas();
             int heat = session?.Online == true ? session.Local.wantedLevel : wantedLevel;
             if (cityMap != null)
             {
@@ -5197,6 +5198,7 @@ namespace CostaLivre
                 encounter.TakeDamage(policeSystem.DamageThisFrame);
                 effects.CombatFeedback(policeSystem.DamageSource ?? player.transform.position, policeSystem.DamageThisFrame);
                 CameraKick(Mathf.Clamp01(policeSystem.DamageThisFrame / 22f) * 0.45f);
+                GestureAt(HarborCharacter.Gesture.Impact, policeSystem.DamageSource ?? default);
                 impactStrength = Mathf.Clamp01(policeSystem.DamageThisFrame / 24f);
                 if (encounter.Health <= 0)
                 {
@@ -5243,6 +5245,7 @@ namespace CostaLivre
                 encounter.TakeDamage(territories.DamageThisFrame);
                 effects.CombatFeedback(territories.DamageSource ?? player.transform.position, territories.DamageThisFrame);
                 CameraKick(Mathf.Clamp01(territories.DamageThisFrame / 22f) * 0.4f);
+                GestureAt(HarborCharacter.Gesture.Impact, territories.DamageSource ?? default);
                 impactStrength = Mathf.Clamp01(territories.DamageThisFrame / 24f);
                 if (encounter.Health <= 0)
                     TriggerSoloDeath(fromContract: false);

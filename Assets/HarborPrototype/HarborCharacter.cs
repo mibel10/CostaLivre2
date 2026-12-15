@@ -259,6 +259,7 @@ namespace CostaLivre
         internal void Animate(Motion motion, float cycleSpeed = 1f, float progress = -1f, bool snap = false,
             float tempoAmostrado = -1f)
         {
+            RetirarAbalo();
             if (escalaNoCarro)
             {
                 mesh.transform.localScale = escalaOriginal;
@@ -803,15 +804,12 @@ namespace CostaLivre
                 return;
             float reach = Pulse(progress, 0, 1);
             bool pickup = gesture == Gesture.PickUp;
-            float pitch = gesture == Gesture.Impact ? -Mathf.Lerp(5f, 24f, intensity) : pickup ? 17f : 6f;
-            Chest.rotation = Quaternion.AngleAxis(pitch * reach, Root.right) * Chest.rotation;
             if (gesture == Gesture.Impact)
             {
-                float bearing = target == default ? 0 : Root.InverseTransformPoint(target).normalized.x;
-                Chest.rotation = Quaternion.AngleAxis(-bearing * Mathf.Lerp(4, 18, intensity) * reach, Root.forward)
-                    * Chest.rotation;
+                ReagirAoImpacto(target == default ? -Root.forward : Root.position - target, progress, intensity);
                 return;
             }
+            Chest.rotation = Quaternion.AngleAxis((pickup ? 17f : 6f) * reach, Root.right) * Chest.rotation;
 
             Vector3 original = rightHand.position;
             Vector3 fallback = Root.TransformPoint(pickup ? new Vector3(0.22f, 0.76f, 0.42f)

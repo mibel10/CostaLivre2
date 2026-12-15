@@ -1,5 +1,25 @@
 using CostaLivre;
 
+if (args is ["--walker", var caminho])
+{
+    using var saida = File.CreateText(caminho);
+    foreach (string gesto in new[] { "alcance", "coleta", "porta" })
+        foreach (float forca in new[] { 0f, .5f, 1f })
+            for (int i = 0; i <= 100; i++)
+            {
+                var pose = new CostaGestoDeContato(i / 100f, gesto == "coleta", gesto == "porta", forca);
+                if (pose.Alcance < 1f) continue;
+                foreach (int lado in new[] { -1, 1 })
+                    foreach (bool comAlvo in new[] { false, true })
+                    {
+                        var d = pose.Destino(lado, 0f, comAlvo, lado * .27f, 1.15f, .47f);
+                        saida.WriteLine(FormattableString.Invariant(
+                            $"{gesto},{forca},{i},{lado},{(comAlvo ? 1 : 0)},{pose.Flexao},{pose.Giro},{d.X},{d.Y},{d.Z},{d.DedosY}"));
+                    }
+            }
+    return;
+}
+
 int testes = 0;
 void Exigir(bool valor, string falha)
 {
@@ -97,6 +117,16 @@ foreach (var (coleta, porta) in new[] { (false, false), (true, false), (false, t
             {
                 Exigir((contato.Recolher > .76f && contato.Apoio > .6f) == coleta, "arco da coleta");
                 Exigir((contato.Pressao > .5f && contato.Giro > 5f) == porta, "não girou a maçaneta");
+            }
+            foreach (int lado in new[] { -1, 1 })
+            {
+                var alvo = contato.Destino(lado, -.4f, true, -lado * 50f, -100f, -100f);
+                Exigir(alvo.X * lado >= -.131f && alvo.Y >= .109f && alvo.Z >= .189f,
+                    "marcador distante atrás ou sob o ator");
+                var livre = contato.Destino(lado, 0f, false, 0f, 0f, 0f);
+                var baixo = contato.Destino(-lado, -.4f, false, 0f, 0f, 0f);
+                Exigir(Igual(livre.X, -baixo.X) && Igual(livre.Y, baixo.Y + .4f) &&
+                    Igual(livre.Z, baixo.Z) && Igual(livre.DedosY, baixo.DedosY), "palmas não espelham o contato");
             }
             antes = contato;
         }

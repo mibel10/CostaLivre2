@@ -35,20 +35,12 @@ namespace CostaLivre
             Head.rotation = Quaternion.AngleAxis(-inclinacao * .56f, Root.right) *
                 Quaternion.AngleAxis(-pose.Giro * lado * .65f, Root.up) * Head.rotation;
 
-            Vector3 local = target == default
-                ? new Vector3(lado * .225f, (coleta ? .79f : 1.16f) + altura, .47f)
-                : Root.InverseTransformPoint(target);
-            // Há marcadores no centro de prédios, nos pés de NPCs e fora da
-            // cena. Apontar sem torcer o braço para trás nem atravessar o peito.
-            local.x = lado * Mathf.Clamp(lado * local.x, -.13f, .75f);
-            local.y = Mathf.Clamp(local.y, (coleta ? .51f : .82f) + altura, 1.68f + altura);
-            local.z = Mathf.Clamp(local.z, .19f, .84f);
-            if (coleta)
-                local = Vector3.Lerp(local, new Vector3(lado * .165f, 1.09f + altura, .32f), pose.Recolher);
-            Vector3 dedos = Root.forward;
-            if (coleta) dedos -= Root.up * (.69f - .51f * pose.Recolher);
-            if (porta) dedos += Root.up * (.25f - .50f * pose.Pressao);
-            PalmaNoObjeto(direita, Root.TransformPoint(local), pose.Alcance, dedos, -lado * Root.right, pose.Pressao);
+            bool registrado = target != default;
+            Vector3 local = registrado ? Root.InverseTransformPoint(target) : default;
+            var destino = pose.Destino(lado, altura, registrado, local.x, local.y, local.z);
+            Vector3 ponto = Root.TransformPoint(new Vector3(destino.X, destino.Y, destino.Z));
+            PalmaNoObjeto(direita, ponto, pose.Alcance, Root.forward + Root.up * destino.DedosY,
+                -lado * Root.right, pose.Pressao);
 
             if (direita && pose.Apoio > 0f)
             {

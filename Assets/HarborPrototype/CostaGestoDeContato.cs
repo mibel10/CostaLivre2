@@ -1,3 +1,4 @@
+using System;
 using static CostaLivre.CostaGestoDeAcao;
 
 namespace CostaLivre
@@ -8,9 +9,13 @@ namespace CostaLivre
     {
         internal readonly float Alcance, Pressao, Recolher, Flexao, Giro, Apoio;
 
+        private readonly bool coleta, porta;
+
         internal CostaGestoDeContato(float fase, bool coleta, bool porta, float forca)
         {
             this = default;
+            this.coleta = coleta;
+            this.porta = porta;
             if (!(fase > 0f && fase < 1f)) return;
             float vigor = forca is >= 0f and <= 1f ? forca : .5f;
             if (coleta)
@@ -38,6 +43,27 @@ namespace CostaLivre
                 Flexao = (3f + 6f * vigor) * Janela(fase, 0f, .34f, .96f);
                 Giro = -(4f + 5f * vigor) * Alcance;
             }
+        }
+
+        // Há marcadores no centro de prédios, nos pés de NPCs ou fora da
+        // cena. Apontar sem torcer o braço para trás nem atravessar o peito.
+        internal (float X, float Y, float Z, float DedosY) Destino(float lado, float altura,
+            bool registrado, float x, float y, float z)
+        {
+            x = registrado ? lado * Math.Clamp(lado * x, -.13f, .75f) : lado * .225f;
+            y = registrado ? Math.Clamp(y, (coleta ? .51f : .82f) + altura, 1.68f + altura)
+                : (coleta ? .86f : 1.16f) + altura;
+            z = registrado ? Math.Clamp(z, .19f, .84f) : coleta ? .415f : .47f;
+            float dedosY = 0f;
+            if (coleta)
+            {
+                x += (lado * .165f - x) * Recolher;
+                y += (1.09f + altura - y) * Recolher;
+                z += (.32f - z) * Recolher;
+                dedosY = -.69f + .51f * Recolher;
+            }
+            else if (porta) dedosY = .25f - .50f * Pressao;
+            return (x, y, z, dedosY);
         }
 
         private static float Faixa(float t, float inicio, float chegada, float saida, float fim) =>

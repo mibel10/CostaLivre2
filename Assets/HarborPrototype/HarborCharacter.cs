@@ -263,6 +263,7 @@ namespace CostaLivre
         internal void Animate(Motion motion, float cycleSpeed = 1f, float progress = -1f, bool snap = false,
             float tempoAmostrado = -1f)
         {
+            RetirarQueda();
             RetirarAbalo();
             if (escalaNoCarro)
             {

@@ -9,6 +9,51 @@ namespace CostaLivre
         private bool abaloAplicado;
         private Quaternion toraxSemAbalo, cabecaSemAbalo;
 
+        private bool quedaAplicada;
+        private Quaternion alinhamento;
+        private Vector3 origemVisual;
+
+        internal void RetirarQueda()
+        {
+            if (!quedaAplicada) return;
+            quedaAplicada = false;
+            if (mesh == null) return;
+            mesh.transform.SetLocalPositionAndRotation(origemVisual, alinhamento);
+        }
+
+        // Girar apenas a malha: Root continua vertical, sem alterar o rumo
+        // de controle, a posição do pé da cápsula ou a autoridade da rede.
+        internal void AplicarQueda(Vector3 eixo, float graus, bool replica = false)
+        {
+            RetirarQueda();
+            RetirarAbalo();
+            if (!(graus > .01f && graus <= 90f) || mesh == null) return;
+            Transform visual = mesh.transform;
+            alinhamento = visual.localRotation;
+            origemVisual = visual.localPosition;
+            quedaAplicada = true;
+            if (!replica) visual.rotation = Quaternion.AngleAxis(graus, eixo) * visual.rotation;
+            // Em réplica a inclinação já chegou na orientação do Root.
+            Vector3 rumo = replica ? Root.up : Quaternion.AngleAxis(graus, eixo) * Vector3.up;
+            visual.position -= new Vector3(rumo.x, 0f, rumo.z) * .63f;
+            ApoiarCorpo(visual, graus);
+        }
+
+        private void ApoiarCorpo(Transform visual, float graus)
+        {
+            // Limites do corpo em vez de Bounds do renderer (roupas, mochilas).
+            // Mantém o chão do controlador como referência, mesmo no voo.
+            float inferior = Mathf.Min(Head.position.y - .138f, Chest.position.y - .14f);
+            inferior = Mathf.Min(inferior, Mathf.Min(leftFoot.position.y, rightFoot.position.y) - .054f);
+            inferior = Mathf.Min(inferior, Mathf.Min(leftHand.position.y, rightHand.position.y) - .064f);
+            inferior = Mathf.Min(inferior, Mathf.Min(leftCalf.position.y, rightCalf.position.y) - .086f);
+            inferior = Mathf.Min(inferior, Mathf.Min(leftShoulder.position.y, rightShoulder.position.y) - .087f);
+            inferior = Mathf.Min(inferior, Mathf.Min(leftElbow.position.y, rightElbow.position.y) - .064f);
+            inferior = Mathf.Min(inferior, Mathf.Min(leftThigh.position.y, rightThigh.position.y) - .127f);
+            float apoio = CostaRespostaFisica.Suave(graus / 34f);
+            visual.position += Vector3.up * (Mathf.Clamp(Root.position.y - inferior, -.25f, .84f) * apoio);
+        }
+
         internal void RetirarAbalo()
         {
             if (!abaloAplicado) return;

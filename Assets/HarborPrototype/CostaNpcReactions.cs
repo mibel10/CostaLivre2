@@ -23,7 +23,6 @@ namespace CostaLivre
 
         private const float DeathDespawnDelay = 9f;
         private const float StaggerDuration = 0.28f;
-        private const float FallDuration = 0.36f;
         private static readonly ProfilerMarker BehaviorStepMarker = new("Costa.NPC.ReactionStep");
 
         private CostaCitizenLife life = new(60f);
@@ -80,7 +79,7 @@ namespace CostaLivre
         private float staggerTimer;
         private float forcaDoAbalo;
         private Vector3 impulsoDoAbalo;
-        private float fallProgress;
+        private CostaQueda queda;
         private Vector3 fallAxis = Vector3.right;
         private bool launching;
         private Vector3 launchVelocity;
@@ -110,7 +109,7 @@ namespace CostaLivre
             scheduleBias = GetInstanceID() & 7;
             if (!replica && !Active.Contains(this))
                 Active.Add(this);
-            if (staggerTimer > 0f) Apresentar();
+            if (staggerTimer > 0f || queda.Ativa) Apresentar();
         }
 
         private void OnDisable()
@@ -133,6 +132,7 @@ namespace CostaLivre
 
         private void RetirarResposta()
         {
+            Character?.RetirarQueda();
             Character?.RetirarAbalo();
             if (!emApresentacao) return;
             emApresentacao = false;
@@ -145,6 +145,7 @@ namespace CostaLivre
         {
             get
             {
+                if (queda.Ativa) return Quaternion.AngleAxis(queda.Inclinacao, fallAxis) * transform.rotation;
                 if (staggerTimer <= 0f || dead || launching || IsRecovering) return transform.rotation;
                 float angulo = CostaRespostaFisica.Abalo(1f - staggerTimer / StaggerDuration, forcaDoAbalo);
                 return Quaternion.AngleAxis(angulo, Vector3.Cross(Vector3.up, impulsoDoAbalo)) * transform.rotation;
@@ -157,7 +158,18 @@ namespace CostaLivre
             {
                 CostaNpcReactions npc = emReacao[i];
                 if (npc == null) { emReacao.RemoveAt(i); continue; }
-                if (npc.staggerTimer > 0f && !npc.dead && !npc.launching && !npc.IsRecovering)
+                if (npc.queda.Ativa)
+                {
+                    npc.Character.AplicarQueda(npc.fallAxis, npc.queda.Inclinacao);
+                    if (npc.dead && npc.queda.Dormindo)
+                    {
+                        // Não gastar novos quadros em um corpo imóvel. A próxima
+                        // ativação do pool ainda desfaz a pose em RetirarResposta.
+                        npc.emApresentacao = false;
+                        emReacao.RemoveAt(i);
+                    }
+                }
+                else if (npc.staggerTimer > 0f && !npc.dead && !npc.launching && !npc.IsRecovering)
                     npc.Character.ReagirAoImpacto(npc.impulsoDoAbalo,
                         1f - npc.staggerTimer / StaggerDuration, npc.forcaDoAbalo);
                 else npc.RetirarResposta();
@@ -263,7 +275,8 @@ namespace CostaLivre
             staggerTimer = 0f;
             hitFlashUntil = 0f;
             AtualizarHitFlash(false);
-            fallProgress = 0f;
+            queda = default;
+            fallAxis = Vector3.right;
             launching = false;
             launchVelocity = Vector3.zero;
             launchTimer = 0f;
@@ -303,7 +316,6 @@ namespace CostaLivre
         public bool Kill(Vector3 impulse)
         {
             if (replica || dead || !CostaCitizenNavigation.Finite(impulse)) return false;
-            launching = false;
             return TriggerDeath(impulse);
         }
 
@@ -318,7 +330,9 @@ namespace CostaLivre
         {
             if (replica == value) return;
             RetirarResposta();
-            staggerTimer = 0f;
+            staggerTimer = recoverTimer = 0f;
+            queda = default;
+            launching = false;
             replica = value;
             if (value)
             {
@@ -384,17 +398,13 @@ namespace CostaLivre
             if (flatDir.sqrMagnitude < 0.01f)
                 flatDir = -transform.forward;
             flatDir.Normalize();
-            fallAxis = Vector3.Cross(Vector3.up, flatDir).normalized;
-            if (fallAxis.sqrMagnitude < 0.01f)
-                fallAxis = transform.right;
-
             if (Health <= 0f)
             {
                 TriggerDeath(flatDir);
             }
             else
             {
-                staggerTimer = StaggerDuration;
+                staggerTimer = queda.Ativa ? 0f : StaggerDuration;
                 impulsoDoAbalo = flatDir;
                 forcaDoAbalo = Mathf.Clamp01(damage * 2f / Mathf.Max(1f, MaxHealth));
                 Apresentar();
@@ -419,8 +429,11 @@ namespace CostaLivre
             SuspendAgent();
 
             Vector3 flatDir = new Vector3(velocity.x, 0f, velocity.z);
-            if (flatDir.sqrMagnitude > 0.01f)
-                fallAxis = Vector3.Cross(Vector3.up, flatDir.normalized).normalized;
+            fallAxis = flatDir.sqrMagnitude > .01f ? Vector3.Cross(Vector3.up, flatDir.normalized) : transform.right;
+            staggerTimer = 0f;
+            queda.Iniciar(velocity.magnitude / 18f);
+            Character?.ClearFootContacts();
+            Apresentar();
         }
 
         internal void ApplyThreat(float amount, bool aimingDirectly, Vector3? origin = null)
@@ -454,11 +467,19 @@ namespace CostaLivre
         public bool TriggerDeath(Vector3 pushDir)
         {
             if (replica || !life.Kill()) return false;
-            Vector3 planar = new(pushDir.x, 0, pushDir.z);
-            if (planar.sqrMagnitude > .001f) fallAxis = Vector3.Cross(Vector3.up, planar.normalized);
-            launching = false;
-            deadTimer = 0f;
-            fallProgress = 0f;
+            // Não reiniciar em pé ao terminar um lançamento fatal.
+            if (!queda.Ativa)
+            {
+                Vector3 planar = new(pushDir.x, 0f, pushDir.z);
+                fallAxis = CostaCitizenNavigation.Finite(planar) && planar.sqrMagnitude > .001f
+                    ? Vector3.Cross(Vector3.up, planar.normalized) : transform.right;
+            }
+            if (!queda.Ativa || queda.Peso < 1f) queda.Iniciar(.38f);
+            // Uma outra causa pode encerrar a vida no ar. O lançamento já
+            // autorizado ainda precisa atingir o chão, sem disparar Died de novo.
+            recoverTimer = staggerTimer = deadTimer = 0f;
+            Character?.ClearFootContacts();
+            Apresentar();
             Surrender = SurrenderState.None;
             SuspendAgent();
             if (Hitbox != null)
@@ -493,7 +514,7 @@ namespace CostaLivre
                 launchTimer += dt;
                 launchVelocity += Vector3.down * 19.5f * dt;
                 Vector3 nextPos = transform.position + launchVelocity * dt;
-                transform.Rotate(fallAxis, 420f * dt, Space.World);
+                queda.Avancar(dt, true);
                 if (launchVelocity.y < 0f && TentarPouso(transform.position, nextPos, out Vector3 chao))
                 {
                     nextPos = chao + Vector3.up * .05f;
@@ -506,6 +527,9 @@ namespace CostaLivre
                     }
                     else
                     {
+                        // O agente precisa estar a menos de 2,5 cm da malha para
+                        // reassumir o controle. Os 5 cm só pertencem ao rebote.
+                        nextPos = chao + Vector3.up * .01f;
                         launching = false;
                         if (Health <= 0f)
                             TriggerDeath(launchVelocity.normalized);
@@ -522,11 +546,7 @@ namespace CostaLivre
                         TriggerDeath(rumo);
                 }
                 transform.position = nextPos;
-                if (!launching && !dead)
-                {
-                    transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
-                    RestoreAgent();
-                }
+                if (!launching && !dead) RestoreAgent();
                 return;
             }
 
@@ -534,12 +554,7 @@ namespace CostaLivre
             {
                 AtualizarHitFlash(Time.unscaledTime < hitFlashUntil && !CostaTvSettings.ReduzirClaroes);
                 deadTimer += dt;
-                if (fallProgress < 1f)
-                {
-                    fallProgress = Mathf.Min(1f, fallProgress + dt / FallDuration);
-                    float angle = Mathf.SmoothStep(0f, 88f, fallProgress);
-                    transform.rotation = Quaternion.AngleAxis(angle, fallAxis) * Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
-                }
+                queda.Avancar(dt, false);
                 if (!OwnsDespawn && deadTimer >= DeathDespawnDelay)
                     gameObject.SetActive(false);
                 return;
@@ -548,6 +563,7 @@ namespace CostaLivre
             if (recoverTimer > 0f)
             {
                 recoverTimer = Mathf.Max(0f, recoverTimer - dt);
+                queda.Avancar(dt, false, recoverTimer);
                 if (recoverTimer <= 0f && Agent != null && Agent.enabled && Agent.isOnNavMesh)
                     Agent.isStopped = false;
             }
@@ -611,7 +627,7 @@ namespace CostaLivre
                 (hit.position - transform.position).sqrMagnitude < .025f * .025f)
             {
                 Agent.enabled = true;
-                if (Agent.isActiveAndEnabled)
+                if (Agent.isActiveAndEnabled && Agent.isOnNavMesh)
                 {
                     Agent.ResetPath();
                     Agent.Warp(hit.position);

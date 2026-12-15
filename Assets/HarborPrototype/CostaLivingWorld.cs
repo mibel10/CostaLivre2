@@ -848,6 +848,7 @@ namespace CostaLivre
                 generations[state.id] = state.generation;
                 if (spawn)
                 {
+                    slot.Body.RetirarQueda();
                     slot.Body.LimparMorador();
                     slot.Body.WearTexture(wardrobe[(state.id - 1) % wardrobe.Length]);
                     art.VestirMorador(slot.Visual, state.id);
@@ -938,6 +939,16 @@ namespace CostaLivre
                 slot.Body.Root.position = Vector3.Lerp(slot.Body.Root.position, state.position, blend);
                 slot.Body.Root.rotation = Quaternion.Slerp(slot.Body.Root.rotation,
                     Quaternion.Euler(state.pitch, state.yaw, state.roll), blend);
+                // Só apresentação: sem física, dano, callback ou segundo relógio
+                // de recuperação. Um pacote repetido nunca reinicia uma queda.
+                if (state.vital is (int)CostaCitizenVital.Dead or (int)CostaCitizenVital.Launched ||
+                    state.activity == (int)CostaCitizenActivity.Injured)
+                {
+                    slot.Body.GuardarObjetos();
+                    slot.Body.AplicarQueda(Vector3.right, Vector3.Angle(Vector3.up, slot.Body.Root.up), replica: true);
+                    continue;
+                }
+                slot.Body.RetirarQueda();
                 var tarefa = state.reaction is 1 or 2 ? CostaCitizenActivity.Surrendered :
                     state.health <= 0f || state.vital == (int)CostaCitizenVital.Launched ? CostaCitizenActivity.Dead :
                     (CostaCitizenActivity)state.activity;

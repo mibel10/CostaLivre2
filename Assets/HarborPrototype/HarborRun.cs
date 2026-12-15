@@ -257,6 +257,8 @@ namespace CostaLivre
         private float verticalSpeed;
         private Vector3 knockbackVelocity;
         private float knockbackTimer;
+        private CostaQueda quedaDoJogador;
+        private Vector3 eixoDeQueda;
         private float jumpClock;
         private float jumpBufferedUntil, rollBufferedUntil, attackBufferedUntil;
         private int bufferedAttackSlot = -1;
@@ -2488,7 +2490,7 @@ namespace CostaLivre
             if (deathScreen.BlocksGameplay)
             {
                 if (chamado.Ativo) CancelarChamado();
-                deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch, car != null);
+                deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerBody, yaw, pitch, car != null);
                 if (!session.Online)
                     CoastIdleVehicles();
                 return;
@@ -4696,10 +4698,6 @@ namespace CostaLivre
                 knockbackTimer = Mathf.Max(0f, knockbackTimer - step);
                 footStep = (knockbackVelocity + Vector3.up * verticalSpeed) * step;
                 knockbackVelocity = Vector3.Lerp(knockbackVelocity, Vector3.zero, step * 1.4f);
-                if (playerModel != null)
-                    playerModel.Rotate(Vector3.right, 380f * step, Space.Self);
-                if (knockbackTimer <= 0f && playerModel != null)
-                    playerModel.localRotation = Quaternion.Euler(0f, yaw, 0f);
             }
             // Mantenha o cast nativo do controlador e subdivida deslocamentos
             // longos (quadros lentos, impulso e rolamento) sem repetir o input.
@@ -4764,7 +4762,7 @@ namespace CostaLivre
             float velocidadeDaPassada = actualVelocity.magnitude;
             bool passadaRapida = playerBody.PassoDeCorrida(velocidadeDaPassada, runningPose);
             if (footfalls.Update(effects, playerModel, planarMoved.magnitude,
-                grounded && wasGrounded && !rolling && !sliding && landing <= 0f, passadaRapida, crouching, velocidadeDaPassada)
+                grounded && wasGrounded && !rolling && !sliding && !knockbackWasActive && landing <= 0f, passadaRapida, crouching, velocidadeDaPassada)
                 && runningPose)
                 haptics.Play(effects.SuperficieDePasso(player.transform.position) switch
                 {
@@ -4838,7 +4836,7 @@ namespace CostaLivre
             if (grounded && landing <= 0)
                 playerBody.DirectionalGait(groundVelocity, HarborArsenal.SprintSpeed(arsenal.Slot), turnAngle, brakeWeight);
             playerBody.AplicarPosturaBaixa(grounded);
-            if (grounded)
+            if (grounded && !knockbackWasActive)
                 playerBody.PlantFeet(player);
 
             if (arsenal.KnifeEquipped)
@@ -4858,6 +4856,11 @@ namespace CostaLivre
             else if ((freeToReach || gesture == HarborCharacter.Gesture.Impact) && Time.unscaledTime < gestureEnds)
                 playerBody.PlayGesture(gesture, 1 - (gestureEnds - Time.unscaledTime)
                     / HarborCharacter.GestureDuration(gesture), gestureTarget, impactStrength);
+            if (knockbackWasActive)
+            {
+                quedaDoJogador.Avancar(step, !grounded, knockbackTimer);
+                playerBody.AplicarQueda(eixoDeQueda, quedaDoJogador.Inclinacao);
+            }
         }
 
         internal static float MovementDustStrength(float previousSpeed, float speed, bool running,
@@ -4909,6 +4912,10 @@ namespace CostaLivre
 
         private void ResetFootMotion()
         {
+            playerBody?.RetirarQueda();
+            quedaDoJogador = default;
+            knockbackTimer = 0f;
+            knockbackVelocity = Vector3.zero;
             bool posturaBaixaTemporaria = CostaRoll.BlocksFootActions(rollClock, Sliding);
             rollClock = 0f;
             rollDirection = Vector3.zero;
@@ -5281,7 +5288,8 @@ namespace CostaLivre
             arsenal.CancelarRecarga();
             string regiao = CostaCity.RegionName(player.transform.position);
             string situacao = L($"{regiao}  ·  Wanted level {wantedLevel}", $"{regiao}  ·  Procurado nível {wantedLevel}");
-            deathScreen.BeginSolo(detail + "\n" + situacao, () => RespawnAtHospital(fromContract));
+            deathScreen.BeginSolo(detail + "\n" + situacao, () => RespawnAtHospital(fromContract),
+                quedaDoJogador, eixoDeQueda);
         }
 
         private void RespawnAtHospital(bool fromContract)
@@ -5424,12 +5432,16 @@ namespace CostaLivre
 
         internal void LaunchPlayer(Vector3 impulse, int damage)
         {
-            if (car != null || knockbackTimer > 0.4f)
+            if (car != null || knockbackTimer > 0.4f || !CostaCitizenNavigation.Finite(impulse))
                 return;
             CancelSlide();
             knockbackVelocity = new Vector3(impulse.x, 0f, impulse.z);
             verticalSpeed = Mathf.Max(verticalSpeed, impulse.y);
             knockbackTimer = 1.25f;
+            playerBody?.ClearFootContacts();
+            eixoDeQueda = knockbackVelocity.sqrMagnitude > .01f
+                ? Vector3.Cross(Vector3.up, knockbackVelocity.normalized) : playerModel.right;
+            quedaDoJogador.Iniciar(impulse.magnitude / 18f);
             grounded = false;
             effects?.Play(Cue.Land, 0.45f);
             if (!session.Online && damage > 0)

@@ -26,6 +26,7 @@ Shader "CostaLivre/CoastalAutoGlass"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "CostaOpticaTela.hlsl"
             half _CostaReflexoVidro;
             float _CostaJanelaNoite;
             half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
@@ -74,7 +75,7 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half edge = 1.0h - saturate(dot(normal, view));
                 half square = edge * edge;
                 // Schlick dielectric Fresnel: clear head-on; reflective at grazing angles.
-                half fresnel = 0.045h + 0.955h * square * square * edge;
+                half fresnel = 0.039h + 0.961h * square * square * edge; // IOR ~1.49
                 half3 reflected = reflect(-view, normal);
                 half skyWeight = smoothstep(-0.24h, 0.38h, reflected.y);
                 half3 reflexo = lerp(half3(0.12h, 0.13h, 0.14h), half3(0.29h, 0.36h, 0.42h), skyWeight);
@@ -136,9 +137,17 @@ Shader "CostaLivre/CoastalAutoGlass"
                     half3 laminado = lerp(half3(.014h,.052h,.055h), reflexo, .09h + .25h * vinco);
                     return half4(MixFog(laminado, input.fog), .82h);
                 }
-                if (interno)
-                    return half4(MixFog(reflexo, input.fog), .045h + .12h * fresnel);
-                return half4(MixFog(lerp(tint, reflexo, reflectivity), input.fog), opacidade);
+                half alfa = interno ? .045h + .12h * fresnel : opacidade;
+                half3 corDoVidro = interno ? reflexo : lerp(tint, reflexo, reflectivity);
+                #if !defined(SHADER_API_MOBILE)
+                    UNITY_BRANCH if (_VidroFachada < .5h && _CostaOpticaTela.y > .5h && CostaOpticaEstaCamera())
+                    {
+                        half3 desvio = CostaDesvioVidro(input.positionCS, input.positionWS, normal, view, fresnel);
+                        // Apply after fog to avoid fogging the already-rendered background a second time.
+                        return half4(max(0, MixFog(corDoVidro, input.fog) + desvio / max(alfa, .12h)), alfa);
+                    }
+                #endif
+                return half4(MixFog(corDoVidro, input.fog), alfa);
             }
             ENDHLSL
         }

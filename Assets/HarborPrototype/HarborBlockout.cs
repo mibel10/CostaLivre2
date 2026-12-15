@@ -706,6 +706,7 @@ namespace CostaLivre
 
         internal void ReleaseMaterials()
         {
+            RestaurarTexturasDaPista();
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();

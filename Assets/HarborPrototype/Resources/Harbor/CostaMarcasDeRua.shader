@@ -15,6 +15,7 @@ Shader "CostaLivre/MarcasDeRua"
             #pragma target 3.0
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "CostaOpticaTela.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _ChuvaNaRua;
             CBUFFER_END
@@ -25,12 +26,14 @@ Shader "CostaLivre/MarcasDeRua"
                 float4 pos : SV_POSITION;
                 float3 uvTipo : TEXCOORD0;
                 half3 fatores : TEXCOORD1;
+                float3 mundo : TEXCOORD2;
             };
             Saida Vert(Entrada v)
             {
                 Saida o;
                 VertexPositionInputs p = GetVertexPositionInputs(v.pos);
                 o.pos = p.positionCS;
+                o.mundo = p.positionWS;
                 o.uvTipo = float3(v.uv * 2 - 1, v.tipo.x);
                 float3 olho = _WorldSpaceCameraPos - p.positionWS;
                 half distancia = length(olho);
@@ -58,7 +61,23 @@ Shader "CostaLivre/MarcasDeRua"
                     half area = 1 - smoothstep(.63 * chuva, .08 + .73 * chuva, r);
                     half reflexo = i.fatores.y * i.fatores.y;
                     half3 agua = lerp(half3(.045,.064,.071),half3(.42,.54,.65),reflexo);
-                    marca = half4(lerp(agua,half3(.047,.069,.10),n),area * chuva * .74);
+                    agua = lerp(agua,half3(.047,.069,.10),n);
+                    #if !defined(SHADER_API_MOBILE)
+                        UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&
+                            area * chuva > .22h && reflexo > .035h)
+                        {
+                            float3 olho = _WorldSpaceCameraPos - i.mundo;
+                            float d = length(olho);
+                            UNITY_BRANCH if (d > .12 && d < 32)
+                            {
+                                half3 cor;
+                                half peso;
+                                CostaReflexoDeTela(i.mundo + float3(0,.048,0), reflect(-olho / d,float3(0,1,0)),d,cor,peso);
+                                agua = lerp(agua,cor,peso * reflexo * .88h);
+                            }
+                        }
+                    #endif
+                    marca = half4(agua,area * chuva * .74);
                 }
                 else if (tipo < 2.5)
                 {

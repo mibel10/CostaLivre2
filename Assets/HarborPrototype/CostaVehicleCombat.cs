@@ -261,6 +261,9 @@ namespace CostaLivre
             wheels[index].localScale = burst ? new Vector3(.86f, RaioFurado, RaioFurado) : Vector3.one;
         }
 
+        internal bool RetrovisorApto(int posicao) => !Wrecked && (posicao == 0 ||
+            frontDamage < .62f || (GlassMask & (posicao < 0 ? 2 : 4)) == 0);
+
         private void AtualizarRetrovisoresDanificados()
         {
             if (retrovisorEsquerdo != null)

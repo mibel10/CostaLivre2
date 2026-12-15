@@ -347,7 +347,7 @@ namespace CostaLivre
             bool super = IsSportsBody;
             if (BuildOrla(art, paint, entregaOrla ? new Color(.19f,.35f,.40f,.19f) : window, vidro, mirrors, detailed))
             {
-                FinishCabin(art, service, detailed, entregaOrla, trim, super);
+                FinishCabin(art, service, mirrors, detailed, entregaOrla, trim, super);
                 return;
             }
             if (style == Style.Kombi)
@@ -474,10 +474,10 @@ namespace CostaLivre
                         AddExhaust(art, side * .76f, .34f, -2.23f, .12f);
                 }
             }
-            FinishCabin(art, service, detailed, entregaOrla, trim, super);
+            FinishCabin(art, service, mirrors, detailed, entregaOrla, trim, super);
         }
 
-        private void FinishCabin(HarborBlockout art, bool service, bool detailed, bool entregaOrla,
+        private void FinishCabin(HarborBlockout art, bool service, bool mirrors, bool detailed, bool entregaOrla,
             Color trim, bool super)
         {
             if (service)
@@ -490,7 +490,7 @@ namespace CostaLivre
             if (detailed)
             {
                 MontarVolante(art, trim);
-                MontarPainel(art);
+                MontarPainel(art, mirrors);
                 if (!entregaOrla) MontarConsole(art);
             }
             if (entregaOrla)
@@ -527,7 +527,7 @@ namespace CostaLivre
         private Vector3 EspelhoInterno => style == Style.Kombi ? new(0, 1.71f, 1.77f) :
             style == Style.Duna ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
 
-        private void MontarPainel(HarborBlockout art)
+        private void MontarPainel(HarborBlockout art, bool mirrors)
         {
             Vector3 painel = steeringPivot.localPosition + new Vector3(.11f, .012f, .09f);
             Color preto = new(.042f, .052f, .065f);
@@ -539,6 +539,9 @@ namespace CostaLivre
                 new(.02f, .033f, .006f), Color.white).transform;
             Part(art, shell, PrimitiveType.Cube, "Retrovisor interno", EspelhoInterno,
                 new(.215f, .065f, .028f), preto);
+            if (mirrors)
+                art.Mirrors?.Install(shell, EspelhoInterno + Vector3.back * .018f,
+                    new Vector3(-.055f, -.025f, -1f), new Vector2(.182f, .048f), this);
             bool kombi = style == Style.Kombi;
             float recuo = style == Style.Compact ? 1.75f : style == Style.Executive ? 1.4f : IsSportsBody ? 1.65f : 1.08f;
             if (style == Style.Duna) recuo = .93f;

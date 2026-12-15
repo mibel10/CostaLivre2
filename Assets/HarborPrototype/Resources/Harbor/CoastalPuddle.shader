@@ -22,6 +22,7 @@ Shader "CostaLivre/CoastalPuddle"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "CostaOpticaTela.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half _Molhado;
                 half _Chuva;
@@ -97,8 +98,23 @@ Shader "CostaLivre/CoastalPuddle"
                 half3 vista = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half angulo = (half)(1.0h - saturate(dot(normal, vista)));
                 half fresnel = angulo * angulo;
-                half3 reflexo = GlossyEnvironmentReflection(reflect(-vista, normal), input.positionWS,
+                half3 direcao = reflect(-vista, normal);
+                half3 reflexo = GlossyEnvironmentReflection(direcao, input.positionWS,
                     0.17h, 1.0h, GetNormalizedScreenSpaceUV(input.positionCS));
+                #if !defined(SHADER_API_MOBILE)
+                    UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&
+                        mascara * _Molhado > .14h && fresnel > .035h && direcao.y > .015h)
+                    {
+                        float distancia = length(_WorldSpaceCameraPos - input.positionWS);
+                        UNITY_BRANCH if (distancia < 36)
+                        {
+                            half3 corVisivel;
+                            half peso;
+                            CostaReflexoDeTela(input.positionWS + float3(0,.050,0), direcao, distancia, corVisivel, peso);
+                            reflexo = lerp(reflexo, corVisivel, peso * .91h);
+                        }
+                    }
+                #endif
                 half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
                 UNITY_BRANCH if (_Noite > 0.0h)
                 {

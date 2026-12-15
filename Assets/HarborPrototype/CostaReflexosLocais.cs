@@ -90,11 +90,13 @@ namespace CostaLivre
             int inicioQuadras = 4 + CostaCity.Districts.Length;
             zonas = new ReflectionProbe[inicioQuadras + 4];
             Zona(0, Rua, new Vector3(-25, 4, 367), new Vector3(300, 66, 902), 12);
+            // O vão da oficina e a rampa da garagem ficam dentro da borda
+            // de mistura, para a lataria perder o teto antes de ganhar o céu.
             Zona(1, Oficina, CostaBuildTuning.CityWorkshop + new Vector3(-2.5f, 2.2f, 0),
-                new Vector3(12.4f, 6f, 10.3f), 1.4f);
+                new Vector3(13.6f, 6f, 11.5f), 2.4f);
             var garagem = CostaInteriorPlan.Garage;
             Zona(2, Oficina, new Vector3(garagem.Entry.x, garagem.Height * .5f, (garagem.Front + garagem.Back) * .5f),
-                new Vector3(garagem.Width + .8f, garagem.Height + 1, garagem.Depth + 1), 1.2f);
+                new Vector3(garagem.Width + 2.1f, garagem.Height + 1, garagem.Depth + 2.3f), 2f);
             Zona(3, Orla, new Vector3(64, 3, 56), new Vector3(59, 38, 161), 9);
             for (int i = 0; i < CostaCity.Districts.Length; i++)
                 Zona(i + 4, Orla, new Vector3(51, 3, CostaCity.Districts[i].Center),

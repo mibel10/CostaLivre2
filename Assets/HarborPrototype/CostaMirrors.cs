@@ -12,6 +12,7 @@ namespace CostaLivre
         {
             internal Renderer Renderer;
             internal CostaVehicle Vehicle;
+            internal int Posicao; // -1 esquerdo, 1 direito, 0 interno/sala
             internal int Slot = -1;
             internal float Updated = -100;
         }
@@ -28,6 +29,7 @@ namespace CostaLivre
         private static readonly int ReflectionAmount = Shader.PropertyToID("_ReflectionAmount");
         private static readonly ProfilerMarker CaptureMarker = new("Costa.Mirror.Capture");
         private readonly List<Surface> surfaces = new();
+        private readonly List<Renderer> ocultados = new();
         private readonly MaterialPropertyBlock properties = new();
         private readonly Plane[] frustum = new Plane[6];
         private readonly Slot[] slots = { new(), new(), new() };
@@ -37,13 +39,16 @@ namespace CostaLivre
         private readonly UniversalRenderPipeline.SingleCameraRequest request = new();
         private float nextCapture;
         private int resolution;
+        private bool bloqueado;
+        private readonly bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
+            SystemInfo.systemMemorySize is > 0 and <= 4096;
         internal int Captures { get; private set; }
 
         internal CostaMirrors(Camera viewer)
         {
             this.viewer = viewer;
             Shader shader = Resources.Load<Shader>("Harbor/PlanarMirror");
-            if (shader != null)
+            if (shader != null && shader.isSupported)
                 glass = new Material(shader) { name = "Costa Planar Mirror" };
         }
 
@@ -62,7 +67,8 @@ namespace CostaLivre
             renderer.sharedMaterial = glass;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            surfaces.Add(new Surface { Renderer = renderer, Vehicle = vehicle });
+            surfaces.Add(new Surface { Renderer = renderer, Vehicle = vehicle,
+                Posicao = Mathf.Abs(position.x) < .12f ? 0 : position.x < 0 ? -1 : 1 });
             return renderer;
         }
 
@@ -85,19 +91,24 @@ namespace CostaLivre
 
         internal void Tick(int preset, int quality, bool active, CostaVehicle car, bool sobPressao = false)
         {
-            bool mobile = Application.isMobilePlatform;
-            int requested = mobile && quality == 0 ? 0 : MirrorResolution(preset, quality);
-            if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android)
-                requested = Mathf.Min(requested, 256);
+            bool mobile = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
+            int requested = ResolucaoSobOrcamento(preset, quality, mobile, leve, sobPressao);
             if (requested != resolution)
             {
                 foreach (Slot slot in slots)
                     Clear(slot, true);
                 resolution = requested;
+                bloqueado = false;
             }
 
+            int slotsAtivos = !leve && !mobile && !sobPressao && preset >= 2 ? slots.Length : 1;
+            for (int i = slotsAtivos; i < slots.Length; i++)
+                if (slots[i].Texture != null || slots[i].Surface != null)
+                    Clear(slots[i], true);
+
             float now = Time.unscaledTime;
-            if (!active || resolution == 0 || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            if (!active || bloqueado || resolution == 0 || viewer == null || viewer.pixelWidth <= 0 ||
+                viewer.pixelHeight <= 0 || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {
                 foreach (Slot slot in slots)
                     if (slot.Surface != null)
@@ -107,19 +118,19 @@ namespace CostaLivre
 
             foreach (Slot slot in slots)
                 if (slot.Surface != null &&
-                    (slot.Surface.Renderer == null || !slot.Surface.Renderer.gameObject.activeInHierarchy ||
-                        slot.Surface.Vehicle != null && slot.Surface.Vehicle != car || now - slot.Time > .46f))
+                    (!Visivel(slot.Surface, car) || now - slot.Time > (leve ? .75f : .49f)))
                     Clear(slot, false);
             if (surfaces.Count == 0 || now < nextCapture)
                 return;
 
             // Também limita a busca quando nenhuma superfície está visível.
-            float intervalo = mobile ? .26f : preset >= 3 ? .085f : preset == 2 ? .14f : .20f;
+            float intervalo = (mobile || leve) ? .25f : preset >= 3 ? .09f : preset == 2 ? .14f : .20f;
             nextCapture = now + intervalo * (sobPressao ? 1.45f : 1f);
             GeometryUtility.CalculateFrustumPlanes(viewer, frustum);
             Vector3 cameraPosition = viewer.transform.position;
             Surface nearest = null;
             float best = float.PositiveInfinity;
+            int maxRaycasts = leve ? 3 : 5;
             for (int i = surfaces.Count - 1; i >= 0; i--)
             {
                 Surface surface = surfaces[i];
@@ -129,16 +140,18 @@ namespace CostaLivre
                     surfaces.RemoveAt(i);
                     continue;
                 }
-                if (!renderer.gameObject.activeInHierarchy || surface.Vehicle != null && surface.Vehicle != car)
-                    continue;
+                if (!Visivel(surface, car)) continue;
 
                 Vector3 delta = cameraPosition - renderer.transform.position;
                 float dist = delta.sqrMagnitude;
                 float age = Mathf.Clamp(now - surface.Updated, .01f, 3);
+                bool interno = surface.Vehicle != null && surface.Posicao == 0;
                 float priority = dist / age;
-                if (dist > 10 * 10 || priority >= best || Vector3.Dot(delta, -renderer.transform.forward) < .06f ||
+                float alcance = interno ? 2.3f : 10f;
+                if (dist > alcance * alcance || priority >= best || Vector3.Dot(delta, -renderer.transform.forward) < .045f ||
                     !GeometryUtility.TestPlanesAABB(frustum, renderer.bounds))
                     continue;
+                if (maxRaycasts-- == 0) break;
                 if (Physics.Linecast(cameraPosition, renderer.transform.position, out RaycastHit hit,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
                     (surface.Vehicle == null || !surface.Vehicle.OwnsCollider(hit.collider)))
@@ -152,14 +165,38 @@ namespace CostaLivre
             int index = nearest.Slot;
             if (index < 0)
             {
-                int limit = !mobile && preset >= 2 ? slots.Length : 1;
                 index = 0;
-                for (int i = 1; i < limit; i++)
+                for (int i = 1; i < slotsAtivos; i++)
                     if (slots[i].Surface == null || slots[i].Time < slots[index].Time)
                         index = i;
                 Clear(slots[index], false);
             }
-            Capture(nearest, index, now);
+            try
+            {
+                Capture(nearest, index, now);
+            }
+            catch (System.Exception erro)
+            {
+                bloqueado = true;
+                foreach (Slot slot in slots) Clear(slot, true);
+                Debug.LogWarning("Costa: retrovisor em modo estático (" + erro.GetType().Name + ").");
+            }
+        }
+
+        private static bool Visivel(Surface surface, CostaVehicle car)
+        {
+            Renderer renderer = surface.Renderer;
+            if (renderer == null || !renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy)
+                return false;
+            return surface.Vehicle == null || (surface.Vehicle == car &&
+                surface.Vehicle.RetrovisorApto(surface.Posicao));
+        }
+
+        internal static int ResolucaoSobOrcamento(int preset, int quality, bool mobile, bool leve, bool pressao)
+        {
+            if (mobile && quality == 0) return 0;
+            int lado = MirrorResolution(preset, quality);
+            return mobile || leve || pressao ? Mathf.Min(lado, 128) : lado;
         }
 
         internal static int MirrorResolution(int preset, int quality) => quality switch
@@ -195,8 +232,10 @@ namespace CostaLivre
             {
                 slot.Texture = new RenderTexture(resolution, height, 16, RenderTextureFormat.ARGB32)
                     { name = "Costa mirror capture", useMipMap = false, wrapMode = TextureWrapMode.Clamp };
-                slot.Texture.Create();
+                if (!slot.Texture.Create()) throw new System.InvalidOperationException("Não foi possível criar a captura");
             }
+            if (!slot.Texture.IsCreated() && !slot.Texture.Create())
+                throw new System.InvalidOperationException("Não foi possível restaurar a captura");
             Transform panel = surface.Renderer.transform;
             Vector3 normal = -panel.forward;
             Vector3 position = panel.position;
@@ -221,25 +260,28 @@ namespace CostaLivre
             Vector3 clipNormal = view.MultiplyVector(normal).normalized;
             reflected.projectionMatrix = reflected.CalculateObliqueMatrix(
                 new Vector4(clipNormal.x, clipNormal.y, clipNormal.z, -Vector3.Dot(clipPoint, clipNormal)));
-            request.destination = slot.Texture;
-            if (!RenderPipeline.SupportsRenderRequest(reflected, request))
-                return;
-
             bool previous = GL.invertCulling;
             try
             {
-                for (int i = 0; i < surfaces.Count; i++)
-                    if (surfaces[i].Renderer != null)
-                        surfaces[i].Renderer.forceRenderingOff = true;
+                request.destination = slot.Texture;
+                if (!RenderPipeline.SupportsRenderRequest(reflected, request))
+                    throw new System.InvalidOperationException("URP recusou a captura");
+                foreach (Surface candidato in surfaces)
+                    if (candidato.Renderer != null && !candidato.Renderer.forceRenderingOff)
+                    {
+                        ocultados.Add(candidato.Renderer);
+                        candidato.Renderer.forceRenderingOff = true;
+                    }
                 GL.invertCulling = !previous;
                 RenderPipeline.SubmitRenderRequest(reflected, request);
             }
             finally
             {
+                request.destination = null;
                 GL.invertCulling = previous;
-                for (int i = 0; i < surfaces.Count; i++)
-                    if (surfaces[i].Renderer != null)
-                        surfaces[i].Renderer.forceRenderingOff = false;
+                foreach (Renderer renderer in ocultados)
+                    if (renderer != null) renderer.forceRenderingOff = false;
+                ocultados.Clear();
             }
 
             surface.Slot = index;

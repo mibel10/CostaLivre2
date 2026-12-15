@@ -62,6 +62,7 @@ namespace CostaLivre
         private CostaMinigames minigames;
         private CostaBeachFootball football;
         private HarborWeather atmosphere;
+        private readonly CostaOpticaTela opticaDaCena = new();
         private CostaCity city;
         private CostaJobs jobs;
         private CostaEncounter encounter;
@@ -1477,6 +1478,7 @@ namespace CostaLivre
         {
             farolLocal.Suspender();
             sombrasContato.Ocultar();
+            opticaDaCena.Liberar();
             menu?.SuspenderDiagnostico();
             harbor?.LotesDePostes?.Suspender();
             InterromperPtt();
@@ -1550,6 +1552,7 @@ namespace CostaLivre
             campaignRunner?.Dispose();
             worldBeacon?.Dispose();
             farolDaProva?.Dispose();
+            opticaDaCena.Liberar();
             atmosphere?.Release();
             venues?.Release();
             livingWorld?.Release();
@@ -2249,6 +2252,23 @@ namespace CostaLivre
             worldWeather = weather;
             atmosphere.TickThunder(hour, weather, effects, haptics);
             menu.SetWorldHour(hour, CostaTvSettings.ReduzirClaroes ? weather.SemClarao() : weather);
+            bool jogoOptico = hour.HasValue && !inMenu && !pausedForFocus && !aplicativoSuspenso &&
+                !worldLoading && secondCamera == null;
+            bool carroComVidro = car != null && !car.IsBike;
+            bool calorNaRua = false;
+            if (jogoOptico && menu.GraphicsPreset >= 4 && menu.PressaoGrafica == 0 &&
+                hour >= 10f && hour <= 16.5f && weather.Rain < .14f && weather.Clouds < .58f)
+            {
+                Transform vista = followCamera.transform;
+                Vector3 frente = vista.forward;
+                frente.y = 0;
+                Vector3 asfalto = vista.position + frente.normalized * 22f;
+                calorNaRua = vista.position.y < 6f && (carroComVidro || vista.position.y < 5f &&
+                    Mathf.Abs(asfalto.x) < 19f && Mathf.Abs(asfalto.z) < 18f);
+            }
+            opticaDaCena.Atualizar(followCamera, jogoOptico, menu.GraphicsPreset, menu.PressaoGrafica,
+                HarborWeather.FilmeDaRua(weather.Rain, weather.Wet), carroComVidro, calorNaRua);
+            harbor.FiltrarTexturasDaPista(3 - QualitySettings.globalTextureMipmapLimit, menu.PressaoGrafica);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);

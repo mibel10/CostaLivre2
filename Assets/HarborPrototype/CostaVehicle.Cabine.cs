@@ -123,8 +123,12 @@ namespace CostaLivre
             foreach (var r in renderers)
                 if (r != null && r.reflectionProbeUsage != ReflectionProbeUsage.Off &&
                     r.name is "Sculpted body" or "Door skin" or "Deformable front trim" or
-                              "Deformable rear trim" or "Roof" or "Roof ivory" or "Body stripe")
+                              "Deformable rear trim" or "Roof" or "Roof ivory" or "Body stripe" or
+                              "Glass cabin" or "Swept glazing" or "Glazing" or "Windshield")
+                {
+                    r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
                     r.probeAnchor = shell;
+                }
             if (!trafego || glassRenderers.Length == 0 || IsBike) return;
             vidroDistante = glassRenderers[0].sharedMaterial;
             sombraOriginal = glassRenderers[0].shadowCastingMode;

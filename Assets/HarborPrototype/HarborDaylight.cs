@@ -20,6 +20,11 @@ namespace CostaLivre
         private static readonly int MistColor = Shader.PropertyToID("_CostaMistColor");
         private static readonly int Mist = Shader.PropertyToID("_CostaMist");
         private static readonly int OcasoPorAltitude = Shader.PropertyToID("_CostaOcasoPorAltitude");
+        // Cores e energia do reflexo analítico. O alfa carrega a película de água,
+        // o peso do perfil de mundo e a visibilidade do sol, respectivamente.
+        private static readonly int VidroCeu = Shader.PropertyToID("_CostaVidroCeu");
+        private static readonly int VidroFaixa = Shader.PropertyToID("_CostaVidroFaixa");
+        private static readonly int VidroSol = Shader.PropertyToID("_CostaVidroSol");
         private static readonly int JanelaNoite = Shader.PropertyToID("_CostaJanelaNoite");
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
@@ -176,7 +181,8 @@ namespace CostaLivre
             float skyLight = SmoothRange(-0.27f, 0.34f, height);
             float sunset = SmoothRange(-0.28f, 0.05f, height) * (1f - SmoothRange(0.07f, 0.62f, height));
             float moonlight = SmoothRange(0.01f, 0.36f, -height);
-            MoverSol(time, CostaLuzDaRua.Direcao(angle, height), height);
+            Vector3 direcao = CostaLuzDaRua.Direcao(angle, height);
+            MoverSol(time, direcao, height);
             Color solDaRua = Color.Lerp(new Color(1f, .946f, .856f), new Color(1f, .62f, .38f), sunset) * regionSun;
             if (sun != null)
             {
@@ -224,6 +230,14 @@ namespace CostaLivre
             RenderSettings.ambientSkyColor = ambiente.Ceu;
             RenderSettings.ambientEquatorColor = ambiente.Parede;
             RenderSettings.ambientGroundColor = ambiente.Solo;
+            // O vidro e a janela distante convergem para a mesma faixa de luz.
+            // Vetores já ponderados, sem captura extra ou leitura do framebuffer.
+            Color alto = ambiente.Ceu * Mathf.Lerp(.38f, .69f, skyLight);
+            Color faixa = Color.Lerp(ambiente.Parede, haze, .36f) * Mathf.Lerp(.43f, .72f, skyLight);
+            Shader.SetGlobalVector(VidroCeu, new Vector4(alto.r, alto.g, alto.b, Mathf.Max(weather.Rain, .58f * weather.Wet)));
+            Shader.SetGlobalVector(VidroFaixa, new Vector4(faixa.r, faixa.g, faixa.b, 1f));
+            float disco = SmoothRange(.01f, .17f, height) * (1f - weather.Clouds) * (1f - weather.Rain);
+            Shader.SetGlobalVector(VidroSol, new Vector4(direcao.x, direcao.y, direcao.z, disco));
             RenderSettings.fogColor = haze;
             // O horizonte converge para a névoa antes do corte da câmera;
             // não aumentar o far clip nos perfis leves.
@@ -298,6 +312,9 @@ namespace CostaLivre
             RenderSettings.skybox = originalSkybox;
             Shader.SetGlobalVector(Mist, Vector4.zero);
             Shader.SetGlobalFloat(JanelaNoite, 0f);
+            Shader.SetGlobalVector(VidroCeu, Vector4.zero);
+            Shader.SetGlobalVector(VidroFaixa, Vector4.zero);
+            Shader.SetGlobalVector(VidroSol, Vector4.zero);
             Shader.SetGlobalVector(OcasoPorAltitude, Vector4.zero);
             RenderSettings.fog = originalFogEnabled;
             RenderSettings.fogColor = originalFog;

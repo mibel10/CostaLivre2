@@ -28,6 +28,7 @@ Shader "CostaLivre/CoastalAutoGlass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             half _CostaReflexoVidro;
             float _CostaJanelaNoite;
+            half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half _Smoothness;
@@ -68,7 +69,7 @@ Shader "CostaLivre/CoastalAutoGlass"
                 if (input.vao.y > 0 && input.vao.x > -.545h && input.vao.x < .651h) return 0;
                 bool interno = IS_FRONT_VFACE(face, false, true);
                 if (interno && _VidroFachada > .5h) discard;
-                half3 normal = normalize(input.normalWS) * (interno ? -1.0h : 1.0h);
+                half3 normal = SafeNormalize(input.normalWS) * (interno ? -1.0h : 1.0h);
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1.0h - saturate(dot(normal, view));
                 half square = edge * edge;
@@ -88,6 +89,14 @@ Shader "CostaLivre/CoastalAutoGlass"
                     reflexo = lerp(reflexo, horizonte, .78h * (1 - abs(reflected.y)));
                     reflexo *= lerp(1.0h, .26h, night);
                 }
+                // Faixa quente na linha da costa e cúpula fria no contraluz.
+                // No salão/menu (w = 0) permanece a paleta original da vitrine.
+                half molhado = _CostaVidroCeu.w * saturate(.45h + .55h * normal.y);
+                half3 faixa = lerp(_CostaVidroFaixa.rgb, _CostaVidroCeu.rgb,
+                    smoothstep(.02h, .68h, reflected.y));
+                half perfil = lerp(.58h, .91h, _VidroFachada) * _CostaVidroFaixa.w;
+                reflexo = lerp(reflexo, faixa, perfil * smoothstep(-.32h, .08h, reflected.y));
+                reflexo *= 1.0h - .52h * saturate(_CostaJanelaNoite) * _VidroFachada * (1 - skyWeight);
                 UNITY_BRANCH
                 if (_CostaReflexoVidro > 0.0h)
                 {
@@ -96,12 +105,19 @@ Shader "CostaLivre/CoastalAutoGlass"
                     float3 dx = ddx(reflected);
                     float3 dy = ddy(reflected);
                     half blurFootprint = min(.38h, sqrt(max(dot(dx, dx), dot(dy, dy))) * .46h);
-                    half roughness = saturate(max(.12h, 1.0h - _Smoothness) + blurFootprint);
+                    half roughness = saturate(max(.12h, 1.0h - _Smoothness) + blurFootprint + .16h * molhado);
                     half3 ambiente = GlossyEnvironmentReflection(reflected, input.positionWS, roughness, 1,
                         GetNormalizedScreenSpaceUV(input.positionCS));
                     if (all(isfinite(ambiente)))
                         reflexo = lerp(reflexo, clamp(ambiente, 0, 2), saturate(_CostaReflexoVidro));
                 }
+                // Reflexo solar de borda contínua. A luz não invade a vista de
+                // dentro do carro e o halo abre antes de sumir sob a chuva.
+                half alinhamento = saturate(dot(reflected, _CostaVidroSol.xyz));
+                half brilho = smoothstep(.955h - .035h * molhado, .999h, alinhamento);
+                half3 contraluz = lerp(half3(1,.55h,.29h), half3(1,.92h,.78h), saturate(_CostaVidroSol.y * 2));
+                reflexo += contraluz * (brilho * brilho * _CostaVidroSol.w *
+                    (interno ? 0.0h : .71h) * (1.0h - .64h * input.vidro.w));
                 half reflectivity = saturate(lerp(.13h, .08h, _VidroFachada) +
                     fresnel * lerp(.67h, .77h, _VidroFachada) * _Smoothness);
                 // Fachadas têm vidro mais espesso; o para-brisa permanece legível de frente.
@@ -110,6 +126,9 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half translucidez = saturate(1.0h - _BaseColor.a);
                 half absorcao = 1.0h - lerp(translucidez, translucidez * translucidez, percurso - 1.0h);
                 half3 tint = lerp(_BaseColor.rgb, _BaseColor.rgb * _BaseColor.rgb, (percurso - 1.0h) * .40h);
+                // A camada externa esverdeada aparece só em incidência rasante;
+                // nunca prejudicar a leitura da pista na câmera da cabine.
+                tint *= lerp(half3(1,1,1), half3(.53h,.91h,.96h), square * (.54h + .26h * molhado));
                 half opacidade = min(lerp(.80h, .94h, fachada), absorcao + fresnel * lerp(.47h, .62h, fachada));
                 if (input.vidro.x > .5h)
                 {

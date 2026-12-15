@@ -23,6 +23,15 @@ Shader "CostaLivre/JanelaDistante"
             };
             float _CostaJanelaNoite, _CostaJanelaEconomica;
 
+            half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
+
+            half3 Lamina(half3 antiga, half altura)
+            {
+                half3 faixa = lerp(_CostaVidroFaixa.rgb, _CostaVidroCeu.rgb,
+                    smoothstep(.02h, .68h, altura));
+                return lerp(antiga, faixa, _CostaVidroFaixa.w * smoothstep(-.34h, .06h, altura));
+            }
+
             Varyings Vert(Attributes i)
             {
                 Varyings o;
@@ -58,7 +67,7 @@ Shader "CostaLivre/JanelaDistante"
                     half3 vidro = lerp(fundoDia, fundoNoite * lamp * darkness, night);
                     float3 vista = SafeNormalize(_WorldSpaceCameraPos - i.positionWS);
                     half bordasVidro = 1 - saturate(abs(vista.z));
-                    vidro = lerp(vidro, lerp(half3(.33,.46,.52),half3(.038,.064,.112),night),
+                    vidro = lerp(vidro, Lamina(lerp(half3(.33,.46,.52),half3(.038,.064,.112),night), -vista.y),
                         .065h + .36h * bordasVidro * bordasVidro);
                     return half4(MixFog(lerp(vidro, half3(.085, .122, .144), max(moldura, divisao)), i.fog), 1);
                 }
@@ -109,6 +118,12 @@ Shader "CostaLivre/JanelaDistante"
                     saturate(.028 / max(.028, barWidth));
                 half facing = saturate(abs(ray.z));
                 half3 reflection = lerp(half3(.205, .33, .39), half3(.052, .081, .144), _CostaJanelaNoite);
+                reflection = Lamina(reflection, ray.y);
+                // Faces -Z: mesma direção de reflexo das vidraças próximas,
+                // sem textura translúcida ou sobreposição extra à distância.
+                half alinhamento = saturate(dot(half3(ray.xy, -ray.z), _CostaVidroSol.xyz));
+                half brilho = smoothstep(.945h - .02h * _CostaVidroCeu.w, .998h, alinhamento);
+                reflection += half3(1,.74h,.52h) * (.42h * brilho * brilho * _CostaVidroSol.w);
                 half grazing = 1.0h - facing;
                 half3 glass = lerp(room, reflection, .065h + .47h * grazing * grazing);
                 half3 color = lerp(glass, half3(.085, .122, .144), max(frame, middleBar));

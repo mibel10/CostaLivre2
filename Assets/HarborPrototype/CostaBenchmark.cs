@@ -355,17 +355,7 @@ namespace CostaLivre
             string pasta = Path.Combine(Application.persistentDataPath, "Benchmarks");
             string nome = $"Costa-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}-{Guid.NewGuid():N}.json";
             exportacao = Task.Run(() =>
-            {
-                try
-                {
-                    Directory.CreateDirectory(pasta);
-                    File.WriteAllText(Path.Combine(pasta, nome), json);
-                    return nome;
-                }
-                catch (IOException) { return ""; }
-                catch (UnauthorizedAccessException) { return ""; }
-                catch (NotSupportedException) { return ""; }
-            });
+                CostaExportacaoBenchmark.Publicar(Path.Combine(pasta, nome), json) ? nome : "");
         }
     }
 }

@@ -26,9 +26,10 @@ namespace CostaLivre
 
             internal Vector3 Point(float progress)
             {
-                return progress < .62f
-                    ? Vector3.Lerp(Start, Lift, Mathf.SmoothStep(0, 1, progress / .62f))
-                    : Vector3.Lerp(Lift, End, Mathf.SmoothStep(0, 1, (progress - .62f) / .38f));
+                const float apoio = CostaPassagemReborn.FimDaSubida;
+                return progress < apoio
+                    ? Vector3.Lerp(Start, Lift, Mathf.SmoothStep(0, 1, progress / apoio))
+                    : Vector3.Lerp(Lift, End, Mathf.SmoothStep(0, 1, (progress - apoio) / (1f - apoio)));
             }
 
             internal bool NearPath(Vector3 point)
@@ -42,7 +43,7 @@ namespace CostaLivre
             ledge = default;
             direction = Planar(direction);
             if (direction == Vector3.zero || !Physics.Raycast(feet + Vector3.up * .45f, direction, out RaycastHit face,
-                assisted ? .66f : .96f, Layers, Triggers) || Mathf.Abs(face.normal.y) > .22f ||
+                assisted ? .66f : .96f, Layers, Triggers) || face.collider is CharacterController || Mathf.Abs(face.normal.y) > .22f ||
                 Vector3.Dot(face.normal, direction) > -.62f || face.collider.attachedRigidbody != null)
                 return false;
 
@@ -51,7 +52,7 @@ namespace CostaLivre
             Vector3 probe = face.point + inward * .56f;
             probe.y = feet.y + limit + .13f;
             if (!Physics.Raycast(probe, Vector3.down, out RaycastHit top, limit - .18f, Layers, Triggers) ||
-                top.normal.y < .82f || top.collider.attachedRigidbody != null ||
+                top.collider is CharacterController || top.normal.y < .82f || top.collider.attachedRigidbody != null ||
                 top.point.y - feet.y > limit)
                 return false;
             Vector3 end = top.point + Vector3.up * .055f;
@@ -76,7 +77,8 @@ namespace CostaLivre
             {
                 if (!Physics.Raycast(feet + Vector3.up * .90f, side * sign, out RaycastHit hit,
                     nearest, Layers, Triggers) || Mathf.Abs(hit.normal.y) > .20f ||
-                    hit.collider.attachedRigidbody != null || Mathf.Abs(Vector3.Dot(Planar(hit.normal), direction)) > .42f)
+                    hit.collider is CharacterController || hit.collider.attachedRigidbody != null ||
+                    Mathf.Abs(Vector3.Dot(Planar(hit.normal), direction)) > .42f)
                     continue;
                 nearest = hit.distance;
                 normal = Planar(hit.normal);
@@ -88,11 +90,26 @@ namespace CostaLivre
             return along != Vector3.zero;
         }
 
+        private static readonly RaycastHit[] contatosDaBorda = new RaycastHit[8];
+
         internal static bool ApoioNaBorda(Vector3 feet, Collider proprio)
         {
-            return Physics.Raycast(feet + Vector3.up * .15f, Vector3.down, out RaycastHit piso,
-                    .30f, Layers, Triggers) && piso.collider != proprio && piso.normal.y >= .82f &&
-                piso.collider.attachedRigidbody == null;
+            // Na segunda consulta os pés já podem cobrir a marca. Ignorar a
+            // própria cápsula, nunca a superfície mais próxima depois dela.
+            int total = Physics.RaycastNonAlloc(feet + Vector3.up * .15f, Vector3.down,
+                contatosDaBorda, .30f, Layers, Triggers);
+            if (total == contatosDaBorda.Length) return false;
+            float distancia = float.PositiveInfinity;
+            bool firme = false;
+            for (int i = 0; i < total; i++)
+            {
+                RaycastHit piso = contatosDaBorda[i];
+                if (piso.collider == proprio || piso.distance >= distancia) continue;
+                distancia = piso.distance;
+                firme = !(piso.collider is CharacterController) && piso.normal.y >= .82f &&
+                    piso.collider.attachedRigidbody == null;
+            }
+            return firme;
         }
 
         internal static bool Fits(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * .35f,

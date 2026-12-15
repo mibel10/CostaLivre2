@@ -10,10 +10,10 @@ P={
  'Arraia':   (.757,.90,.81,.754,.790,.49,1.185,-1.34,-.63,.11,1.125,.595,.085,1.012,5),
  'Compact':  (.979,1.026,.982,.930,.884,.773,1.478,-2.023,-1.54,.337,1.235,.753,.061,.973,4),
  'Executive':(.873,.963,.985,.954,.913,.761,1.449,-1.712,-1.125,.086,.929,.717,.034,.983,10),
- 'Super':    (.825,.944,.846,.803,.82,.594,1.252,-1.62,-.80,.158,1.108,.608,.067,.996,6),
- 'Track':    (.794,.916,.818,.787,.803,.558,1.219,-1.565,-.76,.09,1.119,.598,.082,1.012,7),
+ 'Super':    (.865,.982,.846,.803,.865,.594,1.252,-1.822,-.881,.026,1.012,.674,.086,.996,6),
+ 'Track':    (.783,.967,.818,.787,.826,.558,1.219,-1.382,-.735,.29,1.219,.627,.095,1.012,7),
  'Kombi':    (1.166,1.235,1.236,1.23,1.224,1.104,1.971,-2.075,-1.945,1.64,1.986,.830,.019,.977,5),
- 'Voluta':   (.832,.933,.85,.81,.819,.61,1.239,-1.66,-.72,.13,1.105,.581,.091,.981,5),
+ 'Voluta':   (.795,.957,.85,.81,.852,.61,1.239,-1.801,-.593,.163,1.03,.623,.104,.981,5),
  'Vertice':  (.791,.912,.834,.78,.798,.52,1.205,-1.545,-.684,.129,1.10,.558,.087,1.016,6),
  'Vento': (.857,.978,.857,.802,.811,.506,1.158,-1.745,-.745,.147,1.349,.597,.105,1.015,5),
  'Duna': (1.089,1.103,1.121,1.108,1.126,1.018,1.732,-.718,-.552,.41,1.202,.775,.073,1.014,6),
@@ -74,10 +74,12 @@ def wire(target,pts,r,segments=5,tag=None):
     target.face(rings[0],sub(pts[0],pts[1]));target.face(rings[-1],sub(pts[-1],pts[-2]))
 def bridge(target,a,b,hint,g=None):
     for i in range(len(a)-1):target.face([a[i],a[i+1],b[i+1],b[i]],hint,g)
-def shape(target,rows):
+def shape(target,rows,bevel=True):
     rings=[]
+    corners=([(-.78,0),(.78,0),(1,.2),(1,.78),(.82,1),(-.82,1),(-1,.78),(-1,.2)]
+             if bevel else [(-1,0),(1,0),(1,1),(-1,1)])
     for z,rx,y0,y1,x in rows:
-        rings.append([(x+rx*i,mix(y0,y1,j),z) for i,j in [(-.78,0),(.78,0),(1,.2),(1,.78),(.82,1),(-.82,1),(-1,.78),(-1,.2)]])
+        rings.append([(x+rx*i,mix(y0,y1,j),z) for i,j in corners])
     for a,b in zip(rings,rings[1:]):
         for i in range(len(a)):
             k=(i+1)%len(a)
@@ -86,6 +88,8 @@ def shape(target,rows):
 def car(name,light=False):
     rear,rh,br,bf,fh,nose,roof,cb,rb,rf,cf,rw,flare,w,spokes=P[name]
     sport=name in ('Arraia','Super','Track','Voluta','Vertice','Vento')
+    tourer=name=='Super';circuit=name=='Track';berlinetta=name=='Voluta'
+    coupe=tourer or circuit or berlinetta
     vento=name=='Vento';duna=name=='Duna';retro=name=='Samba'
     track=name in ('Arraia','Track','Vertice')
     van=name=='Kombi';lux=name=='Executive';hatch=name=='Compact'
@@ -114,6 +118,12 @@ def car(name,light=False):
         t=(z-cf)/(L-cf)
         a=abs(x)/width(z)
         line=mix(.51,.29,t) if sport else mix(.59,.45,t)
+        if coupe:
+            # Vala do Track, dupla corcova do Voluta e nervura central do GT.
+            lip=mix(.29,.47,t) if circuit else mix(.51,.32,t)
+            depth=-.069 if circuit else .048 if berlinetta else .022
+            spine=.054 if tourer else .021 if circuit else -.023
+            return sin(pi*t)*(depth*exp(-((a-lip)/.157)**2)+spine*exp(-(a/.227)**2))
         return sin(pi*t)*((.043 if duna else .036 if sport else .021)*
             exp(-((a-line)/.115)**2)-(.018 if sport else .008)*exp(-((a-line-.145)/.095)**2))
     def panel(x,z):
@@ -134,6 +144,10 @@ def car(name,light=False):
         depth=(.076 if sport else .036 if duna else .019 if van else .031)*waist
         cusp=mix(.51,.33,clamp(.5+.52*z))
         shoulder=(.025 if sport else .021 if lux else .014)*waist
+        if coupe:
+            depth*=1.24 if circuit else 1.06 if berlinetta else .66
+            shoulder*=.85 if tourer else 1.54
+            cusp=mix(.51,.27 if circuit else .45,clamp(.5+.55*z))
         if not sport:
             # Ombro alto e cintura fina no cupê; porta alta no utilitário.
             depth*=1.69 if retro else 1.3 if hatch else .65 if van else 1.12
@@ -211,11 +225,11 @@ def car(name,light=False):
                 if a in (-.891,-.543,.65):mounting.face(A,(0,0,-1))
                 if b in (-.543,.65,.88):mounting.face(B,(0,0,1))
         end=axle-R-.016
-        shape(black,[(-end,.043,floor-.012,floor+.08,s*(width(-end)-.041)),(-.52,.048,floor-.01,floor+.042,s*(w-.035)),(.54,.049,floor-.01,floor+.051,s*(w-.034)),(end,.042,floor-.006,floor+.097,s*(width(end)-.038))])
+        shape(black,[(-end,.043,floor-.012,floor+.08,s*(width(-end)-.041)),(-.52,.048,floor-.01,floor+.042,s*(w-.035)),(.54,.049,floor-.01,floor+.051,s*(w-.034)),(end,.042,floor-.006,floor+.097,s*(width(end)-.038))],not (coupe and light))
         # O friso inferior é desenhado por categoria, não escalado junto da porta.
         if sport:
             shape(black,[(-.956,.023,.175,.256,s*(w-.004)),(-.707,.048,.167,.221,s*(w+.018)),
-                (.494,.035,.163,.193,s*(w+.014)),(.948,.018,.177,.259,s*(w-.017))])
+                (.494,.035,.163,.193,s*(w+.014)),(.948,.018,.177,.259,s*(w-.017))],not (coupe and light))
             # Lâmina suspensa acompanha o recorte da tomada de ar traseira.
             if (vento or name=='Arraia') and not light:
                 for j in range(2 if light else 3):
@@ -253,6 +267,26 @@ def car(name,light=False):
             for j in range(2 if light else 4):
                 z=-1.702+.139*j
                 wire(black,[(s*x,panel(x,z)+.037,z) for x in (.686,.797,.908)],.024,4)
+        elif coupe:
+            # Boca e lábio do duto seguem a seção lateral; não sobrepor a porta.
+            def scoop(z,v):
+                flank=across(z,s,False)
+                return add(lerp(flank[2],flank[3],v),(s*.045,0,0))
+            rows=([(-.973,.0,.93),(-.681,.31,.81),(-.589,.6,.72)] if tourer else
+                  [(-.974,-.33,1.23),(-.851,-.3,1.37),(-.655,.07,1.13),(-.592,.89,.95)] if circuit else
+                  [(-.974,.19,1.37),(-.844,-.02,1.34),(-.727,.18,1.06),(-.579,.79,.83)])
+            for (z,lo,hi),(z2,lo2,hi2) in zip(rows,rows[1:]):
+                a,b,c,d=scoop(z,lo),scoop(z2,lo2),scoop(z2,hi2),scoop(z,hi)
+                black.face([a,b,c,d],(s,0,0))
+                # As bordas mergulham no paralama. Sem tampas flutuantes.
+                for x0,x1,normal in ((a,b,(0,-1,0)),(d,c,(0,1,0))):
+                    body.face([x0,x1,add(x1,(-s*.077,0,0)),add(x0,(-s*.077,0,0))],normal)
+                if z==rows[0][0]:
+                    body.face([a,d,add(d,(-s*.077,0,0)),add(a,(-s*.077,0,0))],(0,0,-1))
+            wire(alloy if tourer else body,[scoop(z,lo) for z,lo,hi in rows],.016 if tourer else .023,4,'duto')
+            if circuit and not light:
+                for v in (.12,.48,.84):
+                    wire(inside,[add(scoop(z,v),(s*.014,0,0)) for z in (-.962,-.826,-.680)],.017,4)
         elif sport:
             poly=[(-.968,.335),(-.598,.425),(-.577,.601),(-.838,.676),(-.968,.656)]
             black.face([(s*(width(z)+.009),y,z) for z,y in poly],(s,0,0))
@@ -265,9 +299,14 @@ def car(name,light=False):
         k=clamp((z-rb)/(rf-rb))
         taper=.029 if sport else .027 if van else .044 if hatch else .102 if retro else .055 if lux else .077
         drop=.029 if sport or van or duna else .055 if retro else .043
+        if coupe:
+            taper=.092 if berlinetta else .065 if tourer else .044
+            drop=.078 if berlinetta else .049
         return (s*(rw-taper*(2*k-1)**2),roof-.034-drop*(2*k-1)**2,z)
     def roofpt(z,u):
-        x,y,z=roofedge(z,1);return (x*u,y+.034*(1-u*u),z)
+        x,y,z=roofedge(z,1)
+        roof_valley=.036*(1-abs(u))**2 if berlinetta else 0
+        return (x*u,y+.034*(1-u*u)-roof_valley,z)
     us=[-1,-.65,0,.65,1] if light else [-1,-.92,-.73,-.47,-.23,0,.23,.47,.73,.92,1]
     rz=[mix(rb,rf,i/(3 if light else 7)) for i in range(4 if light else 8)]
     for a,b in zip(rz,rz[1:]):bridge(upper,[roofpt(a,f) for f in us],[roofpt(b,f) for f in us],(0,1,0),'crown')
@@ -278,6 +317,9 @@ def car(name,light=False):
         ts=[0,.49,1] if light else [0,.045,.3,.57,.83,.961,1]
         for a,b in zip(ts,ts[1:]):bridge(black if b<.05 or a>.95 else glass,[pane(a,u) for u in us],[pane(b,u) for u in us],(0,.67,end),'window'+str(end))
         for s in [-1,1]:wire(upper,[pane(t,s) for t in ts],.040 if end>0 else (.069 if hatch else .05),5 if light else 7,'frame')
+        if end<0 and berlinetta:
+            # Espinha do vidro bipartido, contínua do teto até o porta-malas.
+            wire(body,[pane(t,0) for t in ts],.032,5,'travessa')
         inside.face([(-edge(base),panel(edge(base),base)-.005,base),(edge(base),panel(edge(base),base)-.005,base),(.71,.41,base),(-.71,.41,base)],(0,0,-end))
     for s in [-1,1]:
         zs=sorted({z for z in stations if cb<=z<=cf}|{cb,cf,rb,rf,-.543,.65})
@@ -335,7 +377,7 @@ def car(name,light=False):
         for (x,y),(xx,yy) in zip(pts,pts[1:]):plate(target,e,[(x,y),(xx,yy),(xx,yy+h),(x,y+h)],d)
     for e in (-1,1):
         z=e*L;half=width(z);h=height(z)
-        cuts=(-1,-.95,-.84,-.57,0,.57,.84,.95,1) if light and not sport else (
+        cuts=(-1,-.95,-.84,-.57,0,.57,.84,.95,1) if light and (not sport or coupe) else (
             -1,-.95,-.845,-.71,-.54,-.30,0,.30,.54,.71,.845,.95,1)
         xs=[half*f for f in cuts]
         def row(x):
@@ -356,7 +398,7 @@ def car(name,light=False):
             if sport:
                 for s in (-1,1):
                     shape(black,[(1.874,.103,.162,.201,s*.84),(2.158,.144,.144,.204,s*.766),
-                        (2.251,.23,.142,.181,s*.547),(2.284,.097,.151,.173,s*.356)])
+                        (2.251,.23,.142,.181,s*.547),(2.284,.097,.151,.173,s*.356)],not (coupe and light))
                     if name in ('Track','Vento','Arraia') and not light:
                         for i in range(2):
                             y0=.238+i*.069
@@ -407,6 +449,33 @@ def car(name,light=False):
                     plate(black,1,[(s*x,y) for x,y in [(.29,.255),(.515,.431),(.758,.456),(.794,.254),(.439,.209)]],.025)
                     band(body,1,[(s*.413,.246),(s*.57,.338),(s*.765,.35)],.019,.037)
                     wire(black,[(s*x,panel(x,z)+.01,z) for x,z in [(.124,2.17),(.285,1.841),(.427,1.56),(.483,1.361)]],.010,4)
+                elif coupe:
+                    lamp=part(4,0,(s*.561,nose-.052,2.205))
+                    if tourer:
+                        plate(black,1,[(s*x,nose+y0) for x,y0 in ((.25,-.082),(.437,-.137),(.729,-.121),(.768,-.046),(.338,-.019))],.012)
+                        band(lamp,1,[(s*.306,nose-.071),(s*.49,nose-.091),(s*.698,nose-.077)],.031,.029)
+                        band(alloy,1,[(s*.036,.287),(s*.353,.305),(s*.539,.407)],.014,.034)
+                    elif circuit:
+                        plate(black,1,[(s*x,y0) for x,y0 in ((.286,.274),(.711,.225),(.747,.49),(.476,.502))],.019)
+                        band(lamp,1,[(s*.454,.427),(s*.566,.456),(s*.721,.447)],.025,.03)
+                        band(body,1,[(s*.329,.254),(s*.591,.345),(s*.737,.381)],.024,.033)
+                    else:
+                        plate(black,1,[(s*x,y0) for x,y0 in ((.31,.318),(.574,.307),(.731,.396),(.707,.543),(.543,.503))],.019)
+                        for k in range(2):
+                            band(lamp,1,[(s*(.523+.068*k),.421),(s*(.554+.068*k),.437)],.044,.031)
+                        band(body,1,[(s*.259,.287),(s*.521,.334),(s*.714,.412)],.027,.031)
+                    # Lentes em relevo no capô, independentes da máscara frontal.
+                    stations_lamp=([(.54,.69,2.151),(.59,.785,2.082),(.714,.811,1.974),(.814,.836,1.817)] if berlinetta
+                        else [(.447,.751,2.152),(.552,.782,2.045),(.818,.848,1.969)] if circuit
+                        else [(.408,.718,2.151),(.482,.774,2.082),(.741,.797,1.996)])
+                    def lens(pair):
+                        x0,x1,z=pair
+                        return [(s*x,panel(x,z)+.017,z) for x in (x0,(x0+x1)*.5,x1)]
+                    for a,b in zip(stations_lamp,stations_lamp[1:]):
+                        bridge(black,lens(a),lens(b),(0,1,.46),'lente')
+                    for t in ((.24,.71) if circuit else (.51,)):
+                        wire(lamp,[add(lerp(lens(row)[0],lens(row)[-1],t),(0,.012,0))
+                                   for row in stations_lamp],.014,4,'led')
                 elif duna:
                     lamp=part(4,0,(s*.606,.823,2.206))
                     plate(black,1,[(0,.572),(s*.758,.572),(s*.814,.891),(s*.782,.94),(0,.93)],.015)
@@ -482,6 +551,14 @@ def car(name,light=False):
                 elif lux:
                     for dy in (.009,.049):
                         band(red,-1,[(0,y+dy),(s*.398,y+dy),(s*.718,y+dy-.016)],.019,.033)
+                elif tourer:
+                    band(black,-1,[(0,y-.036),(s*.711,y-.031)],.104,.021)
+                    band(red,-1,[(0,y+.035),(s*.476,y+.033),(s*.677,y-.009)],.027,.033)
+                    band(alloy,-1,[(s*.343,y-.046),(s*.727,y-.034)],.011,.036)
+                elif circuit:
+                    for j in (0,1,2):
+                        x=.315+.133*j
+                        band(red,-1,[(s*x,y-.021),(s*(x+.069),y+.007)],.061,.029)
                 elif name=='Voluta':
                     for cx in (.408,.616):
                         ring=[fascia(s*(cx+.058*cos(k*pi/9)),y+.025+.053*sin(k*pi/9),-1,.027) for k in range(19)]
@@ -537,6 +614,18 @@ def car(name,light=False):
         # A long, arched rear deck rib makes the berlinetta read separately from the track car.
         for s in (-1,1):
             wire(body,[(s*edge(z),height(z)+.015,z) for z in (-2.096,-1.95,-1.72,-1.61)],.03,5)
+    if tourer:
+        # Aerofólio baixo bipartido para não obstruir o vidro traseiro.
+        for s in (-1,1):
+            shape(body,[(-2.175,.296,.845,.936,s*.415),(-2.071,.33,.862,.921,s*.436),(-1.997,.25,.866,.89,s*.471)],not light)
+    if circuit:
+        for s in (-1,1):
+            shape(black,[(-2.129,.017,1.171,1.31,s*.892),(-2.05,.021,1.138,1.347,s*.892),
+                         (-1.852,.016,1.178,1.295,s*.883)],not light)
+            # Entrada de ar na base da asa, no plano do capô traseiro.
+            for j in range(2 if light else 5):
+                z=-1.855+(.16 if light else .08)*j
+                wire(black,[(s*x,panel(x,z)+.019,z) for x in (.181,.328,.524)],.015,4)
     if name in ('Arraia','Track'):
         y=.996 if name=='Arraia' else 1.246
         for s in [-1,1]:shape(black,[(-2.008,.028,height(-2.008),y,s*.589),(-1.878,.025,height(-1.878),y,s*.589)])
@@ -557,7 +646,7 @@ def car(name,light=False):
     if not light:
         for s in [-1,1]:
             if not van:wire(black,[(s*x,panel(x,z)+.005,z) for x,z in [(.45,2.155),(.503,2.038),(.553,1.84),(.59,1.59),(.646,1.35),(.681,cf+.014)]],.004,3)
-            if sport:
+            if sport and not circuit:
                 for j in range(4):
                     z=-1.99+.083*j
                     if z<cb:wire(black,[(s*x,panel(x,z)+.016,z) for x in [.127,.323,.533]],.022,4)

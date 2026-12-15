@@ -279,6 +279,8 @@ namespace CostaLivre
                 protagonista = CostaProtagonista.Montar(visualDio, mesh.transform, Rig, materialDio)
                     ?? CostaProtagonista.Montar(art.Protagonista, mesh.transform, Rig);
             }
+            rostoBase = new CanaisFaciais(skinRenderers.Length == 1 ? skinRenderers[0] : null);
+            rostoAlternativo = new CanaisFaciais(protagonista);
         }
 
         // Só avança quando há uma nova base para a camada procedural.
@@ -509,7 +511,9 @@ namespace CostaLivre
             if (casacoInicial != null) casacoInicial.enabled = usar;
             if (protagonista.enabled != usar)
             {
+                Rosto.Aplicar(ultimaExpressao, default);
                 protagonista.enabled = usar;
+                Rosto.Aplicar(default, ultimaExpressao);
                 foreach (SkinnedMeshRenderer renderer in skinRenderers)
                     if (renderer != null)
                         renderer.enabled = !usar;
@@ -573,22 +577,35 @@ namespace CostaLivre
         }
 
         internal void Speak(float mouth, float expression, float progress, Vector3 target, bool gesticular = true,
-            float atencao = 1f, bool emCena = false)
+            float atencao = 1f, bool emCena = false, float segundos = 0f, bool reduzir = false)
         {
-            mouth = Mathf.Clamp01(mouth);
+            if (amostraDaFala == AmostraVisual) return;
+            amostraDaFala = AmostraVisual;
+            CostaExpressao rosto = CostaExpressao.Ler(mouth, expression, progress, atencao, segundos,
+                reduzir || Application.isMobilePlatform);
+            AtualizarRosto(rosto);
+            mouth = rosto.Boca;
+            atencao = rosto.Peso;
+            if (atencao <= 0f)
+            {
+                ClearExpression();
+                return;
+            }
             expression = Mathf.Clamp(expression, -1f, 1f);
-            progress = Mathf.Clamp01(progress);
-            if (jaw != null && jaw.parent != null)
+            // Os três FBX originais não pintam pesos na mandíbula. A forma é a
+            // primeira opção; reservar a junta para uma pele sem esse canal.
+            if (!Rosto.TemFala && jaw != null && jaw.parent != null)
                 jaw.rotation = Quaternion.AngleAxis(mouth * 20, Root.right) * jaw.parent.rotation * jawRest;
-            float emphasis = Mathf.Sin(progress * Mathf.PI);
-            Head.rotation = Quaternion.AngleAxis(expression * emphasis * 7 + mouth * 1.75f, Root.right) * Head.rotation;
+            float emphasis = Mathf.Sin(progress * Mathf.PI) * atencao;
+            float balanco = (expression * emphasis * 7 + mouth * 1.75f) * (reduzir ? .32f : 1f);
+            Head.rotation = Quaternion.AngleAxis(balanco, Root.right) * Head.rotation;
             if (emCena)
             {
                 float aceno = CostaPlanos.Enfase(progress, expression) * atencao;
                 Chest.rotation = Quaternion.AngleAxis(aceno * 2.2f, Root.right) * Chest.rotation;
                 Head.rotation = Quaternion.AngleAxis(aceno * 4.2f, Root.right) * Head.rotation;
             }
-            OlharPara(target, target == Root.position ? 0f : .88f * atencao);
+            OlharPara(target, target == Root.position ? 0f : reduzir ? .44f : .88f, atencao);
             if (gesticular && progress is > .08f and < .88f && target != Root.position)
                 PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * Mathf.Max(0f, expression));
         }
@@ -612,6 +629,7 @@ namespace CostaLivre
 
         internal void ClearExpression()
         {
+            AtualizarRosto(default);
             anguloDoOlhar = Vector2.zero;
             if (jaw != null) jaw.localRotation = jawRest;
             if (leftEye != null) leftEye.localRotation = leftEyeRest;

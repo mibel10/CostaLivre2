@@ -35,6 +35,7 @@ namespace CostaLivre
         private const float SkipBlendSeconds = .44f;
         private float skipElapsed = -1f;
         private Pose skipFrom;
+        private HarborCharacter.SaidaDeFala saidaDoAtor, saidaDaResposta;
         private float skipFromFov;
         private float elapsed, mouth;
         private int activeLine = -1;
@@ -223,6 +224,9 @@ namespace CostaLivre
             {
                 skipElapsed += Mathf.Min(Time.unscaledDeltaTime, .05f);
                 float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(skipElapsed / SkipBlendSeconds));
+                float dt = Mathf.Min(.05f, Time.unscaledDeltaTime);
+                saidaDoAtor.Misturar(actor, blend, dt);
+                if (interlocutor != null && interlocutor != actor) saidaDaResposta.Misturar(interlocutor, blend, dt);
                 camera.transform.SetPositionAndRotation(Vector3.Lerp(skipFrom.position, gameplay.position, blend),
                     Quaternion.Slerp(skipFrom.rotation, gameplay.rotation, blend));
                 camera.fieldOfView = Mathf.Lerp(skipFromFov, gameplayFov, blend);
@@ -335,7 +339,15 @@ namespace CostaLivre
                 var falante = narracao || (line & 1) != 0 && interlocutor != null ? interlocutor : actor;
                 falante?.Speak(mouth, entry.expression, local / entry.seconds,
                     narracao ? actor.Root.position + Vector3.up * 1.5f : World(entry.gestureTarget),
-                    gesticular: !suave, atencao: foco, emCena: !suave);
+                    gesticular: !suave, atencao: foco, emCena: !suave, segundos: local, reduzir: suave);
+                // Numa conversa presencial, a outra pessoa escuta: não reutilizar
+                // a voz nem fingir que a narração por rádio está em cena.
+                if (falante != null && interlocutor != null && actor != interlocutor)
+                {
+                    var ouvinte = falante == actor ? interlocutor : actor;
+                    ouvinte.Speak(0f, entry.expression * .34f, local / entry.seconds,
+                        falante.Head.position, gesticular: false, atencao: foco * .68f, segundos: local, reduzir: suave);
+                }
             }
 
             director.time = time;
@@ -445,8 +457,8 @@ namespace CostaLivre
             skipFromFov = camera.fieldOfView;
             skipElapsed = 0f;
             voice.Stop();
-            actor.ClearExpression();
-            interlocutor?.ClearExpression();
+            saidaDoAtor = new HarborCharacter.SaidaDeFala(actor);
+            if (interlocutor != null) saidaDaResposta = new HarborCharacter.SaidaDeFala(interlocutor);
             brain.enabled = false;
             director.Stop();
             camera.transform.SetPositionAndRotation(skipFrom.position, skipFrom.rotation);

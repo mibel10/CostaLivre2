@@ -104,7 +104,12 @@ namespace CostaLivre
                 return;
             }
             Vector3 separacao = jogador - interlocutorDaOrla.Root.position;
-            if (separacao.sqrMagnitude > 12f * 12f) return;
+            if (separacao.sqrMagnitude > 12f * 12f)
+            {
+                interlocutorDaOrla.ClearExpression();
+                interlocutorDaOrla = null;
+                return;
+            }
             Vector3 olhar = jogador + Vector3.up * 1.5f;
             Vector3 rumo = Vector3.ProjectOnPlane(separacao, Vector3.up);
             if (rumo.sqrMagnitude > .03f)
@@ -113,7 +118,7 @@ namespace CostaLivre
             // Não simula fala gravada quando uma cena só tem texto.
             bool leve = Application.isMobilePlatform;
             interlocutorDaOrla.Speak(0f, orlaPesoDaFala * (leve ? .5f : 1f), 1f - restante / 1.9f,
-                olhar, gesticular: !leve);
+                olhar, gesticular: !leve, atencao: CostaPlanos.Atencao(1.9f - restante, 1.9f), segundos: 1.9f - restante);
         }
 
         private static readonly Vector3 OrlaDaAbertura = new(46f, .13f, 277f);

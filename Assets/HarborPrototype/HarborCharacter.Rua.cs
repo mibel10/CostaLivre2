@@ -64,7 +64,7 @@ namespace CostaLivre
             Rig.Repor();
             palmasFechadas = 0;
             escalaNoCarro = false;
-            anguloDoOlhar = Vector2.zero;
+            ClearExpression();
             ClearFootContacts();
             ritmoDaPose = default;
             hasHeading = marchando = false;

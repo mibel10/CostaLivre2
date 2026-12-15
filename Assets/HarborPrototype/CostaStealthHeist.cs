@@ -633,9 +633,8 @@ namespace CostaLivre
 
                 res.Body.Root.position = res.CurrentPos;
                 res.Body.Root.rotation = Quaternion.Euler(0f, res.Yaw, 0f);
-                res.Body.AnimateDistance(moving ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle, distToPlayer * distToPlayer);
-                if (res.Sleeping)
-                    res.Body.CrouchPose();
+                res.Body.AmostrarRepousoDeNpc(moving ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle,
+                    distToPlayer * distToPlayer, res.Sleeping);
             }
 
             return consumedInteract;

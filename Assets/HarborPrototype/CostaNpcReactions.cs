@@ -693,8 +693,9 @@ namespace CostaLivre
             {
                 if (Agent != null && Agent.enabled && Agent.isOnNavMesh)
                     Agent.isStopped = true;
-                if (Surrender == SurrenderState.Kneeling)
-                    Character.CrouchPose();
+                // Moradores simulados já recebem esta camada em Morador, inclusive nas réplicas.
+                if (!externalTick && Surrender == SurrenderState.Kneeling)
+                    Character.AmostrarRepousoDeNpc(HarborCharacter.Motion.Idle, 0f, true);
             }
             else if (Agent != null && Agent.enabled && Agent.isOnNavMesh && recoverTimer <= 0f && Agent.isStopped)
             {

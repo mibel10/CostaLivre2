@@ -4836,8 +4836,7 @@ namespace CostaLivre
                 grounded, crouching, compression, wallReaction, pesoLocal: true);
             if (grounded && landing <= 0)
                 playerBody.DirectionalGait(groundVelocity, HarborArsenal.SprintSpeed(arsenal.Slot), turnAngle, brakeWeight);
-            if (crouching)
-                playerBody.CrouchPose();
+            playerBody.AplicarPosturaBaixa(grounded);
             if (grounded)
                 playerBody.PlantFeet(player);
 

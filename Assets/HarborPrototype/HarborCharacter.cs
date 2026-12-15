@@ -580,6 +580,8 @@ namespace CostaLivre
             passadaDoAtor = default;
             temOrigem = false;
             balancoDeApoio = Vector2.zero;
+            posturaBaixa = default;
+            crouchDrop = 0f;
         }
 
         private static bool IsGait(Motion motion) => motion is Motion.Walk or Motion.Run;
@@ -615,7 +617,7 @@ namespace CostaLivre
         private Vector2 velocidadeDaPostura;
 
         internal void BodyMotion(Vector3 velocity, Vector3 acceleration, bool grounded, bool crouched,
-            float landing, float impact, bool pesoLocal = false)
+            float landing, float impact, bool pesoLocal = false, bool reposicionar = false)
         {
             float dt = Mathf.Min(0.10f, Time.deltaTime);
             Vector3 localVelocity = Root.InverseTransformDirection(velocity);
@@ -640,7 +642,8 @@ namespace CostaLivre
             float drive = Mathf.Clamp(localVelocity.z * 0.88f + localAccel.z * 0.13f, -5, 10);
             lateralLean = Mathf.Lerp(lateralLean, grounded ? twist : twist * 0.42f, damping);
             pitchLean = Mathf.Lerp(pitchLean, drive, damping);
-            crouchDrop = Mathf.MoveTowards(crouchDrop, crouched ? 0.38f : 0, dt * 2.8f);
+            posturaBaixa.Avancar(crouched && grounded, dt, reposicionar);
+            crouchDrop = posturaBaixa.Queda;
             float apoio = pesoLocal && grounded ? Mathf.InverseLerp(4f, 29f, localAccel.magnitude) * .048f : 0f;
             float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
             if (grounded && activeMotion == Motion.Run)
@@ -648,8 +651,9 @@ namespace CostaLivre
                 float impulso = CostaPassada.Apoio(cicloDeApoio, true, 0) + CostaPassada.Apoio(cicloDeApoio, true, 1);
                 compressaoDeMovimento += .033f * impulso * mixer.GetInputWeight((int)Motion.Run);
             }
-            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio + compressaoDeMovimento) +
-                Vector3.up * caladoBob;
+            // Não somar a compressão completa da aterrissagem aos joelhos já flexionados.
+            float compressao = (landing * .24f + apoio + compressaoDeMovimento) * (1f - .86f * posturaBaixa.Peso);
+            mesh.transform.localPosition = Vector3.down * (crouchDrop + compressao) + Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
             Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
                 Quaternion.Inverse(Root.rotation) * Chest.rotation;
@@ -905,12 +909,6 @@ namespace CostaLivre
             }
         }
 
-        internal void CrouchPose()
-        {
-            AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new Vector3(0.16f, 0.085f, -0.02f)), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new Vector3(-0.16f, 0.085f, -0.02f)), Root.forward);
-        }
-
         internal void PoseSlide(float progress)
         {
             if (activeMotion != Motion.Idle)
@@ -918,7 +916,9 @@ namespace CostaLivre
             else
                 Animate(Motion.Idle);
             float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.68f, 1f, progress));
-            mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, .38f, settle);
+            posturaBaixa.Avancar(true, 0f, imediato: true);
+            crouchDrop = posturaBaixa.Queda;
+            mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, crouchDrop, settle);
             Chest.rotation = Quaternion.AngleAxis(Mathf.Lerp(-25f, 6f, settle), Root.right) * Chest.rotation;
             AlignLimb(rightThigh, rightCalf, rightFoot,
                 Root.TransformPoint(new Vector3(.19f, .085f, Mathf.Lerp(.59f, .02f, settle))), Root.forward);

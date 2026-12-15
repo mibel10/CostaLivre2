@@ -318,10 +318,11 @@ namespace CostaLivre
                     if (grounded)
                         model.Body.DirectionalGait(model.Velocity, HarborArsenal.SprintSpeed(avatar.equipped), 0f, 0f);
                     if (rollPose < 0)
+                    {
                         model.Body.BodyMotion(model.Velocity, (model.Velocity - oldVelocity) / dt,
-                            grounded, avatar.crouched, avatar.landingCompression, 0);
-                    if (avatar.crouched)
-                        model.Body.CrouchPose();
+                            grounded, avatar.crouched, avatar.landingCompression, 0, reposicionar: snap);
+                        model.Body.AplicarPosturaBaixa(grounded);
+                    }
                     if (grounded && (position - camera.transform.position).sqrMagnitude < 26f * 26f)
                         model.Body.PlantFeet();
                     DrawWeapon(model, avatar);

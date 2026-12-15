@@ -41,7 +41,7 @@ namespace CostaLivre
 
         // O deslocamento já inclui os passos de simulação sem amostra visual.
         // Só sobreponha gestos quando o grafo realmente fornecer uma nova pose.
-        internal bool AmostrarMorador(float velocidade, float distancia2)
+        internal bool AmostrarMorador(float velocidade, float distancia2, bool agachado = false)
         {
             // CullUpdateTransforms não reaplica o clipe fora da câmera.
             // Não acumule rotações procedurais numa pose que ficou congelada.
@@ -60,6 +60,7 @@ namespace CostaLivre
             PassoRemoto(motion != Motion.Idle, motion == Motion.Run, false, metros,
                 velocidade, motion == Motion.Run ? 1.1f : .72f, !temOrigem || metros > 1.5f,
                 tempoAmostrado: tempo);
+            AgacharMorador(agachado, tempo);
             ultimaAmostra = posicao;
             temOrigem = true;
             return true;

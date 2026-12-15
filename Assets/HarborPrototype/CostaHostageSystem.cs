@@ -412,10 +412,8 @@ namespace CostaLivre
 
                 bool crouched = h.Fear >= 0.60f && !h.ArmedReacting;
                 bool aimingGun = h.ArmedReacting;
-                h.Body.AnimateDistance(HarborCharacter.Motion.Idle, distToSite * distToSite);
-                if (crouched)
-                    h.Body.CrouchPose();
-                else if (aimingGun)
+                h.Body.AmostrarRepousoDeNpc(HarborCharacter.Motion.Idle, distToSite * distToSite, crouched);
+                if (!crouched && aimingGun)
                     h.Body.HoldWeapon(true, 0f, true);
             }
         }

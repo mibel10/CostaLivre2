@@ -64,11 +64,10 @@ namespace CostaLivre
             float velocidade, float distancia2, float relogio, bool leve,
             Vector3? ponto = null, bool conversando = false)
         {
-            if (!AmostrarMorador(velocidade, distancia2)) return;
+            if (!AmostrarMorador(velocidade, distancia2, tarefa == CostaCitizenActivity.Surrendered)) return;
             if (tarefa is CostaCitizenActivity.Dead or CostaCitizenActivity.Injured or CostaCitizenActivity.Surrendered)
             {
                 GuardarObjetos();
-                if (tarefa == CostaCitizenActivity.Surrendered) CrouchPose();
                 return;
             }
 

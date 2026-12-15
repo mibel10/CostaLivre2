@@ -38,12 +38,7 @@ namespace CostaLivre.Editor
             string output = Environment.GetEnvironmentVariable("COSTA_UWP_OUTPUT");
             output = Path.GetFullPath(string.IsNullOrWhiteSpace(output) ? "Builds/UWP" : output);
 
-            string[] scenes = EditorBuildSettings.scenes
-                .Where(scene => scene.enabled && !string.IsNullOrWhiteSpace(scene.path))
-                .Select(scene => scene.path)
-                .ToArray();
-            if (scenes.Length == 0)
-                throw new InvalidOperationException("No enabled scenes found in EditorBuildSettings for UWP build.");
+            string[] scenes = CostaCenasDoBuild.Habilitadas();
 
             Directory.CreateDirectory(output);
 

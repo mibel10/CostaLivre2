@@ -1,3 +1,4 @@
+using CostaLivre.Editor;
 using System;
 using System.Collections.Generic;
 using CostaLivre;
@@ -101,4 +102,19 @@ using (var cena = new CostaCicloDeCena())
     Exigir(!cena.Avancar(out var destino) && destino == null &&
         cidadeLiberada == anterior + 1, "Descarregamento no meio da montagem");
 }
+const string inicial = CostaCenasDoBuild.Inicial;
+string[] corretas = CostaCenasDoBuild.Validar(new[] { inicial, "A", "B" }, _ => true);
+Exigir(string.Join(";", corretas) == inicial + ";A;B", "Ordem do build");
+void Recusar(params string[] caminhos)
+{
+    try { CostaCenasDoBuild.Validar(caminhos, nome => nome != "ausente"); }
+    catch (InvalidOperationException) { testes++; return; }
+    throw new Exception("Build aceito indevidamente: " + string.Join(";", caminhos));
+}
+Recusar();
+Recusar("Cenário de autoria", inicial);
+Recusar(inicial, "ausente");
+Recusar(inicial, " ");
+Recusar(inicial, "A", "a");
+
 Console.WriteLine($"{testes} verificações de ciclo de cena passaram, incluindo 500 ciclos completos (.NET).");

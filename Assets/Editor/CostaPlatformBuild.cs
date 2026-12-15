@@ -56,12 +56,7 @@ namespace CostaLivre.Editor
             if (!BuildPipeline.IsBuildTargetSupported(group, target))
                 throw new InvalidOperationException($"Unity build support for {target} is unavailable.");
 
-            string[] scenes = EditorBuildSettings.scenes
-                .Where(scene => scene.enabled && !string.IsNullOrWhiteSpace(scene.path))
-                .Select(scene => scene.path)
-                .ToArray();
-            if (scenes.Length == 0)
-                throw new InvalidOperationException($"No enabled scenes found in EditorBuildSettings for {target} build.");
+            string[] scenes = CostaCenasDoBuild.Habilitadas();
 
             string output = ensaio ? null : Environment.GetEnvironmentVariable("COSTA_BUILD_OUTPUT");
             output = Path.GetFullPath(string.IsNullOrWhiteSpace(output) ? defaultOutput : output);

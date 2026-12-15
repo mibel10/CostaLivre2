@@ -603,6 +603,7 @@ namespace CostaLivre
             if (horaIgual && !movingPalette && Mathf.Abs(weather.Rain - conditions.Rain) < .015f &&
                 Mathf.Abs(weather.Clouds - conditions.Clouds) < .015f && Mathf.Abs(weather.Mist - conditions.Mist) < .015f &&
                 Mathf.Abs(weather.Wet - conditions.Wet) < .015f &&
+                (weather.Flash == 0f) == (conditions.Flash == 0f) &&
                 Mathf.Abs(weather.Flash - conditions.Flash) < .015f)
             {
                 if (hour.HasValue) daylight.MoverSol(hour.Value);

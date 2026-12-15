@@ -76,6 +76,8 @@ namespace CostaLivre
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
         private int presetDoVidro = -1;
         private float lastWet = -1;
+        private static readonly int Temporal = Shader.PropertyToID("_CostaTemporal");
+        private bool semShaderDeChuva;
         private int rainPreset = -1;
         private int rainMobileTier = -1;
         private int rainLevel = -1;
@@ -196,16 +198,18 @@ namespace CostaLivre
                 lastWet = wet;
                 art.SetSurfaceWetness(wet);
             }
-            if (hour.HasValue && weather.Rain > 0.015f && rain == null)
+            bool chovendo = hour.HasValue && weather.Rain > .015f;
+            if (chovendo && rain == null && !semShaderDeChuva)
                 CreateRain();
+            bool mobile = Application.isMobilePlatform;
+            int tierDeChuva = mobile ? mobileTier : Mathf.Min(4, pressaoGrafica / 2);
+            float campo = chovendo ? CostaAderecosVivos.CampoDeVento(observador, emJogo ? Time.time : Time.unscaledTime) : 0f;
+            var cortina = CostaClimaVisual.Cortina(chovendo ? weather.Rain : 0f, campo, mobile, preset, tierDeChuva);
+            float noite = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f;
             AtualizarAbrigo(art, observador, camera.transform.position, carro, emJogo && weather.Rain > .015f);
             if (rain != null)
             {
-                bool mobile = Application.isMobilePlatform;
-                int tierDeChuva = mobile ? mobileTier : Mathf.Min(4, pressaoGrafica / 2);
-                float emissionBudget = (mobile ? .72f : 1f) - .10f * tierDeChuva;
-                int level = hour.HasValue && weather.Rain > .015f
-                    ? Mathf.Max(1, Mathf.RoundToInt(weather.Rain * 48f * emissionBudget)) : 0;
+                int level = cortina.Nivel;
                 var emission = rain.emission;
                 if (rainPreset != preset || rainMobileTier != tierDeChuva)
                 {
@@ -213,15 +217,16 @@ namespace CostaLivre
                     rainMobileTier = tierDeChuva;
                     rainLevel = -1;
                     var main = rain.main;
-                    main.maxParticles = mobile ? 320 - 50 * tierDeChuva : 640 - 80 * tierDeChuva;
+                    main.maxParticles = cortina.Maximo;
                     var collision = rain.collision;
-                    collision.enabled = preset >= 3 && tierDeChuva == 0;
+                    // O recorte analítico de tetos e cabines continua em todos os perfis.
+                    collision.enabled = cortina.Colisao;
                     collision.quality = ParticleSystemCollisionQuality.Low;
                 }
                 if (rainLevel != level)
                 {
                     rainLevel = level;
-                    emission.rateOverTime = (preset >= 3 ? 520 : preset == 2 ? 300 : 160) * level / 48f;
+                    emission.rateOverTime = cortina.PorSegundo * level / 48f;
                     emission.enabled = level > 0;
                 }
                 if (level > 0)
@@ -230,10 +235,11 @@ namespace CostaLivre
                     if ((center - priorCenter).sqrMagnitude > rainRange * rainRange)
                         rain.Clear();
                     priorCenter = center;
-                    float rajada = CostaChuvaOrla.Rajada(weather.Rain);
                     var vento = rain.velocityOverLifetime;
-                    vento.x = 2.4f + rajada * 5f;
-                    vento.z = .8f + rajada * 1.6f;
+                    vento.x = cortina.X;
+                    vento.z = cortina.Z;
+                    rainMaterial.SetVector(Temporal, new Vector4(weather.Rain, cortina.Rajada, noite,
+                        Mathf.Clamp01(weather.Mist + weather.Rain * .77f)));
                     // Com 12 m de queda a 20 m/s a cortina antiga ficava atrás
                     // do carro em alta velocidade. Antecipe sem aumentar a emissão.
                     Vector3 frente = camera.transform.forward;
@@ -241,28 +247,33 @@ namespace CostaLivre
                     Vector3 antecipa = carro == null ? Vector3.zero :
                         carro.Root.forward * Mathf.Clamp(carro.SignedSpeed * .56f, -6f, 40f);
                     rain.transform.position = center + Vector3.up * 12 + frente * 4.4f + antecipa -
-                        new Vector3(1.44f + rajada * 3f, 0f, .48f + rajada * .96f);
+                        new Vector3(cortina.X * .6f, 0f, cortina.Z * .6f);
                     if (!rain.isPlaying)
                         rain.Play();
                 }
-                else if (rain.isEmitting || !hour.HasValue && rain.isPlaying)
-                    rain.Stop(true, hour.HasValue ? ParticleSystemStopBehavior.StopEmitting
-                        : ParticleSystemStopBehavior.StopEmittingAndClear);
+                // emission.enabled já é falso aqui; isEmitting não detecta o
+                // sistema vazio em loop. Drene na rua e limpe ao sair do mundo.
+                else if (!hour.HasValue && (rain.isPlaying || rain.particleCount != 0))
+                    rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                else if (rain.isPlaying)
+                    rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             }
 
             if (wet > .06f && emJogo && chuvaDaOrla == null)
                 chuvaDaOrla = new CostaChuvaOrla(root);
             chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
-                hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
-                preset, mobileTier, art.PocasDaRua, carro, frota, trafego);
+                noite, preset, tierDeChuva, cortina.Rajada, art.PocasDaRua, carro, frota, trafego);
             UpdateReflections(hour, camera.transform.position, preset, mobileTier, pressaoGrafica, weather);
         }
 
         private void CreateRain()
         {
             Shader shader = Resources.Load<Shader>("Harbor/CoastalRain");
-            if (shader == null)
+            if (shader == null || !shader.isSupported)
+            {
+                semShaderDeChuva = true;
                 return;
+            }
 
             GameObject emitter = new GameObject("World rain");
             emitter.SetActive(false);
@@ -271,7 +282,7 @@ namespace CostaLivre
             var main = rain.main;
             main.playOnAwake = false;
             main.useUnscaledTime = true;
-            main.maxParticles = 640;
+            main.maxParticles = Application.isMobilePlatform ? 320 : 520;
             main.startSpeed = 0;
             main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.026f);
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.62f, 0.92f);
@@ -287,7 +298,7 @@ namespace CostaLivre
             velocity.y = new ParticleSystem.MinMaxCurve(-20f);
             velocity.z = new ParticleSystem.MinMaxCurve(0.8f);
             var collision = rain.collision;
-            collision.enabled = true;
+            collision.enabled = false;
             collision.type = ParticleSystemCollisionType.World;
             collision.quality = ParticleSystemCollisionQuality.Medium;
             collision.enableDynamicColliders = false;

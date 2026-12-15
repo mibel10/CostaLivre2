@@ -29,6 +29,27 @@ foreach (float baseDaPista in new[] { 0f, .3f, .7f, 1f })
     }
 }
 Check(CostaClimaVisual.Aderencia(.8f, float.NaN, 58,56) == CostaClimaVisual.Aderencia(.8f,0,0,0));
+// Chuva local: sinal da vegetação, teto de partículas e queda de orçamento.
+// A frente desloca a origem da cortina em 0,6 s, sem alterar aderência ou relógio.
+foreach (bool movel in new[]{true,false})
+for (int perfil = 0; perfil <= 4; ++perfil)
+foreach (float chuva in new[] { float.NaN, -.2f, .015f, .016f, .49f, 1f, 1.7f })
+foreach (float vento in new[] { float.NaN, -1f, -.35f, .17f, .84f, 1f })
+{
+    int anteriorNivel = 48, anteriorMaximo = movel ? 320 : 520;
+    for (int pressao = 0; pressao <= 6; ++pressao)
+    {
+        var gotas = CostaClimaVisual.Cortina(chuva, vento, movel, perfil, pressao);
+        Check(gotas.Nivel <= anteriorNivel && gotas.Nivel >= 0 && gotas.Maximo <= anteriorMaximo && gotas.Maximo > 0);
+        Check((chuva > .015f) == (gotas.Nivel > 0));
+        Check(!gotas.Colisao || pressao == 0 && perfil >= (movel ? 4 : 3));
+        Check(gotas.Rajada >= 0 && gotas.Rajada <= CostaClimaVisual.Unidade(chuva));
+        Check(gotas.X is >= 2.4f and <= 7.4f && gotas.Z is >= .54f and <= 2.62f);
+        Check(gotas.PorSegundo <= (perfil < 2 ? 160 : perfil < 3 ? 300 : 520));
+        anteriorNivel = gotas.Nivel;
+        anteriorMaximo = gotas.Maximo;
+    }
+}
 // O vento cruza o zero, corre entre bairros e teleporta. Nenhum pivô
 // próximo pode ficar fora da fila ou conservar o gesto após a saída.
 {

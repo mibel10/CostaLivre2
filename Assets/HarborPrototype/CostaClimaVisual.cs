@@ -33,6 +33,24 @@ namespace CostaLivre
         internal static float Aderencia(float umidade, float temporal, float x, float z) =>
             1f - .36f * Math.Max(Unidade(umidade), temporal > 0f ? TemporalNaOrla(temporal, x, z) : 0f);
 
+        // O corredor de vento que dobra roupa e palmeira também carrega
+        // a chuva. Estes valores só servem à apresentação, nunca à aderência.
+        internal static (float X, float Z, float Rajada, int Nivel, int Maximo, int PorSegundo, bool Colisao)
+            Cortina(float chuva, float campo, bool movel, int perfil, int pressao)
+        {
+            chuva = Unidade(chuva);
+            float frente = Unidade((campo + .35f) / 1.35f);
+            float rajada = chuva * frente * frente * (3f - 2f * frente);
+            int custo = Math.Max(0, Math.Min(4, pressao));
+            float fator = (movel ? .72f : 1f) - .10f * custo;
+            int nivel = chuva <= .015f ? 0 : Math.Max(1,
+                (int)MathF.Round(chuva * 48f * fator * (.86f + .14f * rajada)));
+            int teto = perfil >= 3 ? 520 : perfil == 2 ? 300 : 160;
+            int maximo = Math.Min(teto, movel ? 320 - 50 * custo : 640 - 80 * custo);
+            return (2.4f + rajada * 5f, .54f + rajada * 1.63f + frente * .44f, rajada, nivel,
+                maximo, teto, perfil >= (movel ? 4 : 3) && custo == 0);
+        }
+
         internal static float HaloUrbano(float noite, float nuvens, float pisoMolhado, float relampago) =>
             Unidade(noite) * (.08f + .26f * Unidade(nuvens) + .18f * Unidade(pisoMolhado)) *
                 (1f - Unidade(relampago));

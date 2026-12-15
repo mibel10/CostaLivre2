@@ -45,32 +45,55 @@ Shader "CostaLivre/CoastalPuddle"
                 output.fog = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
+            // Impactos em coordenadas da rua: poças vizinhas não repetem o
+            // mesmo desenho. O envelope morre antes da fronteira da célula.
+            float2 Onda(float2 pos, float tempo)
+            {
+                float2 celula = floor(pos);
+                float3 h = frac(celula.xyx * float3(.1031, .11369, .13787));
+                h += dot(h, h.yzx + 19.19);
+                h = frac((h.xxy + h.yzz) * h.zyx);
+                float2 d = frac(pos) - (.36 + h.xy * .28);
+                float fase = frac(tempo + h.z);
+                float r = length(d);
+                float crista = saturate(1 - abs(r - fase * .28) * 17);
+                float peso = crista * crista * fase * (1 - fase) * 4;
+                return d * (peso / max(r,.03));
+            }
+
             half4 Fragment(Varyings input) : SV_Target
             {
                 float2 oval = input.uv * 2.0 - 1.0;
                 float borda = dot(oval, oval) + sin(oval.x * 19.0 + oval.y * 9.0) * 0.055
                     + sin(oval.y * 23.0 - oval.x * 6.0) * 0.035;
-                half mascara = 1.0h - smoothstep(0.46h + _Molhado * 0.24h, 0.68h + _Molhado * 0.27h, borda);
+                half mascara = (half)(1.0h - smoothstep(0.46h + _Molhado * 0.24h, 0.68h + _Molhado * 0.27h, borda));
                 half3 normal = half3(0, 1, 0);
-                if (_Detalhe > 0.5h && _Chuva > 0.1h)
+                UNITY_BRANCH if (_Detalhe > 0.5h && _Chuva > 0.1h)
                 {
-                    float2 a = oval - float2(-0.19, 0.34);
-                    float2 b = oval - float2(0.41, -0.13);
-                    float onda = sin(length(a) * 36.0 - _Time.y * 9.0) * 0.028;
-                    onda += sin(length(b) * 29.0 - _Time.y * 13.0) * 0.018;
-                    normal = normalize(half3(onda * _Chuva, 1, -onda * _Chuva));
+                    float2 p = input.positionWS.xz * 1.55;
+                    float2 passo = fwidth(p);
+                    float nitidez = 1 - smoothstep(.026, .105, max(passo.x, passo.y));
+                    UNITY_BRANCH if (nitidez > 0)
+                    {
+                        float2 onda = Onda(p, _Time.y * 1.74);
+                        #if !defined(SHADER_API_MOBILE)
+                            onda += .66 * Onda(p * 1.27 + .43, _Time.y * 2.16);
+                        #endif
+                        onda *= .061 * nitidez * _Chuva;
+                        normal = normalize(half3(onda.x, 1, onda.y));
+                    }
                 }
                 half3 vista = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                half angulo = 1.0h - saturate(dot(normal, vista));
+                half angulo = (half)(1.0h - saturate(dot(normal, vista)));
                 half fresnel = angulo * angulo;
                 half3 reflexo = GlossyEnvironmentReflection(reflect(-vista, normal), input.positionWS,
                     0.17h, 1.0h, GetNormalizedScreenSpaceUV(input.positionCS));
-                half3 agua = lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
+                half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
                 float2 poste = float2(62.0, 35.0 + round((input.positionWS.z - 35.0) / 24.0) * 24.0);
                 float2 distPoste = abs(poste - input.positionWS.xz);
-                half brilho = (1.0h - smoothstep(0.3h, 5.5h, distPoste.x)) *
-                    (1.0h - smoothstep(0.6h, 8.0h, distPoste.y));
-                agua += half3(0.48h, 0.31h, 0.13h) * brilho * _Noite * (0.4h + 0.6h * fresnel);
+                half brilho = (half)((1.0h - smoothstep(0.3h, 5.5h, distPoste.x)) *
+                    (1.0h - smoothstep(0.6h, 8.0h, distPoste.y)));
+                agua += (half3)(half3(0.48h, 0.31h, 0.13h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
                 return half4(MixFog(agua, input.fog), mascara * _Molhado * (0.44h + fresnel * 0.49h));
             }
             ENDHLSL

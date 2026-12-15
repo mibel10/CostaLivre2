@@ -18,6 +18,7 @@ Shader "CostaLivre/CoastalRain"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                half3 cor : TEXCOORD4;
                 float2 uv : TEXCOORD0;
                 float3 positionWS : TEXCOORD1;
                 float3 local : TEXCOORD2;
@@ -27,6 +28,7 @@ Shader "CostaLivre/CoastalRain"
             CBUFFER_START(UnityPerMaterial)
                 float4 _CostaAbrigoChuva, _CostaAbrigoB, _CostaAbrigoC;
                 float4 _CostaAlturas, _CostaMarquise;
+                float4 _CostaTemporal; // precipitação, rajada, noite, umidade
                 float4 _CostaCabine, _CostaTetoCabine;
                 float4x4 _CostaChuvaLocal;
                 float _CostaAlturaMarquise;
@@ -40,8 +42,15 @@ Shader "CostaLivre/CoastalRain"
                 output.uv = input.uv;
                 output.local = mul(_CostaChuvaLocal, float4(output.positionWS,1)).xyz;
                 float d = distance(output.positionWS, _WorldSpaceCameraPos);
-                output.depth.x = smoothstep(2.0, 15.0, d);
-                output.depth.y = smoothstep(.28, 1.14, d) * (1 - smoothstep(16.0, 25.0, d));
+                output.depth.x = (half)smoothstep(2.0, 15.0, d);
+                float fundo = lerp(25.0, 19.0, _CostaTemporal.w);
+                float distancia = smoothstep(.28, 1.14, d) * (1 - smoothstep(fundo * .61, fundo, d));
+                // Garôa quase transparente, fios mais fortes nas rajadas.
+                output.depth.y = (half)(distancia * (.64 + .24 * _CostaTemporal.x + .12 * _CostaTemporal.y));
+                float rua = 1 - smoothstep(.25, 4.0, output.positionWS.y);
+                float3 gotas = _CostaMistColor.rgb * .75 + float3(.048, .068, .081);
+                output.cor = (half3)(gotas + _CostaTemporal.z * lerp(float3(.014,.034,.069),
+                    float3(.145,.085,.042), rua));
                 return output;
             }
 
@@ -67,10 +76,10 @@ Shader "CostaLivre/CoastalRain"
                         return 0;
                 }
                 half depth = input.depth.x;
-                half edge = saturate(1 - abs(input.uv.x * 2 - 1) * lerp(1.0h,1.42h,depth));
-                half lengthFade = smoothstep(0, 0.28, input.uv.y) * smoothstep(0, 0.32, 1 - input.uv.y);
-                half alpha = edge * lengthFade * input.depth.y * lerp(.70h,.32h,depth);
-                return half4(_CostaMistColor.rgb * .75h + .06h, alpha);
+                half edge = (half)saturate(1 - abs(input.uv.x * 2 - 1) * lerp(1.0h,1.42h,depth));
+                half lengthFade = (half)(smoothstep(0, 0.28, input.uv.y) * smoothstep(0, 0.32, 1 - input.uv.y));
+                half alpha = edge * lengthFade * input.depth.y * (half)lerp(.70h,.32h,depth);
+                return half4(input.cor, alpha);
             }
             ENDHLSL
         }

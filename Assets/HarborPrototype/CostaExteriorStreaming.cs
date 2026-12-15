@@ -20,7 +20,8 @@ namespace CostaLivre
         private bool mediu, mediu2;
         private float revisarEm, anteriorEm;
         private CostaRegioesExternas grade;
-        private CostaRegioesExternas.Plano atual, proximo = new();
+        private CostaRegioesExternas.Plano atual = new(), proximo = new();
+        private bool planoValido;
         private readonly Dictionary<Transform, Matrix4x4> raizes = new();
         private bool calculando;
         private int auditar;
@@ -110,7 +111,8 @@ namespace CostaLivre
             proximo.Cancelar();
             proximo = new CostaRegioesExternas.Plano();
             calculando = false;
-            atual = null;
+            atual = new CostaRegioesExternas.Plano();
+            planoValido = false;
             grade = null;
             raizes.Clear();
             revisarEm = 0f;
@@ -175,7 +177,7 @@ namespace CostaLivre
             // Aquecimento oportunista. Nunca segurar a tela indefinidamente por trabalho visual.
             for (int i = 0; i < 8 && !proximo.Pronto; i++) yield return 0f;
             Receber();
-            if (atual == null) yield break;
+            if (!planoValido) yield break;
             int limite = Math.Min(PlataformaLeve ? 20 : 40, atual.Entradas);
             long teto = orcamentoAnterior / 4;
             var fatia = new CostaWorldBuildSlice(PlataformaLeve);
@@ -248,7 +250,8 @@ namespace CostaLivre
             if (salto || mudouOrcamento)
             {
                 if (calculando) proximo.Cancelar();
-                atual = null;
+                // Invalide a fila, mas retenha seus buffers para o próximo ciclo.
+                planoValido = false;
                 revisarEm = agora; // Replaneje mesmo se o worker anterior levar mais um quadro para sair.
             }
             Receber();
@@ -262,11 +265,16 @@ namespace CostaLivre
                 anterior = pos;
                 anterior2 = pos2;
                 revisarEm = agora + Intervalo;
-                proximo.Iniciar(grade, Visao(), agora, orcamento - bytesResidentes, limiteEstrito: memoria);
-                calculando = true;
-                Receber();
+                var novaJanela = Visao();
+                long saldo = orcamento - bytesResidentes;
+                if (!planoValido || !atual.Reaproveitar(grade, novaJanela, agora, saldo, memoria))
+                {
+                    proximo.Iniciar(grade, novaJanela, agora, saldo, limiteEstrito: memoria);
+                    calculando = true;
+                    Receber();
+                }
             }
-            if (atual == null) return;
+            if (!planoValido) return;
             var janela = Visao();
             // Sempre revalidar na posição corrente. Na troca de câmera, a fila antiga
             // não pode desmontar o segundo jogador nem criar lote que ficou para trás.
@@ -317,7 +325,8 @@ namespace CostaLivre
             if (!proximo.Confirmar(grade)) return;
             var anteriorPlano = atual;
             atual = proximo;
-            proximo = anteriorPlano ?? new CostaRegioesExternas.Plano();
+            proximo = anteriorPlano;
+            planoValido = true;
         }
 
         private void DescartarOrfa(Parte p)

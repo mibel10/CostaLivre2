@@ -18,6 +18,9 @@ namespace CostaLivre
             internal Vista(float x, float z, float futuroX, float futuroZ, float alcance) =>
                 (X, Z, FuturoX, FuturoZ, Alcance) = (x, z, futuroX, futuroZ, alcance);
 
+            internal bool Igual(Vista outra) => X == outra.X && Z == outra.Z &&
+                FuturoX == outra.FuturoX && FuturoZ == outra.FuturoZ && Alcance == outra.Alcance;
+
             internal bool Quer(float x, float z, float raio, bool residente)
             {
                 float limite = Alcance + raio + (residente ? 64f : 32f);
@@ -44,6 +47,8 @@ namespace CostaLivre
             private readonly Vista a, b;
             private readonly bool dupla;
             internal Janela(Vista a, Vista b, bool dupla) => (this.a, this.b, this.dupla) = (a, b, dupla);
+            internal bool Igual(Janela outra) => dupla == outra.dupla && a.Igual(outra.a) &&
+                (!dupla || b.Igual(outra.b));
             internal bool Quer(float x, float z, float raio, bool residente) =>
                 a.Quer(x, z, raio, residente) || dupla && b.Quer(x, z, raio, residente);
             internal bool Imediata(float x, float z, float raio) =>
@@ -68,6 +73,7 @@ namespace CostaLivre
         private readonly int[] ocupacao;
         private readonly float[] usos;
         private bool selada;
+        private long revisao;
         internal int Quantidade => setores.Count;
 
         internal CostaRegioesExternas(int capacidade)
@@ -97,12 +103,14 @@ namespace CostaLivre
 
         internal void Montou(int id, float agora)
         {
+            revisao++;
             if (float.IsNegativeInfinity(usos[id])) ocupacao[local[id]]++;
             usos[id] = agora;
         }
 
         internal void Soltou(int id)
         {
+            revisao++;
             if (!float.IsNegativeInfinity(usos[id])) ocupacao[local[id]]--;
             usos[id] = float.NegativeInfinity;
         }
@@ -122,6 +130,11 @@ namespace CostaLivre
             private bool estrito;
             private volatile bool cancelado;
             private Task tarefa;
+            private readonly Action calcular;
+            private long revisao;
+            private float retiradaPendente;
+            private bool reutilizavel;
+            internal Plano() => calcular = Calcular;
             internal Exception Falha { get; private set; }
             internal bool Pronto => tarefa == null || tarefa.IsCompleted;
             internal int Entradas => entrada.Count;
@@ -135,7 +148,9 @@ namespace CostaLivre
                 bool limiteEstrito = false)
             {
                 if (!Pronto) throw new InvalidOperationException("Plano regional ainda em processamento.");
+                reutilizavel = false;
                 grade = indice;
+                revisao = grade.revisao;
                 grade.selada = true;
                 janela = visao;
                 agora = hora;
@@ -156,7 +171,7 @@ namespace CostaLivre
                 if (n < MinimoAssincrono) Calcular();
                 else
                 {
-                    try { tarefa = Task.Run(Calcular); }
+                    try { tarefa = Task.Run(calcular); }
                     catch (NotSupportedException) { Calcular(); }
                 }
             }
@@ -165,10 +180,31 @@ namespace CostaLivre
             internal bool Confirmar(CostaRegioesExternas atual)
             {
                 if (!Pronto || cancelado || grade != atual || Falha != null) return false;
+                reutilizavel = entrada.Count == 0 && saida.Count == 0;
+                Tocar(agora);
+                return true;
+            }
+
+            // Câmeras em repouso: não copie toda a cidade nem crie uma Task para uma
+            // janela idêntica e já resolvida. Atualize o último uso inclusive quando
+            // o jogador fica parado por minutos; não suprima despejos por carência.
+            internal bool Reaproveitar(CostaRegioesExternas indice, Janela visao, float hora,
+                long disponivel, bool limiteEstrito)
+            {
+                if (!reutilizavel || cancelado || grade != indice || revisao != indice.revisao ||
+                    saldo != disponivel || estrito != limiteEstrito || !janela.Igual(visao) ||
+                    hora < agora || hora - retiradaPendente >= Retencao)
+                    return false;
+                agora = hora;
+                Tocar(hora);
+                return true;
+            }
+
+            private void Tocar(float hora)
+            {
                 foreach (int id in manter)
                     if (!float.IsNegativeInfinity(grade.usos[id]))
-                        grade.usos[id] = Math.Max(grade.usos[id], agora);
-                return true;
+                        grade.usos[id] = Math.Max(grade.usos[id], hora);
             }
 
             private void Calcular()
@@ -176,6 +212,7 @@ namespace CostaLivre
                 try
                 {
                     SetoresVisitados = 0;
+                    retiradaPendente = float.PositiveInfinity;
                     bool recuperar = estrito && saldo < 0;
                     for (int i = 0; i < grade.setores.Count; i++)
                     {
@@ -196,6 +233,7 @@ namespace CostaLivre
                                 if (recuperar) saida.Add((p.Id, -janela.DistanciaAtual2(p.X, p.Z)));
                                 else if (perto || quer && saldo >= 0) manter.Add(p.Id);
                                 else if (agora - uso >= Retencao) saida.Add((p.Id, uso));
+                                else retiradaPendente = Math.Min(retiradaPendente, uso);
                             }
                             else if (quer && CostaOrcamentoExterior.PodeMontar(p.Bytes, saldo, perto, estrito))
                                 entrada.Add((p.Id, janela.Prioridade(p.X, p.Z) - (perto ? 1_000_000f : 0f)));

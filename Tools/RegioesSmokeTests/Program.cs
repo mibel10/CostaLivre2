@@ -181,5 +181,6 @@ for (int i = 0; i < pontos.Length; i++)
     Exigir(ponto.Y + .285f >= 0 && ponto.Y + .285f <= .57f, "A bacia não levanta muro de 3 m");
     Exigir(ponto.X*ponto.X + ponto.Z*ponto.Z <= 3.35f * 3.35f + .0001f, "Piso livre externamente");
 }
+StreamingEmRepouso.Testar(Exigir);
 NavegacaoDeTeste.Testar(Exigir);
 Console.WriteLine($"Regiões e navegação: {testes} verificações; 250 janelas × {n} lotes, {montados} entradas e {descarregados} saídas lógicas; sem Unity.");

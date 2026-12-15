@@ -209,6 +209,38 @@ namespace CostaLivre
             return constrained || pressure > .37f ? .20f : .16f;
         }
 
+        // Mantém o passo integrado de cada carro, mas tira os primeiros
+        // passos distantes do mesmo quadro quando todo o bairro muda de LOD.
+        internal struct RitmoDoTrafego
+        {
+            private float credito;
+            private bool distante, avancou;
+
+            internal float Passo(int indice, float intervalo, float delta)
+            {
+                if (!(delta > 0f) || !Finite(delta)) return 0f;
+                if (!(intervalo > 0f) || !Finite(intervalo))
+                {
+                    this = default;
+                    return delta; // em primeiro plano, mesma frequência da simulação
+                }
+                if (!distante)
+                {
+                    distante = true;
+                    avancou = false;
+                    credito = 0f;
+                }
+                credito = Math.Min(.22f, credito + delta);
+                int fase = (indice & 7) + 1;
+                float limiar = avancou ? intervalo : intervalo * (.25f + .75f * fase / 8f);
+                if (credito + .000001f < limiar) return 0f;
+                float passo = credito;
+                credito = 0f;
+                avancou = true;
+                return passo;
+            }
+        }
+
         internal static float FatorDePreco(int region, float hour, float rain, bool eventNearby, int category)
         {
             float fator = 1f + (region == 2 ? .04f : region == 1 ? -.03f : region == 0 ? .02f : 0f);

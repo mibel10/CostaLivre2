@@ -97,7 +97,7 @@ namespace CostaLivre
         private readonly CostaCitizenProgress[] progress;
         private readonly int[] detourSide;
         private readonly double[] colisaoAte;
-        private readonly float[] creditoDeSimulacao;
+        private readonly CostaCitizenRules.RitmoDoTrafego[] creditoDeSimulacao;
         internal Action<Vector3> AoColidir;
         internal Func<bool> EventoDeRuaAtivo;
         private Collider bloqueioReportado;
@@ -245,7 +245,7 @@ namespace CostaLivre
             progress = new CostaCitizenProgress[capacity];
             detourSide = new int[capacity];
             colisaoAte = new double[capacity];
-            creditoDeSimulacao = new float[capacity];
+            creditoDeSimulacao = new CostaCitizenRules.RitmoDoTrafego[capacity];
             for (int i = 0; i < cars.Length; i++)
             {
                 localState[i] = new Car();
@@ -776,22 +776,10 @@ namespace CostaLivre
                 }
                 if (cars[i].RetiradoDoFluxo) continue;
                 float intervalo = CostaCitizenRules.IntervaloDeTrafego(d, framePressure, constrained);
-                if (intervalo <= 0f)
-                {
-                    creditoDeSimulacao[i] = 0f;
-                    changed |= viagens[i].N > 0 ? Viajar(i, localState[i], dt, night) :
-                        StepCar(i, localState[i], LocalRoutes[localRoute[i]], dt, night, pursuit);
-                }
-                else
-                {
-                    creditoDeSimulacao[i] = Mathf.Min(.22f, creditoDeSimulacao[i] + dt);
-                    if (creditoDeSimulacao[i] >= intervalo)
-                    {
-                        changed |= viagens[i].N > 0 ? Viajar(i, localState[i], creditoDeSimulacao[i], night) :
-                            StepCar(i, localState[i], LocalRoutes[localRoute[i]], creditoDeSimulacao[i], night, pursuit);
-                        creditoDeSimulacao[i] = 0f;
-                    }
-                }
+                float passo = creditoDeSimulacao[i].Passo(i, intervalo, dt);
+                if (passo > 0f)
+                    changed |= viagens[i].N > 0 ? Viajar(i, localState[i], passo, night) :
+                        StepCar(i, localState[i], LocalRoutes[localRoute[i]], passo, night, pursuit);
             }
             if (active >= target || Time.unscaledTime < nextLocalSpawn)
                 return changed;
@@ -849,7 +837,7 @@ namespace CostaLivre
                 localRoute[slot] = route;
                 LimparViagem(slot);
                 colisaoAte[slot] = 0d;
-                creditoDeSimulacao[slot] = 0f;
+                creditoDeSimulacao[slot] = default;
                 cars[slot].SetDamage(Vector2.zero);
                 segment[slot] = seg;
                 Car car = localState[slot];
@@ -1376,12 +1364,19 @@ namespace CostaLivre
             if (incident.site < 0)
                 return;
             HarborCharacter worker = streetCrew[incident.site];
-            bool nearby = (observer - worker.Root.position).sqrMagnitude < 42 * 42;
+            Vector3 ponto = worker.Root.position;
+            float distancia2 = (observer - ponto).sqrMagnitude;
+            if (segunda != null && segunda.isActiveAndEnabled)
+                distancia2 = Mathf.Min(distancia2, (segunda.transform.position - ponto).sqrMagnitude);
+            bool nearby = distancia2 < 42 * 42;
             if (worker.Root.gameObject.activeSelf != nearby)
                 worker.Root.gameObject.SetActive(nearby);
             if (!nearby)
                 return;
-            worker.Animate(HarborCharacter.Motion.Idle);
+            if (distancia2 <= CostaRitmoDaPose.PrimeiroPlano2)
+                worker.Animate(HarborCharacter.Motion.Idle);
+            else if (!worker.AnimateDistance(HarborCharacter.Motion.Idle, distancia2))
+                return;
             float phase = Mathf.Repeat(Time.unscaledTime * .39f, 1);
             if (phase < .74f)
                 worker.PlayGesture(incident.kind == 2 ? HarborCharacter.Gesture.PickUp : HarborCharacter.Gesture.Reach,

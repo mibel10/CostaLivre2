@@ -156,6 +156,33 @@ for (int hour = 0; hour < 24; hour++)
         Check(float.IsFinite(valor) && valor >= .90f && valor <= 1.14f, "cotação limitada nas três categorias");
     }
 }
+{
+    const int carros = 16;
+    const float dt = 1f / 60f;
+    var ritmos = new CostaCitizenRules.RitmoDoTrafego[carros];
+    var tempos = new float[carros];
+    int maiorRajada = 0;
+    for (int quadro = 0; quadro < 600; quadro++)
+    {
+        int neste = 0;
+        for (int i = 0; i < carros; i++)
+        {
+            float passo = ritmos[i].Passo(i, .20f, dt);
+            Check(passo >= 0f && passo <= .22f, "física distante mantém passo máximo");
+            tempos[i] += passo;
+            if (passo > 0f) neste++;
+        }
+        maiorRajada = Math.Max(maiorRajada, neste);
+    }
+    Check(maiorRajada < carros / 2, "reduz pico de consultas dos carros que saíram juntos do primeiro plano");
+    for (int i = 0; i < carros; i++)
+    {
+        Check(tempos[i] >= 9.78f && tempos[i] <= 10.01f, "preserva tempo de simulação distante");
+        Check(ritmos[i].Passo(i, 0f, dt) == dt, "volta imediatamente à simulação próxima");
+    }
+    Console.WriteLine($"Tráfego distante: pico de {maiorRajada}/{carros} passos no mesmo quadro (bancada C#).");
+}
+
 Check(CostaCitizenRules.IntervaloDeTrafego(41f * 41f, 1f, true) == 0f, "tráfego perto não perde ticks");
 Check(CostaCitizenRules.IntervaloDeTrafego(60f * 60f, 0f, false) <
     CostaCitizenRules.IntervaloDeTrafego(80f * 80f, 0f, false), "distância reduz a frequência");

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Unity.Profiling;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using static CostaLivre.CostaText;
@@ -124,16 +125,62 @@ namespace CostaLivre
         internal int MobileParticleTier => graphics.MobileParticleTier;
         private readonly CostaBenchmark benchmark = new();
         private bool falhouCompartilhar;
-        internal void UpdateAdaptiveResolution(bool inGameplay, bool online, bool medirGameplay, CharacterController jogador,
+        private bool mostrarDiagnostico = PlayerPrefs.GetInt("CostaHudDiagnostico", 0) != 0;
+        private bool coletandoDiagnostico;
+        private ProfilerRecorder desenhosHud;
+        internal CostaDiagnosticoHud Diagnostico { get; private set; }
+
+        internal void UpdateAdaptiveResolution(bool inGameplay, CostaSession sessao, bool medirGameplay, CharacterController jogador,
             float chuva, float noite, int procurado, CostaVehicle veiculo, CostaInteriors interiores, bool telaDividida)
         {
+            int anterior = graphics.JanelaMedida;
             graphics.UpdateAdaptiveResolution(inGameplay);
-            if (benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando)
+            bool medindo = benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando;
+            bool online = sessao?.Online == true;
+            if (medindo)
                 benchmark.Passo(medirGameplay, online, graphics, medirGameplay && jogador != null ? jogador.transform : null,
                     chuva, noite, procurado, veiculo, interiores, telaDividida);
+
+            if (!CostaDiagnosticoHud.DeveColetar(mostrarDiagnostico, medirGameplay, medindo))
+            {
+                SuspenderDiagnostico();
+                return;
+            }
+            if (!coletandoDiagnostico)
+            {
+                Diagnostico ??= new CostaDiagnosticoHud();
+                desenhosHud = CostaBenchmark.AbrirContador(ProfilerCategory.Render, "Draw Calls Count");
+                // Se o contador não existir, não tentar abri-lo a cada quadro.
+                coletandoDiagnostico = true;
+            }
+            if (graphics.JanelaMedida == anterior) return;
+            long desenhos = desenhosHud.Valid && (desenhosHud.Count > 0 || desenhosHud.WrappedAround) ? desenhosHud.LastValue : -1;
+            Diagnostico.Amostrar(graphics.JanelaMedida, Portuguese, graphics.MeanFrame, graphics.Frame95, graphics.Frame99,
+                graphics.CpuMs, graphics.GpuMs, graphics.EscalaDoDiagnostico, graphics.AllocatedMiB, graphics.ManagedCollections,
+                desenhos, online, online && sessao.Hosting, online ? sessao.NetworkRoundTrip : null,
+                online ? sessao.NetworkBytesPerSecond : 0);
         }
-        internal void CancelarMedicaoInterrompida() => benchmark.Cancelar();
-        internal void InterromperMedicaoEmAndamento() => benchmark.InterromperEmAndamento();
+
+        internal void SuspenderDiagnostico()
+        {
+            if (!coletandoDiagnostico) return;
+            coletandoDiagnostico = false;
+            Diagnostico.Ocultar();
+            desenhosHud.Dispose();
+            desenhosHud = default;
+        }
+
+        internal void CancelarMedicaoInterrompida()
+        {
+            SuspenderDiagnostico();
+            benchmark.Cancelar();
+        }
+
+        internal void InterromperMedicaoEmAndamento()
+        {
+            SuspenderDiagnostico();
+            benchmark.InterromperEmAndamento();
+        }
         internal void FlushGraphics() => graphics.Flush();
         internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
@@ -1820,6 +1867,18 @@ namespace CostaLivre
         {
             Text(new Rect(x + 165, y, 420, 40), L("Diagnostics", "Diagnóstico"), subhead, Paper);
             DesenharBenchmark(x, y + 64);
+            string textoHud = mostrarDiagnostico ? L("Performance HUD · On", "HUD de diagnóstico · Ligado")
+                : L("Performance HUD · Off", "HUD de diagnóstico · Desligado");
+            if (MenuButton(new Rect(x, y + (MenuSimplificado ? 112 : 278), 285, 42), textoHud, mostrarDiagnostico, true, 7824))
+            {
+                mostrarDiagnostico = !mostrarDiagnostico;
+                if (!mostrarDiagnostico) SuspenderDiagnostico();
+                PlayerPrefs.SetInt("CostaHudDiagnostico", mostrarDiagnostico ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            if (mostrarDiagnostico)
+                Text(new Rect(x + 296, y + (MenuSimplificado ? 112 : 278), 292, 42),
+                    L("Unity MiB · DC: draw calls", "MiB da Unity · DC: draw calls"), label, Grey);
             if (MenuSimplificado)
                 return;
 
@@ -2161,6 +2220,7 @@ namespace CostaLivre
         internal void Release()
         {
             PararTesteVibracao();
+            SuspenderDiagnostico();
             benchmark.Cancelar();
             LiberarPrevias();
             graphics.Release();

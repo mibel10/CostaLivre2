@@ -218,6 +218,7 @@ namespace CostaLivre
             }
         }
         internal int ActualPercent => renderPercent;
+        internal int EscalaDoDiagnostico => pipeline != null ? Mathf.RoundToInt(pipeline.renderScale * 100f) : 0;
 
         internal HarborGraphics(Camera camera, Light sun, Volume volume)
         {
@@ -487,6 +488,8 @@ namespace CostaLivre
             float ms=Time.unscaledDeltaTime*1000;
             if (float.IsFinite(ms) && ms > 0f)
             {
+                // Não debitar ao primeiro intervalo do jogo as coletas da tela de carga/menu.
+                if (observed == 0) lastCollection = System.GC.CollectionCount(0);
                 observedFrames[cursor] = ms;
                 cursor = (cursor + 1) & 127;
                 observed = Mathf.Min(observed + 1, observedFrames.Length);

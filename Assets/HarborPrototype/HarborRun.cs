@@ -1468,6 +1468,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            menu?.SuspenderDiagnostico();
             InterromperPtt();
             effects?.PararVeiculo();
             vozFrete?.Parar();
@@ -4214,7 +4215,7 @@ namespace CostaLivre
             bool gameplay = !quiet && !aplicativoSuspenso;
             bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
                 Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
-            menu.UpdateAdaptiveResolution(gameplay, online, medirGameplay, player, worldWeather.Rain, cityNight, heat,
+            menu.UpdateAdaptiveResolution(gameplay, session, medirGameplay, player, worldWeather.Rain, cityNight, heat,
                 car, city?.Interiors, secondPlayer != null);
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
@@ -6294,6 +6295,8 @@ namespace CostaLivre
                 minigames.DrawUi();
                 return;
             }
+            if (Event.current.type == EventType.Repaint && menu.Diagnostico is { Visivel: true } diagnostico)
+                hud.DesenharDiagnostico(diagnostico, secondPlayer != null);
             if (secondPlayer != null)
             {
                 DrawSplitHud();

@@ -94,6 +94,66 @@ namespace CostaLivre
             meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping, velocimetro, fixarMedidores);
         }
 
+        private GUIStyle fonteDiagnostico;
+        private int janelaDoDiagnostico;
+        private float larguraDiagnostico;
+
+        private GUIStyle FonteDaLeitura(CostaDiagnosticoHud d, float largura)
+        {
+            if (janelaDoDiagnostico == d.Janela && larguraDiagnostico == largura && fonteDiagnostico != null)
+                return fonteDiagnostico;
+            janelaDoDiagnostico = d.Janela;
+            larguraDiagnostico = largura;
+            fonteDiagnostico ??= new GUIStyle(centered);
+            float maximo = Mathf.Max(TextWidth(d.Ritmo, 360f), TextWidth(d.Custo, 360f));
+            maximo = Mathf.Max(maximo, TextWidth(d.Imagem, 360f));
+            maximo = Mathf.Max(maximo, TextWidth(d.Trabalho, 360f));
+            maximo = Mathf.Max(maximo, TextWidth(d.Contexto, 360f));
+            fonteDiagnostico.fontSize = Mathf.Clamp(Mathf.FloorToInt(centered.fontSize * largura / maximo), 9, centered.fontSize);
+            return fonteDiagnostico;
+        }
+
+        internal void DesenharDiagnostico(CostaDiagnosticoHud d, bool dividido)
+        {
+            var layout = CostaHudLayout.Current;
+            var safe = layout.Safe;
+            var mapa = layout.MiniMapa(1f);
+            float topo = safe.TopLeft.y, escala = safe.Scale;
+            float limite = layout.Android ? CostaHudLayout.FaixaAndroid : safe.Height;
+            if (dividido)
+            {
+                var p1 = CostaFaixasHud.Metade(false, Screen.height, topo, safe.Area.height, safe.Area.width, escala);
+                if (p1.Escala <= 0) return;
+                topo = p1.Topo;
+                escala = p1.Escala;
+                limite = p1.Altura / escala;
+            }
+            var r = CostaDiagnosticoHud.Posicao(dividido, layout.Xbox, safe.Area.width / escala, limite,
+                mapa.x, mapa.yMax, mapa.width);
+            if (r.Linha <= 0) return;
+            Matrix4x4 antiga = GUI.matrix;
+            try
+            {
+                Begin(safe);
+                if (dividido)
+                    GUI.matrix = Matrix4x4.TRS(new Vector3(safe.TopLeft.x, topo, 0), Quaternion.identity,
+                        new Vector3(escala, escala, 1f));
+                Box(new Rect(r.X, r.Y, r.Largura, 5f * r.Linha), Panel);
+                GUIStyle fonte = FonteDaLeitura(d, r.Largura);
+                Rect linha = new(r.X, r.Y, r.Largura, r.Linha);
+                Label(linha, d.Ritmo, fonte, Foam);
+                linha.y += r.Linha;
+                Label(linha, d.Custo, fonte, Paper);
+                linha.y += r.Linha;
+                Label(linha, d.Imagem, fonte, Paper);
+                linha.y += r.Linha;
+                Label(linha, d.Trabalho, fonte, Muted);
+                linha.y += r.Linha;
+                Label(linha, d.Contexto, fonte, Muted);
+            }
+            finally { GUI.matrix = antiga; }
+        }
+
         internal void DrawBossHealth(int health, int maximum)
         {
             Matrix4x4 previous = GUI.matrix;

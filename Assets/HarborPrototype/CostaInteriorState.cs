@@ -81,6 +81,17 @@ namespace CostaLivre
         internal static int Encode(int building, Action action, int floor = 0) => (building * 16 + floor) * 8 + (int)action;
         internal static int BuildingOf(int key) => key / 128;
 
+        internal static bool ElevadorDoEscritorio(int key)
+        {
+            int indice = BuildingOf(key);
+            return key >= 0 && (uint)indice < (uint)CostaInteriorPlan.All.Length &&
+                CostaInteriorPlan.All[indice] == CostaInteriorPlan.Office &&
+                (Action)(key & 7) is Action.Call or Action.Travel;
+        }
+
+        internal static bool SemEnergiaNaExtracao(CostaCampaign.Node no, int etapa) =>
+            no?.id == "cl2_06" && no.stages != null && etapa == no.stages.Length - 1;
+
         internal static bool ValidRider(int lift, int seat)
         {
             return (lift == -1 || lift >= 0 && lift < CostaInteriorPlan.All.Length && CostaInteriorPlan.All[lift].Vertical)
@@ -267,6 +278,7 @@ namespace CostaLivre
                 "Terminal da oficina · acesso de veículos pelo portão do térreo."),
             34 => L("Service complete. Health or stamina restored.", "Atendimento concluído. Vida ou fôlego recuperado."),
             35 => L("Service is temporarily unavailable for you.", "Atendimento temporariamente indisponível para você."),
+            83 => L("The office lift has lost power. Take the stairs.", "O elevador ficou sem energia. Use as escadas."),
             _ => ""
         };
 

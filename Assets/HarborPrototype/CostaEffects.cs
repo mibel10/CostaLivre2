@@ -9,7 +9,7 @@ namespace CostaLivre
             Jump = 3, Land, Roll, Lock, DoorOpen, DoorShut, Mount, Brake,
             Equip, PanelOpen, PanelClose, Loot, Sale, Purchase, Alert, Cuffs, Reward, CarEngine, BikeEngine,
             Concrete, MetalHit, Wood, Glass, Earth, Blast, Incoming, Hurt, ReloadOut, ReloadIn, ReloadDone, LiftChime,
-            Wasted, Discovery, Thunder, Buzina
+            Wasted, Discovery, Thunder, Buzina, Batimento
         }
 
         internal struct Footfalls
@@ -34,9 +34,9 @@ namespace CostaLivre
         }
 
         private const int Rate = 22050;
-        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Buzina + 1];
-        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.Buzina + 1];
-        private readonly bool[] consultouAmostra = new bool[(int)Cue.Buzina + 1];
+        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Batimento + 1];
+        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.Batimento + 1];
+        private readonly bool[] consultouAmostra = new bool[(int)Cue.Batimento + 1];
         private readonly AudioSource[] feedback = new AudioSource[4];
         private readonly CostaSpatialAudio spatialAudio;
         private readonly CostaAcousticScene acousticScene;
@@ -179,7 +179,7 @@ namespace CostaLivre
         {
             if (volume <= 0f)
                 return;
-            int prioridade = cue is Cue.Wasted or Cue.Hurt or Cue.Alert ? 75 : 96;
+            int prioridade = cue is Cue.Wasted or Cue.Hurt or Cue.Alert or Cue.Batimento ? 75 : 96;
             AudioSource disponivel = null;
             foreach (AudioSource fonte in feedback)
             {
@@ -261,8 +261,8 @@ namespace CostaLivre
             return impulse;
         }
 
-        private readonly float[] repetirEm = new float[(int)Cue.Buzina + 1];
-        private readonly Vector3[] ultimaFonte = new Vector3[(int)Cue.Buzina + 1];
+        private readonly float[] repetirEm = new float[(int)Cue.Batimento + 1];
+        private readonly Vector3[] ultimaFonte = new Vector3[(int)Cue.Batimento + 1];
 
         internal void PlayAt(Cue cue, Vector3 point, float volume)
         {
@@ -658,6 +658,7 @@ namespace CostaLivre
                 Cue.MetalHit or Cue.Glass or Cue.Incoming => 0.30f,
                 Cue.Blast => 0.70f,
                 Cue.Wasted => 1.55f,
+                Cue.Batimento => .36f,
                 Cue.Discovery => 1.24f,
                 Cue.Thunder => 2.6f,
                 Cue.Buzina => .33f,
@@ -685,6 +686,9 @@ namespace CostaLivre
 
                 float sample = cue switch
                 {
+                    Cue.Batimento => .60f * Wave(time, 53f) * Fade(time, 26f)
+                        + .42f * Wave(time - .13f, 45f) * Fade(time - .13f, 30f)
+                        + .10f * Wave(time - .23f, 41f) * Fade(time - .23f, 24f),
                     Cue.Jump => (0.43f * low + 0.34f * high) * Fade(time, 21),
                     Cue.Land => (0.65f * low + 0.32f * Wave(time, 54)) * Fade(time, 17)
                         + 0.30f * high * Fade(time - 0.041f, 32),

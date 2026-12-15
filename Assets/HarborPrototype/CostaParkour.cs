@@ -4,9 +4,28 @@ namespace CostaLivre
 {
     internal static class CostaParkour
     {
-        internal enum Move { None, Mantle, WallRun, WallKick }
+        internal enum Move { None, Mantle, WallRun, WallKick, WallClimb, Dash, Dive, Grapple }
         internal const float ClimbTime = .44f;
         internal const float WallTime = .67f;
+        internal const float WallClimbTime = .60f;
+        internal const float WallClimbSpeed = 4.8f;
+
+        internal static bool Impulso(Move move) => move is Move.Dash or Move.Dive or Move.Grapple;
+        internal static float Duracao(Move move) => move == Move.Grapple ? 1.25f : move == Move.Dive ? .46f : .22f;
+        internal static float Velocidade(Move move) => move == Move.Grapple ? 23f : move == Move.Dive ? 10f : 15f;
+        internal static float Custo(Move move) => move == Move.Grapple ? 2.4f : 1.5f;
+
+        internal static bool TryWallClimb(Vector3 feet, Vector3 direction, out Vector3 normal)
+        {
+            normal = Vector3.zero;
+            direction = Planar(direction);
+            if (direction == Vector3.zero || !Physics.Raycast(feet + Vector3.up * .90f, direction,
+                    out RaycastHit hit, .82f, Layers, Triggers) || Mathf.Abs(hit.normal.y) > .20f ||
+                hit.collider.attachedRigidbody != null || Vector3.Dot(hit.normal, direction) > -.72f)
+                return false;
+            normal = Planar(hit.normal);
+            return true;
+        }
         internal const float WallSpeed = 6.7f;
         private const float Radius = .29f;
         private const int Layers = Physics.DefaultRaycastLayers;

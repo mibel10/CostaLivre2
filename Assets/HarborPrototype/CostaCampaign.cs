@@ -14,6 +14,7 @@ namespace CostaLivre
             public StageType type = StageType.ReachLocation;
             public string anchor, transfer;
             [NonSerialized] public bool inserida;
+            public bool terminal, escoltarTestemunha;
             public string en, pt;
             public string speaker, responseEn, responsePt, alternateSpeaker, alternateEn, alternatePt;
             public int alternateFlag, requiresAnyFlag;
@@ -707,6 +708,17 @@ namespace CostaLivre
                 "cais_calado" => new(58f,.30f,289f),
                 "desvio_oeste" => new(CostaCity.HighwayX - 16f,0,265f),
                 "desvio_leste" => new(CostaCity.HighwayX + 16f,0,265f),
+                "terminal_hotel" => CostaCity.Hotel + new Vector3(.9f, 19.835f, 7.76f),
+                "corredor_hotel" => CostaCity.Hotel + new Vector3(0f, 13.235f, 3.8f),
+                "entrada_hotel" => CostaCity.Hotel + Vector3.back * 4f,
+                "terminal_escritorio_2" => new(-72.1f, 3.335f, CostaCity.Districts[1].Center + 17.37f),
+                "terminal_escritorio_5" => new(-72.1f, 13.235f, CostaCity.Districts[1].Center + 17.37f),
+                "entrada_escritorio" => new(-73f, 0f, CostaCity.Districts[1].Center + 5f),
+                "terminal_eletronicos" => new(-9.1f, 6.635f, 105.76f),
+                "entrada_eletronicos" => new(-10f, 0f, 94f),
+                "terminal_hospital" => new(37.9f, 6.635f, 60.37f),
+                "enfermaria_hospital" => new(35.4f, 3.335f, 56.29f),
+                "entrada_hospital" => new(37f, 0f, 48f),
                 "lista_hotel" => CostaCity.Hotel + new Vector3(0f,0f,4.5f),
                 "fundos_hotel" => CostaCity.Hotel + new Vector3(0f,0f,17f),
                 "press" => new(-48,0,43),

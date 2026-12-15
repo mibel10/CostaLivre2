@@ -781,7 +781,7 @@ namespace CostaLivre
             cargo = harbor.Case();
 
             yield return .75f;
-            cars = new CostaVehicle[CostaVehicle.GarageSize];
+            cars = new CostaVehicle[CostaVehicle.GarageSize + 1];
             cars[0] = new(harbor, transform, new Vector3(-30, 0, 27.5f), 0, new Color(0.34f, 0.36f, 0.39f));
             cars[1] = new(harbor, transform, new Vector3(-77, 0, 43), 3.5f, new Color(.20f, .44f, .35f));
             cars[2] = new(harbor, transform, new Vector3(18, 0, 44), 177f, new Color(.67f, .24f, .15f));
@@ -810,6 +810,8 @@ namespace CostaLivre
                 90, new Color(.94f, .49f, .20f), style: CostaVehicle.Style.Duna);
             cars[CostaVehicle.SambaIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[1].Center - 3),
                 90, new Color(.50f, .19f, .40f), style: CostaVehicle.Style.Samba);
+            prisao = new CostaPrisonEscape(harbor, transform);
+            cars[^1] = prisao.Carro;
             foreach (CostaVehicle carro in cars)
                 harbor.ContatoNoCarro(carro);
             soloFleet = cars;
@@ -1693,6 +1695,8 @@ namespace CostaLivre
             pose.moving = !inMenu && overlay == FieldOverlay.None && walking;
             pose.running = !inMenu && overlay == FieldOverlay.None && runningPose;
             pose.bikeLean = car != null ? car.RiderLean : 0;
+            pose.pedirGrau = car?.IsBike == true && Held(roll, TouchControl.Roll) && engineThrottle > .25f;
+            pose.pedirDesvirar = car != null && Mathf.Abs(move.ReadValue<Vector2>().x) > .65f;
             pose.boosting = car != null && car.NitroActive && !inMenu && overlay == FieldOverlay.None && !vehicleMotion.Active;
             pose.braking = car != null && vehicleBraking;
             pose.held = car != null ? CostaVehicle.EncodeSpeed(car.SignedSpeed) : 0;
@@ -2009,14 +2013,18 @@ namespace CostaLivre
                     session.PoseRemotaDoCarro(i, out var amostra))
                     syncCars |= cars[i].ApplyNetwork(new Vector3(amostra.X, amostra.Y, amostra.Z),
                         amostra.Rumo, amostra.Velocidade, false, amostra.Inclinacao, interpolado: true);
-                else if (reapareceu || chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
+                else if (reapareceu || chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere ||
+                    Mathf.Abs(vehicle.capotamento) >= 120f)
                     syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed,
                         joined || reapareceu || i == avatar.vehicle && !isPassengerHere && (!chaosRound || netRevision != avatar.revision)
                         || !session.Hosting && CostaCurvaDaFrota.CortarReposicao(
                             (vehicle.pos - cars[i].Root.position).sqrMagnitude, vehicle.speed),
                         vehicle.lean);
-                else if (!session.Hosting && (session.ChaosRule == CostaChaosRule.BouncyCars || cars[i].Root.position.y > .001f))
+                else if (!session.Hosting && (session.ChaosRule == CostaChaosRule.BouncyCars ||
+                    vehicle.pos.y > .001f || cars[i].Root.position.y > .001f))
                     syncCars |= cars[i].FollowChaosHeight(vehicle.pos.y);
+                if (!chaosRound)
+                    cars[i].ApresentarAcrobacias(vehicle.arfagem, vehicle.capotamento, vehicle.grau);
                 cars[i].SetDamage(new Vector2(vehicle.frontDamage, vehicle.rearDamage));
                 cars[i].ApplyCombatState(vehicle.tireMask, vehicle.glassMask, vehicle.fuelBurning, vehicle.wrecked, effects);
             }
@@ -2061,6 +2069,14 @@ namespace CostaLivre
                     if (menu.VibracaoColisao && ganho > 0.1f)
                         haptics.Colisao(10f, 5f * ganho, menu.GanhoVibracaoChoque * ganho);
                 }
+            }
+
+            if (avatar.ejetado)
+            {
+                player.enabled = false;
+                player.transform.position = Vector3.Lerp(player.transform.position, avatar.pos,
+                    1f - Mathf.Exp(-24f * Time.unscaledDeltaTime));
+                player.enabled = true;
             }
 
             if (netRevision != avatar.revision)
@@ -2542,7 +2558,8 @@ namespace CostaLivre
             if (deathScreen.BlocksGameplay)
             {
                 if (chamado.Ativo) CancelarChamado();
-                deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch, car != null);
+                deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch, car != null, menu.ReduzirMovimento);
+                if (deathScreen.PulsarBatimento()) effects.Play(Cue.Batimento, .38f);
                 if (!session.Online)
                     CoastIdleVehicles();
                 return;
@@ -2708,6 +2725,23 @@ namespace CostaLivre
             if (recapturing)
                 SetCursor(true);
 
+            if (session.Online && session.Local?.ejetado == true)
+            {
+                playerBody.Animate(HarborCharacter.Motion.Jump, progress: session.Local.jumpPose);
+                playerModel.rotation = Quaternion.Euler(180f * session.Local.jumpPose, yaw, 28f * session.Local.jumpPose);
+                PositionCamera(false);
+                return;
+            }
+            if (!session.Online && prisao?.HackAtivo == true)
+            {
+                if (prisao.AtualizarFechadura(out string avisoDaCela))
+                {
+                    SetCursor(true);
+                    ShowWorldNotice(avisoDaCela);
+                }
+                return;
+            }
+            if (AtualizarHackDaCampanha()) return;
             AtualizarVeiculoDaCamera();
             // Movimento de câmera também é atividade: sem isto o AFK giraria a câmera em jogo ativo.
             float yawAntesDaMira = yaw;
@@ -2728,6 +2762,8 @@ namespace CostaLivre
             city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes);
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !travaDeAcaoAPe && Pressed(interact, TouchControl.Use);
+            if (!session.Online && AtualizarFugaDaPrisao(interaction)) interaction = false;
+            if (interaction && TentarHackDaCampanha()) return;
             if (AtualizarAberturaDaOrla(interaction)) interaction = false;
             if (AtualizarChamado(interaction, player.transform.position)) interaction = false;
             if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
@@ -3012,10 +3048,27 @@ namespace CostaLivre
                     // Atrito de piso só reduz força/aderência; o host ainda valida
                     // velocidade, trajetória, obstrução e distância da pose recebida.
                     car.AjustarAtritoDePiso(effects, Time.unscaledTime, Time.deltaTime);
+                    if (session.Online && session.Local is { vehicle: >= 0 } motorista &&
+                        Mathf.Abs(session.Cars[motorista.vehicle].capotamento) >= 120f)
+                    {
+                        steering = Vector2.zero;
+                        braking = true;
+                        nitro = false;
+                    }
+                    car.AtualizarGrau(!session.Online && steering.y > .25f && !braking && Held(roll, TouchControl.Roll), Time.deltaTime);
                     if (car.Drive(steering, braking, nitro, infiniteNitro,
-                            nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
+                            nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f,
+                            acrobacias: !session.Online && !session.Hosting) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
+                    if (!session.Online && car.DriveObstacle != null)
+                    {
+                        float normal = Mathf.Max(0f, -Vector3.Dot(car.ImpactDirection, car.ImpactNormal));
+                        float velocidade = car.ImpactSpeed * normal;
+                        car.AvaliarIncendioPorImpacto(velocidade);
+                        if (car.IsBike && velocidade >= 15f && EjetarDaMoto(car, velocidade))
+                            return;
+                    }
                     if (motorPulsoEm <= Time.unscaledTime)
                     {
                         float acelerando = Mathf.InverseLerp(1.8f, 11f, -speedLoss / Mathf.Max(.016f, Time.deltaTime));
@@ -3150,7 +3203,7 @@ namespace CostaLivre
                 lastInputTime = Time.unscaledTime;
             }
 
-            bool aiming = !ParkourActive && !Sliding && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && EntradaDeMira()
+            bool aiming = (!ParkourActive || parkourMove == CostaParkour.Move.Dive) && !Sliding && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && EntradaDeMira()
                 && (CostaTvSettings.AlternarMira || touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
             aimingPose = aiming;
             MovePlayer(aiming);
@@ -3162,10 +3215,10 @@ namespace CostaLivre
             PositionCamera(aiming);
             if (!deathScreen.BlocksGameplay)
                 UpdateSoloParkour();
-            if (ParkourActive || deathScreen.BlocksGameplay)
+            if (ParkourActive && parkourMove != CostaParkour.Move.Dive || deathScreen.BlocksGameplay)
                 return;
 
-            interaction &= !travaDeAcaoAPe;
+            interaction &= !travaDeAcaoAPe && !ParkourActive;
             bool fireEnabled = !travaDeAcaoAPe && (!arsenal.KnifeEquipped || !crouching) && !recapturing
                 && (normalCobertura == Vector3.zero || espiada != Vector3.zero);
             bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
@@ -3462,6 +3515,12 @@ namespace CostaLivre
             }
 
             CostaInteriors interiors = city.Interiors;
+            if (CostaInteriors.ElevadorDoEscritorio(key) && CostaInteriors.SemEnergiaNaExtracao(
+                    CampanhaAtual?.Current(CampaignProgress), campaignRunner.EtapaEmExecucao))
+            {
+                ShowWorldNotice(CostaInteriors.Notice(83));
+                return;
+            }
             Vector3 position = player.transform.position;
             int prior = soloSeat;
             bool accepted = interiors.Use(key,Time.unscaledTime,InteriorHour,ref position,ref soloSeat,out var action,out int notice);
@@ -3628,11 +3687,11 @@ namespace CostaLivre
             }
             if (FalhaDaCampanhaAtiva)
                 AbrirFalhaDaCampanha();
+            else if (!session.Online && capitulo?.avancoAutomatico == true && campaignRunner.ReadyForChoice)
+                ConcluirCapituloAutomatico(capitulo);
             return consumed;
         }
 
-            else if (!session.Online && capitulo?.avancoAutomatico == true && campaignRunner.ReadyForChoice)
-                ConcluirCapituloAutomatico(capitulo);
         private void UpdateCityJobs(bool takeAction)
         {
             if (session.Online)
@@ -4010,6 +4069,12 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            if (worldReady)
+            {
+                AtualizarApresentacaoDosImpulsos();
+                city.MostrarRampasDeSalto(session?.UsesChaosRounds != true);
+                prisao?.ModoDaSala(session?.Online == true);
+            }
             AtualizarPtt();
             AtualizarVozFrete();
             if (TransicaoDaSala)
@@ -4216,9 +4281,21 @@ namespace CostaLivre
             else playerBody.Animate(HarborCharacter.Motion.Idle);
         }
 
+        private float proximaFaiscaDoGrau;
+
         private void PositionBikeRider(Vector3 seatWorld, bool passageiro = false)
         {
-            Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
+            float grau = car.GrauVisual;
+            Quaternion attitude = car.Root.rotation * Quaternion.Euler(11f - grau, 0f, car.RiderLean);
+            seatWorld += Vector3.up * (Mathf.Sin(grau * Mathf.Deg2Rad) * .62f);
+            if (!passageiro && grau >= 28f && car.Speed >= 5f && Time.unscaledTime >= proximaFaiscaDoGrau)
+            {
+                proximaFaiscaDoGrau = Time.unscaledTime + .23f;
+                Vector3 rabeta = car.Root.position - car.Root.forward * .98f + Vector3.up * .32f;
+                if (Physics.Raycast(rabeta, Vector3.down, out RaycastHit piso, .39f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && !car.OwnsCollider(piso.collider))
+                    effects.SurfaceHit(CostaWorldDamage.Surface.Metal, piso.point, piso.normal, false, seatWorld);
+            }
             playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * .94f, attitude);
             if (passageiro) playerBody.Ride(); else playerBody.PosaAoVolante(car);
         }
@@ -4431,6 +4508,12 @@ namespace CostaLivre
             float recuo = snap || driving && !aiming ? 0f : arsenal.RecuoDeCamera;
             float pitchDaMira = Mathf.Clamp(pitch - recuo, -25f, 55f);
             Quaternion rotation = Quaternion.Euler(pitchDaMira, yaw, vehicleCameraRoll);
+            if (!snap && aiming && menu.MetaPraticaDeQuadros <= 33)
+            {
+                Quaternion anterior = followCamera.transform.rotation;
+                if (Quaternion.Angle(anterior, rotation) <= 12f)
+                    rotation = Quaternion.Slerp(anterior, rotation, 1f - Mathf.Exp(-55f * dt));
+            }
             float drivingBlend = vehicleMotion.Active
                 ? CostaCameraViaria.Travessia(vehicleMotion.Entering, vehicleMotion.Progress)
                 : driving ? 1f : 0f;
@@ -5268,7 +5351,7 @@ namespace CostaLivre
             if (arrested)
             {
                 effects.Play(Cue.Cuffs);
-                EndRun(RunState.Caught);
+                IniciarFugaDaPrisao();
                 return;
             }
 
@@ -5315,6 +5398,8 @@ namespace CostaLivre
                 return;
             if (!fromContract && campaignRunner?.FalharAoMorrer(player.transform.position, FreteAtivo) == true)
             {
+                effects.Play(Cue.Wasted, .78f);
+                deathScreen.BeginSolo(L("Mission failed", "Missão falhou"), null);
                 AbrirFalhaDaCampanha();
                 return;
             }
@@ -5359,6 +5444,7 @@ namespace CostaLivre
             pursuit = false;
             arrestProgress = 0;
             recoveryMissionStar = false;
+            prisao?.Encerrar();
             policeSystem?.ResetAll();
             encounter.Reset();
             if (fromContract && jobs.InProgress)
@@ -5396,6 +5482,8 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            prisao?.Encerrar();
+            hackDaCampanha = null;
             vozFrete?.Parar();
             EncerrarAberturaDaOrla(false);
             CancelarChamado();
@@ -5477,6 +5565,26 @@ namespace CostaLivre
 
             Physics.SyncTransforms();
             ResetGuards();
+        }
+
+        private bool EjetarDaMoto(CostaVehicle moto, float velocidade)
+        {
+            if (!moto.TryBestExit(-1, out _, out Vector3 saida)) return false;
+            Vector3 rumo = moto.ImpactDirection;
+            moto.StopForBoarding();
+            car = null;
+            vehicleMotion.Clear();
+            player.enabled = false;
+            player.transform.position = saida + Vector3.up * .12f;
+            ResetFootMotion();
+            player.enabled = true;
+            ApplyVehiclePresentation();
+            int dano = CostaVehicle.DanoDaEjecao(velocidade);
+            LaunchPlayer(rumo * Mathf.Min(12f, velocidade * .55f) + Vector3.up * 5.4f, dano);
+            effects.CombatFeedback(moto.ImpactPoint, dano);
+            CameraKick(.78f);
+            if (encounter.Health <= 0) TriggerSoloDeath(fromContract: false);
+            return true;
         }
 
         internal void LaunchPlayer(Vector3 impulse, int damage)
@@ -5715,6 +5823,16 @@ namespace CostaLivre
             if (FalhaDaCampanhaAtiva)
             {
                 DesenharFalhaDaCampanha();
+                return;
+            }
+            if (prisao?.HackAtivo == true)
+            {
+                prisao.DesenharHack();
+                return;
+            }
+            if (hackDaCampanha != null)
+            {
+                hackDaCampanha.Desenhar();
                 return;
             }
             if (photoActive)

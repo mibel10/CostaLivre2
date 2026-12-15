@@ -40,11 +40,15 @@ try
     var campanha = C.Load();
     var auditoria = campanha.AuditarEscolhas();
     Check(auditoria.bloqueio == null, auditoria.bloqueio);
-    int passos = 0, migrados = 0, gravados = 0;
+    int passos = 0, migrados = 0, gravados = 0, fugas = 0, terminais = 0;
     var resultados = new Dictionary<string, int>();
     for (int numero = 1; numero <= 16; numero++)
     {
         var node = campanha.Current(new C.Progress { node = $"cl2_{numero:00}" });
+        Check(node.avancoAutomatico && node.stages.All(e => e.type != C.StageType.KeyChoice), "capítulo linear " + node.id);
+        fugas += node.stages.Count(e => e.type == C.StageType.EscapePolice);
+        terminais += node.stages.Count(e => e.terminal);
+        bool reformulado = numero is 1 or 6 or 11 or 13;
         var antigas = node.stages.Where(e => !e.inserida).ToArray();
         for (int i = 0; i <= antigas.Length; i++)
         {
@@ -56,19 +60,19 @@ try
             };
             var convertido = Exec.AtualizarEtapas(original, node);
             Check(original.edicao == 0 && original.stage == i && Exec.Valid(convertido, node) &&
-                convertido.runId == original.runId && convertido.edicao == 1 &&
+                convertido.runId == original.runId && convertido.edicao == 2 &&
                 (i == antigas.Length ? convertido.stage == node.stages.Length :
-                    node.stages[convertido.stage] == antigas[i]), "checkpoint antigo " + node.id);
+                    reformulado ? convertido.stage == 0 : node.stages[convertido.stage] == antigas[i]), "checkpoint antigo " + node.id);
             Check(ReferenceEquals(convertido, Exec.AtualizarEtapas(convertido, node)), "migração não pode ser repetida");
             migrados++;
         }
     }
-    for (int rota = 0; rota < 32; rota++)
+    Check(fugas == 3 && terminais == 5, "três fugas e cinco terminais em quatro prédios");
+    for (int rota = 0; rota < 2; rota++)
     {
         string slot = Path.Combine(dir, "rota-" + rota);
         var livro = new CostaLedger(slot);
         var a = livro.Get("solo");
-        int indice = 0;
         for (int numero = 1; numero <= 16; numero++)
         {
             var proximo = campanha.Current(a.campaign);
@@ -112,6 +116,13 @@ try
                     Atualizar(ponto);
                     foreach (var guarda in exec.Data.guards) exec.Hit(guarda.id, guarda.health, out _);
                     Atualizar(ponto);
+                }
+                else if (etapa.escoltarTestemunha)
+                {
+                    Atualizar(ponto);
+                    Check(exec.Data.stage == i, "jogador sem a testemunha não conclui a extração");
+                    for (int trecho = 0; trecho < 60 && exec.Data.stage == i; trecho++)
+                        Atualizar(ponto);
                 }
                 else if (etapa.anchor == "cais_calado")
                 {
@@ -162,19 +173,12 @@ try
             }
             Check(exec.Ready && C.ChoicePoint(proximo, out _), "etapas incompletas");
             C.ChoicePoint(proximo, out var fim);
-            int[] opcoes = Enumerable.Range(0, proximo.choices.Length)
-                .Where(i => C.Available(proximo.choices[i], a.campaign)).ToArray();
-            Check(opcoes.Length > 0, "sem opções " + proximo.id);
+            const int escolha = 0;
             if (numero == 16)
             {
-                Check(indice == 5, "decisões permanentes");
-                foreach (int opcao in opcoes)
-                {
-                    string desfecho = proximo.choices[opcao].next;
-                    resultados[desfecho] = resultados.GetValueOrDefault(desfecho) + 1;
-                }
+                string desfecho = proximo.choices[escolha].next;
+                resultados[desfecho] = resultados.GetValueOrDefault(desfecho) + 1;
             }
-            int escolha = numero != 16 && opcoes.Length == 2 ? (rota >> indice++) & 1 : opcoes[^1];
             // O ator e a pose são simulados. O comprovante continua vinculado ao progresso,
             // e a decisão/pagamento vão para o livro e o arquivo transacional de produção.
             var atual = a.campaign ?? new C.Progress { node = proximo.id };
@@ -182,7 +186,7 @@ try
             exec.Saved();
             var prova = exec.Proof(a.campaign);
             int antes = a.cash;
-            bool Aplicar() => campanha.TryAdvance(livro, a, escolha, proximo.id, numero, fim, false, new CostaBag(), proof: prova);
+            bool Aplicar() => campanha.TryAdvance(livro, a, escolha, proximo.id, numero, fim, false, new CostaBag(), proof: prova, automatico: true);
             Check(Aplicar() && !Aplicar(), "gravação única");
             livro = new CostaLedger(slot);
             a = livro.ContaSoloExistente;
@@ -193,8 +197,8 @@ try
             gravados++;
         }
     }
-    Check(resultados.Count == 3 && auditoria.finais == resultados.Values.Sum(), "finais alcançáveis");
-    Console.WriteLine($"O Preço da Liberdade: {auditoria.estados} estados; {passos} etapas com retomada, {migrados} checkpoints antigos, {gravados} decisões no disco em 32 rotas. Acessos: " +
+    Check(resultados.Count == 1 && resultados.GetValueOrDefault("cl2_liberdade") == 2, "desfecho linear");
+    Console.WriteLine($"O Preço da Liberdade: {auditoria.estados} estados; {passos} etapas com retomada, {migrados} checkpoints antigos, {gravados} capítulos concluídos no disco em duas partidas. Acessos: " +
         string.Join(", ", resultados.Select(x => x.Key + "=" + x.Value)));
 
     int jornadas = 0, recibos = 0;

@@ -878,6 +878,9 @@ namespace CostaLivre
 
         internal void StopForBoarding()
         {
+            grau = 0f;
+            vooDaRampa = default;
+            tombo = sentidoDoTombo = capotadoHa = 0f;
             speed = slip = steeringInput = wheelVisualAngle = 0;
             PoseSteering();
             NitroActive = false;
@@ -961,11 +964,12 @@ namespace CostaLivre
             }
         }
 
-        internal bool TryBestExit(int preferredSide, out int side, out Vector3 exit)
+        internal bool TryBestExit(int preferredSide, out int side, out Vector3 exit) =>
+            TryBestExit(Root.position, Root.rotation, preferredSide, out side, out exit);
+
+        internal bool TryBestExit(Vector3 pos, Quaternion rotation, int preferredSide, out int side, out Vector3 exit)
         {
             side = preferredSide == 1 ? 1 : -1;
-            Vector3 pos = Root.position;
-            Quaternion rotation = Root.rotation;
             bool first = TryExit(pos, rotation, side, out exit);
             if (!TryExit(pos, rotation, -side, out Vector3 other))
                 return first;
@@ -1206,7 +1210,7 @@ namespace CostaLivre
             return npc;
         }
 
-        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f, float nitroMultiplier = 1f)
+        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f, float nitroMultiplier = 1f, bool acrobacias = false)
         {
             DriveObstacle = null;
             ImpactSpeed = 0f;
@@ -1223,7 +1227,9 @@ namespace CostaLivre
             {
                 DriveObstacle = null;
                 ImpactSpeed = 0f;
-                moveu |= PassoDeConducao(input, braking, nitro, infiniteNitro, dt / passos, nitroMultiplier);
+                float fatia = dt / passos;
+                moveu |= PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier, acrobacias);
+                if (acrobacias) moveu |= SimularAcrobacias(input.x, fatia);
                 if (DriveObstacle == null || obstaculo != null && ImpactSpeed <= impacto) continue;
                 obstaculo = DriveObstacle;
                 impacto = ImpactSpeed;
@@ -1243,8 +1249,13 @@ namespace CostaLivre
         }
 
         private bool PassoDeConducao(Vector2 input, bool braking, bool nitro, bool infiniteNitro,
-            float dt, float nitroMultiplier)
+            float dt, float nitroMultiplier, bool acrobacias)
         {
+            if (acrobacias && capotadoHa > 0f)
+            {
+                input *= .16f;
+                braking = true;
+            }
             // O relógio do empurrão avança mesmo se uma barreira parar o carro.
             // Use só o trecho que ainda resta do impulso neste quadro.
             float pitK = CostaConducao.ConsumirImpulso(ref pitRestante, pitDuracao, dt);
@@ -1270,6 +1281,7 @@ namespace CostaLivre
             float request = Mathf.Clamp(input.x, -1, 1);
             if (pitK > 0f) request *= 1f - .8f * pitK;
             float throttle = Mathf.Abs(input.y) > .03f ? Mathf.Clamp(input.y, -1f, 1f) : 0f;
+            if (IsBike && grau > 0f) request *= Mathf.Lerp(1f, .80f, grau / 30f);
             bool handbrakeDrift = braking && speed > 7f && Mathf.Abs(request) > .12f && input.y >= -0.2f;
             float target = braking ? 0 : throttle >= 0 ? top * throttle : ReverseSpeed * throttle;
             bool changingDirection = target * speed < 0 && Speed > .045f;
@@ -1348,7 +1360,7 @@ namespace CostaLivre
                 Quaternion steering = initial * Quaternion.Euler(0, requestedYaw, 0);
                 Vector3 center = origin + Vector3.up * body.center.y;
                 Vector3 halves = MeiasDimensoes;
-                if (requestedYaw != 0f && !TrajetoLivre(origin, origin, initial, steering))
+                if (!encaixado && requestedYaw != 0f && !TrajetoLivre(origin, origin, initial, steering))
                 {
                     steering = initial;
                     requestedYaw = 0f;
@@ -1359,7 +1371,19 @@ namespace CostaLivre
                 // Uma sobreposição sem correção disponível só permite sair, nunca
                 // avançar para o lado oposto de uma parede a partir do interior.
                 if (encaixado)
-                    requestedDistance = SimulatedTravel(origin, initial, direction, requestedDistance);
+                {
+                    float livre = SimulatedTravel(origin, steering, direction, requestedDistance);
+                    Vector3 destino = origin + direction * livre;
+                    // Só mantém o giro se as quatro quinas já couberem fora da parede.
+                    if (livre <= .001f || !PodeRestaurarEm(destino, steering, null))
+                    {
+                        steering = initial;
+                        requestedYaw = 0f;
+                        direction = Quaternion.Euler(0, slip, 0) * initial * Vector3.forward * Mathf.Sign(speed);
+                        livre = SimulatedTravel(origin, initial, direction, requestedDistance);
+                    }
+                    requestedDistance = livre;
+                }
                 float distance = requestedDistance;
                 Vector3 desvio = Vector3.zero;
                 if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, steering,
@@ -1367,7 +1391,7 @@ namespace CostaLivre
                 {
                     CostaNpcReactions hitNpc = ResolveNpcReactions(hit.collider);
                     CostaKnockdownProp knockdown = hitNpc == null ? hit.collider.GetComponentInParent<CostaKnockdownProp>() : null;
-                    bool atravessavel = false;
+                    bool atravessavel = acrobacias && CostaRampas.EhRampa(hit.collider);
                     if (hitNpc != null && Speed >= 3.2f)
                     {
                         atravessavel = true;
@@ -1397,6 +1421,9 @@ namespace CostaLivre
                         }
                         distance = Mathf.Clamp(hit.distance - 0.07f, 0f, requestedDistance);
                         float impactoNormal = Mathf.Max(0f, -Vector3.Dot(direction, hit.normal)) * Speed;
+                        if (acrobacias && !IsBike && impactoNormal >= 16f &&
+                            Mathf.Abs(Vector3.Dot(hit.normal, Root.right)) > .54f)
+                            ComecarCapotamento(Mathf.Sign(Vector3.Dot(hit.normal, Root.right)));
                         if (impactoNormal > 4f)
                         {
                             float localZ = Root.InverseTransformPoint(hit.point).z;
@@ -1530,6 +1557,62 @@ namespace CostaLivre
             return float.IsFinite(maisPerto);
         }
 
+        private float grau;
+        private CostaRampas.Voo vooDaRampa;
+        private float tombo, sentidoDoTombo, capotadoHa;
+        internal float GrauVisual { get; private set; }
+
+        internal void ApresentarAcrobacias(float arfagem, float giro, float empinada)
+        {
+            GrauVisual = empinada;
+            shell.localRotation = Quaternion.Euler(chassisPitch + arfagem - empinada, 0f, chassisRoll + giro);
+        }
+
+        private bool SimularAcrobacias(float direcao, float dt)
+        {
+            Vector3 posicao = Root.position;
+            float y = vooDaRampa.Passo(posicao, dt, out float impacto);
+            if (impacto > 5f) RegisterDamage(true, impacto * 2f);
+            if (!IsBike && impacto > 8f && Mathf.Abs(Slip) > 7f) ComecarCapotamento(Mathf.Sign(Slip));
+
+            if (!IsBike && sentidoDoTombo == 0f && Speed > 30f && Mathf.Abs(direcao) > .90f && Mathf.Abs(Slip) > 14f)
+                ComecarCapotamento(Mathf.Sign(direcao));
+            if (sentidoDoTombo != 0f)
+            {
+                if (tombo < 180f)
+                    tombo = Mathf.MoveTowards(tombo, 180f, dt * 210f);
+                else
+                {
+                    capotadoHa += dt;
+                    speed = Mathf.MoveTowards(speed, 0f, 22f * dt);
+                    if (capotadoHa >= 3f) AvaliarIncendioPorImpacto(28f);
+                    if (capotadoHa < 3f && Mathf.Abs(direcao) > .65f && Speed < 1f)
+                    {
+                        tombo = 0f;
+                        sentidoDoTombo = 0f;
+                        capotadoHa = 0f;
+                    }
+                }
+            }
+            if (Mathf.Approximately(posicao.y, y)) return false;
+            posicao.y = y;
+            Root.position = posicao;
+            return true;
+        }
+
+        private void ComecarCapotamento(float sentido)
+        {
+            if (sentidoDoTombo == 0f && !Wrecked)
+                sentidoDoTombo = sentido;
+        }
+
+        internal void AtualizarGrau(bool solicitado, float dt)
+        {
+            if (!IsBike) return;
+            float alvo = solicitado && SignedSpeed > 3f && !Wrecked ? 30f : 0f;
+            grau = Mathf.MoveTowards(grau, alvo, 110f * dt);
+        }
+
         private void AnimateChassis(float dt, float turn, float acceleration, float? bikeLean, bool sample)
         {
             if (sample && Time.unscaledTime >= nextGroundSample)
@@ -1595,7 +1678,7 @@ namespace CostaLivre
                 : Mathf.Clamp(((right - left) * 11 + lateral * .10f) * handling.BodyRoll, -8, 8);
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             shell.localPosition = Vector3.up * (mean / wheels.Length * .25f);
-            shell.localRotation = Quaternion.Euler(chassisPitch, 0, chassisRoll);
+            ApresentarAcrobacias(-Mathf.Clamp(vooDaRampa.Velocidade * 2.4f, -18f, 23f), tombo * sentidoDoTombo, grau);
             ApoiarPneus(dt);
         }
 

@@ -389,6 +389,7 @@ namespace CostaLivre
             yield return 0.58f;
             fatia.BeginFrame();
 
+            rampasDeSalto = CostaRampas.Montar(art);
             foreach (float etapa in BuildHighway(fatia))
                 yield return .58f + etapa * .025f;
             for (int i = 0; i < Districts.Length; i++)
@@ -503,6 +504,9 @@ namespace CostaLivre
         {
             Barrier(new Vector3((xMin + xMax) / 2, 1.15f, z), new Vector3(xMax - xMin, 2.3f, 0.5f));
         }
+
+        private CostaRampas rampasDeSalto;
+        internal void MostrarRampasDeSalto(bool mostrar) => rampasDeSalto?.Mostrar(mostrar);
 
         private IEnumerable<float> BuildHighway(CostaWorldBuildSlice fatia)
         {

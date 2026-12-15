@@ -81,6 +81,23 @@ namespace CostaLivre
                 return etapa;
             }
 
+            CostaCampaign.Stage Terminal(string ancora, string en, string pt)
+            {
+                var etapa = Loot(ancora, en, pt);
+                etapa.terminal = true;
+                etapa.timeLimit = 180f;
+                return Inserida(etapa);
+            }
+
+            CostaCampaign.Stage ExtrairTestemunha()
+            {
+                var etapa = Reach("entrada_hospital", "Escort the witness out of the hospital",
+                    "Escolte a testemunha até a saída do hospital");
+                etapa.escoltarTestemunha = true;
+                etapa.timeLimit = 100f;
+                return etapa;
+            }
+
             CostaCampaign.Stage Fuga(int nivel) => Escape(nivel, "Lose the pursuit", "Despiste a perseguição");
             CostaCampaign.Node Capitulo(int n, string destino, string en, string pt, string voz,
                 string falaEn, string falaPt, params CostaCampaign.Stage[] percurso)
@@ -123,7 +140,12 @@ namespace CostaLivre
                     "My fare left a port pass in your cab. That sedan has followed us since Santa Luz.",
                     "Meu passageiro deixou um crachá do porto no táxi. Aquele sedã segue a gente desde Santa Luz.",
                     Levar(2, "plaza", "Take the fare to the square and wait for them to get out", "Leve o passageiro à praça e espere ele sair"),
-                    Via(2, "curva_taxi", 1, "The sedan is on your tail. Take the cab across the avenue", "O sedã está na cola. Cruze a avenida com o táxi"),
+                    Reach("entrada_eletronicos", "Reach the electronics center", "Chegue ao Centro de Eletrônicos"),
+                    Combat("entrada_eletronicos", 3, "Stop the guards at the entrance", "Contenha os seguranças na entrada"),
+                    Terminal("terminal_eletronicos", "Hack the data vault on floor 3", "Hackeie o cofre de dados no terceiro andar"),
+                    Inserida(Combat("terminal_eletronicos", 3, "Hold off the reinforcements around the vault",
+                        "Contenha os reforços ao redor do cofre")),
+                    Reach("entrada_eletronicos", "Get out with the data", "Saia do prédio com os dados"),
                     Fuga(1)),
                 Capitulo(2, "cais", "Wrong Cargo", "Carga Errada", "Rui",
                     "The seal is ours. The names inside belong to city hall.", "O lacre é nosso. Os nomes lá dentro são da prefeitura.",
@@ -146,8 +168,10 @@ namespace CostaLivre
                     Desfile()),
                 Capitulo(6, "workshop", "Broken Glass", "Vidro Quebrado", "Rui",
                     "Bring the car back intact. Its recorder caught the handoff.", "Traz o carro inteiro. A câmera gravou a entrega.",
-                    Via(13, "curva_oficina", 2, "Recover the marked car and cross the avenue", "Recupere o carro marcado e cruze a avenida"),
-                    Levar(13, "delivery", "Deliver the car with its recording", "Entregue o carro com a gravação")),
+                    Reach("entrada_escritorio", "Infiltrate the office tower", "Infiltre-se na torre de escritórios"),
+                    Terminal("terminal_escritorio_2", "Copy the records on floor 2", "Copie os registros no segundo andar"),
+                    Terminal("terminal_escritorio_5", "Unlock the server on floor 5", "Desbloqueie o servidor no quinto andar"),
+                    Reach("entrada_escritorio", "Bring the documents out", "Retire os documentos da torre")),
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
                     "The crew is trapped on the jetty. We have one boat left.", "A tripulação ficou presa no píer. Sobrou um barco.",
                     EntradaDaMarina(),
@@ -169,8 +193,11 @@ namespace CostaLivre
                     Loot("ponte", "Take the escort manifest", "Pegue o manifesto da escolta")),
                 Capitulo(11, "beco", "Atlantic Hotel", "Hotel Atlântico", "Lia",
                     "Your name is on the guest list. Leave through the kitchen.", "Seu nome está na lista. Saia pela cozinha.",
-                    Loot("lista_hotel", "Crouch inside the hotel and copy the list unnoticed", "Agache dentro do hotel e copie a lista sem chamar a polícia"),
-                    Inserida(Reach("fundos_hotel", "Leave through the hotel service door", "Saia pela porta de serviço do hotel")),
+                    Reach("entrada_hotel", "Enter the Atlantic Hotel", "Entre no Hotel Atlântico"),
+                    Combat("entrada_hotel", 3, "Clear the lobby guards", "Elimine os seguranças do saguão"),
+                    Inserida(Combat("corredor_hotel", 3, "Clear the corridor on floor 5", "Libere o corredor do quinto andar")),
+                    Terminal("terminal_hotel", "Hack the VIP terminal on floor 7", "Hackeie o terminal da suíte VIP no sétimo andar"),
+                    Inserida(Reach("fundos_hotel", "Leave through the service door", "Saia pela porta de serviço do hotel")),
                     Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação")),
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
@@ -178,9 +205,13 @@ namespace CostaLivre
                     Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto")),
                 Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
                     "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
-                    Via(9, "saida_santa_luz", 4, "The team split up. Leave Santa Luz", "A equipe se dividiu. Saia de Santa Luz"),
-                    Levar(9, "regional", "Cross the Antutu checkpoint", "Passe pela barreira de Antutu"),
-                    Via(9, "divisa_vice", 4, "Lead the patrols towards Vice City", "Atraia as patrulhas para Vice City"), Fuga(4)),
+                    Reach("entrada_hospital", "Reach the hospital", "Chegue ao hospital"),
+                    Combat("entrada_hospital", 4, "Secure the hospital entrance", "Garanta o acesso ao hospital"),
+                    Terminal("terminal_hospital", "Unlock the witness records on floor 3", "Libere a ficha da testemunha no terceiro andar"),
+                    Inserida(Combat("enfermaria_hospital", 3, "Clear the ward before moving the witness",
+                        "Libere a enfermaria antes de retirar a testemunha")),
+                    Loot("enfermaria_hospital", "Find the witness on floor 2", "Encontre a testemunha na enfermaria do segundo andar"),
+                    ExtrairTestemunha(), Fuga(4)),
                 Capitulo(14, "mirante", "Last Alliance", "Última Aliança", "Duda",
                     "The survivors are waiting. Decide who gets a seat.", "Quem sobrou está esperando. Escolha quem senta à mesa.",
                     Loot("exchange", "Recover the contact book", "Recupere a agenda"),

@@ -10,6 +10,7 @@ namespace CostaLivre
         private enum CampaignIntent { Use, Choice, Retry, Abandon, Reunir, Separar, PularCena }
         private sealed class CampaignAuthorityRun
         {
+            internal readonly CostaCaminhoDaTestemunha CaminhoDaTestemunha = new();
             internal CostaCampaignExecution Execution;
             internal GrupoDaHistoria Grupo;
             internal int PedidoGrupo, RevisaoPedido;
@@ -29,7 +30,7 @@ namespace CostaLivre
         private readonly List<string> campaignAuthorityExpired = new();
         internal CostaCampaignExecution.State CampaignAuthorityView { get; private set; }
 
-        internal void CampaignAuthorityUse(CostaCampaignExecution.State expected) => SendCampaignIntent(CampaignIntent.Use, expected);
+        internal void CampaignAuthorityUse(CostaCampaignExecution.State expected, int codigo = 0) => SendCampaignIntent(CampaignIntent.Use, expected, codigo);
         internal void CampaignAuthorityChoice(int choice) => SendCampaignIntent(CampaignIntent.Choice, CampaignAuthorityView, choice);
         internal void CampaignAuthorityRetry() => SendCampaignIntent(CampaignIntent.Retry, CampaignAuthorityView);
         internal void CampaignAuthorityAbandon() => SendCampaignIntent(CampaignIntent.Abandon, CampaignAuthorityView);
@@ -168,7 +169,7 @@ namespace CostaLivre
             }
             run.Execution.Step(observation, progresso, dt, false, CampaignGuardSpawn, CampaignVisible,
                 stars => IniciarPerseguicaoDaHistoria(run, peer, stars), entregue,
-                traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
+                traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null, run.CaminhoDaTestemunha.Mover);
             AvancarEsquadraoDaCampanha(run, observation, now);
             int damage = run.Execution.DamageTaken;
             if (damage > 0 && now >= peer.RespawnProtection)
@@ -371,6 +372,7 @@ namespace CostaLivre
             if (intent == CampaignIntent.Use && papel >= 0 && run.Grupo.Contas[papel] != peer.Account)
             { SetNotice(peer, AcaoDeOutro); return; }
             bool accepted = false;
+            bool alarmeDoTerminal = false;
             if (intent == CampaignIntent.Choice)
             {
                 if (CampaignAuthorityValidateChoice(peer, msg.name, msg.chatText, (int)msg.option, msg.amount, out var proof))
@@ -400,15 +402,37 @@ namespace CostaLivre
                 {
                     var candidate = run.Execution.CopyForIntent();
                     int revision = candidate.Data.revision;
-                    candidate.Step(CampaignObservation(peer), peer.Account.campaign, 0f, true,
-                        CampaignGuardSpawn, CampaignVisible, null,
-                    comboio: traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
+                    var observador = CampaignObservation(peer);
+                    if (stage.terminal)
+                    {
+                        if (!observador.CanAct || observador.Vehicle >= 0 || msg.id == 0 ||
+                            !CostaCampaign.StagePoint(node, stage, out Vector3 terminal) ||
+                            (observador.Position - terminal).sqrMagnitude > 1.3f * 1.3f)
+                            return;
+                        if (msg.id != CostaHackingMinigame.Codigo(node.id, candidate.Data.stage))
+                        {
+                            alarmeDoTerminal = true;
+                            candidate.Fail();
+                        }
+                        else
+                            candidate.Step(observador, peer.Account.campaign, 0f, true, CampaignGuardSpawn, CampaignVisible, null);
+                    }
+                    else
+                        candidate.Step(observador, peer.Account.campaign, 0f, true,
+                            CampaignGuardSpawn, CampaignVisible, null,
+                            comboio: traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
                     accepted = revision != candidate.Data.revision && CommitCampaignIntent(peer, run, candidate);
                 }
             }
             // Só o fechamento do capítulo concede XP. Retomar, abandonar ou interagir
             // com cada contato não equivale ao recebimento de um prêmio por capítulo.
-            SetNotice(peer, !accepted ? 37 : intent == CampaignIntent.Choice ? 39 : EtapaHistoriaSalva);
+            if (accepted && alarmeDoTerminal)
+            {
+                RaiseHeat(peer, Time.realtimeSinceStartup, true);
+                SetNotice(peer, 84);
+            }
+            else
+                SetNotice(peer, !accepted ? 37 : intent == CampaignIntent.Choice ? 39 : EtapaHistoriaSalva);
         }
 
         private bool CommitCampaignIntent(Peer peer, CampaignAuthorityRun run, CostaCampaignExecution candidate)
@@ -436,6 +460,15 @@ namespace CostaLivre
                 if (guard.health <= 0) continue;
                 float distance = CapsuleEntry(origin - (guard.position + Vector3.up * .91f), direction, .56f, .32f);
                 if (distance < closest) { closest = distance; target = guard.id; }
+            }
+            var estado = run.Execution.Data;
+            if (estado.temTestemunha && CapsuleEntry(origin - (estado.testemunha + Vector3.up * .91f),
+                direction, .56f, .33f) < closest)
+            {
+                run.Execution.Fail();
+                SaveCampaignAuthority(shooter, run, Time.realtimeSinceStartup, force: true);
+                SetNotice(shooter, 82);
+                return true;
             }
             if (target < 0 || !run.Execution.Hit(target, damage, out killed)) return false;
             if (!killed)

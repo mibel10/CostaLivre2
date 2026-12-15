@@ -29,6 +29,19 @@ namespace CostaLivre
         internal bool Wrecked { get; private set; }
         internal int SeatCount => IsBike ? 2 : 4;
 
+        internal void AvaliarIncendioPorImpacto(float velocidadeNormal)
+        {
+            if (FuelBurning || Wrecked || velocidadeNormal < 28f &&
+                (velocidadeNormal < 18f || Mathf.Max(frontDamage, rearDamage) < .82f))
+                return;
+            FuelBurning = true;
+            FuelBurnTimer = 2.5f;
+            EnsureFuelFlame(true);
+        }
+
+        internal static int DanoDaEjecao(float velocidade) =>
+            Mathf.RoundToInt(Mathf.Lerp(30f, 65f, Mathf.InverseLerp(15f, 35f, velocidade)));
+
         private void InitCombat(Renderer[] renderers)
         {
             glassRenderers = System.Array.FindAll(renderers, r =>

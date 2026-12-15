@@ -18,7 +18,11 @@ namespace CostaLivre
         private bool respawnInvoked;
         private bool slowMotionApplied;
         private float elapsed;
-        private float totalDuration;
+        private float totalDuration, proximoBatimento;
+        private Vector3 inicioDaCamera;
+        private Quaternion rotacaoInicial;
+        private float lenteInicial;
+        private bool capturouCamera;
         private string subtitle = "";
         private Action onRespawn;
 
@@ -41,6 +45,8 @@ namespace CostaLivre
             respawnInvoked = false;
             elapsed = 0f;
             totalDuration = SoloTotalDuration;
+            proximoBatimento = .08f;
+            capturouCamera = false;
             subtitle = detail ?? "";
             onRespawn = respawnCallback;
             Time.timeScale = SlowMotionScale;
@@ -108,13 +114,28 @@ namespace CostaLivre
                 Cancel();
         }
 
-        internal void UpdateCameraAndBody(Camera camera, Transform playerRoot, Transform playerModel, float yaw, float pitch, bool inVehicle)
+        internal bool PulsarBatimento()
+        {
+            if (!BlocksGameplay || elapsed >= SoloFadeToBlackStart || elapsed < proximoBatimento) return false;
+            proximoBatimento = elapsed + Mathf.Lerp(.56f, .95f, elapsed / SoloFadeToBlackStart);
+            return true;
+        }
+
+        internal void UpdateCameraAndBody(Camera camera, Transform playerRoot, Transform playerModel,
+            float yaw, float pitch, bool inVehicle, bool reduzirMovimento)
         {
             if (!BlocksGameplay || camera == null || playerRoot == null)
                 return;
 
             float t = Mathf.Clamp01(elapsed / SoloRespawnTime);
-            float collapse = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / 0.62f));
+            float collapse = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / .94f));
+            if (!capturouCamera)
+            {
+                capturouCamera = true;
+                inicioDaCamera = camera.transform.position;
+                rotacaoInicial = camera.transform.rotation;
+                lenteInicial = camera.fieldOfView;
+            }
 
             if (playerModel != null && !inVehicle)
             {
@@ -122,10 +143,11 @@ namespace CostaLivre
                 playerModel.rotation = Quaternion.Euler(collapse * 82f, yaw, collapse * 16f);
             }
 
-            float pull = Mathf.Lerp(3.7f, 6.2f, Mathf.SmoothStep(0f, 1f, t));
-            float lift = Mathf.Lerp(1.45f, 2.55f, t);
-            float driftYaw = yaw + t * 14f;
-            float dutch = Mathf.Sin(t * Mathf.PI * 0.65f) * 7.5f;
+            if (reduzirMovimento) return;
+            float pull = Mathf.Lerp(5.1f, 3.45f, Mathf.SmoothStep(0f, 1f, t));
+            float lift = Mathf.Lerp(2.4f, 1.45f, t);
+            float driftYaw = yaw + t * 54f;
+            float dutch = Mathf.Sin(t * Mathf.PI * .65f) * 5f;
 
             Vector3 pivot = playerRoot.position + Vector3.up * 0.85f;
             Quaternion orbit = Quaternion.Euler(Mathf.Clamp(pitch + 14f * t, 6f, 44f), driftYaw, 0f);
@@ -139,8 +161,10 @@ namespace CostaLivre
             }
 
             Quaternion look = Quaternion.LookRotation(pivot - desired, Vector3.up) * Quaternion.Euler(0f, 0f, dutch);
-            camera.transform.SetPositionAndRotation(desired, look);
-            camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, 52f, Mathf.Min(1f, Time.unscaledDeltaTime * 3.5f));
+            float entrada = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / .36f));
+            camera.transform.SetPositionAndRotation(Vector3.Lerp(inicioDaCamera, desired, entrada),
+                Quaternion.Slerp(rotacaoInicial, look, entrada));
+            camera.fieldOfView = Mathf.Lerp(lenteInicial, Mathf.Lerp(56f, 42f, t), entrada);
         }
 
         internal void Draw()

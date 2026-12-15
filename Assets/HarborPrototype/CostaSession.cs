@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 46; // Vida e equipamento inicial da sessão.
+        internal const int Protocol = 47; // Acrobacias e ejeção autoritativas.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -51,7 +51,7 @@ namespace CostaLivre
         private const int PoliceKit = (1 << 0) | (1 << 3);
         internal static readonly Vector3 CriminalSpawn = CostaCity.CitySpawn + Vector3.left * 2.8f;
         internal static readonly Vector3 PoliceSpawn = CostaCity.Station + new Vector3(0, 0, -4.1f);
-        private static readonly Vector3 Holding = CostaCity.Station + new Vector3(-5.35f, 0, 8);
+        private static readonly Vector3 Holding = CostaPrisonEscape.Cela;
 
         [Serializable]
         internal sealed class Avatar
@@ -108,6 +108,7 @@ namespace CostaLivre
             public int revision;
             public int held;
             public float bikeLean;
+            public bool pedirGrau, pedirDesvirar, ejetado;
             public bool boosting;
             public bool braking;
             public CostaParkour.Move parkour;
@@ -131,6 +132,10 @@ namespace CostaLivre
             [NonSerialized] internal float abandonadoDesde, proximoImpacto, verificarEncaixe;
             public long tune;
             public float lean;
+            public float arfagem, capotamento, grau;
+            [NonSerialized] internal CostaRampas.Voo voo;
+            [NonSerialized] internal float sentidoTombo, tempoCapotado, impactoEjecao;
+            [NonSerialized] internal bool pediuGrau;
             public float frontDamage;
             public float rearDamage;
             public int tireMask;
@@ -425,7 +430,8 @@ namespace CostaLivre
             internal int ViolationStreak;
             internal float NextVehicleImpact;
             internal float NextSquadPing;
-            internal float HeldUntil;
+            internal float HeldUntil, fimDaEjecao;
+            internal Vector3 impulsoDaEjecao;
             internal float DoorUntil;
             internal CostaRastroPolicial Rastro;
             internal float ProximaLeituraPolicial;
@@ -1491,6 +1497,9 @@ namespace CostaLivre
                 {
                     Vehicle vehicle = frame.vehicles[i];
                     if (vehicle == null || !PosicaoFinita(vehicle.pos) || !CostaQuadrosDaSessao.MovimentoRepresentavel(vehicle.yaw, vehicle.speed)
+                        || !Finite(vehicle.arfagem) || Mathf.Abs(vehicle.arfagem) > 25f
+                        || !Finite(vehicle.capotamento) || Mathf.Abs(vehicle.capotamento) > 180f
+                        || !Finite(vehicle.grau) || vehicle.grau is < 0f or > 30f
                         || !CostaQuadrosDaSessao.EstadoVisualValido(vehicle.lean, vehicle.frontDamage,
                             vehicle.rearDamage, vehicle.nitroCharge))
                         return true;
@@ -1837,6 +1846,7 @@ namespace CostaLivre
                 Vehicle vehicle = hostCars[i];
                 if (EmCirculacao(i)) continue;
                 TickChaosVehicle(i, vehicle, delta);
+                if (!HostUsesChaosRounds) AtualizarAcrobaciasDoCarro(i, vehicle, delta, now);
                 if (!HostUsesChaosRounds && now >= vehicle.verificarEncaixe && now >= doorBusyUntil[i] &&
                     Mathf.Abs(vehicle.speed) < .65f && vehicle.pos.y < .15f)
                 {
@@ -1986,6 +1996,8 @@ namespace CostaLivre
                 AtualizarProjeto(now);
                 AtualizarEntregaOrla(now);
             }
+            foreach (Peer peer in peers)
+                if (peer.Ready && peer.Pose.ejetado) AvancarEjecao(peer, delta, now);
             float entregaOrlaVal = !HostUsesChaosRounds &&
                 entregaOrlaHost?.Fase is CostaEntregaOrla.Fase.Coleta or CostaEntregaOrla.Fase.Transporte ? 1f : 0f;
             float intensidadeDaOrla = Mathf.Max(entregaOrlaVal, intensidadeTemporalEventoHost);
@@ -2294,7 +2306,7 @@ namespace CostaLivre
                 return;
             }
 
-            if ((now < peer.HeldUntil || now < peer.DoorUntil) && msg.type != "outfit")
+            if ((now < peer.HeldUntil || now < peer.DoorUntil || avatar.ejetado) && msg.type != "outfit")
                 return;
 
             if (!avatar.playing && msg.type != "police" && msg.type != "outfit")
@@ -2663,6 +2675,13 @@ namespace CostaLivre
             if (interiors == null || avatar.vehicle >= 0 || avatar.rollPose >= 0 || avatar.sliding
                 || avatar.lift >= 0 || now < peer.NextInteriorUse || avatar.seat < 0 && !Supported(avatar.pos))
                 return;
+            if (avatar.ejetado) return;
+            if (CostaInteriors.ElevadorDoEscritorio(key) &&
+                CostaInteriors.SemEnergiaNaExtracao(Campaign?.Current(peer.Account?.campaign), GetCampaignAuthority(peer)?.Execution.Data.stage ?? -1))
+            {
+                SetNotice(peer, 83);
+                return;
+            }
             if (avatar.seat < 0 && (key & 7) == (int)CostaInteriors.Action.Sit)
                 foreach (Peer occupant in peers)
                     if (occupant != peer && occupant.Ready && occupant.Pose.seat == key)
@@ -2740,7 +2759,7 @@ namespace CostaLivre
 
         private bool UpdatePose(Peer peer, Avatar pose, float now, bool forShot = false)
         {
-            if (pose == null || pose.revision != peer.Pose.revision || !ValidPoint(pose.pos)
+            if (pose == null || peer.Pose.ejetado || pose.revision != peer.Pose.revision || !ValidPoint(pose.pos)
                 || !Finite(pose.yaw) || (!forShot && now - peer.LastPose < 0.035f))
                 return false;
 
@@ -2892,8 +2911,19 @@ namespace CostaLivre
                 bool bouncing = HostChaosRule == CostaChaosRule.BouncyCars;
                 bool boosting = pose.boosting && car.tireMask == 0 && !car.wrecked && speed > 0 && (unlimited ||
                     rules.HasNitro && car.nitroCharge > (car.nitroActive ? 0 : CostaVehicle.NitroThreshold));
-                if (bouncing)
+                if (bouncing || !HostUsesChaosRounds)
                     acceptedPoint.y = car.pos.y;
+                if (!HostUsesChaosRounds && Mathf.Abs(car.capotamento) >= 120f)
+                {
+                    if (pose.pedirDesvirar && car.tempoCapotado < 3f && Mathf.Abs(car.speed) < 1f)
+                        car.capotamento = car.sentidoTombo = car.tempoCapotado = 0f;
+                    else
+                    {
+                        peer.LastPose = now;
+                        avatar.pos = car.pos;
+                        return true;
+                    }
+                }
                 float maximum = rules.LimiteDosPneus(car.tireMask) * (boosting ? CostaVehicle.NitroSpeedMultiplier : 1f);
                 float acceleration = Mathf.Sign(speed) != Mathf.Sign(car.speed) ? rules.BrakePower
                     : rules.Acceleration * CostaVehicle.TracaoDanificada(car.tireMask) * (boosting ? CostaVehicle.NitroAccelerationMultiplier : 1f);
@@ -2911,7 +2941,7 @@ namespace CostaLivre
                 int encodedLimit = CostaVehicle.EncodeSpeed(speedLimit);
                 float folgaPit = CostaPerseguicaoRegras.FolgaDeGiroRede(peer.PitRestante, peer.PitGiro, elapsed);
                 bool yawValido = rules.ValidTravelYaw(Mathf.Max(0f, turn - folgaPit), displacement, elapsed);
-                if (!bouncing && Mathf.Abs(pose.pos.y) > 0.45f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
+                if (HostUsesChaosRounds && !bouncing && Mathf.Abs(pose.pos.y) > 0.45f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
                     || pose.held < -encodedLimit || pose.held > encodedLimit || !yawValido || slack < 0)
                 {
                     if (distance > 12f || ++peer.ViolationStreak >= 3)
@@ -2941,6 +2971,9 @@ namespace CostaLivre
                     car.nitroCharge = CostaVehicle.StepNitro(car.nitroCharge, boosting, elapsed);
                 car.nitroActive = boosting;
                 car.chaosBraking = pose.braking;
+                car.pediuGrau = pose.pedirGrau && !pose.braking && acceptedSpeed > 3f;
+                if (!HostUsesChaosRounds && !rules.IsBike && Mathf.Abs(acceptedSpeed) > 29f && turn > 52f * elapsed)
+                    ComecarTombo(car, Mathf.Sign(Mathf.DeltaAngle(car.yaw, acceptedYaw)));
                 if (moving)
                     scenery?.BreakGlassAtBumper(acceptedPoint, acceptedYaw, acceptedSpeed, rules.BodyLength);
                 avatar.running = avatar.standing = false;
@@ -2980,7 +3013,7 @@ namespace CostaLivre
                 }
                 Vector3 previousCarPosition = car.pos;
                 car.pos = acceptedPoint;
-                if (HostChaosRule != CostaChaosRule.BouncyCars)
+                if (HostUsesChaosRounds && HostChaosRule != CostaChaosRule.BouncyCars)
                     car.pos.y = 0;
                 car.yaw = avatar.yaw;
                 if (sceneVehicles[avatar.vehicle].SetAuthoritativePose(car.pos, car.yaw))
@@ -3069,6 +3102,11 @@ namespace CostaLivre
                 Vector3.Dot(velocidadeAlvo, contato.normal));
             if (intensidade < 3.5f || origem >= 0 && agora < hostCars[origem].proximoImpacto ||
                 destino >= 0 && agora < hostCars[destino].proximoImpacto) return;
+            if (!HostUsesChaosRounds)
+            {
+                if (origem >= 0) MarcarImpactoAcrobatico(origem, contato.normal, intensidade);
+                if (destino >= 0) MarcarImpactoAcrobatico(destino, -contato.normal, intensidade);
+            }
             if (viatura) policiaDaSessao.IdentificarViatura(contato.collider, out _, true);
             if (origem >= 0)
                 AvariarFrota(origem, contato.point, intensidade * (destino >= 0 || viatura ? .6f : 1f), agora, false);
@@ -3091,6 +3129,11 @@ namespace CostaLivre
             }
             Vector3 frente = Quaternion.Euler(0, carro.yaw, 0) * Vector3.forward;
             DamageCar(carro, Vector3.Dot(ponto - carro.pos, frente) >= 0 ? intensidade : -intensidade);
+            if (!EmCirculacao(indice) && !carro.wrecked)
+            {
+                sceneVehicles[indice].AvaliarIncendioPorImpacto(intensidade);
+                carro.fuelBurning = sceneVehicles[indice].FuelBurning;
+            }
             if (EmCirculacao(indice))
             {
                 int slot = indice - CostaVehicle.NetworkGarageSize;
@@ -3156,6 +3199,9 @@ namespace CostaLivre
             peer.TravelSlack = 0.55f;
             peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
             peer.ParkourUntil = peer.ParkourReady = 0;
+            peer.Pose.ejetado = false;
+            peer.fimDaEjecao = 0f;
+            peer.impulsoDaEjecao = Vector3.zero;
         }
 
         private void CorrectPose(Peer peer, float now)
@@ -3232,9 +3278,10 @@ namespace CostaLivre
 
         private void Fire(Peer shooter, int weapon, Vector3 direction, float now, long lado)
         {
-            if (!CanEquip(shooter, weapon) || shooter.Pose.equipped != weapon
+            if (shooter.Pose.ejetado || !CanEquip(shooter, weapon) || shooter.Pose.equipped != weapon
                 || shooter.Pose.rollPose >= 0 || shooter.Pose.sliding ||
-                shooter.Pose.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun
+                shooter.Pose.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun or
+                    CostaParkour.Move.WallClimb or CostaParkour.Move.Dash or CostaParkour.Move.Grapple
                 || now + 0.025f < shooter.NextShot
                 || !Finite(direction.x) || !Finite(direction.y) || !Finite(direction.z)
                 || direction.sqrMagnitude < 0.85f || direction.sqrMagnitude > 1.15f)
@@ -3822,6 +3869,9 @@ namespace CostaLivre
                 case PedidoHistoriaRecusado: return L("Check squad, stage, contacts and pending saves.", "Confira esquadrão, etapa, contatos e salvamentos pendentes.");
                 case EtapaHistoriaSalva: return L("Stage saved.", "Etapa salva.");
                 case 39: return L("Campaign checkpoint saved.","Progresso da campanha salvo.");
+                case 82: return L("The witness was hit.", "A testemunha foi ferida.");
+                case 83: return L("The office lift has lost power. Take the stairs.", "O elevador ficou sem energia. Use as escadas.");
+                case 84: return L("The terminal triggered the alarm.", "O terminal disparou o alarme.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
                 case EscapedHeatNotice: return L("Police evaded.", "Polícia despistada.");

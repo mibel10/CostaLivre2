@@ -10,7 +10,8 @@ namespace CostaLivre
             Avatar avatar = peer.Pose;
             if (pose.parkour == CostaParkour.Move.None)
             {
-                if (peer.ParkourLast == CostaParkour.Move.WallRun && peer.AirborneSince >= 0)
+                if ((peer.ParkourLast is CostaParkour.Move.WallRun or CostaParkour.Move.WallClimb ||
+                    CostaParkour.Impulso(peer.ParkourLast)) && peer.AirborneSince >= 0)
                 {
                     peer.AirborneSince = now - .38f;
                     peer.TakeoffHeight = avatar.pos.y;
@@ -20,11 +21,40 @@ namespace CostaLivre
             }
             if (!Finite(pose.parkourProgress) || pose.parkourProgress is < 0 or > 1 ||
                 !ValidPoint(pose.parkourStart) || !FiniteDirection(pose.parkourDirection) ||
-                pose.crouched || pose.rollPose >= 0 || pose.aiming)
+                pose.crouched || pose.rollPose >= 0 || pose.aiming && pose.parkour != CostaParkour.Move.Dive)
                 return false;
 
             Vector3 movement = pose.pos - avatar.pos;
-            if (pose.parkour == CostaParkour.Move.Mantle)
+            if (CostaParkour.Impulso(pose.parkour))
+            {
+                if (!ValidarImpulso(peer, pose, movement, now, elapsed))
+                    return false;
+                speed = CostaParkour.Velocidade(pose.parkour);
+            }
+            else if (pose.parkour == CostaParkour.Move.WallClimb)
+            {
+                bool nova = peer.ParkourLast != CostaParkour.Move.WallClimb;
+                if (nova)
+                {
+                    if (now < peer.ParkourReady || !NearParkourStart(avatar.pos, pose.parkourStart) ||
+                        Supported(pose.parkourStart) || !CostaParkour.TryWallClimb(pose.parkourStart,
+                            pose.parkourDirection, out Vector3 normal))
+                        return false;
+                    peer.ParkourNormal = normal;
+                    peer.ParkourY = pose.parkourStart.y;
+                    peer.ParkourUntil = now + CostaParkour.WallClimbTime + .12f;
+                    peer.ParkourReady = peer.ParkourUntil + .18f;
+                }
+                if (now > peer.ParkourUntil || pose.pos.y > peer.ParkourY + 3.1f ||
+                    Mathf.Abs(movement.y) > CostaParkour.WallClimbSpeed * elapsed + .22f ||
+                    new Vector2(movement.x, movement.z).sqrMagnitude > (nova ? .62f : .18f) ||
+                    !CostaParkour.TryWallClimb(pose.pos, -peer.ParkourNormal, out Vector3 contato) ||
+                    Vector3.Dot(contato, peer.ParkourNormal) < .84f || !CostaParkour.Sweep(avatar.pos, pose.pos))
+                    return false;
+                speed = 1.5f;
+                pose.parkourPoint = peer.ParkourNormal;
+            }
+            else if (pose.parkour == CostaParkour.Move.Mantle)
             {
                 if (peer.ParkourLast != CostaParkour.Move.Mantle)
                 {
@@ -75,7 +105,7 @@ namespace CostaLivre
             }
             else if (pose.parkour == CostaParkour.Move.WallKick)
             {
-                if (peer.ParkourLast == CostaParkour.Move.WallRun)
+                if (peer.ParkourLast is CostaParkour.Move.WallRun or CostaParkour.Move.WallClimb)
                 {
                     peer.ParkourUntil = now + .29f;
                     peer.ParkourReady = now + .70f;
@@ -95,6 +125,60 @@ namespace CostaLivre
                 return false;
 
             peer.ParkourLast = pose.parkour;
+            return true;
+        }
+
+        private static bool ValidarImpulso(Peer peer, Avatar pose, Vector3 deslocamento, float agora, float dt)
+        {
+            var movimento = pose.parkour;
+            float velocidade = CostaParkour.Velocidade(movimento);
+            bool gancho = movimento == CostaParkour.Move.Grapple;
+            bool novo = peer.ParkourLast != movimento;
+            Vector3 alvo = peer.ParkourNormal;
+            Vector3 direcao = peer.ParkourAlong;
+            if (novo)
+            {
+                if (agora < peer.ParkourReady || peer.Stamina < CostaParkour.Custo(movimento) ||
+                    !NearParkourStart(peer.Pose.pos, pose.parkourStart) ||
+                    movimento == CostaParkour.Move.Dash && Supported(pose.parkourStart))
+                    return false;
+                if (gancho)
+                {
+                    if (!ValidPoint(pose.parkourPoint) || !CostaGrapple.Mirar(pose.parkourStart,
+                            (pose.parkourPoint - pose.parkourStart - Vector3.up * CostaGrapple.Altura).normalized,
+                            out alvo) || (alvo - pose.parkourPoint).sqrMagnitude > .25f)
+                        return false;
+                }
+                else
+                {
+                    direcao = CostaParkour.Planar(pose.parkourDirection);
+                    if (direcao == Vector3.zero)
+                        return false;
+                }
+            }
+            else if (agora > peer.ParkourUntil)
+                return false;
+
+            if (gancho)
+                direcao = (alvo - peer.Pose.pos - Vector3.up * CostaGrapple.Altura).normalized;
+            Vector3 movimentoValidado = gancho ? deslocamento : Vector3.ProjectOnPlane(deslocamento, Vector3.up);
+            float teto = velocidade * dt + (novo ? .7f : .16f);
+            if (movimentoValidado.magnitude > teto ||
+                (movimentoValidado - direcao * Mathf.Max(0f, Vector3.Dot(movimentoValidado, direcao))).magnitude > (novo ? .6f : .22f) ||
+                !gancho && Mathf.Abs(deslocamento.y) > 5f * dt + .25f ||
+                !CostaParkour.Sweep(peer.Pose.pos, pose.pos))
+                return false;
+
+            if (novo)
+            {
+                peer.ParkourUntil = agora + CostaParkour.Duracao(movimento) + .12f;
+                peer.ParkourReady = peer.ParkourUntil + .34f;
+                peer.ParkourAlong = direcao;
+                peer.ParkourNormal = alvo;
+                peer.Stamina = Mathf.Max(0, peer.Stamina - CostaParkour.Custo(movimento));
+                peer.RecoverAfter = agora + .75f;
+            }
+            pose.parkourPoint = gancho ? alvo : default;
             return true;
         }
 

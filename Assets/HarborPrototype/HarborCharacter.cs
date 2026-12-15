@@ -1040,7 +1040,9 @@ namespace CostaLivre
 
         internal void PoseParkour(CostaParkour.Move move, Vector3 point, float progress)
         {
-            bool mantle = move == CostaParkour.Move.Mantle;
+            bool escalada = move == CostaParkour.Move.WallClimb;
+            bool mantle = move == CostaParkour.Move.Mantle || escalada;
+            if (escalada) point = Root.position - point * .35f + Vector3.up * 1.48f;
             float apoio = CostaPassada.ApoioDeTravessia(progress, mantle);
             Animate(mantle ? Motion.Jump : Motion.Run, progress: mantle ? Mathf.Lerp(.26f, .77f, progress) : -1f);
             if (apoio <= .001f) return;

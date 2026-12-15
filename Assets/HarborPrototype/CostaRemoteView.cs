@@ -283,10 +283,25 @@ namespace CostaLivre
                         model.Body.Sit();
                         continue;
                     }
-                    if (avatar.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun)
+                    if (avatar.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun or CostaParkour.Move.WallClimb)
                     {
                         model.ActiveWeapon?.SetActive(false);
                         model.Body.PoseParkour(avatar.parkour, avatar.parkourPoint, avatar.parkourProgress);
+                        continue;
+                    }
+                    if (avatar.ejetado)
+                    {
+                        model.ActiveWeapon?.SetActive(false);
+                        model.Body.Animate(HarborCharacter.Motion.Jump, progress: avatar.jumpPose);
+                        model.Body.Root.rotation = Quaternion.Euler(180f * avatar.jumpPose, avatar.yaw, 28f * avatar.jumpPose);
+                        continue;
+                    }
+                    if (CostaParkour.Impulso(avatar.parkour))
+                    {
+                        model.ActiveWeapon?.SetActive(avatar.parkour == CostaParkour.Move.Dive);
+                        model.Body.Animate(HarborCharacter.Motion.Jump, progress: avatar.parkourProgress);
+                        if (avatar.parkour == CostaParkour.Move.Dive)
+                            model.Body.HoldWeapon(avatar.aiming, avatar.aimPitch, false);
                         continue;
                     }
                     float poseAdvance = Mathf.Max(0f, now - model.SnapshotTime);

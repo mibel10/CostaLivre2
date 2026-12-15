@@ -44,6 +44,10 @@ namespace CostaLivre
         private string motivoDaFalha;
 
         private readonly HarborBlockout art;
+        private HarborCharacter testemunha;
+        private CapsuleCollider caixaDaTestemunha;
+        private float tempoLongeDoCombate;
+        private readonly CostaCaminhoDaTestemunha caminhoDaTestemunha = new();
         private readonly Transform root;
         private readonly CostaEffects effects;
         private readonly CostaCampaign campaign;
@@ -117,7 +121,7 @@ namespace CostaLivre
                 return null;
             var state = new CostaCampaignExecution.State
             {
-                node = nodeId, edicao = 1, runId = soloRun, stage = CompletedStages,
+                node = nodeId, edicao = current.avancoAutomatico ? 2 : 1, runId = soloRun, stage = CompletedStages,
                 targetVehicle = CostaCampaignExecution.RequiredVehicle(current),
                 outcome = complete ? CostaCampaignExecution.Outcome.Ready : failed ? CostaCampaignExecution.Outcome.Failed :
                     CostaCampaignExecution.Outcome.Active,
@@ -245,6 +249,19 @@ namespace CostaLivre
                     return total;
                 return complete ? total : Mathf.Clamp(stageIndex, 0, total);
             }
+        }
+
+        internal bool ResolverTerminal(Vector3 posicao, bool sucesso)
+        {
+            var node = Current;
+            if (IsReplica || !Active || node == null || node.id != nodeId || stageIndex < 0 ||
+                stageIndex >= node.stages.Length || !node.stages[stageIndex].terminal ||
+                !CostaCampaign.StagePoint(node, node.stages[stageIndex], out Vector3 ponto) ||
+                (posicao - ponto).sqrMagnitude > 1.3f * 1.3f)
+                return false;
+            if (sucesso) CompleteStage();
+            else Fail(L("The terminal raised the alarm.", "O terminal disparou o alarme."));
+            return true;
         }
 
         internal int VeiculoDaRetomada => !IsReplica && failed && Current?.id == nodeId
@@ -660,6 +677,14 @@ namespace CostaLivre
             }
             if (mare && ResolverEtapaMare(stage, player, anchor, near, driving, speed, use, wanted, delta) is bool usou)
                 return usou;
+            if (stage.escoltarTestemunha && CostaCampaign.TryPoint("enfermaria_hospital", out Vector3 enfermaria))
+            {
+                Vector3 antes = testemunha?.Root.position ?? enfermaria;
+                Vector3 destino = CostaCampaignExecution.PassoDaTestemunha(antes, player, delta, caminhoDaTestemunha.Mover);
+                ApresentarTestemunha(destino);
+                if (!driving && near && (destino - anchor).sqrMagnitude <= 4f * 4f) CompleteStage();
+                return false;
+            }
             switch (stage.type)
             {
                 case CostaCampaign.StageType.ReachLocation:
@@ -674,6 +699,13 @@ namespace CostaLivre
                     int targetCount = CostaCampaignConsequences.GuardCount(node, stage, prog);
                     bool decisive = node.act is >= 2 and <= 4 && IsLastCombat(stages, stageIndex);
                     float distanciaDaArea = (player - anchor).sqrMagnitude;
+                    tempoLongeDoCombate = guards.Count > 0 && kills < guards.Count && distanciaDaArea > 85f * 85f
+                        ? tempoLongeDoCombate + delta : 0f;
+                    if (tempoLongeDoCombate >= 5f)
+                    {
+                        Fail(L("You left the fight.", "Você abandonou a área de combate."));
+                        break;
+                    }
                     if (!vidaSolo.HasValue && guards.Count == 0 && tentativasDeAparicao >= LimiteDeTentativasDeAparicao &&
                         distanciaDaArea >= 72f * 72f)
                     {
@@ -752,7 +784,7 @@ namespace CostaLivre
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.LootCollect:
-                    if (near && use && (!driving || !mare && !node.id.StartsWith("cl2_", StringComparison.Ordinal)))
+                    if (!stage.terminal && near && use && (!driving || !mare && !node.id.StartsWith("cl2_", StringComparison.Ordinal)))
                     {
                         CompleteStage();
                         return true;
@@ -904,6 +936,12 @@ namespace CostaLivre
             kill = false;
             if (IsReplica || !Active || hit == null || damage <= 0)
                 return false;
+            if (hit == caixaDaTestemunha)
+            {
+                DamageSource = testemunha.Root.position;
+                Fail(L("The witness was hit.", "A testemunha foi ferida."));
+                return true;
+            }
             foreach (Guard guard in guards)
             {
                 if (guard.Health <= 0 || guard.Hitbox == null ||
@@ -1378,6 +1416,10 @@ namespace CostaLivre
 
         private void ClearScene()
         {
+            testemunha = null;
+            caixaDaTestemunha = null;
+            tempoLongeDoCombate = 0f;
+            caminhoDaTestemunha.Limpar();
             escoltaSolo?.Cancel();
             portaoArmado = portaoAvisado = false;
             passagemDeCarro = default;
@@ -1400,6 +1442,29 @@ namespace CostaLivre
                 UnityEngine.Object.Destroy(scene);
                 scene = null;
             }
+        }
+
+        private void ApresentarTestemunha(Vector3 destino)
+        {
+            if (testemunha == null)
+            {
+                if (scene == null)
+                {
+                    scene = new GameObject("Escolta da testemunha");
+                    scene.transform.SetParent(root, false);
+                }
+                testemunha = art.Person("Testemunha do hospital", scene.transform, destino, new Color(.27f, .53f, .52f));
+                caixaDaTestemunha = testemunha.Root.gameObject.AddComponent<CapsuleCollider>();
+                caixaDaTestemunha.center = Vector3.up * .91f;
+                caixaDaTestemunha.height = 1.82f;
+                caixaDaTestemunha.radius = .33f;
+                caixaDaTestemunha.isTrigger = true;
+            }
+            Vector3 passo = destino - testemunha.Root.position;
+            Vector3 rumo = Vector3.ProjectOnPlane(passo, Vector3.up);
+            if (rumo.sqrMagnitude > .0001f) testemunha.Root.rotation = Quaternion.LookRotation(rumo);
+            testemunha.Root.position = destino;
+            testemunha.Animate(passo.sqrMagnitude > .0001f ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
         }
 
         private void ApplyReplica()
@@ -1427,6 +1492,9 @@ namespace CostaLivre
             }
             nodeId = no.id; replicaRun = state.runId; stageIndex = state.stage;
             elapsed = state.elapsed;
+            if (state.temTestemunha)
+                ApresentarTestemunha(testemunha == null ? state.testemunha :
+                    Vector3.MoveTowards(testemunha.Root.position, state.testemunha, Time.deltaTime * 5f));
             complete = state.outcome == CostaCampaignExecution.Outcome.Ready;
             failed = state.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned;
             kills = 0;

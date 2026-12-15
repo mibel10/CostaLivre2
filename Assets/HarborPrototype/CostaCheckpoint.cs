@@ -80,7 +80,7 @@ namespace CostaLivre
                 ? campaignRunner.PortaoRecenteMare : null;
             if (portao.HasValue && (car != portao.Value.carro || car.Wrecked))
                 portao = null;
-            if (!IsSinglePlayer || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
+            if (!IsSinglePlayer || prisao?.Ativa == true || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
                 (!chegadaMareBaixa.HasValue && (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f :
                     !portao.HasValue && car.Speed > .8f)))
@@ -99,7 +99,7 @@ namespace CostaLivre
                 chegadaMareBaixa = chegadaMareBaixa.HasValue,
                 execution = !chegadaMareBaixa.HasValue && node != CostaCheckpoint.Livre ? campaignRunner?.CaptureState() : null
             };
-            if (car?.RetiradoDoFluxo == true && !chegadaMareBaixa.HasValue)
+            if ((car?.RetiradoDoFluxo == true || car != null && car == prisao?.Carro) && !chegadaMareBaixa.HasValue)
             {
                 // O carro da rua não ocupa uma vaga persistente na garagem.
                 if (!car.TryBestExit(-1, out _, out Vector3 saida)) return null;

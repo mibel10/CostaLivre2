@@ -167,6 +167,11 @@ namespace CostaLivre
 
         private bool FalhaDaCampanhaAtiva => !inMenu && session?.Online == false && campaignRunner?.Failed == true;
 
+        private float tempoDaCenaDeFalha;
+        private Vector3 focoDaFalha, posicaoAntesDaFalha;
+        private Quaternion rotacaoAntesDaFalha;
+        private const float DuracaoCenaDeFalha = 1.7f;
+
         private void AbrirFalhaDaCampanha()
         {
             avisoDaRetomadaDaCampanha = null;
@@ -182,7 +187,19 @@ namespace CostaLivre
             hud.HideMeters();
             haptics.Stop();
             SetCursor(false);
-            if (!deathScreen.Active)
+            tempoDaCenaDeFalha = 0f;
+            if (!deathScreen.Active && !menu.ReduzirMovimento)
+            {
+                int veiculo = campaignRunner.VeiculoDaRetomada;
+                focoDaFalha = veiculo >= 0 && veiculo < cars.Length && cars[veiculo].Wrecked
+                    ? cars[veiculo].Root.position + Vector3.up
+                    : (campaignRunner.DamageSource ?? player.transform.position) + Vector3.up * .9f;
+                posicaoAntesDaFalha = followCamera.transform.position;
+                rotacaoAntesDaFalha = followCamera.transform.rotation;
+                tempoDaCenaDeFalha = DuracaoCenaDeFalha;
+                Time.timeScale = .35f;
+            }
+            else if (!deathScreen.Active)
                 Time.timeScale = 0f;
         }
 
@@ -192,10 +209,30 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || !Application.isFocused);
                 if (deathScreen.Active)
+                {
+                    deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch,
+                        car != null, menu.ReduzirMovimento);
+                    if (deathScreen.PulsarBatimento()) effects.Play(Cue.Batimento, .38f);
                     return;
+                }
             }
             if (pausedForFocus || !Application.isFocused)
                 return;
+            if (tempoDaCenaDeFalha > 0f)
+            {
+                tempoDaCenaDeFalha = Mathf.Max(0, tempoDaCenaDeFalha - Time.unscaledDeltaTime);
+                float t = 1f - tempoDaCenaDeFalha / DuracaoCenaDeFalha;
+                Vector3 afastamento = posicaoAntesDaFalha - focoDaFalha;
+                if (afastamento.sqrMagnitude < .25f)
+                    afastamento = -(rotacaoAntesDaFalha * Vector3.forward) * 3f;
+                Vector3 direcao = Quaternion.AngleAxis(24f * t, Vector3.up) * afastamento.normalized;
+                float alcance = Mathf.Lerp(afastamento.magnitude, Mathf.Min(afastamento.magnitude, 4.2f), t);
+                alcance = CameraClearance(focoDaFalha, direcao, alcance, null, RaioDaCamera);
+                Quaternion olhar = Quaternion.LookRotation(-direcao, Vector3.up);
+                followCamera.transform.SetPositionAndRotation(focoDaFalha + direcao * alcance,
+                    Quaternion.Slerp(rotacaoAntesDaFalha, olhar, Mathf.SmoothStep(0f, 1f, t)));
+                if (tempoDaCenaDeFalha > 0f) return;
+            }
             Time.timeScale = 0f;
             if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
                 SetCursor(false);
@@ -209,6 +246,7 @@ namespace CostaLivre
 
         private void DesenharFalhaDaCampanha()
         {
+            if (tempoDaCenaDeFalha > 0f) return;
             if (deathScreen.Active)
             {
                 deathScreen.Draw();

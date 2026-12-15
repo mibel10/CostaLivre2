@@ -1,5 +1,6 @@
 using System.Globalization;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
 using TouchControl = CostaLivre.CostaTouch.Control;
 using Cue = CostaLivre.CostaEffects.Cue;
@@ -25,7 +26,11 @@ namespace CostaLivre
         private string chaveRecordeParkour;
         private float[] recordeParkour, parciaisParkour;
 
-        private bool ParkourActive => parkourMove is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun;
+        private bool ParkourActive => parkourMove is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun or CostaParkour.Move.WallClimb
+            || CostaParkour.Impulso(parkourMove);
+        private Vector3 alvoDoGancho;
+        private LineRenderer caboDoGancho;
+        private float fimLentidaoDoMergulho;
 
         private int NearbyParkourStart()
         {
@@ -286,7 +291,12 @@ namespace CostaLivre
                 ? CostaParkour.Move.WallKick : CostaParkour.Move.None;
             pose.parkourStart = parkourStart;
             pose.parkourDirection = parkourDirection;
-            pose.parkourPoint = parkourMove == CostaParkour.Move.Mantle ? parkourLedge.End : parkourWallNormal;
+            pose.parkourPoint = parkourMove switch
+            {
+                CostaParkour.Move.Mantle => parkourLedge.End,
+                CostaParkour.Move.Grapple => alvoDoGancho,
+                _ => parkourWallNormal
+            };
             pose.parkourAssisted = parkourAssisted;
             pose.parkourProgress = parkourProgress;
         }
@@ -306,6 +316,34 @@ namespace CostaLivre
             }
             Vector3 feet = player.transform.position;
             float now = Time.unscaledTime;
+            bool ganchoPressionado = Keyboard.current?.yKey.wasPressedThisFrame == true && !bindings.EmUso("<Keyboard>/y");
+            if (!ParkourActive && !crouching && rollClock <= 0 && now >= nextParkour)
+            {
+                CostaParkour.Move impulso = ganchoPressionado ? CostaParkour.Move.Grapple :
+                    aiming && jumpPressed ? CostaParkour.Move.Dive :
+                    !grounded && Pressed(crouchKey, TouchControl.Crouch) ? CostaParkour.Move.Dash : CostaParkour.Move.None;
+                if (impulso != CostaParkour.Move.None && stamina >= CostaParkour.Custo(impulso) &&
+                    (impulso != CostaParkour.Move.Grapple ||
+                        CostaGrapple.Mirar(feet, followCamera.transform.forward, out alvoDoGancho)))
+                {
+                    parkourStart = feet;
+                    parkourDirection = CostaParkour.Planar(direction);
+                    if (parkourDirection == Vector3.zero)
+                        parkourDirection = CostaParkour.Planar(followCamera.transform.forward);
+                    stamina -= CostaParkour.Custo(impulso);
+                    BeginParkour(impulso);
+                    if (impulso == CostaParkour.Move.Dive && !session.Online && secondPlayer == null &&
+                        !menu.ReduzirMovimento && Mathf.Approximately(Time.timeScale, 1f))
+                    {
+                        Time.timeScale = .55f;
+                        fimLentidaoDoMergulho = now + .38f;
+                    }
+                    ganchoPressionado = false;
+                }
+            }
+            if (CostaParkour.Impulso(parkourMove))
+                return MoverComImpulso(feet, step, ganchoPressionado);
+
             if (!ParkourActive && !aiming && !crouching && rollClock <= 0 && now >= nextParkour &&
                 direction.sqrMagnitude > .10f)
             {
@@ -325,6 +363,13 @@ namespace CostaLivre
                     impulsoDaTravessia = assisted ? Mathf.Min(4.2f, groundVelocity.magnitude * .62f) : 0f;
                     jumpBufferedUntil = 0f;
                     BeginParkour(CostaParkour.Move.Mantle);
+                }
+                else if (!grounded && sprinting && jumpClock < .64f && Held(jump, TouchControl.Jump) &&
+                    CostaParkour.TryWallClimb(feet, direction, out parkourWallNormal))
+                {
+                    parkourStart = feet;
+                    parkourDirection = -parkourWallNormal;
+                    BeginParkour(CostaParkour.Move.WallClimb);
                 }
                 else if (!grounded && sprinting && jumpClock < .64f && Held(jump, TouchControl.Jump) &&
                     CostaParkour.TryWall(feet, direction, out parkourWallNormal, out parkourDirection))
@@ -373,12 +418,13 @@ namespace CostaLivre
                 return true;
             }
 
-            if (parkourMove != CostaParkour.Move.WallRun)
+            bool escalando = parkourMove == CostaParkour.Move.WallClimb;
+            if (!escalando && parkourMove != CostaParkour.Move.WallRun)
                 return false;
             if (jumpPressed && parkourProgress > .07f)
             {
                 jumpBufferedUntil = 0f;
-                groundVelocity = (parkourDirection + parkourWallNormal * .82f).normalized * CostaParkour.WallSpeed;
+                groundVelocity = (escalando ? parkourWallNormal : (parkourDirection + parkourWallNormal * .82f).normalized) * CostaParkour.WallSpeed;
                 jumpClock = 0;
                 FinishParkour();
                 verticalSpeed = 5.25f;
@@ -386,18 +432,20 @@ namespace CostaLivre
                 effects.PlayAt(Cue.Jump, feet + Vector3.up * .38f, .32f);
                 return true;
             }
-            if (!sprinting || parkourProgress >= 1f ||
-                !CostaParkour.TryWall(feet, parkourDirection, out Vector3 contact, out _) ||
-                Vector3.Dot(contact, parkourWallNormal) < .85f)
+            Vector3 contato;
+            bool apoio = escalando ? CostaParkour.TryWallClimb(feet, parkourDirection, out contato)
+                : CostaParkour.TryWall(feet, parkourDirection, out contato, out _);
+            if (!sprinting || parkourProgress >= 1f || !apoio || Vector3.Dot(contato, parkourWallNormal) < .85f)
             {
                 FinishParkour();
                 return true;
             }
-            parkourProgress = Mathf.Clamp01(parkourProgress + step / CostaParkour.WallTime);
-            Vector3 drift = parkourDirection * CostaParkour.WallSpeed - parkourWallNormal * .48f +
+            parkourProgress = Mathf.Clamp01(parkourProgress + step / (escalando ? CostaParkour.WallClimbTime : CostaParkour.WallTime));
+            Vector3 drift = escalando ? Vector3.up * CostaParkour.WallClimbSpeed - parkourWallNormal * .28f
+                : parkourDirection * CostaParkour.WallSpeed - parkourWallNormal * .48f +
                 Vector3.up * Mathf.Lerp(1.35f, -1.90f, parkourProgress);
             CollisionFlags hits = player.Move(session.LimitRacerMotion(feet, drift * step));
-            groundVelocity = parkourDirection * CostaParkour.WallSpeed;
+            groundVelocity = escalando ? Vector3.zero : parkourDirection * CostaParkour.WallSpeed;
             playerModel.rotation = Quaternion.LookRotation(parkourDirection);
             playerBody.PoseParkour(parkourMove, parkourWallNormal, parkourProgress);
             airbornePeak = Mathf.Max(airbornePeak, player.transform.position.y);
@@ -412,6 +460,41 @@ namespace CostaLivre
             return true;
         }
 
+        private bool MoverComImpulso(Vector3 pes, float dt, bool soltarGancho)
+        {
+            var movimento = parkourMove;
+            float duracao = CostaParkour.Duracao(movimento);
+            float restante = Mathf.Min(dt, (1f - parkourProgress) * duracao);
+            parkourProgress = Mathf.Clamp01(parkourProgress + restante / duracao);
+            bool gancho = movimento == CostaParkour.Move.Grapple;
+            bool mergulho = movimento == CostaParkour.Move.Dive;
+            Vector3 cabo = alvoDoGancho - (pes + Vector3.up * CostaGrapple.Altura);
+            Vector3 rumo = gancho ? cabo.normalized : parkourDirection;
+            if (soltarGancho && gancho || gancho && cabo.sqrMagnitude < 2.25f)
+            {
+                FinishParkour();
+                verticalSpeed = 3.2f;
+                groundVelocity = CostaParkour.Planar(rumo) * 7f;
+                return true;
+            }
+            Vector3 passo = rumo * CostaParkour.Velocidade(movimento) * restante;
+            if (mergulho)
+                passo.y = Mathf.Lerp(2.6f, -4.8f, parkourProgress) * restante;
+            CollisionFlags contato = player.Move(session.LimitRacerMotion(pes, passo));
+            groundVelocity = CostaParkour.Planar(rumo) * CostaParkour.Velocidade(movimento);
+            airbornePeak = Mathf.Max(airbornePeak, player.transform.position.y);
+            Vector3 frente = mergulho ? CostaParkour.Planar(followCamera.transform.forward) : CostaParkour.Planar(rumo);
+            if (frente != Vector3.zero) playerModel.rotation = Quaternion.LookRotation(frente);
+            playerBody.Animate(HarborCharacter.Motion.Jump, progress: parkourProgress);
+            if (parkourProgress >= 1f || (contato & (CollisionFlags.Above | CollisionFlags.Sides)) != 0 ||
+                mergulho && parkourProgress > .4f && (contato & CollisionFlags.Below) != 0)
+            {
+                FinishParkour();
+                if (mergulho) crouchToggled = true;
+            }
+            return true;
+        }
+
         private void BeginParkour(CostaParkour.Move motion)
         {
             parkourMove = motion;
@@ -423,7 +506,24 @@ namespace CostaLivre
             if (motion == CostaParkour.Move.Mantle)
                 groundVelocity = Vector3.zero;
             airbornePeak = Mathf.Max(airbornePeak, player.transform.position.y);
-            arsenal.SetVisible(false);
+            arsenal.SetVisible(motion == CostaParkour.Move.Dive);
+        }
+
+        private void AtualizarApresentacaoDosImpulsos()
+        {
+            bool gancho = parkourMove == CostaParkour.Move.Grapple && !inMenu && car == null &&
+                player != null && player.enabled && !deathScreen.BlocksGameplay;
+            if (gancho)
+                CostaGrapple.MostrarCabo(ref caboDoGancho, transform, player.transform.position + Vector3.up * CostaGrapple.Altura, alvoDoGancho);
+            else if (caboDoGancho != null)
+                caboDoGancho.enabled = false;
+
+            if (fimLentidaoDoMergulho > 0f && (Time.unscaledTime >= fimLentidaoDoMergulho ||
+                inMenu || overlay != FieldOverlay.None || session.Online || deathScreen.BlocksGameplay))
+            {
+                if (Mathf.Approximately(Time.timeScale, .55f)) Time.timeScale = 1f;
+                fimLentidaoDoMergulho = 0f;
+            }
         }
 
         private void FinishParkour()

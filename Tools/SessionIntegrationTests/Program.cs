@@ -24,6 +24,7 @@ namespace CostaLivre
             Rodar("migracao", TestarMigracaoDaHistoria);
             Rodar("consenso", TestarVotacaoDeCena);
             Rodar("busca", TestarBuscaDeSala);
+            Rodar("retomada", TestarRetomadaDaSala);
             Rodar("historia", TestarHistoriaColetiva);
             Rodar("tinta", TestarMareDeTinta);
             Rodar("historia4", TestarInterrupcoesDaHistoria);

@@ -199,6 +199,7 @@ namespace CostaLivre
             public string heistAuthority;
             public int hostId;
             public string challenge;
+            public string instanciaDaSala;
             public bool atividadesDaSala, rondasUrbanas;
             public string publicKey;
             public string signature;
@@ -616,8 +617,13 @@ namespace CostaLivre
         internal string VoiceSession { get; private set; } = "";
         internal int GeracaoDaSala { get; private set; }
         internal Action<ChaosView> ResultadoDaCorrida;
+        // O endereço e a porta podem ser reutilizados por outro host. Esta marca
+        // pública identifica a partida, não substitui a autenticação do jogador.
+        private string idInstancia;
+        private int perfilRetomada;
+        private const int MaxRetomadas = 4;
         internal static float ProximaTentativa(float agora, float limite, int tentativa) =>
-            Math.Min(agora + (tentativa == 2 ? 3f : 8f), Math.Max(agora, limite - 1f));
+            Math.Min(agora + (tentativa == 2 ? 2f : tentativa == 3 ? 4f : 6f), Math.Max(agora, limite - 3f));
         private bool suspendeuConectado, retomandoConexao;
         private float janelaRetomada, proximaRetomada;
         private int tentativasRetomada;
@@ -635,7 +641,7 @@ namespace CostaLivre
             else if (suspendeuConectado)
             {
                 suspendeuConectado = false;
-                janelaRetomada = Time.realtimeSinceStartup + 12f;
+                janelaRetomada = Time.realtimeSinceStartup + (destinoRetomada?.Relay == null ? 18f : 24f);
             }
         }
 
@@ -648,41 +654,57 @@ namespace CostaLivre
                 destinoRetomada is not { } destino ||
                 (destino.Relay != null && destino.Relay != CostaNorayRoom.Service))
                 return;
-            janelaRetomada = now + 18f;
+            janelaRetomada = now + (destino.Relay == null ? 18f : 24f);
             InicioDaAusencia = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
         private bool TentarReconectarDaSuspensao(float now)
         {
-            if (janelaRetomada <= now || tentativasRetomada >= 3 || explicitLeave || Hosting ||
+            if (janelaRetomada <= now || tentativasRetomada >= MaxRetomadas || explicitLeave || Hosting ||
                 destinoRetomada is not { } destino)
                 return false;
             float limite = janelaRetomada;
             int tentativa = tentativasRetomada + 1;
             long ausencia = InicioDaAusencia;
-            if (retomandoConexao && proximaRetomada <= 0f)
+            string instancia = idInstancia;
+            int perfil = Local?.id ?? perfilRetomada;
+            if (perfil <= 0) return false;
+            // Dispose limpa dados da sessão. Carregar a preferência de chat só
+            // durante a retomada da mesma instância, não em uma nova partida.
+            int[] silenciados = null;
+            if (!string.IsNullOrEmpty(instancia) && chatSilenciado.Count > 0)
             {
-                Dispose();
-                destinoRetomada = destino;
-                janelaRetomada = limite;
-                tentativasRetomada = tentativa - 1;
-                InicioDaAusencia = ausencia;
-                proximaRetomada = ProximaTentativa(now, limite, tentativa);
-                retomandoConexao = true;
-                status = L("Waiting to retry…", "Aguardando nova tentativa…");
-                return true;
+                silenciados = new int[chatSilenciado.Count];
+                chatSilenciado.CopyTo(silenciados);
             }
-
-            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, destino.Room, destino.Listed, destino.Password, null, rotaMps: destino.Rota);
-            if (!Connecting)
-                return false;
+            bool esperar = retomandoConexao && proximaRetomada <= 0f;
+            if (esperar)
+                Dispose();
+            else
+            {
+                StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay,
+                    destino.Room, destino.Listed, destino.Password, null, rotaMps: destino.Rota);
+                if (!Connecting) return false;
+            }
+            idInstancia = instancia;
+            perfilRetomada = perfil;
+            if (silenciados != null) chatSilenciado.UnionWith(silenciados);
             destinoRetomada = destino;
             retomandoConexao = true;
             InicioDaAusencia = ausencia;
             janelaRetomada = limite;
+            if (esperar)
+            {
+                tentativasRetomada = tentativa - 1;
+                proximaRetomada = ProximaTentativa(now, limite, tentativa);
+                status = L($"Waiting to retry ({tentativa}/{MaxRetomadas})…",
+                    $"Aguardando nova tentativa ({tentativa}/{MaxRetomadas})…");
+                return true;
+            }
             tentativasRetomada = tentativa;
-            connectDeadline = Mathf.Min(limite, now + 5f);
-            status = L("Reconnecting to your room…", "Reconectando à sua sala…");
+            connectDeadline = Mathf.Min(limite, now + (destino.Relay == null ? 5f : 8f));
+            status = L($"Reconnecting to your room ({tentativa}/{MaxRetomadas})…",
+                $"Reconectando à sua sala ({tentativa}/{MaxRetomadas})…");
             return true;
         }
 
@@ -826,6 +848,7 @@ namespace CostaLivre
             // A confirmação chega só na mensagem de conta enviada pelo anfitrião.
             hostedPublicRoom = host && publicRoom;
             VoiceSession = host ? Guid.NewGuid().ToString("N") : "";
+            idInstancia = host ? Guid.NewGuid().ToString("N") : null;
             GeracaoDaSala++;
             hostedPassword = (password ?? "").Trim();
             if (hostedPassword.Length > 16) hostedPassword = hostedPassword.Substring(0, 16);
@@ -1173,6 +1196,12 @@ namespace CostaLivre
                     status = L("Update the game to match the host's version.", "Use a mesma versão do jogo que o anfitrião.");
                     return;
                 }
+                if (retomandoConexao && frame?.type == "resume_expired" && frame.protocol == Protocol)
+                {
+                    Dispose();
+                    status = L("Your seat expired. Join the room again.", "Sua vaga expirou. Entre na sala de novo.");
+                    return;
+                }
                 if (frame != null && frame.protocol == Protocol && frame.type == "full")
                 {
                     if (retomandoConexao && TentarReconectarDaSuspensao(now))
@@ -1183,6 +1212,17 @@ namespace CostaLivre
                 }
                 if (Local == null && frame != null && frame.protocol == Protocol && frame.type == "challenge")
                 {
+                    // Antes do hello (inclusive a senha), distinguir um novo
+                    // anfitrião de uma indisponibilidade momentânea do original.
+                    string instancia = frame.instanciaDaSala ?? "";
+                    if (instancia.Length != 0 && (!Guid.TryParseExact(instancia, "N", out Guid valor) || valor == Guid.Empty) ||
+                        retomandoConexao && !string.Equals(instancia, idInstancia ?? "", StringComparison.Ordinal))
+                    {
+                        Dispose();
+                        status = L("Room changed. Select a room again.", "A sala mudou. Escolha uma sala novamente.");
+                        return;
+                    }
+                    idInstancia = instancia;
                     if (!SendIdentity(frame.challenge))
                     {
                         Dispose();
@@ -1275,7 +1315,7 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && ReceberComandoPitCliente(frame))
                     continue;
-                if (InvalidStateFrame(frame))
+                if (!identitySent || InvalidStateFrame(frame) || retomandoConexao && frame.id != perfilRetomada)
                 {
                     Dispose();
                     status = L("Incompatible session.", "Sessão incompatível.");
@@ -1331,6 +1371,7 @@ namespace CostaLivre
                 if (Local == null)
                     continue;
                 ConfirmouRetomada |= retomandoConexao;
+                perfilRetomada = 0;
                 retomandoConexao = false;
                 janelaRetomada = proximaRetomada = 0f;
                 tentativasRetomada = 0;
@@ -1687,7 +1728,8 @@ namespace CostaLivre
                     peers.Add(peer);
                     peer.Wire.Send(JsonUtility.ToJson(new Frame
                     {
-                        type = "challenge", protocol = Protocol, challenge = Convert.ToBase64String(challenge)
+                        type = "challenge", protocol = Protocol, challenge = Convert.ToBase64String(challenge),
+                        instanciaDaSala = idInstancia
                     }));
                 }
             }
@@ -1749,6 +1791,14 @@ namespace CostaLivre
                         {
                             falhasSenhaSala.Add(now);
                             RecusarEntrada(index, "wrong_password");
+                            break;
+                        }
+                        // Um pedido de retomada nunca abre uma nova conta ou
+                        // consome uma vaga nova se o estado do perfil expirou.
+                        if (message.id != 0 && (message.instanciaDaSala != idInstancia ||
+                            !disconnected.TryGetValue(resumeKey, out var anterior) || anterior.State.Pose.id != message.id))
+                        {
+                            RecusarEntrada(index, "resume_expired");
                             break;
                         }
                         peer.ResumeKey = resumeKey;
@@ -3979,6 +4029,8 @@ namespace CostaLivre
                 Send(new Frame
                 {
                     type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true, rondasUrbanas = true,
+                    id = retomandoConexao && !string.IsNullOrEmpty(idInstancia) ? perfilRetomada : 0,
+                    instanciaDaSala = retomandoConexao ? idInstancia : null,
                     publicKey = Convert.ToBase64String(identityKey.Modulus),
                     signature = Convert.ToBase64String(clientIdentity.SignData(nonce, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
                 });
@@ -4136,6 +4188,8 @@ namespace CostaLivre
             ArDoMergulho = 0f;
             TemporalDaOrla = temporalDaOrlaHost = 0f;
             destinoRetomada = null;
+            idInstancia = null;
+            perfilRetomada = 0;
             VoiceSession = "";
             suspendeuConectado = retomandoConexao = false;
             janelaRetomada = proximaRetomada = 0f;

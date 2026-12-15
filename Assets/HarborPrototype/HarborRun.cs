@@ -96,6 +96,7 @@ namespace CostaLivre
         private CostaLook localLook;
         private CostaLook menuLook;
         private bool wasOnline;
+        private bool cancelarRetomada;
         private bool enteredOnlineWorld;
         private int equipSequence;
         private int queuedEquip = -1;
@@ -1843,6 +1844,9 @@ namespace CostaLivre
                 }
                 if (wasOnline)
                 {
+                    // A cena devolve o controle da câmera e pode travar o cursor.
+                    // Encerrá-la antes de recompor o solo e exibir o menu.
+                    if (cinematics?.Active == true) cinematics.Finish();
                     onlinePanel.LimparErroAnterior();
                     deathScreen.Cancel();
                     CancelarConfirmacaoCompra();
@@ -2399,6 +2403,21 @@ namespace CostaLivre
             }
             if (AtualizarControlesLocais())
                 return;
+            if (wasOnline && session?.ReconectandoPorSuspensao == true)
+            {
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 737, permitirTeclado: true);
+                if (cancelarRetomada || !pausedForFocus && (openMenu.WasPressedThisFrame() ||
+                    Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+                    CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true))
+                {
+                    cancelarRetomada = false;
+                    session.Leave();
+                    // Não deixar o mesmo Esc/B fechar também o menu restaurado.
+                    TickNetwork();
+                    return;
+                }
+            }
+            cancelarRetomada = false;
             UpdateSocialAndFeel();
             if (football?.Networked == false)
             {
@@ -2410,7 +2429,15 @@ namespace CostaLivre
             }
             if (cinematics?.Active == true)
             {
-                if (session?.Online == true) TickNetwork();
+                // Online fica falso já no fechamento do socket, antes do Tick
+                // que cria a tentativa. Não abandonar a cena nem a votação aqui.
+                if (session?.Online == true || wasOnline || session?.EmRetomada == true) TickNetwork();
+                if (TransicaoDaSala)
+                {
+                    touch?.ResetInput();
+                    return;
+                }
+                if (cinematics?.Active != true) return;
                 if (cinematics.VotarParaPular == VotarAberturaColetiva) AtualizarAberturaColetiva();
                 else if (cinematics.VotarParaPular != null) AtualizarVotacaoDaCena();
                 CostaUi.Update(false, confirmTouchOnRelease: true, scope: 714);
@@ -5824,6 +5851,14 @@ namespace CostaLivre
             {
                 if (Event.current.type == EventType.Repaint)
                     DesenharCartaoDeEstado(session.Status, 1f);
+                if (wasOnline && session.ReconectandoPorSuspensao && !pausedForFocus)
+                {
+                    var tela = SafeAreaFitter.AreaDaTela;
+                    float largura = Mathf.Min(256f, tela.width * .85f);
+                    if (CostaUi.Button(new Rect(tela.center.x - largura * .5f, Screen.height - tela.yMin - 72f,
+                        largura, 52f), L("Cancel reconnect", "Cancelar reconexão"), GUI.skin.button))
+                        cancelarRetomada = true;
+                }
                 return;
             }
             if (FalhaDaCampanhaAtiva)

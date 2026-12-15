@@ -1123,6 +1123,9 @@ namespace CostaLivre
 
         private bool ApresentarHistoria()
         {
+            // A abertura é do capítulo principal. Adie a cena sem consumi-la
+            // e deixe StepCampaign conduzir as transições próprias do replay.
+            if (suspendedCampaign != null) return false;
             var no = cenaPendente;
             if (no == null) return false;
             if (!IsSinglePlayer || session.Hosting || session.Connecting || secondPlayer != null ||

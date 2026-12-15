@@ -79,6 +79,7 @@ namespace CostaLivre
                 Require(Quaternion.Angle(corpo.Chest.rotation, peito) < .1f, "nova vida limpa o rig inativo");
                 Require(Vector3.Distance(acessorio.position, corpo.Root.TransformPoint(ponto)) < .001f &&
                     corpo.Root.position == inicio, "encaixe tardio em repouso e raiz preservada");
+                TestarRostoReborn(corpo, reacao);
             }
             finally
             {

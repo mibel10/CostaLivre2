@@ -124,6 +124,18 @@ namespace CostaLivre
         // O adaptador solo usa a mesma conversão que o livro do anfitrião, sem editar a origem.
         internal static State AtualizarEtapas(State state, CostaCampaign.Node node)
         {
+            if (state != null && node?.avancoAutomatico == true && state.node == node.id &&
+                state.version == Version && state.edicao == 1 && state.stage >= node.stages.Length &&
+                state.outcome != Outcome.Failed && state.outcome != Outcome.Abandoned)
+            {
+                var concluida = state.Copy();
+                concluida.stage = node.stages.Length;
+                concluida.outcome = Outcome.Ready;
+                concluida.elapsed = 0f;
+                concluida.deadlineUtc = 0;
+                concluida.guards = Array.Empty<GuardState>();
+                return concluida;
+            }
             if (state == null || state.version != Version || state.edicao != 0 || state.node != node?.id ||
                 node?.id?.StartsWith("cl2_", StringComparison.Ordinal) != true || state.stage < 0 ||
                 state.guards == null || state.guards.Length > 8) return state;

@@ -66,7 +66,7 @@ namespace CostaLivre
             public string id, anchor, en, pt, speaker, objective;
             public string cinematic;
             [Tooltip("Exige que o veículo chegue parado.")]
-            public bool stoppedVehicle, soloOnly, etapasPorMarco;
+            public bool stoppedVehicle, soloOnly, etapasPorMarco, avancoAutomatico;
             public ConditionalDialogue[] dialogue;
             public Stage[] stages;
             public int act, loot = -1, ending;
@@ -610,7 +610,7 @@ namespace CostaLivre
 
         internal bool TryAdvance(CostaLedger ledger,CostaLedger.Account account, int index, string checkpoint, int serial,
             Vector3 position,bool driving,CostaBag bag,float vehicleSpeed = 0, CostaCheckpoint snapshot = null,
-            CompletionProof proof = null)
+            CompletionProof proof = null, bool automatico = false)
         {
             if (ledger == null || account == null || string.IsNullOrEmpty(checkpoint) || serial < 0)
                 return false;
@@ -638,7 +638,12 @@ namespace CostaLivre
                 first == CostaCampaignDefinition.InicioLiberdade &&
                 Array.Exists(old.decisions ?? Array.Empty<string>(), id => donos.TryGetValue(id, out var dono) && dono == node))
                 return false;
-            if (!Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old))
+            if (automatico)
+            {
+                if (!node.avancoAutomatico || index != 0 || proof == null || !proof.Matches(account.campaign, node.id))
+                    return false;
+            }
+            else if (node.avancoAutomatico || !Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old))
                 return false;
             if (snapshot != null && !snapshot.Valid(old.node ?? node.id))
                 return false;

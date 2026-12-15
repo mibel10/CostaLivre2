@@ -593,7 +593,39 @@ namespace CostaLivre
         }
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
 
+        private float tentarAvancoAutomaticoEm;
+
+        private void ConcluirCapituloAutomatico(CostaCampaign.Node capitulo)
+        {
+            if (suspendedCampaign != null || encounter.Health <= 0 || deathScreen.BlocksGameplay ||
+                Time.unscaledTime < tentarAvancoAutomaticoEm)
+                return;
+
+            tentarAvancoAutomaticoEm = Time.unscaledTime + 1f;
+            int saldoAnterior = jobs.Credits;
+            var checkpoint = CaptureCheckpoint(capitulo.id);
+            bool apagao = capitulo.choices[0].next == "cl2_08";
+            float inicioDoApagao = HarborDaylight.CycleSecondsFromHour(20.7f) -
+                HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour);
+            if (apagao && checkpoint != null)
+                checkpoint.daylight = inicioDoApagao;
+
+            if (!CampanhaAtual.TryAdvance(jobs.Ledger, jobs.Account, 0, capitulo.id, 0,
+                    player.transform.position, car != null, CurrentBag, car?.Speed ?? 0f,
+                    checkpoint, campaignRunner.Proof, automatico: true))
+                return;
+
+            if (apagao) soloDaySeconds = inicioDoApagao;
+            tentarAvancoAutomaticoEm = 0f;
+            progression.Award(225);
+            string recompensa = Money(jobs.Credits - saldoAnterior);
+            ShowWorldNotice(L($"Mission complete · {capitulo.Title} · +{recompensa}",
+                $"Missão concluída · {capitulo.Title} · +{recompensa}"));
+            cenaPendente = CampanhaAtual.Current(CampaignProgress);
+        }
+
         private bool CanOpenCampaign() => suspendedCampaign == null && CampanhaAtual != null
+            && CampanhaAtual.Current(CampaignProgress)?.avancoAutomatico != true
             && campaignRunner?.ReadyForChoice == true
             && (!session.Online || session.CampaignAuthorityView?.savePending == false)
             && CampanhaAtual.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,

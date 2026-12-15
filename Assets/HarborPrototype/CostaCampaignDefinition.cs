@@ -112,10 +112,9 @@ namespace CostaLivre
                     },
                     _ => new[] { Choice(id + "_fim", "Close the job", "Concluir serviço", proxima, valor) }
                 };
-                var etapas = new CostaCampaign.Stage[percurso.Length + 1];
-                Array.Copy(percurso, etapas, percurso.Length);
-                etapas[percurso.Length] = Decision(destino, "Meet the crew on foot", "Encontre a equipe a pé");
-                return Mission(id, destino, 1 + (n - 1) / 4, en, pt, voz, falaEn, falaPt, etapas, escolhas);
+                var capitulo = Mission(id, destino, 1 + (n - 1) / 4, en, pt, voz, falaEn, falaPt, percurso, escolhas);
+                capitulo.avancoAutomatico = true;
+                return capitulo;
             }
 
             return new CostaCampaign(InicioLiberdade, new[]
@@ -129,7 +128,7 @@ namespace CostaLivre
                 Capitulo(2, "cais", "Wrong Cargo", "Carga Errada", "Rui",
                     "The seal is ours. The names inside belong to city hall.", "O lacre é nosso. Os nomes lá dentro são da prefeitura.",
                     Loot("porto", "Check the missing crate", "Confira a caixa desaparecida"),
-                    Combat("porto", 3, "Survive the ambush", "Sobreviva à emboscada"), Fuga(1)),
+                    Combat("porto", 3, "Survive the ambush", "Sobreviva à emboscada")),
                 Capitulo(3, "safehouse", "No Witnesses", "Sem Testemunhas", "Nando",
                     "I signed every receipt. Give me a place to disappear.", "Assinei cada recibo. Me arruma um lugar pra sumir.",
                     Resgate(),
@@ -139,16 +138,16 @@ namespace CostaLivre
                     Reunir("workshop", "Duda", "Meet Duda, your lookout", "Combine a rota com Duda, sua olheira"),
                     Loot("exchange", "Collect the cash bag", "Recolha o malote"),
                     Via(9, "saida_santa_luz", 2, "Enter the coastal highway in the crew car", "Entre na rodovia costeira com o carro da equipe"),
-                    Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira"), Fuga(2)),
+                    Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira")),
                 Capitulo(5, "calado", "Welcome to Calado", "Bem-vindo a Calado", "Lia",
                     "The parade is cover. Find the courier before the last float passes.", "O desfile é fachada. Ache o mensageiro antes do último carro alegórico.",
                     Reach("calado", "Enter Calado City", "Entre em Calado City"),
                     Reunir("orla_calado", "Lia", "Find Lia at the waterfront parade", "Encontre Lia no desfile da orla"),
-                    Desfile(), Fuga(2)),
+                    Desfile()),
                 Capitulo(6, "workshop", "Broken Glass", "Vidro Quebrado", "Rui",
                     "Bring the car back intact. Its recorder caught the handoff.", "Traz o carro inteiro. A câmera gravou a entrega.",
                     Via(13, "curva_oficina", 2, "Recover the marked car and cross the avenue", "Recupere o carro marcado e cruze a avenida"),
-                    Levar(13, "delivery", "Deliver the car with its recording", "Entregue o carro com a gravação"), Fuga(2)),
+                    Levar(13, "delivery", "Deliver the car with its recording", "Entregue o carro com a gravação")),
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
                     "The crew is trapped on the jetty. We have one boat left.", "A tripulação ficou presa no píer. Sobrou um barco.",
                     EntradaDaMarina(),
@@ -158,7 +157,7 @@ namespace CostaLivre
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
                     Via(4, "desvio_oeste", 3, "Blackout: use either parallel lane", "Apagão: passe por uma das vias laterais", "desvio_leste"),
-                    Levar(4, "antutu", "Bring the vault to Antutu", "Leve o cofre a Antutu"), Fuga(3)),
+                    Levar(4, "antutu", "Bring the vault to Antutu", "Leve o cofre a Antutu")),
                 Capitulo(9, "press", "Friend or Foe", "Amigo ou Inimigo", "Lia",
                     "Only our crew knew the detour. Find out who called Varela.", "Só a equipe sabia do desvio. Descubra quem ligou pro Varela.",
                     Loot("station", "Collect the call log", "Recolha o registro de chamadas"),
@@ -167,16 +166,16 @@ namespace CostaLivre
                 Capitulo(10, "regional", "Ghost Convoy", "Comboio Fantasma", "Duda",
                     "The lead truck is empty. Check the escort.", "O primeiro caminhão está vazio. Confira a escolta.",
                     Levar(13, "ponte", "Follow the convoy to the bridge", "Siga o comboio até a ponte"),
-                    Loot("ponte", "Take the escort manifest", "Pegue o manifesto da escolta"), Fuga(3)),
+                    Loot("ponte", "Take the escort manifest", "Pegue o manifesto da escolta")),
                 Capitulo(11, "beco", "Atlantic Hotel", "Hotel Atlântico", "Lia",
                     "Your name is on the guest list. Leave through the kitchen.", "Seu nome está na lista. Saia pela cozinha.",
                     Loot("lista_hotel", "Crouch inside the hotel and copy the list unnoticed", "Agache dentro do hotel e copie a lista sem chamar a polícia"),
                     Inserida(Reach("fundos_hotel", "Leave through the hotel service door", "Saia pela porta de serviço do hotel")),
-                    Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),
+                    Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação")),
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
                     Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"),
-                    Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto"), Fuga(3)),
+                    Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto")),
                 Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
                     "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
                     Via(9, "saida_santa_luz", 4, "The team split up. Leave Santa Luz", "A equipe se dividiu. Saia de Santa Luz"),

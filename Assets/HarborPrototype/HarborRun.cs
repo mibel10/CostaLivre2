@@ -3592,7 +3592,7 @@ namespace CostaLivre
             if (AberturaAtiva) return false;
             int anterior = campaignRunner.CompletedStages;
             var capitulo = CampanhaAtual?.Current(CampaignProgress);
-            bool reuniao = capitulo?.id == "cl2_14" && anterior == capitulo.stages.Length - 2;
+            bool reuniao = capitulo?.id == "cl2_14" && anterior == capitulo.stages.Length - 1;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
                 use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
                 vidaSolo: session.Online ? null : encounter.Health, agachado: crouching);
@@ -3631,6 +3631,8 @@ namespace CostaLivre
             return consumed;
         }
 
+            else if (!session.Online && capitulo?.avancoAutomatico == true && campaignRunner.ReadyForChoice)
+                ConcluirCapituloAutomatico(capitulo);
         private void UpdateCityJobs(bool takeAction)
         {
             if (session.Online)

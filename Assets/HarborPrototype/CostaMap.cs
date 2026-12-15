@@ -89,6 +89,8 @@ namespace CostaLivre
             new(CostaCity.GunCounter, Kind.Shop, "Gun shop", "Loja de armas"),
             new(CostaCity.Station, Kind.Police, "Police station", "Delegacia"),
             new(new Vector3(42,0,18), Kind.Landmark, "Sails Beach", "Praia das Velas"),
+            new(CostaCity.EntradaDoParque(1), Kind.Landmark, "Breeze Grove", "Bosque da Brisa"),
+            new(CostaCity.EntradaDoParque(2), Kind.Landmark, "Ribbon Park", "Parque das Fitas"),
             new(CostaCity.ParkGate, Kind.Landmark, "Mirante Park", "Parque Mirante"),
             new(HarborBlockout.Safehouse, Kind.Safehouse, "Safehouse", "Esconderijo"),
             new(CostaCity.Estate[0], Kind.Home, "Vila 01", "Vila 01"),
@@ -1005,6 +1007,8 @@ namespace CostaLivre
                 paint(district.Area, Land);
                 paint(new Rect(district.Area.xMin, district.Center - 4, district.Area.width, 8), Street);
             }
+            for (int indice = 1; indice <= 2; indice++)
+                paint(CostaCity.ParqueRegional(indice), new Color(.21f,.36f,.24f));
             paint(CostaCity.HighwayArea, Land);
             paint(new Rect(CostaCity.HighwayX - CostaCity.MeiaPista, CostaCity.HighwayStart,
                 CostaCity.MeiaPista * 2, CostaCity.HighwayEnd - CostaCity.HighwayStart), Street);

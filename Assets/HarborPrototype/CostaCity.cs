@@ -668,6 +668,9 @@ namespace CostaLivre
                     Plaza(new Vector3(12, 0, z - 15), NeonCyan);
                     break;
             }
+            if (index == 1 || index == 2)
+                foreach (float parte in MontarParqueRegional(index))
+                    yield return .85f + .14f * parte;
         }
 
         private void MontarOrlaDeCalado()

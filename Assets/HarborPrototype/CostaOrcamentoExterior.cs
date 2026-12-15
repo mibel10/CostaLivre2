@@ -48,6 +48,9 @@ namespace CostaLivre
             fila[pai] = item;
         }
 
+        internal static bool PodeMontar(long bytes, long saldo, bool perto, bool estrito)
+            => bytes <= saldo || perto && !estrito;
+
         internal static long Limite(bool plataformaLeve, int pressao, bool pocaMemoria)
         {
             int nivel = Math.Min(4, Math.Max(0, pressao));

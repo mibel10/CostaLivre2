@@ -122,6 +122,42 @@ for (int i = 0; i < 64; i++)
     Aguardar(plano);
     Exigir(!plano.Confirmar(grade), "Resultado de outra cena aceito");
 }
+// Duas câmeras em áreas densas: sem memória, lotes visuais próximos não podem
+// ultrapassar o teto nem ficar protegidos pela retenção normal de 2,5 segundos.
+const int lotesEmEmergencia = 600;
+const long bytesPorLote = 65536;
+long limiteDeEmergencia = CostaOrcamentoExterior.Limite(true, 4, true);
+var emergencias = new Grade(lotesEmEmergencia + 1);
+long residentes = lotesEmEmergencia * bytesPorLote;
+for (int i = 0; i < lotesEmEmergencia; ++i)
+{
+    float x = (i % 300) * .18f;
+    float z = i < 300 ? 0f : 400f;
+    emergencias.Adicionar(i / 300, x, z, 0f, bytesPorLote);
+    emergencias.Montou(i, 120f);
+}
+emergencias.Adicionar(0, 0f, 0f, 0f, bytesPorLote);
+plano.Iniciar(emergencias, janela, 120.1f, limiteDeEmergencia - residentes, limiteEstrito: true);
+Aguardar(plano);
+Exigir(plano.Confirmar(emergencias) && plano.Saidas == lotesEmEmergencia && plano.Entradas == 0,
+    "Pressão ignora proteção imediata para recuperação e impede novas admissões.");
+int esperados = (int)((residentes - limiteDeEmergencia) / bytesPorLote);
+var liberados = new HashSet<int>();
+while (residentes > limiteDeEmergencia)
+{
+    int id = plano.ProximaSaida();
+    Exigir(liberados.Add(id) && id % 300 >= 208, "Menos relevantes das duas câmeras saem primeiro.");
+    emergencias.Soltou(id);
+    residentes -= bytesPorLote;
+}
+Exigir(liberados.Count == esperados && residentes == limiteDeEmergencia, "Chega ao teto sem remover detalhes próximos.");
+plano.Iniciar(emergencias, janela, 120.3f, limiteDeEmergencia - residentes, limiteEstrito: true);
+Aguardar(plano);
+Exigir(plano.Confirmar(emergencias) && plano.Entradas == 0 && plano.Saidas == 0, "Não volta a montar em cima do teto.");
+Exigir(CostaOrcamentoExterior.PodeMontar(bytesPorLote, bytesPorLote, true, true) &&
+    !CostaOrcamentoExterior.PodeMontar(bytesPorLote, bytesPorLote - 1, true, true) &&
+    CostaOrcamentoExterior.PodeMontar(bytesPorLote, 0, true, false), "Teto estrito só em emergência.");
+
 // Geometria efetivamente passada ao MeshCollider e ao recorte do NavMesh.
 var (pontos, faces) = CostaPrismaDeColisao.Disco();
 var arestas = new HashSet<(int, int)>();

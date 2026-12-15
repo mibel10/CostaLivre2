@@ -26,6 +26,8 @@ namespace CostaLivre
         private int auditar;
         private const int MaxRevalidacoes = 16;
         private long bytesResidentes, bytesRetidos;
+        private long orcamentoAnterior = -1;
+        private bool limiteEstritoAnterior;
         private readonly List<Parte> recentes = new(4);
         internal int MalhasReutilizadas { get; private set; }
         internal int MalhasRetidas => recentes.Count;
@@ -161,8 +163,10 @@ namespace CostaLivre
             float agora = Time.unscaledTime;
             Indexar(agora);
             var vista = new CostaRegioesExternas.Vista(ponto.x, ponto.z, ponto.x, ponto.z, 80f);
+            orcamentoAnterior = CostaOrcamentoExterior.Limite(PlataformaLeve, 0, false);
+            limiteEstritoAnterior = false;
             proximo.Iniciar(grade, new CostaRegioesExternas.Janela(vista, default, false),
-                agora, CostaOrcamentoExterior.Limite(PlataformaLeve, 0, false) - bytesResidentes);
+                agora, orcamentoAnterior - bytesResidentes);
             calculando = true;
             anterior = olhar = ponto;
             mediu = true;
@@ -173,7 +177,7 @@ namespace CostaLivre
             Receber();
             if (atual == null) yield break;
             int limite = Math.Min(PlataformaLeve ? 20 : 40, atual.Entradas);
-            long teto = CostaOrcamentoExterior.Limite(PlataformaLeve, 0, false) / 4;
+            long teto = orcamentoAnterior / 4;
             var fatia = new CostaWorldBuildSlice(PlataformaLeve);
             for (int i = 0; i < limite; i++)
             {
@@ -214,6 +218,9 @@ namespace CostaLivre
             Vector3 pos2 = dupla ? segunda.transform.position : pos;
             long orcamento = CostaOrcamentoExterior.Limite(PlataformaLeve, pressao, memoria);
             bool excedeuOrcamento = bytesResidentes > orcamento;
+            bool mudouOrcamento = orcamentoAnterior != orcamento || limiteEstritoAnterior != memoria;
+            orcamentoAnterior = orcamento;
+            limiteEstritoAnterior = memoria;
             bool reter = !memoria && pressao <= 0 && !excedeuOrcamento;
             long teto = reter ? Math.Min(orcamento - bytesResidentes, PlataformaLeve ? 1048576L : 4194304L) : 0L;
             int vagas = reter ? (PlataformaLeve ? 2 : 4) : 0;
@@ -238,10 +245,14 @@ namespace CostaLivre
 
             bool salto = !mediu || (pos - anterior).sqrMagnitude > 32f * 32f ||
                 dupla != mediu2 || dupla && (pos2 - anterior2).sqrMagnitude > 32f * 32f;
-            if (salto && calculando) proximo.Cancelar();
-            if (salto) atual = null;
+            if (salto || mudouOrcamento)
+            {
+                if (calculando) proximo.Cancelar();
+                atual = null;
+                revisarEm = agora; // Replaneje mesmo se o worker anterior levar mais um quadro para sair.
+            }
             Receber();
-            if (!calculando && (agora >= revisarEm || salto))
+            if (!calculando && agora >= revisarEm)
             {
                 olhar = mediu ? Prever(pos, anterior, agora - anteriorEm) : pos;
                 olhar2 = dupla && mediu2 ? Prever(pos2, anterior2, agora - anteriorEm) : pos2;
@@ -251,7 +262,7 @@ namespace CostaLivre
                 anterior = pos;
                 anterior2 = pos2;
                 revisarEm = agora + Intervalo;
-                proximo.Iniciar(grade, Visao(), agora, orcamento - bytesResidentes);
+                proximo.Iniciar(grade, Visao(), agora, orcamento - bytesResidentes, limiteEstrito: memoria);
                 calculando = true;
                 Receber();
             }
@@ -265,17 +276,21 @@ namespace CostaLivre
                 Parte p = partes[atual.ProximaSaida()];
                 if (p.Pai == null || p.Visual == null) continue;
                 Vector3 centro = p.Pai.TransformPoint(p.Centro);
-                if (janela.Imediata(centro.x, centro.z, p.Raio) ||
-                    bytesResidentes <= orcamento && janela.Quer(centro.x, centro.z, p.Raio, true)) continue;
+                bool liberarEmEmergencia = memoria && bytesResidentes > orcamento;
+                if (!liberarEmEmergencia && (janela.Imediata(centro.x, centro.z, p.Raio) ||
+                    bytesResidentes <= orcamento && janela.Quer(centro.x, centro.z, p.Raio, true))) continue;
                 Soltar(p, limiteReserva, vagas, teto);
             }
+            // Destroy é adiado pela Unity; não combine novas malhas no mesmo quadro de recuperação.
+            if (memoria && excedeuOrcamento) return;
             for (int i = 0; i < MaxRevalidacoes && atual.Entradas > 0; ++i)
             {
                 Parte p = partes[atual.ProximaEntrada()];
                 if (p.Pai == null || p.Visual != null) continue;
                 Vector3 centro = p.Pai.TransformPoint(p.Centro);
+                bool perto = janela.Imediata(centro.x, centro.z, p.Raio);
                 if (!janela.Quer(centro.x, centro.z, p.Raio, false) ||
-                    !janela.Imediata(centro.x, centro.z, p.Raio) && bytesResidentes + p.BytesEstimados > orcamento)
+                    !CostaOrcamentoExterior.PodeMontar(p.BytesEstimados, orcamento - bytesResidentes, perto, memoria))
                     continue;
                 if (recentes.Remove(p))
                 {

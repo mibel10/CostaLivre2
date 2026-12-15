@@ -26,11 +26,14 @@ namespace CostaLivre
                 return Math.Min(dx*dx + dz*dz, fx*fx + fz*fz) <= limite*limite;
             }
 
-            internal bool Imediata(float x, float z, float raio)
+            internal float DistanciaAtual2(float x, float z)
             {
                 float dx = x - X, dz = z - Z;
-                return dx*dx + dz*dz <= (raio + 65f) * (raio + 65f);
+                return dx*dx + dz*dz;
             }
+
+            internal bool Imediata(float x, float z, float raio)
+                => DistanciaAtual2(x, z) <= (raio + 65f) * (raio + 65f);
 
             internal float Prioridade(float x, float z) =>
                 CostaOrcamentoExterior.Prioridade(x - X, z - Z, FuturoX - X, FuturoZ - Z);
@@ -45,6 +48,8 @@ namespace CostaLivre
                 a.Quer(x, z, raio, residente) || dupla && b.Quer(x, z, raio, residente);
             internal bool Imediata(float x, float z, float raio) =>
                 a.Imediata(x, z, raio) || dupla && b.Imediata(x, z, raio);
+            internal float DistanciaAtual2(float x, float z) =>
+                dupla ? Math.Min(a.DistanciaAtual2(x, z), b.DistanciaAtual2(x, z)) : a.DistanciaAtual2(x, z);
             internal float Prioridade(float x, float z) =>
                 dupla ? Math.Min(a.Prioridade(x, z), b.Prioridade(x, z)) : a.Prioridade(x, z);
         }
@@ -114,6 +119,7 @@ namespace CostaLivre
             private Janela janela;
             private float agora;
             private long saldo;
+            private bool estrito;
             private volatile bool cancelado;
             private Task tarefa;
             internal Exception Falha { get; private set; }
@@ -125,7 +131,8 @@ namespace CostaLivre
             internal int ProximaSaida() => CostaOrcamentoExterior.Retirar(saida, Ordem).Id;
             internal void Cancelar() => cancelado = true;
 
-            internal void Iniciar(CostaRegioesExternas indice, Janela visao, float hora, long disponivel)
+            internal void Iniciar(CostaRegioesExternas indice, Janela visao, float hora, long disponivel,
+                bool limiteEstrito = false)
             {
                 if (!Pronto) throw new InvalidOperationException("Plano regional ainda em processamento.");
                 grade = indice;
@@ -133,6 +140,7 @@ namespace CostaLivre
                 janela = visao;
                 agora = hora;
                 saldo = disponivel;
+                estrito = limiteEstrito;
                 cancelado = false;
                 Falha = null;
                 entrada.Clear();
@@ -168,6 +176,7 @@ namespace CostaLivre
                 try
                 {
                     SetoresVisitados = 0;
+                    bool recuperar = estrito && saldo < 0;
                     for (int i = 0; i < grade.setores.Count; i++)
                     {
                         if (cancelado) return;
@@ -182,10 +191,13 @@ namespace CostaLivre
                             bool quer = janela.Quer(p.X, p.Z, p.Raio, residente);
                             if (residente)
                             {
-                                if (perto || quer && saldo >= 0) manter.Add(p.Id);
+                                // Emergência: só os detalhes visuais entram na fila, os mais distantes
+                                // de ambas as câmeras primeiro, sem a carência normal de 2,5 s.
+                                if (recuperar) saida.Add((p.Id, -janela.DistanciaAtual2(p.X, p.Z)));
+                                else if (perto || quer && saldo >= 0) manter.Add(p.Id);
                                 else if (agora - uso >= Retencao) saida.Add((p.Id, uso));
                             }
-                            else if (quer && (perto || p.Bytes <= saldo))
+                            else if (quer && CostaOrcamentoExterior.PodeMontar(p.Bytes, saldo, perto, estrito))
                                 entrada.Add((p.Id, janela.Prioridade(p.X, p.Z) - (perto ? 1_000_000f : 0f)));
                         }
                     }

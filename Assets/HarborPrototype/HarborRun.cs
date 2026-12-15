@@ -684,6 +684,7 @@ namespace CostaLivre
             foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
                 yield return Mathf.Lerp(.95f, .99f, part);
             policeSystem = new CostaPoliceSystem(harbor, transform, effects, GuardPosts);
+            session.AttachPoliceSystem(policeSystem);
             eventosMundo = new CostaEventosMundo(transform, harbor);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
@@ -769,7 +770,6 @@ namespace CostaLivre
                 ResultadoDaCorrida = RegistrarResultadoDaCorrida
             };
             session.AttachLivingWorld(livingWorld);
-            session.AttachPoliceSystem(policeSystem);
             campanhaMare = CostaCampaign.Load(mareDeVirada: true);
             jobs.Account.campaign = campanhaMare.PrepararProgresso(jobs.Account.campaign);
             jobs.Account.campanhaArquivada = campanhaMare.PrepararProgresso(jobs.Account.campanhaArquivada);

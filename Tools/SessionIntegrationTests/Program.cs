@@ -34,6 +34,7 @@ namespace CostaLivre
             Rodar("queda", () => TestarTodaHistoriaEmEquipe(2));
             Rodar("garagens", TestarGaragensRegionais);
             Rodar("autoridadeape", TestarAutoridadeAPe);
+            Rodar("impulsos", TestarImpulsosDaSala);
             Rodar("curvas", TestarCurvasDasReplicas);
             Rodar("replicas", () => TestarReplicaNaSala(null));
             Rodar("replicasKcp", () => TestarRede(100, 5, 719, TestarReplicaNaSala));

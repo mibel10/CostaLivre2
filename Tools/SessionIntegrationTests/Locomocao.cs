@@ -5,6 +5,57 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarImpulsosDaSala()
+        {
+            using var l = new Laboratorio(2);
+            Vector3 inicio = new(-4, 0, -20);
+            l.Posicionar(1, inicio);
+            var cliente = l.salas[1];
+            var jogador = l.Par(1);
+            cliente.nextPose = l.Agora + 20f;
+            for (int i = 0; i < 6; i++) l.Passo();
+            int revisao = cliente.Local.revision;
+            float energia = jogador.Stamina;
+            Avatar Comando(CostaParkour.Move tipo, Vector3 ponto) => new()
+            {
+                revision = cliente.Local.revision, pos = ponto, playing = true,
+                parkourStart = jogador.Pose.pos, parkourDirection = Vector3.forward,
+                aiming = tipo == CostaParkour.Move.Dive, parkour = tipo,
+                parkourProgress = tipo == CostaParkour.Move.None ? 0f : .2f
+            };
+            void Enviar(Avatar pose) => cliente.Send(new Frame { type = "pose", pose = pose });
+            bool Confirmado(CostaParkour.Move tipo) => l.salas.All(s => s.Players.Any(a =>
+                a.id == l.Id(1) && a.parkour == tipo && a.revision == revisao));
+            // TCP real com piso livre. Não há colisores verticais: escalada e gancho
+            // só exercitam a triagem anterior ao raycast neste primeiro bloco.
+            Vector3 meio = inicio + Vector3.forward * .66f;
+            Enviar(Comando(CostaParkour.Move.Dash, meio));
+            l.Esperar(() => Confirmado(CostaParkour.Move.Dash), "dash nas duas réplicas");
+            Verificar(jogador.Pose.pos == meio && jogador.EsquivaAte > jogador.LastPose &&
+                jogador.EsquivaAte <= jogador.LastPose + CostaParkour.JanelaDeEsquiva &&
+                Mathf.Abs(energia - jogador.Stamina - CostaParkour.Custo(CostaParkour.Move.Dash)) < .001f,
+                "custo e janela única de esquiva");
+            Enviar(Comando(CostaParkour.Move.None, meio));
+            l.Esperar(() => Confirmado(CostaParkour.Move.None), "saída do dash");
+            float recarga = jogador.Travessia.ParkourReady;
+            Verificar(l.Agora < recarga, "janela de recarga presente");
+            Enviar(Comando(CostaParkour.Move.Dive, meio));
+            l.Esperar(() => cliente.Local.revision != revisao, "correção durante a recarga");
+            revisao = cliente.Local.revision;
+            Verificar(jogador.Travessia.ParkourReady == recarga && jogador.Pose.pos == meio &&
+                jogador.Pose.parkour == CostaParkour.Move.None, "correção preservou a recarga");
+            while (l.Agora < recarga + .1f) l.Passo();
+            Enviar(Comando(CostaParkour.Move.Dive, meio + Vector3.forward * .52f));
+            l.Esperar(() => Confirmado(CostaParkour.Move.Dive), "mergulho após recarga");
+            Verificar(cliente.Local.aiming, "mira durante o mergulho");
+            Enviar(Comando(CostaParkour.Move.None, jogador.Pose.pos));
+            l.Esperar(() => Confirmado(CostaParkour.Move.None), "fim do mergulho");
+            foreach (var tipo in System.Enum.GetValues<CostaParkour.Move>())
+                Verificar(PoseRecebivel(Comando(tipo, inicio)), "triagem rejeitou " + tipo);
+            Verificar(!PoseRecebivel(Comando((CostaParkour.Move)99, inicio)) &&
+                !PoseRecebivel(Comando((CostaParkour.Move)(-1), inicio)), "enum não definido");
+        }
+
         private static void TestarAutoridadeAPe()
         {
             // Testes de limite puros: nenhum quadro inválido é transmitido.

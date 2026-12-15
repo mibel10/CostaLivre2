@@ -1563,7 +1563,7 @@ namespace CostaLivre
                         !CostaQuadrosDaSessao.BancoValido(avatar.seatIndex, sceneVehicles[avatar.vehicle].SeatCount))
                     || !Finite(avatar.aimPitch) || !CostaQuadrosDaSessao.PoseValida(avatar.jumpPose, avatar.rollPose,
                         avatar.parkourProgress, avatar.slideProgress, avatar.gestureProgress, avatar.landingCompression)
-                    || !PosicaoFinita(avatar.parkourPoint) || !PosicaoFinita(avatar.gestureTarget)
+                    || !ManobraConhecida(avatar.parkour) || !PosicaoFinita(avatar.parkourPoint) || !PosicaoFinita(avatar.gestureTarget)
                     || !Finite(avatar.doorTime) || !Finite(avatar.doorYaw)
                     || !PosicaoFinita(avatar.doorStart) || !PosicaoFinita(avatar.doorCenter)
                     || !PosicaoFinita(avatar.doorStep)
@@ -2864,13 +2864,19 @@ namespace CostaLivre
             avatar.revision++;
         }
 
+        private static bool ManobraConhecida(CostaParkour.Move tipo) =>
+            tipo is CostaParkour.Move.None or CostaParkour.Move.Mantle or CostaParkour.Move.WallRun or
+                CostaParkour.Move.WallKick or CostaParkour.Move.WallClimb || CostaParkour.Impulso(tipo);
+
         // A primeira amostra pode ativar a presença e consumir uma retomada. Filtre
         // antes dessa transição, inclusive os campos usados só em alguns movimentos.
         private static bool PoseRecebivel(Avatar pose) =>
             pose != null && PosicaoFinita(pose.pos) && Finite(pose.yaw) && Finite(pose.aimPitch) &&
             Finite(pose.bikeLean) && pose.jumpPose is >= -1f and <= 1f && pose.rollPose is >= -1f and <= 1f &&
             (pose.parkour == CostaParkour.Move.None ||
-                ((uint)pose.parkour <= (uint)CostaParkour.Move.WallKick &&
+                (ManobraConhecida(pose.parkour) &&
+                 (pose.parkour != CostaParkour.Move.Grapple || pose.ganchoVeiculo >= -1 &&
+                    FiniteDirection(pose.ganchoEncaixe, 4f)) &&
                  pose.parkourProgress is >= 0f and <= 1f && PosicaoFinita(pose.parkourPoint) &&
                  PosicaoFinita(pose.parkourStart) && FiniteDirection(pose.parkourDirection)));
 

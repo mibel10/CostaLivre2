@@ -224,8 +224,8 @@ namespace CostaLivre
             // não aumentar o far clip nos perfis leves.
             float humidity = Mathf.Clamp01(weather.Mist * .83f + weather.Rain * .46f);
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = viewDistance * Mathf.Lerp(.47f, .25f, humidity);
-            RenderSettings.fogEndDistance = viewDistance * Mathf.Lerp(1f, .92f, humidity);
+            RenderSettings.fogStartDistance = viewDistance * Mathf.Lerp(.68f, .42f, humidity);
+            RenderSettings.fogEndDistance = viewDistance * Mathf.Lerp(1.12f, .98f, humidity);
             // An elevated skyline holds colour a little longer after the shore has gone into shade.
             float ocaso = SmoothRange(16.65f, 17.72f, time) * (1f - SmoothRange(18.30f, 18.90f, time));
             float alturaDoCorte = Mathf.Lerp(3f, 25f, SmoothRange(17.32f, 18.48f, time));

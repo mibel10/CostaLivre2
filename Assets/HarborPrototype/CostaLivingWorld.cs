@@ -118,8 +118,8 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
-            baselineCapacity = mobile ? 12 : xbox ? 16 : 22;
-            visualCapacity = mobile ? 18 : xbox ? 24 : 32;
+            baselineCapacity = mobile ? 15 : xbox ? 21 : 30;
+            visualCapacity = mobile ? 24 : xbox ? 36 : 52;
             bodies = new BodySlot[visualCapacity];
             citizens = new Citizen[CostaDailyRoutines.Profiles.Length];
             root = new GameObject("Living urban population").transform;
@@ -950,22 +950,22 @@ namespace CostaLivre
                     active--;
                 }
             }
-            // Uma materialização por consulta; o cidadão continua existindo quando não tem corpo.
+            int limiteDeAparicoes = framePressure > .8f ? 1 : 3;
             int examined = Mathf.Min(12, citizens.Length);
-            for (int i = 0; i < examined && active < target; i++)
+            for (int i = 0; i < examined && active < target && limiteDeAparicoes > 0; i++)
             {
-                Citizen c = citizens[(spawnCursor + i) % citizens.Length];
+                Citizen c = citizens[spawnCursor];
+                spawnCursor = (spawnCursor + 1) % citizens.Length;
                 if (c.Slot < 0 && c.Initialized && c.Life.Alive && c.PanicUntil <= now &&
                     observers.DistanceSquared(c.Position) is >= SpawnMin * SpawnMin and <= SpawnRadius * SpawnRadius &&
                     observers.CanChange(c.Position) && c.Navigation.Free(c.Position, null) &&
                     !observers.Blocks(c.Position, c.Position, .5f, 1.8f))
                 {
                     Materialize(c);
-                    spawnCursor = (spawnCursor + i + 1) % citizens.Length;
-                    break;
+                    active++;
+                    limiteDeAparicoes--;
                 }
             }
-            spawnCursor = (spawnCursor + examined) % citizens.Length;
         }
 
         private BodySlot EnsureBody(int index)

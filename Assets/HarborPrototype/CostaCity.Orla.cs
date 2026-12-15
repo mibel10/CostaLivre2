@@ -48,8 +48,8 @@ namespace CostaLivre
                 // transitável; os cortes terminam antes dos bairros seguintes.
                 float z = area.yMin;
                 float extensao = z-anterior;
-                art.Serra(new(HighwayArea.xMin,0,anterior), -90, extensao, 66, 12, 3+i, PedraDaSerra, leve);
-                art.Serra(new(HighwayArea.xMax,0,z), 90, extensao, 71, 7, 5+i, Musgo, leve);
+                art.Serra(new(HighwayArea.xMin,0,anterior), -90, extensao, 66, 12, 3+i, PedraDaSerra, leve, cabo: true);
+                art.Serra(new(HighwayArea.xMax,0,z), 90, extensao, 71, 7, 5+i, Musgo, leve, cabo: true);
                 art.Serra(new(area.xMin-.04f,0,z), -90, area.height, 59, 17+3*i, i*1.73f, PedraDaSerra, leve);
                 // O cais de Calado vê o mar; os demais bairros têm uma faixa
                 // de restinga baixa entre o muro e a lâmina d'água.
@@ -116,9 +116,9 @@ namespace CostaLivre
                     // da serra. Não prolongar a terra por cima do mar navegável.
                     if (!cais)
                     {
-                        float profundidade = 14f + i%3;
-                        art.BatchDecoration(centro + lado * (profundidade*.5f-.06f) - Vector3.up * (.25f+i%3*.015f),
-                            Medida(passo+.04f,.44f,profundidade), Musgo);
+                        const float profundidade = 16f;
+                        art.Box("Avental do guarda-corpo", centro + lado * (profundidade * .5f - .06f) - Vector3.up * .25f,
+                            Medida(passo + .04f, .44f, profundidade), Musgo, bake: false);
                     }
                     art.BatchDecoration(centro + Vector3.up*.21f, Medida(passo,.46f,.37f), Pavement);
                     art.BatchDecoration(centro + Vector3.up*.95f, Medida(passo,.13f,.18f), cais ? Brisa : Stone);

@@ -145,8 +145,12 @@ namespace CostaLivre
             get
             {
                 int pedido = Application.targetFrameRate;
+                double atualizacao = Screen.currentResolution.refreshRateRatio.value;
                 if (Application.platform == RuntimePlatform.Android)
-                    return CostaCadenciaMobile.Efetiva(pedido, Screen.currentResolution.refreshRateRatio.value);
+                    return CostaCadenciaMobile.Efetiva(pedido, atualizacao);
+                int vsync = QualitySettings.vSyncCount;
+                if (!Application.isMobilePlatform && vsync > 0 && atualizacao > 0)
+                    return Mathf.Max(1, Mathf.RoundToInt((float)(atualizacao / vsync)));
                 return pedido is 30 or 45 or 60 or 90 or 120 ? pedido : 60;
             }
         }
@@ -532,6 +536,8 @@ namespace CostaLivre
             if (AdaptiveResolution && budget.Sample(now,alvo,custoRecente,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
         }
 
+        internal float AlcanceDosDetalhes { get; private set; } = 200f;
+
         private void ApplyDynamic()
         {
             ApplyUpscaling();
@@ -543,8 +549,10 @@ namespace CostaLivre
             }
             float distancia = WorldLocked || !AdaptiveResolution ? Distance :
                 Mathf.Max(MinDistance, Distance * (1f - WorldTier * .06f - (GpuTierAtivo / 2) * .045f));
-            if (!Mathf.Approximately(camera.farClipPlane, distancia))
-                camera.farClipPlane = distancia;
+            AlcanceDosDetalhes = distancia;
+            float horizonte = Mathf.Max(distancia, 900f);
+            if (!Mathf.Approximately(camera.farClipPlane, horizonte))
+                camera.farClipPlane = horizonte;
             bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             float lodScale = AdaptiveResolution && !WorldLocked
                 ? Mathf.Max(leve ? .65f : .78f, 1f - (WorldTier + GpuTierAtivo) * (leve ? .045f : .025f))

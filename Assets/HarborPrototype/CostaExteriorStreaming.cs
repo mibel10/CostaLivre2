@@ -117,10 +117,10 @@ namespace CostaLivre
             return atual + trecho * (Mathf.Min(64f, dist * 1.05f / dt) / dist);
         }
 
-        internal void Atualizar(Camera vista, Camera segunda, int pressao, bool memoria) =>
-            Atualizar(vista, segunda, Time.unscaledTime, pressao, memoria);
+        internal void Atualizar(Camera vista, Camera segunda, int pressao, bool memoria, float alcanceDetalhes) =>
+            Atualizar(vista, segunda, Time.unscaledTime, pressao, memoria, alcanceDetalhes);
 
-        internal void Atualizar(Camera vista, Camera segunda, float agora, int pressao = 0, bool memoria = false)
+        internal void Atualizar(Camera vista, Camera segunda, float agora, int pressao = 0, bool memoria = false, float alcanceDetalhes = float.PositiveInfinity)
         {
             if (memoria || pressao > 0) LimitarRetencao(0, 0);
             if (partes.Count == 0 || vista == null || !vista.isActiveAndEnabled)
@@ -159,7 +159,8 @@ namespace CostaLivre
                 pendentes.Clear();
                 candidatosDespejo.Clear();
                 Vector3 avanco = olhar - pos, avanco2 = olhar2 - pos2;
-                float alcance = vista.farClipPlane, alcance2 = dupla ? segunda.farClipPlane : 0f;
+                float alcance = Mathf.Min(vista.farClipPlane, alcanceDetalhes);
+                float alcance2 = dupla ? Mathf.Min(segunda.farClipPlane, alcanceDetalhes) : 0f;
                 for (int i = 0; i < partes.Count; i++)
                 {
                     Parte p = partes[i];
@@ -211,7 +212,9 @@ namespace CostaLivre
             // Uma curva ou mudança de orçamento pode invalidar muitas peças.
             // Retome a fila no quadro seguinte em vez de esgotá-la de uma vez.
             if (pendentes.Count == 0) return;
-            float limite = vista.farClipPlane, limite2 = dupla ? segunda.farClipPlane : 0f;
+            float limite = Mathf.Min(vista.farClipPlane, alcanceDetalhes);
+            float limite2 = dupla ? Mathf.Min(segunda.farClipPlane, alcanceDetalhes) : 0f;
+            int montagens = memoria || pressao > 1 ? 1 : PlataformaLeve ? 3 : 6;
             for (int i = 0; i < MaxRevalidacoes && pendentes.Count > 0; ++i)
             {
                 Parte p = CostaOrcamentoExterior.Retirar(pendentes, PorDistancia);
@@ -231,7 +234,7 @@ namespace CostaLivre
                 LimitarRetencao(vagas, Math.Min(teto, orcamento - bytesResidentes - p.BytesEstimados));
                 Montar(p);
                 bytesResidentes += p.BytesEstimados;
-                break;
+                if (--montagens == 0) break;
             }
         }
 

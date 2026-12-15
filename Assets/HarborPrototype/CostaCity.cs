@@ -508,6 +508,10 @@ namespace CostaLivre
                 {
                     float x = HighwayX + side * (HighwayWidth / 2 - 0.17f);
                     Barrier(new Vector3(x, 1.10f, middle), new Vector3(0.35f, 2.2f, end - start));
+                    art.Box("Base contínua da rodovia", new Vector3(x + side * 8f, -1.37f, middle),
+                        new Vector3(16.5f, 2.6f, end - start), Musgo, bake: false);
+                    art.Box("Guia da rodovia", new Vector3(x - side * .58f, .015f, middle),
+                        new Vector3(.8f, .11f, end - start), Pavement, bake: false);
                 }
                 start = district.Area.yMax;
             }
@@ -519,7 +523,8 @@ namespace CostaLivre
                     yield return (z - HighwayStart) / (HighwayEnd - HighwayStart) * .4f;
                     fatia.BeginFrame();
                 }
-                Mark(new Vector3(HighwayX, 0.02f, z), new Vector3(0.16f, 0.03f, 4f));
+                if (!CruzaAvenida(z, 10f))
+                    Mark(new Vector3(HighwayX, 0.02f, z), new Vector3(0.16f, 0.03f, 4f));
             }
             foreach (int side in new[] { -1, 1 })
                 for (float z = HighwayStart + 8; z < HighwayEnd; z += 28)
@@ -530,11 +535,20 @@ namespace CostaLivre
                             + (z - HighwayStart) / (HighwayEnd - HighwayStart) * .3f;
                         fatia.BeginFrame();
                     }
-                    Lamp(new Vector3(HighwayX + side * 10.5f, 0, z), Vector3.left * side);
-                    if (z < HighwayEnd - 14f)
-                        Palm(new Vector3(HighwayX + side * 11.4f, 0, z + 14f));
+                    if (!CruzaAvenida(z, 8f))
+                        Lamp(new Vector3(HighwayX + side * 12f, 0, z), Vector3.left * side);
+                    if (z < HighwayEnd - 14f && !CruzaAvenida(z + 14f, 9f))
+                        Palm(new Vector3(HighwayX + side * 12f, 0, z + 14f));
                 }
             PortalDaRodovia("RODOVIA COSTEIRA", HighwayStart + 5, Brass);
+
+            static bool CruzaAvenida(float z, float margem)
+            {
+                foreach (District distrito in Districts)
+                    if (Mathf.Abs(z - distrito.Center) < margem)
+                        return true;
+                return false;
+            }
         }
 
         private IEnumerable<float> BuildDistrict(District district, int index)

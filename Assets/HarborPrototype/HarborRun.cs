@@ -950,7 +950,7 @@ namespace CostaLivre
                     PositionSavedTitleCamera();
                 else if (!garagem)
                     titleBackdrop.Position(followCamera);
-                city.Animate(followCamera.transform.position, followCamera.farClipPlane, title: true);
+                city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes, title: true);
                 return;
             }
 
@@ -2725,7 +2725,7 @@ namespace CostaLivre
                     shoulderSide = -shoulderSide;
             }
             AtualizarPorto();
-            city.Animate(followCamera.transform.position, followCamera.farClipPlane);
+            city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes);
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !travaDeAcaoAPe && Pressed(interact, TouchControl.Use);
             if (AtualizarAberturaDaOrla(interaction)) interaction = false;
@@ -4016,7 +4016,7 @@ namespace CostaLivre
                 return;
             }
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
-                harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
+                harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada, menu.AlcanceDosDetalhes);
             if (FalhaDaCampanhaAtiva)
             {
                 menu?.InterromperMedicaoEmAndamento();

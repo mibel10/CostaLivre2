@@ -131,6 +131,8 @@ namespace CostaLivre
         internal void FlushGraphics() => graphics.Flush();
         internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
+        internal float AlcanceDosDetalhes => graphics.AlcanceDosDetalhes;
+
         internal void AlternarCameraInterna()
         {
             CameraInterna = !CameraInterna;

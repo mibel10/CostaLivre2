@@ -44,7 +44,7 @@ namespace CostaLivre
         internal const int SharedCars = 10; // Protocolo 33.
         private static Vector3[] SharedRoute(int i) => i < LegacySharedCars ? Routes[i / 2] :
             LocalRoutes[Routes.Length + 2 + (i - LegacySharedCars)];
-        private const float SpawnOuter = 88f, DespawnDistance = 115f;
+        private const float SpawnOuter = 105f, DespawnDistance = 140f;
         private static readonly Vector3[][] LocalRoutes = BuildLocalRoutes();
         private readonly Car[] state = new Car[SharedCars];
         private readonly Car[] localState;
@@ -234,7 +234,7 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
-            int capacity = mobile ? 13 : xbox ? 17 : 23;
+            int capacity = mobile ? 18 : xbox ? 26 : 38;
             cars = new CostaVehicle[capacity];
             localState = new Car[capacity];
             localRoute = new int[capacity];
@@ -719,7 +719,7 @@ namespace CostaLivre
         private bool StepLocalFleet(Vector3 observer, float dt, float night, Vector3? pursuit)
         {
             bool changed = false;
-            int baseline = cars.Length <= 13 ? 8 : cars.Length <= 17 ? 10 : 12;
+            int baseline = cars.Length <= 18 ? 11 : cars.Length <= 26 ? 15 : 19;
             int bonus = Mathf.RoundToInt((cars.Length - baseline) * Mathf.Clamp01(1f - framePressure * 1.7f));
             int limite = Mathf.Clamp(CostaPreferencias.GetInt("CostaLimiteCarrosSolo", cars.Length), 3, cars.Length);
             int target = CostaCitizenRules.LimitarCidade(baseline + bonus - (night > .7f ? 2 : 0), limite,
@@ -782,7 +782,7 @@ namespace CostaLivre
             if (active >= target || Time.unscaledTime < nextLocalSpawn)
                 return changed;
             bool leve = constrained || framePressure > .22f;
-            nextLocalSpawn = Time.unscaledTime + (leve ? .48f : .32f);
+            nextLocalSpawn = Time.unscaledTime + (leve ? .28f : .14f);
             int free = FreeModel();
             if (free >= 0 && TrySpawnLocal(free, observer, leve ? 12 : 28))
             {

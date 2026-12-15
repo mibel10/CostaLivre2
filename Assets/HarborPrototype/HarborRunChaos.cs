@@ -228,12 +228,7 @@ namespace CostaLivre
             engineThrottle = input.y;
             player.transform.position = car.Root.position;
             if (car.IsBike)
-            {
-                Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(0));
-                Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
-                playerModel.SetPositionAndRotation(seat - attitude * Vector3.up * .94f, attitude);
-                playerBody.Ride();
-            }
+                PositionBikeRider(session.Local.seatIndex);
 
             AcompanharVeiculo(session.Local.seatIndex > 0);
             float loss = lastChaosSpeed - car.Speed;
@@ -242,6 +237,8 @@ namespace CostaLivre
             effects.Brake(car, lastChaosSpeed, car.Speed);
             lastChaosSpeed = car.Speed;
             PositionCamera(false);
+            if (!car.IsBike && !vehicleMotion.Active)
+                MostrarOcupante(session.Local.seatIndex);
         }
 
         private void DrawChaosRound()

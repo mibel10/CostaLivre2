@@ -1059,16 +1059,17 @@ namespace CostaLivre
             AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new(-.21f,.59f,.24f)), -Root.right);
         }
 
-        internal void Ride()
+        internal void Ride(bool piloto = false)
         {
             if (activeMotion != Motion.Idle || blend < 1f)
                 Animate(Motion.Idle, progress: 0, snap: true);
             else
                 Animate(Motion.Idle);
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new Vector3(0.29f, 1.17f, 0.47f)), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-0.29f, 1.17f, 0.47f)), -Root.right);
-            AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new Vector3(0.26f, 0.41f, 0.04f)), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new Vector3(-0.26f, 0.41f, 0.04f)), Root.forward);
+            ApoiarPesNaCabine(true, 0f);
+            if (piloto) return; // A manopla será resolvida após a flexão do tronco.
+            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(DescansoDaMao(true, 1)), Root.right);
+            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(DescansoDaMao(true, -1)), -Root.right);
+            if (dobras != null) AtualizarDobras();
         }
 
         internal void PosaAoVolante(CostaVehicle veiculo)
@@ -1078,14 +1079,14 @@ namespace CostaLivre
                 if (veiculo.IsBike) Ride(); else Passageiro(veiculo);
                 return;
             }
-            if (veiculo.IsBike) Ride(); else BancoDianteiro(veiculo);
-            if (!veiculo.IsBike)
-                Chest.rotation = Quaternion.AngleAxis(-veiculo.DirecaoAtual * 8f, Root.forward) * Chest.rotation;
+            var piloto = veiculo.PosturaDoPiloto;
+            if (veiculo.IsBike) Ride(piloto: true); else BancoDianteiro(veiculo, piloto.Pedal);
+            AcompanharDirecao(piloto, veiculo.IsBike, 1f);
             Vector3 eixo = (right - left).normalized;
             Vector3 dedos = veiculo.IsBike ? (Root.forward - Root.up * .34f).normalized : Root.forward;
             Vector3 polegar = veiculo.IsBike ? eixo : Vector3.Cross(Root.forward, eixo).normalized;
-            Agarrar(false, left, dedos, polegar, .92f);
-            Agarrar(true, right, dedos, veiculo.IsBike ? -polegar : polegar, .92f);
+            Agarrar(false, left, dedos, polegar, piloto.Pressao);
+            Agarrar(true, right, dedos, veiculo.IsBike ? -polegar : polegar, piloto.Pressao);
             if (dobras != null) AtualizarDobras();
         }
 

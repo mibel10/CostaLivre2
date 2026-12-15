@@ -208,12 +208,9 @@ namespace CostaLivre
                     PlayShot(model, avatar, camera.transform.position);
                     if (bike)
                     {
-                        Quaternion rotation = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
-                        Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(avatar.seatIndex));
-                        Vector3 target = seat - rotation * Vector3.up * 0.94f;
-                        float t = 1f - Mathf.Exp(-Time.deltaTime * 14f);
-                        model.Body.Root.SetPositionAndRotation(Vector3.Lerp(model.Body.Root.position, target, t),
-                            Quaternion.Slerp(model.Body.Root.rotation, rotation, t));
+                        // O veículo já foi interpolado. Um segundo filtro deixava
+                        // o piloto para trás em curvas e após retornar à relevância.
+                        model.Body.Root.SetPositionAndRotation(car.RaizOcupante(avatar.seatIndex), car.RotacaoMoto);
                         bool inView = InView(model.Body.Root.position);
                         model.WasVisible = inView;
                         if (inView)
@@ -223,11 +220,10 @@ namespace CostaLivre
                     }
                     else if (openPassenger)
                     {
-                        Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(avatar.seatIndex));
-                        Vector3 target = seat - Vector3.up * 0.94f;
+                        Vector3 target = car.RaizOcupante(avatar.seatIndex);
                         Quaternion rot = Quaternion.Euler(0, avatar.yaw, 0);
                         float t = 1f - Mathf.Exp(-Time.deltaTime * 14f);
-                        model.Body.Root.SetPositionAndRotation(Vector3.Lerp(model.Body.Root.position, target, t),
+                        model.Body.Root.SetPositionAndRotation(target,
                             Quaternion.Slerp(model.Body.Root.rotation, rot, t));
                         bool inView = InView(model.Body.Root.position);
                         model.WasVisible = inView;

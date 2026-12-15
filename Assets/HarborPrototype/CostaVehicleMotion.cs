@@ -22,15 +22,17 @@ namespace CostaLivre
             internal readonly Vector3 Centro, Esquerda, Direita;
             internal readonly Quaternion Rumo;
             internal readonly bool TemVolante;
+            internal readonly CostaPoseDoPiloto Piloto;
 
             internal BancoVisual(CostaVehicle carro, int banco, bool lerVolante)
             {
                 Centro = carro.RaizOcupante(banco);
                 Rumo = carro.IsBike
-                    ? carro.Root.rotation * Quaternion.Euler(11f, 0f, carro.RiderLean)
+                    ? carro.RotacaoMoto
                     : banco >= 2 ? carro.Root.rotation : carro.RotacaoCabine;
                 Esquerda = Direita = default;
                 TemVolante = banco == 0 && lerVolante && carro.TryGetSteeringHands(out Esquerda, out Direita);
+                Piloto = TemVolante ? carro.PosturaDoPiloto : default;
             }
 
             internal BancoVisual(in BancoVisual pose, Vector3 origem, Quaternion giro, Vector3 centro)
@@ -38,6 +40,7 @@ namespace CostaLivre
                 Centro = centro + giro * (pose.Centro - origem);
                 Rumo = giro * pose.Rumo;
                 TemVolante = pose.TemVolante;
+                Piloto = pose.Piloto;
                 Esquerda = TemVolante ? centro + giro * (pose.Esquerda - origem) : default;
                 Direita = TemVolante ? centro + giro * (pose.Direita - origem) : default;
             }

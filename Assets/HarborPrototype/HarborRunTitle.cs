@@ -97,7 +97,7 @@ namespace CostaLivre
             if (car == null)
                 playerBody.Animate(HarborCharacter.Motion.Idle);
             else if (car.IsBike)
-                PositionBikeRider(car.Root.TransformPoint(car.GetSeatLocalOffset(0)));
+                PositionBikeRider(0);
             Vector3 focus = car == null || car.IsBike ? playerBody.Chest.position + Vector3.up * .17f
                 : car.Root.position + Vector3.up * 1.16f;
             int capitulo = CapituloDoFundo;

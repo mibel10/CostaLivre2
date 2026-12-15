@@ -3019,10 +3019,9 @@ namespace CostaLivre
                 }
 
                 int localSeat = session.Online ? session.Local.seatIndex : 0;
-                Vector3 seatWorld = car.Root.TransformPoint(car.GetSeatLocalOffset(localSeat));
                 player.transform.position = car.Root.position;
                 if (car.IsBike)
-                    PositionBikeRider(seatWorld, localSeat > 0);
+                    PositionBikeRider(localSeat);
 
                 // Drive-by free aim & shooting (Pistol = 0, SMG = 2)
                 bool canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
@@ -4159,11 +4158,10 @@ namespace CostaLivre
             else playerBody.Animate(HarborCharacter.Motion.Idle);
         }
 
-        private void PositionBikeRider(Vector3 seatWorld, bool passageiro = false)
+        private void PositionBikeRider(int lugar)
         {
-            Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
-            playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * .94f, attitude);
-            if (passageiro) playerBody.Ride(); else playerBody.PosaAoVolante(car);
+            playerModel.SetPositionAndRotation(car.RaizOcupante(lugar), car.RotacaoMoto);
+            if (lugar > 0) playerBody.Ride(); else playerBody.PosaAoVolante(car);
         }
 
         private CostaVehicle NearbyVehicle()

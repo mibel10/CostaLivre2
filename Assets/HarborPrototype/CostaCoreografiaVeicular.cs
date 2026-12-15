@@ -99,4 +99,32 @@ namespace CostaLivre
             return abertura;
         }
     }
+
+    // Somente amostras visuais já filtradas pelo veículo. Não há uma segunda
+    // simulação de suspensão nem outro cronômetro dependente dos FPS do cliente.
+    internal readonly struct CostaPoseDoPiloto
+    {
+        internal readonly float Ombros, Flexao, Giro, Olhar, Horizonte, Pedal, Pressao;
+
+        private static float Limite(float valor, float maximo) =>
+            float.IsFinite(valor) ? System.Math.Clamp(valor, -maximo, maximo) : 0f;
+
+        internal CostaPoseDoPiloto(float roda, float arfagem, float rolagem, float velocidade,
+            bool moto, bool chopper, bool manoplas)
+        {
+            roda = Limite(roda, 35f);
+            float carga = Limite(arfagem / 3.4f, 1f);
+            float movimento = Limite(velocidade / 5f, 1f);
+            float curva = Limite(roda / 32.75f, 1f);
+            float inclinacao = Limite(rolagem, moto ? 24f : 8f);
+            Ombros = moto ? 0f : -8f * curva;
+            Flexao = moto ? (!manoplas ? 26f : chopper ? 16f : 21f) + System.Math.Abs(roda) * .42f
+                           : carga * (carga > 0f ? 2.5f : .65f);
+            Giro = moto ? roda * .35f : 0f;
+            Olhar = curva * (7f + 11f * movimento) - Giro * .42f;
+            Horizonte = -(Ombros + inclinacao) * (moto ? .58f : .76f);
+            Pedal = moto ? 0f : Limite(carga * movimento, 1f);
+            Pressao = .86f + .08f * System.Math.Abs(carga) + .05f * System.Math.Abs(curva);
+        }
+    }
 }

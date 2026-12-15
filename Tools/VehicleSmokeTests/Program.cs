@@ -1,6 +1,20 @@
 using CostaLivre;
 using C = CostaLivre.CostaConducao;
 
+// Dados de produção para o ensaio geométrico no Blender, sem dependência de Unity.
+if (args is ["--posturas", var arquivoDoEnsaio])
+{
+    using var saida = new StreamWriter(arquivoDoEnsaio);
+    foreach (var modelo in new[] { "Carro", "StreetBike", "Cruiser", "Barra" })
+    foreach (var roda in new[] { -35, -33, -28, -20, -14, -8, 0, 8, 14, 20, 28, 33, 35 })
+    foreach (var carga in modelo == "Carro" ? new[] { -4f, 0f, 4f } : new[] { 0f })
+    {
+        var p = new CostaPoseDoPiloto(roda,carga,0f,10f,modelo != "Carro",modelo == "Cruiser",modelo != "Barra");
+        saida.WriteLine(FormattableString.Invariant($"{modelo} {roda} {p.Flexao} {p.Giro} {p.Ombros}"));
+    }
+    return;
+}
+
 int checks = 0;
 void Check(bool ok, string name)
 {
@@ -219,4 +233,19 @@ Check(CostaCoreografiaVeicular.VirarParaRua(.76f) == 0f &&
 var porta = new CostaAberturaDaPorta();
 Check(porta.Compor(10,.96f) == .96f && porta.Compor(10,0f) == .96f && porta.Compor(11,.2f) == .2f &&
     porta.Compor(11,.74f) == .74f && porta.Compor(12,0f) == 0f, "duas saídas, ambas as ordens e fechamento");
+foreach (bool moto in new[] { false, true })
+foreach (float angulo in new[] { 0f, 7f, 19f, 33f, 45f, float.NaN, float.NegativeInfinity })
+foreach (float velocidade in new[] { -7f, 0f, 8f, 60f, float.NaN })
+foreach (float carga in new[] { -8f, 0f, 3f, 8f, float.PositiveInfinity })
+{
+    var a = new CostaPoseDoPiloto(angulo,carga,7f,velocidade,moto,false,true);
+    var b = new CostaPoseDoPiloto(-angulo,carga,-7f,velocidade,moto,false,true);
+    Check(a.Ombros == -b.Ombros && a.Giro == -b.Giro && a.Horizonte == -b.Horizonte &&
+        a.Olhar == -b.Olhar, "inclinação e olhar acompanham a direção, não o comando local");
+    Check(a.Pressao is >= .85f and <= 1f && a.Flexao is >= -.66f and <= 42f &&
+        a.Pedal is >= -1f and <= 1f, "poses de controle limitadas");
+    if (moto) Check(a.Pedal == 0f && a.Flexao >= 21f, "abraçar guidão sem mover pedaleira");
+    else if (velocidade > 0f && carga > 0f && float.IsFinite(carga))
+        Check(a.Pedal > 0f && a.Flexao > 0f, "pé e tronco em frenagem");
+}
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

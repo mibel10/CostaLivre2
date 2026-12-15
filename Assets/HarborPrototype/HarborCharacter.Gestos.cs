@@ -186,12 +186,11 @@ namespace CostaLivre
             palmasFechadas = 0;
         }
 
-        private void BancoDianteiro(CostaVehicle veiculo)
+        private void BancoDianteiro(CostaVehicle veiculo, float pedal = 0f)
         {
             Sentar();
             AjustarEncosto(veiculo.CabineBaixa, 1f);
-            AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new(.16f,.13f,.48f)), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new(-.16f,.13f,.48f)), Root.forward);
+            ApoiarPesNaCabine(false, pedal);
         }
 
         internal void Passageiro(CostaVehicle veiculo)

@@ -86,6 +86,9 @@ namespace CostaLivre
         private readonly System.Collections.Generic.Dictionary<Collider, CostaNpcReactions> npcReactionsCache = new();
         private readonly Transform[] wheels;
         private Transform steeringPivot;
+        private bool manoplasDoAtelie;
+        internal CostaPoseDoPiloto PosturaDoPiloto => new(wheelVisualAngle, chassisPitch,
+            chassisRoll, speed, IsBike, style == Style.Cruiser, manoplasDoAtelie);
         private float wheelVisualAngle;
         private readonly Transform[] doors = new Transform[2];
         private readonly float[] doorUpdated = new float[2];
@@ -615,9 +618,13 @@ namespace CostaLivre
                 left = right = default;
                 return false;
             }
-            float grip = IsBike ? .26f : .134f;
-            left = steeringPivot.TransformPoint(new Vector3(-grip, IsBike ? 0f : .04f, 0f));
-            right = steeringPivot.TransformPoint(new Vector3(grip, IsBike ? 0f : .04f, 0f));
+            // Centro das manoplas CLM2, relativo ao pivô, nos dois níveis de
+            // detalhe. A moto primitiva de contingência tem uma barra reta.
+            Vector3 pega = manoplasDoAtelie ? new Vector3(.311f, style == Style.Cruiser ? .0705f : -.0105f, -.111f)
+                : IsBike ? new Vector3(.26f, 0f, 0f) : new Vector3(.134f, .04f, 0f);
+            right = steeringPivot.TransformPoint(pega);
+            pega.x = -pega.x;
+            left = steeringPivot.TransformPoint(pega);
             return true;
         }
 
@@ -718,7 +725,8 @@ namespace CostaLivre
 
         private void BuildBike(HarborBlockout art, Color paint, bool detailed)
         {
-            if (MotoDoAtelie(art, paint, detailed)) return;
+            manoplasDoAtelie = MotoDoAtelie(art, paint, detailed);
+            if (manoplasDoAtelie) return;
             bool cruiser = style == Style.Cruiser;
             Color rubber = new(0.067f, 0.073f, 0.076f);
             Color engineColor = new(0.27f, 0.29f, 0.30f);

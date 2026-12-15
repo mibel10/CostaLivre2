@@ -17,6 +17,11 @@ ROTAS = (("Bairro", -30, 29, 4.7, 9, 6), ("Combate", 15, 265, 0, 9, 2),
          ("ChuvaNoite", -30, 168, 15, 22, 23))
 IDENTIDADE = ("modelo", "sistema", "telaHz", "vsync", "fpsPedido")
 ORCAMENTO = 1000 / 60
+# Metas por rota, não pela média de rotas que esconderia regressões.
+METAS_APARELHO = (
+    ("draw calls/quadro", "drawCallsPorQuadro", "amostrasDrawCalls", 40),
+    ("pico de memória Unity (MiB)", "memoriaUnityPicoMiB", None, 30),
+)
 
 
 def ler(arquivo):
@@ -121,6 +126,9 @@ def conferir_par(a, b):
     cb, rb = b
     exigir(ca["ensaio"] != cb["ensaio"] and ca["aparelho"] == cb["aparelho"] and
            ca["ciclos"] == cb["ciclos"], "mesma coleta, aparelhos diferentes ou durações diferentes")
+    exigir(ca["revisao"] != cb["revisao"] and
+           ra[0]["medicao"]["buildGuid"] != rb[0]["medicao"]["buildGuid"],
+           "A e B precisam de revisões e builds distintos")
     exigir(ra[0]["percurso"]["termicoInicial"] == rb[0]["percurso"]["termicoInicial"],
            "estado térmico inicial diferente")
     for i, (x, y) in enumerate(zip(ra, rb)):
@@ -176,9 +184,45 @@ def relatar(serie):
         linhas.append("Série curta válida. Inconclusiva para sustentação por 30–60 minutos.")
         codigo = 3
     else:
-        linhas.append("Critérios atendidos em todas as janelas medidas. Isso não mede o painel nem garante outros aparelhos.")
+        linhas.append("Critérios de FPS atendidos em todas as janelas medidas. Isso não mede o painel nem garante outros aparelhos.")
         codigo = 0
     return codigo, "\n".join(linhas)
+
+
+def reducao_pareada(pares, chave, amostras):
+    """Retorna cobertura e mediana das reduções por par comparável."""
+    reducoes = []
+    for antes, depois in pares:
+        x, y = antes[chave], depois[chave]
+        if x <= 0 or y <= 0 or not math.isfinite(x) or not math.isfinite(y):
+            continue
+        if amostras and (antes[amostras] <= 0 or depois[amostras] <= 0):
+            continue
+        valor = 100 * (1 - y / x)
+        if math.isfinite(valor):
+            reducoes.append(valor)
+    return len(reducoes), median(reducoes) if reducoes else None
+
+
+def apurar_metas(a, b):
+    conferir_par(a, b)
+    linhas = ["Redução A → B (mediana das reduções por par; exige cobertura completa em cada rota):"]
+    falta_evidencia = falhou = False
+    for i, (nome, *_) in enumerate(ROTAS):
+        pares = [(x["medicao"], y["medicao"]) for x, y in zip(a[1][i::3], b[1][i::3])]
+        for rotulo, chave, amostras, meta in METAS_APARELHO:
+            n, reducao = reducao_pareada(pares, chave, amostras)
+            medida = "N/D" if reducao is None else f"{reducao:+.2f}%"
+            if n < len(pares) or len(pares) < 20:
+                situacao = "inconclusiva"
+                falta_evidencia = True
+            elif reducao + 1e-9 < meta:  # somente tolerância numérica da divisão
+                situacao = "abaixo da meta"
+                falhou = True
+            else:
+                situacao = "meta atendida"
+            linhas.append(f"  {nome} · {rotulo}: {medida} ({n}/{len(pares)} pares), alvo {meta}%: {situacao}")
+    return (1 if falhou else 3 if falta_evidencia else 0), "\n".join(linhas)
 
 
 def diferencas(a, b):
@@ -206,6 +250,9 @@ def main():
             codigo, texto = relatar(b)
             print(texto)
             print(diferencas(a, b))
+            codigo_metas, relatorio_metas = apurar_metas(a, b)
+            print(relatorio_metas)
+            codigo = 1 if 1 in (codigo, codigo_metas) else 3 if 3 in (codigo, codigo_metas) else 0
         return codigo
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as erro:
         print(f"Não validar: {erro}", file=sys.stderr)

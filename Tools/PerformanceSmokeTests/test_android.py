@@ -28,7 +28,7 @@ def janela(i, c, fps=60):
              quadrosComObstaculo=0)
     m = medicao()
     dt = 1000/fps
-    m.update(buildGuid="a"*32, gcGeracao0=0, inicio=dict(x=x, y=0, z=z), distanciaAmostrada=30*velocidade,
+    m.update(buildGuid=c["revisao"][:32], gcGeracao0=0, inicio=dict(x=x, y=0, z=z), distanciaAmostrada=30*velocidade,
              mediaMs=dt, p95Ms=dt, p99Ms=dt, fpsMedio=fps, amostras=30*fps, fpsPior1=fps, fpsPior01=fps)
     m["atrasos"].update(amostras=30*fps, picoMs=dt)
     for j, t in enumerate(m["trechos"], 1):
@@ -83,7 +83,7 @@ class Roteiro(unittest.TestCase):
         a = (c, [janela(i, c) for i in range(3)])
         with self.assertRaises(ValueError):
             laudo.conferir_par(a, a)
-        novo = dict(c, ensaio="2"*32)
+        novo = dict(c, ensaio="2"*32, revisao="b"*40)
         b = (novo, [janela(i, novo) for i in range(3)])
         for k, v in dict(aparelho="9"*16, ciclos=3).items():
             with self.subTest(k=k), self.assertRaises(ValueError):
@@ -99,6 +99,38 @@ class Roteiro(unittest.TestCase):
             r["percurso"][k] = v
             with self.subTest(k=k), self.assertRaises(ValueError):
                 laudo.conferir_janela(r, c, 0, 0)
+
+    def test_reducao_requer_cobertura_em_cada_rota_e_build_distinto(self):
+        a = coleta(20)
+        b = dict(a, ensaio="2"*32, revisao="b"*40)
+        antes = (a, [janela(i, a) for i in range(60)])
+        depois = (b, [janela(i, b) for i in range(60)])
+        for _, rs in (antes, depois):
+            for r in rs:
+                m = r["medicao"]
+                base = rs is antes[1]
+                m.update(amostrasDrawCalls=200, drawCallsPorQuadro=100 if base else 60,
+                         memoriaUnityPicoMiB=100 if base else 70)
+        codigo, texto = laudo.apurar_metas(antes, depois)
+        self.assertEqual(codigo, 0)
+        self.assertEqual(texto.count("meta atendida"), 6)
+        for r in depois[1][2::3]:
+            r["medicao"]["memoriaUnityPicoMiB"] = 70.5
+        codigo, texto = laudo.apurar_metas(antes, depois)
+        self.assertEqual(codigo, 1)
+        self.assertIn("ChuvaNoite · pico de memória Unity (MiB): +29.50%", texto)
+        for r in depois[1][2::3]:
+            r["medicao"]["memoriaUnityPicoMiB"] = 70
+        depois[1][2]["medicao"].update(amostrasDrawCalls=0, drawCallsPorQuadro=-1)
+        codigo, texto = laudo.apurar_metas(antes, depois)
+        self.assertEqual(codigo, 3)
+        self.assertIn("(19/20 pares), alvo 40%: inconclusiva", texto)
+        for r in depois[1][2::3]:
+            r["medicao"].update(amostrasDrawCalls=0, drawCallsPorQuadro=-1)
+        self.assertIn("N/D (0/20 pares)", laudo.apurar_metas(antes, depois)[1])
+        depois[1][0]["medicao"]["buildGuid"] = antes[1][0]["medicao"]["buildGuid"]
+        with self.assertRaisesRegex(ValueError, "builds distintos"):
+            laudo.apurar_metas(antes, depois)
 
     def test_escopo_da_rota(self):
         c = coleta(20)

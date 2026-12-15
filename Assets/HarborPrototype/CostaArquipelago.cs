@@ -133,6 +133,8 @@ namespace CostaLivre
                     new Color(.83f, .29f, .18f), bake: false);
                 var verde = arte.Box("Boia verde", ponto + new Vector3(0, .14f, 3f), new Vector3(.38f, .57f, .38f),
                     new Color(.28f, .67f, .42f), bake: false);
+                arte.Acoustics.MarcarFonte(CostaSinteseDaOrla.Timbre.Boia, vermelha.transform.position);
+                arte.Acoustics.MarcarFonte(CostaSinteseDaOrla.Timbre.Boia, verde.transform.position);
                 aderecos.Adicionar(vermelha, CostaAderecosVivos.Tipo.Boia);
                 aderecos.Adicionar(verde, CostaAderecosVivos.Tipo.Boia);
             }

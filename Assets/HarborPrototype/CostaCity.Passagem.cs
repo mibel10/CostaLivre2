@@ -55,7 +55,8 @@ namespace CostaLivre
                 Footprints.Add(new Rect(s.X - s.L * .5f, s.Frente, s.L, s.P));
             else
                 art.MarcarAbrigo(new(s.X, s.A, s.Z), s.L, s.P);
-            art.Acoustics.AddRoom(area, piso, new Vector3(s.Sul.X, 0, s.Frente), s.LarguraPorta);
+            art.Acoustics.AddRoom(area, piso, new Vector3(s.Sul.X, 0, s.Frente), s.LarguraPorta,
+                saida: new Vector3(s.Norte.X, 0, s.Fundo));
             // A seleção global continua acendendo só o par mais próximo.
             VenueLighting.Add(root, area, clube ? new(1f,.76f,.49f) : new(.63f,.86f,1f),
                 clube ? new(.38f,.82f,.78f) : new(.82f,.95f,1f), clube ? 2.35f : 3.08f);

@@ -61,7 +61,8 @@ namespace CostaLivre
             }
             var area = new Bounds(new(s.X, s.A*.5f, s.Z), new(s.L,s.A,s.P));
             art.MarcarAbrigo(new(s.X,s.A,s.Z),s.L,s.P);
-            art.Acoustics.AddRoom(area, Piso.Stone, new Vector3(s.Sul.X,0,s.Frente),s.LarguraPorta);
+            art.Acoustics.AddRoom(area, Piso.Stone, new Vector3(s.Sul.X,0,s.Frente),s.LarguraPorta,
+                saida: new Vector3(s.Norte.X, 0, s.Fundo));
             VenueLighting.Add(root,area,new(1f,.81f,.60f),acento,2.35f,abre,fecha);
         }
 
@@ -176,7 +177,7 @@ namespace CostaLivre
                     Stone,true,"Concrete",new(4,2));
             art.MarcarAbrigo(centro+Vector3.up*3.22f,11f,8f);
             var area = new Bounds(centro+Vector3.up*1.61f,new(10.4f,3.22f,8f));
-            art.Acoustics.AddRoom(area,Piso.Asphalt,new Vector3(centro.x,0,frente),10.4f);
+            art.Acoustics.AddRoom(area,Piso.Asphalt,new Vector3(centro.x,0,frente),10.4f,Vector3.forward);
             art.Box("Pavimentos sobre a garagem",centro+Vector3.up*((s.A+altura)*.5f),
                 new(11f,altura-s.A,8f),Stone,true,"Concrete",new(4,2));
             for(int andar = 0;4.65f+andar*2.45f < altura-.67f;andar++)

@@ -1492,6 +1492,7 @@ namespace CostaLivre
             art.ColisaoCircular("Colisão da bacia", point + Vector3.up * .285f, 6.7f, .57f);
             art.ColisaoCircular("Colisão do pedestal", point + Vector3.up * .85f, 1.07f, 1.08f);
             art.FonteDaPraca(point, Stone, Color.Lerp(accent, Turquoise, .56f));
+            art.Acoustics.MarcarFonte(CostaSinteseDaOrla.Timbre.Chafariz, point + Vector3.up * 1.52f);
             GameObject pool = art.Part(root, PrimitiveType.Cylinder, "Lâmina d’água da praça", point + Vector3.up * .497f,
                 new Vector3(6.13f, .012f, 6.13f), Turquoise, false, HarborBlockout.Finish.Glass);
             pool.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

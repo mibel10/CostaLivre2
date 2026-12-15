@@ -13,6 +13,7 @@ namespace CostaLivre
             TestarSerras();
             TestarPavimentos();
             TestarMixagem();
+            TestarEscutaDaCidade();
             TestarBalcao();
         }
 

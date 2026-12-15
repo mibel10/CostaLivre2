@@ -144,6 +144,7 @@ namespace CostaLivre
         }
 
         internal static float GanhoLocalDaMusica => Grupos[(int)Canal.Musica] != null ? 1f : Nivel(Canal.Musica)*foco;
+        internal static bool AmbienteAudivel => Nivel(Canal.Geral) > .0001f && Nivel(Canal.Ambiente) > .0001f;
         internal static float GanhoLocalDoAmbiente => Grupos[(int)Canal.Ambiente] != null
             ? 1f : ComFoco(Canal.Ambiente, Nivel(Canal.Ambiente), foco);
 

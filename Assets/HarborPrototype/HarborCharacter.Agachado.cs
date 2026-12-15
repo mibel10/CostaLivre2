@@ -20,12 +20,16 @@ namespace CostaLivre
 
         // O LOD de animação pode omitir uma amostra. Nunca acumular a
         // inclinação do tronco ou mover o quadril duas vezes na mesma pose.
-        internal void AmostrarRepousoDeNpc(Motion movimento, float distancia2, bool agachado)
+        internal bool AmostrarRepousoDeNpc(Motion movimento, float distancia2, bool agachado,
+            bool essencial = false)
         {
-            if (skinRenderers.Length == 1 && !skinRenderers[0].isVisible) return;
-            if (!DeveAmostrar(movimento, distancia2, out float dt)) return;
+            bool troca = agachado ? posturaBaixa.Peso < 1f : posturaBaixa.Ativa;
+            if (!DeveAmostrar(movimento, distancia2, out float dt, essencial || troca)) return false;
+            uint anterior = AmostraVisual;
             Animate(movimento, tempoAmostrado: dt);
+            if (anterior == AmostraVisual) return false;
             AgacharMorador(agachado, dt);
+            return true;
         }
 
         private void AgacharMorador(bool agachado, float dt)

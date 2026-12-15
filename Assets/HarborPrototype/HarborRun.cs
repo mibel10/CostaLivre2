@@ -2271,6 +2271,7 @@ namespace CostaLivre
 
         private void Update()
         {
+            harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
             CostaAudioMix.Aplicar();
             AtualizarNoiteDoMirante();

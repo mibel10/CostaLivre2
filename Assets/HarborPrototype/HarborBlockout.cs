@@ -47,6 +47,7 @@ namespace CostaLivre
         private const int AreaBloqueada = 1; // Not Walkable em NavMeshAreas.asset
 
         private HarborCharacter.Art characterArt;
+        internal void ObservarAtores(Camera primeira, Camera segunda) => characterArt?.Observar(primeira, segunda);
         private Font signFont;
         private Material signMaterial, raisedSignMaterial;
         private Renderer bay;

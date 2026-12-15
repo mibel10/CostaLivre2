@@ -561,7 +561,8 @@ namespace CostaLivre
                     float movimento = agente.Agent.isOnNavMesh ? agente.Agent.velocity.sqrMagnitude : 0f;
                     agente.Character.AnimateDistance(movimento > .15f
                         ? agente.EmServico ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk
-                        : HarborCharacter.Motion.Idle, distancia, .82f);
+                        : HarborCharacter.Motion.Idle, distancia, .82f,
+                        essencial: fase == FaseProcura.Contato && agente.EmServico && agente.Viu);
                 }
 
                 if (fase != FaseProcura.Contato || !agente.EmServico || !agente.Viu)

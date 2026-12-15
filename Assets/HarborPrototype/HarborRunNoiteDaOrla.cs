@@ -253,11 +253,13 @@ namespace CostaLivre
             Vector3 pos = player.transform.position;
             if (session.Online || session.Hosting || session.Connecting || (pos - OrlaDaAbertura).sqrMagnitude > (aberturaDaOrla == AberturaDaOrla.Saida ? 155f*155f : 90f*90f))
             { EncerrarAberturaDaOrla(false); return false; }
-            dudaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-MesaDaAbertura).sqrMagnitude);
-            liaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-EnergiaDaAbertura).sqrMagnitude);
-            if (aberturaDaOrla is AberturaDaOrla.Mesa or AberturaDaOrla.Final && (pos-MesaDaAbertura).sqrMagnitude < 14f*14f)
+            bool dudaVisivel = dudaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,
+                (pos-MesaDaAbertura).sqrMagnitude, essencial: interlocutorDaOrla == dudaDaAbertura) == true;
+            bool liaVisivel = liaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,
+                (pos-EnergiaDaAbertura).sqrMagnitude, essencial: interlocutorDaOrla == liaDaAbertura) == true;
+            if (dudaVisivel && aberturaDaOrla is AberturaDaOrla.Mesa or AberturaDaOrla.Final && (pos-MesaDaAbertura).sqrMagnitude < 14f*14f)
                 dudaDaAbertura?.PausaDePedestre(3, Mathf.Repeat(Time.time,2.6f), 2.6f);
-            if (aberturaDaOrla == AberturaDaOrla.Energia && (pos-EnergiaDaAbertura).sqrMagnitude < 14f*14f)
+            if (liaVisivel && aberturaDaOrla == AberturaDaOrla.Energia && (pos-EnergiaDaAbertura).sqrMagnitude < 14f*14f)
                 liaDaAbertura?.PausaDePedestre(4, Mathf.Repeat(Time.time,2.1f), 2.1f);
             AnimarConversaDaOrla(pos);
             if (aberturaDaOrla == AberturaDaOrla.Escutar && PertoDaAbertura(pos, MesaDaAbertura))

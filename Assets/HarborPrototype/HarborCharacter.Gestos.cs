@@ -43,23 +43,21 @@ namespace CostaLivre
         // Só sobreponha gestos quando o grafo realmente fornecer uma nova pose.
         internal bool AmostrarMorador(float velocidade, float distancia2, bool agachado = false)
         {
-            // CullUpdateTransforms não reaplica o clipe fora da câmera.
-            // Não acumule rotações procedurais numa pose que ficou congelada.
-            if (skinRenderers.Length == 1 && !skinRenderers[0].isVisible)
+            Motion motion = velocidade > 2.5f ? Motion.Run : velocidade > .08f ? Motion.Walk : Motion.Idle;
+            if (!DeveAmostrar(motion, distancia2, out float tempo, agachado || posturaBaixa.Ativa))
             {
-                if (temOrigem) LimparMorador();
+                if (ritmoDaPose.Oculta && temOrigem) LimparMorador();
                 return false;
             }
-            Motion motion = velocidade > 2.5f ? Motion.Run : velocidade > .08f ? Motion.Walk : Motion.Idle;
-            if (!DeveAmostrar(motion, distancia2, out float tempo, !temOrigem))
-                return false;
             Vector3 posicao = Root.position;
             Vector3 delta = posicao - ultimaAmostra;
             delta.y = 0f;
             float metros = delta.magnitude;
+            uint anterior = AmostraVisual;
             PassoRemoto(motion != Motion.Idle, motion == Motion.Run, false, metros,
                 velocidade, motion == Motion.Run ? 1.1f : .72f, !temOrigem || metros > 1.5f,
                 tempoAmostrado: tempo);
+            if (anterior == AmostraVisual) return false;
             AgacharMorador(agachado, tempo);
             ultimaAmostra = posicao;
             temOrigem = true;

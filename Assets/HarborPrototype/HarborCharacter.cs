@@ -55,6 +55,27 @@ namespace CostaLivre
 
             internal readonly AnimationClip[] Clips = new AnimationClip[ClipNames.Length];
             internal readonly bool Reborn;
+            private int quadroDasVistas = -1;
+            private bool vista1, vista2;
+            private Vector3 olho1, olho2;
+
+            internal void Observar(Camera primeira, Camera segunda)
+            {
+                quadroDasVistas = Time.frameCount;
+                vista1 = primeira != null && primeira.isActiveAndEnabled;
+                vista2 = segunda != null && segunda.isActiveAndEnabled;
+                if (vista1) olho1 = primeira.transform.position;
+                if (vista2) olho2 = segunda.transform.position;
+            }
+
+            internal float DistanciaParaPose(Vector3 ponto, float simulacao)
+            {
+                if (quadroDasVistas != Time.frameCount || !(vista1 || vista2))
+                    return 0f; // sem câmera conhecida, não assumir invisibilidade
+                return CostaRitmoDaPose.Distancia(simulacao,
+                    vista1 ? (olho1 - ponto).sqrMagnitude : float.PositiveInfinity,
+                    vista2 ? (olho2 - ponto).sqrMagnitude : float.PositiveInfinity);
+            }
 
             internal Art()
             {
@@ -90,6 +111,7 @@ namespace CostaLivre
         }
 
         internal readonly Transform Root;
+        private readonly Art arteDaPose;
         private readonly GameObject mesh;
         internal readonly CostaRigReborn Rig;
         private readonly SkinnedMeshRenderer[] skinRenderers;
@@ -171,6 +193,7 @@ namespace CostaLivre
 
         internal HarborCharacter(Art art, string name, Transform parent, Vector3 position, Material material, bool usarProtagonista = false)
         {
+            arteDaPose = art;
             Root = new GameObject(name).transform;
             Root.SetParent(parent, false);
             Root.position = position;
@@ -263,14 +286,37 @@ namespace CostaLivre
         internal uint AmostraVisual { get; private set; }
         private CostaRitmoDaPose ritmoDaPose;
 
-        private bool DeveAmostrar(Motion motion, float distancia2, out float dt, bool primeira = false) =>
-            ritmoDaPose.Avancar(Time.frameCount, Root.GetInstanceID(), Time.timeAsDouble, Time.deltaTime,
-                distancia2, primeira || motion != activeMotion || blend < 1f, Application.isMobilePlatform, out dt);
-
-        internal void AnimateDistance(Motion motion, float distanceSqr, float cycleSpeed = 1f, float progress = -1f)
+        private bool PeleEnquadrada()
         {
-            if (DeveAmostrar(motion, distanceSqr, out float delta))
-                Animate(motion, cycleSpeed, progress, tempoAmostrado: delta);
+            // A Unity já agrega TODAS as câmeras, inclusive P2 e sombras. Nunca
+            // alocar Camera.allCameras, procurar componentes ou lançar raios aqui.
+            if (protagonista != null && protagonista.enabled && protagonista.isVisible) return true;
+            foreach (var pele in skinRenderers)
+                if (pele != null && pele.enabled && pele.isVisible) return true;
+            return skinRenderers.Length == 0 && protagonista == null;
+        }
+
+        private bool DeveAmostrar(Motion motion, float distancia2, out float dt, bool essencial = false)
+        {
+            dt = 0f;
+            if (!Root.gameObject.activeInHierarchy) return false;
+            float d = arteDaPose.DistanciaParaPose(Root.position, distancia2);
+            bool troca = motion != activeMotion || blend < 1f;
+            essencial |= motion >= Motion.Jump;
+            bool visivel = essencial || troca || d <= CostaRitmoDaPose.PrimeiroPlano2 || PeleEnquadrada();
+            return ritmoDaPose.Avancar(Time.frameCount, Root.GetInstanceID(), Time.timeAsDouble, Time.deltaTime,
+                d, troca, Application.isMobilePlatform, out dt, visivel, essencial);
+        }
+
+        // Apenas atores de apresentação passam por aqui. A sessão, os agentes de
+        // navegação, o relógio de missão e o estado físico não dependem do retorno.
+        internal bool AnimateDistance(Motion motion, float distanceSqr, float cycleSpeed = 1f,
+            float progress = -1f, bool essencial = false)
+        {
+            if (!DeveAmostrar(motion, distanceSqr, out float delta, essencial)) return false;
+            uint anterior = AmostraVisual;
+            Animate(motion, cycleSpeed, progress, tempoAmostrado: delta);
+            return anterior != AmostraVisual;
         }
 
         internal bool PassoDeCorrida(float velocidade, bool correndo) =>

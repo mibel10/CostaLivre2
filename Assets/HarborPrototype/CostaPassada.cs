@@ -154,22 +154,47 @@ namespace CostaLivre
         private int quadro;
         private double hora;
         private bool amostrado;
+        private int ultimoVisivel;
+        internal bool Oculta { get; private set; }
+        internal const float PrimeiroPlano2 = 14f * 14f;
+
+        // O jogador pode estar longe e a câmera local (ou P2) em primeiro plano.
+        // Não encurtar uma distância de simulação; só a do LOD visual.
+        internal static float Distancia(float simulacao, float primeira, float segunda)
+        {
+            float d = Math.Min(simulacao, Math.Min(primeira, segunda));
+            return d >= 0f && float.IsFinite(d) ? d : 0f;
+        }
 
         internal bool Avancar(int agora, int ator, double segundos, float dt, float distancia2,
-            bool transicao, bool leve, out float decorrido)
+            bool transicao, bool leve, out float decorrido, bool visivel = true, bool essencial = false)
         {
+            decorrido = 0f;
+            bool prioritario = essencial || transicao || !(distancia2 > PrimeiroPlano2);
+            // isVisible reflete o último desenho e pode atrasar um quadro.
+            // Proteja a primeira pose, mudanças de clipe e bordas do frustum.
+            if (!amostrado || prioritario || visivel)
+            {
+                ultimoVisivel = agora;
+            }
+            else if (Oculta || unchecked((uint)(agora - ultimoVisivel)) > 2u)
+            {
+                Oculta = true;
+                return false;
+            }
+            bool reentrada = Oculta;
+            Oculta = false;
             int intervalo = distancia2 > (leve ? 34f * 34f : 45f * 45f) ? 4
                 : distancia2 > (leve ? 18f * 18f : 22f * 22f) ? 2 : 1;
             uint salto = unchecked((uint)(agora - quadro));
-            decorrido = 0f;
-            if (amostrado && !transicao && salto < intervalo &&
+            if (amostrado && !essencial && !transicao && !reentrada && salto < intervalo &&
                 (salto == 0 || ((agora + ator) & (intervalo - 1)) != 0))
                 return false;
             double delta = segundos - hora;
             // Uma nova sessão, um ator retornando do pool ou uma pausa longa
             // não devem avançar o grafo como se todo o intervalo fosse visível.
             decorrido = amostrado && salto <= 12 && delta >= 0 && delta <= .45
-                ? (float)delta : Math.Min(.1f, Math.Max(0f, dt));
+                ? (float)delta : dt > 0f && float.IsFinite(dt) ? Math.Min(.1f, dt) : 0f;
             amostrado = true;
             quadro = agora;
             hora = segundos;

@@ -16,6 +16,8 @@ namespace CostaLivre
             public float yaw;
             public float speed;
             public bool retirado, oculto;
+            // Estado local da IA, não faz parte do quadro sincronizado.
+            internal bool cedendoAosPedestres;
             public float frente, tras;
             public float tempoRetirada;
         }
@@ -842,6 +844,7 @@ namespace CostaLivre
                 car.position = at;
                 car.yaw = Yaw(bearing);
                 car.speed = 3f;
+                car.cedendoAosPedestres = false;
                 var vehicle = cars[slot];
                 vehicle.ApplyNetwork(car.position, car.yaw, car.speed, true);
                 vehicle.Root.gameObject.SetActive(true);
@@ -930,7 +933,9 @@ namespace CostaLivre
             float steer = Mathf.Clamp(lane * .48f, -.55f, .55f);
             Vector3 heading = (direction + right * steer).normalized;
             float probe = Mathf.Max(3.3f, car.speed * 1.05f + 1.3f);
-            float primeiroBloqueio = DistanciaDoBloqueio(vehicle, car.position, heading, probe, out bool sondagemCompleta);
+            float primeiroBloqueio = DistanciaDoBloqueio(vehicle, car.position, heading, probe,
+                out bool sondagemCompleta, out bool bloqueadoPorPedestre);
+            car.cedendoAosPedestres = bloqueadoPorPedestre;
             bool acidente = sondagemCompleta && primeiroBloqueio <= Mathf.Min(.55f, car.speed * dt + .08f) &&
                 car.speed > 3.2f && bloqueioReportado != null;
             if (acidente)
@@ -1056,16 +1061,18 @@ namespace CostaLivre
 
         private bool Blocked(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance)
         {
-            float obstaculo = DistanciaDoBloqueio(vehicle, from, bearing, distance, out bool completa);
+            float obstaculo = DistanciaDoBloqueio(vehicle, from, bearing, distance, out bool completa, out _);
             return !completa || !float.IsPositiveInfinity(obstaculo);
         }
 
         private float DistanciaDoBloqueio(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance,
-            out bool completa)
+            out bool completa, out bool bloqueadoPorPedestre)
         {
             bloqueioReportado = null;
-            if (observers.Blocks(from - bearing * 1.5f, from + bearing * (distance + 2.6f), 1.05f, 1.8f) ||
-                citizens?.BlocksTraffic(from - bearing * 1.5f, bearing, distance + 4.1f, 1.05f) == true)
+            bloqueadoPorPedestre = false;
+            Vector3 inicio = from - bearing * 1.5f;
+            if (observers.Blocks(inicio, from + bearing * (distance + 2.6f), 1.05f, 1.8f) ||
+                (bloqueadoPorPedestre = citizens?.BlocksTraffic(inicio, bearing, distance + 4.1f, 1.05f) == true))
             {
                 completa = true;
                 return 0f;
@@ -1108,8 +1115,12 @@ namespace CostaLivre
                 if (localPopulation && !activeLocal[i]) continue;
                 Car car = localPopulation ? localState[i] : state[i];
                 if (car == null || car.oculto || car.retirado || Mathf.Abs(car.position.y - from.y) > 2) continue;
+                float alcance = CostaCitizenRules.ProjecaoDeCarro(car.speed, localPopulation && car.cedendoAosPedestres);
+                // Se o carro já cedeu, não trate a faixa à sua frente como ocupada pelo futuro movimento.
+                // A cápsula do pedestre ainda testa a carroceria e a via continua sujeita ao semáforo.
+                if (alcance == 0f) continue;
                 Vector3 forward = Quaternion.Euler(0f, car.yaw, 0f) * Vector3.forward;
-                Vector3 end = car.position + forward * (car.speed < .15f ? 2.4f : Mathf.Max(4f, car.speed * 1.4f));
+                Vector3 end = car.position + forward * alcance;
                 float width = 1.12f + radius;
                 if (CostaCitizenRules.SegmentDistanceSquared(to.x, to.z,
                     car.position.x, car.position.z, end.x, end.z) < width * width) return true;

@@ -167,6 +167,9 @@ namespace CostaLivre
             return true;
         }
 
+        internal static float ProjecaoDeCarro(float velocidade, bool cedendoAoPedestre)
+            => velocidade < .15f ? (cedendoAoPedestre ? 0f : 2.4f) : Math.Max(4f, velocidade * 1.4f);
+
         internal static float SegmentDistanceSquared(float px, float pz, float ax, float az, float bx, float bz)
         {
             float dx = bx - ax, dz = bz - az;

@@ -8,6 +8,16 @@ internal static class NavegacaoDeTeste
 {
     internal static void Testar(Action<bool, string> exigir)
     {
+        // Uma pessoa a 3 m de um veículo parado que cedeu pode passar na frente com a
+        // cápsula física; um carro em movimento ou que não cedeu ainda bloqueia a faixa.
+        float alcanceParado = CostaCitizenRules.ProjecaoDeCarro(0, false);
+        float distanciaDoCorredor = CostaCitizenRules.SegmentDistanceSquared(0f, 3.18f, 0f, 0f, 0f, alcanceParado);
+        exigir(distanciaDoCorredor < 1.48f * 1.48f && CostaCitizenRules.ProjecaoDeCarro(0, true) == 0f,
+            "Carro que cede deixa de bloquear o avanço no corredor virtual.");
+        exigir(CostaCitizenRules.ProjecaoDeCarro(.14f, true) == 0f && CostaCitizenRules.ProjecaoDeCarro(.15f, true) == 4f &&
+            CostaCitizenRules.ProjecaoDeCarro(5f, true) == 7f && alcanceParado == 2.4f,
+            "Movimento, outro carro parado e sinais não perdem as margens de espera.");
+
         var nav = new CostaCitizenNavigation();
         var visao = new CostaCitizenVisibility();
         var transito = new CostaTraffic();

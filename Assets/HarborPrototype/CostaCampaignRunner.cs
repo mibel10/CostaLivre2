@@ -13,6 +13,7 @@ namespace CostaLivre
             internal HarborCharacter Character;
             internal CapsuleCollider Hitbox;
             internal GameObject Flash;
+            internal Transform Adereco;
             internal int Health = 70;
             internal bool Boss;
             internal int Flanco;
@@ -1108,7 +1109,7 @@ namespace CostaLivre
                 guards.Add(new Guard
                 {
                     Agent = agent, Flanco = (i & 2) == 0 ? 1 : -1,
-                    Character = character, Hitbox = hitbox, Flash = flash,
+                    Character = character, Hitbox = hitbox, Flash = flash, Adereco = mount,
                     Boss = boss, Health = saved?.health ?? (boss ? BossMaxHealth : 70),
                     AimInterval = 1.65f + .18f * i, Ordem = i,
                     ProximaVisao = Time.time + i * .036f
@@ -1213,6 +1214,7 @@ namespace CostaLivre
                     }
                 }
                 bool aiming = guard.ViuJogador;
+                bool moving = false;
                 if (guard.Agent != null && guard.Agent.isOnNavMesh)
                 {
                     guard.ReverFlanco -= delta;
@@ -1242,11 +1244,11 @@ namespace CostaLivre
                                 guard.Agent.ResetPath();
                         }
                     }
-                    bool moving = guard.Agent.velocity.sqrMagnitude > .4f;
-                    guard.Character.Animate(moving ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
+                    moving = guard.Agent.velocity.sqrMagnitude > .4f;
                     if (moving && !aiming)
                         enemy.rotation = Quaternion.LookRotation(guard.Agent.velocity.normalized);
                 }
+                guard.Character.AnimarOponente(guard.Adereco, moving, aiming, distancia2);
                 if (!aiming)
                 {
                     guard.AimTime = 0f;
@@ -1265,6 +1267,7 @@ namespace CostaLivre
                     continue; // A mira em cache nunca autoriza dano através de uma parede.
                 }
                 guard.FlashTime = .07f;
+                guard.Character.BatidaDaAcao(0);
                 effects.PlayShot(enemyShot, guard.Flash.transform.position, .28f);
                 float amostra = Mathf.Repeat(++guard.Disparos * .618034f + guard.Ordem * .193f, 1f);
                 if (taticaSolo && amostra > Mathf.Lerp(.91f, .48f, Mathf.InverseLerp(5f, 24f, Mathf.Sqrt(distancia2))))
@@ -1452,12 +1455,14 @@ namespace CostaLivre
                 Vector3 destino = (received.position - antes).sqrMagnitude > 1.4f * 1.4f ? received.position :
                     Vector3.MoveTowards(antes, received.position, Time.deltaTime * 4.4f);
                 guard.Character.Root.SetPositionAndRotation(destino, Quaternion.Euler(0f, received.yaw, 0f));
+                guard.Character.Root.gameObject.SetActive(received.health > 0);
                 if (received.health > 0)
+                {
                     guard.Character.Animate((destino - antes).sqrMagnitude > .000025f
                         ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
-                guard.Character.Root.gameObject.SetActive(received.health > 0);
-                guard.Character.HoldWeapon(true, 0, true);
-                if (received.health == 0) kills++;
+                    guard.Character.HoldWeapon(true, 0, true);
+                }
+                else if (received.health == 0) kills++;
             }
             cachedStatus = null;
             if (failed) motivoDaFalha = L("Campaign interrupted · retry in the journal", "Campanha interrompida · retome no diário");

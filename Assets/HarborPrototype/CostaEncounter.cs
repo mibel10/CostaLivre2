@@ -12,7 +12,8 @@ namespace CostaLivre
             internal HarborCharacter Character;
             internal CapsuleCollider Hitbox;
             internal GameObject Flash;
-        internal float DespawnAt;
+            internal Transform Adereco;
+            internal float DespawnAt;
             internal int Health = 65;
             internal int Fired;
             internal float AimInterval;
@@ -427,7 +428,7 @@ namespace CostaLivre
             enemyShot ??= HarborArsenal.MakeShot("Contract guard", 0);
             return new Opponent
             {
-                Character = character, Hitbox = hitbox, Flash = flash, AimInterval = 1.8f + 0.15f * index
+                Character = character, Hitbox = hitbox, Flash = flash, Adereco = mount, AimInterval = 1.8f + 0.15f * index
             };
         }
 
@@ -467,6 +468,7 @@ namespace CostaLivre
                 Vector3 toward = player - enemy.position;
                 toward.y = 0;
                 bool aiming = toward.sqrMagnitude < 22f * 22f && Accessible(enemy.position, player);
+                opponent.Character.AnimarOponente(opponent.Adereco, false, aiming, toward.sqrMagnitude);
                 if (!aiming)
                 {
                     opponent.AimTime = 0;
@@ -479,6 +481,7 @@ namespace CostaLivre
                     continue;
                 opponent.AimTime = 0;
                 opponent.FlashTime = 0.07f;
+                opponent.Character.BatidaDaAcao(0);
                 effects.PlayShot(enemyShot, opponent.Flash.transform.position, .28f);
                 opponent.Fired++;
                 if (invulnerable || (toward.sqrMagnitude > 110f && opponent.Fired % 3 == 0))

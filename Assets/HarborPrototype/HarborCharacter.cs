@@ -138,7 +138,7 @@ namespace CostaLivre
         private readonly bool[] heldContact = new bool[2];
         private Vector3 aceleracaoDaPose;
         private float brakingPose;
-        private float aimBlend;
+        private float aimBlend => acao.Foco;
         private float pitchLean;
         private float lateralLean;
         private float crouchDrop;
@@ -320,10 +320,10 @@ namespace CostaLivre
             }
 
             float dt = tempoAmostrado >= 0f ? tempoAmostrado : Mathf.Min(Time.deltaTime, 0.10f);
-            aimBlend = Mathf.MoveTowards(aimBlend, 0f, dt * 6.8f);
+            acao.NovaAmostra(dt, snap);
             if (snap)
             {
-                aimBlend = crouchDrop = lateralLean = pitchLean = 0;
+                crouchDrop = lateralLean = pitchLean = 0;
                 directionalBlend = gaitStride = marchaVisual = velocidadeVisual = 0f;
                 footBlend[0] = footBlend[1] = 0;
                 footHeightCorrection[0] = footHeightCorrection[1] = 0f;
@@ -955,28 +955,6 @@ namespace CostaLivre
                     -Root.right);
         }
 
-        internal void HoldWeapon(bool aiming, float pitch, bool support)
-        {
-            float dt = Time.deltaTime;
-            aimBlend = Mathf.MoveTowards(aimBlend, aiming ? 1 : 0, dt * (aiming ? 8.3f : 6.8f));
-            float weight = Ease(aimBlend);
-            float phase = Clock * 2 * Mathf.PI;
-            float sway = Mathf.Lerp(activeMotion == Motion.Run ? 0.049f : 0.025f, 0.007f, weight);
-            Vector3 pivot = new(0.25f + Mathf.Sin(phase) * sway * 0.35f,
-                Mathf.Lerp(1.15f, 1.36f, weight) + mesh.transform.localPosition.y + Mathf.Cos(phase * 2) * sway,
-                Mathf.Lerp(0.28f, 0.34f, weight) + Mathf.Sin(phase) * sway * 0.4f);
-            Quaternion angle = Quaternion.Euler(Mathf.Clamp(pitch, -45, 55), 0, 0);
-            Vector3 lift = (angle * Vector3.forward - Vector3.forward) * 0.17f * weight;
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(pivot + lift), Root.right);
-            if (support || weight > 0.025f)
-            {
-                Vector3 grip = support ? new Vector3(-0.074f, -0.07f, 0.29f) : new Vector3(-0.065f, -0.04f, 0.055f);
-                Vector3 supportPoint = rightHand.position + Root.rotation * (angle * grip);
-                AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, supportPoint,
-                    support ? Mathf.Lerp(0.66f, 1, weight) : weight), -Root.right);
-            }
-        }
-
         internal Vector3 ReloadGrip(float amount)
         {
             Vector3 hold = Root.TransformPoint(new Vector3(.24f, 1.13f + mesh.transform.localPosition.y, .25f));
@@ -987,24 +965,6 @@ namespace CostaLivre
 
         internal void ReloadSupport(Vector3 target, float weight) =>
             AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, target, weight), -Root.right);
-
-        internal void HoldKnife(bool sprinting, float swing)
-        {
-            float stride = sprinting ? Mathf.Sin(Clock * 2 * Mathf.PI) : 0;
-            Vector3 right = new(0.31f, sprinting ? 1.03f : 1.17f, 0.19f + stride * 0.16f);
-            if (swing >= 0)
-            {
-                float extension = Mathf.Sin(Mathf.PI * swing);
-                right += new Vector3(Mathf.Lerp(0.15f, -0.45f, swing), 0.14f, 0.41f) * extension;
-            }
-            right.y -= crouchDrop;
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(right), Root.right);
-            if (sprinting)
-            {
-                Vector3 left = new(-0.28f, 1.18f + stride * 0.09f, 0.13f - stride * 0.27f);
-                AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(left), -Root.right);
-            }
-        }
 
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly int MainTex = Shader.PropertyToID("_MainTex");

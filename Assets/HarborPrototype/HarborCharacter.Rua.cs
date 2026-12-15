@@ -69,7 +69,8 @@ namespace CostaLivre
             ritmoDaPose = default;
             hasHeading = marchando = false;
             pesoDaPassadaNova = caladoBob = cicloDeApoio = turnLean = 0f;
-            aimBlend = pitchLean = lateralLean = crouchDrop = 0f;
+            acao = default;
+            pitchLean = lateralLean = crouchDrop = 0f;
             accessoryPitch = accessoryRoll = accessPitchVelocity = accessRollVelocity = 0f;
             for (int i = 0; i < attachments.Count; i++)
             {

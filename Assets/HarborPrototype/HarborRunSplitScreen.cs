@@ -281,14 +281,17 @@ namespace CostaLivre
             if (apoiado) secondBody.PlantFeet(secondPlayer);
             if (compressao > 0f)
                 secondBody.BraceLanding(compressao, !secondArsenal.HasFirearm && !secondArsenal.KnifeEquipped);
-            secondBody.HoldWeapon(aiming, secondPitch, HarborArsenal.IsHeavy(secondArsenal.Slot));
             PositionSecondCamera();
             if (secondPad.buttonWest.wasPressedThisFrame)
                 secondArsenal.Reload();
             if (secondPad.buttonNorth.wasPressedThisFrame)
                 secondArsenal.Select(secondArsenal.KnifeEquipped && secondArsenal.Owned(0) ? 0 : HarborArsenal.Knife);
-            secondArsenal.Update(secondCamera, secondBody, secondPitch, secondPad.rightTrigger.wasPressedThisFrame,
-                secondPad.rightTrigger.isPressed, aiming, false, ResolveSecondHit, effects, -1f, true, moving: moveInput.sqrMagnitude > .02f);
+            // A seleção do P2 já ocorreu nesta amostra. Só a apresentação muda.
+            secondBody.PoseDeAcao(secondArsenal.Slot, aiming, secondPitch, correr, secondArsenal.KnifeSwing);
+            if (secondArsenal.Update(secondCamera, secondBody, secondPitch, secondPad.rightTrigger.wasPressedThisFrame,
+                secondPad.rightTrigger.isPressed, aiming, false, ResolveSecondHit, effects, -1f, true,
+                moving: moveInput.sqrMagnitude > .02f) && secondArsenal.HasFirearm)
+                secondBody.BatidaDaAcao(secondArsenal.Slot);
         }
 
         private void ResolveSecondHit(RaycastHit hit, int damage, bool primary)

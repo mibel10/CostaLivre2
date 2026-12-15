@@ -390,6 +390,7 @@ namespace CostaLivre
                         model.KnifeSwingUntil = Time.time + HarborArsenal.KnifeSwingTime;
                     else if (avatar.equipped == avatar.shotWeapon)
                     {
+                        model.Body.BatidaDaAcao(avatar.shotWeapon);
                         model.Flash.localPosition = HarborArsenal.PosicaoVisualDoClarao(avatar.shotWeapon);
                         resposta.AplicarClarao(model.Flash, model.FlashRenderer, flashColor);
                         model.FlashUntil = Time.time + resposta.DuracaoClarao;
@@ -433,16 +434,12 @@ namespace CostaLivre
             float rollPose = model.RollClock.Sample(Time.time);
             if (model.ActiveWeapon != null && model.ActiveWeapon.activeSelf != (rollPose < 0f))
                 model.ActiveWeapon.SetActive(rollPose < 0f);
-            if (model.Weapon >= 0 && rollPose < 0)
+            if (rollPose < 0f)
             {
-                if (knife)
-                {
-                    float swing = Time.time < model.KnifeSwingUntil
-                        ? 1 - (model.KnifeSwingUntil - Time.time) / HarborArsenal.KnifeSwingTime : -1;
-                    model.Body.HoldKnife(avatar.running && jumpPose < 0, swing);
-                }
-                else
-                    model.Body.HoldWeapon(avatar.aiming, model.AimPitch, HarborArsenal.IsHeavy(avatar.equipped));
+                float swing = knife && Time.time < model.KnifeSwingUntil
+                    ? 1f - (model.KnifeSwingUntil - Time.time) / HarborArsenal.KnifeSwingTime : -1f;
+                model.Body.PoseDeAcao(model.Weapon, avatar.aiming, model.AimPitch,
+                    avatar.running && jumpPose < 0f, swing);
             }
             model.Body.BraceLanding(rollPose < 0 ? compressao : 0f, model.Weapon < 0);
             var gesture = (HarborCharacter.Gesture)avatar.gesture;

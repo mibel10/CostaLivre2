@@ -45,6 +45,16 @@ namespace CostaLivre
         internal void Passageiro(CostaVehicle taxi) { }
         internal void Animate(Motion m,bool snap=false) { }
         internal void HoldWeapon(bool a,int b,bool c) { }
+        internal void AnimarOponente(Transform adereco, bool movendo, bool alerta, float distancia2)
+        {
+            if (adereco == null || !adereco.IsChildOf(Root) || !(distancia2 >= 0f))
+                throw new InvalidOperationException("Adereço do oponente sem vínculo");
+            adereco.position = WeaponHand;
+        }
+        internal void BatidaDaAcao(int indice)
+        {
+            if (indice != 0) throw new InvalidOperationException("Ação incompatível com o elenco");
+        }
         internal Vector3 WeaponHand => Root.position;
     }
     internal static class HarborArsenal

@@ -934,10 +934,7 @@ namespace CostaLivre
                     HarborArsenal.BuildModel(harbor, model, previewSlot);
                     menuWeapons[previewSlot] = model;
                 }
-                if (previewSlot == HarborArsenal.Knife)
-                    menuBody.HoldKnife(false, -1);
-                else
-                    menuBody.HoldWeapon(false, 12f, false);
+                menuBody.PoseDeAcao(previewSlot, false, 12f, false, -1f);
                 menuWeaponMount.SetPositionAndRotation(menuBody.WeaponHand,
                     menuBody.Root.rotation * Quaternion.Euler(15, -9, 0));
             }
@@ -3133,6 +3130,7 @@ namespace CostaLivre
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
+                if (arsenal.HasFirearm) playerBody.BatidaDaAcao(arsenal.Slot);
                 PulsarDisparo();
                 if (!session.Online && arsenal.ReacaoDeBaixaAtiva)
                     hitstopUntil = Time.unscaledTime + 0.07f;
@@ -4839,10 +4837,7 @@ namespace CostaLivre
             if (grounded && !knockbackWasActive)
                 playerBody.PlantFeet(player);
 
-            if (arsenal.KnifeEquipped)
-                playerBody.HoldKnife(runningPose && grounded, arsenal.KnifeSwing);
-            else if (arsenal.HasFirearm)
-                playerBody.HoldWeapon(aiming, pitch, HarborArsenal.IsHeavy(arsenal.Slot));
+            playerBody.PoseDeAcao(arsenal.Slot, aiming, pitch, runningPose && grounded, arsenal.KnifeSwing);
 
             playerBody.BraceLanding(compression, !arsenal.KnifeEquipped && !arsenal.HasFirearm);
             bool freeToReach = !aiming && grounded && groundVelocity.sqrMagnitude < 10;

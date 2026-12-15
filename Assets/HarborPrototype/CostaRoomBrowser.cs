@@ -563,7 +563,10 @@ namespace CostaLivre
                 {
                     foreach (ISessionInfo session in result.Sessions)
                     {
-                    if (session == null || string.IsNullOrWhiteSpace(session.Id) || session.Properties == null
+                    // O campo LockedProperty protege a entrada no jogo. Já uma
+                    // trava ou senha do próprio MPS exige outro fluxo de admissão.
+                    if (session == null || session.IsLocked || session.HasPassword ||
+                        string.IsNullOrWhiteSpace(session.Id) || session.Properties == null
                         || !session.Properties.TryGetValue(CostaMpsRooms.RelayProperty, out SessionProperty relay)
                         || !session.Properties.TryGetValue(CostaMpsRooms.CodeProperty, out SessionProperty code)
                         || !CostaInternetRoom.TryEndpoint(relay?.Value, out _)

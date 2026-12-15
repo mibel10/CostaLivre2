@@ -10,6 +10,7 @@ namespace CostaLivre
         // incluindo as duas malhas alternativas ligadas ao mesmo esqueleto.
         internal const float Lombar = 45f, Dorsal = 12f, Peito = 7f, Cabeca = -47f;
         internal const float AberturaDoJoelho = .30f;
+        internal const float AbrirBracos = 23f, Ombro = -25f, Cotovelo = -62f;
         private float curso, lateral, frente, fase, passada;
         internal float Balanco { get; private set; }
         internal float Torcao { get; private set; }

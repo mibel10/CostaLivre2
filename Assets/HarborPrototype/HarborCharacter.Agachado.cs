@@ -68,12 +68,12 @@ namespace CostaLivre
 
             // Dobrar os cotovelos e afastá-los dos joelhos. As camadas de
             // interação, aplicadas em seguida, mantêm a prioridade nas mãos.
-            Quaternion cotovelo = Quaternion.AngleAxis(-36f * peso, eixo);
+            Quaternion cotovelo = Quaternion.AngleAxis(CostaPosturaBaixa.Cotovelo * peso, eixo);
             Vector3 frente = Root.forward;
-            leftShoulder.rotation = Quaternion.AngleAxis(-11f * peso, frente) *
-                Quaternion.AngleAxis(-51f * peso + giro, eixo) * leftShoulder.rotation;
-            rightShoulder.rotation = Quaternion.AngleAxis(11f * peso, frente) *
-                Quaternion.AngleAxis(-51f * peso - giro, eixo) * rightShoulder.rotation;
+            leftShoulder.rotation = Quaternion.AngleAxis(-CostaPosturaBaixa.AbrirBracos * peso, frente) *
+                Quaternion.AngleAxis(CostaPosturaBaixa.Ombro * peso + giro, eixo) * leftShoulder.rotation;
+            rightShoulder.rotation = Quaternion.AngleAxis(CostaPosturaBaixa.AbrirBracos * peso, frente) *
+                Quaternion.AngleAxis(CostaPosturaBaixa.Ombro * peso - giro, eixo) * rightShoulder.rotation;
             leftElbow.rotation = cotovelo * leftElbow.rotation;
             rightElbow.rotation = cotovelo * rightElbow.rotation;
 

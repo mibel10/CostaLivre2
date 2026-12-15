@@ -13,7 +13,7 @@ from mathutils import Vector, Matrix
 raiz = Path(__file__).resolve().parents[2] / 'Assets/HarborPrototype/Resources/Harbor'
 with Path(sys.argv[sys.argv.index('--') + 1]).open() as arquivo:
     dados = [tuple(map(float, linha)) for linha in csv.reader(arquivo)]
-lombar, dorsal, peito, cabeca, abertura = dados.pop(0)
+lombar, dorsal, peito, cabeca, abertura, abrir, braco, flexao = dados.pop(0)
 assert len(dados) == 17 * 96
 
 
@@ -62,7 +62,7 @@ def joelho(coxa, canela, pe, alvo, lado):
     return ponto, superior + inferior - dist
 
 
-menor = folga = largura = 100
+menor = folga = largura = antebraco = punho = 100
 altura = 0.
 r1, r2, r3 = girar(lombar), girar(lombar + dorsal), girar(lombar + dorsal + peito)
 for direcao, fase, dx, dy, dz, *pontos in dados:
@@ -75,15 +75,28 @@ for direcao, fase, dx, dy, dz, *pontos in dados:
     a, b, c, d = [rig.matrix_world @ rig.pose.bones[n].head for n in ('spine', 'spine1', 'chest', 'head')]
     alto = a + r1 @ (b - a) + r2 @ (c - b) + r3 @ (d - c)
     altura = max(altura, alto.z + dy + topo)
+    giro = pontos[-1]
+    torso = Matrix.Rotation(math.radians(-giro), 3, 'Z') @ r3
     joelhos = []
     for indice, (nome, lado) in enumerate((('L', -1), ('R', 1))):
         alvo = Vector(pontos[3*indice:3*indice + 3])
         perna = [origem(osso + '_' + nome) + mover for osso in ('thigh', 'calf', 'foot')]
         ponto, margem = joelho(*perna, alvo, lado)
+        # Distância entre centros das articulações, antes de interações de mão.
+        ombro, cotovelo, mao = [rig.matrix_world @ rig.pose.bones[n + '_' + nome].head
+                                for n in ('upperarm', 'forearm', 'hand')]
+        inicio = a + r1 @ (b - a) + r2 @ (c - b) + torso @ (ombro - c)
+        ajuste = Matrix.Rotation(math.radians(lado * abrir), 3, 'Y') @ girar(braco - lado * giro) @ torso
+        fim = inicio + ajuste @ (cotovelo - ombro)
+        dedos = fim + girar(flexao) @ ajuste @ (mao - cotovelo)
+        antebraco = min(antebraco, (Vector((-fim.x, fim.z, -fim.y)) + mover - ponto).length)
+        punho = min(punho, (Vector((-dedos.x, dedos.z, -dedos.y)) + mover - ponto).length)
         joelhos.append(ponto)
         menor = min(menor, ponto.y)
         folga = min(folga, margem)
     largura = min(largura, joelhos[1].x - joelhos[0].x)
 print(f'Walker: {len(dados)*2} cadeias. Mínimos: altura joelho {menor:.4f}, folga {folga:.4f}, vão {largura:.4f} m')
 print(f'Envelope de cabeça estimado para a camada isolada: {altura:.4f} m')
+print(f'Distância mínima ao joelho: cotovelo {antebraco:.4f}, punho {punho:.4f} m')
+assert antebraco > .105 and punho > .13
 assert menor > .075 and folga > .005 and largura > .10 and altura <= 1.16

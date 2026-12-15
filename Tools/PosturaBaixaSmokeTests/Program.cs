@@ -135,7 +135,7 @@ Console.WriteLine($"{testes-anteriores} verificações de marcha baixa; 100 mil 
 if (args.Length == 2 && args[0] == "--alvos")
 {
     using var saida = new StreamWriter(args[1]);
-    saida.WriteLine(FormattableString.Invariant($"{CostaPosturaBaixa.Lombar},{CostaPosturaBaixa.Dorsal},{CostaPosturaBaixa.Peito},{CostaPosturaBaixa.Cabeca},{CostaPosturaBaixa.AberturaDoJoelho}"));
+    saida.WriteLine(FormattableString.Invariant($"{CostaPosturaBaixa.Lombar},{CostaPosturaBaixa.Dorsal},{CostaPosturaBaixa.Peito},{CostaPosturaBaixa.Cabeca},{CostaPosturaBaixa.AberturaDoJoelho},{CostaPosturaBaixa.AbrirBracos},{CostaPosturaBaixa.Ombro},{CostaPosturaBaixa.Cotovelo}"));
     for (int direcao = -1; direcao < 16; direcao++)
     for (int i = 0; i < 96; i++)
     {
@@ -145,7 +145,7 @@ if (args.Length == 2 && args[0] == "--alvos")
         var e = furtiva.Pe(true);
         var d = furtiva.Pe(false);
         float fase = direcao < 0 ? ciclo : CostaPassada.NoClipe(ciclo, false);
-        saida.WriteLine(FormattableString.Invariant($"{direcao},{fase},{furtiva.Balanco},{furtiva.Elevacao-furtiva.Queda},{-furtiva.Recuo},{e.X},{e.Y},{e.Z},{d.X},{d.Y},{d.Z}"));
+        saida.WriteLine(FormattableString.Invariant($"{direcao},{fase},{furtiva.Balanco},{furtiva.Elevacao-furtiva.Queda},{-furtiva.Recuo},{e.X},{e.Y},{e.Z},{d.X},{d.Y},{d.Z},{furtiva.Torcao}"));
     }
     return;
 }

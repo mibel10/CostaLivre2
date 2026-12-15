@@ -82,7 +82,7 @@ namespace CostaLivre
             internal int Indice(string chave) => Array.FindIndex(ids, id => Host.peers.Any(p =>
                 p.Ready && p.Pose.id == id && p.ResumeKey == chave));
 
-            internal void Passo(float delta = .05f)
+            internal void Passo(float delta = .05f, Action<int, Avatar> prepararPose = null)
             {
                 Time.realtimeSinceStartup += delta;
                 rede?.Avancar(delta);
@@ -96,6 +96,7 @@ namespace CostaLivre
                         revision = a.revision, playing = true, pos = a.pos, yaw = a.yaw,
                         crouched = agachado[i], standing = !agachado[i]
                     } : null;
+                    if (pose != null) prepararPose?.Invoke(i, pose);
                     s.Tick(pose);
                     if (s.ConfirmouRetomada)
                     {

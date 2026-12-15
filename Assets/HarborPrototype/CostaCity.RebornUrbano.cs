@@ -13,6 +13,8 @@ namespace CostaLivre
             // alturas e os pontos de atividade são idênticos em todo perfil.
             CentroCivico(leve);
             yield return .46f;
+            EixoComercial(leve);
+            yield return .61f;
             for (int i = 0; i < Estate.Length; i++)
             {
                 ReconstruirVila(i, leve);
@@ -86,6 +88,36 @@ namespace CostaLivre
                 int n = leve ? 3 : 6;
                 for (int i=0; i<n; i++)
                     art.BatchDecoration(new(x-1.39f+2.78f*i/(n-1),5.06f,96.76f),new(.11f,3.09f,.37f),Marinho);
+            }
+        }
+
+        private void EixoComercial(bool leve)
+        {
+            Galeria(Electronics,17.4f,3,Brisa,false,leve);
+            Galeria(Jeweler,15.30f,3,Brass,false,leve);
+            // Uma via de pedestres na frente da Áurea; não invade a
+            // cozinha da lanchonete, o beco da campanha ou a vaga do táxi.
+            PisoPublico(new(1.45f,0,48.84f),21.86f,4.15f,Stone);
+            PisoPublico(new(.57f,0,41.23f),20.10f,11f,Pavement);
+            for (int lado=-1; lado<=1; lado+=2)
+                for (int i=0; i<7; i++)
+                {
+                    float x = -4.24f + lado*.49f, z = 37.16f + 2.02f*i;
+                    art.MosaicoUrbano(new(x,.047f,z),.75f,.31f,i%2==0 ? Brisa : Brass,30*lado);
+                }
+
+            // As vitrines e letreiros continuam sendo os das lojas que
+            // realmente abrem. Aletas de cobre e treliça nas empenas.
+            foreach (Vector3 entrada in new[] { Jeweler, Electronics })
+            {
+                float n = entrada == Jeweler ? 6.13f : 9.48f;
+                for (int s=-1; s<=1; s+=2)
+                {
+                    var p = new Vector3(entrada.x + s*7.76f, n, entrada.z-2.17f);
+                    art.BatchDecoration(p,new(1.19f,.96f,.29f),Marinho);
+                    for (int j=-1; j<=1; j++)
+                        art.BatchDecoration(p + new Vector3(j*.32f,0,-.176f),new(.11f,.78f,.095f),Brass);
+                }
             }
         }
 

@@ -989,7 +989,7 @@ namespace CostaLivre
                 }
             }
             // Galerias contínuas substituem os pequenos toldos nessas fachadas.
-            if (entry != Museum && entry != Hotel)
+            if (entry != Museum && entry != Jeweler && entry != Electronics && entry != Hotel)
                 art.ToldoDaFachada(new Vector3(entry.x, 3.08f, front - .21f), Mathf.Min(5.2f, width - 1f), trim);
             float letreiro = Mathf.Min(width - 1, 10);
             art.Box("Facade sign panel", new Vector3(entry.x, 3.68f, front - 0.252f),

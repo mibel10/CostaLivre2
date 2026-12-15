@@ -364,15 +364,26 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash);
-            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash);
+            Vector3? etapa = CheckpointDaTemporada ?? CheckpointDaProva ?? minigames?.CurrentWaypoint ??
+                DestinoChamado ?? sideJobs?.Destination ?? MissionLocation() ??
+                (CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
+            var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? DestinoChamado, cityMap.Waypoint, etapa);
+            DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash, navegacao);
+            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash, navegacao);
         }
 
-        private void DrawSplitPlayer(bool segundo, int health, int maximo, HarborArsenal weapon, int cash)
+        private void DrawSplitPlayer(bool segundo, int health, int maximo, HarborArsenal weapon, int cash,
+            (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao)
         {
             float top = segundo ? Screen.height * .5f : 0f;
             string nome = weapon.Armed && weapon.Slot >= 0 ? Weapon(weapon.Slot) : L("Unarmed", "Desarmado");
-            hud.DesenharMetade(segundo, health, maximo, nome, cash);
+            float rumo = segundo ? CostaMarcadorJogador.Angulo(secondBody.Root.forward, secondYaw) : MapHeading;
+            Camera cameraLocal = segundo ? secondCamera : followCamera;
+            float olhar = cameraLocal != null ? CostaMarcadorJogador.Angulo(cameraLocal.transform.forward, rumo) : rumo;
+            Vector3 p1 = player.transform.position, p2 = secondPlayer.transform.position;
+            hud.DesenharMetade(segundo, health, maximo, nome, cash, segundo ? p2 : p1, segundo ? p1 : p2,
+                rumo, olhar, !segundo && (car != null || EstouNaLancha), segundo ? 0 : wantedLevel,
+                navegacao, menu.HudMode, menu.ReduzirMovimento);
             float x = Screen.width * .5f;
             float y = top + Screen.height * .25f;
             // A confirmação de cada metade vem do próprio jogador.

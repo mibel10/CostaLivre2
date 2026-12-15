@@ -11,6 +11,7 @@ namespace CostaLivre
         private float mapVisibility = 1, kitVisibility;
         private float equipmentUntil;
         private bool navegacaoAdaptada = true;
+        private CostaRadar.Exploracao exploracao;
         private float ultimoOlharMinimapa;
         private float atalhosAte;
         private (int slot, int loaded) lastEquipment;
@@ -165,7 +166,9 @@ namespace CostaLivre
 
         private LeituraLocal jogadorUm, jogadorDois;
 
-        internal void DesenharMetade(bool segundo, int vida, int maximo, string equipamento, int saldo)
+        internal void DesenharMetade(bool segundo, int vida, int maximo, string equipamento, int saldo,
+            Vector3 local, Vector3 parceiro, float rumo, float olhar, bool veiculo, int busca,
+            (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, Mode modo, bool reduzirMovimento)
         {
             var safe = CostaHudLayout.Current.Safe;
             var faixa = CostaFaixasHud.Metade(segundo, Screen.height, safe.TopLeft.y, safe.Area.height,
@@ -191,11 +194,20 @@ namespace CostaLivre
                 Label(new Rect(150f, 8f, 120f, 32f), equipamento, centered, Muted);
                 Box(new Rect(direita - 166f, 8f, 166f, 32f), Panel);
                 Label(new Rect(direita - 165f, 8f, 164f, 32f), leitura.TextoSaldo, centered, Paper);
+                // O parceiro é um destino útil mesmo sem GPS. O modo mínimo
+                // só exibe o mapa quando ele foi explicitamente fixado.
+                if (modo != Mode.Minimal || CostaHudContexto.Fixado(HudFixo.Mapa))
+                {
+                    bool alto = faixa.Altura / faixa.Escala >= 196f;
+                    map.DrawMini(new Rect(12f, 65f, alto ? 160f : 142f, alto ? 116f : 96f),
+                        local, rumo, olhar, navegacao, busca, faixa.Escala, veiculo, reduzirMovimento, segundo, parceiro);
+                }
             }
             finally { GUI.matrix = antiga; }
         }
 
-        internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
+        internal void DrawRun(Camera view, Vector3 player, float heading,
+            (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
             (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f,
@@ -207,6 +219,7 @@ namespace CostaLivre
             float width = safe.Width;
             float height = safe.Height;
             prompt ??= "";
+            Vector3? destination = navegacao.Principal;
             Rect mapa = layout.MiniMapa(mapVisibility);
             float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : layout.Xbox ? 208f : 178f;
             float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18f;
@@ -217,13 +230,14 @@ namespace CostaLivre
             bool contextual = mode == Mode.Contextual;
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
-            navegacaoAdaptada = destination.HasValue || driving;
+            navegacaoAdaptada = exploracao.EmCurso(player.x, player.z, Time.unscaledTimeAsDouble) ||
+                destination.HasValue || driving;
             if (view != null && CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, contextual && (navegacaoAdaptada || danger), HudFixo.Bussola))
             {
                 float compassWidth = Mathf.Min(canal.Largura, layout.Xbox ? 330f : layout.Android ? 255f : 280f);
                 float compassCenter = canal.Centro;
                 map.DrawCompass(new Rect(compassCenter - compassWidth * .5f, 4f, compassWidth, layout.Xbox ? 20f : 16f),
-                    view, heading, player, destination);
+                    view, heading, player, destination, navegacao.Gps);
             }
             float damping = FadeDamping;
             var equipment = (arsenal.Slot, arsenal.Loaded);
@@ -245,7 +259,8 @@ namespace CostaLivre
                 if (view != null)
                     ultimoOlharMinimapa = CostaMarcadorJogador.Angulo(view.transform.forward, ultimoOlharMinimapa);
                 map.DrawMini(mapa, player, heading,
-                    view != null ? ultimoOlharMinimapa : heading, destination, wantedLevel, safe.Scale);
+                    view != null ? ultimoOlharMinimapa : heading, navegacao, wantedLevel, safe.Scale,
+                    driving, reduzirMovimento);
                 GUI.color = color;
             }
 
@@ -311,7 +326,7 @@ namespace CostaLivre
             float relogio = segundos < 0 ? 0f : Mathf.Min(TextWidth(timerChipText, 108f) + 6f, canal.Largura * .44f);
             float guia = destination.HasValue ? 25f : 9f;
             var caixa = temTexto ? MedirTexto(objective, canal.Largura - relogio - guia, 32f, safe.Scale) : default;
-            Color corRota = map.Waypoint.HasValue ? Foam : HarborBlockout.Amber;
+            Color corRota = navegacao.Gps ? Foam : HarborBlockout.Amber;
             bool urgente = segundos >= 0 && segundos <= 10;
             Color corTempo = urgente ? Danger : Foam;
 
@@ -343,7 +358,7 @@ namespace CostaLivre
                 Box(new Rect(inicio, topo, largura, caixa.Altura), Panel);
                 Box(new Rect(inicio + 2f, topo + 4f, 3f, caixa.Altura - 8f), urgente ? Danger : corRota);
                 if (destination.HasValue)
-                    map.DesenharSimbolo(new Vector2(inicio + 16f, topo + caixa.Altura * .5f), corRota, 14f, map.Waypoint.HasValue);
+                    map.DesenharSimbolo(new Vector2(inicio + 16f, topo + caixa.Altura * .5f), corRota, 14f, navegacao.Gps);
                 Label(caixa.Interior(inicio + guia - 1f, topo), objective,
                     caixa.Quebrar ? textoComQuebra : centered, Paper);
                 if (relogio > 0)

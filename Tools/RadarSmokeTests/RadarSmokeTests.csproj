@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaFaixasHud.cs" Link="CostaFaixasHud.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaRadar.cs" Link="CostaRadar.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaControlesHud.cs" Link="CostaControlesHud.cs" />
   </ItemGroup>
 </Project>

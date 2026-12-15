@@ -6261,8 +6261,14 @@ namespace CostaLivre
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 minigames?.CurrentWaypoint ?? DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
-            Vector3? destination = DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                parkourCheckpoint ?? DestinoChamado ?? cityMap.Waypoint ?? missionLocation);
+            Vector3? obrigatorio = DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
+                parkourCheckpoint ?? DestinoChamado);
+            // MissionLocation omite a campanha com GPS manual para não interferir
+            // na interação. Repor seu ponto apenas como informação visual.
+            Vector3? pontoDaMissao = missionLocation ??
+                (CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
+            var navegacao = CostaRadar.Destinos(obrigatorio, cityMap.Waypoint, pontoDaMissao);
+            Vector3? destination = navegacao.Principal;
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
@@ -6384,7 +6390,7 @@ namespace CostaLivre
                 : chamado.Ativo ? chamado.Pagar ? -1f : chamado.Segundos
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
-            hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
+            hud.DrawRun(followCamera, position, MapHeading, navegacao, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,

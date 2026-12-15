@@ -62,4 +62,30 @@ Exigir(Compressao(0,1) == 0 && Compressao(1,1) == 0 && CompressaoRemota(.77f,1f)
     CompressaoRemota(-1f,1f) == 0, "sem compressão residual no ar ou após cancelamento");
 Exigir(Math.Abs(Clipe(Pouso(.31f)) - .826f) < .0001f, "máxima flexão sincronizada ao Walker");
 
+
+foreach (float altura in new[] { .46f, .60f, .92f, 1.3f, 1.85f, 2.335f })
+{
+    float anterior = 0f;
+    float maior = 0f;
+    for (int q = 0; q <= 440; ++q)
+    {
+        float fase = q / 440f;
+        float u = Math.Min(fase / .62f, 1f);
+        float restante = altura * (1f - u * u * (3f - 2f * u));
+        float apoio = ApoioNaBorda(fase, restante, true);
+        maior = Math.Max(maior, apoio);
+        Exigir(apoio >= ApoioNaBorda(fase, restante, false) && apoio <= 1f, "mãos escalonadas");
+        Exigir(fase < .62f || apoio == 0f, "soltar antes da translação");
+        Exigir(PernaNaBorda(fase, true) is >= 0f and <= 1f &&
+            PernaNaBorda(fase, false) is >= 0f and <= 1f, "passagem dos pés");
+        float clipe = ClipeDaBorda(fase);
+        Exigir(clipe >= anterior && clipe <= .661f, "subida sem reverter o clipe");
+        anterior = clipe;
+    }
+    Exigir(maior > .4f, "inclusive borda baixa");
+}
+Exigir(PernaNaBorda(.27f, true) > PernaNaBorda(.27f, false) &&
+    PernaNaBorda(.84f, true) < PernaNaBorda(.84f, false), "perna de ataque antes do arrasto");
+Exigir(PernaNaBorda(1f,true) == 0f && PernaNaBorda(1f,false) == 0f, "fim sem contato residual");
+
 Console.WriteLine($"{total} verificações de travessia; curvas C# sem apresentação Unity.");

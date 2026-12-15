@@ -14,7 +14,17 @@ namespace CostaLivre
                 internal Vector3 Pos;
                 internal float Yaw;
                 internal float Time;
-                internal float Salto, Compressao;
+                internal float Salto, Compressao, FaseTravessia;
+                internal CostaParkour.Move Travessia;
+                internal Vector3 PontoTravessia;
+
+                internal static Snapshot Ler(CostaSession.Avatar ator, float agora) => new()
+                {
+                    Pos = ator.pos, Yaw = ator.yaw, Time = agora,
+                    Salto = ator.jumpPose, Compressao = ator.landingCompression,
+                    Travessia = ator.parkour, FaseTravessia = ator.parkourProgress,
+                    PontoTravessia = ator.parkourPoint
+                };
             }
 
             internal Vector3 Velocity;
@@ -254,7 +264,7 @@ namespace CostaLivre
                     float velocidade = metros / Mathf.Max(.001f, Time.deltaTime);
                     bool audivel = continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f;
                     bool onGround = continuous && jumpPose < 0 && model.RollClock.Sample(now) < 0f &&
-                        !avatar.sliding && avatar.seat < 0 && avatar.parkour == CostaParkour.Move.None;
+                        !avatar.sliding && avatar.seat < 0 && amostra.Travessia == CostaParkour.Move.None;
                     model.Footfalls.Update(audivel ? effects : null, body, metros,
                         onGround && avatar.moving, avatar.running, avatar.crouched, velocidade);
                     if (audivel)
@@ -289,10 +299,11 @@ namespace CostaLivre
                         model.Body.Sit();
                         continue;
                     }
-                    if (avatar.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun)
+                    if (amostra.Travessia is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun &&
+                        !avatar.sliding && model.RollClock.Sample(now) < 0f)
                     {
                         model.ActiveWeapon?.SetActive(false);
-                        model.Body.PoseParkour(avatar.parkour, avatar.parkourPoint, avatar.parkourProgress);
+                        model.Body.PoseParkour(amostra.Travessia, amostra.PontoTravessia, amostra.FaseTravessia, snap);
                         continue;
                     }
                     float poseAdvance = Mathf.Max(0f, now - model.SnapshotTime);
@@ -487,11 +498,7 @@ namespace CostaLivre
                 model.BufferCount--;
             }
             int index = (model.BufferStart + model.BufferCount) % model.Buffer.Length;
-            model.Buffer[index] = new Rendered.Snapshot
-            {
-                Pos = avatar.pos, Yaw = avatar.yaw, Time = now,
-                Salto = avatar.jumpPose, Compressao = avatar.landingCompression
-            };
+            model.Buffer[index] = Rendered.Snapshot.Ler(avatar, now);
             model.BufferCount++;
             model.LastSnapshotPos = avatar.pos;
             model.LastSnapshotYaw = avatar.yaw;
@@ -514,7 +521,7 @@ namespace CostaLivre
         {
             if (model.BufferCount == 0)
             {
-                amostra = new Rendered.Snapshot { Salto = model.State.jumpPose, Compressao = model.State.landingCompression };
+                amostra = Rendered.Snapshot.Ler(model.State, now);
                 position = model.State.pos;
                 yaw = model.State.yaw;
                 return;
@@ -545,6 +552,9 @@ namespace CostaLivre
                 amostra = t >= 1f ? b : a;
                 amostra.Salto = CostaTravessia.Interpolar(a.Salto, b.Salto, t);
                 amostra.Compressao = Mathf.Lerp(a.Compressao, b.Compressao, t);
+                if (a.Travessia != CostaParkour.Move.None && a.Travessia == b.Travessia &&
+                    a.FaseTravessia <= b.FaseTravessia)
+                    amostra.FaseTravessia = Mathf.Lerp(a.FaseTravessia, b.FaseTravessia, t);
                 position = Vector3.Lerp(a.Pos, b.Pos, t);
                 yaw = Mathf.LerpAngle(a.Yaw, b.Yaw, t);
                 return;

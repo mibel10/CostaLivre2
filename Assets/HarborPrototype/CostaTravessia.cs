@@ -68,5 +68,26 @@ namespace CostaLivre
 
         internal static float CompressaoRemota(float salto, float pressao) =>
             salto >= Contato ? Unitario(pressao) : 0f;
+
+        // O controlador termina a subida em .62 e só então avança sobre
+        // a borda. A mão solta pela altura REAL, inclusive nos obstáculos
+        // baixos da travessia assistida e quando o personagem já vinha no ar.
+        internal static float ApoioNaBorda(float fase, float alturaRestante, bool direita)
+        {
+            float inicio = direita ? .015f : .06f;
+            float puxar = Suave((fase - inicio) / .115f);
+            float soltar = Suave((alturaRestante - (direita ? .17f : .24f)) / .37f);
+            return puxar * soltar * Suave((.68f - fase) / .19f);
+        }
+
+        internal static float PernaNaBorda(float fase, bool dianteira)
+        {
+            float entrada = dianteira ? .11f : .30f;
+            float saida = dianteira ? .90f : .995f;
+            return Suave((fase - entrada) / .30f) * Suave((saida - fase) / .24f);
+        }
+
+        internal static float ClipeDaBorda(float fase) =>
+            .15f + .25f * Suave(fase / .52f) + .26f * Suave((fase - .55f) / .45f);
     }
 }

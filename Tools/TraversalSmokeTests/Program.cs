@@ -109,6 +109,47 @@ Exigir(SoltarParede(0f) == 1f && SoltarParede(1f) == 0f &&
     Contrapor(0f) == 0f && Contrapor(1f) == 0f, "retorno ao salto após impulso");
 
 
+// O segundo jogador não precisa de input, tempo de câmera ou Física mockada
+// para esta regra: somente a sequência de contatos e a velocidade de impacto.
+foreach (int hz in taxas)
+foreach (float impacto in new[] { 4.5f, 6.2f, 13.1f, 25f })
+{
+    var p2 = new PousoLocal();
+    float dt = 1f / hz;
+    Exigir(p2.Avancar(true, -1, dt, out bool inicio, out float carga) == -1f && !inicio && carga == 0f,
+        "P2 não aterrissa ao aparecer no chão");
+    float antes = -1f;
+    for (int i = 0; i < Math.Ceiling(.65f * hz); i++)
+    {
+        float fase = p2.Avancar(false, 6f - 18f * i / hz, dt, out bool decolou, out carga);
+        Exigir(decolou == (i == 0) && fase >= antes && fase < Contato && carga == 0f,
+            "P2 no ar sem passada ou compressão");
+        antes = fase;
+    }
+    float toque = p2.Avancar(true, -impacto, dt, out inicio, out carga);
+    Exigir(toque == Contato && !inicio && carga == 0f, "P2 aterrissa no contato, não no frame anterior");
+    float maximo = 0f;
+    for (int i = 0; i < hz; i++)
+    {
+        float fase = p2.Avancar(true, -1f, dt, out inicio, out carga);
+        Exigir(fase < 0f && carga == 0f || fase >= toque && fase <= 1f && !inicio, "P2 recupera sem recomeçar o pouso");
+        maximo = Math.Max(maximo, carga);
+        if (fase >= 0f) toque = fase;
+    }
+    Exigir(maximo > 0f && p2.Avancar(true, -1, dt, out _, out carga) == -1f, "impacto e volta à passada de P2");
+    p2.Avancar(false, 3f, dt, out _, out _);
+    p2.Avancar(true, -10f, dt, out _, out _);
+    Exigir(p2.Avancar(false, 6f, dt, out inicio, out carga) == Voo(6f) && inicio && carga == 0f,
+        "novo salto interrompe a recuperação");
+    p2 = default;
+    Exigir(p2.Avancar(true, -10f, dt, out _, out _) == -1f, "reinício do P2 não reaproveita o último impacto");
+}
+{
+    var p2 = new PousoLocal();
+    p2.Avancar(false, -1.2f, .016f, out _, out _);
+    Exigir(p2.Avancar(true, -1.5f, .016f, out _, out _) == -1f, "perder contato por um degrau não ativa pouso em P2");
+}
+
 if (args is ["--walker", var destino])
 {
     using var arquivo = new StreamWriter(new FileStream(destino, FileMode.CreateNew, FileAccess.Write));

@@ -20,6 +20,7 @@ namespace CostaLivre
         private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
         private Rect singleViewport;
         private float secondYaw, secondPitch, secondFall;
+        private CostaTravessia.PousoLocal travessiaP2;
         private int secondHealth, secondCash;
         private GUIStyle splitLabel;
 
@@ -60,6 +61,7 @@ namespace CostaLivre
             secondYaw = yaw;
             secondPitch = pitch;
             secondFall = 0f;
+            travessiaP2 = default;
             secondHealth = 100;
             secondCash = 0;
             miraAlternadaP2 = false;
@@ -235,8 +237,10 @@ namespace CostaLivre
                 secondHealth = Mathf.Max(0, secondHealth - Mathf.RoundToInt((-secondFall - 12f) * 5f));
                 secondFall = -1f;
             }
-            if (secondHealth == 0 || secondPlayer.transform.position.y < -15f)
+            bool reapareceu = secondHealth == 0 || secondPlayer.transform.position.y < -15f;
+            if (reapareceu)
             {
+                travessiaP2 = default;
                 secondPlayer.enabled = false;
                 secondPlayer.transform.position = HarborBlockout.Spawn;
                 anterior = secondPlayer.transform.position;
@@ -253,10 +257,30 @@ namespace CostaLivre
             Vector3 deslocamento = secondPlayer.transform.position - anterior;
             deslocamento.y = 0f;
             float metros = deslocamento.magnitude;
-            float rapidez = delta > .0001f ? metros / delta : 0f;
-            bool correr = secondBody.PassoDeCorrida(rapidez, rapidez > 4.15f);
-            secondBody.PassoRemoto(rapidez > .15f, correr, false, metros, rapidez, 1f, false);
-            secondBody.DirectionalGait(delta > .0001f ? deslocamento / delta : Vector3.zero, 5.2f, 0f, 0f);
+            Vector3 velocidadeReal = delta > .0001f ? deslocamento / delta : Vector3.zero;
+            float rapidez = velocidadeReal.magnitude;
+            bool apoiado = !reapareceu && (contacts & CollisionFlags.Below) != 0 && velocity.y <= 0f;
+            // Use a velocidade anterior à penalidade de queda, que passa a
+            // -1 ao tocar o chão. A batida no teto só muda a pose no ápice.
+            float verticalVisual = (contacts & CollisionFlags.Above) != 0 ? Mathf.Min(velocity.y, 0f) : velocity.y;
+            bool decolou = false;
+            float compressao = 0f;
+            float salto = reapareceu ? -1f : travessiaP2.Avancar(apoiado, verticalVisual, delta, out decolou, out compressao);
+            if (salto >= 0f)
+            {
+                if (decolou) secondBody.ClearFootContacts();
+                secondBody.PoseSalto(salto, rapidez);
+                secondBody.BodyMotion(velocidadeReal, Vector3.zero, apoiado, false, compressao, 0f);
+            }
+            else
+            {
+                bool correr = secondBody.PassoDeCorrida(rapidez, rapidez > 4.15f);
+                secondBody.PassoRemoto(rapidez > .15f, correr, false, metros, rapidez, 1f, reapareceu);
+                secondBody.DirectionalGait(velocidadeReal, 5.2f, 0f, 0f);
+            }
+            if (apoiado) secondBody.PlantFeet(secondPlayer);
+            if (compressao > 0f)
+                secondBody.BraceLanding(compressao, !secondArsenal.HasFirearm && !secondArsenal.KnifeEquipped);
             secondBody.HoldWeapon(aiming, secondPitch, HarborArsenal.IsHeavy(secondArsenal.Slot));
             PositionSecondCamera();
             if (secondPad.buttonWest.wasPressedThisFrame)

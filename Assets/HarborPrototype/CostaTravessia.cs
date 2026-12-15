@@ -39,6 +39,46 @@ namespace CostaLivre
         internal static float Recolher(float fase) =>
             Suave(fase / .29f) * Suave((FimDoVoo - fase) / .40f);
 
+        // Relógio só visual do segundo jogador, dirigido pelo contato real
+        // do CharacterController. Degraus curtos não iniciam uma animação de
+        // aterrissagem completa; um novo salto cancela a anterior na hora.
+        internal struct PousoLocal
+        {
+            private bool emVoo;
+            private float tempoNoAr, restante, duracao, intensidade;
+
+            internal float Avancar(bool solo, float vertical, float dt, out bool decolou, out float compressao)
+            {
+                decolou = false;
+                compressao = 0f;
+                dt = !(dt > 0f) ? 0f : Math.Min(.1f, dt);
+                if (!solo)
+                {
+                    decolou = !emVoo;
+                    emVoo = true;
+                    tempoNoAr += dt;
+                    restante = 0f;
+                    return Voo(vertical);
+                }
+                if (emVoo)
+                {
+                    emVoo = false;
+                    if (tempoNoAr >= .055f || vertical < -3.5f)
+                    {
+                        intensidade = Unitario((-vertical - 3f) / 13f);
+                        duracao = restante = DuracaoPouso(intensidade);
+                    }
+                    tempoNoAr = 0f;
+                }
+                if (restante <= 0f)
+                    return -1f;
+                float t = 1f - restante / duracao;
+                restante = Math.Max(0f, restante - dt);
+                compressao = Compressao(t, intensidade);
+                return Pouso(t);
+            }
+        }
+
         // A mesma amostra que posiciona o corpo fornece a pose. Nunca
         // extrapolar um contato com o chão em perda de pacotes, nem lerpar
         // entre -1 e .77 fabricando um salto ao sair da animação.

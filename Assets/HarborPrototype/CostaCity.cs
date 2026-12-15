@@ -197,65 +197,8 @@ namespace CostaLivre
             foreach (float etapa in MontarPraias(fatia))
                 yield return .06f * etapa;
 
-            // A Armaria ocupa a calçada oeste da Av. 18: o poste daquela faixa não fica dentro do salão.
-            Rect armaria = new(GunShop.x - 6f, GunShop.z - 2f, 12f, 11f);
-            foreach (float x in Avenues)
-            {
-                if (fatia.Exhausted) { yield return .07f; fatia.BeginFrame(); }
-                for (int z = 29; z < 165; z += 6)
-                    if (!NearRoad(z, CrossStreets))
-                        Mark(new(x, 0.018f, z), new(0.11f, 0.03f, 2.5f));
-                foreach (float curbCenter in new[] { 52.5f, 99.5f, 146.5f })
-                {
-                    float lampX = x - (Mathf.Abs(x + 30f) < 1f ? 6f : 5.8f);
-                    if (!PontoNoRetangulo(lampX, curbCenter - 6.5f, armaria))
-                        Lamp(new(lampX, .1f, curbCenter - 6.5f), Vector3.right);
-                    if (!PontoNoRetangulo(lampX, curbCenter + 6.5f, armaria))
-                        Lamp(new(lampX, .1f, curbCenter + 6.5f), Vector3.right);
-                }
-                if (Mathf.Abs(x - (-30f)) > 1f)
-                {
-                    for (int block = 0; block < 3; block++)
-                    {
-                        if (fatia.Exhausted) { yield return .07f; fatia.BeginFrame(); }
-                        float bz = 52.5f + block * 47f;
-                        for (int side = -1; side <= 1; side += 2)
-                        {
-                            float sx = x + side * 5.8f;
-                            GameObject walk = art.Box("Avenue sidewalk", new Vector3(sx, 0.05f, bz),
-                                new Vector3(2.4f, 0.10f, 34f), PavimentoLocal(sx, bz), false, "ExposedPaving", new Vector2(2f, 14f));
-                            art.MarkFootFloor(walk, Floor.Stone);
-                            art.Box("Road curb", new Vector3(sx - side * 1.24f, 0.054f, bz),
-                                new Vector3(0.10f, 0.108f, 34f), new Color(0.47f, 0.48f, 0.44f));
-                        }
-                    }
-                }
-            }
-
-            foreach (float z in CrossStreets)
-            {
-                if (fatia.Exhausted) { yield return .12f; fatia.BeginFrame(); }
-                for (int x = -147; x < 76; x += 6)
-                    if (!NearRoad(x, Avenues) && PintarTravessa(x,z))
-                        Mark(new(x, 0.018f, z), new(2.5f, 0.03f, 0.11f));
-                float[] segStarts = { -147f, -118f, -74f, -25f, 23f };
-                float[] segEnds = { -128f, -84f, -35f, 13f, 71f };
-                for (int s = 0; s < segStarts.Length; s++)
-                {
-                    if (fatia.Exhausted) { yield return .12f; fatia.BeginFrame(); }
-                    float len = segEnds[s] - segStarts[s];
-                    float cx = (segStarts[s] + segEnds[s]) * 0.5f;
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        float sz = z + side * 5.6f;
-                        GameObject walk = art.Box("Street sidewalk", new Vector3(cx, 0.05f, sz),
-                            new Vector3(len, 0.10f, 2.2f), PavimentoLocal(cx, sz), false, "ExposedPaving", new Vector2(len / 2.2f, 1.5f));
-                        art.MarkFootFloor(walk, Floor.Stone);
-                        art.Box("Road curb", new Vector3(cx, 0.054f, sz - side * 1.14f),
-                            new Vector3(len, 0.108f, 0.10f), new Color(0.47f, 0.48f, 0.44f));
-                    }
-                }
-            }
+            foreach (float parte in SistemaViario(fatia))
+                yield return parte;
 
             BuildWorkshop();
             SinalizarSantaLuz();
@@ -462,17 +405,7 @@ namespace CostaLivre
 
         private void IdentidadeDaCalcada()
         {
-            Vector2[] sinais = { new(-30,76), new(18,123), new(-79,123) };
-            Color faixa = new(.82f,.81f,.73f);
-            foreach (Vector2 cruz in sinais)
-                for (int lado = -1; lado <= 1; lado += 2)
-                    for (int i = -4; i <= 4; i++)
-                    {
-                        art.BatchDecoration(new(cruz.x + i * .98f, .026f, cruz.y + lado * 7.15f),
-                            new(.47f,.012f,1.7f), faixa);
-                        art.BatchDecoration(new(cruz.x + lado * 7.15f, .026f, cruz.y + i * .98f),
-                            new(1.7f,.012f,.47f), faixa);
-                    }
+            Travessias();
 
             // Accents use the existing fine-detail batch/streaming budget:
             // no colliders, extra textures or per-frame updates.
@@ -825,19 +758,12 @@ namespace CostaLivre
 
         private IEnumerable<float> DressBoulevard(CostaWorldBuildSlice fatia)
         {
-            Color paving = new(0.72f, 0.69f, 0.63f);
-            Color white = new(0.78f, 0.76f, 0.68f);
             foreach (float cross in CrossStreets)
             {
                 art.Wear(2, new Vector3(-31.9f, .006f, cross - 2.5f),
                     new Vector2(.94f, 3.7f), Quaternion.Euler(90f, 0f, 12f));
                 art.Wear(2, new Vector3(-28.3f, .006f, cross + 1.5f),
                     new Vector2(.85f, 3.4f), Quaternion.Euler(90f, 0f, 194f));
-                for (int stripe = -4; stripe <= 4; stripe++)
-                {
-                    art.BatchDecoration(new Vector3(-30 + stripe * 0.82f, 0.022f, cross + 4.8f),
-                        new Vector3(0.45f, 0.03f, 2.7f), white);
-                }
             }
             for (int side = -1; side <= 1; side += 2)
             {
@@ -850,11 +776,6 @@ namespace CostaLivre
                     }
                     float z = 52.5f + block * 47;
                     float x = -30 + side * 6;
-                    GameObject sidewalk = art.Box("Boulevard sidewalk", new Vector3(x, .05f, z), new(2.7f, .10f, 32), paving,
-                        false, "ExposedPaving", new Vector2(2, 14));
-                    art.MarkFootFloor(sidewalk, Floor.Stone);
-                    art.Box("Road curb", new Vector3(x - side * 1.39f, 0.054f, z), new Vector3(0.10f, 0.108f, 32),
-                        new Color(0.47f, 0.48f, 0.44f));
                     for (int planter = -1; planter <= 1; planter += 2)
                     {
                         // O antigo canteiro nordeste (-23.69,156.5) nascia
@@ -944,14 +865,6 @@ namespace CostaLivre
 
         private static bool PontoNoRetangulo(float x, float z, Rect rect) =>
             x >= rect.xMin && x <= rect.xMax && z >= rect.yMin && z <= rect.yMax;
-
-        private static bool NearRoad(float position, float[] crossings)
-        {
-            foreach (float crossing in crossings)
-                if (Mathf.Abs(position - crossing) < 3.9f)
-                    return true;
-            return false;
-        }
 
         private void Mark(Vector3 position, Vector3 size)
         {

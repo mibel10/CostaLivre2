@@ -547,7 +547,7 @@ namespace CostaLivre
 
         // Trechos sem pista contínua: o bloco oeste do reservatório,
         // a antiga transversa sob os lotes e a praça da roda-gigante.
-        // Só corta a tinta. Nenhum obstáculo, destino ou caminho muda.
+        // Mapa, passagens e pintura usam o mesmo recorte, sem mover destinos.
         private static bool PintarTravessa(float x, float z)
         {
             if (z == 76f) return x >= -128f;

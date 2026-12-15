@@ -999,9 +999,11 @@ namespace CostaLivre
                 paint(new Rect(-151, z, z < 22 ? 176 : 228, 0.55f), Grid);
 
             foreach (float x in CostaCity.Avenues)
-                paint(new Rect(x - 2.65f, 21, 5.3f, 145), Street);
+                paint(new Rect(x - 2.65f, 21, 5.3f, CostaCity.FimDaAvenida(x) - 21), Street);
             foreach (float z in CostaCity.CrossStreets)
-                paint(new Rect(-151, z - 2.35f, 228, 4.7f), Street);
+                for (int trecho = 0; trecho <= CostaCity.Avenues.Length; trecho++)
+                    if (CostaCity.TrechoDaTravessa(z, trecho, out float inicio, out float fim))
+                        paint(new Rect(inicio,z - 2.35f,fim - inicio,4.7f),Street);
             paint(new Rect(-1.55f, -21, 3.1f, 45), Street);
             paint(new Rect(-28, -1.55f, 51, 3.1f), Street);
 

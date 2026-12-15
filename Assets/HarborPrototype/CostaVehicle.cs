@@ -292,8 +292,8 @@ namespace CostaLivre
                 case Style.Track: topSpeed = 39; engine = 15; steeringStrength = 1.04f; break;
                 case Style.Compact: topSpeed = 20; engine = 8.8f; steeringStrength = 1.22f; break;
                 case Style.Executive: topSpeed = 24; engine = 8.4f; steeringStrength = 1.02f; break;
-                case Style.StreetBike: topSpeed = 31; engine = 14; steeringStrength = 1.32f; break;
-                case Style.Cruiser: topSpeed = 24; engine = 10.5f; steeringStrength = 1.18f; break;
+                case Style.StreetBike: topSpeed = 38; engine = 22; steeringStrength = 1.45f; break;
+                case Style.Cruiser: topSpeed = 29; engine = 16.5f; steeringStrength = 1.29f; break;
                 default: topSpeed = 21; engine = 8; steeringStrength = 1.12f; break;
             }
 
@@ -1209,9 +1209,42 @@ namespace CostaLivre
         internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f, float nitroMultiplier = 1f)
         {
             DriveObstacle = null;
+            ImpactSpeed = 0f;
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
             if (!(dt > 0) || !float.IsFinite(dt) || !float.IsFinite(input.x) || !float.IsFinite(input.y))
                 return false;
+            dt = Mathf.Min(dt, .12f);
+            int passos = Mathf.CeilToInt(dt / .02f);
+            bool moveu = false;
+            Collider obstaculo = null;
+            Vector3 rumo = default, ponto = default, normal = default;
+            float impacto = 0f;
+            for (int passo = 0; passo < passos; passo++)
+            {
+                DriveObstacle = null;
+                ImpactSpeed = 0f;
+                moveu |= PassoDeConducao(input, braking, nitro, infiniteNitro, dt / passos, nitroMultiplier);
+                if (DriveObstacle == null || obstaculo != null && ImpactSpeed <= impacto) continue;
+                obstaculo = DriveObstacle;
+                impacto = ImpactSpeed;
+                rumo = ImpactDirection;
+                ponto = ImpactPoint;
+                normal = ImpactNormal;
+            }
+            DriveObstacle = obstaculo;
+            ImpactSpeed = impacto;
+            if (obstaculo != null)
+            {
+                ImpactDirection = rumo;
+                ImpactPoint = ponto;
+                ImpactNormal = normal;
+            }
+            return moveu;
+        }
+
+        private bool PassoDeConducao(Vector2 input, bool braking, bool nitro, bool infiniteNitro,
+            float dt, float nitroMultiplier)
+        {
             // O relógio do empurrão avança mesmo se uma barreira parar o carro.
             // Use só o trecho que ainda resta do impulso neste quadro.
             float pitK = CostaConducao.ConsumirImpulso(ref pitRestante, pitDuracao, dt);
@@ -1303,9 +1336,10 @@ namespace CostaLivre
                 bool encaixado = !PodeRestaurarEm(origin, initial, null);
                 if (encaixado && CorrigirEncaixe(origin, initial, out Vector3 solto))
                 {
-                    Root.position = solto;
-                    StopForBoarding();
-                    return true;
+                    Root.position = origin = solto;
+                    speed *= .55f;
+                    slip *= .45f;
+                    encaixado = false;
                 }
                 float requestedDistance = Speed * dt;
                 float requestedYaw = RollingYaw(steer * dt, requestedDistance, MaximumCurvature);
@@ -1353,11 +1387,14 @@ namespace CostaLivre
                     // quando houve esse tipo de contato.
                     if (!atravessavel || HaObstaculoAtras(center, halves, direction, steering, distance, ref hit))
                     {
-                        DriveObstacle = hit.collider;
-                        ImpactDirection = direction;
-                        ImpactPoint = hit.point;
-                        ImpactNormal = hit.normal;
-                        ImpactSpeed = Speed;
+                        if (DriveObstacle == null || Speed > ImpactSpeed)
+                        {
+                            DriveObstacle = hit.collider;
+                            ImpactDirection = direction;
+                            ImpactPoint = hit.point;
+                            ImpactNormal = hit.normal;
+                            ImpactSpeed = Speed;
+                        }
                         distance = Mathf.Clamp(hit.distance - 0.07f, 0f, requestedDistance);
                         float impactoNormal = Mathf.Max(0f, -Vector3.Dot(direction, hit.normal)) * Speed;
                         if (impactoNormal > 4f)
@@ -1388,6 +1425,13 @@ namespace CostaLivre
                             slip *= .45f;
                         }
                         else speed = slip = 0;
+                        if (hit.collider.name == "Perimeter seawall" && normal.sqrMagnitude > .1f)
+                        {
+                            Vector3 contato = origin + direction * distance + desvio;
+                            Vector3 livreDaBorda = contato + normal.normalized * .065f;
+                            if (PodeRestaurarEm(livreDaBorda, steering, null))
+                                desvio += livreDaBorda - contato;
+                        }
                         if (Speed < 3.5f) Drifting = false;
                     }
                 }

@@ -11,7 +11,7 @@ namespace CostaLivre
         private bool retirando;
         internal const float EnterTime = 1.10f;
         internal const float ExitTime = 0.58f;
-        private const float EntryReach = .30f, EntryGrip = .42f, EntryOpen = .63f, EntryClose = .86f;
+        private const float EntryReach = .30f, EntryGrip = CostaCoreografiaVeicular.Puxar, EntryOpen = CostaCoreografiaVeicular.Abertura, EntryClose = .86f;
         private const float ExitGrip = .09f, ExitOpen = .32f, ExitClose = .64f;
 
         internal static float HandContact(bool enter, float progress) => enter
@@ -150,12 +150,11 @@ namespace CostaLivre
             // A aproximação permanece sobre o segmento que TryBoard já validou.
             Vector3 planted = retirando ? step : Vector3.Lerp(start, step, approach);
             // Espere a abertura antes de atravessar a soleira, inclusive na saída.
-            float phase = entering ? Mathf.InverseLerp(.55f, .95f, progress)
-                                   : 1f - Mathf.InverseLerp(.12f, .82f, progress);
-            float slip = Ease(phase);
+            var pose = CostaCoreografiaVeicular.Entrar(progress, vehicle.IsBike, retirando);
+            float slip = entering ? pose.Banco : 1f - Ease(Mathf.InverseLerp(.12f, .82f, progress));
             Vector3 bodyPosition = Percurso(planted, target, center, right, slip, vehicle.IsBike, vehicle.CabineBaixa);
             Quaternion towardDoor = Quaternion.LookRotation(entering ? -right : right);
-            Quaternion rotation = Quaternion.Slerp(towardDoor, seatedRotation, slip);
+            Quaternion rotation = Quaternion.Slerp(towardDoor, seatedRotation, entering ? pose.Giro : slip);
             if (!retirando && entering && approach < 1f && (step - start).sqrMagnitude > 0.03f)
             {
                 Vector3 travel = step - start;
@@ -164,13 +163,16 @@ namespace CostaLivre
                     rotation = Quaternion.Slerp(Quaternion.LookRotation(travel), towardDoor, approach);
             }
 
-            bool encaixado = phase >= .999f;
+            bool encaixado = entering ? progress >= .95f : slip >= .999f;
             if (exibirCorpo) body.Root.gameObject.SetActive(true);
             if (encaixado) bodyPosition = target;
             body.Root.SetPositionAndRotation(bodyPosition, rotation);
-            float door = retirando && progress < EntryOpen ? 1f : DoorOpening(entering, progress);
+            float door = entering ? pose.Porta : DoorOpening(false, progress);
             vehicle.PoseDoor(side, door);
-            if (!encaixado)
+            if (entering && !encaixado)
+                body.CruzarPorta(progress, side, seat, vehicle, pose, step, towardDoor, target,
+                    seatedRotation, retirando ? 0f : Vector3.Distance(start, step));
+            else if (!encaixado)
                 body.VehiclePose(entering, progress, slip, side, vehicle.IsBike, vehicle.DoorHandle(side),
                     vehicle.CabineBaixa, entering ? Vector3.Distance(start, step) : 0f);
             else if (seat == 0) body.PosaAoVolante(vehicle);

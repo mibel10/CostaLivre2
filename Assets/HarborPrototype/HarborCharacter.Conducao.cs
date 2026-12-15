@@ -1,0 +1,96 @@
+using UnityEngine;
+
+namespace CostaLivre
+{
+    internal sealed partial class HarborCharacter
+    {
+        // Não use a posição do controller: no multiplayer ele já está no destino.
+        // Pés em coordenadas do passeio e da cabine evitam que o apoio acompanhe a
+        // rotação da raiz. O banco de trás termina de pé como no posto de observação.
+        internal void CruzarPorta(float progresso, int lado, int banco, CostaVehicle carro,
+            CostaCoreografiaVeicular pose, Vector3 passeio, Quaternion rumoNoPiso,
+            Vector3 assento, Quaternion rumoSentado, float percurso)
+        {
+            if (progresso < .29f)
+            {
+                if (percurso < .08f) Animate(Motion.Idle);
+                else
+                {
+                    bool correr = percurso >= 1.45f;
+                    // O blend direcional não pode conservar a última marcha lateral
+                    // do controle. O ciclo segue a distância do mesmo segmento da raiz.
+                    travelBlend = Vector2.up * (correr ? 1f : .48f);
+                    float passo = CostaPassada.MetrosPorCiclo(percurso / (.35f * CostaVehicleMotion.EnterTime), correr, false);
+                    float ciclo = Mathf.Repeat(percurso * Ease(progresso / .35f) / passo, 1f);
+                    Marchar(correr ? Motion.Run : Motion.Walk, 1f, ciclo, false);
+                }
+                return;
+            }
+            bool moto = carro.IsBike;
+            bool aberto = !moto && banco >= 2;
+            float apoio = CostaPassada.AjusteDaPorta(true, progresso);
+            float peso = aberto ? pose.Quadril * (1f - pose.Banco) : pose.Quadril;
+            Animate(Motion.Idle, progress: activeMotion == Motion.Idle ? -1f : 0f);
+            float alcancar = pose.Macaneta * (1f - peso);
+            mesh.transform.localPosition = Vector3.down * (.53f * peso + .18f * alcancar +
+                (moto ? .04f : .12f) * pose.Flexao * (1f - peso));
+            if (coluna != null && alcancar > 0f)
+                coluna.rotation = Quaternion.AngleAxis(22f * alcancar, Root.right) * coluna.rotation;
+            if (!moto && peso > 0f) AjustarEncosto(carro.CabineBaixa, peso);
+
+            Vector3 eixo = Root.right;
+            float inclinar = (moto ? 19f : carro.CabineBaixa ? 23f : 16f) * pose.Flexao;
+            float girar = -lado * (pose.Macaneta * 13f + pose.Flexao * 8f);
+            Chest.rotation = Quaternion.AngleAxis(inclinar, eixo) * Quaternion.AngleAxis(girar, Root.up) * Chest.rotation;
+            Head.rotation = Quaternion.AngleAxis(-inclinar * .42f, eixo) *
+                Quaternion.AngleAxis(lado * pose.Flexao * 12f, Root.up) * Head.rotation;
+            if (aberto) apoio *= 1f - pose.Banco;
+            if (apoio <= 0f) return;
+
+            Vector3 esquerda = default, direita = default;
+            bool volante = banco == 0 && carro.TryGetSteeringHands(out esquerda, out direita);
+            Vector3? macaneta = pose.Macaneta > 0f ? carro.DoorHandle(lado) : null;
+            Vector3 aro = volante ? (direita - esquerda).normalized : default;
+            Vector3 dedos = moto ? (Root.forward - Root.up * .34f).normalized : Root.forward;
+            Vector3 polegar = moto ? aro : Vector3.Cross(Root.forward, aro).normalized;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                bool externo = s == lado;
+                bool direito = s > 0;
+                float apoiar = externo ? pose.ApoioExterno : pose.ApoioInterno;
+                Vector3 livre = Root.TransformPoint(new Vector3(s * .27f,
+                    1.01f - peso * .30f, .18f + .13f * pose.Flexao));
+                if (externo && macaneta.HasValue)
+                    livre = Vector3.Lerp(livre, macaneta.Value, pose.Macaneta);
+                Vector3 descanso = moto ? new Vector3(s * .29f,1.17f,.47f) : new Vector3(s * .22f,.55f,.27f);
+                Vector3 destino = volante ? (direito ? direita : esquerda) : assento + rumoSentado * descanso;
+                Transform mao = direito ? rightHand : leftHand;
+                Vector3 origem = Vector3.Lerp(mao.position, livre, apoio);
+                if (volante && apoiar > 0f)
+                {
+                    Quaternion anterior = mao.rotation;
+                    // Agarrar mede o contato da palma; a interpolação parte do pulso.
+                    Agarrar(direito, Vector3.Lerp(origem + dedos * .078f, destino, apoiar),
+                        dedos, moto && direito ? -polegar : polegar, .92f * apoiar);
+                    mao.rotation = Quaternion.Slerp(anterior, mao.rotation, apoiar);
+                }
+                else
+                    AlignArm(direito ? rightShoulder : leftShoulder, direito ? rightElbow : leftElbow, mao,
+                        Vector3.Lerp(origem, destino, apoiar * apoio), eixo * s);
+
+                Transform pe = direito ? rightFoot : leftFoot;
+                float curso = externo ? pose.PeExterno : pose.PeInterno;
+                Vector3 solo = passeio + rumoNoPiso * new Vector3(s * .15f, .077f, externo ? -.055f : .055f);
+                Vector3 pedal = moto ? new Vector3(s * .26f,.41f,.04f) : new Vector3(s * .16f,.13f,.48f);
+                Vector3 alvo = Vector3.Lerp(solo, assento + rumoSentado * pedal, curso)
+                    + Vector3.up * pose.LevantarPe(externo, moto)
+                    - rumoSentado * Vector3.forward * pose.RecuarPe(externo, moto);
+                AlignLimb(direito ? rightThigh : leftThigh, direito ? rightCalf : leftCalf, pe,
+                    Vector3.Lerp(pe.position, alvo, apoio), Root.forward);
+                Quaternion repouso = direito ? baseDoPeDireito : baseDoPeEsquerdo;
+                pe.rotation = Quaternion.Slerp(pe.rotation, Quaternion.Slerp(rumoNoPiso, rumoSentado, curso) * repouso, apoio);
+            }
+            if (dobras != null) AtualizarDobras();
+        }
+    }
+}

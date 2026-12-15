@@ -171,4 +171,27 @@ foreach (float maxima in new[] { 15f, 35f, 60f })
     for (int i = 0; i <= 4; ++i)
         Check(Math.Abs(C.LimiteAvariado(maxima, i) - limites[i]) < .0001f, "limite real por pneu");
 }
+foreach (bool moto in new[] { false, true })
+foreach (bool retirada in new[] { false, true })
+{
+    float banco = 0f;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        float t = i / 1000f;
+        var p = CostaCoreografiaVeicular.Entrar(t, moto, retirada);
+        Check(p.Banco >= banco && p.Banco <= 1f, "entrada sem recuo");
+        banco = p.Banco;
+        Check(p.PeInterno >= p.PeExterno && p.PeExterno >= 0f && p.PeInterno <= 1f, "pé do passeio por último");
+        Check(p.ApoioInterno >= p.ApoioExterno && p.Macaneta * p.ApoioExterno == 0f, "não segurar porta e volante com a mesma mão");
+        if (moto)
+            Check(p.Macaneta == 0f && p.Porta == 0f && p.RecuarPe(true,true) == 0f, "selim sem porta");
+        else if (p.Banco > .06f && p.Banco < .94f)
+            Check(p.Porta > .98f, "travessia com porta aberta");
+        if (retirada) Check(p.Macaneta == 0f, "não puxar a maçaneta novamente");
+        if (t >= .95f)
+            Check(p.Banco == 1f && p.Giro == 1f && p.PeExterno == 1f && p.ApoioExterno == 1f &&
+                p.Flexao == 0f && p.LevantarPe(false,moto) == 0f, "chegada sem salto ao controle do veículo");
+    }
+}
+Check(CostaCoreografiaVeicular.Entrar(.63f,true,false).LevantarPe(false,true) > .6f, "arco sobre o selim");
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

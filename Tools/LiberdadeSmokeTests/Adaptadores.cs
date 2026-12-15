@@ -29,12 +29,9 @@ namespace CostaLivre
         internal static readonly Vector3[] Vendors = { new(-23,0,45), new(-83,0,132) };
         internal static readonly Vector3[] Estate = { new(-102,0,53), new(-102,0,141), new(-54,0,141) };
     }
-    internal sealed class CostaBag
+    internal static class CostaPreferencias
     {
-        internal static readonly int[] Catalog = new int[11];
-        internal const int LegacyCatalogSize = 8, Capacity = 10;
-        internal int[] Amounts = Array.Empty<int>();
-        internal int Count => Amounts.Sum();
+        internal static string GetString(string chave, string padrao) => padrao;
     }
     internal static class CostaSede { internal static bool Perto(Vector3 p, Vector3 m) => (p-m).sqrMagnitude <= 9f; }
     internal static class CostaJobs

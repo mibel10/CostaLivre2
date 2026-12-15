@@ -292,7 +292,7 @@ namespace CostaLivre
         {
             if (peer.Account == null || peer.Pose == null) return;
             int idx = msg.id;
-            if (peer.Pose.vehicle >= 0 || msg.transaction <= 0
+            if (peer.Pose.vehicle >= 0 || msg.transaction <= 0 || msg.amount is not (0 or 1)
                 || hostCars == null || (uint)idx >= CostaVehicle.NetworkGarageSize || (uint)idx >= (uint)hostCars.Length
                 || !CostaDealership.AtDealership(peer.Pose.pos)
                 || !CostaDealership.FindListing(idx, out var listing))

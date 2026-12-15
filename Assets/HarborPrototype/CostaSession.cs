@@ -1750,7 +1750,8 @@ namespace CostaLivre
                             peer.NextVehicleImpact = saved.NextVehicleImpact;
                             peer.Evidence = saved.Evidence;
                             peer.Weapons = saved.Weapons;
-                            peer.Bag.Replace(saved.Bag.Amounts);
+                            // A mochila já veio do livro do host: o espelho da conexão antiga
+                            // pode ser anterior à última venda, entrega ou apreensão confirmada.
                             peer.HeldUntil = saved.HeldUntil;
                             peer.ArrestAfter = saved.ArrestAfter;
                             peer.NextShot = saved.NextShot;
@@ -2413,19 +2414,20 @@ namespace CostaLivre
                     StartRobbery(peer, msg.index, now);
                     break;
                 case "sell":
-                    if (!avatar.police && avatar.vehicle < 0 && AtVendor(avatar.pos))
+                    if (!avatar.police && avatar.vehicle < 0 && AtVendor(avatar.pos) &&
+                        peer.Account != null && msg.transaction > peer.Account.serial &&
+                        msg.index >= -1 && msg.index < CostaBag.Catalog.Length)
                     {
-                        int amount = CostaHeistConsequences.ValorDeVenda(peer.Account.heists,
-                            RobberySquadPay(peer, peer.Bag.PriceOfSale(msg.index)));
-                        var depois = new CostaBag(); depois.Replace(peer.Bag.Amounts); depois.Sell(msg.index);
-                        var bonus = BonusDaFuga(peer, msg.index);
-                        if (ledger.VenderSaque(peer.Account, amount, depois.Amounts, bonus))
+                        if (!ledger.VenderSaque(peer.Account, msg.index, msg.transaction,
+                            ParceiroNaVenda(peer), BonusDaFuga(peer, msg.index)))
                         {
-                            peer.Bag.Replace(depois.Amounts);
-                            BeginGesture(peer, HarborCharacter.Gesture.Reach, now);
-                            SetNotice(peer, 7);
-                            FinishGetaway(peer, msg.index, now);
+                            SetNotice(peer, ledger.BankWritePending ? 41 : 37);
+                            break;
                         }
+                        peer.Bag.Replace(peer.Account.networkBag);
+                        BeginGesture(peer, HarborCharacter.Gesture.Reach, now);
+                        SetNotice(peer, 7);
+                        FinishGetaway(peer, msg.index, now);
                     }
                     break;
                 case "buy":
@@ -2617,22 +2619,23 @@ namespace CostaLivre
                     SetNotice(collector, 13);
                 }
                 float assist = LookoutInPlace(crew, i, now) ? 2 : 0;
-                if (now < robberyEnds[i] - assist)
+                if (now < robberyEnds[i] - assist || now < crew.TentarGravacaoEm || ledger.BankWritePending)
                     continue;
                 robbers[i] = null;
-                var mochilaAnterior = (int[])collector.Bag.Amounts.Clone();
-                if (!collector.Bag.AddLoot(i))
+                if (!collector.Bag.CanLoot(i))
                 {
                     crews[i] = null;
                     SetNotice(collector, 6);
                     continue;
                 }
-                if (!ledger.SalvarMochilas(collector.Account, collector.Bag.Amounts))
+                if (!ledger.RecolherSaque(collector.Account, i))
                 {
-                    collector.Bag.Replace(mochilaAnterior);
+                    // Disco indisponível: não serializar o livro inteiro a cada quadro.
+                    crew.TentarGravacaoEm = now + 1f;
                     robbers[i] = collector;
                     continue;
                 }
+                collector.Bag.Replace(collector.Account.networkBag);
                 StartGetaway(i, now);
                 restock[i] = now + 90;
                 if (Vulnerable(i))
@@ -3472,9 +3475,9 @@ namespace CostaLivre
                 SairDoMergulho(victim, false);
                 victim.Pose.wantedLevel = 0;
                 LimparProcura(victim);
-                if (victim.Bag.Count > 0 && ledger.SalvarMochilas(victim.Account, new int[CostaBag.Catalog.Length]))
+                if (victim.Bag.Count > 0 && ledger.ApreenderMochila(victim.Account))
                     victim.Bag.Clear();
-                victim.Pose.carryingLoot = false;
+                victim.Pose.carryingLoot = victim.Bag.Count > 0;
                 ReleaseVehicle(victim);
                 victim.Pose.health = 100;
                 victim.Pose.seat = victim.Pose.lift = -1;
@@ -3701,7 +3704,7 @@ namespace CostaLivre
             }
 
             // A apreensão da mochila deve persistir antes de publicar a prisão.
-            if (!ledger.SalvarMochilas(target.Account, new int[CostaBag.Catalog.Length])) return;
+            if (!ledger.ApreenderMochila(target.Account)) return;
             officer.ArrestTarget = 0;
             officer.Pose.arrestProgress = 0;
             FailCampaignAuthority(target);
@@ -4003,7 +4006,10 @@ namespace CostaLivre
             comercio = new CostaComercio.Conta { proximoLanche = ultimoPedido }
         });
 
-        internal void Request(string type, int index = 0) => Send(new Frame { type = type, index = index });
+        internal void Request(string type, int index = 0) => Send(new Frame
+        {
+            type = type, index = index, transaction = type == "sell" ? NextTransaction() : 0
+        });
 
         internal void Equip(int weapon, int sequence) =>
             Send(new Frame { type = "equip", index = weapon, equipSequence = sequence });

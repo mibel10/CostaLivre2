@@ -51,10 +51,15 @@ namespace CostaLivre
                 var loaded = new CostaLedger(path);
                 Require(loaded.Assalto(run.id).fase == Fase.Concluido && loaded.Recebivel("a") > 0 && loaded.Get("b").cash == before,
                     "reload keeps receipts and unpaid rights");
-                var saleBag = new int[CostaBag.Catalog.Length];
+                Require(ledger.RecolherSaque(b, 0), "sale inventory saved");
+                int serial = b.serial + 1;
                 var bonus = new[] { new CostaHeistReceipt { run = "vitrine-test", beneficiario = "b", valor = 400 } };
                 fail = true;
-                Require(!ledger.VenderSaque(b, 100, saleBag, bonus) && b.cash == before, "sale fault cannot consume or partially pay");
+                Require(!ledger.VenderSaque(b, 1, serial, false, bonus) && b.cash == before &&
+                    b.networkBag[1] == 2 && b.serial < serial, "sale fault cannot consume or partially pay");
+                fail = false;
+                Require(ledger.VenderSaque(b, 1, serial, false, bonus) && b.networkBag[1] == 1 &&
+                    !ledger.VenderSaque(b, 1, serial, false, bonus) && b.networkBag[1] == 1, "sale retry once");
                 Debug.Log("COSTA HEIST checks passed: revision rollback, durable pending result, receipt replay, full-wallet entitlement and reload.");
             }
             finally { Directory.Delete(root, true); }

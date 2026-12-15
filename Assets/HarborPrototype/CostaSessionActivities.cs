@@ -112,7 +112,7 @@ namespace CostaLivre
             internal Peer Driver;
             internal Peer Carrier;
             internal float Ends;
-            internal float AlarmAt;
+            internal float AlarmAt, TentarGravacaoEm;
             internal bool AlarmSent;
         }
 
@@ -246,10 +246,10 @@ namespace CostaLivre
 
         private bool TransferirSaqueDaEquipe(Peer origem, Peer destino, int site)
         {
-            int[] a = (int[])origem.Bag.Amounts.Clone(), b = (int[])destino.Bag.Amounts.Clone();
-            if (!origem.Bag.TransferLoot(site, destino.Bag)) return false;
-            if (ledger.SalvarMochilas(origem.Account, origem.Bag.Amounts, destino.Account, destino.Bag.Amounts)) return true;
-            origem.Bag.Replace(a); destino.Bag.Replace(b); return false;
+            if (!ledger.TransferirSaque(origem.Account, destino.Account, site)) return false;
+            origem.Bag.Replace(origem.Account.networkBag);
+            destino.Bag.Replace(destino.Account.networkBag);
+            return true;
         }
 
         private bool LookoutInPlace(Crew crew, int site, float now) =>

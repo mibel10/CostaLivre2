@@ -90,7 +90,7 @@ namespace CostaLivre
             this.shader = shader;
         }
 
-        internal void Build()
+        internal IEnumerable<float> MontarPorto(CostaWorldBuildSlice fatia)
         {
             collectingCity = true;
             decorationFinished = false;
@@ -117,6 +117,7 @@ namespace CostaLivre
             Acoustics.AddFloor(aguaDaOrlaDeCalado.bounds, CostaAcousticScene.Floor.Water);
             bayBase = bay.sharedMaterial;
             ApplyWater();
+            if (fatia.Exhausted) { yield return .14f; fatia.BeginFrame(); }
             Box("Harbor streets", new(0, -0.25f, 0), new(50, 0.5f, 44), road, true, "Asphalt", new(21, 19));
             for (int i = 0; i < 8; i++)
             {
@@ -125,6 +126,7 @@ namespace CostaLivre
                     Quaternion.Euler(90, 0, i * 57));
             }
             Wear(3, new Vector3(24.52f, 0.72f, 8), new Vector2(3.8f, 1.2f), Quaternion.Euler(0, 90, 0));
+            if (fatia.Exhausted) { yield return .23f; fatia.BeginFrame(); }
             GameObject crate = Box("Loose dock crate", new(14.4f, 0.26f, 5.2f), new(0.56f, 0.52f, 0.51f),
                 new Color(.36f, .26f, .16f), true, bake: false);
             Damage.Mark(crate, CostaWorldDamage.Surface.Wood, 36);
@@ -141,6 +143,7 @@ namespace CostaLivre
             PortaoDoPier = Box("Portão do píer", new(24.7f, .68f, 12f), new(.35f, 1.36f, 4), concrete, true,
                 "Concrete", new(2, 1), bake: false);
 
+            if (fatia.Exhausted) { yield return .33f; fatia.BeginFrame(); }
             for (int i = -4; i <= 4; i++)
             {
                 if (i != 0)
@@ -152,19 +155,26 @@ namespace CostaLivre
                     new(0.27f, 0.34f, 0.27f), new Color(0.20f, 0.20f, 0.18f), solid: true);
             }
 
+            if (fatia.Exhausted) { yield return .44f; fatia.BeginFrame(); }
             Warehouse(0, "REDE & CABO", 6.0f, new Color(0.42f, 0.70f, 0.66f));
+            if (fatia.Exhausted) { yield return .51f; fatia.BeginFrame(); }
             Warehouse(1, "CÂMARA FRIA", 5.2f, new Color(0.50f, 0.71f, 0.83f));
+            if (fatia.Exhausted) { yield return .58f; fatia.BeginFrame(); }
             Warehouse(2, "OFICINA NAVAL", 4.1f, new Color(0.88f, 0.73f, 0.42f));
+            if (fatia.Exhausted) { yield return .65f; fatia.BeginFrame(); }
             Warehouse(3, "ARMAZÉM 04", 5.7f, new Color(0.84f, 0.52f, 0.42f));
 
+            if (fatia.Exhausted) { yield return .72f; fatia.BeginFrame(); }
             Container(new Vector3(20, 0, 5.5f), new Color(0.22f, 0.54f, 0.68f));
             Container(new Vector3(20, 0, -6.5f), new Color(0.82f, 0.39f, 0.30f));
             Container(new Vector3(13, 0, 17.5f), new Color(0.28f, 0.62f, 0.46f));
             Container(new Vector3(-17.5f, 0, 13.5f), new Color(0.86f, 0.65f, 0.28f));
             Mural(0, new Vector3(-11f, 2.35f, 12.28f), new Vector2(4.6f, 2.4f), 180f);
             Mural(3, new Vector3(8.5f, 2.15f, -5.22f), new Vector2(4.2f, 2.2f), 180f);
+            if (fatia.Exhausted) { yield return .88f; fatia.BeginFrame(); }
             DressQuay();
 
+            if (fatia.Exhausted) { yield return .94f; fatia.BeginFrame(); }
             Pad("Cargo pickup", Cargo, Amber);
             Pad("Safehouse", Safehouse, Mint);
             Box("Safehouse wall", Safehouse + new Vector3(-2.1f, 1.2f, 0),
@@ -600,6 +610,8 @@ namespace CostaLivre
             }
             return material;
         }
+
+        internal IEnumerable<float> AnteciparVizinhanca(Vector3 ponto) => exterior.Preparar(ponto);
 
         internal void AtualizarExterior(Camera vista, Camera segunda, int pressao, bool memoria) =>
             exterior.Atualizar(vista, segunda, pressao, memoria);

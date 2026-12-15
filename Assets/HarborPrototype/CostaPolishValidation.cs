@@ -116,7 +116,7 @@ namespace CostaLivre
             }
         }
 
-        private static IEnumerator TestarSetoresConcorrentes()
+        private static System.Collections.Generic.IEnumerable<object> TestarSetoresConcorrentes()
         {
             var exterior = new CostaExteriorStreaming();
             var raiz = new GameObject("Validação de setores");
@@ -168,7 +168,7 @@ namespace CostaLivre
         private IEnumerator PolishChecks()
         {
             TestarStreamingExterior();
-            yield return TestarSetoresConcorrentes();
+            foreach (object espera in TestarSetoresConcorrentes()) yield return espera;
             var poste = GameObject.CreatePrimitive(PrimitiveType.Cube);
             try
             {

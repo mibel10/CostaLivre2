@@ -153,6 +153,43 @@ namespace CostaLivre
             grade = indice;
         }
 
+        // Antecipar o primeiro plano enquanto a Unity calcula o NavMesh. Não depende da câmera do menu.
+        internal IEnumerable<float> Preparar(Vector3 ponto)
+        {
+            if (partes.Count == 0 || grade != null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                yield break;
+            float agora = Time.unscaledTime;
+            Indexar(agora);
+            var vista = new CostaRegioesExternas.Vista(ponto.x, ponto.z, ponto.x, ponto.z, 80f);
+            proximo.Iniciar(grade, new CostaRegioesExternas.Janela(vista, default, false),
+                agora, CostaOrcamentoExterior.Limite(PlataformaLeve, 0, false) - bytesResidentes);
+            calculando = true;
+            anterior = olhar = ponto;
+            mediu = true;
+            anteriorEm = agora;
+            revisarEm = agora + Intervalo;
+            // Aquecimento oportunista. Nunca segurar a tela indefinidamente por trabalho visual.
+            for (int i = 0; i < 8 && !proximo.Pronto; i++) yield return 0f;
+            Receber();
+            if (atual == null) yield break;
+            int limite = Math.Min(PlataformaLeve ? 20 : 40, atual.Entradas);
+            long teto = CostaOrcamentoExterior.Limite(PlataformaLeve, 0, false) / 4;
+            var fatia = new CostaWorldBuildSlice(PlataformaLeve);
+            for (int i = 0; i < limite; i++)
+            {
+                Parte p = partes[atual.ProximaEntrada()];
+                if (p.Pai == null || p.Visual != null || bytesResidentes + p.BytesEstimados > teto) continue;
+                Montar(p);
+                bytesResidentes += p.BytesEstimados;
+                grade.Montou(p.Id, Time.unscaledTime);
+                if (fatia.Exhausted)
+                {
+                    yield return (i + 1f) / limite;
+                    fatia.BeginFrame();
+                }
+            }
+        }
+
         internal static Vector3 Prever(Vector3 atual, Vector3 anterior, float dt)
         {
             Vector3 trecho = atual - anterior;

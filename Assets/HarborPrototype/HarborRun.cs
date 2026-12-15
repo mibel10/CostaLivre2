@@ -464,7 +464,8 @@ namespace CostaLivre
         {
             loadingPhase = L("Building the port and the coast", "Montando o porto e a orla");
             var slice = new CostaWorldBuildSlice(Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
-            harbor.Build();
+            foreach (float part in harbor.MontarPorto(slice))
+                yield return .08f * part;
             if (slice.Exhausted) { yield return .08f; slice.BeginFrame(); }
             MontarOrlaNoturna();
             if (slice.Exhausted) { yield return .11f; slice.BeginFrame(); }
@@ -660,12 +661,23 @@ namespace CostaLivre
 
             navMesh = new NavMeshData();
             navigationBuild = harbor.BuildNavigation(navMesh);
+            if (navigationBuild == null)
+                throw new System.InvalidOperationException("A Unity não iniciou a navegação da cidade.");
+            // Reaproveitar a espera da navegação para abrir o setor de retorno. Nunca mova
+            // o jogador nem aplique o save aqui: o modo escolhido continua dono da retomada.
+            var salvo = CostaSlots.Continuacao(jobs.Account).Ponto;
+            var origem = salvo == null ? HarborBlockout.Spawn :
+                salvo.vehicle >= 0 ? salvo.vehiclePosition : salvo.position;
+            foreach (float parte in harbor.AnteciparVizinhanca(origem))
+                yield return Mathf.Lerp(.82f, .86f, parte);
             while (!navigationBuild.isDone)
-                yield return Mathf.Lerp(0.82f, 0.95f, navigationBuild.progress);
+                yield return Mathf.Lerp(.86f, .95f, navigationBuild.progress);
 
             navigationBuild = null;
             harbor.ReleaseNavigationSources();
             navMeshInstance = NavMesh.AddNavMeshData(navMesh);
+            if (!navMeshInstance.valid)
+                throw new System.InvalidOperationException("A malha de navegação não foi vinculada à cena.");
             loadingPhase = L("Preparing the city shaders", "Preparando os shaders da cidade");
             foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
                 yield return Mathf.Lerp(.95f, .99f, part);

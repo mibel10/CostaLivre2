@@ -11,6 +11,7 @@ namespace CostaLivre
         private sealed class CampaignAuthorityRun
         {
             internal readonly CostaCaminhoDaTestemunha CaminhoDaTestemunha = new();
+            internal string ExecucaoDaEscolta;
             internal CostaCampaignExecution Execution;
             internal GrupoDaHistoria Grupo;
             internal bool ConcluirPeloDiario;
@@ -180,6 +181,11 @@ namespace CostaLivre
                 foreach (var conta in run.Grupo.Contas)
                     if (CostaCampaignConsequences.GuardCount(capitulo, etapa, conta.campaign) >
                         CostaCampaignConsequences.GuardCount(capitulo, etapa, progresso)) progresso = conta.campaign;
+            }
+            if (run.ExecucaoDaEscolta != dados.runId)
+            {
+                run.CaminhoDaTestemunha.Limpar();
+                run.ExecucaoDaEscolta = dados.runId;
             }
             run.Execution.Step(observation, progresso, dt, false, CampaignGuardSpawn, CampaignVisible,
                 stars => IniciarPerseguicaoDaHistoria(run, peer, stars), entregue,

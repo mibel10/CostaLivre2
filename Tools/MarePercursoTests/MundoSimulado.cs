@@ -3,15 +3,10 @@
 using UnityEngine;
 namespace CostaLivre
 {
-    internal sealed class CostaCaminhoDaTestemunha
+    internal static class CostaParkour
     {
-        internal void Limpar() { }
-        // A geometria deste ensaio é plana; não valida o NavMesh dos andares.
-        internal Vector3 Mover(Vector3 origem, Vector3 destino, float dt)
-        {
-            var delta = destino - origem;
-            return origem + delta * (Mathf.Min(delta.magnitude, 4.4f * dt) / Mathf.Max(delta.magnitude, .001f));
-        }
+        internal static bool Fits(Vector3 p) => !Physics.Bloqueado;
+        internal static bool Sweep(Vector3 de, Vector3 ate) => !Physics.Bloqueado;
     }
 
     internal static class CostaEncounter { internal const int VidaPadrao = 75, VidaComVitalidade = 95; }
@@ -90,6 +85,7 @@ namespace CostaLivre
         internal readonly record struct District(string Name,float Center);
         internal static District[] Districts={new("Calado",265),new("Antutu",495),new("Vice",721)};
         internal const float HighwayX=-30;
+        internal static Vector3 Electronics=new(-10,0,98), GunShop=new(7,0,57), Jeweler=new(-8,0,56);
         internal static Vector3 Museum=new(-99,0,98), Hotel=new(-55,0,56), Station=new(-54,0,99);
         internal static Vector3[] Vendors={new(-23,0,45),new(-83,0,132)};
         internal static Vector3[] Estate={new(-102,0,53),new(-102,0,141),new(-54,0,141)};

@@ -175,8 +175,15 @@ namespace UnityEngine
             Raycast(a,d,out _,r,m,t);
         public static bool Raycast(Vector3 a,Vector3 d,out RaycastHit hit,float r,int m,QueryTriggerInteraction t)
         {
-            hit = new(new(a.x,PisoDoEnsaio,a.z),Vector3.up,Chao);
-            return !SemPiso && a.y >= PisoDoEnsaio && a.y - PisoDoEnsaio <= r && d.y < 0;
+            float piso = PisoDoEnsaio;
+            // Rampa e lajes conhecidas. Não reproduz colisões nem a malha da Unity.
+            var h = CostaLivre.CostaInteriorPlan.Hospital;
+            if (h.Contains(a))
+                piso = Math.Abs(a.x - h.StairX) < 1.2f && a.z >= h.StairStart && a.z <= h.StairEnd
+                    ? h.Y(0) + CostaLivre.CostaInteriorPlan.Rise * Mathf.InverseLerp(h.StairStart, h.StairEnd, a.z)
+                    : a.y >= h.Y(2) ? h.Y(2) : a.y >= h.Y(1) ? h.Y(1) : h.Y(0);
+            hit = new(new(a.x,piso,a.z),Vector3.up,Chao);
+            return !SemPiso && a.y >= piso && a.y - piso <= r && d.y < 0;
         }
         public static RaycastHit[] RaycastAll(Vector3 a,Vector3 d,float r,int m,QueryTriggerInteraction t) => Foto;
         public static bool Linecast(Vector3 a,Vector3 b,int m,QueryTriggerInteraction t) => Bloqueado;
@@ -263,8 +270,15 @@ namespace UnityEngine.AI
         public void ResetPath() { }
     }
     public struct NavMeshHit { public Vector3 position; }
+    public enum NavMeshPathStatus { PathComplete, PathInvalid }
+    public class NavMeshPath
+    {
+        public NavMeshPathStatus status => NavMeshPathStatus.PathInvalid;
+        public int GetCornersNonAlloc(Vector3[] cantos) => 0;
+    }
     public static class NavMesh
     {
+        public static bool CalculatePath(Vector3 a, Vector3 b, int area, NavMeshPath p) => false;
         public const int AllAreas=1;
         public static bool SamplePosition(Vector3 v,out NavMeshHit p,float d,int m) { p=default; return false; }
         public static bool Raycast(Vector3 a,Vector3 b,out NavMeshHit p,int m) { p=default; return false; }

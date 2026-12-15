@@ -125,6 +125,11 @@ namespace CostaLivre
                 elapsed = elapsed, escapeStarted = escapeStarted, sawWanted = sawWanted,
                 guards = Array.Empty<CostaCampaignExecution.GuardState>()
             };
+            if (Active && testemunha?.Root != null && current.stages[state.stage].escoltarTestemunha)
+            {
+                state.temTestemunha = true;
+                state.testemunha = testemunha.Root.position;
+            }
             if (!complete && current.stages != null && state.stage < current.stages.Length &&
                 current.stages[state.stage]?.type == CostaCampaign.StageType.CombatEliminate)
             {
@@ -653,6 +658,8 @@ namespace CostaLivre
                 sawWanted = false;
                 health = 100;
                 ClearScene();
+                if (!failed && !complete && savedExecution?.temTestemunha == true)
+                    ApresentarTestemunha(savedExecution.testemunha);
                 if (!failed && node.id == "mare_08" && stageIndex == 2)
                     veiculoResgate = carroSalvo;
                 if (!failed && !complete && savedExecution?.guards.Length > 0)

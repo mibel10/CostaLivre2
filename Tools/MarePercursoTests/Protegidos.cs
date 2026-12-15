@@ -11,6 +11,55 @@ namespace CostaLivre
 
     public sealed partial class HarborRun
     {
+        private void TestarEscadaDoHospital()
+        {
+            var hospital = CostaInteriorPlan.Hospital;
+            var saida = P("entrada_hospital");
+            var enfermaria = P("enfermaria_hospital");
+            var caminho = new CostaCaminhoDaTestemunha();
+            Physics.SemPiso = true;
+            Exigir(caminho.Mover(enfermaria, saida, .1f) == enfermaria, "Sem piso, não desce");
+            Physics.SemPiso = false;
+            Physics.Bloqueado = true;
+            Exigir(caminho.Mover(enfermaria, saida, .1f) == enfermaria, "Parede impede a rota reserva");
+            Physics.Bloqueado = false;
+            foreach (int taxa in new[] { 15, 30, 45, 60, 120 })
+            {
+                var pos = enfermaria;
+                bool desceu = false;
+                for (int i = 0; i < taxa * 14 && (pos - saida).sqrMagnitude > 16f; i++)
+                {
+                    float dt = 1f / taxa;
+                    Tempo(dt);
+                    var antes = pos;
+                    pos = caminho.Mover(pos, saida, dt);
+                    Exigir((pos - antes).magnitude <= 4.4f * dt + .01f, "Não salta entre patamares");
+                    if (pos.y > hospital.Y(0) + .15f && pos.y < hospital.Y(1) - .15f)
+                    {
+                        Exigir(Math.Abs(pos.x - hospital.StairX) < .3f && pos.z >= hospital.StairStart &&
+                            pos.z <= hospital.StairEnd, "Troca de andar só na abertura da escada");
+                        if (!desceu)
+                        {
+                            caminho.Limpar();
+                            desceu = true;
+                        }
+                    }
+                }
+                Exigir(desceu && (pos - saida).sqrMagnitude <= 16f, "Chega ao alcance da saída sem malha completa");
+            }
+
+            jobs.Account.campaign = new CostaCampaign.Progress { node = "cl2_13" };
+            var estado = new Exec(Capitulo).Data;
+            estado.stage = Array.FindIndex(Capitulo.stages, e => e.escoltarTestemunha);
+            campaignRunner.RetomarOperacao(new CostaCheckpoint { node = Capitulo.id, execution = estado });
+            Passo(saida, dt: .1f);
+            var parcial = campaignRunner.CaptureState();
+            Exigir(parcial.temTestemunha && parcial.testemunha != enfermaria, "Fotografia guarda a posição da escolta");
+            campaignRunner.RetomarOperacao(new CostaCheckpoint { node = Capitulo.id, execution = parcial });
+            Passo(saida, dt: 0f);
+            Exigir(campaignRunner.CaptureState().testemunha == parcial.testemunha, "Retomada sem teleporte à enfermaria");
+        }
+
         private void TestarProtegidos(string pasta)
         {
             Iniciar(602, pasta);
@@ -61,7 +110,8 @@ namespace CostaLivre
                         testados++;
                     }
                 }
-                Exigir(testados >= 22, "Faltaram protegidos");
+                Exigir(testados == 25, "Faltaram protegidos");
+                TestarEscadaDoHospital();
                 Console.WriteLine($"Proteção: {testados} etapas de contato, resgate ou escolta; dano, falha e retomada.");
             }
             finally { Physics.PisoDoEnsaio = 0; campaignRunner.Dispose(); }

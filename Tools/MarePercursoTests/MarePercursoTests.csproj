@@ -9,6 +9,8 @@
     <NoWarn>$(NoWarn);0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaCaminhoDaTestemunha.cs" Link="CostaCaminhoDaTestemunha.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaInteriorPlan.cs" Link="CostaInteriorPlan.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaign.cs" Link="CostaCampaign.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignDefinition.cs" Link="CostaCampaignDefinition.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.cs" Link="CostaCampaignRunner.cs" />

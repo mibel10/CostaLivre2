@@ -15,6 +15,8 @@ namespace CostaLivre
             public string anchor, transfer;
             [NonSerialized] public bool inserida;
             public bool terminal, escoltarTestemunha;
+            // Papel explícito do ator da etapa, não inferido do narrador, roupa ou nome de um pedestre.
+            [NonSerialized] internal string protegido;
             public string en, pt;
             public string speaker, responseEn, responsePt, alternateSpeaker, alternateEn, alternatePt;
             public int alternateFlag, requiresAnyFlag;

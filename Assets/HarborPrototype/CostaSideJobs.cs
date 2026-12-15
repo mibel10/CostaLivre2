@@ -81,6 +81,9 @@ namespace CostaLivre
 
         private readonly GameObject beacon;
         private readonly HarborCharacter passageira;
+        internal HarborCharacter PassageiroDaHistoria => APeNaHistoria ? passageira : null;
+        internal bool APeNaHistoria => Current is { job: JobType.Taxi, historia: true, boarded: false,
+            paymentPending: false, transicao: <= 0f };
         private readonly CostaVehicleMotion embarque = new();
         private CostaVehicle taxi;
         internal void Liberar() => passageira?.Release();

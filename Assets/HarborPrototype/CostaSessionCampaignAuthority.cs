@@ -22,6 +22,12 @@ namespace CostaLivre
             internal Vector3 UltimoContato;
             internal int ProximoGuarda;
             internal int EtapaTatica = -1;
+            internal int EtapaDoAliado = -1;
+            internal string ExecucaoDoAliado;
+            internal Vector3 Aliado;
+            internal float NovoContatoEm;
+            internal bool MesmoContato => EtapaDoAliado == Execution.Data.stage &&
+                ExecucaoDoAliado == Execution.Data.runId && Execution.Data.outcome == CostaCampaignExecution.Outcome.Active;
             internal readonly float[] PressaoAte = new float[CostaCampaignExecution.Offsets.Length];
         }
 
@@ -107,7 +113,14 @@ namespace CostaLivre
                 if (peer?.Account == null || peer.Pose == null || string.IsNullOrEmpty(peer.ResumeKey)) continue;
                 if (campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var junto) && junto.Grupo != null)
                 {
-                    if (CampaignActor(peer)) TickCampaignWorkshopSupport(peer);
+                    if (CampaignActor(peer))
+                    {
+                        TickCampaignWorkshopSupport(peer);
+                        // Na reunião final o grupo não tem ator selecionado até todos chegarem.
+                        if (junto.Execution.Data.node == CostaCampaignDefinition.InicioLiberdade &&
+                            GrupoJogavel(junto) && Campaign.Current(peer.Account.campaign) is { } no && no.id == junto.Execution.Data.node)
+                            PosicionarAliado(junto, no, peer.Pose.pos, now);
+                    }
                     continue;
                 }
                 if (!CampaignActor(peer))
@@ -171,6 +184,7 @@ namespace CostaLivre
             run.Execution.Step(observation, progresso, dt, false, CampaignGuardSpawn, CampaignVisible,
                 stars => IniciarPerseguicaoDaHistoria(run, peer, stars), entregue,
                 traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null, run.CaminhoDaTestemunha.Mover);
+            PosicionarAliado(run, capitulo, observation.Position, now);
             AvancarEsquadraoDaCampanha(run, observation, now);
             int damage = run.Execution.DamageTaken;
             if (damage > 0 && now >= peer.RespawnProtection)
@@ -321,12 +335,33 @@ namespace CostaLivre
         {
             if (!NavMesh.SamplePosition(candidate, out NavMeshHit nav, 2f, NavMesh.AllAreas) ||
                 Mathf.Abs(nav.position.y - candidate.y) > .6f) return null;
-            candidate = nav.position;
+            return PisoLivreDaCampanha(nav.position);
+        }
+
+        private static Vector3? PisoLivreDaCampanha(Vector3 candidate)
+        {
             if (!Physics.Raycast(candidate + Vector3.up * .5f, Vector3.down, out RaycastHit floor, 1.1f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || floor.normal.y < .7f ||
                 Physics.CheckCapsule(floor.point + Vector3.up * .4f, floor.point + Vector3.up * 1.5f, .37f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return null;
             return floor.point;
+        }
+
+        private static void PosicionarAliado(CampaignAuthorityRun run, CostaCampaign.Node capitulo,
+            Vector3 jogador, float agora)
+        {
+            var estado = run.Execution.Data;
+            if (estado.outcome != CostaCampaignExecution.Outcome.Active ||
+                (uint)estado.stage >= (uint)capitulo.stages.Length) return;
+            var etapa = capitulo.stages[estado.stage];
+            if (string.IsNullOrEmpty(etapa.protegido) ||
+                run.MesmoContato && (run.Aliado != Vector3.zero || agora < run.NovoContatoEm) ||
+                !CostaCampaign.StagePoint(capitulo, etapa, out Vector3 marco) ||
+                (jogador - marco).sqrMagnitude > 68f * 68f) return;
+            run.ExecucaoDoAliado = estado.runId;
+            run.EtapaDoAliado = estado.stage;
+            run.NovoContatoEm = agora + .75f;
+            run.Aliado = CostaCampaignExecution.PosicionarContato(etapa, marco, PisoLivreDaCampanha) ?? Vector3.zero;
         }
 
         private static void EscalateCampaignAuthority(Peer peer, int stars)
@@ -463,12 +498,20 @@ namespace CostaLivre
                 if (distance < closest) { closest = distance; target = guard.id; }
             }
             var estado = run.Execution.Data;
-            if (estado.temTestemunha && CapsuleEntry(origin - (estado.testemunha + Vector3.up * .91f),
-                direction, .56f, .33f) < closest)
+            bool AntesDoAlvo(Vector3 posicao) => CapsuleEntry(origin - (posicao + Vector3.up * .91f),
+                direction, .58f, .33f) < closest;
+            bool feriuTestemunha = estado.temTestemunha && AntesDoAlvo(estado.testemunha);
+            if (feriuTestemunha || (run.MesmoContato && run.Aliado != Vector3.zero && AntesDoAlvo(run.Aliado)) ||
+                (run.Escolta.APeNaHistoria && Campaign.Current(shooter.Account.campaign).stages[estado.stage].type ==
+                    CostaCampaign.StageType.VehicleDelivery && AntesDoAlvo(run.Escolta.Current.passageiro)))
             {
                 run.Execution.Fail();
+                run.Escolta.Cancel();
                 SaveCampaignAuthority(shooter, run, Time.realtimeSinceStartup, force: true);
-                SetNotice(shooter, 82);
+                int aviso = feriuTestemunha ? 82 : 85;
+                if (run.Grupo == null) SetNotice(shooter, aviso);
+                else foreach (var membro in run.Grupo.Presentes)
+                    if (membro != null) SetNotice(membro, aviso);
                 return true;
             }
             if (target < 0 || !run.Execution.Hit(target, damage, out killed)) return false;
@@ -486,6 +529,7 @@ namespace CostaLivre
                 Campaign?.Current(peer.Account?.campaign)?.id != run.Execution.Data.node) return null;
             var state = run.Execution.Data.Copy();
             state.savePending = run.Execution.Dirty;
+            state.aliadoEmCena = run.MesmoContato ? run.Aliado : Vector3.zero;
             return state;
         }
 

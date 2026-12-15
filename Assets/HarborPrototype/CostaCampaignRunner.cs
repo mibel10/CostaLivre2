@@ -46,7 +46,7 @@ namespace CostaLivre
 
         private readonly HarborBlockout art;
         private HarborCharacter testemunha;
-        private CapsuleCollider caixaDaTestemunha;
+        private CapsuleCollider caixaDaTestemunha, caixaDoContato, caixaDoPassageiro;
         private float tempoLongeDoCombate;
         private readonly CostaCaminhoDaTestemunha caminhoDaTestemunha = new();
         private readonly Transform root;
@@ -62,11 +62,7 @@ namespace CostaLivre
         private HarborCharacter worldContact;
         internal bool ApagaoAtivo => nodeId == "cl2_08" && Active && stageIndex > 0 &&
             Current?.id == "cl2_08";
-        private bool contactSpawnChecked;
-        private static readonly Vector3[] ContactOffsets =
-        {
-            new(1.5f, 0f, .5f), new(-1.5f, 0f, .5f), new(1.5f, 0f, -1.2f), new(-1.55f, 0f, -1.5f)
-        };
+        private float tentarContatoEm;
         private string nodeId;
         private int decisionCount, stageIndex, kills;
         private bool portaoArmado, portaoAvisado;
@@ -588,10 +584,10 @@ namespace CostaLivre
                     if (state.node == CostaCampaignDefinition.MareDeTinta &&
                         CostaCampaign.StagePoint(Current, etapa, out var pista))
                         MostrarPistas(etapa, pista, player);
-                    if (!driving && etapa.type == CostaCampaign.StageType.WorldContact &&
-                        CostaCampaign.StagePoint(Current, etapa, out var local) && CostaJobs.Near(player, local, 30f))
+                    if (!string.IsNullOrEmpty(etapa.protegido) && etapa.type != CostaCampaign.StageType.KeyChoice &&
+                        CostaCampaign.StagePoint(Current, etapa, out var local) && state.aliadoEmCena != Vector3.zero)
                         ApresentarContato(etapa, local, player);
-                    if (use && !driving && etapa.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact &&
+                    if (use && !driving && !etapa.terminal && etapa.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact &&
                         !string.IsNullOrEmpty(Prompt(player, "")))
                     {
                         RequestUse?.Invoke(state);
@@ -771,6 +767,9 @@ namespace CostaLivre
                 if (!driving && near && (destino - anchor).sqrMagnitude <= 4f * 4f) CompleteStage();
                 return false;
             }
+            if ((stage.type == CostaCampaign.StageType.WorldContact || !string.IsNullOrEmpty(stage.protegido)) && stage.type != CostaCampaign.StageType.KeyChoice &&
+                (player - anchor).sqrMagnitude <= 68f * 68f)
+                ApresentarContato(stage, anchor, player);
             switch (stage.type)
             {
                 case CostaCampaign.StageType.ReachLocation:
@@ -863,7 +862,14 @@ namespace CostaLivre
                             CompleteStage();
                         else if (escoltaSolo.TempoEsgotado)
                             Fail(L("Ride timed out. Pick up the passenger again.", "O tempo da corrida acabou. Busque o passageiro novamente."));
-                        else escoltaSolo.Present();
+                        else
+                        {
+                            escoltaSolo.Present();
+                            var passageiro = escoltaSolo.PassageiroDaHistoria;
+                            if (passageiro != null && caixaDoPassageiro == null)
+                                caixaDoPassageiro = CaixaProtegida(passageiro);
+                            if (caixaDoPassageiro != null) caixaDoPassageiro.enabled = passageiro != null;
+                        }
                         break;
                     }
                     if (driving && CurrentVehicle?.Invoke() == stage.vehicleId && speed <= .8f && near)
@@ -899,8 +905,6 @@ namespace CostaLivre
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.WorldContact:
-                    if (!driving && (player - anchor).sqrMagnitude < 30f * 30f)
-                        ApresentarContato(stage, anchor, player);
                     if (near && !driving && use)
                     {
                         string resposta = UsaContatoAlternativo(stage)
@@ -1018,21 +1022,25 @@ namespace CostaLivre
             baixa = false;
             if (!Active || IsReplica || dano <= 0)
                 return false;
+            if (NaOrigem(caixaDoContato)) return TryHit(caixaDoContato, dano, out baixa);
+            if (NaOrigem(caixaDaTestemunha)) return TryHit(caixaDaTestemunha, dano, out baixa);
+            if (NaOrigem(caixaDoPassageiro)) return TryHit(caixaDoPassageiro, dano, out baixa);
             foreach (Guard guard in guards)
+                if (guard.Health > 0 && NaOrigem(guard.Hitbox))
+                    return TryHit(guard.Hitbox, dano, out baixa);
+            return false;
+
+            bool NaOrigem(CapsuleCollider caixa)
             {
-                CapsuleCollider caixa = guard.Hitbox;
-                if (guard.Health <= 0 || caixa == null || !caixa.enabled || !caixa.gameObject.activeInHierarchy ||
+                if (caixa == null || !caixa.enabled || !caixa.gameObject.activeInHierarchy ||
                     !caixa.bounds.Contains(origem) || (caixa.ClosestPoint(origem) - origem).sqrMagnitude > .000004f)
-                    continue;
+                    return false;
                 Vector3 torax = caixa.transform.TransformPoint(caixa.center);
                 torax.y = origem.y;
                 Vector3 linha = torax - origem;
-                if (linha.sqrMagnitude > .001f && Vector3.Dot(direcao, linha.normalized) < .18f ||
-                    Physics.Linecast(origem, torax, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    continue;
-                return TryHit(caixa, dano, out baixa);
+                return (linha.sqrMagnitude <= .001f || Vector3.Dot(direcao, linha.normalized) >= .18f) &&
+                    !Physics.Linecast(origem, torax, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             }
-            return false;
         }
 
         internal bool TryHit(Collider hit, int damage) => TryHit(hit, damage, out _);
@@ -1042,12 +1050,18 @@ namespace CostaLivre
             kill = false;
             if (IsReplica || !Active || hit == null || damage <= 0)
                 return false;
-            if (hit == caixaDaTestemunha)
+            if (Current?.id != nodeId) return false;
+            bool feriuTestemunha = Acertou(caixaDaTestemunha);
+            if (feriuTestemunha || Acertou(caixaDoContato) || (escoltaSolo?.APeNaHistoria == true && Acertou(caixaDoPassageiro)))
             {
-                DamageSource = testemunha.Root.position;
-                Fail(L("The witness was hit.", "A testemunha foi ferida."));
+                DamageSource = hit.transform.position;
+                Fail(feriuTestemunha ? L("The witness was hit.", "A testemunha foi ferida.") :
+                    L("A mission ally was hit.", "Um aliado da missão foi ferido."));
                 return true;
             }
+            bool Acertou(CapsuleCollider caixa) => caixa != null && caixa.enabled && caixa.gameObject.activeInHierarchy &&
+                (hit == caixa || hit.transform.IsChildOf(caixa.transform));
+
             foreach (Guard guard in guards)
             {
                 if (guard.Health <= 0 || guard.Hitbox == null ||
@@ -1242,8 +1256,11 @@ namespace CostaLivre
                         return false;
                 }
             }
-            scene = new GameObject("Campaign objective");
-            scene.transform.SetParent(root, false);
+            if (scene == null)
+            {
+                scene = new GameObject("Campaign objective");
+                scene.transform.SetParent(root, false);
+            }
             for (int i = 0; i < spawnCount; i++)
             {
                 var saved = restored?[i];
@@ -1535,13 +1552,13 @@ namespace CostaLivre
             if (etapas == null || etapas.Length == 0 || stageIndex < etapas.Length - 1) return;
             var entrega = etapas[^1];
             if (entrega?.speaker != "Rui" || !CostaCampaign.TryPoint(entrega.anchor, out var ponto)) return;
-            bool perto = (jogador - ponto).sqrMagnitude < 30f * 30f;
+            bool perto = IsReplica && Active || (jogador - ponto).sqrMagnitude < 30f * 30f;
             if (worldContact?.Root != null && worldContact.Root.gameObject.activeSelf != perto)
                 worldContact.Root.gameObject.SetActive(perto);
             if (perto)
                 ApresentarContato(entrega, ponto, jogador);
             else if (worldContact == null)
-                contactSpawnChecked = false;
+                tentarContatoEm = 0f;
         }
 
         // O prólogo seguinte pode começar antes do próximo Step, que por sua
@@ -1552,41 +1569,62 @@ namespace CostaLivre
                 worldContact.Root.gameObject.SetActive(false);
         }
 
+        private static Vector3? PisoDoContato(Vector3 ponto)
+        {
+            if (!Physics.Raycast(ponto + Vector3.up * .5f, Vector3.down, out RaycastHit piso, 1.1f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .7f ||
+                Physics.CheckCapsule(piso.point + Vector3.up * .4f, piso.point + Vector3.up * 1.5f, .37f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return null;
+            return piso.point;
+        }
+
+        private static CapsuleCollider CaixaProtegida(HarborCharacter pessoa)
+        {
+            var caixa = pessoa.Root.gameObject.AddComponent<CapsuleCollider>();
+            caixa.center = Vector3.up * .91f;
+            caixa.height = 1.82f;
+            caixa.radius = .33f;
+            caixa.isTrigger = true;
+            return caixa;
+        }
+
         private void ApresentarContato(CostaCampaign.Stage etapa, Vector3 marco, Vector3 jogador)
         {
-            if (!contactSpawnChecked)
+            if (worldContact == null)
             {
-                contactSpawnChecked = true;
-                foreach (var offset in ContactOffsets)
+                Vector3 ponto;
+                if (IsReplica)
                 {
-                    Vector3 ponto = marco + offset;
-                    if (!Physics.Raycast(ponto + Vector3.up * .8f, Vector3.down, out RaycastHit piso, 2f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .66f)
-                        continue;
-                    ponto = piso.point;
-                    if (Physics.CheckCapsule(ponto + Vector3.up * .35f, ponto + Vector3.up * 1.35f, .28f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                        continue;
-                    if (scene == null)
-                    {
-                        scene = new GameObject("Campaign contact");
-                        scene.transform.SetParent(root, false);
-                    }
-                    string nome = ContatoDaEtapa(etapa);
-                    Color roupa = nodeId == CostaCampaignDefinition.OndaCurta && nome == "Tomé"
-                        ? HarborBlockout.Amber : nome == "Lia" ? new Color(.23f, .51f, .54f) :
-                        nome == "Duda" ? new Color(.62f, .36f, .21f) : new Color(.28f, .35f, .54f);
-                    worldContact = art.Person(nome, scene.transform, ponto, roupa);
-                    if (nodeId == CostaCampaignDefinition.MareDeTinta)
-                        art.VestirCena(worldContact, nome == "Íris" ? "Arquivo" : "Marujo", roupa);
-                    else if (nodeId == CostaCampaignDefinition.OndaCurta)
-                        art.VestirCena(worldContact, nome == "Tomé" ? "Faroleiro" : "Estafeta", roupa);
-                    worldContact.Animate(HarborCharacter.Motion.Idle);
-                    break;
+                    // Só o anfitrião decide se há chão e espaço para o personagem.
+                    ponto = ReplicaState?.Invoke()?.aliadoEmCena ?? Vector3.zero;
+                    if (ponto == Vector3.zero) return;
                 }
+                else
+                {
+                    if (elapsed < tentarContatoEm) return;
+                    tentarContatoEm = elapsed + .75f;
+                    if (CostaCampaignExecution.PosicionarContato(etapa, marco, PisoDoContato) is not Vector3 livre)
+                        return;
+                    ponto = livre;
+                }
+                if (scene == null)
+                {
+                    scene = new GameObject("Campaign contact");
+                    scene.transform.SetParent(root, false);
+                }
+                string nome = ContatoDaEtapa(etapa) ?? etapa.protegido;
+                Color roupa = nodeId == CostaCampaignDefinition.OndaCurta && nome == "Tomé"
+                    ? HarborBlockout.Amber : nome == "Lia" ? new Color(.23f, .51f, .54f) :
+                    nome == "Duda" ? new Color(.62f, .36f, .21f) : new Color(.28f, .35f, .54f);
+                worldContact = art.Person(nome, scene.transform, ponto, roupa);
+                if (!string.IsNullOrEmpty(etapa.protegido) || nodeId == "mare_08")
+                    caixaDoContato = CaixaProtegida(worldContact);
+                if (nodeId == CostaCampaignDefinition.MareDeTinta)
+                    art.VestirCena(worldContact, nome == "Íris" ? "Arquivo" : "Marujo", roupa);
+                else if (nodeId == CostaCampaignDefinition.OndaCurta)
+                    art.VestirCena(worldContact, nome == "Tomé" ? "Faroleiro" : "Estafeta", roupa);
+                worldContact.Animate(HarborCharacter.Motion.Idle);
             }
-            if (worldContact?.Root == null)
-                return;
             Vector3 olhar = jogador - worldContact.Root.position;
             olhar.y = 0f;
             if (olhar.sqrMagnitude > .04f)
@@ -1596,6 +1634,7 @@ namespace CostaLivre
 
         private void ClearScene(bool manterContato = false)
         {
+            testemunha?.Release();
             testemunha = null;
             caixaDaTestemunha = null;
             tempoLongeDoCombate = 0f;
@@ -1610,7 +1649,9 @@ namespace CostaLivre
             proximaTentativaDeAparicao = 0f;
             tentativasDeAparicao = 0;
             motivoDaFalha = null;
-            contactSpawnChecked = pistasMontadas = false;
+            tentarContatoEm = 0;
+            caixaDoContato = null;
+            pistasMontadas = false;
             worldContact?.Release();
             worldContact = null;
             foreach (Guard guard in guards)
@@ -1635,11 +1676,7 @@ namespace CostaLivre
                     scene.transform.SetParent(root, false);
                 }
                 testemunha = art.Person("Testemunha do hospital", scene.transform, destino, new Color(.27f, .53f, .52f));
-                caixaDaTestemunha = testemunha.Root.gameObject.AddComponent<CapsuleCollider>();
-                caixaDaTestemunha.center = Vector3.up * .91f;
-                caixaDaTestemunha.height = 1.82f;
-                caixaDaTestemunha.radius = .33f;
-                caixaDaTestemunha.isTrigger = true;
+                caixaDaTestemunha = CaixaProtegida(testemunha);
             }
             Vector3 passo = destino - testemunha.Root.position;
             Vector3 rumo = Vector3.ProjectOnPlane(passo, Vector3.up);
@@ -1665,6 +1702,14 @@ namespace CostaLivre
             {
                 var contato = no.stages[stageIndex];
                 notice?.Invoke(L(contato.responseEn, contato.responsePt));
+            }
+            bool falhou = state.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned;
+            if (falhou)
+            {
+                if (!failed || scene != null) ClearScene();
+                nodeId = no.id; replicaRun = state.runId; stageIndex = state.stage;
+                failed = true; complete = false;
+                return;
             }
             if (nodeId != no.id || replicaRun != state.runId || stageIndex != state.stage || guards.Count != state.guards.Length)
             {

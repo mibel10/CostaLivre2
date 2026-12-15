@@ -76,7 +76,7 @@ namespace CostaLivre
 
             CostaCampaign.Stage Resgate()
             {
-                var etapa = Combat("galpao", 3, "Clear a path for Nando", "Abra caminho para Nando");
+                var etapa = Proteger(Combat("galpao", 3, "Clear a path for Nando", "Abra caminho para Nando"), "Nando");
                 etapa.timeLimit = 180f;
                 return etapa;
             }
@@ -163,7 +163,7 @@ namespace CostaLivre
                     escolhas[0].pt = "Entregar o crachá do porto a Rui";
                     var entrega = Decision(destino, "Walk into the alley to meet Rui, the mechanic",
                         "Encontre Rui, o mecânico, a pé no beco");
-                    entrega.speaker = "Rui";
+                    entrega.protegido = entrega.speaker = "Rui";
                     etapas[percurso.Length] = entrega;
                 }
                 else
@@ -220,8 +220,8 @@ namespace CostaLivre
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
                     "The crew is trapped on the jetty. We have one boat left.", "A tripulação ficou presa no píer. Sobrou um barco.",
                     EntradaDaMarina(),
-                    Combat("marina", 4, "Reach the stranded crew", "Abra caminho até a tripulação"),
-                    SaidaDaMarina()),
+                    Proteger(Combat("marina", 4, "Reach the stranded crew", "Abra caminho até a tripulação"), "Célia"),
+                    Proteger(SaidaDaMarina(), "Célia")),
                 Capitulo(8, "ponte", "Blackout Night", "A Noite do Apagão", "Rui",
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
@@ -247,16 +247,16 @@ namespace CostaLivre
                     Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
-                    Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"),
+                    Proteger(Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"), "Testemunha"),
                     Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto"), Fuga(3)),
                 Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
                     "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
                     Reach("entrada_hospital", "Reach the hospital", "Chegue ao hospital"),
                     Combat("entrada_hospital", 4, "Secure the hospital entrance", "Garanta o acesso ao hospital"),
                     Terminal("terminal_hospital", "Unlock the witness records on floor 3", "Libere a ficha da testemunha no terceiro andar"),
-                    Inserida(Combat("enfermaria_hospital", 3, "Clear the ward before moving the witness",
-                        "Libere a enfermaria antes de retirar a testemunha")),
-                    Loot("enfermaria_hospital", "Find the witness on floor 2", "Encontre a testemunha na enfermaria do segundo andar"),
+                    Inserida(Proteger(Combat("enfermaria_hospital", 3, "Clear the ward before moving the witness",
+                        "Libere a enfermaria antes de retirar a testemunha"), "Testemunha")),
+                    Proteger(Loot("enfermaria_hospital", "Find the witness on floor 2", "Encontre a testemunha na enfermaria do segundo andar"), "Testemunha"),
                     ExtrairTestemunha(),
                     Via(9, "saida_santa_luz", 4, "The team split up. Leave Santa Luz", "A equipe se dividiu. Saia de Santa Luz"),
                     Levar(9, "regional", "Cross the Antutu checkpoint", "Passe pela barreira de Antutu"),
@@ -357,8 +357,8 @@ namespace CostaLivre
                     new[]
                     {
                         Reach("porto", "Reach the port warehouse", "Chegue ao galpão do porto"),
-                        Combat("porto", 5, "Eliminate the kidnapping crew", "Elimine os capangas do sequestro"),
-                        Loot("porto", "Grab the marked car key", "Pegue a chave do carro marcado"),
+                        Proteger(Combat("porto", 5, "Eliminate the kidnapping crew", "Elimine os capangas do sequestro"), "Duda"),
+                        Proteger(Loot("porto", "Grab the marked car key", "Pegue a chave do carro marcado"), "Duda"),
                         Delivery("oficina", "Bring the marked car back to the workshop", "Leve o carro marcado de volta à oficina"),
                         Decision("oficina", "Choose Duda's future", "Escolha o futuro de Duda")
                     },
@@ -803,10 +803,16 @@ namespace CostaLivre
             next = final, needs = requer, earns = CostaCampaign.EpilogoConcluido
         };
 
+        private static CostaCampaign.Stage Proteger(CostaCampaign.Stage etapa, string pessoa)
+        {
+            etapa.protegido = pessoa;
+            return etapa;
+        }
+
         private static CostaCampaign.Stage Contato(string marco, string pessoa, string en, string pt,
             string respostaEn, string respostaPt) => new()
         {
-            type = CostaCampaign.StageType.WorldContact, anchor = marco, speaker = pessoa,
+            type = CostaCampaign.StageType.WorldContact, anchor = marco, speaker = pessoa, protegido = pessoa,
             en = en, pt = pt, responseEn = respostaEn, responsePt = respostaPt
         };
 

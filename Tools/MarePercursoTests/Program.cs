@@ -407,6 +407,7 @@ namespace CostaLivre
             {
                 Application.persistentDataPath=temp.FullName;
                 new HarborRun().TestarRetomadaReborn(temp.FullName);
+                new HarborRun().TestarProtegidos(temp.FullName);
                 for (int i=0;i<32;i++)
                 {
                     var jogo=new HarborRun();

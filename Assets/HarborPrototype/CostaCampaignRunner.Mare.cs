@@ -240,7 +240,7 @@ namespace CostaLivre
             // É um fiscal civil, sem combate. Não crie um detector invisível
             // se não foi possível encontrar um piso para o personagem.
             bool naArea = !dirigindo && Mathf.Abs(jogador.y - ponto.y) <= 1.5f && CostaJobs.Near(jogador, ponto, 8f);
-            if (!contactSpawnChecked && CostaJobs.Near(jogador, ponto, 32f))
+            if (worldContact == null && CostaJobs.Near(jogador, ponto, 32f))
                 ApresentarContato(etapa, ponto + Vector3.back * 5.5f, jogador);
             bool visto = false;
             if (worldContact?.Root != null && CostaJobs.Near(jogador, ponto, 40f))

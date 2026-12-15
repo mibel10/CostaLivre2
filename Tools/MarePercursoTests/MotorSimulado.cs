@@ -168,14 +168,15 @@ namespace UnityEngine
         public const int DefaultRaycastLayers = 1;
         static readonly Collider Chao = new GameObject("piso").AddComponent<Collider>();
         public static bool SemPiso, Bloqueado;
+        public static float PisoDoEnsaio;
         public static RaycastHit[] Foto = Array.Empty<RaycastHit>();
         public static void SyncTransforms() { }
         public static bool Raycast(Vector3 a,Vector3 d,float r,int m,QueryTriggerInteraction t) =>
             Raycast(a,d,out _,r,m,t);
         public static bool Raycast(Vector3 a,Vector3 d,out RaycastHit hit,float r,int m,QueryTriggerInteraction t)
         {
-            hit = new(new(a.x,0,a.z),Vector3.up,Chao);
-            return !SemPiso && a.y >= 0 && a.y <= r && d.y < 0;
+            hit = new(new(a.x,PisoDoEnsaio,a.z),Vector3.up,Chao);
+            return !SemPiso && a.y >= PisoDoEnsaio && a.y - PisoDoEnsaio <= r && d.y < 0;
         }
         public static RaycastHit[] RaycastAll(Vector3 a,Vector3 d,float r,int m,QueryTriggerInteraction t) => Foto;
         public static bool Linecast(Vector3 a,Vector3 b,int m,QueryTriggerInteraction t) => Bloqueado;

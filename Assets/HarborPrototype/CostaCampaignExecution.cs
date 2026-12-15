@@ -32,6 +32,8 @@ namespace CostaLivre
             public bool savePending;
             public bool temTestemunha;
             public Vector3 testemunha;
+            // Só no snapshot do host. Zero indica ausência; nunca é uma posição enviada pelo jogador.
+            public Vector3 aliadoEmCena;
             public float tempoLongeDoCombate;
             public GuardState[] guards = Array.Empty<GuardState>();
             internal State Copy()
@@ -130,6 +132,13 @@ namespace CostaLivre
 
         internal static State AtualizarEtapas(State state, CostaCampaign.Node node)
         {
+            // Um snapshot reaproveitado como checkpoint não fixa um ator sobre
+            // uma vaga já ocupada. O solo/host revalida o piso na nova cena.
+            if (state != null && state.aliadoEmCena.sqrMagnitude != 0f && state.guards is { Length: <= 8 })
+            {
+                state = state.Copy();
+                state.aliadoEmCena = default;
+            }
             if (state != null && node?.edicaoEtapas == 3 && state.node == node.id &&
                 state.version == Version && state.edicao is >= 0 and <= 2 && state.stage >= 0 &&
                 state.guards != null && state.guards.Length <= 8)
@@ -212,6 +221,24 @@ namespace CostaLivre
             return copia;
         }
 
+        private static readonly Vector3[] RecuosDoContato =
+        {
+            new(1.5f, 0f, .5f), new(-1.5f, 0f, .5f), new(1.5f, 0f, -1.2f), new(-1.55f, 0f, -1.5f)
+        };
+
+        internal static Vector3? PosicionarContato(CostaCampaign.Stage etapa, Vector3 marco,
+            Func<Vector3, Vector3?> pisoLivre)
+        {
+            if (etapa == null) return null;
+            // O resgate deve começar no mesmo local em que a testemunha foi vista.
+            if (etapa.anchor == "enfermaria_hospital" && pisoLivre(marco) is Vector3 origem)
+                return origem;
+            foreach (var recuo in RecuosDoContato)
+                if (pisoLivre(marco + recuo) is Vector3 ponto && Math.Abs(ponto.y - marco.y) < .6f)
+                    return ponto;
+            return null;
+        }
+
         internal static bool Habilitada(CostaCampaign.Node node, CostaCampaign.Stage etapa, CostaCampaign.Progress p)
         {
             int precisa = etapa.requiresAnyFlag;
@@ -289,6 +316,10 @@ namespace CostaLivre
                 (state.outcome == Outcome.Ready) != (state.stage == total) || state.guards == null || state.guards.Length > 8 ||
                 state.guards.Length > 0 && (state.stage >= total || node.stages[state.stage].type != CostaCampaign.StageType.CombatEliminate)
                 || state.temTestemunha && (state.stage >= total || !node.stages[state.stage].escoltarTestemunha || !Point(state.testemunha))
+                || state.aliadoEmCena.sqrMagnitude != 0f && (state.stage >= total || !Point(state.aliadoEmCena) ||
+                    string.IsNullOrEmpty(node.stages[state.stage].protegido) ||
+                    !CostaCampaign.StagePoint(node, node.stages[state.stage], out var marco) ||
+                    (state.aliadoEmCena - marco).sqrMagnitude > 3f * 3f)
                 || !float.IsFinite(state.tempoLongeDoCombate) || state.tempoLongeDoCombate < 0f)
                 return false;
             for (int i = 0; i < state.guards.Length; i++)

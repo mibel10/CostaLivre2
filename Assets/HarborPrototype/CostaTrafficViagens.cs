@@ -187,24 +187,30 @@ namespace CostaLivre
 
             Vector3 rumo = delta / restante;
             float guinada = Mathf.Abs(Mathf.DeltaAngle(carro.yaw, Yaw(rumo)));
-            int sinal = SignalAt(destino);
-            bool vermelho = sinal >= 0 && !Green(sinal, Mathf.Abs(rumo.x) > .5f, HoraDosSinais, solo: true);
-            float reter = 5f;
-            if (sinal == CostaVidaDaOrla.IndiceSinal)
-            {
-                reter = CostaVidaDaOrla.LinhaDeRetencao(destino.x,destino.z,rumo.x,rumo.z);
-                if (restante < reter - .05f) vermelho = false;
-            }
-            float velocidade = vermelho ? Mathf.Sqrt(5f * Mathf.Max(0, restante - reter)) :
-                Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
+            Vector3 saida = v.Passo + 1 < v.N ? cruzamentos[v.Nos[v.Passo + 1]] :
+                LocalRoutes[v.RotaFinal][(v.Final + 1) % PontosPorLaco];
+            Vector3 entrada = destino - cruzamentos[a];
+            Vector3 eixo = entrada.sqrMagnitude > .01f ? entrada.normalized : rumo;
+            float ateCanto = Vector3.Dot(delta, eixo);
+            bool vermelho = ReterNaEsquina(slot, destino, eixo, saida, ateCanto, out float reter);
+            float velocidade = Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
+            Vector3 trecho = saida - destino;
+            if (trecho.sqrMagnitude > .01f && Vector3.Dot(eixo, trecho.normalized) < .9f)
+                velocidade = Mathf.Min(velocidade, CostaFluxoViario.VelocidadeDaCurva(restante, chuvaLocal));
+            if (vermelho)
+                velocidade = Mathf.Min(velocidade, CostaFluxoViario.ParaReter(ateCanto - reter, chuvaLocal));
             velocidade = Mathf.Min(velocidade, guinada > 35f ? 2.5f : 8.5f);
-            float sonda = Mathf.Min(restante + .3f, Mathf.Max(2.3f, carro.speed * .9f));
+            float sonda = CostaFluxoViario.DistanciaDaSonda(carro.speed, restante, chuvaLocal);
             float folga = DistanciaDoBloqueio(veiculo, carro.position, rumo, sonda,
                 out bool completa, out carro.cedendoAosPedestres);
-            float alvo = completa ? Mathf.Min(velocidade, Mathf.Sqrt(8f * Mathf.Max(0f, folga - 1.55f))) : 0f;
-            carro.speed = Mathf.MoveTowards(carro.speed, alvo, dt * (alvo < carro.speed ? 8f : 3.4f));
-            float passo = Mathf.Min(restante, carro.speed * dt);
-            if (vermelho) passo = Mathf.Min(passo, Mathf.Max(0f, restante - reter));
+            float lider = VelocidadeDoLider(slot, rumo, folga, out bool aguardarFila);
+            float alvo = completa ? CostaFluxoViario.Seguir(velocidade, folga, lider, chuvaLocal) : 0f;
+            if (simulationTime < colisaoAte[slot]) carro.speed = alvo = 0f;
+            carro.speed = CostaFluxoViario.Aproximar(carro.speed, alvo, dt, chuvaLocal);
+            // O último vértice admite 70 cm de tolerância. Não desloque a
+            // linha de retenção se o carro começou este trecho fora do eixo.
+            float passo = CostaFluxoViario.Avanco(carro.speed * dt, restante, vermelho,
+                reter + (restante - ateCanto));
             float novoRumo = Mathf.MoveTowardsAngle(carro.yaw, Yaw(rumo), dt * 112f);
             if (passo > .001f && completa && folga > passo + .52f &&
                 veiculo.TrajetoLivre(carro.position, carro.position + rumo * passo, Quaternion.Euler(0, carro.yaw, 0),
@@ -214,12 +220,19 @@ namespace CostaLivre
             {
                 carro.position += rumo * passo;
                 carro.yaw = novoRumo;
+                if (vermelho && Vector3.Dot(destino - carro.position, eixo) <= reter + .001f)
+                    carro.speed = 0f;
             }
             else carro.speed = 0f;
             bool mudou = veiculo.ApplyNetwork(carro.position, carro.yaw, carro.speed, true);
             veiculo.SetRunningLights(noite);
 
-            bool parado = !vermelho && alvo < .4f && folga > 0f;
+            // Inclui rejeição de giro, ausência de piso e sobreposição inicial:
+            // nesses casos a sonda pode estar livre mas o carro não avançou.
+            bool parado = carro.speed < .4f && !(vermelho && ateCanto <= reter + 1f) &&
+                !aguardarFila && simulationTime >= colisaoAte[slot] &&
+                !carro.cedendoAosPedestres &&
+                !observers.Blocks(carro.position, carro.position + rumo * (sonda + 2.6f), 1.05f, 1.8f);
             int travou = progress[slot].Tick(simulationTime, carro.position.x, carro.position.z, parado);
             if (travou >= 3 && simulationTime >= v.TentarEm &&
                 (carro.position - cruzamentos[a]).sqrMagnitude >= 6f * 6f &&

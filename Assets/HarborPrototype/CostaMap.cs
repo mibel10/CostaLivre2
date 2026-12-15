@@ -88,6 +88,7 @@ namespace CostaLivre
             new(CostaRobberies.Sites[8].Point, Kind.Robbery, "Vice Restaurant", "Restaurante Vice"),
             new(CostaCity.GunCounter, Kind.Shop, "Gun shop", "Loja de armas"),
             new(CostaCity.Station, Kind.Police, "Police station", "Delegacia"),
+            new(new Vector3(42,0,18), Kind.Landmark, "Sails Beach", "Praia das Velas"),
             new(CostaCity.ParkGate, Kind.Landmark, "Mirante Park", "Parque Mirante"),
             new(HarborBlockout.Safehouse, Kind.Safehouse, "Safehouse", "Esconderijo"),
             new(CostaCity.Estate[0], Kind.Home, "Vila 01", "Vila 01"),
@@ -934,7 +935,7 @@ namespace CostaLivre
 
         private static bool OnLand(Vector3 position)
         {
-            return CostaArquipelago.Terra(position) || CostaCity.OnRegionalLand(position) || (position.x >= -152 && position.z >= -64 && position.z <= 168
+            return CostaCity.NaPraia(position) || CostaArquipelago.Terra(position) || CostaCity.OnRegionalLand(position) || (position.x >= -152 && position.z >= -64 && position.z <= 168
                 && position.x <= (position.z >= 22 ? 78 : 25));
         }
 
@@ -1005,6 +1006,8 @@ namespace CostaLivre
                 paint(new Rect(district.Area.xMin, district.Center - 4, district.Area.width, 8), Street);
             }
             paint(CostaCity.HighwayArea, Street);
+            foreach (Rect areia in CostaCity.Areais)
+                paint(areia, new Color(.47f, .39f, .28f));
 
             foreach (Rect building in buildings)
                 paint(building, Buildings);

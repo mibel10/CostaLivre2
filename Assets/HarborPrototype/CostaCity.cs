@@ -194,7 +194,8 @@ namespace CostaLivre
             BordaDaMarina(CostaArquipelago.NorteDaMarina, 168f);
             Barrier(new(-63.5f, 1.15f, -64), new(177, 2.3f, 0.5f));
             Barrier(new(25, 1.15f, -43), new(0.5f, 2.3f, 42));
-            Barrier(new(51.5f, 1.15f, 22), new(53, 2.3f, 0.5f));
+            foreach (float etapa in MontarPraias(fatia))
+                yield return .06f * etapa;
 
             // A Armaria ocupa a calçada oeste da Av. 18: o poste daquela faixa não fica dentro do salão.
             Rect armaria = new(GunShop.x - 6f, GunShop.z - 2f, 12f, 11f);

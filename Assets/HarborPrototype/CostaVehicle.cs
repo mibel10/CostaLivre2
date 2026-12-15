@@ -137,6 +137,24 @@ namespace CostaLivre
             pisoDosEixos.Aproximar(alvoDosEixos, dt);
         }
 
+        // Só quando existe um efeito para tocar. Reaproveita o plano da
+        // suspensão inclusive na pose remota; não lance novos raios nem
+        // aplique som de piso se todas as rodas estiverem suspensas.
+        internal bool ContatoSonoro(ref int inicio, out Vector3 ponto, out CostaAcousticScene.Floor material)
+        {
+            for (int j = 0; j < wheels.Length; j++)
+            {
+                int i = (inicio + j) % wheels.Length;
+                if (contatoDeRoda[i] == null || !LerPegada(i, out ponto, out _)) continue;
+                inicio = (i + 1) % wheels.Length;
+                material = mapaDaPista.Acoustics.PisoDeRoda(contatoDeRoda[i], pontoDoPiso[i], mapaDaPista.Damage);
+                return true;
+            }
+            ponto = default;
+            material = default;
+            return false;
+        }
+
         private static float AtritoBase(CostaAcousticScene.Floor piso) => piso switch
         {
             CostaAcousticScene.Floor.Sand => .68f,

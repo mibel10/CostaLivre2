@@ -1,4 +1,7 @@
 using UnityEngine;
+using Piso = CostaLivre.CostaAcousticScene.Floor;
+using Textura = CostaLivre.CostaSomDeConducao.Textura;
+using Resposta = CostaLivre.CostaSomInteracao.Resposta;
 
 namespace CostaLivre
 {
@@ -48,44 +51,15 @@ namespace CostaLivre
         private float exhaustGain;
         private AudioClip engineClip;
         private float engineGain;
-        private float enginePitch = .75f, pulsoDaMarcha;
+        private float enginePitch = .75f;
         private CostaVehicle motorEmUso;
-        private int marchaDoMotor;
-        private static readonly float[] FaixasDeMarcha = { 0f, .17f, .33f, .52f, .73f, .90f, 1.15f };
+        private CostaSomDeConducao somDaVia;
+        private CostaVehicle rodasEmUso;
+        private int rodaSonora, varianteDoPneu;
+        private readonly CostaSomInteracao[] interacoes = new CostaSomInteracao[(int)Cue.Buzina + 1];
 
-        private readonly struct TimbreDeMotor
-        {
-            internal readonly float Base, Faixa, Ganho, Queda, Posicao;
-            internal TimbreDeMotor(float tom, float faixa, float ganho, float queda, float posicao)
-            {
-                Base = tom; Faixa = faixa; Ganho = ganho; Queda = queda; Posicao = posicao;
-            }
-        }
+        internal static int MarchaSonora(float speed, int anterior) => CostaSomDeConducao.SelecionarMarcha(speed, anterior);
 
-        private static TimbreDeMotor Timbre(CostaVehicle.Style categoria) => categoria switch
-        {
-            CostaVehicle.Style.Compact => new(.90f, .44f, .92f, .105f, .72f),
-            CostaVehicle.Style.Executive => new(.67f, .31f, .84f, .080f, .82f),
-            CostaVehicle.Style.Kombi => new(.65f, .32f, 1.08f, .14f, -.94f),
-            CostaVehicle.Style.Voluta => new(.84f, .63f, 1.04f, .14f, -.85f),
-            CostaVehicle.Style.Arraia => new(.72f, .76f, 1.14f, .17f, -1.23f),
-            CostaVehicle.Style.Vertice => new(.66f, .65f, 1.12f, .13f, -.86f),
-            CostaVehicle.Style.Super or CostaVehicle.Style.Track => new(.75f, .56f, 1.07f, .13f, -.7f),
-            CostaVehicle.Style.StreetBike => new(.93f, .63f, 1f, .105f, .02f),
-            CostaVehicle.Style.Cruiser => new(.61f, .41f, 1.11f, .095f, .03f),
-            _ => new(.74f, .45f, 1f, .12f, .72f)
-        };
-
-        internal static int MarchaSonora(float speed, int anterior)
-        {
-            // A folga entre subida/descida evita tremular no limiar com aceleração leve.
-            int marcha = Mathf.Clamp(anterior, 0, FaixasDeMarcha.Length - 2);
-            while (marcha < FaixasDeMarcha.Length - 2 && speed > FaixasDeMarcha[marcha + 1] + .019f)
-                marcha++;
-            while (marcha > 0 && speed < FaixasDeMarcha[marcha] - .025f)
-                marcha--;
-            return marcha;
-        }
         private float nextBrake;
         private int varianteDePouso;
         private readonly CostaImpactParticles particles;
@@ -143,7 +117,16 @@ namespace CostaLivre
             particles.UpdateFloorMarks();
         }
 
-        internal void WarmSteps(int surface) => footsteps.Warm(surface);
+        // A carga do mundo já cede um quadro entre os nove pisos. Distribua
+        // estes clipes pequenos ali, não no primeiro engate ou impacto.
+        private static readonly Cue[] PreparoDeRua = { Cue.Brake, Cue.Lock, Cue.Wood, Cue.Earth, Cue.Concrete,
+            Cue.MetalHit, Cue.Glass, Cue.Purchase, Cue.Sale };
+
+        internal void WarmSteps(int surface)
+        {
+            footsteps.Warm(surface);
+            if ((uint)surface < PreparoDeRua.Length) Get(PreparoDeRua[surface]);
+        }
         internal CostaAcousticScene.Floor SuperficieDePasso(Vector3 ponto) => acousticScene.FloorAt(ponto, surfaces);
         internal CostaAcousticScene.Floor SuperficieDaRoda(Collider apoio, Vector3 ponto) =>
             acousticScene.PisoDeRoda(apoio, ponto, surfaces);
@@ -175,11 +158,18 @@ namespace CostaLivre
                 particles.Footfall(floor, contact, normal, Application.isMobilePlatform);
         }
 
-        internal void Play(Cue cue, float volume = CostaFeelConfig.VolumeAssinatura)
+        internal void Play(Cue cue, float volume = CostaFeelConfig.VolumeAssinatura) =>
+            TocarConfirmacao(cue, volume, null);
+
+        internal void PlayWithPitch(Cue cue, float volume, float pitch) =>
+            TocarConfirmacao(cue, volume, float.IsFinite(pitch) ? Mathf.Clamp(pitch, .5f, 2f) : 1f);
+
+        private void TocarConfirmacao(Cue cue, float volume, float? tom)
         {
-            if (volume <= 0f)
+            if (!(volume > 0f) || !float.IsFinite(volume))
                 return;
-            int prioridade = cue is Cue.Wasted or Cue.Hurt or Cue.Alert ? 75 : 96;
+            bool resultado = cue is Cue.Purchase or Cue.Loot or Cue.Sale or Cue.Reward;
+            int prioridade = cue is Cue.Wasted or Cue.Hurt or Cue.Alert ? 75 : resultado ? 89 : 96;
             AudioSource disponivel = null;
             foreach (AudioSource fonte in feedback)
             {
@@ -194,35 +184,54 @@ namespace CostaLivre
             }
             if (disponivel == null)
                 return;
+            if (resultado)
+            {
+                if (!interacoes[(int)cue].Tentar(Time.unscaledTime, out float sequencia)) return;
+                tom ??= sequencia;
+            }
+            // Definir o tom ANTES do Play, na voz realmente reservada. Buscar
+            // por clipe depois poderia desafinar outra instância já em curso.
             disponivel.Stop();
             CostaAudioMix.Roteiar(disponivel, CanalDoCue(cue));
             disponivel.clip = Get(cue);
             disponivel.priority = prioridade;
-            disponivel.pitch = cue is Cue.Lock or Cue.Wasted or Cue.Discovery or Cue.LiftChime
+            disponivel.pitch = tom ?? (cue is Cue.Lock or Cue.Wasted or Cue.Discovery or Cue.LiftChime
                 ? 1f
-                : UnityEngine.Random.Range(CostaFeelConfig.PitchVariacaoMin, CostaFeelConfig.PitchVariacaoMax);
+                : UnityEngine.Random.Range(CostaFeelConfig.PitchVariacaoMin, CostaFeelConfig.PitchVariacaoMax));
             float teto = cue is Cue.PanelOpen or Cue.PanelClose or Cue.Loot or Cue.ReloadOut or Cue.ReloadIn
                 ? CostaFeelConfig.VolumeFrequente
                 : cue is Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Hurt
                     ? CostaFeelConfig.VolumeArma
                     : CostaFeelConfig.VolumeAssinatura;
-            float ganho = cue is Cue.PanelOpen or Cue.PanelClose ? .75f : 1f;
+            // O banco gravado de compra/venda chega cerca de 8/11 dB
+            // acima da confirmação. Não aplique a correção ao tom de reserva.
+            float ganho = cue is Cue.PanelOpen or Cue.PanelClose ? .75f :
+                amostras[(int)cue] == null ? 1f : cue == Cue.Sale ? .37f : cue == Cue.Purchase ? .50f : 1f;
             disponivel.volume = Mathf.Clamp01(Mathf.Min(volume, teto) * ganho);
             disponivel.Play();
         }
 
-        internal void PlayWithPitch(Cue cue, float volume, float pitch)
+        // Terminais, serviços e recusas: o aviso é produzido depois do
+        // resultado da transação, nunca na tentativa feita pelo cliente.
+        internal void RespostaDeInteracao(int aviso)
         {
-            if (volume <= 0f)
-                return;
-            Play(cue, volume);
-            foreach (AudioSource fonte in feedback)
+            switch (CostaSomInteracao.Interpretar(aviso))
             {
-                if (fonte.isPlaying && fonte.clip == Get(cue))
-                {
-                    fonte.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
+                case Resposta.Pagamento:
+                    Play(Cue.Reward);
                     break;
-                }
+                case Resposta.Negada:
+                    PlayWithPitch(Cue.PanelClose, .16f, .76f);
+                    break;
+                case Resposta.Terminal:
+                    PlayWithPitch(Cue.PanelOpen, .16f, 1.14f);
+                    break;
+                case Resposta.Atendimento:
+                    PlayWithPitch(Cue.Reward, .23f, 1.12f);
+                    break;
+                case Resposta.Transacao:
+                    PlayWithPitch(Cue.Lock, .24f, 1.04f);
+                    break;
             }
         }
 
@@ -455,115 +464,156 @@ namespace CostaLivre
 
         private float proximaFaisca;
 
-        internal void Drive(CostaVehicle vehicle, float throttle, AudioClip amostra, bool nitroActive, bool drifting)
+        internal void PararVeiculo()
         {
-            float speed = vehicle != null ? Mathf.Clamp01(vehicle.TopSpeed > 0f ? vehicle.Speed / vehicle.TopSpeed : 0f) : 0f;
-            float load = Mathf.Clamp01(Mathf.Abs(throttle));
-            float dt = Mathf.Min(.10f, Time.unscaledDeltaTime);
-            float blend = 1f - Mathf.Exp(-8f * dt);
-            float volume = 0f;
-            float targetPitch = enginePitch;
-            float motorZ = 0f;
-            if (vehicle != null)
-            {
-                if (vehicle.TireMask != 0 && vehicle.Speed > 5f && Time.time >= proximaFaisca &&
-                    !CostaTvSettings.ReduzirClaroes)
-                {
-                    proximaFaisca = Time.time + .38f;
-                    vehicle.FaiscasDoAro(this);
-                }
-                TimbreDeMotor timbre = Timbre(vehicle.VisualStyle);
-                motorZ = timbre.Posicao;
-                int anterior = marchaDoMotor;
-                bool mudouDeCarro = motorEmUso != vehicle;
-                motorEmUso = vehicle;
-                marchaDoMotor = MarchaSonora(speed, mudouDeCarro ? 0 : anterior);
-                if (mudouDeCarro)
-                    pulsoDaMarcha = 0f;
-                else if (marchaDoMotor > anterior && load > .2f && !drifting)
-                    pulsoDaMarcha = 1f;
-                else
-                    pulsoDaMarcha = Mathf.MoveTowards(pulsoDaMarcha, 0f, dt * 6.2f);
-
-                float giro = Mathf.InverseLerp(FaixasDeMarcha[marchaDoMotor],
-                    FaixasDeMarcha[marchaDoMotor + 1], speed);
-                giro = Mathf.Max(giro * .76f + speed * .21f, load * (drifting ? .76f : .39f));
-                targetPitch = Mathf.Clamp(timbre.Base + giro * timbre.Faixa + (nitroActive ? .09f : 0f)
-                    - timbre.Queda * pulsoDaMarcha, .58f, 1.58f);
-                float corpoDoMotor = vehicle.IsBike ? .86f : 1f;
-                volume = (.085f + speed * .095f + load * .125f + (nitroActive ? .028f : 0f))
-                    * timbre.Ganho * corpoDoMotor * (1f - .27f * pulsoDaMarcha);
-            }
-            else
-            {
-                motorEmUso = null;
-                pulsoDaMarcha = 0f;
-            }
-            engineGain = Mathf.Lerp(engineGain, volume, blend);
-            enginePitch = Mathf.Lerp(enginePitch, targetPitch, blend);
-            if (vehicle != null)
-            {
-                AudioClip clip = amostra != null && amostra.loadState == AudioDataLoadState.Loaded
-                    ? amostra : Get(vehicle.IsBike ? Cue.BikeEngine : Cue.CarEngine);
-                Vector3 motor = vehicle.Root.TransformPoint(new Vector3(0, .60f, motorZ));
-                if (!engine.Playing || engineClip != clip)
-                    engine.Play(clip, motor, engineGain, 4f, 32f, 84, enginePitch, true, spatialAudio,
-                        CostaAudioMix.Canal.Veiculos);
-                engineClip = clip;
-                float clausura = Mathf.Clamp01(spatialAudio.Enclosure);
-                // Cabine e interior reduzem o brilho sem tirar o peso da amostra original.
-                bool dentro = (spatialAudio.Listener - vehicle.Root.position).sqrMagnitude < 4.5f;
-                engine.AtenuarPeloAr((dentro ? .29f : 0f) + clausura * .22f);
-                engine.Move(motor, engineGain, enginePitch);
-            }
-            else if (engine.Playing)
-            {
-                if (engineGain <= .003f)
-                    engine.Stop();
-                else
-                    engine.Move(engine.Position, engineGain, enginePitch);
-            }
-            engine.Update(spatialAudio, blend, .12f);
-            if (exhaust != null)
-                AtualizarEscapeSonoro(vehicle, engineClip, load, speed, blend);
+            // isPlaying também é falso para uma voz pausada pelo sistema.
+            if (engineClip != null) engine.Stop();
+            if (exhaustClip != null) exhaust?.Stop();
+            engineClip = exhaustClip = null;
+            engineGain = exhaustGain = 0f;
+            motorEmUso = rodasEmUso = null;
+            somDaVia = default;
         }
 
-        private void AtualizarEscapeSonoro(CostaVehicle vehicle, AudioClip clip, float carga, float velocidade, float blend)
+        internal void Drive(CostaVehicle vehicle, float throttle, AudioClip amostra, bool nitroActive, bool drifting)
+        {
+            float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .10f);
+            float blend = 1f - Mathf.Exp(-8f * dt);
+            if (vehicle == null || vehicle.Root == null || !vehicle.Root.gameObject.activeInHierarchy || vehicle.Wrecked ||
+                !spatialAudio.TryGetListener(out Vector3 ouvinte))
+            {
+                // Fim da condução: deixar uma cauda curta na posição antiga,
+                // nunca reativar o motor de um carro já destruído.
+                motorEmUso = rodasEmUso = null;
+                somDaVia = default;
+                if (engineClip == null && exhaustClip == null) return;
+                engineGain *= 1f - blend;
+                if (engineGain <= .003f)
+                {
+                    PararVeiculo();
+                    return;
+                }
+                engine.Move(engine.Position, engineGain, enginePitch);
+                engine.Update(spatialAudio, blend, .12f);
+                if (exhaustClip != null) AtualizarEscapeSonoro(null, default, blend);
+                return;
+            }
+
+            Transform carro = vehicle.Root;
+            if (motorEmUso != vehicle)
+            {
+                if (engineClip != null) engine.Stop();
+                if (exhaustClip != null) exhaust?.Stop();
+                engineClip = exhaustClip = null;
+                motorEmUso = vehicle;
+                somDaVia = default;
+                proximaFaisca = engineGain = exhaustGain = 0f;
+            }
+            SelecionarRodas(vehicle);
+            if (vehicle.TireMask != 0 && vehicle.Speed > 5f && Time.time >= proximaFaisca &&
+                !CostaTvSettings.ReduzirClaroes)
+            {
+                proximaFaisca = Time.time + .38f;
+                vehicle.FaiscasDoAro(this);
+            }
+            Vector3 local = carro.InverseTransformPoint(ouvinte);
+            Vector2 danos = vehicle.Damage;
+            bool engate = somDaVia.Atualizar(new CostaSomDeConducao.Leitura
+            {
+                Estilo = vehicle.VisualStyle, Velocidade = vehicle.SignedSpeed, Limite = vehicle.TopSpeed,
+                Pedal = throttle, Freando = vehicle.RiscandoAoFrear, Nitro = nitroActive, Derrapando = drifting,
+                DanosNaFrente = danos.x, DanosAtras = danos.y, EmChamas = vehicle.FuelBurning,
+                VidroQuebrado = vehicle.GlassMask != 0,
+                Cabine = Mathf.Abs(local.x) < 1.05f && Mathf.Abs(local.z) < 1.48f && local.y > .24f && local.y < 2f
+            }, dt);
+            float cabine = somDaVia.Cabine;
+            engineGain = Mathf.Lerp(engineGain, somDaVia.Volume, blend);
+            enginePitch = engine.Playing ? Mathf.Lerp(enginePitch, somDaVia.Tom, blend) : somDaVia.Tom;
+            AudioClip clip = amostra != null && amostra.loadState == AudioDataLoadState.Loaded
+                ? amostra : Get(vehicle.IsBike ? Cue.BikeEngine : Cue.CarEngine);
+            Vector3 motor = carro.TransformPoint(new Vector3(0, .60f, somDaVia.Posicao));
+            if (!engine.Playing || engineClip != clip)
+                engine.Play(clip, motor, engineGain, 4f, 32f, 84, enginePitch, true, spatialAudio, CostaAudioMix.Canal.Veiculos);
+            engineClip = clip;
+            engine.AtenuarPeloAr(cabine * .72f + spatialAudio.Enclosure * .22f);
+            engine.Move(motor, engineGain, enginePitch);
+            engine.Update(spatialAudio, blend, .12f);
+            if (exhaust != null) AtualizarEscapeSonoro(vehicle, local, blend);
+            if (engate)
+                spatialAudio.Play(Get(Cue.Lock), carro.TransformPoint(new Vector3(0f, .52f, 0f)),
+                    .060f + .048f * cabine, 3f, 14f, 139, vehicle.IsBike ? 1.04f : .76f, CostaAudioMix.Canal.Veiculos);
+
+            // O aviso de freio vem do chassi, não da perda de velocidade por
+            // frame. Também cobre passageiro e corrida interpolada em rede.
+            if (Time.time < nextBrake) return;
+            if (vehicle.RiscandoAoFrear && vehicle.Speed > 7f)
+            {
+                SomDoPneu(vehicle, .12f + .15f * Mathf.InverseLerp(7f, 26f, vehicle.Speed));
+                nextBrake = Time.time + .40f;
+            }
+            else if (somDaVia.Rolar(vehicle.Speed, dt, Application.isMobilePlatform,
+                vehicle.TremorDoPiso > .15f || vehicle.Grip < .91f || vehicle.TireMask != 0))
+                SomDoPneu(vehicle, .07f + .08f * Mathf.InverseLerp(3f, 23f, vehicle.Speed), rodando: true);
+        }
+
+        private void AtualizarEscapeSonoro(CostaVehicle vehicle, Vector3 ouvinteLocal, float blend)
         {
             Vector3 pos = exhaust.Position;
             float target = 0f;
-            if (vehicle != null && !vehicle.IsBike && clip != null)
+            if (vehicle != null && !vehicle.IsBike && engineClip != null)
             {
-                Transform carro = vehicle.Root;
-                Vector3 ouvinte = spatialAudio.Listener - carro.position;
-                float paraTras = Mathf.Clamp01(.5f - .12f*Vector3.Dot(ouvinte, carro.forward));
-                target = engineGain * (.10f + carga*.22f) * Mathf.Lerp(.24f, 1f, paraTras)
-                    * (.48f + velocidade*.52f) * (1f-pulsoDaMarcha*.71f);
-                pos = carro.TransformPoint(new Vector3(0,.32f,-2.01f));
-                if (target > .008f && (!exhaust.Playing || exhaustClip != clip))
+                float paraTras = Mathf.Clamp01(.5f - .12f * ouvinteLocal.z);
+                target = engineGain * somDaVia.Escape * Mathf.Lerp(.24f, 1f, paraTras);
+                pos = vehicle.Root.TransformPoint(new Vector3(0, .32f, -.46f * vehicle.BodyLength));
+                if (target > .008f && (!exhaust.Playing || exhaustClip != engineClip))
                 {
-                    exhaust.Play(clip,pos,0f,2.8f,25f,104,enginePitch*.92f,true,spatialAudio,CostaAudioMix.Canal.Veiculos);
-                    exhaustClip=clip;
+                    exhaust.Play(engineClip, pos, 0f, 2.8f, 25f, 104, enginePitch * .92f, true,
+                        spatialAudio, CostaAudioMix.Canal.Veiculos);
+                    exhaustClip = engineClip;
                 }
             }
-            exhaustGain = Mathf.Lerp(exhaustGain,target,blend);
+            exhaustGain = Mathf.Lerp(exhaustGain, target, blend);
             if (!exhaust.Playing) return;
-            if (exhaustGain < .003f && target == 0f) { exhaust.Stop(); return; }
-            exhaust.AtenuarPeloAr(.52f);
-            exhaust.Move(pos,exhaustGain,enginePitch*.92f);
-            exhaust.Update(spatialAudio,blend,.22f);
+            if (exhaustGain < .003f && target == 0f)
+            {
+                exhaust.Stop();
+                exhaustClip = null;
+                exhaustGain = 0f;
+                return;
+            }
+            exhaust.AtenuarPeloAr(.52f + .38f * somDaVia.Cabine);
+            exhaust.Move(pos, exhaustGain, enginePitch * .92f);
+            exhaust.Update(spatialAudio, blend, .22f);
+        }
+
+        private void SelecionarRodas(CostaVehicle vehicle)
+        {
+            if (vehicle == rodasEmUso) return;
+            rodasEmUso = vehicle;
+            rodaSonora = 0;
+            nextBrake = nextVehicleContact = 0f;
         }
 
         private float nextVehicleContact;
 
         internal void VehicleContact(CostaVehicle vehicle, float speedLoss)
         {
+            if (vehicle == null || vehicle.Wrecked || !float.IsFinite(speedLoss)) return;
+            SelecionarRodas(vehicle);
             float now = Time.unscaledTime;
             if (now < nextVehicleContact || speedLoss < 2.5f || vehicle.DriveObstacle == null)
                 return;
             nextVehicleContact = now + .30f;
             Vector3 point = vehicle.ImpactPoint, normal = vehicle.ImpactNormal;
             var surface = surfaces.Resolve(vehicle.DriveObstacle);
+            float incidencia = Mathf.Abs(Vector3.Dot(normal, vehicle.ImpactDirection));
+            var batida = CostaSomDeConducao.Batida(speedLoss, incidencia, motorEmUso == vehicle ? somDaVia.Cabine : 0f);
+            Cue contato = (Cue)((int)Cue.Concrete + (int)surface);
+            float ganho = batida.Ganho * (contato == Cue.Glass ? .60f : 1f);
+            float tom = batida.Tom * variation.Next(ref ganho);
+            spatialAudio.Play(Get(contato), point, ganho, 3f, 34f, 97, tom, CostaAudioMix.Canal.Veiculos);
+            // A perda brusca por colisão não é uma segunda freada.
+            nextBrake = Mathf.Max(nextBrake, Time.time + .18f);
             if (speedLoss >= 7.5f)
             {
                 // One existing pooled burst. Avoid a second metal burst on dirt/wood etc.
@@ -580,6 +630,8 @@ namespace CostaLivre
 
         internal void Brake(CostaVehicle vehicle, float previousSpeed, float speed)
         {
+            if (vehicle == null || vehicle.Wrecked) return;
+            SelecionarRodas(vehicle);
             float now = Time.time;
             if (previousSpeed < 4f || previousSpeed - speed < 1.8f || now < nextBrake)
                 return;
@@ -589,6 +641,8 @@ namespace CostaLivre
 
         internal void Skid(CostaVehicle vehicle, float slip, float speed)
         {
+            if (vehicle == null || vehicle.Wrecked) return;
+            SelecionarRodas(vehicle);
             slip = Mathf.Abs(slip);
             if (slip < 5 || speed < 5.5f || Time.time < nextBrake)
                 return;
@@ -596,11 +650,34 @@ namespace CostaLivre
             nextBrake = Time.time + .45f;
         }
 
-        private void SomDoPneu(CostaVehicle vehicle, float ganho)
+        private void SomDoPneu(CostaVehicle vehicle, float ganho, bool rodando = false)
         {
-            Vector3 ponto = vehicle.Root.TransformPoint(new Vector3(0, .27f, -.65f));
-            float tom = variation.Next(ref ganho);
-            spatialAudio.Play(Get(Cue.Brake), ponto, ganho, 3f, 25f, 115, tom, CostaAudioMix.Canal.Veiculos);
+            if (!vehicle.ContatoSonoro(ref rodaSonora, out Vector3 ponto, out Piso piso)) return;
+            Textura textura = piso switch
+            {
+                Piso.Sand or Piso.Earth or Piso.Grass or Piso.Carpet => Textura.Solta,
+                Piso.Water => Textura.Agua,
+                Piso.Wood => Textura.Madeira,
+                Piso.Metal => Textura.Metal,
+                _ => Textura.Pavimento
+            };
+            float cabine = motorEmUso == vehicle ? somDaVia.Cabine : 0f;
+            var pneu = CostaSomDeConducao.Pneu(textura, vehicle.Grip, rodando, vehicle.TireMask != 0, vehicle.IsBike, cabine);
+            if (pneu.Ganho <= 0f) return;
+            float tom = variation.Next(ref ganho) * Mathf.Lerp(.83f, 1.19f, Mathf.InverseLerp(3f, 30f, vehicle.Speed));
+            if (piso == Piso.Sand) tom *= .87f;
+            if (piso == Piso.Grass) tom *= 1.14f;
+            AudioClip som = pneu.Som switch
+            {
+                Textura.Agua => footsteps.Pick(Piso.Water, ref varianteDoPneu),
+                Textura.Solta => Get(Cue.Earth),
+                Textura.Madeira => Get(Cue.Wood),
+                Textura.Metal => Get(Cue.MetalHit),
+                Textura.Aro => Get(Cue.Concrete),
+                _ => Get(Cue.Brake)
+            };
+            spatialAudio.Play(som, ponto + Vector3.up * .16f, Mathf.Min(.57f, ganho * pneu.Ganho), 3f, rodando ? 18f : 25f,
+                rodando ? 160 : 115, tom * pneu.Tom, CostaAudioMix.Canal.Veiculos);
         }
 
         internal void Release()

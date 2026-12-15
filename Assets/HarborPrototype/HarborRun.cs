@@ -559,6 +559,7 @@ namespace CostaLivre
                         ShowWorldNotice(L("Could not save the relic. Try again.", "Não foi possível salvar a relíquia. Tente de novo."));
                         return false;
                     }
+                    effects.Play(Cue.Loot);
                     int found = worldInteractive.CollectiblesFound + 1;
                     RewardWorldActivity(0, L($"Relic {found}/{worldInteractive.CollectiblesTotal} found! (+$500)",
                         $"Relíquia {found}/{worldInteractive.CollectiblesTotal} encontrada! (+$500)"));
@@ -608,6 +609,7 @@ namespace CostaLivre
                         return;
                     }
                     RegistrarCompraDaCidade(1);
+                    effects.Play(Cue.Purchase, .28f);
                     car.ApplyBuild(tuned);
                     car.SetDamage(Vector2.zero);
                     car.ResetCombat();
@@ -1465,6 +1467,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             InterromperPtt();
+            effects?.PararVeiculo();
             vozFrete?.Parar();
             if (CostaLauncherSocial.ProfileUnavailable) return;
             OcultarNoiteDoMirante();
@@ -1613,6 +1616,7 @@ namespace CostaLivre
             if (paused)
             {
                 InterromperPtt();
+                effects?.PararVeiculo();
                 vozFrete?.Pausar(true);
                 menu?.CancelarMedicaoInterrompida();
             }
@@ -1784,7 +1788,10 @@ namespace CostaLivre
                 effects.CombatFeedback(session.Pressure.Value, 0);
                 score.Combat(2.8f);
             }
-            switch (session.NoticeEvent)
+            // NoticeEvent consome a fila. Leia uma única vez e só confirme
+            // a operação após a resposta autoritativa, nunca ao apertar Usar.
+            int avisoDaSala = session.NoticeEvent;
+            switch (avisoDaSala)
             {
                 case 3: case 4: effects.Play(Cue.Cuffs); break;
                 case 5: achievements.OnRobbery(); progression.Award(150); effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
@@ -1797,12 +1804,18 @@ namespace CostaLivre
                 case CostaSession.SurvivedSiegeNotice:
                     achievements.Unlock("survive_siege");
                     break;
-                case CostaSession.SideJobPaidNotice: progression.Award(120); break;
+                case CostaSession.SideJobPaidNotice:
+                    progression.Award(120);
+                    effects.Play(Cue.Reward);
+                    break;
                 case 39: progression.Award(225); break;
                 case 8: effects.Play(Cue.Purchase); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 11:
                     effects.Play(Cue.Wasted, 0.72f);
                     deathScreen.BeginMultiplayer();
+                    break;
+                default:
+                    if (avisoDaSala > 0) effects.RespostaDeInteracao(avisoDaSala);
                     break;
             }
             if (session.Online && priorHeat == 0 && session.Local.wantedLevel > 0)
@@ -2930,7 +2943,10 @@ namespace CostaLivre
                 var (jobNotice, pay) = sideJobs.Update(Time.deltaTime, jobPosition, car != null, taxiDriver,
                     car?.Speed ?? 0f, jobs.Ledger, jobs.Account, car);
                 if (jobNotice == CostaSideJobs.Notice.Paid)
+                {
                     progression.Award(120);
+                    if (pay > 0) effects.Play(Cue.Reward);
+                }
                 if (jobNotice != CostaSideJobs.Notice.None)
                     ShowWorldNotice(CostaSideJobs.FormatNotice(jobNotice, pay, sideJobs.Current.streak));
                 if (interaction && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
@@ -3531,8 +3547,25 @@ namespace CostaLivre
                     notice = 34;
                 }
             }
-            if (accepted)
-                effects.Play(Cue.PanelOpen,.18f);
+            if (notice > 0)
+                effects.RespostaDeInteracao(notice);
+            else if (accepted)
+            {
+                // A porta já tem emissor na dobradiça e o elevador tem
+                // campainha na chegada; evite um clique de menu duplicado.
+                switch (action)
+                {
+                    case CostaInteriors.Action.LightLeft: case CostaInteriors.Action.LightRight:
+                        effects.PlayWithPitch(Cue.Lock, .14f, 1.28f);
+                        break;
+                    case CostaInteriors.Action.Sit:
+                        effects.PlayWithPitch(Cue.Equip, .15f, soloSeat >= 0 ? .83f : 1.05f);
+                        break;
+                    case CostaInteriors.Action.Call: case CostaInteriors.Action.Travel:
+                        effects.PlayWithPitch(Cue.PanelOpen, .14f, 1.17f);
+                        break;
+                }
+            }
             if (notice > 0)
             {
                 interiorNotice = CostaInteriors.Notice(notice);
@@ -4067,10 +4100,15 @@ namespace CostaLivre
             AtualizarVozFrete();
             if (TransicaoDaSala)
             {
+                effects?.PararVeiculo();
                 menu?.InterromperMedicaoEmAndamento();
                 return;
             }
-            if (worldLoadFailed || trocandoSlot) return;
+            if (worldLoadFailed || trocandoSlot)
+            {
+                effects?.PararVeiculo();
+                return;
+            }
             if (worldReady && !aplicativoSuspenso)
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
             if (FalhaDaCampanhaAtiva)
@@ -4195,7 +4233,7 @@ namespace CostaLivre
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
             float alturaOuvido = car != null ? 1.28f : crouching ? .96f : 1.55f;
             effects.UpdateWorldAudio((!inMenu || pauseMenu) && !pausedForFocus, listenerArea + Vector3.up * alturaOuvido);
-            CostaVehicle veiculoSonoro = driving ? car : null;
+            CostaVehicle veiculoSonoro = driving && !aplicativoSuspenso && !worldLoading ? car : null;
             effects.Drive(veiculoSonoro, veiculoSonoro != null ? engineThrottle : 0f,
                 veiculoSonoro != null ? urbanAudio.AmostraDeMotor(veiculoSonoro) : null,
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
@@ -4216,6 +4254,7 @@ namespace CostaLivre
 
         private void SilenciarAmbiencia()
         {
+            effects?.PararVeiculo();
             sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false);
             urbanAudio?.Silenciar();
             city?.Interiors?.SilenciarAmbiencia();
@@ -5623,7 +5662,10 @@ namespace CostaLivre
                 return false;
             }
             if (jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Purchase, amount))
+            {
+                effects.Play(Cue.Purchase, .28f);
                 return true;
+            }
             ShowWorldNotice(L("Payment could not be saved. Try again.", "Não foi possível salvar o pagamento. Tente de novo."));
             return false;
         }

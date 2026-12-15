@@ -19,6 +19,7 @@ namespace CostaLivre
         {
             internal readonly Vector3 Position;
             internal readonly Kind Type;
+            internal readonly string IdHistorico;
             private readonly string en;
             private readonly string pt;
 
@@ -27,10 +28,11 @@ namespace CostaLivre
             internal Pin(CostaParkourCourses.Course course)
                 : this(course.Start, Kind.Parkour, course.English, course.Portuguese) { }
 
-            internal Pin(Vector3 position, Kind kind, string en, string pt)
+            internal Pin(Vector3 position, Kind kind, string en, string pt, string idHistorico = null)
             {
                 Position = position;
                 Type = kind;
+                IdHistorico = idHistorico;
                 this.en = en;
                 this.pt = pt;
             }
@@ -115,8 +117,8 @@ namespace CostaLivre
             new(new Vector3(CostaCity.HighwayX, 0, CostaCity.Districts[0].Center), Kind.Landmark, "Calado City", "Calado City"),
             new(new Vector3(CostaCity.HighwayX, 0, CostaCity.Districts[1].Center), Kind.Landmark, "Antutu City", "Antutu City"),
             new(new Vector3(CostaCity.HighwayX, 0, CostaCity.Districts[2].Center), Kind.Landmark, "Vice City", "Vice City"),
-            new(CostaEnderecos.Balcao(CostaEnderecos.Emporio), Kind.Shop, "Santa Luz Market", "Empório Santa Luz"),
-            new(CostaEnderecos.Balcao(CostaEnderecos.Restaurante), Kind.Shop, "Calado Diner", "Restaurante Calado"),
+            new(CostaEnderecos.Balcao(CostaEnderecos.Emporio), Kind.Shop, "Santa Luz Market", "Empório Santa Luz", idHistorico: "1:-420:0:354"),
+            new(CostaEnderecos.Balcao(CostaEnderecos.Restaurante), Kind.Shop, "Calado Diner", "Restaurante Calado", idHistorico: "1:-690:0:2474"),
             new(new Vector3(31f, 0f, 102f), Kind.Landmark, "Iron & Sea Gym", "Academia Ferro & Mar"),
             new(new Vector3(60f, 0f, 108f), Kind.Landmark, "Basketball Court", "Quadra de Basquete"),
             new(new Vector3(24.2f, 0f, 16f), Kind.Landmark, "Quay Fishing", "Pesca no Cais"),
@@ -127,7 +129,7 @@ namespace CostaLivre
             new(CostaSideJobs.TaxiStand, Kind.Landmark, "Taxi / App Stand", "Ponto de Táxi / App"),
             new(CostaSideJobs.DeliveryHub, Kind.Landmark, "Fast Delivery Hub", "Central de Entregas"),
             new(CostaDealership.SantaLuzShowroom, Kind.Shop, "Costa Motors", "Concessionária Costa Motors"),
-            new(CostaEnderecos.Balcao(CostaEnderecos.Fliperama), Kind.Shop, "Neon Arcade", "Arcade Neon"),
+            new(CostaEnderecos.Balcao(CostaEnderecos.Fliperama), Kind.Shop, "Neon Arcade", "Arcade Neon", idHistorico: "1:140:0:7330"),
             new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights"),
             new(CostaParkourCourses.All[0]), new(CostaParkourCourses.All[1]),
             new(CostaParkourCourses.All[2]), new(CostaParkourCourses.All[3]),
@@ -207,7 +209,12 @@ namespace CostaLivre
             this.buildings = buildings;
             var salvos = new HashSet<string>(PlayerPrefs.GetString(chaveVisitas, "").Split(';'));
             for (int i = 0; i < visitado.Length; i++)
-                visitado[i] = salvos.Contains(IdDeVisita(Points[i]));
+            {
+                Pin pin = Points[i];
+                // Aceita tanto o save antigo quanto o registrado já no endereço novo.
+                visitado[i] = salvos.Contains(IdDeVisita(pin)) ||
+                    (pin.IdHistorico != null && salvos.Contains(pin.IdHistorico));
+            }
         }
 
         private static string IdDeVisita(Pin pin) => $"{(int)pin.Type}:{Mathf.RoundToInt(pin.Position.x * 10f)}:" +
@@ -229,7 +236,8 @@ namespace CostaLivre
             var ids = new List<string>();
             for (int i = 0; i < visitado.Length; i++)
                 if (visitado[i])
-                    ids.Add(IdDeVisita(Points[i]));
+                    // Preserve o ID original dos comércios para funcionar também em versões anteriores.
+                    ids.Add(Points[i].IdHistorico ?? IdDeVisita(Points[i]));
             PlayerPrefs.SetString(chaveVisitas, string.Join(";", ids));
             PlayerPrefs.Save();
         }

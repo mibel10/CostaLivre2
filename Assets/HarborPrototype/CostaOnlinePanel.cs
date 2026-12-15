@@ -1101,7 +1101,13 @@ namespace CostaLivre
             if (Time.unscaledTime >= buscarAte)
             {
                 buscarAte = 0;
-                inputError = L("No compatible open room.", "Nenhuma sala livre compatível.");
+                // O prazo da seleção automática não é o prazo de descoberta.
+                // A consulta continua alimentando a lista, sem ingressar depois.
+                inputError = browser.ConsultaEmAndamento
+                    ? L("Quick search timed out. List is updating.", "Busca rápida expirou. Atualizando a lista.")
+                    : browser.InternetStatus == "offline"
+                        ? L("Room search incomplete. Relay offline.", "Busca parcial. Relay indisponível.")
+                        : L("No compatible open room.", "Nenhuma sala livre compatível.");
                 return;
             }
             browser.GetRooms(discovered, ref discoveredVersion);

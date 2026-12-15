@@ -134,13 +134,14 @@ namespace CostaLivre
         private CancellationTokenSource cancel;
         private CancellationTokenSource mpsCancel;
         private bool listening;
-        private bool refreshingMps;
+        private volatile bool refreshingMps;
         private volatile bool refreshingInternet;
         private float nextInternetPoll, proximaTentativaLan;
         private float nextMpsPoll;
         private string lastInternetStatus = "";
 
         internal bool RefreshingInternet => refreshingInternet;
+        internal bool ConsultaEmAndamento => refreshingInternet || refreshingMps;
         internal bool ProcurandoLan => listening;
         internal string InternetStatus
         {

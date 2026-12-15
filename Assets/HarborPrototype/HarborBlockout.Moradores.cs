@@ -11,6 +11,8 @@ namespace CostaLivre
         {
             internal readonly MeshFilter Forma;
             internal readonly MeshRenderer Cor;
+            internal readonly MeshFilter[] Roupa;
+            internal readonly MeshRenderer[] Tecido;
 
             internal SilhuetaDeRua(HarborCharacter corpo)
             {
@@ -24,6 +26,24 @@ namespace CostaLivre
                 Cor.shadowCastingMode = ShadowCastingMode.Off;
                 Cor.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 Cor.enabled = false;
+
+                // Um suporte por acabamento na vaga, não por cidadão materializado.
+                // O molde já vem em metros nas coordenadas de repouso do Walker.
+                int n = Application.isMobilePlatform ? 1 : 2;
+                Roupa = new MeshFilter[n];
+                Tecido = new MeshRenderer[n];
+                for (int i = 0; i < n; i++)
+                {
+                    var parte = new GameObject(i == 0 ? "Vestuário da rua" : "Acabamento da rua");
+                    parte.layer = corpo.Chest.gameObject.layer;
+                    parte.transform.SetParent(corpo.Root, false);
+                    parte.transform.SetParent(corpo.Chest, true);
+                    Roupa[i] = parte.AddComponent<MeshFilter>();
+                    var tinta = Tecido[i] = parte.AddComponent<MeshRenderer>();
+                    tinta.shadowCastingMode = ShadowCastingMode.Off;
+                    tinta.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                    tinta.enabled = false;
+                }
             }
         }
 
@@ -51,6 +71,22 @@ namespace CostaLivre
             return (n * 5 + n / 12) % 12;
         }
 
+        private static string TrajePorPerfil(int id)
+        {
+            // Mesma divisão de quadras e turnos de CostaDailyRoutines.BuildProfiles.
+            int local = (id - 1) % 16;
+            if (id <= 16) return (local / 4) switch
+            {
+                0 => "Feira", 1 => "Brisa", 2 => "CineRua", _ => "Estudio"
+            };
+            if (local < 8) return local % 3 == 0 ? "Amanhecer" : "TurnoDoCais";
+            if (CostaDailyRoutines.Profiles[id - 1].NightShift) return "Estudio";
+            return (local % 4) switch
+            {
+                0 => "Feira", 1 => "CineRua", 2 => "Amanhecer", _ => "Brisa"
+            };
+        }
+
         internal void VestirMorador(SilhuetaDeRua visual, int id)
         {
             if (visual == null) return;
@@ -61,6 +97,25 @@ namespace CostaLivre
             visual.Forma.sharedMesh = malha;
             visual.Cor.sharedMaterial = malha == null ? null : SolidMaterial(cor, Finish.Tecido);
             visual.Cor.enabled = malha != null;
+
+            var traje = ConsultarAtelie(Application.isMobilePlatform ? "TrajesRuaLeve" : "TrajesRua",
+                TrajePorPerfil(id));
+            Color tecido = TonsDeLona[(int)(CostaCitizenRules.Hash(id + 71) % (uint)TonsDeLona.Length)];
+            for (int i = 0; i < visual.Tecido.Length; i++)
+            {
+                var superficie = visual.Tecido[i];
+                if (traje == null || i >= traje.Length)
+                {
+                    superficie.enabled = false;
+                    visual.Roupa[i].sharedMesh = null;
+                    superficie.sharedMaterial = null;
+                    continue;
+                }
+                var parte = traje[i];
+                visual.Roupa[i].sharedMesh = parte.Malha;
+                superficie.sharedMaterial = SolidMaterial(parte.Cor.a == 0 ? tecido : (Color)parte.Cor, parte.Acabamento);
+                superficie.enabled = true;
+            }
         }
     }
 }

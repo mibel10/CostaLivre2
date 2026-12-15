@@ -1476,6 +1476,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             farolLocal.Suspender();
+            sombrasContato.Ocultar();
             menu?.SuspenderDiagnostico();
             harbor?.LotesDePostes?.Suspender();
             InterromperPtt();
@@ -1502,6 +1503,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
+            sombrasContato.Liberar();
             cicloDaCena.Dispose();
             haptics.Release();
             deathScreen.Release();
@@ -2362,6 +2364,7 @@ namespace CostaLivre
 
         private Light reflexoDaLanterna;
         private readonly CostaFarolLocal farolLocal = new();
+        private readonly CostaSombrasContato sombrasContato = new();
 
         private void AtualizarReflexoDaLanterna(float noite, float molhado)
         {
@@ -4222,6 +4225,9 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            sombrasContato.Atualizar(transform, car == null && grounded ? playerBody : null, car,
+                menu != null && worldReady && !inMenu && !aplicativoSuspenso && !trocandoSlot &&
+                menu.GraphicsPreset >= 2 && menu.PressaoGrafica < 2 && !vehicleMotion.Active);
             if (worldReady)
             {
                 AtualizarApresentacaoDosImpulsos();

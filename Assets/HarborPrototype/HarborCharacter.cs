@@ -745,6 +745,31 @@ namespace CostaLivre
             mesh.transform.localPosition += Vector3.down * (pose * .036f);
         }
 
+        private readonly (Vector3 Ponto, Vector3 Normal, int Quadro)[] sombrasDosPes =
+            new (Vector3, Vector3, int)[2];
+
+        internal bool LerContatoDeSombra(int indice, out Vector3 ponto, out Vector3 normal,
+            out Vector3 frente, out float folga)
+        {
+            ponto = normal = frente = default;
+            folga = 0f;
+            if ((uint)indice >= 2 || Root == null || !Root.gameObject.activeInHierarchy || !temAmostraDosPes)
+                return false;
+            var contato = sombrasDosPes[indice];
+            if (contato.Normal.y < .65f || unchecked((uint)(Time.frameCount - contato.Quadro)) > 1u)
+                return false;
+            Vector3 pe = (indice == 0 ? leftFoot : rightFoot).position;
+            Vector3 pos = pe - contato.Ponto;
+            if (pos.sqrMagnitude > .16f) return false;
+            normal = contato.Normal;
+            frente = Root.forward;
+            float vertical = Vector3.Dot(pos, normal);
+            if (vertical < -.08f) return false;
+            ponto = pe - vertical * normal;
+            folga = Mathf.Max(0f, vertical - .032f);
+            return true;
+        }
+
         internal void ClearFootContacts()
         {
             poloEsquerdo = poloDireito = default;
@@ -918,6 +943,7 @@ namespace CostaLivre
             float best = float.PositiveInfinity;
             RaycastHit selected = default;
             Collider piso = null;
+            sombrasDosPes[index] = default;
             int count = Physics.RaycastNonAlloc(animated + Vector3.up * 0.37f, Vector3.down,
                 footHits, 0.72f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             // NonAlloc não garante ordem nem os N mais próximos quando lota.
@@ -942,6 +968,7 @@ namespace CostaLivre
             }
 
             Vector3 normal = selected.normal;
+            sombrasDosPes[index] = (selected.point, normal, Time.frameCount);
             float gap = CostaContatoDoPe.Folga(animated.y - selected.point.y, normal.y);
             float apoio = 1f;
             bool fixar = false, pouso = false;

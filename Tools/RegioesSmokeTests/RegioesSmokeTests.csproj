@@ -4,6 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaReservaInterior.cs" Link="CostaReservaInterior.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaOrcamentoExterior.cs" Link="CostaOrcamentoExterior.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaRegioesExternas.cs" Link="CostaRegioesExternas.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPrismaDeColisao.cs" Link="CostaPrismaDeColisao.cs" />

@@ -6,6 +6,13 @@ using UnityEngine.Rendering;
 
 namespace CostaLivre
 {
+    internal sealed partial class HarborBlockout
+    {
+        // A primeira peça nova já passou por Part, que conserva o cubo original.
+        internal Mesh FormaDoInterior(string nome, Vector3 escala) =>
+            Talha(nome, PrimitiveType.Cube, escala) ?? cubeMesh;
+    }
+
     internal sealed partial class CostaInteriors
     {
         private static readonly ProfilerMarker Sondagem = new("Costa.City.Interior.Survey");
@@ -16,6 +23,33 @@ namespace CostaLivre
         private float proximaConversaInterior;
         private Vector3 ultimoObservadorStreaming;
         private bool observadorStreamingValido;
+
+        private readonly struct PecaDeSala
+        {
+            internal readonly Renderer Desenho;
+            internal readonly MeshFilter Filtro;
+            internal PecaDeSala(GameObject objeto) =>
+                (Desenho, Filtro) = (objeto.GetComponent<Renderer>(), objeto.GetComponent<MeshFilter>());
+            internal bool Integra => Desenho != null && Filtro != null;
+            internal void Descartar()
+            {
+                if (Desenho != null) Object.Destroy(Desenho.gameObject);
+                else if (Filtro != null) Object.Destroy(Filtro.gameObject);
+            }
+        }
+
+        // Um ou dois andares de objetos vazios, separados dos andares quentes
+        // (que mantêm seu conteúdo intacto). Sem portas, NPCs, espelhos ou colisores.
+        private readonly CostaReservaInterior<PecaDeSala> mobilia = new(48, p => p.Descartar());
+        private readonly CostaReservaInterior<Light> lampadas = new(4,
+            l => { if (l != null) Object.Destroy(l.gameObject); });
+
+        private void LimitarReserva(bool low, bool memoria)
+        {
+            int andares = memoria ? 0 : low || Application.isMobilePlatform ? 1 : 2;
+            mobilia.Limitar(24 * andares);
+            lampadas.Limitar(2 * andares);
+        }
 
         // A câmera não precisa de outro NPC. Enquanto o interior termina
         // de vestir a sala, a guia pode falar fora de quadro.
@@ -42,6 +76,7 @@ namespace CostaLivre
         internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume, bool pressaoMemoria = false,
             Vector3? segundo = null)
         {
+            LimitarReserva(low, pressaoMemoria);
             float now = Time.unscaledTime;
             if (running || stream != null)
             {
@@ -317,7 +352,7 @@ namespace CostaLivre
             RoomSet room = building.Rooms[level];
             room.Visuals = new GameObject("Interior " + p.Purpose + " " + (level + 1)).transform;
             room.Visuals.SetParent(root, false);
-            room.Lights = new Light[2];
+            room.Lights ??= new Light[2];
             var perfil = PerfilDoLocal(p.Purpose);
             float y = p.Y(level);
             for (int zone = 0; zone < 2; zone++)
@@ -335,8 +370,7 @@ namespace CostaLivre
                     _ => new(.96f, .09f, .33f)
                 };
                 Decor(room, "Ceiling luminaire", lampPoint, tamanho, Color.Lerp(Linen, perfil.Cor, .38f));
-                Light lamp = new GameObject("Room lighting").AddComponent<Light>();
-                lamp.transform.SetParent(room.Visuals, false);
+                Light lamp = ObterLampada(room.Visuals);
                 lamp.transform.position = lampPoint + Vector3.down * .10f;
                 lamp.transform.rotation = Quaternion.Euler(90,0,0);
                 lamp.type = LightType.Spot;
@@ -344,7 +378,6 @@ namespace CostaLivre
                 lamp.spotAngle = perfil.Abertura - (zone == 0 ? 0f : 12f);
                 lamp.innerSpotAngle = lamp.spotAngle - (p.Purpose == CostaInteriorPlan.Use.Museum ? 48f : 28f);
                 lamp.shadows = LightShadows.None;
-                lamp.enabled = false;
                 room.Lights[zone] = lamp;
                 yield return null;
             }
@@ -437,11 +470,74 @@ namespace CostaLivre
                 .10f, Linen)?.transform.SetParent(sala.Visuals, true);
         }
 
+        private Light ObterLampada(Transform pai)
+        {
+            Light lamp;
+            while (lampadas.Retirar(out lamp) && lamp == null) { }
+            if (lamp == null) lamp = new GameObject("Room lighting").AddComponent<Light>();
+            lamp.enabled = false;
+            lamp.transform.SetParent(pai, false);
+            lamp.color = Color.white;
+            lamp.intensity = 0f;
+            lamp.gameObject.SetActive(true);
+            return lamp;
+        }
+
         private Renderer Decor(RoomSet room, string name, Vector3 point, Vector3 size, Color color)
         {
-            Renderer renderer = art.Part(room.Visuals,PrimitiveType.Cube,name,point,size,color).GetComponent<Renderer>();
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            return renderer;
+            room.Mobilia ??= new(24);
+            while (mobilia.Retirar(out PecaDeSala peca))
+            {
+                if (!peca.Integra)
+                {
+                    peca.Descartar();
+                    continue;
+                }
+                Renderer desenho = peca.Desenho;
+                Transform t = desenho.transform;
+                t.SetParent(room.Visuals, false);
+                t.SetLocalPositionAndRotation(point, Quaternion.identity);
+                t.localScale = size;
+                desenho.gameObject.name = name;
+                peca.Filtro.sharedMesh = art.FormaDoInterior(name, size);
+                desenho.sharedMaterial = art.MaterialDeCena(color);
+                desenho.shadowCastingMode = ShadowCastingMode.Off;
+                desenho.enabled = true; // Inclusive se antes era uma tela desligada.
+                room.Mobilia.Add(peca);
+                desenho.gameObject.SetActive(true);
+                return desenho;
+            }
+            var nova = new PecaDeSala(art.Part(room.Visuals, PrimitiveType.Cube, name, point, size, color));
+            nova.Desenho.shadowCastingMode = ShadowCastingMode.Off;
+            room.Mobilia.Add(nova);
+            return nova.Desenho;
+        }
+
+        private void DevolverPecas(RoomSet room)
+        {
+            if (room.Mobilia != null)
+            {
+                foreach (PecaDeSala p in room.Mobilia)
+                {
+                    if (!p.Integra || p.Desenho.transform.childCount != 0 || !mobilia.Guardar(p)) continue;
+                    p.Desenho.gameObject.SetActive(false);
+                    p.Desenho.SetPropertyBlock(null);
+                    p.Desenho.sharedMaterial = null;
+                    p.Filtro.sharedMesh = null;
+                    p.Desenho.transform.SetParent(root, false);
+                }
+                room.Mobilia.Clear();
+            }
+            if (room.Lights == null) return;
+            for (int i = 0; i < room.Lights.Length; i++)
+            {
+                Light lamp = room.Lights[i];
+                room.Lights[i] = null;
+                if (lamp == null || !lampadas.Guardar(lamp)) continue;
+                lamp.enabled = false;
+                lamp.gameObject.SetActive(false);
+                lamp.transform.SetParent(root, false);
+            }
         }
 
         private void Furnish(RoomSet room, CostaInteriorPlan p, int floor, bool far)
@@ -623,14 +719,11 @@ namespace CostaLivre
         private void DestruirDecoracao(RoomSet room)
         {
             RetirarEspelho(room);
-            if (room.Visuals != null)
-            {
-                room.Visuals.gameObject.SetActive(false);
-                Object.Destroy(room.Visuals.gameObject);
-            }
+            if (room.Visuals != null) room.Visuals.gameObject.SetActive(false);
+            DevolverPecas(room);
+            if (room.Visuals != null) Object.Destroy(room.Visuals.gameObject);
             room.Visuals = null;
             room.NucleoBanco = null;
-            room.Lights = null;
             room.Screen = null;
             room.FloorNumber = null;
         }
@@ -725,6 +818,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            LimitarReserva(true, true);
             EncerrarConstrucao(true);
             foreach (RoomSet room in quentes) RetirarEspelho(room);
             foreach (RoomSet room in andaresCarregados) RetirarEspelho(room);

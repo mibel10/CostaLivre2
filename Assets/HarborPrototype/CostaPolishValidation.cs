@@ -14,6 +14,51 @@ using Debug = UnityEngine.Debug;
 
 namespace CostaLivre
 {
+    internal sealed partial class CostaInteriors
+    {
+        internal static void TestarReservaDeSala(HarborBlockout arte, Transform pai, Action<bool, string> exigir)
+        {
+            var teste = new CostaInteriors(arte, pai);
+            try
+            {
+                var predio = teste.buildings[0];
+                var sala = predio.Rooms[0];
+                teste.LimitarReserva(true, false);
+                teste.loading = sala;
+                teste.stream = teste.Dress(predio, 0, true);
+                exigir(teste.stream.MoveNext(), "Primeiro lote fracionado da sala");
+                var luz = sala.Lights[0];
+                var anterior = sala.Mobilia[sala.Mobilia.Count - 1];
+                anterior.Desenho.enabled = false;
+                anterior.Desenho.transform.localRotation = Quaternion.Euler(0,30,0);
+                teste.EncerrarConstrucao(true);
+                exigir(teste.lampadas.Quantidade == 1 && teste.mobilia.Quantidade == 2 &&
+                    sala.Visuals == null && sala.Lights[0] == null && !luz.gameObject.activeSelf &&
+                    anterior.Filtro.sharedMesh == null && anterior.Desenho.sharedMaterial == null,
+                    "Cancelar um lote parcial solta material e malha sem perder a luminária");
+                teste.loading = sala;
+                teste.stream = teste.Dress(predio, 0, true);
+                exigir(teste.stream.MoveNext() && sala.Lights[0] == luz && !luz.enabled &&
+                    luz.transform.parent == sala.Visuals && luz.gameObject.activeSelf &&
+                    teste.lampadas.Quantidade == 0 && teste.mobilia.Quantidade == 0,
+                    "A luminária retorna desligada no novo andar");
+                exigir(sala.Mobilia[0].Desenho == anterior.Desenho && anterior.Desenho.enabled &&
+                    anterior.Desenho.name == "Light switch" && anterior.Filtro.sharedMesh != null &&
+                    anterior.Desenho.sharedMaterial != null && anterior.Desenho.transform.parent == sala.Visuals &&
+                    anterior.Desenho.transform.localRotation == Quaternion.identity,
+                    "Peça reaproveitada recebe nome, malha, material, transform e visibilidade");
+                teste.EncerrarConstrucao(true);
+                teste.LimitarReserva(true, true);
+                exigir(teste.lampadas.Quantidade == 0 && teste.mobilia.Quantidade == 0, "Pouca memória encerra as reservas");
+            }
+            finally
+            {
+                teste.Release();
+                UnityEngine.Object.Destroy(teste.root.gameObject);
+            }
+        }
+    }
+
     public sealed partial class HarborRun
     {
         public void ValidatePolish(Action<int> finish) => StartCoroutine(RunPolishChecks(finish));
@@ -393,6 +438,7 @@ namespace CostaLivre
         {
             TestarRecuperacaoFisica();
             TestarStreamingExterior();
+            CostaInteriors.TestarReservaDeSala(harbor, transform, Require);
             foreach (object espera in TestarSetoresConcorrentes()) yield return espera;
             var poste = GameObject.CreatePrimitive(PrimitiveType.Cube);
             try

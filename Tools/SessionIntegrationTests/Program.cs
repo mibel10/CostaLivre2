@@ -45,6 +45,8 @@ namespace CostaLivre
             Rodar("equipe", TestarEquipe);
             Rodar("recibos", TestarRecibos);
             Rodar("apresentacao", TestarApresentacao);
+            Rodar("rondas", () => TestarRondas());
+            Rodar("rondasKcp", () => TestarRede(100, 5, 719, TestarRondas));
             Rodar("sprint", () => TestarChegada(CostaModosDeCorrida.Sprint));
             Rodar("circuito", () => TestarChegada(CostaModosDeCorrida.Circuito));
             Rodar("tempo", () => TestarChegada(CostaModosDeCorrida.Tempo));

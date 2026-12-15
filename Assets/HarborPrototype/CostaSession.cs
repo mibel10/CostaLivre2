@@ -168,6 +168,7 @@ namespace CostaLivre
             public int id;
             public ConviteEsquadrao conviteEsquadrao;
             public VistaEncontro encontro;
+            public int sinalEvento;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
@@ -198,7 +199,7 @@ namespace CostaLivre
             public string heistAuthority;
             public int hostId;
             public string challenge;
-            public bool atividadesDaSala;
+            public bool atividadesDaSala, rondasUrbanas;
             public string publicKey;
             public string signature;
             public Avatar pose;
@@ -309,7 +310,6 @@ namespace CostaLivre
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
-            public CostaEventoCidadeFrame eventoCidade;
             public ChaosView chaos;
         }
 
@@ -324,6 +324,8 @@ namespace CostaLivre
             public Avatar[] players;
             public Vehicle[] vehicles;
             public int[] vehicleIds;
+            public CostaEventoCidadeFrame eventoCidade;
+            public int sinalEvento;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
@@ -381,7 +383,7 @@ namespace CostaLivre
             internal string ResumeKey;
             internal float PedidoEventoAte;
             internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
-            internal bool CaixaFesta, AtividadesDaSala;
+            internal bool CaixaFesta, AtividadesDaSala, RondasUrbanas;
             internal float PrazoCaixa;
             internal bool ConviteDaLiga;
             internal MesaBairro MesaDoBairro;
@@ -1265,6 +1267,9 @@ namespace CostaLivre
                 SaquesRecebidos = frame.cashTokens ?? Array.Empty<SaqueAutorizado>();
                 if (Hosting) CitizensReceived = frame.citizens;
                 if (Hosting) EventoCidadeRecebido = frame.eventoCidade;
+                SinalEventoRecebido = frame.eventoCidade != null && CostaRondaUrbana.Suporta((TipoEventoCidade)frame.eventoCidade.tipo)
+                    && frame.sinalEvento is >= 0 and <= CostaRondaUrbana.Entregue or CostaRondaUrbana.Recebido
+                    ? frame.sinalEvento : 0;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
@@ -1711,6 +1716,7 @@ namespace CostaLivre
                         }
                         peer.ResumeKey = resumeKey;
                         peer.AtividadesDaSala = message.atividadesDaSala;
+                        peer.RondasUrbanas = message.rondasUrbanas;
                         // Contas já existentes no ledger não contam como criação; teto generoso
                         // (30/min) só barra rajadas de identidades novas.
                         if (!contasVistasNaSessao.Contains(resumeKey) && !ledger.ContaExiste(resumeKey))
@@ -2069,7 +2075,10 @@ namespace CostaLivre
             world.cityEvent = traffic?.Incident;
             world.citizens = CaptureCitizens(now);
             world.police = CapturePolice(now);
-            world.eventoCidade = CaptureEventoCidade();
+            // Clientes anteriores rejeitam tipos desconhecidos e encerram a sessão.
+            // Mantenha a chave no JSON final, mas filtre-a antes do envio a cada jogador.
+            var evento = CaptureEventoCidade();
+            bool exigeRondas = CostaRondaUrbana.Suporta(diretorEventosHost.Tipo);
             world.chaos = hostChaos;
             for (int i = 0; i < world.sites.Length; i++)
                 {
@@ -2095,6 +2104,8 @@ namespace CostaLivre
                 snapshot.encontro = SnapshotEncontro(peer, now);
                 snapshot.conviteEsquadrao = VistaConviteEsquadrao(peer, now);
                 snapshot.credits = peer.Credits;
+                snapshot.eventoCidade = exigeRondas && !peer.RondasUrbanas ? null : evento;
+                snapshot.sinalEvento = exigeRondas && peer.RondasUrbanas ? SinalDoEvento(peer) : 0;
                 snapshot.bankPersonal = peer.Account.personal;
                 snapshot.bankBusiness = peer.Account.business;
                 snapshot.ownedVehicles = peer.Account.ownedVehicles;
@@ -2147,6 +2158,7 @@ namespace CostaLivre
 
         private void RememberDisconnected(Peer peer, float now)
         {
+            InterromperRonda(peer.ResumeKey);
             if (peer.ResumeKey != null && campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var pendente))
                 pendente.PedidoGrupo = 0;
             peer.Wire = null;
@@ -3876,7 +3888,7 @@ namespace CostaLivre
                 RSAParameters identityKey = clientIdentity.ExportParameters(false);
                 Send(new Frame
                 {
-                    type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true,
+                    type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true, rondasUrbanas = true,
                     publicKey = Convert.ToBase64String(identityKey.Modulus),
                     signature = Convert.ToBase64String(clientIdentity.SignData(nonce, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
                 });

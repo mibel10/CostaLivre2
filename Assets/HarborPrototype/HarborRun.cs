@@ -2533,7 +2533,9 @@ namespace CostaLivre
             if (eventosMundo != null && player != null)
             {
                 eventosMundo.Atualizar(eventoCidadeAtual, player.transform.position, car, wantedLevel, Time.deltaTime,
-                    out bool disparouBlitz, out bool concluiuObjetivo);
+                    out bool disparouBlitz, out bool concluiuObjetivo, session.Online ? session.SinalEventoRecebido : -1,
+                    !session.Online && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando &&
+                    !deathScreen.BlocksGameplay && (car != null || (grounded && soloSeat < 0 && soloLift < 0)));
                 if (!session.Online)
                 {
                     if (disparouBlitz)
@@ -2548,8 +2550,9 @@ namespace CostaLivre
                         int bonus = CostaEventosCidadeRegras.BonusPorEvento((TipoEventoCidade)eventoCidadeAtual.tipo);
                         if (bonus > 0)
                         {
-                            TryRewardWorldActivity(bonus, L($"City event bonus: +{bonus}", $"Bônus de evento na cidade: +{bonus}"));
-                            effects?.Play(Cue.Lock, 0.5f);
+                            bool gravou = TryRewardWorldActivity(bonus, L($"City event bonus: +{bonus}", $"Bônus de evento na cidade: +{bonus}"));
+                            eventosMundo.ResultadoDoPremioSolo(gravou);
+                            if (gravou) effects?.Play(Cue.Lock, 0.5f);
                         }
                     }
                 }
@@ -5743,7 +5746,7 @@ namespace CostaLivre
                 if (policeSystem != null)
                     juicePerseguicao.DesenharOverlay(wantedLevel,
                         policeSystem.DistanciaViaturaMaisProxima(player.transform.position));
-                eventosMundo?.DesenharHud(eventoCidadeAtual);
+                eventosMundo?.DesenharHud(eventoCidadeAtual, followCamera);
                 DrawOnlineChat();
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();

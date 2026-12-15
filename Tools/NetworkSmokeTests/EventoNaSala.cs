@@ -147,6 +147,88 @@ namespace CostaLivre
             jogador.Pose.pos += Vector3.right * (CostaEventosCidadeRegras.RaioBlitz + 1);
             host.TickEventosHost(Time.realtimeSinceStartup + .35f, .25f);
             verificar(a.saldo == saldo + CostaEventosCidadeRegras.BonusBlitz);
+
+            // O hospedeiro mede presença e velocidade. O cliente não manda
+            // a etapa, o valor ou o carro que deve ser usado para a medição.
+            saldo = a.saldo;
+            diretor.Forcar(TipoEventoCidade.RitmoDaLinha);
+            var carro = host.hostCars[0];
+            jogador = Conectar("a");
+            jogador.Pose.id = 34;
+            jogador.Pose.vehicle = 0;
+            carro.driver = jogador.Pose.id;
+            void Trecho(int etapa, int ticks, float v, bool novaPose = true)
+            {
+                var alvo = CostaRondaUrbana.Alvo(diretor.Tipo, etapa);
+                carro.speed = v;
+                for (int i = 0; i < ticks; i++)
+                {
+                    float trecho = Math.Min(3f, i * v * .05f);
+                    carro.pos = new Vector3(alvo.X + (etapa == 0 ? trecho : 0f), 0f, alvo.Z + (etapa == 1 ? trecho : 0f));
+                    Time.realtimeSinceStartup += .05f;
+                    if (novaPose) jogador.LastPose = Time.realtimeSinceStartup;
+                    host.TickEventosHost(Time.realtimeSinceStartup, .05f);
+                }
+            }
+            var premio = Pedir(diretor.Sequencia);
+            Receber(jogador, premio);
+            jogador.Pose.seatIndex = 1;
+            Trecho(0, 10, 6);
+            jogador.Pose.seatIndex = 0;
+            carro.driver = 45;
+            Trecho(0, 10, 6);
+            carro.driver = jogador.Pose.id;
+            carro.wrecked = true;
+            Trecho(0, 10, 6);
+            carro.wrecked = false;
+            jogador.Pose.health = 0;
+            Trecho(0, 10, 6);
+            jogador.Pose.health = 100;
+            Time.realtimeSinceStartup += 1f;
+            Trecho(0, 10, 6, false);
+            jogador.RondasUrbanas = false;
+            Trecho(0, 10, 6);
+            jogador.RondasUrbanas = true;
+            verificar(host.SinalDoEvento(jogador) == 0 && a.saldo == saldo);
+            Trecho(0, 2, 6);
+            verificar(host.SinalDoEvento(jogador) is > 0 and < 100);
+            host.InterromperRonda("a");
+            verificar(host.SinalDoEvento(jogador) == 0);
+            Trecho(0, 4, 6);
+            verificar(host.SinalDoEvento(jogador) == 100);
+            // Um salto à região seguinte não basta. Só o avanço durante
+            // uma passagem válida confirma o segundo carimbo.
+            Trecho(1, 28, 7);
+            verificar(host.SinalDoEvento(jogador) < 200);
+            Trecho(2, 5, 7);
+            Trecho(1, 8, 7);
+            verificar(host.SinalDoEvento(jogador) == 200);
+            Trecho(2, 40, 4);
+            Trecho(2, 29, 0);
+            verificar(host.SinalDoEvento(jogador) is > 200 and < 300);
+            Receber(jogador, premio);
+            verificar(a.saldo == saldo);
+            // Mesmo com o disco ocupado e sem outro pedido do participante,
+            // o carimbo abre um único recibo e a fila retenta a gravação.
+            host.ledger.BankWritePending = true;
+            Trecho(2, 1, 0);
+            verificar(host.SinalDoEvento(jogador) == CostaRondaUrbana.Entregue &&
+                host.ledger.TemPagamentoServico(a, evento: true) && a.saldo == saldo);
+            jogador = Conectar("b");
+            verificar(host.SinalDoEvento(jogador) == 0);
+            jogador = Conectar("a");
+            Receber(jogador, premio);
+            verificar(host.SinalDoEvento(jogador) == CostaRondaUrbana.Entregue);
+            host.ledger.BankWritePending = false;
+            host.ledger.ProcessarServicos(Time.unscaledTime);
+            host.ledger.ProcessarServicos(Time.unscaledTime);
+            verificar(host.SinalDoEvento(jogador) == CostaRondaUrbana.Recebido);
+            saldo += CostaEventosCidadeRegras.BonusDaLinha;
+            verificar(a.saldo == saldo && !host.ledger.TemPagamentoServico(a, evento: true));
+            diretor.Forcar(TipoEventoCidade.RitmoDaLinha, .1f);
+            Trecho(2, 3, 0);
+            Receber(jogador, premio);
+            verificar(a.saldo == saldo && host.carimbos.Count == 0 && host.SinalDoEvento(jogador) == 0);
         }
     }
 }

@@ -7,7 +7,9 @@ namespace CostaLivre
         Nenhum = 0,
         BlitzPolicial = 1,
         TemporalOrla = 2,
-        CarnavalOrla = 3
+        CarnavalOrla = 3,
+        CorreioDoClube = 4,
+        RitmoDaLinha = 5
     }
 
     [Serializable]
@@ -40,8 +42,120 @@ namespace CostaLivre
         }
     }
 
+    // Carimbo de um percurso local ou de UMA conta na sala. A pontuação não
+    // vem do cliente: a sala só consome poses já aceitas, na ordem das paradas.
+    internal struct CostaRondaUrbana
+    {
+        internal const int Etapas = 3, Entregue = 300, Recebido = 400;
+        internal const float VelocidadeMinima = 3f, VelocidadeMaxima = 12f, VelocidadeParada = .65f;
+        private float presenca, desdeCarimbo, origemX, origemZ;
+        internal int Etapa { get; private set; }
+        internal bool Completa => Etapa == Etapas;
+        internal bool Iniciada => Etapa != 0 || presenca > 0f;
+        internal static bool Suporta(TipoEventoCidade tipo) =>
+            tipo is TipoEventoCidade.CorreioDoClube or TipoEventoCidade.RitmoDaLinha;
+
+        internal static CostaOrlaPorto.Ponto Alvo(TipoEventoCidade tipo, int etapa)
+        {
+            if (tipo == TipoEventoCidade.CorreioDoClube)
+                return etapa switch { 0 => CostaOrlaPorto.Abrigo, 1 => CostaOrlaPorto.Mural, _ => CostaOrlaPorto.Feira };
+            // Eixos da Linha 02, fora dos quatro cruzamentos e das faixas.
+            return etapa switch { 0 => new(39f, 26.75f), 1 => new(69.25f, 55f), _ => new(39f, 78.25f) };
+        }
+
+        // A indicação conduz até o vão, não à parede do clube. Um ponto
+        // intermediário é visual e nunca substitui a validação do carimbo.
+        internal enum Guia { Objetivo, EntradaSul, EntradaNorte, SaidaNorte }
+        internal static Guia Orientar(TipoEventoCidade tipo, int etapa, float x, float z, out CostaOrlaPorto.Ponto ponto)
+        {
+            ponto = Alvo(tipo, etapa);
+            if (tipo != TipoEventoCidade.CorreioDoClube || etapa == 0) return Guia.Objetivo;
+            var clube = CostaOrlaPorto.Clube;
+            bool dentro = clube.Dentro(x, 0f, z, 0f);
+            if (etapa == 1 && !dentro)
+            {
+                bool sul = z < clube.Z;
+                ponto = sul ? clube.Sul : clube.Norte;
+                return sul ? Guia.EntradaSul : Guia.EntradaNorte;
+            }
+            if (etapa == 2 && dentro)
+            {
+                ponto = clube.Norte;
+                return Guia.SaidaNorte;
+            }
+            return Guia.Objetivo;
+        }
+
+        internal static float Raio(TipoEventoCidade tipo, int etapa) =>
+            tipo == TipoEventoCidade.CorreioDoClube ? 1.35f : etapa == 2 ? 3.2f : 4.25f;
+        private static float Permanencia(TipoEventoCidade tipo, int etapa) =>
+            tipo == TipoEventoCidade.CorreioDoClube ? .45f : etapa == 2 ? 1.5f : .18f;
+
+        // Um inteiro opcional por jogador no snapshot habitual, sem dados da conta.
+        internal int Sinal(TipoEventoCidade tipo) => Completa ? Entregue :
+            Etapa * 100 + Math.Min(99, (int)(100f * presenca / Permanencia(tipo, Etapa)));
+
+        internal void Interromper() => presenca = 0f;
+
+        internal void Avancar(TipoEventoCidade tipo, float dt, float x, float y, float z, bool aPe, bool dirige, float velocidade)
+        {
+            if (Completa || !Suporta(tipo) || !(dt > 0f)) return;
+            bool correio = tipo == TipoEventoCidade.CorreioDoClube;
+            bool ultima = Etapa == Etapas - 1;
+            // Um congelamento ou pacote atrasado não carimba um ponto sozinho.
+            if (!float.IsFinite(dt) || dt > .25f || !float.IsFinite(x) || !float.IsFinite(z)
+                || !float.IsFinite(y) || Math.Abs(y) > .8f || !float.IsFinite(velocidade))
+            {
+                Interromper();
+                return;
+            }
+            if (Etapa > 0)
+            {
+                float raioAnterior = Raio(tipo, Etapa - 1);
+                if (Alvo(tipo, Etapa - 1).Distancia2(x, z) <= raioAnterior * raioAnterior) desdeCarimbo = 0f;
+                else desdeCarimbo += dt;
+            }
+            bool modo = correio ? aPe && !dirige : dirige && !aPe &&
+                (ultima ? Math.Abs(velocidade) <= VelocidadeParada :
+                    velocidade >= VelocidadeMinima && velocidade <= VelocidadeMaxima);
+            var alvo = Alvo(tipo, Etapa);
+            float raio = Raio(tipo, Etapa);
+            if (!modo || alvo.Distancia2(x, z) > raio * raio ||
+                (correio && Etapa == 1 && !CostaOrlaPorto.Clube.Dentro(x, y, z, .2f)))
+            {
+                Interromper();
+                return;
+            }
+            // Mesmo que o mundo recoloque o avatar, não salte uma perna em um tick.
+            if (Etapa > 0)
+            {
+                var inicio = Alvo(tipo, Etapa - 1);
+                float alcance = desdeCarimbo * (correio ? 12f : 50f) + raio + Raio(tipo, Etapa - 1);
+                if (alcance * alcance < inicio.Distancia2(alvo.X, alvo.Z)) return;
+            }
+            if (presenca == 0f) { origemX = x; origemZ = z; }
+            float dx = x - origemX, dz = z - origemZ;
+            float deslocamento2 = dx * dx + dz * dz;
+            // Um velocímetro sozinho não comprova a travessia. Também não
+            // conte como parada um carro que ainda está deslizando.
+            if (!correio && ultima && deslocamento2 > 1f)
+            {
+                Interromper();
+                return;
+            }
+            presenca += dt;
+            if (presenca + .00001f < Permanencia(tipo, Etapa) ||
+                (!correio && !ultima && deslocamento2 < .35f * .35f)) return;
+            Etapa++;
+            presenca = desdeCarimbo = 0f;
+        }
+    }
+
     internal static class CostaEventosCidadeRegras
     {
+        internal const int Tipos = (int)TipoEventoCidade.RitmoDaLinha;
+        internal const int Todos = (1 << Tipos) - 1;
+        internal const int BonusCorreio = 340, BonusDaLinha = 420;
         internal const float IntervaloMin = 240f;
         internal const float IntervaloMax = 360f;
         internal const float DuracaoEvento = 90f;
@@ -61,8 +175,14 @@ namespace CostaLivre
         internal static bool ValidarQuadro(CostaEventoCidadeFrame quadro)
         {
             if (quadro == null) return false;
-            if (quadro.tipo < 0 || quadro.tipo > 3) return false;
-            if (quadro.sequence < 0) return false;
+            if (quadro.tipo < 0 || quadro.tipo > Tipos) return false;
+            if (quadro.sequence < 0 || quadro.tipo > 0 && quadro.sequence == 0) return false;
+            if (CostaRondaUrbana.Suporta((TipoEventoCidade)quadro.tipo))
+            {
+                var inicio = CostaRondaUrbana.Alvo((TipoEventoCidade)quadro.tipo, 0);
+                if (inicio.Distancia2(quadro.x, quadro.z) > .0001f || quadro.y != 0f ||
+                    quadro.recompensa != BonusPorEvento((TipoEventoCidade)quadro.tipo)) return false;
+            }
             if (quadro.recompensa < 0 || quadro.recompensa > 1000) return false;
             if (!Finito(quadro.x) || !Finito(quadro.y) || !Finito(quadro.z) || !Finito(quadro.restante))
             {
@@ -71,17 +191,24 @@ namespace CostaLivre
             return quadro.restante >= 0f && quadro.restante <= DuracaoEvento + 1f;
         }
 
-        internal static TipoEventoCidade ProximoTipo(TipoEventoCidade anterior, int seed)
+        // Embaralhar sem reposição. Também na virada de ciclo, a primeira
+        // atividade não pode ser a que acabou de expirar.
+        internal static TipoEventoCidade ProximoTipo(TipoEventoCidade anterior, int seed, int disponiveis = Todos)
         {
+            int proibido = (int)anterior is > 0 and <= Tipos ? 1 << ((int)anterior - 1) : 0;
+            int candidatos = disponiveis & Todos & ~proibido;
+            if (candidatos == 0) candidatos = Todos & ~proibido;
             uint hash = unchecked((uint)seed * 2654435761u) ^ 0x9E3779B9u;
-            if (anterior == TipoEventoCidade.Nenhum)
-            {
-                return (TipoEventoCidade)(1 + (int)(hash % 3u));
-            }
-
-            int passo = 1 + (int)(hash % 2u);
-            int baseIdx = ((int)anterior - 1 + passo) % 3;
-            return (TipoEventoCidade)(1 + baseIdx);
+            hash ^= hash >> 16;
+            hash = unchecked(hash * 0x85ebca6bu);
+            hash ^= hash >> 13;
+            int quantidade = 0;
+            for (int b = candidatos; b != 0; b &= b - 1) quantidade++;
+            int salto = (int)(hash % (uint)quantidade);
+            for (int i = 0; i < Tipos; i++)
+                if ((candidatos & (1 << i)) != 0 && salto-- == 0)
+                    return (TipoEventoCidade)(i + 1);
+            throw new InvalidOperationException("Ciclo de eventos vazio");
         }
 
         internal static bool BlitzDisparaPerseguicao(float dist, int nivel, float vel)
@@ -99,6 +226,8 @@ namespace CostaLivre
                 case TipoEventoCidade.BlitzPolicial: return BonusBlitz;
                 case TipoEventoCidade.TemporalOrla: return BonusTemporal;
                 case TipoEventoCidade.CarnavalOrla: return BonusCarnaval;
+                case TipoEventoCidade.CorreioDoClube: return BonusCorreio;
+                case TipoEventoCidade.RitmoDaLinha: return BonusDaLinha;
                 default: return 0;
             }
         }
@@ -117,7 +246,7 @@ namespace CostaLivre
     internal sealed class CostaDiretorEventos
     {
         private TipoEventoCidade _ultimoTipo;
-        private int _seedInicial;
+        private int _seedInicial, disponiveis;
 
         internal TipoEventoCidade Tipo { get; private set; }
         internal float ProximoEm { get; private set; }
@@ -142,7 +271,7 @@ namespace CostaLivre
             IniciouAgora = false;
             TerminouAgora = false;
 
-            if (pausado || dt <= 0f)
+            if (pausado || !float.IsFinite(dt) || dt <= 0f)
             {
                 return;
             }
@@ -153,7 +282,8 @@ namespace CostaLivre
                 if (ProximoEm <= 0f)
                 {
                     ProximoEm = 0f;
-                    var proximo = CostaEventosCidadeRegras.ProximoTipo(_ultimoTipo, seed + Sequencia);
+                    if (disponiveis == 0) disponiveis = CostaEventosCidadeRegras.Todos;
+                    var proximo = CostaEventosCidadeRegras.ProximoTipo(_ultimoTipo, unchecked(seed + Sequencia), disponiveis);
                     AtivarEvento(proximo, CostaEventosCidadeRegras.DuracaoEvento);
                 }
             }
@@ -192,7 +322,9 @@ namespace CostaLivre
                 return;
             }
 
-            float d = duracao > 0f ? duracao : CostaEventosCidadeRegras.DuracaoEvento;
+            if ((int)tipo < 1 || (int)tipo > CostaEventosCidadeRegras.Tipos) return;
+            float d = duracao > 0f && float.IsFinite(duracao)
+                ? Math.Min(duracao, CostaEventosCidadeRegras.DuracaoEvento) : CostaEventosCidadeRegras.DuracaoEvento;
             AtivarEvento(tipo, d);
         }
 
@@ -205,6 +337,7 @@ namespace CostaLivre
         {
             _seedInicial = seed;
             _ultimoTipo = TipoEventoCidade.Nenhum;
+            disponiveis = CostaEventosCidadeRegras.Todos;
             Tipo = TipoEventoCidade.Nenhum;
             Sequencia = 0;
             Restante = 0f;
@@ -238,7 +371,8 @@ namespace CostaLivre
             Tipo = tipo;
             Restante = duracao;
             ProximoEm = 0f;
-            Sequencia++;
+            disponiveis &= ~(1 << ((int)tipo - 1));
+            Sequencia = Sequencia == int.MaxValue ? 1 : Sequencia + 1;
             IniciouAgora = true;
             AplicarAncora(tipo);
         }
@@ -261,6 +395,13 @@ namespace CostaLivre
                     X = 52f;
                     Y = 0f;
                     Z = 260f;
+                    break;
+                case TipoEventoCidade.CorreioDoClube:
+                case TipoEventoCidade.RitmoDaLinha:
+                    var alvo = CostaRondaUrbana.Alvo(tipo, 0);
+                    X = alvo.X;
+                    Y = 0f;
+                    Z = alvo.Z;
                     break;
                 default:
                     X = 0f;

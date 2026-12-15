@@ -111,6 +111,7 @@ namespace CostaLivre
         private readonly bool passadasReborn;
         private bool arvoreReborn;
         private float marchaVisual, velocidadeVisual;
+        private CostaPassada.AmostraDeApoio apoioAmostrado;
         private float directionalBlend, gaitStride;
         private readonly Transform rightShoulder;
         private readonly Transform rightElbow;
@@ -371,9 +372,11 @@ namespace CostaLivre
                     tracks[i].SetTime(phase * duration);
             }
 
+            bool emPassada = IsGait(activeMotion);
+            Vector2 sentidoDaPose = Vector2.zero;
             if (locomotion.IsValid())
             {
-                bool gait = IsGait(activeMotion);
+                bool gait = emPassada;
                 directionalBlend = Mathf.MoveTowards(directionalBlend, gait ? 1 : 0, dt * 9);
                 locomotionOutput.SetInputWeight(0, 1 - directionalBlend);
                 locomotionOutput.SetInputWeight(1, directionalBlend);
@@ -400,10 +403,19 @@ namespace CostaLivre
                             ? CostaPassada.FaseDirecional(cicloDeApoio, travelBlend.x, travelBlend.y)
                             : gait && progress >= 0f ? phases[requested] :
                             Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
+                    sentidoDaPose = sentido;
                     locomotion.SetFloat(Lateral, sentido.x);
                     locomotion.SetFloat(Forward, sentido.y);
                     locomotion.SetFloat(Stride, gaitStride);
                 }
+            }
+            if (emPassada)
+            {
+                // BodyMotion/DirectionalGait podem atualizar a velocidade depois de
+                // Animate. A IK lê o apoio da pose avaliada, não o próximo input.
+                apoioAmostrado = CostaPassada.AmostrarApoio(Clock, marchando ? cicloDeApoio : -1f,
+                    activeMotion == Motion.Run, passadasReborn, locomotion.IsValid() ? directionalBlend : 0f,
+                    arvoreReborn, gaitStride, marchaVisual, sentidoDaPose.x, sentidoDaPose.y);
             }
             graph.Evaluate(0);
             AmostraVisual = unchecked(AmostraVisual + 1u);
@@ -678,6 +690,7 @@ namespace CostaLivre
             pivotTime = brakingPose = 0;
             travelBlend = Vector2.zero;
             velocidadeVisual = marchaVisual = 0f;
+            apoioAmostrado = default;
             aceleracaoDaPose = Vector3.zero;
             passadaDoAtor = default;
             temOrigem = false;
@@ -688,14 +701,7 @@ namespace CostaLivre
 
         private static bool IsGait(Motion motion) => motion is Motion.Walk or Motion.Run;
 
-        private float ApoioVisual(int index)
-        {
-            // Atores simplificados usam somente a passada curta ou corrida.
-            float janela = arvoreReborn
-                ? CostaPassada.JanelaReborn(marchaVisual, travelBlend.x, travelBlend.y)
-                : activeMotion == Motion.Run ? .158f : .49f;
-            return CostaPassada.ApoioNaJanela(cicloDeApoio, index, janela);
-        }
+        private float ApoioVisual(int index) => apoioAmostrado.Peso(index);
 
         private void UpdateTurnLean(bool snap, float dt)
         {
@@ -765,8 +771,7 @@ namespace CostaLivre
             float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
             if (grounded && activeMotion == Motion.Run)
             {
-                float impulso = passadasReborn ? ApoioVisual(0) + ApoioVisual(1)
-                    : CostaPassada.Apoio(cicloDeApoio, true, 0) + CostaPassada.Apoio(cicloDeApoio, true, 1);
+                float impulso = ApoioVisual(0) + ApoioVisual(1);
                 compressaoDeMovimento += .033f * impulso * mixer.GetInputWeight((int)Motion.Run);
             }
             // A curva de pouso já flexiona quadril e tornozelo. Não somar a
@@ -857,7 +862,7 @@ namespace CostaLivre
                 if (activeMotion < Motion.Jump)
                 {
                     float apoioDaFase = !IsGait(activeMotion) ? 1f :
-                        passadasReborn && !posturaBaixa.Ativa ? ApoioVisual(index)
+                        !posturaBaixa.Ativa ? ApoioVisual(index)
                         : CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index);
                     // A marcha baixa tem arco próprio e deve manter o apoio
                     // da sua curva sem desativar a correção de penetração.

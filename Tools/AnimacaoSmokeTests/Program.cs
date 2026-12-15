@@ -147,4 +147,26 @@ Exigir(CostaPassada.MarchaReborn(7.9f, true) == 3 && CostaPassada.MarchaReborn(4
 Exigir(CostaPassada.MarchaReborn(float.NaN, true) == 2 &&
     CostaPassada.JanelaReborn(3, 0, -1) == .365f && CostaPassada.JanelaReborn(2, 1, 0) == .25f,
     "estado defensivo e direções cardinais");
+// Mesmo quadro: a direção entregue ao controlador não muda se um novo
+// comando chega depois da avaliação; o fallback usa a fonte mais presente.
+foreach (bool corre in new[] { false, true })
+foreach (float ciclo in new[] { 0f, .041f, .141f, .419f, .541f, .641f, .919f })
+{
+    float antes = CostaPassada.NoClipe(ciclo, corre);
+    float amostra = (ciclo + .25f) % 1f;
+    var mixerNovo = CostaPassada.AmostrarApoio(antes, ciclo, corre, true, .499f, false, .1f, 3f, 1f, 0f);
+    var legado = CostaPassada.AmostrarApoio(antes, ciclo, corre, true, .5f, false, .1f, 3f, 1f, 0f);
+    var mixerOriginal = CostaPassada.AmostrarApoio(antes, -1f, corre, false, 0f, false, .1f, 3f, 1f, 0f);
+    var arvoreNova = CostaPassada.AmostrarApoio(antes, ciclo, corre, true, 1f, true, amostra, 3f, 1f, 0f);
+    var comandoSeguinte = CostaPassada.AmostrarApoio(antes, ciclo, corre, true, 1f, true, amostra, 3f, 0f, -1f);
+    var legadoSemPasso = CostaPassada.AmostrarApoio(antes, -1f, corre, true, 1f, false,
+        CostaPassada.NoClipe(amostra, corre), 3f, 0f, 1f);
+    Exigir(mixerNovo.Ciclo == ciclo && mixerNovo.Janela == (corre ? .158f : .49f), "apoio do mixer predominante");
+    Exigir(legado.Ciclo == ciclo && legado.Janela == (corre ? .133f : .49f), "apoio da árvore de fallback após cruzamento");
+    Exigir(Ciclico(mixerOriginal.Ciclo, ciclo) < .000001f && mixerOriginal.Janela == legado.Janela,
+        "mixer legado sem distância usa seu clipe e não a direção futura");
+    Exigir(arvoreNova.Ciclo == amostra && arvoreNova.Janela == .25f && comandoSeguinte.Janela == .365f &&
+        arvoreNova.Peso(0) == CostaPassada.ApoioNaJanela(amostra, 0, .25f), "janela da direção amostrada, independente do próximo comando");
+    Exigir(Ciclico(legadoSemPasso.Ciclo, amostra) < .000001f, "fallback sem relógio espacial usa a fase do controlador");
+}
 Console.WriteLine($"{total} verificações de legendas, cadência, passadas, porta e parkour passaram.");

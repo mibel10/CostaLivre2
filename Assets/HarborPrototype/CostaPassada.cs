@@ -106,6 +106,35 @@ namespace CostaLivre
             return apoio + (.25f - apoio) * proporcao;
         }
 
+        internal readonly struct AmostraDeApoio
+        {
+            internal readonly float Ciclo, Janela;
+            internal AmostraDeApoio(float ciclo, float janela) => (Ciclo, Janela) = (ciclo, janela);
+            internal float Peso(int lado) => ApoioNaJanela(Ciclo, lado, Janela);
+        }
+
+        internal static AmostraDeApoio AmostrarApoio(float faseWalker, float cicloEspacial, bool corre,
+            bool baseReborn, float pesoArvore, bool arvoreReborn, float faseArvore,
+            float marcha, float lateral, float frente)
+        {
+            // Durante o crossfade, o ramo dominante fornece a melhor estimativa
+            // de contato. O controlador legado usa o contrato de Walker; não
+            // herda as janelas Reborn quando só os clipes básicos importaram.
+            float ciclo = cicloEspacial >= 0f ? cicloEspacial : FaseReborn(faseWalker, corre);
+            if (pesoArvore >= .5f)
+            {
+                if (arvoreReborn)
+                    return new AmostraDeApoio(faseArvore, JanelaReborn(marcha, lateral, frente));
+                if (cicloEspacial < 0f)
+                    ciclo = FaseReborn(faseArvore, corre);
+                return new AmostraDeApoio(ciclo, corre ? .133f : .49f);
+            }
+
+            // Árvores ausentes ou com peso zero: somente o mixer básico foi
+            // amostrado. Correr Reborn tira o pé do solo alguns quadros depois.
+            return new AmostraDeApoio(ciclo, corre ? (baseReborn ? .158f : .133f) : .49f);
+        }
+
         internal static float Apoio(float ciclo, bool correr, int lado) =>
             ApoioNaJanela(ciclo, lado, correr ? .133f : .49f);
 

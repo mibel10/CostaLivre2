@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -219,7 +218,6 @@ namespace CostaLivre
         private float titleShownAt;
         private bool cityTitleVisible;
         private bool soloConnectionPending;
-        private bool recarregandoAposFalha;
         private HarborMenu menu;
         private Transform menuWeaponMount;
         private Transform[] menuWeapons;
@@ -370,7 +368,6 @@ namespace CostaLivre
             vivoxVoice = gameObject.AddComponent<CostaVivoxVoice>();
             onlinePanel.AttachVivox(vivoxVoice);
             onlinePanel.PrepararVitrine(harbor, transform);
-            loadingScreen = new HarborLoadingScreen();
             score = new CostaScore(transform);
             StartCoroutine(score.Load());
             closeOverlay = VoltarPainel;
@@ -2270,6 +2267,11 @@ namespace CostaLivre
             CostaPreferencias.Atualizar();
             if (AvancarCidade())
                 return;
+            if (worldLoadFailed)
+            {
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 730, permitirTeclado: true);
+                return;
+            }
             if (FalhaDaCampanhaAtiva)
             {
                 AtualizarFalhaDaCampanha();
@@ -2282,9 +2284,7 @@ namespace CostaLivre
                 return;
             menu.SaveGraphicsIfDue();
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
-            if (worldLoadFailed)
-                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 730, permitirTeclado: true);
-            if (blockingWorldLoad || worldLoadFailed)
+            if (blockingWorldLoad)
                 return;
             if (inMenu && menu.OnlinePage && !pausedForFocus)
             {
@@ -5629,6 +5629,8 @@ namespace CostaLivre
 
         private void OnGUI()
         {
+            if (DesenharTransicaoDaCena())
+                return;
             if (TransicaoDaSala)
             {
                 if (Event.current.type == EventType.Repaint)
@@ -5645,15 +5647,6 @@ namespace CostaLivre
                 DrawPhotoMode();
                 return;
             }
-            if (trocandoSlot || blockingWorldLoad || worldLoadFailed)
-            {
-                loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene, trocandoSlot ? 0f : cicloDaCena.Progresso,
-                    menu.ReduzirMovimento || CostaTvSettings.ReduzirClaroes || HarborGraphics.PerfilLeveDoLauncher);
-                if (worldLoadFailed)
-                    CostaUi.DrawPointer();
-                return;
-            }
-
             if (ControlesInterrompidos)
             {
                 MostrarReconexaoControles();
@@ -5835,14 +5828,6 @@ namespace CostaLivre
             GUI.color = Color.white;
             GUI.Label(new Rect(x + 12f, y + 3f, width - 24f, height - 4f), texto, socialToastStyle);
             GUI.color = old;
-        }
-
-        private void ReloadScene()
-        {
-            if (recarregandoAposFalha) return;
-            int cena = gameObject.scene.buildIndex;
-            if (cena >= 0 && Application.CanStreamedLevelBeLoaded(cena))
-                recarregandoAposFalha = SceneManager.LoadSceneAsync(cena) != null;
         }
 
         private float ultimoRumoDoMapa;

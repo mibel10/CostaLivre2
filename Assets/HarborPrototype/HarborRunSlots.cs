@@ -1,14 +1,12 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.SceneManagement;
 using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private bool trocandoSlot;
         private float proximaPreviaDoSlot;
         private bool leituraAssincronaIndisponivel;
         private CostaCheckpoint previaDoCheckpoint;
@@ -39,17 +37,18 @@ namespace CostaLivre
         }
         private bool PodeVerPreviaDeCarregamento => menu.DeployPage && (session == null || IsSinglePlayer);
 
-        private bool PodeTrocarSlot => !trocandoSlot && inMenu && !pauseMenu && !TitleContinuing &&
+        private bool PodeTrocarSlot => !trocandoSlot && !worldLoadFailed && inMenu && !pauseMenu && !TitleContinuing &&
             (session == null || IsSinglePlayer) && football == null && !blockingWorldLoad;
 
         private bool TrocarSlot(int slot)
         {
-            int cena = gameObject.scene.buildIndex;
-            if (!PodeTrocarSlot || cena < 0 || !Application.CanStreamedLevelBeLoaded(cena))
+            if (!PodeTrocarSlot)
                 return false;
             int anterior = CostaSlots.Atual;
             if (slot == anterior)
                 return true;
+            if (!PodeRecarregar(out _))
+                return false;
 
             jobs.Ledger.FinishBank();
             if (jobs.Ledger.BankWritePending || jobs.RegistroDePremioPendente || jobs.Ledger.TemPagamentoServico(jobs.Account))
@@ -59,34 +58,20 @@ namespace CostaLivre
                 return false;
             }
             CostaPreferencias.Encerrar();
-            if (!CostaSlots.Selecionar(slot))
+            var resultado = cicloDaCena.TrocarSlot(anterior, slot, CostaSlots.Selecionar, IniciarRecarga);
+            if (resultado != CostaCicloDeCena.Troca.Aceita)
+            {
+                // Não reler a seleção aqui: o livro aberto, as preferências e
+                // as prévias devem continuar vinculados ao mesmo jogador.
+                if (resultado == CostaCicloDeCena.Troca.RestauracaoPendente)
+                    menu.AvisarNoInicio(L("Could not restore selection. The other save will open after restart.",
+                        "Falha na seleção. O outro espaço abrirá ao reiniciar."));
                 return false;
-            try
-            {
-                trocandoSlot = SceneManager.LoadSceneAsync(cena) != null;
             }
-            catch (System.ArgumentException)
-            {
-                trocandoSlot = false;
-            }
-            if (!trocandoSlot)
-            {
-                // Se a volta falhar, o arquivo pode apontar para o novo slot:
-                // reler o disco mantém arquivo e cache de acordo e avisa o jogador.
-                if (!CostaSlots.Selecionar(anterior) && !CostaSlots.Selecionar(anterior))
-                {
-                    CostaSlots.AtivarSelecionado();
-                    menu.AvisarNoInicio(L("The previous slot could not be restored. The selected slot will be adopted on reload.",
-                        "Não foi possível restaurar o slot anterior. O slot selecionado será adotado ao recarregar."));
-                }
-            }
-            else
-            {
-                loadingScreen ??= new HarborLoadingScreen();
-                loadingScreen.Begin();
-                loadingPhase = L("Opening save slot", "Abrindo o slot de save");
-            }
-            return trocandoSlot;
+            loadingScreen ??= new HarborLoadingScreen();
+            loadingScreen.Begin();
+            loadingPhase = L("Opening save slot", "Abrindo o slot de save");
+            return true;
         }
 
         private void AbrirCampanhaDoMenu() => WithWorld(EntrarNaCampanha);

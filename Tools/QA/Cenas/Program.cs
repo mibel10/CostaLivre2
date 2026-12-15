@@ -117,4 +117,5 @@ Recusar(inicial, "ausente");
 Recusar(inicial, " ");
 Recusar(inicial, "A", "a");
 
+HarborRun.TestarAdaptador(Exigir);
 Console.WriteLine($"{testes} verificações de ciclo de cena passaram, incluindo 500 ciclos completos (.NET).");

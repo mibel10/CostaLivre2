@@ -502,9 +502,10 @@ namespace CostaLivre
                 GUI.enabled = habilitado;
                 if (escolhido)
                 {
+                    avisoDosSlots = "";
                     if (trocarSlot(i))
                         ShowDeploy();
-                    else
+                    else if (string.IsNullOrEmpty(avisoDosSlots))
                         avisoDosSlots = L("Could not switch saves. Try again.", "Não foi possível trocar de partida. Tente de novo.");
                 }
             }

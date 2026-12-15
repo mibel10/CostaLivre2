@@ -8,5 +8,6 @@
     <Compile Include="../../../Assets/HarborPrototype/CostaCicloDeCena.cs" Link="CostaCicloDeCena.cs" />
     <Compile Include="../../../Assets/HarborPrototype/CostaPreparacaoDaCidade.cs" Link="CostaPreparacaoDaCidade.cs" />
     <Compile Include="../../../Assets/Editor/CostaCenasDoBuild.cs" Link="CostaCenasDoBuild.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/HarborRunCenas.cs" Link="HarborRunCenas.cs" />
   </ItemGroup>
 </Project>

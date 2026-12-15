@@ -373,6 +373,7 @@ namespace CostaLivre
                     try { jogo.Percurso(); }
                     finally { jogo.campaignRunner.Dispose(); }
                 }
+                TrocaDeCena.Testar();
                 if (!finais.SetEquals(new[] { "cl2_liberdade", "cl2_imperio", "cl2_queda" }))
                     throw new Exception("Faltam finais");
                 Console.WriteLine($"Solo sem Unity: {percursos} rotas, {etapas} etapas, {finais.Count} finais, {encontros} encontros, {embarques} escoltas.");

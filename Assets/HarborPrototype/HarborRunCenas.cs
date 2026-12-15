@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using static CostaLivre.CostaText;
 
 namespace CostaLivre
@@ -7,7 +8,8 @@ namespace CostaLivre
     {
         private readonly CostaCicloDeCena cicloDaCena = new();
         private HarborLoadingScreen loadingScreen;
-        private string loadingPhase;
+        private string loadingPhase, avisoDaRecarga;
+        private bool trocandoSlot => cicloDaCena.Saindo;
         private bool worldReady => cicloDaCena.Pronta;
         private bool worldLoading => cicloDaCena.Carregando;
         private bool worldLoadFailed => cicloDaCena.Falhou;
@@ -46,6 +48,55 @@ namespace CostaLivre
             touch?.ResetInput();
             if (!jaExibiaCarga)
                 IniciarTelaDeCarga();
+        }
+
+        // Único caminho de recarga: usa a cena de origem, não a cena ativa,
+        // que pode ser uma arena temporária ou outra cena aditiva.
+        private bool PodeRecarregar(out int indice)
+        {
+            Scene origem = gameObject.scene;
+            indice = origem.IsValid() && origem.isLoaded ? origem.buildIndex : -1;
+            return indice >= 0 && Application.CanStreamedLevelBeLoaded(indice);
+        }
+
+        private bool IniciarRecarga()
+        {
+            try
+            {
+                return PodeRecarregar(out int indice) &&
+                    SceneManager.LoadSceneAsync(indice, LoadSceneMode.Single) != null;
+            }
+            catch (System.Exception erro) when (erro is UnityException or System.ArgumentException or System.InvalidOperationException)
+            {
+                Debug.LogException(erro);
+                return false;
+            }
+        }
+
+        private void ReloadScene()
+        {
+            if (!worldLoadFailed) return;
+            if (cicloDaCena.Recarregar(IniciarRecarga))
+            {
+                loadingScreen.Begin();
+                loadingPhase = L("Returning to menu", "Voltando ao menu");
+                avisoDaRecarga = null;
+            }
+            else
+                avisoDaRecarga = L("Menu unavailable. Try again or restart the game.",
+                    "Menu indisponível. Tente novamente ou reinicie o jogo.");
+        }
+
+        private bool DesenharTransicaoDaCena()
+        {
+            if (!trocandoSlot && !blockingWorldLoad && !worldLoadFailed)
+                return false;
+            loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene, cicloDaCena.Progresso,
+                menu.ReduzirMovimento || CostaTvSettings.ReduzirClaroes || HarborGraphics.PerfilLeveDoLauncher,
+                avisoDaRecarga);
+            if (worldLoadFailed)
+                CostaUi.DrawPointer();
+            return true;
         }
 
         private bool AvancarCidade()

@@ -101,6 +101,24 @@ namespace CostaLivre
             }
         }
 
+        internal enum Troca { Aceita, Recusada, RestauracaoPendente }
+
+        // Persistir a seleção não muda o usuário da cena em execução. A cena
+        // seguinte só ativa o novo slot em Awake, antes de abrir o seu livro.
+        internal Troca TrocarSlot(int anterior, int novo, Func<int, bool> selecionar, Func<bool> iniciar)
+        {
+            if (Saindo || Falhou || Bloqueando || anterior == novo || !selecionar(novo))
+                return Troca.Recusada;
+            bool aceita = false, restaurou = false;
+            try { aceita = Recarregar(iniciar); }
+            finally
+            {
+                if (!aceita)
+                    restaurou = selecionar(anterior) || selecionar(anterior);
+            }
+            return aceita ? Troca.Aceita : restaurou ? Troca.Recusada : Troca.RestauracaoPendente;
+        }
+
         private void LiberarCarga()
         {
             aoEntrar = null;

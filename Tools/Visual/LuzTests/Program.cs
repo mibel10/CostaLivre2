@@ -113,6 +113,30 @@ foreach (float noite in new[]{0f, .5f, 1f})
             foto.Contraste == ultra.Contraste && foto.Saturacao == ultra.Saturacao, "gradação estável");
     }
 }
+for (int i = 0; i <= 100; ++i)
+{
+    float f = i / 100f;
+    var baixo = CostaLuzDetalhe.Facho(0f, false, f, 0f);
+    var alto = CostaLuzDetalhe.Facho(1f, false, f, 0f);
+    var celular = CostaLuzDetalhe.Facho(f, true, f, 0f);
+    Testar(alto.Alcance > baixo.Alcance && baixo.Alcance > celular.Alcance, "alcance progressivo");
+    Testar(alto.Externo < baixo.Externo && baixo.Inclinacao > alto.Inclinacao, "facho longo estreito");
+    Testar(alto.Interno < alto.Externo && baixo.Interno < baixo.Externo, "crista");
+    Testar(CostaLuzDetalhe.Facho(1f, false, f, 1f).Intensidade <= alto.Intensidade, "sem superexposição na chuva");
+    Testar(CostaLuzDetalhe.SombraDeContato(f, .16f, false) >= 0f, "sombra limitada");
+    Testar(CostaLuzDetalhe.ReboteDoPiso(f, 8f) <= .95f, "rebote limitado");
+    var amostra = CostaLuzDetalhe.MisturaDeRebote(Color.white, Color.white, Color.white,
+        new Color(.62f, .42f, .28f), f, 0f);
+    Testar(Cor(amostra) && amostra.r >= amostra.g && amostra.g >= amostra.b, "rebote de piso colorido linear");
+}
+Testar(!CostaLuzDetalhe.FarolAlto(21, 0, false) && CostaLuzDetalhe.FarolAlto(21, 0, true), "histerese do alto");
+Testar(!CostaLuzDetalhe.FarolAlto(25, .8f, true) && !CostaLuzDetalhe.FarolAlto(-35,0,true), "chuva e ré");
+Testar(!CostaLuzDetalhe.SombraDoPoste(false, 1, 5, true), "não projeta em perfil baixo");
+Testar(CostaLuzDetalhe.SombraDoPoste(true, 1, 16, true) && !CostaLuzDetalhe.SombraDoPoste(true, 1, 16, false), "histerese do poste");
+Testar(!CostaLuzDetalhe.TrocarPoste(11f, 13f) && CostaLuzDetalhe.TrocarPoste(10f, 13f),"troca de poste estável");
+Testar(CostaLuzDetalhe.Oclusao(2, true, false, 0) == 2 && CostaLuzDetalhe.Oclusao(2, true, false, 2) == 0 &&
+    CostaLuzDetalhe.Oclusao(2, false, false, 0) == 0 && CostaLuzDetalhe.Oclusao(2, true, true, 0) == 0, "orçamento SSAO");
+Testar(CostaLuzDetalhe.ReboteDoPiso(0f,4f) == 0f && CostaLuzDetalhe.ReboteDoPiso(2f,0f) == 0f, "porta e interruptor");
 // A regra que alimenta o Volume não deve alocar objetos por quadro.
 float somar = 0f;
 long inicio = GC.GetAllocatedBytesForCurrentThread();

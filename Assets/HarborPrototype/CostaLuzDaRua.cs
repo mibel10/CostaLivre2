@@ -42,7 +42,9 @@ namespace CostaLivre
             Color albedo = Color.Lerp(new Color(.51f, .435f, .354f), new Color(.365f, .415f, .456f), nuvens);
             Color difusa = Color.Lerp(ceu, horizonte, .34f) * (.52f + .15f * nuvens);
             Color direta = sol * (aberto * dia * (.36f - .16f * ocaso));
-            Color calcada = albedo * (difusa + direta) * (1f - .23f * molhado);
+            Color calcada = Color.Lerp(albedo * (difusa + direta),
+                CostaLuzDetalhe.MisturaDeRebote(ceu, horizonte, sol, albedo, aberto * dia, ocaso),
+                .23f) * (1f - .23f * molhado);
             Color luzDeRua = new Color(.117f, .133f, .166f) * ganhoNoite;
             Color ambar = new Color(.28f, .167f, .077f) * noite * (.12f + .32f * halo);
             Color solo = Color.Lerp(luzDeRua, calcada, dia) + ambar;

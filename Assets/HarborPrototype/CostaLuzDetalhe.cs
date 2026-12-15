@@ -29,16 +29,23 @@ namespace CostaLivre
         internal static int Oclusao(int pedido, bool suporta, bool extremo, int pressao) =>
             suporta && !extremo && pressao < 2 ? Mathf.Clamp(pedido, 0, 2) : 0;
 
+        internal static float ReboteDoPiso(float borda, float intensidade) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, 1.6f, borda)) * Mathf.Clamp(intensidade * .22f, 0f, .95f);
+
         internal static Color MisturaDeRebote(Color ceu, Color horizonte, Color sol, Color piso,
             float energia, float ocaso)
         {
             // Misturar radiâncias em espaço linear: verde do asfalto e
             // vermelho do ocaso não ganham energia ao converter para sRGB.
-            Color indireta = Color.Lerp(ceu, horizonte, .34f).linear * .64f;
-            Color refletida = piso.linear * (indireta + sol.linear * (energia * (.48f - .18f * ocaso)));
-            Color sRGB = refletida.gamma;
+            Color indireta = ParaLinear(Color.Lerp(ceu, horizonte, .34f)) * .64f;
+            Color refletida = ParaLinear(piso) * (indireta + ParaLinear(sol) * (energia * (.48f - .18f * ocaso)));
+            Color sRGB = new(ParaSrgb(refletida.r), ParaSrgb(refletida.g), ParaSrgb(refletida.b));
             sRGB.a = 1f;
             return sRGB;
         }
+
+        private static Color ParaLinear(Color cor) => new(ParaLinear(cor.r), ParaLinear(cor.g), ParaLinear(cor.b));
+        private static float ParaLinear(float v) => v <= .04045f ? v / 12.92f : Mathf.Pow((v + .055f) / 1.055f, 2.4f);
+        private static float ParaSrgb(float v) => v <= .0031308f ? v * 12.92f : 1.055f * Mathf.Pow(v, 1f / 2.4f) - .055f;
     }
 }

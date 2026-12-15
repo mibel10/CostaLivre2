@@ -33,7 +33,7 @@ namespace CostaLivre
         private static readonly int[] StreetLights = { 2, 4, 6, 8, 10 };
         private static readonly (int Distance, int Resolution, int Cascades)[] Shadows =
         {
-            (0, 512, 1), (26, 512, 1), (48, 1024, 2), (72, 1024, 2), (130, 2048, 4)
+            (0, 512, 1), (26, 512, 1), (48, 1024, 2), (72, 2048, 2), (130, 4096, 4)
         };
 
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
@@ -986,23 +986,28 @@ namespace CostaLivre
         {
             if (pipeline == null)
                 return;
-            bool mobile = Application.isMobilePlatform;
+            bool mobile = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             int gpuTier = GpuTierAtivo;
             int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;
             var shadow = Shadows[Mathf.Max(0, ShadowQuality - reduction)];
             var atlas = CostaLuzDaRua.Atlas(shadow.Distance, shadow.Resolution, shadow.Cascades,
                 camera.farClipPlane, mobile);
-            pipeline.shadowDistance = atlas.Alcance;
-            pipeline.mainLightShadowmapResolution = atlas.Lado;
-            pipeline.shadowCascadeCount = atlas.Faixas;
-            pipeline.shadowDepthBias = atlas.Profundidade;
-            pipeline.shadowNormalBias = atlas.Normal;
-            if (atlas.Faixas == 2) pipeline.cascade2Split = atlas.Divisao.x;
-            if (atlas.Faixas == 4) pipeline.cascade4Split = atlas.Divisao;
-            pipeline.cascadeBorder = atlas.Borda;
+            // O orçamento roda várias vezes. Não reatribuir a topologia
+            // do atlas enquanto a configuração da sombra for a mesma.
+            if (!Mathf.Approximately(pipeline.shadowDistance, atlas.Alcance)) pipeline.shadowDistance = atlas.Alcance;
+            if (pipeline.mainLightShadowmapResolution != atlas.Lado) pipeline.mainLightShadowmapResolution = atlas.Lado;
+            if (pipeline.shadowCascadeCount != atlas.Faixas) pipeline.shadowCascadeCount = atlas.Faixas;
+            if (!Mathf.Approximately(pipeline.shadowDepthBias, atlas.Profundidade)) pipeline.shadowDepthBias = atlas.Profundidade;
+            if (!Mathf.Approximately(pipeline.shadowNormalBias, atlas.Normal)) pipeline.shadowNormalBias = atlas.Normal;
+            if (atlas.Faixas == 2 && !Mathf.Approximately(pipeline.cascade2Split, atlas.Divisao.x))
+                pipeline.cascade2Split = atlas.Divisao.x;
+            if (atlas.Faixas == 4 && pipeline.cascade4Split != atlas.Divisao) pipeline.cascade4Split = atlas.Divisao;
+            if (!Mathf.Approximately(pipeline.cascadeBorder, atlas.Borda)) pipeline.cascadeBorder = atlas.Borda;
             bool ligada = atlas.Alcance > 0 && pipeline.supportsMainLightShadows;
             bool suave = pipeline.supportsSoftShadows && atlas.Lado >= 1024 && gpuTier < 4;
-            daylight.ConfigurarSombras(ligada, suave, !mobile && suave && atlas.Faixas == 4 && gpuTier < 2);
+            daylight.ConfigurarSombras(ligada, suave, !mobile && suave && atlas.Faixas == 4 && gpuTier < 2,
+                !suave || gpuTier >= 2 ? SoftShadowQuality.Low :
+                atlas.Faixas == 4 ? SoftShadowQuality.High : SoftShadowQuality.Medium);
         }
 
         private void ApplyTextures()

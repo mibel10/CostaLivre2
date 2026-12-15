@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace CostaLivre
 {
@@ -30,6 +31,8 @@ namespace CostaLivre
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
         private readonly Light sun;
+        private readonly UniversalAdditionalLightData dadosDoSol;
+        private readonly SoftShadowQuality filtroOriginal;
         private readonly Light originalSun = RenderSettings.sun;
         private readonly Material originalSkybox = RenderSettings.skybox;
         private readonly Color originalFog = RenderSettings.fogColor;
@@ -56,10 +59,11 @@ namespace CostaLivre
         private LightShadows filtroDaRua = LightShadows.Hard;
         private bool sombraDaLua;
 
-        internal void ConfigurarSombras(bool ativa, bool suave, bool lua)
+        internal void ConfigurarSombras(bool ativa, bool suave, bool lua, SoftShadowQuality filtro)
         {
             filtroDaRua = !ativa ? LightShadows.None : suave ? LightShadows.Soft : LightShadows.Hard;
             sombraDaLua = ativa && lua;
+            if (dadosDoSol != null && dadosDoSol.softShadowQuality != filtro) dadosDoSol.softShadowQuality = filtro;
         }
 
         private float horaDaDirecao = float.NaN;
@@ -80,6 +84,8 @@ namespace CostaLivre
             this.sun = sun;
             if (sun != null)
             {
+                dadosDoSol = sun.GetUniversalAdditionalLightData();
+                filtroOriginal = dadosDoSol.softShadowQuality;
                 originalRotation = sun.transform.rotation;
                 originalColor = sun.color;
                 originalIntensity = sun.intensity;
@@ -366,6 +372,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            if (dadosDoSol != null) dadosDoSol.softShadowQuality = filtroOriginal;
             Restore();
             Object.Destroy(skybox);
         }

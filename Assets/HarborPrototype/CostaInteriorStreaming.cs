@@ -16,6 +16,7 @@ namespace CostaLivre
     internal sealed partial class CostaInteriors
     {
         private readonly CostaLuzDoPiso luzDoPiso = new();
+        private readonly CostaReboteInterior reboteInterior = new();
         private static readonly ProfilerMarker Sondagem = new("Costa.City.Interior.Survey");
         private static readonly ProfilerMarker Montagem = new("Costa.City.Interior.Dress");
         internal int LoadedFloors { get; private set; }
@@ -154,6 +155,9 @@ namespace CostaLivre
                 nextNpc = now + .28f;
             bool luzEconomica = rethink && (low || Application.isMobilePlatform);
             float noite = rethink ? HarborDaylight.CityNight(hour) : 0f;
+            bool reboteAtivo = running && !low && !pressaoMemoria && !Application.isMobilePlatform &&
+                CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox;
+            bool reposicionarRebote = rethink && reboteAtivo;
             for (int i = 0; i < andaresCarregados.Count; i++)
             {
                 RoomSet room = andaresCarregados[i];
@@ -191,6 +195,12 @@ namespace CostaLivre
                         room.LuzAssada = luzDoPiso.Montar(room.Visuals, building.Plan, level);
                     }
                     luzDoPiso.Aplicar(room.LuzAssada, room.Lights, assadaAtiva);
+                    if (reposicionarRebote && active && room.Lights != null && building.Plan.Contains(viewer) &&
+                        Mathf.Abs(viewer.y - building.Plan.Y(level)) <= 1.45f)
+                    {
+                        reboteInterior.Amostrar(building.Plan, level, room.Lights, viewer);
+                        reposicionarRebote = false;
+                    }
                     if (room.Screen != null)
                     {
                         bool ligada = ((state?.computers ?? 0) & (1 << level)) != 0;
@@ -212,6 +222,9 @@ namespace CostaLivre
                         visitor.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
                 }
             }
+            if (reposicionarRebote)
+                reboteInterior.Amostrar(null, 0, null, default);
+            reboteInterior.Atualizar(root, reboteAtivo, Time.unscaledDeltaTime);
             UpdateAmbience(viewer, running ? audioVolume : 0, rethink);
         }
 
@@ -848,6 +861,7 @@ namespace CostaLivre
             foreach (RoomSet room in quentes) { RetirarEspelho(room); CostaLuzDoPiso.LiberarPiso(room.LuzAssada); }
             foreach (RoomSet room in andaresCarregados) { RetirarEspelho(room); CostaLuzDoPiso.LiberarPiso(room.LuzAssada); }
             luzDoPiso.Liberar();
+            reboteInterior.Liberar();
             foreach (Visitor visitor in allVisitors)
                 visitor.Body.Release();
             if (ambience != null)

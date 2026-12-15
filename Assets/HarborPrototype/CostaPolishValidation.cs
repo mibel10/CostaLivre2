@@ -87,6 +87,52 @@ namespace CostaLivre
             }
         }
 
+        private void TestarContatoDosPes()
+        {
+            var corpo = harbor.Person("Teste de apoio", transform, new Vector3(0, 320, 0), Color.white);
+            var baseMovel = new GameObject("Piso do teste de IK");
+            try
+            {
+                var piso = baseMovel.AddComponent<BoxCollider>();
+                piso.size = new Vector3(3f, .1f, 3f);
+                Transform t = piso.transform;
+                Vector3 raiz = corpo.Root.position;
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f, snap: true);
+                Vector3 origem = corpo.LeftFoot.position;
+                t.position = origem + new Vector3(.22f, -.09f, 0f);
+                Physics.SyncTransforms();
+                corpo.PlantFeet();
+                Vector3 contato = corpo.LeftFoot.position;
+                Require(Mathf.Abs(contato.y - origem.y - .037f) < .006f, "sola no piso elevado");
+                Vector3 local = t.InverseTransformPoint(contato);
+                t.position += Vector3.right * .035f;
+                t.rotation = Quaternion.Euler(0f, 12f, 0f);
+                Physics.SyncTransforms();
+                corpo.PlantFeet();
+                Require(corpo.LeftFoot.position == contato, "segunda vista não acumula IK");
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f);
+                corpo.PlantFeet();
+                Require(Vector3.Distance(corpo.LeftFoot.position, t.TransformPoint(local)) < .006f,
+                    "pé acompanha o referencial da plataforma");
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f, snap: true);
+                corpo.PlantFeet();
+                Require(Vector3.Distance(corpo.LeftFoot.position, contato) < .006f, "teleporte libera a âncora");
+                t.position = origem - Vector3.up * .09f;
+                t.rotation = Quaternion.Euler(0f, 0f, 56f);
+                Physics.SyncTransforms();
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f);
+                corpo.PlantFeet();
+                Require(Vector3.Distance(corpo.LeftFoot.position, origem) < .003f && corpo.Root.position == raiz,
+                    "parede inclinada não prende o pé nem move o jogador");
+            }
+            finally
+            {
+                corpo.Release();
+                UnityEngine.Object.Destroy(corpo.Root.gameObject);
+                UnityEngine.Object.Destroy(baseMovel);
+            }
+        }
+
         private void TestarGestosDoElenco()
         {
             Vector3 raiz = new(106f, 3f, 259f);
@@ -538,6 +584,7 @@ namespace CostaLivre
             TestarGestosDoElenco();
             TestarFinaisDaCampanha();
             TestarRigReborn();
+            TestarContatoDosPes();
             var testBackdrop = new CostaTitleBackdrop();
             testBackdrop.Begin(capitulo: 1, pontoVisitado: null);
             testBackdrop.Position(followCamera);

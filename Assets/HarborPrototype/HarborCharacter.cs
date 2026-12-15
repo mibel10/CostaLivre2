@@ -156,8 +156,16 @@ namespace CostaLivre
         private float turnLean;
         private Vector2 travelBlend;
         private float pivotTime, pivotAngle, pivotLength;
-        private readonly Vector3[] contactPosition = new Vector3[2];
-        private readonly bool[] heldContact = new bool[2];
+        private struct ContatoVisualDoPe
+        {
+            internal Collider Piso;
+            internal Vector3 PontoLocal;
+            internal CostaContatoDoPe Contato;
+        }
+        private readonly ContatoVisualDoPe[] apoios = new ContatoVisualDoPe[2];
+        private uint amostraDosPes;
+        private int quadroDosPes;
+        private bool temAmostraDosPes;
         private Vector3 aceleracaoDaPose;
         private float brakingPose;
         private float aimBlend => acao.Foco;
@@ -166,9 +174,6 @@ namespace CostaLivre
         private float crouchDrop;
         private readonly float breathOffset;
         private readonly RaycastHit[] footHits = new RaycastHit[8];
-        private readonly float[] footBlend = new float[2];
-        private readonly float[] footHeightCorrection = new float[2];
-        private readonly Vector3[] footNormal = { Vector3.up, Vector3.up };
         private readonly System.Collections.Generic.List<(Transform Anchor, Quaternion Neutral, float Response)> attachments = new();
         private float accessoryPitch;
         private float accessoryRoll;
@@ -373,9 +378,6 @@ namespace CostaLivre
             {
                 crouchDrop = lateralLean = pitchLean = 0;
                 directionalBlend = gaitStride = marchaVisual = velocidadeVisual = 0f;
-                footBlend[0] = footBlend[1] = 0;
-                footHeightCorrection[0] = footHeightCorrection[1] = 0f;
-                footNormal[0] = footNormal[1] = Vector3.up;
                 turnLean = 0;
                 accessoryPitch = accessoryRoll = accessPitchVelocity = accessRollVelocity = 0;
                 ClearFootContacts();
@@ -746,10 +748,8 @@ namespace CostaLivre
         internal void ClearFootContacts()
         {
             poloEsquerdo = poloDireito = default;
-            heldContact[0] = heldContact[1] = false;
-            footBlend[0] = footBlend[1] = 0f;
-            footHeightCorrection[0] = footHeightCorrection[1] = 0f;
-            footNormal[0] = footNormal[1] = Vector3.up;
+            temAmostraDosPes = false;
+            apoios[0] = apoios[1] = default;
             inclinacaoDoPiso = Vector2.zero;
             pesoDaPostura = velocidadeDaPostura = Vector2.zero;
             pivotTime = brakingPose = 0;
@@ -873,14 +873,30 @@ namespace CostaLivre
 
         internal void PlantFeet(Collider ownCollider = null)
         {
-            PlantFoot(0, leftThigh, leftCalf, leftFoot, ownCollider);
-            PlantFoot(1, rightThigh, rightCalf, rightFoot, ownCollider);
+            // Duas câmeras podem ver a mesma pose. Resolver uma vez por
+            // amostra do grafo; esquecer âncoras ao voltar de um corte ou voo.
+            if (temAmostraDosPes && amostraDosPes == AmostraVisual) return;
+            int quadro = Time.frameCount;
+            if (temAmostraDosPes && (unchecked((uint)(quadro - quadroDosPes)) > 1u ||
+                unchecked(AmostraVisual - amostraDosPes) > 1u))
+            {
+                apoios[0] = apoios[1] = default;
+                inclinacaoDoPiso = Vector2.zero;
+            }
+            temAmostraDosPes = true;
+            amostraDosPes = AmostraVisual;
+            quadroDosPes = quadro;
+            float resposta = 1f - Mathf.Exp(-24f * Time.deltaTime);
+            PlantFoot(0, leftThigh, leftCalf, leftFoot, ownCollider, resposta);
+            PlantFoot(1, rightThigh, rightCalf, rightFoot, ownCollider, resposta);
             if (ownCollider == null)
                 return;
             // Deriva a postura dos dois pontos de contato existentes, sem nova consulta de física.
-            float peso = footBlend[0] + footBlend[1];
+            ref var esquerdo = ref apoios[0].Contato;
+            ref var direito = ref apoios[1].Contato;
+            float peso = esquerdo.Peso + direito.Peso;
             Vector3 perpendicular = peso > .30f
-                ? (footNormal[0] * footBlend[0] + footNormal[1] * footBlend[1]) / peso
+                ? (esquerdo.Normal * esquerdo.Peso + direito.Normal * direito.Peso) / peso
                 : Vector3.up;
             Vector3 local = Root.InverseTransformDirection(perpendicular);
             var corrente = new Vector2(
@@ -895,101 +911,79 @@ namespace CostaLivre
                 Head.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Inverse(giro), .52f) * Head.rotation;
         }
 
-        private void PlantFoot(int index, Transform thigh, Transform calf, Transform foot, Collider ownCollider)
+        private void PlantFoot(int index, Transform thigh, Transform calf, Transform foot, Collider ownCollider, float resposta)
         {
-            const float sole = 0.077f;
+            ref var estado = ref apoios[index];
             Vector3 animated = foot.position;
             float best = float.PositiveInfinity;
             RaycastHit selected = default;
+            Collider piso = null;
             int count = Physics.RaycastNonAlloc(animated + Vector3.up * 0.37f, Vector3.down,
                 footHits, 0.72f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
+            // NonAlloc não garante ordem nem os N mais próximos quando lota.
+            // Uma face íngreme na frente do piso deve bloquear, não atravessar.
+            if (count < footHits.Length)
             {
-                RaycastHit hit = footHits[i];
-                if (hit.collider == ownCollider || hit.normal.y < 0.67f || hit.distance >= best)
-                    continue;
-                selected = hit;
-                best = hit.distance;
+                for (int i = 0; i < count; i++)
+                {
+                    RaycastHit hit = footHits[i];
+                    if (!(hit.distance >= 0f && hit.distance < best)) continue;
+                    Collider superficie = hit.collider;
+                    if (superficie == null || superficie == ownCollider) continue;
+                    selected = hit;
+                    piso = superficie;
+                    best = hit.distance;
+                }
             }
-            float influence = 0;
-            float pressao = 0f;
-            Vector3 planarCorrection = Vector3.zero;
-            float alpha = 1 - Mathf.Exp(-Time.deltaTime * 24f);
-            if (best < float.PositiveInfinity)
+            if (piso == null || !CostaContatoDoPe.PisoValido(selected.normal))
             {
-                // Height comes from the contact under the planted toe, while the
-                // sole stays clear along the normal of a legitimate walking slope.
-                Vector3 normal = selected.normal.normalized;
-                Vector3 target = selected.point + normal * sole;
-                float gap = Vector3.Dot(animated - target, Vector3.up);
-                // Only planted or penetrating feet are corrected. Preserve the swing of the other foot.
-                influence = gap < 0 ? 1 : 1 - Mathf.InverseLerp(0.025f, 0.17f, gap);
-                if (activeMotion < Motion.Jump)
-                {
-                    float apoioDaFase = !IsGait(activeMotion) ? 1f :
-                        !posturaBaixa.Ativa ? ApoioVisual(index)
-                        : CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index);
-                    // A marcha baixa tem arco próprio e deve manter o apoio
-                    // da sua curva sem desativar a correção de penetração.
-                    if (gap >= 0f && posturaBaixa.Ativa)
-                        influence *= 1f - posturaBaixa.Peso * (1f - apoioDaFase);
-                    bool corrida = activeMotion == Motion.Run;
-                    float capturar = corrida ? .126f : .055f;
-                    float soltar = corrida ? .204f : .14f;
-                    if (gap >= soltar || apoioDaFase <= 0f || posturaBaixa.Ativa && activeMotion == Motion.Idle)
-                        heldContact[index] = false;
-                    else if (!heldContact[index] && gap <= capturar)
-                    {
-                        contactPosition[index] = target;
-                        heldContact[index] = true;
-                    }
-                    if (heldContact[index])
-                    {
-                        Vector3 separation = contactPosition[index] - target;
-                        separation.y = 0;
-                        // Discard the previous lock across a steep curb/step instead of pulling
-                        // the foot through its vertical face. Follow the walking plane, not world Y.
-                        if (Mathf.Abs(contactPosition[index].y - target.y) > .17f || separation.sqrMagnitude > .27f * .27f)
-                        {
-                            contactPosition[index] = target;
-                            separation = Vector3.zero;
-                        }
-                        Vector3 apoio = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(separation, normal), .21f);
-                        contactPosition[index] = target + apoio;
-                        pressao = apoioDaFase * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(capturar, soltar, gap)));
-                        planarCorrection = pressao * apoio;
-                        influence = Mathf.Max(influence, pressao);
-                    }
-                }
-                else if (activeMotion == Motion.Jump && gap <= .12f)
-                {
-                    // PlantFeet só é chamado após contato real. Resolva a
-                    // flexão no primeiro quadro, sem prender o pé em XZ.
-                    pressao = 1f;
-                }
-                float correction = Mathf.Clamp(target.y - animated.y, -0.18f, 0.27f);
-                // No instante do contato não atrase a correção por um frame
-                // inteiro: a corrida de Walker tem cerca de 2 chaves de apoio.
-                footHeightCorrection[index] = footBlend[index] < 0.03f ? correction
-                    : Mathf.Lerp(footHeightCorrection[index], correction, Mathf.Max(alpha, pressao));
-                footNormal[index] = Vector3.Slerp(footNormal[index], normal, alpha);
+                estado = default;
+                return;
             }
-            else
-                heldContact[index] = false;
-            if (activeMotion >= Motion.Jump) heldContact[index] = false;
-            footBlend[index] = Mathf.Max(pressao, Mathf.Lerp(footBlend[index], influence, alpha));
-            if (footBlend[index] > 0.025f)
+
+            Vector3 normal = selected.normal;
+            float gap = CostaContatoDoPe.Folga(animated.y - selected.point.y, normal.y);
+            float apoio = 1f;
+            bool fixar = false, pouso = false;
+            if (activeMotion < Motion.Jump)
             {
-                Vector3 target = animated + planarCorrection + Vector3.up * (footHeightCorrection[index] * footBlend[index]);
-                AlignLimb(thigh, calf, foot, target, PoloDoJoelho(index == 0));
-                if (pressao > .001f)
-                {
-                    Quaternion sola = Root.rotation * (index == 0 ? baseDoPeEsquerdo : baseDoPeDireito);
-                    foot.rotation = Quaternion.Slerp(foot.rotation, sola, pressao);
-                }
-                foot.rotation = Quaternion.Slerp(Quaternion.identity,
-                    Quaternion.FromToRotation(Vector3.up, footNormal[index]), footBlend[index]) * foot.rotation;
+                float apoioDaFase = !IsGait(activeMotion) ? 1f :
+                    !posturaBaixa.Ativa ? ApoioVisual(index)
+                    : CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index);
+                fixar = apoioDaFase > 0f && !(posturaBaixa.Ativa && activeMotion == Motion.Idle) && pivotTime <= 0f;
+                apoio = posturaBaixa.Ativa && gap >= 0f
+                    ? 1f - posturaBaixa.Peso * (1f - apoioDaFase) : apoioDaFase;
             }
+            else if (activeMotion == Motion.Jump && gap <= .12f)
+            {
+                // PlantFeet só é chamado após contato real. Resolva a
+                // flexão no primeiro quadro, sem prender o pé em XZ.
+                pouso = true;
+            }
+            bool mesmo = fixar && estado.Piso == piso;
+            Vector3 delta = mesmo ? piso.transform.TransformPoint(estado.PontoLocal) - selected.point : default;
+            ref var contato = ref estado.Contato;
+            Vector3 ajuste = contato.Resolver(gap, normal, apoio, activeMotion == Motion.Run,
+                fixar, pouso, resposta, mesmo, delta, out bool capturar);
+            if (capturar)
+            {
+                estado.Piso = piso;
+                estado.PontoLocal = piso.transform.InverseTransformPoint(selected.point);
+            }
+            else if (!contato.Ancorado) estado.Piso = null;
+            if (contato.Peso <= .025f && ajuste.sqrMagnitude < .000001f) return;
+
+            // Girar a cadeia não deve adulterar a rotação animada da ponta
+            // do pé livre, inclusive ao corrigir apenas uma penetração.
+            Quaternion orientacao = foot.rotation;
+            AlignLimb(thigh, calf, foot, animated + ajuste, PoloDoJoelho(index == 0));
+            if (contato.Pressao > .001f)
+            {
+                Quaternion sola = Root.rotation * (index == 0 ? baseDoPeEsquerdo : baseDoPeDireito);
+                orientacao = Quaternion.Slerp(orientacao, sola, contato.Pressao);
+            }
+            foot.rotation = Quaternion.Slerp(Quaternion.identity,
+                Quaternion.FromToRotation(Vector3.up, contato.Normal), contato.Peso) * orientacao;
         }
 
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");

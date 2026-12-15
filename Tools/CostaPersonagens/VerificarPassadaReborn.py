@@ -2,7 +2,7 @@
 Teste das curvas Unity serializadas contra o Walker. Não é avaliação Mecanim/Play Mode.
 """
 from pathlib import Path
-import re, zlib, math
+import re, zlib, math, sys
 import bpy
 from mathutils import Quaternion, Vector
 
@@ -53,6 +53,11 @@ def amostra(chaves,fase):
     return tuple((2*x**3-3*x*x+1)*y+(x**3-2*x*x+x)*(b-a)*m+(3*x*x-2*x**3)*t+(x**3-x*x)*(b-a)*n
                  for y,m,t,n in zip(u,v,w,z))
 
+# Com "-- amostras-ik arquivo.txt", exporta apenas as posições reais das
+# juntas e a janela para ContatoPesSmokeTests, sem escrever nos assets.
+args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+exportar=len(args)==2 and args[0]=='amostras-ik'
+amostras_ik=[]
 r,caminhos=rig('Walker.fbx')
 esperado=set(caminhos)
 local={b.name:(b.parent.matrix_local.inverted()@b.matrix_local if b.parent else b.matrix_local).translation
@@ -78,15 +83,23 @@ for nome,(vx,vy,janela) in ciclos.items():
             if osso!='hips': p=p+q@local[osso]
             x,y,z,w=amostra(por_nome[osso],fase)
             q=q@Quaternion((w,x,-y,-z)).normalized()
+            if osso=='thigh'+suf: coxa=p
+            if osso=='calf'+suf: joelho=p
             if osso=='foot'+suf: tornozelo=p
-        return tornozelo,p
+        return tornozelo,p,coxa,joelho
     maior=0
     menor=10
     for j,suf in enumerate(('_L','_R')):
         inicio=pe(j*.5,suf)[0]
         for n in range(480):
             fase=n/480
-            ponto,bico=pe((fase+j*.5)%1,suf)
+            ponto,bico,coxa,joelho=pe((fase+j*.5)%1,suf)
+            if exportar:
+                componentes=[nome,j,n,janela]
+                for posicao in (coxa,joelho,ponto):
+                    v=posicao+Vector((vx*fase,vy*fase,0))
+                    componentes.extend((-v.x,v.z,-v.y))
+                amostras_ik.append(' '.join(map(str,componentes)))
             menor=min(menor,bico.z)
             if fase<=janela:
                 apoios+=1
@@ -97,3 +110,4 @@ for arquivo in ['ProtagonistaCalado.fbx','ProtagonistaDio.fbx']:
     _,outro=rig(arquivo)
     assert esperado<=set(outro)
 print('3 rigs,',len(esperado),'ossos por clipe,',total,'chaves,',apoios,'amostras de apoio; sem curvas de root motion.')
+if exportar: Path(args[1]).write_text('\n'.join(amostras_ik)+'\n')

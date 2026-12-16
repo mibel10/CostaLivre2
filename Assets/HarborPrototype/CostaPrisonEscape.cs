@@ -10,6 +10,7 @@ namespace CostaLivre
         private static readonly Vector3 Patio = CostaCity.Station + new Vector3(0f, 0f, 19f);
         private readonly GameObject bloco, porta, portao;
         private readonly HarborCharacter guarda;
+        private readonly CostaAlaDaPrisaoVisual alaVisual;
         private int etapa;
         private bool salaOnline;
         private float alerta, atacarEm;
@@ -29,17 +30,21 @@ namespace CostaLivre
             Peca("Parede da delegacia", Cela + new Vector3(0f, 1.6f, -1.6f), new(10f, 3.2f, .22f), concreto);
             Peca("Muro oeste", Cela + new Vector3(-5f, 1.6f, 3f), new(.24f, 3.2f, 9.2f), concreto);
             Peca("Muro leste", Cela + new Vector3(5f, 1.6f, 3f), new(.24f, 3.2f, 9.2f), concreto);
-            Peca("Divisória da cela oeste", Cela + new Vector3(-1.6f, 1.45f, .2f), new(.16f, 2.9f, 3.4f), aco);
-            Peca("Divisória da cela leste", Cela + new Vector3(1.6f, 1.45f, .2f), new(.16f, 2.9f, 3.4f), aco);
+            var divisoriaOeste = Peca("Divisória da cela oeste", Cela + new Vector3(-1.6f, 1.45f, .2f), new(.16f, 2.9f, 3.4f), aco);
+            var divisoriaLeste = Peca("Divisória da cela leste", Cela + new Vector3(1.6f, 1.45f, .2f), new(.16f, 2.9f, 3.4f), aco);
             porta = Peca("Porta da cela", Cela + new Vector3(0f, 1.42f, 1.9f), new(3.2f, 2.85f, .19f), aco);
             // A fechadura é sólida. Ao abrir a cela ou entrar na sala online,
             // remover o colisor junto da porta para deixar livre o centro da saída.
-            Peca("Fechadura", porta.transform.position + new Vector3(0f, -.43f, -.11f), new(.25f, .30f, .07f), Color.yellow)
-                .transform.SetParent(porta.transform, true);
+            var fechaduraFisica = Peca("Fechadura", porta.transform.position + new Vector3(0f, -.43f, -.11f), new(.25f, .30f, .07f), Color.yellow);
+            fechaduraFisica.transform.SetParent(porta.transform, true);
+            if (fechaduraFisica.TryGetComponent<Renderer>(out var renderFechadura)) renderFechadura.enabled = false;
             Peca("Muro do portão oeste", Patio + new Vector3(-3.2f, 1.6f, 0f), new(3.6f, 3.2f, .22f), concreto);
             Peca("Muro do portão leste", Patio + new Vector3(3.2f, 1.6f, 0f), new(3.6f, 3.2f, .22f), concreto);
             portao = Peca("Portão do pátio", Patio + Vector3.up * 1.5f, new(2.8f, 3f, .18f), aco);
-            Peca("Painel de segurança", Painel + Vector3.up, new(.38f, .48f, .20f), new(.27f, .62f, .48f));
+            var painelFisico = Peca("Painel de segurança", Painel + Vector3.up, new(.38f, .48f, .20f), new(.27f, .62f, .48f));
+            if (painelFisico.TryGetComponent<Renderer>(out var renderPainel)) renderPainel.enabled = false;
+            alaVisual = new CostaAlaDaPrisaoVisual(arte, bloco.transform, Cela, Patio, Painel,
+                porta, portao, divisoriaOeste, divisoriaLeste);
             guarda = arte.Person("Guarda do pátio", bloco.transform, Patio + new Vector3(-3.8f, 0f, -2.8f), aco);
             arte.PoliceUniform(guarda);
             Carro = new CostaVehicle(arte, pai, Patio + new Vector3(4f, 0f, 2f), 90f,
@@ -59,6 +64,7 @@ namespace CostaLivre
             bloco.SetActive(true);
             porta.SetActive(true);
             portao.SetActive(true);
+            alaVisual.Atualizar(porta, portao);
             Carro.Root.gameObject.SetActive(true);
             Carro.ResetCombat();
             Carro.SetDamage(Vector2.zero);
@@ -85,6 +91,7 @@ namespace CostaLivre
             {
                 porta.SetActive(false);
                 portao.SetActive(false);
+                alaVisual.Atualizar(porta, portao);
             }
         }
 
@@ -101,6 +108,7 @@ namespace CostaLivre
             if (abriu)
             {
                 porta.SetActive(false);
+                alaVisual.Atualizar(porta, portao);
                 etapa = 2;
                 aviso = L("Reach the security panel in the yard.", "Chegue ao painel de segurança no pátio.");
             }
@@ -147,6 +155,7 @@ namespace CostaLivre
             if (etapa == 2 && usar && (jogador - Painel).sqrMagnitude < 3.1f)
             {
                 portao.SetActive(false);
+                alaVisual.Atualizar(porta, portao);
                 etapa++;
                 aviso = L("Take the getaway car outside the gate.", "Pegue o carro de fuga do lado de fora.");
                 return true;

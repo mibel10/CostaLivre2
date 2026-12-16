@@ -12,7 +12,7 @@ using kcp2k;
 
 namespace CostaLivre
 {
-    internal sealed class CostaNorayRoom : IDisposable
+    internal sealed partial class CostaNorayRoom : IDisposable
     {
         internal const string Service = "noray";
         private const string PublicHost = "foxssake.studio";
@@ -212,10 +212,29 @@ namespace CostaLivre
             return peer;
         }
 
+        // Só Run escreve em payload. Input copia cada segmento antes de voltar,
+        // e ReceiveDatagram materializa a string antes da próxima leitura.
+        // Nunca comparar ou entregar o restante do pacote anterior.
+        private int ReceberUdp(Socket receptor, ref EndPoint remetente)
+        {
+            try
+            {
+                return receptor.ReceiveFrom(payload, ref remetente);
+            }
+            catch (SocketException erro) when (erro.SocketErrorCode == SocketError.MessageSize)
+            {
+                // Windows rejeita o datagrama maior que o buffer. Em sistemas
+                // que truncam, o tamanho retornado supera a MTU e também é ignorado.
+                return 0;
+            }
+        }
+
         private async Task Run()
         {
             try
             {
+                Socket receptor = udp.Client;
+                EndPoint remetente = new IPEndPoint(IPAddress.Any, 0);
                 while (!Ended)
                 {
                     long now = clock.ElapsedMilliseconds;
@@ -227,16 +246,16 @@ namespace CostaLivre
                     }
                     for (int count = 0; count < 128 && udp.Available > 0; count++)
                     {
-                        IPEndPoint origin = null;
-                        byte[] packet = udp.Receive(ref origin);
-                        if (!origin.Address.Equals(address) || !peers.TryGetValue(origin.Port, out Peer peer))
+                        int tamanho = ReceberUdp(receptor, ref remetente);
+                        if (tamanho is <= 0 or > Mtu || remetente is not IPEndPoint origin ||
+                            !origin.Address.Equals(address) || !peers.TryGetValue(origin.Port, out Peer peer))
                             continue;
-                        if (packet.AsSpan().SequenceEqual(Handshake))
+                        if (payload.AsSpan(0, tamanho).SequenceEqual(Handshake))
                         {
                             peer.LastPacket = now;
                             continue;
                         }
-                        if (packet.Length is >= 24 and <= Mtu && peer.Channel.Input(packet, 0, packet.Length) == 0)
+                        if (tamanho >= 24 && peer.Channel.Input(payload, 0, tamanho) == 0)
                         {
                             peer.LastPacket = now;
                             peer.NextHandshake = long.MaxValue;

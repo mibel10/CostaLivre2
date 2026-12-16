@@ -60,6 +60,8 @@ namespace CostaLivre
             Rodar("reparo", TestarReparoNoFluxo);
             Rodar("abandono", TestarAbandonoNoFluxo);
             Rodar("protocolo", TestarProtocolo);
+            Rodar("udpNoray", CostaLivre.CostaNorayRoom.TestarRecepcao);
+            if (Array.IndexOf(filtro, "custoNoray") >= 0) Rodar("custoNoray", CostaLivre.CostaNorayRoom.MedirRecepcao);
             Rodar("carona", () => TestarCarona());
             Rodar("entrega", () => TestarEntrega());
             Rodar("entregalan", () => TestarEntregaComDuplaAusente());

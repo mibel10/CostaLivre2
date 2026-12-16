@@ -40,6 +40,14 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   de cada guarda no domínio e o fim da perseguição, não o resultado da missão.
   Seguem reais a máquina de estados, o embarque do passageiro, os comandos
   e o processamento da recompensa. Não há direção nem combate físico na Unity.
+- `udpNoray`: executa o laço real de recepção UDP em loopback com dois canais
+  KCP, uma origem não anunciada, fragmentos incompletos, grandes, reordenados
+  e duplicados. Confere os textos após reutilizar o buffer e fechar a sala.
+  Não se conecta ao serviço Noray.
+- `custoNoray` (somente com filtro): compara a alocação gerenciada da thread
+  entre `UdpClient.Receive` e a leitura do jogo, depois do aquecimento, em
+  4.096 datagramas locais de 1.200, 4, 80 e 28 bytes alternados. Não inclui
+  o envio nem a remontagem e não mede RAM residente ou FPS.
 - `protocolo`: a pose completa e a compacta usam o mesmo receptor e a mesma
   versão. A comparação de bytes vale para o JSON desta suíte, não para a Unity.
 - `linklauncher` e `argslauncher`: o painel processa os links de sala colados e os
@@ -74,7 +82,7 @@ Há verificações independentes das referências Unity em `Tools/NetworkSmokeTe
 
 ## Alcance da simulação
 
-Na rota KCP, o convidado e o anfitrião usam o código KCP do jogo e um CostaWire
+Na rota KCP simulada, o convidado e o anfitrião usam o código KCP do jogo e um CostaWire
 por extremidade. O serviço de descoberta e a rede UDP são substituídos por uma fila
 em memória. A configuração e o limite de envio vêm de `CostaNorayRoom`; os laços
 de transporte são reproduzidos no teste, sem abrir conexão com esse serviço.

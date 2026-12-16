@@ -21,7 +21,8 @@ namespace CostaLivre
     internal static class Calculo
     {
         public static float Abs(float x) => MathF.Abs(x);
-        public static float Sign(float x) => MathF.Sign(x);
+        // Mathf.Sign na Unity retorna +1 em zero.
+        public static float Sign(float x) => x >= 0f ? 1f : -1f;
         public static float Min(float x, float y) => MathF.Min(x, y);
         public static float Max(float x, float y) => MathF.Max(x, y);
         public static bool Approximately(float a, float b) => MathF.Abs(a - b) < .000001f;
@@ -115,6 +116,12 @@ namespace CostaLivre
         private (Vector3, Quaternion) OlhoDaCabine() => (Root.position + Root.rotation * olhoLocal, Root.rotation);
         private float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float max)
         {
+            if (corredorDoEnsaio is { } corredor)
+            {
+                sondasDeEncaixe++;
+                ultimaDirecaoDeEncaixe = d;
+                return Vector3.Dot(d, corredor.Saida) >= .98f ? max : 0f;
+            }
             varreduras++;
             return Math.Clamp(d.y > 0 ? teto - p.y : p.y - piso, 0f, max);
         }
@@ -284,6 +291,7 @@ namespace CostaLivre
             Exigir(Sondas.BuscasCurtas == 1, "reúso do buffer ampliado");
             TestarCombustao();
             TestarExpulsao();
+            TestarSaidaComSobreposicao();
             Console.WriteLine($"Condução: {casos - erros}/{casos} casos .NET com contatos injetados.");
         }
 

@@ -20,6 +20,25 @@ with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     shutil.copyfile(aqui.parents[1] / "MarePercursoTests" / "MotorSimulado.cs", pasta / "MotorSimulado.cs")
     shutil.copyfile(aqui / "Bancada.cs", pasta / "Bancada.cs")
     shutil.copyfile(aqui / "Frota.cs", pasta / "Frota.cs")
+    shutil.copyfile(aqui / "Corredor.cs", pasta / "Corredor.cs")
+    for dependencia in ("CostaVehicle.Dinamica.cs", "CostaConducao.cs"):
+        shutil.copyfile(assets / dependencia, pasta / dependencia)
+    trechoDoEncaixe = trecho("CostaVehicle", "                // A corda do arco usa", "                float distance = requestedDistance;")
+    (pasta / "Encaixe.cs").write_text("""
+using UnityEngine;
+using Mathf = CostaLivre.Calculo;
+namespace CostaLivre;
+internal partial class CostaVehicle
+{
+    private (Vector3, float) Desencaixar(Vector3 origin, Quaternion initial, MovimentoDeChassi marcha, bool encaixado)
+    {
+        float requestedDistance = marcha.Distancia, requestedYaw = marcha.Giro;
+        Quaternion steering = initial * Quaternion.Euler(0f, requestedYaw, 0f);
+""" + trechoDoEncaixe + """
+        return (direction * requestedDistance, requestedYaw);
+    }
+}
+""", encoding="utf-8")
     ociosos = trecho("HarborRun", "private bool CoastIdleVehicles(", "if (checkPedestrians &&") + "} return moved; }\n"
     combustao = trecho("CostaVehicleCombat", "internal bool TickCombat(", "internal void ApplyCombatState(")
     quadro = trecho("HarborRun", "bool pendingVehicleSync = false;", "\n            }\n")

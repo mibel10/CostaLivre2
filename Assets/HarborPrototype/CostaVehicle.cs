@@ -1399,7 +1399,9 @@ namespace CostaLivre
                     {
                         steering = initial;
                         requestedYaw = 0f;
-                        direction = Quaternion.Euler(0, slip, 0) * initial * Vector3.forward * Mathf.Sign(speed);
+                        // A velocidade já pode ter zerado na frenagem, mas o
+                        // último trecho ainda segue o sentido integrado.
+                        direction = Quaternion.Euler(0, slip, 0) * initial * Vector3.forward * marcha.Sentido;
                         livre = SimulatedTravel(origin, initial, direction, requestedDistance);
                     }
                     requestedDistance = livre;

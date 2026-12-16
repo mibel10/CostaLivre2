@@ -21,3 +21,4 @@
 - Android #66 segue compilando, sem APK confirmado no check desta rodada. Telemetria FPS/frametime real, tela branca e Xbox físico seguem pendentes. Recebível durável após descarte/reabertura continua fora deste lote; diagnóstico não recupera pagamento.
 - Android #66 ainda sem APK no check desta rodada; acompanhamento separado. Trilha retida por P1 no acesso, sem exposição de feature incompleta à main. O teste de layout de recibo é estimativa FreeType, não inspeção no Player.
 - Android #66 já passou dependências, Unity ainda compila no check anterior ao checkpoint. Nenhum novo APK confirmado; Windows/Xbox entregues em revisões anteriores. Validação gameplay/60 FPS, mixagem do aparelho, dois controles físicos e Unity do passeio seguem abertas.
+- 02h15 BRT: Android #66 ainda no passo Compilar jogo depois do preflight oficial; falta APK. PhysX após desencaixe, visada e câmera de tela dividida, dispositivo Android e FPS continuam pendentes.

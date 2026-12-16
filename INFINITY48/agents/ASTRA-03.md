@@ -24,3 +24,5 @@ Correção CI `b2f5e54c977bdb8676885086b5815ce8e5bce19e` em `.github/scripts/and
 #65 falhou no preflight com 429 do Maven Central em dois ensaios; retomada para validar que o plugin AGP aponta à fonte oficial Google Maven. Não mudar versões, não usar mirror externo ou repetir build sem correção.
 
 Lote build `c8352fbf9eaa264c34cb416092133edd6fcb820e`, 13 testes, AGP oficial no Google Maven tanto no preflight quanto no Gradle da Unity. Android #66 run 49719299830. Persistência de 429 deve ser respeitada, sem espelhos.
+
+dfe8e7859de7dd7398136e0d909a41ce295ce425 e 0cd24983b4a6806cdb54e876e0668a818463284a: análise A/B aceita execução íntegra com travamento documentado como reprovação, nunca inventa amostras. Detector de escala/pressão impede que queda de qualidade seja contada como otimização. Python 24 e bancada 278.834.

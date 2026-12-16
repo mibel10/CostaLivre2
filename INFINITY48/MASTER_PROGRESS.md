@@ -91,3 +91,6 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 ## Rodada 02h06–02h13 BRT
 
 - 80 commits de implementação, testes e CI, além dos checkpoints. `14d910a` protege a restauração do cenário se uma peça já foi descarregada. `5398850` libera a Trilha da Maré solo pelo passeio de Calado, após eliminar o bloqueio da rota antiga. `9a418cb` mantém o controle original no remapeamento. 976b9c42437cad2ccc2c13b261409803db061b53 / 1111c710577ff9b3a0b23f5c3b4fd54fbeb33926 impedem retomada de sirenes antigas em foco/pausa/menu. d53268033e8f614b5a3c5ffdf2fefc6783be36c9 dá contraste à placa da Corrida Noturna em Antutu.
+## Checkpoint 02h15 BRT
+
+- 83 commits de código, testes e CI. 53b7bdd178d7869180683359a5b21080560c22ca: se um carro sai de um encaixe sem avançar, a mudança da posição do colisor não passa despercebida. dfe8e7859de7dd7398136e0d909a41ce295ce425 / 0cd24983b4a6806cdb54e876e0668a818463284a: o benchmark distingue travamento medido de dado ausente e não certifica ganho se a qualidade observada piorou. Nenhum ganho de FPS foi atribuído a estes testes.

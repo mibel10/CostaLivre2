@@ -18,3 +18,4 @@ Meta: 60 FPS sustentados no Android em aparelho compatível, orçamento de 16,67
 - Casco de missão: 312→272 triângulos, sem alteração de AABB ou posições de montagem; não é medição de render no Player.
 - Registro exterior: rodovia + módulos reais com dublês .NET, 2.472 fontes consultavam Mesh 7.416 vezes e agora consultam 2.472; leituras de cada um dos três metadados: 2.472→1.258. Na repetição do coordenador, 8,788→8,209 ms em 25 passagens; 3.856.600 B iguais. Não é medida de FPS nem de memória do jogo. Prova em Tools/RegistroExteriorAB.
 - Novo fundo da Corrida Noturna: +60 triângulos em um lote no mundo e +2.207 B no catálogo CLM2; comparação de visibilidade em Blender, não FPS. Parada e retomada das sirenes mantêm limite de 2 fontes desktop/mobile e as outras camadas.
+- Comparativo Android exige telemetria suficiente de escala e contenção de recursos, sem redirecionar se faltar evidência. Isso não comprova equivalência de imagens nem substitui teste em aparelho.

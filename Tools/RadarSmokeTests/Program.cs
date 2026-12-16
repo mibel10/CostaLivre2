@@ -8,6 +8,25 @@ void Verificar(bool ok, string caso)
     if (!ok) throw new InvalidOperationException(caso);
 }
 
+// Both camera layouts and all HUD elements share the same safe viewport.
+foreach (var (w,h) in new[] { (640,360), (1024,768), (1920,1080), (2560,1080), (3840,1080), (720,1280) })
+foreach (bool lado in new[] { false, true })
+foreach (bool segundo in new[] { false, true })
+foreach (float margem in new[] { 0f, .03f, .09f })
+{
+    var v = VistaDupla(segundo, lado);
+    float sx = margem * w, sy = margem * h;
+    var area = RecorteDupla(segundo, lado, w, h, sx, sy, w - 2*sx, h - 2*sy, 1.25f);
+    Verificar(v.W*v.H == .5f && (lado ? v.X == (segundo ? .5f : 0f) : v.Y == (segundo ? 0f : .5f)),
+        "metade correta da câmera");
+    Verificar(area.Escala > 0f && area.Esquerda >= sx && area.Topo >= sy &&
+        area.Esquerda >= v.X * w - .01f && area.Esquerda + area.Largura <= (v.X + v.W)*w + .01f &&
+        area.Topo >= (1f - v.Y - v.H) * h - .01f && area.Topo + area.Altura <= (1f - v.Y)*h + .01f,
+        "HUD confinado à metade segura");
+    Verificar(area.Largura / area.Escala >= 619.99f && area.Altura / area.Escala >= 169.99f,
+        "recorte aloja HUD sem sobrepor a outra metade");
+}
+
 foreach (float largura in new[] { 650f, 740f, 745f, 840f, 960f, 1280f, 2200f })
 foreach (var (mapa, coluna) in new[] { (170, 196), (152, 164), (216, 226) })
 {

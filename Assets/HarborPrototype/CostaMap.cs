@@ -177,9 +177,9 @@ namespace CostaLivre
         private readonly CanalMini ocupadoP1 = new();
         private CanalMini ocupadoP2;
         private GUIStyle centroDoMapa, fimDoMapa;
-        private CostaControlesHud.ArrastoDoMapa arrasto;
+        private CostaEntradaMapa entrada;
 
-        internal void ResetPan() => arrasto = default;
+        internal void ResetPan() => entrada.Abrir();
         private const float RaioDeVisita = 14f;
         private bool legendaAberta = true;
         private readonly string chaveVisitas = CostaSlots.ChaveProgresso("CostaMapVisits-v1");
@@ -731,38 +731,6 @@ namespace CostaLivre
             Label(badge, CostaHudTexto.NivelIcone(level), centroDoMapa, color);
         }
 
-        private void PanTouch(Rect bounds, float pixelsPerMeter)
-        {
-            if (Touchscreen.current is not { } tela)
-            {
-                ResetPan();
-                return;
-            }
-            foreach (var finger in tela.touches)
-            {
-                int id = finger.touchId.ReadValue();
-                if (!arrasto.EmCurso && finger.press.wasPressedThisFrame)
-                {
-                    Vector2 inicio = GUIUtility.ScreenToGUIPoint(CostaTouch.ScreenPoint(finger.startPosition.ReadValue()));
-                    if (bounds.Contains(inicio)) arrasto.Iniciar(id, inicio.x, inicio.y);
-                }
-                if (!arrasto.EmCurso || arrasto.Dedo != id) continue;
-                Vector2 ponto = GUIUtility.ScreenToGUIPoint(CostaTouch.ScreenPoint(finger.position.ReadValue()));
-                var trecho = arrasto.Mover(ponto.x, ponto.y, finger.press.isPressed,
-                    finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended, bounds.Contains(ponto));
-                if (trecho.Marcar)
-                    PickDestination(new Projection(mapCenter, bounds.size, pixelsPerMeter), ponto, bounds.size);
-                else if (trecho.X != 0 || trecho.Y != 0)
-                {
-                    mapCenter += new Vector2(-trecho.X, trecho.Y) / pixelsPerMeter;
-                    ClampCenter();
-                }
-                return;
-            }
-            // Sem amostra final (foco/tela perdida), cancele sem marcar no GPS.
-            ResetPan();
-        }
-
         internal void DrawFull(Vector3 player, float heading, Vector3? objective, System.Action close,
             System.Action journal = null, System.Action provas = null)
         {
@@ -824,7 +792,8 @@ namespace CostaLivre
             float pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
             var projection = new Projection(mapCenter, size, pixelsPerMeter);
             Event input = Event.current;
-            bool onMap = new Rect(Vector2.zero, size).Contains(input.mousePosition);
+            Rect mapArea = new(Vector2.zero, size);
+            bool onMap = entrada.PodeInteragir && !CostaUi.TouchPointer && mapArea.Contains(input.mousePosition);
             if (onMap && input.type == EventType.ScrollWheel)
             {
                 Vector3 before = projection.World(input.mousePosition);
@@ -861,16 +830,22 @@ namespace CostaLivre
                     PickDestination(new Projection(mapCenter, size, pixelsPerMeter), size * .5f, size);
             }
             projection = new Projection(mapCenter, size, pixelsPerMeter);
-            if (!CostaUi.TouchPointer && onMap && input.type == EventType.MouseDown && input.button == 0)
+            if (onMap && input.type == EventType.MouseDown && input.button == 0)
             {
                 PickDestination(projection, input.mousePosition, size);
                 input.Use();
             }
-            Rect mapArea = new(Vector2.zero, size);
-            if (CostaTouch.Available && input.type == EventType.Layout)
+            if (input.type == EventType.Layout)
             {
-                PanTouch(mapArea, pixelsPerMeter);
-                projection = new Projection(mapCenter, size, pixelsPerMeter);
+                var gesto = entrada.LerToque(mapArea, safe);
+                if (gesto.Marcar is Vector2 alvoDoToque)
+                    PickDestination(projection, alvoDoToque, size);
+                else if (gesto.Delta != Vector2.zero)
+                {
+                    mapCenter += new Vector2(-gesto.Delta.x, gesto.Delta.y) / pixelsPerMeter;
+                    ClampCenter();
+                    projection = new Projection(mapCenter, size, pixelsPerMeter);
+                }
             }
             DrawBase(size, projection);
             DesenharTravessia(projection, size);

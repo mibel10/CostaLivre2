@@ -33,7 +33,7 @@ static class Jornada
         Ver(CostaHudLayout.Atual.ToString()==perfil,"perfil");
         Areas();
         RotulosDaMochila();
-        if (perfil == "Android") { Icones(); Toque(); }
+        if (perfil == "Android") { Icones(); Toque(); ToqueNoMapa(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
@@ -358,6 +358,76 @@ static class Jornada
         return dedo;
     }
     static void Dedos(params Finger[] amostras)=>Touchscreen.current=new(){touches=new(amostras)};
+
+    static void ToqueNoMapa()
+    {
+        var entrada = new CostaEntradaMapa();
+        Screen.width=1280; Screen.height=720; Screen.safeArea=new(0,0,1280,720);
+        var matriz = GUI.matrix;
+        GUI.matrix = Matrix4x4.TRS(new Vector3(24,30,0), Quaternion.identity, new Vector3(2,2,1));
+        Rect area = new(0,0,300,200);
+        (Vector2 Delta, Vector2? Marcar) Ler(params Finger[] toques)
+        {
+            Dedos(toques);
+            ++Time.frameCount;
+            return entrada.LerToque(area,Screen.safeArea);
+        }
+        Dedos(Novo(1,64,90,fim:true));
+        Ver(CostaEntradaMapa.TocouMiniMapa(area),"toque breve no minimapa");
+        entrada.Abrir();
+        Ver(entrada.LerToque(area,Screen.safeArea)==default,"abrir não marca destino no mesmo quadro");
+        var cancelado=Novo(2,64,90,fim:true,cancelar:true);
+        Ver(Ler(cancelado)==default && !CostaEntradaMapa.TocouMiniMapa(area),"toque cancelado entre quadros");
+        var invasor=Novo(3,22,90);
+        invasor.position.value=new(64,Screen.height-90);
+        Ver(Ler(invasor)==default && !CostaEntradaMapa.TocouMiniMapa(area),"arrasto da câmera não abre o mapa");
+        Ver(Ler(cancelado,Novo(4,64,90,fim:true)).Marcar==new Vector2(20,30),"toque na matriz do grupo");
+        Ver(entrada.LerToque(area,Screen.safeArea)==default,"um toque rápido não se repete em Layout");
+        Ler(Novo(5,64,90));
+        Ver(Ler(Novo(6,110,120,fim:true),Novo(5,104,110,false)).Delta==new Vector2(20,10),
+            "segundo dedo não rouba o dono em outro slot");
+        Ver(Ler(Novo(5,64,90,false,true))==(new Vector2(-20,-10),(Vector2?)null),"volta após arrasto sem marcar");
+        Ler(Novo(7,64,90));
+        Ver(Ler(Novo(7,140,90))==default,"ID reciclado não desloca o mapa");
+        Ver(Ler(Novo(7,140,90,false,true)).Marcar==new Vector2(58,30),"ID reciclado marca só o ponto novo");
+        Ler(Novo(8,64,90));
+        Ver(Ler(Novo(8,8,12))==default && Ler(Novo(8,64,90,false,true))==default,
+            "ID reciclado fora da área não confirma o gesto anterior");
+        Ler(Novo(9,64,90));
+        Screen.safeArea=new(14,0,1252,720);
+        Ver(Ler(Novo(9,64,90,false,true))==default,"recorte interrompe confirmação");
+        Ler(Novo(10,64,90));
+        area.width=420;
+        Ver(Ler(Novo(10,64,90,false,true))==default,"abrir legenda interrompe confirmação");
+        Ler(Novo(11,64,90));
+        Application.isFocused=false;
+        Ver(Ler(Novo(11,64,90,false))==default && !CostaEntradaMapa.TocouMiniMapa(area),"foco perdido");
+        Application.isFocused=true;
+        Ver(Ler(Novo(11,64,90,false,true))==default,"foco não restaura toque interrompido");
+        Ler(Novo(12,64,90));
+        ++Time.frameCount;
+        Ver(Ler(Novo(12,64,90,false,true))==default,"voltar do diário não herda o toque");
+        Ler(Novo(13,64,90));
+        Dedos(Novo(13,64,90,false,true));
+        ++Time.frameCount;
+        Touchscreen.current.deviceId=42;
+        Ver(entrada.LerToque(area,Screen.safeArea)==default,"reconexão da tela");
+        Ler(Novo(14,64,90));
+        Ver(Ler(Novo(14,float.NaN,90,false))==default && Ler(Novo(14,64,90,false,true))==default,
+            "amostra inválida cancela, sem pin fantasma");
+        Ler(Novo(15,64,90));
+        Ver(Ler(Novo(15,64,90,false,true,true))==default,"cancelamento antes da soltura");
+        Ler(Novo(16,64,90));
+        Dedos(Novo(16,64,90,false));
+        for (int i=0;i<250;i++) { ++Time.frameCount; entrada.LerToque(area,Screen.safeArea); }
+        long antes=GC.GetAllocatedBytesForCurrentThread();
+        for (int i=0;i<10000;i++) { ++Time.frameCount; entrada.LerToque(area,Screen.safeArea); }
+        Ver(GC.GetAllocatedBytesForCurrentThread()==antes,"arrasto estável sem alocações na bancada");
+        Ver(Ler(Novo(16,64,90,false,true)).Marcar==new Vector2(20,30),"o dedo ainda pertence ao gesto");
+        GUI.matrix=matriz;
+        Screen.safeArea=new(0,0,1280,720);
+        Dedos();
+    }
 
     static void ReconectarDupla()
     {

@@ -98,8 +98,13 @@ namespace CostaLivre
             internal (float X, float Y, bool Marcar) Mover(float x, float y, bool ativo, bool soltou, bool dentro)
             {
                 if (!EmCurso) return default;
+                if (!float.IsFinite(x) || !float.IsFinite(y))
+                {
+                    this = default;
+                    return default;
+                }
                 EmCurso = ativo;
-                if (!ativo && !soltou || !float.IsFinite(x) || !float.IsFinite(y)) return default;
+                if (!ativo && !soltou) return default;
                 float dx = x-origemX, dy = y-origemY;
                 arrastou |= dx*dx + dy*dy > 49f;
                 if (!arrastou) return (0, 0, !ativo && soltou && dentro);

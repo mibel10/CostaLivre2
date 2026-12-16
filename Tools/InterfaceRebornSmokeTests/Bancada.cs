@@ -174,7 +174,13 @@ namespace UnityEngine
             public Value<Vector2> position=new(),startPosition=new(),delta=new();
             public Key press=new();
         }
-        class Touchscreen { public static Touchscreen current; public List<Finger> touches; }
+        class Touchscreen
+        {
+            public static Touchscreen current;
+            public List<Finger> touches;
+            public bool enabled=true, added=true;
+            public int deviceId=1;
+        }
     }
 }
 namespace CostaLivre

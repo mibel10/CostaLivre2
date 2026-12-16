@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using static CostaLivre.CostaText;
 
@@ -174,7 +173,7 @@ namespace CostaLivre
         internal bool MiniMapPressed()
         {
             Event input = Event.current;
-            if (mapVisibility <= .3f || !GUI.enabled ||
+            if (mapVisibility <= .3f || !Application.isFocused || !GUI.enabled ||
                 input.type != EventType.MouseDown && input.type != EventType.Repaint)
                 return false;
 
@@ -183,19 +182,10 @@ namespace CostaLivre
             Begin(layout.Safe);
             Rect area = layout.MiniMapa(mapVisibility);
             area.yMin -= 19;
-            bool pressed = input.type == EventType.MouseDown && input.button == 0 && area.Contains(input.mousePosition);
-            if (input.type == EventType.Repaint && CostaTouch.Available && Touchscreen.current is { } screen)
-            {
-                foreach (var finger in screen.touches)
-                {
-                    if (finger.press.wasPressedThisFrame && area.Contains(GUIUtility.ScreenToGUIPoint(
-                            CostaTouch.ScreenPoint(finger.position.ReadValue()))))
-                    {
-                        pressed = true;
-                        break;
-                    }
-                }
-            }
+            bool pressed = input.type == EventType.Repaint
+                ? CostaEntradaMapa.TocouMiniMapa(area)
+                : input.button == 0 && (!CostaTouch.Available || input.pointerType != PointerType.Touch) &&
+                    area.Contains(input.mousePosition);
             GUI.matrix = previous;
             if (pressed && input.type == EventType.MouseDown)
                 input.Use();

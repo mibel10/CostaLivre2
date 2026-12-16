@@ -12,6 +12,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaTouch.cs" Link="CostaTouch.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaHudLayout.cs" Link="CostaHudLayout.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaTvSettings.cs" Link="CostaTvSettings.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaEntradaMapa.cs" Link="CostaEntradaMapa.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaControlesHud.cs" Link="CostaControlesHud.cs" />
     <Compile Include="../../Assets/HarborPrototype/SafeAreaFitter.cs" Link="SafeAreaFitter.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaText.cs" Link="CostaText.cs" />

@@ -33,6 +33,36 @@ namespace CostaLivre
             }
         }
 
+        [Flags]
+        internal enum BotoesConvite { Nenhum = 0, Entrar = 1, Assumir = 2, Cancelar = 4 }
+        internal enum EscolhaConvite { Nenhuma, EntrarComoP2, UsarNoP1, Cancelar }
+
+        internal struct DecisaoDeControle
+        {
+            private EntradaDeDupla entrada;
+
+            internal EscolhaConvite Ler(int primeiro, int candidato, BotoesConvite ativos, BotoesConvite novos)
+            {
+                bool escolherP1 = primeiro == EntradaDeDupla.Teclado;
+                if (!escolherP1)
+                {
+                    ativos &= ~BotoesConvite.Assumir;
+                    novos &= ~BotoesConvite.Assumir;
+                }
+                if (!entrada.Ler(primeiro, candidato, ativos != 0, novos != 0))
+                    return EscolhaConvite.Nenhuma;
+
+                // Se A e X vierem juntos, não adivinhar qual jogador o usuário quis.
+                return novos switch
+                {
+                    BotoesConvite.Entrar => EscolhaConvite.EntrarComoP2,
+                    BotoesConvite.Assumir => EscolhaConvite.UsarNoP1,
+                    _ when (novos & BotoesConvite.Cancelar) != 0 => EscolhaConvite.Cancelar,
+                    _ => EscolhaConvite.Nenhuma
+                };
+            }
+        }
+
         // Só um novo pressionamento pode abrir a voz. Segurar um botão durante
         // uma pausa/troca de canal, ou arrastar outro dedo, não transfere o gesto.
         internal struct GestoPtt

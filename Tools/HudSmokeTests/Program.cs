@@ -1,4 +1,6 @@
 using CostaLivre;
+using Botao = CostaLivre.CostaControlesHud.BotoesConvite;
+using Escolha = CostaLivre.CostaControlesHud.EscolhaConvite;
 
 int total = 0;
 void Verificar(bool ok, string cenario)
@@ -26,6 +28,33 @@ Verificar(!conviteTeclado.Ler(tecladoP1, 41, true, true), "o primeiro A só cham
 Verificar(!conviteTeclado.Ler(tecladoP1, 41, false, false), "soltura arma P2 com teclado no P1");
 Verificar(conviteTeclado.Ler(tecladoP1, 41, true, true), "novo A confirma P2 com um controle");
 Verificar(!conviteTeclado.Ler(tecladoP1, 41, true, false), "A segurado não confirma duas vezes");
+
+var escolhaControle = new CostaControlesHud.DecisaoDeControle();
+Verificar(escolhaControle.Ler(tecladoP1, 41, Botao.Assumir, Botao.Assumir) == Escolha.Nenhuma,
+    "X que chamou não troca P1");
+Verificar(escolhaControle.Ler(tecladoP1, 41, Botao.Assumir, Botao.Nenhum) == Escolha.Nenhuma,
+    "X mantido não troca P1");
+Verificar(escolhaControle.Ler(tecladoP1, 41, 0, 0) == Escolha.Nenhuma &&
+    escolhaControle.Ler(tecladoP1, 41, 0, Botao.Assumir) == Escolha.UsarNoP1,
+    "X novo assume P1 sem pedir a entrada de P2");
+Verificar(escolhaControle.Ler(tecladoP1, 41, 0, Botao.Entrar) == Escolha.Nenhuma,
+    "sem nova soltura não há outra escolha");
+Verificar(escolhaControle.Ler(tecladoP1, 41, 0, 0) == Escolha.Nenhuma &&
+    escolhaControle.Ler(tecladoP1, 41, Botao.Entrar, Botao.Entrar) == Escolha.EntrarComoP2,
+    "A novo entra como P2 mantendo teclado no P1");
+Verificar(escolhaControle.Ler(tecladoP1, 41, 0, 0) == Escolha.Nenhuma &&
+    escolhaControle.Ler(tecladoP1, 41, 0, Botao.Assumir | Botao.Entrar) == Escolha.Nenhuma,
+    "A e X simultâneos não escolhem por conta própria");
+Verificar(escolhaControle.Ler(tecladoP1, 41, 0, 0) == Escolha.Nenhuma &&
+    escolhaControle.Ler(tecladoP1, 41, 0, Botao.Entrar | Botao.Cancelar) == Escolha.Cancelar,
+    "B tem prioridade e impede entrada");
+Verificar(escolhaControle.Ler(tecladoP1, 41, 0, 0) == Escolha.Nenhuma &&
+    escolhaControle.Ler(tecladoP1, 42, 0, Botao.Assumir) == Escolha.Nenhuma,
+    "trocar de dispositivo exige nova soltura");
+Verificar(escolhaControle.Ler(1, 42, 0, 0) == Escolha.Nenhuma &&
+    escolhaControle.Ler(1, 42, Botao.Assumir, Botao.Assumir) == Escolha.Nenhuma &&
+    escolhaControle.Ler(1, 42, Botao.Entrar, Botao.Entrar) == Escolha.EntrarComoP2,
+    "com P1 no controle o P2 não pode assumir o P1; A continua funcionando");
 
 var gesto = new CostaControlesHud.ArrastoDoMapa();
 gesto.Iniciar(4, 43, 30);

@@ -1575,7 +1575,15 @@ namespace CostaLivre
             else if (!gesto && magnitudeQuadrada >= .57f * .57f)
             {
                 gesto = true;
-                if (Time.unscaledTime - ultimoComandoDigitalDeAtalho >= .18f)
+                if (EvitarQueConviteRoubeP1(pad))
+                {
+                    if (candidatoP2 == null && TecladoPodeSerP1)
+                    {
+                        controleQuePediuEscolha = pad;
+                        quadroDoPedidoDeEscolha = Time.frameCount;
+                    }
+                }
+                else if (Time.unscaledTime - ultimoComandoDigitalDeAtalho >= .18f)
                     SelecionarControleParaDicas(pad);
             }
         }

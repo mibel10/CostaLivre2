@@ -96,10 +96,11 @@ namespace CostaLivre
             PositionSecondCamera(false, true);
         }
 
-        private Gamepad reservadoP1, candidatoP2;
+        private Gamepad reservadoP1, candidatoP2, controleQuePediuEscolha;
+        private int quadroDoPedidoDeEscolha = -1;
         private bool conviteComTeclado;
         private float conviteLocalAte;
-        private CostaControlesHud.EntradaDeDupla entradaDeDupla;
+        private CostaControlesHud.DecisaoDeControle entradaDeDupla;
         private bool TecladoPodeSerP1 => !Application.isMobilePlatform &&
             CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao && Keyboard.current != null && Mouse.current != null &&
             CostaUi.Entrada == CostaUi.Origem.TecladoMouse;
@@ -107,7 +108,7 @@ namespace CostaLivre
 
         private bool AceitaConviteLocal => secondPlayer == null && worldReady && session != null && enteredRun &&
             !inMenu && overlay == FieldOverlay.None && CampanhaPrincipalPausada &&
-            !session.Hosting && !session.Connecting && !session.EmRetomada &&
+            !session.Online && !session.Hosting && !session.Connecting && !session.EmRetomada &&
             !pausedForFocus && !aplicativoSuspenso && !trocandoSlot && Application.isFocused &&
             !worldLoading && !deathScreen.BlocksGameplay && !vehicleMotion.Active && car == null && grounded &&
             !EstouNaLancha && !Mergulhando && football == null && !photoActive &&
@@ -120,8 +121,9 @@ namespace CostaLivre
         {
             if (!AceitaConviteLocal) return false;
             if (candidatoP2 != null) return candidatoP2 == pad;
+            if (TecladoPodeSerP1) return true;
             if (CostaUi.PadValido(reservadoP1)) return reservadoP1 != pad;
-            return TecladoPodeSerP1 || CostaUi.PadValido(promptGamepad) && promptGamepad != pad;
+            return CostaUi.PadValido(promptGamepad) && promptGamepad != pad;
         }
 
         private static bool ChamouSegundoJogador(Gamepad pad) =>
@@ -136,7 +138,8 @@ namespace CostaLivre
 
         private void FecharConviteLocal(bool aplicarSolo = true)
         {
-            reservadoP1 = candidatoP2 = null;
+            reservadoP1 = candidatoP2 = controleQuePediuEscolha = null;
+            quadroDoPedidoDeEscolha = -1;
             conviteComTeclado = false;
             conviteLocalAte = 0f;
             entradaDeDupla = default;
@@ -155,7 +158,7 @@ namespace CostaLivre
             if (candidatoP2 != null && (!CostaUi.PadValido(candidatoP2) ||
                 (!conviteComTeclado && !CostaUi.PadValido(reservadoP1)) ||
                 (conviteComTeclado && (Keyboard.current == null || Mouse.current == null)) ||
-                Time.unscaledTime >= conviteLocalAte || candidatoP2.buttonEast.wasPressedThisFrame))
+                Time.unscaledTime >= conviteLocalAte))
             {
                 FecharConviteLocal();
                 return true;
@@ -177,7 +180,9 @@ namespace CostaLivre
                 }
                 foreach (Gamepad pad in Gamepad.all)
                 {
-                    if (!CostaUi.PadValido(pad) || pad == reservadoP1 || !ChamouSegundoJogador(pad))
+                    bool analogico = comTeclado && pad == controleQuePediuEscolha &&
+                        quadroDoPedidoDeEscolha == Time.frameCount;
+                    if (!CostaUi.PadValido(pad) || pad == reservadoP1 || (!analogico && !ChamouSegundoJogador(pad)))
                         continue;
                     candidatoP2 = pad;
                     conviteComTeclado = comTeclado;
@@ -192,10 +197,34 @@ namespace CostaLivre
                 return false;
             }
 
-            var botao = candidatoP2.buttonSouth;
             int dono = conviteComTeclado ? CostaControlesHud.EntradaDeDupla.Teclado : reservadoP1.deviceId;
-            if (!entradaDeDupla.Ler(dono, candidatoP2.deviceId, botao.isPressed, botao.wasPressedThisFrame))
-                return false;
+            var ativos = CostaControlesHud.BotoesConvite.Nenhum;
+            var novos = CostaControlesHud.BotoesConvite.Nenhum;
+            LerBotao(candidatoP2.buttonSouth, CostaControlesHud.BotoesConvite.Entrar);
+            LerBotao(candidatoP2.buttonWest, CostaControlesHud.BotoesConvite.Assumir);
+            LerBotao(candidatoP2.buttonEast, CostaControlesHud.BotoesConvite.Cancelar);
+            switch (entradaDeDupla.Ler(dono, candidatoP2.deviceId, ativos, novos))
+            {
+                case CostaControlesHud.EscolhaConvite.Cancelar:
+                    FecharConviteLocal();
+                    return true;
+                case CostaControlesHud.EscolhaConvite.UsarNoP1:
+                    var escolhido = candidatoP2;
+                    FecharConviteLocal();
+                    SelecionarControleParaDicas(escolhido);
+                    ClearFootInput();
+                    return true;
+                case CostaControlesHud.EscolhaConvite.EntrarComoP2:
+                    break;
+                default:
+                    return false;
+            }
+
+            void LerBotao(UnityEngine.InputSystem.Controls.ButtonControl botao, CostaControlesHud.BotoesConvite opcao)
+            {
+                if (botao.isPressed) ativos |= opcao;
+                if (botao.wasPressedThisFrame) novos |= opcao;
+            }
             if (!TentarSpawnDoConviteLocal(out Vector3 spawn))
             {
                 ShowWorldNotice(L("Find room on the street for player 2.", "Procure espaço na rua para o jogador 2."));
@@ -243,11 +272,16 @@ namespace CostaLivre
             if (!AceitaConviteLocal || !CostaUi.PadValido(candidatoP2) || Time.unscaledTime >= conviteLocalAte)
                 return;
             dicaConviteLocal ??= new GUIStyle(GUI.skin.box)
-                { alignment = TextAnchor.MiddleCenter, fontSize = 16 };
+                { alignment = TextAnchor.MiddleCenter, fontSize = 16, wordWrap = true };
             Rect segura = Screen.safeArea;
-            float largura = Mathf.Min(460f, segura.width);
-            GUI.Box(new Rect(segura.center.x - largura / 2f, Screen.height - segura.yMax + 12f, largura, 32f),
-                L("Player 2: press A to join · B to cancel", "Jogador 2: aperte A para entrar · B para cancelar"), dicaConviteLocal);
+            float largura = Mathf.Min(conviteComTeclado ? 520f : 460f, segura.width);
+            float altura = conviteComTeclado || largura < 370f ? 56f : 32f;
+            string texto = conviteComTeclado
+                ? L("Who’s using this controller?\nX Use for P1    •    A Join as P2    •    B Cancel",
+                    "Quem vai usar este controle?\nX Usar no P1    •    A Entrar como P2    •    B Cancelar")
+                : L("Player 2: press A to join · B to cancel", "Jogador 2: aperte A para entrar · B para cancelar");
+            GUI.Box(new Rect(segura.center.x - largura / 2f, Screen.height - segura.yMax + 12f, largura, altura),
+                texto, dicaConviteLocal);
         }
 
         private void AplicarVistaDaDupla()

@@ -146,23 +146,35 @@ namespace CostaLivre
 
             internal Vista Para(int id, float agora, bool donoNaPista = true, bool convidadoNaPista = true)
             {
+                // O snapshot de rede precisa continuar independente por destinatário.
+                var vista = new Vista();
+                PreencherVista(vista, id, agora, donoNaPista, convidadoNaPista);
+                return vista;
+            }
+
+            internal void PreencherVista(Vista vista, int id, float agora, bool donoNaPista = true, bool convidadoNaPista = true)
+            {
                 Volta volta = ObterVolta(id);
                 int proximo = volta?.Proximo ?? 0;
                 bool Correndo(Volta v) => v is { Largada: >= 0f, Completa: false, Expirou: false } && agora <= v.Largada + 240f;
                 int piloto = id != Dono && donoNaPista && Correndo(voltaDoDono) ? Dono :
                     id != Convidado && convidadoNaPista && Correndo(voltaDoConvidado) ? Convidado : 0;
-                return new Vista
-                {
-                    pilotoEmProva = piloto,
-                    portaoAssistido = piloto == 0 ? default : Publicado.portoes[ObterVolta(piloto).Proximo],
-                    criador = Dono, convidado = Convidado, publicado = Publicado != null, modo = Tipo,
-                    gravados = pontos.Count, quantidade = Publicado?.portoes.Length ?? 0, proximo = proximo,
-                    convite = id == Convidado && volta == null && agora < conviteAte, inscrito = volta != null,
-                    acabou = volta?.Completa == true, expirou = volta?.Expirou == true,
-                    tempo = volta == null ? 0f : volta.Completa ? volta.Tempo : Mathf.Max(0, volta.Largada < 0f ? 0f : agora - volta.Largada),
-                    outroTempo = (id == Dono ? voltaDoConvidado : voltaDoDono)?.Tempo ?? 0f,
-                    alvo = Publicado != null && proximo < Publicado.portoes.Length ? Publicado.portoes[proximo] : Vector3.zero
-                };
+                vista.pilotoEmProva = piloto;
+                vista.portaoAssistido = piloto == 0 ? default : Publicado.portoes[ObterVolta(piloto).Proximo];
+                vista.criador = Dono;
+                vista.convidado = Convidado;
+                vista.publicado = Publicado != null;
+                vista.modo = Tipo;
+                vista.gravados = pontos.Count;
+                vista.quantidade = Publicado?.portoes.Length ?? 0;
+                vista.proximo = proximo;
+                vista.convite = id == Convidado && volta == null && agora < conviteAte;
+                vista.inscrito = volta != null;
+                vista.acabou = volta?.Completa == true;
+                vista.expirou = volta?.Expirou == true;
+                vista.tempo = volta == null ? 0f : volta.Completa ? volta.Tempo : Mathf.Max(0, volta.Largada < 0f ? 0f : agora - volta.Largada);
+                vista.outroTempo = (id == Dono ? voltaDoConvidado : voltaDoDono)?.Tempo ?? 0f;
+                vista.alvo = Publicado != null && proximo < Publicado.portoes.Length ? Publicado.portoes[proximo] : Vector3.zero;
             }
         }
     }

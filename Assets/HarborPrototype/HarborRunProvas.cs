@@ -43,7 +43,7 @@ namespace CostaLivre
             assistindoProva = false;
             PositionCamera(false, true);
         }
-        private CostaProvas.Vista vistaProvaSolo;
+        private readonly CostaProvas.Vista vistaProvaSolo = new();
         private CostaWorldBeacon farolDaProva;
         private int quadroDaVista = -1;
         private CostaProvas.Vista VistaProva
@@ -52,10 +52,11 @@ namespace CostaLivre
             {
                 if (session.Online)
                     return session.ProvaRecebida;
-                if (quadroDaVista != Time.frameCount)
+                int quadro = Time.frameCount;
+                if (quadroDaVista != quadro)
                 {
-                    vistaProvaSolo = criadorSolo.Para(1, Time.unscaledTime);
-                    quadroDaVista = Time.frameCount;
+                    criadorSolo.PreencherVista(vistaProvaSolo, 1, Time.unscaledTime);
+                    quadroDaVista = quadro;
                 }
                 return vistaProvaSolo;
             }
@@ -219,8 +220,7 @@ namespace CostaLivre
             if (vista.convite)
                 return L("Course invite · open the map", "Convite de prova · abra o mapa");
             if (vista.inscrito && !vista.expirou && !vista.acabou)
-                return L($"Checkpoint {vista.proximo + 1}/{vista.quantidade} · {vista.tempo:F1}s",
-                    $"Checkpoint {vista.proximo + 1}/{vista.quantidade} · {vista.tempo:F1}s");
+                return $"Checkpoint {vista.proximo + 1}/{vista.quantidade} · {vista.tempo:F1}s";
             return "";
         }
     }

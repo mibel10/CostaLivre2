@@ -62,6 +62,104 @@ namespace CostaLivre
             Verificar(carro.driver == l.Id(1), "passageiro não remove o piloto ao sair");
         }
 
+        private static void OcuparBancoNoEnsaio(Laboratorio l, int pessoa, int banco, bool posicionar)
+        {
+            if (posicionar)
+                l.Posicionar(pessoa, l.Host.hostCars[0].pos + (banco == 0 ? Vector3.left : Vector3.right) * 2.2f);
+            l.salas[pessoa].Request("enter", 0);
+            l.Esperar(() => l.salas[pessoa].Local.vehicle == 0 && l.salas[pessoa].Local.seatIndex == banco &&
+                l.salas[pessoa].Local.doorTime == 0, "banco atribuído sem transição pendente");
+        }
+
+        private static void TestarRetomadaComPortaOcupada(RedeKcp rede = null)
+        {
+            using var l = new Laboratorio(3, rede: rede);
+            var carro = l.Host.hostCars[0];
+            for (int i = 0; i < 3; i++)
+                OcuparBancoNoEnsaio(l, i, i, posicionar: true);
+            for (int vez = 0; vez < 2; vez++)
+            {
+                l.Cair(2);
+                l.Voltar(2, jogar: false);
+                Verificar(l.Par(2).BancoAoCair.Banco == 2 && l.Par(2).BancoAoCair.CarroMaisUm == 1 &&
+                    !l.Host.SeatOccupied(0, 2), "intenção do banco original ainda livre");
+                l.salas[1].ExitVehicle(1);
+                l.Esperar(() => l.Par(1).Pose.vehicle < 0 && l.Agora < l.Host.doorBusyUntil[0],
+                    "um passageiro desce por outra porta",
+                    prepararPose: (i, pose) => { if (i == 2) pose.playing = false; });
+                l.Esperar(() => l.Par(2).Pose.playing, "primeira pose de jogo após retorno");
+                Verificar(l.Agora < l.Host.doorBusyUntil[0] && !l.Host.SeatOccupied(0, 2),
+                    "a primeira pose chegou durante a animação sem tomar o banco");
+                l.Esperar(() => l.salas.All(s => s.Players.Any(p => p.id == l.Id(2) && p.vehicle == 0 && p.seatIndex == 2)),
+                    "o anfitrião não retomou o mesmo banco quando a outra porta liberou");
+                Verificar(carro.driver == l.Id(0) && !l.Host.SeatOccupied(0, 1) &&
+                    l.Par(2).BancoAoCair.CarroMaisUm == 0, "o banco vizinho ou o piloto mudaram");
+                if (vez == 0)
+                    OcuparBancoNoEnsaio(l, 1, 1, posicionar: false);
+            }
+        }
+
+        private static void TestarConcorrenciaNaPorta()
+        {
+            for (int caso = 0; caso < 2; caso++)
+            {
+                using var l = new Laboratorio(4);
+                for (int i = 0; i < 4; i++)
+                    OcuparBancoNoEnsaio(l, i, i, posicionar: true);
+                l.Cair(2);
+                l.Voltar(2, jogar: false);
+                float prazo = l.Par(2).BancoAoCair.Ate;
+                l.salas[3].ExitVehicle(1);
+                l.Esperar(() => l.Par(3).Pose.vehicle < 0 && l.Agora < l.Host.doorBusyUntil[0],
+                    "outro ocupante está descendo",
+                    prepararPose: (i, pose) => { if (i == 2) pose.playing = false; });
+                l.Esperar(() => l.Par(2).Pose.playing, "uma primeira pose com a porta em uso");
+                Verificar(l.Agora < l.Host.doorBusyUntil[0] && l.Par(2).BancoAoCair.Ate == prazo &&
+                    !l.Host.SeatOccupied(0, 2), "a espera não estende a reserva nem bloqueia o banco");
+
+                if (caso == 0)
+                {
+                    l.salas[1].Request("seat");
+                    l.Esperar(() => l.Par(1).Pose.seatIndex == 2 &&
+                        l.salas.All(s => s.Players.Any(p => p.id == l.Id(1) && p.vehicle == 0 && p.seatIndex == 2)),
+                        "outro ocupante pôde escolher o banco durante a espera");
+                }
+                else
+                {
+                    l.salas[2].Request("enter", 0);
+                    l.Esperar(() => l.Par(2).BancoAoCair.CarroMaisUm == 0 &&
+                        l.Agora < l.Host.doorBusyUntil[0], "pedido manual cancelou a tentativa automática");
+                }
+                l.Esperar(() => l.Agora > l.Host.doorBusyUntil[0] + .35f, "porta liberada e estados atualizados");
+                Verificar(l.Par(2).Pose.vehicle < 0 && l.salas[2].Local.vehicle < 0 &&
+                    l.Par(2).BancoAoCair.CarroMaisUm == 0 &&
+                    l.Host.SeatOccupied(0, 2) == (caso == 0),
+                    "retomada automática reocupou um banco cancelado ou já tomado");
+            }
+        }
+
+        private static void TestarLimitesDaRetomadaVeicular(RedeKcp rede = null)
+        {
+            using var l = new Laboratorio(3, rede: rede);
+            OcuparBancoNoEnsaio(l, 0, 0, posicionar: true);
+            OcuparBancoNoEnsaio(l, 1, 1, posicionar: true);
+            l.Posicionar(2, l.Host.hostCars[0].pos + Vector3.right * 2.2f);
+            l.Cair(1);
+            l.Cair(2);
+            l.Voltar(2);
+            Verificar(l.salas[2].Local.vehicle < 0 && !l.Host.SeatOccupied(0, 1),
+                "um par próximo sem vínculo herdou o banco");
+            l.Voltar(1, jogar: false);
+            float prazo = l.Par(1).BancoAoCair.Ate;
+            Verificar(l.Agora < prazo && l.Par(1).BancoAoCair.Banco == 1, "o par certo voltou com a intenção original");
+            l.Esperar(() => l.Agora >= prazo, "fim do prazo original no lobby", 140, .25f,
+                prepararPose: (i, pose) => { if (i == 1) pose.playing = false; });
+            l.Esperar(() => l.salas[1].Local.playing, "par certo entrou no jogo após o prazo");
+            Verificar(l.salas[1].Local.vehicle < 0 && l.Par(1).BancoAoCair.CarroMaisUm == 0 &&
+                !l.Host.SeatOccupied(0, 1) && l.Host.hostCars[0].driver == l.Id(0),
+                "um banco vencido foi retomado");
+        }
+
         private static void TestarEntrega(RedeKcp rede = null)
         {
             using var l = new Laboratorio(2, rede: rede);

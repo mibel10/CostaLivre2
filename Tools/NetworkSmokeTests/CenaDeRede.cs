@@ -166,7 +166,7 @@ namespace CostaLivre
             internal string ResumeKey;
             internal float PedidoEventoAte;
             internal bool RondasUrbanas = true;
-            internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
+            internal (int CarroMaisUm, int Banco, int Geracao, float Ate, Vector3 Saida) BancoAoCair;
             internal CostaLedger.Account Account;
             internal bool Ready = true;
             internal Avatar Pose = new();

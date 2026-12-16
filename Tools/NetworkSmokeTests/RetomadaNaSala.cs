@@ -19,7 +19,7 @@ namespace CostaLivre
             motorista.SideJob = null;
             verificar(teste.FindFreePassengerSeat(16, 4) == 1);
             for (int banco = 0; banco < 4; ++banco)
-            for (int cenario = 0; cenario < 15; ++cenario)
+            for (int cenario = 0; cenario < 17; ++cenario)
             {
                 var sala = new CostaSession();
                 var condutor = new Peer { Pose = new Avatar { id = 55, vehicle = 16 } };
@@ -56,6 +56,8 @@ namespace CostaLivre
                         break;
                     case 10: sala.sceneVehicles[16].ladoBloqueado = 2; break;
                     case 14: CostaParkour.obstruido = true; break;
+                    case 15: volta.Pose.pos += new Vector3(0f, 0f, .55f); break;
+                    case 16: sala.doorBusyUntil[16] = 29f; break;
                 }
                 int anterior = carro.driver;
                 bool alterado = sala.ConsumirRetomadaVeicular(volta, agora);
@@ -66,6 +68,13 @@ namespace CostaLivre
                 verificar(!embarcou || volta.Pose.seatIndex == banco && volta.Pose.revision == 1);
                 verificar(carro.driver == (embarcou && banco == 0 ? 77 : anterior));
                 verificar(!sala.ConsumirRetomadaVeicular(volta, agora + .1f));
+                if (cenario == 6)
+                {
+                    verificar(volta.BancoAoCair.Ate == 28f && sala.ConsumirRetomadaVeicular(volta, 15f));
+                    verificar(volta.Pose.vehicle == 16 && volta.Pose.seatIndex == banco);
+                }
+                else
+                    verificar(volta.BancoAoCair.CarroMaisUm == 0);
             }
         }
     }

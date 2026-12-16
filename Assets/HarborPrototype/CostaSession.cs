@@ -423,7 +423,7 @@ namespace CostaLivre
             internal float ProximoAvisoHistoria;
             internal string ResumeKey;
             internal float PedidoEventoAte;
-            internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
+            internal (int CarroMaisUm, int Banco, int Geracao, float Ate, Vector3 Saida) BancoAoCair;
             internal bool CaixaFesta, AtividadesDaSala, RondasUrbanas;
             internal float PrazoCaixa;
             internal bool ConviteDaLiga;
@@ -2367,10 +2367,11 @@ namespace CostaLivre
                 {
                     bool entrou = !avatar.playing && msg.pose.playing;
                     avatar.playing |= msg.pose.playing;
-                    if (entrou && ConsumirRetomadaVeicular(peer, now))
+                    if (entrou && peer.BancoAoCair.CarroMaisUm != 0 && ConsumirRetomadaVeicular(peer, now))
                         return; // A primeira pose ainda é do lado de fora do carro.
-                    if (!HostUsesChaosRounds)
-                        UpdatePose(peer, msg.pose, now);
+                    if (!HostUsesChaosRounds && UpdatePose(peer, msg.pose, now) &&
+                        peer.BancoAoCair.CarroMaisUm != 0 && !entrou && msg.pose.playing)
+                        ConsumirRetomadaVeicular(peer, now);
                 }
                 return;
             }
@@ -2575,6 +2576,7 @@ namespace CostaLivre
                 case "tomar":
                 case "enter":
                 case "garagem_carona":
+                    peer.BancoAoCair = default; // Uma entrada manual substitui a retomada pendente.
                     if (avatar.vehicle < 0 && msg.index >= 0 && msg.index < hostCars.Length)
                     {
                         Vehicle car = hostCars[msg.index];
@@ -2663,6 +2665,7 @@ namespace CostaLivre
                     }
                     break;
                 case "exit":
+                    peer.BancoAoCair = default;
                     if (avatar.vehicle >= 0)
                     {
                         Vehicle car = hostCars[avatar.vehicle];

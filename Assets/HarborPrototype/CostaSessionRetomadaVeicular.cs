@@ -14,10 +14,10 @@ namespace CostaLivre
 
             int indice = pose.vehicle;
             Vehicle carro = hostCars[indice];
-            int lado = (pose.seatIndex & 1) == 0 ? -1 : 1;
-            if (!HostUsesChaosRounds && pose.playing && !carro.wrecked &&
-                (pose.seatIndex == 0) == (carro.driver == pose.id))
-                peer.BancoAoCair = (indice + 1, pose.seatIndex, carro.GeracaoDeUso, agora + 18f);
+            int banco = pose.seatIndex;
+            int lado = (banco & 1) == 0 ? -1 : 1;
+            bool guardarBanco = !HostUsesChaosRounds && pose.playing && !carro.wrecked &&
+                (banco == 0) == (carro.driver == pose.id);
 
             ReleaseVehicle(peer);
             ResetMotion(peer);
@@ -27,6 +27,8 @@ namespace CostaLivre
             pose.yaw = carro.yaw;
             // O centro do carro não é uma posição válida para o personagem a pé.
             pose.pos = SaidaNaQueda(indice, lado, out Vector3 saida) ? saida : RetornoAPe(pose);
+            if (guardarBanco)
+                peer.BancoAoCair = (indice + 1, banco, carro.GeracaoDeUso, agora + 18f, pose.pos);
         }
 
         private bool SaidaNaQueda(int indice, int lado, out Vector3 saida)
@@ -48,7 +50,8 @@ namespace CostaLivre
             int indice = vaga.CarroMaisUm - 1;
             Avatar pose = peer.Pose;
             if ((uint)indice >= (uint)hostCars.Length || HostUsesChaosRounds || !pose.playing ||
-                pose.vehicle >= 0 || pose.seat >= 0 || pose.lift >= 0 || agora < peer.HeldUntil)
+                pose.vehicle >= 0 || pose.seat >= 0 || pose.lift >= 0 || agora < peer.HeldUntil ||
+                !Near(pose.pos, vaga.Saida, .45f))
                 return false;
 
             Vehicle carro = hostCars[indice];
@@ -66,9 +69,19 @@ namespace CostaLivre
             }
             if (agora >= vaga.Ate || carro.GeracaoDeUso != vaga.Geracao || carro.wrecked || carro.fuelBurning ||
                 !CostaQuadrosDaSessao.BancoValido(vaga.Banco, modelo.SeatCount) || SeatOccupied(indice, vaga.Banco) ||
-                vaga.Banco == 0 && carro.driver != 0 || agora < doorBusyUntil[indice] || Mathf.Abs(carro.speed) >= 3f ||
-                Mathf.Abs(carro.chaosVerticalSpeed) >= .01f || carro.pos.y >= .15f || !Near(carro.pos, pose.pos, 4f) ||
-                !modelo.TryBoard(pose.pos, carro.pos, Quaternion.Euler(0, carro.yaw, 0), out _, out _))
+                vaga.Banco == 0 && carro.driver != 0 || Mathf.Abs(carro.speed) >= 3f ||
+                Mathf.Abs(carro.chaosVerticalSpeed) >= .01f || carro.pos.y >= .15f || !Near(carro.pos, pose.pos, 4f))
+                return false;
+
+            // Só a animação da porta permite tentar de novo. A vaga continua
+            // livre para os demais e o prazo original não muda.
+            if (agora < doorBusyUntil[indice])
+            {
+                if (doorBusyUntil[indice] < vaga.Ate)
+                    peer.BancoAoCair = vaga;
+                return false;
+            }
+            if (!modelo.TryBoard(pose.pos, carro.pos, Quaternion.Euler(0, carro.yaw, 0), out _, out _))
                 return false;
 
             if (vaga.Banco == 0)

@@ -111,12 +111,13 @@ namespace CostaLivre
                 Thread.Sleep(1);
             }
 
-            internal void Esperar(Func<bool> pronto, string motivo, int limite = 180, float delta = .05f)
+            internal void Esperar(Func<bool> pronto, string motivo, int limite = 180, float delta = .05f,
+                Action<int, Avatar> prepararPose = null)
             {
                 for (int i = 0; i < limite; i++)
                 {
                     if (pronto()) return;
-                    Passo(delta);
+                    Passo(delta, prepararPose);
                 }
                 throw new InvalidOperationException("Prazo: " + motivo + ". " +
                     string.Join(" | ", salas.Select((s,i) => $"{i}: {s.Status}, {s.HumanCount} perfis, grupo {s.Local?.squad}, " +
@@ -145,12 +146,17 @@ namespace CostaLivre
                 Esperar(() => Host.disconnected.Values.Any(d => d.State.Pose.id == ids[i]), "remoção no anfitrião", 260);
             }
 
-            internal void Voltar(int i)
+            internal void Voltar(int i, bool jogar = true)
             {
                 int antes = retornos[i];
                 ausente[i] = false;
-                Esperar(() => retornos[i] == antes + 1 && salas[i].Online && salas[i].Local.playing &&
-                    Host.peers.Count(p => p.Ready && p.Pose.id == ids[i]) == 1, "reconexão única", 380);
+                void AguardarNoLobby(int indice, Avatar pose)
+                {
+                    if (indice == i) pose.playing = false;
+                }
+                Esperar(() => retornos[i] == antes + 1 && salas[i].Online && salas[i].Local.playing == jogar &&
+                    Host.peers.Count(p => p.Ready && p.Pose.id == ids[i]) == 1, "reconexão única", 380,
+                    prepararPose: jogar ? null : AguardarNoLobby);
                 Verificar(!Host.disconnected.Values.Any(d => d.State.Pose.id == ids[i]), "retomada ainda pendente");
             }
 

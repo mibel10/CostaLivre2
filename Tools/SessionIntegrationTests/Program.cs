@@ -70,6 +70,11 @@ namespace CostaLivre
             Rodar("udpNoray", CostaLivre.CostaNorayRoom.TestarRecepcao);
             if (Array.IndexOf(filtro, "custoNoray") >= 0) Rodar("custoNoray", CostaLivre.CostaNorayRoom.MedirRecepcao);
             Rodar("carona", () => TestarCarona());
+            Rodar("retomadaporta", () => TestarRetomadaComPortaOcupada());
+            Rodar("retomadaportaKcp", () => TestarRede(100, 5, 719, TestarRetomadaComPortaOcupada));
+            Rodar("concorrenciaporta", TestarConcorrenciaNaPorta);
+            Rodar("limitesretomadabanco", () => TestarLimitesDaRetomadaVeicular());
+            Rodar("limitesretomadabancoKcp", () => TestarRede(100, 5, 719, TestarLimitesDaRetomadaVeicular));
             Rodar("entrega", () => TestarEntrega());
             Rodar("entregalan", () => TestarEntregaComDuplaAusente());
             Rodar("entregakcp", () => TestarRede(100, 0, 719, TestarEntregaComDuplaAusente));

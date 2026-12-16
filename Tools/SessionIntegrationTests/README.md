@@ -55,6 +55,11 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   local: relógio, argumentos, sincronização externa do nome e função de conexão
   são controlados. Não abrem o launcher, nem usam MPS, contas ou serviços remotos.
 - `carona`: motorista e três passageiros, quedas, troca de banco e saída.
+- `retomadaporta` / `retomadaportaKcp`: duas quedas e retomadas do mesmo banco,
+  com a porta temporariamente ocupada pela saída de outro passageiro.
+  `concorrenciaporta` verifica que outro ocupante pode tomar o banco e que um
+  pedido manual cancela a tentativa. `limitesretomadabanco` e a variante KCP
+  excluem o par sem vínculo e a retomada após o prazo original.
 - `ejecao` e `alturaonline`: piloto e garupa com uma lateral obstruída e pouso em
   plataforma elevada. Injeta-se a folga de colisão, não a escolha da saída, o
   impacto de pouso, a decisão de preservar o banco ou a replicação.

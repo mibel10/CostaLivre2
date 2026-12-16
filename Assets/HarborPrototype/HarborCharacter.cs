@@ -1008,12 +1008,14 @@ namespace CostaLivre
             bool fixar = false, pouso = false;
             if (activeMotion < Motion.Jump)
             {
-                float apoioDaFase = !IsGait(activeMotion) ? 1f :
-                    !posturaBaixa.Ativa ? ApoioVisual(index)
-                    : CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index);
-                fixar = apoioDaFase > 0f && !(posturaBaixa.Ativa && activeMotion == Motion.Idle) && pivotTime <= 0f;
-                apoio = posturaBaixa.Ativa && gap >= 0f
-                    ? 1f - posturaBaixa.Peso * (1f - apoioDaFase) : apoioDaFase;
+                if (IsGait(activeMotion))
+                {
+                    apoio = ApoioVisual(index);
+                    if (posturaBaixa.Ativa)
+                        apoio = posturaBaixa.MisturarApoio(apoio,
+                            CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index));
+                }
+                fixar = apoio > 0f && !(posturaBaixa.Ativa && activeMotion == Motion.Idle) && pivotTime <= 0f;
             }
             else if (activeMotion == Motion.Jump && gap <= .12f)
             {

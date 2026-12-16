@@ -23,6 +23,10 @@ foreach (int hz in new[] { 10, 15, 24, 30, 45, 60, 90, 120 })
                 float antes = pose.Peso;
                 pose.Avancar(baixo, dt);
                 Exigir(baixo ? pose.Peso >= antes : pose.Peso <= antes, "inversão");
+                Exigir(pose.MisturarApoio(0f, 0f) == 0f, "pé livre preso no meio do agachamento");
+                Exigir(pose.MisturarApoio(1f, 1f) == 1f, "apoio comum perdido");
+                Exigir(pose.MisturarApoio(0f, 1f) == pose.Peso &&
+                    pose.MisturarApoio(1f, 0f) == 1f - pose.Peso, "apoio fora da curva das pernas");
                 Exigir(pose.Queda is >= 0f and <= .460f && pose.Recuo is >= 0f and <= .157f, "envelope");
                 Exigir(++i * dt <= (baixo ? .1481f : .1851f) + dt, "transição presa");
             }
@@ -187,6 +191,7 @@ if (args.Length == 2)
     Ligacao(corpo, "PoseSlide", corpo, "SoltarMaoDoDeslize");
     Ligacao(corpo, "BodyMotion", "CostaPosturaBaixa", "Avancar");
     Ligacao(corpo, "BodyMotion", "CostaPosturaBaixa", "Deslocar");
+    Ligacao(corpo, "PlantFoot", "CostaPosturaBaixa", "MisturarApoio");
     Ligacao(corpo, "AplicarPosturaBaixa", "CostaPosturaBaixa", "Pe");
     Ligacao(corpo, "AmostrarMorador", corpo, "AgacharMorador");
     Ligacao(corpo, "AgacharMorador", corpo, "AplicarPosturaBaixa");

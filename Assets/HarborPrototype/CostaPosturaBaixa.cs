@@ -20,6 +20,15 @@ namespace CostaLivre
         internal float Recuo => .157f * Peso;
         internal bool Ativa => curso > 0f;
 
+        // A mesma curva mistura as pernas e o contato com o piso. Partir
+        // de 1 em vez do apoio do clipe puxava o pé livre para baixo
+        // no início e no fim do agachamento, até quando as duas poses voavam.
+        internal float MisturarApoio(float emPe, float baixo)
+        {
+            float peso = Peso;
+            return peso == 1f ? baixo : emPe + (baixo - emPe) * peso;
+        }
+
         internal void Avancar(bool abaixar, float dt, bool imediato = false)
         {
             if (imediato) curso = abaixar ? 1f : 0f;

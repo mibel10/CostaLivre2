@@ -133,6 +133,8 @@ namespace CostaLivre
             new(CostaDealership.SantaLuzShowroom, Kind.Shop, "Costa Motors", "Concessionária Costa Motors"),
             new(CostaEnderecos.Balcao(CostaEnderecos.Fliperama), Kind.Shop, "Neon Arcade", "Arcade Neon", idHistorico: "1:140:0:7330"),
             new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights"),
+            new(CostaChopShop.BayPosition, Kind.Vendor, "Chop Shop", "Desmanche Clandestino"),
+            new(CostaEmpireSystem.Schemes[3].Position, Kind.Shop, "Clandestine Press", "Gráfica Clandestina"),
             new(CostaParkourCourses.All[0]), new(CostaParkourCourses.All[1]),
             new(CostaParkourCourses.All[2]), new(CostaParkourCourses.All[3]),
             new(CostaParkourCourses.All[4]), new(CostaParkourCourses.All[5]),
@@ -319,6 +321,7 @@ namespace CostaLivre
         internal Vector3? EventPoint { get; set; }
         internal string EventTitle { get; set; }
         internal Vector3? PoliceSearchCenter { get; set; }
+        internal Vector3? EmpireRaidPoint { get; set; }
         internal Vector3? RefugioDaBusca { get; set; }
         internal CostaTerritorySystem Territories { get; set; }
         private static readonly Color EventColor = new(.80f, .55f, 1f);
@@ -428,6 +431,12 @@ namespace CostaLivre
                 if (PoliceSearchCenter is Vector3 busca)
                     PinDot(Limitar(projection.Point(busca), centro, size, 12f),
                         new Color(.28f, .56f, .98f, .55f), 24, ring: true);
+                if (EmpireRaidPoint is Vector3 raid)
+                {
+                    float pulso = .55f + .4f * Mathf.PingPong(Time.unscaledTime * 3f, 1f);
+                    PinDot(Limitar(projection.Point(raid), centro, size, 12f),
+                        new Color(.95f, .24f, .24f, pulso), 22, ring: true);
+                }
                 if (goal is Vector3 alvo)
                     DrawRoute(player, alvo, projection, prioridade, size, leitura);
 

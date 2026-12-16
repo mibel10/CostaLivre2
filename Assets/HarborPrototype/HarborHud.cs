@@ -42,6 +42,9 @@ namespace CostaLivre
         private (int Weapon, int Loaded, int Capacity, bool Reloading, bool Portuguese)? ammoState;
         private string weaponTitle, ammoText;
         private CostaHudSaldo saldo;
+        private int cachedDirtyCash = -1;
+        private bool cachedDirtyPt;
+        private string cachedDirtyText;
         private int bannerTimer = int.MinValue;
         internal static readonly Color Foam = new(.38f, .94f, .8f);
         private string timerChipText;
@@ -256,7 +259,7 @@ namespace CostaLivre
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
             (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f,
-            bool reduzirMovimento = false)
+            bool reduzirMovimento = false, int dirtyCash = 0)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -453,6 +456,20 @@ namespace CostaLivre
                             Rect deltaRect = layout.DeltaDoSaldo(cartao, touch, deslocamento);
                             if (deltaRect.width > 0f)
                                 Label(deltaRect, saldo.Delta, small, deltaColor);
+                        }
+                        if (dirtyCash > 0)
+                        {
+                            if (cachedDirtyCash != dirtyCash || cachedDirtyPt != Portuguese)
+                            {
+                                cachedDirtyCash = dirtyCash;
+                                cachedDirtyPt = Portuguese;
+                                cachedDirtyText = L($"DIRTY ${dirtyCash:N0}", $"SUJO ${dirtyCash:N0}");
+                            }
+                            Rect sujoRect = new(cartao.x, cartao.yMax + 3f, cartao.width, 20f);
+                            Box(sujoRect, Panel);
+                            Box(new Rect(sujoRect.x + 4f, sujoRect.y + 4f, 3f, 12f), HarborBlockout.Amber);
+                            Label(new Rect(sujoRect.x + 10f, sujoRect.y, sujoRect.width - 14f, sujoRect.height),
+                                cachedDirtyText, small, HarborBlockout.Amber);
                         }
                     }
                 }

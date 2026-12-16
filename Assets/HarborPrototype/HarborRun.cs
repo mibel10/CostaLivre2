@@ -47,6 +47,9 @@ namespace CostaLivre
         private CostaWorldInteractive worldInteractive;
         private CostaPoliceSystem policeSystem;
         private CostaTerritorySystem territories;
+        private CostaEmpireSystem empireSystem;
+        private CostaCrewSystem crewSystem;
+        private int CurrentDirtyCash => session?.Online == true ? session.DirtyCash : jobs?.Account?.dirtyCash ?? 0;
         // Delegados em cache (atribuídos uma vez no Awake) para não alocar lambdas por frame.
         private System.Action<string> avisoMundial;
         private System.Action<int, string> alarmeSilencioso;
@@ -696,6 +699,7 @@ namespace CostaLivre
             session.AttachPoliceSystem(policeSystem);
             eventosMundo = new CostaEventosMundo(transform, harbor);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
+            empireSystem = new CostaEmpireSystem(harbor, transform);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
             session.TerritoryContestedSource = () => territories.ContestedZone;
             cityMap.Territories = territories;
@@ -703,6 +707,41 @@ namespace CostaLivre
             SetCursor(false);
             loadingPhase = L("Santa Luz is ready", "Santa Luz está pronta");
             yield return 1f;
+        }
+
+        private void AtualizarImperioSolo()
+        {
+            if (empireSystem == null || jobs?.Account?.empire == null) return;
+            bool hasHacker = crewSystem?.TemHackerAtivo == true;
+            if (empireSystem.TickRuntime(Time.deltaTime, player.transform.position, jobs.Account.empire, hasHacker,
+                out int cleanGain, out int raidStarted, out int raidEnded, out bool raidDefended, out int raidBonus, out int dmg))
+            {
+                int totalClean = cleanGain + (raidDefended ? raidBonus : 0);
+                jobs.Ledger.ApplyEmpire(jobs.Account, jobs.Account.empire, totalClean, 0,
+                    CostaLedger.Operation.Launder, toBank: true);
+                if (cleanGain > 0)
+                    ShowWorldNotice(L($"Laundered +${cleanGain:N0} to bank!", $"Lavagem concluiu +${cleanGain:N0} no banco!"));
+                if (raidStarted >= 0)
+                {
+                    effects.Play(Cue.Alert, .45f);
+                    ShowWorldNotice(L($"RAID at {CostaEmpireSystem.Schemes[raidStarted].Name}! Defend it!",
+                        $"INVASÃO em {CostaEmpireSystem.Schemes[raidStarted].Name}! Defenda o local!"));
+                }
+                if (raidEnded >= 0)
+                {
+                    ShowWorldNotice(raidDefended
+                        ? L($"Raid defeated! +${raidBonus:N0} bonus.", $"Invasão repelida! +${raidBonus:N0} bônus.")
+                        : L("Enterprise raided! Stock lost.", "Esquema saqueado! Parte do estoque perdida."));
+                }
+            }
+            if (dmg > 0 && !EsquivaProtegida)
+            {
+                encounter.TakeDamage(dmg);
+                if (encounter.Health <= 0)
+                    TriggerSoloDeath(fromContract: false);
+            }
+            if (cityMap != null)
+                cityMap.EmpireRaidPoint = empireSystem.ActiveRaidPoint;
         }
 
         private bool CanDeliverChopShop() => car != null && car.RetiradoDoFluxo && !car.Wrecked &&
@@ -2634,7 +2673,10 @@ namespace CostaLivre
                 UpdatePropertyBilling();
                 AtualizarPreviaDoSlot();
                 if (!session.Online && !inMenu && overlay == FieldOverlay.None)
+                {
                     soloDaySeconds += Time.deltaTime;
+                    AtualizarImperioSolo();
+                }
                 ApplyWorldHour();
                 AtualizarCenarioFrete();
                 UpdateInteriors();
@@ -6857,7 +6899,7 @@ namespace CostaLivre
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
-                menu.ReduzirMovimento);
+                menu.ReduzirMovimento, CurrentDirtyCash);
         }
 
         private int quadrosHud, ultimosFps;

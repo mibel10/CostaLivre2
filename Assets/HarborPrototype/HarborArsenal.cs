@@ -99,7 +99,7 @@ namespace CostaLivre
         private CostaRecuoVisual recuoVisual;
         private CostaRecuoDeCamera recuoCamera;
         private CostaPulsoDisparo pulsoDisparo;
-        internal Func<Vector3, Vector3, int, bool> AcertoInicialDaCampanha;
+        internal Func<Vector3, Vector3, int, float, bool> AcertoInicialDaCampanha;
         private bool recuoParaEsquerda;
 
         private Weapon Current => weapons[slot];
@@ -409,7 +409,11 @@ namespace CostaLivre
                 RegistrarRecuo(resposta, aiming);
                 ShotDirection = mount.parent.forward;
                 Vector3 knifeOrigin = mount.parent.position + Vector3.up * KnifeHitHeight;
-                if (Physics.SphereCast(knifeOrigin, 0.42f, ShotDirection, out RaycastHit strike, weapon.Range,
+                const float raioDaFaca = .42f;
+                if (!onlineWeapons.HasValue &&
+                    AcertoInicialDaCampanha?.Invoke(knifeOrigin, ShotDirection, weapon.Damage, raioDaFaca) == true)
+                    return true;
+                if (Physics.SphereCast(knifeOrigin, raioDaFaca, ShotDirection, out RaycastHit strike, weapon.Range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
                 {
                     AcertoCentral = strike;
@@ -455,7 +459,7 @@ namespace CostaLivre
             {
                 Vector2 scatter = onlineWeapons.HasValue ? Vector2.zero : Scatter(i, weapon.Pellets, cone, aiming);
                 Vector3 direction = (forward + camera.transform.right * scatter.x + camera.transform.up * scatter.y).normalized;
-                if (!onlineWeapons.HasValue && AcertoInicialDaCampanha?.Invoke(origin, direction, weapon.Damage) == true)
+                if (!onlineWeapons.HasValue && AcertoInicialDaCampanha?.Invoke(origin, direction, weapon.Damage, 0f) == true)
                 {
                     firstHit = false;
                     if (i == 0)

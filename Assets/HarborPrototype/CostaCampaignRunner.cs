@@ -1032,24 +1032,53 @@ namespace CostaLivre
             return false;
         }
 
-        // Raycasts do PhysX não retornam o collider que já contém a origem do raio.
-        internal bool AtingirGuardaNaOrigem(Vector3 origem, Vector3 direcao, int dano, out bool baixa)
+        // PhysX não retorna cápsulas que contêm a origem do raio ou que
+        // já tocam a esfera inicial do golpe. Só trate os alvos da campanha.
+        internal bool AtingirGuardaNaOrigem(Vector3 origem, Vector3 direcao, int dano, out bool baixa, float raio = 0f)
         {
             baixa = false;
             if (!Active || IsReplica || dano <= 0)
                 return false;
-            if (NaOrigem(caixaDoContato)) return TryHit(caixaDoContato, dano, out baixa);
-            if (NaOrigem(caixaDaTestemunha)) return TryHit(caixaDaTestemunha, dano, out baixa);
-            if (NaOrigem(caixaDoPassageiro)) return TryHit(caixaDoPassageiro, dano, out baixa);
+            float raio2 = raio * raio;
+            if (raio > 0f)
+            {
+                // Dois alvos podem tocar a esfera inicial. Não deixe a ordem
+                // de criação decidir o atingido. Empate conserva a falha por ferir aliado.
+                CapsuleCollider alvo = null;
+                float menor = float.PositiveInfinity;
+                Considerar(caixaDoContato, ref alvo, ref menor);
+                Considerar(caixaDaTestemunha, ref alvo, ref menor);
+                if (escoltaSolo?.APeNaHistoria == true)
+                    Considerar(caixaDoPassageiro, ref alvo, ref menor);
+                foreach (Guard guard in guards)
+                    if (guard.Health > 0) Considerar(guard.Hitbox, ref alvo, ref menor);
+                return alvo != null && TryHit(alvo, dano, out baixa);
+            }
+            if (NaOrigem(caixaDoContato, out _)) return TryHit(caixaDoContato, dano, out baixa);
+            if (NaOrigem(caixaDaTestemunha, out _)) return TryHit(caixaDaTestemunha, dano, out baixa);
+            if (NaOrigem(caixaDoPassageiro, out _)) return TryHit(caixaDoPassageiro, dano, out baixa);
             foreach (Guard guard in guards)
-                if (guard.Health > 0 && NaOrigem(guard.Hitbox))
+                if (guard.Health > 0 && NaOrigem(guard.Hitbox, out _))
                     return TryHit(guard.Hitbox, dano, out baixa);
             return false;
 
-            bool NaOrigem(CapsuleCollider caixa)
+            void Considerar(CapsuleCollider caixa, ref CapsuleCollider alvo, ref float menor)
             {
-                if (caixa == null || !caixa.enabled || !caixa.gameObject.activeInHierarchy ||
-                    !caixa.bounds.Contains(origem) || (caixa.ClosestPoint(origem) - origem).sqrMagnitude > .000004f)
+                if (!NaOrigem(caixa, out float distancia2) || distancia2 >= menor) return;
+                alvo = caixa;
+                menor = distancia2;
+            }
+
+            bool NaOrigem(CapsuleCollider caixa, out float distancia2)
+            {
+                distancia2 = 0f;
+                if (caixa == null || !caixa.enabled || !caixa.gameObject.activeInHierarchy)
+                    return false;
+                Bounds limites = caixa.bounds;
+                if (raio > 0f ? limites.SqrDistance(origem) > raio2 : !limites.Contains(origem))
+                    return false;
+                distancia2 = (caixa.ClosestPoint(origem) - origem).sqrMagnitude;
+                if (distancia2 > (raio > 0f ? raio2 : .000004f))
                     return false;
                 Vector3 torax = caixa.transform.TransformPoint(caixa.center);
                 torax.y = origem.y;

@@ -22,7 +22,7 @@ namespace CostaLivre
         private void PrepararCampanhaPorto()
         {
             campaignRunner.TrocarFrente = TrocarFrentePorto;
-            arsenal.AcertoInicialDaCampanha = AplicarDisparoDentroDoAlvo;
+            arsenal.AcertoInicialDaCampanha = AplicarAcertoInicialDaCampanha;
             campaignRunner.ReplicaOnline = () => session != null && (session.Online || session.Connecting || session.Hosting);
             campaignRunner.ReplicaState = () => session?.CampaignAuthorityView;
             campaignRunner.RequestUse = state => session?.CampaignAuthorityUse(state);
@@ -32,9 +32,9 @@ namespace CostaLivre
                 stealthHeist.CanInteract = () => session?.Online == false && encounter.Health > 0 && !deathScreen.BlocksGameplay;
         }
 
-        private bool AplicarDisparoDentroDoAlvo(Vector3 origem, Vector3 direcao, int dano)
+        private bool AplicarAcertoInicialDaCampanha(Vector3 origem, Vector3 direcao, int dano, float raio)
         {
-            if (session.Online || campaignRunner?.AtingirGuardaNaOrigem(origem, direcao, dano, out bool baixa) != true)
+            if (session.Online || campaignRunner?.AtingirGuardaNaOrigem(origem, direcao, dano, out bool baixa, raio) != true)
                 return false;
             RegisterCombatHit(baixa);
             return true;

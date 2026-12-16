@@ -157,7 +157,7 @@ namespace UnityEngine
         public Vector3 ClosestPoint(Vector3 p) => p;
     }
     public class CapsuleCollider : Collider { public Vector3 center; public float radius=.35f, height=1.8f; }
-    public struct Bounds { public bool Contains(Vector3 p) => false; }
+    public struct Bounds { public bool Contains(Vector3 p) => false; public float SqrDistance(Vector3 p) => float.PositiveInfinity; }
     public readonly record struct Color(float r,float g,float b,float a=1f);
     public readonly record struct RaycastHit(Vector3 point, Vector3 normal, Collider collider)
     {

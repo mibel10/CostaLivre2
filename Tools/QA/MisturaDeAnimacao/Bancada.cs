@@ -57,7 +57,7 @@ internal abstract class Estado
     protected float crouchDrop,lateralLean,pitchLean,directionalBlend,gaitStride,marchaVisual,velocidadeVisual,
                     turnLean,accessoryPitch,accessoryRoll,accessPitchVelocity,accessRollVelocity;
     protected float breathOffset = .24f;
-    protected bool passadasReborn, marchando, pesosPublicados;
+    protected bool passadasReborn, marchando, pesosPublicados, misturandoPassadasLivres;
     protected float Clock => phases[(int)activeMotion];
     internal long Escritas => mixer.Escritas;
     internal long Leituras => clips.Sum(c=>c.Leituras);
@@ -72,6 +72,7 @@ internal abstract class Estado
     internal void Reiniciar()
     {
         activeMotion = Motion.Idle;
+        misturandoPassadasLivres = false;
         blend = gaitSpeed = 1f;
         for (int i=0;i<phases.Length;i++)
         {
@@ -150,9 +151,78 @@ internal abstract class Estado
         Exigir(salto < .00001f && deriva < .00001f, "Trocou a fase do pé ao mudar de marcha.");
     }
 
+    private static void ConferirParadas()
+    {
+        static float Erro(float a, float b) => Math.Abs(a - b - MathF.Round(a - b));
+        int verificadas = 0;
+        float retomada = 0f, outroApoio = 0f;
+        foreach (bool reborn in new[] { false, true })
+        foreach (Motion origem in new[] { Motion.Walk, Motion.Run })
+        foreach (Motion destino in new[] { Motion.Walk, Motion.Run })
+        foreach (float ciclo in new[] { 0f, .041f, .276f, .49f, .50f, .75f, .999f })
+        foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
+        foreach (float pausa in new[] { .024f, .075f, .131f })
+        foreach (bool interrompeu in new[] { false, true })
+        {
+            Estado corpo = new Depois();
+            corpo.Configurar(reborn, false, 0f);
+            corpo.Animar(origem, 1f, CostaPassada.NoClipe(ciclo, origem == Motion.Run), true, 0f);
+            Motion outra = origem == Motion.Walk ? Motion.Run : Motion.Walk;
+            if (interrompeu)
+                corpo.Animar(outra, 1f, -1f, false, .056f);
+            float falta = pausa;
+            while (falta > .00001f)
+            {
+                float dt = Math.Min(falta, 1f / hz);
+                corpo.Animar(Motion.Idle, 1f, -1f, false, dt);
+                falta -= dt;
+            }
+
+            bool aindaVisivel = corpo.mixer.Pesos[(int)destino] > 0f;
+            Motion referencia = aindaVisivel ? destino : destino == origem ? outra : origem;
+            Exigir(corpo.mixer.Pesos[(int)referencia] > 0f, "a bancada já deixou de mostrar a passada");
+            float antes = corpo.Apoio(referencia);
+            float peso = corpo.mixer.Pesos[(int)referencia];
+            Motion contraria = destino == Motion.Run ? Motion.Walk : Motion.Run;
+            float faseContraria = corpo.Apoio(contraria);
+            // Com tempo zero, o peso ainda é o mesmo. Uma trilha que já
+            // estava desenhada não pode voltar ao início antes da mistura.
+            corpo.Animar(destino, 1f, -1f, false, 0f);
+            Exigir(corpo.mixer.Pesos[(int)referencia] == peso, "reiniciou a mistura");
+            retomada = Math.Max(retomada, Erro(antes, corpo.Apoio(destino)));
+            if (corpo.mixer.Pesos[(int)contraria] > 0f)
+                retomada = Math.Max(retomada, Erro(faseContraria, corpo.Apoio(contraria)));
+            corpo.Animar(destino, 1f, -1f, false, 1f / hz);
+            float previsto = Mathf.Repeat(antes + 1f / hz / Duracoes[(int)destino], 1f);
+            outroApoio = Math.Max(outroApoio, Erro(previsto, corpo.Apoio(destino)));
+            if (corpo.mixer.Pesos[1] > 0f && corpo.mixer.Pesos[2] > 0f)
+                outroApoio = Math.Max(outroApoio, Erro(corpo.Apoio(Motion.Walk), corpo.Apoio(Motion.Run)));
+
+            // De repouso completo a marcha começa como antes. Snap, fase
+            // explícita e distância local também não herdam a fase anterior.
+            corpo.Animar(Motion.Idle, 1f, -1f, false, .25f);
+            Exigir(corpo.mixer.Pesos[1] == 0f && corpo.mixer.Pesos[2] == 0f, "repouso incompleto");
+            corpo.Animar(destino, 1f, -1f, false, 0f);
+            Exigir(corpo.Clock == 0f, "repouso completo herdou a marcha");
+            corpo.Animar(origem, 1f, .52f, true, .01f);
+            corpo.Animar(Motion.Idle, 1f, -1f, false, .016f);
+            corpo.Animar(destino, 1f, .7f, false, .016f);
+            Exigir(corpo.Clock == .7f, "fase explícita perdeu a prioridade após a pausa");
+            corpo.Animar(Motion.Idle, 1f, -1f, false, .016f);
+            corpo.Configurar(reborn, true, ciclo);
+            corpo.Animar(destino, 1f, -1f, false, .016f);
+            Exigir(Erro(corpo.Apoio(destino), ciclo) < .00001f, "distância perdeu a prioridade após a pausa");
+            verificadas++;
+        }
+        Console.WriteLine($"Paradas breves: {verificadas} sequências. Salto máximo de retomada {retomada:F7}; " +
+            $"desvio máximo após a retomada {outroApoio:F7} ciclo.");
+        Exigir(retomada < .00001f && outroApoio < .00001f, "Perdeu a fase do pé ao retomar durante o repouso.");
+    }
+
     internal static void Main()
     {
         ConferirPassadas();
+        ConferirParadas();
 #if !SO_TROCAS
         int verificadas=0;
         long antes=0,depois=0, leiturasAntes=0, leiturasDepois=0;

@@ -7,8 +7,9 @@ python3 -B "Tools/QA/MisturaDeAnimacao/validar.py" --trocas
 A prova acima funciona sem histórico Git. Executa o laço de amostragem atual
 com dublês de Playables nos dois sentidos de caminhada ↔ corrida, com clipes
 Walker e Reborn, em 15/30/45/60/90/120 Hz simulados. Confere contato, inversão
-da marcha durante a mistura, fase explícita, relógio por distância e ausência
-de escritas redundantes. Não mede a posição dos ossos no Unity Player.
+da marcha durante a mistura, recomeços após pausas de 24–131 ms com uma ou
+duas trilhas ainda visíveis, repouso já completo, fase explícita, relógio por
+distância e ausência de escritas redundantes. Não mede a posição dos ossos no Unity Player.
 
 ## Equivalência histórica do cache
 

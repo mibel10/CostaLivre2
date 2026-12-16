@@ -157,7 +157,7 @@ namespace CostaLivre
         private readonly float[] blendFrom;
         private Motion activeMotion;
         private float blend = 1;
-        private bool pesosPublicados;
+        private bool pesosPublicados, misturandoPassadasLivres;
         private float blendDuration;
         private float gaitSpeed = 1;
         private float turnLean;
@@ -370,16 +370,23 @@ namespace CostaLivre
             bool atualizarPesos = !pesosPublicados || novaMistura || blend < 1f;
             if (novaMistura)
             {
-                // Sem distância ou fase prescrita (ex.: futebol e patrulha), a
-                // caminhada e a corrida começam o apoio em instantes diferentes.
-                // Transferir o contato, não o tempo bruto do arquivo Walker.
-                bool trocarPassada = !snap && !marchando && progress < 0f && IsGait(activeMotion) && IsGait(motion);
-                phases[requested] = trocarPassada
-                    ? CostaPassada.NoClipe(CostaPassada.FaseReborn(Clock, activeMotion == Motion.Run), motion == Motion.Run) :
-                    passadasReborn && motion == Motion.Idle && progress < 0f
-                        ? Mathf.Repeat(breathOffset * .2f, 1f) : 0f;
                 for (int i = 0; i < tracks.Length; i++)
                     blendFrom[i] = mixer.GetInputWeight(i);
+                // Sem relógio externo, herdar o apoio da marcha que ainda
+                // aparece. Passar brevemente por idle não zera o pé na tela.
+                Motion origem = activeMotion;
+                bool retomar = !snap && !marchando && progress < 0f && IsGait(motion);
+                if (retomar && origem == Motion.Idle)
+                {
+                    int anterior = blendFrom[requested] > 0f ? requested
+                        : (int)(motion == Motion.Run ? Motion.Walk : Motion.Run);
+                    if (blendFrom[anterior] > 0f) origem = (Motion)anterior;
+                }
+                phases[requested] = retomar && IsGait(origem)
+                    ? origem == motion ? phases[requested] :
+                        CostaPassada.NoClipe(CostaPassada.FaseReborn(phases[(int)origem], origem == Motion.Run), motion == Motion.Run)
+                    : passadasReborn && motion == Motion.Idle && progress < 0f
+                        ? Mathf.Repeat(breathOffset * .2f, 1f) : 0f;
                 blendDuration = motion == Motion.Roll ? .055f : motion == Motion.Jump ? .085f :
                     activeMotion >= Motion.Jump ? .16f : activeMotion == Motion.Run && motion == Motion.Idle ? .24f : .19f;
                 activeMotion = motion;
@@ -400,12 +407,24 @@ namespace CostaLivre
             float eased = atualizarPesos ? Mathf.SmoothStep(0, 1, blend) : 1f;
             gaitSpeed = snap ? cycleSpeed : Mathf.MoveTowards(gaitSpeed, cycleSpeed, dt * 6f);
             // Os clipes têm durações diferentes. Enquanto os dois ainda têm
-            // peso, avance o relógio da marcha de destino uma só vez e amostre
-            // a trilha de saída no mesmo apoio, inclusive ao inverter a troca.
+            // peso, amostrar no mesmo apoio. Se idle interromper a mistura,
+            // os clipes residuais já alinhados mantêm o relógio que predomina.
             float faseDaMistura = -1f;
-            if (blend < 1f && !marchando && progress < 0f && IsGait(motion) &&
-                blendFrom[(int)(motion == Motion.Run ? Motion.Walk : Motion.Run)] > 0f)
-                faseDaMistura = Mathf.Repeat(Clock + dt * gaitSpeed / Mathf.Max(duracoesDosClipes[requested], .02f), 1f);
+            Motion relogioDaMistura = motion;
+            if (blend < 1f && !marchando && progress < 0f)
+            {
+                if (motion == Motion.Idle && misturandoPassadasLivres)
+                    relogioDaMistura = blendFrom[(int)Motion.Run] > blendFrom[(int)Motion.Walk]
+                        ? Motion.Run : Motion.Walk;
+                if (IsGait(relogioDaMistura) &&
+                    blendFrom[(int)(relogioDaMistura == Motion.Run ? Motion.Walk : Motion.Run)] > 0f)
+                {
+                    int relogio = (int)relogioDaMistura;
+                    faseDaMistura = Mathf.Repeat(phases[relogio] + dt * gaitSpeed /
+                        Mathf.Max(duracoesDosClipes[relogio], .02f), 1f);
+                }
+            }
+            misturandoPassadasLivres = faseDaMistura >= 0f;
 
             // Depois que a mistura termina, só a trilha ativa tem peso. A
             // avaliação do grafo, o relógio do clipe e a pose não são pulados.
@@ -431,9 +450,9 @@ namespace CostaLivre
                     phases[i] = Mathf.Clamp01(progress);
                 else if (marchando && IsGait((Motion)i))
                     phases[i] = CostaPassada.NoClipe(cicloDeApoio, i == (int)Motion.Run);
-                else if (faseDaMistura >= 0f && IsGait((Motion)i))
-                    phases[i] = selected ? faseDaMistura :
-                        CostaPassada.NoClipe(CostaPassada.FaseReborn(faseDaMistura, motion == Motion.Run), i == (int)Motion.Run);
+                else if (misturandoPassadasLivres && IsGait((Motion)i))
+                    phases[i] = i == (int)relogioDaMistura ? faseDaMistura :
+                        CostaPassada.NoClipe(CostaPassada.FaseReborn(faseDaMistura, relogioDaMistura == Motion.Run), i == (int)Motion.Run);
                 else if (i <= (int)Motion.Run)
                     phases[i] = Mathf.Repeat(phases[i] + dt * (i == (int)Motion.Idle ? 1 : gaitSpeed) / duration, 1);
 

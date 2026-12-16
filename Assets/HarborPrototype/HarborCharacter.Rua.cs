@@ -67,7 +67,7 @@ namespace CostaLivre
             ClearExpression();
             ClearFootContacts();
             ritmoDaPose = default;
-            hasHeading = marchando = false;
+            hasHeading = marchando = misturandoPassadasLivres = false;
             pesoDaPassadaNova = caladoBob = cicloDeApoio = turnLean = 0f;
             acao = default;
             pitchLean = lateralLean = crouchDrop = 0f;

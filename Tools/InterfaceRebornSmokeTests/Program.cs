@@ -406,10 +406,9 @@ static class Jornada
         foreach (var t in imagens)
             Ver(t.pixels.Length == 128*128 && t.pixels.Any(p => p.a != 0) && t.pixels.Any(p => p.a == 0),
                 "ícone com recorte e cobertura");
-        var celular = icones.Icon((int)CostaTouch.Control.Phone).pixels;
         var pedal = icones.Icon(CostaTouchIcons.PedalFreio).pixels;
-        Ver(celular[64*128+64].a == 0 && celular[64*128+87].a > 200 && pedal[64*128+64].a > 200,
-            "celular tem tela vazada e borda, sem reutilizar o pedal");
+        Ver(pedal[64*128+64].a > 200 && !Enum.GetNames<CostaTouch.Control>().Contains("Phone"),
+            "pedal continua íntegro e o editor não lista celular");
         icones.Release();
 
         var hud = new CostaTouch();
@@ -1160,26 +1159,10 @@ static class Jornada
         Dedos();
         Quadro();
         var hud=new CostaTouch();
-        var celular=new Rect(970,160,290,530);
-        int Aba()
-        {
-            ++Time.frameCount; Time.unscaledTime+=.23f;
-            hud.Update(true,false,false,areaCelular:celular);
-            CostaUi.Update(false,confirmTouchOnRelease:true,scope:8810);
-            return CostaUi.Button(new Rect(1170,620,70,60),"Orla",estilo,focusId:8813)?1:0;
-        }
-        Dedos(Novo(92,1203,648));
-        Ver(Aba()==0 && !hud.DedoOcupado(92) && !hud.Pressed(CostaTouch.Control.Jump),"celular captura antes do HUD");
-        Dedos(Novo(92,1203,648,false,true));
-        Ver(Aba()==1 && !hud.Pressed(CostaTouch.Control.Jump),"soltar na aba não pula");
-        Dedos(Novo(93,1203,648)); Ver(Aba()==0,"pressionar não confirma");
-        var arrasto=Novo(93,780,490,false); arrasto.delta.value=new(-423,158);
-        Dedos(arrasto);
-        Ver(Aba()==0 && hud.Look==Vector2.zero && !hud.DedoOcupado(93),"sair do celular não toma a câmera");
-        Dedos(Novo(93,1203,648,false,true)); Ver(Aba()==0,"voltar ao botão após arrasto não abre");
-        Dedos(Novo(94,1203,648),Novo(95,179,590));
-        Ver(Aba()==0 && hud.DedoOcupado(95) && !hud.DedoOcupado(94),"preserva o analógico fora do telefone");
-        Dedos(); Aba();
+        Dedos(Novo(92,1203,648,fim:true));
+        hud.Update(true,false,false);
+        Ver(hud.Pressed(CostaTouch.Control.Jump), "o antigo painel não rouba mais o salto");
+        Dedos(); hud.Update(true,false,false);
         Dedos(Novo(10,1203,648,fim:true,cancelar:true)); hud.Update(true,false,false);
         Ver(!hud.Pressed(CostaTouch.Control.Jump),"toque cancelado pelo sistema no primeiro quadro");
         Dedos(Novo(10,1203,648,fim:true)); hud.Update(true,false,false);
@@ -1302,12 +1285,12 @@ static class Jornada
                 "canhoto sem contaminar modo adjacente");
             if (preset==1 && !carro)
             {
-                Dedos(Novo(61,w*.42f,h*.62f),Novo(62,w*.40f,h*.48f),
+                Dedos(Novo(62,w*.40f,h*.48f),
                     Novo(63,w*.14f,h*.82f),Novo(64,w*.81f,h*.48f));
                 salvo.Update(true,false,false,reinicioMissao:true);
-                Ver(salvo.Pressed(CostaTouch.Control.Phone) && salvo.Pressed(CostaTouch.Control.Retry) &&
+                Ver(salvo.Pressed(CostaTouch.Control.Retry) &&
                     salvo.Pressed(CostaTouch.Control.Move) && salvo.Pressed(CostaTouch.Control.Aim),
-                    $"garra: celular, repetição, manche e mira independentes em {w}x{h}");
+                    $"garra: repetição, manche e mira independentes em {w}x{h}");
                 Dedos();
             }
         }

@@ -14,26 +14,26 @@ namespace CostaLivre
     {
         internal enum Control
         {
-            Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster, Phone
+            Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster
         }
 
 
         private static readonly string[] English =
         {
             "Move", "Run", "Crouch", "Jump", "Roll", "Use / Car", "Aim", "Fire", "Reload",
-            "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder", "Threaten", "Holster", "Phone"
+            "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder", "Threaten", "Holster"
         };
         private static readonly string[] PortugueseNames =
         {
             "Mover", "Correr", "Agachar", "Pular", "Rolar", "Usar / Carro", "Mirar", "Atirar", "Recarregar",
-            "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro", "Ameaçar", "Guardar", "Celular"
+            "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro", "Ameaçar", "Guardar"
         };
         private static readonly Vector2[] DefaultCenters =
         {
             new(.13f,.76f), new(.24f,.57f), new(.66f,.88f), new(.89f,.77f), new(.77f,.80f),
             new(.91f,.56f), new(.80f,.61f), new(.92f,.39f), new(.72f,.70f), new(.58f,.87f),
             new(.76f,.13f), new(.85f,.13f), new(.94f,.13f), new(.50f,.77f), new(.65f,.13f),
-            new(.64f,.56f), new(.52f,.87f), new(.55f,.13f)
+            new(.64f,.56f), new(.52f,.87f)
         };
 
         private static readonly Vector2[] CentrosAndroid =
@@ -41,7 +41,7 @@ namespace CostaLivre
             new(.14f,.82f), new(.26f,.56f), new(.55f,.90f), new(.94f,.90f), new(.81f,.90f),
             new(.94f,.62f), new(.81f,.62f), new(.94f,.76f), new(.81f,.76f), new(.68f,.76f),
             new(.68f,.48f), new(.81f,.48f), new(.94f,.48f), new(.15f,.48f), new(.55f,.48f),
-            new(.68f,.62f), new(.68f,.90f), new(.42f,.48f)
+            new(.68f,.62f), new(.68f,.90f)
         };
         private static bool Android => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static Vector2 CentroPadrao(int i, bool dirigindo)
@@ -240,7 +240,7 @@ namespace CostaLivre
             return total;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false, Rect areaCelular = default)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false)
         {
             ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             var screen = Touchscreen.current;
@@ -281,8 +281,6 @@ namespace CostaLivre
                 {
                     Vector2 inicio = finger.startPosition.ReadValue();
                     Vector2 origem = ScreenPoint(inicio);
-                    // Só o início captura: arrastar para fora do celular nunca vira câmera ou disparo.
-                    if (areaCelular.width > 0f && areaCelular.Contains(origem)) continue;
                     bool sobreBotao = false;
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
@@ -512,7 +510,6 @@ namespace CostaLivre
                 centers[(int)Control.Fire] = new Vector2(.10f, .48f);
                 sizes[(int)Control.Fire] = .14f;
                 centers[(int)Control.Retry] = new Vector2(.40f, .48f);
-                if (!editorDrivingPreview) centers[(int)Control.Phone] = new Vector2(.42f, .62f);
                 centers[(int)Control.Bag] = centers[(int)Control.Aim];
                 centers[(int)Control.Aim] = new Vector2(.81f, .48f);
                 sizes[(int)Control.Aim] = .125f;

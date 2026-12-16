@@ -148,7 +148,7 @@ namespace CostaLivre
                 float y = (style == Style.Duna ? 1.11f : style == Style.Samba ? 1.04f : style == Style.Vento ? .99f : .91f)+wing*.11f;
                 for (int side=-1;side<=1;side+=2)
                     Module("Wing support",new(side*.44f,y*.5f+.38f,-1.83f),new(.09f,y-.76f,.12f),dark);
-                Module("Wing blade",new(0,y,-1.82f),new(1.22f+wing*.13f,.08f,.19f+wing*.06f),bodyColor);
+                workshopArt.Aerofolio(addOns,new(0,y,-1.82f),new(1.22f+wing*.13f,.08f,.19f+wing*.06f),bodyColor);
             }
             int hood = Option(build,BuildPart.Hood);
             if (!IsBike && hood > 0)

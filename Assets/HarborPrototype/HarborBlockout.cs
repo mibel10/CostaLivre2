@@ -749,6 +749,7 @@ namespace CostaLivre
                 Object.Destroy(material);
             foreach (Material material in runningLightMaterials.Values)
                 Object.Destroy(material);
+            tintasDeAsa?.LiberarReserva();
             foreach (Material material in palette.Values)
                 Object.Destroy(material);
             foreach (Material material in surfaces.Values)
@@ -1946,15 +1947,15 @@ namespace CostaLivre
             if (!sharedFleetMesh) malhasAvulsas.Add(mesh);
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             Renderer renderer = part.AddComponent<MeshRenderer>();
-            AplicarAcabamento(renderer, color, finish);
+            AplicarAcabamento(renderer, SolidMaterial(color, finish), finish);
             return part.transform;
         }
 
         private static bool VidroTransparente(Finish finish) => finish is Finish.VidroTransparente or Finish.VidroPredio;
 
-        private void AplicarAcabamento(Renderer renderer, Color color, Finish finish)
+        private static void AplicarAcabamento(Renderer renderer, Material material, Finish finish)
         {
-            renderer.sharedMaterial = SolidMaterial(color, finish);
+            renderer.sharedMaterial = material;
             if (finish is Finish.Rubber or Finish.Tecido)
                 renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             else if (finish != Finish.Standard)
@@ -2008,11 +2009,28 @@ namespace CostaLivre
                 }
                 palette.Add(key, material);
             }
+            else if (finish == Finish.Standard)
+                tintasDeAsa?.Fixar(color);
             return material;
         }
 
         internal GameObject Part(Transform parent, PrimitiveType shape, string name, Vector3 position,
             Vector3 scale, Color color, bool solid = false, Finish finish = Finish.Standard)
+        {
+            var part = CriarPrimitivo(parent, shape, name, position, scale, solid, out var renderer);
+            AplicarAcabamento(renderer, SolidMaterial(color, finish), finish);
+            return part;
+        }
+
+        internal void Aerofolio(Transform parent, Vector3 position, Vector3 scale, Color color)
+        {
+            CriarPrimitivo(parent, PrimitiveType.Cube, "Wing blade", position, scale, false, out var renderer);
+            var tinta = (tintasDeAsa ??= new()).Obter(this, renderer, color);
+            AplicarAcabamento(renderer, tinta, Finish.Standard);
+        }
+
+        private GameObject CriarPrimitivo(Transform parent, PrimitiveType shape, string name, Vector3 position,
+            Vector3 scale, bool solid, out Renderer renderer)
         {
             GameObject part = GameObject.CreatePrimitive(shape);
             part.name = name;
@@ -2038,10 +2056,9 @@ namespace CostaLivre
                 throw new System.InvalidOperationException($"Missing collider for {shape} primitive '{name}'.");
             }
 
-            Renderer renderer = part.GetComponent<Renderer>();
+            renderer = part.GetComponent<Renderer>();
             if (!solid)
                 renderer.shadowCastingMode = parent == root ? ShadowCastingMode.Off : ShadowCastingMode.On;
-            AplicarAcabamento(renderer, color, finish);
             return part;
         }
     }

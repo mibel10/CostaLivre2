@@ -41,28 +41,32 @@ namespace CostaLivre
             in CostaCoreografiaVeicular pose, Vector3 passeio, Quaternion rumoNoPiso,
             in CostaVehicleMotion.BancoVisual destinoBanco, float percurso)
         {
-            if (entrar && progresso < .29f)
+            // A mão começa a alcançar antes de a raiz chegar ao ponto junto à porta.
+            // Mantenha a passada até o fim do mesmo segmento amostrado por
+            // CostaVehicleMotion; o IK da porta pode iniciar em paralelo.
+            const float fimDaAproximacao = .35f;
+            bool antesDaPorta = entrar && progresso < .29f;
+            float aproximacao = entrar && progresso < fimDaAproximacao && percurso >= .08f
+                ? Ease(progresso / fimDaAproximacao) : 1f;
+            if (aproximacao < 1f)
             {
-                if (percurso < .08f) Animate(Motion.Idle);
-                else
-                {
-                    bool correr = percurso >= 1.45f;
-                    // O blend direcional não pode conservar a última marcha lateral
-                    // do controle. O ciclo segue a distância do mesmo segmento da raiz.
-                    travelBlend = Vector2.up * (correr ? 1f : .48f);
-                    float passo = CostaPassada.MetrosPorCiclo(percurso / (.35f * CostaVehicleMotion.EnterTime), correr, false);
-                    float ciclo = Mathf.Repeat(percurso * Ease(progresso / .35f) / passo, 1f);
-                    Marchar(correr ? Motion.Run : Motion.Walk, 1f, ciclo, false);
-                }
-                return;
+                bool correr = percurso >= 1.45f;
+                // Não conservar a marcha lateral do controle durante o embarque.
+                travelBlend = Vector2.up * (correr ? 1f : .48f);
+                float velocidade = percurso / (fimDaAproximacao * CostaVehicleMotion.EnterTime);
+                float passo = CostaPassada.MetrosPorCiclo(velocidade, correr, false);
+                float ciclo = Mathf.Repeat(percurso * aproximacao / passo, 1f);
+                Marchar(correr ? Motion.Run : Motion.Walk, 1f, ciclo, false);
             }
+            else
+                Animate(Motion.Idle, progress: antesDaPorta || activeMotion == Motion.Idle ? -1f : 0f);
+            if (antesDaPorta) return;
             bool moto = carro.IsBike;
             bool aberto = !moto && banco >= 2;
             float apoio = CostaPassada.AjusteDaPorta(entrar, progresso);
             Vector3 assento = destinoBanco.Centro;
             Quaternion rumoSentado = destinoBanco.Rumo;
             float peso = aberto ? pose.Quadril * (1f - pose.Banco) : pose.Quadril;
-            Animate(Motion.Idle, progress: activeMotion == Motion.Idle ? -1f : 0f);
             float alcancar = entrar ? pose.Macaneta * (1f - peso) : 0f;
             mesh.transform.localPosition = Vector3.down * (.53f * peso + .18f * alcancar +
                 (moto ? .04f : .12f) * pose.Flexao * (1f - peso));

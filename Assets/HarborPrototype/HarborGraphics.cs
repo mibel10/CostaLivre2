@@ -185,7 +185,7 @@ namespace CostaLivre
         internal double ReservedMiB { get; private set; }
         internal bool DiagnosticoDisponivel => MeanFrame > 0f;
         internal bool AdiarPreviaDoSave => pressaoDeMemoria || Time.unscaledTime < avisoDeMemoriaAte ||
-            (MeanFrame > 1000f / PracticalTarget * 1.20f && observed >= 12);
+            (observed >= 12 && MeanFrame > 1000f / PracticalTarget * 1.20f);
         internal float MeanFrame { get; private set; }
         internal int ManagedCollections { get; private set; }
         internal double AllocatedMiB { get; private set; }
@@ -296,8 +296,7 @@ namespace CostaLivre
             daylight = new HarborDaylight(sun);
             this.volume = volume;
             originalVolume = volume != null ? volume.sharedProfile : null;
-            int defaultPreset = PresetInicial(Application.isMobilePlatform, SystemInfo.systemMemorySize,
-                SystemInfo.graphicsMemorySize, SystemInfo.graphicsShaderLevel);
+            int defaultPreset = PresetInicial(Application.isMobilePlatform, ramMiB, vramMiB, SystemInfo.graphicsShaderLevel);
 #if UNITY_WSA
             defaultPreset = ConsolePerformancePreset;
 #endif
@@ -597,8 +596,11 @@ namespace CostaLivre
                 // Falha de leitura interrompe a sequência fria, não a proteção.
                 termicoMudou = controleTermico.Amostrar(leitura);
             }
-            if (termicoMudou) ApplyDynamic();
-            if(now<nextGpuCheck || quadrosNovos<12) return;
+            if (!CostaAdaptiveBudget.JanelaPronta(observedFrames, cursor, quadrosNovos, now, nextGpuCheck))
+            {
+                if (termicoMudou) ApplyDynamic();
+                return;
+            }
             int alvo = PracticalTarget;
             double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo, out double fracaoLenta);
             quadrosNovos = 0;
@@ -617,25 +619,33 @@ namespace CostaLivre
             lastCollection=collections;
             long allocated=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             AllocatedMiB=allocated/1048576.0;
-            frameTimings ??= new FrameTiming[8];
-            uint count=canMeasureGpu ? FrameTimingManager.GetLatestTimings((uint)frameTimings.Length,frameTimings) : 0;
+            uint count = 0;
+            if (canMeasureGpu)
+            {
+                frameTimings ??= new FrameTiming[8];
+                count = FrameTimingManager.GetLatestTimings((uint)frameTimings.Length, frameTimings);
+            }
             double gpu=0,cpu=0;
             int gpuSamples=0,cpuSamples=0;
             for(int i=0;i<count;i++)
             {
-                var timing=frameTimings[i];
+                ref readonly var timing = ref frameTimings[i];
                 if(double.IsFinite(timing.gpuFrameTime) && timing.gpuFrameTime > 0){gpu+=timing.gpuFrameTime;gpuSamples++;}
                 double busy=System.Math.Max(timing.cpuMainThreadFrameTime-timing.cpuMainThreadPresentWaitTime,timing.cpuRenderThreadFrameTime);
                 if(double.IsFinite(busy) && busy > 0){cpu+=busy;cpuSamples++;}
             }
             bool pressaoAnterior = pressaoDeMemoria;
             pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
-                SystemInfo.systemMemorySize, now < avisoDeMemoriaAte);
-            if (pressaoAnterior != pressaoDeMemoria || orcamentoMips.Recuperando) AplicarOrcamentoDeTexturas();
+                ramMiB, now < avisoDeMemoriaAte);
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
             JanelaMedida++;
-            if (AdaptiveResolution && budget.Sample(now,alvo,custoRecente,CpuMs,GpuMs,pressaoDeMemoria,fracaoLenta)) ApplyDynamic();
+            // Ler os dois sinais antes de recalcular a renderização. ApplyDynamic já
+            // atualiza os mips; não aplicar um estado intermediário no mesmo quadro.
+            bool cargaMudou = AdaptiveResolution &&
+                budget.Sample(now, alvo, custoRecente, CpuMs, GpuMs, pressaoDeMemoria, fracaoLenta);
+            if (cargaMudou || termicoMudou) ApplyDynamic();
+            else if (pressaoAnterior != pressaoDeMemoria || orcamentoMips.Recuperando) AplicarOrcamentoDeTexturas();
         }
 
         internal float AlcanceDosDetalhes { get; private set; } = 200f;
@@ -653,7 +663,7 @@ namespace CostaLivre
                 Mathf.Max(MinDistance, Distance * (1f - WorldTier * .06f - (GpuTierAtivo / 2) * .045f));
             bool peleCinematica = !Application.isMobilePlatform && CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao &&
                 !PerfilLeveDoLauncher && !Extreme && Preset >= 3 && PressaoGrafica < 2 &&
-                SystemInfo.systemMemorySize >= 6144 && SystemInfo.graphicsShaderLevel >= 45;
+                ramMiB >= 6144 && SystemInfo.graphicsShaderLevel >= 45;
             float transmissao = peleCinematica ? .26f : 0f;
             if (ultimaTransmissao != transmissao)
             {

@@ -15,6 +15,24 @@ namespace CostaLivre
         internal int CpuTier { get; private set; }
         internal double FrameMs => frame;
 
+        internal static bool JanelaPronta(float[] anel, int cursor, int novos, float agora, float proxima)
+        {
+            if (agora < proxima) return false;
+            if (novos >= 12) return true;
+            // Abaixo de 6 FPS, juntar 12 quadros leva mais de 2 s. Sample interpreta
+            // esse intervalo como suspensão e nunca atinge três janelas de sobrecarga.
+            // Após o aquecimento, aceite uma janela curta só com atraso repetido.
+            // Um engasgo isolado ou o primeiro quadro depois de uma pausa não bastam.
+            if (proxima <= 0 || novos < 2 || agora < proxima + .45f) return false;
+            int lentos = 0;
+            for (int j = 0; j < novos; ++j)
+            {
+                if (--cursor < 0) cursor = anel.Length - 1;
+                if (anel[cursor] >= 150f && ++lentos == 2) return true;
+            }
+            return false;
+        }
+
         // Diagnóstico conserva todos os frames; somente o controlador descarta
         // um outlier isolado de carga de cena. As janelas não se sobrepõem.
         internal static double CustoDaJanela(float[] anel, int cursor, int novos, int alvo) =>

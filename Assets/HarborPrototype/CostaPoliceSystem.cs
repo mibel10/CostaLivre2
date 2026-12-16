@@ -98,10 +98,12 @@ namespace CostaLivre
 
         private void VirarViatura(Transform carro, Vector3 rumo, float graus)
         {
-            Quaternion proximo = Quaternion.RotateTowards(carro.rotation, Quaternion.LookRotation(rumo), graus);
-            var escala = carro.lossyScale;
-            if (Quaternion.Angle(carro.rotation, proximo) <= .005f) return;
-            if (CostaVarredura.Livre(carro.position, carro.position, carro.rotation, proximo,
+            Quaternion atual = carro.rotation;
+            Quaternion proximo = Quaternion.RotateTowards(atual, Quaternion.LookRotation(rumo), graus);
+            if (Quaternion.Angle(atual, proximo) <= .005f) return;
+            Vector3 escala = carro.lossyScale;
+            Vector3 ponto = carro.position;
+            if (CostaVarredura.Livre(ponto, ponto, atual, proximo,
                 CentroPatrulha * escala.y, Vector3.Scale(PatrolBoxHalfExtents, escala), carro,
                 patrolOverlaps, patrolObstacleHits))
                 carro.rotation = proximo;
@@ -575,7 +577,9 @@ namespace CostaLivre
                     agente.Flash.SetActive(false);
                 if (agente.Reaction != null && (agente.Reaction.IsLaunched || !agente.Reaction.Alive))
                     continue;
-                Vector3 ponto = agente.Agent.transform.position;
+                // CreateOfficer instala o NavMeshAgent na raiz já mantida pelo personagem.
+                Transform corpo = agente.Character.Root;
+                Vector3 ponto = corpo.position;
                 float distancia = (ponto - posicao).sqrMagnitude;
                 if (distancia < 64f * 64f)
                 {
@@ -590,7 +594,7 @@ namespace CostaLivre
                     continue;
                 Vector3 frente = Vector3.ProjectOnPlane(posicao - ponto, Vector3.up);
                 if (frente.sqrMagnitude > .05f && distancia < 28f * 28f)
-                    agente.Agent.transform.rotation = Quaternion.RotateTowards(agente.Agent.transform.rotation,
+                    corpo.rotation = Quaternion.RotateTowards(corpo.rotation,
                         Quaternion.LookRotation(frente), dt * 320f);
                 if (!protegido && veiculo == null && distancia < ArrestDistance * ArrestDistance &&
                     LinhaLivre(ponto + Vector3.up, olho, veiculo))
@@ -625,9 +629,8 @@ namespace CostaLivre
             float reacao = PerfilProcurado.Para(nivel).Reacao;
             foreach (Officer agente in officers)
             {
-                Vector3 origem = agente.Agent.transform.position + Vector3.up * 1.45f;
                 bool sinal = agente.EmServico && agente.Agent.gameObject.activeSelf && agente.Agent.isOnNavMesh
-                    && SinalVisivel(origem, agente.Agent.transform.forward, olho, alcance, contato, veiculo);
+                    && SinalVisivel(agente.Character.Root, 1.45f, olho, alcance, contato, veiculo);
                 if (sinal && agente.ConfirmarEm == 0f)
                     agente.ConfirmarEm = agora + reacao;
                 if (!sinal)
@@ -645,8 +648,8 @@ namespace CostaLivre
 
             foreach (PatrolCar carro in patrolCars)
             {
-                bool sinal = carro.Active && carro.EmApoio && SinalVisivel(carro.Root.position + Vector3.up * 1.64f,
-                    carro.Root.forward, olho, 20f, contato, veiculo);
+                bool sinal = carro.Active && carro.EmApoio &&
+                    SinalVisivel(carro.Root, 1.64f, olho, 20f, contato, veiculo);
                 if (sinal && carro.ConfirmarEm == 0f)
                     carro.ConfirmarEm = agora + reacao;
                 if (!sinal)
@@ -654,11 +657,16 @@ namespace CostaLivre
                 viu |= sinal && agora >= carro.ConfirmarEm;
             }
 
-            Vector3 luz = heliSpotlight.transform.position;
-            Vector3 feixe = olho - luz;
-            bool sobLuz = helicopter.gameObject.activeSelf && (!novoAspecto || contato) &&
-                feixe.sqrMagnitude > .001f && feixe.sqrMagnitude <= heliSpotRangeSq &&
-                Vector3.Dot(heliSpotlight.transform.forward, feixe.normalized) >= heliSpotCos && LinhaLivre(luz, olho, veiculo);
+            bool sobLuz = false;
+            if (helicopter.gameObject.activeSelf && (!novoAspecto || contato))
+            {
+                Transform holofote = heliSpotlight.transform;
+                Vector3 luz = holofote.position;
+                Vector3 feixe = olho - luz;
+                float distanciaSq = feixe.sqrMagnitude;
+                sobLuz = distanciaSq > .001f && distanciaSq <= heliSpotRangeSq &&
+                    Vector3.Dot(holofote.forward, feixe.normalized) >= heliSpotCos && LinhaLivre(luz, olho, veiculo);
+            }
             contatoAereoEm = !sobLuz ? 0f : contatoAereoEm == 0f ? agora + reacao : contatoAereoEm;
             if (viu || sobLuz && agora >= contatoAereoEm)
             {
@@ -672,12 +680,15 @@ namespace CostaLivre
             !Physics.Linecast(origem, destino, out RaycastHit bloqueio, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 || veiculo != null && veiculo.OwnsCollider(bloqueio.collider);
 
-        private static bool SinalVisivel(Vector3 origem, Vector3 frente, Vector3 alvo, float alcance, bool contato,
+        private static bool SinalVisivel(Transform observador, float altura, Vector3 alvo, float alcance, bool contato,
             CostaVehicle veiculo)
         {
+            Vector3 origem = observador.position + Vector3.up * altura;
             Vector3 rumo = alvo - origem;
-            return rumo.sqrMagnitude < alcance * alcance &&
-                (contato || rumo.sqrMagnitude < 4f * 4f || Vector3.Dot(frente, rumo.normalized) > .14f) &&
+            float distanciaSq = rumo.sqrMagnitude;
+            // A orientação só participa da decisão fora de contato e a partir de 4 m.
+            return distanciaSq < alcance * alcance &&
+                (contato || distanciaSq < 4f * 4f || Vector3.Dot(observador.forward, rumo.normalized) > .14f) &&
                 LinhaLivre(origem, alvo, veiculo);
         }
 
@@ -1173,8 +1184,10 @@ namespace CostaLivre
         private float CalcularPercursoSemObstaculo(Vector3 posicao, Vector3 direcao, Quaternion rotacao,
             float percurso, Transform viatura, out bool colidiu)
         {
-            Vector3 centro = posicao + CentroPatrulha * viatura.lossyScale.y;
-            int n = Physics.OverlapBoxNonAlloc(centro, Vector3.Scale(PatrolBoxHalfExtents, viatura.lossyScale),
+            Vector3 escala = viatura.lossyScale;
+            Vector3 centro = posicao + CentroPatrulha * escala.y;
+            Vector3 meiaCaixa = Vector3.Scale(PatrolBoxHalfExtents, escala);
+            int n = Physics.OverlapBoxNonAlloc(centro, meiaCaixa,
                 patrolOverlaps, rotacao, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             colidiu = true;
             if (n == patrolOverlaps.Length) return 0f;
@@ -1182,7 +1195,7 @@ namespace CostaLivre
                 if (!patrolOverlaps[i].transform.IsChildOf(viatura)) return 0f;
             int hits = Physics.BoxCastNonAlloc(
                 centro,
-                Vector3.Scale(PatrolBoxHalfExtents, viatura.lossyScale),
+                meiaCaixa,
                 direcao,
                 patrolObstacleHits,
                 rotacao,

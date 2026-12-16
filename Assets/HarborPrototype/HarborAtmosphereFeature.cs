@@ -91,7 +91,7 @@ namespace CostaLivre
             private readonly Material material;
             private readonly bool highQuality;
             private readonly RTHandle[] history = new RTHandle[2];
-            private int writeIndex;
+            private CostaClimaVisual.HistoricoDoFotometro fotometro;
             private int lastFrame = -2;
             private int lastCamera;
             private bool lastWorld;
@@ -139,9 +139,6 @@ namespace CostaLivre
                 desc.name = "Costa exposed atmosphere";
                 TextureHandle output = graph.CreateTexture(desc);
 
-                TextureHandle previous = graph.ImportTexture(history[1 - writeIndex]);
-                TextureHandle current = graph.ImportTexture(history[writeIndex]);
-                writeIndex = 1 - writeIndex;
                 int cameraId = camera.GetInstanceID();
                 bool cut = cutCamera == cameraId && cutFrame == Time.frameCount;
                 bool continuing = CostaClimaVisual.PodeAdaptar(cameraId, lastCamera, world, lastWorld,
@@ -150,9 +147,17 @@ namespace CostaLivre
                 lastWorld = world;
                 lastCamera = cameraId;
 
-                Draw(graph, "Costa scene luminance", 0, color, current, previous, History,
-                    parameters: new Vector4(Mathf.Min(Time.unscaledDeltaTime, 0.1f), continuing ? 1 : 0,
-                        MeterPaused ? 1 : 0, 0));
+                RTHandle anterior = history[fotometro.Leitura];
+                bool disponivel = MeterPaused && continuing && anterior.rt != null && anterior.rt.IsCreated();
+                TextureHandle previous = graph.ImportTexture(anterior);
+                TextureHandle current = previous;
+                if (fotometro.Gravar(continuing, MeterPaused, disponivel))
+                {
+                    current = graph.ImportTexture(history[fotometro.Leitura]);
+                    Draw(graph, "Costa scene luminance", 0, color, current, previous, History,
+                        parameters: new Vector4(Mathf.Min(Time.unscaledDeltaTime, 0.1f), continuing ? 1 : 0,
+                            MeterPaused ? 1 : 0, 0));
+                }
 
                 TextureHandle scattering = TextureHandle.nullHandle;
                 Vector4 composite = default;

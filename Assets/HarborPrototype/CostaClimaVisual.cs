@@ -76,6 +76,26 @@ namespace CostaLivre
             return .75f + .30f * dia + (1f - dia) * Unidade(molhado) * (.15f - .06f * Unidade(nuvens));
         }
 
+        // Meter saneia e limita o EV na primeira cópia congelada. As próximas
+        // só repetiriam a mesma conversão FP16. Manter o índice da textura
+        // lida até gravar de novo; não alternar para um histórico antigo.
+        internal struct HistoricoDoFotometro
+        {
+            private int escrita;
+            private bool copiaCongelada;
+            internal int Leitura => 1 - escrita;
+
+            internal bool Gravar(bool continuo, bool pausado, bool disponivel)
+            {
+                bool congelar = continuo && pausado;
+                bool manter = congelar && copiaCongelada && disponivel;
+                copiaCongelada = congelar;
+                if (manter) return false;
+                escrita = 1 - escrita;
+                return true;
+            }
+        }
+
         // Não reusar história de luminância depois de uma troca de câmera,
         // perda de quadro de render, suspensão ou transição menu ↔ mundo.
         // No mesmo mundo, reenquadrar uma foto ou abrir a pausa corta o

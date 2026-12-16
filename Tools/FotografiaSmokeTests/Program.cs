@@ -94,6 +94,35 @@ foreach (bool corte in new[] { false, true })
         Confere(!CostaClimaVisual.PodeAdaptar(3, 3, true, true, 10, 9, dt, corte, pausa), "Delta inválido no fotômetro.");
 }
 
+// Meter copia o primeiro EV congelado já saneado para uma textura R16.
+// Nenhum padrão de bits (incluindo NaN e infinito) ganha outra cor ao
+// reutilizar esse resultado em vez de copiar e limitar outra vez.
+static Half Congelar(Half ev) => (Half)(Half.IsFinite(ev) ? Math.Clamp((float)ev, -.68f, .64f) : 0f);
+for (int bits = 0; bits <= ushort.MaxValue; ++bits)
+{
+    Half primeiro = Congelar(BitConverter.UInt16BitsToHalf((ushort)bits));
+    Confere(BitConverter.HalfToUInt16Bits(primeiro) == BitConverter.HalfToUInt16Bits(Congelar(primeiro)),
+        "Cópia congelada precisa ser idempotente em FP16.");
+}
+
+var medidor = new CostaClimaVisual.HistoricoDoFotometro();
+Confere(medidor.Leitura == 1 && medidor.Gravar(false, false, false) && medidor.Leitura == 0,
+    "Primeira exposição.");
+int escritasNaPausa = 0;
+for (int i = 0; i < 600; i++)
+{
+    if (medidor.Gravar(true, true, true)) escritasNaPausa++;
+    Confere(medidor.Leitura == 1, "Manter a textura que recebeu a primeira cópia congelada.");
+}
+Confere(escritasNaPausa == 1, "Sem novas cópias da mesma exposição durante a pausa.");
+Confere(medidor.Gravar(true, true, false) && medidor.Leitura == 0, "Textura perdeu o conteúdo.");
+Confere(medidor.Gravar(false, true, true) && medidor.Leitura == 1, "Nova câmera ou quadro perdido na pausa.");
+Confere(medidor.Gravar(true, true, true) && medidor.Leitura == 0, "Primeiro congelamento da câmera nova.");
+Confere(!medidor.Gravar(true, true, true) && medidor.Leitura == 0, "Foto contínua.");
+Confere(medidor.Gravar(true, false, true) && medidor.Leitura == 1, "Retomar sem ler um EV antigo.");
+Confere(medidor.Gravar(true, false, true) && medidor.Leitura == 0, "Manter medição em movimento.");
+Confere(medidor.Gravar(true, true, true) && medidor.Leitura == 1, "Novo ciclo de pausa.");
+
 // Um perfil anterior pode trazer EV finito mas fora da faixa. O primeiro
 // quadro (inclusive com dt=0) já precisa ser seguro para o pós-processamento.
 foreach (float antigo in new[] { 16f, -16f, float.MaxValue, float.MinValue, float.NaN, float.PositiveInfinity })

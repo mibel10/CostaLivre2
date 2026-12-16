@@ -1,0 +1,159 @@
+using System;
+using CostaLivre;
+
+int comparacoes = 0;
+foreach (int fps in new[] {30, 60, 120})
+foreach (double cadencia in new[] {.25, .65, .96, 2, 2.8})
+{
+    foreach (string caso in new[] {"duas perdas", "teto presente", "já exposto", "seca",
+        "semáforo", "sem NavMesh", "sem teto alternativo"})
+    {
+        Resultado a = Simular(new MundoBase(), caso, fps, cadencia);
+        Resultado b = Simular(new MundoAtual(), caso, fps, cadencia);
+        bool desiste = caso is "sem NavMesh" or "sem teto alternativo";
+        if (caso == "duas perdas")
+        {
+            if (a.Replanejamentos != 0 || b.Replanejamentos != 2 || b.Buscas != 2 ||
+                a.Sondas != b.Sondas || b.SairDoAbrigo != 0)
+                throw new Exception($"{fps}/{cadencia}: esperado um replano por mudança: {a} => {b}");
+            Console.WriteLine($"{fps,3} Hz / {cadencia:F2}s: {a.Replanejamentos}→{b.Replanejamentos} replanos após duas perdas, mesmas {b.Sondas} sondas da posição.");
+        }
+        else if (desiste)
+        {
+            if (a.Replanejamentos != 0 || b.Replanejamentos != 1 || a.SairDoAbrigo != 0 ||
+                b.SairDoAbrigo <= 0 || b.Buscas != 3 || b.FalhasAoSair != 3)
+                throw new Exception($"{fps}/{cadencia}: {caso} não voltou à agenda após 3: {a} => {b}");
+            Console.WriteLine($"{fps,3} Hz / {cadencia:F2}s: {caso}, retorno em {b.SairDoAbrigo:F2}s após {b.Buscas} tentativas.");
+        }
+        else if (a != b || b.Replanejamentos != 0 || b.Buscas != 0)
+            throw new Exception($"{fps}/{cadencia}: replanejou desnecessariamente por {caso}: {a} => {b}");
+        comparacoes++;
+    }
+}
+Console.WriteLine($"{comparacoes} comparações A/B de cobertura, agenda e espera. Geometria e movimento simulados.");
+
+static Resultado Simular(Mundo mundo, string caso, int fps, double cadencia)
+{
+    var c = new Citizen();
+    c.Tempo.Decidir(CostaCitizenRules.Compromisso(c.Profile.Id, 10f, false, false), 0, .9f, true, false, 0);
+    double pensarEm = 0, chegouEm = float.PositiveInfinity, saiu = 0;
+    int replanejou = 0, buscas = 0, falhasAoSair = 0;
+    Vector3 abrigoNovo = default;
+    var orla = new Vector3(MathF.Cos(2.399963f) * .75f, 0, MathF.Sin(2.399963f) * .75f);
+    CostaCitizenNavigation.Consultas = 0;
+    for (int f = 0; f <= 21 * fps; f++)
+    {
+        double t = (double)f / fps;
+        double now = t + 1;
+        float chuva = caso == "seca" && t >= 3.3 ? .24f : .9f;
+        CostaCitizenNavigation.NavDisponivel = !(caso == "sem NavMesh" && t >= 3.3);
+        CostaCitizenNavigation.Centro = caso == "teto presente" || t < 3.3 || t >= 11.1
+            ? default : orla;
+        CostaCitizenNavigation.TemTeto = caso != "já exposto" &&
+            !(caso == "sem teto alternativo" && t >= 3.3);
+        CostaCitizenNavigation.ContarCoberturaAtual = true;
+        if (caso == "semáforo" && t >= 3.3)
+        {
+            c.Completed = false;
+            // Rota ainda vigente, mas sem movimento: espera legítima.
+            chegouEm = float.PositiveInfinity;
+        }
+        if (now >= chegouEm)
+        {
+            c.Completed = true;
+            c.Position = abrigoNovo; // Simula a chegada que ocorreria pelo movimento.
+            chegouEm = float.PositiveInfinity;
+        }
+        if (now >= pensarEm)
+        {
+            pensarEm = now + cadencia;
+            CostaCompromisso turno = CostaCitizenRules.Compromisso(c.Profile.Id, t < 8 ? 10f : 18f, false, false);
+            int antesDasFalhas = c.FailedPaths;
+            Vector3 antes = c.Position;
+            if (mundo.Revisa(c, now, chuva, turno))
+            {
+                if (c.Goal == CostaCitizenGoal.Shelter)
+                    replanejou++;
+                else if (saiu == 0)
+                {
+                    if (c.Goal != turno.Meta) throw new Exception("não retornou ao compromisso atual");
+                    saiu = t;
+                    falhasAoSair = antesDasFalhas;
+                }
+            }
+            if (c.Position != antes) throw new Exception("sondagem moveu cidadão");
+        }
+        if (c.Goal != CostaCitizenGoal.Shelter || c.Completed || !double.IsPositiveInfinity(chegouEm) ||
+            now < c.RetryAt || caso == "semáforo")
+            continue;
+        CostaCitizenNavigation.ContarCoberturaAtual = false;
+        Vector3 antesDaBusca = c.Position;
+        buscas++;
+        if (mundo.Buscar(c, out abrigoNovo))
+        {
+            if (!CostaCitizenNavigation.Covered(abrigoNovo)) throw new Exception("retornou ao teto removido");
+            chegouEm = now + 1;
+            c.FailedPaths = 0;
+        }
+        else
+        {
+            c.FailedPaths++;
+            c.RetryAt = now + Math.Min(8, 1.2 * c.FailedPaths);
+        }
+        if (c.Position != antesDaBusca) throw new Exception("planejamento moveu cidadão");
+    }
+    return new(replanejou, buscas, CostaCitizenNavigation.Consultas, saiu, falhasAoSair);
+}
+
+readonly record struct Resultado(int Replanejamentos, int Buscas, int Sondas, double SairDoAbrigo, int FalhasAoSair);
+abstract class Mundo
+{
+    protected readonly BodySlot[] bodies = Array.Empty<BodySlot>();
+    internal abstract bool Revisa(Citizen c, double now, float chuva, CostaCompromisso turno);
+    internal abstract bool Buscar(Citizen c, out Vector3 ponto);
+}
+sealed class Citizen
+{
+    internal readonly Perfil Profile = new();
+    internal readonly CostaCitizenNavigation Navigation = new();
+    internal CostaReacaoAoTempo Tempo;
+    internal CostaBloqueiosDePercurso Bloqueios;
+    internal CostaCitizenGoal Goal = CostaCitizenGoal.Shelter;
+    internal bool Completed = true, HasGoal = true, Exposed = true;
+    internal int FailedPaths, Slot = -1;
+    internal double ShelterAt, RetryAt, PanicUntil;
+    internal Vector3 Target, Position, RotinaAtual;
+}
+sealed class Perfil { internal int Id = 8; }
+sealed class BodySlot {internal Corpo Body;}
+sealed class Corpo {internal Transform Root;}
+sealed class Transform {}
+sealed class CostaCitizenNavigation
+{
+    internal static bool NavDisponivel, TemTeto, ContarCoberturaAtual;
+    internal static int Consultas;
+    internal static Vector3 Centro;
+    internal static int OrdemDaAmostra(int tentativa, int falhas) => (tentativa + Math.Max(0, falhas) % 13) % 13;
+    internal static bool Covered(Vector3 p)
+    {
+        if (ContarCoberturaAtual) Consultas++;
+        return TemTeto && (p - Centro).sqrMagnitude <= .17f;
+    }
+    internal bool Sample(Vector3 p, Transform own, out Vector3 destino)
+    {
+        destino = p;
+        return NavDisponivel;
+    }
+}
+static class Mathf
+{
+    internal static float Cos(float rad) => MathF.Cos(rad);
+    internal static float Sin(float rad) => MathF.Sin(rad);
+}
+readonly record struct Vector3(float x, float y, float z)
+{
+    public float sqrMagnitude => x*x + y*y + z*z;
+    public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
+    public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
+    public static Vector3 operator *(Vector3 a, float f) => new(a.x*f,a.y*f,a.z*f);
+}

@@ -523,11 +523,16 @@ namespace CostaLivre
                     c.ThinkAt = now + (distance < 30 * 30 ? .25 :
                         distance < 65 * 65 ? framePressure > .45f && mode == CostaCitizenSimulationMode.Solo ? .96 : .65 :
                         framePressure > .55f && mode == CostaCitizenSimulationMode.Solo ? 2.8 : 2);
+                    bool perdeuTeto = false;
                     if (now >= c.ShelterAt && (chuvaLocal >= .28f ||
                         c.Goal == CostaCitizenGoal.Shelter))
                     {
                         c.ShelterAt = now + 2;
+                        bool protegido = !c.Exposed && c.Completed && c.Goal == CostaCitizenGoal.Shelter;
                         c.Exposed = !CostaCitizenNavigation.Covered(c.Position);
+                        // Só reabrir quando o teto confirmado sumir durante
+                        // a chuva. Não repetir a busca se já estava exposto.
+                        perdeuTeto = protegido && c.Exposed && chuvaLocal >= .30f;
                     }
                     var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
                     bool buscandoAbrigo = c.HasGoal && c.Goal == CostaCitizenGoal.Shelter && !c.Completed;
@@ -556,7 +561,8 @@ namespace CostaLivre
                     }
                     bool mudouParada = goal == CostaCitizenGoal.Leisure && c.Compromisso.Periodo != turno.Periodo;
                     c.Compromisso = turno;
-                    if (!c.HasGoal || goal != c.Goal || mudouParada || (agenda - c.RotinaAtual).sqrMagnitude > 9f)
+                    if (!c.HasGoal || goal != c.Goal || mudouParada || perdeuTeto ||
+                        (agenda - c.RotinaAtual).sqrMagnitude > 9f)
                     {
                         c.Visita = 0;
                         c.Goal = goal;

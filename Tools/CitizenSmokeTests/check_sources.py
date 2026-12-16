@@ -70,6 +70,11 @@ check("out target, c.FailedPaths + c.SondaDeRota" in living and
       "a falha física alterna a primeira sonda sem deslocar o centro")
 check("(c.Position - c.Navigation.Destination).sqrMagnitude" in living,
       "concluir ao alcançar o ponto de chegada amostrado, não a origem da busca")
+check(living.count("CostaCitizenNavigation.Covered(c.Position)") == 1 and
+      "protegido = !c.Exposed && c.Completed && c.Goal == CostaCitizenGoal.Shelter" in living and
+      "perdeuTeto = protegido && c.Exposed && chuvaLocal >= .30f" in living and
+      "goal != c.Goal || mudouParada || perdeuTeto" in living,
+      "abrigo concluído é reaberto quando a sonda existente encontra céu aberto")
 reaction = lexical_text["CostaNpcReactions"]
 for signature in ["public bool Execute(", "public bool Kill(", "public bool TriggerDeath(", "public void ResetForSpawn(",
                   "public void ResetState(", "public event Action Died"]:

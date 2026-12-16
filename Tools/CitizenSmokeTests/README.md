@@ -10,3 +10,7 @@
 Execute `python3 "Tools/CitizenSmokeTests/check_route_ab.py"` com Git e o SDK .NET 8. A revisão de referência é o começo da INFINITY48; ela precisa estar disponível no histórico local. É possível fornecê-la com `--base REV` ou escolher o SDK com `--dotnet EXECUTÁVEL`.
 
 O script compila em pasta temporária os trechos de planejamento, amostragem e chegada extraídos da base e da árvore de trabalho. Compara obstáculo e passagem livre em 30, 60 e 120 Hz e cinco cadências de movimento. O cenário bloqueado exige concluir com até três planos, sem arrastar o endereço da agenda. Os dublês simulam o piso e o deslocamento; o teste não executa NavMesh, PhysX ou Unity.
+
+### A/B: perda de cobertura
+
+Execute `python3 -B "Tools/CitizenSmokeTests/check_shelter_ab.py"` com os mesmos argumentos opcionais. O teste reaproveita a sondagem, a decisão e a busca reais em uma bancada com teto e movimento simulados. Cobre duas perdas de teto, confirmação estável, seca, espera no semáforo, NavMesh indisponível e falta de teto alternativo. As falhas devem devolver o morador à agenda após três tentativas; os casos de espera não podem abrir uma rota nova. Não é teste de Unity.

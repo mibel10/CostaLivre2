@@ -337,4 +337,89 @@ for (int c = 0; c < 3; c++)
         "reposição após ausência é limitada à capacidade");
 }
 
+// Em calçadas com várias duplas independentes, a primeira vaga elegível
+// não pode monopolizar toda a simulação ao terminar o intervalo de descanso.
+foreach (int vagas in new[] { 24, 36, 52 })
+foreach (double intervalo in new[] { 2.2d, 3.8d })
+{
+    var grupo = new VizinhosDeTeste(vagas);
+    var roda = new CostaRodaDeConversa(vagas);
+    for (int i = 0; i < vagas; i += 2) grupo.Ligar(i, i + 1);
+    for (int passo = 0; passo < 3 * vagas / 2; passo++)
+    {
+        double agora = 10d + passo * intervalo;
+        Check(roda.Formar(grupo, agora, false, out int a, out int b, out int c), "dupla disponível");
+        Check(a / 2 == b / 2 && a != b && c == -1 && grupo.Fim[a] + 9d < agora &&
+            grupo.Fim[b] + 9d < agora, "preserva distância, descanso e orçamento sem terceiro");
+        grupo.Registrar(a, b, agora);
+    }
+    Check(grupo.Consultas <= 3 * (3 * vagas / 2), "não consultar a rua inteira para unir vizinhos");
+    for (int i = 0; i < vagas; i++) Check(grupo.Vezes[i] == 3, "todas as duplas tiveram a mesma vez");
+}
+{
+    var roda = new CostaRodaDeConversa(4);
+    var grupo = new VizinhosDeTeste(4);
+    Check(!roda.Formar(grupo, 20, true, out int a, out int b, out int c) &&
+        a == -1 && b == -1 && c == -1 && grupo.Caminhos == 6,
+        "sem contato, cada par examinado no máximo uma vez");
+    grupo.Ligar(0, 1);
+    grupo.Registrar(0, 1, 20);
+    Check(!roda.Formar(grupo, 33, false, out _, out _, out _), "não antecipar intervalo da dupla");
+    grupo.Ligar(0, 2);
+    Check(roda.Formar(grupo, 34, false, out a, out b, out c) && a == 0 && b == 2 && c == -1,
+        "preferir outro vizinho em vez de repetir uma conversa");
+    grupo.Fim[2] = 50;
+    Check(roda.Formar(grupo, 35, true, out a, out b, out c) && a == 1 && b == 0 && c == -1,
+        "dupla anterior continua válida quando isolada");
+    grupo.Ligar(0, 3);
+    roda.Reiniciar();
+    Check(roda.Formar(grupo, 36, true, out a, out b, out c) && a == 0 && b == 3 && c == 1,
+        "volta ao solo limpa a vez e permite um trio sem duplicação");
+    grupo.Fim[0] = 55;
+    Check(!roda.Formar(grupo, 37, true, out _, out _, out _), "fila não reutiliza vagas inativas");
+    long inicio = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 10000; i++)
+        roda.Formar(grupo, 80, true, out _, out _, out _);
+    Check(GC.GetAllocatedBytesForCurrentThread() == inicio, "fila social não aloca por rodada");
+}
+
 Console.WriteLine($"Citizen rules: {checks} verificações concluídas.");
+
+sealed class VizinhosDeTeste : ICostaVizinhos
+{
+    private readonly bool[,] ligados;
+    private readonly int[] ultimo;
+    internal readonly int[] Vezes;
+    internal readonly double[] Fim;
+    internal int Consultas, Caminhos;
+
+    internal VizinhosDeTeste(int n)
+    {
+        ligados = new bool[n, n];
+        ultimo = new int[n];
+        Vezes = new int[n];
+        Fim = new double[n];
+    }
+
+    internal void Ligar(int a, int b) => ligados[a, b] = ligados[b, a] = true;
+    internal void Registrar(int a, int b, double agora)
+    {
+        Fim[a] = Fim[b] = agora + 4d;
+        ultimo[a] = b + 1;
+        ultimo[b] = a + 1;
+        Vezes[a]++;
+        Vezes[b]++;
+    }
+    public bool Disponivel(int vaga, double agora)
+    {
+        Consultas++;
+        return Fim[vaga] + 9d < agora;
+    }
+    public bool UltimaDupla(int a, int b) => ultimo[a] == b + 1 || ultimo[b] == a + 1;
+    public bool SemParede(int a, int b) => true;
+    public bool AoAlcance(int a, int b, int outro)
+    {
+        Caminhos++;
+        return a != b && b != outro && ligados[a, b];
+    }
+}

@@ -9,7 +9,7 @@ namespace CostaLivre
     /// <summary>
     /// Proximity-pooled living urban pedestrians and organic dynamic world events.
     /// </summary>
-    internal sealed class CostaLivingWorld : ICostaCitizenObstacles
+    internal sealed class CostaLivingWorld : ICostaCitizenObstacles, ICostaVizinhos
     {
         private static readonly ProfilerMarker PedestriansMarker = new("Costa.City.Pedestrians");
         private sealed class Citizen
@@ -33,6 +33,7 @@ namespace CostaLivre
             internal bool Initialized, HasGoal, Exposed = true, Completed;
             internal double ThinkAt, MoveAt, ShelterAt, PanicUntil, RetryAt, DeadUntil, TaskAt, ObserveUntil, FimDaConversa;
             internal Citizen Conversa;
+            internal int UltimoPar;
             internal float Speed;
             internal CostaNpcReactions.Memory Reactions;
         }
@@ -63,6 +64,7 @@ namespace CostaLivre
         private const float SpawnMin = 18f, SpawnRadius = 50f, RetireRadius = 65f;
         private readonly Citizen[] citizens;
         private readonly BodySlot[] bodies;
+        private readonly CostaRodaDeConversa roda;
         private readonly CostaCitizenVisibility observers = new();
         private readonly CostaCitizenObserver[] soloObserver = new CostaCitizenObserver[2];
         private readonly Texture2D[] wardrobe = new Texture2D[20];
@@ -134,6 +136,7 @@ namespace CostaLivre
             baselineCapacity = mobile ? 15 : xbox ? 21 : 30;
             visualCapacity = mobile ? 24 : xbox ? 36 : 52;
             bodies = new BodySlot[visualCapacity];
+            roda = new CostaRodaDeConversa(visualCapacity);
             citizens = new Citizen[CostaDailyRoutines.Profiles.Length];
             root = new GameObject("Living urban population").transform;
             root.SetParent(parent, false);
@@ -305,6 +308,8 @@ namespace CostaLivre
             authorityDay = 0;
             previousHour = -1f;
             proximaAmeacaDeTransito = 0;
+            proximaConversa = 0;
+            roda.Reiniciar();
             Array.Clear(generations, 0, generations.Length);
             foreach (BodySlot slot in bodies)
                 if (slot != null)
@@ -319,6 +324,7 @@ namespace CostaLivre
                 // Prazos do relógio anterior (host usa realtime; solo reinicia) não valem no novo modo.
                 c.DeadUntil = c.ShelterAt = c.TaskAt = c.FimDaConversa = 0;
                 c.Conversa = null;
+                c.UltimoPar = 0;
                 c.FailedPaths = 0;
                 c.Bloqueios = default;
                 c.Progress = default;
@@ -430,6 +436,8 @@ namespace CostaLivre
                                 c.Position = newHome;
                                 c.DeadUntil = c.SairAte = c.PanicUntil = c.ThinkAt = c.ObserveUntil = c.ShelterAt = 0;
                                 c.Conversa = null;
+                                c.FimDaConversa = 0;
+                                c.UltimoPar = 0;
                                 c.Tempo = default;
                                 c.Exposed = true;
                                 c.HasGoal = false;
@@ -487,9 +495,9 @@ namespace CostaLivre
                 {
                     Citizen par = c.Conversa;
                     if (c.FimDaConversa > now && par.Slot >= 0 && par.Life.Alive &&
+                        par.Conversa != null && par.FimDaConversa == c.FimDaConversa &&
                         par.PanicUntil <= now && par.ObserveUntil <= now && c.PanicUntil <= now &&
-                        !bodies[par.Slot].Reactions.IsLaunched && !bodies[par.Slot].Reactions.IsRecovering &&
-                        !bodies[par.Slot].Reactions.IsIntimidated &&
+                        Tranquilo(bodies[par.Slot].Reactions) &&
                         (par.Position - c.Position).sqrMagnitude < 3.9f * 3.9f)
                     {
                         c.MoveAt = now;
@@ -714,52 +722,54 @@ namespace CostaLivre
 
         private void FormarConversa(double now)
         {
-            for (int i = 0; i < bodies.Length; i++)
-            {
-                Citizen a = bodies[i]?.Citizen;
-                if (!Disponivel(a)) continue;
-                for (int j = i + 1; j < bodies.Length; j++)
-                {
-                    Citizen b = bodies[j]?.Citizen;
-                    if (!Disponivel(b)) continue;
-                    float d = (a.Position - b.Position).sqrMagnitude;
-                    if (!(d is >= 1.1f * 1.1f and <= 3.1f * 3.1f))
-                        continue;
-                    Vector3 rumo = (b.Position - a.Position).normalized * .43f;
-                    if (Physics.Linecast(a.Position + rumo + Vector3.up * 1.45f,
-                        b.Position - rumo + Vector3.up * 1.45f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                        continue;
-                    a.Conversa = b;
-                    b.Conversa = a;
-                    a.FimDaConversa = b.FimDaConversa = now + 4d;
-                    if (!constrained && framePressure < .40f)
-                        for (int terceiro = 0; terceiro < bodies.Length; terceiro++)
-                        {
-                            if (terceiro == i || terceiro == j) continue;
-                            Citizen c = bodies[terceiro]?.Citizen;
-                            if (!Disponivel(c)) continue;
-                            Vector3 delta = a.Position - c.Position;
-                            if (delta.sqrMagnitude is < 1.1f * 1.1f or > 3.1f * 3.1f ||
-                                (b.Position - c.Position).sqrMagnitude < 1.1f * 1.1f)
-                                continue;
-                            Vector3 margem = delta.normalized * .43f;
-                            if (Physics.Linecast(c.Position + margem + Vector3.up * 1.45f,
-                                a.Position - margem + Vector3.up * 1.45f,
-                                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                                continue;
-                            c.Conversa = a;
-                            c.FimDaConversa = a.FimDaConversa;
-                            break;
-                        }
-                    return;
-                }
-            }
+            if (!roda.Formar(this, now, !constrained && framePressure < .40f, out int i, out int j, out int k))
+                return;
+            Citizen a = bodies[i].Citizen, b = bodies[j].Citizen;
+            a.Conversa = b;
+            b.Conversa = a;
+            a.UltimoPar = b.Profile.Id;
+            b.UltimoPar = a.Profile.Id;
+            a.FimDaConversa = b.FimDaConversa = now + 4d;
+            if (k < 0) return;
+            Citizen c = bodies[k].Citizen;
+            c.Conversa = a;
+            c.UltimoPar = a.Profile.Id;
+            c.FimDaConversa = a.FimDaConversa;
+        }
 
-            bool Disponivel(Citizen c) => c != null && c.Life.Alive && c.Goal == CostaCitizenGoal.Leisure &&
-                c.Completed && c.Speed < .2f && c.PanicUntil <= now && c.ObserveUntil <= now &&
-                c.FimDaConversa + 9d < now &&
+        private static bool Tranquilo(CostaNpcReactions r) => r != null && !r.IsLaunched && !r.IsRecovering &&
+            r.Surrender == CostaNpcReactions.SurrenderState.None;
+
+        bool ICostaVizinhos.Disponivel(int vaga, double agora)
+        {
+            Citizen c = bodies[vaga]?.Citizen;
+            return c != null && c.Life.Alive && c.HasGoal && c.Goal == CostaCitizenGoal.Leisure &&
+                c.Completed && c.Speed < .2f && c.PanicUntil <= agora && c.ObserveUntil <= agora &&
+                c.FimDaConversa + 9d < agora && Tranquilo(bodies[vaga].Reactions) &&
                 observers.DistanceSquared(c.Position) < 34f * 34f;
+        }
+
+        bool ICostaVizinhos.UltimaDupla(int i, int j)
+        {
+            Citizen a = bodies[i].Citizen, b = bodies[j].Citizen;
+            return a.UltimoPar == b.Profile.Id || b.UltimoPar == a.Profile.Id;
+        }
+
+        bool ICostaVizinhos.AoAlcance(int i, int j, int outro)
+        {
+            Citizen vizinho = bodies[j]?.Citizen;
+            if (vizinho == null) return false;
+            Vector3 ponto = vizinho.Position;
+            return (bodies[i].Citizen.Position - ponto).sqrMagnitude is >= 1.1f * 1.1f and <= 3.1f * 3.1f &&
+                (outro < 0 || (bodies[outro].Citizen.Position - ponto).sqrMagnitude >= 1.1f * 1.1f);
+        }
+
+        bool ICostaVizinhos.SemParede(int i, int j)
+        {
+            Vector3 a = bodies[i].Citizen.Position, b = bodies[j].Citizen.Position;
+            Vector3 margem = (b - a).normalized * .43f;
+            return !Physics.Linecast(a + margem + Vector3.up * 1.45f, b - margem + Vector3.up * 1.45f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         private static Vector3 NaOrla(CostaOrlaPorto.Ponto p) => new(p.X, .04f, p.Z);

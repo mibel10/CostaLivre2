@@ -377,6 +377,74 @@ namespace CostaLivre
         }
     }
 
+    internal interface ICostaVizinhos
+    {
+        bool Disponivel(int vaga, double agora);
+        bool AoAlcance(int a, int b, int outro);
+        bool UltimaDupla(int a, int b);
+        bool SemParede(int a, int b);
+    }
+
+    // Uma roda por rodada. A fila só guarda a disponibilidade desta consulta:
+    // a memória do último par pertence ao morador, nunca ao corpo do pool.
+    internal sealed class CostaRodaDeConversa
+    {
+        private readonly sbyte[] aptos;
+        private int inicio;
+
+        internal CostaRodaDeConversa(int vagas) => aptos = new sbyte[vagas];
+        internal void Reiniciar() => inicio = 0;
+
+        private int Vaga(int ordem)
+        {
+            int vaga = inicio + ordem;
+            return vaga >= aptos.Length ? vaga - aptos.Length : vaga;
+        }
+
+        // Adiar as consultas de estado e distância ao jogador até que exista
+        // um vizinho próximo. Não refazer a mesma consulta para cada dupla.
+        private bool Disponivel(ICostaVizinhos mundo, int vaga, double agora)
+        {
+            if (aptos[vaga] == 0) aptos[vaga] = mundo.Disponivel(vaga, agora) ? (sbyte)1 : (sbyte)-1;
+            return aptos[vaga] > 0;
+        }
+
+        internal bool Formar(ICostaVizinhos mundo, double agora, bool permitirTrio, out int a, out int b, out int c)
+        {
+            Array.Clear(aptos, 0, aptos.Length);
+            for (int ordem = 0; ordem + 1 < aptos.Length; ordem++)
+            {
+                a = Vaga(ordem);
+                if (!Disponivel(mundo, a, agora)) continue;
+                b = Parceiro(mundo, agora, ordem, -1);
+                if (b < 0) continue;
+                c = permitirTrio ? Parceiro(mundo, agora, ordem, b) : -1;
+                inicio = a + 1 == aptos.Length ? 0 : a + 1;
+                return true;
+            }
+            a = b = c = -1;
+            return false;
+        }
+
+        private int Parceiro(ICostaVizinhos mundo, double agora, int ordem, int outro)
+        {
+            int a = Vaga(ordem), reserva = -1;
+            for (int i = ordem + 1; i < aptos.Length; i++)
+            {
+                int b = Vaga(i);
+                if (b == outro || aptos[b] < 0 || !mundo.AoAlcance(a, b, outro) ||
+                    !Disponivel(mundo, b, agora)) continue;
+                bool repetido = mundo.UltimaDupla(a, b);
+                if (repetido && reserva >= 0) continue;
+                if (!mundo.SemParede(a, b)) continue;
+                if (!repetido) return b;
+                // Se não houver alternativa, não deixar a dupla isolada muda.
+                reserva = b;
+            }
+            return reserva;
+        }
+    }
+
     // O replanejamento interrompe o relógio de Progress, não a sequência
     // de bloqueios. Medir a saída do primeiro local, nunca o tamanho do passo
     // por quadro nem a soma de pequenas oscilações no mesmo lugar.

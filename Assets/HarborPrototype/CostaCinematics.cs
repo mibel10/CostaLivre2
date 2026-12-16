@@ -41,7 +41,7 @@ namespace CostaLivre
         private int activeLine = -1;
         private string subtitle;
         private CostaPlanos.Legenda[] legendas;
-        private bool vozPendente;
+        private bool vozPendente, respostaDaFala;
         private float mascara;
         private bool puloEmCorte;
         private int janelaDeCorte;
@@ -52,7 +52,7 @@ namespace CostaLivre
         internal Vector3 FocoDoPlano { get; private set; }
         private bool temFoco;
         private GUIStyle caption, skip;
-        private readonly GUIContent medirLegenda = new();
+        private readonly GUIContent conteudoLegenda = new();
         private float fimLegenda, larguraMedida, alturaMedida;
         private bool usarCartaoInicial;
         private const float DuracaoDoCartaoInicial = .9f;
@@ -356,7 +356,7 @@ namespace CostaLivre
             if (sequence.lines != null)
                 for (int i = 0; i < sequence.lines.Length; i++)
                 {
-                    var entry = sequence.lines[i];
+                    ref readonly var entry = ref sequence.lines[i];
                     if (time >= entry.start && time < entry.start + entry.seconds)
                     {
                         line = i;
@@ -367,6 +367,8 @@ namespace CostaLivre
             {
                 voice.Stop();
                 activeLine = line;
+                // A dupla e os créditos não mudam entre os cartões da mesma fala.
+                respostaDaFala = line >= 0 && Dupla && legendas[line].Resposta(legendas[0], line);
                 mouth = 0f;
                 subtitle = "";
                 actor.ClearExpression();
@@ -397,8 +399,7 @@ namespace CostaLivre
                 float foco = CostaPlanos.Atencao(local, entry.seconds);
                 // A âncora de câmera pode ser o protagonista mesmo quando quem fala
                 // está fora do quadro (rádio, guia da galeria) ou na mesa de som.
-                bool responde = Dupla && legendas[line].Resposta(legendas[0], line);
-                var falante = narracao || responde ? interlocutor : actor;
+                var falante = narracao || respostaDaFala ? interlocutor : actor;
                 Vector3 olhar = narracao ? actor.Root.position + Vector3.up * 1.5f : World(entry.gestureTarget);
                 if (triptico)
                 {
@@ -607,10 +608,10 @@ namespace CostaLivre
             void Medir(string texto)
             {
                 if (string.IsNullOrEmpty(texto)) return;
-                medirLegenda.text = texto;
-                alturaMedida = Mathf.Max(alturaMedida, caption.CalcHeight(medirLegenda, largura));
+                conteudoLegenda.text = texto;
+                alturaMedida = Mathf.Max(alturaMedida, caption.CalcHeight(conteudoLegenda, largura));
             }
-            medirLegenda.text = null;
+            conteudoLegenda.text = null;
             return alturaMedida;
         }
 
@@ -623,7 +624,8 @@ namespace CostaLivre
             float visibility = 1f - Mathf.SmoothStep(0f, 1f, exitBlend);
             Rect safe = SafeAreaFitter.AreaDaTela;
             float scale = Mathf.Min(safe.width / 780f, safe.height / 520f);
-            float top = Screen.height - safe.yMax;
+            int larguraTela = Screen.width, alturaTela = Screen.height;
+            float top = alturaTela - safe.yMax;
             float escalaLegenda = scale * CostaTvSettings.EscalaLegendas;
             float band = 47 * escalaLegenda * visibility;
             float leitura = skipElapsed >= 0f ? visibility :
@@ -632,20 +634,26 @@ namespace CostaLivre
             float altura = AlturaLegenda(largura, Mathf.Max(14, Mathf.RoundToInt(escalaLegenda * 20)));
             float inferior = Mathf.Min(safe.height * .46f, Mathf.Max(47 * escalaLegenda, altura / 1.14f)) * leitura;
             Color old = GUI.color;
+            var branco = Texture2D.whiteTexture;
             if (mascara > 0f)
             {
                 GUI.color = new Color(.012f, .019f, .022f, mascara);
-                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(0, 0, larguraTela, alturaTela), branco);
             }
             GUI.color = new Color(.025f, .038f, .044f, .86f * visibility);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, top + band), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, 0, larguraTela, top + band), branco);
             GUI.color = new Color(.025f, .038f, .044f, .86f * leitura);
-            GUI.DrawTexture(new Rect(0, Screen.height - safe.yMin - inferior * 1.4f, Screen.width, safe.yMin + inferior * 1.4f), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, alturaTela - safe.yMin - inferior * 1.4f, larguraTela, safe.yMin + inferior * 1.4f), branco);
             GUI.color = old;
             if (skipElapsed >= 0f) return;
             if (!string.IsNullOrEmpty(subtitle))
-                GUI.Label(new Rect(safe.x + safe.width * .10f, Screen.height - safe.yMin - inferior * 1.36f,
-                    largura, inferior * 1.14f), subtitle, caption);
+            {
+                // A sobrecarga de string recria a cópia tipográfica a cada evento IMGUI.
+                // Reusar o medidor após o cálculo de altura, inclusive ao mudar a escala.
+                conteudoLegenda.text = subtitle;
+                GUI.Label(new Rect(safe.x + safe.width * .10f, alturaTela - safe.yMin - inferior * 1.36f,
+                    largura, inferior * 1.14f), conteudoLegenda, caption);
+            }
             if (exitBlend > 0f) return;
             skip ??= new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleCenter };
             skip.fontSize = Mathf.Max(12, Mathf.RoundToInt(scale * 14));
@@ -745,6 +753,7 @@ namespace CostaLivre
             }
             clips = null;
             legendas = null;
+            conteudoLegenda.text = null;
             subtitle = "";
             cameras = null;
             track = null;

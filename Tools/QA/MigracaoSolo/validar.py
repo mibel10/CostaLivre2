@@ -31,7 +31,8 @@ def preparar(pasta):
         shutil.copyfile(assets / (nome + ".cs"), pasta / (nome + ".cs"))
     motor = (root / "Tools/MarePercursoTests/MotorSimulado.cs").read_text(encoding="utf8")
     motor = ajustar(motor, "public static float deltaTime,", "public static float realtimeSinceStartup, deltaTime,")
-    motor = ajustar(motor, "public static Vector3 right =>", "public static Vector3 left => -right; public static Vector3 right =>")
+    if "public static Vector3 left =>" not in motor:
+        motor = ajustar(motor, "public static Vector3 right =>", "public static Vector3 left => -right; public static Vector3 right =>")
     (pasta / "MotorSimulado.cs").write_text(motor, encoding="utf8")
     adaptadores = (liberdade / "Adaptadores.cs").read_text(encoding="utf8")
     for nome, proximo in (("CostaPreferencias", "static class CostaSede"), ("CostaJobs", "sealed class CostaCheckpoint")):

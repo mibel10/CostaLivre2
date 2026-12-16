@@ -309,9 +309,38 @@ namespace CostaLivre
             }
         }
 
+        private static void TestarTrocaSobreposta()
+        {
+            CostaPreferencias.SetString("CostaBind.PushToTalk", "<Keyboard>/F");
+            var perfil = new Bancada();
+            var teclas = perfil.bindings;
+            // F tem dois donos; nem F -> T, nem T -> F deve transferir a sobreposição.
+            foreach (int alvo in new[] { 0, 1 })
+            {
+                teclas.Begin(alvo);
+                Teclas(alvo == 0 ? Key.T : Key.F);
+                teclas.Tick();
+                teclas.SwapConflict();
+                Exigir(teclas.Waiting && teclas.Conflict < 0 && teclas.Error != "",
+                    "trocar uma tecla já compartilhada deve pedir outra tecla livre");
+                var atual = new Bancada();
+                Exigir(atual.bindings.Name(0) == "F" && atual.bindings.Name(1) == "T" &&
+                    atual.bindings.Name(3) == "F", "não migrar mapeamento legado automaticamente");
+            }
+            teclas.Begin(0);
+            Teclas(Key.Backspace);
+            teclas.Tick();
+            Exigir(!teclas.Waiting && teclas.Name(0) == "BACKSPACE" && teclas.Name(3) == "F",
+                "permitir resolver a colisão escolhendo uma tecla livre");
+            perfil.TrocarCom(0, Key.T, 1);
+            Exigir(teclas.Name(1) == "BACKSPACE" && teclas.Name(3) == "F", "troca normal após resolver conflito");
+            teclas.Reset();
+        }
+
         private void Gravar(int limite)
         {
             Exigir(frameCap == 60 && !vsync && bindings.Name(0) == "F", "perfil inicial");
+            TestarTrocaSobreposta();
             new Bancada().TestarAtalhosDaSala();
             Apertar(Key.Enter);
             Exigir(!chatOpen && session.pedidos == 0, "Enter não deve acionar atalhos por padrão");

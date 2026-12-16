@@ -333,12 +333,14 @@ namespace CostaLivre
                 return;
             }
             int owner = -1;
+            bool origemCompartilhada = false;
             for (int i = 0; i < entries.Count; i++)
             {
                 if (i == pending)
                     continue;
                 Entry other = entries[i];
-                if (!string.Equals(other.Action.bindings[other.BindingIndex].effectivePath, newPath, StringComparison.OrdinalIgnoreCase))
+                if (UsaAtalho(other, oldPath)) origemCompartilhada = true;
+                if (!UsaAtalho(other, newPath))
                     continue;
                 if (owner >= 0 || string.IsNullOrEmpty(oldPath))
                 {
@@ -350,6 +352,14 @@ namespace CostaLivre
             }
             if (owner >= 0)
             {
+                // Não transfira uma colisão de perfil antigo para o outro comando.
+                // Uma tecla livre continua disponível para desfazer a sobreposição.
+                if (origemCompartilhada)
+                {
+                    Error = CostaText.L("Your current key is shared. Choose a free key first.",
+                        "A tecla atual é compartilhada. Escolha uma tecla livre primeiro.");
+                    return;
+                }
                 candidate = newPath;
                 Conflict = owner;
                 return;

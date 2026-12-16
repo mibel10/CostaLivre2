@@ -69,6 +69,8 @@ namespace CostaLivre
             Rodar("equipe", TestarEquipe);
             Rodar("equipeprivada", TestarRecriacaoDeEquipe);
             Rodar("retomadasocial", TestarRetomadaSocial);
+            Rodar("retomadadupla", () => TestarRetomadaConjunta());
+            Rodar("retomadaduplaKcp", () => TestarRede(100, 5, 719, TestarRetomadaConjunta));
             Rodar("recibos", TestarRecibos);
             Rodar("venda", TestarVendaPersistente);
             Rodar("transferencias", TestarTransferenciasPersistentes);

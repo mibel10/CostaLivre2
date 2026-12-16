@@ -70,6 +70,11 @@ namespace CostaLivre
             foreach (var membro in peers)
                 if (membro.Ready && !membro.Pose.police && membro.Pose.squad == grupo)
                     return true;
+            return TemReservaDeEsquadrao(grupo);
+        }
+
+        private bool TemReservaDeEsquadrao(int grupo)
+        {
             foreach (var ausente in disconnected.Values)
                 if (ausente.State.Pose.squad == grupo)
                     return true;
@@ -312,13 +317,22 @@ namespace CostaLivre
             foreach (Peer outro in peers)
                 if (outro != peer && outro.Ready && !outro.Pose.police && outro.Pose.squad == equipe)
                     membros++;
-            // Se o grupo inteiro caiu, o primeiro a voltar pode não ser o líder.
-            // Só o plano ou a campanha vigente no host comprovam o vínculo sem colegas online.
+            if (peer.Pose.police || membros >= 4)
+            {
+                peer.Pose.squad = 0;
+                return;
+            }
+
+            // A reserva deste perfil já saiu do cache. Outra reserva válida ou a
+            // liderança atual comprovam o vínculo no host mesmo fora de uma missão.
+            if (membros > 0 || equipe == peer.Pose.id || TemReservaDeEsquadrao(equipe) ||
+                politicasEsquadrao.TryGetValue(equipe, out var regra) && regra.Lider == peer.Pose.id)
+                return;
+
             bool vinculoDoPlano = golpes.TryGetValue(equipe, out var plano) && !plano.Encerrado &&
                 plano.fase != CostaHeistPlan.Fase.PagamentoPendente &&
                 (!plano.pausa || AgoraDoGolpe < plano.pausaAte) && plano.Indice(peer.ResumeKey) >= 0;
-            if (peer.Pose.police || membros >= 4 || membros == 0 && equipe != peer.Pose.id && !vinculoDoPlano &&
-                !VinculoDaCampanha(peer, equipe))
+            if (!vinculoDoPlano && !VinculoDaCampanha(peer, equipe))
                 peer.Pose.squad = 0;
         }
 

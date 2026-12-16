@@ -18,3 +18,4 @@ Lote 2 `b3bd5f284c0abcb50d7037405eebfee7a17d6983`: `Assets/HarborPrototype/Costa
 Lote 3 `dd483ef076212d03a6403f7836c456d615306cb6`: fase visível residual durante retomada breve. Salto A/B 0,4951755→0,0000001 ciclo com Playables simulados. 2.016 sequências e 205.424 IK; sem render Player.
 
 cee6fdb2cdfada46e5a6922d3529dbda1e80bf85: aproximação deixa 0/28.160 poses em repouso enquanto raiz anda; braços/porta no tempo original. Validação visual Unity pendente.
+1769ef8c449302ae914fc11a387208b50e752e8c: P2 entrega a pose terminal uma única vez inclusive no arredondamento do relógio, novo salto cancela. 180 A/B + 52.761 regressões sem mudanças de física.

@@ -112,6 +112,12 @@ namespace CostaLivre
             return new Vector3(-44f, .13f, CostaCity.Districts[id].Center + 6f);
         }
 
+        internal static string AvisoDoPremioEstacionamento(int premio)
+        {
+            string valor = Money(premio);
+            return L($"Precision parking complete · +{valor}", $"Estacionamento de precisão concluído · +{valor}");
+        }
+
         private string NomeChamado(Tipo tipo) => tipo switch
         {
             Tipo.Entrega => L("City dispatch · Delivery", "Chamado · Entrega"),
@@ -373,7 +379,7 @@ namespace CostaLivre
                         worldInteractive?.AddReputation(pontosChamado[0], chamado.Trabalho == Tipo.Entrega ? 20 : 35);
                     CancelarChamado();
                     ShowWorldNotice(estacionamento
-                        ? L($"Precision parking complete · +${premio}", $"Estacionamento de precisão concluído · +${premio}")
+                        ? AvisoDoPremioEstacionamento(premio)
                         : L($"Dispatch complete · +${premio}", $"Chamado concluído · +${premio}"));
                 }
                 else if (estacionamento && !avisouErroDePremio)

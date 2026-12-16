@@ -4925,6 +4925,8 @@ namespace CostaLivre
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
             float ambience = aplicativoSuspenso || inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
+            score.Boteco(listenerArea, InteriorHour, ambience > .65f && !fala && !palcoOcupado &&
+                heat == 0 && secondPlayer == null && car == null && musica >= 1f && !online && !quiet);
             sedeDaOrla?.AtualizarAmbiente(listenerArea, ambience > .65f && !fala && !palcoOcupado && heat < 3, ambience > 0f);
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null,

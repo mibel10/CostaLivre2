@@ -585,7 +585,7 @@ namespace CostaLivre
                 },
                 () =>
                 {
-                    if (car?.RetiradoDoFluxo == true && car.Speed <= .52f)
+                    if (car?.RetiradoDoFluxo == true && car.Speed <= .52f || car == prisao?.Carro && car.Speed <= .52f)
                 {
                     if ((car.GlassMask != 0 || car.TireMask != 0 || car.Damage != Vector2.zero) &&
                         TrySpendSolo(CotarNaCidade(120, 1)))
@@ -607,7 +607,8 @@ namespace CostaLivre
                         car.GlassMask == 0 && !car.FuelBurning && !car.Wrecked)
                         return;
                     int vehicle = System.Array.IndexOf(cars, car);
-                    if (!jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Workshop, CotarNaCidade(120, 1), vehicle: vehicle, build: tuned))
+                    if (vehicle < 0 || vehicle >= CostaVehicle.GarageSize ||
+                        !jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Workshop, CotarNaCidade(120, 1), vehicle: vehicle, build: tuned))
                     {
                         ShowWorldNotice(L("Repair could not be purchased.", "Não foi possível comprar o reparo."));
                         return;
@@ -704,6 +705,23 @@ namespace CostaLivre
             yield return 1f;
         }
 
+        private void AplicarBuildsDaGaragem(bool reativarCarros = false)
+        {
+            if (cars == null) return;
+            long[] mods = jobs?.Account?.mods;
+            int limiteGaragem = mods != null
+                ? Mathf.Min(cars.Length, Mathf.Min(CostaVehicle.GarageSize, mods.Length))
+                : 0;
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (cars[i] == null) continue;
+                if (reativarCarros && cars[i] != prisao?.Carro)
+                    cars[i].Root.gameObject.SetActive(true);
+                if (i < limiteGaragem)
+                    cars[i].ApplyBuild(mods[i]);
+            }
+        }
+
         private IEnumerable<float> CreateWorldActors()
         {
             GameObject runner = new GameObject("Runner");
@@ -769,8 +787,7 @@ namespace CostaLivre
             MontarUltimoFrete();
             yield return .79f;
 
-            for (int i=0;i<cars.Length;i++)
-                cars[i].ApplyBuild(jobs.Account.mods[i]);
+            AplicarBuildsDaGaragem();
             encounter = new CostaEncounter(harbor, transform, jobs, cars, effects);
             session = new CostaSession(networkFleet, harbor.Damage, traffic, city.Interiors)
             {
@@ -1868,8 +1885,7 @@ namespace CostaLivre
                     soloConnectionPending = false;
                     if (!wasOnline)
                     {
-                        for (int i = 0; i < cars.Length; i++)
-                            cars[i].ApplyBuild(jobs.Account.mods[i]);
+                        AplicarBuildsDaGaragem();
                         soloContractCar = soloDrivenCar = null;
                     }
                 }
@@ -1888,11 +1904,7 @@ namespace CostaLivre
                     if (vivoxVoice != null) vivoxVoice.Leave();
                     InterromperPtt();
                     CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Online, "Menu");
-                    for (int i=0;i<cars.Length;i++)
-                    {
-                        cars[i].Root.gameObject.SetActive(true);
-                        cars[i].ApplyBuild(jobs.Account.mods[i]);
-                    }
+                    AplicarBuildsDaGaragem(reativarCarros: true);
                     enteredOnlineWorld = false;
                     equipSequence = 0;
                     queuedEquip = -1;

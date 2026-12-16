@@ -83,7 +83,9 @@ namespace CostaLivre
             socorrista?.Root.gameObject.SetActive(false);
             if (maca != null)
             {
-                maca.SetParent(ambulancia.Root.parent, true);
+                if (maca.gameObject.scene.isLoaded && ambulancia?.Root != null &&
+                    ambulancia.Root.parent != null && ambulancia.Root.parent.gameObject.scene.isLoaded)
+                    maca.SetParent(ambulancia.Root.parent, true);
                 maca.gameObject.SetActive(false);
             }
             tamanhoResgate = passoResgate = 0;

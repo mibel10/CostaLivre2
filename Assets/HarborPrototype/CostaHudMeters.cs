@@ -126,7 +126,7 @@ namespace CostaLivre
 
         internal void Hide()
         {
-            if (canvas.enabled)
+            if (canvas != null && canvas.enabled)
                 canvas.enabled = false;
         }
 

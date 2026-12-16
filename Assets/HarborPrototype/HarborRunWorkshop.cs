@@ -27,7 +27,7 @@ namespace CostaLivre
             (car.GlassMask != 0 || car.TireMask != 0 || car.Damage != Vector2.zero) &&
             CostaBuildTuning.AtWorkshop(car.Root.position);
 
-        private bool CanOpenWorkshop() => car != null && car.Customizable && !car.Wrecked && car.Speed < .52f
+        private bool CanOpenWorkshop() => car != null && car != prisao?.Carro && car.Customizable && !car.Wrecked && car.Speed < .52f
             && (!session.Online || session.Local?.seatIndex == 0) && CostaBuildTuning.AtWorkshop(car.Root.position);
 
         private int PrecoDaOficina(Part p, int valor)
@@ -39,7 +39,7 @@ namespace CostaLivre
         private void OpenWorkshop()
         {
             workshopCar = Array.IndexOf(cars,car);
-            if (workshopCar < 0) return;
+            if (workshopCar < 0 || workshopCar >= CostaVehicle.GarageSize) return;
             workshopMessage = "";
             selectedPart = Part.Wheels;
             selectedValue = CostaBuildTuning.Option(car.Build,selectedPart);

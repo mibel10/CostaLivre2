@@ -54,6 +54,7 @@ namespace CostaLivre
         {
             if (!visivel)
             {
+                if (menu.VeiculoExibido < 0) return;
                 menu.ModeloDaCapa = null;
                 menu.VeiculoExibido = -1;
                 vitrineDaCapa?.Root.gameObject.SetActive(false);
@@ -66,19 +67,14 @@ namespace CostaLivre
             if (indice < 0) indice = 8;
             if (modeloEmExibicao != indice)
             {
-                if (vitrineDaCapa != null)
-                {
-                    vitrineDaCapa.Root.gameObject.SetActive(false);
-                    foreach (var filtro in vitrineDaCapa.Root.GetComponentsInChildren<MeshFilter>(true))
-                        harbor.ReleaseModel(filtro.sharedMesh);
-                    Destroy(vitrineDaCapa.Root.gameObject);
-                }
+                harbor.LiberarVeiculoDePrevia(vitrineDaCapa);
                 var modelo = cars[indice];
                 vitrineDaCapa = new CostaVehicle(harbor, transform, new Vector3(65.5f, 0, 59f), 162,
                     modelo.OriginalPaint, style: modelo.VisualStyle, preview: true);
                 modeloEmExibicao = indice;
             }
-            vitrineDaCapa.Root.gameObject.SetActive(true);
+            if (menu.VeiculoExibido != indice)
+                vitrineDaCapa.Root.gameObject.SetActive(true);
             vitrineDaCapa.ApplyBuild(jobs.Account.mods[indice]);
             vitrineDaCapa.SetRunningLights(HarborDaylight.CityNight(menu.HoraDaGaragem));
             menu.VeiculoExibido = indice;

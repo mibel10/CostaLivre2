@@ -207,11 +207,7 @@ namespace CostaLivre
         {
             if (carroExibido == null)
                 return;
-            var root = carroExibido.Root;
-            root.gameObject.SetActive(false);
-            foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
-                arte.ReleaseModel(filter.sharedMesh);
-            Object.Destroy(root.gameObject);
+            arte.LiberarVeiculoDePrevia(carroExibido);
             carroExibido = null;
             indiceExibido = -1;
         }

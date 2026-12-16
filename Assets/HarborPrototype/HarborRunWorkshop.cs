@@ -141,13 +141,7 @@ namespace CostaLivre
                 workshopCamera.enabled = false;
                 Destroy(workshopCamera.gameObject);
             }
-            if (workshopModel != null)
-            {
-                workshopModel.Root.gameObject.SetActive(false);
-                foreach (MeshFilter filter in workshopModel.Root.GetComponentsInChildren<MeshFilter>(true))
-                    harbor.ReleaseModel(filter.sharedMesh);
-                Destroy(workshopModel.Root.gameObject);
-            }
+            if (workshopModel != null) harbor.LiberarVeiculoDePrevia(workshopModel);
             if (workshopImage != null) { workshopImage.Release(); Destroy(workshopImage); }
             workshopCamera = null; workshopModel = null; workshopImage = null; workshopCar = -1;
         }

@@ -32,6 +32,9 @@ namespace CostaLivre
         private readonly List<(Color Tinta, Material Material, CostaReguaVisual.Piso Piso, bool Mascara)> pavimentos = new();
         private float wetness;
         private readonly List<Mesh> models = new();
+        // Só peças avulsas criadas por FinishedModel podem sair antes do cenário.
+        // O álbum, a frota e os primitivos nunca entram neste conjunto.
+        private readonly HashSet<Mesh> malhasAvulsas = new();
         private const float RenderCellSize = CostaRegioesExternas.Celula;
         private readonly CostaExteriorStreaming exterior = new();
 
@@ -678,10 +681,23 @@ namespace CostaLivre
 
         internal void ReleaseModel(Mesh mesh)
         {
-            // Fechar uma prévia não libera a malha do volante (ou de outro
-            // molde CLM2) que continua no álbum e em outros veículos/atores.
-            if (!malhasCompartilhadasDoAtelie.Contains(mesh) && models.Remove(mesh))
+            if (malhasAvulsas.Remove(mesh))
                 Object.Destroy(mesh);
+        }
+
+        internal void LiberarVeiculoDePrevia(CostaVehicle modelo)
+        {
+            if (modelo == null || modelo.Root == null) return;
+            var raiz = modelo.Root;
+            raiz.gameObject.SetActive(false);
+            if (malhasAvulsas.Count != 0)
+            {
+                using var emprestimo = UnityEngine.Pool.ListPool<MeshFilter>.Get(out var filtros);
+                raiz.GetComponentsInChildren(true, filtros);
+                foreach (var filtro in filtros)
+                    if (filtro != null) ReleaseModel(filtro.sharedMesh);
+            }
+            Object.Destroy(raiz.gameObject);
         }
 
         internal Material RunningLightMaterial(Material source)
@@ -710,7 +726,9 @@ namespace CostaLivre
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();
-            malhasCompartilhadasDoAtelie.Clear();
+            foreach (var malha in malhasAvulsas)
+                Object.Destroy(malha);
+            malhasAvulsas.Clear();
             modulosMetricos.Clear();
             recortesDaVia.Clear();
             pavimentos.Clear();
@@ -1925,7 +1943,7 @@ namespace CostaLivre
         {
             GameObject part = new GameObject(mesh.name);
             part.transform.SetParent(parent, false);
-            if (!sharedFleetMesh) models.Add(mesh);
+            if (!sharedFleetMesh) malhasAvulsas.Add(mesh);
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             Renderer renderer = part.AddComponent<MeshRenderer>();
             AplicarAcabamento(renderer, color, finish);

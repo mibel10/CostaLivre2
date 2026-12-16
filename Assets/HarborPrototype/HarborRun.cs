@@ -1319,7 +1319,7 @@ namespace CostaLivre
         {
             // A abertura é do capítulo principal. Adie a cena sem consumi-la
             // e deixe StepCampaign conduzir as transições próprias do replay.
-            if (suspendedCampaign != null) return false;
+            if (CampanhaPrincipalPausada || suspendedCampaign != null) return false;
             var no = cenaPendente;
             if (no == null) return false;
             if (!IsSinglePlayer || session.Hosting || session.Connecting || secondPlayer != null ||
@@ -3236,10 +3236,10 @@ namespace CostaLivre
             }
             // Objetivos específicos têm precedência sobre oficina/loja no mesmo marco.
             if (interaction && UsarObjetivoDoPlano()) return;
-            if (interaction && car == null && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true &&
+            if (interaction && !CampanhaPrincipalPausada && car == null && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true &&
                 StepCampaign(true))
                 return;
-            if (interaction && !UsandoPlanoSolo && CanOpenCampaign() &&
+            if (interaction && !CampanhaPrincipalPausada && !UsandoPlanoSolo && CanOpenCampaign() &&
                 (campaignRunner?.NoEmExecucao?.StartsWith("cl2_", System.StringComparison.Ordinal) == true ||
                  !session.Online && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao)))
             {
@@ -4192,7 +4192,7 @@ namespace CostaLivre
                 worldBeacon?.Update(Time.unscaledTime);
                 return false;
             }
-            if (campaignRunner == null)
+            if (campaignRunner == null || CampanhaPrincipalPausada)
             {
                 worldBeacon?.Set(null);
                 return false;
@@ -7031,7 +7031,7 @@ namespace CostaLivre
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.
             Vector3? pontoDaMissao = missionLocation ??
-                (CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
+                (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
             var navegacao = CostaRadar.Destinos(obrigatorio, cityMap.Waypoint, pontoDaMissao);
             Vector3? destination = navegacao.Principal;
             string objective = "";
@@ -7096,7 +7096,7 @@ namespace CostaLivre
                 objective = sala;
             else if (session.TryActivity(out _, out string activity))
                 objective = activity;
-            else if (CurrentBag.Count == 0 && campaignRunner != null && campaignRunner.Status.Length > 0)
+            else if (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && campaignRunner != null && campaignRunner.Status.Length > 0)
                 objective = ObjetivoDaCampanha();
             else if (CurrentBag.Count > 0)
                 objective = L("Sell loot at a fence", "Venda o saque num receptador");
@@ -7250,11 +7250,11 @@ namespace CostaLivre
                 return sala;
             if (session.Online && session.CargoEvent is { } cargoEvent)
                 return cargoEvent.point;
-            if (!session.Online && CampanhaAtual?.PodeIniciarPorto(CampaignProgress) == true && !harborJob)
+            if (!session.Online && !CampanhaPrincipalPausada && CampanhaAtual?.PodeIniciarPorto(CampaignProgress) == true && !harborJob)
                 return CostaCampaign.EntradaPorto;
             if (session.TryActivity(out Vector3 activity, out _))
                 return activity;
-            if (CurrentBag.Count == 0 && campaignRunner != null && !cityMap.Waypoint.HasValue
+            if (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && campaignRunner != null && !cityMap.Waypoint.HasValue
                 && campaignRunner.Objective is Vector3 campaign)
                 return campaign;
             if (CurrentBag.Count == 0 || cityMap.Waypoint.HasValue)
@@ -7282,10 +7282,10 @@ namespace CostaLivre
             if (abertura.Length != 0) return abertura;
             if (car == null && CurrentSeat < 0 && CurrentLift < 0)
             {
-                if (campaignRunner?.ContatoAtivoPerto(player.transform.position) == true)
+                if (!CampanhaPrincipalPausada && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true)
                     return campaignRunner.Prompt(player.transform.position, use);
                 // O botão de ação abre o diário antes do palco, da loja ou da oficina.
-                if (!session.Online && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao) && CanOpenCampaign())
+                if (!session.Online && !CampanhaPrincipalPausada && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao) && CanOpenCampaign())
                     return L($"{use} Campaign", $"{use} Campanha");
             }
             int contrato = ContratoProximo();
@@ -7440,7 +7440,7 @@ namespace CostaLivre
                 if (contractPrompt.Length > 0)
                     return contractPrompt;
             }
-            if (campaignRunner != null)
+            if (!CampanhaPrincipalPausada && campaignRunner != null)
             {
                 string campaignPrompt = campaignRunner.Prompt(player.transform.position, use);
                 if (campaignPrompt.Length > 0)

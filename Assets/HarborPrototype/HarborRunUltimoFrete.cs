@@ -114,7 +114,7 @@ namespace CostaLivre
             AtualizarCenarioFrete();
         }
         private bool FreteAtivo => soloFrete && etapaFrete is > FreteEtapa.Disponivel and < FreteEtapa.Concluido;
-        private bool OferecerFrete => soloFrete && (suspendedCampaign == null || FreteEmReplay) && etapaFrete == FreteEtapa.Disponivel && ProgressoFrete == 0
+        private bool OferecerFrete => soloFrete && !CampanhaPrincipalPausada && (suspendedCampaign == null || FreteEmReplay) && etapaFrete == FreteEtapa.Disponivel && ProgressoFrete == 0
             && !harborJob && !jobs.InProgress && secondPlayer == null;
         private float HoraDoFrete => 21.1f + Mathf.Min((float)(soloDaySeconds / 3600d), .8f);
         private bool MostrarReinicioFrete => FreteAtivo && etapaFrete != FreteEtapa.Revelar;

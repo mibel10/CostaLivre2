@@ -112,6 +112,11 @@ namespace CostaLivre
             ResumeRun(restaurado, apresentarCampanha: !restaurado && !CostaSlots.TemCampanha(jobs.Account));
         }
 
+        // Opt-in às atividades de rua continua disponível. Campanha principal
+        // só volta pelo menu; replay iniciado no diário tem execução própria.
+        private bool CampanhaPrincipalPausada =>
+            modoLivreEscolhido && !session.Online && suspendedCampaign == null;
+
         private void EntrarNoModoLivre()
         {
             if (!PodeAbrirSlot())
@@ -125,6 +130,10 @@ namespace CostaLivre
                 animacaoFrete = 0;
                 AtualizarCenarioFrete();
             }
+            // Se chegou pelo menu de pausa, não herde um contrato temporário.
+            // Select preserva um pagamento já pendente.
+            if (jobs.InProgress)
+                jobs.Select(-1);
             int bairro = menu.BairroInicial;
             bool restaurado = bairro < 0 && RestoreCheckpoint(notify: false, livre: true);
             if (!restaurado)
@@ -154,6 +163,12 @@ namespace CostaLivre
                 }
             }
             modoLivreEscolhido = true;
+            cenaPendente = null;
+            showcaseUntil = 0f;
+            hackDaCampanha = null;
+            campaignRunner?.RetomarOperacao(null);
+            worldBeacon?.Set(null);
+            cityMap?.LimparMarcadorDaEtapaSolo();
             enteredRun = true;
             skipCheckpointOnStart = false;
             ResumeRun(restaurado);

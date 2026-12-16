@@ -1491,7 +1491,7 @@ namespace CostaLivre
                 if (toward.sqrMagnitude > .001f)
                     enemy.rotation = Quaternion.LookRotation(toward);
                 guard.AimTime += delta;
-                float demora = guard.AimInterval * (taticaSolo ? 1.20f - .08f * nivel : 1f);
+                float demora = guard.AimInterval * (taticaSolo ? 1.66f - .08f * nivel : 1f);
                 if (guard.AimTime < demora)
                     continue;
                 guard.AimTime = 0f;
@@ -1504,9 +1504,9 @@ namespace CostaLivre
                 guard.Character.BatidaDaAcao(0);
                 effects.PlayShot(enemyShot, guard.Flash.transform.position, .28f);
                 float amostra = Mathf.Repeat(++guard.Disparos * .618034f + guard.Ordem * .193f, 1f);
-                if (taticaSolo && amostra > Mathf.Lerp(.91f, .48f, Mathf.InverseLerp(5f, 24f, Mathf.Sqrt(distancia2))))
+                if (taticaSolo && amostra > Mathf.Lerp(.77f, .32f, Mathf.InverseLerp(5f, 24f, Mathf.Sqrt(distancia2))))
                     continue;
-                int amount = Mathf.Min(taticaSolo ? 4 + nivel : 6, restante);
+                int amount = Mathf.Min(taticaSolo ? 2 + nivel : 6, restante);
                 if (invulnerable || amount <= 0)
                     continue;
                 restante -= amount;

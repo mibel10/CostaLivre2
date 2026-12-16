@@ -146,7 +146,7 @@ namespace CostaLivre
             AplicarAtorPorto(snapshot.operacaoSalva && snapshot.segundaFrente, snapshot.node);
         }
 
-        private bool PodeAbrirInicioDoPorto() => !session.Online && car == null &&
+        private bool PodeAbrirInicioDoPorto() => !session.Online && !CampanhaPrincipalPausada && car == null &&
             CampanhaAtual?.PodeIniciarPorto(CampaignProgress) == true &&
             CostaJobs.Near(player.transform.position, CostaCampaign.EntradaPorto, 4.2f);
 

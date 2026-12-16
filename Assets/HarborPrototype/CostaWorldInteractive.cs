@@ -170,7 +170,7 @@ namespace CostaLivre
                     TitleEn = "Street Race", TitlePt = "Corrida de Rua",
                     ActionEn = "Start Street Race (in vehicle)", ActionPt = "Iniciar Corrida de Rua (no veículo)",
                     OnInteract = onStartStreetRace
-                });
+                }, placaDeAntutu: true);
 
             // 11. Bancos de praça interativos (para sentar e recuperar fôlego/vida devagar)
             Vector3 BancoRegional(int regiao, int lado) =>
@@ -381,9 +381,19 @@ namespace CostaLivre
             });
         }
 
-        private void BuildRaceKiosk(Vector3 pos, string title, Color accent, Node node)
+        private void BuildRaceKiosk(Vector3 pos, string title, Color accent, Node node, bool placaDeAntutu = false)
         {
             art.Box(title + " arch", pos + new Vector3(0f, 1.8f, 0f), new Vector3(0.4f, 3.6f, 0.4f), accent, true);
+            if (placaDeAntutu)
+            {
+                // A chapa abraça o poste existente, atrás do plano das letras.
+                // Faz parte do lote visual, sem colisor ou zona de interação nova.
+                Vector3 chapa = pos + new Vector3(0f, 3.1f, -.212f);
+                Vector3 medida = new(3.45f, .59f, .22f);
+                Color marinho = new(.088f, .19f, .212f);
+                if (!art.MontarNaRua("CidadeSaloes", "PlacaCorridaNoturna", chapa, marinho, escala: medida))
+                    art.BatchDecoration(chapa, medida, marinho);
+            }
             art.Sign(title, pos + new Vector3(0f, 3.1f, -0.35f), 0.14f, accent);
             nodes.Add(node);
         }

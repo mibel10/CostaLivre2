@@ -110,8 +110,32 @@ def bar(cor='BalcaoDaOrla'):
     for j in range(2):torno(rotulo,(-.907+j*.149,0,.01),[(0,.045),(.08,.054)],8,caps=True)
     return m
 
+def placa_corrida_noturna():
+    # Chapa prensada com cantos cortados e uma face de letras rebaixada.
+    # A própria placa é lisa: o texto e a fonte continuam sendo do jogo.
+    m=Modelo('PlacaCorridaNoturna')
+    p=m.tinta('Chapa fosca')
+    def anel(z,w,h):
+        ox,oy=.039,.135
+        return [(x,y,z) for x,y in ((-w+ox,-h),(w-ox,-h),(w,-h+oy),
+            (w,h-oy),(w-ox,h),(-w+ox,h),(-w,h-oy),(-w,-h+oy))]
+    aneis=[anel(z,w,h) for z,w,h in (
+        (.500,.448,.439),(-.154,.500,.500),
+        (-.500,.471,.452),(-.407,.441,.351),
+    )]
+    for a,b in zip(aneis,aneis[1:]):
+        for i in range(8):
+            j=(i+1)%8
+            # Volta contínua; os lados do rebaixo apontam para o vão.
+            p.face([a[i],b[i],b[j],a[j]],ORIGEM)
+    p.face(aneis[0],(0,0,1))
+    p.face(aneis[-1],(0,0,-1))
+    return m
+
+
 def gerar(c):
     c.catalogo['CidadeBar'].extend([mesa(True),mesa(False),fichas(),bar()])
+    c.catalogo['CidadeSaloes'].append(placa_corrida_noturna())
     def m(k,n,f='Cube'):return c.molde('CidadeSaloes',k,n,f)
     fliperama(m('GabineteDeJogo','Arcade cabinet|Fliperama do boteco'))
     p=m('VisorDoArcade','Arcade screen')

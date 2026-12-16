@@ -8,6 +8,7 @@ from talha import Colecao
 import fachadas
 import interiores
 import rua
+import boteco
 
 
 def reproduzir(*grupos):
@@ -16,6 +17,7 @@ def reproduzir(*grupos):
     interiores.gerar(c)
     fachadas.gerar(c)
     rua.gerar(c)
+    boteco.gerar(c)
     for p, tamanho in c.moldes:
         normalizar(p, tamanho)
     dados = {}
@@ -202,10 +204,66 @@ def validar_naufragio(doca):
     print('Casco aberto e três travessas conferidos em escala;', len(v), 'vértices e', len(ids)//3, 'triângulos.')
 
 
+def validar_placa_de_antutu(saloes):
+    peca, = saloes['PlacaCorridaNoturna']
+    assert peca[1] == peca[2] == peca[3][3] == 0 and not any(peca[4])
+    assert caixa([peca]) == ((-500,500),)*3
+    v, ids = peca[-2:]
+    assert len(v) <= 112 and len(ids) <= 60*3
+    arestas = Counter()
+    volume = 0
+    for i, j, k in zip(*[iter(ids)]*3):
+        a,b,c = [v[t][:3] for t in (i,j,k)]
+        volume += dot(a,cross(b,c))
+        arestas.update(((a,b), (b,c), (c,a)))
+    assert volume > 0 and all(n == 1 and arestas[b,a] == 1 for (a,b), n in arestas.items())
+
+    fonte = (OUT.parents[1] / 'CostaWorldInteractive.cs').read_text(encoding='utf-8')
+    assert fonte.count('placaDeAntutu: true') == 1
+    assert re.search(r'OnInteract = onStartStreetRace\s*}, placaDeAntutu: true\);', fonte)
+    quiosque = fonte.split('private void BuildRaceKiosk(', 1)[1].split('internal static bool IsOpen', 1)[0]
+    def numeros(padrao):
+        trecho = re.search(padrao, quiosque)
+        assert trecho is not None
+        return [float(n) for n in re.findall(r'(-?[0-9]*[.]?[0-9]+)f', trecho.group(1))]
+    cx, cy, cz = numeros(r'Vector3 chapa = pos \+ new Vector3\((.*?)\)')
+    dx, dy, dz = numeros(r'Vector3 medida = new\((.*?)\)')
+    lx, ly, lz = numeros(r'art.Sign\(title, pos \+ new Vector3\((.*?)\)')
+    assert (lx, ly) == (cx, cy)
+    # O bordo e o plano das letras nunca se cruzam nas câmeras laterais.
+    assert .02 < cz-dz/2-lz < .04 and 3.4 <= dx <= 3.5 and cy-dy/2 > 2.8
+
+    # Testar a conexão com a malha original, não com a caixa de colisão.
+    poste, = saloes['ArcoDeCorrida']
+    pv, pi = poste[-2:]
+    px, py, pz = numeros(r'art.Box\(title \+ " arch", pos \+ new Vector3\((.*?)\)')
+    wx, wy, wz = numeros(r'art.Box\(title \+ " arch", .*?\), new Vector3\((.*?)\)')
+    def toca_poste(y):
+        frente = []
+        for i, j, k in zip(*[iter(pi)]*3):
+            pontos = [(px + pv[t][0]*wx*.001, py + pv[t][1]*wy*.001,
+                       pz + pv[t][2]*wz*.001) for t in (i,j,k)]
+            a,b,c = pontos
+            ab, ac = sub(b,a), sub(c,a)
+            det = ab[0]*ac[1] - ab[1]*ac[0]
+            if det >= 0:
+                continue
+            u = ((cx-a[0])*ac[1] - (y-a[1])*ac[0])/det
+            w = (ab[0]*(y-a[1]) - ab[1]*(cx-a[0]))/det
+            if u >= -1e-6 and w >= -1e-6 and u+w <= 1+1e-6:
+                frente.append(a[2]+u*ab[2]+w*ac[2])
+        assert frente and cz+dz/2-min(frente) > .025
+    toca_poste(cy)
+    toca_poste(cy+.12)
+    assert 'art.BatchDecoration(chapa, medida, marinho);' in quiosque
+    print('Antutu: placa opaca presa ao poste, separada do texto;', len(v), 'vértices e', len(ids)//3,'triângulos.')
+
+
 def validar():
-    grupos = reproduzir('CidadeCalado', 'CidadeFerragens', 'CidadeMobiliario', 'CidadeLoja', 'CidadeDoca')
+    grupos = reproduzir('CidadeCalado', 'CidadeFerragens', 'CidadeMobiliario', 'CidadeLoja', 'CidadeDoca', 'CidadeSaloes')
     validar_doca(grupos['CidadeDoca'])
     validar_naufragio(grupos['CidadeDoca'])
+    validar_placa_de_antutu(grupos['CidadeSaloes'])
     validar_mobiliario(grupos)
     modelos = grupos['CidadeCalado']
     for nome in ('BriseDeSal', 'CobogoDaMare', 'VelasDoPorto', 'CoroaDaBaia'):

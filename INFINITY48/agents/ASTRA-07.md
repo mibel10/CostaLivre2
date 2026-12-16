@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: aguardar vaga e consultar fila de integração.
 - Próxima ação: selecionar escopo verificável ao assumir a frente
+
+Iniciado por volta de 00h59, após rotação da 06. GPT-6.3 Astra / Persistente. Possui destruição cenográfica, pool/limpeza/restauração e teste; coordenar integração se tocar HarborRun. Nenhuma correção ou teste concluído ainda.

@@ -11,3 +11,7 @@
 | Corrigido em cálculo, visual pendente | Corte brusco da bruma e da miragem nas bordas | `59b714f22a744725e8ca05c753922b369ced013f` |
 | Em correção | Dois cenários injetados de recuperação comprometida de save | 01, reprodução isolada com código real |
 | Em reprodução | Contador de travamento e equidade de conversas de pedestres | 04 |
+
+| Corrigido em bancada | Menu, F5 e ações podiam entrar no quadro da morte | `c41cf2cbe4a4088ccec2b94a3dc23faf7dc8fa23` |
+| Corrigido em bancada | Passos por quadro podiam acumular falso bloqueio do pedestre | `f1a168af261873ed067091a7502ab843962e9012` |
+| Corrigido em bancada | Pressão tratava cadência Android válida como sobrecarga | `1c9eaa28796fb1cf41e817da25e60da4b7f7cd53` |

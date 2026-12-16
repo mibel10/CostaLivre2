@@ -9,3 +9,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 
 - 05.2: 112/112 na integração, contatos injetados .NET, sem PhysX (100/112 na base do agente).
 - 06.1: 8.540 verificações ópticas e 60 mil amostras sem alocação gerenciada na integração; não mede GPU, FPS ou imagem Unity.
+
+- Falha solo, 84 verificações, 0 falhas na integração (15 falhas em 84 antes, na bancada de referência). Pedestres: 176.402 verificações .NET. Cadência Android: 275.310 verificações de desempenho; janela simulada a 90 Hz com limite 60 deixou de marcar pressão indevida.

@@ -12,3 +12,10 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 
 - Lote 05.2: capotamento sem piloto continua até a recuperação (`61becb14bd9bb2dde97a2f6019f3fbe8962043a9`).
 - Lote 06.1: neblina e miragem se dissolvem nas bordas da área ativa (`59b714f22a744725e8ca05c753922b369ced013f`), sem novos passes. Três commits de código publicados nesta onda até aqui.
+
+## 01h00 · novos lotes integrados
+
+- 02: fechar entradas no quadro em que o personagem morre (`c41cf2cbe4a4088ccec2b94a3dc23faf7dc8fa23`).
+- 04: acumular bloqueios de pedestre por trecho de rota, independente da taxa de quadros (`f1a168af261873ed067091a7502ab843962e9012`).
+- 03: usar a cadência efetiva do Android para calcular pressão de NPCs e trânsito (`1c9eaa28796fb1cf41e817da25e60da4b7f7cd53`).
+- Sete agentes únicos iniciados; 06 finalizou a primeira revisão e cedeu a vaga a 07, destruição ambiental. Seis concorrentes após a substituição. Seis commits de código na main nesta operação até aqui.

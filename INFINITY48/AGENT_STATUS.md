@@ -1,3 +1,5 @@
 # Agentes
 
 Às 00h52 (Brasília), 01–06 foram admitidos no perfil GPT-6.3 Astra / Persistente. 07–18 ainda não foram iniciados. Atualizar a cada troca de responsável. Limite atual: seis auxiliares concorrentes mais o coordenador.
+
+01h00: 01, 02, 03, 04, 05 e 07 ativos. 06 encerrou a primeira onda após integração e ensaio A/B; pendente confirmar cores e custo no Player. 08–18 ainda na fila.

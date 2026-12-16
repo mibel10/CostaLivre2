@@ -10,3 +10,5 @@
 - Próxima ação: Triar bloqueios e repetições em pedestres/trânsito.
 
 Triagem: contador de deslocamento dependente da taxa de quadros e busca de conversa que sempre começa na vaga zero. Próximo: reproduzir e comparar em 30/60/120 Hz, mantendo mesma rede.
+
+Lote 1 publicado em `f1a168af261873ed067091a7502ab843962e9012`: `Assets/HarborPrototype/CostaCitizenRules.cs`, `Assets/HarborPrototype/CostaLivingWorld.cs`, `Tools/CitizenSmokeTests/Program.cs`. 176.402 verificações. Próximo: equilibrar elegibilidade das conversas e verificar interrupções.

@@ -1,0 +1,70 @@
+using UnityEngine;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    // Encontros Aleatórios de Rua (estilo GTA 6):
+    // assalto em andamento, racha ilegal, briga de facções ou emboscada de beira de estrada.
+    internal sealed class CostaStreetEncounters
+    {
+        internal enum Kind { None, StoreMugging, IllegalRace, GangClash, RoadAmbush }
+
+        internal Kind ActiveKind { get; private set; }
+        internal Vector3 ActivePoint { get; private set; }
+        private float nextSpawnAt = 35f;
+        private float expiresAt;
+
+        internal bool Active => ActiveKind != Kind.None;
+
+        internal void Tick(float now, Vector3 playerPos, out string announcement)
+        {
+            announcement = null;
+            if (Active)
+            {
+                if (now >= expiresAt)
+                    ActiveKind = Kind.None;
+                return;
+            }
+            if (now < nextSpawnAt) return;
+            nextSpawnAt = now + 90f;
+
+            int roll = Mathf.Abs(Mathf.RoundToInt(now * 13f + playerPos.x + playerPos.z)) % 4;
+            ActiveKind = (Kind)(roll + 1);
+            ActivePoint = playerPos + new Vector3(roll % 2 == 0 ? 28f : -28f, 0f, 32f);
+            expiresAt = now + 75f;
+            announcement = Description(ActiveKind);
+        }
+
+        internal bool TryResolve(Vector3 playerPos, out int cashReward, out int viralFameDelta, out string notice)
+        {
+            cashReward = 0;
+            viralFameDelta = 0;
+            notice = null;
+            if (!Active) return false;
+            Vector3 d = playerPos - ActivePoint;
+            d.y = 0f;
+            if (d.sqrMagnitude > 5.5f * 5.5f) return false;
+
+            cashReward = ActiveKind switch
+            {
+                Kind.StoreMugging => 650,
+                Kind.IllegalRace => 1200,
+                Kind.GangClash => 850,
+                _ => 750
+            };
+            viralFameDelta = 8;
+            notice = L($"Street encounter cleared! +${cashReward:N0}", $"Encontro resolvido! +${cashReward:N0}");
+            ActiveKind = Kind.None;
+            return true;
+        }
+
+        internal static string Description(Kind kind) => kind switch
+        {
+            Kind.StoreMugging => L("Street Event: Mugging nearby!", "Evento de Rua: Assalto acontecendo perto!"),
+            Kind.IllegalRace => L("Street Event: Illegal street race spotted!", "Evento de Rua: Racha clandestino próximo!"),
+            Kind.GangClash => L("Street Event: Rival gang clash nearby!", "Evento de Rua: Briga de facções por perto!"),
+            Kind.RoadAmbush => L("Street Event: Stranded driver asking for help!", "Evento de Rua: Motorista parado pedindo ajuda!"),
+            _ => ""
+        };
+    }
+}

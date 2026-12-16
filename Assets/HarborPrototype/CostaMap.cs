@@ -135,6 +135,9 @@ namespace CostaLivre
             new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights"),
             new(CostaChopShop.BayPosition, Kind.Vendor, "Chop Shop", "Desmanche Clandestino"),
             new(CostaEmpireSystem.Schemes[3].Position, Kind.Shop, "Clandestine Press", "Gráfica Clandestina"),
+            new(CostaMotels.All[0].Position, Kind.Home, "Calm Tide Motel", "Motel Maré Mansa"),
+            new(CostaMotels.All[1].Position, Kind.Home, "Vice Palms Inn", "Pousada Vice"),
+            new(CostaMotels.All[2].Position, Kind.Home, "North Highway Motel", "Motel Rodovia Norte"),
             new(CostaParkourCourses.All[0]), new(CostaParkourCourses.All[1]),
             new(CostaParkourCourses.All[2]), new(CostaParkourCourses.All[3]),
             new(CostaParkourCourses.All[4]), new(CostaParkourCourses.All[5]),
@@ -322,6 +325,7 @@ namespace CostaLivre
         internal string EventTitle { get; set; }
         internal Vector3? PoliceSearchCenter { get; set; }
         internal Vector3? EmpireRaidPoint { get; set; }
+        internal Vector3? ArmoredTruckPoint { get; set; }
         internal Vector3? RefugioDaBusca { get; set; }
         internal CostaTerritorySystem Territories { get; set; }
         private static readonly Color EventColor = new(.80f, .55f, 1f);
@@ -437,6 +441,9 @@ namespace CostaLivre
                     PinDot(Limitar(projection.Point(raid), centro, size, 12f),
                         new Color(.95f, .24f, .24f, pulso), 22, ring: true);
                 }
+                if (ArmoredTruckPoint is Vector3 truckPt)
+                    PinDot(Limitar(projection.Point(truckPt), centro, size, 12f),
+                        new Color(0.26f, 0.84f, 0.44f, 0.9f), 9);
                 if (goal is Vector3 alvo)
                     DrawRoute(player, alvo, projection, prioridade, size, leitura);
 

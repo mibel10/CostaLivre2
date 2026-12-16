@@ -30,8 +30,20 @@ namespace CostaLivre
             return chuva * (1f - t*t*(3f-2f*t));
         }
 
-        internal static float Aderencia(float umidade, float temporal, float x, float z) =>
-            1f - .36f * Math.Max(Unidade(umidade), temporal > 0f ? TemporalNaOrla(temporal, x, z) : 0f);
+        internal static float AlagamentoCosteiro(float chuva, float x, float z)
+        {
+            if (chuva < 0.55f || x < 22f || z < -25f || z > 150f) return 0f;
+            float t = Math.Min(1f, (chuva - 0.55f) / 0.45f);
+            float faixa = Math.Min(1f, (x - 22f) / 18f);
+            return t * faixa;
+        }
+
+        internal static float Aderencia(float umidade, float temporal, float x, float z)
+        {
+            float baseGrip = 1f - .36f * Math.Max(Unidade(umidade), temporal > 0f ? TemporalNaOrla(temporal, x, z) : 0f);
+            float flood = AlagamentoCosteiro(Math.Max(Unidade(umidade), Unidade(temporal)), x, z);
+            return Math.Max(0.45f, baseGrip - flood * 0.14f);
+        }
 
         // O corredor de vento que dobra roupa e palmeira também carrega
         // a chuva. Estes valores só servem à apresentação, nunca à aderência.

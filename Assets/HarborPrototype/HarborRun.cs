@@ -55,6 +55,9 @@ namespace CostaLivre
         private readonly CostaOrlaGram orlaGram = new();
         private CostaSpikeStrips spikeStrips;
         private CostaRadio radio;
+        private CostaArmoredTruck armoredTruck;
+        private readonly CostaStreetEncounters streetEncounters = new();
+        private CostaWildlife wildlife;
         private bool carFirstPerson;
         private float nextPhoneCarDeliveryAt;
         private int CurrentDirtyCash => session?.Online == true ? session.DirtyCash : jobs?.Account?.dirtyCash ?? 0;
@@ -711,6 +714,8 @@ namespace CostaLivre
             crewSystem = new CostaCrewSystem(harbor, transform);
             radio = new CostaRadio(transform);
             spikeStrips = new CostaSpikeStrips(harbor, transform);
+            armoredTruck = new CostaArmoredTruck(harbor, transform);
+            wildlife = new CostaWildlife(harbor, transform);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
             session.TerritoryContestedSource = () => territories.ContestedZone;
             cityMap.Territories = territories;
@@ -2943,6 +2948,35 @@ namespace CostaLivre
                                 effects.Play(Cue.Cuffs, 0.4f);
                                 ShowWorldNotice(L($"Surrendered · Paid ${bail} bail (kept weapons)",
                                     $"Rendeu-se · Fiança de ${bail} (armas mantidas)"));
+                            }
+                        }
+
+                        armoredTruck?.Tick(Time.deltaTime);
+                        if (cityMap != null)
+                            cityMap.ArmoredTruckPoint = armoredTruck is { Active: true } ? armoredTruck.Position : null;
+
+                        streetEncounters.Tick(Time.time, player.transform.position, out string encAnnouncement);
+                        if (!string.IsNullOrEmpty(encAnnouncement))
+                            ShowWorldNotice(encAnnouncement);
+                        if (streetEncounters.TryResolve(player.transform.position, out int encCash, out int fameDelta, out string encNotice))
+                        {
+                            jobs.Ledger.ApplyLeonidaState(jobs.Account, encCash, 0, CostaLedger.Operation.Reward);
+                            CostaBodyStats.AddRespect(jobs.Account.bodyStats, 2);
+                            orlaGram.RegisterEvent(jobs.Account.orlaGram, "#StreetHero", fameDelta,
+                                "@orla_watch", "Action on the streets of Santa Luz!", "Movimento intenso nas ruas de Santa Luz!");
+                            effects.Play(Cue.Reward, 0.35f);
+                            ShowWorldNotice(encNotice);
+                        }
+
+                        if (wildlife != null)
+                        {
+                            int bite = wildlife.Tick(Time.deltaTime, Time.time, player.transform.position, car == null, out string gatorWarn);
+                            if (bite > 0 && !EsquivaProtegida)
+                            {
+                                encounter.TakeDamage(bite);
+                                ShowWorldNotice(gatorWarn);
+                                if (encounter.Health <= 0)
+                                    TriggerSoloDeath(fromContract: false);
                             }
                         }
                     }
@@ -5887,6 +5921,16 @@ namespace CostaLivre
                 arsenal.ShowHit(territorialKill, comReacao: false);
                 return;
             }
+            if (armoredTruck != null && armoredTruck.TryDamageRear(hit.point, damage,
+                jobs?.Account?.bodyStats?.respect ?? 10, effects, out int truckLoot, out string truckNotice))
+            {
+                jobs.Ledger.ApplyLeonidaState(jobs.Account, truckLoot, 0, CostaLedger.Operation.ArmoredLoot);
+                orlaGram.RegisterEvent(jobs.Account.orlaGram, "#ArmoredHeist", 18,
+                    "@vice_breaking", "Armored truck hit on the coastal highway!", "Carro-forte assaltado na rodovia costeira!");
+                StartPursuit(0.2f, combat: true, nivelDaMissao: 3);
+                ShowWorldNotice(truckNotice);
+                return;
+            }
             if (HitGuard(hit.collider, damage))
                 return;
             CostaNpcReactions npc = hit.collider != null ? hit.collider.GetComponentInParent<CostaNpcReactions>() : null;
@@ -5896,6 +5940,7 @@ namespace CostaLivre
                 bool wasAlive = npc.Alive;
 
                 npc.TakeHit(damage, hit.point, hit.normal, impulse);
+                CostaBodyStats.AddShooting(jobs?.Account?.bodyStats, 1);
                 RegisterCombatHit(wasAlive && !npc.Alive);
                 livingWorld?.AlertDanger(hit.point, 18f);
                 if (!npc.Alive)

@@ -12,7 +12,7 @@ namespace CostaLivre
         internal float Elevacao { get; private set; }
         internal float Lente { get; private set; }
         internal float Frenagem { get; private set; }
-        private float ultimaVelocidade;
+        private float ultimaVelocidade, velocidadeDaCurva, velocidadeDoBraco;
         private bool comAmostra;
 
         private static float Suave(float a, float b, float valor)
@@ -21,10 +21,21 @@ namespace CostaLivre
             return t * t * (3f - 2f * t);
         }
 
+        // Resposta crítica (duas etapas sem ultrapassar o alvo estacionário).
+        // Solução fechada: um quadro longo não equivale a um impulso maior de volante.
+        private static float Acompanhar(float atual, float alvo, ref float taxa, float dt, float retencao)
+        {
+            const float frequencia = 13f;
+            float erro = atual - alvo;
+            float impulso = (taxa + frequencia * erro) * dt;
+            taxa = (taxa - frequencia * impulso) * retencao;
+            return alvo + (erro + impulso) * retencao;
+        }
+
         internal void Avancar(float dt, float velocidade, float rumoPorSegundo, float deriva,
             float antecipacao, float rodovia, float conforto)
         {
-            if (conforto <= 0f || !float.IsFinite(velocidade + rumoPorSegundo + deriva + antecipacao + rodovia + conforto))
+            if (conforto <= 0f || !float.IsFinite(dt + velocidade + rumoPorSegundo + deriva + antecipacao + rodovia + conforto))
             {
                 this = default;
                 return;
@@ -45,14 +56,20 @@ namespace CostaLivre
             Frenagem += (alvoFreio - Frenagem) * (1f - (float)Math.Exp(-resposta * dt));
             float giro = Math.Abs(rumoPorSegundo) > 170f ? 0f : Math.Clamp(rumoPorSegundo * .22f, -13f, 13f);
             float curso = Math.Clamp(deriva, -16f, 16f);
-            float curva = Math.Clamp(antecipacao * .66f + giro * .51f + curso * .65f, -15f, 15f) * leitura;
+            // O contravolante numa saída de traseira não é intenção de virar
+            // a câmera para o lado oposto: leia a tangente e o giro real.
+            float percurso = giro * .51f + curso * .65f;
+            float correcao = antecipacao * percurso < 0f ? Suave(3f, 12f, Math.Abs(curso)) : 0f;
+            float volante = antecipacao * (1f - .88f * correcao);
+            float curva = Math.Clamp(volante * .66f + percurso, -15f, 15f) * leitura;
             float fator = 1f - (float)Math.Exp(-dt * 6.3f);
-            Curva += (curva - Curva) * fator;
-            float carga = Math.Clamp((giro + antecipacao * .5f) * .055f, -1f, 1f) * leitura;
+            float retencao = (float)Math.Exp(-13f * dt);
+            Curva = Acompanhar(Curva, curva, ref velocidadeDaCurva, dt, retencao);
+            float carga = Math.Clamp((giro + volante * .5f + curso * correcao * .35f) * .055f, -1f, 1f) * leitura;
             float rapido = Suave(5f, 37f, velocidade) * conforto;
             float reta = Math.Clamp(rodovia, 0f, 1f) * rapido * (1f - Math.Abs(carga));
             // A lente vê mais longe no trecho livre. Na esquina o braço sobe para ler a pista.
-            Lado += (.46f * carga - Lado) * fator;
+            Lado = Acompanhar(Lado, .46f * carga, ref velocidadeDoBraco, dt, retencao);
             Elevacao += (.22f * Math.Abs(carga) + .16f * rapido - Elevacao) * fator;
             Horizonte += (2.25f * rapido + 1.30f * reta - 1.14f * Math.Abs(carga) - Horizonte) * fator;
             Lente += (2.4f * rapido + .6f * reta - Lente) * fator;

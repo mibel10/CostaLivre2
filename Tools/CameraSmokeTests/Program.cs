@@ -198,3 +198,29 @@ for (int i = 0; i < 25000; i++)
 stress.LerMarcha(float.NaN, 9f, false, false);
 Check(stress.Arco(float.NaN) == 0f && stress.Desvio == 0f && stress.Impacto(.03f, 1f) == default, "entrada inválida");
 Console.WriteLine($"{checks - baseline} verificações de manobra, batida e desvio de câmera, sem consultas à cena.");
+
+// A curva é lida uma vez por quadro. Um toque breve não deve puxar a
+// imagem, mas uma mudança de direção sustentada deve trocar o enquadramento.
+foreach (int hz in new[] { 24, 30, 45, 60, 90, 120, 144 })
+{
+    float dt = 1f / hz;
+    var curva = new CostaCameraViaria();
+    curva.Avancar(dt, 21f, 0f, 0f, 12f, 0f, 1f);
+    Check(curva.Curva > 0f && curva.Curva < 7.92f * (1f - MathF.Exp(-6.3f * dt)), "toque de um quadro");
+    for (int n = 0; n < hz; n++)
+    {
+        float antes = curva.Curva;
+        curva.Avancar(dt, 21f, 0f, 0f, 12f, 0f, 1f);
+        Check(curva.Curva >= antes && curva.Curva <= 7.921f, "entrada progressiva sem ultrapassar");
+    }
+    for (int n = 0; n < hz / 3; n++) curva.Avancar(dt, 21f, 0f, 0f, -12f, 0f, 1f);
+    Check(curva.Curva < -6f && curva.Lado < 0f, "saída em S");
+    curva.Avancar(dt, 21f, 0f, 0f, -12f, 0f, 0f);
+    curva.Avancar(dt, 21f, 0f, 0f, 0f, 0f, 1f);
+    Check(curva.Curva == 0f && curva.Lado == 0f, "não deixar impulso ao reduzir movimento");
+    var deriva = Drive(hz, 24f, 0f, 12f, -13f, 0f, 1f);
+    Check(deriva.Curva > 6f && deriva.Lado > 0f, "contravolante não esconde a trajetória");
+    var reduzida = Drive(hz, 24f, 0f, 12f, -13f, 0f, .25f);
+    Check(Near(reduzida.Curva, deriva.Curva * .25f), "balanço governado pelo ajuste existente");
+}
+Console.WriteLine($"Câmera: {checks} verificações ao todo, sem renderização.");

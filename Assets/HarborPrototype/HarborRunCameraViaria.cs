@@ -37,7 +37,7 @@ namespace CostaLivre
             float giro = continua ? Mathf.DeltaAngle(rumoViario, rumo) / dt : 0f;
             rumoViario = rumo;
             posicaoViaria = atual;
-            if (!continua || secondPlayer != null || menu.ReduzirMovimento)
+            if (!continua || secondPlayer != null || menu.ReduzirMovimento || CabineEmUso || UsaCameraDaCabine)
             {
                 viaria = default;
                 if (!continua) manobra = default;

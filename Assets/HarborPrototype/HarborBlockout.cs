@@ -497,7 +497,15 @@ namespace CostaLivre
                 Vector3 medida = Vector3.Scale(t.lossyScale, caixa.size);
                 medida = new(Mathf.Abs(medida.x), Mathf.Abs(medida.y), Mathf.Abs(medida.z));
                 if (medida.x > 0 && medida.y > 0 && medida.z > 0)
+                {
+                    // No último crescimento, não duplicar o vetor se nem todas as
+                    // caixas restantes poderiam preencher a capacidade dobrada.
+                    int montadas = walkableGeometry.Count;
+                    int faltam = total - i;
+                    if (montadas > faltam && montadas == walkableGeometry.Capacity)
+                        walkableGeometry.Capacity = montadas + faltam;
                     AddNavigationBox(t.TransformPoint(caixa.center), t.rotation, medida);
+                }
                 if ((i & 31) == 31 && fatia.Exhausted)
                 {
                     yield return (i + 1f) / total;

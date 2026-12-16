@@ -1,7 +1,8 @@
 import copy
+import math
 import unittest
 
-from comparar import comparar, parear
+from comparar import TrechoNaoObservado, comparar, parear, validar
 
 
 def medicao():
@@ -26,6 +27,27 @@ def medicao():
         memoriaUnityPicoMiB=720, escalaMin=70, escalaMax=80, quadrosFsr=0,
         janelasCpu=0, janelasGpu=5, cpuMsMediaDasJanelas=-1, gpuMsMediaDasJanelas=15,
         amostrasDrawCalls=0, amostrasGcBytes=0, drawCallsPorQuadro=-1, gcBytesPorQuadro=-1)
+
+
+def congelar(m, primeiro, segundos):
+    # Um quadro começa na primeira borda e termina segundos inteiros depois.
+    # Replica Relogio.Avancar, sem posicionar quadros ou checkpoints fictícios.
+    trechos = m["trechos"][primeiro:primeiro+segundos]
+    queda = sum(t["medicao"]["amostras"] for t in trechos) - 1
+    normal = m["mediaMs"]
+    pico = segundos * 1000
+    primeiro_ponto = copy.deepcopy(trechos[-1]["fim"])
+    trechos[0].update(fim=primeiro_ponto, medicao=dict(
+        amostras=1, tempoMs=pico, picoMs=pico, acima50ms=1, acima100ms=1, dobroDoOrcamento=1))
+    for trecho in trechos[1:]:
+        trecho.update(fim=dict(tempoMs=0), medicao=dict.fromkeys(trechos[0]["medicao"], 0))
+    n = m["amostras"] - queda
+    m.update(amostras=n, mediaMs=30000/n, fpsMedio=n/30, pico=primeiro_ponto)
+    m["atrasos"].update(amostras=n, picoMs=pico, acima50ms=1, acima100ms=1, dobroDoOrcamento=1)
+    for chave, fracao, minimo in (("fpsPior1", .01, 100), ("fpsPior01", .001, 1000)):
+        k = math.ceil(n * fracao)
+        m[chave] = 1000*k/(pico+(k-1)*normal) if n >= minimo else 0
+    return m
 
 
 class Pareamento(unittest.TestCase):
@@ -72,6 +94,27 @@ class Pareamento(unittest.TestCase):
                      ("trechos", []), ("fpsMedio", 90), ("quadrosFsr", 2000)):
             with self.subTest(campo=k), self.assertRaises(ValueError):
                 parear(medicao(), dict(medicao(), **{k: v}))
+
+    def test_travamento_provado_nao_equivale_a_lacuna(self):
+        for primeiro, tamanho in ((0, 2), (7, 3), (28, 2)):
+            with self.subTest(primeiro=primeiro, tamanho=tamanho):
+                m = congelar(medicao(), primeiro, tamanho)
+                validar(m)
+                with self.assertRaisesRegex(TrechoNaoObservado, "travamento comprovado"):
+                    parear(m, m)
+                m["trechos"][primeiro]["fim"]["tempoMs"] -= 1000
+                with self.assertRaises(ValueError):
+                    validar(m)
+        m = medicao()
+        m["trechos"][7]["medicao"] = dict.fromkeys(m["trechos"][7]["medicao"], 0)
+        m["trechos"][7]["fim"] = dict(tempoMs=0)
+        with self.assertRaisesRegex(ValueError, "vazio sem cobertura"):
+            validar(m)
+        m = congelar(medicao(), 7, 2)
+        m["trechos"][7]["medicao"].update(acima50ms=0, acima100ms=0)
+        m["atrasos"].update(acima50ms=0, acima100ms=0)
+        with self.assertRaisesRegex(ValueError, "engasgo incompatíveis"):
+            validar(m)
 
     def test_sem_amostras_suficientes_para_cauda(self):
         a = medicao()

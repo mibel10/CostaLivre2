@@ -21,6 +21,10 @@ CONTADORES = (
 )
 
 
+class TrechoNaoObservado(ValueError):
+    """Há uma medição válida de atraso, mas não um percurso comparável."""
+
+
 def exigir(ok, mensagem):
     if not ok:
         raise ValueError(mensagem)
@@ -52,24 +56,34 @@ def validar(r):
     exigir(numero(r["distanciaAmostrada"]) >= 0, "distância inválida")
     exigir(len(r["trechos"]) == 30, "esperados 30 trechos")
     total = r["atrasos"]
-    tempo = pico = 0
+    tempo = pico = fim_anterior = 0
     somas = dict.fromkeys(CONTAGENS, 0)
     for i, trecho in enumerate(r["trechos"], 1):
         m, ponto = trecho["medicao"], trecho["fim"]
-        exigir(m["amostras"] > 0, f"trecho {i} sem quadros; verifique o pico no JSON")
+        exigir(type(m["amostras"]) is int and m["amostras"] >= 0, "amostras inválidas")
         for chave in CONTAGENS:
             n = m[chave]
             exigir(type(n) is int and 0 <= n <= m["amostras"], "contagem inválida")
             somas[chave] += n
         exigir(m["acima50ms"] >= m["acima100ms"], "contagem de engasgos inválida")
         dt, maximo = numero(m["tempoMs"]), numero(m["picoMs"])
+        fim = numero(ponto["tempoMs"])
+        if not m["amostras"]:
+            # O relógio da Unity atribui um quadro ao segundo de início.
+            # Se terminou depois deste segundo, há um atraso real, não dados perdidos.
+            exigir(dt == maximo == fim == 0 and fim_anterior >= i*1000 - .01,
+                   f"trecho {i} vazio sem cobertura de um quadro anterior")
+            continue
+        exigir(fim_anterior < i*1000 + .01, f"trecho {i} já coberto por quadro anterior")
+        exigir((maximo >= 50) == (m["acima50ms"] > 0) and (maximo >= 100) == (m["acima100ms"] > 0),
+               f"contagens de engasgo incompatíveis com o pico no trecho {i}")
         exigir(0 < maximo <= dt + .01 and dt <= maximo * m["amostras"] + .1,
                f"intervalo {i} inconsistente")
         tempo += dt
         pico = max(pico, maximo)
-        fim = numero(ponto["tempoMs"])
         exigir(i*1000 - .01 <= fim <= i*1000 + maximo + .01 and abs(fim - tempo) < .2,
                f"relógio inconsistente no trecho {i}")
+        fim_anterior = fim
         pos(ponto["posicao"])
         for chave in ("chuva", "noite"):
             exigir(0 <= numero(ponto[chave]) <= 1, f"{chave} inválida")
@@ -105,7 +119,11 @@ def parear(a, b):
         exigir(math.dist(pos(a[chave]), pos(b[chave])) <= 5, f"{chave} diferente")
     exigir(abs(a["distanciaAmostrada"] - b["distanciaAmostrada"]) <=
            max(5, .10 * max(a["distanciaAmostrada"], b["distanciaAmostrada"])), "distâncias diferentes")
-    for i, (ta, tb) in enumerate(zip(a["trechos"], b["trechos"]), 1):
+    trechos = tuple(zip(a["trechos"], b["trechos"]))
+    for i, (ta, tb) in enumerate(trechos, 1):
+        if not ta["medicao"]["amostras"] or not tb["medicao"]["amostras"]:
+            raise TrechoNaoObservado(f"trecho {i} sem ponto de rota durante um travamento comprovado")
+    for i, (ta, tb) in enumerate(trechos, 1):
         p, q = ta["fim"], tb["fim"]
         x, y = pos(p["posicao"]), pos(q["posicao"])
         exigir(math.dist(x, y) <= 8 and abs(x[1] - y[1]) <= 1.5, f"rota ou andar diferente no trecho {i}")

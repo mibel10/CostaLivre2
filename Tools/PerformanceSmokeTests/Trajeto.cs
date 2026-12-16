@@ -35,6 +35,20 @@ internal static class Trajeto
             verificar(!relogio.Avancar(invalido, out _, out _) && relogio.TempoMs == 0);
         verificar(relogio.Avancar(origem + 2.5, out int primeiro, out float pico) && primeiro == 0 && pico == 2500);
         verificar(relogio.Avancar(origem + 3, out int depois, out float seguinte) && depois == 2 && seguinte == 500);
+        foreach (int inicioDaTrava in new[] { 7, 28 })
+        {
+            relogio.Iniciar(origem);
+            for (int i = 1; i <= inicioDaTrava * 60; i++)
+                verificar(relogio.Avancar(origem + i / 60d, out _, out _));
+            double fim = inicioDaTrava + 2d;
+            verificar(relogio.Avancar(origem + fim, out int trechoDaTrava, out float atraso)
+                && trechoDaTrava == inicioDaTrava && atraso == 2000f && relogio.TempoMs == fim * 1000d);
+            if (inicioDaTrava == 28)
+                verificar(relogio.Terminou && !relogio.Avancar(origem + fim + 1d, out _, out _));
+            else
+                verificar(relogio.Avancar(origem + fim + 1d / 60, out int retomou, out _)
+                    && retomou == inicioDaTrava + 2);
+        }
         var picos = new Intervalo();
         foreach (float ms in new[] { 16f, 33f, 2000f / 60f, 50f, 99f, 100f, pico })
             picos.Somar(ms, 60);

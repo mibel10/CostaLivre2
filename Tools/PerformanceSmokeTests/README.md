@@ -76,9 +76,10 @@ manualmente eventos, câmera, quantidade de veículos, carga térmica e versão.
   para o FPS alvo efetivo, ≥50 ms e ≥100 ms. `pico` é o contexto observado ao
   fim do maior quadro, não a prova de qual sistema causou o atraso.
 - `trechos`: 30 intervalos. Cada quadro é contado no segundo em que começou.
-  Um travamento longo pode deixar intervalos vazios; não são FPS zero nem
-  amostras fabricadas. Preserve o JSON para investigação mesmo se o comparador
-  recusar esse par. `fim.tempoMs` mede o instante de encerramento do trecho.
+  Um travamento longo pode deixar intervalos vazios. Só são aceitos se o
+  fim do quadro anterior cobrir o intervalo inteiro. Não viram FPS zero nem
+  posições inventadas. Sem ponto observado, o A/B não compara aquela rota.
+  `fim.tempoMs` mede o instante de encerramento do trecho.
 - Médias de CPU/GPU vêm de janelas disponíveis. Contadores ausentes usam -1
   e zero amostras. Lows usam a média do tempo dos piores 1% e 0,1% convertida
   em FPS; abaixo de 100 e 1.000 quadros, respectivamente, mostram N/D.
@@ -234,10 +235,12 @@ respectivamente. Memória indisponível não é relatada como pico zero.
   média ≥60 FPS, P95 ≤1000/60 ms, P99 ≤2000/60 ms e nenhum quadro ≥50 ms.
   No A/B exige também redução ≥40% de draw calls e ≥30% de memória Unity
   em **cada rota**, com todos os pares válidos.
-- **1**: algum limite verificável não foi atendido.
-- **2**: coleta inválida, incompleta ou não comparável. Verifique a janela
-  indicada, inclusive travamentos longos que deixem um trecho vazio.
-- **3**: série curta válida ou cobertura insuficiente de contadores no A/B.
+- **1**: algum limite verificável não foi atendido, inclusive quando um
+  travamento medido deixa um ou mais segundos sem novos quadros.
+- **2**: coleta inválida, incompleta ou não comparável. Um segundo sem
+  amostras e sem cobertura pelo relógio do quadro anterior indica lacuna.
+- **3**: série curta válida ou A/B inconclusivo por falta de contadores
+  ou de um ponto de rota durante um travamento na série de referência.
 
 O tempo medido é o intervalo de quadros do jogo, não a apresentação física no
 painel. Medir uma série ou passar o limite acima não prova 60 FPS em outros

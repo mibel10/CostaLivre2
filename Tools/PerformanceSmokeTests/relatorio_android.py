@@ -10,7 +10,7 @@ from statistics import median
 import sys
 
 from android import CICLOS, pacote
-from comparar import CONTADORES, PERFIL, exigir, numero, parear, pos, validar
+from comparar import CONTADORES, PERFIL, TrechoNaoObservado, exigir, numero, parear, pos, validar
 
 # (nome, X, Z, velocidade alvo m/s, hora, margem de arranque)
 ROTAS = (("Bairro", -30, 29, 4.7, 9, 6), ("Combate", 15, 265, 0, 9, 2),
@@ -87,8 +87,11 @@ def conferir_janela(registro, coleta, i, anterior):
                6 <= p["quadrosComReacao"] <= p["quadrosEmCombate"], "confronto sem reação ou incompleto")
     else:
         exigir(p["quadrosEmCombate"] == p["quadrosComReacao"] == 0, "confronto inesperado")
+    ultimo_ponto = None
     for j, trecho in enumerate(m["trechos"], 1):
-        q = trecho["fim"]
+        if not trecho["medicao"]["amostras"]:
+            continue  # validar() já conferiu o relógio; não invente posição ou clima.
+        q = ultimo_ponto = trecho["fim"]
         for k in ("chuva", "noite"):
             exigir(abs(q[k] - int(nome == "ChuvaNoite")) <= .03, f"{k} diferente no segundo {j}")
         exigir(q["procurado"] == 0, f"perseguição inesperada no segundo {j}")
@@ -99,7 +102,7 @@ def conferir_janela(registro, coleta, i, anterior):
                f"fora da rota no segundo {j}")
         if j >= 4:
             exigir(abs(q["velocidadeMps"] - velocidade) <= 1, f"velocidade diferente no segundo {j}")
-    exigir(math.dist(pos(m["fim"]), pos(m["trechos"][-1]["fim"]["posicao"])) < .1,
+    exigir(math.dist(pos(m["fim"]), pos(ultimo_ponto["posicao"])) < .1,
            "ponto final incompatível")
     exigir(type(m["gcGeracao0"]) is int and m["gcGeracao0"] >= 0, "contagem GC inválida")
     return fim
@@ -149,13 +152,19 @@ def conferir_par(a, b):
            "A e B precisam de revisões e builds distintos")
     exigir(ra[0]["percurso"]["termicoInicial"] == rb[0]["percurso"]["termicoInicial"],
            "estado térmico inicial diferente")
+    sem_ponto = None
     for i, (x, y) in enumerate(zip(ra, rb)):
         try:
             comparar_perfis(x, y)
             exigir(x["percurso"]["bateria"] == y["percurso"]["bateria"], "estado da bateria diferente")
             parear(x["medicao"], y["medicao"])
+        except TrechoNaoObservado as erro:
+            if sem_ponto is None:
+                sem_ponto = f"par {i:03}: {erro}"
         except ValueError as erro:
             raise ValueError(f"par {i:03}: {erro}") from erro
+    if sem_ponto is not None:
+        raise TrechoNaoObservado(sem_ponto)
 
 
 def passa(m):
@@ -191,6 +200,9 @@ def relatar(serie):
             f'pico Unity {pico} · '
             f'GC0 {sum(m["gcGeracao0"] for m in ms)} · térmico máx. {termica if termica >= 0 else "N/D"} · '
             f'escala {min(m["escalaMin"] for m in ms)}–{max(m["escalaMax"] for m in ms)}%']
+        vazios = sum(not t["medicao"]["amostras"] for m in ms for t in m["trechos"])
+        if vazios:
+            linhas.append(f"  Segundos sem novo quadro, cobertos por travamento: {vazios}.")
         if len(fps) >= 20:
             blocos = [median(fps[j:j+10]) for j in range(0, len(fps), 10)]
             linhas.append("  FPS por bloco de 15 min medidos na série: " + " → ".join(f"{b:.3f}" for b in blocos))
@@ -274,8 +286,12 @@ def main():
             b = carregar(args.depois)
             codigo, texto = relatar(b)
             print(texto)
-            print(diferencas(a, b))
-            codigo_metas, relatorio_metas = apurar_metas(a, b)
+            try:
+                print(diferencas(a, b))
+                codigo_metas, relatorio_metas = apurar_metas(a, b)
+            except TrechoNaoObservado as erro:
+                print(f"A/B inconclusivo: {erro}.")
+                return 1 if codigo == 1 else 3
             print(relatorio_metas)
             codigo = 1 if 1 in (codigo, codigo_metas) else 3 if 3 in (codigo, codigo_metas) else 0
         return codigo

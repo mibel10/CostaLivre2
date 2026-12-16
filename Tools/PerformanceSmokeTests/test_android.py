@@ -1,5 +1,7 @@
 """Sessões sintéticas para as portas de validação. Nenhuma medição de hardware."""
+import contextlib
 import copy
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -8,7 +10,7 @@ from unittest.mock import patch
 
 import android
 import relatorio_android as laudo
-from test_comparar import medicao
+from test_comparar import congelar, medicao
 
 SHA = "a" * 40
 
@@ -184,6 +186,28 @@ class Roteiro(unittest.TestCase):
         self.assertIn("0,1% low mínimo N/D", texto)
         self.assertIn("pico Unity N/D", texto)
         self.assertIn("alvo efetivo 60 FPS", texto)
+
+    def test_trava_longa_e_falha_de_desempenho_nao_dados_invalidos(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a", Path(d) / "b"
+            antes, depois = coleta(), dict(coleta(), ensaio="2"*32, revisao="b"*40)
+            gravar(a, antes)
+            gravar(b, depois)
+            for i, inicio in ((0, 7), (1, 28)):
+                r = janela(i, depois)
+                m = congelar(r["medicao"], inicio, 2)
+                if i == 1:
+                    r["percurso"]["quadrosEmCombate"] = m["amostras"]
+                (b/"janelas"/f"{i:03}.json").write_text(json.dumps(r), encoding="utf-8")
+            rodada = laudo.carregar(b)
+            codigo, texto = laudo.relatar(rodada)
+            self.assertEqual(codigo, 1)
+            self.assertIn("Meta de 60 FPS reprovada em 2 janela(s): 000, 001", texto)
+            self.assertEqual(texto.count("Segundos sem novo quadro, cobertos por travamento: 1."), 2)
+            saida = io.StringIO()
+            with patch("sys.argv", ["laudo", str(a), str(b)]), contextlib.redirect_stdout(saida):
+                self.assertEqual(laudo.main(), 1)
+            self.assertIn("A/B inconclusivo: par 000", saida.getvalue())
 
     def test_nao_arredonda_para_sessenta(self):
         m = janela(0, coleta())["medicao"]

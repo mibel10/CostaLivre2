@@ -436,6 +436,11 @@ namespace CostaLivre
         private int cachedScoreS1;
         private int cachedSeconds;
         private bool cachedGoldenGoal;
+        // Textos comuns aos eventos de IMGUI da partida, sem guardar nomes de jogadores.
+        private (int rodada, bool portugues, string estado) chaveLiga;
+        private string textoLiga;
+        private (string chute, string toque, string desarme, string sair, bool controle, bool portugues) chaveComandos;
+        private string textoComandos, textoSair;
         private bool liberada;
         internal bool Networked => match == null;
         internal bool BotContinuation { get; private set; }
@@ -627,15 +632,27 @@ namespace CostaLivre
             if (view.liga is >= 1 and <= 3)
             {
                 int rodada = view.liga - 1;
-                state = $"{CostaLigaDaOrla.Quadra(rodada)} · {CostaLigaDaOrla.Bairro(CostaLigaDaOrla.Mandante(rodada))} × " +
-                    $"{CostaLigaDaOrla.Bairro(CostaLigaDaOrla.Visitante(rodada))} · {state}";
+                var chave = (rodada, Portuguese, state);
+                if (chaveLiga != chave)
+                {
+                    textoLiga = $"{CostaLigaDaOrla.Quadra(rodada)} · {CostaLigaDaOrla.Bairro(CostaLigaDaOrla.Mandante(rodada))} × " +
+                        $"{CostaLigaDaOrla.Bairro(CostaLigaDaOrla.Visitante(rodada))} · {state}";
+                    chaveLiga = chave;
+                }
+                state = textoLiga;
             }
             GUI.Label(new Rect(x, y + 36f, width, 20f), state, messageStyle);
-            string controls = L($"{shoot} Shoot  ·  {tap} Tap  ·  {tackle} Tackle",
-                $"{shoot} Chutar  ·  {tap} Toque curto  ·  {tackle} Desarmar");
-            GUI.Label(new Rect(x + 5f, y + 55f, width - 10f, 26f), controls, messageStyle);
-            if (CostaUi.NativeButton(new Rect(x, y + 89f, 124f, 31f),
-                gamepad ? L($"Exit ({exit})", $"Sair ({exit})") : L("Exit", "Sair")))
+            var comandos = (shoot, tap, tackle, exit, gamepad, Portuguese);
+            if (textoComandos == null || chaveComandos != comandos)
+            {
+                textoComandos = Portuguese
+                    ? $"{shoot} Chutar  ·  {tap} Toque curto  ·  {tackle} Desarmar"
+                    : $"{shoot} Shoot  ·  {tap} Tap  ·  {tackle} Tackle";
+                textoSair = gamepad ? L("Exit (", "Sair (") + exit + ")" : L("Exit", "Sair");
+                chaveComandos = comandos;
+            }
+            GUI.Label(new Rect(x + 5f, y + 55f, width - 10f, 26f), textoComandos, messageStyle);
+            if (CostaUi.NativeButton(new Rect(x, y + 89f, 124f, 31f), textoSair))
             {
                 close();
                 return;

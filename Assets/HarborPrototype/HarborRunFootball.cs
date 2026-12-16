@@ -87,9 +87,13 @@ namespace CostaLivre
 
         private string FootballName(int id)
         {
-            foreach (CostaSession.RosterEntry entry in session.FootballRoster)
+            var roster = session.FootballRoster;
+            for (int i = 0; i < roster.Count; i++)
+            {
+                var entry = roster[i];
                 if (entry.id == id)
                     return entry.name;
+            }
             return L("Player", "Jogador");
         }
 
@@ -100,10 +104,11 @@ namespace CostaLivre
             string name = FootballName(session.FootballInviteFrom);
             string shortcut = CostaTouch.Available ? L("Open Pause", "Abra a pausa")
                 : gamepad ? padBindings.Name(13) : "TAB";
-            float width = Mathf.Min(Screen.safeArea.width - 16f, 430f);
-            Rect panel = new(Screen.safeArea.center.x - width * .5f, Screen.height - Screen.safeArea.yMax + 17f, width, 34f);
-            GUI.Box(panel, L($"{name} invited you to beach football · {shortcut}",
-                $"{name} convidou você para o futebol de areia · {shortcut}"));
+            Rect safe = Screen.safeArea;
+            float width = Mathf.Min(safe.width - 16f, 430f);
+            Rect panel = new(safe.center.x - width * .5f, Screen.height - safe.yMax + 17f, width, 34f);
+            GUI.Box(panel, name + L(" invited you to beach football · ",
+                " convidou você para o futebol de areia · ") + shortcut);
         }
 
         private void DrawFootballLobby()
@@ -120,7 +125,7 @@ namespace CostaLivre
             {
                 string name = FootballName(from);
                 GUI.Label(new Rect(x + 13f, y + 29f, width - 26f, 26f),
-                    L($"Invitation from {name}", $"Convite de {name}"));
+                    L("Invitation from ", "Convite de ") + name);
                 float buttonWidth = (width - 32f) * .5f;
                 if (CostaUi.Button(new Rect(x + 13f, y + 57f, buttonWidth, 33f),
                     L("Accept", "Aceitar"), GUI.skin.button))
@@ -132,7 +137,7 @@ namespace CostaLivre
             else
             {
                 int invited = session.FootballInvited;
-                string title = invited > 0 ? L($"Waiting for {FootballName(invited)}", $"Aguardando {FootballName(invited)}")
+                string title = invited > 0 ? L("Waiting for ", "Aguardando ") + FootballName(invited)
                     : L("Invite someone from this room", "Convide alguém desta sala");
                 GUI.Label(new Rect(x + 13f, y + 29f, width - 26f, 26f), title);
                 DrawFootballRoster(x, y, width, height);
@@ -148,19 +153,19 @@ namespace CostaLivre
         private void DrawFootballRoster(float x, float y, float width, float height)
         {
             int pageSize = Mathf.Clamp(Mathf.FloorToInt((height - 154f) / 33f), 1, FootballPageSize);
-            int count = Mathf.Max(0, session.FootballRoster.Count - 1);
+            var roster = session.FootballRoster;
+            int count = Mathf.Max(0, roster.Count - 1);
             int last = Mathf.Max(0, (count - 1) / pageSize);
             footballPage = Mathf.Clamp(footballPage, 0, last);
             int skip = footballPage * pageSize;
             int row = 0;
-            foreach (CostaSession.RosterEntry entry in session.FootballRoster)
+            for (int i = 0; i < roster.Count && row < pageSize; i++)
             {
+                var entry = roster[i];
                 if (entry.id == session.Local?.id || skip-- > 0)
                     continue;
-                if (row >= pageSize)
-                    break;
                 if (CostaUi.Button(new Rect(x + 13f, y + 58f + row * 33f, width - 26f, 29f),
-                    L($"Invite {entry.name}", $"Convidar {entry.name}"), GUI.skin.button))
+                    L("Invite ", "Convidar ") + entry.name, GUI.skin.button))
                     session.Request(lobbyDaLiga ? "football_liga" : "football_invite", entry.id);
                 row++;
             }

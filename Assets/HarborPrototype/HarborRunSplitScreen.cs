@@ -149,13 +149,18 @@ namespace CostaLivre
             {
                 if (esperandoControles)
                 {
+                    // O mesmo dispositivo pode reaparecer sem precisar de nova
+                    // atribuição. Não solte a pausa com a janela em segundo plano.
+                    if (!Application.isFocused) return true;
                     LimitarControlesLocais();
                     RestaurarRelogioLocal();
                     RestaurarDoFoco();
                     ClearFootInput();
                     miraAlternadaP2 = false;
-                    if (!inMenu && overlay == FieldOverlay.None && Application.isFocused)
+                    if (!inMenu && overlay == FieldOverlay.None)
                         SetCursor(true);
+                    // O A pedido pela tela de reconexão não é um salto do P2.
+                    return true;
                 }
                 return false;
             }

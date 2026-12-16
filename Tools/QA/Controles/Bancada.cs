@@ -13,7 +13,7 @@ namespace UnityEngine
     }
     static class QualitySettings { internal static int vSyncCount; }
     static class Debug { public static void LogWarning(string msg) => throw new Exception(msg); }
-    static class Time { internal static int frameCount; internal static float realtimeSinceStartup; }
+    static class Time { internal static int frameCount; internal static float realtimeSinceStartup, timeScale = 1f; }
     static class PlayerPrefs
     {
         public static bool HasKey(string chave) => false;
@@ -39,6 +39,12 @@ namespace UnityEngine
 }
 namespace UnityEngine.InputSystem
 {
+    class Gamepad
+    {
+        internal static Gamepad[] all;
+        internal bool added = true, enabled = true;
+        internal readonly Botao buttonSouth = new();
+    }
     enum Key { F, T, H, B, Enter, NumpadEnter, Escape, F6, F7 }
     class Botao
     {
@@ -97,7 +103,8 @@ namespace CostaLivre
         private readonly Sala session = new(), deathScreen = new();
         private class Sala
         {
-            public bool Online = true, BlocksGameplay;
+            public bool Online = true, BlocksGameplay, BlocksWorld;
+            public void Stop() {}
             public int pedidos;
             public void Request(string acao, int valor)
             {
@@ -113,6 +120,45 @@ namespace CostaLivre
         private void AbrirPlanejadorDeGolpe() => overlay = FieldOverlay.Heists;
         private void SendOnlineChat(string texto) => enviada = texto;
         private static string L(string en, string pt) => CostaText.L(en, pt);
+
+        private Gamepad primeiroPad = new(), secondPad = new();
+        private readonly object secondPlayer = new(), football;
+        private readonly Sala minigames = new(), haptics = new();
+        private bool esperandoControles, miraAlternadaP2, pausedForFocus, aplicativoSuspenso;
+        private float escalaAntesDosControles, escalaAntesDaSuspensao;
+        private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
+        private void LimitarControlesLocais() {}
+        private void ClearFootInput() {}
+        private void StopSplitScreen() => throw new Exception("2P encerrado ao reconectar");
+
+        private void TestarRetomadaDaDupla()
+        {
+            session.Online = false;
+            Gamepad.all = new[] { primeiroPad, secondPad };
+            foreach (bool perdeuFoco in new[] { false, true })
+            {
+                Time.timeScale = .75f;
+                secondPad.added = false;
+                Exigir(AtualizarControlesLocais() && Time.timeScale == 0f, "controle desconectado não pausou");
+                if (perdeuFoco)
+                {
+                    Application.isFocused = false;
+                    PausarPorFoco();
+                    secondPad.added = true;
+                    Exigir(AtualizarControlesLocais() && esperandoControles && Time.timeScale == 0f,
+                        "2P retomou em segundo plano");
+                    Application.isFocused = true;
+                    RestaurarDoFoco();
+                }
+                secondPad.added = true;
+                secondPad.buttonSouth.wasPressedThisFrame = true;
+                Exigir(AtualizarControlesLocais() && !esperandoControles && Time.timeScale == .75f,
+                    "A do controle recuperado não pode provocar um salto");
+                secondPad.buttonSouth.wasPressedThisFrame = false;
+                Exigir(!AtualizarControlesLocais(), "2P continuou bloqueado depois da retomada");
+            }
+            Time.timeScale = 1f;
+        }
 
         private Bancada()
         {
@@ -212,6 +258,7 @@ namespace CostaLivre
             vsync = true;
             ApplyFrameSettings();
             Exigir(Application.targetFrameRate == limite && QualitySettings.vSyncCount == (limite < 0 ? 0 : 1), "limite/VSync");
+            TestarRetomadaDaDupla();
             CostaPreferencias.Encerrar();
         }
 

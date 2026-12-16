@@ -1,4 +1,4 @@
-"""Reproduz conflitos de teclado e reabre preferências reais em processos isolados."""
+"""Reproduz conflitos de teclado, foco em 2P e reabre preferências em processos isolados."""
 import os
 import shutil
 import subprocess
@@ -31,14 +31,22 @@ with tempfile.TemporaryDirectory(prefix="costa-teclas-") as temp:
     cap = trecho("HarborMenu.cs", "private static int FrameCapValido(", "private static void SetFullscreen(")
     prefs = trecho("HarborMenu.cs", "private int frameCap = FrameCapValido(", "private bool vsync =")
     vsync = trecho("HarborMenu.cs", "private bool vsync =", ";") + ";"
+    foco = trecho("HarborRun.cs", "private void PausarPorFoco()", "private void OnApplicationPause(")
+    dupla = trecho("HarborRunSplitScreen.cs", "private void RestaurarRelogioLocal()", "private void MostrarReconexaoControles()")
+    pad = trecho("CostaUi.cs", "internal static bool PadValido(", "internal static Gamepad MenuPad")
     (pasta / "Trechos.cs").write_text("""
 using UnityEngine;
 using UnityEngine.InputSystem;
 using PlayerPrefs = CostaLivre.CostaPreferencias;
 namespace CostaLivre;
+internal static class CostaUi
+{
+    private static void Update(bool capturando, bool confirmTouchOnRelease, int scope, bool permitirTeclado) {}
+""" + pad + """
+}
 internal partial class Bancada
 {
-""" + prefs + vsync + cap + chat + """
+""" + prefs + vsync + cap + chat + foco + dupla + """
     private void Quadro()
     {
 """ + f6 + """

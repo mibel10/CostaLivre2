@@ -10,6 +10,7 @@ internal static class Program
         TestarDuplaRodaESkins();
         TestarPortaMalasArsenal();
         TestarOrlaGramERecompensaViral();
+        TestarNoticiasDaOrla();
         TestarAtributosFisicosEMoteis();
         TestarRadioCarroForteEncontrosEClima();
         TestarMigracaoSaveLegadoLeonida();
@@ -73,10 +74,55 @@ internal static class Program
         var save = CostaOrlaGramSave.Validar(null);
         for (int i = 0; i < 5; i++)
             og.RegisterEvent(save, "#ViceChaos", 15, "@orla_live", "Chaos in Vice!", "Caos em Vice!");
-        Assert(save.viralFame == 75 && save.bountyActive && og.Feed.Count == 6,
+        Assert(save.viralFame == 75 && save.bountyActive && og.Feed.Count == 5,
             "OrlaGram deve acumular fama viral, ativar bounty e limitar feed.");
+        og.RegisterEvent(save, "#Pista", 0, "@orla_live", "A", "A");
+        og.RegisterEvent(save, "#Porto", 0, "@cais", "B", "B");
+        Assert(og.Feed.Count == 6 && og.Feed[0].Author == "@cais", "Manter as seis publicações mais recentes.");
         Assert(CostaOrlaGram.TryCollectViralBounty(save, out int reward) && reward > 900,
             "Deve permitir coletar recompensa viral.");
+    }
+
+    private static void TestarNoticiasDaOrla()
+    {
+        var rede = new CostaOrlaGram();
+        var save = CostaOrlaGramSave.Validar(null);
+        rede.AcompanharFoto(0);
+        rede.AcompanharFoto(2);
+        Assert(rede.Feed.Count == 0, "Sem post inventado na abertura ou desfecho sem missão.");
+        rede.RegisterEvent(save, "#CostaCrime", 12, "@vizinha", "Live", "Ao vivo");
+        for (int i = 0; i < 500; ++i) rede.AcompanharFoto(1);
+        rede.AcompanharFoto(2);
+        rede.AcompanharFoto(2);
+        Assert(rede.Feed.Count == 3 && rede.Feed[0].Pt.Contains("negativo") && rede.Feed[0].En.Contains("negative"),
+            "Adesão e resgate geram um post cada, com os dois idiomas.");
+        rede.AcompanharFoto(0);
+        rede.AcompanharFoto(1);
+        rede.AcompanharFoto(3);
+        Assert(rede.Feed.Count == 5 && !rede.Feed[0].Pt.Contains("Salvamos"), "Abandono não anuncia resgate.");
+        var visivel = new Vector3(.5f, .5f, 4f);
+        Assert(CostaOrlaGram.NoCampoDeVisao(9, visivel) && !CostaOrlaGram.NoCampoDeVisao(1600, visivel) &&
+            !CostaOrlaGram.NoCampoDeVisao(9, new Vector3(.5f, .5f, -4f)) &&
+            !CostaOrlaGram.NoCampoDeVisao(9, new Vector3(1.1f, .5f, 4f)), "Só notícias próximas e à vista.");
+        Assert(!rede.InicioDoDesvio(false) && rede.InicioDoDesvio(true), "Início de desvio confirmado.");
+        rede.PublicarDesvio();
+        for (int i = 0; i < 500; ++i)
+            Assert(!rede.InicioDoDesvio(true), "Não repetir batida ou mostrá-la a quem chegou depois.");
+        Assert(rede.Feed.Count == 6 && rede.Feed[0].Pt.Contains("batida") && save.viralFame == 12 &&
+            save.postsCount == 1 && save.lastTag == "#CostaCrime", "Notícia não muda o save nem a fama.");
+        rede.ReiniciarNoticias(true);
+        Assert(!rede.InicioDoDesvio(true) && rede.Feed.Count == 1 && rede.Feed[0].Author == "@vizinha",
+            "Reset não republica colisão anterior nem apaga publicação viral.");
+        Assert(!rede.InicioDoDesvio(false) && rede.InicioDoDesvio(true), "Novo desvio independente.");
+        float ate = CostaRadio.ValidadeDoAviso(12f, 0f, true, 2, true, true);
+        Assert(ate == 17f && CostaRadio.ValidadeDoAviso(13f, ate, true, 2, true, false) == ate &&
+            CostaRadio.ValidadeDoAviso(17f, ate, true, 2, true, false) == 0f,
+            "Boletim não renova por quadro.");
+        Assert(CostaRadio.ValidadeDoAviso(13f, ate, true, 0, true, true) == 0f &&
+            CostaRadio.ValidadeDoAviso(13f, ate, false, 2, true, true) == 0f &&
+            CostaRadio.ValidadeDoAviso(13f, ate, true, 2, false, false) == 0f &&
+            CostaRadio.ValidadeDoAviso(13f, 0f, true, 2, true, false) == 0f,
+            "Sem boletim se rádio desligado, a pé, desvio encerrado ou não presenciado.");
     }
 
     private static void TestarAtributosFisicosEMoteis()

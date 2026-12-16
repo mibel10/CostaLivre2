@@ -23,6 +23,22 @@ namespace CostaLivre
         private float nextNewsAt;
         internal string CurrentTicker { get; private set; } = "";
 
+        // O trânsito confirma a manobra já realizada. Não anunciar via fechada
+        // nem manter a mensagem depois de sair do carro ou desligar a estação.
+        private float desvioAte;
+        internal string AvisoDeTransito => desvioAte > 0f && Time.time < desvioAte
+            ? L("FM · Route 02: drivers detoured around a crash", "FM · Linha 02: desvio após batida na orla") : "";
+
+        internal static float ValidadeDoAviso(float agora, float ate, bool emCarro, int estacao,
+            bool desvio, bool presenciou)
+        {
+            if (!emCarro || estacao == 0 || !desvio) return 0f;
+            if (presenciou) return agora + 5f;
+            return agora < ate ? ate : 0f;
+        }
+
+        internal void LimparAviso() => desvioAte = 0f;
+
         internal CostaRadio(Transform parent)
         {
             var go = new GameObject("Santa Luz Radio");
@@ -35,6 +51,7 @@ namespace CostaLivre
 
         internal void CycleStation(int dir)
         {
+            LimparAviso();
             Station = (Station + dir + StationNames.Length) % StationNames.Length;
             if (Station == 0)
             {
@@ -50,8 +67,11 @@ namespace CostaLivre
             }
         }
 
-        internal void Tick(bool inVehicle, int wantedLevel, bool storming, int viralFame)
+        internal void Tick(bool inVehicle, int wantedLevel, bool storming, int viralFame,
+            bool desvio, bool presenciou)
         {
+            if (desvioAte > 0f || presenciou)
+                desvioAte = ValidadeDoAviso(Time.time, desvioAte, inVehicle, Station, desvio, presenciou);
             if (!inVehicle || Station == 0)
             {
                 if (source.isPlaying) source.Pause();
@@ -77,16 +97,13 @@ namespace CostaLivre
         internal static string BuildLiveBulletin(int wantedLevel, bool storming, int viralFame)
         {
             if (wantedLevel >= 3)
-                return L("NEWS: Police chopper chasing suspect across Santa Luz!",
-                         "PLANTÃO: Helicóptero da polícia em perseguição por Santa Luz!");
+                return L("NEWS: Police search in Santa Luz.", "PLANTÃO: Buscas policiais em Santa Luz.");
             if (storming)
-                return L("NEWS: Tropical storm warning! Coastal roads flooded.",
-                         "PLANTÃO: Alerta de tempestade tropical! Vias da orla alagadas.");
+                return L("NEWS: Heavy rain in Santa Luz.", "PLANTÃO: Chuva forte em Santa Luz.");
             if (viralFame >= 60)
                 return L("NEWS: Viral outlaw trending on OrlaGram — bounty active!",
                          "PLANTÃO: Foragido viralizando no OrlaGram — recompensa ativa!");
-            return L("NEWS: Smooth traffic along Vice Boulevard.",
-                     "PLANTÃO: Trânsito tranquilo no Boulevard Vice.");
+            return StationNames[4];
         }
 
         private void EnsureClip(int station)

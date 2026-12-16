@@ -728,6 +728,15 @@ namespace CostaLivre
             yield return 1f;
         }
 
+        private bool ViDesvioDaOrla(Vector3 ponto)
+        {
+            // Uma única projeção e, no máximo, uma consulta de oclusão por incidente.
+            Vector3 alvo = ponto + Vector3.up * 2.1f;
+            return CostaOrlaGram.NoCampoDeVisao((player.transform.position - ponto).sqrMagnitude,
+                followCamera.WorldToViewportPoint(alvo)) &&
+                !Physics.Linecast(followCamera.transform.position, alvo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
         private void DesenharCelular()
         {
             bool online = session?.Online == true;
@@ -740,7 +749,7 @@ namespace CostaLivre
 
             phone.Draw(
                 acc, CurrentCash, bankPersonal, CurrentDirtyCash, wLevel, empire, crew, raid,
-                orlaGram, acc?.orlaGram, online,
+                online ? null : orlaGram, online ? session.OrlaGramState : acc?.orlaGram, online,
                 onDeliverCar: () =>
                 {
                     int targetCar = acc?.activeGarageVehicle >= 0 ? acc.activeGarageVehicle : 0;
@@ -2926,8 +2935,16 @@ namespace CostaLivre
                             ShowWorldNotice(radio?.CurrentTicker ?? "");
                         }
                     }
+                    bool emSolo = IsSinglePlayer;
+                    bool noticiaSolo = emSolo && secondPlayer == null;
+                    Vector3 pontoDesvio = default;
+                    bool desvio = emSolo && traffic.DesvioNaOrla(out pontoDesvio);
+                    bool presenciou = orlaGram.InicioDoDesvio(desvio) && noticiaSolo && ViDesvioDaOrla(pontoDesvio);
+                    if (presenciou) orlaGram.PublicarDesvio();
+                    orlaGram.AcompanharFoto(noticiaSolo ? noticiaSantaLuz : 0);
                     radio?.Tick(car != null, session.Online ? session.Local.wantedLevel : wantedLevel,
-                        worldWeather.Rain > 0.6f, jobs?.Account?.orlaGram?.viralFame ?? 0);
+                        worldWeather.Rain > 0.6f, (session.Online ? session.OrlaGramState : jobs?.Account?.orlaGram)?.viralFame ?? 0,
+                        noticiaSolo && desvio, presenciou);
                     if (!session.Online)
                     {
                         if (witnessPhone.Tick(Time.deltaTime, player.transform.position,
@@ -6277,6 +6294,8 @@ namespace CostaLivre
             vozFrete?.Parar();
             EncerrarAberturaDaOrla(false);
             CancelarChamado();
+            orlaGram.ReiniciarNoticias(traffic?.DesvioNaOrla(out _) == true);
+            radio?.LimparAviso();
             mergulhoSolo = false;
             if (!session.Online)
                 barcoSolo = new CostaArquipelago.Barco();
@@ -7245,6 +7264,8 @@ namespace CostaLivre
                 notice = session.Online ? AvisoDaProcuraOnline() : pursuit ? policeSystem?.StatusBanner ?? "" : "";
             if (notice.Length == 0 && !session.Online && territories != null && territories.Banner.Length > 0)
                 notice = territories.Banner;
+            if (notice.Length == 0 && car != null && IsSinglePlayer && radio != null)
+                notice = radio.AvisoDeTransito;
             if (notice.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.InfiniteNitro)
                 notice = car.NitroActive ? L("NITRO BOOST", "NITRO ATIVO") : L("Infinite nitro", "Nitro infinito");
             else if (notice.Length == 0 && car != null && car.HasNitro)

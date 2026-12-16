@@ -228,7 +228,7 @@ namespace CostaLivre
                 {
                     var p = posts[i];
                     float py = y + 24f + i * 58f;
-                    GUI.Label(new Rect(x, py, w, 16f), $"{p.Author}  ♥ {p.Likes}", labelStyle);
+                    GUI.Label(new Rect(x, py, w, 16f), p.Likes == 0 ? p.Author : $"{p.Author}  ♥ {p.Likes}", labelStyle);
                     GUI.Label(new Rect(x, py + 16f, w, 38f), p.Text, smallStyle);
                 }
             }

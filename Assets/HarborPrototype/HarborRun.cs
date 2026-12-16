@@ -205,6 +205,7 @@ namespace CostaLivre
         private float hurtPulse;
         private HarborWeather.Conditions worldWeather;
         private CostaCitizenWeather climaDosMoradores;
+        private CostaMotofreteDaOrla motofreteDaOrla;
         private float cityNight;
         private float lastCarNight = -1f;
         private float lastCarGrip = -1f;
@@ -1050,6 +1051,8 @@ namespace CostaLivre
             cars[10] = new(harbor, transform, new Vector3(-9, 0, 71), 92f, new Color(.82f, .72f, .50f));
             cars[11] = new(harbor, transform, new Vector3(-35, 0, 25.5f), 0, new Color(0.61f, 0.32f, 0.11f), style: CostaVehicle.Style.StreetBike);
             yield return .78f;
+            motofreteDaOrla = new CostaMotofreteDaOrla(harbor, transform);
+            yield return .781f;
             cars[12] = new(harbor, transform, new Vector3(-78, 0, 115), 180, new Color(0.25f, 0.27f, 0.28f), style: CostaVehicle.Style.Cruiser);
             cars[13] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[0].Center - 3.25f), 94f, new Color(0.36f, 0.52f, 0.57f));
             cars[14] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[1].Center - 3), 90, new Color(0.34f, 0.39f, 0.53f), style: CostaVehicle.Style.Executive);
@@ -1873,6 +1876,7 @@ namespace CostaLivre
             worldBeacon?.Dispose();
             farolDaProva?.Dispose();
             opticaDaCena.Liberar();
+            motofreteDaOrla?.Liberar();
             atmosphere?.Release();
             venues?.Release();
             livingWorld?.Release();
@@ -2571,6 +2575,8 @@ namespace CostaLivre
             float temporalLocal = rede ? 0f : temporal;
             // Preservar a chuva de fundo antes de recortá-la pela posição da câmera.
             climaDosMoradores = new CostaCitizenWeather(weather.Rain, weather.Mist, temporalDaOrla: temporalLocal);
+            motofreteDaOrla?.Atualizar(worldReady && !rede && (!inMenu || pauseMenu), observador,
+                secondPlayer != null ? secondPlayer.transform : null, climaDosMoradores);
             if (temporal > 0f)
                 weather = weather.ComTemporalDaOrla(temporal, observador);
             worldWeather = weather;

@@ -14,3 +14,5 @@ Triagem: contador de deslocamento dependente da taxa de quadros e busca de conve
 Lote 1 publicado em `f1a168af261873ed067091a7502ab843962e9012`: `Assets/HarborPrototype/CostaCitizenRules.cs`, `Assets/HarborPrototype/CostaLivingWorld.cs`, `Tools/CitizenSmokeTests/Program.cs`. 176.402 verificações. Próximo: equilibrar elegibilidade das conversas e verificar interrupções.
 
 Lote 2 `262596c5735e3071b3bcd353a31dcb837ce986a8`: `Assets/HarborPrototype/CostaCitizenRules.cs`, `Assets/HarborPrototype/CostaLivingWorld.cs`, `Tools/CitizenSmokeTests/Program.cs`. Encerrada a onda. Próxima rodada: só aposentar corpo preso depois de validar destino distinto, invisível e acessível.
+
+Lote 3 `a7ead27b3e544ab2e142b60251b545ffd1965ea9` integrado. Preservadas vida, geração e corpo. Falta verificar paredes e NavMesh na cena real. Segunda rodada fechada.

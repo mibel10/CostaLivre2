@@ -23,3 +23,5 @@ Após rotação: 03, 06, 13 e 14 encerraram suas rodadas. Ativos: 04, 05, 12, 15
 Após fechamento da 15, 02 retomou investigação de bloqueio de combate/missões. Ativos: 02, 04, 05, 12, 16 e 17. 18 mobilizados; sem afirmar horas efetivas de processamento.
 
 12 e 16 concluíram a rodada; 14 e 09 retomaram provas curtas. 02 prioriza hitbox fictícia da missão. 17 encerra análise de conflito de escritores. 04 segue em recuperação de pedestres e 05 em verificação de saída local.
+
+Onda atual: 01 (UX de seletor sob leitura temporária), 02 (hitbox virtual da missão), 03 (build Android), 09 (parada breve), 11 (evacuação veículo host), 14 (UV). 04 e 05 encerraram a segunda rodada, com validação prática pendente.

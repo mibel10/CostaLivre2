@@ -33,3 +33,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Efeitos: 3 casos de falha de síntese com 600 chamadas cada; 12 decisões de volume de 4 alertas com mudo/retomada. Áudio simulado.
 
 - HUD 42.170 Xbox / 51.944 Android / 42.166 padrão em bancada. Saída de emergência: 733/733 com contatos injetados (589/733 antes). Não avalia colisões PhysX ou posicionamento físico na cena real.
+
+- 04.3: 177.344 checagens de cidadãos e 942.705 de trânsito na integração. A/B com 40 sondagens em dublê de malha/visibilidade: posição não muda se inválida; até 1 candidato/tick e sem desalocar/recriar corpo.

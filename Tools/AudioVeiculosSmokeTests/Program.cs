@@ -119,7 +119,11 @@ Exigir(forte.Ganho > fraca.Ganho && forte.Tom < fraca.Tom, "impacto forte soa ma
 Exigir(Batida(24f, .05f, 0f).Ganho < forte.Ganho && Batida(24f, 1f, 1f).Ganho < forte.Ganho,
     "raspão e cabine mais discretos");
 float orla = CostaClimaVisual.Aderencia(.1f, .9f, 58f, 56f);
-Exigir(Math.Abs(Umidade(orla) - .9f) < .0001f && Umidade(1) == 0f, "clima real, com temporal na região");
+// Os dois pontos estão no núcleo da chuva. No lado oeste (x < 22)
+// não há lâmina costeira; no cais a aderência já inclui alagamento.
+float faixaOeste = CostaClimaVisual.Aderencia(.1f, .9f, 21f, 56f);
+Exigir(Math.Abs(Umidade(faixaOeste) - .9f) < .0001f && Umidade(1) == 0f, "temporal sem alagamento");
+Exigir(orla < faixaOeste && Umidade(orla) == 1f, "spray saturado no cais alagado");
 Exigir(Pneu(Textura.Pavimento, orla, true, false, false, 0f).Som == Textura.Agua, "spray na chuva");
 Exigir(Pneu(Textura.Pavimento, 1, true, false, false, 0f).Som == Textura.Silencio, "sem freio a seco");
 Exigir(Pneu(Textura.Pavimento, 1, true, true, false, 0f).Som == Textura.Aro, "pneu furado");

@@ -743,7 +743,7 @@ namespace CostaLivre
             rollDirection = CostaParkour.Planar(direction);
             if (rollDirection == Vector3.zero)
                 rollDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            rollClock = CostaRoll.Duration;
+            rollClock = CostaRoll.Clock(session.Online);
             rollCooldown = CostaRoll.Cooldown;
             rollGroundLost = 0f;
             jumpBufferedUntil = attackBufferedUntil = 0f;

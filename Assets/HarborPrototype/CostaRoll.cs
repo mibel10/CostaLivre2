@@ -22,7 +22,7 @@ namespace CostaLivre
         internal const float PacketGrace = .13f;
         internal const float Cost = .75f;
         internal const float Height = 1f;
-        internal const float PeakSpeed = 10.4f;
+        internal const float PeakSpeed = 14.1f;
         internal const float NetworkPeakSpeed = 7.3f; // Teto da rede no protocolo atual.
         internal const float ExitSpeed = 4.1f;
         internal const float BadPoseBegin = .40f;
@@ -37,7 +37,17 @@ namespace CostaLivre
             0f, -.15f, -.22f, -.24f, -.15f, -.05f, 0f, .034f, .025f, 0f
         };
 
-        internal static float Progress(float remaining) => Clamp01(1f - remaining / Duration);
+        internal const float SoloDuration = .35f;
+        internal static float Clock(bool online) => online ? Duration : SoloDuration;
+        internal static float Progress(float remaining, bool online = true) => Clamp01(1f - remaining / Clock(online));
+
+        // Curls early, carries the existing authored rotation, releases before standing.
+        internal static float Tuck(float phase)
+        {
+            float t = Clamp01(phase / .24f);
+            float release = Clamp01((phase - .65f) / .28f);
+            return t * t * (3f - 2f * t) * (1f - release * release * (3f - 2f * release));
+        }
         private const float OnlineBrakeAt = .82f;
 
         internal static float Speed(float progress, bool online = false)
@@ -49,12 +59,12 @@ namespace CostaLivre
 
         private static float DistanceAt(float remaining, bool online)
         {
-            float phase = Progress(remaining);
+            float phase = Progress(remaining, online);
             float peak = online ? NetworkPeakSpeed : PeakSpeed;
             float brakeStart = online ? OnlineBrakeAt : 0f;
             float brakeLength = 1f - brakeStart;
             float t = Clamp01((phase - brakeStart) / brakeLength);
-            return Duration * (peak * phase -
+            return Clock(online) * (peak * phase -
                 (peak - ExitSpeed) * brakeLength * t * t * t * (1f - .5f * t));
         }
 

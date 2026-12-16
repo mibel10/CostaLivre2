@@ -330,6 +330,17 @@ namespace CostaLivre
             spatialAudio.Play(clip, point, volume * (melee ? 1f : .82f), melee ? 2 : 5f,
                 melee ? 23 : 93, 68, 1f, CostaAudioMix.Canal.Efeitos);
 
+        private float proximaCamadaDeDisparo;
+        internal void PlayLocalShotLayer(Vector3 point, float volume, bool pesada)
+        {
+            // Existing synthetic/foley cues, pooled, and no second voice for remote fire.
+            if (Time.unscaledTime < proximaCamadaDeDisparo || volume < .2f) return;
+            proximaCamadaDeDisparo = Time.unscaledTime + (Application.isMobilePlatform ? .20f : .12f);
+            spatialAudio.Play(Get(pesada ? Cue.ReloadDone : Cue.ReloadIn), point,
+                Mathf.Min(.16f, volume * (pesada ? .20f : .15f)), 2f, 14f, 123,
+                pesada ? .83f : 1.06f, CostaAudioMix.Canal.Efeitos);
+        }
+
         internal void CombatFeedback(Vector3 from, int damage)
         {
             float now = Time.time;

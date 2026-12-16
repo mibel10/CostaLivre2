@@ -92,7 +92,7 @@ namespace CostaLivre
         private float reloadedAt;
         private float duracaoDaRecarga;
         private CostaConfirmacaoRecarga recargaConfirmada;
-        private float flashUntil;
+        private float flashUntil, showTracerFor, widthOnShot;
         private CostaEcoDeAcao ecoDeAcao;
         private float reacaoDeBaixaAte;
         private float knifeSwingUntil;
@@ -393,8 +393,20 @@ namespace CostaLivre
                 mount.SetPositionAndRotation(body.WeaponHand + recuoModelo,
                     postura * Quaternion.Euler(impulso.x * 13f, impulso.z * 10f, -impulso.z * 6f));
             }
-            if ((tracer.enabled || flash.gameObject.activeSelf) && Time.time >= flashUntil)
+            float visivel = flashUntil - Time.unscaledTime;
+            if ((tracer.enabled || flash.gameObject.activeSelf) && visivel <= 0f)
                 HideEffects();
+            else if (tracer.enabled)
+            {
+                float fase = Mathf.Clamp01(visivel / showTracerFor);
+                tracer.startWidth = widthOnShot * (.15f + .85f * fase);
+                tracer.endWidth = tracer.startWidth * .22f;
+                if (flash.gameObject.activeSelf && fase < .52f)
+                {
+                    flash.gameObject.SetActive(false);
+                    muzzleLight.enabled = false;
+                }
+            }
 
             Weapon weapon = Current;
             if (!(weapon.Automatic ? triggerHeld : triggerPressed) || Reloading || Time.time < nextShot)
@@ -435,6 +447,7 @@ namespace CostaLivre
             Ray view = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
             Vector3 muzzle = weapon.Muzzle.position;
             effects.PlayShot(weapon.Shot, muzzle, resposta.Volume);
+            effects.PlayLocalShotLayer(muzzle, resposta.Volume, weapon.Pellets > 1 || slot == 4);
             RegistrarRecuo(resposta, aiming);
             recuoCamera.Disparar(resposta.RecuoDeMira, resposta.Recuperacao, aiming, Time.unscaledTime);
             // Start collision checks at the shoulder so the visual barrel cannot bypass cover.
@@ -488,15 +501,17 @@ namespace CostaLivre
                 flash.gameObject.SetActive(claros);
                 muzzleLight.color = resposta.Cor;
                 muzzleLight.intensity = Mathf.Min(2.2f, resposta.EscalaClarao.x * 16f);
-                muzzleLight.enabled = claros;
-                tracer.startWidth = resposta.LarguraRastro;
+                muzzleLight.enabled = claros && !Application.isMobilePlatform;
+                widthOnShot = resposta.LarguraRastro;
+                tracer.startWidth = widthOnShot;
                 tracer.endWidth = resposta.LarguraRastro * .48f;
                 tracerMaterial.color = resposta.Cor;
                 tracerMaterial.SetColor("_EmissionColor", resposta.Cor * 1.5f);
                 tracer.SetPosition(0, muzzle);
                 tracer.SetPosition(1, tracerEnd);
                 tracer.enabled = true;
-                flashUntil = Time.time + resposta.DuracaoClarao;
+                showTracerFor = Mathf.Max(.065f, resposta.DuracaoClarao * 1.35f);
+                flashUntil = Time.unscaledTime + showTracerFor;
             }
             return true;
         }

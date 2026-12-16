@@ -14,14 +14,14 @@ Check(CostaRoll.Landing(2f, -6f, true) == CostaRoll.LandingKind.Roll, "buffered 
 Check(CostaRoll.Landing(3.6f, -8f, false) == CostaRoll.LandingKind.Stumble, "high drop strong recovery");
 Check(CostaRoll.Landing(1.6f, -11f, false) == CostaRoll.LandingKind.Stumble, "fast impact strong recovery");
 Check(CostaRoll.Landing(.3f, -11f, true) == CostaRoll.LandingKind.Stride, "small steps do not consume buffered roll");
-float total = CostaRoll.Duration * (CostaRoll.PeakSpeed + CostaRoll.ExitSpeed) * .5f;
-Check(Math.Abs(total - 3.19f) < .002f, "keeps the practical travel distance");
-Check(CostaRoll.Duration < .69f && CostaRoll.Cooldown > CostaRoll.Duration + CostaRoll.PacketGrace,
+float total = CostaRoll.SoloDuration * (CostaRoll.PeakSpeed + CostaRoll.ExitSpeed) * .5f;
+Check(Math.Abs(total - 3.185f) < .002f, "keeps the practical travel distance");
+Check(CostaRoll.SoloDuration <= .35f && CostaRoll.Cooldown > CostaRoll.Duration + CostaRoll.PacketGrace,
     "shorter roll with bounded recovery");
 foreach (bool online in new[] { false, true })
 foreach (int hz in new[] { 15, 24, 30, 45, 60, 90, 120, 165 })
 {
-    float remaining = CostaRoll.Duration, distance = 0f, dt = 1f / hz;
+    float remaining = CostaRoll.Clock(online), distance = 0f, dt = 1f / hz;
     while (remaining > 0f)
     {
         float next = CostaRoll.Distance(remaining, dt, online);
@@ -34,7 +34,7 @@ foreach (int hz in new[] { 15, 24, 30, 45, 60, 90, 120, 165 })
 var random = new Random(73);
 for (int run = 0; run < 128; run++)
 {
-    float remaining = CostaRoll.Duration, distance = 0f;
+    float remaining = CostaRoll.SoloDuration, distance = 0f;
     while (remaining > 0f)
     {
         float dt = .004f + (float)random.NextDouble() * .095f;
@@ -56,6 +56,7 @@ Check(CostaRoll.VisualLift(.4f) > .39f && CostaRoll.VisualLift(.65f) < -.15f, "c
 for (int i = 0; i < 100; i++)
 {
     float a = i / 100f, b = (i + 1) / 100f;
+    Check(CostaRoll.Tuck(a) >= 0f && CostaRoll.Tuck(a) <= 1f && Math.Abs(CostaRoll.Tuck(a) - CostaRoll.Tuck(b)) < .065f, "continuous tucked silhouette");
     Check(CostaRoll.Speed(a) >= CostaRoll.Speed(b) && CostaRoll.Speed(a, true) >= CostaRoll.Speed(b, true), "progressive braking");
     Check(Math.Abs(CostaRoll.VisualLift(a) - CostaRoll.VisualLift(b)) < .051f, "visual lift is continuous");
 }
@@ -96,4 +97,5 @@ Check(door.TryBegin(int.MaxValue, .51f) && door.TryBegin(int.MinValue, .52f) &&
     !door.TryBegin(int.MaxValue, .50f), "door serial wrap");
 door = default;
 Check(door.TryBegin(41, .6f), "pooled player can start on the same numeric revision");
-Console.WriteLine($"Roll: {checks} checks passed; {total:F2} m in {CostaRoll.Duration:F2} s.");
+Check(CostaRoll.Tuck(0f) == 0f && CostaRoll.Tuck(.5f) == 1f && CostaRoll.Tuck(1f) == 0f, "tuck endpoints");
+Console.WriteLine($"Roll: {checks} checks passed; {total:F2} m in {CostaRoll.SoloDuration:F2} s.");

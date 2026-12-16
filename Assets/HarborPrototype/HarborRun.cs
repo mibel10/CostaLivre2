@@ -5560,7 +5560,7 @@ namespace CostaLivre
                 }
                 else
                 {
-                    playerBody.Animate(HarborCharacter.Motion.Roll, progress: CostaRoll.Progress(rollClock));
+                    playerBody.Animate(HarborCharacter.Motion.Roll, progress: CostaRoll.Progress(rollClock, session.Online));
                 }
 
                 if (rollClock <= 0f)

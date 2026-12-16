@@ -388,7 +388,7 @@ namespace CostaLivre
                         CostaPassada.NoClipe(CostaPassada.FaseReborn(phases[(int)origem], origem == Motion.Run), motion == Motion.Run)
                     : passadasReborn && motion == Motion.Idle && progress < 0f
                         ? Mathf.Repeat(breathOffset * .2f, 1f) : 0f;
-                blendDuration = motion == Motion.Roll ? .055f : motion == Motion.Jump ? .085f :
+                blendDuration = motion == Motion.Roll ? .029f : motion == Motion.Jump ? .085f :
                     activeMotion >= Motion.Jump ? .16f : activeMotion == Motion.Run && motion == Motion.Idle ? .24f : .19f;
                 activeMotion = motion;
                 blend = snap ? 1 : 0;
@@ -525,7 +525,16 @@ namespace CostaLivre
             AmostraVisual = unchecked(AmostraVisual + 1u);
             if (dobras != null) AtualizarDobras();
             float rollWeight = mixer.GetInputWeight((int)Motion.Roll);
-            mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(phases[(int)Motion.Roll]) * rollWeight);
+            float faseDaCambalhota = phases[(int)Motion.Roll];
+            float recolher = CostaRoll.Tuck(faseDaCambalhota) * rollWeight;
+            mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(faseDaCambalhota) * rollWeight - .035f * recolher);
+            if (recolher > .001f)
+            {
+                // A cambalhota continua vindo do clipe; compacta a silhueta no apoio do ombro.
+                // Não rotacione o modelo/cápsula novamente e não altere o ponto de saída.
+                Chest.rotation = Quaternion.AngleAxis(12f * recolher, Chest.right) * Chest.rotation;
+                Head.rotation = Quaternion.AngleAxis(20f * recolher, Head.right) * Head.rotation;
+            }
             caladoBob = 0;
             UpdateTurnLean(snap, dt);
             AplicarPassadaCalado(snap, dt);

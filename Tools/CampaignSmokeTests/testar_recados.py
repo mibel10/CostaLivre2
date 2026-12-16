@@ -1,5 +1,6 @@
 """Exercita o relógio, a troca e o cancelamento dos WAV reais. Não emula um Player Unity."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -7,10 +8,18 @@ import tempfile
 base = Path(__file__).resolve().parents[2] / "Assets/HarborPrototype"
 
 
-def secao(nome, inicio, fim):
+def secao(nome, inicio, fim=None):
     texto = (base / (nome + ".cs")).read_text(encoding="utf8")
     p = texto.index(inicio)
-    return texto[p: texto.index(fim, p)]
+    if fim is not None:
+        return texto[p: texto.index(fim, p)]
+    # Classe ou método: pare na chave de fechamento com a mesma indentação.
+    # Comentários e atributos do próximo membro não fazem parte da bancada.
+    margem = texto[texto.rfind("\n", 0, p) + 1:p]
+    fechamento = re.search(r"^" + re.escape(margem) + r"}[ \t]*$", texto[p:], re.MULTILINE)
+    if not margem.isspace() or not fechamento:
+        raise ValueError(f"Não foi possível isolar {inicio} em {nome}.cs")
+    return texto[p:p + fechamento.end()]
 
 
 with tempfile.TemporaryDirectory(prefix="CostaVoz-") as pasta:
@@ -21,9 +30,9 @@ with tempfile.TemporaryDirectory(prefix="CostaVoz-") as pasta:
     </Project>""", encoding="utf8")
     for arquivo in ("CostaVozFrete.cs", "CostaDialogueLevel.cs"):
         (projeto / arquivo).write_bytes((base / arquivo).read_bytes())
-    cais = secao("CostaMareDeVirada", "internal static class CostaPlanoDoCais", "// Só a Maré")
+    cais = secao("CostaMareDeVirada", "internal static class CostaPlanoDoCais")
     metodos = secao("HarborRunUltimoFrete", "private CostaVozFrete vozFrete;", "private CostaWorldBeacon")
-    galeria = secao("CostaCinematic", "internal static Line FalaLocal(", "public Shot[] shots;")
+    galeria = secao("CostaCinematic", "internal static Line FalaLocal(")
     (projeto / "Testes.cs").write_text(r'''
 using UnityEngine;
 namespace UnityEngine

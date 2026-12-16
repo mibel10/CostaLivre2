@@ -159,6 +159,41 @@ Check(progress.Tick(5.02, 0, 0, true) == 2 && progress.Tick(7.03, 0, 0, true) ==
     "bloqueio persistente tem tentativas limitadas");
 Check(progress.Tick(8, 0, 0, false) == 0 && progress.Attempts == 0, "sinal/rendição/serviço não contam como travamento");
 Check(progress.Tick(10.1, 1, 0, true) == 0, "progresso reinicia watchdog");
+// Reiniciar a busca apaga o relógio de dois segundos, mas só deve
+// acumular bloqueios enquanto o morador não conseguir sair do lugar.
+foreach (int fps in new[] { 5, 10, 30, 45, 60, 90, 120 })
+foreach (float velocidade in new[] { 1.1f, 4.8f })
+{
+    var bloqueios = new CostaBloqueiosDePercurso();
+    float x = -126f, z = 214f;
+    for (int obstaculo = 0; obstaculo < 5; obstaculo++)
+    {
+        Check(bloqueios.Atualizar(x, z, true) == 1, "bloqueio anterior não migra para a próxima esquina");
+        int falhas = -1;
+        for (int i = 0; i < fps; i++)
+        {
+            x += .6f * velocidade / fps;
+            z -= .8f * velocidade / fps;
+            falhas = bloqueios.Atualizar(x, z, false);
+        }
+        Check(falhas == 0, $"avanço contínuo a {fps} FPS encerra a sequência de bloqueios");
+    }
+}
+{
+    var bloqueios = new CostaBloqueiosDePercurso();
+    Check(bloqueios.Atualizar(0, 0, true) == 1, "primeiro bloqueio");
+    for (int i = 0; i < 600; i++)
+        Check(bloqueios.Atualizar((i & 1) == 0 ? .15f : -.15f, 0, false) == 1,
+            "oscilação no mesmo trecho não simula deslocamento");
+    Check(bloqueios.Atualizar(.2f, 0, true) == 2 && bloqueios.Atualizar(.3f, 0, true) == 3,
+        "três travamentos consecutivos voltam a solicitar recuperação");
+    Check(bloqueios.Atualizar(.32f, 0, true) == 3, "bloqueios visíveis não estouram o contador");
+    Check(bloqueios.Atualizar(.36f, 0, true) == 1, "novo local inicia sua própria sequência");
+    Check(bloqueios.Atualizar(.36f, .4f, false) == 0, "avanço no eixo Z também encerra bloqueio");
+    long antes = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 100000; i++) bloqueios.Atualizar(i * .01f, 0, i % 16 == 0);
+    Check(GC.GetAllocatedBytesForCurrentThread() == antes, "controle de bloqueios não aloca por passo");
+}
 Check(Math.Abs(CostaCitizenRules.SegmentDistanceSquared(0, 1, -2, 0, 2, 0) - 1) < .001,
     "cápsula de jogador usa distância ao corredor");
 Check(CostaCitizenRules.SegmentDistanceSquared(0, 0, 0, 0, 0, 0) == 0, "corredor parado não divide por zero");

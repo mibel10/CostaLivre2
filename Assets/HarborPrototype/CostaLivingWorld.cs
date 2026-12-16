@@ -19,6 +19,7 @@ namespace CostaLivre
             internal readonly CostaCitizenNavigation Navigation;
             internal Citizen(CostaCitizenNavigation.Consultas consultas) => Navigation = new(consultas);
             internal CostaCitizenProgress Progress;
+            internal CostaBloqueiosDePercurso Bloqueios;
             internal CostaReacaoAoTempo Tempo;
             internal Vector3 SaidaDaVia;
             internal double SairAte;
@@ -28,7 +29,7 @@ namespace CostaLivre
             internal CostaCompromisso Compromisso;
             internal int Visita;
             internal CostaCitizenActivity Activity;
-            internal int Generation = 1, Slot = -1, FailedPaths, StallAttempts;
+            internal int Generation = 1, Slot = -1, FailedPaths;
             internal bool Initialized, HasGoal, Exposed = true, Completed;
             internal double ThinkAt, MoveAt, ShelterAt, PanicUntil, RetryAt, DeadUntil, TaskAt, ObserveUntil, FimDaConversa;
             internal Citizen Conversa;
@@ -318,7 +319,8 @@ namespace CostaLivre
                 // Prazos do relógio anterior (host usa realtime; solo reinicia) não valem no novo modo.
                 c.DeadUntil = c.ShelterAt = c.TaskAt = c.FimDaConversa = 0;
                 c.Conversa = null;
-                c.FailedPaths = c.StallAttempts = 0;
+                c.FailedPaths = 0;
+                c.Bloqueios = default;
                 c.Progress = default;
                 c.VelocidadeDeRua = default;
                 c.Tempo = default;
@@ -559,7 +561,7 @@ namespace CostaLivre
                         c.Completed = false;
                         c.Progress = default;
                         c.FailedPaths = 0;
-                        c.StallAttempts = 0;
+                        c.Bloqueios = default;
                         c.RetryAt = now;
                     }
                     else if (c.Completed && now >= c.TaskAt && (goal is CostaCitizenGoal.Work or CostaCitizenGoal.Leisure))
@@ -671,24 +673,23 @@ namespace CostaLivre
                             ? CostaCitizenActivity.Yielding : ActivityFor(c);
                     bool shouldMove = c.Navigation.HasPath && !waiting;
                     int stuck = c.Progress.Tick(now, c.Position.x, c.Position.z, shouldMove);
+                    int bloqueios = c.Bloqueios.Atualizar(c.Position.x, c.Position.z, stuck > 0);
                     if (stuck > 0)
                     {
-                        c.StallAttempts++;
                         c.Navigation.Clear();
                         c.RetryAt = now + stuck * .5;
                         c.Completed = false;
                         c.Activity = CostaCitizenActivity.WaitingPath;
-                        if (c.StallAttempts >= 3 && observers.CanChange(c.Position, slot?.Body.Root))
+                        if (bloqueios >= 3 && observers.CanChange(c.Position, slot?.Body.Root))
                         {
                             if (slot != null) Retire(c);
                             // Só fora de vista: recuperar malha próxima, nunca saltar ao destino da agenda.
                             if (FindPoint(c, c.Position, false, out Vector3 recovery) && observers.CanChange(recovery))
                                 c.Position = recovery;
                             c.Progress = default;
-                            c.StallAttempts = 0;
+                            c.Bloqueios = default;
                         }
                     }
-                    else if ((c.Position - before).sqrMagnitude > .12f * .12f) c.StallAttempts = 0;
                     if (slot != null && c.Slot >= 0)
                     {
                         Vector3 direction = c.Position - before;

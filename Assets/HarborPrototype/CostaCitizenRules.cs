@@ -377,8 +377,32 @@ namespace CostaLivre
         }
     }
 
+    // O replanejamento interrompe o relógio de Progress, não a sequência
+    // de bloqueios. Medir a saída do primeiro local, nunca o tamanho do passo
+    // por quadro nem a soma de pequenas oscilações no mesmo lugar.
+    internal struct CostaBloqueiosDePercurso
+    {
+        private float origemX, origemZ;
+        private int falhas;
+
+        internal int Atualizar(float x, float z, bool bloqueado)
+        {
+            if (falhas != 0)
+            {
+                float dx = x - origemX, dz = z - origemZ;
+                if (dx * dx + dz * dz >= CostaCitizenProgress.AvancoMinimo2)
+                    falhas = 0;
+            }
+            if (!bloqueado) return falhas;
+            if (falhas == 0) { origemX = x; origemZ = z; }
+            if (falhas < 3) falhas++;
+            return falhas;
+        }
+    }
+
     internal struct CostaCitizenProgress
     {
+        internal const float AvancoMinimo2 = .35f * .35f;
         private double at;
         private float x, z;
         private int attempts;
@@ -396,7 +420,7 @@ namespace CostaLivre
             at = now + 2;
             float dx = px - x, dz = pz - z;
             x = px; z = pz;
-            attempts = dx * dx + dz * dz >= .35f * .35f ? 0 : Math.Min(3, attempts + 1);
+            attempts = dx * dx + dz * dz >= AvancoMinimo2 ? 0 : Math.Min(3, attempts + 1);
             return attempts;
         }
     }

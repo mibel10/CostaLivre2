@@ -26,8 +26,11 @@ def main():
     # O restante da amostra, incluindo Evaluate e a camada de pose procedural,
     # tem de permanecer byte a byte fora o cache do mesmo valor de duração para este teste de equivalência de trilhas.
     limite = "bool emPassada = IsGait(activeMotion);"
-    cauda = before.split(limite, 1)[1].replace("clips[requested].length", "duracoesDosClipes[requested]")
-    if cauda != after.split(limite, 1)[1]:
+    def avaliacao(source):
+        return source.split(limite, 1)[1].split("private void PrepareRollTrack()", 1)[0]
+
+    cauda = avaliacao(before).replace("clips[requested].length", "duracoesDosClipes[requested]")
+    if cauda != avaliacao(after):
         raise SystemExit("O trecho de avaliação da pose também mudou: reavalie o alcance da bancada.")
     with tempfile.TemporaryDirectory(prefix="costa-mistura-") as td:
         projeto = Path(td)

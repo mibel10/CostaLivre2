@@ -60,6 +60,9 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   impacto de pouso, a decisão de preservar o banco ou a replicação.
 - `equipeprivada` e `retomadasocial`: dissolução e recriação de equipes,
   reserva para ausentes e intervalos de chat, sinal e convite após a queda.
+- `liderpublico`, `liderpublicoKcp` e `limitesliderpublico`: recuperação do último
+  líder de um grupo aberto sem política explícita. Saída voluntária, reserva
+  expirada, nova política privada e o limite de quatro membros não são revertidos.
 - `retomadaconvite` e `retomadaconviteKcp`: duas reconexões do destinatário
   preservam o convite sem renovar o prazo. Expiração, transferência de liderança
   e recriação da equipe não reapresentam o convite anterior.

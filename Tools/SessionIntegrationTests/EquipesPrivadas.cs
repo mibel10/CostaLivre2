@@ -49,6 +49,92 @@ namespace CostaLivre
             l.Formar(1, 2);
         }
 
+        private static int FormarEquipePublicaSemFundador(Laboratorio l)
+        {
+            int grupo = l.Id(1);
+            l.Formar(1, 2);
+            l.salas[1].RequestSquad(0);
+            l.Esperar(() => l.salas[1].Local.squad == 0 && l.salas[2].SquadRoster.Any(p =>
+                p.id == l.Id(2) && p.squad == grupo && p.liderEsquadrao == p.id && !p.esquadraoPrivado),
+                "membro restante lidera a equipe pública");
+            Verificar(!l.Host.politicasEsquadrao.ContainsKey(grupo), "não há política explícita");
+            return grupo;
+        }
+
+        private static void TestarLiderPublicoNaRetomada(RedeKcp rede = null)
+        {
+            using var l = new Laboratorio(3, rede: rede);
+            int grupo = FormarEquipePublicaSemFundador(l);
+            var ultimo = l.salas[2];
+
+            l.Cair(2);
+            Verificar(l.Host.disconnected.Values.Single().State.Pose.squad == grupo, "vínculo gravado pelo anfitrião");
+            l.Voltar(2);
+            Verificar(ultimo.Local.squad == grupo && l.Par(2).Pose.squad == grupo &&
+                ultimo.SquadRoster.Any(p => p.id == l.Id(2) && p.liderEsquadrao == p.id && !p.esquadraoPrivado) &&
+                !l.Host.politicasEsquadrao.ContainsKey(grupo), "o único líder da equipe pública perdeu o vínculo");
+            ultimo.RequestSquad(0);
+            l.Esperar(() => ultimo.Local.squad == 0, "saída voluntária do último membro");
+            l.Cair(2);
+            l.Voltar(2);
+            Verificar(ultimo.Local.squad == 0 && !l.Host.EsquadraoOcupado(grupo),
+                "retomada recriou a equipe já dissolvida");
+            l.Host.RequestSquad(grupo);
+            EsperarFilaEconomica(l, l.Host);
+            Verificar(l.Host.Local.squad == 0, "um observador entrou na equipe já dissolvida");
+        }
+
+        private static void TestarLimitesDoLiderPublico()
+        {
+            using (var l = new Laboratorio(5))
+            {
+                int grupo = FormarEquipePublicaSemFundador(l);
+                l.Cair(2);
+                l.Formar(1, 0, 3, 4);
+                l.Voltar(2);
+                Verificar(l.salas[2].Local.squad == 0 && l.Host.SquadRoster.Count(p => p.squad == grupo) == 4,
+                    "retomada abriu uma quinta vaga");
+            }
+
+            using (var l = new Laboratorio(3))
+            {
+                int grupo = FormarEquipePublicaSemFundador(l);
+                l.Cair(2);
+                var dono = l.salas[1];
+                l.Formar(1);
+                dono.PedirPrivacidadeEsquadrao(true);
+                l.Esperar(() => dono.SquadRoster.Any(p => p.squad == grupo && p.esquadraoPrivado), "nova política privada");
+                dono.RequestSquad(0);
+                l.Esperar(() => dono.Local.squad == 0, "fim da participação do fundador");
+                l.Voltar(2);
+                Verificar(l.salas[2].Local.squad == 0 && l.Host.politicasEsquadrao[grupo].Privado,
+                    "a antiga liderança pública substituiu a política nova");
+            }
+
+            using (var l = new Laboratorio(3))
+            {
+                int grupo = FormarEquipePublicaSemFundador(l);
+                l.Cair(2);
+                float fim = l.Host.disconnected.Values.Single().Expires;
+                l.Esperar(() => l.Agora >= fim && l.Host.disconnected.Count == 0,
+                    "expiração da reserva da liderança pública", 700, .5f);
+                l.Host.RequestSquad(grupo);
+                EsperarFilaEconomica(l, l.Host);
+                Verificar(l.Host.Local.squad == 0 && !l.Host.EsquadraoOcupado(grupo),
+                    "uma reserva expirada manteve a equipe aberta");
+                var expirado = l.salas[2];
+                l.Esperar(() =>
+                {
+                    PlayerPrefs.jogador = 2;
+                    expirado.Tick(null);
+                    return expirado.Status == CostaText.L("Your seat expired. Join the room again.",
+                        "Sua vaga expirou. Entre na sala de novo.");
+                }, "o anfitrião rejeita a tentativa de retomar a própria reserva expirada");
+                Verificar(!expirado.Online && !l.Host.EsquadraoOcupado(grupo), "retomada expirada reabriu a equipe");
+                l.Formar(1, 0);
+            }
+        }
+
         private static void TestarRetomadaConjunta(RedeKcp rede = null)
         {
             using var l = new Laboratorio(3, rede: rede);

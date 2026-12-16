@@ -338,7 +338,13 @@ namespace CostaLivre
             }
         }
 
-        private void RestaurarEquipeDepoisDaQueda(Peer peer)
+        // Chamado depois de retirar o par da lista ativa. Só o anfitrião
+        // registra, na reserva já limitada por prazo, que não havia sucessor.
+        private bool UltimoMembroDeEquipePublica(Peer saindo) =>
+            saindo.Pose is { police: false, squad: > 0 } pose &&
+            !politicasEsquadrao.ContainsKey(pose.squad) && LiderDoEsquadrao(pose.squad) == 0;
+
+        private void RestaurarEquipeDepoisDaQueda(Peer peer, bool ultimoMembroPublico)
         {
             int equipe = peer.Pose.squad;
             if (equipe <= 0)
@@ -353,10 +359,11 @@ namespace CostaLivre
                 return;
             }
 
-            // A reserva deste perfil já saiu do cache. Outra reserva válida ou a
-            // liderança atual comprovam o vínculo no host mesmo fora de uma missão.
+            // A reserva deste perfil já saiu do cache. A prova de liderança
+            // pública não substitui uma política explícita criada nesse intervalo.
+            politicasEsquadrao.TryGetValue(equipe, out var regra);
             if (membros > 0 || equipe == peer.Pose.id || TemReservaDeEsquadrao(equipe) ||
-                politicasEsquadrao.TryGetValue(equipe, out var regra) && regra.Lider == peer.Pose.id)
+                (regra == null ? ultimoMembroPublico : regra.Lider == peer.Pose.id))
                 return;
 
             bool vinculoDoPlano = golpes.TryGetValue(equipe, out var plano) && !plano.Encerrado &&

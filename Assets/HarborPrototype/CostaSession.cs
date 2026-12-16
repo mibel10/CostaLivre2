@@ -414,6 +414,7 @@ namespace CostaLivre
             internal Peer ConviteEquipeDe;
             internal int EquipeConvidada;
             internal uint RevisaoDosConvites, RevisaoDoAutorDoConvite;
+            internal bool UltimoMembroPublicoAoCair;
             internal float ConviteEquipeAte, ProximoConviteEquipe;
             internal readonly RosterEntry Roster=new();
             internal Avatar Pose;
@@ -1859,7 +1860,7 @@ namespace CostaLivre
                             peer.Pose.fashion = peer.Account.fashionEquipped;
                             peer.Pose.playing = false;
                             peer.Pose.revision++;
-                            RestaurarEquipeDepoisDaQueda(peer);
+                            RestaurarEquipeDepoisDaQueda(peer, saved.UltimoMembroPublicoAoCair);
                             RestaurarConviteDepoisDaQueda(peer, saved, now);
                             ResetMotion(peer);
                             peer.BancoAoCair = saved.BancoAoCair;
@@ -2271,6 +2272,7 @@ namespace CostaLivre
             InterromperRonda(peer.ResumeKey);
             if (peer.ResumeKey != null && campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var pendente))
                 pendente.PedidoGrupo = 0;
+            peer.UltimoMembroPublicoAoCair = UltimoMembroDeEquipePublica(peer);
             peer.Wire = null;
             if (disconnected.Count >= ResumeLimit)
             {

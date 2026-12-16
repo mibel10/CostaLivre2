@@ -2,8 +2,6 @@ using System;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
-using PlayerPrefs = CostaLivre.CostaPreferencias;
-
 namespace CostaLivre
 {
     internal sealed class CostaBag
@@ -121,10 +119,10 @@ namespace CostaLivre
             }
         }
 
-        internal static CostaBag Load()
+        internal static CostaBag Load(string conteudo)
         {
             var bag = new CostaBag();
-            string[] parts = PlayerPrefs.GetString("CostaBag", "").Split(',');
+            string[] parts = conteudo.Split(',');
             var saved = new int[Catalog.Length];
             for (int i = 0; i < Mathf.Min(parts.Length, saved.Length); i++)
                 int.TryParse(parts[i], out saved[i]);

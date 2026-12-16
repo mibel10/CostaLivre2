@@ -1,8 +1,6 @@
 using UnityEngine;
 using static CostaLivre.CostaText;
 
-using PlayerPrefs = CostaLivre.CostaPreferencias;
-
 namespace CostaLivre
 {
     internal sealed class CostaJobs
@@ -110,6 +108,8 @@ namespace CostaLivre
         private readonly System.Collections.Generic.Queue<(int Id, int Segundos)> premiosPendentes = new();
         private readonly CostaArquivoTransacional arquivoPremios;
         private readonly int[] premiosRegistrados;
+        internal bool SlotRequerReleitura => Ledger.LeituraInsegura || arquivoPremios.LeituraInsegura;
+        internal bool PodeAbrirSlot => Ledger.Disponivel && !arquivoPremios.LeituraInsegura;
         private int segundosParaRegistrar = -1;
         internal bool RegistroDePremioPendente => segundosParaRegistrar >= 0;
         private string noticeEn = "";
@@ -123,19 +123,25 @@ namespace CostaLivre
         {
             int slot = CostaSlots.Atual;
             Ledger = new CostaLedger(CostaSlots.ArquivoDoSaldo(slot));
-            bool legado = slot == 0;
-            Bag = legado ? CostaBag.Load() : new CostaBag();
-            Account = Ledger.Get("solo", legado ? PlayerPrefs.GetInt("CostaCredits", 4500) : 4500);
-            int armas = legado ? PlayerPrefs.GetInt("CostaArsenal", 0) : 0;
-            int imoveis = legado ? PlayerPrefs.GetInt("CostaOwned", 0) : 0;
-            int concluidas = legado ? PlayerPrefs.GetInt("CostaCompleted",0)
-                | (PlayerPrefs.GetInt("CostaPortPaid",0) != 0 ? PortCompletion : 0) : 0;
-            Ledger.MigrateSolo(Account, armas, imoveis, concluidas, Bag.Amounts);
+            bool precisaLegado = slot == 0 && Ledger.Disponivel && Ledger.ContaSoloExistente?.soloMigrated != true;
+            var fonte = precisaLegado ? CostaPreferencias.FonteParaMigracao() : null;
+            if (precisaLegado && fonte == null)
+                Ledger.BloquearMigracaoIncerta();
+            Bag = fonte != null ? CostaBag.Load(fonte.LerString("CostaBag")) : new CostaBag();
+            Account = Ledger.Get("solo", fonte?.LerInt("CostaCredits", 4500) ?? 4500);
+            if (Ledger.Disponivel && !Account.soloMigrated)
+            {
+                int concluidas = (fonte?.LerInt("CostaCompleted") ?? 0)
+                    | ((fonte?.LerInt("CostaPortPaid") ?? 0) != 0 ? PortCompletion : 0);
+                Ledger.MigrateSolo(Account, fonte?.LerInt("CostaArsenal") ?? 0, fonte?.LerInt("CostaOwned") ?? 0,
+                    concluidas, Bag.Amounts);
+            }
             Bag.Replace(Account.soloBag);
 
             // Journal lives beside each save, independently of an in-flight ledger write.
             arquivoPremios = new CostaArquivoTransacional(CostaSlots.ArquivoDoSaldo(slot) + ".contratos-pendentes");
-            premiosRegistrados = arquivoPremios.Ler(LerPremios) ?? new int[List.Length];
+            var registros = arquivoPremios.Ler(LerPremios);
+            premiosRegistrados = PodeAbrirSlot && registros != null ? registros : new int[List.Length];
             for (int id = 0; id < premiosRegistrados.Length; id++)
                 if (premiosRegistrados[id] != 0 && !Completed(id))
                     premiosPendentes.Enqueue((id, premiosRegistrados[id] - 1));

@@ -95,6 +95,7 @@ namespace CostaLivre
         internal bool BankWritePending => bankWrite != null;
 
         internal bool Disponivel => available;
+        internal bool LeituraInsegura { get; private set; }
         internal bool GravandoProgresso { get; private set; }
         internal int RevisaoDoAviso { get; private set; }
         internal bool UltimoProgressoGravado { get; private set; }
@@ -116,20 +117,44 @@ namespace CostaLivre
             this.gravarParaTeste = gravarParaTeste;
             arquivo = new CostaArquivoTransacional(path);
             book = arquivo.Ler(bytes => LerLivro(System.Text.Encoding.UTF8.GetString(bytes)));
-            // Legado serve para migração, não para ocultar a perda das gerações atuais.
-            bool temGeracoes = arquivo.TemArquivos;
-            if (!temGeracoes)
-                book ??= LerLegado(path) ?? LerLegado(path + ".old");
-            available = book != null || !temGeracoes && !File.Exists(path) && !File.Exists(path + ".old");
+            // Certo de que o arquivo está ausente ou a geração é inválida:
+            // migração e fallback normais. Uma falha de leitura incerta não
+            // autoriza abrir uma conta com dados antigos ou migrar um legado.
+            bool encontrou = arquivo.EncontrouGeracao;
+            LeituraInsegura = arquivo.LeituraInsegura;
+            if (!LeituraInsegura && !encontrou)
+            {
+                try { book = LerLegado(path, ref encontrou) ?? LerLegado(path + ".old", ref encontrou); }
+                catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    // Um JSON inacessível não é um JSON inválido. A cópia .old
+                    // só vale quando o principal está ausente ou foi rejeitado.
+                    LeituraInsegura = true;
+                }
+            }
+            if (LeituraInsegura) book = null;
+            available = !LeituraInsegura && (book != null || !encontrou);
             book ??= new Book();
             if (!available)
                 Debug.LogWarning("Nenhum save válido de Costa Livre. Os arquivos foram preservados.");
         }
 
-        private static Book LerLegado(string caminho)
+        private static Book LerLegado(string caminho, ref bool encontrou)
         {
-            try { return File.Exists(caminho) ? LerLivro(File.ReadAllText(caminho)) : null; }
-            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
+            StreamReader leitor;
+            try { leitor = File.OpenText(caminho); }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+            encontrou = true;
+            using (leitor) return LerLivro(leitor.ReadToEnd());
+        }
+
+        // Chamado apenas na abertura do solo. Nem um autosave ou pagamento
+        // indireto pode publicar um livro cuja origem não foi confirmada.
+        internal void BloquearMigracaoIncerta()
+        {
+            LeituraInsegura = true;
+            available = false;
         }
 
         private static Book LerLivro(string json)

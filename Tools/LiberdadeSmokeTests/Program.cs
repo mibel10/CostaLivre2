@@ -37,6 +37,31 @@ try
         Check(livro.SaveSolo(a), "persistir geração");
     }
     Console.WriteLine("Livro: migração de cópia antiga e duas reaberturas sem perda ou pagamento, com backup legível.");
+    for (int ultima = 0; ultima < 2; ultima++)
+    {
+        string temporario = Path.Combine(dir, $"leitura-incerta-{ultima}");
+        var origem = new CostaLedger(temporario);
+        var solo = origem.Get("solo", 100);
+        origem.MigrateSolo(solo, 0, 0, 0, new int[CostaBag.Catalog.Length]);
+        Check(origem.SaveSolo(solo, 1) && origem.SaveSolo(solo, 2), "duas gerações para reabertura");
+        if (ultima == 0) Check(origem.SaveSolo(solo, 4), "inverter slot da geração mais recente");
+        int saldo = solo.cash;
+        byte[] bytes = File.ReadAllBytes(temporario + "." + ultima);
+        CostaLedger fechado;
+        using (var trava = new FileStream(temporario + "." + ultima, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            fechado = new CostaLedger(temporario);
+        Check(!fechado.Disponivel && fechado.LeituraInsegura && fechado.ContaSoloExistente == null,
+            "nenhum fallback antigo é aberto para jogar");
+        var tentativa = fechado.Get("solo");
+        Check(!fechado.SaveSolo(tentativa, 9) && File.ReadAllBytes(temporario + "." + ultima).SequenceEqual(bytes),
+            "a instância antiga não grava quando o arquivo volta a ficar legível");
+        var reaberto = new CostaLedger(temporario);
+        var salvo = reaberto.ContaSoloExistente;
+        Check(reaberto.Disponivel && !reaberto.LeituraInsegura && salvo.cash == saldo &&
+            reaberto.SaveSolo(salvo, 9) && new CostaLedger(temporario).ContaSoloExistente.cash == saldo + 9,
+            "reabertura integral retoma a geração mais recente e permite gravar");
+    }
+    Console.WriteLine("Livro: abertura bloqueada por E/S, duas orientações de slot e nova sessão com saldo preservado.");
     var campanha = C.Load();
     OndaCurtaTests.Run(campanha, dir);
     MareDeTintaTests.Run(campanha, dir);

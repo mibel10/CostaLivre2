@@ -59,17 +59,17 @@ try {
     }
     Check(writerB.Gravar(new byte[] { 12 }) && Latest()[0] == 12, "writer can retry after unlock");
     bool falharMovimento = true;
-    var falhaEntreDeleteEMove = new CostaArquivoTransacional(path, (origem, destino) =>
+    var falhaDePublicacao = new CostaArquivoTransacional(path, (origem, destino) =>
     {
-        Check(!File.Exists(destino), "inactive slot was already deleted");
+        Check(!File.Exists(destino), "inactive slot was reserved before publication");
         if (falharMovimento) throw new IOException("rename interrompido no teste");
         File.Move(origem, destino);
     });
-    Check(falhaEntreDeleteEMove.Ler(x => x)[0] == 12, "read before transient rename failure");
-    Check(!falhaEntreDeleteEMove.Gravar(new byte[] { 13 }), "rename failure is reported");
+    Check(falhaDePublicacao.Ler(x => x)[0] == 12, "read before transient rename failure");
+    Check(!falhaDePublicacao.Gravar(new byte[] { 13 }), "rename failure is reported");
     Check(Latest()[0] == 12, "rename failure leaves active slot intact");
     falharMovimento = false;
-    Check(falhaEntreDeleteEMove.Gravar(new byte[] { 14 }) && Latest()[0] == 14,
+    Check(falhaDePublicacao.Gravar(new byte[] { 14 }) && Latest()[0] == 14,
         "same writer retries successfully without reload after failed rename");
     // Formato legado independente: Int64 little-endian, SHA-256(revisão || dados), dados.
     static byte[] Geracao(long numero, byte[] dados)
@@ -93,10 +93,18 @@ try {
     byte[] Validar(byte[] dados) { validacoes++; return dados; }
     Check(save.Ler(Validar)[0] == 22 && validacoes == 1, "não desserializa o slot antigo quando o novo é válido");
     Check(save.Ler(x => x[0] == 22 ? null : x)[0] == 21, "fallback após rejeição lógica do slot novo");
-    Check(save.Ler(x => x[0] == 22 ? throw new IOException("erro de leitura") : x)[0] == 21,
-        "erro recuperável no candidato preferido");
-    Check(save.Ler(x => x[0] == 22 ? throw new FileNotFoundException() : x)[0] == 21 &&
-        !save.Gravar(new byte[] { 25 }), "suposta ausência durante a leitura também exige recarregar os selos");
+    foreach (Exception falha in new Exception[] { new IOException(), new FileNotFoundException(),
+        new DirectoryNotFoundException(), new UnauthorizedAccessException(), new NotSupportedException(),
+        new CryptographicException() })
+    {
+        Check(save.Ler(x => x[0] == 22 ? throw falha : x)[0] == 21 && save.LeituraInsegura,
+            "o fallback após falha de leitura é só para leitura");
+        Check(!save.Gravar(new byte[] { 25 }) && Latest()[0] == 22,
+            $"erro transitório não permite sobrescrever a geração mais nova: {falha.GetType().Name}");
+    }
+    Check(save.Ler(x => x)[0] == 22 && !save.LeituraInsegura && save.Gravar(new byte[] { 25 }) && Latest()[0] == 25,
+        "releitura íntegra libera a escrita");
+    File.WriteAllBytes(path + ".0", antigo);
     File.WriteAllBytes(path + ".1", Geracao(256, new byte[] { 23 }));
     Check(Latest()[0] == 21 && save.Ler(x => x[0] == 21 ? null : x)[0] == 23, "empate prioriza .0 somente se válido");
     File.WriteAllBytes(path + ".0", Geracao(258, new byte[] { 24 }));
@@ -120,6 +128,40 @@ try {
     Check(Latest()[0] == 22, "rejeita número de revisão não positivo");
     File.WriteAllBytes(path + ".0", Geracao(long.MaxValue, new byte[] { 25 }));
     Check(save.Ler(Validar)[0] == 25 && !save.Gravar(new byte[] { 26 }), "sem overflow de revisão");
+
+    foreach (int alvo in new[] { 0, 1 })
+    {
+        string baseDupla = path + "-dupla-" + alvo;
+        string inativo = baseDupla + "." + alvo, ativo = baseDupla + "." + (1 - alvo);
+        File.WriteAllBytes(inativo, antigo);
+        File.WriteAllBytes(ativo, recente);
+        var gravador = new CostaArquivoTransacional(baseDupla, (origem, destino) =>
+        {
+            Check(destino == inativo && !File.Exists(inativo), "reserva precede a publicação");
+            Check(new CostaArquivoTransacional(baseDupla).Ler(x => x)?[0] == 21,
+                "backup legível no meio da troca mesmo com o slot ativo corrompido");
+            throw new IOException("interromper publicação");
+        });
+        Check(gravador.Ler(x => x)[0] == 22, "geração atual antes da falha dupla");
+        var corrompido = (byte[])recente.Clone();
+        corrompido[^1] ^= 1;
+        File.WriteAllBytes(ativo, corrompido); // mesmo tamanho e cabeçalho; selo não mudou
+        Check(!gravador.Gravar(new byte[] { 33 }) && File.ReadAllBytes(inativo).AsSpan().SequenceEqual(antigo) &&
+            !File.Exists(inativo + ".new"), "preserva o único backup íntegro quando o rename falha");
+
+        // Simula queda de energia depois de reservar o inativo e antes do rename.
+        File.Move(inativo, inativo + ".anterior");
+        File.WriteAllBytes(inativo + ".new", Geracao(300, new byte[] { 99 }));
+        File.Delete(ativo);
+        var reinicio = new CostaArquivoTransacional(baseDupla);
+        Check(reinicio.TemArquivos && !reinicio.Gravar(new byte[] { 34 }) && reinicio.Ler(x => x)[0] == 21,
+            "recupera reserva sem promover temporário, nem aceitar escrita às cegas");
+        Check(reinicio.Gravar(new byte[] { 35 }) && reinicio.Gravar(new byte[] { 36 }) &&
+            !File.Exists(inativo + ".anterior") && !File.Exists(inativo + ".new") &&
+            new CostaArquivoTransacional(baseDupla).Ler(x => x)[0] == 36,
+            "após a queda volta à rotação normal dos dois slots e recolhe a reserva");
+    }
+    Console.WriteLine("Save: 6 falhas de leitura e 2 orientações de interrupção e falha dupla verificadas.");
 
     // Exercita o arquivo completo, não só o cálculo de SHA. A margem cobre os
     // custos fixos de E/S e criptografia, mas não uma segunda cópia do payload.
@@ -156,6 +198,7 @@ for (int i = 0; i < 80; ++i) MemorySample(4.95 + i * .55, true);
 Check(budget.CpuTier == 4 && budget.GpuTier == 0, "memory reduction is bounded");
 for (int i = 0; i < 120; ++i) MemorySample(49 + i * .55, false);
 Check(budget.CpuTier == 0, "budget recovers after verified memory and timing headroom");
+PreferenciasAposLeituraIncerta.Testar(Check);
 Console.WriteLine("Adaptive memory assertions passed: debounce, stable-FPS reduction, cooldown, bound and recovery");
 
 var janela = new float[128];

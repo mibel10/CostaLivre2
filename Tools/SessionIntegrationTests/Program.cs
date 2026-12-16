@@ -27,6 +27,7 @@ namespace CostaLivre
             Rodar("linklauncher", CostaOnlinePanel.TestarLinksDoLauncher);
             Rodar("argslauncher", CostaOnlinePanel.TestarArgumentosDoLauncher);
             Rodar("retomada", TestarRetomadaDaSala);
+            Rodar("leiturainsegura", TestarLeituraInseguraDaSala);
             Rodar("retomadaKcp", () => TestarRede(100, 0, 719, TestarPrimeiroEstadoAtrasado));
             Rodar("historia", TestarHistoriaColetiva);
             if (Array.IndexOf(filtro, "custoHistoria") >= 0) Rodar("custoHistoria", MedirCustoDaHistoria);

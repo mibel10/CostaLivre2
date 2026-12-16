@@ -12,7 +12,7 @@ namespace CostaLivre
         private Pose titleExitCamera, titleGameplayCamera;
         private float titleExitFov, titleGameplayFov;
 
-        private bool HasTitleCheckpoint => !enteredRun && !worldLoadFailed && !jobs.InProgress &&
+        private bool HasTitleCheckpoint => !enteredRun && !worldLoadFailed && jobs.PodeAbrirSlot && !jobs.InProgress &&
             CostaSlots.Continuacao(jobs.Account).Ponto != null;
 
         private bool CanContinueTitle => HasTitleCheckpoint &&

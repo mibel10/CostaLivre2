@@ -5,7 +5,8 @@ using System.Security.Cryptography;
 
 namespace CostaLivre
 {
-    // Só o slot inativo é substituído. Uma falha entre a exclusão e o rename deixa o último slot válido intacto.
+    // Só o slot inativo é substituído. A reserva continua legível durante a troca,
+    // inclusive se o último slot ativo se corrompeu depois da leitura.
     internal sealed class CostaArquivoTransacional
     {
         private const int Limite = 64 * 1024 * 1024;
@@ -32,18 +33,32 @@ namespace CostaLivre
 
         internal CostaArquivoTransacional(string caminho) : this(caminho, File.Move) { }
 
-        // Permite simular uma falha de E/S entre Delete e Move nos testes.
+        // Permite simular uma falha de E/S na publicação da nova geração.
         internal CostaArquivoTransacional(string caminho, Action<string, string> moverSlot)
         {
             this.caminho = caminho;
             this.moverSlot = moverSlot ?? throw new ArgumentNullException(nameof(moverSlot));
         }
 
-        internal bool TemArquivos => File.Exists(caminho + ".0") || File.Exists(caminho + ".1");
+        private const string Reserva = ".anterior";
+        internal bool TemArquivos => File.Exists(caminho + ".0") || File.Exists(caminho + ".1") ||
+            File.Exists(caminho + ".0" + Reserva) || File.Exists(caminho + ".1" + Reserva);
+
+        // O fallback de leitura pode servir para exibição, mas não é uma base
+        // segura para uma sessão que altere o arquivo se uma geração ficou incerta.
+        internal bool LeituraInsegura { get; private set; }
+        // Não usar File.Exists depois da leitura para decidir se o save era novo:
+        // a geração pode ter mudado entre a leitura dos selos e a consulta.
+        internal bool EncontrouGeracao => observados[0].Tamanho >= 0 || observados[1].Tamanho >= 0;
 
         internal T Ler<T>(Func<byte[], T> validar) where T : class
         {
-            lock (gate) return LerInterno(validar);
+            lock (gate)
+            {
+                T resultado = LerInterno(validar);
+                LeituraInsegura = observados[0].Cabecalho == null || observados[1].Cabecalho == null;
+                return resultado;
+            }
         }
 
         private T LerInterno<T>(Func<byte[], T> validar) where T : class
@@ -62,10 +77,26 @@ namespace CostaLivre
 
         // O mesmo descritor liga o cabeçalho ao payload, mesmo se outro processo
         // substituir o slot. Não antecipe 4 KiB para uma consulta de só 40 bytes.
-        private BinaryReader AbrirLeitor(int slot) => new(new FileStream(caminho + "." + slot, FileMode.Open,
+        private static BinaryReader AbrirArquivo(string nome) => new(new FileStream(nome, FileMode.Open,
             FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: Header));
 
-        private static Selo LerSelo(BinaryReader leitor) => new(leitor.BaseStream.Length, leitor.ReadBytes(Header));
+        private BinaryReader AbrirLeitor(int slot)
+        {
+            string nome = caminho + "." + slot;
+            // Interrupção entre os dois renames: o arquivo antigo ainda é a
+            // geração publicada. Nunca promover um .new, que pode ser parcial.
+            try { return AbrirArquivo(nome); }
+            catch (FileNotFoundException) { return AbrirArquivo(nome + Reserva); }
+        }
+
+        private static Selo LerSelo(BinaryReader leitor)
+        {
+            long tamanho = leitor.BaseStream.Length;
+            byte[] cabecalho = leitor.ReadBytes(Header);
+            if (cabecalho.Length != Math.Min(tamanho, Header))
+                throw new IOException("Geração alterada ou ilegível durante a leitura.");
+            return new Selo(tamanho, cabecalho);
+        }
 
         private BinaryReader AbrirSlot(int slot)
         {
@@ -93,8 +124,12 @@ namespace CostaLivre
             {
                 int tamanhoDados = (int)selo.Tamanho - Header;
                 byte[] dados = leitor.ReadBytes(tamanhoDados);
-                if (dados.Length != tamanhoDados ||
-                    !selo.Cabecalho.AsSpan(sizeof(long)).SequenceEqual(Hash(selo.Cabecalho, dados)))
+                if (dados.Length != tamanhoDados)
+                {
+                    observados[slot] = default;
+                    return null;
+                }
+                if (!selo.Cabecalho.AsSpan(sizeof(long)).SequenceEqual(Hash(selo.Cabecalho, dados)))
                     return null;
                 T candidato = validar(dados);
                 if (candidato == null) return null;
@@ -104,9 +139,9 @@ namespace CostaLivre
             }
             catch (Exception erro) when (ErroDeArquivo(erro) || erro is CryptographicException)
             {
-                // Preserve a proteção contra escrita se o arquivo sumiu na leitura.
-                if (erro is FileNotFoundException or DirectoryNotFoundException)
-                    observados[slot] = Selo.Ausente;
+                // O fallback permite ler, não sobrescrever uma geração que pode
+                // estar íntegra. Só uma nova leitura bem-sucedida libera a escrita.
+                observados[slot] = default;
                 return null;
             }
         }
@@ -127,6 +162,12 @@ namespace CostaLivre
             catch (DirectoryNotFoundException) { return Selo.Ausente; }
         }
 
+        private static void TentarExcluir(string nome)
+        {
+            try { File.Delete(nome); }
+            catch (Exception erro) when (ErroDeArquivo(erro)) { }
+        }
+
         private bool GravarInterno(byte[] dados)
         {
             if (dados == null || dados.Length == 0 || dados.Length > Limite || revisao == long.MaxValue)
@@ -135,7 +176,8 @@ namespace CostaLivre
             long numero = revisao + 1;
             string destino = caminho + "." + slot;
             string temporario = destino + ".new";
-            bool criouTemporario = false;
+            string reserva = destino + Reserva;
+            bool criouTemporario = false, reservou = false;
             FileStream exclusao = null;
             try
             {
@@ -161,11 +203,17 @@ namespace CostaLivre
                     try { stream.Flush(flushToDisk: true); }
                     catch (PlatformNotSupportedException) { stream.Flush(); }
                 }
-                File.Delete(destino);
-                // Nossa exclusão foi bem-sucedida sob o lock: se o rename falhar, o
-                // estado esperado do slot inativo agora é ausente. O ativo não muda.
-                observados[slot] = Selo.Ausente;
+                // File.Move no mesmo diretório, sem depender de File.Replace no
+                // Player. Se só há reserva (queda anterior), não a descarte aqui.
+                bool tinhaGeracao = observados[slot].Tamanho >= 0;
+                if (tinhaGeracao && File.Exists(destino))
+                {
+                    File.Delete(reserva);
+                    File.Move(destino, reserva);
+                    reservou = true;
+                }
                 moverSlot(temporario, destino);
+                if (tinhaGeracao) TentarExcluir(reserva);
                 observados[slot] = new Selo(Header + (long)dados.Length, cabecalho);
                 revisao = numero;
                 ativo = slot;
@@ -173,10 +221,12 @@ namespace CostaLivre
             }
             catch (Exception erro) when (ErroDeArquivo(erro) || erro is CryptographicException)
             {
-                // O ativo nunca é tocado; só o temporário da tentativa que falhou é descartado.
-                if (criouTemporario)
-                    try { File.Delete(temporario); }
-                    catch (Exception limpeza) when (ErroDeArquivo(limpeza)) { }
+                // Se até a restauração falhar, AbrirLeitor encontra a reserva
+                // pelo mesmo selo. O próximo retry não requer perder o backup.
+                if (reservou)
+                    try { File.Move(reserva, destino); }
+                    catch (Exception restauracao) when (ErroDeArquivo(restauracao)) { }
+                if (criouTemporario) TentarExcluir(temporario);
                 return false;
             }
             finally { exclusao?.Dispose(); }

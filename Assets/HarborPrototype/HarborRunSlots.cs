@@ -45,7 +45,7 @@ namespace CostaLivre
             if (!PodeTrocarSlot)
                 return false;
             int anterior = CostaSlots.Atual;
-            if (slot == anterior)
+            if (slot == anterior && jobs.PodeAbrirSlot)
                 return true;
             if (!PodeRecarregar(out _))
                 return false;
@@ -58,7 +58,9 @@ namespace CostaLivre
                 return false;
             }
             CostaPreferencias.Encerrar();
-            var resultado = cicloDaCena.TrocarSlot(anterior, slot, CostaSlots.Selecionar, IniciarRecarga);
+            var resultado = slot == anterior
+                ? (cicloDaCena.Recarregar(IniciarRecarga) ? CostaCicloDeCena.Troca.Aceita : CostaCicloDeCena.Troca.Recusada)
+                : cicloDaCena.TrocarSlot(anterior, slot, CostaSlots.Selecionar, IniciarRecarga);
             if (resultado != CostaCicloDeCena.Troca.Aceita)
             {
                 // Não reler a seleção aqui: o livro aberto, as preferências e
@@ -145,9 +147,9 @@ namespace CostaLivre
         private bool PodeAbrirSlot()
         {
             if (!IsSinglePlayer || navigationBuild != null) return false;
-            if (jobs.Ledger.Disponivel) return true;
-            menu.AvisarNoInicio(L("This save could not be read. Its files were kept. Select another slot.",
-                "Não foi possível ler este save. Os arquivos foram preservados. Selecione outro slot."));
+            if (jobs.PodeAbrirSlot) return true;
+            menu.AvisarNoInicio(L("Save kept. Reopen it in Saved Games or select another slot.",
+                "Save preservado. Reabra em Partidas salvas ou escolha outro espaço."));
             return false;
         }
 

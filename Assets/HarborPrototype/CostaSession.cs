@@ -931,9 +931,16 @@ namespace CostaLivre
             {
                 if (host)
                 {
+                    ledger = new CostaLedger(System.IO.Path.Combine(Application.persistentDataPath,"CostaLanBank-v1.json"));
+                    if (!ledger.Disponivel)
+                    {
+                        Dispose();
+                        status = L("Online progress could not be read. Your save was kept. Try hosting again.",
+                            "Não foi possível ler o progresso online. Save preservado. Tente criar a sala novamente.");
+                        return;
+                    }
                     StartChaos(chaosMode, chaosRule);
                     interiors?.UseLocalWorld(true);
-                    ledger = new CostaLedger(System.IO.Path.Combine(Application.persistentDataPath,"CostaLanBank-v1.json"));
                     RecuperarAssaltosDaAutoridade();
                     bool relayed = useNoray || relay != null;
                     listener = new TcpListener(relayed ? IPAddress.Loopback : IPAddress.Any, relayed ? 0 : port);

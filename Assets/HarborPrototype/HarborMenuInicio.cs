@@ -69,7 +69,7 @@ namespace CostaLivre
         private void RetomarSlotExibido(CostaJobs jobs, int slot, CostaSlots.Retomada modo)
         {
             // O clique retoma o mesmo slot anunciado na interface, nunca outro save.
-            if (CostaSlots.Atual != slot || !jobs.Ledger.Disponivel || podeTrocarSlot?.Invoke() != true ||
+            if (CostaSlots.Atual != slot || !jobs.PodeAbrirSlot || podeTrocarSlot?.Invoke() != true ||
                 CostaSlots.Continuacao(jobs.Account).Modo != modo)
             {
                 AvisarNoInicio(L("The active save changed. Review the slot and try again.",
@@ -229,19 +229,19 @@ namespace CostaLivre
         {
             float x = capa.XBilhete, y = capa.YBilhete, w = capa.LarguraBilhete;
             string espaco = (Portuguese ? EspacosPt : EspacosEn)[slot];
-            string local = !jobs.Ledger.Disponivel ? L("Unavailable", "Indisponível") :
+            string local = !jobs.PodeAbrirSlot ? L("Unavailable", "Indisponível") :
                 retomada.Ponto != null ? CostaCity.RegionName(retomada.Ponto.position) :
                 retomada.Modo == CostaSlots.Retomada.Frete ? L("Last delivery", "Último frete") :
                 retomada.Modo == CostaSlots.Retomada.Campanha ? L("Campaign", "Campanha") :
                 L("New game", "Nova partida");
-            bool gravado = jobs.Ledger.Disponivel && retomada.Modo != CostaSlots.Retomada.Nenhuma;
+            bool gravado = jobs.PodeAbrirSlot && retomada.Modo != CostaSlots.Retomada.Nenhuma;
             Color destaque = CostaTvSettings.ContrasteNaTv ? Color.white : VerdeDaCapa;
             Cartao(new Rect(x, y, w, campanha ? 101f : 153f), Carbon, 10);
             Fill(new Rect(x, y + 11, 3, 21), destaque);
             Text(new Rect(x + 13, y + 6, w - 26, 28), espaco, label, destaque);
             Text(new Rect(x + 13, y + 35, w - 26, 30), AjustarLinha(local, subhead, w - 26), subhead, Paper);
             string data = gravado ? QuandoSalvou(retomada.Utc) :
-                jobs.Ledger.Disponivel ? L("No checkpoint", "Sem checkpoint") : L("Read error", "Falha na leitura");
+                jobs.PodeAbrirSlot ? L("No checkpoint", "Sem checkpoint") : L("Read error", "Falha na leitura");
             Text(new Rect(x + 13, y + 65, w - 26, 26), AjustarLinha(data, label, w - 26), label, Grey);
             if (campanha) return; // A mesma ação já faz parte da lista de campanha.
             bool entrada = GUI.enabled;
@@ -270,7 +270,7 @@ namespace CostaLivre
             var retomada = CostaSlots.Continuacao(jobs.Account);
             bool temRetomada = retomada.Modo != CostaSlots.Retomada.Nenhuma;
             bool seletor = !campanha && LiveTitle && !contraste;
-            int linhas = campanha ? futebol != null ? 5 : 4 : temRetomada || !jobs.Ledger.Disponivel ? 5 : 4;
+            int linhas = campanha ? futebol != null ? 5 : 4 : temRetomada || !jobs.PodeAbrirSlot ? 5 : 4;
             var capa = new CostaPainelDaOrla.Capa(frame.Width, altura, MenuAndroid, MenuXbox,
                 campanha, garagem, seletor, linhas);
             float x = capa.X, y = capa.Y, w = capa.Largura, passo = capa.Passo;
@@ -298,7 +298,7 @@ namespace CostaLivre
             else if (retomada.Modo == CostaSlots.Retomada.Frete)
                 continuar = L("Continue · Last delivery", "Continuar · Último frete");
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
-            bool disponivel = podeJogar && jobs.Ledger.Disponivel;
+            bool disponivel = podeJogar && jobs.PodeAbrirSlot;
             bool entrada = GUI.enabled;
             if (campanha)
             {
@@ -327,7 +327,7 @@ namespace CostaLivre
             }
             else
             {
-                if (temRetomada || !jobs.Ledger.Disponivel)
+                if (temRetomada || !jobs.PodeAbrirSlot)
                 {
                     GUI.enabled = entrada && disponivel;
                     if (LinhaDeMenu(new Rect(x, y, w, passo), continuar, 2430, 0, true))
@@ -409,8 +409,8 @@ namespace CostaLivre
                 }
                 Text(new Rect(42, altura - 34f, frame.Width - 164f, 32f), dica, label, corDica);
             }
-            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : !jobs.Ledger.Disponivel
-                ? L("Choose another save in Campaign", "Escolha outro save em Campanha") : "";
+            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : !jobs.PodeAbrirSlot
+                ? L("Reopen it in Saved Games or select another slot", "Reabra em Partidas salvas ou escolha outro espaço") : "";
             if (aviso.Length > 0)
             {
                 float larguraAviso = frame.Width - (seletor ? 290f : MenuAndroid && !campanha ? 174f : 72f);
@@ -431,7 +431,7 @@ namespace CostaLivre
             Text(new Rect(x + 22, y + 12, 550, 45), L("Free roam", "Modo livre"), headline, Paper);
             Text(new Rect(x + 22, y + 62, 555, 27), L("Choose a starting point", "Escolha onde começar"), label, Grey);
             bool habilitado = GUI.enabled;
-            GUI.enabled = habilitado && podeTrocarSlot?.Invoke() == true && jobs.Ledger.Disponivel;
+            GUI.enabled = habilitado && podeTrocarSlot?.Invoke() == true && jobs.PodeAbrirSlot;
             int escolhido = CostaMap.DesenharCostaInicial(new Rect(x + 16, y + 90, 112, 239));
             if (escolhido >= 0)
                 EntrarPeloMapa(escolhido);
@@ -559,10 +559,13 @@ namespace CostaLivre
             {
                 var banco = i == CostaSlots.Atual ? jobs.Ledger : new CostaLedger(CostaSlots.ArquivoDoSaldo(i));
                 var conta = banco.ContaSoloExistente;
-                slotsDisponiveis[i] = banco.Disponivel;
-                resumosDosSlots[i] = banco.Disponivel ? CostaSlots.Resumir(conta, campanhaDosSlots)
+                bool disponivel = i == CostaSlots.Atual ? jobs.PodeAbrirSlot : banco.Disponivel;
+                slotsDisponiveis[i] = disponivel;
+                bool incerto = i == CostaSlots.Atual ? jobs.SlotRequerReleitura : banco.LeituraInsegura;
+                resumosDosSlots[i] = disponivel ? CostaSlots.Resumir(conta, campanhaDosSlots)
+                    : incerto ? L("Read interrupted · save kept", "Leitura interrompida · save preservado")
                     : L("Could not read this save", "Não foi possível ler esta partida");
-                var ponto = conta != null && banco.Disponivel ? CostaSlots.Continuacao(conta).Ponto : null;
+                var ponto = conta != null && disponivel ? CostaSlots.Continuacao(conta).Ponto : null;
                 // Reaproveita a prévia quando o checkpoint é o mesmo; relê só na troca.
                 if (!ReferenceEquals(ponto, pontosDosSlots[i]) || previasDosSlots[i] == null)
                 {
@@ -599,13 +602,15 @@ namespace CostaLivre
                 float disponivel = width - (textoX - x) - 154;
                 Text(new Rect(textoX, y + 33, disponivel, 27),
                     AjustarLinha(resumosDosSlots[i], label, disponivel), label, Grey);
-                if (!slotsDisponiveis[i])
+                if (!slotsDisponiveis[i] && !atual)
                     continue;
+                bool reabrir = atual && !slotsDisponiveis[i];
                 bool habilitado = GUI.enabled;
                 GUI.enabled &= podeTrocarSlot?.Invoke() == true;
                 bool escolhido = MenuButton(new Rect(x + width - 143, y + 12, 132, 43),
-                    atual ? L("Return", "Voltar") : L("Select", "Selecionar"), atual, true, foco: 2440 + i);
-                if (!escolhido && MenuAndroid && CostaUi.TouchPointer)
+                    reabrir ? L("Reopen", "Reabrir") : atual ? L("Return", "Voltar") : L("Select", "Selecionar"),
+                    atual, true, foco: 2440 + i);
+                if (!escolhido && GUI.enabled && MenuAndroid && CostaUi.TouchPointer)
                     escolhido = CostaUi.Pick(cartao);
                 GUI.enabled = habilitado;
                 if (escolhido)
@@ -614,7 +619,8 @@ namespace CostaLivre
                     if (trocarSlot(i))
                         ShowDeploy();
                     else if (string.IsNullOrEmpty(avisoDosSlots))
-                        avisoDosSlots = L("Could not switch saves. Try again.", "Não foi possível trocar de partida. Tente de novo.");
+                        avisoDosSlots = reabrir ? L("Could not reopen. Restart the game.", "Não foi possível reabrir. Reinicie o jogo.")
+                            : L("Could not switch saves. Try again.", "Não foi possível trocar de partida. Tente de novo.");
                 }
             }
             if (MenuButton(new Rect(x, top + 303, 126, 40), L("Back", "Voltar"), false, foco: 2449))

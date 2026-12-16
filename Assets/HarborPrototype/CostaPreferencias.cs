@@ -24,25 +24,31 @@ namespace CostaLivre
 
         private const int Removido = 0, Inteiro = 1, Decimal = 2, Texto = 3;
         private static CostaPreferencias instancia;
-        private static CostaPreferencias Atual => instancia ??= new CostaPreferencias(
-            Path.Combine(Application.persistentDataPath, "CostaPreferencias-v1"));
+        private static CostaPreferencias Atual => instancia ??= new CostaPreferencias();
         private readonly CostaArquivoTransacional arquivo;
         private readonly Dictionary<string, Valor> valores;
         private bool alterado, bloqueado;
         private float proximaGravacao;
         private Task<bool> gravacao;
 
-        private CostaPreferencias(string caminho)
+        private CostaPreferencias(bool avisar = true)
         {
-            arquivo = new CostaArquivoTransacional(caminho);
+            arquivo = new CostaArquivoTransacional(Path.Combine(Application.persistentDataPath, "CostaPreferencias-v1"));
             valores = arquivo.Ler(Ler);
-            if (valores == null)
-            {
-                bloqueado = arquivo.TemArquivos;
-                valores = new Dictionary<string, Valor>(StringComparer.Ordinal);
-                if (bloqueado)
-                    Debug.LogWarning("Nenhuma cópia válida das preferências. Os arquivos foram preservados.");
-            }
+            bloqueado = arquivo.LeituraInsegura || (valores == null && arquivo.EncontrouGeracao);
+            valores ??= new Dictionary<string, Valor>(StringComparer.Ordinal);
+            if (bloqueado && avisar)
+                Debug.LogWarning("Preferências somente nesta sessão. Os arquivos foram preservados.");
+        }
+
+        // A sessão pode usar opções locais provisórias. Para migrar saldo e
+        // inventário, reler em uma instância separada sem trocar essas opções
+        // nem reativar sua gravação ao reabrir o slot na mesma execução.
+        internal static CostaPreferencias FonteParaMigracao()
+        {
+            var fonte = Atual;
+            if (fonte.bloqueado) fonte = new CostaPreferencias(avisar: false);
+            return fonte.bloqueado ? null : fonte;
         }
 
         private static Dictionary<string, Valor> Ler(byte[] bytes)
@@ -65,12 +71,14 @@ namespace CostaLivre
         internal static bool HasKey(string chave) => Atual.valores.TryGetValue(chave, out Valor valor)
             ? valor.tipo != Removido : PlayerPrefs.HasKey(chave);
 
-        internal static int GetInt(string chave, int padrao = 0)
+        internal static int GetInt(string chave, int padrao = 0) => Atual.LerInt(chave, padrao);
+
+        internal int LerInt(string chave, int padrao = 0)
         {
-            if (Atual.valores.TryGetValue(chave, out Valor valor))
+            if (valores.TryGetValue(chave, out Valor valor))
                 return valor.tipo == Inteiro ? valor.inteiro : padrao;
             int anterior = PlayerPrefs.GetInt(chave, padrao);
-            if (PlayerPrefs.HasKey(chave))
+            if (ReferenceEquals(this, instancia) && PlayerPrefs.HasKey(chave))
                 SetInt(chave, anterior);
             return anterior;
         }
@@ -87,12 +95,14 @@ namespace CostaLivre
             return anterior;
         }
 
-        internal static string GetString(string chave, string padrao = "")
+        internal static string GetString(string chave, string padrao = "") => Atual.LerString(chave, padrao);
+
+        internal string LerString(string chave, string padrao = "")
         {
-            if (Atual.valores.TryGetValue(chave, out Valor valor))
+            if (valores.TryGetValue(chave, out Valor valor))
                 return valor.tipo == Texto ? valor.texto ?? "" : padrao;
             string anterior = PlayerPrefs.GetString(chave, padrao);
-            if (PlayerPrefs.HasKey(chave))
+            if (ReferenceEquals(this, instancia) && PlayerPrefs.HasKey(chave))
                 SetString(chave, anterior);
             return anterior;
         }

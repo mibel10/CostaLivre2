@@ -1014,7 +1014,7 @@ namespace CostaLivre
             ShowMenu();
         }
 
-        private bool CanStartSoloFootball => !worldLoading &&
+        private bool CanStartSoloFootball => jobs.PodeAbrirSlot && !worldLoading &&
             (session == null || !session.Online && !session.Hosting && !session.Connecting);
 
         private void StartSoloFootball()
@@ -1057,7 +1057,7 @@ namespace CostaLivre
 
         private void StartRun()
         {
-            if (!session.Online && navigationBuild != null)
+            if (!session.Online && !PodeAbrirSlot())
                 return;
             bool restored = !session.Online && !harborJob && !skipCheckpointOnStart &&
                 (RestaurarUltimoFrete(retomarSalvo: true) || RestoreAutoCheckpoint());
@@ -3787,7 +3787,7 @@ namespace CostaLivre
 
         private void SelectJob(int index)
         {
-            if (navigationBuild != null)
+            if (navigationBuild != null || !session.Online && !PodeAbrirSlot())
                 return;
             if (jobs.PremioPendente(index))
             {

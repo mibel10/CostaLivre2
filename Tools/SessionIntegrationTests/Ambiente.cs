@@ -10,9 +10,12 @@ using UnityEngine;
 namespace CostaLivre
 {
     // Somente neste executável: não lê preferências, saves ou contas de jogo.
-    internal static class CostaPreferencias
+    internal sealed class CostaPreferencias
     {
         internal static bool SomenteNestaSessao => true;
+        internal static CostaPreferencias FonteParaMigracao() => null;
+        internal int LerInt(string k, int d=0) => d;
+        internal string LerString(string k, string d="") => d;
         internal static void Atualizar(bool interrompendo=false) { }
         internal static void Encerrar() { }
         internal static void Save() { }
@@ -57,7 +60,8 @@ namespace CostaLivre
         {
             internal static void LogWarning(string mensagem)
             {
-                if (mensagem != "Não foi possível gravar o progresso de Costa Livre.")
+                if (mensagem != "Não foi possível gravar o progresso de Costa Livre." &&
+                    mensagem != "Nenhum save válido de Costa Livre. Os arquivos foram preservados.")
                     throw new InvalidOperationException(mensagem);
             }
         }

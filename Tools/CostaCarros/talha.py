@@ -8,10 +8,10 @@ class Colecao:
         self.catalogo=defaultdict(list)
         self.padroes=OrderedDict()
         self.moldes=[]
-    def molde(self,grupo,identidade,usos,forma='Cube',cond='',cor=None,tipo=NORMAL):
+    def molde(self,grupo,identidade,usos,forma='Cube',cond='',cor=None,tipo=NORMAL,projecao_uv=None):
         # uma única superfície por entrada: não adiciona renderers a personagens,
         # partículas ou objetos com batimento de luz.
-        m=Modelo(identidade)
+        m=Modelo(identidade,projecao_uv)
         self.catalogo[grupo].append(m)
         p=m.tinta(identidade,cor,tipo)
         for nome in usos.split('|'):

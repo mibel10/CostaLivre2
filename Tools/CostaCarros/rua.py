@@ -93,6 +93,16 @@ def caixa(p):
         unir(a,b)
         p.face(b,(0,0,1))
 
+def uv_da_chapa(eixo,face):
+    # Só as duas laterais do casco, não as ferragens, portas ou teto.
+    if eixo != 0 or not all(abs(q[0]) >= 479 and abs(q[2]) <= 482 for q in face):
+        return None
+    # Steel tem 16 nervuras por textura e o material repete U três vezes.
+    # Casar um ciclo com o passo de 82 mm da malha unitária. A fase no
+    # centro da dobra alinha o sinal da normal do aço com cada rampa.
+    # (+Z,-Y) é uma rotação de 90° do plano original (+Y,+Z).
+    return [(round(q[2]*1000/(82*48))+14, -q[1]) for q in face]
+
 def grua(p,h=6):
     # Treliça prensada. Pilares 2+2 aberturas por face.
     for s in (-1,1):
@@ -177,14 +187,14 @@ def gerar(c):
     torno(p,ORIGEM,[(-.36,.264),(-.461,.274),(-.491,.32),(-.453,.438),(-.348,.49),(-.152,.496),
           (-.13,.466),(-.083,.499),(.086,.499),(.13,.471),(.161,.495),(.332,.491),(.442,.445),(.49,.342),
           (.473,.289),(.394,.264),(-.36,.264)],16,1,'pneu')
-    def doc(id,nome,forma='Cube',cond=''):return c.molde('CidadeDoca',id,nome,forma,cond)
+    def doc(id,nome,forma='Cube',cond='',**kw):return c.molde('CidadeDoca',id,nome,forma,cond,**kw)
     p=doc('Cabeco','Mooring bollard','Cylinder')
     torno(p,ORIGEM,[(-1,.5),(-.778,.491),(-.77,.373),(-.6,.292),(.452,.281),
           (.481,.468),(.657,.497),(.874,.46),(1,.29)],10,1,'t',caps=True)
     p=doc('Estaca','Estaca do antigo cais de Calado')
     torno(p,ORIGEM,[(-.5,.385),(.146,.423),(.177,.492),(.25,.49),(.273,.427),
                      (.323,.443),(.332,.476),(.372,.477),(.382,.428),(.5,.39)],7,1,caps=True)
-    caixa(doc('Container','Shipping container'))
+    caixa(doc('Container','Shipping container',projecao_uv=uv_da_chapa))
     pilar(doc('Canto','Container corner'))
     p=doc('Longarina','Container top rail|Container base rail|Crane crossbar')
     for s in (-1,1):bloco(p,(0,s*.412,0),(.98,.17,.99),.17)

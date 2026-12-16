@@ -23,8 +23,9 @@ def cor_fixa(c):
     return bytes(c).hex() if c is not None else None
 
 class Modelo:
-    def __init__(self,nome):
+    def __init__(self,nome,projecao_uv=None):
         self.nome=nome
+        self.projecao_uv=projecao_uv
         self.faces=OrderedDict()
     def tinta(self,nome,cor=None,tipo=NORMAL,eixo=0,pivo=ORIGEM):
         chave=(nome,rgba(cor),tipo,eixo,tuple(pivo))
@@ -43,8 +44,9 @@ class Modelo:
                 n=cross(sub(b[:3],a[:3]),sub(c[:3],a[:3]))
                 axis=max(range(3),key=lambda x:abs(n[x]))
                 assert n[axis]
-                for q in qs:
-                    u=q[(axis+1)%3];w=q[(axis+2)%3]
+                uv = self.projecao_uv(axis,qs) if self.projecao_uv is not None else None
+                for j,q in enumerate(qs):
+                    u,w = uv[j] if uv is not None else (q[(axis+1)%3],q[(axis+2)%3])
                     key=(*q,u,w)
                     tri.append(v.setdefault(key,len(v)))
             assert 2<len(v)<48000 and 0<len(tri)<=65535, (self.nome,nome,len(v),len(tri))

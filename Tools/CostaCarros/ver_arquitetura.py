@@ -3,7 +3,7 @@ import json
 import re
 from collections import Counter
 import struct
-from album import OUT, abrir, normalizar, cross, dot
+from album import OUT, abrir, normalizar, cross, dot, sub
 from talha import Colecao
 import fachadas
 import interiores
@@ -92,13 +92,35 @@ def validar_doca(doca):
     assert len(v) <= 1272 and len(ids) <= 720 * 3
     arestas = Counter()
     volume = 0
-    for a, b, c in zip(*[iter(ids)]*3):
-        a, b, c = v[a][:3], v[b][:3], v[c][:3]
+    faces_laterais = Counter()
+
+    def det_uv(uvs):
+        (u, w), (a, b), (c, d) = uvs
+        return (a-u)*(d-w) - (b-w)*(c-u)
+
+    for i, j, k in zip(*[iter(ids)]*3):
+        vs = [v[t] for t in (i, j, k)]
+        a, b, c = [q[:3] for q in vs]
+        normal = cross(sub(b,a), sub(c,a))
+        eixo = max(range(3), key=lambda e: abs(normal[e]))
+        anterior = [(p[(eixo+1)%3], p[(eixo+2)%3]) for p in vs]
+        uvs = [q[6:] for q in vs]
+        if eixo == 0 and all(abs(x) >= 479 and abs(z) <= 482 for x, _, z in (a, b, c)):
+            # 16 nervuras do Steel vezes 3 repetições U; uma dobra a cada
+            # 82 unidades. A resolução de 1/1000 UV admite erro de 0,024 ciclo.
+            # O produto positivo preserva o sinal da base tangente nos dois lados.
+            assert det_uv(anterior)*det_uv(uvs) > 0
+            for (_, y, z, *_), (u, w) in zip(vs, uvs):
+                assert w == -y and abs((u-14)*.048 - z/82) <= .02401
+            faces_laterais[1 if normal[0] > 0 else -1] += 1
+        else:
+            assert uvs == anterior
+
         arestas.update(((a,b), (b,c), (c,a)))
         volume += dot(a, cross(b, c))
     assert volume > 0 and all(n == 1 and arestas[b,a] == 1 for (a,b), n in arestas.items())
-    # As onze dobras devem virar com a chapa nos dois ombros. O UV da
-    # lateral não pode trocar de plano ao inclinar; nem o do teto.
+    assert faces_laterais == {-1: 90, 1: 90}
+    # As onze dobras devem virar com a chapa nos dois ombros.
     for lado in (-1, 1):
         vales = set()
         for x,y,z,nx,ny,nz,u,w in v:
@@ -108,15 +130,17 @@ def validar_doca(doca):
                 assert (u,w) == (z,x)
                 if y < 495:
                     vales.add(z)
-            elif lado*nx > 0:
-                assert (u,w) == (y,z)
         assert len(vales) == 22
 
     # Ler a transformação usada pelo jogo, não uma cópia da posição ideal.
     fonte = (OUT.parents[1] / 'HarborBlockout.cs').read_text(encoding='utf-8')
+    def argumentos(nome):
+        return fonte.split('Box("' + nome + '",', 1)[1].split(');', 1)[0]
+
     def medidas(nome):
-        args = fonte.split('Box("' + nome + '",', 1)[1].split(');', 1)[0]
-        return [float(x) for x in re.findall(r'(-?[0-9]*[.]?[0-9]+)f', args)]
+        return [float(x) for x in re.findall(r'(-?[0-9]*[.]?[0-9]+)f', argumentos(nome))]
+
+    assert re.search(r'"Steel",\s*new\(3,\s*1\.6f\)', argumentos('Shipping container'))
     centro, largura, altura, fundo = medidas('Shipping container')[:4]
     bx, by, bz, dx, dy, dz = medidas('Door locking bar')
     # Os dois anéis de cada tranca encostam de 1 a 7 mm no suporte.

@@ -35,7 +35,7 @@ def main():
         raise SystemExit("O trecho de avaliação da pose também mudou: reavalie o alcance da bancada.")
     with tempfile.TemporaryDirectory(prefix="costa-mistura-") as td:
         projeto = Path(td)
-        for nome in ("CostaPassada.cs", "CostaRoll.cs"):
+        for nome in ("CostaPassada.cs", "CostaRoll.cs", "CostaTravessia.cs"):
             shutil.copyfile(ROOT / "Assets" / "HarborPrototype" / nome, projeto / nome)
         shutil.copyfile(HERE / "Bancada.cs", projeto / "Bancada.cs")
         for classe, source in (("Antes", before), ("Depois", after)):

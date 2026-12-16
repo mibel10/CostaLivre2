@@ -9,7 +9,11 @@ com dublês de Playables nos dois sentidos de caminhada ↔ corrida, com clipes
 Walker e Reborn, em 15/30/45/60/90/120 Hz simulados. Confere contato, inversão
 da marcha durante a mistura, recomeços após pausas de 24–131 ms com uma ou
 duas trilhas ainda visíveis, repouso já completo, fase explícita, relógio por
-distância e ausência de escritas redundantes. Não mede a posição dos ossos no Unity Player.
+distância e ausência de escritas redundantes. A verificação do pouso P2
+também usa o relógio visual real, em 10–144 Hz com passos constantes ou
+oscilantes: confere se o último quadro estendido segue para a mistura sem
+ressurgir ao saltar de novo. A bancada não mede a posição dos ossos no
+Unity Player.
 
 ## Equivalência histórica do cache
 

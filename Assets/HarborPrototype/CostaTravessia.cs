@@ -57,7 +57,7 @@ namespace CostaLivre
                     decolou = !emVoo;
                     emVoo = true;
                     tempoNoAr += dt;
-                    restante = 0f;
+                    duracao = restante = 0f;
                     return Voo(vertical);
                 }
                 if (emVoo)
@@ -70,12 +70,21 @@ namespace CostaLivre
                     }
                     tempoNoAr = 0f;
                 }
-                if (restante <= 0f)
+                if (duracao <= 0f)
                     return -1f;
                 float t = 1f - restante / duracao;
+                float fase = Pouso(t);
+                if (fase >= 1f)
+                {
+                    // A faixa que sai fica no último tempo amostrado durante
+                    // a mistura com a marcha. Termine a extensão uma vez,
+                    // inclusive se um resíduo de tempo arredondou a fase para 1.
+                    duracao = restante = 0f;
+                    return fase;
+                }
                 restante = Math.Max(0f, restante - dt);
                 compressao = Compressao(t, intensidade);
-                return Pouso(t);
+                return fase;
             }
         }
 

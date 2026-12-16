@@ -219,10 +219,90 @@ internal abstract class Estado
         Exigir(retomada < .00001f && outroApoio < .00001f, "Perdeu a fase do pé ao retomar durante o repouso.");
     }
 
+    private static void ConferirFimDoPouso()
+    {
+        int casos = 0, semTerminal = 0, clipesIncompletos = 0, misturasIncompletas = 0;
+        float maiorTrechoOmitido = 0f;
+        foreach (int hz in new[] { 10, 15, 24, 30, 45, 60, 90, 120, 144 })
+        foreach (float impacto in new[] { 4.5f, 6.2f, 8.7f, 13.1f, 25f })
+        foreach (bool oscilando in new[] { false, true })
+        foreach (Motion volta in new[] { Motion.Walk, Motion.Run })
+        {
+            Estado corpo = new Depois();
+            var relogio = new CostaTravessia.PousoLocal();
+            float dt = 1f / hz;
+            float faseAr = relogio.Avancar(false, -impacto, .1f, out bool decolou, out _);
+            Exigir(decolou && faseAr < CostaTravessia.Contato, "a bancada precisa iniciar no ar");
+            corpo.Animar(Motion.Jump, 1f, CostaTravessia.Clipe(faseAr), true, dt);
+
+            float anterior = CostaTravessia.Contato;
+            int terminais = 0;
+            bool saiu = false;
+            for (int frame = 0; frame <= hz; frame++)
+            {
+                float passo = oscilando ? dt * (frame % 2 == 0 ? .73f : 1.27f) : dt;
+                float fase = relogio.Avancar(true, -impacto, passo, out bool novoSalto, out float compressao);
+                Exigir(!novoSalto, "reentrou no salto sem perder contato");
+                if (fase < 0f)
+                {
+                    saiu = true;
+                    Exigir(compressao == 0f, "compressão residual na passada");
+                    float clipe = (float)corpo.tracks[(int)Motion.Jump].Tempo / Duracoes[(int)Motion.Jump];
+                    maiorTrechoOmitido = Math.Max(maiorTrechoOmitido, 1f - clipe);
+                    if (terminais != 1) semTerminal++;
+                    if (clipe != 1f) clipesIncompletos++;
+                    corpo.Animar(volta, 1f, -1f, false, passo);
+                    // A faixa de salto que está saindo não tem relógio livre.
+                    // Sua última pose será a base da mistura com a passada.
+                    if (corpo.mixer.Pesos[(int)Motion.Jump] > 0f &&
+                        (float)corpo.tracks[(int)Motion.Jump].Tempo / Duracoes[(int)Motion.Jump] != 1f)
+                        misturasIncompletas++;
+                    break;
+                }
+                if (frame == 0) Exigir(fase == CostaTravessia.Contato && compressao == 0f, "perdeu a pose de contato");
+                Exigir(fase >= anterior && fase <= 1f, "fase do pouso voltou");
+                if (fase == 1f)
+                {
+                    terminais++;
+                    Exigir(compressao == 0f, "a pose de saída ainda comprime");
+                }
+                corpo.Animar(Motion.Jump, 1f, CostaTravessia.Clipe(fase), false, passo);
+                anterior = fase;
+            }
+            Exigir(saiu && relogio.Avancar(true, -1f, dt, out _, out float residual) == -1f && residual == 0f,
+                "o pouso prendeu a animação de passada");
+
+            // Um salto antes da extensão deve cortar a animação antiga. Tocar
+            // um degrau sem impacto depois dele não herda um fim de pouso.
+            relogio.Avancar(false, -impacto, .1f, out _, out _);
+            relogio.Avancar(true, -impacto, dt, out _, out _);
+            float novo = relogio.Avancar(false, 5.8f, dt * .1f, out decolou, out residual);
+            Exigir(decolou && novo == 0f && residual == 0f, "novo salto não cancelou a aterrissagem");
+            Exigir(relogio.Avancar(true, -1f, dt, out _, out residual) == -1f && residual == 0f,
+                "fim de aterrissagem reapareceu num degrau");
+            casos++;
+        }
+        Console.WriteLine($"Pouso P2: {casos} sequências; {semTerminal} sem amostra terminal; " +
+            $"{clipesIncompletos} clipes sem extensão final; {misturasIncompletas} misturas herdaram pose incompleta; " +
+            $"maior trecho omitido {maiorTrechoOmitido:F7}.");
+        Exigir(semTerminal == 0 && clipesIncompletos == 0 && misturasIncompletas == 0,
+            "voltou à passada antes da extensão final");
+        // Um resíduo de um ULP no relógio pode já arredondar a fase
+        // normalizada para 1. Consumir esse fim uma única vez.
+        var preciso = new CostaTravessia.PousoLocal();
+        preciso.Avancar(false, -4.5f, .1f, out _, out _);
+        preciso.Avancar(true, -4.5f, .1f, out _, out _);
+        float faltou = CostaTravessia.DuracaoPouso((4.5f - 3f) / 13f) - .1f;
+        preciso.Avancar(true, -4.5f, MathF.BitDecrement(faltou), out _, out _);
+        Exigir(preciso.Avancar(true, -1f, .01f, out _, out float carga) == 1f && carga == 0f &&
+            preciso.Avancar(true, -1f, .01f, out _, out _) == -1f, "pose final duplicada por arredondamento");
+    }
+
     internal static void Main()
     {
         ConferirPassadas();
         ConferirParadas();
+        ConferirFimDoPouso();
 #if !SO_TROCAS
         int verificadas=0;
         long antes=0,depois=0, leiturasAntes=0, leiturasDepois=0;

@@ -4290,14 +4290,14 @@ namespace CostaLivre
             AtualizarVozFrete();
             if (TransicaoDaSala)
             {
-                effects?.PararVeiculo();
+                SilenciarAmbiencia();
                 menu?.SuspenderFotografia(secondPlayer != null);
                 menu?.InterromperMedicaoEmAndamento();
                 return;
             }
             if (worldLoadFailed || trocandoSlot)
             {
-                effects?.PararVeiculo();
+                SilenciarAmbiencia();
                 menu?.SuspenderFotografia(secondPlayer != null);
                 return;
             }
@@ -4435,7 +4435,7 @@ namespace CostaLivre
             effects.Drive(veiculoSonoro, veiculoSonoro != null ? engineThrottle : 0f,
                 veiculoSonoro != null ? urbanAudio.AmostraDeMotor(veiculoSonoro) : null,
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
-            float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
+            float ambience = aplicativoSuspenso || inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
             sedeDaOrla?.AtualizarAmbiente(listenerArea, ambience > .65f && !fala && !palcoOcupado && heat < 3);
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,

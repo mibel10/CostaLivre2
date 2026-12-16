@@ -358,6 +358,8 @@ namespace CostaLivre
         internal void UpdateCriticalHealth(int health)
         {
             float target = CriticalHealthTarget(health);
+            if (target == 0f && CriticalHealth == 0f)
+                return;
             float blend = 1f - Mathf.Exp(-8f * Mathf.Min(.08f, Time.deltaTime));
             CriticalHealth = Mathf.Lerp(CriticalHealth, target, blend);
             if (target == 0f && CriticalHealth < .01f)

@@ -3022,15 +3022,21 @@ namespace CostaLivre
             {
                 robberies.Refresh();
                 pendingVehicleSync = CoastIdleVehicles(defer: car != null && !interaction, checkPedestrians: true);
-                for (int i = 0; i < cars.Length; i++)
+                // A garagem solo não contém os veículos tomados do trânsito.
+                // A frota da sessão já os inclui: nunca avance o relógio duas vezes.
+                var trafegoDoSolo = cars == soloFleet && !session.Hosting ? traffic?.VehiclesForAudio : null;
+                int carrosEmRisco = cars.Length + (trafegoDoSolo?.Length ?? 0);
+                for (int i = 0; i < carrosEmRisco; i++)
                 {
-                    if (cars[i].TickCombat(Time.deltaTime, effects, out bool exploded) && exploded)
+                    var veiculo = i < cars.Length ? cars[i] : trafegoDoSolo[i - cars.Length];
+                    if (!veiculo.FuelBurning || (i >= cars.Length && !veiculo.RetiradoDoFluxo))
+                        continue;
+                    if (veiculo.TickCombat(Time.deltaTime, effects, out bool exploded) && exploded)
                     {
-                        if (cars[i] == car)
+                        if (veiculo == car)
                         {
                             CostaVehicle wreckedCar = car;
                             car = null;
-                            player.enabled = true;
                             Vector3 safeExit = wreckedCar.Root.position + wreckedCar.Root.right * 2.2f + Vector3.up * 0.2f;
                             player.enabled = true;
                             player.transform.position = safeExit;
@@ -3044,7 +3050,7 @@ namespace CostaLivre
                             encounter.TakeDamage(45);
                             ShowWorldNotice(L("Vehicle exploded!", "O veículo explodiu!"));
                         }
-                        else if ((cars[i].Root.position - player.transform.position).sqrMagnitude < 10f * 10f)
+                        else if ((veiculo.Root.position - player.transform.position).sqrMagnitude < 10f * 10f)
                         {
                             encounter.TakeDamage(30);
                         }

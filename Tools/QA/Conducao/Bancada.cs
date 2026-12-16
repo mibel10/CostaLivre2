@@ -11,7 +11,11 @@ namespace UnityEngine
 
 namespace CostaLivre
 {
-    internal readonly struct Comando { public static Comando zero => default; }
+    internal readonly record struct Comando(float x, float y)
+    {
+        public static Comando zero => default;
+        public static Comando one => new(1f, 1f);
+    }
     internal readonly record struct Contato(Collider collider, float distance, Vector3 normal = default);
 
     internal static class Calculo
@@ -270,6 +274,7 @@ namespace CostaLivre
                 Exigir(limite > .5f && limite < .6f, $"parede omitida pelo primeiro lote ({n})");
             }
             Exigir(Sondas.BuscasCurtas == 1, "reúso do buffer ampliado");
+            TestarCombustao();
             Console.WriteLine($"Condução: {casos - erros}/{casos} casos .NET com contatos injetados.");
         }
 

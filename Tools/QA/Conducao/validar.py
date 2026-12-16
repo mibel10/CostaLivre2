@@ -19,6 +19,29 @@ with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     pasta = Path(temp)
     shutil.copyfile(aqui.parents[1] / "MarePercursoTests" / "MotorSimulado.cs", pasta / "MotorSimulado.cs")
     shutil.copyfile(aqui / "Bancada.cs", pasta / "Bancada.cs")
+    shutil.copyfile(aqui / "Frota.cs", pasta / "Frota.cs")
+    ociosos = trecho("HarborRun", "private bool CoastIdleVehicles(", "if (checkPedestrians &&") + "} return moved; }\n"
+    combustao = trecho("CostaVehicleCombat", "internal bool TickCombat(", "internal void ApplyCombatState(")
+    quadro = trecho("HarborRun", "bool pendingVehicleSync = false;", "\n            }\n")
+    (pasta / "Combustao.cs").write_text("""
+using UnityEngine;
+using Vector2 = CostaLivre.Comando;
+namespace CostaLivre;
+internal partial class CostaVehicle
+{
+""" + combustao + """
+    private partial class Partida
+    {
+""" + ociosos + """
+        internal void Quadro()
+        {
+            bool interaction = false;
+""" + quadro + """
+            }
+        }
+    }
+}
+""", encoding="utf-8")
     rampas = trecho("CostaRampas", "using System.Collections.Generic;", "private readonly GameObject[]")
     rampas += trecho("CostaRampas", "internal struct Voo")
     (pasta / "CostaRampas.cs").write_text(rampas, encoding="utf-8")
@@ -30,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     metodos += trecho("CostaVehicleCombat", "internal void AvaliarIncendioPorImpacto(", "internal static int DanoDaEjecao")
     metodos += trecho("CostaVehicle", "private bool SimularAcrobacias(", "internal void AtualizarGrau(")
     metodos += trecho("CostaVehicle", "internal void RestaurarNaVaga(", "ResetCombat();") + "}\n"
-    metodos += trecho("HarborRun", "private bool CoastIdleVehicles(", "if (checkPedestrians &&") + "} return moved; }\n"
+    metodos += ociosos
     metodos += trecho("HarborRun", "private float CameraClearance(", "private void MovePlayer(")
     metodos += trecho("HarborRunLocomocao", "private static float AlcanceAPe(", "\n    }")
     saida = trecho("HarborRunCameraViaria", "if (!embarcando && inicioDaCabine > 0f)", "retomarFoco = Vector3.zero;")

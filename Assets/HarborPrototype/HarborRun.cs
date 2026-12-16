@@ -534,7 +534,8 @@ namespace CostaLivre
             traffic.EventoDeRuaAtivo = () => livingWorld?.ActiveEventPoint.HasValue == true;
             traffic.AoColidir = ponto =>
             {
-                livingWorld?.AlertDanger(ponto, 23f);
+                livingWorld?.ReagirABatida(ponto, 23f);
+                traffic.ReagirNaOrla(ponto, urbanAudio);
                 policeSystem?.RegistrarVistoria(ponto);
                 effects?.PlayAt(Cue.MetalHit, ponto + Vector3.up * .7f, .65f);
             };
@@ -3710,7 +3711,8 @@ namespace CostaLivre
                         livingWorld?.ReagirAVeiculo(car);
                     if (!session.Online && speedLoss > 7.5f && car.DriveObstacle != null)
                     {
-                        livingWorld?.AlertDanger(car.ImpactPoint, 21f);
+                        livingWorld?.ReagirABatida(car.ImpactPoint, 21f);
+                        traffic?.ReagirNaOrla(car.ImpactPoint, urbanAudio);
                         if (speedLoss >= 13f)
                         {
                             traffic?.ReportarAcidente(car.ImpactPoint);

@@ -960,7 +960,10 @@ namespace CostaLivre
             bool first = TryExit(pos, rotation, side, out exit);
             if (!TryExit(pos, rotation, -side, out Vector3 other))
                 return first;
-            if (!first || ExitClearance(other, -side) > ExitClearance(exit, side) + .18f)
+            // Avalie as duas calçadas no rumo da pose validada. A raiz
+            // desenhada no cliente ainda pode estar interpolando outra curva.
+            Vector3 lado = rotation * Vector3.right * side;
+            if (!first || ExitClearance(other, -lado) > ExitClearance(exit, lado) + .18f)
             {
                 side = -side;
                 exit = other;
@@ -968,9 +971,8 @@ namespace CostaLivre
             return true;
         }
 
-        private float ExitClearance(Vector3 exit, int side)
+        private static float ExitClearance(Vector3 exit, Vector3 outwards)
         {
-            Vector3 outwards = Root.right * side;
             int layers = Physics.DefaultRaycastLayers;
             const QueryTriggerInteraction triggers = QueryTriggerInteraction.Ignore;
             const float stepAside = .70f;

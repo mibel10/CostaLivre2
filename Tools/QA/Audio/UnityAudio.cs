@@ -8,6 +8,8 @@ namespace CostaLivre
     static class CostaAudioMix
     {
         internal enum Canal { Interface, Efeitos, Ambiente, Veiculos, Personagem }
+        internal static float Efeitos = 1f;
+        internal static float Nivel(Canal canal) => canal == Canal.Efeitos ? Efeitos : 1f;
         internal static void Roteiar(UnityEngine.AudioSource fonte, Canal canal) => fonte.Canal = canal;
     }
 }

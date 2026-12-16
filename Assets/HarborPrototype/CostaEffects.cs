@@ -99,8 +99,10 @@ namespace CostaLivre
             get
             {
                 foreach (AudioSource fonte in feedback)
+                    // O mixer mantém a voz tocando no mudo. Só os avisos
+                    // do canal Efeitos usam essa prioridade neste pool.
                     if (fonte.isPlaying && fonte.priority <= 75)
-                        return true;
+                        return CostaAudioMix.Nivel(CostaAudioMix.Canal.Efeitos) > .0001f;
                 return false;
             }
         }

@@ -107,6 +107,25 @@ class CostaEffects {
             Console.Error.WriteLine("FALHA " + falha + ": " + e);
             erros++;
         }
+        foreach (Cue aviso in new[] { Cue.Alert, Cue.Batimento, Cue.Wasted, Cue.Hurt })
+        {
+            Resources.Clipe = new AudioClip();
+            AudioClip.Modo = AudioClip.Falha.Nenhuma;
+            var fx = new CostaEffects();
+            for (int i = 0; i < fx.feedback.Length; ++i) fx.feedback[i] = new AudioSource();
+            fx.Play(aviso);
+            foreach (float nivel in new[] { 1f, 0f, .5f })
+            {
+                CostaAudioMix.Efeitos = nivel;
+                if (fx.feedback[0].Canal != CostaAudioMix.Canal.Efeitos || !fx.feedback[0].isPlaying ||
+                    fx.AlertaSonoroAtivo != (nivel > 0f))
+                {
+                    Console.Error.WriteLine($"FALHA {aviso}: nível {nivel}, atenuando={fx.AlertaSonoroAtivo}");
+                    erros++;
+                }
+            }
+        }
+        if (erros == 0) Console.WriteLine("OK 4 avisos: normal, mudo, retomada durante a mesma reprodução");
         return erros;
     }
 }}

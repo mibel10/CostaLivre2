@@ -453,15 +453,18 @@ namespace CostaLivre
 
         private void Connect(string name, string address, int port, bool host, string relay = null,
             string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal,
-            (string Relay, string Code)? rotaMps = null) =>
+            (string Relay, string Code)? rotaMps = null)
+        {
+            bool encontro = !host && onlinePanel.EncontroDoConvite;
             WithWorld(() =>
             {
                 EndPhotoMode();
                 CaptureSoloVehicles();
                 soloConnectionPending = true;
                 SetChaosCourse(host && chaosMode == CostaChaosMode.Rounds);
-                session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode, rotaMps);
+                session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode, rotaMps, encontro);
             });
+        }
 
         private void CaptureSoloVehicles()
         {
@@ -2204,8 +2207,16 @@ namespace CostaLivre
                 session.Request("outfit", onlinePanel.Outfit);
                 // A connection can finish while a solo session is active.
                 CloseOverlay();
-                menu.ShowOnline();
-                ShowMenu();
+                if (session.ConsumirEntradaDoConvite() && Application.isFocused && !pausedForFocus)
+                {
+                    pauseMenu = false;
+                    ResumeRun(restored: true);
+                }
+                else
+                {
+                    menu.ShowOnline();
+                    ShowMenu();
+                }
             }
 
             if (vivoxVoice != null)

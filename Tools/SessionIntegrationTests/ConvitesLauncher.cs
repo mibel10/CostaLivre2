@@ -34,11 +34,14 @@ namespace CostaLivre
             const string tag = "v2.0-linux_1";
             int chamadas = 0;
             string alvo = null, servico = null;
-            CostaOnlinePanel Painel() => new((_, endereco, _, _, relay, _, _, _, _, _) =>
+            CostaOnlinePanel manual = null;
+            bool comEncontro = false;
+            manual = new CostaOnlinePanel((_, endereco, _, _, relay, _, _, _, _, _) =>
             {
                 chamadas++;
                 alvo = endereco;
                 servico = relay;
+                comEncontro = manual.EncontroDoConvite;
             }) { name = "Visitante", hasChosenName = true };
 
             void Verificar(bool ok, string motivo)
@@ -47,17 +50,16 @@ namespace CostaLivre
             }
 
             DateTimeOffset.UtcNow = System.DateTimeOffset.FromUnixTimeSeconds(agora);
-            var manual = Painel();
             try
             {
-                void Colar(string convite, string esperado = null, string via = CostaMpsRooms.Service)
+                void Colar(string convite, string esperado = null, string via = CostaMpsRooms.Service, bool encontro = false)
                 {
                     int antes = chamadas;
                     manual.invite = convite;
                     manual.StartManualJoin();
                     Verificar(esperado == null
                         ? chamadas == antes && manual.inputError.Length > 0
-                        : chamadas == antes + 1 && manual.inputError == "" && alvo == esperado && servico == via,
+                        : chamadas == antes + 1 && manual.inputError == "" && alvo == esperado && servico == via && comEncontro == encontro,
                         "validação de convite: " + convite);
                 }
                 Colar(codigo, codigo);
@@ -66,8 +68,8 @@ namespace CostaLivre
                 Colar(link);
                 Colar(link + "?tag=" + tag + "&until=" + agora);
                 Colar(link + "?tag=" + tag + "&until=" + (agora + 3601));
-                Colar(link + "?tag=" + tag + "&until=" + (agora + 1), codigo);
-                Colar(link + "?until=" + (agora + 3600) + "&tag=" + tag, codigo);
+                Colar(link + "?tag=" + tag + "&until=" + (agora + 1), codigo, encontro: true);
+                Colar(link + "?until=" + (agora + 3600) + "&tag=" + tag, codigo, encontro: true);
                 Colar(link + "?until=" + (agora + 5));
                 Colar(link + "?tag=" + tag);
                 Colar(link + "?tag=" + tag + "&until=" + (agora + 5) + "&until=0");
@@ -75,7 +77,7 @@ namespace CostaLivre
                 Colar(link + "?tag=" + tag + "&until=ABC");
                 Colar(link + "@?tag=" + tag + "&until=" + (agora + 5));
                 Colar(link + "?tag=" + tag + "&until=" + (agora + 5) + "#trecho");
-                Colar(link + "?tag=" + tag + "&until=" + (agora + 30), codigo);
+                Colar(link + "?tag=" + tag + "&until=" + (agora + 30), codigo, encontro: true);
                 int antes = chamadas;
                 DateTimeOffset.UtcNow = DateTimeOffset.UtcNow.AddSeconds(30);
                 manual.joinPassword = "senha";
@@ -90,9 +92,10 @@ namespace CostaLivre
             const string codigo = "CL2M-ABC123";
             const long agora = 1800000000;
             int chamadas = 0;
-            var painel = new CostaOnlinePanel((_, endereco, _, _, relay, _, _, _, _, _) =>
+            CostaOnlinePanel painel = null;
+            painel = new CostaOnlinePanel((_, endereco, _, _, relay, _, _, _, _, _) =>
             {
-                if (endereco != codigo || relay != CostaMpsRooms.Service)
+                if (endereco != codigo || relay != CostaMpsRooms.Service || !painel.EncontroDoConvite)
                     throw new InvalidOperationException("destino do launcher");
                 chamadas++;
             }) { name = "Visitante", hasChosenName = true };
@@ -109,7 +112,7 @@ namespace CostaLivre
                     throw new InvalidOperationException("janela de convite do launcher");
                 painel.TentarConviteDoLauncher();
                 painel.TentarConviteDoLauncher();
-                if (chamadas != 1) throw new InvalidOperationException("uma única entrada automática");
+                if (chamadas != 1 || painel.EncontroDoConvite) throw new InvalidOperationException("uma única entrada automática");
                 DateTimeOffset.UtcNow = DateTimeOffset.UtcNow.AddSeconds(30);
                 painel.joinPassword = "senha";
                 painel.StartManualJoin();

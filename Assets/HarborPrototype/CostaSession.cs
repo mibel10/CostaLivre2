@@ -212,7 +212,7 @@ namespace CostaLivre
             public int hostId;
             public string challenge;
             public string instanciaDaSala;
-            public bool atividadesDaSala, rondasUrbanas;
+            public bool atividadesDaSala, rondasUrbanas, encontroDoConvite;
             public string publicKey;
             public string signature;
             public Avatar pose;
@@ -533,7 +533,7 @@ namespace CostaLivre
         private readonly List<double> criacoesContaSala = new();
         private readonly HashSet<string> contasVistasNaSessao = new();
         private RSA clientIdentity;
-        private bool identitySent;
+        private bool identitySent, encontroDoConvite;
         private readonly CostaVehicle[] sceneVehicles;
         private readonly CostaWorldDamage scenery;
         private readonly CostaTraffic traffic;
@@ -814,12 +814,20 @@ namespace CostaLivre
 
         internal void Start(string name, string address, int port, bool host, string relayAddress = null,
             string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal,
-            (string Relay, string Code)? rotaMps = null)
+            (string Relay, string Code)? rotaMps = null, bool encontro = false)
         {
             StartInternal(name, address, port, host, relayAddress, roomName, publicRoom, password,
                 claimCode: null, chaosMode: chaosMode, rotaMps: rotaMps);
+            encontroDoConvite = !host && encontro && relayAddress == CostaMpsRooms.Service;
             if (!host && Connecting)
                 destinoRetomada = (name, address, port, relayAddress, password, roomName, publicRoom, rotaMps);
+        }
+
+        internal bool ConsumirEntradaDoConvite()
+        {
+            bool entrar = encontroDoConvite && Online && !UsesChaosRounds && !ConfirmouRetomada;
+            encontroDoConvite = false;
+            return entrar;
         }
 
         internal void Leave()
@@ -1927,10 +1935,14 @@ namespace CostaLivre
 
                         peer.Ready = true;
                         var id = ++nextIdentity;
-                        Vector3 position = FindCriminalSpawn();
+                        Vector3 pontoDoConvite = default;
+                        bool pediuEncontro = message.encontroDoConvite && mpsSession != null && !HostUsesChaosRounds;
+                        bool encontrou = pediuEncontro && TentarEncontroComAnfitriao(out pontoDoConvite);
+                        Vector3 position = encontrou ? pontoDoConvite : FindCriminalSpawn();
                         peer.Pose = new Avatar { id = id, name = SafeName(message.name), pos = position, yaw = 350,
                             revision = 1, fashion = peer.Account.fashionEquipped };
                         peer.LastPose = now;
+                        if (pediuEncontro) SetNotice(peer, encontrou ? 86 : 87);
                     }
                     else
                     {
@@ -4004,6 +4016,59 @@ namespace CostaLivre
             SetNotice(peer, police ? 2 : 9);
         }
 
+        // A admissão já passou por identidade, senha e vagas. O convidado não envia
+        // posição, assento nem identidade do anfitrião: tudo vem desta instância.
+        private bool TentarEncontroComAnfitriao(out Vector3 ponto)
+        {
+            ponto = default;
+            if (mpsSession == null || HostUsesChaosRounds || identity <= 0) return false;
+            Peer anfitriao = null;
+            foreach (Peer p in peers)
+                if (p.Ready && p.Wire is { Closed: false } && p.Pose?.id == identity)
+                {
+                    anfitriao = p;
+                    break;
+                }
+            if (anfitriao?.Pose is not { playing: true, standing: true, moving: false, police: false, wantedLevel: 0,
+                    vehicle: < 0, seat: < 0, lift: < 0, parkourRace: 0, mergulhando: false, ejetado: false, sliding: false,
+                    health: > 0 } a || anfitriao.SideJob != null || anfitriao.Football != null ||
+                TemGolpeAtivo(anfitriao.ResumeKey) || GetCampaignAuthority(anfitriao) != null ||
+                !Finite(a.pos.x) || !Finite(a.pos.y) || !Finite(a.pos.z) || !Finite(a.yaw))
+                return false;
+            const int layers = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction triggers = QueryTriggerInteraction.Ignore;
+            for (int i = 0; i < 8; ++i)
+            {
+                Vector3 d = Quaternion.Euler(0f, a.yaw + i * 45f, 0f) * Vector3.forward;
+                Vector3 x = a.pos + d * 3.4f;
+                if (!Physics.Raycast(x + Vector3.up * .75f, Vector3.down, out var piso, 1.30f, layers, triggers) ||
+                    piso.collider == null || piso.collider is CharacterController || piso.collider.attachedRigidbody != null ||
+                    piso.normal.y < .80f || Mathf.Abs(piso.point.y - a.pos.y) > .50f)
+                    continue;
+                x = piso.point + Vector3.up * .06f;
+                Vector3 lado = Vector3.Cross(Vector3.up, d) * .26f;
+                if (!ApoioDeEncontro(x + lado) || !ApoioDeEncontro(x - lado)) continue;
+                if (Physics.CheckCapsule(x + Vector3.up * .47f, x + Vector3.up * 1.37f, .37f, layers, triggers) ||
+                    Physics.Linecast(a.pos + Vector3.up * .85f, x + Vector3.up * .85f, layers, triggers))
+                    continue;
+                bool ocupado = false;
+                foreach (Peer p in peers)
+                    if (p.Ready && p.Pose != null && (p.Pose.pos - x).sqrMagnitude < 2.56f)
+                    {
+                        ocupado = true;
+                        break;
+                    }
+                if (!ocupado) { ponto = x; return true; }
+            }
+            return false;
+        }
+
+        private static bool ApoioDeEncontro(Vector3 p) =>
+            Physics.Raycast(p + Vector3.up * .18f, Vector3.down, out var hit, .42f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+            hit.collider != null && hit.collider is not CharacterController && hit.collider.attachedRigidbody == null &&
+            hit.normal.y >= .80f && Mathf.Abs(hit.point.y - p.y) <= .18f;
+
         private Vector3 FindCriminalSpawn()
         {
             Vector3 best = CriminalSpawn;
@@ -4133,6 +4198,8 @@ namespace CostaLivre
                 case 83: return L("The office lift has lost power. Take the stairs.", "O elevador ficou sem energia. Use as escadas.");
                 case 84: return L("The terminal triggered the alarm.", "O terminal disparou o alarme.");
                 case 85: return L("A mission ally was hit.", "Um aliado da missão foi ferido.");
+                case 86: return L("You arrived near the room host.", "Você chegou perto do anfitrião da sala.");
+                case 87: return L("No safe meeting spot; using the regular spawn.", "Sem ponto seguro para encontro; você entrou no ponto inicial.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
                 case EscapedHeatNotice: return L("Police evaded.", "Polícia despistada.");
@@ -4184,6 +4251,7 @@ namespace CostaLivre
                 Send(new Frame
                 {
                     type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true, rondasUrbanas = true,
+                    encontroDoConvite = this.encontroDoConvite && !retomandoConexao,
                     id = retomandoConexao && !string.IsNullOrEmpty(idInstancia) ? perfilRetomada : 0,
                     instanciaDaSala = retomandoConexao ? idInstancia : null,
                     publicKey = Convert.ToBase64String(identityKey.Modulus),
@@ -4384,7 +4452,7 @@ namespace CostaLivre
             interiors?.UseLocalWorld(false);
             clientIdentity?.Dispose();
             clientIdentity = null;
-            identitySent = false;
+            identitySent = encontroDoConvite = false;
             if (listener != null)
             {
                 listener.Stop();

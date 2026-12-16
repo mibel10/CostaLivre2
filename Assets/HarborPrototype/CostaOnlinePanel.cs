@@ -198,6 +198,8 @@ namespace CostaLivre
             return true;
         }
 
+        internal bool EncontroDoConvite { get; private set; }
+
         internal void TentarConviteDoLauncher()
         {
             if (!entrarPeloLauncher || !hasChosenName || session?.Connecting == true || session?.EmRetomada == true || session?.Online == true)
@@ -1444,11 +1446,16 @@ namespace CostaLivre
             joiningListedRoom = room;
             SavePlayerPrefs();
             passwordRejectionHandled = false;
-            if (room.IsLan)
-                connect(name, room.Address, room.Port, false, null, room.Name, true, pwd, CostaChaosMode.Normal);
-            else
-                connect(name, room.Address, 0, false, room.RelayEndpoint, room.Name, true, pwd, CostaChaosMode.Normal,
-                    room.LegacyCode == null ? null : (room.LegacyRelay, room.LegacyCode));
+            EncontroDoConvite = selectedInvite != null && !room.IsLan && room.RelayEndpoint == CostaMpsRooms.Service;
+            try
+            {
+                if (room.IsLan)
+                    connect(name, room.Address, room.Port, false, null, room.Name, true, pwd, CostaChaosMode.Normal);
+                else
+                    connect(name, room.Address, 0, false, room.RelayEndpoint, room.Name, true, pwd, CostaChaosMode.Normal,
+                        room.LegacyCode == null ? null : (room.LegacyRelay, room.LegacyCode));
+            }
+            finally { EncontroDoConvite = false; }
         }
 
         private void StartHost()
@@ -1505,6 +1512,7 @@ namespace CostaLivre
             int.TryParse(port, out int number);
             string address = ip;
             string endpoint = null;
+            bool conviteComPrazo = false;
             if (internet)
             {
                 string pastedInvite = (invite ?? "").Trim();
@@ -1518,6 +1526,7 @@ namespace CostaLivre
                     }
                     // Não sobrescrever o link no campo: o prazo é revalidado a cada entrada.
                     pastedInvite = codigo;
+                    conviteComPrazo = true;
                 }
                 if (CostaMpsRooms.TryCode(pastedInvite, out _))
                 {
@@ -1537,7 +1546,9 @@ namespace CostaLivre
             }
             SavePlayerPrefs();
             passwordRejectionHandled = false;
-            connect(name, address, number, false, endpoint, "", false, joinPassword, CostaChaosMode.Normal);
+            EncontroDoConvite = conviteComPrazo && endpoint == CostaMpsRooms.Service;
+            try { connect(name, address, number, false, endpoint, "", false, joinPassword, CostaChaosMode.Normal); }
+            finally { EncontroDoConvite = false; }
         }
 
         private void SavePlayerPrefs()

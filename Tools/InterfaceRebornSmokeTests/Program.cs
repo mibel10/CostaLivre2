@@ -1296,6 +1296,16 @@ static class Jornada
             var salvo=new CostaTouch();
             Ver(salvo.AnalogoNaDireita(carro)==(preset==3) && !salvo.AnalogoNaDireita(!carro),
                 "canhoto sem contaminar modo adjacente");
+            if (preset==1 && !carro)
+            {
+                Dedos(Novo(61,w*.42f,h*.62f),Novo(62,w*.40f,h*.48f),
+                    Novo(63,w*.14f,h*.82f),Novo(64,w*.81f,h*.48f));
+                salvo.Update(true,false,false,reinicioMissao:true);
+                Ver(salvo.Pressed(CostaTouch.Control.Phone) && salvo.Pressed(CostaTouch.Control.Retry) &&
+                    salvo.Pressed(CostaTouch.Control.Move) && salvo.Pressed(CostaTouch.Control.Aim),
+                    $"garra: celular, repetição, manche e mira independentes em {w}x{h}");
+                Dedos();
+            }
         }
     }
 }

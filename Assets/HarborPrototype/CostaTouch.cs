@@ -511,6 +511,7 @@ namespace CostaLivre
                 centers[(int)Control.Fire] = new Vector2(.10f, .48f);
                 sizes[(int)Control.Fire] = .14f;
                 centers[(int)Control.Retry] = new Vector2(.40f, .48f);
+                if (!editorDrivingPreview) centers[(int)Control.Phone] = new Vector2(.42f, .62f);
                 centers[(int)Control.Bag] = centers[(int)Control.Aim];
                 centers[(int)Control.Aim] = new Vector2(.81f, .48f);
                 sizes[(int)Control.Aim] = .125f;

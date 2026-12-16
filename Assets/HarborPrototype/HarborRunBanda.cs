@@ -16,6 +16,9 @@ namespace CostaLivre
         private int ultimoQuadroDaBanda = -1;
         private CostaBanda.Vista bandaSoloVista, bandaVistaAnterior;
         private float bandaVistaEm;
+        // IMGUI redesenha a mesma batida várias vezes. Guarde só as duas linhas visíveis.
+        private string prefixoDaBanda, marcadorDaBanda, horaDaBatida, textoDaBatida;
+        private int valorDaBanda, instrumentoDaBatida, alvoDaBatida;
         private const float InicioDaNoiteDoMirante = 20f, FimDaNoiteDoMirante = 22f;
         private GameObject noiteDoMirante;
         private HarborCharacter[] publicoDoMirante;
@@ -281,7 +284,7 @@ namespace CostaLivre
             else if (banda?.fase == CostaBanda.Fase.Tocando)
                 DesenharRitmo(banda, eu);
             else if (banda?.fase == CostaBanda.Fase.Resultado)
-                GUI.Label(new Rect(22, 64, 566, 28), L($"Band score · {banda.notasCertas}", $"Placar da banda · {banda.notasCertas}"));
+                GUI.Label(new Rect(22, 64, 566, 28), MarcadorDaBanda(banda.notasCertas));
             else
                 DesenharInscricaoDaBanda(banda, eu);
 
@@ -332,16 +335,28 @@ namespace CostaLivre
             }
         }
 
+        private string MarcadorDaBanda(int valor, bool contagem = false)
+        {
+            string prefixo = contagem ? L("Starting in ", "Começa em ") : L("Band score · ", "Placar da banda · ");
+            if (prefixo != prefixoDaBanda || valor != valorDaBanda)
+            {
+                prefixoDaBanda = prefixo;
+                valorDaBanda = valor;
+                marcadorDaBanda = $"{prefixo}{valor}";
+            }
+            return marcadorDaBanda;
+        }
+
         private void DesenharRitmo(CostaBanda.Vista banda, int eu)
         {
             int instrumento = Array.IndexOf(banda.musicos, eu);
             float tempo = TempoDaBanda(banda);
             if (tempo < -.28f)
             {
-                GUI.Label(new Rect(22, 64, 568, 30), L($"Starting in {Mathf.CeilToInt(-tempo)}", $"Começa em {Mathf.CeilToInt(-tempo)}"));
+                GUI.Label(new Rect(22, 64, 568, 30), MarcadorDaBanda(Mathf.CeilToInt(-tempo), contagem: true));
                 return;
             }
-            GUI.Label(new Rect(22, 63, 570, 32), L($"Band score · {banda.notasCertas}", $"Placar da banda · {banda.notasCertas}"));
+            GUI.Label(new Rect(22, 63, 570, 32), MarcadorDaBanda(banda.notasCertas));
             if (instrumento < 0)
                 return;
             int alvo = Mathf.Clamp(Mathf.RoundToInt(tempo / CostaBanda.Intervalo), 0, CostaBanda.Batidas - 1);
@@ -352,12 +367,20 @@ namespace CostaLivre
             int notaCorreta = CostaBanda.NotaDaBatida(instrumento, alvo);
             float ate = alvo * CostaBanda.Intervalo - tempo;
             string hora = Mathf.Abs(ate) <= .23f ? L("NOW", "AGORA") : L("Next beat", "Próxima batida");
-            GUI.Label(new Rect(22, 99, 568, 30), $"{CostaBanda.Instrumento(instrumento)} · {alvo + 1}/{CostaBanda.Batidas} · {hora}");
+            if (hora != horaDaBatida || instrumento != instrumentoDaBatida || alvo != alvoDaBatida)
+            {
+                horaDaBatida = hora;
+                instrumentoDaBatida = instrumento;
+                alvoDaBatida = alvo;
+                textoDaBatida = $"{CostaBanda.Instrumento(instrumento)} · {alvo + 1}/{CostaBanda.Batidas} · {hora}";
+            }
+            GUI.Label(new Rect(22, 99, 568, 30), textoDaBatida);
             Color cor = GUI.color;
             for (int i = 0; i < 3; i++)
             {
                 GUI.color = i == notaCorreta ? (Mathf.Abs(ate) <= .23f ? HarborBlockout.Mint : HarborBlockout.Amber) : cor;
-                bool tocar = CostaUi.Button(new Rect(22 + i * 187, 151, 178, 62), $"{i + 1}", serviceButton, focusId: 0x6210001 + i);
+                string tecla = i == 0 ? "1" : i == 1 ? "2" : "3";
+                bool tocar = CostaUi.Button(new Rect(22 + i * 187, 151, 178, 62), tecla, serviceButton, focusId: 0x6210001 + i);
                 var teclado = Keyboard.current;
                 if (Event.current.type == EventType.Repaint && teclado != null)
                     tocar |= i == 0 ? teclado.digit1Key.wasPressedThisFrame : i == 1 ? teclado.digit2Key.wasPressedThisFrame : teclado.digit3Key.wasPressedThisFrame;

@@ -68,7 +68,11 @@ namespace CostaLivre
         private const float CelulaDaSala = 24f;
         private readonly Dictionary<Vector2Int, List<Sala>> salas = new();
         private readonly Dictionary<Collider, CostaWorldDamage.Surface> materialSonoro = new();
-        private readonly List<(Bounds Bounds, Floor Floor)> floorFinishes = new();
+        // A consulta usa apenas a face de cima. Conservar min/max exatos (sem
+        // reconstruir a largura) inclusive nas emendas entre dois pisos.
+        private readonly List<(float X0, float X1, float Z0, float Z1, float Topo, Floor Piso)> pisos = new();
+        private const int PisosPorBloco = 8;
+        private readonly List<ulong> blocosDePisos = new();
         private readonly HashSet<Collider> asphalt = new();
         private readonly Dictionary<PhysicsMaterial, Floor?> materialFloors = new();
 
@@ -96,9 +100,32 @@ namespace CostaLivre
             return achou;
         }
 
+        // Um mapa conservador de faixas por bloco: 32 bits para X e 32 para Z.
+        // Repetir as faixas a cada 512 m só inclui candidatos extras. As duas
+        // consultas ainda verificam limites exatos e visitam na ordem de criação:
+        // em topos iguais vence o último, inclusive entre blocos.
+        private static int Faixa(float eixo) => Mathf.FloorToInt(eixo / 16f) & 31;
+
+        private static uint Cobertura(float min, float max)
+        {
+            if (!(min <= max && max - min < 31 * 16f)) return uint.MaxValue;
+            int inicio = Faixa(min), fim = Faixa(max);
+            uint primeira = uint.MaxValue << inicio;
+            uint ultima = uint.MaxValue >> (31 - fim);
+            return inicio <= fim ? primeira & ultima : primeira | ultima;
+        }
+
+        private static ulong Mascara(Vector3 ponto) =>
+            float.IsFinite(ponto.x) && float.IsFinite(ponto.z)
+                ? (1UL << Faixa(ponto.x)) | (1UL << (32 + Faixa(ponto.z))) : 0UL;
+
         internal void AddFloor(Bounds bounds, Floor floor)
         {
-            floorFinishes.Add((bounds, floor));
+            Vector3 min = bounds.min, max = bounds.max;
+            int bloco = pisos.Count / PisosPorBloco;
+            if (bloco == blocosDePisos.Count) blocosDePisos.Add(0UL);
+            blocosDePisos[bloco] |= Cobertura(min.x, max.x) | ((ulong)Cobertura(min.z, max.z) << 32);
+            pisos.Add((min.x, max.x, min.z, max.z, max.y, floor));
             if (floor != Floor.Grass) return;
             // Nos canteiros compridos, distribuir focos fixos em vez de
             // arrastar o som junto da câmera ou criar uma fonte por árvore.
@@ -115,17 +142,26 @@ namespace CostaLivre
         {
             if (apoio == null)
                 return Floor.Asphalt;
-            Floor piso = ClassificarApoio(apoio, damage);
+            return AcabamentoDaRoda(contato, ClassificarApoio(apoio, damage));
+        }
+
+        internal Floor AcabamentoDaRoda(Vector3 contato, Floor piso)
+        {
             float topo = contato.y - .005f;
-            for (int i = 0; i < floorFinishes.Count; i++)
+            ulong mascara = Mascara(contato);
+            for (int b = 0; b < blocosDePisos.Count; ++b)
             {
-                var acabamento = floorFinishes[i];
-                Bounds area = acabamento.Bounds;
-                if (area.max.y < topo || area.max.y > contato.y + .13f || contato.x < area.min.x ||
-                    contato.x > area.max.x || contato.z < area.min.z || contato.z > area.max.z)
-                    continue;
-                topo = area.max.y;
-                piso = acabamento.Floor;
+                if ((blocosDePisos[b] & mascara) != mascara) continue;
+                int fim = Mathf.Min((b + 1) * PisosPorBloco, pisos.Count);
+                for (int i = b * PisosPorBloco; i < fim; ++i)
+                {
+                    var p = pisos[i];
+                    if (p.Topo < topo || p.Topo > contato.y + .13f || contato.x < p.X0 ||
+                        contato.x > p.X1 || contato.z < p.Z0 || contato.z > p.Z1)
+                        continue;
+                    topo = p.Topo;
+                    piso = p.Piso;
+                }
             }
             return piso;
         }
@@ -145,30 +181,37 @@ namespace CostaLivre
         {
             bool supported = Physics.Raycast(feet + Vector3.up * .37f, Vector3.down, out RaycastHit hit, .86f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            float highest = supported ? hit.point.y - .005f : feet.y - .50f;
             point = supported ? hit.point : feet;
             normal = supported ? hit.normal : Vector3.zero;
-            Floor floor = Floor.Stone;
-            if (supported)
+            Floor floor = supported ? ClassificarApoio(hit.collider, damage) : Floor.Stone;
+            return AcabamentoDoPasso(feet, supported, floor, ref point, ref normal);
+        }
+
+        internal Floor AcabamentoDoPasso(Vector3 feet, bool supported, Floor floor, ref Vector3 point, ref Vector3 normal)
+        {
+            // A profundidade da água depende do apoio físico original, mesmo
+            // depois de outro acabamento ter alterado a altura do passo.
+            float apoio = point.y;
+            float highest = supported ? apoio - .005f : feet.y - .50f;
+            ulong mascara = Mascara(feet);
+            for (int b = 0; b < blocosDePisos.Count; ++b)
             {
-                floor = ClassificarApoio(hit.collider, damage);
-            }
-            for (int i = 0; i < floorFinishes.Count; i++)
-            {
-                var finish = floorFinishes[i];
-                Bounds bounds = finish.Bounds;
-                float top = bounds.max.y;
-                if (top < highest || top > feet.y + (finish.Floor == Floor.Water ? .27f : .18f) ||
-                    (finish.Floor == Floor.Water && (!supported || top - hit.point.y > .27f)))
-                    continue;
-                if (feet.x >= bounds.min.x && feet.x <= bounds.max.x
-                    && feet.z >= bounds.min.z && feet.z <= bounds.max.z)
+                if ((blocosDePisos[b] & mascara) != mascara) continue;
+                int fim = Mathf.Min((b + 1) * PisosPorBloco, pisos.Count);
+                for (int i = b * PisosPorBloco; i < fim; ++i)
                 {
-                    highest = top;
-                    floor = finish.Floor;
-                    point.y = top;
-                    if (floor == Floor.Water)
-                        normal = Vector3.up;
+                    var p = pisos[i];
+                    if (p.Topo < highest || p.Topo > feet.y + (p.Piso == Floor.Water ? .27f : .18f) ||
+                        (p.Piso == Floor.Water && (!supported || p.Topo - apoio > .27f)))
+                        continue;
+                    if (feet.x >= p.X0 && feet.x <= p.X1 && feet.z >= p.Z0 && feet.z <= p.Z1)
+                    {
+                        highest = p.Topo;
+                        floor = p.Piso;
+                        point.y = p.Topo;
+                        if (floor == Floor.Water)
+                            normal = Vector3.up;
+                    }
                 }
             }
             return floor;

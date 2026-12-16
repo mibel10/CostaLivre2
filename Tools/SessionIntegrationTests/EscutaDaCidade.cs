@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Piso = CostaLivre.CostaAcousticScene.Floor;
 using Estilo = CostaLivre.CostaVehicle.Style;
 using Timbre = CostaLivre.CostaSinteseDaOrla.Timbre;
 
@@ -7,9 +8,51 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        // Contatos controlados: não requer PhysX. Testar bordas fechadas e a
+        // próxima coordenada representável, inclusive onde as faixas se repetem.
+        private static void TestarAcabamentosDaCidade()
+        {
+            foreach (float x in new[] { -512f, -16f, 0f, 16f, 512f })
+            {
+                var cena = new CostaAcousticScene();
+                var piso = new Bounds(new Vector3(x, 0, x), new Vector3(32, .26f, 32));
+                cena.AddFloor(piso, Piso.Wood);
+                for (int i = 0; i < 7; i++)
+                    cena.AddFloor(new Bounds(piso.center + Vector3.right * (512 + i), piso.size), Piso.Sand);
+                cena.AddFloor(piso, Piso.Metal);
+                foreach (float eixo in new[] { MathF.BitDecrement(piso.min.x), piso.min.x, x, piso.max.x, MathF.BitIncrement(piso.max.x) })
+                {
+                    var pe = new Vector3(eixo, 0, piso.max.z);
+                    var esperado = eixo >= piso.min.x && eixo <= piso.max.x ? Piso.Metal : Piso.Stone;
+                    Vector3 ponto = pe, normal = Vector3.left;
+                    Verificar(cena.AcabamentoDaRoda(pe, Piso.Stone) == esperado &&
+                        cena.AcabamentoDoPasso(pe, true, Piso.Stone, ref ponto, ref normal) == esperado &&
+                        ponto.y == (esperado == Piso.Metal ? piso.max.y : 0f) && normal == Vector3.left,
+                        "empate entre blocos, borda exata e repetição de faixas");
+                }
+            }
+
+            var praia = new CostaAcousticScene();
+            praia.AddFloor(new Bounds(Vector3.zero, new Vector3(1200f, .2f, 1200f)), Piso.Sand);
+            praia.AddFloor(new Bounds(Vector3.zero, new Vector3(1200f, .54f, 1200f)), Piso.Water);
+            var pes = new Vector3(580, 0, -580);
+            foreach (float apoio in new[] { 0f, -.01f })
+            {
+                Vector3 ponto = pes + Vector3.up * apoio, normal = Vector3.left;
+                bool raso = apoio == 0f;
+                Verificar(praia.AcabamentoDoPasso(pes, true, Piso.Stone, ref ponto, ref normal) == (raso ? Piso.Water : Piso.Sand)
+                    && ponto.y == (raso ? .27f : .10f) && normal == (raso ? Vector3.up : Vector3.left),
+                    "intervalo largo e profundidade relativa ao apoio físico, não ao acabamento anterior");
+            }
+            Vector3 contato = pes, semNormal = Vector3.zero;
+            Verificar(praia.AcabamentoDoPasso(pes, false, Piso.Stone, ref contato, ref semNormal) == Piso.Sand &&
+                praia.AcabamentoDaRoda(pes, Piso.Stone) == Piso.Sand, "água não cria apoio nem eleva a roda");
+        }
+
         // Usa as plantas e a seleção de fontes do jogo, sem chamar PhysX nem o mixer.
         private static void TestarEscutaDaCidade()
         {
+            TestarAcabamentosDaCidade();
             int pontos = 0;
             var cena = new CostaAcousticScene();
             foreach (var areia in CostaCity.Areais)

@@ -9,3 +9,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 05.2 e 06.1 integrados (`61becb14bd9bb2dde97a2f6019f3fbe8962043a9`, `59b714f22a744725e8ca05c753922b369ced013f`). Em preparação: 01 save, 02 falha/cursor, 03 cadência, 04 IA. Aguardam validação independente e integração.
 
 - 02.1, 04.1 e 03.1 integrados em `c41cf2cbe4a4088ccec2b94a3dc23faf7dc8fa23`, `f1a168af261873ed067091a7502ab843962e9012`, `1c9eaa28796fb1cf41e817da25e60da4b7f7cd53`. 01 apresentou patch de save; aguarda checagem de recuperação concorrente. 07 em diagnóstico, sem patch publicado.
+
+- 05.3, 02.2 e 03.2 integrados; save 01 retido, revisão cruzada reproduziu sessão que lê backup mas não recupera a capacidade de gravar após erro transitório. Não publicar até resolução do fluxo de recuperação.

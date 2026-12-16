@@ -19,3 +19,9 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 - 04: acumular bloqueios de pedestre por trecho de rota, independente da taxa de quadros (`f1a168af261873ed067091a7502ab843962e9012`).
 - 03: usar a cadência efetiva do Android para calcular pressão de NPCs e trânsito (`1c9eaa28796fb1cf41e817da25e60da4b7f7cd53`).
 - Sete agentes únicos iniciados; 06 finalizou a primeira revisão e cedeu a vaga a 07, destruição ambiental. Seis concorrentes após a substituição. Seis commits de código na main nesta operação até aqui.
+
+## Próximo lote integrado
+
+- 05.3 `85bda316fbc2cec4313e0423ff8422224fa64326`: encerra incêndio de veículo tomado no trânsito em solo.
+- 02.2 `20e8273d76980ade9c33050886e8c228c3e59633`: dano fatal fora de contrato agora entra no fluxo de morte/hospital, sem alterar autoridade online.
+- 03.2 `410a6e40681e14049c0b56f166b8f9384f241b19`: reaproveita memória das janelas em sequência na coleta do Android. Nove commits de código integrados até aqui. O patch de save não está na main.

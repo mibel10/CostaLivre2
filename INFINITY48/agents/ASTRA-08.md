@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: aguardar vaga e consultar fila de integração.
 - Próxima ação: selecionar escopo verificável ao assumir a frente
+
+Iniciado em GPT-6.3 Astra / Persistente. Investigará atalhos de chat/banco em conflito com teclado remapeado, preservando controles móveis e Xbox. Ainda sem patch aceito.

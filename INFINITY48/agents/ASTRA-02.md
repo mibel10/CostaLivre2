@@ -14,3 +14,5 @@
 Fluxo territorial foi identificado continuando o Update após a morte e aceitando entradas no mesmo quadro. Próxima ação: reproduzir e testar guardas cirúrgicas em `HarborRun.cs`.
 
 Lote 1 publicado em `c41cf2cbe4a4088ccec2b94a3dc23faf7dc8fa23`: `Assets/HarborPrototype/HarborRun.cs`, `Tools/QA/FalhaMissao/Bancada.cs`, `Tools/QA/FalhaMissao/validar.py`. 84/84 em bancada que extrai métodos reais, sem Unity. Próximo: fluxo de morte por dano fora de contrato, em lote separado.
+
+Lote 2 `20e8273d76980ade9c33050886e8c228c3e59633`: `Assets/HarborPrototype/HarborRun.cs`, `Tools/QA/FalhaMissao/Bancada.cs`, `Tools/QA/FalhaMissao/Dano.cs`, `Tools/QA/FalhaMissao/validar.py`. 602/602. Revisão cruzada reteve patch de save devido a falha de recuperação quando caía no backup.

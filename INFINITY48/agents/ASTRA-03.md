@@ -14,3 +14,5 @@
 Investigar buffer por janela de benchmark (32.768 floats) e cadência Android 90 Hz limitada a 60 que entrega 45 sem a política de densidade saber. Sem dispositivo ou FPS medido.
 
 Lote 1 publicado em `1c9eaa28796fb1cf41e817da25e60da4b7f7cd53`: `Assets/HarborPrototype/CostaPressaoDeQuadro.cs`, `Assets/HarborPrototype/HarborGraphics.cs`, `Tools/PerformanceSmokeTests/PerformanceSmokeTests.csproj`, `Tools/PerformanceSmokeTests/PressaoMobile.cs`, `Tools/PerformanceSmokeTests/Program.cs`. 275.310 verificações, sem dispositivo. Próximo: reduzir memória das janelas de benchmark sem mudar amostras.
+
+Lote 2 `410a6e40681e14049c0b56f166b8f9384f241b19`: `Assets/HarborPrototype/CostaBenchmark.cs`, `Assets/HarborPrototype/HarborRunPercurso.cs`, `Tools/PerformanceSmokeTests/AmbienteDeMedicao.cs`, `Tools/PerformanceSmokeTests/PerformanceSmokeTests.csproj`, `Tools/PerformanceSmokeTests/PressaoMobile.cs`, `Tools/PerformanceSmokeTests/Program.cs`, `Tools/PerformanceSmokeTests/SerieAndroid.cs`. 276.680 verificações; próxima ação: validar exportação/entrada da medição.

@@ -18,3 +18,5 @@
 - Estado: em execução, procurando segunda regressão sem tocar multiplayer.
 
 Lote 2 publicado em `61becb14bd9bb2dde97a2f6019f3fbe8962043a9`. Modificados: `Assets/HarborPrototype/CostaVehicle.cs`, `Assets/HarborPrototype/HarborRun.cs`, `Tools/QA/Conducao/Bancada.cs`, `Tools/QA/Conducao/validar.py`. 112/112 em bancada. Próximo: tratar carros do trânsito em chamas no modo solo, em commit separado.
+
+Lote 3 `85bda316fbc2cec4313e0423ff8422224fa64326`: `Assets/HarborPrototype/HarborRun.cs`, `Tools/QA/Conducao/Bancada.cs`, `Tools/QA/Conducao/Frota.cs`, `Tools/QA/Conducao/validar.py`. 157/157. Encerrou a rodada e deixou saída forçada junto a paredes para outra frente.

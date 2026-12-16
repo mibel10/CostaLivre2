@@ -9,7 +9,7 @@ namespace CostaLivre
     internal sealed partial class CostaLedger
     {
         internal const int Limit = 1000000000;
-        internal enum Operation { Deposit, Withdraw, ToBusiness, ToPersonal, Transfer, Reward, Purchase, Workshop, Payroll, PropertyFee, Dealer, TerritoryIncome, DirtyGain, EnterpriseBuy, EnterpriseUpgrade, Launder, PhoneService, CrewAction }
+        internal enum Operation { Deposit, Withdraw, ToBusiness, ToPersonal, Transfer, Reward, Purchase, Workshop, Payroll, PropertyFee, Dealer, TerritoryIncome, DirtyGain, EnterpriseBuy, EnterpriseUpgrade, Launder, PhoneService, CrewAction, MotelStay, ArmoredLoot, ViralBounty }
         [Serializable] internal sealed class Entry
         {
             public string id;
@@ -61,6 +61,11 @@ namespace CostaLivre
             public CostaEmpireSave empire;
             public CostaCrewSave crew;
             public int chopShopDay, chopShopMask;
+            public CostaDuoSave duo;
+            public int trunkMask;
+            public CostaBodyStatsSave bodyStats;
+            public CostaOrlaGramSave orlaGram;
+            public int motelsMask;
             public int ownedVehicles;
             public int activeGarageVehicle = -1;
             public int territoryMask;
@@ -212,6 +217,11 @@ namespace CostaLivre
                     a.crew = CostaCrewSave.Validar(a.crew);
                     if (a.chopShopDay < 0) a.chopShopDay = 0;
                     if (a.chopShopMask < 0) a.chopShopMask = 0;
+                    a.duo = CostaDuoSave.Validar(a.duo);
+                    if (a.trunkMask < 0) a.trunkMask = 0;
+                    a.bodyStats = CostaBodyStatsSave.Validar(a.bodyStats);
+                    a.orlaGram = CostaOrlaGramSave.Validar(a.orlaGram);
+                    a.motelsMask &= 7;
                     if (a.activeGarageVehicle is < -1 or >= CostaVehicle.GarageSize ||
                         a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
                         a.activeGarageVehicle = -1;
@@ -821,6 +831,34 @@ namespace CostaLivre
                 account.personal = prevPersonal;
                 account.serial = prevSerial;
                 if (updateExtras) account.vehicleExtras[vehicle] = prevExtra;
+                account.history = prevHistory;
+                return false;
+            }
+        }
+
+        internal bool ApplyLeonidaState(Account account, int cleanDelta, int dirtyDelta, Operation op, int serial = 0)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(account) ||
+                    serial < 0 || serial != 0 && serial <= account.serial)
+                    return false;
+                long nextCash = (long)account.cash + cleanDelta;
+                long nextDirty = (long)account.dirtyCash + dirtyDelta;
+                if (nextCash is < 0 or > Limit || nextDirty is < 0 or > Limit)
+                    return false;
+                int prevCash = account.cash, prevDirty = account.dirtyCash, prevSerial = account.serial;
+                Entry[] prevHistory = account.history;
+                account.cash = (int)nextCash;
+                account.dirtyCash = (int)nextDirty;
+                if (serial != 0) account.serial = serial;
+                if (cleanDelta != 0 || dirtyDelta != 0)
+                    Append(account, op, cleanDelta != 0 ? cleanDelta : dirtyDelta, Guid.NewGuid().ToString("N"));
+                if (Write(out _))
+                    return true;
+                account.cash = prevCash;
+                account.dirtyCash = prevDirty;
+                account.serial = prevSerial;
                 account.history = prevHistory;
                 return false;
             }
@@ -1484,6 +1522,91 @@ namespace CostaLivre
                 estado.activeSlot1 >= 0 && !estado.members[estado.activeSlot1].hired)
                 estado.activeSlot1 = -1;
             return estado;
+        }
+    }
+
+    [Serializable]
+    internal sealed class CostaDuoSave
+    {
+        [Serializable]
+        internal sealed class Profile
+        {
+            public string name;
+            public float x, y, z, yaw;
+            public int health = 100;
+            public int equippedWeapon;
+            public int outfit;
+            public long fashion;
+            public int pocketCash = 2250;
+            public bool initialized;
+
+            internal Profile Copiar() => (Profile)MemberwiseClone();
+        }
+
+        public int activeIndex; // 0 = Lúcia, 1 = Jason
+        public Profile[] profiles = new Profile[2];
+
+        internal static CostaDuoSave Validar(CostaDuoSave estado)
+        {
+            estado ??= new CostaDuoSave();
+            estado.activeIndex = Math.Clamp(estado.activeIndex, 0, 1);
+            if (estado.profiles == null) estado.profiles = new Profile[2];
+            else if (estado.profiles.Length != 2) Array.Resize(ref estado.profiles, 2);
+
+            for (int i = 0; i < 2; i++)
+            {
+                var p = estado.profiles[i] ??= new Profile();
+                if (string.IsNullOrEmpty(p.name)) p.name = i == 0 ? "Lúcia" : "Jason";
+                if (!p.initialized)
+                {
+                    p.outfit = i == 0 ? 18 : 42;
+                    p.fashion = i == 0 ? 0x15L : 0x0AL;
+                    p.health = 100;
+                    p.x = i == 0 ? -24f : -36f;
+                    p.z = i == 0 ? 22f : 38f;
+                    p.initialized = true;
+                }
+                p.health = Math.Clamp(p.health, 1, 200);
+                p.pocketCash = Math.Clamp(p.pocketCash, 0, CostaLedger.Limit);
+            }
+            return estado;
+        }
+    }
+
+    [Serializable]
+    internal sealed class CostaBodyStatsSave
+    {
+        public int stamina = 15;
+        public int shooting = 15;
+        public int driving = 15;
+        public int respect = 10;
+
+        internal static CostaBodyStatsSave Validar(CostaBodyStatsSave s)
+        {
+            s ??= new CostaBodyStatsSave();
+            s.stamina = Math.Clamp(s.stamina, 0, 100);
+            s.shooting = Math.Clamp(s.shooting, 0, 100);
+            s.driving = Math.Clamp(s.driving, 0, 100);
+            s.respect = Math.Clamp(s.respect, 0, 100);
+            return s;
+        }
+    }
+
+    [Serializable]
+    internal sealed class CostaOrlaGramSave
+    {
+        public int viralFame;
+        public int postsCount;
+        public string lastTag = "";
+        public bool bountyActive;
+
+        internal static CostaOrlaGramSave Validar(CostaOrlaGramSave o)
+        {
+            o ??= new CostaOrlaGramSave();
+            o.viralFame = Math.Clamp(o.viralFame, 0, 100);
+            o.postsCount = Math.Max(0, o.postsCount);
+            o.lastTag ??= "";
+            return o;
         }
     }
 }

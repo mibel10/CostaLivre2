@@ -1,10 +1,13 @@
-"""Regressão de encaixe das fachadas e do mobiliário. Python 3, sem Unity."""
+"""Regressão de encaixe das fachadas, mobiliário e docas. Python 3, sem Unity."""
 import json
+import re
+from collections import Counter
 import struct
-from album import OUT, abrir, normalizar
+from album import OUT, abrir, normalizar, cross, dot
 from talha import Colecao
 import fachadas
 import interiores
+import rua
 
 
 def reproduzir(*grupos):
@@ -12,6 +15,7 @@ def reproduzir(*grupos):
     c = Colecao()
     interiores.gerar(c)
     fachadas.gerar(c)
+    rua.gerar(c)
     for p, tamanho in c.moldes:
         normalizar(p, tamanho)
     dados = {}
@@ -81,8 +85,58 @@ def validar_mobiliario(grupos):
     print('Armário, cama detalhada e quatro rodízios: dimensões e folgas em escala verificadas.')
 
 
+def validar_doca(doca):
+    # abrir() já valida normais e UVs de cada triângulo. Verificar também o
+    # fechamento das chapas após soldar posições nas costuras de normal/UV.
+    v, ids = doca['Container'][0][-2:]
+    assert len(v) <= 1272 and len(ids) <= 720 * 3
+    arestas = Counter()
+    volume = 0
+    for a, b, c in zip(*[iter(ids)]*3):
+        a, b, c = v[a][:3], v[b][:3], v[c][:3]
+        arestas.update(((a,b), (b,c), (c,a)))
+        volume += dot(a, cross(b, c))
+    assert volume > 0 and all(n == 1 and arestas[b,a] == 1 for (a,b), n in arestas.items())
+    # As onze dobras devem virar com a chapa nos dois ombros. O UV da
+    # lateral não pode trocar de plano ao inclinar; nem o do teto.
+    for lado in (-1, 1):
+        vales = set()
+        for x,y,z,nx,ny,nz,u,w in v:
+            if lado*x < 470 or abs(z) > 450:
+                continue
+            if ny > 0:
+                assert (u,w) == (z,x)
+                if y < 495:
+                    vales.add(z)
+            elif lado*nx > 0:
+                assert (u,w) == (y,z)
+        assert len(vales) == 22
+
+    # Ler a transformação usada pelo jogo, não uma cópia da posição ideal.
+    fonte = (OUT.parents[1] / 'HarborBlockout.cs').read_text(encoding='utf-8')
+    def medidas(nome):
+        args = fonte.split('Box("' + nome + '",', 1)[1].split(');', 1)[0]
+        return [float(x) for x in re.findall(r'(-?[0-9]*[.]?[0-9]+)f', args)]
+    centro, largura, altura, fundo = medidas('Shipping container')[:4]
+    bx, by, bz, dx, dy, dz = medidas('Door locking bar')
+    # Os dois anéis de cada tranca encostam de 1 a 7 mm no suporte.
+    aneis = {(x,y,z) for x,y,z,*_ in doca['Trava'][0][-2] if z > 450}
+    assert len(aneis) == 4
+    for lado in (-1, 1):
+        for x,y,z in aneis:
+            px, py, pz = lado*bx*1000+x*dx, (by-centro)*1000+y*dy, bz*1000+z*dz
+            apoio = {(a*largura, b*altura) for a,b,c,*_ in v
+                     if lado*a > 0 and b*py > 0 and 1 < pz-c*fundo < 7}
+            assert len(apoio) == 4, (lado, y, 'tranca sem apoio na porta')
+            xs, ys = zip(*apoio)
+            assert len(set(xs)) == len(set(ys)) == 2
+            assert min(xs) < px < max(xs) and min(ys) < py < max(ys)
+    print('Contêiner: dobras, UVs e trancas aprovadas;', len(v), 'vértices e', len(ids)//3, 'triângulos.')
+
+
 def validar():
-    grupos = reproduzir('CidadeCalado', 'CidadeFerragens', 'CidadeMobiliario', 'CidadeLoja')
+    grupos = reproduzir('CidadeCalado', 'CidadeFerragens', 'CidadeMobiliario', 'CidadeLoja', 'CidadeDoca')
+    validar_doca(grupos['CidadeDoca'])
     validar_mobiliario(grupos)
     modelos = grupos['CidadeCalado']
     for nome in ('BriseDeSal', 'CobogoDaMare', 'VelasDoPorto', 'CoroaDaBaia'):

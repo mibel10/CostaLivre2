@@ -32,16 +32,66 @@ def poste(p,n=8):
             (.704,.247),(.811,.25),(.834,.327),(.886,.321),(.903,.223),(1,.208)],n,1,'ferro',caps=True)
 
 def caixa(p):
-    # Rolos e varões embutidos, moldura extrudada, lacre.
-    bloco(p,(0,0,0),(.922,.962,.924),.11)
+    # Uma chapa dobrada contínua substitui os 22 prismas. A mesma onda vira
+    # sobre o teto; o pé continua nivelado com o piso e as longarinas do cais.
+    def secao(z,recuo):
+        x=.5-recuo
+        h=.5-recuo*.74
+        return [(-x,-.5,z),(x,-.5,z),(x,h,z),(-x,h,z)]
+
+    def unir(a,b,baixo=True,alto=True):
+        for i,normal in enumerate(((0,-1,0),(1,0,0),(0,1,0),(-1,0,0))):
+            if (i==0 and not baixo) or (i==2 and not alto):continue
+            j=(i+1)%4
+            p.face([a[i],a[j],b[j],b[i]],normal)
+
+    secoes=[secao(-.482,0)]
+    for i in range(-5,6):
+        for z,recuo in ((-.033,0),(-.012,.020),(.012,.020),(.033,0)):
+            secoes.append(secao(i*.082+z,recuo))
+    secoes.append(secao(.482,0))
+    for a,b in zip(secoes,secoes[1:]):unir(a,b)
+    p.face(secoes[0],(0,0,-1))
+    p.face(secoes[-1],(0,0,1))
+
+    def placa(x,y,z,w,h):
+        return [(x-w,y-h,z),(x+w,y-h,z),(x+w,y+h,z),(x-w,y+h,z)]
+
+    # As barras de HarborBlockout.Container ficam apenas em -Z: portas
+    # duplas com três rebaixos, uma junta central e dobradiças na moldura.
     for s in (-1,1):
-        for i in range(11):
-            z=-.428+.085*i
-            perfil(p,[(-.442,s*.458,z,.035,.03),(.445,s*.458,z,.035,.03)],5,.36)
-        for x in(-.226,.226):
-            bloco(p,(x,-.013,s*.472),(.428,.897,.037),.07)
-            for y in(-.252,0,.252):
-                bloco(p,(x,y,s*.488),(.324,.163,.023),.138)
+        x=s*.229
+        for j in (-1,0,1):
+            y=.296*j
+            base=placa(x,y,-.481,.220,.148)
+            borda=placa(x,.293*j,-.495,.213,.148-.003*abs(j))
+            rebaixo=placa(x,y,-.495,.177,.104)
+            fundo=placa(x,y,-.486,.157,.083)
+            p.face(base,(0,0,1))
+            unir(base,borda,baixo=j==-1,alto=j==1)
+            for i in range(4):
+                k=(i+1)%4
+                p.face([borda[i],borda[k],rebaixo[k],rebaixo[i]],(0,0,-1))
+                p.face([rebaixo[i],rebaixo[k],fundo[k],fundo[i]],(0,0,-1))
+            p.face(fundo,(0,0,-1))
+            bloco(p,(s*.427,y,-.491),(.083,.063,.018),0)
+
+        # Os dois berços encostam nos colares de Trava em escala real.
+        # O rebaixo da porta não deve fazer a barra flutuar.
+        for y in (-.279,.266):
+            a=placa(s*.318,y,-.485,.030,.042)
+            b=placa(s*.318,y,-.498,.020,.033)
+            p.face(a,(0,0,1))
+            unir(a,b)
+            p.face(b,(0,0,-1))
+
+    # Fundo fixo em +Z: nervuras verticais prensadas, não outro par de portas.
+    for i in range(-3,4):
+        a=placa(i*.126,0,.481,.051,.444)
+        b=placa(i*.126,0,.500,.029,.409)
+        p.face(a,(0,0,-1))
+        unir(a,b)
+        p.face(b,(0,0,1))
 
 def grua(p,h=6):
     # Treliça prensada. Pilares 2+2 aberturas por face.

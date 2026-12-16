@@ -815,7 +815,7 @@ namespace CostaLivre
                     Box("Container corner", center + new Vector3(side * 1.06f, 1.05f, end * 2.05f),
                         new(0.12f, 2.08f, 0.11f), rails);
                 }
-                Box("Door locking bar", center + new Vector3(side * 0.7f, 1.03f, -2.14f),
+                Box("Door locking bar", center + new Vector3(side * 0.7f, 1.03f, -2.055f),
                     new(0.035f, 1.8f, 0.035f), rails);
             }
         }

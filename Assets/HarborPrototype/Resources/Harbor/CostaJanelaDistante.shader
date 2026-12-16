@@ -73,7 +73,12 @@ Shader "CostaLivre/JanelaDistante"
                 {
                     // A composição já contém os dois planos. Um sample, sem
                     // buscar cor/profundidade da cena e sem sobreposição.
-                    room = VitrineAtlas(i.uv, coluna, 3).rgb;
+                    // Parallax barato em uma amostra: o balcão e o fundo
+                    // da composição deslizam atrás da esquadria fixa.
+                    float2 dir = clamp(ray.xy / max(abs(ray.z), .22), -1.25, 1.25);
+                    float2 margem = min(i.uv, 1.0 - i.uv);
+                    float2 uvSala = i.uv + clamp(dir * float2(.065,.075), -margem, margem);
+                    room = VitrineAtlas(uvSala, coluna, 3).rgb;
                 }
                 else
                 {
@@ -123,10 +128,15 @@ Shader "CostaLivre/JanelaDistante"
                     float aa = max(largura.x, largura.y);
                     half moldura = 1 - smoothstep(.028 - aa, .028 + aa, borda);
                     half divisao = 1 - smoothstep(0, .024 + largura.x, abs(i.uv.x - .5));
-                    half3 fundoDia = lerp(half3(.11, .17, .20), half3(.22, .31, .35), i.uv.y);
-                    half3 fundoNoite = lerp(half3(.25, .145, .095), half3(.43, .30, .18), i.uv.y);
-                    half3 vidro = lerp(fundoDia, fundoNoite * lamp * darkness, night);
                     float3 vista = SafeNormalize(_WorldSpaceCameraPos - i.positionWS);
+                    float2 deslocamento = clamp(-vista.xy / max(.24, abs(vista.z)), -1.25, 1.25);
+                    float2 quarto = i.uv + deslocamento * float2(.085,.095);
+                    half parede = smoothstep(.022,.11,min(min(quarto.x,quarto.y),min(1-quarto.x,1-quarto.y)));
+                    half cortina = smoothstep(.03,.10,min(quarto.x,1-quarto.x));
+                    half3 fundoDia = lerp(half3(.11, .17, .20), half3(.22, .31, .35), saturate(quarto.y));
+                    half3 fundoNoite = lerp(half3(.25, .145, .095), half3(.43, .30, .18), saturate(quarto.y));
+                    half3 vidro = lerp(fundoDia, fundoNoite * lamp * darkness, night);
+                    vidro *= (.58h + .42h * parede) * (.76h + .24h * cortina);
                     half bordasVidro = 1 - saturate(abs(vista.z));
                     vidro = lerp(vidro, Lamina(lerp(half3(.33,.46,.52),half3(.038,.064,.112),night), -vista.y),
                         .065h + .36h * bordasVidro * bordasVidro);

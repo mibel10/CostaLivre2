@@ -62,6 +62,15 @@ namespace CostaLivre
                 AcessoDaRodovia(distrito);
                 inicio = distrito.Center+RecuoCruzamento;
             }
+            // Quatro depressões nos cantos da aproximação. Cada marca tem
+            // o mesmo registro espacial do respingo, sem collider adicional.
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                art.ImprimirRua(HarborBlockout.Marca.Poca, new(HighwayX + lado * 3.65f, .004f,
+                    HighwayEnd - (lado < 0 ? 19f : 22f)), .83f, 3.15f, lado * 3f);
+                art.ImprimirRua(HarborBlockout.Marca.Poca, new(HighwayX + lado * 4.12f, .004f,
+                    HighwayEnd - (lado < 0 ? 3.8f : 2.4f)), .57f, 1.48f, 0f);
+            }
             // Desaceleração perceptível antes da cancela de fim de mapa.
             for (int i=0;i<7;i++)
                 art.PinturaDoPorto(HighwayX+MeiaPista*.5f,HighwayEnd-5f-i*(1.35f+i*.34f),

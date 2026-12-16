@@ -27,6 +27,7 @@ Shader "CostaLivre/CoastalAutoGlass"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "CostaOpticaTela.hlsl"
+            #include "CostaAmbienteSuperficie.hlsl"
             half _CostaReflexoVidro;
             float _CostaJanelaNoite;
             half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
@@ -119,6 +120,8 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half3 contraluz = lerp(half3(1,.55h,.29h), half3(1,.92h,.78h), saturate(_CostaVidroSol.y * 2));
                 reflexo += contraluz * (brilho * brilho * _CostaVidroSol.w *
                     (interno ? 0.0h : .71h) * (1.0h - .64h * input.vidro.w));
+                half abrigo = CostaAbrigoDaGaleria(input.positionWS);
+                reflexo = lerp(reflexo, CostaTetoDaGaleria(reflected), abrigo);
                 half reflectivity = saturate(lerp(.13h, .08h, _VidroFachada) +
                     fresnel * lerp(.67h, .77h, _VidroFachada) * _Smoothness);
                 // Fachadas têm vidro mais espesso; o para-brisa permanece legível de frente.

@@ -23,6 +23,7 @@ Shader "CostaLivre/CoastalPuddle"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "CostaOpticaTela.hlsl"
+            #include "CostaAmbienteSuperficie.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half _Molhado;
                 half _Chuva;
@@ -117,6 +118,7 @@ Shader "CostaLivre/CoastalPuddle"
                         }
                     }
                 #endif
+                reflexo = lerp(reflexo, CostaTetoDaGaleria(direcao), CostaAbrigoDaGaleria(input.positionWS));
                 half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
                 // As placas da Linha 02 e da coleta olham para o sul. Fazer
                 // o filete aparecer na direção de reflexão, não como tinta

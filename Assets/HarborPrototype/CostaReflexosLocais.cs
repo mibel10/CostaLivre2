@@ -62,7 +62,7 @@ namespace CostaLivre
             luzAnterior = luz;
             for (int i = 0; i < zonas.Length; i++)
             {
-                bool dentro = i == 1 || i == 2;
+                bool dentro = i == 1 || i == 2 || i == zonas.Length - 1;
                 zonas[i].intensity = dentro ? .65f + .26f * luz / 48f : luz / 48f;
             }
             return true;
@@ -88,7 +88,7 @@ namespace CostaLivre
                 mapa.Apply(false, true);
             }
             int inicioQuadras = 4 + CostaCity.Districts.Length;
-            zonas = new ReflectionProbe[inicioQuadras + 4];
+            zonas = new ReflectionProbe[inicioQuadras + 5];
             Zona(0, Rua, new Vector3(-25, 4, 367), new Vector3(300, 66, 902), 12);
             // O vão da oficina e a rampa da garagem ficam dentro da borda
             // de mistura, para a lataria perder o teto antes de ganhar o céu.
@@ -107,6 +107,10 @@ namespace CostaLivre
             for (int i = 0; i < 4; i++)
                 Zona(inicioQuadras + i, Rua, new Vector3(i < 2 ? -30 : 18, 4, i % 2 == 0 ? 52.5f : 99.5f),
                     new Vector3(22, 16, 42), 5f);
+
+            // Projeção fechada também para materiais Lit dentro da galeria.
+            Zona(zonas.Length - 1, Oficina, new Vector3(CostaCity.HighwayX, 2.8f, CostaCity.HighwayEnd + 5f),
+                new Vector3(17.5f, 6.4f, 16f), 2.6f);
 
             void Zona(int i, int tipo, Vector3 posicao, Vector3 tamanho, float borda)
             {

@@ -56,7 +56,7 @@ class Vitrines(unittest.TestCase):
         shader = (pasta / 'Resources/Harbor/CostaJanelaDistante.shader').read_text()
         self.assertIn('Glass, perfilComercial: district == 2 ? 2 : district == 1 ? 1 : 0', cidade)
         self.assertIn('Resources.Load<Texture2D>("Harbor/CostaVitrines")', fachada)
-        self.assertIn('room = VitrineAtlas(i.uv, coluna, 3).rgb;', shader)
+        self.assertIn('room = VitrineAtlas(uvSala, coluna, 3).rgb;', shader)
         self.assertIn('VitrineAtlas(fundoUV, coluna, 1)', shader)
         self.assertIn('VitrineAtlas(pertoUV, coluna, 2)', shader)
         self.assertNotIn('_CameraOpaqueTexture', shader)

@@ -630,6 +630,7 @@ namespace CostaLivre
         private string idInstancia;
         private int perfilRetomada;
         private const int MaxRetomadas = 4;
+        private static float JanelaDeRetomada(bool internet) => internet ? 24f : 18f;
         internal static float ProximaTentativa(float agora, float limite, int tentativa) =>
             Math.Min(agora + (tentativa == 2 ? 2f : tentativa == 3 ? 4f : 6f), Math.Max(agora, limite - 3f));
         private bool suspendeuConectado, retomandoConexao;
@@ -649,7 +650,7 @@ namespace CostaLivre
             else if (suspendeuConectado)
             {
                 suspendeuConectado = false;
-                janelaRetomada = Time.realtimeSinceStartup + (destinoRetomada?.Relay == null ? 18f : 24f);
+                janelaRetomada = Time.realtimeSinceStartup + JanelaDeRetomada(destinoRetomada?.Relay != null);
             }
         }
 
@@ -662,7 +663,7 @@ namespace CostaLivre
                 destinoRetomada is not { } destino ||
                 (destino.Relay != null && destino.Relay != CostaNorayRoom.Service))
                 return;
-            janelaRetomada = now + (destino.Relay == null ? 18f : 24f);
+            janelaRetomada = now + JanelaDeRetomada(destino.Relay != null);
             InicioDaAusencia = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 

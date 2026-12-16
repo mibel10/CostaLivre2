@@ -60,6 +60,8 @@ namespace CostaLivre
             Rodar("protocolo", TestarProtocolo);
             Rodar("carona", () => TestarCarona());
             Rodar("entrega", () => TestarEntrega());
+            Rodar("entregalan", () => TestarEntregaComDuplaAusente());
+            Rodar("entregakcp", () => TestarRede(100, 0, 719, TestarEntregaComDuplaAusente));
             Rodar("equipe", TestarEquipe);
             Rodar("equipeprivada", TestarRecriacaoDeEquipe);
             Rodar("retomadasocial", TestarRetomadaSocial);

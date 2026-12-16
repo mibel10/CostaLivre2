@@ -71,7 +71,9 @@ namespace CostaLivre
                     return;
                 }
                 else if (entrega.AusentesAte == 0f)
-                    entrega.AusentesAte = agora + 20f; // Janela de retomada do transporte (até 18 s) + margem.
+                    // A dupla pode voltar por LAN ou pela internet. Reserve a mesma
+                    // janela do transporte, mais dois segundos para confirmar a sala.
+                    entrega.AusentesAte = agora + JanelaDeRetomada(norayRoom != null || internetRoom != null) + 2f;
             }
             if (agora >= entrega.Ate)
             {

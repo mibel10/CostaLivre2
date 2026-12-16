@@ -136,12 +136,15 @@ namespace CostaLivre
             int anterior = graphics.JanelaMedida;
             graphics.UpdateAdaptiveResolution(inGameplay);
             bool medindo = benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando;
-            bool online = sessao?.Online == true;
+            bool coletar = CostaDiagnosticoHud.DeveColetar(mostrarDiagnostico, medirGameplay, medindo);
+            bool amostrar = coletar && graphics.JanelaMedida != anterior;
+            // O benchmark acompanha a conexão por quadro; o HUD só a usa na virada de janela.
+            bool online = (medindo || amostrar) && sessao?.Online == true;
             if (medindo)
                 benchmark.Passo(medirGameplay, online, graphics, medirGameplay && jogador != null ? jogador.transform : null,
                     chuva, noite, procurado, veiculo, interiores, telaDividida);
 
-            if (!CostaDiagnosticoHud.DeveColetar(mostrarDiagnostico, medirGameplay, medindo))
+            if (!coletar)
             {
                 SuspenderDiagnostico();
                 return;
@@ -153,7 +156,7 @@ namespace CostaLivre
                 // Se o contador não existir, não tentar abri-lo a cada quadro.
                 coletandoDiagnostico = true;
             }
-            if (graphics.JanelaMedida == anterior) return;
+            if (!amostrar) return;
             long desenhos = desenhosHud.Valid && (desenhosHud.Count > 0 || desenhosHud.WrappedAround) ? desenhosHud.LastValue : -1;
             Diagnostico.Amostrar(graphics.JanelaMedida, Portuguese, graphics.MeanFrame, graphics.Frame95, graphics.Frame99,
                 graphics.CpuMs, graphics.GpuMs, graphics.EscalaDoDiagnostico, graphics.AllocatedMiB, graphics.ManagedCollections,

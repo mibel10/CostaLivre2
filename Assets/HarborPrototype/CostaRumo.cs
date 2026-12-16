@@ -10,9 +10,11 @@ namespace CostaLivre
         {
             float d = x * x + z * z;
             if (d > .0025f && float.IsFinite(d))
-                return (float)(Math.Atan2(x, z) * (180.0 / Math.PI));
+                return AnguloValido(x, z);
             return float.IsFinite(ultimo) ? ultimo : 0f;
         }
+
+        private static float AnguloValido(float x, float z) => (float)(Math.Atan2(x, z) * (180.0 / Math.PI));
 
         internal static int Indice(float graus, int divisores)
         {
@@ -38,7 +40,8 @@ namespace CostaLivre
             float d = dx * dx + dz * dz;
             if (!float.IsFinite(d) || d < 4f || !destino && d > 155f * 155f ||
                 !(meioCampo > 0f) || !float.IsFinite(olhar)) return false;
-            float delta = (Angulo(dx, dz) - olhar) % 360f;
+            // A norma já é finita e >= 4; não repetir o teste por ponto da bússola.
+            float delta = (AnguloValido(dx, dz) - olhar) % 360f;
             if (delta > 180f) delta -= 360f;
             if (delta <= -180f) delta += 360f;
             if (!destino && Math.Abs(delta) > meioCampo) return false;

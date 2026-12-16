@@ -150,6 +150,13 @@ Verificar(!CostaRumo.Projetar(1,0,0,45,true,out _) &&
     CostaRumo.Projetar(-699,0,0,45,true,out var esquerdaExtrema) && esquerdaExtrema == -1 &&
     CostaRumo.Projetar(0,10,359,40,false,out var rumoZero) && Perto(rumoZero,1f/40f),
     "borda do campo de visão, ponto no lugar do jogador e volta de 359 graus");
+Verificar(CostaRumo.Projetar(0f, 2f, 0f, 45f, false, out var perto) && perto == 0f &&
+    CostaRumo.Projetar(155f, 0f, 90f, 45f, false, out var longe) && longe == 0f &&
+    !CostaRumo.Projetar(0f, MathF.BitDecrement(2f), 0f, 45f, true, out _) &&
+    !CostaRumo.Projetar(MathF.BitIncrement(155f), 0f, 90f, 45f, false, out _) &&
+    !CostaRumo.Projetar(float.NaN, 0f, 0f, 45f, true, out _) &&
+    !CostaRumo.Projetar(0f, float.MaxValue, 0f, 45f, true, out _),
+    "a bússola valida o vetor antes de extrair o rumo, inclusive nos limites de distância");
 
 foreach (float w in new[] { 601f, 948f, 1750f })
 foreach (float h in new[] { 357f, 490f, 1050f })

@@ -9,6 +9,14 @@ namespace CostaLivre
         internal const int MenorLadoDaFotoCinematica = 720;
         internal const int PixelsDaFotoCinematica = 2_304_000;
 
+        // O perfil Muito Baixo mantinha o recorte de 900 m mesmo com detalhes
+        // limitados a 85 m. O cenário estático distante não usa a mesma fila.
+        internal static float HorizonteDaCamera(float alcance, bool muitoBaixoPadraoDesktop)
+        {
+            if (!float.IsFinite(alcance) || alcance < 0f) alcance = 0f;
+            return Math.Max(alcance, muitoBaixoPadraoDesktop ? 320f : 900f);
+        }
+
         internal static bool FotoDisponivel(bool escritorio, bool economico, bool memoria,
             int ramMiB, int vramMiB, int shaderLevel, int largura, int altura)
         {

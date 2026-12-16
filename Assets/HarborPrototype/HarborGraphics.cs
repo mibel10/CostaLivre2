@@ -671,7 +671,10 @@ namespace CostaLivre
                 Shader.SetGlobalFloat(TransmissaoDaPele, transmissao);
             }
             AlcanceDosDetalhes = distancia;
-            float horizonte = Mathf.Max(distancia, 900f);
+            bool muitoBaixoPadraoDesktop = !Application.isMobilePlatform &&
+                CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao &&
+                Preset == 0 && Distance == Distances[0] && !WorldLocked;
+            float horizonte = CostaPerfisVisuais.HorizonteDaCamera(distancia, muitoBaixoPadraoDesktop);
             if (!Mathf.Approximately(camera.farClipPlane, horizonte))
                 camera.farClipPlane = horizonte;
             bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;

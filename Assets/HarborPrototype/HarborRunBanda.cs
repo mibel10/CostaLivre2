@@ -13,6 +13,7 @@ namespace CostaLivre
         private readonly AudioClip[,] notasDaBanda = new AudioClip[3, 3];
         private readonly int[] ultimasNotasDaBanda = new int[3];
         private int sessaoDaBanda, palcoAberto, ultimoPulsoDaBanda = -1;
+        private int palcoComSom = -1;
         private int ultimoQuadroDaBanda = -1;
         private CostaBanda.Vista bandaSoloVista, bandaVistaAnterior;
         private float bandaVistaEm;
@@ -209,28 +210,40 @@ namespace CostaLivre
             }
             if (banda == null)
             {
+                PararSomDePalco();
                 sessaoDaBanda = 0;
                 return;
             }
             if (banda.id != sessaoDaBanda)
             {
+                PararSomDePalco();
                 sessaoDaBanda = banda.id;
                 ultimoPulsoDaBanda = -1;
                 Array.Clear(ultimasNotasDaBanda, 0, ultimasNotasDaBanda.Length);
             }
-            if ((followCamera.transform.position - CostaBanda.Locais[banda.local]).sqrMagnitude > 25f * 25f)
-                return;
-            AudioSource som = audioDosPalcos[banda.local];
-            som.volume = CostaAudioMix.GanhoLocalDaMusica;
             float tempo = TempoDaBanda(banda);
-            if (banda.fase == CostaBanda.Fase.Tocando && tempo >= 0)
+            int pulso = banda.fase == CostaBanda.Fase.Tocando && tempo >= 0f
+                ? Mathf.FloorToInt(tempo / CostaBanda.Intervalo) : -1;
+            AudioSource som = audioDosPalcos[banda.local];
+            if (som == null || (followCamera.transform.position - CostaBanda.Locais[banda.local]).sqrMagnitude > 25f * 25f)
             {
-                int pulso = Mathf.FloorToInt(tempo / CostaBanda.Intervalo);
-                if (pulso < CostaBanda.Batidas && pulso != ultimoPulsoDaBanda)
-                {
-                    ultimoPulsoDaBanda = pulso;
-                    som.PlayOneShot(NotaDePalco(0, 1), .17f);
-                }
+                // As notas têm uma componente 2D; a distância só impediria
+                // disparos novos, não o final de um PlayOneShot já iniciado.
+                PararSomDePalco();
+                if (pulso is >= 0 and < CostaBanda.Batidas) ultimoPulsoDaBanda = pulso;
+                Array.Copy(banda.sequencias, ultimasNotasDaBanda, ultimasNotasDaBanda.Length);
+                return;
+            }
+            if (palcoComSom != banda.local)
+            {
+                PararSomDePalco();
+                palcoComSom = banda.local;
+            }
+            som.volume = CostaAudioMix.GanhoLocalDaMusica;
+            if (pulso is >= 0 and < CostaBanda.Batidas && pulso != ultimoPulsoDaBanda)
+            {
+                ultimoPulsoDaBanda = pulso;
+                som.PlayOneShot(NotaDePalco(0, 1), .17f);
             }
             for (int i = 0; i < CostaBanda.Instrumentos; i++)
                 if (banda.sequencias[i] != ultimasNotasDaBanda[i] && banda.notas[i] is >= 0 and < 3)
@@ -238,6 +251,14 @@ namespace CostaLivre
                     ultimasNotasDaBanda[i] = banda.sequencias[i];
                     som.PlayOneShot(NotaDePalco(i, banda.notas[i]), .66f);
                 }
+        }
+
+        private void PararSomDePalco()
+        {
+            if (palcoComSom < 0) return;
+            AudioSource fonte = audioDosPalcos[palcoComSom];
+            palcoComSom = -1;
+            if (fonte != null) fonte.Stop();
         }
 
         private float TempoDaBanda(CostaBanda.Vista banda) => banda.tempo +
@@ -266,6 +287,7 @@ namespace CostaLivre
 
         private void LiberarNotasDaBanda()
         {
+            PararSomDePalco();
             if (publicoDoMirante != null)
                 foreach (HarborCharacter pessoa in publicoDoMirante)
                     pessoa.Release();

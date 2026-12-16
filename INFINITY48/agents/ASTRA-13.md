@@ -10,3 +10,5 @@
 - Próxima ação: selecionar escopo verificável ao assumir a frente
 
 Iniciado GPT-6.3 Astra / Persistente: atividade existente com objetivo/recompensa e regressão verificável. Sem alteração publicada ainda.
+
+Lote 1 `751e2071ff535b24841b1dc31507a04ac43e9849`: `Assets/HarborPrototype/CostaPolishValidation.cs`, `Assets/HarborPrototype/CostaSideJobs.cs`, `Tools/SessionIntegrationTests/Program.cs`, `Tools/SessionIntegrationTests/Servicos.cs`. Cronômetro consome tempo de chegada real e desconta só tempo de desembarque abortado, não dinheiro. Entrega rejeita chegada inválida. 70/70 na suíte local. Próximo: dica contextual PT/EN.

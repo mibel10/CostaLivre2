@@ -23,3 +23,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Rede 11.1: 63/63 cenários integrados, TCP em loopback/KCP em memória. Não é host-client no Unity ou internet real.
 
 - Após 11.2/11.3: 67/67 cenários de sessão no reaproveitamento integrado, 161 conexões iniciais, 47 retomadas e 15.506 passos de rede. Pneu/estrada/barro: bancada 98.304 texels RGBA idênticos.
+
+- GPS: 17.952 Xbox, 21.677 Android, 17.948 padrão em lógica simulada. Radar 314.893; HUD 628.822 mais 78 checagens diagnóstico. Transporte/serviços na última aceitação: 70/70, 167 conexões iniciais, 47 retomadas, 15.531 passos, sem Unity Player ou rede pública.

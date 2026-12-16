@@ -19,3 +19,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 09.2, 16.1, 18.2, 18.3 e 10.1 integrados. Save 01 dois patches em revisão P1 independente; publicar juntos somente após checagem. 11 prepara reconexão de esquadrão; 12–14 triagem.
 
 - 11.2, 11.3 e 10.2 validados e integrados. 16 guardou prova da migração: 6/11 no candidato retido; voltar a testar com correção, preservar backups e não publicar apenas um dos patches.
+
+- 12.1 e 13.1 integrados. 12.2 controle e 15.1 áudio aguardam nova rodada. 14 faz prova visual; 17 pegou o P1 de save, mantenha o patch fora da main até revisão 16 e regressão 11/11. Android: 03 trata o preflight, sem nova tentativa ainda.

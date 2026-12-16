@@ -50,3 +50,7 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 - Multiplayer 11.1 em `2b75a4c61123858b96bc9d9d4236dfd5acb0017b`: esquadrão sobrevive quando integrante volta primeiro ou líder remanescente cai. Total: 25 commits de código/teste/CI. Android #62 falhou ao resolver AGP após IL2CPP, 03 retomou investigação. Sem APK novo.
 
 - Multiplayer 11.2 `ec2906641c1ee9f7828a3bd0da73c631a72c28a3` limpa encontro privado só ao dissolver o esquadrão; 11.3 `18c2ec57e0c0451a2648befc85c9e27ab061d3f3` limpa marcador antigo após troca confirmada. Hardware 10.2 `20cd36616e87ff761417da68a187a496dad72651` escreve o mip inicial do pneu diretamente, comparado sem mudar pixels. Total: 28 commits de código/testes/CI.
+
+## Checkpoint de 30 minutos
+
+As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Persistente. 30 commits de código, testes e pipeline na main, sem misturar os commits de checkpoint. Lotes novos: GPS no toque (`c438481310441a4fe6e0159c695fd48aaee5b97f`) e prazo correto para táxi/entrega (`751e2071ff535b24841b1dc31507a04ac43e9849`). É tempo de janela decorrido, não soma de computação.

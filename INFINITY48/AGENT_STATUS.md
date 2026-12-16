@@ -15,3 +15,5 @@ Checkpoint: 01 terminou a segunda passagem e o save segue sob revisão de 16. 09
 01h15: 10 encerrou a onda, 03 retomou a investigação Android. Ativos: 03, 11, 12, 13, 14, 16. 15 e 17 ainda na fila. 01 precisa de nova passagem de save quando houver vaga.
 
 01h17: 11 fechou a onda e 15 iniciou. Ativos 03, 12, 13, 14, 15, 16; 17 aguarda a liberação de 16. 17 especialistas únicos já iniciados.
+
+Agora todas as 18 especialidades tiveram ao menos uma inicialização. Ativos: 03, 12, 13, 14, 15, 17. 16 encerrou matriz de revisão e aguarda o pacote de correção de save. 17 coordena a correção de migração.

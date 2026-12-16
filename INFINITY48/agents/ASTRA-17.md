@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: aguardar vaga e consultar fila de integração.
 - Próxima ação: selecionar escopo verificável ao assumir a frente
+
+Iniciado GPT-6.3 Astra / Persistente. Integração e correção de risco de migração de save reproduzido pelo 16; patches 01/16 isolados na nuvem, não publicados. Reabrir sem migrar fallback temporário e testar 11 casos antes da revisão independente.

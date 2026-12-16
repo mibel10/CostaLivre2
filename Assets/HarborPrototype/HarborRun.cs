@@ -2745,6 +2745,10 @@ namespace CostaLivre
                 }
             }
             UpdateTerritories();
+            // O dano pode iniciar a morte neste quadro, depois da guarda inicial.
+            // Menu e F5 cancelariam a cena antes de exibir a escolha da missão.
+            if (deathScreen.BlocksGameplay)
+                return;
             if (vehicleMotion.Active)
             {
                 if (!session.Online && vehicleMotion.Entering && vehicleMotion.Progress < .40f &&
@@ -2885,6 +2889,8 @@ namespace CostaLivre
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !travaDeAcaoAPe && Pressed(interact, TouchControl.Use);
             if (!session.Online && AtualizarFugaDaPrisao(interaction)) interaction = false;
+            if (deathScreen.BlocksGameplay)
+                return;
             if (interaction && TentarHackDaCampanha()) return;
             if (AtualizarAberturaDaOrla(interaction)) interaction = false;
             if (AtualizarChamado(interaction, player.transform.position)) interaction = false;

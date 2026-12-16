@@ -35,12 +35,14 @@ class HarborRun
     readonly CostaPoliceSystem policeSystem = new();
     readonly Predio city = new();
     readonly CostaUrbanAudio urbanAudio = new();
-    readonly Auxiliar farolLocal = new(), effects = new(), menu = new(), vozFrete = new(), sedeDaOrla = new();
+    readonly Auxiliar farolLocal = new(), effects = new(), menu = new(), vozFrete = new(), sedeDaOrla = new(),
+        deathScreen = new(), sideJobs = new();
     readonly Sessao session = new();
     bool inMenu, aplicativoSuspenso, pausedForFocus, SuprimeDistante;
     class Auxiliar
     {
         public void Suspender() {}
+        public void Cancel() {}
         public void PararVeiculo() {}
         public void PararVentoDaVila() {}
         public void Silenciar(bool imediato) {}
@@ -66,6 +68,15 @@ class HarborRun
     {
 """ + antes_de("private void LateUpdate()", "bool online = session?.Online == true;", "if (!quiet && !closeShot && !online") + """
         SuprimeDistante = """ + suprimir + """;
+    }
+
+    void AbrirMenu(bool pause)
+    {
+""" + antes_de("private void ShowMenu(bool pause = false)", "deathScreen.Cancel();", "hud?.HideMeters();") + """
+    }
+    void FecharMenu()
+    {
+""" + antes_de("private void ResumeRun(bool restored", "inMenu = false;", "lastInputTime =") + """
     }
 
     static int Main()
@@ -135,6 +146,39 @@ class HarborRun
                 "não revalidou as viaturas ou duplicou o som");
             Console.WriteLine($"Verificado {motivo}/{(mobile ? "mobile" : "desktop")}");
         }
+        foreach (bool menuPausa in new[] { true, false })
+        {
+            var h = new HarborRun();
+            Application.isFocused = true;
+            const int procurado = 5;
+            var distante = h.urbanAudio.Fonte;
+            h.urbanAudio.EscutarDistante(procurado, 10f);
+            h.urbanAudio.EscutarDistante(procurado, 10f);
+            h.urbanAudio.EscutarDistante(procurado, 10f);
+            if (distante.Inicios != 1 || distante.Ganho <= .003f) throw new Exception("fixture não abriu sirene antiga");
+            h.AbrirMenu(menuPausa);
+            h.FecharMenu();
+            // Não ocorreu LateUpdate, troca de foco, suspensão nem alteração no nível de procura.
+            if (distante.Playing)
+            {
+                Console.Error.WriteLine("FALHA: sirene antiga tocando depois do menu sem quadro");
+                falhas++;
+            }
+            h.AtualizarAudio();
+            if (!h.SuprimeDistante) h.urbanAudio.EscutarDistante(procurado, 35f);
+            if (distante.Inicios != 2 || distante.Posicao != 35f || distante.Ganho != 0f)
+            {
+                Console.Error.WriteLine("FALHA: não abriu um novo fade na posição atual da ocorrência");
+                falhas++;
+            }
+            h.urbanAudio.EscutarDistante(procurado, 35f);
+            if (distante.Inicios != 2 || distante.Ganho <= 0f)
+            {
+                Console.Error.WriteLine("FALHA: não recuperou volume ou duplicou sirene válida");
+                falhas++;
+            }
+            Console.WriteLine($"Verificado abre/fecha {(menuPausa ? "pausa" : "título")} sem quadro, nível 5");
+        }
         return falhas;
     }
 }
@@ -143,12 +187,24 @@ class CostaUrbanAudio
     float incidentUntil = 20f, sirenGain = .2f;
     bool sireneSolicitada = true;
     readonly CostaSpatialAudio.Voice siren = new();
+    readonly CostaSpatialAudio space = new();
+    readonly AudioClip[] clips = { null, null, null, null, new AudioClip() };
+    readonly Random random = new(2);
+    float sirenAt = 30f, presence = 1f;
+    Vector3 incident;
     public CostaSpatialAudio.Voice Fonte => siren;
+    public void EscutarDistante(int nivel, float ponto)
+    {
+        Time.unscaledDeltaTime = 1f / 60f;
+        UpdateSiren(default, .3f, nivel, new Vector3(ponto), .13f, 1f);
+    }
+    static Vector3 OnRoad(Vector3 p, float adiante) => new(p.X + adiante);
+    static float Between(float a, float b) => a;
 
     // Apenas para o callback existente de suspensão do app, cuja parada
     // de ambiente já tem a prova integral em testar_transicao_ambiente.py.
     public void Silenciar(bool imediato) { if (imediato) PararSirene(); }
-""" + trecho(cidade, inicio_distante, "private void UpdateSiren(") + """
+""" + trecho(cidade, inicio_distante, "private static Vector3 OnRoad(") + """
 }
 class CostaPoliceSystem
 {
@@ -177,7 +233,14 @@ enum FaseProcura { Nenhuma, Contato }
 enum AudioDataLoadState { Loaded }
 class AudioClip { public AudioDataLoadState loadState = AudioDataLoadState.Loaded; }
 class ResourceRequest { public bool isDone; public object asset; }
-static class CostaAudioMix { public enum Canal { Veiculos } }
+static class CostaAudioMix
+{
+    public enum Canal { Veiculos, Ambiente }
+    public static bool AmbienteAudivel => true;
+    public static float GanhoLocalDoAmbiente => 1f;
+}
+static class CostaCity { public const float HighwayStart = 200f; }
+static class Time { public static float unscaledDeltaTime; }
 class CostaSpatialAudio
 {
     public bool TryGetListener(out Vector3 p) { p = new(0f); return true; }
@@ -186,9 +249,11 @@ class CostaSpatialAudio
         public bool Playing, Pausada;
         public int Inicios;
         public float Posicao, Ganho, Tom;
+        public Vector3 Position => new(Posicao);
         public void Play(AudioClip clip, Vector3 ponto, float ganho, float near, float max, int pr, float tom, bool loop, CostaSpatialAudio a, CostaAudioMix.Canal c)
         {
-            if (clip == null || near != 9f || max != 165f || !loop || pr != 92 || c != CostaAudioMix.Canal.Veiculos)
+            bool distante = c == CostaAudioMix.Canal.Ambiente;
+            if (clip == null || near != 9f || max != (distante ? 178f : 165f) || !loop || pr != (distante ? 96 : 92))
                 throw new Exception("mudou a voz do mixer");
             Move(ponto, ganho, tom);
             Playing = true;
@@ -206,6 +271,9 @@ class CostaSpatialAudio
 static class Application { public static bool isMobilePlatform, isFocused; }
 readonly struct Vector3 {
     public readonly float X;
+    public float z => X;
+    public static float Distance(Vector3 a, Vector3 b) => MathF.Abs(a.X - b.X);
+    public static Vector3 Lerp(Vector3 a, Vector3 b, float p) => new(Mathf.Lerp(a.X,b.X,p));
     public Vector3(float x) => X = x;
     public float sqrMagnitude => X * X;
     public static Vector3 up => default;
@@ -216,6 +284,7 @@ readonly struct Vector3 {
 static class Mathf
 {
     public static float Min(float a, float b) => MathF.Min(a,b);
+    public static int Clamp(int v, int a, int b) => Math.Clamp(v,a,b);
     public static float Exp(float f) => MathF.Exp(f);
     public static float Sqrt(float f) => MathF.Sqrt(f);
     public static float InverseLerp(float a, float b, float p) => Math.Clamp((p-a)/(b-a),0f,1f);

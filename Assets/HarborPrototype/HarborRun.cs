@@ -969,6 +969,8 @@ namespace CostaLivre
             deathScreen.Cancel();
             if (!pause)
                 sideJobs?.Cancel();
+            // Entrar e sair no mesmo quadro não passa pelo fade do mundo.
+            if (!inMenu) urbanAudio?.PararSireneDaRua();
             inMenu = true;
             hud?.HideMeters();
             pauseMenu = pause;

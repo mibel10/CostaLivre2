@@ -96,30 +96,40 @@ namespace CostaLivre
         internal void Update(float volume, bool menu, int wanted, float danger, bool fight)
         {
             bool combat = !menu && (fight || Time.unscaledTime < combatUntil);
-            CombatBlend = BlendCombat(CombatBlend, combat, Time.unscaledDeltaTime);
+            float dt = Time.unscaledDeltaTime;
+            CombatBlend = BlendCombat(CombatBlend, combat, dt);
             if (!ready)
                 return;
             float chase = menu ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1, 4, wanted));
             float tension = menu ? 0 : Mathf.Clamp01(Mathf.Max(danger, wanted * .29f));
             float output = Mathf.Clamp01(volume);
+            // Reutiliza cada envelope só neste quadro, inclusive durante a carga parcial.
+            float attack = -1f, release = -1f;
             Mix(0, output * (menu ? .42f : Mathf.Lerp(.70f, .38f, CombatBlend)));
             Mix(1, output * tension * Mathf.Lerp(.68f, .49f, CombatBlend));
             Mix(2, output * chase * Mathf.Lerp(.77f, .49f, CombatBlend));
             Mix(3, output * .69f * CombatBlend);
+
+            void Mix(int index, float level)
+            {
+                AudioSource voice = voices[index];
+                if (voice == null) return;
+                float current = voice.volume;
+                if (current == level) return;
+                bool rising = level > current;
+                ref float step = ref (rising ? ref attack : ref release);
+                if (step < 0f)
+                    step = 1f - Mathf.Exp(-dt / (rising ? .62f : 1.65f));
+                float next = Mathf.Lerp(current, level, step);
+                if (next != current)
+                    voice.volume = next;
+            }
         }
 
         internal static float BlendCombat(float current, bool combat, float dt)
         {
             float duration = combat ? .72f : 1.75f;
             return Mathf.MoveTowards(current, combat ? 1f : 0f, Mathf.Min(.10f, dt) / duration);
-        }
-
-        private void Mix(int index, float level)
-        {
-            AudioSource voice = voices[index];
-            if (voice == null) return;
-            float seconds = level > voice.volume ? .62f : 1.65f;
-            voice.volume = Mathf.Lerp(voice.volume, level, 1 - Mathf.Exp(-Time.unscaledDeltaTime / seconds));
         }
     }
 }

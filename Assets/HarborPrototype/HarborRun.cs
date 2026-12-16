@@ -6973,6 +6973,15 @@ namespace CostaLivre
                 if (evPrompt.Length > 0)
                     return evPrompt;
             }
+            // O comando de serviço é consumido antes da interação genérica e da
+            // saída do carro. No toque/controle ambos usam o mesmo botão.
+            if (car != null && sideJobs != null && (session.Online || !chamado.Ativo))
+            {
+                string servico = sideJobs.Prompt(player.transform.position, CanUseDrivingControls && !car.IsBike,
+                    use, emVeiculo: true);
+                if (servico.Length > 0)
+                    return servico;
+            }
             if (!session.Online && worldInteractive != null)
             {
                 var node = worldInteractive.FindNearby(player.transform.position, car != null);
@@ -7027,7 +7036,7 @@ namespace CostaLivre
                     $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}");
             if (sideJobs != null)
             {
-                string sidePrompt = sideJobs.Prompt(player.transform.position, CanUseDrivingControls && !car.IsBike, use);
+                string sidePrompt = sideJobs.Prompt(player.transform.position, false, use);
                 if (sidePrompt.Length > 0)
                     return sidePrompt;
             }

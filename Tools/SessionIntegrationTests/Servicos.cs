@@ -25,8 +25,58 @@ namespace CostaLivre
     {
         internal static float RelogioDoServico => Time.unscaledTime;
 
+        private static void TestarDicasDoServico()
+        {
+            bool idioma = CostaText.Portuguese;
+            var exibicao = new CostaSideJobs();
+            try
+            {
+                foreach (bool pt in new[] { true, false })
+                {
+                    CostaText.Language(pt);
+                    var ponto = CostaSideJobs.TaxiStand;
+                    foreach (string acao in new[] { "E", "[X]", pt ? "Usar" : "Use" })
+                    {
+                        string taxi = acao + (pt ? " Iniciar corrida de táxi" : " Start taxi ride");
+                        string entrega = acao + (pt ? " Iniciar Entrega Rápida" : " Start Fast Delivery");
+                        Verificar(exibicao.Prompt(ponto, true, acao, true) == taxi &&
+                            exibicao.Prompt(CostaSideJobs.DeliveryHub, true, acao, true) == entrega &&
+                            exibicao.Prompt(CostaSideJobs.DeliveryHub, false, acao) == entrega,
+                            "tecla de uso, controle e toque nos dois serviços");
+                        Verificar(exibicao.Prompt(ponto, false, acao, true) == "" &&
+                            exibicao.Prompt(ponto, false, acao).Length > 0 &&
+                            exibicao.Prompt(Vector3.zero, true, acao, true) == "",
+                            "não esconde saída de moto, passageiro ou carro fora do ponto");
+                    }
+                    var vista = new CostaSideJobs.View { job = Tipo.Taxi };
+                    exibicao.Present(vista, null);
+                    var inicial = exibicao.HudStatus;
+                    Verificar(exibicao.Prompt(ponto, true, "E", true) == "", "serviço ativo não oferece outro aceite");
+                    vista.andando = true;
+                    Verificar(exibicao.HudStatus == (pt ? "Táxi · Aguarde o passageiro" : "Taxi · Stay put for pickup"),
+                        "aproximação replicada");
+                    vista.andando = false;
+                    vista.transicao = .2f;
+                    Verificar(exibicao.HudStatus == (pt ? "Táxi · Aguarde o embarque" : "Taxi · Wait for boarding"),
+                        "embarque replicado");
+                    vista.boarded = true;
+                    Verificar(exibicao.HudStatus == (pt ? "Táxi · Aguarde o desembarque" : "Taxi · Wait for drop-off"),
+                        "desembarque replicado");
+                    vista.paymentPending = true;
+                    Verificar(exibicao.HudStatus == (pt ? "Confirmando pagamento…" : "Confirming payment…"),
+                        "confirmação tem prioridade sobre a animação");
+                    vista.paymentPending = vista.boarded = false;
+                    vista.transicao = 0f;
+                    Verificar(exibicao.HudStatus == inicial, "não conserva texto de transição");
+                    exibicao.Cancel();
+                }
+            }
+            finally { CostaText.Language(idioma); }
+        }
+
         private static void TestarPrazoDoTaxi()
         {
+            TestarDicasDoServico();
             using var l = new Laboratorio(2);
             var livro = l.Host.ledger;
             var conta = l.Par(1).Account;

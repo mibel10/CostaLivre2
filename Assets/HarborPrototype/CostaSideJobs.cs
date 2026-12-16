@@ -112,6 +112,16 @@ namespace CostaLivre
         {
             get
             {
+                // A réplica já recebe os movimentos da passageira. Não gere strings por
+                // quadro nem adivinhe pelo movimento local se a porta está liberada.
+                if (Current.job == JobType.Taxi && !Current.paymentPending)
+                {
+                    if (Current.transicao > 0f)
+                        return Current.boarded ? L("Taxi · Wait for drop-off", "Táxi · Aguarde o desembarque")
+                            : L("Taxi · Wait for boarding", "Táxi · Aguarde o embarque");
+                    if (Current.andando)
+                        return L("Taxi · Stay put for pickup", "Táxi · Aguarde o passageiro");
+                }
                 bool pt = CostaText.Portuguese;
                 if (cachedHudJob == Current.job && cachedHudBoarded == Current.boarded &&
                     cachedHudPending == Current.paymentPending && cachedHudStreak == Current.streak &&
@@ -128,7 +138,7 @@ namespace CostaLivre
                     {
                         JobType.Taxi when Current.boarded =>
                             L($"Taxi · Drop off passenger (x{Current.streak + 1})", $"Táxi · Leve o passageiro (x{Current.streak + 1})"),
-                        JobType.Taxi => L("Taxi · Pick up passenger", "Táxi · Busque o passageiro"),
+                        JobType.Taxi => L("Taxi · Stop by the passenger", "Táxi · Pare junto ao passageiro"),
                         JobType.Delivery =>
                             L($"Delivery · Drop package (x{Current.streak + 1})", $"Entrega · Entregue a encomenda (x{Current.streak + 1})"),
                         _ => ""
@@ -163,7 +173,7 @@ namespace CostaLivre
             return JobType.None;
         }
 
-        internal string Prompt(Vector3 point, bool taxiDriver, string useKey)
+        internal string Prompt(Vector3 point, bool taxiDriver, string useKey, bool emVeiculo = false)
         {
             if (Active)
                 return "";
@@ -171,6 +181,7 @@ namespace CostaLivre
             {
                 JobType.Taxi when taxiDriver =>
                     DicaComTecla(useKey, L(" Start taxi ride", " Iniciar corrida de táxi")),
+                JobType.Taxi when emVeiculo => "",
                 JobType.Taxi => L("Drive a car to start a taxi ride", "Dirija um carro para iniciar uma corrida"),
                 JobType.Delivery => DicaComTecla(useKey, L(" Start Fast Delivery", " Iniciar Entrega Rápida")),
                 _ => ""

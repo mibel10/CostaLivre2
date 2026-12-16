@@ -73,3 +73,5 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 - 51 commits de código/testes/CI. Atalhos de teclado G/J/0 remapeados não disparam mais ações duplicadas (`858f0fbe3cade3584a9c8c8329f1099170ea23c4`).
 
 - 52 commits de código/teste/CI. Destruição reaproveita blocos de material (`cd75a1d7789c5c0e7ab77f8949d88cd5b332ada7`). Xbox #64 passou empacotamento e validação, artefato 16963860480 já entregue (fonte f70019d, não main atual); Android #66 continua em verificação.
+
+- 53 commits de código/testes/CI. O lote de corte apenas reutiliza planos quando câmera e matriz são idênticas (`8d3da6dd6fcdc66e535d43debcaba5f0de5888c4`). Android #66 passou a resolução oficial e começou a compilar; sem APK confirmado.

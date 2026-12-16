@@ -29,3 +29,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 12.3 e 05.4 integrados. 05 host com egressão simultânea/assentos é tarefa separada, não mexer sem teste de autoridade. P2 17: uma sessão com conflito real de outro escritor evita sobrescrever e pode terminar com recompensa ainda não confirmada em RAM; planejar UX de resolução sem pagar duas vezes.
 
 - Acerto virtual, UV, parada curta, migração/aviso e evacuação host estão integrados. 07 avalia lifecycle de materiais, 08 atalhos fixos remapeados, 10 planos de corte, 13 estacionamento e 16 revisão. Evitar tocar áreas alheias até entregar o lote.
+
+- Corte 10.3 aprovado por 16 e integrado. Prova de estacionamento 13.3 entregue; aguardando validação cruzada de vagas, estado online e recompensa antes de publicar.

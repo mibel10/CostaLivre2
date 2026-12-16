@@ -32,13 +32,39 @@ static class Jornada
         Application.platform = perfil == "Android" ? RuntimePlatform.Android : RuntimePlatform.Desktop;
         Ver(CostaHudLayout.Atual.ToString()==perfil,"perfil");
         Areas();
-        if (perfil == "Android") Toque();
+        if (perfil == "Android") { Icones(); Toque(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
         if (perfil=="Xbox") ReconectarDupla();
         Simultaneos();
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void Icones()
+    {
+        var icones = new CostaTouchIcons();
+        var imagens = new Texture2D[21];
+        imagens[0] = icones.Round;
+        imagens[1] = icones.Rim;
+        for (int i = 0; i <= CostaTouchIcons.SairDoVeiculo; i++)
+        {
+            imagens[i+2] = icones.Icon(i);
+            Ver(ReferenceEquals(icones.Icon(i), imagens[i+2]), "reuso do ícone");
+        }
+        foreach (var t in imagens)
+            Ver(t.pixels.Length == 128*128 && t.pixels.Any(p => p.a != 0) && t.pixels.Any(p => p.a == 0),
+                "ícone com recorte e cobertura");
+        icones.Release();
+
+        var hud = new CostaTouch();
+        Event.current.type = EventType.Repaint;
+        for (int i = 0; i < 500; i++) hud.Draw((i & 1) == 0, false, true, true);
+        long antes = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++) hud.Draw((i & 1) == 0, false, true, true);
+        Ver(GC.GetAllocatedBytesForCurrentThread() == antes,
+            "desenho touch aquecido não aloca ao alternar a pé e motorista na bancada");
+        hud.Release();
     }
 
     static void Simultaneos()

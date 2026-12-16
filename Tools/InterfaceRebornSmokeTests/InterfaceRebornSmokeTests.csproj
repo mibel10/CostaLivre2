@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaInterfaceNativa.cs" Link="CostaInterfaceNativa.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaUi.cs" Link="CostaUi.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaTouchIcons.cs" Link="CostaTouchIcons.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaTouch.cs" Link="CostaTouch.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaHudLayout.cs" Link="CostaHudLayout.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaTvSettings.cs" Link="CostaTvSettings.cs" />

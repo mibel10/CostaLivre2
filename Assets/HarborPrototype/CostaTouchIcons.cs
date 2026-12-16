@@ -16,7 +16,11 @@ namespace CostaLivre
 
         internal Texture2D Round => round ??= Make("Control disk", point => point.magnitude - 9.8f);
         internal Texture2D Rim => rim ??= Make("Control rim", point => Mathf.Abs(point.magnitude - 9.4f) - 0.36f);
-        internal Texture2D Icon(int index) => icons[index] ??= Make($"Control icon {index}", point => Glyph(index, point));
+        internal Texture2D Icon(int index) => icons[index] ??= CriarIcone(index);
+
+        // Capturar o índice só no primeiro uso. Na consulta por botão/quadro,
+        // a captura no próprio Icon alocava mesmo quando a textura já existia.
+        private static Texture2D CriarIcone(int index) => Make($"Control icon {index}", point => Glyph(index, point));
 
         internal static Color CategoryTint(int index)
         {
@@ -48,7 +52,7 @@ namespace CostaLivre
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
-            var pixels = new Color32[Size * Size];
+            var pixels = texture.GetRawTextureData<Color32>().AsSpan();
             for (int y = 0; y < Size; y++)
             {
                 for (int x = 0; x < Size; x++)
@@ -58,7 +62,6 @@ namespace CostaLivre
                     pixels[y * Size + x] = new Color32(255, 255, 255, alpha);
                 }
             }
-            texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
         }

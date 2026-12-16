@@ -1,3 +1,4 @@
+global using Object = UnityEngine.Object;
 // Bancada de lógica, não uma renderização. Eventos, relógio, dispositivos e preferências
 // vêm do teste. O desenho não faz nada; os cliques são decididos por CostaUi e CostaTouch.
 namespace Windows.System.Profile
@@ -26,6 +27,7 @@ namespace UnityEngine
     {
         public static Vector2 zero => default;
         public float sqrMagnitude => x*x + y*y;
+        public float magnitude => MathF.Sqrt(sqrMagnitude);
         public static float Dot(Vector2 a, Vector2 b) => a.x*b.x + a.y*b.y;
         public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.x+b.x,a.y+b.y);
         public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x-b.x,a.y-b.y);
@@ -94,7 +96,23 @@ namespace UnityEngine
         public void Use()=>type=EventType.Used;
     }
     class GUIContent { public string text; }
-    class Texture2D { public static Texture2D whiteTexture = new(); }
+    // Buffer em memória para observar as cores geradas pelo CostaTouchIcons real.
+    // Sem GPU, upload ou emulação do ciclo de vida nativo de uma textura da Unity.
+    enum TextureFormat { RGBA32 }
+    enum TextureWrapMode { Clamp }
+    enum FilterMode { Bilinear }
+    class Object { public static void Destroy(Texture2D textura){} }
+    readonly record struct Color32(byte r, byte g, byte b, byte a);
+    class Texture2D
+    {
+        public static Texture2D whiteTexture = new();
+        public string name; public TextureWrapMode wrapMode; public FilterMode filterMode;
+        public readonly Color32[] pixels;
+        public Texture2D(){}
+        public Texture2D(int w, int h, TextureFormat formato, bool mips) => pixels = new Color32[w * h];
+        public T[] GetRawTextureData<T>() => (T[])(object)pixels;
+        public void Apply(bool mips, bool descartar){}
+    }
     class GUIStyle
     {
         public GUIStyle(){} public GUIStyle(GUIStyle s){}
@@ -189,13 +207,6 @@ namespace CostaLivre
         public int[] Amounts={1,2,0,0,0,0,0,0,0,0,0};
         public int Count=>3;
         public int Value=>30;
-    }
-    class CostaTouchIcons
-    {
-        public const int PedalFreio=17,SairDoVeiculo=18;
-        public Texture2D Rim=new(), Round=new(); public Texture2D Icon(int id)=>Round;
-        public static Color CategoryTint(int i)=>default;
-        public void Release(){}
     }
     static class CostaPreferencias
     {

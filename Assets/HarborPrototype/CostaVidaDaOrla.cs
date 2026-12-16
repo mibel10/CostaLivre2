@@ -6,8 +6,70 @@ namespace CostaLivre
     // relógios novos; o jogo em rede mantém a agenda e os circuitos publicados.
     internal static class CostaVidaDaOrla
     {
+        internal static float AbrirSom(float atual, float distancia2, float hora, bool livre, float delta)
+        {
+            if (!livre || !(distancia2 >= 0f && distancia2 < 18f * 18f)) return 0f;
+            float alvo = hora >= 18.8f || hora < 1.5f
+                ? .42f * System.Math.Clamp((324f - distancia2) / 288f, 0f, 1f) : 0f;
+            float passo = System.Math.Clamp(delta, 0f, .1f) * .76f;
+            return atual < alvo ? System.Math.Min(alvo, atual + passo) : System.Math.Max(alvo, atual - passo);
+        }
+
         internal static bool Morador(int id) => id is 2 or 8 or 11 or 14;
         internal static bool Noturno(int id) => id is 8 or 14;
+
+        internal enum Cena { Rotina, Pesca, Cooper, Quiosques, Boteco }
+        internal static readonly Ponto Pesqueiro = new(23.36f,20.05f);
+        internal static bool SaidaDoTrabalho(float hora) => hora >= 16.35f && hora < 18.8f;
+
+        // Usa quatro cadastros da Linha 02, nunca cria figurantes. A agenda
+        // ampliada é só do passeio solo. Chuva e perigo têm a última palavra.
+        internal static Cena Agenda(int id, float hora, ref CostaCompromisso turno)
+        {
+            if (!Morador(id)) return Cena.Rotina;
+            if (hora >= 6f && hora < 9.75f && (id == 2 || id == 11))
+            {
+                turno = new(CostaPeriodo.Passeio);
+                return id == 2 ? Cena.Pesca : Cena.Cooper;
+            }
+            if (SaidaDoTrabalho(hora) && (id != 14 || hora >= 17f))
+            {
+                turno = new(CostaPeriodo.Praca);
+                return Cena.Quiosques;
+            }
+            if (hora >= 18.8f && hora < 21.6f && (id == 2 || id == 11))
+            {
+                turno = new(CostaPeriodo.Saida);
+                return Cena.Boteco;
+            }
+            return Cena.Rotina;
+        }
+
+        internal static bool Destino(Cena cena, int id, CostaCitizenGoal meta, float x, float z, out Ponto local)
+        {
+            if (cena == Cena.Rotina || meta != CostaCitizenGoal.Leisure)
+                return Destino(id, meta, x, z, out local);
+            // Não ocupar o meio da calçada junto às colunas da marquise,
+            // a retirada das encomendas nem a faixa usada pela escolta.
+            local = cena switch
+            {
+                Cena.Pesca => Pesqueiro,
+                Cena.Cooper => new(34.2f, PasseioZ),
+                Cena.Quiosques => new(59.32f, id switch { 2 => 51f, 8 => 52.8f, 11 => 56f, _ => 57.8f }),
+                _ => new(id == 2 ? 47.75f : 49.58f, 39.88f)
+            };
+            return true;
+        }
+
+        internal static bool Pescando(int id, Cena cena, CostaCitizenActivity atividade, float x, float z)
+            => id == 2 && cena == Cena.Pesca && atividade == CostaCitizenActivity.Leisure &&
+                Pesqueiro.Distancia2(x,z) < .54f * .54f;
+
+        internal static Ponto RetornoCooper(int visita) => new((visita & 1) == 0 ? 34.2f : 57.4f, PasseioZ);
+
+        internal static bool NoCooper(Cena cena, CostaCitizenGoal meta, float x, float z) =>
+            cena == Cena.Cooper && meta == CostaCitizenGoal.Leisure && x >= 33f && x <= 58.5f &&
+            z >= PasseioZ - 1.15f && z <= PasseioZ + 1.15f;
 
         internal static bool Destino(int id, CostaCitizenGoal meta, float x, float z, out Ponto local)
         {
@@ -82,6 +144,7 @@ namespace CostaLivre
         internal struct Caminhada
         {
             private int indice, ultimo, rumo;
+            private bool peloCais;
             internal bool Ativa => rumo != 0;
             internal Ponto Proximo
             {
@@ -91,6 +154,7 @@ namespace CostaLivre
                     return indice switch
                     {
                         -1 => new(Camara.Norte.X + lateral,11.94f),
+                        0 when peloCais => new(FaixaPortoX + lateral,20.05f),
                         0 => new(Camara.Norte.X + lateral,14.38f),
                         1 => new(FaixaPortoX + lateral,23.26f),
                         2 => new(FaixaPortoX + lateral,FaixaLesteZ - lateral),
@@ -113,6 +177,7 @@ namespace CostaLivre
             {
                 static int Setor(float px, float pz)
                 {
+                    if (px >= 22f && px < 24.5f && pz >= 18.5f && pz <= 21.5f) return 1;
                     if (px >= 2f && px <= 16f && pz >= 3f && pz <= 24.1f)
                         return pz < 13.25f ? -1 : pz < 15f ? 0 : 1;
                     // A malha leva o morador até a esquina do lado do seu bairro.
@@ -122,9 +187,17 @@ namespace CostaLivre
                     return px < 33f ? 4 : px < 58f ? 5 : pz < 47f ? 6 : 7;
                 }
                 int de = Setor(x,z), ate = Setor(destinoX,destinoZ);
+                // Do pesqueiro para o mercado sair primeiro da faixa do
+                // semáforo. A diagonal do retorno cruzava uma terceira vez.
+                bool cais = (de == 1 && x >= 22f && ate >= 2) || (ate == 1 && destinoX >= 22f && de >= 2);
+                if (cais)
+                {
+                    if (de == 1) de = 0;
+                    else ate = 0;
+                }
                 if (de < -1 || ate < -1 || de == ate)
                     return default;
-                return new Caminhada { indice = de, ultimo = ate, rumo = ate > de ? 1 : -1 };
+                return new Caminhada { peloCais = cais, indice = de, ultimo = ate, rumo = ate > de ? 1 : -1 };
             }
         }
     }

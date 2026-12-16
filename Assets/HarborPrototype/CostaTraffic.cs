@@ -54,7 +54,7 @@ namespace CostaLivre
         private readonly int[] localRoute;
         private readonly bool[] activeLocal;
         private readonly bool constrained;
-        private int spawnCursor;
+        private int spawnCursor, vagaOrla;
         private readonly int[] ocupacaoDeRota = new int[LocalRoutes.Length];
         private float nextLocalSpawn;
         private float framePressure;
@@ -436,6 +436,7 @@ namespace CostaLivre
         internal void Reset()
         {
             accumulator = 0;
+            vagaOrla = 0;
             carroDaParada = -1;
             proximaParada = sairDaParada = 0d;
             foreach (var corpo in condutores) corpo?.Root.gameObject.SetActive(false);
@@ -801,9 +802,18 @@ namespace CostaLivre
             const int pointsPerRoute = 12;
             Vector3 half = cars[slot].TrafficSpawnBounds;
             Vector3 lift = Vector3.up * (half.y + .08f);
+            // Repartir o orçamento já existente. Na saída do trabalho,
+            // testar primeiro duas vagas rotativas da Linha 02, sem criar
+            // veículos adicionais, aparecer diante da câmera ou monopolizar a frota.
+            bool preferirOrla = CostaVidaDaOrla.SaidaDoTrabalho(motorHour) && framePressure < .55f &&
+                (observer - new Vector3(44f,0f,36f)).sqrMagnitude < 54f * 54f &&
+                ocupacaoDeRota[RotaDaOrla] < (constrained ? 2 : 3);
             for (int attempt = 0; attempt < tentativas; attempt++)
             {
-                int location = spawnCursor++ % (LocalRoutes.Length * pointsPerRoute);
+                int location = preferirOrla && attempt < 2
+                    ? RotaDaOrla * pointsPerRoute + vagaOrla++ % pointsPerRoute
+                    : spawnCursor++ % (LocalRoutes.Length * pointsPerRoute);
+                if (vagaOrla == pointsPerRoute) vagaOrla = 0;
                 if (spawnCursor == LocalRoutes.Length * pointsPerRoute) spawnCursor = 0;
                 int route = location / pointsPerRoute, point = location % pointsPerRoute;
                 if (ocupacaoDeRota[route] >= (constrained ? 2 : 3))
@@ -943,7 +953,8 @@ namespace CostaLivre
             Vector3 proximo = route[(b + 1) % route.Length];
             bool red = ReterNaEsquina(index, route[b], direction, proximo, distance, out float stopLine);
             if (localPopulation && localRoute[index] == RotaDaOrla)
-                targetSpeed = Mathf.Min(targetSpeed, Mathf.Lerp(6.3f,4.2f,chuvaLocal));
+                targetSpeed = Mathf.Min(targetSpeed, Mathf.Lerp(
+                    CostaVidaDaOrla.SaidaDoTrabalho(motorHour) ? 5.3f : 6.3f, 4.2f, chuvaLocal));
             targetSpeed = Mathf.Min(targetSpeed, CostaFluxoViario.VelocidadeDaCurva(distance, chuvaLocal));
             if (red)
                 targetSpeed = Mathf.Min(targetSpeed, CostaFluxoViario.ParaReter(distance - stopLine, chuvaLocal));

@@ -26,6 +26,24 @@ namespace CostaLivre
             return aparelho;
         }
 
+        internal Transform VaraDoCais(Transform pai)
+        {
+            // Eixo local +Z aponta da mão para a ponta. Peças visuais
+            // reutilizadas pela vaga, sem colisão nem interação própria.
+            var vara = new GameObject("Pesca · caniço").transform;
+            vara.SetParent(pai, false);
+            Haste("Empunhadura", -.105f, .36f, .045f, new(.38f,.224f,.11f));
+            Haste("Fibra", .97f, 1.84f, .026f, new(.055f,.14f,.18f));
+            Haste("Ponteira", 1.93f, .14f, .031f, new(.97f,.46f,.15f));
+            return vara;
+
+            void Haste(string nome, float z, float l, float d, Color cor)
+            {
+                var item = Part(vara, PrimitiveType.Cube, nome, new(0f,0f,z), new(d,d,l), cor);
+                item.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
+
         internal Transform PastaDeRua(Transform pai)
         {
             // Reuso da maleta do cenário, sem a entidade interativa da investigação.
@@ -42,7 +60,7 @@ namespace CostaLivre
 
     internal sealed partial class HarborCharacter
     {
-        private Transform telefoneDaRua, pastaDaRua;
+        private Transform telefoneDaRua, pastaDaRua, varaDoCais;
         private bool detalheProximo;
         private enum Interacao { Rotina, Conversa, Alerta }
 
@@ -90,14 +108,20 @@ namespace CostaLivre
 
         internal void GuardarObjetos()
         {
+            if (varaDoCais != null && varaDoCais.gameObject.activeSelf) varaDoCais.gameObject.SetActive(false);
             if (telefoneDaRua != null && telefoneDaRua.gameObject.activeSelf) telefoneDaRua.gameObject.SetActive(false);
             if (pastaDaRua != null && pastaDaRua.gameObject.activeSelf) pastaDaRua.gameObject.SetActive(false);
         }
 
         internal void Morador(HarborBlockout art, int id, CostaCitizenActivity tarefa,
             float velocidade, float distancia2, float relogio, bool leve,
-            Vector3? ponto = null, bool conversando = false)
+            Vector3? ponto = null, bool conversando = false, bool pescando = false)
         {
+            // A troca de estado não pode aguardar a amostra distante do rig.
+            pescando &= tarefa == CostaCitizenActivity.Leisure && velocidade <= .08f &&
+                !ponto.HasValue && distancia2 <= (leve ? 256f : 729f);
+            if (!pescando && varaDoCais != null && varaDoCais.gameObject.activeSelf)
+                varaDoCais.gameObject.SetActive(false);
             if (!AmostrarMorador(velocidade, distancia2, tarefa == CostaCitizenActivity.Surrendered)) return;
             if (tarefa is CostaCitizenActivity.Dead or CostaCitizenActivity.Injured or CostaCitizenActivity.Surrendered)
             {
@@ -128,7 +152,7 @@ namespace CostaLivre
             bool chamada = tarefa == CostaCitizenActivity.CallingPolice;
             bool leitura = !andando && (tarefa is CostaCitizenActivity.Leisure or CostaCitizenActivity.Home) &&
                 (perfil % 3 == 1 || id % 5 == 4);
-            bool telefone = contexto == Interacao.Rotina && (chamada || leitura);
+            bool telefone = !pescando && contexto == Interacao.Rotina && (chamada || leitura);
             bool emEspera = tarefa is CostaCitizenActivity.WaitingTraffic or CostaCitizenActivity.Yielding or CostaCitizenActivity.WaitingPath;
             bool bolsa = contexto == Interacao.Rotina && !telefone && !doca && id % 3 != 0 &&
                 ((tarefa is CostaCitizenActivity.GoingToWork or CostaCitizenActivity.ReturningHome) ||
@@ -163,6 +187,20 @@ namespace CostaLivre
                         PlayGesture(Gesture.Reach, vez / 1.28f, ponto.Value, .19f + .06f * (perfil % 3));
                 }
                 else Chest.rotation = Quaternion.AngleAxis(-5f, Root.right) * Chest.rotation;
+                return;
+            }
+
+            if (pescando)
+            {
+                if (varaDoCais == null) varaDoCais = art.VaraDoCais(Root);
+                if (!varaDoCais.gameObject.activeSelf) varaDoCais.gameObject.SetActive(true);
+                // Recolher com um toque curto de pulso, não recortar o parapeito de 1,36 m.
+                float toque = Mathf.Max(0f, 1f - Mathf.Abs(fase - 4.6f) * 2f);
+                Vector3 pega = Root.TransformPoint(new(.18f,1.35f + toque * .06f,.36f));
+                Vector3 palma = Agarrar(true, pega, Root.forward, -Root.right, .73f);
+                varaDoCais.SetPositionAndRotation(palma, Root.rotation *
+                    Quaternion.Euler(-28f - toque * 15f + balanco * 2.8f, 0, 0));
+                OlharPara(palma + Root.forward * 2.3f - Root.up * (.32f - toque * .48f), .93f);
                 return;
             }
 

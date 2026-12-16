@@ -6,6 +6,17 @@ internal static partial class Program
 {
     private static void TestarVida()
     {
+        TestarQuarteto();
+        foreach (int hz in new[] { 30, 45, 60, 120 })
+        {
+            float peso = 0f;
+            for (int i = 0; i < hz; i++) peso = AbrirSom(peso, 9, 20f, true, 1f / hz);
+            Confere(peso == .42f, "som do balcão: mistura limitada");
+            Confere(AbrirSom(peso,9,21f,false,.01f) == 0 && AbrirSom(peso,324,21f,true,.01f) == 0,
+                "trilha preservada na pausa, em dupla ou longe da sede");
+            for (int i = 0; i < hz; i++) peso = AbrirSom(peso, 9, 2f, true, 1f / hz);
+            Confere(peso == 0f, "fechamento gradual");
+        }
         foreach (int id in new[] { 2, 8, 11, 14 })
         {
             bool noite = Noturno(id);
@@ -54,6 +65,45 @@ internal static partial class Program
             }
             Confere(pedestres == 11*hz && eixoX == 14*hz && eixoZ == 14*hz, "duração de ciclo");
         }
+    }
+
+    private static void TestarQuarteto()
+    {
+        foreach (bool folga in new[] { true, false })
+        foreach (int id in new[] { 2, 8, 11, 14 })
+        foreach (float hora in new[] { 8f, 13f, 17.25f, 20f, 23.75f })
+        {
+            var turno = CostaCitizenRules.Compromisso(id, hora, Noturno(id), folga);
+            var cena = Agenda(id, hora, ref turno);
+            bool diurno = id == 2 || id == 11;
+            Cena esperado = hora == 8f && diurno ? id == 2 ? Cena.Pesca : Cena.Cooper :
+                hora == 17.25f ? Cena.Quiosques : hora == 20f && diurno ? Cena.Boteco : Cena.Rotina;
+            Confere(cena == esperado, $"agenda de {id} às {hora}h");
+            if (cena == Cena.Rotina) continue;
+            var tempo = new CostaReacaoAoTempo();
+            Confere(tempo.Decidir(turno,0,.9f,true,true,0) == CostaCitizenGoal.Escape &&
+                tempo.Decidir(turno,1,.9f,true,false,0) == CostaCitizenGoal.Shelter, "susto/chuva vencem o passeio");
+            Confere(Destino(cena,id,turno.Meta,0,0,out var chegada), "endereço de turno");
+            Confere(!Destino(cena,id,CostaCitizenGoal.Escape,0,0,out _), "fuga não sequestrada");
+            Passa(.36f,1.81f, new(chegada.X-.34f,chegada.Z+.12f),chegada,new(chegada.X+.34f,chegada.Z+.12f));
+            if (cena == Cena.Quiosques)
+            {
+                VerificarPercurso(Pesqueiro,chegada);
+                VerificarPercurso(chegada,Pesqueiro);
+                Confere(chegada.X >= 58.5f + .36f + .34f, "passagem junto à banca");
+            }
+        }
+        Confere(NoCooper(Cena.Cooper,CostaCitizenGoal.Leisure,45,PasseioZ) &&
+            !NoCooper(Cena.Cooper,CostaCitizenGoal.Shelter,45,PasseioZ) &&
+            !NoCooper(Cena.Cooper,CostaCitizenGoal.Leisure,45,26), "cooper só no passeio");
+        Passa(.36f,1.81f,RetornoCooper(0),RetornoCooper(1),RetornoCooper(2));
+        foreach (var estado in Enum.GetValues<CostaCitizenActivity>())
+            Confere(Pescando(2,Cena.Pesca,estado,Pesqueiro.X,Pesqueiro.Z) ==
+                (estado == CostaCitizenActivity.Leisure), "sem pose durante outras atividades");
+        Confere(!Pescando(2,Cena.Boteco,CostaCitizenActivity.Leisure,Pesqueiro.X,Pesqueiro.Z) &&
+            !Pescando(2,Cena.Pesca,CostaCitizenActivity.Leisure,23,16) &&
+            !Pescando(8,Cena.Pesca,CostaCitizenActivity.Leisure,Pesqueiro.X,Pesqueiro.Z), "não vazar gesto ao mudar turno, local ou dono");
+        Confere(!SaidaDoTrabalho(16.34f) && SaidaDoTrabalho(16.35f) && !SaidaDoTrabalho(18.8f), "fim do pico");
     }
 
     private static void VerificarPercurso(Ponto a, Ponto b, bool exigirFaixas = true)

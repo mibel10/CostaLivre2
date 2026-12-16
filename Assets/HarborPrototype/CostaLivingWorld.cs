@@ -24,6 +24,7 @@ namespace CostaLivre
             internal Vector3 SaidaDaVia;
             internal double SairAte;
             internal CostaVidaDaOrla.Caminhada Linha02;
+            internal CostaVidaDaOrla.Cena CenaLocal;
             internal Vector3 Position, Target, DangerOrigin, RotinaAtual, VelocidadeDeRua;
             internal CostaCitizenGoal Goal;
             internal CostaCompromisso Compromisso;
@@ -337,6 +338,7 @@ namespace CostaLivre
                 c.SairAte = 0;
                 c.Exposed = true;
                 c.Linha02 = default;
+                c.CenaLocal = default;
                 c.Navigation.Clear();
                 c.HasGoal = false;
                 c.Reactions = default;
@@ -413,8 +415,9 @@ namespace CostaLivre
                     {
                         paths--;
                         var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
+                        var cena = moradorDaOrla ? CostaVidaDaOrla.Agenda(c.Profile.Id, hour, ref turno) : default;
                         CostaCitizenGoal inicio = turno.Meta;
-                        Vector3 seed = moradorDaOrla && CostaVidaDaOrla.Destino(c.Profile.Id, inicio, 0, 0, out var endereco)
+                        Vector3 seed = moradorDaOrla && CostaVidaDaOrla.Destino(cena, c.Profile.Id, inicio, 0, 0, out var endereco)
                             ? NaOrla(endereco) : CostaDailyRoutines.Endereco(c.Profile, turno, hour, weekend);
                         c.Initialized = FindPoint(c, seed, false, out c.Position);
                         c.RetryAt = now + 5;
@@ -539,6 +542,7 @@ namespace CostaLivre
                         perdeuTeto = protegido && c.Exposed && chuvaLocal >= .30f;
                     }
                     var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
+                    var cena = moradorDaOrla ? CostaVidaDaOrla.Agenda(c.Profile.Id, hour, ref turno) : default;
                     bool buscandoAbrigo = c.HasGoal && c.Goal == CostaCitizenGoal.Shelter && !c.Completed;
                     CostaCitizenGoal goal = c.Tempo.Decidir(turno, now, chuvaLocal, c.Exposed, now < c.PanicUntil,
                         buscandoAbrigo ? c.FailedPaths : 0, buscandoAbrigo ? c.Bloqueios.Falhas : 0);
@@ -549,7 +553,7 @@ namespace CostaLivre
                     {
                         if (goal == CostaCitizenGoal.Shelter && c.HasGoal && c.Goal == goal)
                             agenda = c.RotinaAtual;
-                        else if (CostaVidaDaOrla.Destino(c.Profile.Id, goal, c.Position.x, c.Position.z, out var endereco))
+                        else if (CostaVidaDaOrla.Destino(cena, c.Profile.Id, goal, c.Position.x, c.Position.z, out var endereco))
                             agenda = NaOrla(endereco);
                     }
                     if (goal == CostaCitizenGoal.Leisure && turno.Periodo is not (CostaPeriodo.Passeio or CostaPeriodo.Praca) &&
@@ -563,7 +567,9 @@ namespace CostaLivre
                         float lado = (c.Profile.Id % 3 - 1) * 1.8f;
                         agenda = encontro + new Vector3(lado, 0f, 2.8f + lado * .25f);
                     }
-                    bool mudouParada = goal == CostaCitizenGoal.Leisure && c.Compromisso.Periodo != turno.Periodo;
+                    bool mudouParada = goal == CostaCitizenGoal.Leisure &&
+                        (c.Compromisso.Periodo != turno.Periodo || c.CenaLocal != cena);
+                    c.CenaLocal = cena;
                     c.Compromisso = turno;
                     if (!c.HasGoal || goal != c.Goal || mudouParada || perdeuTeto ||
                         (agenda - c.RotinaAtual).sqrMagnitude > 9f)
@@ -589,7 +595,9 @@ namespace CostaLivre
                         // Só mudar de posto depois de permanecer no destino.
                         c.Visita = (c.Visita + 1) & 255;
                         c.SondaDeRota = 0;
-                        c.Target = CostaDailyRoutines.TarefaLocal(c.Profile, turno, c.Visita, c.RotinaAtual, moradorDaOrla);
+                        c.Target = cena == CostaVidaDaOrla.Cena.Cooper
+                            ? NaOrla(CostaVidaDaOrla.RetornoCooper(c.Visita))
+                            : CostaDailyRoutines.TarefaLocal(c.Profile, turno, c.Visita, c.RotinaAtual, moradorDaOrla);
                         c.Completed = (c.Target - c.Position).sqrMagnitude < .15f * .15f;
                         if (c.Completed) c.TaskAt = now + turno.Permanencia(c.Profile.Id, c.Visita);
                         c.Navigation.Clear();
@@ -648,6 +656,8 @@ namespace CostaLivre
                     float speed = c.Goal == CostaCitizenGoal.Escape ? 4.8f : c.Profile.Speed *
                         Mathf.Lerp(1f, 1.18f, currentWeather.RainAt(c.Position)) *
                         (c.Goal == CostaCitizenGoal.Shelter ? 1.12f : c.Compromisso.Ritmo);
+                    if (CostaVidaDaOrla.NoCooper(c.CenaLocal, c.Goal, c.Position.x, c.Position.z))
+                        speed = 3.25f;
                     if (c.Navigation.HasPath)
                     {
                         bool fisico = slot != null || c.Linha02.Ativa && distance < RetireRadius * RetireRadius;
@@ -679,7 +689,8 @@ namespace CostaLivre
                             c.RetryAt = now;
                         }
                         else if (c.Completed)
-                            c.TaskAt = now + c.Compromisso.Permanencia(c.Profile.Id, c.Visita);
+                            c.TaskAt = now + (c.CenaLocal == CostaVidaDaOrla.Cena.Cooper ? 1.7d :
+                                c.Compromisso.Permanencia(c.Profile.Id, c.Visita));
                     }
                     c.VelocidadeDeRua = dt > 0 ? (c.Position - before) / dt : default;
                     c.Speed = c.VelocidadeDeRua.magnitude;
@@ -866,8 +877,12 @@ namespace CostaLivre
                 slot.Body.GuardarObjetos();
                 return;
             }
+            bool pescando = CostaVidaDaOrla.Pescando(c.Profile.Id, c.CenaLocal, c.Activity, c.Position.x, c.Position.z);
+            if (pescando)
+                slot.Body.Root.rotation = Quaternion.RotateTowards(slot.Body.Root.rotation, Quaternion.Euler(0,90f,0),
+                    Time.deltaTime * 165f);
             slot.Body.Morador(art, c.Profile.Id, c.Activity, c.Speed, distance, (float)simulationNow,
-                constrained || framePressure > .48f);
+                constrained || framePressure > .48f, pescando: pescando && slot.Body.Root.forward.x > .97f);
         }
 
         public bool TryGetCitizen(int id, int generation, out CostaNpcReactions reactions)

@@ -8,7 +8,7 @@ namespace CostaLivre
         private static readonly string[] Tracks = { "Shore", "Tension", "Pursuit", "Combat" };
         private readonly Transform root;
         private readonly AudioSource[] voices = new AudioSource[Tracks.Length];
-        private float combatUntil;
+        private float combatUntil, pesoDaRua;
         private bool ready;
         private bool desafioComTrilha;
         internal float CombatBlend { get; private set; }
@@ -62,6 +62,15 @@ namespace CostaLivre
                     source.loop = true;
                     source.playOnAwake = false;
                     source.spatialBlend = 0;
+                    if (i == 0)
+                    {
+                        // O som do boteco é uma abertura estéreo da própria faixa
+                        // Shore. Sem segundo stream, eco, Doppler ou atenuação
+                        // de distância no raio de mistura.
+                        source.transform.position = CostaSede.Boteco + new Vector3(0, 1.86f, 2.26f);
+                        source.dopplerLevel = 0;
+                        source.minDistance = 32f;
+                    }
                     source.reverbZoneMix = 0;
                     source.volume = 0;
                     source.mute = desafioComTrilha;
@@ -76,6 +85,17 @@ namespace CostaLivre
                 }
                 if (remaining > 0) yield return null;
             }
+        }
+
+        internal void Boteco(Vector3 ouvinte, float hora, bool livre)
+        {
+            var voz = voices[0];
+            if (voz == null) return;
+            // Não localizar a trilha na pausa, em palco ou em tela dividida.
+            float novo = CostaVidaDaOrla.AbrirSom(pesoDaRua, (ouvinte - CostaSede.Boteco).sqrMagnitude,
+                hora, livre && !desafioComTrilha && CombatBlend < .05f, Time.unscaledDeltaTime);
+            if (novo == pesoDaRua) return;
+            voz.spatialBlend = pesoDaRua = novo;
         }
 
         internal void Combat(float duration = 3.4f) =>

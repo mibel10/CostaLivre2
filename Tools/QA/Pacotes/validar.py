@@ -1,0 +1,124 @@
+"""Confere a saída de build antes do upload. Não assina nem executa o jogo."""
+import argparse
+from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
+
+
+def exigir(ok, mensagem):
+    if not ok:
+        raise ValueError(mensagem)
+
+
+def arquivo(caminho):
+    exigir(caminho.is_file() and not caminho.is_symlink() and caminho.stat().st_size > 0,
+           f"Arquivo obrigatório ausente ou vazio: {caminho}")
+    return caminho
+
+
+def imagem_nativa(fluxo, nome, arquitetura):
+    cab = fluxo.read(64)
+    exigir(len(cab) == 64, f"Cabeçalho truncado: {nome}")
+    if arquitetura == "PE64":
+        offset = int.from_bytes(cab[60:64], "little")
+        exigir(cab[:2] == b"MZ" and 64 <= offset <= 1024 * 1024, f"PE inválido: {nome}")
+        fluxo.read(offset - 64)
+        exigir(fluxo.read(6) == b"PE\0\0\x64\x86", f"Não é um PE x64: {nome}")
+    else:
+        maquina = b"\xb7\0" if arquitetura == "ARM64" else b"\x3e\0"
+        exigir(cab[:6] == b"\x7fELF\x02\x01" and cab[18:20] == maquina,
+               f"Não é um ELF {arquitetura}: {nome}")
+
+
+def desktop(pasta, plataforma):
+    windows = plataforma == "Windows"
+    executavel = "CostaLivre2.exe" if windows else "CostaLivre2.x86_64"
+    motor = "UnityPlayer.dll" if windows else "UnityPlayer.so"
+    for nome in (executavel, motor):
+        with arquivo(pasta / nome).open("rb") as fluxo:
+            imagem_nativa(fluxo, nome, "PE64" if windows else "x86_64")
+    arquivo(pasta / "CostaLivre2_Data/globalgamemanagers")
+    if not windows:
+        exigir((pasta / executavel).stat().st_mode & 0o111, "Binário Linux sem bit de execução.")
+        # Os filtros de upload não enxergam arquivos dentro do tar.gz.
+        for item in pasta.rglob("*"):
+            exigir(not item.is_symlink(), "Não empacote links simbólicos no TAR do launcher.")
+            exigir(item.suffix.casefold() not in {".pfx", ".p12", ".keystore", ".jks"},
+                   "Material de assinatura não pode ser incluído no TAR do launcher.")
+
+
+def membros(pacote):
+    partes = {}
+    for entrada in pacote.infolist():
+        if entrada.is_dir():
+            continue
+        nome = entrada.filename.replace("\\", "/")
+        exigir(nome not in partes, f"Entrada duplicada: {nome}")
+        partes[nome] = entrada
+    return partes
+
+
+def entrada(partes, nome):
+    exigir(nome in partes and partes[nome].file_size > 0, f"Entrada ausente ou vazia: {nome}")
+    return partes[nome]
+
+
+def android(pasta):
+    # O perfil Android do projeto é APK independente, IL2CPP ARM64.
+    with ZipFile(arquivo(pasta / "CostaLivre2.apk")) as apk:
+        partes = membros(apk)
+        for nome in ("AndroidManifest.xml", "classes.dex"):
+            entrada(partes, nome)
+        for nome in ("lib/arm64-v8a/libunity.so", "lib/arm64-v8a/libil2cpp.so"):
+            with apk.open(entrada(partes, nome)) as fluxo:
+                imagem_nativa(fluxo, nome, "ARM64")
+        exigir(apk.testzip() is None, "Integridade do ZIP do Android falhou.")
+
+
+def xbox(pasta):
+    # A CI gera SideloadOnly, sem bundle. VCLibs e outras dependências não são o jogo.
+    jogos = [p for p in pasta.rglob("*") if p.is_file() and p.suffix.lower() == ".appx"
+             and all(s.lower() != "dependencies" for s in p.relative_to(pasta).parts[:-1])]
+    exigir(len(jogos) == 1, "Esperava exatamente um APPX do jogo fora de Dependencies.")
+    arquivo(jogos[0].with_name("CostaLivre2-Test.cer"))
+    with ZipFile(arquivo(jogos[0])) as appx:
+        partes = membros(appx)
+        for nome in ("AppxBlockMap.xml", "AppxSignature.p7x"):
+            entrada(partes, nome)
+        manifesto = entrada(partes, "AppxManifest.xml")
+        exigir(manifesto.file_size <= 8 * 1024**2, "Manifesto UWP grande demais.")
+        doc = ElementTree.fromstring(appx.read(manifesto))
+        identidade = doc.find("{*}Identity")
+        exigir(identidade is not None and identidade.get("Name") == "CostaLivre2"
+               and identidade.get("ProcessorArchitecture", "").lower() == "x64",
+               "Identidade UWP incompatível com CostaLivre2 x64.")
+        apps = doc.findall("{*}Applications/{*}Application")
+        exigir(apps, "APPX sem aplicativo.")
+        for app in apps:
+            nome = app.get("Executable", "").replace("\\", "/")
+            with appx.open(entrada(partes, nome)) as fluxo:
+                imagem_nativa(fluxo, nome, "PE64")
+        exigir(appx.testzip() is None, "Integridade do ZIP do Xbox falhou.")
+
+
+def validar(raiz, plataforma):
+    if plataforma in ("Windows", "Linux"):
+        desktop(raiz / plataforma, plataforma)
+    elif plataforma == "Android":
+        android(raiz / "Android")
+    elif plataforma == "Xbox":
+        xbox(raiz / "UWP/AppPackagesAppx")
+    else:
+        raise ValueError("Plataforma inválida.")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("plataforma", choices=["Windows", "Linux", "Android", "Xbox"])
+    cli.add_argument("--builds", type=Path, default=Path("Builds"))
+    args = cli.parse_args()
+    try:
+        validar(args.builds, args.plataforma)
+    except (ValueError, OSError, RuntimeError, BadZipFile, ElementTree.ParseError) as erro:
+        cli.exit(1, f"Falha na conferência de {args.plataforma}: {erro}\n")
+    print(f"Estrutura de {args.plataforma} conferida. Assinatura e execução requerem validação na plataforma.")

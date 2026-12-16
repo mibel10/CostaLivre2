@@ -81,6 +81,9 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   saldo cheio, falhas de escrita, conciliação e plano antigo sem recibo de apoio.
 - `sprint`, `circuito` e `tempo`: portões, desistência, reconexão depois da
   linha, pódio e próxima rodada. As posições dos carros são controladas.
+- `resultadoorla` e a variante `resultadoorlaKcp`: reconexão preserva chegada
+  oficial durante a corrida e no pódio; ambos podem votar em revanche.
+  `limitesresultadoorla` e a variante KCP mantêm abandonos e placares expirados fora.
 - `kcp30`: carona em 30 ms/1%; `kcp100` e `kcp250`: entrega em 100 ms/5% e
   250 ms/10%; `grupo` e `grupo250`: esquadrão, poses e 12 mensagens ordenadas
   em 100 ms/0% e 250 ms/10%.

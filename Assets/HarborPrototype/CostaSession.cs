@@ -1887,6 +1887,7 @@ namespace CostaLivre
                             peer.Pose.revision++;
                             RestaurarEquipeDepoisDaQueda(peer, saved.UltimoMembroPublicoAoCair);
                             RestaurarConviteDepoisDaQueda(peer, saved, now);
+                            RestaurarChegadaDoParkour(peer, saved, now);
                             ResetMotion(peer);
                             peer.BancoAoCair = saved.BancoAoCair;
                             peer.NextRoll = saved.NextRoll;

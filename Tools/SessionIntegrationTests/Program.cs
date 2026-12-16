@@ -102,6 +102,10 @@ namespace CostaLivre
             Rodar("rondas", () => TestarRondas());
             Rodar("rondasKcp", () => TestarRede(100, 5, 719, TestarRondas));
             Rodar("sprint", () => TestarChegada(CostaModosDeCorrida.Sprint));
+            Rodar("resultadoorla", () => TestarRetomadaDoResultadoDaOrla());
+            Rodar("resultadoorlaKcp", () => TestarRede(100, 5, 719, TestarRetomadaDoResultadoDaOrla));
+            Rodar("limitesresultadoorla", () => TestarLimitesDoResultadoDaOrla());
+            Rodar("limitesresultadoorlaKcp", () => TestarRede(100, 5, 719, TestarLimitesDoResultadoDaOrla));
             Rodar("circuito", () => TestarChegada(CostaModosDeCorrida.Circuito));
             Rodar("tempo", () => TestarChegada(CostaModosDeCorrida.Tempo));
             Rodar("kcp30", () => TestarRede(30, 1, 719, TestarCarona));

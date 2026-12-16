@@ -31,7 +31,7 @@ namespace CostaLivre
 
         private sealed class ParkourRacer
         {
-            internal readonly Peer Peer;
+            internal Peer Peer;
             internal int Gate;
             internal float Finish = -1;
             internal bool Withdrawn;
@@ -313,6 +313,24 @@ namespace CostaLivre
             if (!course.NaOrla && peer.Account != null &&
                 !ledger.GrantFashion(peer.Account, CostaFashion.Source.Parkour, city))
                 parkourRewards.Add((peer.Account, city));
+        }
+
+        private void RestaurarChegadaDoParkour(Peer novo, Peer reserva, float agora)
+        {
+            // Só a conexão autenticada que consumiu a própria reserva pode
+            // voltar a ver uma chegada já validada. Não retome o percurso.
+            foreach (ParkourRace prova in parkourRaces)
+            {
+                if (prova == null || prova.Phase is not (ParkourRacePhase.Running or ParkourRacePhase.Results) ||
+                    prova.Phase == ParkourRacePhase.Results && agora >= prova.ResultsUntil)
+                    continue;
+                foreach (ParkourRacer corredor in prova.Racers)
+                    if (corredor.Peer == reserva && !corredor.Withdrawn && corredor.Finish >= 0f)
+                    {
+                        corredor.Peer = novo;
+                        return;
+                    }
+            }
         }
 
         private void WithdrawParkourRace(Peer peer)

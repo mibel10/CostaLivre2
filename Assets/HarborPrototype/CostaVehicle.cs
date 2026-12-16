@@ -1279,9 +1279,9 @@ namespace CostaLivre
             RiscandoAoFrear = marcha.Riscando;
             wheelVisualAngle = steeringInput * handling.WheelAngle *
                 Mathf.Lerp(1f, .38f, Mathf.InverseLerp(2.5f, Mathf.Max(8f, effectiveTop), Speed));
-            PoseSteering();
             if (marcha.Distancia < .00001f)
             {
+                PoseSteering();
                 AnimateChassis(dt, 0, (speed - before) / dt, null, false);
                 return false;
             }
@@ -1489,6 +1489,7 @@ namespace CostaLivre
                 }
                 if (actualDistance > 0f)
                     SpinWheels(Vector3.Dot(movement, Root.forward));
+                PoseSteering();
                 AnimateChassis(dt, Mathf.DeltaAngle(y, Root.eulerAngles.y) / dt,
                     Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: actualDistance > 0f);
                 return actualDistance > 0f || !Root.position.Equals(origin);
@@ -1637,12 +1638,14 @@ namespace CostaLivre
             {
                 novaAmostra = true;
                 nextGroundSample = Time.unscaledTime + CostaConducao.IntervaloDoPiso(Speed, Application.isMobilePlatform);
+                Vector3 escala = shell.localScale;
+                float altura = Root.position.y;
                 apoioDePneu = null;
                 float pisoMaisAlto = float.NegativeInfinity;
                 for (int i = 0; i < wheels.Length; i++)
                 {
                     // Root não oscila junto com a carroceria; a escala é aplicada uma só vez.
-                    Vector3 wheel = Root.TransformPoint(Vector3.Scale(wheelRest[i], shell.localScale));
+                    Vector3 wheel = Root.TransformPoint(Vector3.Scale(wheelRest[i], escala));
                     int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     float offset = -.095f;
@@ -1651,19 +1654,20 @@ namespace CostaLivre
                     for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
                     {
                         RaycastHit hit = contacts[j];
-                        if (OwnsCollider(hit.collider) || hit.normal.y < .65f)
+                        Collider colisor = hit.collider;
+                        if (OwnsCollider(colisor) || hit.normal.y < .65f)
                             continue;
-                        float h = hit.point.y - Root.position.y;
+                        float h = hit.point.y - altura;
                         if (h >= offset)
                         {
                             offset = h;
-                            contatoDeRoda[i] = hit.collider;
+                            contatoDeRoda[i] = colisor;
                             pontoDoPiso[i] = hit.point;
                             decliveDoPiso[i] = hit.normal / hit.normal.y;
                         }
                         if (hit.point.y > pisoMaisAlto)
                         {
-                            apoioDePneu = hit.collider;
+                            apoioDePneu = colisor;
                             pontoDePneu = hit.point;
                             pisoMaisAlto = hit.point.y;
                         }
@@ -1675,7 +1679,7 @@ namespace CostaLivre
             float lateral = Mathf.Clamp(turn * speed * Mathf.Deg2Rad, -14, 14);
             float front = 0, rear = 0, left = 0, right = 0, mean = 0;
             float springRate = 115f * handling.Spring * CostaBuildTuning.Spring(appliedBuild);
-            float damping = 15f * handling.Damping;
+            float damping = 15f * handling.Damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed));
             float desnivelFrontal = 0f, desnivelTraseiro = 0f;
             if (!IsBike)
                 for (int i = 0; i < wheels.Length; i++)
@@ -1698,7 +1702,7 @@ namespace CostaLivre
                 float suporteDoEixo = (IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f)
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
                 CostaMolaNumerica.Avancar(ref springTravel[i], ref springSpeed[i], target, dt,
-                    springRate * suporteDoEixo, damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed)));
+                    springRate * suporteDoEixo, damping);
                 mean += springTravel[i];
                 if (rest.z > 0) front += springTravel[i]; else rear += springTravel[i];
                 if (rest.x > 0) right += springTravel[i]; else left += springTravel[i];
@@ -1824,26 +1828,34 @@ namespace CostaLivre
             luzPainel.SetPropertyBlock(lampProperties);
         }
 
+        // A rolagem pode chegar antes do novo esterço (rede) ou depois
+        // da colisão (local). Envie só a pose final para os Transforms.
         private void SpinWheels(float distance)
         {
             float giro = distance * Mathf.Rad2Deg / shell.localScale.z;
             for (int i = 0; i < wheels.Length; i++)
                 wheelSpin[i] = Mathf.Repeat(wheelSpin[i] + giro / RaioDaRoda(i), 360f);
-            PoseSteering();
         }
 
         private void PoseSteering()
         {
+            Quaternion frente = Quaternion.Euler(0f, wheelVisualAngle, 0f);
             if (steeringPivot != null)
-                steeringPivot.localRotation = IsBike ? Quaternion.Euler(0f, wheelVisualAngle, 0f)
-                    : Quaternion.Euler(0f, 0f, -wheelVisualAngle * 2.9f);
+                steeringPivot.localRotation = IsBike ? frente : Quaternion.Euler(0f, 0f, -wheelVisualAngle * 2.9f);
             if (wheelSpin == null)
                 return;
+            // Pneus iguais costumam girar juntos, mas a avaria e o reparo
+            // podem deixar cada um em um ângulo diferente. Não use tolerância.
+            float angulo = wheelSpin[0];
+            Quaternion giro = Quaternion.Euler(angulo, 0f, 0f);
             for (int i = 0; i < wheels.Length; i++)
             {
-                bool frontWheel = wheelRest[i].z > 0f;
-                wheels[i].localRotation = Quaternion.Euler(0f, frontWheel ? wheelVisualAngle : 0f, 0f)
-                    * Quaternion.Euler(wheelSpin[i], 0f, 0f);
+                if (angulo != wheelSpin[i])
+                {
+                    angulo = wheelSpin[i];
+                    giro = Quaternion.Euler(angulo, 0f, 0f);
+                }
+                wheels[i].localRotation = (wheelRest[i].z > 0f ? frente : Quaternion.identity) * giro;
             }
         }
 

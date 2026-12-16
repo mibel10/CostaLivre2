@@ -273,16 +273,20 @@ namespace CostaLivre
         }
 
         internal void Update(Vector3 viewer, float hour, bool dangerActive, int orcamentoDoMundo = 0,
-            Vector3? segundo = null, Camera segundaCamera = null)
+            Vector3? segundo = null, Camera segundaCamera = null, CostaCitizenWeather? climaDaRua = null)
         {
             if (mode != CostaCitizenSimulationMode.Solo || Time.deltaTime <= 0f) return;
             if (soloCamera == null) soloCamera = Camera.main;
             soloObserver[0] = new CostaCitizenObserver(viewer, soloCamera, emPerseguicao: dangerActive);
             soloObserver[1] = segundo.HasValue ? new CostaCitizenObserver(segundo.Value, segundaCamera) : default;
-            var weather = HarborWeather.Conditions.At(hour);
+            if (!climaDaRua.HasValue)
+            {
+                var natural = HarborWeather.Conditions.At(hour);
+                climaDaRua = new CostaCitizenWeather(natural.Rain, natural.Mist);
+            }
             localClock += Mathf.Min(Time.deltaTime, .1f);
             TickAuthority(Time.deltaTime, localClock, hour, soloObserver, segundo.HasValue ? 2 : 1,
-                new CostaCitizenWeather(weather.Rain, weather.Mist), CostaTraffic.Current, dangerActive, orcamentoDoMundo);
+                climaDaRua.Value, CostaTraffic.Current, dangerActive, orcamentoDoMundo);
             if (testemunha != null && simulationNow >= entregarRelato)
             {
                 if (testemunha.Life.Alive && testemunha.Slot >= 0 &&

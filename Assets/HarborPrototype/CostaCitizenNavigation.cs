@@ -32,16 +32,20 @@ namespace CostaLivre
         internal readonly float Rain, Mist;
         // Opcional: a intensidade deve ser calculada na posição do cidadão, não na câmera do host.
         private readonly Func<Vector3, float> regionalRain;
-        internal CostaCitizenWeather(float rain, float mist = 0, Func<Vector3, float> regionalRain = null)
+        private readonly float temporalDaOrla;
+        internal CostaCitizenWeather(float rain, float mist = 0, Func<Vector3, float> regionalRain = null,
+            float temporalDaOrla = 0f)
         {
             Rain = CostaCitizenRules.Finite(rain) ? Mathf.Clamp01(rain) : 0;
             Mist = CostaCitizenRules.Finite(mist) ? Mathf.Clamp01(mist) : 0;
             this.regionalRain = regionalRain;
+            this.temporalDaOrla = CostaClimaVisual.Unidade(temporalDaOrla);
         }
         internal float RainAt(Vector3 point)
         {
             float value = regionalRain != null ? regionalRain(point) : Rain;
-            return CostaCitizenRules.Finite(value) ? Mathf.Clamp01(value) : Rain;
+            float local = CostaCitizenRules.Finite(value) ? Mathf.Clamp01(value) : Rain;
+            return temporalDaOrla > 0f ? CostaClimaVisual.ChuvaNaRua(local, temporalDaOrla, point.x, point.z) : local;
         }
     }
 

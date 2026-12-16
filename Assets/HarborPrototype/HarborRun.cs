@@ -204,6 +204,7 @@ namespace CostaLivre
         private GUIStyle socialToastStyle;
         private float hurtPulse;
         private HarborWeather.Conditions worldWeather;
+        private CostaCitizenWeather climaDosMoradores;
         private float cityNight;
         private float lastCarNight = -1f;
         private float lastCarGrip = -1f;
@@ -2568,6 +2569,8 @@ namespace CostaLivre
 #endif
             float pista = rede ? naturalWet : weather.Wet;
             float temporalLocal = rede ? 0f : temporal;
+            // Preservar a chuva de fundo antes de recortá-la pela posição da câmera.
+            climaDosMoradores = new CostaCitizenWeather(weather.Rain, weather.Mist, temporalDaOrla: temporalLocal);
             if (temporal > 0f)
                 weather = weather.ComTemporalDaOrla(temporal, observador);
             worldWeather = weather;
@@ -3142,7 +3145,7 @@ namespace CostaLivre
             if (!session.Online)
             {
                 livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier,
-                    secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera);
+                    secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, climaDosMoradores);
                 CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 minigames?.UpdateWorldActivity(player.transform.position, car);
                 diretorEventos.Atualizar(Time.deltaTime, inMenu || Time.timeScale <= 0f, Mathf.RoundToInt(Time.realtimeSinceStartup * 100f));

@@ -30,6 +30,11 @@ namespace CostaLivre
             return chuva * (1f - t*t*(3f-2f*t));
         }
 
+        // Centro do evento ≠ câmera do jogador. A chuva do roteiro já compõe
+        // o piso da cidade inteira; a pancada da orla só o trecho atingido.
+        internal static float ChuvaNaRua(float geral, float temporal, float x, float z) =>
+            Math.Max(Unidade(geral), temporal > 0f ? TemporalNaOrla(temporal, x, z) : 0f);
+
         internal static float AlagamentoCosteiro(float chuva, float x, float z)
         {
             if (chuva < 0.55f || x < 22f || z < -25f || z > 150f) return 0f;

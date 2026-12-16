@@ -49,7 +49,7 @@ namespace CostaLivre
             }
             var clima = HarborWeather.Conditions.At(WorldHour);
             cidadaosDaSessao.TickAuthority(delta, now, WorldHour, observadoresDosCidadaos, quantidade,
-                new CostaCitizenWeather(clima.Rain, clima.Mist), traffic, perigo);
+                new CostaCitizenWeather(clima.Rain, clima.Mist, temporalDaOrla: temporalDaOrlaHost), traffic, perigo);
         }
 
         private CostaCitizenFrame CaptureCitizens(float now)

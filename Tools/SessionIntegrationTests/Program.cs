@@ -59,6 +59,7 @@ namespace CostaLivre
             Rodar("relevancia", TestarRelevancia);
             Rodar("detencao", TestarDetencaoNaSala);
             Rodar("viaturas", TestarViaturasDaSala);
+            Rodar("temporalporto", TestarTemporalDoPorto);
             Rodar("passageiro", TestarEmbarqueDaEscolta);
             Rodar("taxi", TestarPrazoDoTaxi);
             Rodar("encomenda", TestarEntregaRapida);

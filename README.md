@@ -64,7 +64,7 @@ Na aba **Multiplayer → Código / IP**, também é possível conectar por códi
 
 Os requisitos abaixo são metas de compatibilidade e desempenho, ainda não validadas por benchmarks em todas as configurações.
 
-| Componente | Mínimo (1366×768 · Médio · referência de 60 FPS) | Recomendado (1080p · Alto · meta de 60 FPS) |
+| Componente | Mínimo (1080p · Alto · meta de 30 FPS) | Recomendado (1080p · Alto · meta de 60 FPS) |
 | --- | --- | --- |
 | Sistema Operacional | Windows 10 64 bits ou Linux 64 bits com drivers gráficos compatíveis | Windows 10/11 ou Ubuntu 22.04/24.04 (64 bits) |
 | Processador | Intel Core i5-4210U | Intel Core i5-8400 ou AMD Ryzen 5 2600 |

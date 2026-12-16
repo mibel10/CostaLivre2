@@ -284,13 +284,35 @@ namespace CostaLivre
         internal static float ProjecaoDeCarro(float velocidade, bool cedendoAoPedestre)
             => velocidade < .15f ? (cedendoAoPedestre ? 0f : 2.4f) : Math.Max(4f, velocidade * 1.4f);
 
+        // Se um ponto entra no corredor, sua distância à origem não excede
+        // comprimento + raio. A folga só amplia a triagem, nunca o teste final;
+        // cobre arredondamento de rotação e soma nas coordenadas da cidade.
+        internal static float LimiteDaSonda2(float comprimento, float raio)
+        {
+            float limite = comprimento + Math.Abs(raio) + .02f;
+            return limite * limite;
+        }
+
+        internal static bool ForaDaSonda(float px, float pz, float ax, float az, float limite2)
+        {
+            float dx = px - ax, dz = pz - az;
+            return dx * dx + dz * dz > limite2;
+        }
+
         internal static float SegmentDistanceSquared(float px, float pz, float ax, float az, float bx, float bz)
         {
             float dx = bx - ax, dz = bz - az;
             float length = dx * dx + dz * dz;
-            float t = length > .000001f ? ((px - ax) * dx + (pz - az) * dz) / length : 0;
+            return DistanciaAoTrecho2(px - ax, pz - az, dx, dz, length);
+        }
+
+        // Ponto relativo à origem. Em consultas de vários pedestres, reutilize
+        // o mesmo trecho e seu comprimento ao quadrado, sem inverter o divisor.
+        internal static float DistanciaAoTrecho2(float px, float pz, float dx, float dz, float comprimento2)
+        {
+            float t = comprimento2 > .000001f ? (px * dx + pz * dz) / comprimento2 : 0;
             t = Math.Max(0, Math.Min(1, t));
-            dx = px - ax - t * dx; dz = pz - az - t * dz;
+            dx = px - t * dx; dz = pz - t * dz;
             return dx * dx + dz * dz;
         }
     }

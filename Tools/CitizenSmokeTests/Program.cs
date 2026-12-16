@@ -130,6 +130,36 @@ Check(Math.Abs(CostaCitizenRules.SegmentDistanceSquared(0, 1, -2, 0, 2, 0) - 1) 
     "cápsula de jogador usa distância ao corredor");
 Check(CostaCitizenRules.SegmentDistanceSquared(0, 0, 0, 0, 0, 0) == 0, "corredor parado não divide por zero");
 
+{
+    // Compara o corredor original com a triagem nos dois sentidos, inclusive
+    // a milímetros da extremidade em coordenadas altas e com giro diagonal.
+    const float raio = 1.12f + .36f;
+    foreach (float velocidade in new[] { 0f, .149f, .15f, 4f, 8.5f, 40f, 85f })
+    foreach (float z in new[] { -256f, 0f, 721f, 1200f })
+    for (int grau = -360; grau <= 360; grau += 3)
+    {
+        float a = grau * MathF.PI / 180f, x = -123.25f;
+        float alcance = CostaCitizenRules.ProjecaoDeCarro(velocidade, false);
+        float dx = MathF.Sin(a), dz = MathF.Cos(a);
+        float bx = x + dx * alcance, bz = z + dz * alcance;
+        float curto = CostaCitizenRules.LimiteDaSonda2(alcance, raio);
+        float vx = bx - x, vz = bz - z, comprimento2 = vx * vx + vz * vz;
+        foreach (float folga in new[] { -1f, -.001f, 0f, .001f, 1f })
+        {
+            float px = bx + dx * (raio + folga), pz = bz + dz * (raio + folga);
+            float t = Math.Clamp(((px - x) * vx + (pz - z) * vz) / comprimento2, 0f, 1f);
+            float rx = px - x - t * vx, rz = pz - z - t * vz;
+            float antes = rx * rx + rz * rz;
+            Check(antes == CostaCitizenRules.SegmentDistanceSquared(px, pz, x, z, bx, bz) &&
+                antes == CostaCitizenRules.DistanciaAoTrecho2(px - x, pz - z, vx, vz, comprimento2),
+                "distância exata do trecho reaproveitado");
+            Check(antes >= raio * raio || !CostaCitizenRules.ForaDaSonda(px, pz, x, z, curto),
+                "não descartar pedestre no corredor");
+            Check(folga != 1f || CostaCitizenRules.ForaDaSonda(px, pz, x, z, curto), "descartar fora do alcance");
+        }
+    }
+}
+
 Check(!CostaCitizenRules.Weekend(0, 1200) && CostaCitizenRules.Weekend(1200, 1200) &&
     CostaCitizenRules.Weekend(2400, 1200) && !CostaCitizenRules.Weekend(3600, 1200),
     "weekend bounded to two days");

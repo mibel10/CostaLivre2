@@ -1170,6 +1170,8 @@ namespace CostaLivre
                 if (EntrandoNaTravessia(from, to, CruzamentosComSinal[sinal]) && !PodeIniciarTravessia(sinal, HoraDosSinais))
                     return true;
             int count = localPopulation ? cars.Length : SharedCars;
+            float width = 1.12f + radius;
+            float width2 = width * width;
             for (int i = 0; i < count; i++)
             {
                 if (localPopulation && !activeLocal[i]) continue;
@@ -1179,12 +1181,12 @@ namespace CostaLivre
                 float alcance = CostaCitizenRules.ProjecaoDeCarro(car.speed, car.cedendoAosPedestres);
                 // Se o carro já cedeu, não trate a faixa à sua frente como ocupada pelo futuro movimento.
                 // A cápsula do pedestre ainda testa a carroceria e a via continua sujeita ao semáforo.
-                if (alcance == 0f) continue;
+                if (alcance == 0f || CostaCitizenRules.ForaDaSonda(to.x, to.z,
+                    car.position.x, car.position.z, CostaCitizenRules.LimiteDaSonda2(alcance, width))) continue;
                 Vector3 forward = Quaternion.Euler(0f, car.yaw, 0f) * Vector3.forward;
                 Vector3 end = car.position + forward * alcance;
-                float width = 1.12f + radius;
                 if (CostaCitizenRules.SegmentDistanceSquared(to.x, to.z,
-                    car.position.x, car.position.z, end.x, end.z) < width * width) return true;
+                    car.position.x, car.position.z, end.x, end.z) < width2) return true;
             }
             return false;
         }

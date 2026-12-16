@@ -833,10 +833,13 @@ namespace CostaLivre
         {
             if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled) return false;
             Vector3 end = from + bearing * length;
+            float raio = halfWidth + .45f;
+            float dx = end.x - from.x, dz = end.z - from.z;
+            float comprimento2 = dx * dx + dz * dz;
             foreach (BodySlot slot in bodies)
                 if (slot?.Citizen is Citizen c && c.Life.Alive && Mathf.Abs(c.Position.y - from.y) < 2 &&
-                    CostaCitizenRules.SegmentDistanceSquared(c.Position.x, c.Position.z,
-                        from.x, from.z, end.x, end.z) < (halfWidth + .45f) * (halfWidth + .45f)) return true;
+                    CostaCitizenRules.DistanciaAoTrecho2(c.Position.x - from.x, c.Position.z - from.z,
+                        dx, dz, comprimento2) < raio * raio) return true;
             return false;
         }
 

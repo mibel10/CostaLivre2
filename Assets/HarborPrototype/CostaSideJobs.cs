@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Random = UnityEngine.Random;
 using static CostaLivre.CostaText;
 
 namespace CostaLivre
@@ -43,7 +44,7 @@ namespace CostaLivre
         }
     }
 
-    internal sealed class CostaSideJobs
+    internal sealed partial class CostaSideJobs
     {
         internal enum JobType { None, Taxi, Delivery }
         internal enum Notice { None, TaxiStarted, DeliveryStarted, Boarded, LeftTaxi, TimedOut, Paid, SaveFailed }
@@ -341,8 +342,9 @@ namespace CostaLivre
         {
             if (!Active || !float.IsFinite(dt) || dt <= 0f)
                 return default;
+            float distancia2 = (point - Current.target).sqrMagnitude;
             if (Current.job == JobType.Taxi && !Current.paymentPending &&
-                (!taxiDriver || !inCar || veiculo == null || !veiculo.Disponivel ||
+                (!float.IsFinite(distancia2) || !taxiDriver || !inCar || veiculo == null || !veiculo.Disponivel ||
                 !float.IsFinite(speed) || acesso != null && acesso != veiculo))
             {
                 Cancel();
@@ -352,12 +354,12 @@ namespace CostaLivre
             taxi = veiculo as CostaVehicle;
             speed = Mathf.Abs(speed);
             if (pagamento != null)
-                return ConferirPagamento(point);
+                return ConferirPagamento(float.IsFinite(distancia2) ? point : Current.target);
 
             if (Current.job == JobType.Taxi && !Current.boarded)
             {
                 bool afastou = aproximando && (point - referenciaVeiculo).sqrMagnitude > .4f * .4f;
-                if (afastou || (point - Current.target).sqrMagnitude > 4.2f * 4.2f || speed >= .45f ||
+                if (afastou || distancia2 > 4.2f * 4.2f || speed >= .45f ||
                     !CaminhoAtePorta(point, out int lado, out Vector3 porta, out Vector3 passo))
                 {
                     InterromperPasso();
@@ -391,51 +393,52 @@ namespace CostaLivre
                 return (Notice.Boarded, 0);
             }
 
-            if (Current.boarded)
+            bool parado = speed < .45f && distancia2 <= 4.5f * 4.5f;
+            if (Current.boarded && Current.transicao > 0)
             {
-                bool parado = speed < .45f && (point - Current.target).sqrMagnitude <= 4.5f * 4.5f;
-                if (Current.transicao > 0)
+                // Chegar no prazo basta: o jogador não controla a duração da animação.
+                // Se mover o carro ou bloquear a porta, a manobra interrompida volta
+                // a contar. Abrir e fechar a porta não pode congelar o cronômetro.
+                if (parado && (point - referenciaVeiculo).sqrMagnitude <= .04f &&
+                    acesso.Saida(point, Current.lado, out var saida) && (saida - Current.porta).sqrMagnitude <= .04f)
                 {
-                    // Um obstáculo pode entrar no vão mesmo depois que a porta começou a abrir.
-                    if (!parado || (point - referenciaVeiculo).sqrMagnitude > .04f ||
-                        !acesso.Saida(point, Current.lado, out var saida) ||
-                        (saida - Current.porta).sqrMagnitude > .04f) InterromperPasso();
-                    else
+                    Current.transicao = Mathf.Max(0, Current.transicao - dt);
+                    if (Current.transicao > 0) return default;
+                    if (Current.historia)
                     {
-                        Current.transicao = Mathf.Max(0, Current.transicao - dt);
-                        if (Current.transicao > 0) return default;
-                        if (Current.historia)
-                        {
-                            Cancel();
-                            return (Notice.Paid, 0);
-                        }
-                        return PagarServico(ledger, account, point);
+                        Cancel();
+                        return (Notice.Paid, 0);
                     }
+                    return PagarServico(ledger, account, point);
                 }
-                else if (parado && (acesso.Saida(point, 1, out Current.porta) ||
-                    acesso.Saida(point, -1, out Current.porta)))
-                {
-                    Current.lado = Vector3.Dot(Current.porta - point, acesso.Direita) < 0 ? -1 : 1;
-                    referenciaVeiculo = point;
-                    Current.transicao = CostaVehicleMotion.ExitTime;
-                    return default;
-                }
-                Current.seconds = Mathf.Max(0, Current.seconds - dt);
-                if (Current.seconds > 0) return default;
-                Cancel();
-                return (Notice.TimedOut, 0);
+                dt += CostaVehicleMotion.ExitTime - Current.transicao;
+                InterromperPasso();
+                parado = false;
             }
+
+            // O quadro de chegada também consome prazo, antes de abrir qualquer porta.
             Current.seconds = Mathf.Max(0f, Current.seconds - dt);
             if (Current.seconds <= 0f)
             {
                 Cancel();
                 return (Notice.TimedOut, 0);
             }
-
-            if ((point - Current.target).sqrMagnitude > 4.5f * 4.5f || (inCar && speed >= 4.5f))
+            if (Current.boarded)
+            {
+                if (parado && (acesso.Saida(point, 1, out Current.porta) ||
+                    acesso.Saida(point, -1, out Current.porta)))
+                {
+                    Current.lado = Vector3.Dot(Current.porta - point, acesso.Direita) < 0 ? -1 : 1;
+                    referenciaVeiculo = point;
+                    Current.transicao = CostaVehicleMotion.ExitTime;
+                }
                 return default;
+            }
 
-            return PagarServico(ledger, account, point);
+            // Testes positivos também rejeitam NaN sem pausar o prazo da entrega.
+            if (distancia2 <= 4.5f * 4.5f && (!inCar || speed < 4.5f))
+                return PagarServico(ledger, account, point);
+            return default;
         }
 
         private (Notice notice, int pay) PagarServico(CostaLedger ledger, CostaLedger.Account account, Vector3 point)
@@ -521,7 +524,7 @@ namespace CostaLivre
                 if (i == penultimoDestino) erro += .1f;
                 if (erro < custo) { custo = erro; melhor = i; }
             }
-            if (n > 0) melhor = candidatosDeRota[UnityEngine.Random.Range(0, n)];
+            if (n > 0) melhor = candidatosDeRota[Random.Range(0, n)];
             if (melhor < 0) melhor = (Mathf.Max(0, ultimoDestino) + 1) % CityStops.Length;
             penultimoDestino = ultimoDestino;
             ultimoDestino = melhor;

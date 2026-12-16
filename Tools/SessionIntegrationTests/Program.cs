@@ -56,6 +56,9 @@ namespace CostaLivre
             Rodar("detencao", TestarDetencaoNaSala);
             Rodar("viaturas", TestarViaturasDaSala);
             Rodar("passageiro", TestarEmbarqueDaEscolta);
+            Rodar("taxi", TestarPrazoDoTaxi);
+            Rodar("encomenda", TestarEntregaRapida);
+            Rodar("servicoSala", TestarServicoNaSala);
             Rodar("interrupcao", TestarInterrupcaoNoFluxo);
             Rodar("reparo", TestarReparoNoFluxo);
             Rodar("abandono", TestarAbandonoNoFluxo);

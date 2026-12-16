@@ -530,7 +530,7 @@ namespace CostaLivre
                 var entregas = new CostaSideJobs();
                 Require(entregas.TryStart(CostaSideJobs.DeliveryHub, false) == CostaSideJobs.Notice.DeliveryStarted,
                     "inicia entrega isolada");
-                var retornoServico = entregas.Update(0f, entregas.Current.target, false, false, 0f, testeServico, contaServico);
+                var retornoServico = entregas.Update(1f / 60f, entregas.Current.target, false, false, 0f, testeServico, contaServico);
                 Require(retornoServico.notice == CostaSideJobs.Notice.SaveFailed && contaServico.cash == 100 &&
                     testeServico.TemPagamentoServico(contaServico), "reverte saldo quando não grava o prêmio");
                 entregas.Cancel();

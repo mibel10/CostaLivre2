@@ -1,0 +1,130 @@
+using System;
+using UnityEngine;
+using Aviso = CostaLivre.CostaSideJobs.Notice;
+using Tipo = CostaLivre.CostaSideJobs.JobType;
+
+namespace CostaLivre
+{
+    // Só as chamadas nativas à Unity são substituídas. O sorteio pertence à
+    // bancada e não altera o estado do RNG usado nos demais testes de sala.
+    internal sealed partial class CostaSideJobs
+    {
+        private static class Random
+        {
+            private static readonly System.Random sorteio = new(48);
+            internal static int Range(int inicio, int fim) => sorteio.Next(inicio, fim);
+        }
+        private static class Time
+        {
+            internal static float unscaledTime => CostaSession.RelogioDoServico;
+            internal static float deltaTime => throw new InvalidOperationException("A bancada não desenha personagens.");
+        }
+    }
+
+    internal sealed partial class CostaSession
+    {
+        internal static float RelogioDoServico => Time.unscaledTime;
+
+        private static void TestarPrazoDoTaxi()
+        {
+            using var l = new Laboratorio(2);
+            var livro = l.Host.ledger;
+            var conta = l.Par(1).Account;
+            int saldo = conta.cash;
+            var corrida = new CostaSideJobs();
+            var carro = new CostaVehicle();
+            (Aviso notice, int pay) Passo(float dt, Vector3 ponto, float velocidade = 0f) =>
+                corrida.Update(dt, ponto, true, true, velocidade, livro, conta, carro);
+
+            void Embarcar()
+            {
+                Verificar(corrida.TryStart(CostaSideJobs.TaxiStand, false) == Aviso.None, "não abre táxi a pé");
+                Verificar(corrida.TryStart(CostaSideJobs.TaxiStand, true) == Aviso.TaxiStarted, "aceite no ponto");
+                var origem = corrida.Current.target;
+                for (int i = 0; i < 120 && !corrida.Current.boarded; i++) Passo(.05f, origem + Vector3.right * 2f);
+                Verificar(corrida.Current.boarded && corrida.Timer > 0 && corrida.Current.target != origem, "embarque e prazo");
+            }
+
+            Embarcar();
+            Verificar(Passo(corrida.Timer + .01f, corrida.Current.target).notice == Aviso.TimedOut &&
+                !corrida.Active && conta.cash == saldo, "chegada atrasada não pode abrir a porta nem pagar");
+            Embarcar();
+            var ponto = corrida.Current.target;
+            Passo(corrida.Timer - .25f, ponto + Vector3.right * 7f);
+            Passo(.05f, ponto);
+            Passo(.15f, ponto);
+            Verificar(corrida.Current.transicao > 0, "porta abrindo no prazo");
+            carro.portaBloqueada = 2;
+            Verificar(Passo(.1f, ponto).notice == Aviso.TimedOut && !corrida.Active && conta.cash == saldo,
+                "interromper o desembarque cobra o tempo da manobra");
+            carro.portaBloqueada = 0;
+            Embarcar();
+            ponto = corrida.Current.target;
+            Passo(corrida.Timer - .01f, ponto);
+            Verificar(corrida.Current.transicao > 0 && corrida.Timer is > 0f and < .02f,
+                "último quadro antes do prazo conta como chegada");
+            var fim = Passo(CostaVehicleMotion.ExitTime + .01f, ponto);
+            Verificar(fim.notice == Aviso.Paid && fim.pay > 0 && conta.cash == saldo + fim.pay &&
+                corrida.Current.streak == 1 && !corrida.Current.boarded && corrida.Timer < 0,
+                "não desconta a animação obrigatória nem repete o pagamento");
+            Verificar(Passo(.1f, ponto).notice == Aviso.None && conta.cash == saldo + fim.pay,
+                "parado no destino anterior não duplica prêmio");
+        }
+
+        private static void TestarEntregaRapida()
+        {
+            using var l = new Laboratorio(2);
+            var entrega = new CostaSideJobs();
+            var conta = l.Par(1).Account;
+            int saldo = conta.cash;
+            var livro = l.Host.ledger;
+            Verificar(entrega.TryStart(CostaSideJobs.DeliveryHub, false) == Aviso.DeliveryStarted, "início da entrega");
+            var alvo = entrega.Current.target;
+            (Aviso notice, int pay) Passo(float dt, Vector3 p, float v = 0f) =>
+                entrega.Update(dt, p, true, false, v, livro, conta);
+            var prazo = entrega.Timer;
+            Verificar(Passo(0f, alvo).notice == Aviso.None && entrega.Timer == prazo, "pausa não paga");
+            foreach (var invalido in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity })
+            {
+                Verificar(Passo(.1f, new Vector3(invalido, alvo.y, alvo.z)).notice == Aviso.None &&
+                    Passo(.1f, alvo, invalido).notice == Aviso.None && conta.cash == saldo && entrega.Current.target == alvo,
+                    "amostra inválida não entrega, não paga, não sorteia rota");
+            }
+            Verificar(Passo(.1f, alvo, -5f).notice == Aviso.None && entrega.Timer < prazo - .6f, "ré veloz não entrega nem congela prazo");
+            Verificar(Passo(entrega.Timer, alvo).notice == Aviso.TimedOut && !entrega.Active && conta.cash == saldo,
+                "prazo esgotado no marcador não paga");
+        }
+
+        private static void TestarServicoNaSala()
+        {
+            using var l = new Laboratorio(2);
+            var cliente = l.salas[1];
+            var par = l.Par(1);
+            int saldo = cliente.Cash;
+            l.Posicionar(1, CostaSideJobs.DeliveryHub);
+            cliente.Request("side_job_start");
+            l.Esperar(() => cliente.SideJob?.job == Tipo.Delivery, "entrega recebida do anfitrião");
+            var destino = cliente.SideJob.target;
+            Verificar(par.SideJob.Current.target == destino && par.SideJob.Timer > 0,
+                "objetivo e prazo vêm do anfitrião");
+            l.gravacoesRestantes = 0;
+            l.Posicionar(1, destino);
+            l.Esperar(() => cliente.SideJob.paymentPending, "aviso de gravação pendente");
+            Verificar(l.errosDeDisco > 0 && par.Account.cash == saldo && cliente.Cash == saldo &&
+                cliente.SideJob.streak == 0 && cliente.SideJob.target == destino, "sem adiantamento na falha");
+            cliente.Request("side_job_start");
+            for (int i = 0; i < 8; i++) l.Passo();
+            Verificar(par.SideJob.Current.target == destino && par.Account.cash == saldo, "novo pedido não duplica");
+            l.gravacoesRestantes = int.MaxValue;
+            l.Esperar(() => cliente.SideJob.streak == 1 && cliente.Cash > saldo, "confirmação única e próximo destino");
+            int pago = cliente.Cash;
+            Verificar(cliente.SideJob.target != destino && par.Account.cash == pago, "replica próximo marcador e saldo");
+            cliente.Request("side_job_cancel");
+            l.Esperar(() => cliente.SideJob?.job == Tipo.None, "fim pelo menu");
+            for (int i = 0; i < 60; i++) l.Passo();
+            var persistido = new CostaLedger(l.caminho).Get(par.ResumeKey);
+            Verificar(cliente.Cash == pago && persistido.cash == pago && persistido.history.Length == 1 &&
+                persistido.history[0].amount == pago - saldo, "um único crédito ao reabrir");
+        }
+    }
+}

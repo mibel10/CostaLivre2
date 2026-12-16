@@ -65,6 +65,7 @@ namespace CostaLivre
         internal float Progress => previousProgress;
         internal Vector3 Start => start;
         internal Vector3 CentroDaPorta => center;
+        internal Quaternion RumoDaPorta => heading;
         internal int LadoDaPorta => side;
 
         internal void Begin(CostaVehicle target, bool enter, int doorSide, Vector3 transitionStart,

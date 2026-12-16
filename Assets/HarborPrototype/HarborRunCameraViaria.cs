@@ -131,15 +131,21 @@ namespace CostaLivre
                     // Não arraste a câmera de saída atrás de um veículo já liberado.
                     if (!embarcando && inicioDaCabine > 0f)
                     {
+                        // Congele o mesmo referencial do banco, não só a
+                        // translação: o carro já pode ter virado na primeira amostra.
+                        Quaternion rumo = vehicleMotion.RumoDaPorta;
+                        Quaternion ajuste = rumo * Quaternion.Inverse(veiculo.Root.rotation);
                         olhoDaSaida = veiculo.OlhoDaCabine();
-                        olhoDaSaida.position += centro - veiculo.Root.position;
-                        direitaDaSaida = veiculo.Root.right;
+                        olhoDaSaida.position = centro + ajuste * (olhoDaSaida.position - veiculo.Root.position);
+                        olhoDaSaida.rotation = ajuste * olhoDaSaida.rotation;
+                        direitaDaSaida = rumo * Vector3.right;
                     }
                     retomarFoco = Vector3.zero;
                 }
                 // Se o carro foi embora, libere o braço ainda antes do último
                 // quadro; nunca consulte a rua continuamente por um veículo parado.
-                if (reverSaida && t >= .45f && (veiculo.Root.position - centro).sqrMagnitude > .36f)
+                if (reverSaida && t >= .45f && ((veiculo.Root.position - centro).sqrMagnitude > .36f ||
+                    Vector3.Dot(veiculo.Root.right, vehicleMotion.RumoDaPorta * Vector3.right) < .985f))
                 {
                     limiteNaCalcada = MedirSaida(rotacao);
                     reverSaida = false;

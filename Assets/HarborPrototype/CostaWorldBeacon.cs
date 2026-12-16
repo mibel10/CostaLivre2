@@ -12,6 +12,7 @@ namespace CostaLivre
         private readonly Transform beam;
         private readonly Transform ring;
         private readonly Material material;
+        private readonly bool temCor;
         private bool visible;
 
         internal CostaWorldBeacon(Transform parent, Color? cor = null)
@@ -27,7 +28,9 @@ namespace CostaLivre
             {
                 name = "Objective beacon material"
             };
-            if (material.HasProperty(ColorId))
+            // O marcador mantém o mesmo material e shader até o descarte.
+            temCor = material.HasProperty(ColorId);
+            if (temCor)
                 material.SetColor(ColorId, new Color(tint.r, tint.g, tint.b, .44f));
             beam = Primitive("Beacon beam", PrimitiveType.Cylinder, new Vector3(0, 3.4f, 0),
                 new Vector3(0.72f, 3.4f, 0.72f));
@@ -40,9 +43,10 @@ namespace CostaLivre
 
         internal void Set(Vector3? point, float raio)
         {
-            visible = point.HasValue;
-            if (!visible)
+            if (!point.HasValue)
             {
+                if (!visible) return;
+                visible = false;
                 root.gameObject.SetActive(false);
                 return;
             }
@@ -52,8 +56,13 @@ namespace CostaLivre
                 float diametro = 2f * raio / Escala;
                 ring.localScale = new Vector3(diametro, .012f, diametro);
             }
+            // O pai pode se mover ou ficar inativo; só a ativação local é nossa.
             root.position = point.Value + Vector3.up * 0.02f;
-            root.gameObject.SetActive(true);
+            if (!visible)
+            {
+                visible = true;
+                root.gameObject.SetActive(true);
+            }
         }
 
         internal void Update(float time)
@@ -61,7 +70,7 @@ namespace CostaLivre
             if (!visible)
                 return;
             float pulse = .5f + .5f * Mathf.Sin(time * 2.8f);
-            if (material.HasProperty(ColorId))
+            if (temCor)
                 material.SetColor(ColorId, new Color(tint.r, tint.g, tint.b, .20f + pulse * .26f));
             beam.localScale = new Vector3(.58f + pulse * .18f, 3.4f, .58f + pulse * .18f);
             beam.Rotate(0f, 24f * Time.deltaTime, 0f, Space.Self);

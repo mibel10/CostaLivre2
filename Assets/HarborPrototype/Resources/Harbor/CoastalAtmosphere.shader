@@ -17,6 +17,17 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         float _CostaObjectBlur;
         float4 _CostaMist, _CostaMistColor, _CostaMeterParams, _CostaOcasoPorAltitude;
 
+        // A cor da câmera pode ser R11G11B10, não necessariamente FP16.
+        // Sete paradas acima do branco difuso preservam o brilho dos faróis
+        // e dão margem à pós-exposição e aos produtos em half da curva ACES.
+        static const float COSTA_LIMITE_HDR = 128.0;
+
+        bool CostaFinito3(float3 cor)
+        {
+            // IsFinite da Core usa os bits do expoente inclusive sob fast-math.
+            return IsFinite(cor.r) && IsFinite(cor.g) && IsFinite(cor.b);
+        }
+
         float3 SceneColor(float2 uv)
         {
             return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb;
@@ -41,7 +52,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         {
             bool continuous = _CostaMeterParams.y > .5;
             float previousEV = continuous ? LOAD_TEXTURE2D(_CostaExposureHistory, int2(0, 0)).r : 0;
-            previousEV = isfinite(previousEV) ? clamp(previousEV, -.68, .64) : 0;
+            previousEV = IsFinite(previousEV) ? clamp(previousEV, -.68, .64) : 0;
             // Congelar exposição na foto/pausa; primeiro quadro usa medição limitada.
             if (continuous && _CostaMeterParams.z > .5)
                 return previousEV;
@@ -51,9 +62,10 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
             {
                 float2 uv = (float2(x, y) + 0.5) / float2(12, 8);
                 float importance = 1 - 0.85 * saturate(dot(uv - 0.5, uv - 0.5) * 2);
-                float luminance = dot(max(0, SceneColor(uv)), float3(0.2126, 0.7152, 0.0722));
-                if (!isfinite(luminance))
+                float3 sampleColor = SceneColor(uv);
+                if (!CostaFinito3(sampleColor))
                     continue;
+                float luminance = dot(max(0, sampleColor), float3(0.2126, 0.7152, 0.0722));
                 // Farol, sol, néon e pixels quase pretos não dominam o meio-tom.
                 float weightMid = importance * lerp(.26, 1, smoothstep(.019, .060, luminance)) *
                     lerp(1, .14, smoothstep(.88, 3.3, luminance));
@@ -71,7 +83,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         {
             float rawDepth = SampleSceneDepth(uv);
             float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
-            if (!isfinite(depth) || depth >= _ProjectionParams.z * .99)
+            if (!IsFinite(depth) || depth >= _ProjectionParams.z * .99)
                 return scene;
             float3 positionWS = WorldPoint(uv, rawDepth);
             float4 viewNow = mul(_NonJitteredViewProjMatrix, float4(positionWS, 1));
@@ -87,7 +99,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
             float2 action = SAMPLE_TEXTURE2D_X_LOD(_CostaMotionVectors, sampler_PointClamp, uv, 0).xy - cameraMotion;
             float2 resolution = _BlitTexture_TexelSize.zw;
             float pixels = length(action * resolution);
-            if (!isfinite(pixels) || pixels < 1.6)
+            if (!IsFinite(pixels) || pixels < 1.6)
                 return scene;
             // Confine a amostragem à superfície em movimento. Não mistura céu
             // nem prédios atrás do carro quando um disco da roda cruza o recorte.
@@ -130,7 +142,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 UNITY_BRANCH if (_CostaOcasoPorAltitude.x > .002 && depth < _ProjectionParams.z * .99)
                 {
                     float3 world = WorldPoint(uv, rawDepth);
-                    if (all(isfinite(world)))
+                    if (CostaFinito3(world))
                     {
                         float roof = smoothstep(_CostaOcasoPorAltitude.y, _CostaOcasoPorAltitude.z, world.y);
                         float separation = smoothstep(5, 28, depth);
@@ -163,15 +175,14 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     volume = weights > 0.0001 ? sum / weights :
                         SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, uv, 0);
                 }
-                if (all(isfinite(volume)))
+                if (CostaFinito3(volume.rgb) && IsFinite(volume.a))
                     scene = scene * volume.a + volume.rgb;
             }
             float ev = LOAD_TEXTURE2D(_CostaExposure, int2(0, 0)).r;
-            float exposure = isfinite(ev) ? exp2(clamp(ev, -0.72, 0.68)) : 1;
+            float exposure = IsFinite(ev) ? exp2(clamp(ev, -0.72, 0.68)) : 1;
             // Um pixel inválido não pode contaminar o bloom da tela inteira.
-            // 65504 é o maior valor representável pelo intermediário em FP16.
             float3 exposto = scene * exposure;
-            return float4(all(isfinite(exposto)) ? clamp(exposto, 0.0, 65504.0) : float3(0, 0, 0), 1);
+            return float4(CostaFinito3(exposto) ? clamp(exposto, 0.0, COSTA_LIMITE_HDR) : float3(0, 0, 0), 1);
         }
         ENDHLSL
 
@@ -338,7 +349,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float3 positionWS = WorldPoint(uv, rawDepth);
                 float3 ray = positionWS - _WorldSpaceCameraPos;
                 float distanceToSurface = length(ray);
-                if (!all(isfinite(ray)) || !isfinite(distanceToSurface))
+                if (!CostaFinito3(ray) || !IsFinite(distanceToSurface))
                     return float4(0, 0, 0, 1); // Transparência neutra quando o depth do céu não é finito.
                 float3 direction = ray / max(distanceToSurface, 0.001);
                 int steps = (int)clamp(min(_CostaMist.w, _CostaMeterParams.y), 1.0, 6.0);
@@ -381,9 +392,13 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 if (_CostaMeterParams.x > 0.5 && depth < min(100, _ProjectionParams.z * 0.99))
                     airlight += transmittance * DiffuseBounce(uv, positionWS, depth);
                 // Bound extinction to avoid swallowing the skyline even in rain.
-                float visible = max(0.57, transmittance);
+                float visible = clamp(transmittance, 0.57, 1.0);
                 airlight *= (1 - visible) / max(0.001, 1 - transmittance);
-                return float4(airlight, visible);
+                // A interpolação bilinear espalharia um único texel inválido
+                // da bruma para a vizinhança. Sem leitura válida, não velar a cena.
+                if (!CostaFinito3(airlight) || !IsFinite(transmittance))
+                    return float4(0, 0, 0, 1);
+                return float4(clamp(airlight, 0.0, COSTA_LIMITE_HDR), visible);
             }
             ENDHLSL
         }

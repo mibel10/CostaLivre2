@@ -222,6 +222,8 @@ namespace CostaLivre
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
+        // O ajuste de sobreposição sincroniza a pose, mas não é percurso de atropelamento.
+        internal bool PercorreuNoDrive { get; private set; }
         internal Collider DriveObstacle { get; private set; }
         internal Vector3 ImpactDirection { get; private set; }
         internal Vector3 ImpactPoint { get; private set; }
@@ -1273,6 +1275,7 @@ namespace CostaLivre
         internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false,
             float elapsed = -1f, float nitroMultiplier = 1f, bool predicaoDeRede = false, bool acrobacias = false)
         {
+            PercorreuNoDrive = false;
             DriveObstacle = null;
             ImpactSpeed = 0f;
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
@@ -1291,7 +1294,8 @@ namespace CostaLivre
                 ImpactSpeed = 0f;
                 float fatia = dt / passos;
                 moveu |= PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier, acrobacias, predicaoDeRede);
-                if (acrobacias) moveu |= SimularAcrobacias(input.x, fatia);
+                if (acrobacias && SimularAcrobacias(input.x, fatia))
+                    PercorreuNoDrive = moveu = true;
                 if (DriveObstacle == null || obstaculo != null && ImpactSpeed <= impacto) continue;
                 obstaculo = DriveObstacle;
                 impacto = ImpactSpeed;
@@ -1566,7 +1570,9 @@ namespace CostaLivre
                 PoseSteering();
                 AnimateChassis(dt, Mathf.DeltaAngle(y, Root.eulerAngles.y) / dt,
                     Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: actualDistance > 0f);
-                return actualDistance > 0f || !Root.position.Equals(inicioDoPasso);
+                bool percorreu = actualDistance > 0f || !Root.position.Equals(origin);
+                PercorreuNoDrive |= percorreu;
+                return percorreu || !Root.position.Equals(inicioDoPasso);
             }
             finally
             {

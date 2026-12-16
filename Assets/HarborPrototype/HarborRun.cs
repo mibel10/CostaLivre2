@@ -3559,7 +3559,8 @@ namespace CostaLivre
                 if (!vehicle.Drive(Vector2.zero, false, acrobacias: acrobacias))
                     continue;
                 moved = true;
-                if (checkPedestrians && car == null && knockbackTimer <= 0f && speed >= 4f && vehicle.SweepsPedestrian(before,
+                if (checkPedestrians && car == null && knockbackTimer <= 0f && speed >= 4f && vehicle.PercorreuNoDrive &&
+                    vehicle.SweepsPedestrian(before,
                         vehicle.Root.position, vehicle.Root.rotation, player.transform.position, player.height, player.radius))
                 {
                     Vector3 direction = CostaParkour.Planar(vehicle.Root.position - before);

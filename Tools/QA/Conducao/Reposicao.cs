@@ -70,6 +70,7 @@ internal partial class CostaVehicle
     private Vector3 MeiasDimensoes => new(1f, .7f, 2.2f);
     private bool TrajetoLivre(Vector3 de, Vector3 ate, Quaternion inicio, Quaternion fim) =>
         throw new InvalidOperationException("Este ensaio de reposição tem rumo fixo.");
+    private bool PercorreuNoDrive { get; set; }
     private float giroAcumulado;
     private bool amostrouPiso;
     private void SpinWheels(float metros) => giroAcumulado += metros;
@@ -104,6 +105,7 @@ internal partial class CostaVehicle
             float dt = .02f;
             var marcha = Integrar(manejo, balanco, parametros, PisoDosEixos.Seco,
                 ref speed, ref steeringInput, ref slip, dt, 0f, sentido, false, false, 0f);
+            PercorreuNoDrive = false;
             giroAcumulado = 0f;
             amostrouPiso = false;
             bool moveu = PercorrerComContatosInjetados(marcha, antes, dt);
@@ -113,7 +115,7 @@ internal partial class CostaVehicle
                 + (percorreu ? caso.Direcao * marcha.Distancia : Vector3.zero);
             Exigir(Root.position == destino && Root.rotation.Equals(rumo), "posição e rumo preservados: " + cenario);
             Exigir(moveu == (soltou || percorreu), "notifica sincronização ao sair do encaixe: " + cenario);
-            Exigir(amostrouPiso == percorreu &&
+            Exigir(PercorreuNoDrive == percorreu && amostrouPiso == percorreu &&
                 MathF.Abs(giroAcumulado - (percorreu ? sentido * marcha.Distancia : 0f)) < .00001f,
                 "o ajuste isolado não gira pneus nem amostra piso novamente: " + cenario);
             int sondasEsperadas = tipo switch { 1 => 5, 2 => 4, 3 => 1, 5 => 2, _ => 3 };

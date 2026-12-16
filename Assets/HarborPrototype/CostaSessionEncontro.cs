@@ -45,8 +45,16 @@ namespace CostaLivre
         internal void VotarNoEncontro(int id, int candidato) =>
             Send(new Frame { type = "meet_vote", index = id, amount = candidato });
 
+        private void EncerrarEncontroSemEquipe()
+        {
+            // Reservas de reconexão contam como presença; encontros públicos não têm equipe.
+            if (encontroHost is { Grupo: > 0 } evento && !EsquadraoOcupado(evento.Grupo))
+                encontroHost = null;
+        }
+
         private void TickEncontro(float agora)
         {
+            EncerrarEncontroSemEquipe();
             if (encontroHost is not { } evento || agora < evento.Prazo)
                 return;
             if ((evento.Fase == 0 && evento.Lista.Count < 2) || evento.Fase == 2)
@@ -68,6 +76,7 @@ namespace CostaLivre
                 return true;
             if (msg.type == "meet_open")
             {
+                EncerrarEncontroSemEquipe();
                 if (encontroHost == null && (msg.index == 0 && peer.Pose.id == identity ||
                     msg.index == 1 && peer.Pose.squad > 0 && LiderDoEsquadrao(peer.Pose.squad) == peer.Pose.id))
                     encontroHost = new Encontro { Id = ++idEncontro, Grupo = msg.index == 1 ? peer.Pose.squad : 0,

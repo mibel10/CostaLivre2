@@ -273,6 +273,9 @@ namespace CostaLivre
             }
             if (peer.Pose.police || id < 0)
                 return;
+            // Sair e criar de novo pode chegar no mesmo tick, antes de TickEncontro.
+            if (id == peer.Pose.id && peer.Pose.squad == 0)
+                EncerrarEncontroSemEquipe();
             politicasEsquadrao.TryGetValue(id, out var politica);
             // A mesma pessoa volta a criar pelo próprio ID. Não herdar o cadeado
             // e as remoções de uma equipe já dissolvida, mesmo em salas pequenas.

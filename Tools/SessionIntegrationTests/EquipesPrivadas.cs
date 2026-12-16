@@ -81,6 +81,56 @@ namespace CostaLivre
             Verificar(l.Host.UltimoSinal.Expira == 0f, "sinal de equipe chegou ao observador");
         }
 
+        private static void TestarEncontroDeEquipe(RedeKcp rede = null)
+        {
+            using var l = new Laboratorio(3, rede: rede);
+            var dono = l.salas[1];
+            var colega = l.salas[2];
+            l.Posicionar(1, CostaBuildTuning.CityWorkshop);
+            l.Formar(1, 2);
+            dono.AbrirEncontro(true);
+            l.Esperar(() => dono.EncontroAtual != null && colega.EncontroAtual?.id == dono.EncontroAtual.id,
+                "encontro para o esquadrão");
+            int primeiro = dono.EncontroAtual.id;
+            Verificar(l.Host.EncontroAtual == null, "encontro de equipe apareceu para o anfitrião de fora");
+
+            l.Cair(2);
+            l.Cair(1);
+            l.Voltar(1);
+            l.Voltar(2);
+            Verificar(dono.EncontroAtual?.id == primeiro && colega.EncontroAtual?.id == primeiro,
+                "a queda temporária da dupla desfez o encontro");
+            colega.RequestSquad(0);
+            l.Esperar(() => colega.Local.squad == 0 && colega.EncontroAtual == null, "saída do colega");
+            Verificar(dono.EncontroAtual?.id == primeiro, "um membro ainda conserva o encontro");
+
+            // O fundador pode recriar a equipe usando o mesmo ID, inclusive no mesmo lote de comandos.
+            dono.RequestSquad(0);
+            dono.RequestSquad(l.Id(1));
+            EsperarFilaEconomica(l, dono);
+            l.Host.RequestSquad(l.Id(1));
+            l.Esperar(() => l.Host.Local.squad == l.Id(1), "entrada de um novo colega");
+            Verificar(l.Host.EncontroAtual == null && dono.EncontroAtual == null && l.Host.encontroHost == null,
+                "a nova equipe herdou um encontro privado da anterior");
+
+            dono.AbrirEncontro(true);
+            l.Esperar(() => l.Host.EncontroAtual != null && l.Host.EncontroAtual.id != primeiro, "novo encontro privado");
+            l.Host.RequestSquad(0);
+            l.Esperar(() => l.Host.Local.squad == 0, "saída do novo colega");
+            dono.RequestSquad(0);
+            l.Esperar(() => dono.Local.squad == 0, "fim da segunda equipe");
+            Verificar(l.Host.encontroHost == null, "o encontro de uma equipe dissolvida ocupou a oficina");
+
+            l.Posicionar(0, CostaBuildTuning.CityWorkshop);
+            l.Host.AbrirEncontro(false);
+            l.Esperar(() => l.salas.All(s => s.EncontroAtual != null), "oficina liberada para encontro público");
+            int publico = l.Host.EncontroAtual.id;
+            l.Formar(1);
+            dono.RequestSquad(0);
+            l.Esperar(() => dono.Local.squad == 0, "saída durante encontro público");
+            Verificar(l.salas.All(s => s.EncontroAtual?.id == publico), "dissolução cancelou o encontro público");
+        }
+
         private static void TestarRetomadaSocial()
         {
             using var l = new Laboratorio(3);

@@ -2,6 +2,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -136,3 +137,5 @@ internal partial class CostaVehicle
 </Project>
 """)
     subprocess.run([os.environ.get("DOTNET", "dotnet"), "run", "-p:NuGetAudit=false"], cwd=pasta, check=True)
+
+subprocess.run([sys.executable, "-B", str(aqui / "validar_pedestre_ocioso.py")], check=True)

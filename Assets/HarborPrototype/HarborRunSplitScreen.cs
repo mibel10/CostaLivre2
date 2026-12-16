@@ -41,12 +41,16 @@ namespace CostaLivre
             }
             if (!DuplaDisponivel(out primeiroPad, out secondPad))
                 return;
+            IniciarDupla(player.transform.position + playerModel.right * 1.5f, fallback: true);
+        }
+
+        private void IniciarDupla(Vector3 spawn, bool fallback)
+        {
             LimitarControlesLocais();
 
             var runner = new GameObject("Jogador 2") { layer = LayerMask.NameToLayer("Ignore Raycast") };
             runner.transform.SetParent(transform, false);
-            Vector3 spawn = player.transform.position + playerModel.right * 1.5f;
-            runner.transform.position = Physics.CheckCapsule(spawn + Vector3.up * .37f, spawn + Vector3.up * 1.43f, .36f,
+            runner.transform.position = fallback && Physics.CheckCapsule(spawn + Vector3.up * .37f, spawn + Vector3.up * 1.43f, .36f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? HarborBlockout.Spawn : spawn;
             secondPlayer = runner.AddComponent<CharacterController>();
             // Entrar enquanto o P1 rola ou se agacha não deve encolher o P2.
@@ -83,6 +87,108 @@ namespace CostaLivre
             singleViewport = followCamera.rect;
             followCamera.rect = new Rect(0f, .5f, 1f, .5f);
             PositionSecondCamera(false, true);
+        }
+
+        private Gamepad reservadoP1;
+        private CostaControlesHud.EntradaDeDupla entradaDeDupla;
+        private GUIStyle dicaConviteLocal;
+
+        private bool AceitaConviteLocal => secondPlayer == null && worldReady && session != null && enteredRun &&
+            !inMenu && overlay == FieldOverlay.None && CampanhaPrincipalPausada &&
+            !session.Hosting && !session.Connecting && !session.EmRetomada &&
+            !pausedForFocus && !aplicativoSuspenso && !trocandoSlot && Application.isFocused &&
+            !worldLoading && !deathScreen.BlocksGameplay && !vehicleMotion.Active && car == null && grounded &&
+            !EstouNaLancha && !Mergulhando && football == null && !photoActive &&
+            wantedLevel == 0 && !pursuit && encounter?.Active != true && !jobs.InProgress && soloLootSite < 0 &&
+            !AberturaAtiva && !UsandoPlanoSolo && !CampaignShowcaseActive && cinematics?.Active != true &&
+            !EmCenaDoCais && minigames?.BlocksWorld != true &&
+            state is not (RunState.Delivered or RunState.Caught);
+
+        private bool ControlesDoConviteLocal(out Gamepad um, out Gamepad dois)
+        {
+            if (!CostaUi.PadValido(reservadoP1))
+            {
+                reservadoP1 = move.activeControl?.device as Gamepad ?? look.activeControl?.device as Gamepad ?? promptGamepad;
+                if (!CostaUi.PadValido(reservadoP1))
+                {
+                    reservadoP1 = null;
+                    foreach (Gamepad pad in Gamepad.all)
+                        if (CostaUi.PadValido(pad)) { reservadoP1 = pad; break; }
+                }
+            }
+            um = reservadoP1;
+            dois = null;
+            if (um == null) return false;
+            foreach (Gamepad pad in Gamepad.all)
+                if (pad != um && CostaUi.PadValido(pad)) { dois = pad; return true; }
+            return false;
+        }
+
+        private bool TentarConviteLocal()
+        {
+            if (!AceitaConviteLocal)
+            {
+                reservadoP1 = null;
+                entradaDeDupla = default;
+                return false;
+            }
+            if (!ControlesDoConviteLocal(out var um, out var dois))
+            {
+                entradaDeDupla = default;
+                return false;
+            }
+            var botao = dois.startButton;
+            if (!entradaDeDupla.Ler(um.deviceId, dois.deviceId, botao.isPressed, botao.wasPressedThisFrame))
+                return false;
+            if (!TentarSpawnDoConviteLocal(out Vector3 spawn))
+            {
+                ShowWorldNotice(L("Find room on the street for player 2.", "Procure espaço na rua para o jogador 2."));
+                return true;
+            }
+            primeiroPad = um;
+            secondPad = dois;
+            IniciarDupla(spawn, fallback: false);
+            ClearFootInput();
+            return true;
+        }
+
+        private bool TentarSpawnDoConviteLocal(out Vector3 spawn)
+        {
+            var origem = player.transform.position;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 dir = i == 0 ? playerModel.right : i == 1 ? -playerModel.right :
+                    i == 2 ? -playerModel.forward : playerModel.forward;
+                Vector3 perto = origem + dir * 1.55f;
+                if (!Physics.Raycast(perto + Vector3.up * .8f, Vector3.down, out RaycastHit piso,
+                        1.55f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .78f ||
+                    piso.collider == null || piso.collider == player || piso.collider.attachedRigidbody != null)
+                    continue;
+                Vector3 p = piso.point + Vector3.up * .045f;
+                float raio = Mathf.Clamp(player.radius, .26f, .40f);
+                if (!Physics.CheckCapsule(p + Vector3.up * (raio + .04f),
+                        p + Vector3.up * (CostaEscalaHumana.Altura - raio - .04f), raio,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                    !Physics.Linecast(origem + Vector3.up, p + Vector3.up,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    spawn = p;
+                    return true;
+                }
+            }
+            spawn = default;
+            return false;
+        }
+
+        private void DesenharConviteLocal()
+        {
+            if (!AceitaConviteLocal || !DuplaDisponivel(out _, out _)) return;
+            dicaConviteLocal ??= new GUIStyle(GUI.skin.box)
+                { alignment = TextAnchor.MiddleCenter, fontSize = 16 };
+            Rect segura = Screen.safeArea;
+            float largura = Mathf.Min(460f, segura.width);
+            GUI.Box(new Rect(segura.center.x - largura / 2f, Screen.height - segura.yMax + 12f, largura, 32f),
+                L("Controller 2: press Menu to join", "Controle 2: aperte Menu para entrar"), dicaConviteLocal);
         }
 
         private void StopSplitScreen()
@@ -366,7 +472,7 @@ namespace CostaLivre
                 return;
             Vector3? etapa = CheckpointDaTemporada ?? CheckpointDaProva ?? minigames?.CurrentWaypoint ??
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation() ??
-                (CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
+                (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
             var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? DestinoChamado, cityMap.Waypoint, etapa);
             DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash, navegacao);
             DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash, navegacao);

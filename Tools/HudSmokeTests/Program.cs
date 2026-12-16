@@ -7,6 +7,19 @@ void Verificar(bool ok, string cenario)
     if (!ok) throw new InvalidOperationException(cenario);
 }
 
+var dupla = new CostaControlesHud.EntradaDeDupla();
+Verificar(!dupla.Ler(9, 4, true, true), "segurar Menu ao entrar no contexto não junta");
+Verificar(!dupla.Ler(9, 4, false, false), "soltar só arma a entrada");
+Verificar(dupla.Ler(9, 4, true, true), "Menu novo junta uma vez");
+Verificar(!dupla.Ler(9, 4, true, false), "Menu segurado não repete");
+Verificar(!dupla.Ler(9, 4, false, false), "neutral voltou");
+Verificar(!dupla.Ler(10, 4, true, true), "troca do P1 invalida gesto anterior");
+Verificar(!dupla.Ler(10, 4, false, false), "novo par neutral");
+Verificar(!dupla.Ler(10, 7, true, true), "substituir P2 exige soltar de novo");
+Verificar(!dupla.Ler(10, 10, false, false), "o mesmo controle não vira dois");
+Verificar(!dupla.Ler(10, 7, true, true), "reentrada após contexto inválido exige neutral");
+Verificar(!dupla.Ler(10, 7, false, false) && dupla.Ler(10, 7, false, true), "toque breve de Menu é aceito");
+
 var gesto = new CostaControlesHud.ArrastoDoMapa();
 gesto.Iniciar(4, 43, 30);
 Verificar(gesto.Mover(44, 31, false, true, true).Marcar && !gesto.EmCurso, "toque breve");

@@ -1599,7 +1599,10 @@ namespace CostaLivre
             }
             if (action.activeControl is UnityEngine.InputSystem.Controls.ButtonControl botao &&
                 botao.device is Gamepad pad && botao.wasPressedThisFrame)
+            {
+                if (botao == pad.startButton && AceitaConviteLocal) return;
                 SelecionarControleParaDicas(pad);
+            }
             else if (action.activeControl is UnityEngine.InputSystem.Controls.Vector2Control eixo &&
                 eixo.device is Gamepad controle && (action == move || action == look))
                 AtualizarGestoDeAtalho(controle, action == look, eixo.ReadValue().sqrMagnitude);
@@ -2671,7 +2674,7 @@ namespace CostaLivre
                 if (blockingWorldLoad)
                     return;
             }
-            if (AtualizarControlesLocais())
+            if (AtualizarControlesLocais() || TentarConviteLocal())
                 return;
             if (wasOnline && session?.ReconectandoPorSuspensao == true)
             {
@@ -6991,7 +6994,8 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
 
-            if (campaignRunner?.BossHealth > 0)
+            DesenharConviteLocal();
+            if (!CampanhaPrincipalPausada && campaignRunner?.BossHealth > 0)
                 hud.DrawBossHealth(campaignRunner.BossHealth, CostaCampaignRunner.BossMaxHealth);
             effects.DrawCombat(followCamera, player.transform.position);
             DrawFloatingIcons();

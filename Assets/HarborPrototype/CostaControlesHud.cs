@@ -5,6 +5,33 @@ namespace CostaLivre
     // Resposta espacial: a cadência do toque não altera o curso do analógico.
     internal static class CostaControlesHud
     {
+        internal struct EntradaDeDupla
+        {
+            private int um, dois;
+            private bool armada;
+
+            internal bool Ler(int primeiro, int segundo, bool pressionado, bool iniciou)
+            {
+                if (primeiro <= 0 || segundo <= 0 || primeiro == segundo)
+                {
+                    this = default;
+                    return false;
+                }
+                if (um != primeiro || dois != segundo)
+                {
+                    um = primeiro;
+                    dois = segundo;
+                    armada = false;
+                }
+                if (!pressionado && !iniciou)
+                    armada = true;
+                if (!armada || !iniciou)
+                    return false;
+                armada = false;
+                return true;
+            }
+        }
+
         // Só um novo pressionamento pode abrir a voz. Segurar um botão durante
         // uma pausa/troca de canal, ou arrastar outro dedo, não transfere o gesto.
         internal struct GestoPtt

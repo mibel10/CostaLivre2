@@ -98,9 +98,12 @@ namespace CostaLivre
 
             internal void Update(CostaSpatialAudio audio, float blend, float interval)
             {
-                if (!Playing)
-                    return;
-                float now = Time.unscaledTime;
+                if (Playing)
+                    AtualizarAtiva(audio, blend, interval, Time.unscaledTime);
+            }
+
+            internal void AtualizarAtiva(CostaSpatialAudio audio, float blend, float interval, float now)
+            {
                 if (now >= sampleAt)
                 {
                     float? amostra = audio.Obstruction(Position, source.maxDistance, orcamentoDeFundo);
@@ -195,8 +198,9 @@ namespace CostaLivre
         internal Vector3 Listener => listener.position;
         internal bool TryGetListener(out Vector3 position)
         {
-            position = listener != null ? listener.position : default;
-            return listener != null;
+            bool existe = listener != null;
+            position = existe ? listener.position : default;
+            return existe;
         }
         internal Voice LoopVoice(string name) => new(root, name);
 
@@ -207,21 +211,31 @@ namespace CostaLivre
                 !TryGetListener(out Vector3 listenerPosition) || (point - listenerPosition).sqrMagnitude >= far * far)
                 return;
 
+            int slot = EscolherVoz(listenerPosition, priority, gain, point, near, far);
+            if (slot < 0) return;
+            transients[slot].Play(clip, point, gain, near, far, priority, pitch, false, this, canal);
+            next = (slot + 1) % transients.Length;
+        }
+
+        private int EscolherVoz(Vector3 listenerPosition, int priority, float gain, Vector3 point, float near, float far)
+        {
+            // Uma vaga sempre vence. Só consultar propriedades nativas de
+            // prioridade/alcance e medir distâncias com todas as vozes ocupadas.
+            int index = next;
+            for (int i = 0; i < transients.Length; i++)
+            {
+                if (!transients[index].Playing) return index;
+                if (++index == transients.Length) index = 0;
+            }
+
             int slot = next;
+            index = next;
             int lowestPriority = -1;
             float lowestRelevance = 0f;
             bool relevanceKnown = false;
             for (int i = 0; i < transients.Length; i++)
             {
-                int index = (next + i) % transients.Length;
                 Voice candidate = transients[index];
-                if (!candidate.Playing)
-                {
-                    slot = index;
-                    lowestPriority = -1;
-                    break;
-                }
-
                 int voicePriority = candidate.Priority;
                 if (voicePriority > lowestPriority)
                 {
@@ -229,7 +243,9 @@ namespace CostaLivre
                     lowestPriority = voicePriority;
                     relevanceKnown = false;
                 }
-                else if (voicePriority == lowestPriority)
+                // Uma voz mais importante nunca será substituída pela nova.
+                // Se surgir um lote menos prioritário, o desempate recomeça nele.
+                else if (voicePriority == lowestPriority && priority <= lowestPriority)
                 {
                     if (!relevanceKnown)
                     {
@@ -243,14 +259,13 @@ namespace CostaLivre
                         lowestRelevance = relevance;
                     }
                 }
+                if (++index == transients.Length) index = 0;
             }
             if (lowestPriority >= 0 && (priority > lowestPriority ||
                 priority == lowestPriority && Relevancia(gain, point, listenerPosition, near, far) <=
                     (relevanceKnown ? lowestRelevance : transients[slot].Relevancia(listenerPosition))))
-                return;
-
-            transients[slot].Play(clip, point, gain, near, far, priority, pitch, false, this, canal);
-            next = (slot + 1) % transients.Length;
+                return -1;
+            return slot;
         }
 
         private static float Relevancia(float gain, Vector3 point, Vector3 listener, float near, float far)
@@ -263,33 +278,50 @@ namespace CostaLivre
                 roomSampleAt = 0f;
             noMundo = inWorld;
             float dt = Mathf.Min(.10f, Time.unscaledDeltaTime);
-            float blend = 1 - Mathf.Exp(-11 * dt);
-            if (Time.unscaledTime >= roomSampleAt)
+            float agora = Time.unscaledTime;
+            if (agora >= roomSampleAt)
             {
                 ultimaSondagem = ouvido;
                 targetRoom = inWorld ? scene.AmostrarSala(ouvido, surfaces) : new(0f, 1f, .32f);
-                roomSampleAt = Time.unscaledTime + (orcamentoReduzido ? .18f : .12f);
+                roomSampleAt = agora + (orcamentoReduzido ? .18f : .12f);
             }
             float fadeDaSala = 1 - Mathf.Exp(-5.5f * dt);
             enclosure = Mathf.Lerp(enclosure, targetRoom.Enclosure, fadeDaSala);
             exterior = Mathf.Lerp(exterior, targetRoom.Exterior, fadeDaSala);
             decay = Mathf.Lerp(decay, targetRoom.Decay, fadeDaSala);
-            bool reverberant = enclosure > (reverb.enabled ? .022f : .055f);
-            if (reverb.enabled != reverberant)
+            bool reverbAtivo = reverb.enabled;
+            bool reverberant = enclosure > (reverbAtivo ? .022f : .055f);
+            if (reverbAtivo != reverberant)
                 reverb.enabled = reverberant;
             if (reverberant)
             {
                 Vector3 listener = Listener;
-                if ((reverb.transform.position - listener).sqrMagnitude > .0001f)
-                    reverb.transform.position = listener;
+                Transform zona = reverb.transform;
+                if ((zona.position - listener).sqrMagnitude > .0001f)
+                    zona.position = listener;
                 int room = Mathf.RoundToInt(Mathf.Lerp(-8500f, -1550f, enclosure));
                 if (room != reverbRoomAplicado) reverb.room = reverbRoomAplicado = room;
                 if (Mathf.Abs(decay - reverbDecayAplicado) >= .005f) reverb.decayTime = reverbDecayAplicado = decay;
             }
             float intervalo = orcamentoReduzido ? .20f : .13f;
+            // Não guardar a lista entre quadros: o sistema pode pausar e
+            // retomar uma voz. Calcular o peso uma só vez, se houver som.
+            float blend = 0f;
+            bool pesoCalculado = false;
+            int indice = rodadaDeAmostras;
             for (int i = 0; i < transients.Length; i++)
-                transients[(rodadaDeAmostras + i) % transients.Length].Update(this, blend, intervalo);
-            rodadaDeAmostras = (rodadaDeAmostras + 1) % transients.Length;
+            {
+                Voice voz = transients[indice];
+                if (++indice == transients.Length) indice = 0;
+                if (!voz.Playing) continue;
+                if (!pesoCalculado)
+                {
+                    blend = 1 - Mathf.Exp(-11 * dt);
+                    pesoCalculado = true;
+                }
+                voz.AtualizarAtiva(this, blend, intervalo, agora);
+            }
+            if (++rodadaDeAmostras == transients.Length) rodadaDeAmostras = 0;
         }
 
         private float? Obstruction(Vector3 point, float far, bool loop)

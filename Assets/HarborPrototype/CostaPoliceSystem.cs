@@ -656,6 +656,17 @@ namespace CostaLivre
             return false;
         }
 
+        internal bool PodeRenderSe(Vector3 posicao, int nivel, bool aPe)
+        {
+            if (modoRede != ModoPoliciaRede.Solo || !aPe || nivel is < 1 or > 2)
+                return false;
+            foreach (Officer agente in officers)
+                if (agente.EmServico && agente.Vivo &&
+                    (agente.Agent.transform.position - posicao).sqrMagnitude <= 14f * 14f)
+                    return true;
+            return false;
+        }
+
         internal void ReduzirEstrelasPorFuga(ref int nivel, int quantidade)
         {
             if (nivel <= 0 || quantidade <= 0) return;

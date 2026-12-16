@@ -51,6 +51,9 @@ namespace CostaLivre
         private CostaCrewSystem crewSystem;
         private readonly CostaPhone phone = new();
         private readonly CostaDuoSystem duoSystem = new();
+        private readonly CostaWitnessPhone witnessPhone = new();
+        private readonly CostaOrlaGram orlaGram = new();
+        private CostaSpikeStrips spikeStrips;
         private CostaRadio radio;
         private bool carFirstPerson;
         private float nextPhoneCarDeliveryAt;
@@ -707,6 +710,7 @@ namespace CostaLivre
             empireSystem = new CostaEmpireSystem(harbor, transform);
             crewSystem = new CostaCrewSystem(harbor, transform);
             radio = new CostaRadio(transform);
+            spikeStrips = new CostaSpikeStrips(harbor, transform);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
             session.TerritoryContestedSource = () => territories.ContestedZone;
             cityMap.Territories = territories;
@@ -727,7 +731,8 @@ namespace CostaLivre
             int raid = online ? -1 : empireSystem?.ActiveRaidScheme ?? -1;
 
             phone.Draw(
-                acc, CurrentCash, bankPersonal, CurrentDirtyCash, wLevel, empire, crew, raid, online,
+                acc, CurrentCash, bankPersonal, CurrentDirtyCash, wLevel, empire, crew, raid,
+                orlaGram, acc?.orlaGram, online,
                 onDeliverCar: () =>
                 {
                     int targetCar = acc?.activeGarageVehicle >= 0 ? acc.activeGarageVehicle : 0;
@@ -2907,6 +2912,40 @@ namespace CostaLivre
                     }
                     radio?.Tick(car != null, session.Online ? session.Local.wantedLevel : wantedLevel,
                         worldWeather.Rain > 0.6f, jobs?.Account?.orlaGram?.viralFame ?? 0);
+                    if (!session.Online)
+                    {
+                        if (witnessPhone.Tick(Time.deltaTime, player.transform.position,
+                            Held(threatenKey, TouchControl.Threaten), out string witnessNotice))
+                        {
+                            orlaGram.RegisterEvent(jobs.Account.orlaGram, "#CostaCrime", 12,
+                                "@santa_luz_live", "Suspect caught on phone camera in Santa Luz!",
+                                "Suspeito flagrado no celular em Santa Luz!");
+                            StartPursuit(0.3f, combat: true);
+                            ShowWorldNotice(witnessNotice);
+                        }
+                        else if (!string.IsNullOrEmpty(witnessNotice))
+                            ShowWorldNotice(witnessNotice);
+
+                        spikeStrips?.SetActive(wantedLevel >= 3);
+                        if (car != null && spikeStrips != null &&
+                            spikeStrips.CheckVehicle(car, effects, out string spikeNotice))
+                            ShowWorldNotice(spikeNotice);
+
+                        if (car == null && policeSystem != null &&
+                            policeSystem.PodeRenderSe(player.transform.position, wantedLevel, true) &&
+                            Held(holsterKey, TouchControl.Holster))
+                        {
+                            int bail = wantedLevel * 200;
+                            if (jobs.Ledger.ApplyPhoneService(jobs.Account, bail))
+                            {
+                                policeSystem.ReduzirEstrelasPorFuga(ref wantedLevel, wantedLevel);
+                                pursuit = false;
+                                effects.Play(Cue.Cuffs, 0.4f);
+                                ShowWorldNotice(L($"Surrendered · Paid ${bail} bail (kept weapons)",
+                                    $"Rendeu-se · Fiança de ${bail} (armas mantidas)"));
+                            }
+                        }
+                    }
                 }
                 if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay &&
                     Pressed(phoneKey, TouchControl.Phone))
@@ -5960,6 +5999,7 @@ namespace CostaLivre
                 }
             }
             policeSystem?.RegistrarOcorrencia(player.transform.position, wantedLevel, delay, car);
+            witnessPhone.OnCrimeCommitted(player.transform.position);
             nextCrime = Time.time + 6f;
             if (wantedLevel > anterior)
                 effects.Play(Cue.Alert, pursuit ? .31f : .42f);
@@ -7379,6 +7419,10 @@ namespace CostaLivre
                 return L($"{use} Campaign",$"{use} Campanha");
             if (PodeRepararFluxo())
                 return L($"{use} Repair · ${CostaSession.PrecoReparoFluxo}", $"{use} Reparar · ${CostaSession.PrecoReparoFluxo}");
+            if (!session.Online && car == null && policeSystem != null &&
+                policeSystem.PodeRenderSe(player.transform.position, wantedLevel, true))
+                return L($"Hold {bindings.NameByKey("Holster")} Surrender (${wantedLevel * 200})",
+                    $"Segure {bindings.NameByKey("Holster")} Render-se (${wantedLevel * 200})");
             if (CanDeliverChopShop())
                 return L($"{use} Deliver to Chop Shop", $"{use} Entregar no Desmanche");
             if (!session.Online && car == null && CostaMotels.FindNearby(player.transform.position) >= 0)

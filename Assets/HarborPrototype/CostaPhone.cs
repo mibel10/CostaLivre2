@@ -8,7 +8,7 @@ namespace CostaLivre
     // (Contatos VIP, Comparsas, Império, Desmanche, Finanças), sem alocação por quadro.
     internal sealed class CostaPhone
     {
-        internal enum App { Contacts, Crew, Empire, ChopShop, Finance }
+        internal enum App { Contacts, Crew, Empire, OrlaGram, Finance }
 
         internal bool Open { get; private set; }
         internal App CurrentApp { get; private set; }
@@ -30,6 +30,7 @@ namespace CostaLivre
             CostaLedger.Account soloAccount,
             int cleanCash, int bankPersonal, int dirtyCash, int wantedLevel,
             CostaEmpireSave empire, CostaCrewSave crew, int activeRaidScheme,
+            CostaOrlaGram orlaGram, CostaOrlaGramSave orlaGramSave,
             bool online,
             Action onDeliverCar,
             Action onBribeStars,
@@ -60,7 +61,7 @@ namespace CostaLivre
             DrawTab(x + 10f + tabW * 0, y + 32f, tabW - 2f, App.Contacts, L("VIP", "VIP"));
             DrawTab(x + 10f + tabW * 1, y + 32f, tabW - 2f, App.Crew, L("Crew", "Equipe"));
             DrawTab(x + 10f + tabW * 2, y + 32f, tabW - 2f, App.Empire, L("Emp.", "Imp."));
-            DrawTab(x + 10f + tabW * 3, y + 32f, tabW - 2f, App.ChopShop, L("Chop", "Desm."));
+            DrawTab(x + 10f + tabW * 3, y + 32f, tabW - 2f, App.OrlaGram, L("Social", "Orla"));
             DrawTab(x + 10f + tabW * 4, y + 32f, tabW - 2f, App.Finance, "$");
 
             float cy = y + 66f;
@@ -78,8 +79,8 @@ namespace CostaLivre
                 case App.Empire:
                     DrawEmpire(cx, cy, cw, empire, dirtyCash, activeRaidScheme, onBuyScheme, onUpgradeScheme, onDepositDirty);
                     break;
-                case App.ChopShop:
-                    DrawChopShop(cx, cy, cw, soloAccount, online, onMarkChopShop);
+                case App.OrlaGram:
+                    DrawOrlaGram(cx, cy, cw, orlaGram, orlaGramSave, soloAccount, online, onMarkChopShop);
                     break;
                 case App.Finance:
                     DrawFinance(cx, cy, cw, cleanCash, bankPersonal, dirtyCash, empire, crew);
@@ -213,25 +214,28 @@ namespace CostaLivre
             }
         }
 
-        private void DrawChopShop(float x, float y, float w, CostaLedger.Account soloAccount, bool online, Action onMarkChopShop)
+        private void DrawOrlaGram(float x, float y, float w, CostaOrlaGram orlaGram, CostaOrlaGramSave save,
+            CostaLedger.Account soloAccount, bool online, Action onMarkChopShop)
         {
-            int day = CostaChopShop.CurrentDay();
-            if (cachedOrderDay != day)
+            int fame = save?.viralFame ?? 0;
+            GUI.Label(new Rect(x, y, w, 20f),
+                L($"OrlaGram · Viral {fame}/100", $"OrlaGram · Fama {fame}/100") +
+                (save?.bountyActive == true ? L(" [BOUNTY]", " [CAÇA]") : ""), labelStyle);
+
+            if (orlaGram != null)
             {
-                cachedOrderDay = day;
-                CostaChopShop.GetDailyOrders(day, orderBuffer);
+                var posts = orlaGram.Feed;
+                int max = Mathf.Min(3, posts.Count);
+                for (int i = 0; i < max; i++)
+                {
+                    var p = posts[i];
+                    float py = y + 24f + i * 58f;
+                    GUI.Label(new Rect(x, py, w, 16f), $"{p.Author}  ♥ {p.Likes}", labelStyle);
+                    GUI.Label(new Rect(x, py + 16f, w, 38f), p.Text, smallStyle);
+                }
             }
-            int mask = !online && soloAccount != null && soloAccount.chopShopDay == day ? soloAccount.chopShopMask : 0;
-            GUI.Label(new Rect(x, y, w, 20f), L("Today's Chop Shop Orders:", "Pedidos do Desmanche hoje:"), labelStyle);
-            for (int i = 0; i < 3; i++)
-            {
-                bool done = (mask & (1 << i)) != 0;
-                var o = orderBuffer[i];
-                GUI.Label(new Rect(x, y + 26f + i * 36f, w, 32f),
-                    $"{(done ? "[✓]" : "[ ]")} {CostaChopShop.StyleName(o.Style)}\n${o.BasePayout:N0} ({L("Dirty", "Sujo")})",
-                    smallStyle);
-            }
-            if (CostaUi.Button(new Rect(x, y + 148f, w, 28f), L("Set GPS to Chop Shop", "Marcar Desmanche no Mapa"), btnStyle, focusId: 8870))
+            if (CostaUi.Button(new Rect(x, y + 206f, w, 26f),
+                L("Chop Shop Orders & GPS", "Pedidos do Desmanche / GPS"), btnStyle, focusId: 8870))
                 onMarkChopShop?.Invoke();
         }
 

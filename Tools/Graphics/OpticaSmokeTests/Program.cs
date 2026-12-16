@@ -70,15 +70,51 @@ Check(PesoDoAsfalto(-16.5f, 15.5f, 1f) == .5f &&
 foreach (float invalido in new[]{float.NaN, float.PositiveInfinity, float.NegativeInfinity})
     Check(PesoDaBruma(invalido, false) == 0f && PesoDoAsfalto(invalido, 0, 1) == 0f &&
         PesoDoEscape(16f, invalido, 1f) == 0f, "câmera inválida");
+// A névoa integrada no URP usa o intervalo linear entre começo/fim.
+static float CorDoObjeto(float z, (float Inicio, float Fim) faixa) =>
+    Math.Clamp((faixa.Fim - z) / (faixa.Fim - faixa.Inicio), 0f, 1f);
+foreach (float farClip in new[]{ 75f, 300f, 900f, 1800f })
+{
+    var inicioSeco = FaixaDaNevoa(farClip, 0f, false);
+    var fimMolhado = FaixaDaNevoa(farClip, 1f, false);
+    Check(inicioSeco.Inicio == farClip * .68f && inicioSeco.Fim <= farClip * .99501f, "seco");
+    Check(fimMolhado.Inicio == farClip * .42f && fimMolhado.Fim == farClip * .98f, "neblina densa");
+    Check(FaixaDaNevoa(farClip, float.NaN, false) == inicioSeco, "umidade inválida");
+    float ultimoFim = inicioSeco.Fim, ultimoPeso = 1f;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        float umidade = i / 1000f;
+        var volumetrica = FaixaDaNevoa(farClip, umidade, true);
+        var nova = FaixaDaNevoa(farClip, umidade, false);
+        Check(volumetrica.Inicio == nova.Inicio && volumetrica.Fim == farClip * (1.12f + (.98f - 1.12f) * umidade),
+            "não afeta o início nem a volumetria");
+        Check(nova.Fim <= volumetrica.Fim && nova.Fim >= farClip * .98f &&
+            ultimoFim >= nova.Fim && ultimoFim - nova.Fim < farClip * .00015f, "mudança contínua de clima");
+        Check(CorDoObjeto(nova.Inicio, nova) == 1f && CorDoObjeto(farClip - .3f, nova) == 0f,
+            "mesmos detalhes próximos e sem cor própria no corte, descontando near clip");
+        float peso = CorDoObjeto(.9f * farClip, nova);
+        Check(peso <= ultimoPeso && peso > 0f, "continua visível antes do plano");
+        ultimoPeso = peso;
+        ultimoFim = nova.Fim;
+    }
+}
+foreach (var caso in new[]{ ("seco", 0f), ("chuva", .46f), ("névoa forte", .83f), ("máximo", 1f) })
+{
+    var anterior = FaixaDaNevoa(900f, caso.Item2, true);
+    var nova = FaixaDaNevoa(900f, caso.Item2, false);
+    Console.WriteLine($"Névoa {caso.Item1}: início {nova.Inicio:F2} m, fim {anterior.Fim:F2} → {nova.Fim:F2} m; "
+        + $"cor própria no corte {CorDoObjeto(899.82f, anterior):F6} → {CorDoObjeto(899.82f, nova):F6}.");
+}
 float acumulado = 0f;
 long antes = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 60000; i++)
 {
     float d = (i % 1200) * .1f;
-    acumulado += PesoDaBruma(d*d, (i & 1) == 0) + PesoDoAsfalto(d, 0f, 1f) + PesoDoEscape(d*d, -d, 2f);
+    acumulado += PesoDaBruma(d*d, (i & 1) == 0) + PesoDoAsfalto(d, 0f, 1f) +
+        PesoDoEscape(d*d, -d, 2f) + FaixaDaNevoa(900f, d / 120f, false).Fim;
 }
 long alocados = GC.GetAllocatedBytesForCurrentThread() - antes;
 Check(alocados == 0 && acumulado > 0f, "pesos ópticos sem alocação gerenciada");
-Console.WriteLine($"Óptica costeira: 60000 amostras de três pesos; {alocados} B alocados.");
+Console.WriteLine($"Óptica costeira: 60000 amostras ópticas e de faixa de névoa; {alocados} B alocados.");
 Console.WriteLine($"{testes} verificações do perfil óptico. Renderização no Unity não foi exercitada.");
 static bool amostra(int n) => n is 1 or 2 or 4 or 8 or 12;

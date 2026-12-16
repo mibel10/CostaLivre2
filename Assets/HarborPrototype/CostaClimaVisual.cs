@@ -98,6 +98,24 @@ namespace CostaLivre
             Unidade(noite) * (.08f + .26f * Unidade(nuvens) + .18f * Unidade(pisoMolhado)) *
                 (1f - Unidade(relampago));
 
+        internal static (float Inicio, float Fim) FaixaDaNevoa(float distancia, float umidade, bool volumetrica)
+        {
+            umidade = Unidade(umidade);
+            const float fimNaBrumaDensa = .98f;
+            float inicio = .68f + (.42f - .68f) * umidade;
+            float fim = 1.12f + (fimNaBrumaDensa - 1.12f) * umidade;
+            if (!volumetrica && fim > fimNaBrumaDensa)
+            {
+                // A névoa linear cobre toda a cor do objeto antes do recorte.
+                // A curva perde inclinação até 99,5%, com margem para o near clip
+                // da variante por fragmento. A faixa da bruma máxima não muda.
+                const float transicao = .03f;
+                float excesso = Math.Min(fim - fimNaBrumaDensa, transicao);
+                fim = fimNaBrumaDensa + excesso * (1f - .5f * excesso / transicao);
+            }
+            return (distancia * inicio, distancia * fim);
+        }
+
         internal static float Reflexo(float luzDoDia, float molhado, float nuvens)
         {
             float dia = Unidade(luzDoDia);

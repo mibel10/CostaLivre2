@@ -28,5 +28,13 @@ renderização com o driver da Unity.
   podem solicitar a própria cópia. No asfalto o nível baixo deve aplicar filtro
   mais leve sem cópia de texturas; perfis altos devem manter a pista mais nítida
   em ângulos rasantes.
+- No perfil leve sem névoa volumétrica, olhe do ponto alto da rodovia com
+  tempo seco, chuva e neblina de manhã. Avance com a câmera de foto para
+  cruzar o plano distante com uma silhueta no centro e outra na margem.
+  O início da névoa não muda e o objeto distante deve chegar à cor da
+  névoa antes de ser recortado. A cor da névoa é fixa: compare também o
+  contraste com o céu contra o sol e na direção oposta. Repita no Android
+  e na tela dividida do Xbox, e confira no Frame Debugger que não há passe
+  novo nem mudança no alcance de desenho.
 - Salve capturas do mesmo local/hora/câmera e tempos de quadro no mesmo hardware.
   Não promova submissão do shader ou teste de política como imagem/FPS obtido.

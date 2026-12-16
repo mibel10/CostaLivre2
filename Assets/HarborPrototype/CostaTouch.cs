@@ -239,7 +239,7 @@ namespace CostaLivre
             return total;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false, Rect areaCelular = default)
         {
             ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             var screen = Touchscreen.current;
@@ -280,6 +280,8 @@ namespace CostaLivre
                 {
                     Vector2 inicio = finger.startPosition.ReadValue();
                     Vector2 origem = ScreenPoint(inicio);
+                    // Só o início captura: arrastar para fora do celular nunca vira câmera ou disparo.
+                    if (areaCelular.width > 0f && areaCelular.Contains(origem)) continue;
                     bool sobreBotao = false;
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {

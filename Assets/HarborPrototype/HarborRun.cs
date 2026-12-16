@@ -737,7 +737,20 @@ namespace CostaLivre
                 !Physics.Linecast(followCamera.transform.position, alvo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
+        private bool CelularNaTela => phone.Open && !inMenu && overlay == FieldOverlay.None &&
+            !pausedForFocus && !deathScreen.BlocksGameplay && secondPlayer == null && !trocandoSlot &&
+            !session.UsesChaosRounds && minigames?.BlocksWorld != true && state is not (RunState.Delivered or RunState.Caught);
+
         private void DesenharCelular()
+        {
+            var safe = CostaHudLayout.Current.Safe;
+            Matrix4x4 anterior = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(safe.TopLeft, Quaternion.identity, new Vector3(safe.Scale, safe.Scale, 1f));
+            try { DesenharAplicativos(); }
+            finally { GUI.matrix = anterior; }
+        }
+
+        private void DesenharAplicativos()
         {
             bool online = session?.Online == true;
             var acc = jobs?.Account;
@@ -3023,7 +3036,8 @@ namespace CostaLivre
                 car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                 TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
                 passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch,
-                armaGuardada: CostaHudContexto.Adaptativo(menu.HudMode) && arsenal?.Armed == false);
+                armaGuardada: CostaHudContexto.Adaptativo(menu.HudMode) && arsenal?.Armed == false,
+                areaCelular: CelularNaTela && CostaTouch.Available ? CostaPhone.AreaDeToque(CostaHudLayout.Current.Safe) : default);
             bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
             bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));
@@ -3059,6 +3073,8 @@ namespace CostaLivre
                     lembrarFoco: !menu.ConfirmandoSaida,
                     permitirPercurso: inMenu ? menu.PercursoXbox : painelNavegavel);
             }
+            else if (CelularNaTela && CostaTouch.Available)
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 8810);
             if (menuBack && !onlineText && CostaUi.VoltarDoSlider())
                 return;
             if (pausedForFocus)
@@ -6731,6 +6747,10 @@ namespace CostaLivre
                 touch.Draw(car != null || EstouNaLancha, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                     TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
                     passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch);
+            // GUI.Button requer MouseDown/MouseUp; exibir por último evita botões
+            // do HUD por cima do telefone, sem reencaminhar seus toques ao jogo.
+            if (CelularNaTela && Event.current.type is EventType.Repaint or EventType.MouseDown or EventType.MouseDrag or EventType.MouseUp)
+                DesenharCelular();
         }
 
         private float proximoLogHudMobile;
@@ -7286,8 +7306,6 @@ namespace CostaLivre
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
                 menu.ReduzirMovimento, CurrentDirtyCash);
-            if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay && phone.Open)
-                DesenharCelular();
             if (!inMenu && overlay == FieldOverlay.None && duoSystem.WheelOpen)
                 duoSystem.DrawWheel(jobs?.Account?.duo);
         }

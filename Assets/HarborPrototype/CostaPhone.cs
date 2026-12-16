@@ -24,6 +24,16 @@ namespace CostaLivre
 
         internal void Close() => Open = false;
 
+        private static Rect Caixa(SafeAreaFitter safe) =>
+            new(safe.Width - 280f, Mathf.Max(0f, safe.Height - 426f), 264f, 408f);
+
+        internal static Rect AreaDeToque(SafeAreaFitter safe)
+        {
+            Rect r = Caixa(safe);
+            return new Rect(safe.TopLeft.x + r.x * safe.Scale, safe.TopLeft.y + r.y * safe.Scale,
+                r.width * safe.Scale, r.height * safe.Scale);
+        }
+
         internal void Draw(
             CostaLedger.Account soloAccount,
             int cleanCash, int bankPersonal, int dirtyCash, int wantedLevel,
@@ -43,13 +53,9 @@ namespace CostaLivre
             if (!Open) return;
             EnsureStyles();
 
-            var safe = CostaHudLayout.Current.Safe;
-            float w = 264f;
-            float h = 408f;
-            float x = safe.Width - w - 16f;
-            float y = safe.Height - h - 18f;
-
-            GUI.Box(new Rect(x, y, w, h), "", panelStyle);
+            Rect caixa = Caixa(CostaHudLayout.Current.Safe);
+            float x = caixa.x, y = caixa.y, w = caixa.width, h = caixa.height;
+            GUI.Box(caixa, "", panelStyle);
             GUI.Label(new Rect(x + 12f, y + 8f, w - 56f, 22f), L("SANTA LUZ PHONE", "CELULAR SANTA LUZ"), titleStyle);
             if (CostaUi.Button(new Rect(x + w - 34f, y + 6f, 24f, 22f), "×", btnStyle, focusId: 8800))
                 Open = false;

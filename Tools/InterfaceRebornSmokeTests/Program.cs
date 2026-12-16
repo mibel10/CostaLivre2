@@ -1156,6 +1156,26 @@ static class Jornada
         Dedos();
         Quadro();
         var hud=new CostaTouch();
+        var celular=new Rect(970,160,290,530);
+        int Aba()
+        {
+            ++Time.frameCount; Time.unscaledTime+=.23f;
+            hud.Update(true,false,false,areaCelular:celular);
+            CostaUi.Update(false,confirmTouchOnRelease:true,scope:8810);
+            return CostaUi.Button(new Rect(1170,620,70,60),"Orla",estilo,focusId:8813)?1:0;
+        }
+        Dedos(Novo(92,1203,648));
+        Ver(Aba()==0 && !hud.DedoOcupado(92) && !hud.Pressed(CostaTouch.Control.Jump),"celular captura antes do HUD");
+        Dedos(Novo(92,1203,648,false,true));
+        Ver(Aba()==1 && !hud.Pressed(CostaTouch.Control.Jump),"soltar na aba não pula");
+        Dedos(Novo(93,1203,648)); Ver(Aba()==0,"pressionar não confirma");
+        var arrasto=Novo(93,780,490,false); arrasto.delta.value=new(-423,158);
+        Dedos(arrasto);
+        Ver(Aba()==0 && hud.Look==Vector2.zero && !hud.DedoOcupado(93),"sair do celular não toma a câmera");
+        Dedos(Novo(93,1203,648,false,true)); Ver(Aba()==0,"voltar ao botão após arrasto não abre");
+        Dedos(Novo(94,1203,648),Novo(95,179,590));
+        Ver(Aba()==0 && hud.DedoOcupado(95) && !hud.DedoOcupado(94),"preserva o analógico fora do telefone");
+        Dedos(); Aba();
         Dedos(Novo(10,1203,648,fim:true,cancelar:true)); hud.Update(true,false,false);
         Ver(!hud.Pressed(CostaTouch.Control.Jump),"toque cancelado pelo sistema no primeiro quadro");
         Dedos(Novo(10,1203,648,fim:true)); hud.Update(true,false,false);

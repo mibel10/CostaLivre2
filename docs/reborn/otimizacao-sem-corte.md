@@ -58,3 +58,23 @@ Os testes de PNG usam quadros sintéticos; não são capturas da Unity.
 A busca de acabamento de piso também foi filtrada de forma conservadora,
 mantendo ordem, empates, posição do contato e normal em 1.061.898 comparações
 de bancada. Não alteramos clipes, volume, luzes ou frequência da simulação.
+
+## Terceira rodada: eliminar trabalho repetido no mesmo quadro
+
+| Trecho | Antes | Depois | Comparação |
+|---|---:|---:|---|
+| Parkour, leituras de colisor no ensaio | 1.131 | 434 | Mesmas 232 consultas físicas e respostas com contatos injetados |
+| Pedestres, validação de 32 IDs | 327,03 ns por lote | 157,39 ns por lote | 274.434 retornos conferidos; 0 B de alocação nos dois lados |
+| Luz estável de estabelecimento, 600 quadros | 3.600 escritas | 6 escritas | Mesmas luzes, ordem e exposição na bancada |
+| Snapshots da campanha sem guardas | 136 B por cópia | 112 B por cópia | Mesmo conteúdo; guardas preenchidos continuam com cópias isoladas |
+| UDP loopback, 4.096 datagramas | 2.039.808 B alocados | 589.824 B | Mesmo isolamento de peers, enquadramento e entrega nos casos exercitados |
+| HUD de diagnóstico desativado/entre janelas, 120 mil quadros | 80.358 leituras inúteis da conexão | 0 | Contagem de amostras, diagnósticos e escala idênticos |
+| Resumo da medição, 50 mil leituras aquecidas | 4.400.000 B | 0 B | Mesmo texto/cultura e mesmos campos exportados |
+| Câmera ao exibir 15 jogadores remotos, 12 mil quadros | 1.077.720 leituras | 24.000 | Atualização e render de nomes mantêm amostras separadas |
+| Navegação de 64 moradores, preparação | 67.608 B | 45.960 B | Área transitória por mundo; cada morador ainda possui seu caminho |
+| Toques, 200 mil atualizações | 4.000.000 leituras de pressão | 2.000.000 | Mesmos estados e controles em cinco milhões de comparações |
+
+Os testes de navegação mantiveram a assinatura dos argumentos e estados em
+115.200 amostras; os eventos urbanos preservaram posição, estado, efeitos e
+mudanças de luz em 200 mil passos de bancada. São verificações de equivalência
+do código exercitado, não capturas nem medições de FPS no Unity.

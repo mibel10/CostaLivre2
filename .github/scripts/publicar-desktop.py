@@ -294,13 +294,16 @@ def selecionar(pasta):
 
 
 def carregar_plano(pasta):
-    with (pasta / "selecao.json").open(encoding="utf-8") as arquivo:
+    selecao = pasta / "selecao.json"
+    exigir(not selecao.is_symlink() and selecao.is_file(), "Seleção inválida.")
+    with selecao.open(encoding="utf-8") as arquivo:
         return json.load(arquivo)
 
 
 def validar(plano, pasta):
     ler = token("CL2_READ_TOKEN")
     sha = plano["sha"]
+    validados = {}
     for plataforma, escolhido in plano["pacotes"].items():
         run = escolhido["run"]
         execucao = api(ler, f"/repos/{ORIGEM}/actions/runs/{run}")
@@ -322,7 +325,14 @@ def validar(plano, pasta):
             zip_path.unlink()
             with destino.open("rb") as entrada:
                 validar_linux(entrada)
-        print(f"Validado: {destino.name} | {digest(destino)}", flush=True)
+        # No Windows o pacote final é o próprio ZIP verificado. No Linux é o TAR extraído.
+        validados[destino.name] = a["digest"] if plataforma == "Windows" else digest(destino)
+        print(f"Validado: {destino.name} | {validados[destino.name]}", flush=True)
+    # A criação do rascunho roda em outro processo. Só registrar o conjunto completo.
+    temporario = pasta / "selecao.json.tmp"
+    with temporario.open("x", encoding="utf-8") as arquivo:
+        json.dump({**plano, "validados": validados}, arquivo)
+    temporario.replace(pasta / "selecao.json")
 
 
 def enviar(credencial, release_id, caminho):
@@ -344,11 +354,14 @@ def enviar(credencial, release_id, caminho):
 
 def rascunho(plano, pasta):
     tag, plataformas = plano["tag"], plano["pacotes"]
-    gravar = token("CL2_RELEASE_TOKEN")
     repo = f"/repos/{DESTINO}"
     arquivos = {PACOTES[p]: pasta / PACOTES[p] for p in plataformas}
     exigir({p.name for p in pasta.iterdir()} == set(arquivos) | {"selecao.json"} and
            all(p.is_file() and not p.is_symlink() for p in arquivos.values()), "Pacotes staged inesperados.")
+    validados = plano.get("validados")
+    exigir(arquivos and validados == {nome: digest(p) for nome, p in arquivos.items()},
+           "Pacotes alterados ou sem validação. Nenhum rascunho foi criado.")
+    gravar = token("CL2_RELEASE_TOKEN")
     repo_info = api(gravar, repo)
     exigir(repo_info["full_name"] == DESTINO and not repo_info["private"] and not repo_info["archived"],
            "Repositório de downloads incorreto, privado ou arquivado.")
@@ -373,11 +386,10 @@ def rascunho(plano, pasta):
     for nome, arquivo in arquivos.items():
         asset = enviar(gravar, release_id, arquivo)
         exigir(asset["name"] == nome and asset["state"] == "uploaded"
-               and asset["size"] == arquivo.stat().st_size and asset.get("digest") == digest(arquivo),
+               and asset["size"] == arquivo.stat().st_size and asset.get("digest") == validados[nome],
                f"GitHub não confirmou a integridade: {nome}. O rascunho não foi publicado.")
     gravados = list(paginas(gravar, f"{repo}/releases/{release_id}/assets"))
-    exigir({a["name"]: a.get("digest") for a in gravados} ==
-           {nome: digest(p) for nome, p in arquivos.items()} and len(gravados) == len(arquivos),
+    exigir({a["name"]: a.get("digest") for a in gravados} == validados and len(gravados) == len(arquivos),
            "Os arquivos do rascunho mudaram. Publicação interrompida.")
     # O launcher ignora rascunhos. A publicação é uma ação separada do mantenedor.
     final = api(gravar, f"{repo}/releases/{release_id}")

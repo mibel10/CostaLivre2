@@ -17,6 +17,7 @@ namespace CostaLivre
         private readonly EstadoDaMola[] suspensao;
         private readonly Vector3[] pontoDoPiso, decliveDoPiso;
         private float multiplicadorPneu = 1f;
+        private CostaAssentamento assentamento;
 
         private float RaioDaRoda(int i) =>
             wheelRest[i].y * multiplicadorPneu * ((TireMask & (1 << i)) == 0 ? 1f : RaioFurado);
@@ -24,6 +25,7 @@ namespace CostaLivre
         private void RestaurarSuspensao()
         {
             chassisPitch = chassisRoll = 0f;
+            assentamento = default;
             shell.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             System.Array.Clear(suspensao, 0, suspensao.Length);
             System.Array.Clear(decliveDoPiso, 0, decliveDoPiso.Length);

@@ -271,6 +271,33 @@ for (int i = 0; i < 120; i++)
 }
 Console.WriteLine($"Perda máxima de projeção entre poses até 250 ms: {piorProjecao:F5} m.");
 
+// Entrada, sustentação, parada e retorno com a desaceleração real da frota.
+foreach (int hz in taxas)
+foreach (var estilo in frota)
+{
+    if (estilo is Style.Cruiser or Style.StreetBike) continue;
+    float dt = 1f / hz;
+    var veiculo = new Carro(estilo, 20f);
+    var vertical = new CostaAssentamento();
+    float mola = 115f * veiculo.Perfil.Spring;
+    float amortecedor = 15f * veiculo.Perfil.Damping;
+    float pico = 0f, curso = 0f;
+    for (int i = 0; i < 4 * hz; i++)
+    {
+        float antes = veiculo.V;
+        veiculo.Mover(dt, 0f, 0f, true, seco);
+        curso = vertical.Avancar(dt, veiculo.V, (veiculo.V - antes) / dt, mola, amortecedor, true);
+        Exigir(curso >= -.005f && curso < .037f, "curso contido sem bater no limite");
+        pico = Math.Max(curso, pico);
+    }
+    Exigir(pico > .012f && curso == 0f, "a carroceria comprime e repousa");
+    Exigir(vertical.Avancar(dt, 18f, -4f, mola, amortecedor, true) == 0f, "rolagem livre");
+    Exigir(vertical.Avancar(dt, -5f, -12f, mola, amortecedor, true) == 0f, "aceleração em ré");
+    Exigir(vertical.Avancar(dt, 18f, -19f, mola, amortecedor, true) > 0f, "início da freada");
+    Exigir(vertical.Avancar(dt, 18f, -19f, mola, amortecedor, false) == 0f &&
+        vertical.Avancar(dt, 18f, 0f, mola, amortecedor, true) == 0f, "sem impulso residual após corte ou voo");
+}
+
 var bancada = new Carro(Style.Vento, 0f);
 long inicio = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 100000; i++) bancada.Mover(1f / 60f, .84f, 1f, false, seco);

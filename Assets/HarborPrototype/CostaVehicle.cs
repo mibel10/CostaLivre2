@@ -1245,7 +1245,8 @@ namespace CostaLivre
                 steeringInput = slip = 0f;
                 Drifting = false;
             }
-            AnimateChassis(dt, turnRate, acceleration, IsBike ? lean : null, sample: changed);
+            AnimateChassis(dt, turnRate, acceleration, IsBike ? lean : null, sample: changed,
+                corte: snap || (next - previous).sqrMagnitude > 16f);
             return changed;
         }
 
@@ -1717,7 +1718,7 @@ namespace CostaLivre
             grau = Mathf.MoveTowards(grau, alvo, 110f * dt);
         }
 
-        private void AnimateChassis(float dt, float turn, float acceleration, float? bikeLean, bool sample)
+        private void AnimateChassis(float dt, float turn, float acceleration, float? bikeLean, bool sample, bool corte = false)
         {
             if (sample && Time.unscaledTime >= nextGroundSample)
             {
@@ -1798,7 +1799,9 @@ namespace CostaLivre
             float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.85f, -24, 24)
                 : Mathf.Clamp(((right - left) * 11 + lateral * .10f) * handling.BodyRoll, -8, 8);
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
-            shell.localPosition = Vector3.up * (mean / wheels.Length * .25f);
+            float compressao = assentamento.Avancar(dt, speed, acceleration, springRate, damping,
+                !corte && !IsBike && !PousoPendente && sentidoDoTombo == 0f && apoioDePneu != null);
+            shell.localPosition = Vector3.up * (mean / wheels.Length * .25f - compressao);
             ApresentarAcrobacias(-Mathf.Clamp(vooDaRampa.Velocidade * 2.4f, -18f, 23f), tombo * sentidoDoTombo, grau);
             ApoiarPneus(dt);
         }

@@ -16,6 +16,96 @@ namespace CostaLivre
         private HarborCharacter civilDoChamado;
         private CostaVehicle carroDoChamado;
         private float pagarChamadoApos;
+        private Collider[] folgasDoPatio;
+        private int primeiraVagaAnterior = -1;
+        private float reverVagaApos;
+        private bool vagaOcupada, avisouErroDePremio;
+
+        private static Vector3 PatioDaProva(int regiao)
+        {
+            var ponto = CostaEnderecos.Postos[regiao].InicioDaProva;
+            return new Vector3(ponto.X, 0f, ponto.Z);
+        }
+
+        private bool NoPatioDaProva(int regiao, Vector3 posicao) =>
+            (PatioDaProva(regiao) - posicao).sqrMagnitude <=
+                CostaLugares.Posto.RaioDaProva * CostaLugares.Posto.RaioDaProva;
+
+        private bool PodeOferecerEstacionamento => CheckpointDaProva == null && CheckpointDaTemporada == null;
+        private bool CarroDisponivelParaEstacionar => CanUseDrivingControls && !car.IsBike && !car.Wrecked &&
+            !car.FuelBurning && !car.AcrobaciaPendente && !vehicleMotion.Active && car.Speed <= CostaChamados.VelocidadeNaVaga;
+
+        private bool AreaDaVagaLivre(float x, float y, float z, float meiaX, float meiaZ)
+        {
+            folgasDoPatio ??= new Collider[12];
+            int n = Physics.OverlapBoxNonAlloc(new Vector3(x, y+1.16f, z), new Vector3(meiaX, 1.10f, meiaZ),
+                folgasDoPatio, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool livre = n < folgasDoPatio.Length;
+            for (int i = 0; i < n; i++)
+            {
+                var col = folgasDoPatio[i];
+                folgasDoPatio[i] = null;
+                if (col != null && col != player && !col.transform.IsChildOf(car.Root)) livre = false;
+            }
+            return livre;
+        }
+
+        private bool PisoDoPatio(float x, float z, out float altura)
+        {
+            altura = 0f;
+            if (!Physics.Raycast(new Vector3(x, .65f, z), Vector3.down, out var piso, .96f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                piso.normal.y < .88f || Mathf.Abs(piso.point.y) > .20f) return false;
+            altura = piso.point.y;
+            return true;
+        }
+
+        private bool EstacionamentoNoPatio(int regiao)
+        {
+            var patio = CostaEnderecos.Postos[regiao];
+            var inicio = patio.InicioDaProva;
+            var dimensoes = car.MeiasDimensoes;
+            if (!CostaChamados.CabeNaVaga(0f, 0f, 0f, 1f, 0f, dimensoes.x+.015f, dimensoes.z+.015f))
+            {
+                ShowWorldNotice(L("This car is too large for the bays.", "Este carro é grande demais para as vagas."));
+                return true;
+            }
+            int encontradas = 0, primeira = -1;
+            const float largura = CostaLugares.Posto.LarguraVagaExterna * .5f;
+            const float comprimento = CostaLugares.Posto.ComprimentoVagaExterna * .5f;
+            // Vagas e corredor são da planta existente. Valide piso e folga da
+            // vaga até o acesso; não teleporte carros nem ofereça alternativa falsa.
+            for (int i = 0; i < patio.Externas.Length && encontradas < 2; i++)
+            {
+                int indice = (primeiraVagaAnterior + 1 + i) % patio.Externas.Length;
+                var vaga = patio.Externas[indice];
+                if (!PisoDoPatio(vaga.X, vaga.Z, out float altura) ||
+                    !PisoDoPatio(vaga.X-comprimento+.22f, vaga.Z, out float oeste) ||
+                    !PisoDoPatio(vaga.X+comprimento-.22f, vaga.Z, out float leste) ||
+                    Mathf.Abs(altura-oeste) > .12f || Mathf.Abs(altura-leste) > .12f ||
+                    !AreaDaVagaLivre((vaga.X+inicio.X)*.5f, altura, vaga.Z,
+                        (inicio.X-vaga.X)*.5f+comprimento, largura-.05f) ||
+                    !AreaDaVagaLivre(inicio.X, altura, (vaga.Z+inicio.Z)*.5f, comprimento,
+                        Mathf.Abs(vaga.Z-inicio.Z)*.5f+largura)) continue;
+                if (encontradas == 0) primeira = indice;
+                pontosChamado[encontradas++] = new Vector3(vaga.X, altura, vaga.Z);
+            }
+            if (encontradas != 2)
+            {
+                ShowWorldNotice(L("Two clear bays are needed. Try again when the lot clears.",
+                    "São necessárias duas vagas livres. Tente quando o pátio desocupar."));
+                return true;
+            }
+            primeiraVagaAnterior = primeira;
+            reverVagaApos = 0f;
+            vagaOcupada = avisouErroDePremio = false;
+            chamado.Iniciar(Tipo.Estacionamento, 0f);
+            carroDoChamado = car;
+            pagarChamadoApos = 0f;
+            ShowWorldNotice(L("Precision parking · Stop inside two marked bays", "Estacionamento de precisão · Pare em duas vagas marcadas"));
+            return true;
+        }
+
         internal static Vector3 BalcaoChamados(int regiao)
         {
             int id = Mathf.Clamp(regiao, 0, CostaCity.Districts.Length - 1);
@@ -29,6 +119,7 @@ namespace CostaLivre
             Tipo.Perseguicao => L("City dispatch · Pursuit", "Chamado · Perseguição"),
             Tipo.Investigacao => L("City dispatch · Investigation", "Chamado · Investigação"),
             Tipo.Corrida => L("City dispatch · Timed race", "Chamado · Corrida"),
+            Tipo.Estacionamento => L("Precision parking", "Estacionamento de precisão"),
             _ => L("City dispatch · Escort", "Chamado · Proteção")
         };
 
@@ -37,6 +128,8 @@ namespace CostaLivre
                 ? Vector3.Lerp(pontosChamado[0], pontosChamado[2], chamado.RotaMovel)
                 : pontosChamado[Mathf.Clamp(chamado.Etapa, 0, 2)]
             : null;
+
+        private Vector3? VagaDaProva => chamado.Trabalho == Tipo.Estacionamento ? DestinoChamado : null;
 
         private string ObjetivoChamado()
         {
@@ -52,6 +145,14 @@ namespace CostaLivre
                 Tipo.Perseguicao => L("Stay close to the fleeing car for two seconds", "Fique perto do carro em fuga por dois segundos"),
                 Tipo.Investigacao => L($"Inspect clue {chamado.Etapa + 1}/3", $"Examine a pista {chamado.Etapa + 1}/3"),
                 Tipo.Corrida => L($"Drive through checkpoint {chamado.Etapa + 1}/3", $"Passe de carro pelo checkpoint {chamado.Etapa + 1}/3"),
+                Tipo.Estacionamento => chamado.PosicaoNaVaga switch
+                {
+                    CostaChamados.Vaga.Alinhar => L("Align the entire car inside the lines", "Alinhe o carro inteiro dentro das faixas"),
+                    CostaChamados.Vaga.Frear => L("Brake inside the marked bay", "Freie dentro da vaga marcada"),
+                    CostaChamados.Vaga.Ocupada => L("Bay occupied · Wait for it to clear", "Vaga ocupada · Aguarde até liberar"),
+                    CostaChamados.Vaga.Manter => L("Keep the car still until the bay counts", "Fique parado até validar a vaga"),
+                    _ => chamado.Etapa == 0 ? L("Drive to bay 1 of 2", "Vá até a vaga 1 de 2") : L("Drive to bay 2 of 2", "Vá até a vaga 2 de 2")
+                },
                 _ => chamado.Perigo ? L("Danger on the route · get close and use to guide the resident",
                     "Perigo na rota · aproxime-se e use para orientar o morador") :
                     L("Escort the resident · stay close", "Escolte o morador · fique por perto"),
@@ -151,9 +252,11 @@ namespace CostaLivre
             if (!chamado.Ativo)
             {
                 int regiao = CostaCity.RegionAt(posicao);
-                if (!usar || regiao < 0 || regiao >= CostaCity.Districts.Length ||
-                    (BalcaoChamados(regiao) - posicao).sqrMagnitude > 3.2f * 3.2f || !PodeIniciarChamado())
+                if (!usar || regiao < 0 || regiao >= CostaCity.Districts.Length || !PodeIniciarChamado())
                     return false;
+                if (CarroDisponivelParaEstacionar && PodeOferecerEstacionamento && NoPatioDaProva(regiao, posicao))
+                    return EstacionamentoNoPatio(regiao);
+                if ((BalcaoChamados(regiao) - posicao).sqrMagnitude > 3.2f * 3.2f) return false;
                 sorteioChamado = unchecked(sorteioChamado * 1664525u + 1013904223u + (uint)jobs.Account.history.Length);
                 int escolha = CostaChamados.Proximo(ultimoChamado, sorteioChamado, 0);
                 int apoio = worldInteractive?.ApoioDeBairro(posicao) ?? 0;
@@ -184,7 +287,9 @@ namespace CostaLivre
 
             Vector3 alvo = DestinoChamado ?? posicao;
             float distancia = Vector3.Distance(posicao, alvo);
-            if (!chamado.Pagar && (FreteAtivo || harborJob || jobs.InProgress || encounter.Active))
+            bool estacionamento = chamado.Trabalho == Tipo.Estacionamento;
+            if (!chamado.Pagar && (FreteAtivo || harborJob || jobs.InProgress || encounter.Active ||
+                estacionamento && !PodeOferecerEstacionamento))
             {
                 CancelarChamado();
                 ShowWorldNotice(L("Dispatch cancelled · another operation has started", "Chamado cancelado · outra operação começou"));
@@ -196,8 +301,33 @@ namespace CostaLivre
                 ShowWorldNotice(L("Dispatch failed · vehicle disabled", "Chamado falhou · veículo inutilizado"));
                 return false;
             }
-            Resposta r = chamado.Passar(Time.deltaTime, distancia, carroDoChamado == car && car != null && CanUseDrivingControls,
-                Mathf.Abs(car?.Speed ?? 0), usar);
+            bool piloto = carroDoChamado == car && car != null && CanUseDrivingControls;
+            bool alinhado = false;
+            if (estacionamento && piloto && !chamado.Pagar && !car.AcrobaciaPendente && !car.FuelBurning)
+            {
+                Quaternion rotacao = car.RotacaoDeColisao;
+                Vector3 raiz = car.Root.position;
+                Vector3 desvio = raiz + rotacao * car.CentroDeColisao - alvo;
+                Vector3 rumo = rotacao * Vector3.forward;
+                Vector3 dimensoes = car.MeiasDimensoes;
+                alinhado = CostaChamados.CabeNaVaga(desvio.x, raiz.y-alvo.y, desvio.z, rumo.x, rumo.z,
+                    dimensoes.x+.015f, dimensoes.z+.015f);
+                if (alinhado && car.Speed <= CostaChamados.VelocidadeNaVaga)
+                {
+                    float agora = Time.unscaledTime;
+                    if (agora >= reverVagaApos || chamado.VaiValidarVaga(Time.deltaTime))
+                    {
+                        // Só consulte a vizinhança de um carro parado e alinhado;
+                        // sempre reconfirme a folga no quadro que fecharia a vaga.
+                        vagaOcupada = !AreaDaVagaLivre(alvo.x, alvo.y, alvo.z,
+                            CostaLugares.Posto.ComprimentoVagaExterna*.5f-.05f,
+                            CostaLugares.Posto.LarguraVagaExterna*.5f-.05f);
+                        reverVagaApos = agora + .20f;
+                    }
+                }
+                else reverVagaApos = 0f;
+            }
+            Resposta r = chamado.Passar(Time.deltaTime, distancia, piloto, Mathf.Abs(car?.Speed ?? 0), usar, alinhado, vagaOcupada);
             bool civil = chamado.Ativo && !chamado.Pagar &&
                 (chamado.Trabalho == Tipo.Protecao || chamado.Trabalho == Tipo.Resgate && chamado.Etapa == 0);
             if (civilDoChamado?.Root != null && civilDoChamado.Root.gameObject.activeSelf != civil)
@@ -216,24 +346,40 @@ namespace CostaLivre
             if (r == Resposta.Falhou)
             {
                 CancelarChamado();
-                ShowWorldNotice(L("Dispatch failed", "Chamado falhou"));
+                ShowWorldNotice(!estacionamento ? L("Dispatch failed", "Chamado falhou") : !piloto ?
+                    L("Parking challenge failed · You left the original car", "Prova de estacionamento falhou · Você saiu do carro") :
+                    L("Parking challenge failed · Time expired", "Prova de estacionamento falhou · Tempo esgotado"));
+            }
+            else if (estacionamento && r == Resposta.MudouEtapa)
+            {
+                reverVagaApos = 0f;
+                ShowWorldNotice(L("First bay accepted · Drive to the next one", "Primeira vaga validada · Siga para a próxima"));
             }
             if (r == Resposta.Pagamento && Time.unscaledTime >= pagarChamadoApos)
             {
                 pagarChamadoApos = Time.unscaledTime + 1.5f;
-                int premio = chamado.Premio(Mathf.RoundToInt(Vector3.Distance(pontosChamado[0], pontosChamado[2])));
+                int premio = chamado.Premio(Mathf.RoundToInt(Vector3.Distance(pontosChamado[0],
+                    pontosChamado[estacionamento ? 1 : 2])));
                 if (jobs.Account.cash > CostaLedger.Limit - premio)
                 {
                     ShowWorldNotice(L("Dispatch payment on hold · make room in your wallet",
                         "Pagamento pendente · libere espaço na carteira"));
                     return false;
                 }
-                if (jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, premio))
+                if (chamado.ConfirmarPagamento(premio, (livro: jobs.Ledger, conta: jobs.Account),
+                    static (p, valor) => p.livro.Apply(p.conta, CostaLedger.Operation.Reward, valor)))
                 {
                     if (chamado.Trabalho is Tipo.Entrega or Tipo.Resgate or Tipo.Protecao)
                         worldInteractive?.AddReputation(pontosChamado[0], chamado.Trabalho == Tipo.Entrega ? 20 : 35);
                     CancelarChamado();
-                    ShowWorldNotice(L($"Dispatch complete · +${premio}", $"Chamado concluído · +${premio}"));
+                    ShowWorldNotice(estacionamento
+                        ? L($"Precision parking complete · +${premio}", $"Estacionamento de precisão concluído · +${premio}")
+                        : L($"Dispatch complete · +${premio}", $"Chamado concluído · +${premio}"));
+                }
+                else if (estacionamento && !avisouErroDePremio)
+                {
+                    avisouErroDePremio = true;
+                    ShowWorldNotice(L("Could not save the parking prize. Retrying…", "Não foi possível salvar o prêmio. Tentando de novo…"));
                 }
             }
             return usar && r is Resposta.MudouEtapa or Resposta.ConsumiuAcao or Resposta.Pagamento;
@@ -244,11 +390,18 @@ namespace CostaLivre
             if (!IsSinglePlayer) return "";
             if (chamado.Ativo)
                 return DestinoChamado is Vector3 ponto && (posicao - ponto).sqrMagnitude < 4.2f * 4.2f &&
-                    chamado.Trabalho is not (Tipo.Corrida or Tipo.Perseguicao) &&
+                    chamado.Trabalho is not (Tipo.Corrida or Tipo.Perseguicao or Tipo.Estacionamento) &&
                     (chamado.Trabalho != Tipo.Protecao || chamado.Perigo) ? $"{usar} · {ObjetivoChamado()}" : "";
             int regiao = CostaCity.RegionAt(posicao);
-            return regiao >= 0 && regiao < CostaCity.Districts.Length && PodeIniciarChamado() &&
-                (posicao - BalcaoChamados(regiao)).sqrMagnitude <= 3.2f * 3.2f
+            if (regiao < 0 || regiao >= CostaCity.Districts.Length || !PodeIniciarChamado()) return "";
+            if (PodeOferecerEstacionamento && NoPatioDaProva(regiao, posicao))
+            {
+                if (CarroDisponivelParaEstacionar)
+                    return L($"{usar} · Precision parking", $"{usar} · Estacionamento de precisão");
+                if (car == null)
+                    return L("Park a car here to start the challenge", "Pare um carro aqui para iniciar a prova");
+            }
+            return (posicao - BalcaoChamados(regiao)).sqrMagnitude <= 3.2f * 3.2f
                 ? L($"{usar} Get city dispatch", $"{usar} Pegar chamado da cidade") : "";
         }
     }

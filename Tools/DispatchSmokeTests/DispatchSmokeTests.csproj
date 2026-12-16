@@ -3,5 +3,7 @@
  <ItemGroup>
   <Compile Include="../../Assets/HarborPrototype/CostaCaminhoViario.cs" Link="CostaCaminhoViario.cs"/>
   <Compile Include="../../Assets/HarborPrototype/CostaChamados.cs" Link="CostaChamados.cs"/>
+  <Compile Include="../../Assets/HarborPrototype/CostaLugares.cs" Link="CostaLugares.cs"/>
+  <Compile Include="../../Assets/HarborPrototype/CostaOrlaPorto.cs" Link="CostaOrlaPorto.cs"/>
  </ItemGroup>
 </Project>

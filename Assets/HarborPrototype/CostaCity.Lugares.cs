@@ -203,11 +203,13 @@ namespace CostaLivre
                     art.BatchDecoration(new(v.X+lado*1.73f,.02f,v.Z),new(.106f,.029f,6.91f),LinenSign);
                 art.BatchDecoration(new(v.X,.019f,v.Z-3.12f),new(3.48f,.025f,.16f),Brass);
             }
+            const float comprimento = CostaLugares.Posto.ComprimentoVagaExterna;
+            const float largura = CostaLugares.Posto.LarguraVagaExterna;
             foreach (var v in patio.Externas)
             {
-                art.BatchDecoration(new(v.X,.022f,v.Z+1.76f),new(5.8f,.029f,.12f),LinenSign);
-                art.BatchDecoration(new(v.X,.022f,v.Z-1.76f),new(5.8f,.029f,.12f),LinenSign);
-                art.BatchDecoration(new(v.X-2.91f,.022f,v.Z),new(.14f,.029f,3.66f),Brass);
+                art.BatchDecoration(new(v.X,.022f,v.Z+largura*.5f),new(comprimento,.029f,.12f),LinenSign);
+                art.BatchDecoration(new(v.X,.022f,v.Z-largura*.5f),new(comprimento,.029f,.12f),LinenSign);
+                art.BatchDecoration(new(v.X-comprimento*.5f-.01f,.022f,v.Z),new(.14f,.029f,largura+.14f),Brass);
             }
             // Nenhum poste no corredor que liga o acesso da rua às vagas.
             var totem = new Vector3(-102.1f,1.40f,centro.z+21f);

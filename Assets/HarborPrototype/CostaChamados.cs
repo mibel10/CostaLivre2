@@ -4,8 +4,13 @@ namespace CostaLivre
 {
     internal sealed class CostaChamados
     {
-        internal enum Tipo { Entrega, Resgate, Perseguicao, Investigacao, Corrida, Protecao }
+        internal enum Tipo { Entrega, Resgate, Perseguicao, Investigacao, Corrida, Protecao, Estacionamento }
         internal enum Resposta { Nenhuma, ConsumiuAcao, MudouEtapa, Pagamento, Falhou }
+        internal enum Vaga { Aproximar, Alinhar, Frear, Ocupada, Manter }
+        internal const float VelocidadeNaVaga = .38f;
+        internal const double TempoNaVaga = 1.25;
+        internal Vaga PosicaoNaVaga { get; private set; }
+        private double estabilidade;
         internal Tipo Trabalho { get; private set; }
         internal int Etapa { get; private set; }
         internal bool Ativo { get; private set; }
@@ -14,7 +19,7 @@ namespace CostaLivre
         internal float RotaMovel { get; private set; }
         internal float Protegido { get; private set; }
         internal bool Perigo => Trabalho == Tipo.Protecao && Ativo && !Pagar && RotaMovel is > .34f and < .43f;
-        internal bool Volante => Trabalho is Tipo.Resgate or Tipo.Perseguicao or Tipo.Corrida;
+        internal bool Volante => Trabalho is Tipo.Resgate or Tipo.Perseguicao or Tipo.Corrida or Tipo.Estacionamento;
         internal bool Movel => Trabalho is Tipo.Perseguicao or Tipo.Protecao;
         internal int TotalDePontos => Trabalho is Tipo.Corrida or Tipo.Investigacao ? 3 : 2;
         private float manter;
@@ -28,23 +33,47 @@ namespace CostaLivre
             Pagar = false;
             Etapa = 0;
             manter = RotaMovel = 0;
+            estabilidade = 0;
+            PosicaoNaVaga = Vaga.Aproximar;
             Protegido = 1;
             Segundos = tipo switch
             {
                 Tipo.Perseguicao => Math.Clamp(32f + metros * .12f, 40f, 65f),
                 Tipo.Corrida => Math.Clamp(20f + metros * .32f, 33f, 72f),
+                Tipo.Estacionamento => 50f,
                 _ => Math.Clamp(54f + metros * .50f, 70f, 135f)
             };
         }
 
-        internal Resposta Passar(float dt, float distancia, bool mesmoMotorista, float velocidade, bool usar)
+        internal Resposta Passar(float dt, float distancia, bool mesmoMotorista, float velocidade, bool usar,
+            bool alinhadoNaVaga = false, bool vagaOcupada = false)
         {
             if (!Ativo || !float.IsFinite(dt) || !float.IsFinite(distancia) || !float.IsFinite(velocidade))
                 return Resposta.Nenhuma;
             if (Pagar) return Resposta.Pagamento;
+            float tempoDoQuadro = Trabalho == Tipo.Estacionamento ? Math.Max(0, dt) : Math.Clamp(dt, 0, .25f);
             dt = Math.Clamp(dt, 0, .25f);
-            Segundos = Math.Max(0, Segundos - dt);
+            Segundos = Math.Max(0, Segundos - tempoDoQuadro);
             if (Segundos == 0) { Cancelar(); return Resposta.Falhou; }
+            if (Trabalho == Tipo.Estacionamento)
+            {
+                if (!mesmoMotorista) { Cancelar(); return Resposta.Falhou; }
+                if (dt == 0f) return Resposta.Nenhuma;
+                PosicaoNaVaga = distancia > 4.2f ? Vaga.Aproximar : !alinhadoNaVaga ? Vaga.Alinhar :
+                    Math.Abs(velocidade) > VelocidadeNaVaga ? Vaga.Frear :
+                    vagaOcupada ? Vaga.Ocupada : Vaga.Manter;
+                if (PosicaoNaVaga != Vaga.Manter)
+                {
+                    estabilidade = 0;
+                    return Resposta.Nenhuma;
+                }
+                estabilidade += dt;
+                if (estabilidade + .00001 < TempoNaVaga) return Resposta.Nenhuma;
+                estabilidade = 0;
+                if (++Etapa == TotalDePontos) return Concluir();
+                PosicaoNaVaga = Vaga.Aproximar;
+                return Resposta.MudouEtapa;
+            }
             if (Trabalho == Tipo.Perseguicao)
             {
                 RotaMovel = Math.Clamp(RotaMovel + dt / 24f, 0, 1);
@@ -73,6 +102,26 @@ namespace CostaLivre
             return Resposta.MudouEtapa;
         }
 
+        internal bool VaiValidarVaga(float dt) => estabilidade + Math.Clamp(dt, 0f, .25f) + .00001 >= TempoNaVaga;
+
+        // Faixas externas autoradas no eixo X. Projeta as quatro quinas da
+        // carroceria no retângulo e aceita a mesma manobra de frente ou de ré.
+        internal static bool CabeNaVaga(float x, float altura, float z, float rumoX, float rumoZ,
+            float meiaLargura, float meioComprimento)
+        {
+            if (!float.IsFinite(x) || !float.IsFinite(altura) || !float.IsFinite(z) ||
+                !float.IsFinite(rumoX) || !float.IsFinite(rumoZ) || !float.IsFinite(meiaLargura) ||
+                !float.IsFinite(meioComprimento) || meiaLargura <= 0f || meioComprimento <= 0f ||
+                Math.Abs(altura) > .24f) return false;
+            float cos = Math.Abs(rumoX), sen = Math.Abs(rumoZ);
+            if (sen > .208f || cos * cos + sen * sen is < .98f or > 1.02f) return false;
+            const float faixa = .075f;
+            return Math.Abs(x) + cos * meioComprimento + sen * meiaLargura <=
+                    CostaLugares.Posto.ComprimentoVagaExterna * .5f - faixa &&
+                Math.Abs(z) + sen * meioComprimento + cos * meiaLargura <=
+                    CostaLugares.Posto.LarguraVagaExterna * .5f - faixa;
+        }
+
         private Resposta Concluir()
         {
             Pagar = true;
@@ -80,6 +129,13 @@ namespace CostaLivre
         }
 
         internal int Premio(int distancia) => Math.Clamp(160 + distancia * 2 + (int)Trabalho * 18 + (int)Segundos, 180, 800);
+        internal bool ConfirmarPagamento<T>(int premio, T conta, Func<T, int, bool> gravar)
+        {
+            if (!Ativo || !Pagar || premio <= 0 || gravar == null || !gravar(conta, premio)) return false;
+            Cancelar();
+            return true;
+        }
+
         internal void Cancelar() { Ativo = Pagar = false; }
     }
 

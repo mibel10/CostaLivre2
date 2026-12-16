@@ -145,8 +145,35 @@ namespace CostaLivre
                 "prazo esgotado no marcador não paga");
         }
 
+        private static void TestarReciboDoEstacionamento()
+        {
+            using var l = new Laboratorio(2);
+            var par = l.Par(1);
+            var prova = new CostaChamados();
+            int saldo = par.Account.cash;
+            prova.Iniciar(CostaChamados.Tipo.Estacionamento, 8);
+            for (int i = 0; i < 5; i++) prova.Passar(.25f, .3f, true, 0f, false, true);
+            Verificar(!prova.Pagar && prova.Etapa == 1 && par.Account.cash == saldo, "a primeira vaga não paga");
+            for (int i = 0; i < 5; i++) prova.Passar(.25f, .3f, true, 0f, false, true);
+            int premio = prova.Premio(8);
+            Verificar(prova.Pagar && prova.Etapa == 2, "habilita o pagamento após a segunda vaga");
+            bool Confirmar() => prova.ConfirmarPagamento(premio, (livro: l.Host.ledger, conta: par.Account),
+                static (p, valor) => p.livro.Apply(p.conta, CostaLedger.Operation.Reward, valor));
+            l.gravacoesRestantes = 0;
+            Verificar(!Confirmar() && l.errosDeDisco > 0 && prova.Pagar && par.Account.cash == saldo,
+                "falha de escrita não adianta o prêmio");
+            l.gravacoesRestantes = int.MaxValue;
+            Verificar(Confirmar() && !prova.Ativo && par.Account.cash == saldo + premio, "crédito confirmado");
+            for (int i = 0; i < 20; i++)
+                Verificar(!Confirmar(), "não repete o crédito após gravar");
+            var conta = new CostaLedger(l.caminho).Get(par.ResumeKey);
+            Verificar(conta.cash == saldo+premio && conta.history.Length == 1 && conta.history[0].amount == premio,
+                "único prêmio ao reabrir o mesmo livro");
+        }
+
         private static void TestarServicoNaSala()
         {
+            TestarReciboDoEstacionamento();
             using var l = new Laboratorio(2);
             var cliente = l.salas[1];
             var par = l.Par(1);

@@ -7,6 +7,7 @@ void Check(bool certo) { if (!certo) throw new Exception("Regra " + n); n++; }
 var job = new CostaChamados();
 foreach (var tipo in Enum.GetValues<Tipo>())
 {
+    if (tipo == Tipo.Estacionamento) continue;
     job.Iniciar(tipo, 36);
     Check(job.Ativo && job.Segundos > 0 && job.Etapa == 0);
     Check(job.Passar(.1f,float.NaN,true,0,true) == Resposta.Nenhuma && job.Etapa == 0);
@@ -57,6 +58,86 @@ foreach (var (anterior, semente, deslocamento, esperado) in new (int, uint, int,
     (4, 0, 0, 5), (5, 0, 0, 0), (5, 1, 0, 1), (2, 3, 1, 1),
     (-1, 0, 0, 0), (-5, 2, 0, 2), (3, 0, -1, 3), (0, uint.MaxValue, 0, 1) })
     Check(CostaChamados.Proximo(anterior, semente, deslocamento) == esperado);
+
+// A prova é independente das seis modalidades já sorteadas. Teste o retângulo
+// da carroceria, inclusive frente/ré, e o tempo contínuo em várias cadências.
+Check((int)Tipo.Protecao == 5 && (int)Tipo.Estacionamento == 6);
+Check(CostaChamados.CabeNaVaga(0f,0f,0f,1f,0f,1.04f,2.22f));
+Check(CostaChamados.CabeNaVaga(.5f,.12f,.31f,-1f,0f,1.04f,2.22f));
+Check(!CostaChamados.CabeNaVaga(.66f,0f,0f,1f,0f,1.04f,2.22f));
+Check(!CostaChamados.CabeNaVaga(0f,0f,.65f,1f,0f,1.04f,2.22f));
+Check(!CostaChamados.CabeNaVaga(0f,.25f,0f,1f,0f,1.04f,2.22f));
+Check(!CostaChamados.CabeNaVaga(0f,0f,0f,0f,1f,1.04f,2.22f));
+Check(CostaChamados.CabeNaVaga(0f,0f,0f,.9848f,.1736f,1.04f,2.22f));
+Check(!CostaChamados.CabeNaVaga(0f,0f,0f,.9659f,.2588f,1.04f,2.22f));
+Check(!CostaChamados.CabeNaVaga(0f,0f,0f,1f,0f,1.08f,3.00f));
+Check(!CostaChamados.CabeNaVaga(0f,0f,float.NaN,1f,0f,1.04f,2.22f));
+
+foreach (int hz in new[] { 15, 30, 45, 60, 120 })
+{
+    job.Iniciar(Tipo.Estacionamento, 5);
+    Check(job.Volante && !job.Movel && job.Segundos == 50f && job.TotalDePontos == 2);
+    Check(job.Passar(0f, 1f, true, 0f, true, true) == Resposta.Nenhuma && job.Segundos == 50f && job.Etapa == 0);
+    Check(job.Passar(.25f, 4.21f, true, 0f, false, true) == Resposta.Nenhuma &&
+        job.PosicaoNaVaga == CostaChamados.Vaga.Aproximar && job.Etapa == 0);
+    float quadro = 1f / hz;
+    int quadrosParaValidar = (int)Math.Ceiling(hz * CostaChamados.TempoNaVaga);
+    for (int i = 0; i < hz*2; i++)
+        Check(job.Passar(quadro, 1f, true, .9f, false, true) == Resposta.Nenhuma && !job.Pagar);
+    Check(job.PosicaoNaVaga == CostaChamados.Vaga.Frear);
+    for (int i = 0; i < quadrosParaValidar-1; i++)
+        Check(job.Passar(quadro, .4f, true, 0f, false, true) == Resposta.Nenhuma);
+    Check(job.PosicaoNaVaga == CostaChamados.Vaga.Manter);
+    Check(job.Passar(quadro, 1f, true, 0f, false, false) == Resposta.Nenhuma &&
+        job.PosicaoNaVaga == CostaChamados.Vaga.Alinhar);
+    for (int i = 0; i < quadrosParaValidar-1; i++)
+        Check(job.Passar(quadro, .3f, true, 0f, false, true) == Resposta.Nenhuma);
+    Check(job.VaiValidarVaga(quadro));
+    Check(job.Passar(quadro, .3f, true, 0f, false, true, vagaOcupada: true) == Resposta.Nenhuma &&
+        job.PosicaoNaVaga == CostaChamados.Vaga.Ocupada && job.Etapa == 0);
+    for (int i = 0; i < quadrosParaValidar-1; i++)
+        Check(job.Passar(quadro, .3f, true, 0f, false, true) == Resposta.Nenhuma);
+    Check(job.Passar(quadro, .3f, true, 0f, false, true) == Resposta.MudouEtapa && job.Etapa == 1 && !job.Pagar);
+    for (int i = 0; i < quadrosParaValidar-1; i++)
+        Check(job.Passar(quadro, .3f, true, 0f, false, true) == Resposta.Nenhuma);
+    Check(job.Passar(quadro, .3f, true, 0f, false, true) == Resposta.Pagamento && job.Pagar && job.Etapa == 2);
+    int tentativas = 0;
+    bool Gravar(bool discoLivre,int valor) { tentativas++; return discoLivre && valor == job.Premio(5); }
+    Check(!job.ConfirmarPagamento(job.Premio(5), false, Gravar) && job.Pagar && tentativas == 1);
+    Check(job.ConfirmarPagamento(job.Premio(5), true, Gravar) && !job.Ativo && tentativas == 2);
+    Check(!job.ConfirmarPagamento(job.Premio(5), true, Gravar) && tentativas == 2);
+
+    job.Iniciar(Tipo.Estacionamento, 5);
+    Check(job.Passar(quadro, .3f, false, 0f, false, true) == Resposta.Falhou && !job.Pagar);
+    job.Iniciar(Tipo.Estacionamento, 5);
+    for (int i = 0; i < 199; i++)
+        Check(job.Passar(.25f, 8.4f, true, 0f, false, false) == Resposta.Nenhuma);
+    Check(job.Passar(.25f, 0f, true, 0f, false, true) == Resposta.Falhou && !job.Pagar);
+    job.Iniciar(Tipo.Estacionamento, 5);
+    Check(job.Passar(50f, 0f, true, 0f, false, true) == Resposta.Falhou && !job.Pagar);
+}
+
+// Corredores desde o ponto inicial em cada planta de produção e folga entre
+// vagas. A verificação do carro em andamento continua dependente do PhysX.
+foreach (float centro in new[] {265f,495f,721f})
+{
+    var patio = new CostaLugares.Posto(centro);
+    Check(patio.Externas.Length == 3);
+    foreach (var baia in patio.Externas)
+    {
+        float comprimento = CostaLugares.Posto.ComprimentoVagaExterna * .5f;
+        float largura = CostaLugares.Posto.LarguraVagaExterna * .5f;
+        float xMin = baia.X-comprimento, xMax = patio.InicioDaProva.X+comprimento;
+        float zMin = Math.Min(baia.Z,patio.InicioDaProva.Z)-largura;
+        float zMax = Math.Max(baia.Z,patio.InicioDaProva.Z)+largura;
+        Check(baia.X < patio.InicioDaProva.X && xMin > -104f && zMin > patio.Retirada.Z+4f);
+        foreach (var bloco in patio.Estrutura)
+            Check(xMax <= bloco.X-bloco.L*.5f || xMin >= bloco.X+bloco.L*.5f ||
+                zMin >= bloco.Z+bloco.P*.5f || zMax <= bloco.Z-bloco.P*.5f || bloco.Y-bloco.A*.5f >= 2.26f);
+        foreach (var outraBaia in patio.Externas)
+            Check(baia.Z == outraBaia.Z || Math.Abs(baia.Z-outraBaia.Z) > largura*2f);
+    }
+}
 
 // Central de emergência: gravidade, duplicados em alturas diferentes, ordem,
 // tentativas sob interdição, limite de quatro e descarte ao trocar a autoridade.

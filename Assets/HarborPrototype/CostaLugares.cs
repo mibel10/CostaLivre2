@@ -59,8 +59,10 @@ namespace CostaLivre
 
         internal sealed class Posto
         {
+            internal const float ComprimentoVagaExterna = 5.8f, LarguraVagaExterna = 3.52f;
+            internal const float RaioDaProva = 3.2f;
             internal readonly CostaSala Sala;
-            internal readonly Ponto Descanso, Retirada;
+            internal readonly Ponto Descanso, Retirada, InicioDaProva;
             internal readonly Ponto[] Cobertas;
             internal readonly Ponto[] Externas;
             internal readonly Bloco[] Estrutura;
@@ -82,6 +84,7 @@ namespace CostaLivre
                 Cobertas = new[] { new Ponto(Eixo-2.65f,Retirada.Z),new Ponto(Eixo+2.65f,Retirada.Z) };
                 Externas = new[] { new Ponto(-99.45f,centro-24.5f),new Ponto(-99.45f,centro-20.5f),
                     new Ponto(-99.45f,centro-16.5f) };
+                InicioDaProva = new(Eixo, Externas[1].Z);
                 Estrutura = new[]
                 {
                     new Bloco(Peca.Parede,Eixo-5.35f,1.61f,Retirada.Z,.30f,3.22f,8f),

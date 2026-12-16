@@ -32,8 +32,9 @@ namespace CostaLivre
 
         internal void AvaliarIncendioPorImpacto(float velocidadeNormal)
         {
-            if (FuelBurning || Wrecked || velocidadeNormal < 28f &&
-                (velocidadeNormal < 18f || Mathf.Max(frontDamage, rearDamage) < .82f))
+            float limite = ArmorLevel > 0 ? 28f + ArmorLevel * 5f : 28f;
+            if (FuelBurning || Wrecked || velocidadeNormal < limite &&
+                (velocidadeNormal < 18f + ArmorLevel * 2f || Mathf.Max(frontDamage, rearDamage) < .82f))
                 return;
             FuelBurning = true;
             FuelBurnTimer = 2.5f;
@@ -127,6 +128,13 @@ namespace CostaLivre
                     continue;
                 if ((local - wheelRest[i]).sqrMagnitude <= 0.52f * 0.52f)
                 {
+                    if (BulletproofTires)
+                    {
+                        effects?.PlayAt(CostaEffects.Cue.MetalHit, worldHitPoint, 0.55f);
+                        effects?.SurfaceHit(CostaWorldDamage.Surface.Metal, worldHitPoint, (worldHitPoint - Root.position).normalized, false, worldHitPoint);
+                        partHit = L("Bulletproof tires held!", "Pneus blindados seguraram!");
+                        return true;
+                    }
                     TireMask |= 1 << i;
                     ApplyWheelVisual(i, true);
                     ApoiarPneus(0f);
@@ -160,7 +168,8 @@ namespace CostaLivre
 
             if (nearFuelTank && !FuelBurning)
             {
-                fuelTankDamage += damage;
+                int danoEfetivo = Mathf.Max(1, Mathf.RoundToInt(damage * CostaBuildExtras.DamageMultiplier(ExtrasMask)));
+                fuelTankDamage += danoEfetivo;
                 effects?.PlayAt(CostaEffects.Cue.MetalHit, worldHitPoint, 0.5f);
                 if (fuelTankDamage >= 35)
                 {

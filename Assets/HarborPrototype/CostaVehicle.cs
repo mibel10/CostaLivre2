@@ -1806,12 +1806,19 @@ namespace CostaLivre
         // Lado só para a apresentação local. O livro, a autoridade da sala
         // e os veículos remotos continuam usando os dois valores originais.
         private int ladoFrontal, ladoTraseiro;
+        internal int ExtrasMask { get; private set; }
+        internal int ArmorLevel => CostaBuildExtras.GetArmor(ExtrasMask);
+        internal bool BulletproofTires => CostaBuildExtras.HasBulletproofTires(ExtrasMask);
+        internal int PlateHeat => CostaBuildExtras.GetPlateHeat(ExtrasMask);
+        internal string PlateCode(int index) => CostaBuildExtras.GetPlateCode(ExtrasMask, index);
+
+        internal void ApplyExtras(int extras) => ExtrasMask = extras;
 
         internal void RegisterDamage(bool front, float impact, int lado = 0)
         {
             if (!float.IsFinite(impact) || impact <= 3.5f) return;
             Vector2 amount = Damage;
-            float increase = Mathf.InverseLerp(3.5f, 27, impact) * .66f;
+            float increase = Mathf.InverseLerp(3.5f, 27, impact) * .66f * CostaBuildExtras.DamageMultiplier(ExtrasMask);
             if (front) amount.x += increase; else amount.y += increase;
             // Uma raspada não leva a dobra de uma colisão forte para o outro lado.
             if (increase >= (front ? frontDamage : rearDamage) * .42f)

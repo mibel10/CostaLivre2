@@ -705,10 +705,57 @@ namespace CostaLivre
             yield return 1f;
         }
 
+        private bool CanDeliverChopShop() => car != null && car.RetiradoDoFluxo && !car.Wrecked &&
+            car.Speed <= 1.5f && CostaChopShop.IsAtBay(car.Root.position) &&
+            (!session.Online || session.Local?.seatIndex == 0);
+
+        private void TryDeliverChopShop()
+        {
+            if (!CanDeliverChopShop()) return;
+            if (session.Online)
+            {
+                int idx = System.Array.IndexOf(cars, car);
+                if (idx >= CostaVehicle.NetworkGarageSize)
+                    session.ChopDeliverRequest(idx);
+                return;
+            }
+            int day = CostaChopShop.CurrentDay();
+            int mask = jobs.Account.chopShopDay == day ? jobs.Account.chopShopMask : 0;
+            int slot = CostaChopShop.FindOrderSlot(day, mask, car.VisualStyle);
+            if (slot < 0)
+            {
+                ShowWorldNotice(L("Chop Shop is not buying this model today.", "O Desmanche não está pedindo este modelo hoje."));
+                return;
+            }
+            var orders = new CostaChopShop.Order[3];
+            CostaChopShop.GetDailyOrders(day, orders);
+            bool hasChopEmpire = (jobs.Account.empire?.ownedMask & 1) != 0;
+            int payout = CostaChopShop.EvaluatePayout(orders[slot].BasePayout, car.Damage, hasChopEmpire);
+            if (!jobs.Ledger.ApplyDirty(jobs.Account, payout, CostaLedger.Operation.DirtyGain,
+                chopDay: day, chopMask: mask | (1 << slot)))
+                return;
+            CostaVehicle entregue = car;
+            Vector3 saida = entregue.SaidaDeEmergencia(CostaChopShop.BayPosition + new Vector3(4f, 0f, 0f));
+            car = null;
+            vehicleMotion.Clear();
+            player.enabled = false;
+            player.transform.position = saida;
+            player.enabled = true;
+            playerModel.gameObject.SetActive(true);
+            arsenal.SetVisible(true);
+            entregue.Root.gameObject.SetActive(false);
+            effects.Play(Cue.Purchase, .36f);
+            ShowWorldNotice(L($"Chop Shop paid +${payout:N0} dirty cash!",
+                $"Desmanche pagou +${payout:N0} em dinheiro sujo!"));
+            if (wantedLevel == 0)
+                StartPursuit(2.5f);
+        }
+
         private void AplicarBuildsDaGaragem(bool reativarCarros = false)
         {
             if (cars == null) return;
             long[] mods = jobs?.Account?.mods;
+            int[] extras = jobs?.Account?.vehicleExtras;
             int limiteGaragem = mods != null
                 ? Mathf.Min(cars.Length, Mathf.Min(CostaVehicle.GarageSize, mods.Length))
                 : 0;
@@ -718,7 +765,11 @@ namespace CostaLivre
                 if (reativarCarros && cars[i] != prisao?.Carro)
                     cars[i].Root.gameObject.SetActive(true);
                 if (i < limiteGaragem)
+                {
                     cars[i].ApplyBuild(mods[i]);
+                    if (extras != null && i < extras.Length)
+                        cars[i].ApplyExtras(extras[i]);
+                }
             }
         }
 
@@ -3002,6 +3053,11 @@ namespace CostaLivre
             if (interaction && PodeRepararFluxo())
             {
                 session.PedirReparoFluxo();
+                return;
+            }
+            if (interaction && CanDeliverChopShop())
+            {
+                TryDeliverChopShop();
                 return;
             }
             if (interaction && CanOpenWorkshop())
@@ -5590,6 +5646,16 @@ namespace CostaLivre
             int anterior = wantedLevel;
             wantedLevel = Mathf.Min(PerfilProcurado.MaxSolo, nivelDaMissao > 0
                 ? Mathf.Max(wantedLevel, nivelDaMissao) : Mathf.Max(combat ? 2 : 1, wantedLevel + 1));
+            if (wantedLevel >= 2 && car != null && !car.RetiradoDoFluxo && car != prisao?.Carro)
+            {
+                int carIdx = System.Array.IndexOf(cars, car);
+                if (carIdx >= 0 && carIdx < CostaVehicle.GarageSize && car.PlateHeat < CostaBuildExtras.MaxPlateHeat)
+                {
+                    int nextExtras = CostaBuildExtras.SetPlateHeat(car.ExtrasMask, Mathf.Min(CostaBuildExtras.MaxPlateHeat, car.PlateHeat + 1));
+                    car.ApplyExtras(nextExtras);
+                    jobs.Ledger.ApplyExtraWorkshop(jobs.Account, carIdx, nextExtras, 0);
+                }
+            }
             policeSystem?.RegistrarOcorrencia(player.transform.position, wantedLevel, delay, car);
             nextCrime = Time.time + 6f;
             if (wantedLevel > anterior)
@@ -5613,6 +5679,13 @@ namespace CostaLivre
             bool active = policeSystem.Update(player.transform.position, car,
                 rollClock > 0 || vehicleMotion.Active || EstouNaLancha || Mergulhando, car == null && crouching,
                 followCamera, ref wantedLevel, out bool arrested);
+            if (!active && !session.Online && car != null &&
+                policeSystem.VerificarPlacaProcurada(car, player.transform.position, car == null && crouching,
+                    ref wantedLevel, out string avisoPlaca))
+            {
+                pursuit = true;
+                ShowWorldNotice(avisoPlaca);
+            }
             bool pausado = inMenu || overlay != FieldOverlay.None || Time.timeScale == 0f;
             if (policeSystem.TryConsumirPit(out PitEvento pit))
                 juicePerseguicao.AoPit(pit, session.Online, pausado, menu.ReduzirMovimento,
@@ -6999,6 +7072,8 @@ namespace CostaLivre
                 return L($"{use} Campaign",$"{use} Campanha");
             if (PodeRepararFluxo())
                 return L($"{use} Repair · ${CostaSession.PrecoReparoFluxo}", $"{use} Reparar · ${CostaSession.PrecoReparoFluxo}");
+            if (CanDeliverChopShop())
+                return L($"{use} Deliver to Chop Shop", $"{use} Entregar no Desmanche");
             if (CanOpenWorkshop())
                 return L($"{use} Workshop",$"{use} Oficina");
             if (CanOpenDealership())

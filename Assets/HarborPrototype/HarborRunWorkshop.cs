@@ -214,6 +214,33 @@ namespace CostaLivre
                 BuyWorkshop(vehicle, old, next, preco);
             GUI.enabled = true;
             GUI.Label(new Rect(370,406,231,22),session.Online ? session.CurrentNotice : workshopMessage);
+            // Pay'n'Spray, Blindagem & Pneus Blindados
+            int extras = vehicle.ExtrasMask;
+            int armorAtual = CostaBuildExtras.GetArmor(extras);
+            int proxArmor = (armorAtual + 1) % (CostaBuildExtras.MaxArmor + 1);
+            int precoArmor = proxArmor == 0 ? 0 : CostaBuildExtras.PriceArmor(proxArmor);
+            bool pneusBlindados = CostaBuildExtras.HasBulletproofTires(extras);
+            int heatPlaca = CostaBuildExtras.GetPlateHeat(extras);
+            bool avariado = vehicle.Damage != Vector2.zero || vehicle.TireMask != 0 || vehicle.GlassMask != 0;
+            bool descHacker = !session.Online && crewSystem != null && crewSystem.TemHackerAtivo;
+            int precoPayNSpray = CostaBuildExtras.PricePayNSpray(heatPlaca, avariado, descHacker);
+
+            GUI.Label(new Rect(13, 439, 175, 22),
+                $"{L("Plate","Placa")}: {vehicle.PlateCode(workshopCar)}" + (heatPlaca > 0 ? $" · {L("HOT","PROC.")} {heatPlaca}" : ""));
+            if (CostaUi.Button(new Rect(13, 463, 185, 30),
+                $"{L("Pay'n'Spray","Pay'n'Spray")}  ${precoPayNSpray:N0}", serviceButton))
+                RunPayNSpray(vehicle, precoPayNSpray);
+
+            GUI.enabled = proxArmor > armorAtual;
+            if (CostaUi.Button(new Rect(206, 463, 145, 30),
+                proxArmor > armorAtual ? $"{L("Armor","Blindagem")} Nv{proxArmor} ${precoArmor:N0}" : L("Armor MAX","Blindagem MAX"), serviceButton))
+                BuyWorkshopExtra(vehicle, CostaBuildExtras.SetArmor(extras, proxArmor), precoArmor);
+            GUI.enabled = !pneusBlindados;
+            if (CostaUi.Button(new Rect(359, 463, 145, 30),
+                pneusBlindados ? L("BP Tires ✓","Pneus Blind. ✓") : $"{L("BP Tires","Pneus Blind.")} ${CostaBuildExtras.BulletproofTiresPrice:N0}", serviceButton))
+                BuyWorkshopExtra(vehicle, CostaBuildExtras.SetBulletproofTires(extras, true), CostaBuildExtras.BulletproofTiresPrice);
+            GUI.enabled = true;
+
             if (CostaUi.Button(new Rect(463,432,139,29),L("Exit vehicle","Sair do veículo"),serviceButton))
             {
                 CloseOverlay();
@@ -249,6 +276,61 @@ namespace CostaLivre
             }
             else
                 workshopMessage = L("Insufficient funds or tier locked","Saldo insuficiente ou nível bloqueado");
+        }
+
+        private void BuyWorkshopExtra(CostaVehicle v, int nextExtras, int preco)
+        {
+            if (!CanOpenWorkshop() || car != v || workshopCar < 0 || workshopCar >= CostaVehicle.GarageSize || preco <= 0)
+                return;
+            if (session.Online)
+            {
+                session.WorkshopExtraRequest(workshopCar, nextExtras, preco, workshopBank);
+                return;
+            }
+            if (jobs.Ledger.ApplyExtraWorkshop(jobs.Account, workshopCar, nextExtras, preco, workshopBank))
+            {
+                v.ApplyExtras(nextExtras);
+                effects.Play(CostaEffects.Cue.Purchase, .28f);
+                workshopMessage = L("Armor/Tires installed!", "Blindagem/Pneus instalados!");
+            }
+            else
+                workshopMessage = L("Insufficient funds", "Saldo insuficiente");
+        }
+
+        private void RunPayNSpray(CostaVehicle v, int preco)
+        {
+            if (!CanOpenWorkshop() || car != v || workshopCar < 0 || workshopCar >= CostaVehicle.GarageSize)
+                return;
+            int novaSeed = UnityEngine.Random.Range(1, CostaBuildExtras.MaxSeed + 1);
+            int nextExtras = CostaBuildExtras.ResprayAndSwapPlate(v.ExtrasMask, novaSeed);
+            int corAleatoria = ((UnityEngine.Random.Range(40, 235) << 16) |
+                (UnityEngine.Random.Range(40, 235) << 8) | UnityEngine.Random.Range(40, 235));
+            long nextBuild = CostaBuildTuning.Change(v.Build, Part.Color, corAleatoria);
+
+            if (session.Online)
+            {
+                session.PayNSprayRequest(workshopCar, nextExtras, nextBuild, preco, workshopBank);
+                return;
+            }
+            if (jobs.Ledger.ApplyExtraWorkshop(jobs.Account, workshopCar, nextExtras, preco, workshopBank) &&
+                jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Workshop, 1, vehicle: workshopCar, build: nextBuild, fromBank: workshopBank))
+            {
+                v.ApplyExtras(nextExtras);
+                v.ApplyBuild(nextBuild);
+                v.SetDamage(Vector2.zero);
+                v.ResetCombat();
+                effects.Play(CostaEffects.Cue.Purchase, .32f);
+                if (wantedLevel > 0 && policeSystem != null && !policeSystem.AlgumPolicialVendo())
+                {
+                    policeSystem.ReduzirEstrelasPorFuga(ref wantedLevel, 2);
+                    pursuit = wantedLevel > 0;
+                    workshopMessage = L("Resprayed & plate swapped! Heat dropped.", "Placa clonada e pintura nova! Procura reduzida.");
+                }
+                else
+                    workshopMessage = L("Vehicle resprayed & plate swapped!", "Placa clonada e veículo reparado!");
+            }
+            else
+                workshopMessage = L("Insufficient funds", "Saldo insuficiente");
         }
 
         private string VariantName() => selectedPart switch

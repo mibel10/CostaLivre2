@@ -9,7 +9,7 @@ namespace CostaLivre
     internal sealed partial class CostaLedger
     {
         internal const int Limit = 1000000000;
-        internal enum Operation { Deposit, Withdraw, ToBusiness, ToPersonal, Transfer, Reward, Purchase, Workshop, Payroll, PropertyFee, Dealer, TerritoryIncome }
+        internal enum Operation { Deposit, Withdraw, ToBusiness, ToPersonal, Transfer, Reward, Purchase, Workshop, Payroll, PropertyFee, Dealer, TerritoryIncome, DirtyGain, EnterpriseBuy, EnterpriseUpgrade, Launder, PhoneService, CrewAction }
         [Serializable] internal sealed class Entry
         {
             public string id;
@@ -56,6 +56,11 @@ namespace CostaLivre
             public CostaCampaign.Progress campanhaArquivada;
             public CostaCheckpoint checkpointCampanhaArquivada;
             public long[] mods = new long[CostaVehicle.GarageSize];
+            public int[] vehicleExtras = new int[CostaVehicle.GarageSize];
+            public int dirtyCash;
+            public CostaEmpireSave empire;
+            public CostaCrewSave crew;
+            public int chopShopDay, chopShopMask;
             public int ownedVehicles;
             public int activeGarageVehicle = -1;
             public int territoryMask;
@@ -171,6 +176,7 @@ namespace CostaLivre
                 {
                     if (a == null || string.IsNullOrEmpty(a.key) || a.cash is < 0 or > Limit
                         || a.personal is < 0 or > Limit || a.business is < 0 or > Limit
+                        || a.dirtyCash is < 0 or > Limit
                         || a.servicoPendente is < 0 or > Limit || a.eventoPendente is < 0 or > Limit
                         || !CostaVehicle.ValidGarageSize(a.mods?.Length ?? 0) || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
                         || (a.fashionOwned & ~CostaFashion.InventoryMask) != 0
@@ -198,6 +204,14 @@ namespace CostaLivre
                     a.versaoNarrativa = 1;
                 }
                 CostaVehicle.ExpandGarage(ref a.mods);
+                    if (a.vehicleExtras == null)
+                        a.vehicleExtras = new int[CostaVehicle.GarageSize];
+                    else if (a.vehicleExtras.Length != CostaVehicle.GarageSize)
+                        Array.Resize(ref a.vehicleExtras, CostaVehicle.GarageSize);
+                    a.empire = CostaEmpireSave.Validar(a.empire);
+                    a.crew = CostaCrewSave.Validar(a.crew);
+                    if (a.chopShopDay < 0) a.chopShopDay = 0;
+                    if (a.chopShopMask < 0) a.chopShopMask = 0;
                     if (a.activeGarageVehicle is < -1 or >= CostaVehicle.GarageSize ||
                         a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
                         a.activeGarageVehicle = -1;
@@ -632,6 +646,178 @@ namespace CostaLivre
                     target.personal -= amount;
                     target.history = targetHistory;
                 }
+                return false;
+            }
+        }
+
+        internal bool ApplyDirty(Account account, int dirtyDelta, Operation op = Operation.DirtyGain,
+            int serial = 0, int chopDay = -1, int chopMask = -1)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(account) || serial < 0 ||
+                    serial != 0 && serial <= account.serial)
+                    return false;
+                long nextDirty = (long)account.dirtyCash + dirtyDelta;
+                if (nextDirty is < 0 or > Limit)
+                    return false;
+                int prevDirty = account.dirtyCash, prevSerial = account.serial;
+                int prevDay = account.chopShopDay, prevMask = account.chopShopMask;
+                Entry[] prevHistory = account.history;
+                account.dirtyCash = (int)nextDirty;
+                if (serial != 0) account.serial = serial;
+                if (chopDay >= 0) account.chopShopDay = chopDay;
+                if (chopMask >= 0) account.chopShopMask = chopMask;
+                if (dirtyDelta != 0)
+                    Append(account, op, dirtyDelta, Guid.NewGuid().ToString("N"));
+                if (Write(out _))
+                    return true;
+                account.dirtyCash = prevDirty;
+                account.serial = prevSerial;
+                account.chopShopDay = prevDay;
+                account.chopShopMask = prevMask;
+                account.history = prevHistory;
+                return false;
+            }
+        }
+
+        internal bool ApplyExtraWorkshop(Account account, int vehicle, int nextExtras, int cleanCost,
+            bool fromBank = false, int serial = 0)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(account) ||
+                    vehicle < 0 || vehicle >= CostaVehicle.GarageSize || cleanCost < 0 || cleanCost > Limit ||
+                    serial < 0 || serial != 0 && serial <= account.serial)
+                    return false;
+                account.vehicleExtras ??= new int[CostaVehicle.GarageSize];
+                if (account.vehicleExtras.Length != CostaVehicle.GarageSize)
+                    Array.Resize(ref account.vehicleExtras, CostaVehicle.GarageSize);
+                int cash = account.cash, personal = account.personal;
+                if (fromBank) personal -= cleanCost; else cash -= cleanCost;
+                if (cash is < 0 or > Limit || personal is < 0 or > Limit)
+                    return false;
+                int prevCash = account.cash, prevPersonal = account.personal, prevSerial = account.serial;
+                int prevExtra = account.vehicleExtras[vehicle];
+                Entry[] prevHistory = account.history;
+                account.cash = cash;
+                account.personal = personal;
+                if (serial != 0) account.serial = serial;
+                account.vehicleExtras[vehicle] = nextExtras;
+                if (cleanCost > 0)
+                    Append(account, Operation.Workshop, -cleanCost, Guid.NewGuid().ToString("N"));
+                if (Write(out _))
+                    return true;
+                account.cash = prevCash;
+                account.personal = prevPersonal;
+                account.serial = prevSerial;
+                account.vehicleExtras[vehicle] = prevExtra;
+                account.history = prevHistory;
+                return false;
+            }
+        }
+
+        internal bool ApplyEmpire(Account account, CostaEmpireSave nextEmpire, int cleanDelta, int dirtyDelta,
+            Operation op, bool toBank = true, int serial = 0)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(account) || nextEmpire == null ||
+                    serial < 0 || serial != 0 && serial <= account.serial)
+                    return false;
+                long nextClean = (long)(toBank ? account.personal : account.cash) + cleanDelta;
+                long nextDirty = (long)account.dirtyCash + dirtyDelta;
+                if (nextClean is < 0 or > Limit || nextDirty is < 0 or > Limit)
+                    return false;
+                int prevCash = account.cash, prevPersonal = account.personal, prevDirty = account.dirtyCash, prevSerial = account.serial;
+                CostaEmpireSave prevEmpire = account.empire;
+                Entry[] prevHistory = account.history;
+                if (toBank) account.personal = (int)nextClean; else account.cash = (int)nextClean;
+                account.dirtyCash = (int)nextDirty;
+                if (serial != 0) account.serial = serial;
+                account.empire = CostaEmpireSave.Validar(nextEmpire.Copiar());
+                if (cleanDelta != 0 || dirtyDelta != 0)
+                    Append(account, op, cleanDelta != 0 ? cleanDelta : dirtyDelta, Guid.NewGuid().ToString("N"));
+                if (Write(out _))
+                    return true;
+                account.cash = prevCash;
+                account.personal = prevPersonal;
+                account.dirtyCash = prevDirty;
+                account.serial = prevSerial;
+                account.empire = prevEmpire;
+                account.history = prevHistory;
+                return false;
+            }
+        }
+
+        internal bool ApplyCrew(Account account, CostaCrewSave nextCrew, int cleanDelta,
+            Operation op = Operation.CrewAction, int serial = 0)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(account) || nextCrew == null ||
+                    serial < 0 || serial != 0 && serial <= account.serial)
+                    return false;
+                long nextCash = (long)account.cash + cleanDelta;
+                if (nextCash is < 0 or > Limit)
+                    return false;
+                int prevCash = account.cash, prevSerial = account.serial;
+                CostaCrewSave prevCrew = account.crew;
+                Entry[] prevHistory = account.history;
+                account.cash = (int)nextCash;
+                if (serial != 0) account.serial = serial;
+                account.crew = CostaCrewSave.Validar(nextCrew.Copiar());
+                if (cleanDelta != 0)
+                    Append(account, op, cleanDelta, Guid.NewGuid().ToString("N"));
+                if (Write(out _))
+                    return true;
+                account.cash = prevCash;
+                account.serial = prevSerial;
+                account.crew = prevCrew;
+                account.history = prevHistory;
+                return false;
+            }
+        }
+
+        internal bool ApplyPhoneService(Account account, int cleanCost, int vehicle = -1, int nextExtras = 0,
+            bool updateExtras = false, int serial = 0)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(account) || cleanCost < 0 ||
+                    cleanCost > Limit || serial < 0 || serial != 0 && serial <= account.serial)
+                    return false;
+                if (updateExtras && (vehicle < 0 || vehicle >= CostaVehicle.GarageSize))
+                    return false;
+                long nextCash = (long)account.cash - cleanCost;
+                long nextPersonal = account.personal;
+                if (nextCash < 0)
+                {
+                    nextCash = account.cash;
+                    nextPersonal -= cleanCost;
+                }
+                if (nextCash is < 0 or > Limit || nextPersonal is < 0 or > Limit)
+                    return false;
+                int prevCash = account.cash, prevPersonal = account.personal, prevSerial = account.serial;
+                int prevExtra = updateExtras ? account.vehicleExtras[vehicle] : 0;
+                Entry[] prevHistory = account.history;
+                account.cash = (int)nextCash;
+                account.personal = (int)nextPersonal;
+                if (serial != 0) account.serial = serial;
+                if (updateExtras)
+                {
+                    account.vehicleExtras ??= new int[CostaVehicle.GarageSize];
+                    account.vehicleExtras[vehicle] = nextExtras;
+                }
+                if (cleanCost > 0)
+                    Append(account, Operation.PhoneService, -cleanCost, Guid.NewGuid().ToString("N"));
+                if (Write(out _))
+                    return true;
+                account.cash = prevCash;
+                account.personal = prevPersonal;
+                account.serial = prevSerial;
+                if (updateExtras) account.vehicleExtras[vehicle] = prevExtra;
+                account.history = prevHistory;
                 return false;
             }
         }
@@ -1180,6 +1366,120 @@ namespace CostaLivre
                 return true;
             Debug.LogWarning("Não foi possível gravar o progresso de Costa Livre.");
             return false;
+        }
+    }
+
+    [Serializable]
+    internal sealed class CostaEmpireSave
+    {
+        internal const int SchemeCount = 4;
+
+        public int ownedMask;
+        public int[] securityLevel = new int[SchemeCount];
+        public int[] capacityLevel = new int[SchemeCount];
+        public int[] launderLevel = new int[SchemeCount];
+        public int[] dirtyStock = new int[SchemeCount];
+        public int[] pausedUntilUtc = new int[SchemeCount];
+        public int heat;
+        public long lastTickUtc;
+
+        internal CostaEmpireSave Copiar()
+        {
+            var c = new CostaEmpireSave
+            {
+                ownedMask = ownedMask,
+                heat = heat,
+                lastTickUtc = lastTickUtc
+            };
+            if (securityLevel != null) Array.Copy(securityLevel, c.securityLevel, Math.Min(securityLevel.Length, SchemeCount));
+            if (capacityLevel != null) Array.Copy(capacityLevel, c.capacityLevel, Math.Min(capacityLevel.Length, SchemeCount));
+            if (launderLevel != null) Array.Copy(launderLevel, c.launderLevel, Math.Min(launderLevel.Length, SchemeCount));
+            if (dirtyStock != null) Array.Copy(dirtyStock, c.dirtyStock, Math.Min(dirtyStock.Length, SchemeCount));
+            if (pausedUntilUtc != null) Array.Copy(pausedUntilUtc, c.pausedUntilUtc, Math.Min(pausedUntilUtc.Length, SchemeCount));
+            return c;
+        }
+
+        internal static CostaEmpireSave Validar(CostaEmpireSave estado)
+        {
+            estado ??= new CostaEmpireSave();
+            estado.ownedMask &= (1 << SchemeCount) - 1;
+            estado.heat = Math.Clamp(estado.heat, 0, 100);
+            if (estado.lastTickUtc < 0) estado.lastTickUtc = 0;
+            Normalizar(ref estado.securityLevel, 0, 3);
+            Normalizar(ref estado.capacityLevel, 0, 3);
+            Normalizar(ref estado.launderLevel, 0, 3);
+            Normalizar(ref estado.dirtyStock, 0, CostaLedger.Limit);
+            Normalizar(ref estado.pausedUntilUtc, 0, int.MaxValue);
+            return estado;
+        }
+
+        private static void Normalizar(ref int[] vetor, int min, int max)
+        {
+            if (vetor == null) vetor = new int[SchemeCount];
+            else if (vetor.Length != SchemeCount) Array.Resize(ref vetor, SchemeCount);
+            for (int i = 0; i < SchemeCount; i++)
+                vetor[i] = Math.Clamp(vetor[i], min, max);
+        }
+    }
+
+    [Serializable]
+    internal sealed class CostaCrewSave
+    {
+        internal const int MaxRoster = 4;
+        internal const int MaxActive = 2;
+
+        [Serializable]
+        internal sealed class Member
+        {
+            public int role; // 0 = Motorista, 1 = Atirador, 2 = Hacker, 3 = Olheiro
+            public int level = 1;
+            public int xp;
+            public int loyalty = 70;
+            public long recoverUntilUtc;
+            public bool hired;
+
+            internal Member Copiar() => (Member)MemberwiseClone();
+        }
+
+        public Member[] members = new Member[MaxRoster];
+        public int activeSlot0 = -1;
+        public int activeSlot1 = -1;
+
+        internal CostaCrewSave Copiar()
+        {
+            var c = new CostaCrewSave
+            {
+                activeSlot0 = activeSlot0,
+                activeSlot1 = activeSlot1
+            };
+            for (int i = 0; i < MaxRoster; i++)
+                c.members[i] = members != null && i < members.Length && members[i] != null
+                    ? members[i].Copiar() : new Member { role = i };
+            return c;
+        }
+
+        internal static CostaCrewSave Validar(CostaCrewSave estado)
+        {
+            estado ??= new CostaCrewSave();
+            if (estado.members == null) estado.members = new Member[MaxRoster];
+            else if (estado.members.Length != MaxRoster) Array.Resize(ref estado.members, MaxRoster);
+            for (int i = 0; i < MaxRoster; i++)
+            {
+                var m = estado.members[i] ??= new Member { role = i };
+                m.role = Math.Clamp(m.role, 0, 3);
+                m.level = Math.Clamp(m.level, 1, 5);
+                m.xp = Math.Max(0, m.xp);
+                m.loyalty = Math.Clamp(m.loyalty, 0, 100);
+                if (m.recoverUntilUtc < 0) m.recoverUntilUtc = 0;
+            }
+            if (estado.activeSlot0 is < -1 or >= MaxRoster ||
+                estado.activeSlot0 >= 0 && !estado.members[estado.activeSlot0].hired)
+                estado.activeSlot0 = -1;
+            if (estado.activeSlot1 is < -1 or >= MaxRoster ||
+                estado.activeSlot1 == estado.activeSlot0 ||
+                estado.activeSlot1 >= 0 && !estado.members[estado.activeSlot1].hired)
+                estado.activeSlot1 = -1;
+            return estado;
         }
     }
 }

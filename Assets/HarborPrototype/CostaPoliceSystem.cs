@@ -621,12 +621,55 @@ namespace CostaLivre
             return nivel > 0;
         }
 
+        private float proximaPlacaEm;
+        internal bool AlgumPolicialVendo()
+        {
+            foreach (Officer agente in officers)
+                if (agente.EmServico && agente.Viu) return true;
+            foreach (PatrolCar carro in patrolCars)
+                if (carro.Active && carro.EmApoio && carro.ConfirmarEm > 0f && Time.time >= carro.ConfirmarEm) return true;
+            return false;
+        }
+
+        internal bool VerificarPlacaProcurada(CostaVehicle veiculo, Vector3 posicao, bool agachado, ref int nivel, out string aviso)
+        {
+            aviso = null;
+            if (modoRede != ModoPoliciaRede.Solo || nivel > 0 || veiculo == null || veiculo.PlateHeat <= 0)
+                return false;
+            float agora = Time.time;
+            if (agora < proximaPlacaEm) return false;
+            proximaPlacaEm = agora + 1.2f;
+            float alcance = 16f + veiculo.PlateHeat * 3.5f;
+            Vector3 olho = posicao + Vector3.up * (agachado ? .92f : 1.45f);
+            foreach (Officer agente in officers)
+            {
+                if (!agente.Agent.gameObject.activeSelf) continue;
+                if (SinalVisivel(agente.Character.Root, 1.45f, olho, alcance, false, veiculo))
+                {
+                    nivel = Mathf.Max(1, Mathf.Min(2, (veiculo.PlateHeat + 1) / 2));
+                    RegistrarOcorrencia(posicao, nivel, 0f, veiculo);
+                    aviso = L($"Plate {veiculo.PlateCode(0)} spotted by patrol!",
+                        $"Placa identificada pela ronda!");
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal void ReduzirEstrelasPorFuga(ref int nivel, int quantidade)
+        {
+            if (nivel <= 0 || quantidade <= 0) return;
+            nivel = Mathf.Max(0, nivel - quantidade);
+            if (nivel == 0)
+                ResetAll();
+        }
+
         private void Observar(Vector3 posicao, Vector3 olho, CostaVehicle veiculo, int nivel, float agora)
         {
             bool viu = false;
             bool contato = rastro.Fase(agora) == FaseProcura.Contato;
             bool novoAspecto = veiculoDescrito != veiculo;
-            float alcance = contato ? 38f : novoAspecto ? 15f : 25f;
+            float alcance = (contato ? 38f : novoAspecto ? 15f : 25f) + (veiculo != null ? veiculo.PlateHeat * 3f : 0f);
             float reacao = PerfilProcurado.Para(nivel).Reacao;
             foreach (Officer agente in officers)
             {

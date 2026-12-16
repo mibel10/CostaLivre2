@@ -2442,6 +2442,7 @@ namespace CostaLivre
             AtualizarNoiteDoMirante();
             if (aplicativoSuspenso || trocandoSlot)
                 return;
+            session?.ConcluirBancoDaSalaEncerrada();
             jobs?.Ledger.FinishBank();
             jobs?.Ledger.ProcessarServicos(Time.unscaledTime);
             CostaPreferencias.Atualizar();

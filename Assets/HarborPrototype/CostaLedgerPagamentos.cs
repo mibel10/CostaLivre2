@@ -1,13 +1,12 @@
+using System;
 using System.Collections.Generic;
 
 namespace CostaLivre
 {
     internal sealed partial class CostaLedger
     {
-        // O saldo pertence ao ledger, não à tela, ao veículo nem à conexão. A fila é
-        // local à instância (solo/servidor), só na thread de simulação. Um recibo por
-        // conta e origem (trabalho ou evento); não persiste após fechar o anfitrião.
-        // Apply só confirma após gravar e reverte o saldo em caso de falha.
+        // Um recebível por conta e origem. O crédito remove o recebível na
+        // mesma geração que altera o saldo.
         internal sealed class PagamentoServico
         {
             internal readonly Account Conta;
@@ -27,6 +26,16 @@ namespace CostaLivre
         }
 
         private readonly List<PagamentoServico> pagamentosServico = new();
+        internal bool TemServicoVolatil
+        {
+            get
+            {
+                foreach (var recibo in pagamentosServico)
+                    if (ValorPendente(recibo) == 0) return true;
+                return false;
+            }
+        }
+
         internal bool TemPagamentoServico(Account conta, bool evento = false) =>
             PagamentoServicoPendente(conta, evento) != null;
 
@@ -57,33 +66,82 @@ namespace CostaLivre
             return recibo;
         }
 
+        private void RestaurarPagamentosServico()
+        {
+            foreach (var conta in book.accounts)
+            {
+                if (conta.servicoPendente > 0)
+                    pagamentosServico.Add(new PagamentoServico(conta, conta.servicoPendente, false));
+                if (conta.eventoPendente > 0)
+                    pagamentosServico.Add(new PagamentoServico(conta, conta.eventoPendente, true));
+            }
+        }
+
+        private static ref int ValorPendente(PagamentoServico recibo)
+        {
+            if (recibo.Evento) return ref recibo.Conta.eventoPendente;
+            return ref recibo.Conta.servicoPendente;
+        }
+
         private bool TentarPagarServico(PagamentoServico recibo, float agora)
         {
             if (recibo.Pago) return true;
-            bool pago = AplicarComDiagnostico(recibo.Conta, Operation.Reward, recibo.Valor, out var diagnostico);
-            recibo.UltimaTentativa = diagnostico;
-            if (pago)
+            lock (gate)
             {
-                recibo.Pago = true;
-                return true;
+                var conta = recibo.Conta;
+                DiagnosticoOperacao diagnostico = new(EstadoOperacao.LivroIndisponivel);
+                if (available && ContainsAccount(conta) && !BankWritePending)
+                {
+                    ref int pendente = ref ValorPendente(recibo);
+                    int anterior = pendente;
+                    bool temEspaco = conta.cash <= Limit - recibo.Valor;
+                    if (anterior == 0 && !temEspaco)
+                    {
+                        pendente = recibo.Valor;
+                        if (Write(out diagnostico))
+                            diagnostico = new(EstadoOperacao.LimiteEconomico);
+                        else
+                            pendente = 0;
+                    }
+                    else if (temEspaco)
+                    {
+                        var saldo = conta.cash;
+                        var historico = conta.history;
+                        pendente = 0;
+                        conta.cash += recibo.Valor;
+                        Append(conta, Operation.Reward, recibo.Valor, Guid.NewGuid().ToString("N"));
+                        if (Write(out diagnostico))
+                        {
+                            recibo.UltimaTentativa = diagnostico;
+                            recibo.Pago = true;
+                            return true;
+                        }
+                        conta.cash = saldo;
+                        conta.history = historico;
+                        pendente = anterior;
+                    }
+                    else
+                        diagnostico = new(EstadoOperacao.LimiteEconomico);
+                }
+                recibo.UltimaTentativa = diagnostico;
+                recibo.JaHouvePublicacaoIncerta |= diagnostico.Escrita == CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada;
+                recibo.Falhou = true;
+                recibo.ProximaTentativa = agora + 2f;
+                return false;
             }
-            recibo.JaHouvePublicacaoIncerta |= diagnostico.Escrita == CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada;
-            recibo.Falhou = true;
-            recibo.ProximaTentativa = agora + 2f;
-            return false;
         }
 
-        internal void ProcessarServicos(float agora, bool encerrar = false)
+        internal void ProcessarServicos(float agora)
         {
-            // Não bloquear o banco nem gravar em rajada quando várias contas aguardarem.
             if (pagamentosServico.Count == 0 || BankWritePending) return;
-            for (int i = pagamentosServico.Count - 1; i >= 0; i--)
+            for (int i = 0; i < pagamentosServico.Count; i++)
             {
                 var recibo = pagamentosServico[i];
-                if (!encerrar && agora < recibo.ProximaTentativa) continue;
-                if (TentarPagarServico(recibo, agora))
-                    pagamentosServico.RemoveAt(i);
-                if (!encerrar) break;
+                if (agora < recibo.ProximaTentativa) continue;
+                pagamentosServico.RemoveAt(i);
+                if (!TentarPagarServico(recibo, agora))
+                    pagamentosServico.Add(recibo);
+                break;
             }
         }
     }

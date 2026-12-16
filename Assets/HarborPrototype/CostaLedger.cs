@@ -44,6 +44,7 @@ namespace CostaLivre
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
             public int completedJobs;
+            public int servicoPendente, eventoPendente;
             public int[] soloBag;
             public bool soloMigrated;
             public int relics;
@@ -135,6 +136,7 @@ namespace CostaLivre
             if (LeituraInsegura) book = null;
             available = !LeituraInsegura && (book != null || !encontrou);
             book ??= new Book();
+            RestaurarPagamentosServico();
             if (!available)
                 Debug.LogWarning("Nenhum save válido de Costa Livre. Os arquivos foram preservados.");
         }
@@ -169,6 +171,7 @@ namespace CostaLivre
                 {
                     if (a == null || string.IsNullOrEmpty(a.key) || a.cash is < 0 or > Limit
                         || a.personal is < 0 or > Limit || a.business is < 0 or > Limit
+                        || a.servicoPendente is < 0 or > Limit || a.eventoPendente is < 0 or > Limit
                         || !CostaVehicle.ValidGarageSize(a.mods?.Length ?? 0) || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
                         || (a.fashionOwned & ~CostaFashion.InventoryMask) != 0
                         || !CostaFashion.OwnsLook(a.fashionOwned, a.fashionEquipped)

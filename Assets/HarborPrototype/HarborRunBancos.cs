@@ -384,7 +384,9 @@ namespace CostaLivre
                 falhaBancoPendente = false;
                 return;
             }
-            jobs.Ledger.FinishBank(wait: true);
+            jobs.Ledger.FinishBank();
+            if (jobs.Ledger.BankWritePending)
+                return;
             // FinishBank pode publicar uma gravação anterior e mudar a revisão; reler antes do CAS.
             estado = EstadoBanco;
             if (!estado.Ativo)

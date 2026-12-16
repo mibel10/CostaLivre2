@@ -933,6 +933,14 @@ namespace CostaLivre
             {
                 if (host)
                 {
+                    ConcluirBancoDaSalaEncerrada();
+                    if (bancoEncerrando != null)
+                    {
+                        Dispose();
+                        status = L("Online progress is still saving. Try again shortly.",
+                            "O progresso online ainda está sendo salvo. Tente novamente em instantes.");
+                        return;
+                    }
                     ledger = new CostaLedger(System.IO.Path.Combine(Application.persistentDataPath,"CostaLanBank-v1.json"));
                     if (!ledger.Disponivel)
                     {
@@ -4228,6 +4236,24 @@ namespace CostaLivre
                 return Task.CompletedTask;
             });
 
+        private CostaLedger bancoEncerrando;
+        private float tentarPagamentosAte;
+
+        internal void ConcluirBancoDaSalaEncerrada()
+        {
+            var banco = bancoEncerrando;
+            if (banco == null) return;
+            banco.FinishBank();
+            if (banco.BankWritePending) return;
+            float agora = Time.unscaledTime;
+            if (agora < tentarPagamentosAte && banco.TemServicoVolatil)
+            {
+                banco.ProcessarServicos(agora);
+                if (banco.TemServicoVolatil) return;
+            }
+            bancoEncerrando = null;
+        }
+
         public void Dispose() => DisposeInternal(terminando: false);
 
         internal void DisposeForShutdown() => DisposeInternal(terminando: true);
@@ -4373,11 +4399,19 @@ namespace CostaLivre
             FashionOwned = FashionHomes = 0;
             nextIdentity = 0;
             identity = 0;
-            if (terminando) ledger?.FinalizarGravacoesNaInterrupcao(80);
+            if (terminando)
+            {
+                (ledger ?? bancoEncerrando)?.FinalizarGravacoesNaInterrupcao(80);
+                bancoEncerrando = null;
+            }
             else
             {
-                ledger?.FinishBank(wait:true);
-                ledger?.ProcessarServicos(Time.unscaledTime, encerrar: true);
+                ledger?.FinishBank();
+                if (ledger != null && (ledger.BankWritePending || ledger.TemServicoVolatil))
+                {
+                    bancoEncerrando = ledger;
+                    tentarPagamentosAte = Time.unscaledTime + 2.5f;
+                }
             }
             ResetParkourRaces();
             ledger = null;

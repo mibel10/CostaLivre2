@@ -62,6 +62,25 @@ try
             "reabertura integral retoma a geração mais recente e permite gravar");
     }
     Console.WriteLine("Livro: abertura bloqueada por E/S, duas orientações de slot e nova sessão com saldo preservado.");
+    string arquivoRecibo = Path.Combine(dir, "servico-duravel.json");
+    var livroCheio = new CostaLedger(arquivoRecibo);
+    var contaCheia = livroCheio.Get("servico-duravel", CostaLedger.Limit);
+    var recibo = livroCheio.RegistrarServico(contaCheia, 50, 0f, evento: true);
+    Check(recibo != null && !recibo.Pago, "mantém o prêmio pendente com a carteira cheia");
+    var livroReaberto = new CostaLedger(arquivoRecibo);
+    var contaReaberta = livroReaberto.Get("servico-duravel");
+    Check(livroReaberto.TemPagamentoServico(contaReaberta, evento: true),
+        "recupera o recebível após reabrir o ledger");
+    Check(livroReaberto.Apply(contaReaberta, CostaLedger.Operation.Deposit, 100),
+        "abre espaço na carteira para o crédito");
+    livroReaberto.ProcessarServicos(4f);
+    var livroPago = new CostaLedger(arquivoRecibo);
+    var contaPaga = livroPago.Get("servico-duravel");
+    livroPago.ProcessarServicos(8f);
+    Check(contaPaga.cash == CostaLedger.Limit - 50 &&
+        !livroPago.TemPagamentoServico(contaPaga, evento: true),
+        "publica saldo e baixa do recebível na mesma geração");
+
     var campanha = C.Load();
     OndaCurtaTests.Run(campanha, dir);
     MareDeTintaTests.Run(campanha, dir);

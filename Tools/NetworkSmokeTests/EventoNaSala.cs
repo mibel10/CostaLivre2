@@ -10,9 +10,21 @@ namespace CostaLivre
     {
         internal const int Limit = 1000000000;
         internal enum Operation { Reward }
-        internal sealed class Account { internal int saldo; }
+        internal sealed class Account
+        {
+            internal int cash, servicoPendente, eventoPendente;
+            internal int saldo => cash;
+            internal object history;
+        }
+        private sealed class Book { internal Account[] accounts = Array.Empty<Account>(); }
+        private readonly Book book = new();
+        private readonly object gate = new();
+        private readonly bool available = true;
+
+        private bool ContainsAccount(Account conta) => conta != null;
+        private static void Append(Account conta, Operation op, int valor, string id) { }
         internal bool BankWritePending, falhar;
-        internal enum EstadoOperacao { NaoTentada, BancoOcupado, RegraInvalida, LimiteEconomico, TentouGravar }
+        internal enum EstadoOperacao { NaoTentada, BancoOcupado, RegraInvalida, LimiteEconomico, TentouGravar, LivroIndisponivel }
         internal readonly struct DiagnosticoOperacao
         {
             internal readonly EstadoOperacao Estado;
@@ -23,29 +35,12 @@ namespace CostaLivre
                 (Estado, Escrita) = (estado, escrita);
         }
 
-        private bool AplicarComDiagnostico(Account conta, Operation op, int valor, out DiagnosticoOperacao diagnostico)
+        private bool Write(out DiagnosticoOperacao diagnostico)
         {
-            if (BankWritePending)
-            {
-                diagnostico = new(EstadoOperacao.BancoOcupado);
-                return false;
-            }
-            if (conta == null || op != Operation.Reward || valor <= 0 || valor > Limit)
-            {
-                diagnostico = new(EstadoOperacao.RegraInvalida);
-                return false;
-            }
-            if (conta.saldo > Limit - valor)
-            {
-                diagnostico = new(EstadoOperacao.LimiteEconomico);
-                return false;
-            }
             diagnostico = new(EstadoOperacao.TentouGravar, falhar
                 ? CostaArquivoTransacional.Gravacao.FalhaAntesDaPublicacao
                 : CostaArquivoTransacional.Gravacao.Confirmada);
-            if (falhar) return false;
-            conta.saldo += valor;
-            return true;
+            return !falhar;
         }
     }
 

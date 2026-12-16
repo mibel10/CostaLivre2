@@ -114,3 +114,6 @@ A fila restaurada após o reinício foi publicada na main; nenhum patch dessa fi
 
 ### 16h20 BRT — 104 commits da operação integrados
 O limite de prévia interrompeu os agentes durante a madrugada; o trabalho foi retomado em ondas no mesmo Astra 6.3 Persistente. GPS e áudio da banda, restaurados e revisados, publicados em conjunto sem sobrescrever alterações do usuário até `fc68993`. GPS retira marcador antigo após falha; áudio não carrega notas antigas e não toca nota 0 na saída no mesmo quadro. Sem novo disparo de build, sem Player.
+
+### 16h44 BRT — 106 commits da Infinity na main
+O usuário sinalizou que concluiu as mudanças feitas em paralelo. Após conferência, publicamos o par da revanche da Orla (`7d55683`, `75b9d58`) sobre `9c2457f`: preserva a chegada e reconsidera o voto somente quando os dois voltam aptos antes da expiração. Os cinco arquivos alterados pelo usuário permanecem byte a byte intactos. Nenhuma build disparada.

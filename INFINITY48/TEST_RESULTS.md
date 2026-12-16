@@ -63,3 +63,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 
 - `0d2cf3f` GPS: 40 verificações focadas, 9 QA independentes de HUD duplo, 314.893 radar e 614 falha/cursor. Cinco perfis C#. Marca manual/serviço e replay preservados.
 - `bc382e3` + `d662c16` áudio: revisados somente em conjunto; 7 grupos de bancada, 100 mil leituras estáveis/0 B no cenário, cinco perfis C#, 3 integrações locais do especialista. Unity Player e áudio físico não testados.
+
+- Orla sobre `9c2457f`: 8/8 cenários focados (24 conexões, 12 retornos), 94/94 sessão (252 conexões, 87 retornos, 25.665 passos), e suíte Leonida aprovada. Nos A/B anteriores, o resultado e a revanche falharam sem cada correção; QA independente 11/11 + 5/5, sem Player. A matriz complementar P50 foi 79/80 com uma hipótese inválida: no caso 250ms/10% o prazo venceu antes do primeiro retorno ao jogo. O protocolo 51 permanece o mesmo; não houve nova build.

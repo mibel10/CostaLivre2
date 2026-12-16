@@ -48,3 +48,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 Fila anterior concluída: `8dab6a4` áudio, `c7f2978` assentos, `dbe293d` fixture, `cda6cb6` Linux, `d913d8a` replay. Novas frentes retomam a partir da main sem alterações concorrentes no mesmo escopo.
 
 GPS `0d2cf3f` e áudio `bc382e3` + `d662c16` integrados. Corrida/revanche ainda não integrada: recuperação do diff e canários descritos; falta execução C#/TCP/KCP com cliente legítimo na base nova e segunda revisão.
+
+Orla 09+10 integrados juntos (`7d55683`, `75b9d58`) sobre as alterações concluídas pelo usuário em `9c2457f`. Encerrar pendência de reconexão da revanche.

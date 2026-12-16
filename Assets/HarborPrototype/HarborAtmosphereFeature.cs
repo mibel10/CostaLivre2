@@ -35,7 +35,9 @@ namespace CostaLivre
         private static float BlurFor(Camera camera) => motionCamera == camera.GetInstanceID() &&
             motionFrame == Time.frameCount ? motionStrength : 0f;
         private Material material;
-        private AtmospherePass pass;
+        private AtmospherePass pass, secondaryPass;
+        private Camera secondaryOwner;
+        internal static Camera SplitScreenCamera { get; set; }
 
         internal static bool Supported => SystemInfo.graphicsShaderLevel >= 35 &&
             SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormatUsage.Render) &&
@@ -55,18 +57,28 @@ namespace CostaLivre
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
+            if (secondaryOwner != SplitScreenCamera)
+            {
+                secondaryPass?.Dispose();
+                secondaryPass = null;
+                secondaryOwner = SplitScreenCamera;
+            }
             if (!Enabled)
                 return;
             Camera camera = renderingData.cameraData.camera;
             if (pass != null && material != null && camera != null && camera.cameraType == CameraType.Game && !camera.stereoEnabled &&
-                camera.CompareTag("MainCamera") && renderingData.cameraData.renderType == CameraRenderType.Base &&
-                renderingData.cameraData.postProcessEnabled)
+                renderingData.cameraData.renderType == CameraRenderType.Base)
             {
-                pass.ConfigureInput(BlurFor(camera) > 0f
+                bool secondary = camera == secondaryOwner;
+                if (!secondary && (!camera.CompareTag("MainCamera") || !renderingData.cameraData.postProcessEnabled))
+                    return;
+                // Cada viewport mede sua própria exposição, inclusive quando os dois são renderizados no mesmo quadro.
+                var currentPass = secondary ? (secondaryPass ??= new AtmospherePass(material, highQuality)) : pass;
+                currentPass.ConfigureInput(BlurFor(camera) > 0f
                     ? ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Motion
                     : Shader.GetGlobalVector(AtmospherePass.Mist).x > 0
                         ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
-                renderer.EnqueuePass(pass);
+                renderer.EnqueuePass(currentPass);
             }
         }
 
@@ -74,6 +86,9 @@ namespace CostaLivre
         {
             pass?.Dispose();
             pass = null;
+            secondaryPass?.Dispose();
+            secondaryPass = null;
+            secondaryOwner = null;
             CoreUtils.Destroy(material);
             material = null;
         }

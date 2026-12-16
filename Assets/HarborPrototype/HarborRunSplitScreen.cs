@@ -79,6 +79,7 @@ namespace CostaLivre
             secondCamera.depth = followCamera.depth + 1f;
             secondCamera.rect = new Rect(0f, 0f, 1f, .5f);
             secondCamera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
+            HarborAtmosphereFeature.SplitScreenCamera = secondCamera;
             singleViewport = followCamera.rect;
             followCamera.rect = new Rect(0f, .5f, 1f, .5f);
             PositionSecondCamera(false, true);
@@ -97,6 +98,8 @@ namespace CostaLivre
             secondArsenal.Dispose();
             secondBody.Release();
             Destroy(secondPlayer.gameObject);
+            if (ReferenceEquals(HarborAtmosphereFeature.SplitScreenCamera, secondCamera))
+                HarborAtmosphereFeature.SplitScreenCamera = null;
             if (secondCamera != null)
             {
                 secondCamera.enabled = false;

@@ -78,8 +78,11 @@ namespace CostaLivre
 
         // Não reusar história de luminância depois de uma troca de câmera,
         // perda de quadro de render, suspensão ou transição menu ↔ mundo.
+        // No mesmo mundo, reenquadrar uma foto ou abrir a pausa corta o
+        // histórico de movimento, mas conserva a referência de exposição.
         internal static bool PodeAdaptar(int camera, int anterior, bool mundo, bool mundoAnterior,
-            int quadro, int ultimo, float dt) => camera == anterior && mundo == mundoAnterior &&
-            ultimo == quadro - 1 && dt >= 0f && dt <= .25f;
+            int quadro, int ultimo, float dt, bool corte = false, bool congelado = false) =>
+            camera == anterior && mundo == mundoAnterior && ultimo == quadro - 1 &&
+            dt >= 0f && dt <= .25f && (!corte || congelado);
     }
 }

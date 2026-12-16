@@ -80,6 +80,20 @@ Confere(CostaFotografia.Corte(true, float.NaN, 1f, 0f, 15, 14, .02f), "Posição
 Confere(CostaFotografia.Corte(true, 0f, 1f, 0f, 15, 14, float.NaN), "Delta inválido.");
 Confere(CostaFotografia.Exposicao(float.NaN, float.NaN, .06f, false) == 0f, "Neutralidade para amostra inválida.");
 
+// A virada rápida na foto não deve reabrir o fotômetro. Uma interrupção
+// real, câmera nova ou troca de mundo ainda exigem uma primeira medição.
+foreach (bool pausa in new[] { false, true })
+foreach (bool corte in new[] { false, true })
+{
+    Confere(CostaClimaVisual.PodeAdaptar(3, 3, true, true, 10, 9, .02f, corte, pausa) == (!corte || pausa),
+        "Corte não deve mudar o EV congelado; retomada deve medir de novo.");
+    Confere(!CostaClimaVisual.PodeAdaptar(3, 4, true, true, 10, 9, .02f, corte, pausa), "Não herdar outra câmera.");
+    Confere(!CostaClimaVisual.PodeAdaptar(3, 3, true, false, 10, 9, .02f, corte, pausa), "Não herdar o menu.");
+    Confere(!CostaClimaVisual.PodeAdaptar(3, 3, true, true, 10, 8, .02f, corte, pausa), "Render interrompido.");
+    foreach (float dt in new[] { -.1f, .5f, float.NaN, float.PositiveInfinity })
+        Confere(!CostaClimaVisual.PodeAdaptar(3, 3, true, true, 10, 9, dt, corte, pausa), "Delta inválido no fotômetro.");
+}
+
 // Um perfil anterior pode trazer EV finito mas fora da faixa. O primeiro
 // quadro (inclusive com dt=0) já precisa ser seguro para o pós-processamento.
 foreach (float antigo in new[] { 16f, -16f, float.MaxValue, float.MinValue, float.NaN, float.PositiveInfinity })

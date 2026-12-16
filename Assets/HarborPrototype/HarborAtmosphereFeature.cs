@@ -142,12 +142,13 @@ namespace CostaLivre
                 TextureHandle previous = graph.ImportTexture(history[1 - writeIndex]);
                 TextureHandle current = graph.ImportTexture(history[writeIndex]);
                 writeIndex = 1 - writeIndex;
-                bool continuing = CostaClimaVisual.PodeAdaptar(camera.GetInstanceID(), lastCamera,
-                    world, lastWorld, Time.frameCount, lastFrame, Time.unscaledDeltaTime);
-                continuing &= cutCamera != camera.GetInstanceID() || cutFrame != Time.frameCount;
+                int cameraId = camera.GetInstanceID();
+                bool cut = cutCamera == cameraId && cutFrame == Time.frameCount;
+                bool continuing = CostaClimaVisual.PodeAdaptar(cameraId, lastCamera, world, lastWorld,
+                    Time.frameCount, lastFrame, Time.unscaledDeltaTime, cut, MeterPaused);
                 lastFrame = Time.frameCount;
                 lastWorld = world;
-                lastCamera = camera.GetInstanceID();
+                lastCamera = cameraId;
 
                 Draw(graph, "Costa scene luminance", 0, color, current, previous, History,
                     parameters: new Vector4(Mathf.Min(Time.unscaledDeltaTime, 0.1f), continuing ? 1 : 0,

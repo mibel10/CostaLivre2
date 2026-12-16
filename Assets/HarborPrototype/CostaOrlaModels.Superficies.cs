@@ -80,7 +80,10 @@ namespace CostaLivre
                 anisoLevel = 2
             };
             if (borracha) textura.wrapModeU = TextureWrapMode.Repeat;
-            var pixels = new Color32[largura * altura];
+            // Pneu: pintar o mip zero RGBA32 antes de Apply invalidar a vista.
+            // A estrada ainda precisa dos pixels depois do upload para gerar o barro.
+            var apoio = borracha ? null : new Color32[largura * altura];
+            var pixels = borracha ? textura.GetPixelData<Color32>(0).AsSpan() : apoio.AsSpan();
             uint semente = 2379;
             for (int y = 0; y < altura; y++)
                 for (int x = 0; x < largura; x++)
@@ -90,7 +93,7 @@ namespace CostaLivre
                     float u = (x + .5f) / largura, v = (y + .5f) / altura;
                     pixels[y * largura + x] = borracha ? Desenho(u, v, grao) : Poeira(u, v, grao);
                 }
-            textura.SetPixels32(pixels);
+            if (!borracha) textura.SetPixels32(apoio);
             textura.Apply(true, true);
             if (!borracha)
             {
@@ -103,8 +106,8 @@ namespace CostaLivre
                     wrapMode = TextureWrapMode.Clamp,
                     anisoLevel = 2
                 };
-                for (int i = 0; i < pixels.Length; i++) pixels[i] = TerraAcumulada(pixels[i]);
-                barro.SetPixels32(pixels);
+                for (int i = 0; i < apoio.Length; i++) apoio[i] = TerraAcumulada(apoio[i]);
+                barro.SetPixels32(apoio);
                 barro.Apply(true, true);
             }
             return textura;

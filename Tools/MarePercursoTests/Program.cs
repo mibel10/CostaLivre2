@@ -392,6 +392,7 @@ namespace CostaLivre
                 {
                     EtapaAtual(Capitulo.stages[i]);
                     Confirmar(i+1);
+                    if (numero == 1) VerificarAvisoDaCorrida();
                     etapas++;
                     if (i==0 && (numero is 1 or 5 or 8 or 9 or 11 or 14 or 15) &&
                         CostaCampaignExecution.Habilitada(Capitulo,Capitulo.stages[1],CampaignProgress))
@@ -417,6 +418,8 @@ namespace CostaLivre
                 Application.persistentDataPath=temp.FullName;
                 new HarborRun().TestarRetomadaReborn(temp.FullName);
                 new HarborRun().TestarProtegidos(temp.FullName);
+                new HarborRun().TestarAvisosDaReplica(temp.FullName, 720);
+                new HarborRun().TestarAvisosDaReplica(temp.FullName, 722);
                 for (int i=0;i<32;i++)
                 {
                     var jogo=new HarborRun();

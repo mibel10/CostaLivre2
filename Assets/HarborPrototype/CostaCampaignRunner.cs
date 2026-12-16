@@ -289,13 +289,18 @@ namespace CostaLivre
         internal string ExecucaoSolo => IsReplica || !Active ? null : soloRun;
         internal CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
+        // Uma réplica sem execução confirmada ainda não tem um alvo para mostrar.
+        // Não confundir a etapa zero com um pedido de espera ou reconexão.
+        private bool AguardandoExecucao(CostaCampaign.Node no) => IsReplica &&
+            (replicaRun == null || nodeId != no?.id || ReplicaState?.Invoke()?.runId != replicaRun);
         private Vector3 posicaoDaEscolha;
         internal Vector3? Objective
         {
             get
             {
                 CostaCampaign.Node node = Current;
-                if (node == null || node.ending != 0 || !CostaCampaign.ChoicePoint(node, out Vector3 anchor))
+                if (node == null || node.ending != 0 || failed || AguardandoExecucao(node) ||
+                    !CostaCampaign.ChoicePoint(node, out Vector3 anchor))
                     return null;
                 if (trecho.Aguardando && node.id == nodeId)
                 {
@@ -365,11 +370,12 @@ namespace CostaLivre
         {
             get
             {
-                if (failed && !string.IsNullOrEmpty(motivoDaFalha))
-                    return motivoDaFalha;
-                if (IsReplica && ReplicaState?.Invoke() == null)
-                    return L("Waiting for the host's campaign state", "Aguardando a campanha validada pelo anfitrião");
                 CostaCampaign.Node node = Current;
+                if (AguardandoExecucao(node))
+                    return L("Waiting for the host's campaign state", "Aguardando a campanha validada pelo anfitrião");
+                if (failed)
+                    return IsReplica ? L("Campaign interrupted · retry in the journal", "Campanha interrompida · retome no diário")
+                        : motivoDaFalha ?? L("Retry from the last checkpoint", "Retome do último checkpoint");
                 if (node == null)
                     return "";
                 CostaCampaign.Stage[] stages = node.stages;
@@ -507,7 +513,8 @@ namespace CostaLivre
         internal string Prompt(Vector3 player, string use)
         {
             CostaCampaign.Node node = Current;
-            if (node == null || node.ending != 0 || failed || complete || !CostaCampaign.TryPoint(node.anchor, out Vector3 anchor))
+            if (node == null || node.ending != 0 || failed || complete || AguardandoExecucao(node) ||
+                !CostaCampaign.TryPoint(node.anchor, out Vector3 anchor))
                 return "";
             CostaCampaign.Stage[] stages = node.stages;
             int idx = Mathf.Clamp(stageIndex, 0, (stages?.Length ?? 1) - 1);
@@ -1210,8 +1217,9 @@ namespace CostaLivre
                     "Patrulha na cola · não leve a polícia até a oficina do Rui"),
                 CostaCampaign.StageType.KeyChoice => L("All clear · walk to the alley behind the garage",
                     "Caminho livre · vá a pé ao beco atrás da oficina"),
-                _ => L("Port pass · Rui spotted a container number under the seal",
-                    "Crachá do porto · Rui achou o número de um contêiner sob o lacre")
+                null => L("Port pass · Rui spotted a container number under the seal",
+                    "Crachá do porto · Rui achou o número de um contêiner sob o lacre"),
+                _ => etapa.Title
             });
         }
 
@@ -1768,7 +1776,6 @@ namespace CostaLivre
                 else if (received.health == 0) kills++;
             }
             cachedStatus = null;
-            if (failed) motivoDaFalha = L("Campaign interrupted · retry in the journal", "Campanha interrompida · retome no diário");
         }
 
         private static bool Accessible(Vector3 from, Vector3 to) =>

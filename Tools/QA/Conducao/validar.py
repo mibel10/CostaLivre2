@@ -1,0 +1,64 @@
+"""Compila os métodos reais com sondas determinísticas (não executa o PhysX)."""
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+aqui = Path(__file__).resolve().parent
+assets = aqui.parents[2] / "Assets" / "HarborPrototype"
+
+
+def trecho(nome, inicio, fim=None):
+    texto = (assets / (nome + ".cs")).read_text(encoding="utf-8")
+    i = texto.index(inicio)
+    return texto[i:texto.index(fim, i) if fim else None]
+
+
+with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
+    pasta = Path(temp)
+    shutil.copyfile(aqui.parents[1] / "MarePercursoTests" / "MotorSimulado.cs", pasta / "MotorSimulado.cs")
+    shutil.copyfile(aqui / "Bancada.cs", pasta / "Bancada.cs")
+    rampas = trecho("CostaRampas", "using System.Collections.Generic;", "private readonly GameObject[]")
+    rampas += trecho("CostaRampas", "internal struct Voo")
+    (pasta / "CostaRampas.cs").write_text(rampas, encoding="utf-8")
+
+    metodos = trecho("CostaVehicle", "internal void StopForBoarding()", "internal float TopSpeed")
+    metodos += trecho("CostaVehicle", "internal bool TryBestExit(Vector3 pos,", "internal bool ValidNetworkTravel")
+    metodos += trecho("CostaVehicle", "private bool SimularAcrobacias(", "internal void AtualizarGrau(")
+    metodos += trecho("CostaVehicle", "internal void RestaurarNaVaga(", "ResetCombat();") + "}\n"
+    metodos += trecho("HarborRun", "private float CameraClearance(", "private void MovePlayer(")
+    metodos += trecho("HarborRunLocomocao", "private static float AlcanceAPe(", "\n    }")
+    saida = trecho("HarborRunCameraViaria", "if (!embarcando && inicioDaCabine > 0f)", "retomarFoco = Vector3.zero;")
+    (pasta / "Trechos.cs").write_text("""
+using UnityEngine;
+using Physics = CostaLivre.Sondas;
+using Mathf = CostaLivre.Calculo;
+using RaycastHit = CostaLivre.Contato;
+namespace CostaLivre;
+internal partial class CostaVehicle
+{
+""" + metodos + """
+    private void Sair(Vector3 centro)
+    {
+        var veiculo = this;
+        bool embarcando = false;
+        float inicioDaCabine = 1f;
+""" + saida + """
+    }
+}
+""", encoding="utf-8")
+
+    (pasta / "NuGet.Config").write_text("<configuration><packageSources><clear/></packageSources></configuration>")
+    (pasta / "Teste.csproj").write_text("""
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>0649;0414</NoWarn>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+</Project>
+""")
+    subprocess.run([os.environ.get("DOTNET", "dotnet"), "run", "-p:NuGetAudit=false"], cwd=pasta, check=True)

@@ -1,0 +1,175 @@
+// Sondas de contato injetadas. Não substituem validação de cena, PhysX ou renderização.
+using UnityEngine;
+
+namespace UnityEngine
+{
+    public partial struct Quaternion
+    {
+        public static Quaternion Inverse(Quaternion q) => Euler(0, -q.EulerAngles.y, 0);
+    }
+}
+
+namespace CostaLivre
+{
+    internal readonly record struct Contato(Collider collider, float distance, Vector3 normal = default);
+
+    internal static class Calculo
+    {
+        public static float Abs(float x) => MathF.Abs(x);
+        public static float Sign(float x) => MathF.Sign(x);
+        public static float Min(float x, float y) => MathF.Min(x, y);
+        public static float Max(float x, float y) => MathF.Max(x, y);
+        public static bool Approximately(float a, float b) => MathF.Abs(a - b) < .000001f;
+        public static float MoveTowards(float a, float b, float d) => Mathf.MoveTowards(a, b, d);
+    }
+
+    internal static class Sondas
+    {
+        internal const int DefaultRaycastLayers = 1;
+        internal static Vector3 LadoLivre;
+        internal static Contato[] Obstaculos = Array.Empty<Contato>();
+        internal static int BuscasCurtas;
+        internal static bool Raycast(Vector3 p, Vector3 d, out Contato piso, float max, int m, QueryTriggerInteraction t)
+        {
+            piso = new Contato(null, .5f, Vector3.up);
+            return true;
+        }
+        internal static bool CapsuleCast(Vector3 a, Vector3 b, float r, Vector3 dir, out Contato hit, float max,
+            int m, QueryTriggerInteraction t)
+        {
+            hit = new Contato(null, .04f);
+            return Vector3.Dot(dir, LadoLivre) < .99f;
+        }
+        internal static int SphereCastNonAlloc(Vector3 p, float r, Vector3 d, Contato[] hits, float max, int m,
+            QueryTriggerInteraction t)
+        {
+            if (hits.Length == 12) BuscasCurtas++;
+            int n = Math.Min(hits.Length, Obstaculos.Length);
+            Array.Copy(Obstaculos, hits, n);
+            return n;
+        }
+        internal static bool SphereCast(Vector3 p, float r, Vector3 d, out Contato contato, float max, int m,
+            QueryTriggerInteraction t)
+        {
+            contato = Obstaculos.MinBy(c => c.distance);
+            return contato.distance < max;
+        }
+    }
+
+    internal partial class CostaVehicle
+    {
+        private sealed class Raiz : Transform { public Vector3 right => rotation * Vector3.right; }
+        private readonly Raiz Root = new();
+        private readonly Collider player = new(), carro = new();
+        private readonly Contato[] cameraHits = new Contato[12];
+        private Contato[] contatosDaCameraViaria;
+        private readonly Vector3 olhoLocal = new(-.4f, 1.3f, .25f);
+        private (Vector3 position, Quaternion rotation) olhoDaSaida;
+        private Vector3 direitaDaSaida, ImpactPoint, ImpactDirection, ImpactNormal, pitDirecao, pitImpulso;
+        private (Quaternion RumoDaPorta, int LadoDaPorta) vehicleMotion;
+        private object DriveObstacle;
+        private CostaRampas.Voo vooDaRampa;
+        private float speed, slip, steeringInput, chassisPitch, chassisRoll, wheelVisualAngle, ImpactSpeed;
+        private float grau, GrauVisual, tombo, sentidoDoTombo, capotadoHa, pitRestante, pitDuracao, NitroCharge;
+        private bool Drifting, RiscandoAoFrear, NitroActive, IsBike, Wrecked;
+        private float Speed => MathF.Abs(speed);
+        private float Slip => slip;
+        private void PoseSteering() {}
+        private void AvaliarIncendioPorImpacto(float intensidade) {}
+        private int impactos, varreduras;
+        private float piso, teto = 10f;
+        private void RegisterDamage(bool impacto, float dano) => impactos++;
+        private bool OwnsCollider(Collider c) => c == carro;
+        private (Vector3, Quaternion) OlhoDaCabine() => (Root.position + Root.rotation * olhoLocal, Root.rotation);
+        private bool TryExit(Vector3 p, Quaternion q, int lado, out Vector3 destino)
+        {
+            destino = p + q * Vector3.right * lado;
+            return true;
+        }
+        private float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float max)
+        {
+            varreduras++;
+            return Math.Clamp(d.y > 0 ? teto - p.y : p.y - piso, 0f, max);
+        }
+
+        private int casos, erros;
+        private void Exigir(bool ok, string caso)
+        {
+            casos++;
+            if (!ok) { erros++; Console.Error.WriteLine("Falha: " + caso); }
+        }
+        private void Testar()
+        {
+            grau = GrauVisual = 15f;
+            tombo = 180f;
+            sentidoDoTombo = 1f;
+            capotadoHa = 2f;
+            vooDaRampa.Velocidade = 7f;
+            ImpactPoint = Vector3.one;
+            RestaurarNaVaga(Vector3.zero);
+            Exigir(grau == 0f && GrauVisual == 0f && tombo == 0f && sentidoDoTombo == 0f && capotadoHa == 0f
+                && vooDaRampa.Velocidade == 0f && ImpactPoint == Vector3.zero, "reinício durante manobra");
+            StopForBoarding();
+            for (int i = 0; i < 100; i++) SimularAcrobacias(0, .02f);
+            Exigir(varreduras == 0, "sem consulta vertical no plano");
+            foreach (float dt in new[] { .02f, 1f/60f, 1f/120f })
+            {
+                teto = 2.03f;
+                Root.position = Vector3.up * 2f;
+                vooDaRampa.Velocidade = 11f;
+                SimularAcrobacias(0, dt);
+                Exigir(Root.position.y == teto && vooDaRampa.Velocidade == 0f, $"teto {dt}");
+                impactos = 0;
+                piso = 1.5f;
+                Root.position = Vector3.up * 1.53f;
+                vooDaRampa.Velocidade = -9f;
+                for (int i = 0; i < 320; i++) SimularAcrobacias(0, dt);
+                Exigir(Root.position.y == piso && impactos == 1, $"laje com impacto único {dt}");
+                piso = 0f;
+                for (int i = 0; i < 100; i++) SimularAcrobacias(0, dt);
+                Exigir(Root.position.y == 0f && impactos == 2, $"queda após deixar laje {dt}");
+            }
+
+            var centro = new Vector3(10, 0, 20);
+            Root.position = new Vector3(3, 0, -6);
+            foreach (float angulo in new[] { -90f, 90f, 180f })
+            {
+                Quaternion rumo = Quaternion.Euler(0, angulo, 0);
+                vehicleMotion = (rumo, -1);
+                Sair(centro);
+                Exigir(olhoDaSaida.position == centro + rumo * olhoLocal && direitaDaSaida == rumo * Vector3.right
+                    && olhoDaSaida.rotation * Vector3.forward == rumo * Vector3.forward, $"janela a {angulo}°");
+                foreach (int lado in new[] { 1, -1 })
+                {
+                    Sondas.LadoLivre = rumo * Vector3.right * lado;
+                    Exigir(TryBestExit(centro, rumo, -lado, out int escolhido, out Vector3 saida)
+                        && escolhido == lado && saida == centro + Sondas.LadoLivre, $"calçada {angulo}° lado {lado}");
+                }
+            }
+
+            var parede = new Collider();
+            float Braco() => CameraClearance(Vector3.zero, Vector3.back, 6f, this);
+            Sondas.Obstaculos = new[] { new Contato(player, .12f), new Contato(carro, .3f), new Contato(parede, 3f) };
+            Exigir(MathF.Abs(Braco() - 2.93f) < .0001f, "ignora corredor e veículo");
+            Sondas.Obstaculos = new[] { new Contato(parede, .08f) };
+            Exigir(Braco() <= .08f, "parede quase colada ao pivô");
+            Sondas.BuscasCurtas = 0;
+            foreach (int n in new[] { 13, 23, 48, 60 })
+            {
+                Sondas.Obstaculos = Enumerable.Repeat(new Contato(parede, 5f), n).ToArray();
+                Sondas.Obstaculos[^1] = new Contato(parede, .6f);
+                float limite = Braco();
+                Exigir(limite > .5f && limite < .6f, $"parede omitida pelo primeiro lote ({n})");
+            }
+            Exigir(Sondas.BuscasCurtas == 1, "reúso do buffer ampliado");
+            Console.WriteLine($"Condução: {casos - erros}/{casos} casos .NET com contatos injetados.");
+        }
+
+        static int Main()
+        {
+            var teste = new CostaVehicle();
+            teste.Testar();
+            return teste.erros == 0 ? 0 : 1;
+        }
+    }
+}

@@ -4447,7 +4447,7 @@ namespace CostaLivre
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
             float ambience = aplicativoSuspenso || inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
-            sedeDaOrla?.AtualizarAmbiente(listenerArea, ambience > .65f && !fala && !palcoOcupado && heat < 3);
+            sedeDaOrla?.AtualizarAmbiente(listenerArea, ambience > .65f && !fala && !palcoOcupado && heat < 3, ambience > 0f);
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null,
                 score.CombatBlend, fala, palcoOcupado, policeSystem?.TemSireneAtiva == true);
@@ -4463,7 +4463,7 @@ namespace CostaLivre
         private void SilenciarAmbiencia()
         {
             effects?.PararVeiculo();
-            sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false);
+            sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false, false);
             urbanAudio?.Silenciar();
             city?.Interiors?.SilenciarAmbiencia();
             effects?.UpdateWorldAudio(false, Vector3.zero);

@@ -46,7 +46,7 @@ class HarborRun
         public void CancelarMedicaoInterrompida() {}
     }
     class Sede {
-        public void AtualizarAmbiente(Vector3 ponto, bool ativo) {}
+        public void AtualizarAmbiente(Vector3 ponto, bool ativo, bool vento = false) {}
     }
     class Efeitos {
         public void PararVeiculo() { Paradas++; }

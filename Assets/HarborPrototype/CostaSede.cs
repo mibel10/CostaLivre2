@@ -39,11 +39,14 @@ namespace CostaLivre
 
         internal static bool Perto(Vector3 pe, Vector3 marco) => (pe - marco).sqrMagnitude <= 3f * 3f;
 
-        private readonly AudioSource vizinhanca, conversaDoBar;
-        private float proximaVizinhanca, proximaDoBar;
+        private readonly AudioSource vizinhanca, conversaDoBar, ventoDaVila;
+        private const float NivelDoVento = .20f;
+        private float proximaVizinhanca, proximaDoBar, ganhoDoVento = NivelDoVento;
+        private bool ventoEmReproducao;
 
-        internal void AtualizarAmbiente(Vector3 ouvinte, bool ativo)
+        internal void AtualizarAmbiente(Vector3 ouvinte, bool ativo, bool manterVento)
         {
+            AtualizarVentoDaVila(manterVento);
             Conversa(vizinhanca, 2, ref proximaVizinhanca, 10f);
             Conversa(conversaDoBar, 3, ref proximaDoBar, 13f);
 
@@ -70,6 +73,27 @@ namespace CostaLivre
             }
         }
 
+        private void AtualizarVentoDaVila(bool ativo)
+        {
+            if (ventoDaVila == null) return;
+            float alvo = ativo ? NivelDoVento : 0f;
+            if (ganhoDoVento == alvo) return;
+            // O vento independe das conversas, mas não da presença no mapa.
+            float ganho = Mathf.MoveTowards(ganhoDoVento, alvo, Mathf.Min(.1f, Time.unscaledDeltaTime));
+            if (ganho == ganhoDoVento) return;
+            if (ativo && !ventoEmReproducao)
+            {
+                ventoEmReproducao = true;
+                ventoDaVila.Play();
+            }
+            ventoDaVila.volume = ganhoDoVento = ganho;
+            if (!ativo && ganho == 0f)
+            {
+                ventoDaVila.Stop();
+                ventoEmReproducao = false;
+            }
+        }
+
         internal CostaSede(HarborBlockout arte, Transform pai)
         {
             // A sala aberta já está na geometria da cidade; a faixa continua personalizável.
@@ -83,7 +107,8 @@ namespace CostaLivre
                 new Vector3(2.05f,.94f,.47f), Color.white, finish: HarborBlockout.Finish.Paint).GetComponent<Renderer>();
             destaques = new[] { faixa, tapete, bancada };
             vizinhanca = Som(pai, "Sede · vizinhança", Clube + new Vector3(0, 1.2f, 2.4f), "Conversation2", .14f, 16f);
-            Som(pai, "Vila · vento no cais", CostaArquipelago.Vila, "Wind", .20f, 25f, continuo:true);
+            ventoDaVila = Som(pai, "Vila · vento no cais", CostaArquipelago.Vila, "Wind", NivelDoVento, 25f, continuo:true);
+            ventoEmReproducao = ventoDaVila != null;
             conversaDoBar = Som(pai, "Bar · conversa", Boteco, "Conversation3", .16f, 13f);
         }
 

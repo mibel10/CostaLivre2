@@ -29,6 +29,7 @@ namespace CostaLivre
         private Vector3 ultimaVista;
         private bool alterada = true;
         private readonly Vector4[] fogLights = new Vector4[ScatteringLights];
+        private readonly Vector4 corDoHalo;
         private int activeLights;
         private int previousBudget;
         private int posteComSombra = -1;
@@ -41,6 +42,8 @@ namespace CostaLivre
         internal HarborStreetLights(Transform root, Shader shader)
         {
             this.root = root;
+            Color color = Warm.linear * Intensity;
+            corDoHalo = new Vector4(color.r, color.g, color.b, Mathf.Cos(OuterCone * Mathf.Deg2Rad * 0.5f));
             Material authored = Resources.Load<Material>("Harbor/StreetLamp");
             Diffuser = authored != null ? new Material(authored) : new Material(shader);
             Diffuser.name = "Street lamp diffuser";
@@ -117,18 +120,24 @@ namespace CostaLivre
                 candidatos = lamps.Selecionar(view.x, view.y, view.z, groupGlows, budget + 1, proximas);
             int count = Mathf.Min(budget, candidatos);
             float limite = candidatos > count ? Mathf.Sqrt(proximas[count].Distancia2) : ScanRange;
+            // Mesmas distâncias para a seleção, a atenuação e a penumbra.
+            System.Span<float> distancias = stackalloc float[MaxLights];
             int primeiro = -1, mantido = -1;
             for (int i = 0; i < count; i++)
             {
                 var p = proximas[i];
+                float distancia = distancias[i] = Mathf.Sqrt(p.Distancia2);
+                if (!sombrasDePoste) continue;
                 bool anterior = p.Id == posteComSombra;
+                // Depois do primeiro elegível só o poste anterior pode mudar a escolha.
+                if (primeiro >= 0 && !anterior) continue;
                 if (groupGlows[p.Grupo] < .25f || !CostaLuzDetalhe.SombraDoPoste(sombrasDePoste, level / 32f,
-                    Mathf.Sqrt(p.Distancia2), anterior)) continue;
+                    distancia, anterior)) continue;
                 if (anterior) mantido = i;
                 if (primeiro < 0) primeiro = i;
             }
             int sombra = mantido < 0 || primeiro >= 0 && CostaLuzDetalhe.TrocarPoste(
-                Mathf.Sqrt(proximas[primeiro].Distancia2), Mathf.Sqrt(proximas[mantido].Distancia2)) ? primeiro : mantido;
+                distancias[primeiro], distancias[mantido]) ? primeiro : mantido;
             posteComSombra = sombra >= 0 ? proximas[sombra].Id : -1;
             for (int i = 0; i < count; i++)
             {
@@ -136,13 +145,15 @@ namespace CostaLivre
                 Light light = lights[i];
                 var p = proximas[i];
                 Vector3 ponto = new(p.X, p.Y, p.Z);
-                if (!light.transform.position.Equals(ponto)) light.transform.position = ponto;
-                light.intensity = Intensity * groupGlows[p.Grupo] * AtenuacaoDaTroca(Mathf.Sqrt(p.Distancia2), limite);
+                Transform suporte = light.transform;
+                if (!suporte.position.Equals(ponto)) suporte.position = ponto;
+                float distancia = distancias[i];
+                light.intensity = Intensity * groupGlows[p.Grupo] * AtenuacaoDaTroca(distancia, limite);
                 var projetar = i == sombra ? LightShadows.Soft : LightShadows.None;
                 if (light.shadows != projetar) light.shadows = projetar;
                 if (i == sombra)
                     light.shadowStrength = Mathf.SmoothStep(0f, .61f,
-                        (17f - Mathf.Sqrt(p.Distancia2)) / 6f) * groupGlows[p.Grupo];
+                        (17f - distancia) / 6f) * groupGlows[p.Grupo];
                 if (!light.enabled)
                     light.enabled = true;
             }
@@ -156,9 +167,7 @@ namespace CostaLivre
                 // Não transferir o brilho do poste aceso ao que ainda está apagado.
                 Shader.SetGlobalVector(FogWeights, new Vector4(lights[0].intensity / Intensity,
                     fogCount > 1 ? lights[1].intensity / Intensity : 0f, 0f, 0f));
-                Color color = Warm.linear * Intensity;
-                Shader.SetGlobalVector(FogLightColor, new Vector4(color.r, color.g, color.b,
-                    Mathf.Cos(OuterCone * Mathf.Deg2Rad * 0.5f)));
+                Shader.SetGlobalVector(FogLightColor, corDoHalo);
                 Shader.SetGlobalVectorArray(FogLights, fogLights);
             }
             Shader.SetGlobalFloat(FogLightCount, fogCount);

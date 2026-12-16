@@ -413,6 +413,7 @@ namespace CostaLivre
             internal CostaWire Wire;
             internal Peer ConviteEquipeDe;
             internal int EquipeConvidada;
+            internal uint RevisaoDosConvites, RevisaoDoAutorDoConvite;
             internal float ConviteEquipeAte, ProximoConviteEquipe;
             internal readonly RosterEntry Roster=new();
             internal Avatar Pose;
@@ -1859,6 +1860,7 @@ namespace CostaLivre
                             peer.Pose.playing = false;
                             peer.Pose.revision++;
                             RestaurarEquipeDepoisDaQueda(peer);
+                            RestaurarConviteDepoisDaQueda(peer, saved, now);
                             ResetMotion(peer);
                             peer.BancoAoCair = saved.BancoAoCair;
                             peer.NextRoll = saved.NextRoll;
@@ -3908,7 +3910,7 @@ namespace CostaLivre
             SairDoMergulho(peer, false);
             peer.Pose.police = police;
             if (police)
-                peer.Pose.squad = 0;
+                DefinirEsquadrao(peer, 0);
             if (police && peer.NextPayroll == 0) peer.NextPayroll = Time.realtimeSinceStartup+300;
             peer.Pose.seat = peer.Pose.lift = -1;
             peer.DispatchSince = -1;

@@ -118,11 +118,16 @@ namespace CostaLivre
                     membro.Pose.id != pedido.index || membro.Pose.squad != grupo || membro.Pose.police)
                     continue;
                 if (pedido.type == "squad_leader")
+                {
+                    // Na equipe fechada a autorização pertence à liderança atual.
+                    // Não reative convites antigos se o cargo voltar depois.
+                    if (politica.Privado) origem.RevisaoDosConvites++;
                     politica.Lider = membro.Pose.id;
+                }
                 else if (!TemGolpeAtivo(membro.ResumeKey) && politica.Removidos.Count < MaxPlayers * 4)
                 {
                     politica.Removidos.Add(membro.ResumeKey);
-                    membro.Pose.squad = 0;
+                    DefinirEsquadrao(membro, 0);
                 }
                 break;
             }
@@ -150,6 +155,7 @@ namespace CostaLivre
         {
             if (destino.ConviteEquipeDe is not { Ready: true, Wire: { Closed: false }, Pose: { police: false } } autor ||
                 autor.Pose.squad <= 0 || autor.Pose.squad != destino.EquipeConvidada ||
+                autor.RevisaoDosConvites != destino.RevisaoDoAutorDoConvite ||
                 destino.Pose.police || destino.Pose.squad != 0 || agora >= destino.ConviteEquipeAte)
                 return false;
             return !politicasEsquadrao.TryGetValue(autor.Pose.squad, out var politica) ||
@@ -170,6 +176,17 @@ namespace CostaLivre
             vista.segundos = Mathf.CeilToInt(destino.ConviteEquipeAte - agora);
             vista.nome = destino.ConviteEquipeDe.Pose.name;
             return vista;
+        }
+
+        private void RestaurarConviteDepoisDaQueda(Peer novo, Peer reserva, float agora)
+        {
+            // O convite é do host, vinculado à identidade e à conexão do autor.
+            // Uma reconexão do destinatário não antecipa o aceite nem renova o prazo.
+            if (!ConviteVigente(reserva, agora)) return;
+            novo.ConviteEquipeDe = reserva.ConviteEquipeDe;
+            novo.EquipeConvidada = reserva.EquipeConvidada;
+            novo.RevisaoDoAutorDoConvite = reserva.RevisaoDoAutorDoConvite;
+            novo.ConviteEquipeAte = reserva.ConviteEquipeAte;
         }
 
         private void LerConviteEsquadrao(ConviteEsquadrao convite) =>
@@ -201,6 +218,7 @@ namespace CostaLivre
                 {
                     destino.ConviteEquipeDe = origem;
                     destino.EquipeConvidada = origem.Pose.squad;
+                    destino.RevisaoDoAutorDoConvite = origem.RevisaoDosConvites;
                     destino.ConviteEquipeAte = agora + 30f;
                     break;
                 }
@@ -262,13 +280,22 @@ namespace CostaLivre
             PushChat("", $"{NomeDoSinal(tipo)} · {sinal.name}", system: true);
         }
 
+        // O mesmo número é reutilizado quando o fundador recria seu grupo.
+        // Um convite anterior não vale se o autor rompeu o vínculo.
+        private static void DefinirEsquadrao(Peer peer, int grupo)
+        {
+            if (peer.Pose.squad == grupo) return;
+            peer.Pose.squad = grupo;
+            peer.RevisaoDosConvites++;
+        }
+
         private void ChangeSquad(Peer peer, int id, bool convidado = false)
         {
             if (HostUsesChaosRounds)
                 return;
             if (id == 0)
             {
-                peer.Pose.squad = 0;
+                DefinirEsquadrao(peer, 0);
                 return;
             }
             if (peer.Pose.police || id < 0)
@@ -296,7 +323,7 @@ namespace CostaLivre
                         if (other.Ready && other.Pose.squad == id)
                             count++;
                     if (count < 4)
-                        peer.Pose.squad = id;
+                        DefinirEsquadrao(peer, id);
                 }
                 return;
             }
@@ -307,7 +334,7 @@ namespace CostaLivre
             if (members is > 0 and < 4)
             {
                 if (convidado) politica?.Removidos.Remove(peer.ResumeKey);
-                peer.Pose.squad = id;
+                DefinirEsquadrao(peer, id);
             }
         }
 
@@ -322,7 +349,7 @@ namespace CostaLivre
                     membros++;
             if (peer.Pose.police || membros >= 4)
             {
-                peer.Pose.squad = 0;
+                DefinirEsquadrao(peer, 0);
                 return;
             }
 
@@ -336,7 +363,7 @@ namespace CostaLivre
                 plano.fase != CostaHeistPlan.Fase.PagamentoPendente &&
                 (!plano.pausa || AgoraDoGolpe < plano.pausaAte) && plano.Indice(peer.ResumeKey) >= 0;
             if (!vinculoDoPlano && !VinculoDaCampanha(peer, equipe))
-                peer.Pose.squad = 0;
+                DefinirEsquadrao(peer, 0);
         }
 
         private static bool SquadMates(Peer first, Peer second) =>

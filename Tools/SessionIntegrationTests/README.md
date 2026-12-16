@@ -60,6 +60,9 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   impacto de pouso, a decisão de preservar o banco ou a replicação.
 - `equipeprivada` e `retomadasocial`: dissolução e recriação de equipes,
   reserva para ausentes e intervalos de chat, sinal e convite após a queda.
+- `retomadaconvite` e `retomadaconviteKcp`: duas reconexões do destinatário
+  preservam o convite sem renovar o prazo. Expiração, transferência de liderança
+  e recriação da equipe não reapresentam o convite anterior.
 - `retomadaKcp`: retenção de datagramas por 5,25 s após a admissão; confirma
   que o canal ativo não é descartado antes da primeira réplica.
 - `entrega`: dupla, carga e escolta recuperadas no checkpoint, falha de escrita,

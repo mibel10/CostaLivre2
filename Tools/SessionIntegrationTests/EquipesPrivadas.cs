@@ -154,6 +154,86 @@ namespace CostaLivre
             Verificar(colega.UltimoSinal.Expira == 0, "o sinal ficou pendente após remoção da equipe");
         }
 
+        private static void TestarRetomadaDeConvite(RedeKcp rede = null)
+        {
+            using var l = new Laboratorio(3, rede: rede);
+            var lider = l.salas[1];
+            var convidado = l.salas[2];
+            int id = l.Id(1);
+            l.Formar(1, 0);
+            lider.PedirPrivacidadeEsquadrao(true);
+            l.Esperar(() => l.Host.politicasEsquadrao.TryGetValue(id, out var regra) && regra.Privado,
+                "privacidade aplicada");
+
+            float Convidar()
+            {
+                l.Esperar(() => l.Agora >= l.Par(1).ProximoConviteEquipe, "intervalo entre convites");
+                lider.ConvidarParaEsquadrao(l.Id(2));
+                l.Esperar(() => convidado.ConviteDeEsquadrao?.id == id, "convite recebido");
+                return l.Par(2).ConviteEquipeAte;
+            }
+
+            float prazo = Convidar();
+            for (int vez = 0; vez < 2; vez++)
+            {
+                l.Cair(2);
+                l.Voltar(2);
+                Verificar(l.Agora < prazo && convidado.ConviteDeEsquadrao is { segundos: > 0 }
+                    && convidado.ConviteDeEsquadrao.grupo == id && l.Par(2).ConviteEquipeAte == prazo,
+                    "o destinatário perdeu o convite válido ao voltar, ou ganhou prazo novo");
+            }
+            convidado.ResponderConviteEsquadrao(true);
+            l.Esperar(() => convidado.Local.squad == id && convidado.ConviteDeEsquadrao == null,
+                "entrada na equipe privada com o convite restaurado");
+            convidado.RequestSquad(0);
+            l.Esperar(() => convidado.Local.squad == 0, "saída voluntária");
+
+            prazo = Convidar();
+            l.Cair(2);
+            l.Esperar(() => l.Agora >= prazo, "fim do prazo original", 160, .25f);
+            l.Voltar(2);
+            Verificar(convidado.ConviteDeEsquadrao == null && l.Par(2).ConviteEquipeDe == null,
+                "convite expirado foi restaurado");
+
+            void DevolverLideranca()
+            {
+                l.Host.PedirLiderEsquadrao(id);
+                l.Esperar(() => lider.SquadRoster.Any(p => p.squad == id && p.liderEsquadrao == id), "liderança devolvida");
+            }
+
+            for (int caso = 0; caso < 2; caso++)
+            {
+                prazo = Convidar();
+                l.Cair(2);
+                lider.PedirLiderEsquadrao(l.Id(0));
+                l.Esperar(() => l.Host.SquadRoster.Any(p => p.squad == id && p.liderEsquadrao == l.Id(0)),
+                    "transferência de liderança durante a queda");
+                if (caso == 1) DevolverLideranca();
+                l.Voltar(2);
+                Verificar(l.Agora < prazo && convidado.ConviteDeEsquadrao == null && l.Par(2).ConviteEquipeDe == null,
+                    "convite privado foi restaurado após o autor perder a liderança");
+                if (caso == 0) DevolverLideranca();
+            }
+
+            prazo = Convidar();
+            l.Cair(2);
+            l.Host.RequestSquad(0);
+            l.Esperar(() => l.Host.Local.squad == 0, "saída do anfitrião da equipe");
+            lider.RequestSquad(0);
+            l.Esperar(() => lider.Local.squad == 0, "o autor encerrou a equipe");
+            l.Formar(1);
+            lider.PedirPrivacidadeEsquadrao(true);
+            l.Esperar(() => lider.SquadRoster.Any(p => p.squad == id && p.esquadraoPrivado),
+                "equipe recriada com o mesmo número");
+            l.Voltar(2);
+            Verificar(l.Agora < prazo && convidado.ConviteDeEsquadrao == null && l.Par(2).ConviteEquipeDe == null &&
+                convidado.Local.squad == 0, "convite de equipe dissolvida foi restaurado");
+            Convidar();
+            convidado.ResponderConviteEsquadrao(true);
+            l.Esperar(() => convidado.Local.squad == id && convidado.ConviteDeEsquadrao == null,
+                "o convite novo funciona após recriar a equipe");
+        }
+
         private static void TestarRetomadaSocial()
         {
             using var l = new Laboratorio(3);

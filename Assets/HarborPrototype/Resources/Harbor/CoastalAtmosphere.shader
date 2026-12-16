@@ -79,10 +79,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
             return lerp(previousEV, targetEV, 1 - exp(-_CostaMeterParams.x * speed));
         }
 
-        float3 MovingColor(float2 uv, float3 scene)
+        float3 MovingColor(float2 uv, float3 scene, float rawDepth, float depth)
         {
-            float rawDepth = SampleSceneDepth(uv);
-            float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
             if (!IsFinite(depth) || depth >= _ProjectionParams.z * .99)
                 return scene;
             float3 positionWS = WorldPoint(uv, rawDepth);
@@ -127,56 +125,63 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         {
             float2 uv = input.texcoord;
             float3 scene = SceneColor(uv);
-            UNITY_BRANCH if (_CostaObjectBlur > .001)
-                scene = MovingColor(uv, scene);
-            if (_CostaMeterParams.x > 0.5)
+            // O desfoque e a bruma leem o mesmo pixel central da mesma textura.
+            // Fora do mundo e sem desfoque, a câmera pode nem fornecer profundidade.
+            bool desfoque = _CostaObjectBlur > .001;
+            bool bruma = _CostaMeterParams.x > 0.5;
+            UNITY_BRANCH if (desfoque || bruma)
             {
-                // Bilateral upsampling avoids halos where the half resolution fog crosses silhouettes.
-                float2 texel = _CostaMeterParams.yz;
-                float2 pixel = uv / texel - 0.5;
-                float2 lower = floor(pixel);
-                float2 mixWeight = frac(pixel);
                 float rawDepth = SampleSceneDepth(uv);
                 float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
-                // Só colore a geometria visível: a própria skybox já trata o horizonte.
-                UNITY_BRANCH if (_CostaOcasoPorAltitude.x > .002 && depth < _ProjectionParams.z * .99)
+                UNITY_BRANCH if (desfoque)
+                    scene = MovingColor(uv, scene, rawDepth, depth);
+                if (bruma)
                 {
-                    float3 world = WorldPoint(uv, rawDepth);
-                    if (CostaFinito3(world))
+                    // Bilateral upsampling avoids halos where the half resolution fog crosses silhouettes.
+                    float2 texel = _CostaMeterParams.yz;
+                    float2 pixel = uv / texel - 0.5;
+                    float2 lower = floor(pixel);
+                    float2 mixWeight = frac(pixel);
+                    // Só colore a geometria visível: a própria skybox já trata o horizonte.
+                    UNITY_BRANCH if (_CostaOcasoPorAltitude.x > .002 && depth < _ProjectionParams.z * .99)
                     {
-                        float roof = smoothstep(_CostaOcasoPorAltitude.y, _CostaOcasoPorAltitude.z, world.y);
-                        float separation = smoothstep(5, 28, depth);
-                        float3 coastShade = float3(.86, .90, .98);
-                        float3 rooftopGold = float3(1.23, 1.045, .78);
-                        scene *= lerp(1, lerp(coastShade, rooftopGold, roof),
-                            _CostaOcasoPorAltitude.x * separation);
+                        float3 world = WorldPoint(uv, rawDepth);
+                        if (CostaFinito3(world))
+                        {
+                            float roof = smoothstep(_CostaOcasoPorAltitude.y, _CostaOcasoPorAltitude.z, world.y);
+                            float separation = smoothstep(5, 28, depth);
+                            float3 coastShade = float3(.86, .90, .98);
+                            float3 rooftopGold = float3(1.23, 1.045, .78);
+                            scene *= lerp(1, lerp(coastShade, rooftopGold, roof),
+                                _CostaOcasoPorAltitude.x * separation);
+                        }
                     }
-                }
-                float4 volume;
-                // No perfil econômico, uma leitura linear em planos contínuos.
-                // Preserve as quatro amostras com guia de profundidade nas bordas.
-                float salto = fwidth(depth);
-                UNITY_BRANCH if (_CostaMeterParams.w > .5 && salto < max(.005, depth * .002))
-                    volume = SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_LinearClamp, uv, 0);
-                else
-                {
-                    float4 sum = 0;
-                    float weights = 0;
-                    [unroll] for (int i = 0; i < 4; i++)
+                    float4 volume;
+                    // No perfil econômico, uma leitura linear em planos contínuos.
+                    // Preserve as quatro amostras com guia de profundidade nas bordas.
+                    float salto = fwidth(depth);
+                    UNITY_BRANCH if (_CostaMeterParams.w > .5 && salto < max(.005, depth * .002))
+                        volume = SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_LinearClamp, uv, 0);
+                    else
                     {
-                        float2 offset = float2(i & 1, i >> 1);
-                        float2 tap = saturate((lower + offset + 0.5) * texel);
-                        float2 bilinear = lerp(1 - mixWeight, mixWeight, offset);
-                        float difference = abs(EyeDepth(tap) - depth) / max(0.35, depth * 0.04);
-                        float weight = max(0.001, bilinear.x * bilinear.y) * exp2(-difference);
-                        sum += SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, tap, 0) * weight;
-                        weights += weight;
+                        float4 sum = 0;
+                        float weights = 0;
+                        [unroll] for (int i = 0; i < 4; i++)
+                        {
+                            float2 offset = float2(i & 1, i >> 1);
+                            float2 tap = saturate((lower + offset + 0.5) * texel);
+                            float2 bilinear = lerp(1 - mixWeight, mixWeight, offset);
+                            float difference = abs(EyeDepth(tap) - depth) / max(0.35, depth * 0.04);
+                            float weight = max(0.001, bilinear.x * bilinear.y) * exp2(-difference);
+                            sum += SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, tap, 0) * weight;
+                            weights += weight;
+                        }
+                        volume = weights > 0.0001 ? sum / weights :
+                            SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, uv, 0);
                     }
-                    volume = weights > 0.0001 ? sum / weights :
-                        SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, uv, 0);
+                    if (CostaFinito3(volume.rgb) && IsFinite(volume.a))
+                        scene = scene * volume.a + volume.rgb;
                 }
-                if (CostaFinito3(volume.rgb) && IsFinite(volume.a))
-                    scene = scene * volume.a + volume.rgb;
             }
             float ev = LOAD_TEXTURE2D(_CostaExposure, int2(0, 0)).r;
             float exposure = IsFinite(ev) ? exp2(clamp(ev, -0.72, 0.68)) : 1;

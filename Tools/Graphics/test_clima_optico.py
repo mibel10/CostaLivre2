@@ -68,6 +68,20 @@ class ClimaOptico(unittest.TestCase):
             self.assertLess(h + .14 * min(1, i*.5), -.65 + .075 - .19)
         self.assertTrue(all(x > y for x, y in zip(alturas, alturas[1:])))
 
+    def test_profundidade_compartilhada_sem_ler_camera_do_menu(self):
+        movimento, composicao = ATMO.split("float3 MovingColor(", 1)[1].split("float4 Composite(", 1)
+        composicao = composicao.split("ENDHLSL", 1)[0]
+        self.assertNotIn("SampleSceneDepth(uv)", movimento)
+        self.assertEqual(composicao.count("SampleSceneDepth(uv)"), 1)
+        self.assertIn("bool desfoque = _CostaObjectBlur > .001;", composicao)
+        self.assertIn("bool bruma = _CostaMeterParams.x > 0.5;", composicao)
+        self.assertRegex(composicao, r"if \(desfoque \|\| bruma\)\s*\{\s*float rawDepth = SampleSceneDepth\(uv\);"
+                                    r"\s*float depth = LinearEyeDepth\(rawDepth, _ZBufferParams\);")
+        self.assertIn("MovingColor(uv, scene, rawDepth, depth)", composicao)
+        for bloco in (movimento, composicao):
+            self.assertIn("EyeDepth(tap)", bloco)
+            self.assertIn("WorldPoint(uv, rawDepth)", bloco)
+
     def test_volume_isolado_sem_ler_atras_da_parede(self):
         self.assertIn("min(distancia, meio + meiaCorda)", ATMO)
         self.assertIn("CostaBruma(direction, rayLength", ATMO)

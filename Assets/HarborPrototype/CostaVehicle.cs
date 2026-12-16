@@ -867,6 +867,7 @@ namespace CostaLivre
         {
             grau = GrauVisual = 0f;
             vooDaRampa = default;
+            PousoPendente = false;
             tombo = sentidoDoTombo = capotadoHa = 0f;
             speed = slip = steeringInput = wheelVisualAngle = 0;
             Drifting = RiscandoAoFrear = false;
@@ -1559,6 +1560,7 @@ namespace CostaLivre
 
         private float grau;
         private CostaRampas.Voo vooDaRampa;
+        internal bool PousoPendente { get; private set; }
         private float tombo, sentidoDoTombo, capotadoHa;
         internal float GrauVisual { get; private set; }
 
@@ -1575,6 +1577,7 @@ namespace CostaLivre
             // A rampa é analítica, mas o trajeto vertical também precisa
             // respeitar lajes, passarelas e o teto dos túneis no modo local.
             float curso = Mathf.Abs(y - posicao.y);
+            bool apoiado = false;
             if (curso > 0f)
             {
                 float sinal = Mathf.Sign(y - posicao.y);
@@ -1582,9 +1585,11 @@ namespace CostaLivre
                 if (livre < curso)
                 {
                     y = posicao.y + sinal * livre;
+                    apoiado = sinal < 0f;
                     vooDaRampa.Colidir(sinal, ref impacto);
                 }
             }
+            PousoPendente = !apoiado && !vooDaRampa.NaRampa && y > .001f;
             if (impacto > 5f) RegisterDamage(true, impacto * 2f);
             if (!IsBike && impacto > 8f && Mathf.Abs(Slip) > 7f) ComecarCapotamento(Mathf.Sign(Slip));
 

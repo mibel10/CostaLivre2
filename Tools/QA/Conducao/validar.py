@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     metodos += trecho("CostaVehicle", "internal bool TryBestExit(Vector3 pos,", "internal bool ValidNetworkTravel")
     metodos += trecho("CostaVehicle", "private bool SimularAcrobacias(", "internal void AtualizarGrau(")
     metodos += trecho("CostaVehicle", "internal void RestaurarNaVaga(", "ResetCombat();") + "}\n"
+    metodos += trecho("HarborRun", "private bool CoastIdleVehicles(", "if (checkPedestrians &&") + "} return moved; }\n"
     metodos += trecho("HarborRun", "private float CameraClearance(", "private void MovePlayer(")
     metodos += trecho("HarborRunLocomocao", "private static float AlcanceAPe(", "\n    }")
     saida = trecho("HarborRunCameraViaria", "if (!embarcando && inicioDaCabine > 0f)", "retomarFoco = Vector3.zero;")
@@ -35,6 +36,7 @@ using UnityEngine;
 using Physics = CostaLivre.Sondas;
 using Mathf = CostaLivre.Calculo;
 using RaycastHit = CostaLivre.Contato;
+using Vector2 = CostaLivre.Comando;
 namespace CostaLivre;
 internal partial class CostaVehicle
 {

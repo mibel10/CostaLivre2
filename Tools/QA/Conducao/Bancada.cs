@@ -11,6 +11,7 @@ namespace UnityEngine
 
 namespace CostaLivre
 {
+    internal readonly struct Comando { public static Comando zero => default; }
     internal readonly record struct Contato(Collider collider, float distance, Vector3 normal = default);
 
     internal static class Calculo
@@ -76,7 +77,19 @@ namespace CostaLivre
         private float Slip => slip;
         private void PoseSteering() {}
         private void AvaliarIncendioPorImpacto(float intensidade) {}
-        private int impactos, varreduras;
+        private sealed class Trafego { internal CostaVehicle[] VehiclesForAudio; }
+        private Trafego traffic;
+        private CostaVehicle car;
+        private CostaVehicle[] cars, soloFleet;
+        private bool RetiradoDoFluxo, PousoPendente;
+        private (bool Online, bool Hosting) session;
+        private int impactos, varreduras, chamadas;
+        private bool Drive(Comando entrada, bool freio, bool acrobacias = false)
+        {
+            chamadas++;
+            return acrobacias && SimularAcrobacias(0, .02f);
+        }
+
         private float piso, teto = 10f;
         private void RegisterDamage(bool impacto, float dano) => impactos++;
         private bool OwnsCollider(Collider c) => c == carro;
@@ -129,6 +142,31 @@ namespace CostaLivre
                 for (int i = 0; i < 100; i++) SimularAcrobacias(0, dt);
                 Exigir(Root.position.y == 0f && impactos == 2, $"queda após deixar laje {dt}");
             }
+
+            // O carro passa pela ponta da rampa, perde o condutor e para
+            // horizontalmente. O host não deve ganhar uma segunda simulação.
+            cars = soloFleet = new[] { this };
+            teto = 8f;
+            Root.position = new Vector3(-22, 0, 192.75f);
+            SimularAcrobacias(0, .02f);
+            Root.position += Vector3.forward * .2f;
+            SimularAcrobacias(0, .02f);
+            Root.position += Vector3.forward * .2f;
+            speed = 10f;
+            float altura = Root.position.y;
+            CoastIdleVehicles();
+            Exigir(Root.position.y > altura, "decolagem depois de perder o condutor");
+            speed = 0f;
+            session.Hosting = true;
+            altura = Root.position.y;
+            CoastIdleVehicles();
+            Exigir(Root.position.y == altura, "host sem dupla simulação");
+            session.Hosting = false;
+            for (int i = 0; i < 100; i++) CoastIdleVehicles();
+            Exigir(Root.position.y == 0f, "pouso sem condutor nem velocidade horizontal");
+            chamadas = 0;
+            for (int i = 0; i < 100; i++) CoastIdleVehicles();
+            Exigir(chamadas == 0, "não simula carro já estacionado");
 
             var centro = new Vector3(10, 0, 20);
             Root.position = new Vector3(3, 0, -6);

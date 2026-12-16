@@ -357,7 +357,7 @@ static class Jornada
         dedo.phase.value=cancelar?TouchPhase.Canceled:fim?TouchPhase.Ended:inicio?TouchPhase.Began:TouchPhase.Moved;
         return dedo;
     }
-    static void Dedos(params Finger[] amostras)=>Touchscreen.current=new(){touches=amostras};
+    static void Dedos(params Finger[] amostras)=>Touchscreen.current=new(){touches=new(amostras)};
 
     static void ReconectarDupla()
     {
@@ -593,6 +593,22 @@ static class Jornada
         long alocado=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<10000;i++) hud.Update(true,false,false);
         Ver(GC.GetAllocatedBytesForCurrentThread()==alocado,"captura em estado estável não aloca na bancada");
+        // A captura só precisa do ID uma vez por quadro, e apenas o manche usa
+        // a posição corrente. Uma tela maior não pode truncar contatos.
+        var muitos=Enumerable.Range(1,70).Select(i=>Novo(i,1203,648)).ToArray();
+        muitos[^1]=Novo(70,179,590);
+        Dedos(muitos);
+        hud.ResetInput(); hud.Update(true,false,false);
+        Ver(hud.DedoOcupado(70) && hud.Pressed(CostaTouch.Control.Move),"manche no último slot");
+        foreach(var dedo in muitos) dedo.press.wasPressedThisFrame=false;
+        hud.Update(true,false,false);
+        Ver(muitos.All(d=>d.touchId.leituras==2) && muitos.Take(69).All(d=>d.position.leituras==0) &&
+            muitos[^1].position.leituras==2,"uma leitura por ID e posição só no manche");
+        alocado=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<1000;i++)hud.Update(true,false,false);
+        Ver(GC.GetAllocatedBytesForCurrentThread()==alocado,"sem alocações recorrentes com 70 contatos");
+        Dedos(); hud.Update(true,false,false);
+        Ver(!hud.DedoOcupado(70) && !hud.Down(CostaTouch.Control.Move),"trocar a tela descarta contatos");
         hud.ResetInput();
         Dedos(Novo(10,179,590)); hud.Update(true,false,false);
         Ver(hud.Down(CostaTouch.Control.Move),"manche");

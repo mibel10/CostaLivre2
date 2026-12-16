@@ -201,17 +201,32 @@ namespace CostaLivre
         internal static bool VisivelComArmaGuardada(Control controle, bool ocultar) =>
             !ocultar || controle is not (Control.Aim or Control.Fire or Control.Holster);
 
+        // Dispositivos fora do padrão podem anunciar dezenas de slots. Reusar
+        // só o espaço numérico: não guardar referências ao dispositivo nem
+        // consultar uma posição que não tenha sido escrita nesta atualização.
+        private (int Slot, int Id, bool Iniciou, bool Breve)[] espacoExtra;
+
         // A lista do Input System é ordenada por slot, não pela hora do evento.
         // No mesmo quadro o substituto pode chegar antes do Ended do dono antigo.
         // Reutilizar down como marca de continuidade antes de processar os inícios.
-        private void PrepararCapturas(Touchscreen tela)
+        // Só os contatos ativos ou breves passam à segunda etapa.
+        private int PrepararCapturas(Touchscreen tela, Span<(int Slot, int Id, bool Iniciou, bool Breve)> amostras)
         {
+            var slots = tela.touches;
+            int total = 0;
             Array.Clear(down, 0, down.Length);
             bool manterOlhar = false;
-            foreach (var dedo in tela.touches)
+            for (int i = 0; i < slots.Count; i++)
             {
-                if (!dedo.press.isPressed || dedo.press.wasPressedThisFrame) continue;
+                var dedo = slots[i];
+                bool ativo = dedo.press.isPressed;
+                bool iniciou = dedo.press.wasPressedThisFrame;
+                // Um toque muito curto pode chegar e terminar no mesmo quadro.
+                if (!ativo && !(iniciou && dedo.press.wasReleasedThisFrame &&
+                    dedo.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended)) continue;
                 int id = dedo.touchId.ReadValue();
+                amostras[total++] = (i, id, iniciou, !ativo);
+                if (iniciou) continue;
                 if (lookFinger == id) manterOlhar = true;
                 int indice = Array.IndexOf(fingers, id);
                 if (indice >= 0) down[indice] = true;
@@ -219,6 +234,7 @@ namespace CostaLivre
             if (!manterOlhar) lookFinger = -1;
             for (int i = 0; i < fingers.Length; i++)
                 if (!down[i]) fingers[i] = -1;
+            return total;
         }
 
         internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false)
@@ -238,23 +254,26 @@ namespace CostaLivre
             FitLayout();
             if (anterior != layoutArea) ResetInput();
             contextoAnterior = contexto;
-            PrepararCapturas(screen);
+            var slots = screen.touches;
+            const int limitePilha = 64;
+            if (slots.Count > limitePilha && (espacoExtra == null || espacoExtra.Length < slots.Count))
+                espacoExtra = new (int, int, bool, bool)[slots.Count];
+            Span<(int Slot, int Id, bool Iniciou, bool Breve)> amostras = slots.Count <= limitePilha
+                ? stackalloc (int, int, bool, bool)[slots.Count]
+                : espacoExtra;
+            int total = PrepararCapturas(screen, amostras);
             Array.Clear(pressed, 0, pressed.Length);
             Array.Clear(down, 0, down.Length);
             Move = Look = stickOffset = Vector2.zero;
-            foreach (var finger in screen.touches)
+            for (int contato = 0; contato < total; contato++)
             {
-                bool iniciou = finger.press.wasPressedThisFrame;
-                // Um toque muito curto pode chegar e terminar no mesmo quadro.
-                bool toqueBreve = iniciou && !finger.press.isPressed && finger.press.wasReleasedThisFrame &&
-                    finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended;
-                if (!finger.press.isPressed && !toqueBreve) continue;
-                int id = finger.touchId.ReadValue();
+                var (slot, id, iniciou, toqueBreve) = amostras[contato];
+                var finger = slots[slot];
                 int button = iniciou ? -1 : Array.IndexOf(fingers, id);
-                Vector2 p = ScreenPoint(finger.position.ReadValue());
                 if (iniciou)
                 {
-                    Vector2 origem = ScreenPoint(finger.startPosition.ReadValue());
+                    Vector2 inicio = finger.startPosition.ReadValue();
+                    Vector2 origem = ScreenPoint(inicio);
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
                         if (fingers[i] < 0 && DisponivelNoContexto(i) && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo) && Bounds(i, driving && !navegando && !retry).Contains(origem))
@@ -267,18 +286,21 @@ namespace CostaLivre
                             break;
                         }
                     }
-                    bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
-                    float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);
-                    if (!toqueBreve && button < 0 && lookFinger < 0 &&
-                        (moverNaDireita ? origem.x < limiarDeCamera : origem.x > limiarDeCamera) && !retry &&
-                        (!Android || areaDosControles.Contains(finger.startPosition.ReadValue())))
-                        lookFinger = id;
+                    if (!toqueBreve && button < 0 && lookFinger < 0 && !retry)
+                    {
+                        bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
+                        float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);
+                        if ((moverNaDireita ? origem.x < limiarDeCamera : origem.x > limiarDeCamera) &&
+                            (!Android || areaDosControles.Contains(inicio)))
+                            lookFinger = id;
+                    }
                 }
                 if (button >= 0 && (DisponivelNoContexto(button) || (Control)button == Control.Holster) && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
                 {
                     down[button] = true;
                     if (button == (int)Control.Move)
                     {
+                        Vector2 p = ScreenPoint(finger.position.ReadValue());
                         Rect area = Bounds(button, driving && !navegando && !retry);
                         float travel = area.width * .32f;
                         var eixo = CostaControlesHud.Analogo(p.x - area.center.x, area.center.y - p.y,

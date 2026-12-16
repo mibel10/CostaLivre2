@@ -154,7 +154,7 @@ namespace UnityEngine
             public Key buttonSouth=new();
         }
         class Key { public bool isPressed,wasPressedThisFrame,wasReleasedThisFrame; }
-        class Value<T> { public T value; public T ReadValue()=>value; }
+        class Value<T> { public T value; public int leituras; public T ReadValue(){leituras++;return value;} }
         class Keyboard
         {
             public static Keyboard current;
@@ -174,7 +174,7 @@ namespace UnityEngine
             public Value<Vector2> position=new(),startPosition=new(),delta=new();
             public Key press=new();
         }
-        class Touchscreen { public static Touchscreen current; public Finger[] touches; }
+        class Touchscreen { public static Touchscreen current; public List<Finger> touches; }
     }
 }
 namespace CostaLivre

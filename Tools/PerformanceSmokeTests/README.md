@@ -244,6 +244,10 @@ respectivamente. Memória indisponível não é relatada como pico zero.
   usa escala menor ou orçamento mais restrito nas amostras.
 - **2**: coleta inválida, incompleta ou não comparável. Um segundo sem
   amostras e sem cobertura pelo relógio do quadro anterior indica lacuna.
+  Se o maior quadro observado explica um atraso longitudinal compatível com
+  o limite de simulação do carro, o laudo mantém P95/P99 e pico para diagnóstico,
+  mas não aceita aquela rota no A/B. Desvio lateral, adiantamento, atraso sem
+  quadros que o sustentem ou violação de outras condições continuam inválidos.
 - **3**: série curta válida ou A/B inconclusivo por falta de contadores,
   evidência de qualidade ou ponto de rota durante um travamento na referência.
 

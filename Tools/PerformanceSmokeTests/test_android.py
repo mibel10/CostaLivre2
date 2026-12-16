@@ -244,6 +244,64 @@ class Roteiro(unittest.TestCase):
                 self.assertEqual(laudo.main(), 1)
             self.assertIn("A/B inconclusivo: par 000", saida.getvalue())
 
+    def test_travamento_retarda_percurso_mas_preserva_frametime(self):
+        def mover(r, primeiro, perda, eixo="z"):
+            m = r["medicao"]
+            for t in m["trechos"][primeiro:]:
+                if t["medicao"]["amostras"]:
+                    t["fim"]["posicao"][eixo] -= perda
+            m["fim"] = m["trechos"][-1]["fim"]["posicao"].copy()
+
+        antes, depois = coleta(), dict(coleta(), ensaio="2"*32, revisao="b"*40)
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a", Path(d) / "b"
+            gravar(a, antes)
+            gravar(b, depois)
+            for i in (0, 2):  # ambas as rotas ao volante
+                velocidade = laudo.ROTAS[i][3]
+                perda = velocidade * (2 - laudo.PASSO_MAXIMO_DO_CARRO_MS / 1000)
+                r = janela(i, depois)
+                congelar(r["medicao"], 7, 2)
+                mover(r, 7, perda)
+                r["medicao"]["distanciaAmostrada"] -= perda
+                with self.assertRaisesRegex(laudo.TrechoNaoObservado, "longitudinal"):
+                    laudo.conferir_janela(r, depois, i, 35*i)
+                (b/"janelas"/f"{i:03}.json").write_text(json.dumps(r), encoding="utf-8")
+
+                casos = (
+                    ("antes", True, 6, perda, "z"),
+                    ("sem trava", False, 7, perda, "z"),
+                    ("lateral", True, 7, 4, "x"),
+                    ("outro andar", True, 7, 2, "y"),
+                    ("adiantado", True, 7, -4, "z"),
+                    ("atraso excessivo", True, 7, 60, "z"),
+                )
+                for nome, travar, primeiro, distancia, eixo in casos:
+                    with self.subTest(rota=i, caso=nome):
+                        ruim = janela(i, depois)
+                        if travar:
+                            congelar(ruim["medicao"], 7, 2)
+                        mover(ruim, primeiro, distancia, eixo)
+                        with self.assertRaisesRegex(ValueError, "fora da rota"):
+                            laudo.conferir_janela(ruim, depois, i, 35*i, retornar_desvio=True)
+
+            # A anotação do laudo vem do leitor, não dos dados de entrada.
+            outra = janela(1, depois)
+            outra["_desvio_por_atraso"] = "campo não confiável"
+            (b/"janelas/001.json").write_text(json.dumps(outra), encoding="utf-8")
+            resultado = laudo.carregar(b)
+            self.assertIsNone(resultado[1][1]["_desvio_por_atraso"])
+            self.assertEqual(laudo.relatar(resultado)[0], 1)
+            with self.assertRaisesRegex(laudo.TrechoNaoObservado, "longitudinal"):
+                laudo.apurar_metas(laudo.carregar(a), resultado)
+            saida = io.StringIO()
+            with patch("sys.argv", ["laudo", str(a), str(b)]), contextlib.redirect_stdout(saida):
+                self.assertEqual(laudo.main(), 1)
+            self.assertEqual(saida.getvalue().count("maior quadro 2000.000 ms"), 2)
+            self.assertIn("P95/P99 máximos", saida.getvalue())
+            self.assertIn("A/B inconclusivo: par 000", saida.getvalue())
+            self.assertNotIn("meta atendida", saida.getvalue())
+
     def test_nao_arredonda_para_sessenta(self):
         m = janela(0, coleta())["medicao"]
         self.assertTrue(laudo.passa(m))

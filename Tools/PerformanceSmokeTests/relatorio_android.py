@@ -17,6 +17,8 @@ ROTAS = (("Bairro", -30, 29, 4.7, 9, 6), ("Combate", 15, 265, 0, 9, 2),
          ("ChuvaNoite", -30, 168, 15, 22, 23))
 IDENTIDADE = ("modelo", "sistema", "telaHz", "vsync", "fpsPedido")
 ORCAMENTO = 1000 / 60
+# CostaVehicle.Drive limita o passo a .12 s mesmo se o relógio do benchmark saltar.
+PASSO_MAXIMO_DO_CARRO_MS = 120
 # Metas por rota, não pela média de rotas que esconderia regressões.
 METAS_APARELHO = (
     ("draw calls/quadro", "drawCallsPorQuadro", "amostrasDrawCalls", 40),
@@ -40,7 +42,7 @@ def cadencia_efetiva(pedido, hz):
     return max(1, math.floor(hz / divisor + .5))
 
 
-def conferir_janela(registro, coleta, i, anterior):
+def conferir_janela(registro, coleta, i, anterior, *, retornar_desvio=False):
     p, m = registro["percurso"], registro["medicao"]
     validar(m)
     nome, x, z, velocidade, hora, folga = ROTAS[i % 3]
@@ -87,24 +89,38 @@ def conferir_janela(registro, coleta, i, anterior):
                6 <= p["quadrosComReacao"] <= p["quadrosEmCombate"], "confronto sem reação ou incompleto")
     else:
         exigir(p["quadrosEmCombate"] == p["quadrosComReacao"] == 0, "confronto inesperado")
-    ultimo_ponto = None
+    ultimo_ponto, desvio_por_atraso = None, None
+    atraso_observado_ms = 0
     for j, trecho in enumerate(m["trechos"], 1):
         if not trecho["medicao"]["amostras"]:
             continue  # validar() já conferiu o relógio; não invente posição ou clima.
         q = ultimo_ponto = trecho["fim"]
+        # Um pico registrado prova ao menos um desses quadros no trecho.
+        # Não supor quanto duraram os demais quadros nem inventar posição.
+        atraso_observado_ms += max(0, trecho["medicao"]["picoMs"] - PASSO_MAXIMO_DO_CARRO_MS)
         for k in ("chuva", "noite"):
             exigir(abs(q[k] - int(nome == "ChuvaNoite")) <= .03, f"{k} diferente no segundo {j}")
         exigir(q["procurado"] == 0, f"perseguição inesperada no segundo {j}")
         exigir(q["modeloVeiculo"] == (-1 if nome == "Combate" else 0), f"veículo diferente no segundo {j}")
         px, py, pz = pos(q["posicao"])
         previsto = z + velocidade * q["tempoMs"] / 1000
-        exigir(abs(px - x) <= 2 and abs(py) <= 1.5 and previsto - folga <= pz <= previsto + 2,
+        exigir(abs(px - x) <= 2 and abs(py) <= 1.5 and pz <= previsto + 2,
                f"fora da rota no segundo {j}")
+        if pz < previsto - folga:
+            atraso_possivel = velocidade * atraso_observado_ms / 1000
+            exigir(atraso_possivel > 0 and pz >= previsto - folga - atraso_possivel - .01,
+                   f"fora da rota no segundo {j}")
+            if desvio_por_atraso is None:
+                desvio_por_atraso = f"progresso longitudinal abaixo do roteiro após quadro longo no segundo {j}"
         if j >= 4:
             exigir(abs(q["velocidadeMps"] - velocidade) <= 1, f"velocidade diferente no segundo {j}")
     exigir(math.dist(pos(m["fim"]), pos(ultimo_ponto["posicao"])) < .1,
            "ponto final incompatível")
     exigir(type(m["gcGeracao0"]) is int and m["gcGeracao0"] >= 0, "contagem GC inválida")
+    if retornar_desvio:
+        return fim, desvio_por_atraso
+    if desvio_por_atraso is not None:
+        raise TrechoNaoObservado(desvio_por_atraso)
     return fim
 
 
@@ -124,7 +140,9 @@ def carregar(pasta):
     for i, nome in enumerate(nomes):
         try:
             registro = ler(d / nome)
-            fim = conferir_janela(registro, coleta, i, fim)
+            fim, desvio = conferir_janela(registro, coleta, i, fim, retornar_desvio=True)
+            # Anotação em memória; sempre sobrescreva um campo fornecido no JSON.
+            registro["_desvio_por_atraso"] = desvio
             if rodadas:
                 comparar_perfis(rodadas[0], registro)
                 exigir(rodadas[0]["medicao"]["buildGuid"] == registro["medicao"]["buildGuid"],
@@ -157,6 +175,9 @@ def conferir_par(a, b):
         try:
             comparar_perfis(x, y)
             exigir(x["percurso"]["bateria"] == y["percurso"]["bateria"], "estado da bateria diferente")
+            desvio = x.get("_desvio_por_atraso") or y.get("_desvio_por_atraso")
+            if desvio is not None:
+                raise TrechoNaoObservado(desvio)
             parear(x["medicao"], y["medicao"])
         except TrechoNaoObservado as erro:
             if sem_ponto is None:
@@ -197,12 +218,17 @@ def relatar(serie):
             f'primeira → última {fps[0]:.3f} → {fps[-1]:.3f}',
             f'  P95/P99 máximos {max(m["p95Ms"] for m in ms):.3f}/{max(m["p99Ms"] for m in ms):.3f} ms · '
             f'≥50 ms {sum(m["atrasos"]["acima50ms"] for m in ms)} · '
+            f'maior quadro {max(m["atrasos"]["picoMs"] for m in ms):.3f} ms · '
             f'pico Unity {pico} · '
             f'GC0 {sum(m["gcGeracao0"] for m in ms)} · térmico máx. {termica if termica >= 0 else "N/D"} · '
             f'escala {min(m["escalaMin"] for m in ms)}–{max(m["escalaMax"] for m in ms)}%']
         vazios = sum(not t["medicao"]["amostras"] for m in ms for t in m["trechos"])
         if vazios:
             linhas.append(f"  Segundos sem novo quadro, cobertos por travamento: {vazios}.")
+        desvios = sum(r.get("_desvio_por_atraso") is not None for r in grupo)
+        if desvios:
+            linhas.append(f"  {desvios} janela(s) com atraso longitudinal após quadro longo: "
+                          "frametime medido preservado; rota não qualifica para comparação A/B.")
         if len(fps) >= 20:
             blocos = [median(fps[j:j+10]) for j in range(0, len(fps), 10)]
             linhas.append("  FPS por bloco de 15 min medidos na série: " + " → ".join(f"{b:.3f}" for b in blocos))

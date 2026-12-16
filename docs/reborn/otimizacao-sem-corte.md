@@ -1,0 +1,43 @@
+# Costa Livre 2 — otimização sem corte visual
+
+Referência: `670a1d3` (Dia 7). O que está abaixo foi medido em ensaios
+isolados, não em um Player Unity. Não use números de operação de um sistema
+como FPS, porcentagem total de CPU, memória total ou VRAM.
+
+## Regras de aceite
+
+- Mesmos presets, resolução, LOD, sombras, texturas, cena, assets e efeitos,
+  exceto mudança interna de shader/pass cuja equivalência possa ser demonstrada.
+- Mesma simulação/contatos, frequência, ordem da rede e protocolo.
+- A/B com entradas idênticas, saída verificada e métricas do trabalho evitado.
+  Se o sinal de tempo for ruidoso, prefira contagens, bytes e tamanho de estruturas.
+- Rota e condição idênticas no Player ainda são obrigatórias para atestar ganho
+  de FPS e equivalência visual prática. Não inventar capturas desse candidato.
+
+## Medições iniciais de bancada
+
+| Trecho | Antes | Depois | O que foi conferido |
+|---|---:|---:|---|
+| Escritas de peso de animação, 120 mil quadros | 495.326 | 107.394 | Mesmas fases, pesos, tempos e amostras do clipe |
+| Escritas em idle estável, 6 mil quadros | 30.000 | 0 | Mesmo relógio e mesmas atualizações de trilha |
+| Leituras da duração do clipe na amostra | 140.612 | 0 | Clipes importados, duração reaproveitada por catálogo |
+| Fila de lotes urbanos, 23.832 peças sintéticas | 5.077.360 B | 2.133.816 B | Matrizes, ordem e partes de 24/96 idênticas em bancada |
+| Atlas touch, 10 mil chamadas aquecidas | 2.880.000 B | 0 B | 344.064 pixels equivalentes de 21 ícones |
+| Minimapa, preparação da textura | cópia RGBA intermediária | 3.523.968 B a menos por preparação | 880.896 pixels por mapa de ensaio; 3 plantas em bancada |
+| Mochila cheia, 10 mil desenhos aquecidos | 14.080.000 B | 0 B no recorte | Texto e ações iguais, inclui avaliação PT/EN e venda |
+| Índice de streaming exterior, 4.096 lotes | 353.712 B alocados / ~203.768 B retidos | 140.792 B / ~134.015 B | Mesmas janelas, saídas e ordem; RAM gerenciada do índice, não do jogo |
+| Planejamento exterior, 500 chamadas, mediana de 7 lotes | 34,83 ms | 29,90 ms | .NET, não inclui render, disco ou movimento |
+| Busca de rotas, 16 mil chamadas, mediana de 11 pares | 99,339 ms | 5,927 ms | Mesmos caminhos/interdições; inclui mapa real e casos sintéticos |
+| Snapshots, 8.192 quadros depois do aquecimento | 123.862.016 B alocados | 0 B no recorte | Bytes idênticos, duas reservas por conexão limitadas a 32.772 B cada |
+| Rotação das rodas, 100 mil atualizações | 1.999.991 conversões Euler | 500.000 | Mesmas consultas de piso e saídas de pose em bancada |
+| Profundidade no Composite URP DXIL, blur + bruma | 11 cargas de textura compiladas | 10 | A mesma amostra central; nenhuma amostra vizinha removida |
+
+A base e os candidatos foram testados nesta nuvem Linux com referências C#
+do jogo, .NET 8 e DXC/URP. As políticas gráficas, mapas, malhas, clipes, texturas,
+dependências e ProjectSettings não foram trocados. Mudanças internas em passes
+mantêm inputs e operações visuais; a validação de pixels no Player segue
+necessária. Nenhum APK/EXE, Action ou publicação de versão faz parte desta rodada.
+
+A ferramenta opcional de comparação de capturas é
+[`validar_frames.py`](../../Tools/PerformanceSmokeTests/validar_frames.py).
+Os testes de PNG usam quadros sintéticos; não são capturas da Unity.

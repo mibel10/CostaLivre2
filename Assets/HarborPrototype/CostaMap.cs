@@ -205,12 +205,19 @@ namespace CostaLivre
         private readonly GUIContent medidaDistancia = new();
 
         internal Vector3? Waypoint { get; private set; }
-        internal void Marcar(Vector3 ponto, string titulo = null)
+        private bool marcadorDaEtapaSolo;
+        internal void Marcar(Vector3 ponto, string titulo = null, bool etapaSolo = false)
         {
             selected = System.Array.FindIndex(Points, pin => (pin.Position - ponto).sqrMagnitude < .25f);
             InvalidarCaminho();
             Waypoint = ponto;
             tituloDoMarcador = titulo;
+            marcadorDaEtapaSolo = etapaSolo;
+        }
+
+        internal void LimparMarcadorDaEtapaSolo()
+        {
+            if (marcadorDaEtapaSolo) ClearWaypoint();
         }
 
         internal string WaypointTitle => tituloDoMarcador ??
@@ -1638,6 +1645,7 @@ namespace CostaLivre
             InvalidarCaminho();
             Waypoint = null;
             tituloDoMarcador = null;
+            marcadorDaEtapaSolo = false;
             selected = -1;
         }
 

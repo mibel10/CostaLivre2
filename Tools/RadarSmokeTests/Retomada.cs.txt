@@ -1,0 +1,85 @@
+// A bancada carrega o clique, os métodos do marcador e a guarda inicial
+// da tela de falha de produção. Não instancia um mapa ou uma sessão Unity.
+using CostaLivre;
+
+readonly record struct Vector3(float x)
+{
+    internal float sqrMagnitude => x * x;
+    public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x - b.x);
+}
+readonly record struct Rect(float X, float Y, float L, float A);
+static class CostaUi { internal static bool aceitou = true; internal static bool Button(Rect r, string texto, object estilo) => aceitou; }
+static class CostaCity { internal static string RegionName(Vector3 p) => "Santa Luz"; }
+partial class CostaMap
+{
+    record Pin(Vector3 Position, string Title);
+    static readonly Pin[] Points = { new(new(8), "Cais") };
+    string tituloDoMarcador;
+    int selected = -1;
+    internal int invalidacoes;
+    void InvalidarCaminho() => invalidacoes++;
+    static string L(string en, string pt) => pt;
+}
+partial class Bancada
+{
+    class Sala { internal bool Online; }
+    class Campanha { internal Vector3? Objective; }
+    readonly Campanha campaignRunner = new();
+    readonly Sala session = new();
+    readonly CostaMap cityMap = new();
+    readonly object serviceButton = new();
+    object suspendedCampaign;
+    bool fechou;
+    static string L(string en, string pt) => pt;
+    void CloseOverlay() => fechou = true;
+    void EndServiceFrame() { }
+    (Vector3? Principal, Vector3? Secundario, bool Gps) Mostrar(Vector3? destino) =>
+        CostaRadar.Destinos(null, cityMap.Waypoint, destino);
+
+    static int testes, falhas;
+    static void Exigir(bool ok, string nome)
+    {
+        testes++;
+        if (ok) return;
+        falhas++;
+        Console.Error.WriteLine(nome);
+    }
+    static int Main()
+    {
+        var antigo = new Vector3(8f);
+        var retomada = new Vector3(21f);
+        foreach (string caminho in new[] { "falha", "resumo", "manual", "resumo manual", "serviço", "replay", "online", "cancelado" })
+        {
+            var b = new Bancada();
+            b.session.Online = caminho == "online";
+            CostaUi.aceitou = caminho != "cancelado";
+            if (caminho.StartsWith("resumo")) b.Resumo(antigo);
+            else b.Rastrear(antigo);
+            Exigir(b.fechou == CostaUi.aceitou && b.cityMap.Waypoint ==
+                (CostaUi.aceitou ? antigo : (Vector3?)null), caminho + ": clique real do Diário");
+            Exigir(!CostaUi.aceitou || b.Mostrar(antigo).Gps, caminho + ": mantém rastreio antes da falha");
+            if (caminho is "manual" or "resumo manual") b.cityMap.Marcar(antigo, b.cityMap.WaypointTitle);
+            if (caminho == "serviço") b.MarcarPeloDiario(164, retomada, "Serviço local");
+            if (caminho == "replay") b.suspendedCampaign = new();
+
+            int invalidacoes = b.cityMap.invalidacoes;
+            string tituloGuardado = b.cityMap.WaypointTitle;
+            b.AbrirFalhaDaCampanha();
+            bool limpar = caminho is "falha" or "resumo" or "cancelado";
+            var semDestino = b.Mostrar(null);
+            Exigir(!limpar || semDestino.Principal == null && !semDestino.Gps,
+                caminho + ": etapa sem destino não aponta para o objetivo antigo");
+            var depois = b.Mostrar(retomada);
+            if (limpar)
+                Exigir(depois.Principal == retomada && !depois.Gps && depois.Secundario == null &&
+                    b.cityMap.WaypointTitle == "", caminho + ": objetivo novo tem prioridade após a retomada");
+            else
+                Exigir(depois.Principal == (caminho == "serviço" ? retomada : antigo) &&
+                    depois.Gps && depois.Secundario == retomada && b.cityMap.WaypointTitle == tituloGuardado, caminho + ": outro marcador preservado");
+            Exigir(b.cityMap.invalidacoes == invalidacoes + (caminho is "falha" or "resumo" ? 1 : 0),
+                caminho + ": invalida trajetos só quando remove o marcador da etapa");
+        }
+        Console.WriteLine($"GPS após falha: {testes} verificações, {falhas} falhas.");
+        return falhas == 0 ? 0 : 1;
+    }
+}

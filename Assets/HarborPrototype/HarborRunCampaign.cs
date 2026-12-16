@@ -80,7 +80,7 @@ namespace CostaLivre
                     GUI.Label(new Rect(18, 164, 561, 25), CampanhaAtual.Current(CampaignProgress).Title);
                     GUI.Label(new Rect(18, 194, 561, 25), campaignRunner?.Status ?? "");
                     if (campaignRunner?.Objective is Vector3 ponto)
-                        MarcarPeloDiario(234, ponto, L("Track active objective", "Rastrear objetivo ativo"));
+                        MarcarPeloDiario(234, ponto, L("Track active objective", "Rastrear objetivo ativo"), etapaDaCampanha: true);
                     if (!session.Online && CostaUi.Button(new Rect(18, 294, 294, 39),
                         L("Replays, extras & records", "Replays, extras e recordes"), serviceButton))
                     {
@@ -131,11 +131,12 @@ namespace CostaLivre
             }
         }
 
-        private void MarcarPeloDiario(float linha, Vector3 destino, string titulo)
+        private void MarcarPeloDiario(float linha, Vector3 destino, string titulo, bool etapaDaCampanha = false)
         {
             if (!CostaUi.Button(new Rect(18, linha, 557, 43), titulo, serviceButton))
                 return;
-            cityMap.Marcar(destino, titulo);
+            bool etapaSolo = etapaDaCampanha && !session.Online;
+            cityMap.Marcar(destino, etapaSolo ? L("Campaign objective", "Objetivo da campanha") : titulo, etapaSolo);
             CloseOverlay();
         }
 
@@ -180,6 +181,10 @@ namespace CostaLivre
 
         private void AbrirFalhaDaCampanha()
         {
+            // O Diário pode ter fixado o local anterior, inclusive de um alvo móvel.
+            // No replay, conserve o rastreio que pertencia à campanha suspensa.
+            if (suspendedCampaign == null)
+                cityMap?.LimparMarcadorDaEtapaSolo();
             quadroDaFalha = Time.frameCount;
             showcaseUntil = 0f;
             touch.ResetInput();
@@ -929,7 +934,7 @@ namespace CostaLivre
                 if (campaignRunner?.Objective is Vector3 destino &&
                     CostaUi.Button(new Rect(18, 195, 340, 36), L("Pin active objective", "Marcar objetivo atual no GPS"), serviceButton))
                 {
-                    cityMap.Marcar(destino, node.Title);
+                    cityMap.Marcar(destino, node.Title, etapaSolo: true);
                     CloseOverlay();
                     EndServiceFrame();
                     return;

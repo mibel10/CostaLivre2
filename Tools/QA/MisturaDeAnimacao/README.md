@@ -1,0 +1,18 @@
+# Equivalência do mixer de animação
+
+```sh
+python3 -B "Tools/QA/MisturaDeAnimacao/validar.py"
+```
+
+Use .NET 8 e um clone que contenha o commit-base `670a1d3`. A bancada usa o
+trecho real de amostragem antes/depois, com clipes e Playables controlados.
+Exercita trilha ausente, marcha, pausa de relógio, troca rápida/snap, entrada e
+saída de rolagem e reaproveitamento do personagem. Compara pesos, tempos,
+fases e número de amostras do clipe a cada quadro, não o custo do Unity.
+
+Em 120 mil quadros de bancada as saídas coincidiram: as chamadas de escrita
+do peso passaram de 495.326 a 107.394, e as leituras da duração do clipe na
+amostra de 140.612 a zero. Em seis mil quadros de idle com mistura já
+assentada foram 30 mil escritas a zero. A troca mantém a avaliação do grafo
+em cada amostra e não altera frequência, modelos, qualidade ou camadas de pose.
+Ainda é necessário comparar imagem e FPS no Player, nas mesmas condições.

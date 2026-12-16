@@ -54,6 +54,9 @@ namespace CostaLivre
             }
 
             internal readonly AnimationClip[] Clips = new AnimationClip[ClipNames.Length];
+            // Estes clipes são assets importados, sem curvas editadas em runtime.
+            // O catálogo é compartilhado por todos os personagens do mapa.
+            internal readonly float[] DuracoesDosClipes = new float[ClipNames.Length];
             internal readonly bool Reborn;
             private int quadroDasVistas = -1;
             private bool vista1, vista2;
@@ -106,6 +109,8 @@ namespace CostaLivre
                 {
                     if (Clips[i] == null)
                         Debug.LogError($"Harbor character animation missing: {ClipNames[i]}");
+                    else
+                        DuracoesDosClipes[i] = Clips[i].length;
                 }
             }
         }
@@ -119,6 +124,7 @@ namespace CostaLivre
         private float pesoDaPassadaNova;
         private float caladoBob;
         private readonly AnimationClip[] clips;
+        private readonly float[] duracoesDosClipes;
         private readonly AnimationClipPlayable[] tracks;
         private readonly PlayableGraph graph;
         private readonly AnimationMixerPlayable mixer;
@@ -151,6 +157,7 @@ namespace CostaLivre
         private readonly float[] blendFrom;
         private Motion activeMotion;
         private float blend = 1;
+        private bool pesosPublicados;
         private float blendDuration;
         private float gaitSpeed = 1;
         private float turnLean;
@@ -223,6 +230,7 @@ namespace CostaLivre
             // enquadramento (IK, banco e gestos não podem somar na pose velha).
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             clips = art.Clips;
+            duracoesDosClipes = art.DuracoesDosClipes;
             passadasReborn = art.Reborn;
             graph = PlayableGraph.Create(name + " animation");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
@@ -358,7 +366,9 @@ namespace CostaLivre
             if (motion == Motion.Roll && !rollMixer.IsValid())
                 PrepareRollTrack();
 
-            if (motion != activeMotion || snap)
+            bool novaMistura = motion != activeMotion || snap;
+            bool atualizarPesos = !pesosPublicados || novaMistura || blend < 1f;
+            if (novaMistura)
             {
                 bool sameGait = IsGait(activeMotion) && IsGait(motion);
                 phases[requested] = sameGait && !snap ? Clock :
@@ -383,20 +393,28 @@ namespace CostaLivre
                 ClearFootContacts();
             }
             blend = Mathf.MoveTowards(blend, 1, dt / Mathf.Max(blendDuration, 0.01f));
-            float eased = Mathf.SmoothStep(0, 1, blend);
+            float eased = atualizarPesos ? Mathf.SmoothStep(0, 1, blend) : 1f;
             gaitSpeed = snap ? cycleSpeed : Mathf.MoveTowards(gaitSpeed, cycleSpeed, dt * 6f);
-            for (int i = 0; i < tracks.Length; i++)
+            // Depois que a mistura termina, só a trilha ativa tem peso. A
+            // avaliação do grafo, o relógio do clipe e a pose não são pulados.
+            // A transição (inclusive snap) ainda escreve todos os pesos uma
+            // vez ao chegar em 1; ReporRigDoOcupante também publica os pesos iniciais.
+            int fim = atualizarPesos ? tracks.Length : requested + 1;
+            for (int i = atualizarPesos ? 0 : requested; i < fim; i++)
             {
                 if (!tracks[i].IsValid())
                     continue;
 
                 bool selected = i == requested;
-                float weight = Mathf.Lerp(blendFrom[i], selected ? 1 : 0, eased);
-                mixer.SetInputWeight(i, weight);
-                if (!selected && weight <= 0)
-                    continue;
+                if (atualizarPesos)
+                {
+                    float weight = Mathf.Lerp(blendFrom[i], selected ? 1 : 0, eased);
+                    mixer.SetInputWeight(i, weight);
+                    if (!selected && weight <= 0)
+                        continue;
+                }
 
-                float duration = Mathf.Max(clips[i].length, 0.02f);
+                float duration = Mathf.Max(duracoesDosClipes[i], 0.02f);
                 if (selected && progress >= 0)
                     phases[i] = Mathf.Clamp01(progress);
                 else if (marchando && IsGait((Motion)i))
@@ -421,6 +439,7 @@ namespace CostaLivre
                 else
                     tracks[i].SetTime(phase * duration);
             }
+            pesosPublicados = true;
 
             bool emPassada = IsGait(activeMotion);
             Vector2 sentidoDaPose = Vector2.zero;
@@ -452,7 +471,7 @@ namespace CostaLivre
                         gaitStride = gait && marchando
                             ? CostaPassada.FaseDirecional(cicloDeApoio, travelBlend.x, travelBlend.y)
                             : gait && progress >= 0f ? phases[requested] :
-                            Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
+                            Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(duracoesDosClipes[requested], .12f), 1);
                     sentidoDaPose = sentido;
                     locomotion.SetFloat(Lateral, sentido.x);
                     locomotion.SetFloat(Forward, sentido.y);

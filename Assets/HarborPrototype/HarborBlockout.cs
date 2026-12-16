@@ -1498,7 +1498,8 @@ namespace CostaLivre
             decorationFinished = true;
             LotesDePostes?.Finalizar();
             var groups = new Dictionary<(Vector2Int Cell, Material Material, ShadowCastingMode Shadow, bool ReceiveShadows,
-                ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), List<(CombineInstance Source, MeshRenderer Original)>>();
+                ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), CostaLotesDeCenario.Grupo>();
+            var pecas = new CostaLotesDeCenario();
             int total = decoration.Count + cubeDetails.Count + modulosUrbanos.Count;
             int processed = 0;
             double deadline = Time.realtimeSinceStartupAsDouble + .004;
@@ -1542,9 +1543,14 @@ namespace CostaLivre
                 Add(p.Centro, p.Cor, ShadowCastingMode.Off, true, ReflectionProbeUsage.BlendProbes,
                     LightProbeUsage.BlendProbes, p.Forma, p.Mundo, null);
             }
+            // Estas filas são descartadas uma única vez. Clear sozinho mantém
+            // as matrizes e a capacidade das listas presas durante a partida.
             modulosUrbanos.Clear();
+            modulosUrbanos.TrimExcess();
             decoration.Clear();
+            decoration.TrimExcess();
             cubeDetails.Clear();
+            cubeDetails.TrimExcess();
 
             processed = 0;
             foreach (var entry in groups)
@@ -1556,7 +1562,7 @@ namespace CostaLivre
                 }
                 processed++;
                 var pieces = entry.Value;
-                if (pieces.Count == 1 && pieces[0].Original != null)
+                if (pieces.Quantidade == 1 && pecas.Original(pieces.Primeiro) != null)
                     continue;
 
                 Vector3 cellCenter = new((entry.Key.Cell.x + .5f) * RenderCellSize, 0,
@@ -1565,58 +1571,43 @@ namespace CostaLivre
                 bool regional = entry.Key.Shadow == ShadowCastingMode.Off;
                 bool desgaste = entry.Key.Material == wearMaterial || entry.Key.Material == impressaoRua;
                 bool superficieLocal = desgaste || entry.Key.Material == materialJanelaDistante;
-                var sources = new CombineInstance[pieces.Count];
-                for (int i = 0; i < pieces.Count; i++)
+                for (int i = pieces.Primeiro; regional && i >= 0; i = pecas.Proxima(i))
                 {
-                    // Fatia o preparo do grupo; a combinação abaixo também é fatiada.
                     if (Time.realtimeSinceStartupAsDouble >= deadline)
                     {
                         yield return .36f + .64f * processed / groups.Count;
                         deadline = Time.realtimeSinceStartupAsDouble + .004;
                     }
-                    sources[i] = pieces[i].Source;
-                    sources[i].transform = toCell * sources[i].transform;
                     // Só as janelas virtuais e o desgaste foram criados
                     // exclusivamente para desenho, sem estado ou interação.
-                    regional &= pieces[i].Original == null || superficieLocal &&
-                        !pieces[i].Original.TryGetComponent<Collider>(out _);
+                    var original = pecas.Original(i);
+                    regional = original == null || superficieLocal && !original.TryGetComponent<Collider>(out _);
                 }
                 float threshold = entry.Key.Fine ? (Application.isMobilePlatform ? .11f : .064f)
                     : desgaste ? .075f : 0f;
+                int cursor = pieces.Primeiro;
                 if (regional)
                 {
-                    if (sources.Length <= 96)
+                    // Mesmas partes de 96 de Registrar, sem uma cópia do grupo inteiro.
+                    for (int inicio = 0; inicio < pieces.Quantidade; inicio += 96)
                     {
+                        if (Time.realtimeSinceStartupAsDouble >= deadline)
+                        {
+                            yield return .36f + .64f * processed / groups.Count;
+                            deadline = Time.realtimeSinceStartupAsDouble + .004;
+                        }
+                        int tamanho = Mathf.Min(96, pieces.Quantidade - inicio);
+                        var grupo = pecas.Reunir(ref cursor, tamanho, toCell, true, out _);
                         exterior.Registrar(root, cellCenter, entry.Key.Material, entry.Key.ReceiveShadows,
-                            entry.Key.Reflections, entry.Key.LightProbes, sources, threshold);
+                            entry.Key.Reflections, entry.Key.LightProbes, grupo, threshold);
                     }
-                    else
+                    for (int i = pieces.Primeiro; i >= 0; i = pecas.Proxima(i))
                     {
-                        // Registrar já fatia em grupos de 96 fontes (MaxFontesPorParte);
-                        // fatiar na mesma fronteira preserva as partes e só cede entre chamadas.
-                        for (int inicio = 0; inicio < sources.Length; inicio += 96)
-                        {
-                            if (Time.realtimeSinceStartupAsDouble >= deadline)
-                            {
-                                yield return .36f + .64f * processed / groups.Count;
-                                deadline = Time.realtimeSinceStartupAsDouble + .004;
-                            }
-                            int tamanho = sources.Length - inicio;
-                            if (tamanho > 96)
-                                tamanho = 96;
-                            var grupo = new CombineInstance[tamanho];
-                            for (int i = 0; i < tamanho; i++)
-                                grupo[i] = sources[inicio + i];
-                            exterior.Registrar(root, cellCenter, entry.Key.Material, entry.Key.ReceiveShadows,
-                                entry.Key.Reflections, entry.Key.LightProbes, grupo, threshold);
-                        }
+                        var original = pecas.Original(i);
+                        if (original == null) continue;
+                        original.enabled = false;
+                        Object.Destroy(original.gameObject);
                     }
-                    foreach (var (_, original) in pieces)
-                        if (original != null)
-                        {
-                            original.enabled = false;
-                            Object.Destroy(original.gameObject);
-                        }
                     continue;
                 }
 
@@ -1624,53 +1615,43 @@ namespace CostaLivre
                 batch.transform.SetParent(root, false);
                 batch.transform.localPosition = cellCenter;
                 var mesh = new Mesh { name = "Static city geometry" };
-                long vertices = 0;
-                foreach (var source in sources)
-                    vertices += source.mesh.vertexCount;
-                if (vertices > ushort.MaxValue)
-                    mesh.indexFormat = IndexFormat.UInt32;
-                if (sources.Length <= 24)
+                const int fatia = CostaLotesDeCenario.MaximoEstatico;
+                if (pieces.Quantidade <= fatia)
                 {
-                    mesh.CombineMeshes(sources);
+                    var fontes = pecas.Reunir(ref cursor, pieces.Quantidade, toCell, false, out long vertices);
+                    if (vertices > ushort.MaxValue) mesh.indexFormat = IndexFormat.UInt32;
+                    mesh.CombineMeshes(fontes);
                 }
                 else
                 {
-                    // Fatia a combinação do grupo: a ordem das fontes é a mesma
-                    // nos intermediários e na malha final, com as transformações fatiadas iguais.
-                    // O finally destrói intermediários se a enumeração for abandonada no meio.
-                    var intermediates = new List<CombineInstance>();
+                    // A última fatia pode ser parcial. Só esta operação retém
+                    // os intermediários, inclusive ao ceder um quadro.
+                    var intermediates = new CombineInstance[(pieces.Quantidade - 1) / fatia + 1];
+                    int prontos = 0;
+                    long vertices = 0;
                     try
                     {
-                        for (int inicio = 0; inicio < sources.Length; inicio += 24)
+                        for (int inicio = 0; inicio < pieces.Quantidade; inicio += fatia)
                         {
                             if (Time.realtimeSinceStartupAsDouble >= deadline)
                             {
                                 yield return .36f + .64f * processed / groups.Count;
                                 deadline = Time.realtimeSinceStartupAsDouble + .004;
                             }
-                            int tamanho = sources.Length - inicio;
-                            if (tamanho > 24)
-                                tamanho = 24;
-                            var chunk = new CombineInstance[tamanho];
-                            long chunkVertices = 0;
-                            for (int i = 0; i < tamanho; i++)
-                            {
-                                chunk[i] = sources[inicio + i];
-                                chunkVertices += chunk[i].mesh.vertexCount;
-                            }
+                            int tamanho = Mathf.Min(fatia, pieces.Quantidade - inicio);
+                            var chunk = pecas.Reunir(ref cursor, tamanho, toCell, false, out long chunkVertices);
+                            vertices += chunkVertices;
                             var intermediate = new Mesh();
-                            if (chunkVertices > ushort.MaxValue)
-                                intermediate.indexFormat = IndexFormat.UInt32;
+                            intermediates[prontos++] = new CombineInstance { mesh = intermediate, transform = Matrix4x4.identity };
+                            if (chunkVertices > ushort.MaxValue) intermediate.indexFormat = IndexFormat.UInt32;
                             intermediate.CombineMeshes(chunk);
-                            intermediates.Add(new CombineInstance { mesh = intermediate, transform = Matrix4x4.identity });
                         }
-                        mesh.CombineMeshes(intermediates.ToArray());
+                        if (vertices > ushort.MaxValue) mesh.indexFormat = IndexFormat.UInt32;
+                        mesh.CombineMeshes(intermediates);
                     }
                     finally
                     {
-                        foreach (var combined in intermediates)
-                            Object.Destroy(combined.mesh);
-                        intermediates.Clear();
+                        for (int i = 0; i < prontos; i++) Object.Destroy(intermediates[i].mesh);
                     }
                 }
                 mesh.UploadMeshData(true);
@@ -1690,8 +1671,9 @@ namespace CostaLivre
                     lod.SetLODs(new[] { new LOD(threshold, new Renderer[] { renderer }) { fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, threshold, Application.isMobilePlatform ? .19f : .26f) } });
                     lod.RecalculateBounds();
                 }
-                foreach (var (_, piece) in pieces)
+                for (int i = pieces.Primeiro; i >= 0; i = pecas.Proxima(i))
                 {
+                    var piece = pecas.Original(i);
                     if (piece == null)
                         continue;
                     // Keep the original collider and object identity for physics and surface queries.
@@ -1716,7 +1698,7 @@ namespace CostaLivre
                 var key = (cell, material, shadow, receive, reflections, probes, fine);
                 if (!groups.TryGetValue(key, out var pieces))
                     groups.Add(key, pieces = new());
-                pieces.Add((new CombineInstance { mesh = mesh, transform = local }, original));
+                pecas.Adicionar(pieces, mesh, local, original);
             }
 
         }

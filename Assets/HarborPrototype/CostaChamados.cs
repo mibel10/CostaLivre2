@@ -25,12 +25,56 @@ namespace CostaLivre
         internal bool Volante => Trabalho is Tipo.Resgate or Tipo.Perseguicao or Tipo.Corrida or Tipo.Estacionamento;
         internal bool Movel => Trabalho is Tipo.Perseguicao or Tipo.Protecao;
         internal int TotalDePontos => Trabalho is Tipo.Corrida or Tipo.Investigacao ? 3 : 2;
+        internal bool Negativo { get; private set; }
         private float manter;
+
+        internal bool IniciarNegativo()
+        {
+            if (Ativo) return false;
+            Iniciar(Tipo.Perseguicao, CostaUltimoNegativo.Metros);
+            Negativo = true;
+            Segundos = 20f;
+            return true;
+        }
+
+        internal Resposta SeguirNegativo(float dt, bool piloto, bool naCola, bool viaLivre, bool outraProva = false)
+        {
+            if (!Ativo || !Negativo) return Resposta.Nenhuma;
+            if (Pagar) return Resposta.Pagamento;
+            if (outraProva || !piloto || !float.IsFinite(dt))
+            {
+                Cancelar();
+                return Resposta.Falhou;
+            }
+            if (dt <= 0f) return Resposta.Nenhuma;
+            Segundos = Math.Max(0, Segundos - dt);
+            if (Segundos <= 0f)
+            {
+                Cancelar();
+                return Resposta.Falhou;
+            }
+            dt = Math.Clamp(dt,0,.25f);
+            if (!viaLivre) { manter = 0; return Resposta.Nenhuma; }
+            RotaMovel = Math.Min(1f, RotaMovel + dt/12f);
+            if (RotaMovel >= 1f) { Cancelar(); return Resposta.Falhou; }
+            manter = naCola ? manter + dt : 0f;
+            if (Etapa == 0 && manter >= .85f)
+            {
+                Etapa = 1;
+                manter = 0;
+                return Resposta.MudouEtapa;
+            }
+            // A segunda captura é na avenida de volta, não na reta inicial.
+            if (Etapa == 1 && RotaMovel < .44f) manter = 0;
+            return Etapa == 1 && manter >= 2f ? Concluir() : Resposta.Nenhuma;
+        }
+
         internal static int Proximo(int anterior, uint semente, int deslocamento) =>
             (Math.Max(0, anterior + 1) + (int)(semente % 5) + deslocamento) % 6;
 
         internal void Iniciar(Tipo tipo, float metros)
         {
+            Negativo = false;
             Trabalho = tipo;
             Ativo = true;
             Pagar = false;
@@ -53,7 +97,7 @@ namespace CostaLivre
         internal Resposta Passar(float dt, float distancia, bool mesmoMotorista, float velocidade, bool usar,
             bool alinhadoNaVaga = false, bool vagaOcupada = false)
         {
-            if (!Ativo || Trabalho == Tipo.TrilhaDaMare || !float.IsFinite(dt) ||
+            if (!Ativo || Negativo || Trabalho == Tipo.TrilhaDaMare || !float.IsFinite(dt) ||
                 !float.IsFinite(distancia) || !float.IsFinite(velocidade))
                 return Resposta.Nenhuma;
             if (Pagar) return Resposta.Pagamento;
@@ -172,7 +216,7 @@ namespace CostaLivre
             return true;
         }
 
-        internal void Cancelar() { Ativo = Pagar = false; }
+        internal void Cancelar() { Ativo = Pagar = Negativo = false; }
     }
 
     // Uma única ambulância e uma fila curta por simulação local. Não reter

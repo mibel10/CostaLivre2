@@ -4,6 +4,7 @@ using Tipo = CostaLivre.CostaChamados.Tipo;
 using Resposta = CostaLivre.CostaChamados.Resposta;
 int n = 0;
 void Check(bool certo) { if (!certo) throw new Exception("Regra " + n); n++; }
+Negativo.Testar(Check);
 var job = new CostaChamados();
 foreach (var tipo in Enum.GetValues<Tipo>())
 {

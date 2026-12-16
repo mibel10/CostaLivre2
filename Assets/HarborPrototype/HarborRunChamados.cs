@@ -23,6 +23,81 @@ namespace CostaLivre
         private bool vagaOcupada, avisouErroDePremio;
         private float reverVisadaApos;
         private bool visadaLivre;
+        private CostaUltimoNegativo desvioSantaLuz;
+        private CostaVehicle convidadoSantaLuz;
+        private int noticiaSantaLuz, tentativasNegativo;
+
+        private void EsquecerDesvio()
+        {
+            desvioSantaLuz.Esquecer();
+            convidadoSantaLuz = null;
+        }
+
+        private CostaUltimoNegativo.Pose CupeDaOrla =>
+            CostaUltimoNegativo.Posicao(chamado.RotaMovel * CostaUltimoNegativo.Metros);
+
+        private void TentarDesvio()
+        {
+            if (!CanUseDrivingControls || car.IsBike || car.Wrecked || car.FuelBurning ||
+                car.AcrobaciaPendente || vehicleMotion.Active || linha02.Ativa || duoSystem.IsSwitching ||
+                desvioSantaLuz.Convidado && car != convidadoSantaLuz)
+            {
+                EsquecerDesvio();
+                return;
+            }
+            float agora = Time.time;
+            Vector3 p = car.Root.position;
+            if (!desvioSantaLuz.NaJanela(agora,p.x,p.z)) return;
+            var contexto = ContextoLinha02();
+            Vector3 v = car.Root.forward * car.SignedSpeed;
+            var sinal = desvioSantaLuz.Avaliar(agora,p.x,p.y,p.z,v.x,v.z,
+                contexto.Livre && !contexto.Pausa && PodeIniciarChamado());
+            if (!desvioSantaLuz.Convidado) convidadoSantaLuz = null;
+            if (sinal == CostaUltimoNegativo.Sinal.Convite)
+            {
+                convidadoSantaLuz = car;
+                // Legenda atribuída à dupla + sinal de rádio, sem simular dublagem.
+                string parceiro = CostaDuoSystem.NameOf(jobs.Account.duo?.activeIndex == 1 ? 0 : 1);
+                effects?.Play(CostaEffects.Cue.Alert,.26f);
+                ShowWorldNotice(L($"{parceiro} · Radio: That copper coupe has the last negative! Next left?",
+                    $"{parceiro} · Rádio: O cupê cobre levou o último negativo! Esquerda na próxima?"));
+            }
+            if (sinal != CostaUltimoNegativo.Sinal.Seguir) return;
+
+            var inicio = CostaUltimoNegativo.Posicao(0);
+            if (!AreaDaVagaLivre(inicio.X,0f,inicio.Z,1.08f,2.35f))
+            {
+                ShowWorldNotice(L("Radio · Traffic swallowed the coupe.", "Rádio · Perdemos o cupê no trânsito."));
+                return;
+            }
+            if (!chamado.IniciarNegativo()) return;
+            noticiaSantaLuz = 1;
+            tentativasNegativo = 0;
+            pagarChamadoApos = 0f;
+            avisouErroDePremio = false;
+            carroDoChamado = car;
+            PrepararVisualChamado();
+            ShowWorldNotice(L("Radio · Follow the coupe. It's the last photo of Route 02!",
+                "Rádio · Segue o cupê. É a última foto da Linha 02!"));
+        }
+
+        private Resposta AcompanharNegativo(bool piloto)
+        {
+            if (chamado.Pagar) return Resposta.Pagamento;
+            if (!PodeOferecerAtividadeCurta || soloParkourCity >= 0 || linha02.Ativa)
+                return chamado.SeguirNegativo(Time.deltaTime,piloto,false,false,outraProva:true);
+            if (!piloto || vehicleMotion.Active || car.FuelBurning || car.AcrobaciaPendente ||
+                duoSystem.IsSwitching || !PodeIniciarChamado() || PrioridadeDaCampanha02())
+                return chamado.SeguirNegativo(Time.deltaTime,false,false,false);
+            var alvo = CupeDaOrla;
+            Vector3 p = car.Root.position;
+            Vector3 v = car.Root.forward * car.SignedSpeed;
+            bool segue = alvo.NaCola(p.x,p.y,p.z,v.x,v.z);
+            // Uma consulta sem alocação apenas enquanto o cupê estiver em movimento.
+            // Não empurre o tráfego nem atravesse uma fila com o carro de cena.
+            bool livre = AreaDaVagaLivre(alvo.X + alvo.FrenteX*2.7f,0f,alvo.Z + alvo.FrenteZ*2.7f,1.05f,1.05f);
+            return chamado.SeguirNegativo(Time.deltaTime,true,segue,livre);
+        }
         private static Vector3 NaCidade(Trilha.Marco ponto) => new(ponto.X, ponto.Y, ponto.Z);
         private static Vector3 InicioDaTrilhaDaMare => NaCidade(Trilha.Inicio);
         private bool TrilhaAPe => car == null && !EstouNaLancha && !Mergulhando &&
@@ -198,6 +273,7 @@ namespace CostaLivre
         {
             Tipo.Entrega => L("City dispatch · Delivery", "Chamado · Entrega"),
             Tipo.Resgate => L("City dispatch · Rescue", "Chamado · Resgate"),
+            Tipo.Perseguicao when chamado.Negativo => L("Last negative", "Último negativo"),
             Tipo.Perseguicao => L("City dispatch · Pursuit", "Chamado · Perseguição"),
             Tipo.Investigacao => L("City dispatch · Investigation", "Chamado · Investigação"),
             Tipo.Corrida => L("City dispatch · Timed race", "Chamado · Corrida"),
@@ -207,12 +283,13 @@ namespace CostaLivre
         };
 
         private Vector3? DestinoChamado => chamado.Ativo && !chamado.Pagar
-            ? chamado.Movel
+            ? chamado.Negativo ? new Vector3(CupeDaOrla.X,.02f,CupeDaOrla.Z)
+            : chamado.Movel
                 ? Vector3.Lerp(pontosChamado[0], pontosChamado[2], chamado.RotaMovel)
                 : pontosChamado[Mathf.Clamp(chamado.Etapa, 0, 2)]
             : null;
 
-        private Vector3? PontoDaAtividadeCurta => chamado.Trabalho is Tipo.Estacionamento or Tipo.TrilhaDaMare
+        private Vector3? PontoDaAtividadeCurta => chamado.Negativo || chamado.Trabalho is Tipo.Estacionamento or Tipo.TrilhaDaMare
             ? DestinoChamado : null;
 
         private string ObjetivoDaTrilha()
@@ -241,6 +318,9 @@ namespace CostaLivre
                     L("Hand the parcel over at the marked point", "Entregue a encomenda no ponto marcado"),
                 Tipo.Resgate => chamado.Etapa == 0 ? L("Stop beside the stranded resident and use the action button",
                     "Pare junto ao morador e toque em Usar") : L("Stop at the safe point and press Use to drop off the resident", "Pare no ponto seguro e toque em Usar para deixar o morador"),
+                Tipo.Perseguicao when chamado.Negativo => chamado.Etapa == 0
+                    ? L("Last negative · Follow 4–13 m behind the coupe", "Último negativo · Siga 4–13 m atrás do cupê")
+                    : L("Copying · Stay behind it after the bend for 2 s", "Copiando · Siga atrás dele por 2 s após a curva"),
                 Tipo.Perseguicao => L("Stay close to the fleeing car for two seconds", "Fique perto do carro em fuga por dois segundos"),
                 Tipo.Investigacao => L($"Inspect clue {chamado.Etapa + 1}/3", $"Examine a pista {chamado.Etapa + 1}/3"),
                 Tipo.Corrida => L($"Drive through checkpoint {chamado.Etapa + 1}/3", $"Passe de carro pelo checkpoint {chamado.Etapa + 1}/3"),
@@ -336,6 +416,8 @@ namespace CostaLivre
 
         private void CancelarChamado()
         {
+            EsquecerDesvio();
+            noticiaSantaLuz = noticiaSantaLuz == 1 ? 3 : 0;
             chamado.Cancelar();
             carroDoChamado = null;
             if (batedorChamado != null) batedorChamado.SetActive(false);
@@ -347,7 +429,14 @@ namespace CostaLivre
             if (!IsSinglePlayer || secondPlayer != null || session.Hosting || session.Connecting)
             {
                 if (chamado.Ativo) CancelarChamado();
+                EsquecerDesvio();
+                noticiaSantaLuz = 0;
                 return false;
+            }
+            if (!chamado.Ativo)
+            {
+                if (usar) EsquecerDesvio();
+                else TentarDesvio();
             }
             if (!chamado.Ativo)
             {
@@ -389,6 +478,7 @@ namespace CostaLivre
 
             Vector3 alvo = DestinoChamado ?? posicao;
             float distancia = Vector3.Distance(posicao, alvo);
+            bool negativo = chamado.Negativo;
             bool estacionamento = chamado.Trabalho == Tipo.Estacionamento;
             bool trilha = chamado.Trabalho == Tipo.TrilhaDaMare;
             if (!chamado.Pagar && (FreteAtivo || harborJob || jobs.InProgress || encounter.Active ||
@@ -430,7 +520,8 @@ namespace CostaLivre
                 }
                 else reverVagaApos = 0f;
             }
-            Resposta r = trilha ? AtualizarVisada(posicao, Time.deltaTime) :
+            Resposta r = negativo ? AcompanharNegativo(piloto) :
+                trilha ? AtualizarVisada(posicao, Time.deltaTime) :
                 chamado.Passar(Time.deltaTime, distancia, piloto, Mathf.Abs(car?.Speed ?? 0), usar, alinhado, vagaOcupada);
             bool civil = chamado.Ativo && !chamado.Pagar &&
                 (chamado.Trabalho == Tipo.Protecao || chamado.Trabalho == Tipo.Resgate && chamado.Etapa == 0);
@@ -446,15 +537,24 @@ namespace CostaLivre
             if (batedorChamado != null && batedorChamado.activeSelf != movel) batedorChamado.SetActive(movel);
             if (movel && batedorChamado != null)
                 batedorChamado.transform.SetPositionAndRotation(DestinoChamado ?? alvo,
+                    negativo ? Quaternion.Euler(0,-Mathf.Atan2(CupeDaOrla.FrenteZ,CupeDaOrla.FrenteX)*Mathf.Rad2Deg,0) :
                     Quaternion.Euler(0, pontosChamado[2].x < pontosChamado[0].x ? 180f : 0f, 0f));
             if (r == Resposta.Falhou)
             {
                 CancelarChamado();
-                ShowWorldNotice(trilha ? (TrilhaAPe ? L("Tide Trail failed · Time expired", "Trilha da Maré falhou · Tempo esgotado") :
+                ShowWorldNotice(negativo ? L("Radio · Lost the coupe. We'll try another day.",
+                        "Rádio · Perdemos o cupê. Fica pra outra hora.") :
+                    trilha ? (TrilhaAPe ? L("Tide Trail failed · Time expired", "Trilha da Maré falhou · Tempo esgotado") :
                         L("Tide Trail failed · Stay on foot", "Trilha da Maré falhou · Faça o percurso a pé")) :
                     !estacionamento ? L("Dispatch failed", "Chamado falhou") : !piloto ?
                     L("Parking challenge failed · You left the original car", "Prova de estacionamento falhou · Você saiu do carro") :
                     L("Parking challenge failed · Time expired", "Prova de estacionamento falhou · Tempo esgotado"));
+            }
+            else if (negativo && r == Resposta.MudouEtapa)
+            {
+                effects?.Play(CostaEffects.Cue.Discovery,.32f);
+                ShowWorldNotice(L("Radio · Got a signal! Stick with it around the bend.",
+                    "Rádio · Peguei o sinal! Não perde ele na curva."));
             }
             else if (estacionamento && r == Resposta.MudouEtapa)
             {
@@ -470,7 +570,14 @@ namespace CostaLivre
             if (r == Resposta.Pagamento && Time.unscaledTime >= pagarChamadoApos)
             {
                 pagarChamadoApos = Time.unscaledTime + 1.5f;
-                int premio = chamado.Premio(Mathf.RoundToInt(Vector3.Distance(pontosChamado[0],
+                // Um erro permanente de gravação não deve sequestrar o espaço de chamados.
+                if (negativo && ++tentativasNegativo > 4)
+                {
+                    CancelarChamado();
+                    ShowWorldNotice(L("Photo copied · Payment not saved", "Foto copiada · Não foi possível salvar o pagamento"));
+                    return false;
+                }
+                int premio = chamado.Premio(Mathf.RoundToInt(negativo ? CostaUltimoNegativo.Metros : Vector3.Distance(pontosChamado[0],
                     pontosChamado[estacionamento || trilha ? 1 : 2])));
                 if (jobs.Account.cash > CostaLedger.Limit - premio)
                 {
@@ -484,12 +591,19 @@ namespace CostaLivre
                     if (chamado.Trabalho is Tipo.Entrega or Tipo.Resgate or Tipo.Protecao)
                         worldInteractive?.AddReputation(pontosChamado[0], chamado.Trabalho == Tipo.Entrega ? 20 : 35);
                     CancelarChamado();
-                    ShowWorldNotice(estacionamento
+                    if (negativo)
+                    {
+                        noticiaSantaLuz = 2;
+                        effects?.Play(CostaEffects.Cue.Reward,.38f);
+                    }
+                    ShowWorldNotice(negativo
+                        ? L($"Radio · Photo recovered! +{Money(premio)}", $"Rádio · Foto recuperada! +{Money(premio)}")
+                        : estacionamento
                         ? AvisoDoPremioEstacionamento(premio)
                         : trilha ? L($"Tide Trail complete · +{Money(premio)}", $"Trilha da Maré concluída · +{Money(premio)}")
                         : L($"Dispatch complete · +${premio}", $"Chamado concluído · +${premio}"));
                 }
-                else if ((estacionamento || trilha) && !avisouErroDePremio)
+                else if ((estacionamento || trilha || negativo) && !avisouErroDePremio)
                 {
                     avisouErroDePremio = true;
                     ShowWorldNotice(L("Could not save the prize. Retrying…", "Não foi possível salvar o prêmio. Tentando de novo…"));

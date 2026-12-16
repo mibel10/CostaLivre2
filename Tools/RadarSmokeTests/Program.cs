@@ -72,6 +72,9 @@ foreach (bool dirigindo in new[] { false, true })
         Verificar(Perto(mundo.X,x) && Perto(mundo.Z,13f), "conversão ida e volta");
     }
     var jogador = a.Tela(velocidade * 2f, 13f);
+    var repetida = ida.Amostrar(velocidade * 2f, 13f, 2.0, dirigindo, reduzido, w, h);
+    Verificar(repetida.X == a.X && repetida.Z == a.Z && repetida.Escala == a.Escala,
+        "redesenho no mesmo instante mantém antecipação e abertura");
     if (!reduzido && h >= 77f)
         Verificar(jogador.X < w / 2 - .5f && a.Escala < h / (dirigindo ? 108f : 72f), "mapa antecipa movimento real");
     var norte = a.Tela(velocidade * 2f, 21f);

@@ -41,9 +41,11 @@ namespace CostaLivre
                 double dt = agora - ultimaHora;
                 float dx = x - ultimoX, dz = z - ultimoZ;
                 bool corte = !iniciou || dt < 0 || dt > .35 || dx * dx + dz * dz > (2 + 100 * dt) * (2 + 100 * dt);
+                // Abertura e antecipação usam a mesma velocidade filtrada desta amostra.
+                float velocidade;
                 if (corte || reduzirMovimento)
                 {
-                    vx = vz = 0;
+                    vx = vz = velocidade = 0;
                     abertura = veiculo ? 108f : 72f;
                 }
                 else if (dt > .00001)
@@ -51,20 +53,21 @@ namespace CostaLivre
                     float mistura = 1f - (float)Math.Exp(-dt * 5.5);
                     vx += (dx / (float)dt - vx) * mistura;
                     vz += (dz / (float)dt - vz) * mistura;
-                    float velocidade = (float)Math.Sqrt(vx * vx + vz * vz);
+                    velocidade = (float)Math.Sqrt(vx * vx + vz * vz);
                     float desejado = veiculo ? 108f + Math.Min(108f, velocidade * 2.6f)
                         : 72f + Math.Min(20f, Math.Max(0f, velocidade - 4f) * 3f);
                     abertura += (desejado - abertura) * (1f - (float)Math.Exp(-dt * 2.8));
                 }
+                else
+                    velocidade = (float)Math.Sqrt(vx * vx + vz * vz);
                 iniciou = true;
                 ultimoX = x;
                 ultimoZ = z;
                 ultimaHora = agora;
                 float lado = Math.Min(largura, altura);
                 float escala = lado / abertura;
-                float v = (float)Math.Sqrt(vx * vx + vz * vz);
                 // Limite lateral e vertical garante espaço para a seta e os sinais de borda.
-                float antecipar = v > .15f ? Math.Min(.95f, Math.Max(0f, Math.Min(lado * .145f, lado * .5f - 33f)) / (escala * v)) : 0;
+                float antecipar = velocidade > .15f ? Math.Min(.95f, Math.Max(0f, Math.Min(lado * .145f, lado * .5f - 33f)) / (escala * velocidade)) : 0;
                 return new Planta(x + antecipar * vx, z + antecipar * vz, largura, altura, escala);
             }
         }

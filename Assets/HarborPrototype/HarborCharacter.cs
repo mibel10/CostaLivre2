@@ -370,8 +370,12 @@ namespace CostaLivre
             bool atualizarPesos = !pesosPublicados || novaMistura || blend < 1f;
             if (novaMistura)
             {
-                bool sameGait = IsGait(activeMotion) && IsGait(motion);
-                phases[requested] = sameGait && !snap ? Clock :
+                // Sem distância ou fase prescrita (ex.: futebol e patrulha), a
+                // caminhada e a corrida começam o apoio em instantes diferentes.
+                // Transferir o contato, não o tempo bruto do arquivo Walker.
+                bool trocarPassada = !snap && !marchando && progress < 0f && IsGait(activeMotion) && IsGait(motion);
+                phases[requested] = trocarPassada
+                    ? CostaPassada.NoClipe(CostaPassada.FaseReborn(Clock, activeMotion == Motion.Run), motion == Motion.Run) :
                     passadasReborn && motion == Motion.Idle && progress < 0f
                         ? Mathf.Repeat(breathOffset * .2f, 1f) : 0f;
                 for (int i = 0; i < tracks.Length; i++)
@@ -395,6 +399,14 @@ namespace CostaLivre
             blend = Mathf.MoveTowards(blend, 1, dt / Mathf.Max(blendDuration, 0.01f));
             float eased = atualizarPesos ? Mathf.SmoothStep(0, 1, blend) : 1f;
             gaitSpeed = snap ? cycleSpeed : Mathf.MoveTowards(gaitSpeed, cycleSpeed, dt * 6f);
+            // Os clipes têm durações diferentes. Enquanto os dois ainda têm
+            // peso, avance o relógio da marcha de destino uma só vez e amostre
+            // a trilha de saída no mesmo apoio, inclusive ao inverter a troca.
+            float faseDaMistura = -1f;
+            if (blend < 1f && !marchando && progress < 0f && IsGait(motion) &&
+                blendFrom[(int)(motion == Motion.Run ? Motion.Walk : Motion.Run)] > 0f)
+                faseDaMistura = Mathf.Repeat(Clock + dt * gaitSpeed / Mathf.Max(duracoesDosClipes[requested], .02f), 1f);
+
             // Depois que a mistura termina, só a trilha ativa tem peso. A
             // avaliação do grafo, o relógio do clipe e a pose não são pulados.
             // A transição (inclusive snap) ainda escreve todos os pesos uma
@@ -419,6 +431,9 @@ namespace CostaLivre
                     phases[i] = Mathf.Clamp01(progress);
                 else if (marchando && IsGait((Motion)i))
                     phases[i] = CostaPassada.NoClipe(cicloDeApoio, i == (int)Motion.Run);
+                else if (faseDaMistura >= 0f && IsGait((Motion)i))
+                    phases[i] = selected ? faseDaMistura :
+                        CostaPassada.NoClipe(CostaPassada.FaseReborn(faseDaMistura, motion == Motion.Run), i == (int)Motion.Run);
                 else if (i <= (int)Motion.Run)
                     phases[i] = Mathf.Repeat(phases[i] + dt * (i == (int)Motion.Idle ? 1 : gaitSpeed) / duration, 1);
 

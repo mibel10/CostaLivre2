@@ -1,4 +1,5 @@
 using System;
+using CostaLivre;
 
 internal static class Mathf
 {
@@ -98,8 +99,61 @@ internal abstract class Estado
         if (!ok) throw new Exception(mensagem);
     }
 
+    // Mede o instante realmente enviado a cada clipe; os arquivos Walker
+    // não começam no mesmo pé e a versão Reborn já desconta os dois offsets.
+    private float Apoio(Motion m)
+    {
+        float t = (float)tracks[(int)m].Tempo / duracoesDosClipes[(int)m];
+        return passadasReborn ? t : CostaPassada.FaseReborn(t, m == Motion.Run);
+    }
+
+    private static void ConferirPassadas()
+    {
+        static float Erro(float a, float b) => Math.Abs(a - b - MathF.Round(a - b));
+        int verificadas = 0;
+        float salto = 0f, deriva = 0f;
+        foreach (bool reborn in new[] { false, true })
+        foreach (Motion origem in new[] { Motion.Walk, Motion.Run })
+        foreach (float ciclo in new[] { 0f, .041f, .276f, .49f, .50f, .75f, .999f })
+        foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
+        {
+            Estado corpo = new Depois();
+            corpo.Configurar(reborn, false, 0f);
+            corpo.Animar(origem, 1f, CostaPassada.NoClipe(ciclo, origem == Motion.Run), true, 0f);
+            Motion destino = origem == Motion.Walk ? Motion.Run : Motion.Walk;
+            float esperado = ciclo;
+            for (int i = 0; i <= hz; ++i)
+            {
+                // Primeira mudança sem tempo decorrido, inversão a meio da mistura,
+                // depois continuidade até atingir o peso pleno da nova trilha.
+                if (i == hz / 10) destino = origem;
+                float dt = i == 0 ? 0f : 1f / hz;
+                corpo.Animar(destino, 1f, -1f, false, dt);
+                esperado = Mathf.Repeat(esperado + dt / Duracoes[(int)destino], 1f);
+                float e = Erro(corpo.Apoio(destino), esperado);
+                if (i == 0) salto = Math.Max(salto, e);
+                else deriva = Math.Max(deriva, e);
+                if (corpo.mixer.Pesos[1] > 0f && corpo.mixer.Pesos[2] > 0f)
+                    deriva = Math.Max(deriva, Erro(corpo.Apoio(Motion.Walk), corpo.Apoio(Motion.Run)));
+                verificadas++;
+            }
+            long escritas = corpo.Escritas;
+            corpo.Animar(destino, 1f, -1f, false, 1f/hz);
+            Exigir(corpo.Escritas == escritas, "Reescreveu os pesos estáveis da passada.");
+            corpo.Animar(origem, 1f, .42f, false, .03f);
+            Exigir(corpo.Clock == .42f, "Ignorou fase explícita de animação.");
+            corpo.Configurar(reborn, true, ciclo);
+            corpo.Animar(destino, 1f, -1f, false, .016f);
+            Exigir(Erro(corpo.Apoio(destino), ciclo) < .00001f, "Ignorou o relógio espacial.");
+        }
+        Console.WriteLine($"Passadas: {verificadas} quadros, maior salto inicial {salto:F7}; maior deriva {deriva:F7} ciclo.");
+        Exigir(salto < .00001f && deriva < .00001f, "Trocou a fase do pé ao mudar de marcha.");
+    }
+
     internal static void Main()
     {
+        ConferirPassadas();
+#if !SO_TROCAS
         int verificadas=0;
         long antes=0,depois=0, leiturasAntes=0, leiturasDepois=0;
         for (int seed=0;seed<12;seed++)
@@ -120,6 +174,10 @@ internal abstract class Estado
                 b.Configurar(seed%3==0,f%31>7,fase);
                 float speed=.5f+(f%27)/21f;
                 float progress=m>=Motion.Jump ? fase : f%3==0 ? -1 : fase;
+                // Na prova histórica de equivalência do cache, só compare
+                // marchas com relógio prescrito. O relógio livre mudou de
+                // propósito e é validado acima com as duas famílias de clipes.
+                if (IsGait(m) && !a.marchando) progress = fase;
                 a.Animar(m,speed,progress,snap,dt);
                 b.Animar(m,speed,progress,snap,dt);
                 Exigir(a.Igual(b),$"Mistura, fase ou avaliação divergente: caso {seed}, quadro {f}.");
@@ -146,5 +204,6 @@ internal abstract class Estado
         Console.WriteLine($"Mistura: {verificadas} quadros iguais; {antes:N0} → {depois:N0} chamadas de escrita de peso.");
         Console.WriteLine($"Repouso: {x.Escritas-x0:N0} → {y.Escritas-y0:N0} escritas em 6.000 quadros; fases/tempos iguais.");
         Console.WriteLine("Laço real em .NET com dublê de Playables; não mede CPU, pixels ou FPS do Unity.");
+#endif
     }
 }

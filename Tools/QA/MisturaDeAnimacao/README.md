@@ -1,4 +1,16 @@
-# Equivalência do mixer de animação
+# Regressão do mixer de animação
+
+```sh
+python3 -B "Tools/QA/MisturaDeAnimacao/validar.py" --trocas
+```
+
+A prova acima funciona sem histórico Git. Executa o laço de amostragem atual
+com dublês de Playables nos dois sentidos de caminhada ↔ corrida, com clipes
+Walker e Reborn, em 15/30/45/60/90/120 Hz simulados. Confere contato, inversão
+da marcha durante a mistura, fase explícita, relógio por distância e ausência
+de escritas redundantes. Não mede a posição dos ossos no Unity Player.
+
+## Equivalência histórica do cache
 
 ```sh
 python3 -B "Tools/QA/MisturaDeAnimacao/validar.py"
@@ -6,6 +18,9 @@ python3 -B "Tools/QA/MisturaDeAnimacao/validar.py"
 
 Use .NET 8 e um clone que contenha o commit-base `670a1d3`. A bancada usa o
 trecho real de amostragem antes/depois, com clipes e Playables controlados.
+Para comparar exclusivamente o cache de pesos e durações, as marchas da
+comparação histórica recebem tempo ou distância explícitos. A marcha livre,
+cuja fase foi corrigida, é verificada pela regressão de contato acima.
 Exercita trilha ausente, marcha, pausa de relógio, troca rápida/snap, entrada e
 saída de rolagem e reaproveitamento do personagem. Compara pesos, tempos,
 fases e número de amostras do clipe a cada quadro, não o custo do Unity.

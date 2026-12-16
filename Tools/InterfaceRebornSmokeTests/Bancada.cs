@@ -133,10 +133,11 @@ namespace UnityEngine
         public static bool enabled=true;
         public static Color color,contentColor;
         public static List<string> rotulos;
+        public static List<string> texturas;
         public static void Label(Rect r,string l,GUIStyle s=null)=>rotulos?.Add(l);
         public static bool Button(Rect r,string l,GUIStyle s)=>false;
         public static float HorizontalSlider(Rect r,float v,float a,float b,GUIStyle s,GUIStyle t)=>v;
-        public static void DrawTexture(Rect r,Texture2D t,ScaleMode m=0,bool b=true,float p=0,Color c=default,float w=0,float z=0){}
+        public static void DrawTexture(Rect r,Texture2D t,ScaleMode m=0,bool b=true,float p=0,Color c=default,float w=0,float z=0) => texturas?.Add(t?.name);
     }
     static class GUIUtility
     {

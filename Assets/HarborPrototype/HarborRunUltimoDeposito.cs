@@ -44,6 +44,7 @@ namespace CostaLivre
         };
 
         private bool PodeIniciarDeposito => secondPlayer != null && session?.Online == false &&
+            !duoSystem.WheelOpen && !duoSystem.IsSwitching &&
             CampanhaPrincipalPausada && !inMenu && car == null && grounded && !FreteAtivo && !jobs.InProgress &&
             !EstouNaLancha && CurrentSeat < 0 && CurrentLift < 0 && !pursuit && wantedLevel == 0 &&
             !Mergulhando && !AberturaAtiva && !UsandoPlanoSolo && sideJobs?.Active != true && !photoActive &&

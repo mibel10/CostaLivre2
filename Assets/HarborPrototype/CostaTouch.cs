@@ -411,7 +411,8 @@ namespace CostaLivre
             _ => L(English[i], PortugueseNames[i])
         };
 
-        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
+        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false,
+            bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool conversar = false)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
@@ -419,10 +420,10 @@ namespace CostaLivre
             for (int i = 0; i < fingers.Length; i++)
                 if ((DisponivelNoContexto(i) || down[i] && (Control)i == Control.Holster) &&
                     Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
-                    DrawButton(i, down[i], driving && !navegando && !retry, false);
+                    DrawButton(i, down[i], driving && !navegando && !retry, false, conversar);
         }
 
-        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode)
+        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode, bool conversar = false)
         {
             Rect area = Bounds(i, driving);
             float opacity = DisposicaoAtual(driving).Opacidades[i];
@@ -473,7 +474,8 @@ namespace CostaLivre
             else
             {
                 GUI.color = new Color(0.97f, 0.98f, 0.96f, 0.95f * a);
-                int iconIndex = driving ? (Control)i switch
+                int iconIndex = conversar && (Control)i == Control.Use ? CostaTouchIcons.Conversar :
+                    driving ? (Control)i switch
                 {
                     Control.Jump => CostaTouchIcons.PedalFreio,
                     Control.Use when Android => CostaTouchIcons.SairDoVeiculo,

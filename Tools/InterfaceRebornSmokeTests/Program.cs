@@ -395,10 +395,10 @@ static class Jornada
     static void Icones()
     {
         var icones = new CostaTouchIcons();
-        var imagens = new Texture2D[CostaTouchIcons.SairDoVeiculo + 3];
+        var imagens = new Texture2D[CostaTouchIcons.Conversar + 3];
         imagens[0] = icones.Round;
         imagens[1] = icones.Rim;
-        for (int i = 0; i <= CostaTouchIcons.SairDoVeiculo; i++)
+        for (int i = 0; i <= CostaTouchIcons.Conversar; i++)
         {
             imagens[i+2] = icones.Icon(i);
             Ver(ReferenceEquals(icones.Icon(i), imagens[i+2]), "reuso do ícone");
@@ -413,9 +413,21 @@ static class Jornada
 
         var hud = new CostaTouch();
         Event.current.type = EventType.Repaint;
-        for (int i = 0; i < 500; i++) hud.Draw((i & 1) == 0, false, true, true);
+        GUI.texturas = new();
+        foreach (bool dirigindo in new[] { true, false })
+        foreach (bool falar in new[] { false, true, false })
+        {
+            GUI.texturas.Clear();
+            hud.Draw(dirigindo, false, conversar: falar);
+            Ver(GUI.texturas.Contains($"Control icon {CostaTouchIcons.Conversar}") == falar &&
+                GUI.texturas.Contains($"Control icon {CostaTouchIcons.SairDoVeiculo}") == (dirigindo && !falar) &&
+                GUI.texturas.Contains($"Control icon {(int)CostaTouch.Control.Use}") == (!dirigindo && !falar),
+                "o balão substitui apenas usar e some ao sair da conversa");
+        }
+        GUI.texturas = null;
+        for (int i = 0; i < 500; i++) hud.Draw((i & 1) == 0, false, true, true, conversar: (i & 2) != 0);
         long antes = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10000; i++) hud.Draw((i & 1) == 0, false, true, true);
+        for (int i = 0; i < 10000; i++) hud.Draw((i & 1) == 0, false, true, true, conversar: (i & 2) != 0);
         Ver(GC.GetAllocatedBytesForCurrentThread() == antes,
             "desenho touch aquecido não aloca ao alternar a pé e motorista na bancada");
         hud.Release();

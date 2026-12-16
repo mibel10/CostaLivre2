@@ -2654,6 +2654,10 @@ namespace CostaLivre
             reflexoDaLanterna.enabled = true;
         }
 
+        // O empréstimo e a sala elevada usam posições temporárias. Não as grave
+        // em perfis nem deixe eventos da rua avançarem nessas duas cenas.
+        private bool CenaLocalIsolada => tutorialDaBalsaAtivo || deposito != null;
+
         private void Update()
         {
             harbor?.ObservarAtores(followCamera, secondCamera);
@@ -2755,6 +2759,9 @@ namespace CostaLivre
                     touch?.ResetInput();
                     return;
                 }
+            }
+            if (worldReady && !CenaLocalIsolada)
+            {
                 AtualizarPlanoSolo();
                 if (ConfirmarConversaDaIlha() || IniciarCenaDoGolpe() || IniciarAberturaColetiva()) return;
                 if (!deathScreen.BlocksGameplay)
@@ -2807,6 +2814,9 @@ namespace CostaLivre
                                 encounter.Health, arsenal.Slot, jobs.Account.cash, effects, AplicarPerfilProtagonistaAtual);
                     }
                 }
+            }
+            if (worldReady)
+            {
                 if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay)
                 {
                     if (car != null && cameraModeKey.WasPressedThisFrame())
@@ -2827,7 +2837,7 @@ namespace CostaLivre
                             ShowWorldNotice(radio?.CurrentTicker ?? "");
                         }
                     }
-                    bool emSolo = IsSinglePlayer;
+                    bool emSolo = IsSinglePlayer && !CenaLocalIsolada;
                     bool noticiaSolo = emSolo && secondPlayer == null;
                     Vector3 pontoDesvio = default;
                     bool desvio = emSolo && traffic.DesvioNaOrla(out pontoDesvio);
@@ -2837,7 +2847,7 @@ namespace CostaLivre
                     radio?.Tick(car != null, session.Online ? session.Local.wantedLevel : wantedLevel,
                         worldWeather.Rain > 0.6f, (session.Online ? session.OrlaGramState : jobs?.Account?.orlaGram)?.viralFame ?? 0,
                         noticiaSolo && desvio, presenciou);
-                    if (!session.Online)
+                    if (!session.Online && !CenaLocalIsolada)
                     {
                         if (witnessPhone.Tick(Time.deltaTime, player.transform.position,
                             Held(threatenKey, TouchControl.Threaten), out string witnessNotice))
@@ -4738,7 +4748,7 @@ namespace CostaLivre
             // A réplica aplica as viaturas antes de LateUpdate. Não abrir a
             // sirene distante no quadro em que o áudio ainda se rearma.
             bool retomandoSirenes = policeSystem?.DefinirSirenesSuspensas(suspenderSirenes) == true;
-            if (!quiet && !closeShot && !online && football == null && minigames?.BlocksWorld != true)
+            if (!CenaLocalIsolada && !quiet && !closeShot && !online && football == null && minigames?.BlocksWorld != true)
             {
                 UpdatePursuit();
                 if (FalhaDaCampanhaAtiva)
@@ -6634,7 +6644,8 @@ namespace CostaLivre
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
                 touch.Draw(car != null || EstouNaLancha, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                     TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
-                    passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch);
+                    passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch,
+                    conversar: PodeChamarDudaDaBalsa);
         }
 
         private float proximoLogHudMobile;
@@ -6849,7 +6860,7 @@ namespace CostaLivre
                 DesenharPlanejadorDeGolpe();
                 return;
             }
-            DesenharEntradaDoPlanejador();
+            if (!CenaLocalIsolada) DesenharEntradaDoPlanejador();
             if (inMenu)
             {
                 bool online = session?.Online == true;
@@ -6858,8 +6869,8 @@ namespace CostaLivre
                         jobs, selectJob, onlinePanel, OwnsWeapon, touch, CanSplitScreen || secondPlayer != null ? ToggleSplitScreen : null, secondPlayer != null,
                         online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true,
                         !online && player != null ? CostaCity.RegionName(player.transform.position) : "",
-                        !tutorialDaBalsaAtivo && CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null,
-                        !tutorialDaBalsaAtivo && CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null,
+                        CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null,
+                        !CenaLocalIsolada && CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null,
                         ProgressoDaPausa(), tutorialDaBalsaAtivo ? PularTutorialDaBalsa : null);
                 else
                 {
@@ -6922,8 +6933,8 @@ namespace CostaLivre
             if (overlay == FieldOverlay.Map)
             {
                 cityMap.DrawFull(player.transform.position, MapHeading, MissionLocation(), closeOverlay,
-                    CampanhaAtual != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
-                    session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas));
+                    !CenaLocalIsolada && CampanhaAtual != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
+                    CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas));
                 return;
             }
             if (overlay == FieldOverlay.Frete)

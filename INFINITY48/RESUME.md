@@ -15,3 +15,5 @@
 16h44 BRT: 106 commits de código/teste/CI da Infinity verificados. Orla concluída em bancada no protocolo 51. Próximo: identificar novo alvo independente em clone atualizado, sem retrabalho nem disparar CI; conferir mudanças de usuário antes de tocar em qualquer região do código.
 
 20h45 BRT: revisão de regressões partiu de `82f6905` (prólogo a pedido do usuário, fora da contagem anterior). Frente 10: descarte de espelhos, superfícies e malhas do carro temporário corrigido. Frente 16: revisão independente da abertura em andamento. Próxima ação: validar entrada/saída no Player quando houver ambiente e concluir verificações adicionais na main; não disparar builds pela Infinity.
+
+20h55 BRT: follow-up QA16 corrigiu isolamento das cenas temporárias, aviso/alcance de Duda e entrada do depósito durante troca de personagem. A carceragem foi reformada durante um pedido separado, antes deste lote. Conferir Player e partida real depois de gerar uma build solicitada pelo usuário; não repetir builds nesta automação.

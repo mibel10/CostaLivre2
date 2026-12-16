@@ -9,7 +9,8 @@ namespace CostaLivre
     {
         internal const int PedalFreio = (int)CostaTouch.Control.Holster + 1;
         internal const int SairDoVeiculo = PedalFreio + 1;
-        private readonly Texture2D[] icons = new Texture2D[SairDoVeiculo + 1];
+        internal const int Conversar = SairDoVeiculo + 1;
+        private readonly Texture2D[] icons = new Texture2D[Conversar + 1];
         private Texture2D round;
         private Texture2D rim;
         private const int Size = 128;
@@ -110,6 +111,12 @@ namespace CostaLivre
                     Segment(p, -2.5f, 1.5f, 2.5f, 1.5f, 0.55f),
                     Segment(p, -2.5f, -1.5f, 2.5f, -1.5f, 0.55f)
                 );
+            }
+            if (index == Conversar)
+            {
+                return Min(Mathf.Abs(Box(p, 0f, 1f, 5.9f, 4.1f, 1.9f)) - .55f,
+                    Segment(p, -1.9f, -3.1f, -3.8f, -5.55f, .6f),
+                    Circle(p, -2.75f, 1f, .82f), Circle(p, 0f, 1f, .82f), Circle(p, 2.75f, 1f, .82f));
             }
             if (index == SairDoVeiculo)
             {

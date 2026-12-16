@@ -111,7 +111,7 @@ namespace CostaLivre
             jobs.Ledger.PagarRecebiveis();
         }
 
-        private bool PodePlanejarGolpe => worldReady && session != null && !session.UsesChaosRounds &&
+        private bool PodePlanejarGolpe => !CenaLocalIsolada && worldReady && session != null && !session.UsesChaosRounds &&
             !deathScreen.BlocksGameplay && football == null && !(session.Online && session.Local?.police == true);
 
         private void AbrirPlanejadorDeGolpe()

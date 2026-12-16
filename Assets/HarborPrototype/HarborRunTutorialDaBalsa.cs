@@ -16,7 +16,7 @@ namespace CostaLivre
         private Vector3 voltaDaBalsa, peInicialDaBalsa;
         private float voltaBalsaYaw, voltaBalsaPitch, avisoDoTreinoAte;
         private static string ChaveTutorialDaBalsa => CostaSlots.ChaveProgresso("CostaUltimaBalsa.intro.v1");
-        private static readonly Vector3 EncontroDaBalsa = new(38.4f, .1f, 257.75f);
+        private static readonly Vector3 EncontroDaBalsa = new(CostaTutorialDaBalsa.DudaX, .1f, CostaTutorialDaBalsa.DudaZ);
         private static readonly Vector3 VagaDaBalsa = new(-38f, 0, CostaTutorialDaBalsa.RuaZ);
         private const float RumoDaBalsa = 90f;
 
@@ -112,6 +112,8 @@ namespace CostaLivre
             engineThrottle = 0;
             if (restaurar)
             {
+                // A câmera salva na pausa pertence ao treino, não à campanha.
+                pauseViewStored = false;
                 RecolocarNoTutorial(voltaDaBalsa);
                 yaw = voltaBalsaYaw;
                 pitch = voltaBalsaPitch;
@@ -170,6 +172,9 @@ namespace CostaLivre
             bool usar = Pressed(interact, TouchControl.Use);
             bool embarque = vehicleKey.WasPressedThisFrame() ||
                 usar && (touch.Pressed(TouchControl.Use) || interact.activeControl?.device is Gamepad || CostaUi.DicasDeControle);
+            // Se o jogador viu o balão e voltou a acelerar no mesmo quadro,
+            // não converter a tentativa de conversa em descida/embarque.
+            bool tocouNaConversa = usar && PodeChamarDudaDaBalsa;
             Vector3 antes = player.transform.position;
             bool dirigindo = car == carroDaBalsa;
             bool encontro = false;
@@ -179,6 +184,8 @@ namespace CostaLivre
                 AplicarDirecaoControle(ref entrada);
                 engineThrottle = entrada.y;
                 vehicleBraking = Held(jump, TouchControl.Jump);
+                if (entrada.sqrMagnitude > .01f || vehicleBraking || usar || embarque)
+                    lastInputTime = Time.unscaledTime;
                 float previa = car.Speed;
                 car.AjustarAtritoDePiso(effects, Time.unscaledTime, Time.deltaTime);
                 if (car.Drive(entrada, vehicleBraking, acrobacias: false)) Physics.SyncTransforms();
@@ -196,9 +203,8 @@ namespace CostaLivre
                 }
                 AcompanharVeiculo(false);
                 MostrarOcupante(0);
-                encontro = treinoDaBalsa.Etapa == FaseBalsa.Encontrar && Mathf.Abs(car.Speed) < 1.5f &&
-                    CostaJobs.Near(player.transform.position, EncontroDaBalsa, 9f) && usar;
-                if (!encontro && embarque) TryUseVehicle();
+                encontro = usar && PodeChamarDudaDaBalsa;
+                if (!encontro && !tocouNaConversa && embarque) TryUseVehicle();
             }
             else
             {
@@ -206,9 +212,9 @@ namespace CostaLivre
                 if (player.transform.position.y < -.85f)
                     RecolocarNoTutorial(peInicialDaBalsa);
                 MovePlayer(false);
-                if (treinoDaBalsa.Marco >= 2 && usar && CostaJobs.Near(player.transform.position, EncontroDaBalsa, 4f))
-                    encontro = true;
-                else if (embarque && grounded && !crouching && CostaJobs.Near(player.transform.position, carroDaBalsa.Root.position, 3.25f))
+                encontro = usar && PodeChamarDudaDaBalsa;
+                if (!encontro && !tocouNaConversa && embarque && grounded && !crouching &&
+                    CostaJobs.Near(player.transform.position, carroDaBalsa.Root.position, 3.25f))
                     BeginSoloBoarding(carroDaBalsa);
             }
             PositionCamera(false);
@@ -255,9 +261,22 @@ namespace CostaLivre
             _ => new Vector3(treinoDaBalsa.ProximoX, .09f, CostaTutorialDaBalsa.RuaZ)
         };
 
+        private bool PodeChamarDudaDaBalsa
+        {
+            get
+            {
+                if (!tutorialDaBalsaAtivo || vehicleMotion.Active) return false;
+                Vector3 posicao = player.transform.position;
+                return treinoDaBalsa.PodeChamar(posicao.x, posicao.z, car?.Speed ?? 0f, car == carroDaBalsa);
+            }
+        }
+
         private string ObjetivoTutorialDaBalsa()
         {
             string interagir = NomeDoAtalho(3, "Use", "Usar");
+            if (PodeChamarDudaDaBalsa)
+                return CostaUi.DicasDeToque ? L("Tap the speech bubble to call Duda", "Toque no balão para chamar a Duda") :
+                    L($"{interagir} · Call Duda", $"{interagir} · Chame a Duda");
             string entrar = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? interagir : vehicleKey.GetBindingDisplayString();
             string mover = CostaUi.DicasDeToque ? L("Joystick", "Joystick") : CostaUi.DicasDeControle ?
                 L("Left stick", "Analógico esquerdo") : $"{bindings.Name(6)}/{bindings.Name(8)}/{bindings.Name(7)}/{bindings.Name(9)}";
@@ -270,7 +289,7 @@ namespace CostaLivre
                 FaseBalsa.Entrar => L($"{entrar} · Get in the loaner car", $"{entrar} · Entre no carro emprestado"),
                 FaseBalsa.Dirigir => L($"{dirigir} · Follow the GPS to Duda", $"{dirigir} · Siga o GPS até a Duda"),
                 FaseBalsa.Parar => L($"{frear} · Slow down and stop at the marker", $"{frear} · Freie e pare na marca"),
-                _ => L($"{interagir} · Call Duda", $"{interagir} · Chame a Duda")
+                _ => L($"{mover} · Walk up to Duda", $"{mover} · Chegue perto da Duda")
             };
         }
     }

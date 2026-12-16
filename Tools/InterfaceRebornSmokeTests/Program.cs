@@ -35,7 +35,7 @@ static class Jornada
         Areas();
         RotulosDaMochila();
         SaldoDaPartida();
-        if (perfil == "Android") { Icones(); DonoDoToqueEmJogo(); Toque(); ToqueNoMapa(); }
+        if (perfil == "Android") { Icones(); DonoDoToqueEmJogo(); RecorteAntesDaLeitura(); Toque(); ToqueNoMapa(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
@@ -880,6 +880,55 @@ static class Jornada
         Ver(vendas==2,"rotação ou recorte cancela a venda");
         painel.Release();
         Screen.width=1280; Screen.height=720; Screen.safeArea=new(0,0,1280,720);
+    }
+
+    static void RecorteAntesDaLeitura()
+    {
+        var seguro = Screen.safeArea;
+        int escalaAnterior = CostaTvSettings.Hud;
+        var hud = new CostaTouch();
+        void Quadro(Finger dedo)
+        {
+            Dedos(dedo);
+            hud.Update(true,false,false);
+        }
+        try
+        {
+            Quadro(Novo(8,179,590));
+            var ativo = Novo(8,240,590,false);
+            Event.current.type = EventType.Repaint;
+            hud.Draw(false,false);
+            Quadro(ativo);
+            Ver(hud.DedoOcupado(8) && hud.Move.x>.95f, "desenho sem alteração não solta o manche");
+
+            Screen.safeArea = new(40,24,1200,680);
+            hud.Draw(false,false);
+            hud.Draw(false,false);
+            Quadro(ativo);
+            bool recorteNeutralizou = !hud.DedoOcupado(8) && hud.Move==Vector2.zero;
+            float eixoDepoisDoRecorte = hud.Move.x;
+            Quadro(Novo(8,240,590,false,true));
+            Quadro(Novo(9,207,574));
+            Ver(hud.Pressed(CostaTouch.Control.Move) && hud.DedoOcupado(9),
+                "novo dedo entra pela hitbox atualizada depois do recorte");
+
+            Screen.safeArea = seguro;
+            hud.ResetInput();
+            Quadro(Novo(10,179,590));
+            CostaTvSettings.MudarHud(3);
+            hud.Draw(false,false);
+            Quadro(Novo(10,238,590,false));
+            bool faixaNeutralizou = !hud.DedoOcupado(10) && hud.Move==Vector2.zero;
+            Ver(recorteNeutralizou && faixaNeutralizou,
+                $"Draw→Update após recorte/faixa: cancelou {recorteNeutralizou}/{faixaNeutralizou}, eixo do recorte={eixoDepoisDoRecorte:0.###}");
+        }
+        finally
+        {
+            Screen.safeArea = seguro;
+            CostaTvSettings.MudarHud(escalaAnterior-CostaTvSettings.Hud);
+            hud.Release();
+            Dedos();
+        }
     }
 
     static void DonoDoToqueEmJogo()

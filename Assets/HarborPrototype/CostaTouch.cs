@@ -130,6 +130,7 @@ namespace CostaLivre
         private readonly CostaTouchIcons icons = new();
         private Vector2 stickOffset;
         private Rect layoutArea, areaDosControles;
+        private (Rect Area, Rect Controles) recorteDaCaptura;
         private GUIStyle editorTitleStyle;
         private GUIStyle editorButtonStyle, editorDetalhe;
         private float ultimoTamanho = -1f, ultimaOpacidade = -1f;
@@ -249,13 +250,14 @@ namespace CostaLivre
             }
 
             int contexto = retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
-            Rect anterior = layoutArea, controlesAnteriores = areaDosControles;
             FitLayout();
-            // IDs de contato são locais à tela. Nem o manche nem a câmera
-            // podem herdar um dedo já apoiado em outro dispositivo.
+            var recorteAtual = (layoutArea, areaDosControles);
+            // Draw também reajusta a geometria, mas só Update possui os dedos.
+            // Compare com o recorte que capturou o gesto, não com o último desenho.
             if (telaAnterior != screen.deviceId || Android && contexto != contextoAnterior ||
-                anterior != layoutArea || controlesAnteriores != areaDosControles)
+                recorteDaCaptura != recorteAtual)
                 ResetInput();
+            recorteDaCaptura = recorteAtual;
             telaAnterior = screen.deviceId;
             contextoAnterior = contexto;
             var slots = screen.touches;

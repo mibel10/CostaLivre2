@@ -41,6 +41,7 @@ namespace CostaLivre
             public long ultimoFreteGravadoEmUtc;
             public long ultimoFreteOrdemGravacao;
             public CostaBancoCampanha.Estado bancoDasMares;
+            public int ultimoDepositoPremios;
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
             public int completedJobs;
@@ -234,6 +235,7 @@ namespace CostaLivre
                         a.networkBag = null;
                     a.investigacao = CostaInvestigacao.Validar(a.investigacao);
                     a.bancoDasMares = CostaBancoCampanha.Validar(a.bancoDasMares);
+                    if ((a.ultimoDepositoPremios & ~15) != 0) a.ultimoDepositoPremios = 0;
                     if (a.ultimoFrete is < 0 or > 2)
                         a.ultimoFrete = 0;
                     // Campos novos de saque: ausência/vazio em save antigo é solo sem saque pendente.
@@ -1121,6 +1123,34 @@ namespace CostaLivre
                     return true;
                 (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc, conta.ultimoFreteOrdemGravacao) = anterior;
                 return false;
+            }
+        }
+
+        // Recibos aditivos por save local. Um retry grava prêmio e recibo juntos.
+        internal bool ConcluirUltimoDeposito(Account conta, int recibos, out int valor)
+        {
+            lock (gate)
+            {
+                valor = 0;
+                if (!available || bankWrite != null || conta == null || !ContainsAccount(conta) ||
+                    recibos <= 0 || (recibos & ~15) != 0 || ((recibos & 4) != 0 && (recibos & 3) != 3) ||
+                    ((recibos & 8) != 0 && (recibos != 8 || (conta.ultimoDepositoPremios & 2) == 0))) return false;
+                int novos = recibos & ~conta.ultimoDepositoPremios;
+                if (novos == 0) return true;
+                int premio = ((novos & 1) != 0 ? 1800 : 0) + ((novos & 4) != 0 ? 900 : 0) +
+                    ((novos & 8) != 0 ? 650 : 0);
+                if (conta.cash > Limit - premio) return false;
+                var anterior = (conta.cash, conta.history, conta.ultimoDepositoPremios);
+                conta.ultimoDepositoPremios |= novos;
+                conta.cash += premio;
+                if (premio > 0) Append(conta, Operation.Reward, premio, Guid.NewGuid().ToString("N"));
+                if (!Write())
+                {
+                    (conta.cash, conta.history, conta.ultimoDepositoPremios) = anterior;
+                    return false;
+                }
+                valor = premio;
+                return true;
             }
         }
 

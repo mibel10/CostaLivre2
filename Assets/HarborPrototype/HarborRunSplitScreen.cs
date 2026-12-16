@@ -68,8 +68,7 @@ namespace CostaLivre
             secondPlayer.stepOffset = .25f;
             secondBody = harbor.Person("Modelo do jogador 2", runner.transform, runner.transform.position, new Color(.90f, .91f, .88f));
             var visualDoSegundo = new CostaLook(harbor, secondBody);
-            visualDoSegundo.DefinirPerfil(1);
-            visualDoSegundo.Apply(11, false);
+            visualDoSegundo.VestirParceiroLocal();
             secondBody.EnableDirectionalBlendTree();
             secondArsenal = new HarborArsenal(harbor, secondBody.Root, blockoutShader, jobs);
             secondArsenal.Select(arsenal.Slot);
@@ -302,6 +301,7 @@ namespace CostaLivre
             if (secondPlayer == null)
                 return;
 
+            FecharDeposito(restaurar: true, apurar: true);
             RestaurarRelogioLocal();
             if (followCamera != null)
                 followCamera.rect = singleViewport;
@@ -595,14 +595,17 @@ namespace CostaLivre
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation() ??
                 (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
             var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? DestinoChamado, cityMap.Waypoint, etapa);
-            DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash, navegacao);
-            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash, navegacao);
+            var alvo1 = DestinoDeposito(0);
+            var rota1 = alvo1.HasValue || deposito != null ? (alvo1, (Vector3?)null, false) : navegacao;
+            var rota2 = deposito != null ? (DestinoDeposito(1), (Vector3?)null, false) : navegacao;
+            DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash, rota1);
+            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash, rota2);
         }
 
         private void DrawSplitPlayer(bool segundo, int health, int maximo, HarborArsenal weapon, int cash,
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao)
         {
-            string nome = weapon.Armed && weapon.Slot >= 0 ? Weapon(weapon.Slot) : L("Unarmed", "Desarmado");
+            string nome = deposito != null ? L("Stealth", "Furtivo") : weapon.Armed && weapon.Slot >= 0 ? Weapon(weapon.Slot) : L("Unarmed", "Desarmado");
             float rumo = segundo ? CostaMarcadorJogador.Angulo(secondBody.Root.forward, secondYaw) : MapHeading;
             Camera cameraLocal = segundo ? secondCamera : followCamera;
             float olhar = cameraLocal != null ? CostaMarcadorJogador.Angulo(cameraLocal.transform.forward, rumo) : rumo;
@@ -614,7 +617,8 @@ namespace CostaLivre
             float x = vista.center.x;
             float y = Screen.height - vista.center.y;
             // A confirmação de cada metade vem do próprio jogador.
-            HarborHud.DrawCrosshair(x, y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
+            if (deposito == null) HarborHud.DrawCrosshair(x, y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
+            DesenharUltimoDeposito(segundo ? 1 : 0, vista);
         }
     }
 }

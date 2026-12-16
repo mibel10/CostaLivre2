@@ -5,6 +5,36 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarVagasVisuais()
+        {
+            using var l = new Laboratorio(16);
+            var vagas = l.salas.Select(s => s.Local.visualSlot).OrderBy(x => x).ToArray();
+            Verificar(vagas.SequenceEqual(Enumerable.Range(1, 16)), "16 perfis exclusivos no estado recebido");
+            var ultimo = l.salas[15];
+            int antiga = ultimo.Local.visualSlot, id = ultimo.Local.id;
+            ultimo.SuspenderConexao(true);
+            ultimo.connection.Dispose();
+            ultimo.SuspenderConexao(false);
+            l.Esperar(() => l.retornos[15] == 1 && ultimo.Online && ultimo.Local.playing,
+                "reconectar o último jogador");
+            Verificar(ultimo.Local.visualSlot == antiga && ultimo.Local.id == id &&
+                l.Host.peers.Where(p => p.Ready).Select(p => p.Pose.visualSlot).Distinct().Count() == 16,
+                "o anfitrião reserva o perfil visual após queda");
+
+            var conta = l.Par(0).Account;
+            int saldo = conta.cash;
+            l.gravacoesRestantes = 0;
+            Verificar(!l.Host.ledger.ConcluirUltimoDeposito(conta, 7, out _) &&
+                conta.ultimoDepositoPremios == 0 && conta.cash == saldo, "erro de disco não deixa prêmio na memória");
+            l.gravacoesRestantes = int.MaxValue;
+            Verificar(l.Host.ledger.ConcluirUltimoDeposito(conta, 7, out int premio) && premio == 2700 &&
+                conta.cash == saldo + premio && l.Host.ledger.ConcluirUltimoDeposito(conta, 7, out int deNovo) &&
+                deNovo == 0, "recibo do assalto impede prêmio dobrado");
+            Verificar(l.Host.ledger.ConcluirUltimoDeposito(conta, 8, out int contato) && contato == 650 &&
+                l.Host.ledger.ConcluirUltimoDeposito(conta, 8, out int contatoDeNovo) && contatoDeNovo == 0,
+                "entrega do livro paga só uma vez");
+        }
+
         private static void TestarRetomadaDaSala()
         {
             Verificar(ProximaTentativa(1, 20, 2) == 3 && ProximaTentativa(1, 20, 3) == 5 &&

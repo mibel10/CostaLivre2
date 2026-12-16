@@ -57,6 +57,7 @@ namespace CostaLivre
         internal sealed class Avatar
         {
             public int id;
+            public int visualSlot; // Atribuído pelo anfitrião; 0 mantém snapshots antigos.
             public string name;
             public Vector3 pos;
             public float yaw;
@@ -524,6 +525,18 @@ namespace CostaLivre
         private readonly WorldSnapshot world = new() { sites = new bool[CostaRobberies.Sites.Length], alarms = new bool[CostaRobberies.Sites.Length], crewSlots = new int[CostaRobberies.Sites.Length] };
         private const float ResumeLifetime = 300f;
         private const int ResumeLimit = MaxPlayers * 4;
+        private int ReservarVisual(Peer chegando, int preferido)
+        {
+            int ocupados = 0, reservas = 0;
+            foreach (Peer peer in peers)
+                if (peer != chegando && peer.Ready && peer.Pose != null && peer.Pose.visualSlot is >= 1 and <= MaxPlayers)
+                    ocupados |= 1 << (peer.Pose.visualSlot - 1);
+            foreach (var salvo in disconnected.Values)
+                if (salvo.State?.Pose is { } pose && pose.visualSlot is >= 1 and <= MaxPlayers)
+                    reservas |= 1 << (pose.visualSlot - 1);
+            return CostaVagasVisuais.Proxima(ocupados, reservas, preferido);
+        }
+
         private readonly Dictionary<string, (Peer State, float Expires)> disconnected = new();
         private readonly List<string> expiredResumes = new();
         private const float JanelaLimitesSessao = 60f;
@@ -1619,6 +1632,7 @@ namespace CostaLivre
                     || !PosicaoFinita(avatar.doorStart) || !PosicaoFinita(avatar.doorCenter)
                     || !PosicaoFinita(avatar.doorStep)
                     || avatar.parkourRace < 0 || avatar.parkourRace > parkourRaces.Length
+                    || avatar.visualSlot is < 0 or > MaxPlayers
                     || !CostaFashion.Valid(avatar.fashion)
                     || avatar.procuraFase is < FaseProcura.Nenhuma or > FaseProcura.Refugio || avatar.procuraSegundos is < 0 or > 40
                     || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
@@ -1889,6 +1903,7 @@ namespace CostaLivre
                             disconnected.Remove(peer.ResumeKey);
                             Peer saved = resume.State;
                             peer.Pose = saved.Pose;
+                            peer.Pose.visualSlot = ReservarVisual(peer, peer.Pose.visualSlot);
                             peer.Pose.name = SafeName(message.name);
                             peer.Pose.fashion = peer.Account.fashionEquipped;
                             peer.Pose.playing = false;
@@ -1939,7 +1954,7 @@ namespace CostaLivre
                         bool pediuEncontro = message.encontroDoConvite && mpsSession != null && !HostUsesChaosRounds;
                         bool encontrou = pediuEncontro && TentarEncontroComAnfitriao(out pontoDoConvite);
                         Vector3 position = encontrou ? pontoDoConvite : FindCriminalSpawn();
-                        peer.Pose = new Avatar { id = id, name = SafeName(message.name), pos = position, yaw = 350,
+                        peer.Pose = new Avatar { id = id, visualSlot = ReservarVisual(peer, 0), name = SafeName(message.name), pos = position, yaw = 350,
                             revision = 1, fashion = peer.Account.fashionEquipped };
                         peer.LastPose = now;
                         if (pediuEncontro) SetNotice(peer, encontrou ? 86 : 87);

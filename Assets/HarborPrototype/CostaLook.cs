@@ -57,6 +57,50 @@ namespace CostaLivre
             etiqueta.SetPropertyBlock(tint);
         }
 
+        private static readonly long[] uniformesDaSala = CriarLooksDaSala();
+
+        private static long[] CriarLooksDaSala()
+        {
+            var looks = new long[CostaVagasVisuais.Total];
+            for (int i = 0; i < looks.Length; i++)
+            {
+                var kit = CostaVagasVisuais.Combinacao(i);
+                looks[i] = PecasDaDupla(kit.Topo, kit.Calca, kit.Sapato, kit.Cabelo, kit.Cor);
+            }
+            return looks;
+        }
+
+        private static long PecasDaDupla(int topo, int calca, int sapato, int cabelo, int cor)
+        {
+            int Escolha(CostaFashion.Slot s, int cidade) => CostaFashion.ForCity(cidade, s).Id;
+            long roupa = CostaFashion.Choose(0, CostaFashion.Slot.Top, Escolha(CostaFashion.Slot.Top, topo), cor);
+            roupa = CostaFashion.Choose(roupa, CostaFashion.Slot.Pants, Escolha(CostaFashion.Slot.Pants, calca), (cor+1)%3);
+            roupa = CostaFashion.Choose(roupa, CostaFashion.Slot.Shoes, Escolha(CostaFashion.Slot.Shoes, sapato), cor);
+            return CostaFashion.Choose(roupa, CostaFashion.Slot.Hair, Escolha(CostaFashion.Slot.Hair, cabelo), (cor+2)%3);
+        }
+
+        internal void VestirParceiroLocal()
+        {
+            DefinirPerfil(1);
+            long roupa = PecasDaDupla(2, 3, 1, 2, 1);
+            roupa = CostaFashion.Choose(roupa, CostaFashion.Slot.Accessory,
+                CostaFashion.ForCity(1, CostaFashion.Slot.Accessory).Id, 0);
+            Apply(11, false, roupa);
+        }
+
+        internal void AplicarOnline(int slot, int id, int outfit, bool policeRole, long fashion)
+        {
+            int i = slot - 1;
+            bool vaga = (uint)i < uniformesDaSala.Length;
+            DefinirPerfil(vaga ? i : id - 1);
+            if (vaga && !policeRole && outfit == 0 && fashion == 0)
+            {
+                outfit = 1 + i;
+                fashion = uniformesDaSala[i];
+            }
+            Apply(outfit, policeRole, fashion);
+        }
+
         internal void Apply(int outfit, bool policeRole, long fashion = 0)
         {
             outfit = Mathf.Clamp(outfit, 0, 242);

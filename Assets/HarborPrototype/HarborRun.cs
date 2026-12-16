@@ -1682,6 +1682,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            FecharDeposito(restaurar: false, apurar: false);
             FecharConviteLocal();
             farolLocal.Suspender();
             sombrasContato.Ocultar();
@@ -2401,8 +2402,7 @@ namespace CostaLivre
                 EquipWeapon(pendingBuy);
                 pendingBuy = -1;
             }
-            localLook.DefinirPerfil(avatar.id - 1);
-            localLook.Apply(avatar.outfit, avatar.police, avatar.fashion);
+            localLook.AplicarOnline(avatar.visualSlot, avatar.id, avatar.outfit, avatar.police, avatar.fashion);
             remotes.Refresh(session, cars, followCamera);
             robberies.Refresh(session.Sites);
         }
@@ -3042,6 +3042,7 @@ namespace CostaLivre
                 if (overlay == FieldOverlay.Heists) return;
             }
             UpdatePlayFeedback();
+            if (AtualizarUltimoDeposito()) return;
             UpdateSplitScreen();
             if (AtualizarUltimoFrete())
                 return;
@@ -6188,6 +6189,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            FecharDeposito(restaurar: true, apurar: false);
             prisao?.Encerrar();
             hackDaCampanha = null;
             vozFrete?.Parar();

@@ -102,7 +102,6 @@ namespace CostaLivre
                         model = Create(avatar.pos);
                         modelosCriados++;
                     }
-                    model.Look.DefinirPerfil(avatar.id - 1);
                     ResetVisualState(model, avatar, now);
                     model.LastShot = avatar.shotNumber;
                     models.Add(avatar.id, model);
@@ -128,7 +127,7 @@ namespace CostaLivre
                     SyncVehicleMotion(model, avatar, cars, force: false);
                 if (previous != avatar)
                 {
-                    if (previous == null || previous.name != avatar.name || previous.police != avatar.police)
+                    if (previous == null || previous.name != avatar.name || previous.police != avatar.police || previous.visualSlot != avatar.visualSlot)
                         model.NameWidth = 0;
                     if (!continuous)
                     {
@@ -150,7 +149,7 @@ namespace CostaLivre
                         (fonte - ouvinte).sqrMagnitude < 32f * 32f)
                         effects.PlayAt(CostaEffects.Cue.ReloadDone, fonte, .46f);
                 }
-                model.Look.Apply(avatar.outfit, avatar.police, avatar.fashion);
+                model.Look.AplicarOnline(avatar.visualSlot, avatar.id, avatar.outfit, avatar.police, avatar.fashion);
                 model.Pack.SetActive(avatar.carryingLoot && !avatar.police && (avatar.vehicle < 0 ||
                     avatar.vehicle < cars.Length && cars[avatar.vehicle].IsBike));
                 const float doorAudioRange = 31f;
@@ -588,6 +587,7 @@ namespace CostaLivre
                 {
                     model.NameInPortuguese = inPortuguese;
                     model.Name.text = state.police ? L("[POLICE] ", "[POLÍCIA] ") + state.name : state.name;
+                    if (state.visualSlot > 0) model.Name.text = $"#{state.visualSlot:00} " + model.Name.text;
                     model.NameWidth = Mathf.Max(63, nameTag.CalcSize(model.Name).x + 14);
                 }
                 float width = model.NameWidth;

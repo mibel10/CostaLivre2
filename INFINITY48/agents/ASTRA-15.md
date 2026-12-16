@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: aguardar vaga e consultar fila de integração.
 - Próxima ação: selecionar escopo verificável ao assumir a frente
+
+Iniciado em GPT-6.3 Astra / Persistente. Procura regressão em áudio veicular/ambiente e UI, sem trocar músicas nem acrescentar assets externos. Nenhum teste confirmado ainda.

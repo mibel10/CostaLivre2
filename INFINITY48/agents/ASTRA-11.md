@@ -12,3 +12,5 @@
 Iniciado em GPT-6.3 Astra / Persistente. Escopo: sincronização/reconexão defensiva em loopback, sem serviços, alteração de protocolo ou sobreposição com recuperação de save.
 
 Lote 1 `2b75a4c61123858b96bc9d9d4236dfd5acb0017b`. Arquivos `Assets/HarborPrototype/CostaSessionSquads.cs`, `Tools/SessionIntegrationTests/EquipesPrivadas.cs`, `Tools/SessionIntegrationTests/Program.cs`. 63/63 na integração: 149 conexões iniciais, 43 retomadas, 14.388 passos. Continuar testes do encontro privado e sinais de esquadrão.
+
+Lotes `ec2906641c1ee9f7828a3bd0da73c631a72c28a3` e `18c2ec57e0c0451a2648befc85c9e27ab061d3f3` integrados. 67/67 sessão na bancada, protocolo 49 intacto. Próximo: repetir com duas instâncias Unity em dispositivos, não simular suporte à internet.

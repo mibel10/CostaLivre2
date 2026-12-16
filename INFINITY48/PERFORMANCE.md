@@ -7,3 +7,5 @@ Meta: 60 FPS sustentados no Android em aparelho compatível, orçamento de 16,67
 - 120 janelas alternando 30/60 no benchmark com relógio e APIs simuladas: 16.166.280 → 564.056 bytes alocados acumulados. Não é pico de RAM, ganho de FPS ou medição em celular.
 
 - 82 arquivos de catálogo: bancada A/B relata 1.453 peças, saída de 24.193.692 bytes idêntica, 1.230 entradas corrompidas recusadas (mesma validação). Alocações da passagem simulada 36.073.328 → 25.480.776 B, mediana 51,160 → 38,804 ms. Sem medir TextAsset real em Player, pico de RAM ou FPS.
+
+- Pneu: 262.248 → 131.152 bytes gerenciados por geração simulada (−131.096 B); estrada e barro sem mudança de pixels ou alocação. Mips e cor no Player pendentes.

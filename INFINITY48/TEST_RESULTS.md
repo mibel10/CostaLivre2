@@ -21,3 +21,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - 19.803 verificações de postura e 153.643 de marcha baixa; 6.013 verificações de recados com WAVs reais e reprodução simulada. Pacotes/wrappers 26 testes e APPX antigo. Catálogo: 5.265.382 verificações com 82 assets reais e dublês Unity.
 
 - Rede 11.1: 63/63 cenários integrados, TCP em loopback/KCP em memória. Não é host-client no Unity ou internet real.
+
+- Após 11.2/11.3: 67/67 cenários de sessão no reaproveitamento integrado, 161 conexões iniciais, 47 retomadas e 15.506 passos de rede. Pneu/estrada/barro: bancada 98.304 texels RGBA idênticos.

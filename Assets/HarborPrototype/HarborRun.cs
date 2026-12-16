@@ -4739,12 +4739,12 @@ namespace CostaLivre
             float danger = session?.Online == true ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat)
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
             if (AberturaAtiva) AtualizarSomDaAbertura(!quiet);
-            float musica = AberturaAtiva ? .14f : soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
-                (followCamera.transform.position - MesaDoShow).sqrMagnitude < 30f * 30f) ? .18f : 1f;
             bool fala = closeShot || overlay == FieldOverlay.Campaign || AudioDePrimeiroPlano;
             ganhoDeFundo = CostaAudioMix.PriorizarFala(fala, Time.unscaledDeltaTime);
-            score.Update(CostaAudioMix.GanhoLocalDaMusica * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
             bool gameplay = !quiet && !aplicativoSuspenso;
+            score.Update(CostaAudioMix.GanhoLocalDaMusica,
+                inMenu && !pauseMenu && !worldLoading && !aplicativoSuspenso && !pausedForFocus && Application.isFocused,
+                gameplay, encounter?.Combat == true);
             bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
                 Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
             menu.UpdateAdaptiveResolution(gameplay, session, medirGameplay, player, worldWeather.Rain, cityNight, heat,
@@ -4808,8 +4808,6 @@ namespace CostaLivre
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
             float ambience = aplicativoSuspenso || inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
-            score.Boteco(listenerArea, InteriorHour, ambience > .65f && !fala && !palcoOcupado &&
-                heat == 0 && secondPlayer == null && car == null && musica >= 1f && !online && !quiet);
             sedeDaOrla?.AtualizarAmbiente(listenerArea, ambience > .65f && !fala && !palcoOcupado && heat < 3, ambience > 0f);
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null,

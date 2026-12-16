@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
+using UnityEngine.Pool;
 using static CostaLivre.CostaText;
 
 namespace CostaLivre
@@ -81,7 +81,10 @@ namespace CostaLivre
             double instante = Time.unscaledTimeAsDouble;
             float now = (float)instante;
             atualizacao++;
-            interpolationDelay = Mathf.MoveTowards(interpolationDelay, session.AtrasoVisualRemoto, .10f * Time.unscaledDeltaTime);
+            float delta = Time.unscaledDeltaTime;
+            interpolationDelay = Mathf.MoveTowards(interpolationDelay, session.AtrasoVisualRemoto, .10f * delta);
+            // A câmera fica estável neste laço, mas pode mudar antes do desenho dos nomes.
+            Vector3? posicaoDaCamera = null;
             GeometryUtility.CalculateFrustumPlanes(camera, viewPlanes);
             foreach (CostaSession.Avatar avatar in session.Players)
             {
@@ -136,6 +139,7 @@ namespace CostaLivre
                     }
                 }
                 model.State = avatar;
+                Vector3 ouvinte = posicaoDaCamera ??= camera.transform.position;
                 if (model.ReloadConfirmed.Receber(avatar.reloadNumber))
                 {
                     model.ReloadProgress = -1f;
@@ -143,14 +147,14 @@ namespace CostaLivre
                     Vector3 fonte = avatar.pos + Vector3.up * 1.16f;
                     if (avatar.reloadedWeapon == avatar.equipped && avatar.reloadedWeapon >= 0 &&
                         avatar.reloadedWeapon < HarborArsenal.Knife &&
-                        (fonte - camera.transform.position).sqrMagnitude < 32f * 32f)
+                        (fonte - ouvinte).sqrMagnitude < 32f * 32f)
                         effects.PlayAt(CostaEffects.Cue.ReloadDone, fonte, .46f);
                 }
                 model.Look.Apply(avatar.outfit, avatar.police, avatar.fashion);
                 model.Pack.SetActive(avatar.carryingLoot && !avatar.police && (avatar.vehicle < 0 ||
                     avatar.vehicle < cars.Length && cars[avatar.vehicle].IsBike));
                 const float doorAudioRange = 31f;
-                bool nearbyDoor = (avatar.doorCenter - camera.transform.position).sqrMagnitude < doorAudioRange * doorAudioRange;
+                bool nearbyDoor = (avatar.doorCenter - ouvinte).sqrMagnitude < doorAudioRange * doorAudioRange;
                 bool transitioning = model.VehicleMotion.Sample(model.Body, nearbyDoor ? effects : null);
                 if (model.WasTransitioning && !transitioning)
                 {
@@ -170,18 +174,22 @@ namespace CostaLivre
                     cars[avatar.vehicle].Root.gameObject.activeInHierarchy;
                 bool bike = veiculoAtivo && cars[avatar.vehicle].IsBike;
                 bool openPassenger = veiculoAtivo && !bike && avatar.seatIndex >= 2;
-                float alcance = Application.isMobilePlatform ? 18f : 29f;
-                if (model.Body.Root.gameObject.activeSelf) alcance += 4f;
-                bool cabine = veiculoAtivo && !bike &&
-                    avatar.seatIndex is 0 or 1 &&
-                    (cars[avatar.vehicle].Root.position - camera.transform.position).sqrMagnitude < alcance * alcance;
+                GameObject corpo = model.Body.Root.gameObject;
+                bool ativo = corpo.activeSelf;
+                bool cabine = false;
+                if (veiculoAtivo && !bike && avatar.seatIndex is 0 or 1)
+                {
+                    float alcance = Application.isMobilePlatform ? 18f : 29f;
+                    if (ativo) alcance += 4f;
+                    cabine = (cars[avatar.vehicle].Root.position - ouvinte).sqrMagnitude < alcance * alcance;
+                }
                 bool mostrar = avatar.vehicle < 0 || bike || openPassenger || cabine;
-                if (model.Body.Root.gameObject.activeSelf != mostrar) model.Body.Root.gameObject.SetActive(mostrar);
+                if (ativo != mostrar) corpo.SetActive(mostrar);
 
                 if (avatar.vehicle >= 0 && avatar.vehicle < cars.Length)
                 {
                     CostaVehicle car = cars[avatar.vehicle];
-                    PlayShot(model, avatar, camera.transform.position);
+                    PlayShot(model, avatar, ouvinte);
                     if (bike)
                     {
                         // O veículo já foi interpolado. Um segundo filtro deixava
@@ -241,22 +249,24 @@ namespace CostaLivre
                     float jumpPose = amostra.Salto;
                     float compressao = CostaTravessia.CompressaoRemota(jumpPose, amostra.Compressao);
                     body.SetPositionAndRotation(position, rotation);
-                    PlayShot(model, avatar, camera.transform.position);
-                    float metros = continuous ? new Vector2(position.x - before.x, position.z - before.z).magnitude : 0f;
-                    float velocidade = metros / Mathf.Max(.001f, Time.unscaledDeltaTime);
-                    bool audivel = continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f;
+                    PlayShot(model, avatar, ouvinte);
+                    Vector3 frameMovement = position - before;
+                    float metros = continuous ? new Vector2(frameMovement.x, frameMovement.z).magnitude : 0f;
+                    float dt = Mathf.Max(.001f, delta);
+                    float velocidade = metros / dt;
+                    float distancia2 = (position - ouvinte).sqrMagnitude;
+                    bool audivel = continuous && distancia2 < 17f * 17f;
                     bool onGround = continuous && jumpPose < 0 && model.RollClock.Sample(now) < 0f &&
                         amostra.Deslize < 0f && avatar.seat < 0 && amostra.Travessia == CostaParkour.Move.None;
                     model.Footfalls.Update(audivel ? effects : null, body, metros,
                         onGround && amostra.Andando, amostra.Correndo, amostra.Agachado, velocidade);
                     if (audivel)
                     {
-                        Vector3 moved = position - before;
                         if (model.SaltoAnterior is >= 0f and < CostaTravessia.Contato && jumpPose >= CostaTravessia.Contato)
                             effects.PlayAt(CostaEffects.Cue.Land, position + Vector3.up * .20f, .26f);
                         if (model.RoloAnterior < 0 && amostra.Rolo >= 0)
                             effects.PlayAt(CostaEffects.Cue.Roll, position + Vector3.up * .24f, .28f);
-                        if (amostra.Deslize >= 0f && moved.sqrMagnitude > .0001f && now >= model.SlideDustAt)
+                        if (amostra.Deslize >= 0f && frameMovement.sqrMagnitude > .0001f && now >= model.SlideDustAt)
                         {
                             model.SlideDustAt = now + .09f;
                             effects.SlideDust(position, body.forward, 1f - amostra.Deslize);
@@ -265,9 +275,7 @@ namespace CostaLivre
                     if (model.SaltoAnterior < 0f && jumpPose >= 0f) model.Body.ClearFootContacts();
                     model.SaltoAnterior = jumpPose;
                     model.RoloAnterior = amostra.Rolo;
-                    Vector3 frameMovement = position - before;
                     frameMovement.y = 0;
-                    float dt = Mathf.Max(0.001f, Time.unscaledDeltaTime);
                     Vector3 oldVelocity = model.Velocity;
                     float maxMeasured = HarborArsenal.SprintSpeed(avatar.equipped) + 0.75f;
                     Vector3 measured = continuous ? Vector3.ClampMagnitude(frameMovement / dt, maxMeasured) : Vector3.zero;
@@ -348,7 +356,7 @@ namespace CostaLivre
                             grounded, amostra.Agachado, compressao, 0, reposicionar: snap);
                         model.Body.AplicarPosturaBaixa(grounded);
                     }
-                    if (grounded && (position - camera.transform.position).sqrMagnitude < 26f * 26f)
+                    if (grounded && distancia2 < 26f * 26f)
                         model.Body.PlantFeet();
                     DrawWeapon(model, avatar, jumpPose, compressao);
                 }
@@ -374,9 +382,13 @@ namespace CostaLivre
             model.Mount.SetParent(body.Root, false);
             model.Flash = art.WeaponFlash(model.Mount);
             model.FlashRenderer = model.Flash.GetComponent<Renderer>();
-            model.UniformMeshes = body.Root.GetComponentsInChildren<MeshFilter>(true)
-                .Where(filter => filter.name == "Front vest" || filter.name == "Back vest")
-                .Select(filter => filter.sharedMesh).ToArray();
+            using var listaDeFiltros = ListPool<MeshFilter>.Get(out var filtros);
+            using var listaDeMalhas = ListPool<Mesh>.Get(out var malhas);
+            body.Root.GetComponentsInChildren(true, filtros);
+            foreach (var filtro in filtros)
+                if (filtro.name is "Front vest" or "Back vest")
+                    malhas.Add(filtro.sharedMesh);
+            model.UniformMeshes = malhas.ToArray();
             return model;
         }
 
@@ -555,14 +567,16 @@ namespace CostaLivre
                 };
             }
 
+            Vector3? posicaoDaCamera = null;
             foreach (Rendered model in models.Values)
             {
                 var state = model.State;
                 if (!state.standing || state.crouched || state.vehicle >= 0 || !InView(model.Body.Root.position))
                     continue;
                 Vector3 head = model.Body.Head.position;
-                if ((head - camera.transform.position).sqrMagnitude > 72 * 72
-                    || Physics.Linecast(camera.transform.position, head, Physics.DefaultRaycastLayers,
+                Vector3 origem = posicaoDaCamera ??= camera.transform.position;
+                if ((head - origem).sqrMagnitude > 72 * 72
+                    || Physics.Linecast(origem, head, Physics.DefaultRaycastLayers,
                         QueryTriggerInteraction.Ignore))
                     continue;
                 Vector3 view = camera.WorldToViewportPoint(head + Vector3.up * 0.36f);

@@ -16,6 +16,9 @@ namespace CostaLivre
         private float started;
         private string localDaFoto;
         private string destino;
+        private string prefixoDoPostal, nomeDoPostal;
+        private string ultimaFase, faseComDestino;
+        private bool mostrarDestino;
         private int slotDaPrevia = -1;
         private CostaCheckpoint pontoDaPrevia;
         private int quadroDaPrevia;
@@ -33,6 +36,9 @@ namespace CostaLivre
             quadroPintado = -1;
             destino = ponto != null ? CostaCity.RegionName(ponto.position) : "";
             localDaFoto = "Santa Luz";
+            nomeDoPostal = faseComDestino = null;
+            mostrarDestino = !string.IsNullOrEmpty(destino) &&
+                !string.Equals(localDaFoto, destino, StringComparison.OrdinalIgnoreCase);
             // Foto original do jogo. Prévia vinculada à identidade exata do checkpoint,
             // em vez de mostrar uma imagem genérica rotulada como outra região.
             // A decodificação da prévia fica para depois do primeiro quadro (ver Draw).
@@ -55,32 +61,37 @@ namespace CostaLivre
                 {
                     previa = CostaSlots.LerPrevia(slotDaPrevia, pontoDaPrevia);
                     if (previa != null)
+                    {
                         localDaFoto = destino;
+                        nomeDoPostal = null;
+                        mostrarDestino = false;
+                    }
                     slotDaPrevia = -1;
                     pontoDaPrevia = null;
                 }
             }
             Texture2D artwork = previa ?? (imageRequest is { isDone: true } ? imageRequest.asset as Texture2D : null);
+            float tempo = reduzirMovimento ? 0f : Time.unscaledTime - started;
             if (artwork != null)
             {
-                float travel = reduzirMovimento ? 0f : Mathf.SmoothStep(0, 1, (Time.unscaledTime - started) / 24f);
-                float overscan = .035f * travel * Screen.width;
+                float travel = reduzirMovimento ? 0f : Mathf.SmoothStep(0, 1, tempo / 24f);
+                float overscan = .035f * travel * screen.width;
                 Color previous = GUI.color;
                 GUI.color = new Color(1, 1, 1, reduzirMovimento ? 1f :
-                    Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - started) / .55f));
+                    Mathf.SmoothStep(0f, 1f, tempo / .55f));
                 GUI.DrawTexture(new Rect(-overscan, -overscan*.5f, screen.width + overscan*2, screen.height + overscan), artwork,
                     ScaleMode.ScaleAndCrop);
                 GUI.color = previous;
             }
             Paint(screen, new Color(0.012f, 0.033f, 0.047f, 0.24f));
-            GUI.DrawTexture(new Rect(0, Screen.height * 0.31f, Screen.width, Screen.height * 0.69f), fade);
+            GUI.DrawTexture(new Rect(0, screen.height * 0.31f, screen.width, screen.height * 0.69f), fade);
 
             Rect safe = SafeAreaFitter.AreaDaTela;
             if (safe.width <= 0 || safe.height <= 0)
                 safe = screen;
-            float scale = Mathf.Max(0.35f, Mathf.Min(safe.width / 500f, safe.height / 340f, 1.35f));
+            float scale = Mathf.Max(0.35f, Mathf.Min(Mathf.Min(safe.width / 500f, safe.height / 340f), 1.35f));
             Matrix4x4 matrix = GUI.matrix;
-            GUI.matrix = matrix * Matrix4x4.TRS(new Vector3(safe.x, Screen.height - safe.yMax, 0),
+            GUI.matrix = matrix * Matrix4x4.TRS(new Vector3(safe.x, screen.height - safe.yMax, 0),
                 Quaternion.identity, new Vector3(scale, scale, 1));
             float width = safe.width / scale;
             float height = safe.height / scale;
@@ -88,11 +99,28 @@ namespace CostaLivre
             float panelWidth = Mathf.Min(550, width - margin * 2);
             float top = height - 181;
             Paint(new Rect(margin, top, 39, 3), Amber);
-            string nome = artwork == null ? L("Brazilian coast", "Litoral brasileiro")
-                : L("POSTCARD  /  ", "CARTÃO-POSTAL  /  ") + localDaFoto;
-            if (!failed && !string.IsNullOrEmpty(destino) &&
-                !string.Equals(localDaFoto, destino, StringComparison.OrdinalIgnoreCase))
-                phase = destino + "  ·  " + phase;
+            // O IMGUI repete Draw entre eventos do mesmo quadro. Refaça o texto
+            // apenas na chegada da foto, na troca de idioma ou na mudança de etapa.
+            string nome = L("Brazilian coast", "Litoral brasileiro");
+            if (artwork != null)
+            {
+                string prefixo = L("POSTCARD  /  ", "CARTÃO-POSTAL  /  ");
+                if (nomeDoPostal == null || prefixo != prefixoDoPostal)
+                {
+                    prefixoDoPostal = prefixo;
+                    nomeDoPostal = prefixo + localDaFoto;
+                }
+                nome = nomeDoPostal;
+            }
+            if (!failed && mostrarDestino)
+            {
+                if (faseComDestino == null || ultimaFase != phase)
+                {
+                    ultimaFase = phase;
+                    faseComDestino = destino + "  ·  " + phase;
+                }
+                phase = faseComDestino;
+            }
             GUI.Label(new Rect(margin, top + 2, panelWidth, 25), nome, label);
             GUI.Label(new Rect(margin - 1, top + 24, panelWidth + 5, 54), "Costa Livre 2", title);
             GUI.Label(new Rect(margin, top + 78, panelWidth, 41),
@@ -110,8 +138,8 @@ namespace CostaLivre
                 // texturas e troca de slot têm estado indeterminado, sem percentual.
                 const int trechos = 8;
                 float largura = (panelWidth - (trechos - 1) * 4f) / trechos;
-                float pulso = reduzirMovimento ? 1f :
-                    Mathf.Lerp(.36f, .88f, Mathf.PingPong((Time.unscaledTime - started) * .8f, 1f));
+                float pulso = reduzirMovimento || progresso > 0f ? 1f :
+                    Mathf.Lerp(.36f, .88f, Mathf.PingPong(tempo * .8f, 1f));
                 for (int i = 0; i < trechos; i++)
                 {
                     float fracao = Mathf.Clamp01(progresso * trechos - i);

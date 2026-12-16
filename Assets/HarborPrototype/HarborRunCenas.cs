@@ -8,6 +8,7 @@ namespace CostaLivre
     {
         private readonly CostaCicloDeCena cicloDaCena = new();
         private HarborLoadingScreen loadingScreen;
+        private System.Action recarregarCena;
         private string loadingPhase, avisoDaRecarga;
         private bool trocandoSlot => cicloDaCena.Saindo;
         private bool worldReady => cicloDaCena.Pronta;
@@ -91,7 +92,7 @@ namespace CostaLivre
         {
             if (!trocandoSlot && !blockingWorldLoad && !worldLoadFailed)
                 return false;
-            loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene, cicloDaCena.Progresso,
+            loadingScreen.Draw(loadingPhase, worldLoadFailed, recarregarCena ??= ReloadScene, cicloDaCena.Progresso,
                 menu.ReduzirMovimento || CostaTvSettings.ReduzirClaroes || HarborGraphics.PerfilLeveDoLauncher,
                 avisoDaRecarga);
             if (worldLoadFailed)

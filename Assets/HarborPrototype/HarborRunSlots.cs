@@ -60,10 +60,15 @@ namespace CostaLivre
                 return false;
 
             jobs.Ledger.FinishBank();
-            if (jobs.Ledger.BankWritePending || jobs.RegistroDePremioPendente || jobs.Ledger.TemPagamentoServico(jobs.Account))
+            bool gravacaoEmCurso = jobs.Ledger.BankWritePending;
+            var recibo = jobs.Ledger.PagamentoServicoPendente(jobs.Account);
+            if (gravacaoEmCurso || jobs.RegistroDePremioPendente || recibo != null)
             {
-                menu.AvisarNoInicio(L("Save pending. Try changing slots again in a moment.",
-                    "Gravação pendente. Tente trocar de slot novamente em instantes."));
+                menu.AvisarNoInicio(recibo != null
+                    ? CostaSideJobs.AvisoPagamentoPendente(recibo, gravacaoEmCurso)
+                    : gravacaoEmCurso ? L("Another save in progress.", "Aguardando outra gravação.")
+                    : L("Save pending. Try changing slots again in a moment.",
+                        "Gravação pendente. Tente trocar de slot novamente em instantes."));
                 return false;
             }
             CostaPreferencias.Encerrar();

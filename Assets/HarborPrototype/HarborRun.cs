@@ -3097,7 +3097,7 @@ namespace CostaLivre
                     if (pay > 0) effects.Play(Cue.Reward);
                 }
                 if (jobNotice != CostaSideJobs.Notice.None)
-                    ShowWorldNotice(CostaSideJobs.FormatNotice(jobNotice, pay, sideJobs.Current.streak));
+                    ShowWorldNotice(sideJobs.AvisoNoSolo(jobNotice, pay));
                 if (interaction && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
                     sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
                 {

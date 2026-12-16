@@ -2,6 +2,8 @@ using System;
 using UnityEngine;
 using Random = UnityEngine.Random;
 using static CostaLivre.CostaText;
+using EstadoPagamento = CostaLivre.CostaLedger.EstadoOperacao;
+using EscritaPagamento = CostaLivre.CostaArquivoTransacional.Gravacao;
 
 namespace CostaLivre
 {
@@ -98,7 +100,6 @@ namespace CostaLivre
         private string cachedHud = "";
         private JobType cachedHudJob;
         private bool cachedHudBoarded;
-        private bool cachedHudPending;
         private bool cachedHudPortuguese;
         private int cachedHudStreak;
         private string cachedPromptKey, cachedPromptSuffix, cachedPrompt;
@@ -114,7 +115,9 @@ namespace CostaLivre
             {
                 // A réplica já recebe os movimentos da passageira. Não gere strings por
                 // quadro nem adivinhe pelo movimento local se a porta está liberada.
-                if (Current.job == JobType.Taxi && !Current.paymentPending)
+                if (Current.paymentPending)
+                    return AvisoPagamentoPendente(pagamento);
+                if (Current.job == JobType.Taxi)
                 {
                     if (Current.transicao > 0f)
                         return Current.boarded ? L("Taxi · Wait for drop-off", "Táxi · Aguarde o desembarque")
@@ -124,25 +127,21 @@ namespace CostaLivre
                 }
                 bool pt = CostaText.Portuguese;
                 if (cachedHudJob == Current.job && cachedHudBoarded == Current.boarded &&
-                    cachedHudPending == Current.paymentPending && cachedHudStreak == Current.streak &&
-                    cachedHudPortuguese == pt)
+                    cachedHudStreak == Current.streak && cachedHudPortuguese == pt)
                     return cachedHud;
                 cachedHudJob = Current.job;
                 cachedHudBoarded = Current.boarded;
-                cachedHudPending = Current.paymentPending;
                 cachedHudStreak = Current.streak;
                 cachedHudPortuguese = pt;
-                cachedHud = Current.paymentPending
-                    ? L("Confirming payment…", "Confirmando pagamento…")
-                    : Current.job switch
-                    {
-                        JobType.Taxi when Current.boarded =>
-                            L($"Taxi · Drop off passenger (x{Current.streak + 1})", $"Táxi · Leve o passageiro (x{Current.streak + 1})"),
-                        JobType.Taxi => L("Taxi · Stop by the passenger", "Táxi · Pare junto ao passageiro"),
-                        JobType.Delivery =>
-                            L($"Delivery · Drop package (x{Current.streak + 1})", $"Entrega · Entregue a encomenda (x{Current.streak + 1})"),
-                        _ => ""
-                    };
+                cachedHud = Current.job switch
+                {
+                    JobType.Taxi when Current.boarded =>
+                        L($"Taxi · Drop off passenger (x{Current.streak + 1})", $"Táxi · Leve o passageiro (x{Current.streak + 1})"),
+                    JobType.Taxi => L("Taxi · Stop by the passenger", "Táxi · Pare junto ao passageiro"),
+                    JobType.Delivery =>
+                        L($"Delivery · Drop package (x{Current.streak + 1})", $"Entrega · Entregue a encomenda (x{Current.streak + 1})"),
+                    _ => ""
+                };
                 return cachedHud;
             }
         }
@@ -505,6 +504,37 @@ namespace CostaLivre
             Current.seconds = totalTime;
         }
 
+        // Só a simulação local conhece o recibo. Não extrair motivo de réplicas,
+        // nem dizer que nada foi pago se uma tentativa pode ter sido publicada.
+        internal static string AvisoPagamentoPendente(CostaLedger.PagamentoServico recibo, bool gravacaoEmCurso = false)
+        {
+            if (recibo is { Pago: false })
+            {
+                var ultima = recibo.UltimaTentativa;
+                if (recibo.JaHouvePublicacaoIncerta || ultima.Escrita == EscritaPagamento.PublicacaoIndeterminada)
+                    return L("Save uncertain · Pending", "Gravação incerta · Pendente");
+                if (ultima.Escrita == EscritaPagamento.ConflitoDeBase)
+                    return L("Save changed · Pending", "Save alterado · Pendente");
+                if (ultima.Estado == EstadoPagamento.LivroIndisponivel ||
+                    ultima.Escrita is EscritaPagamento.LeituraAnteriorInsegura or EscritaPagamento.BaseInacessivel)
+                    return L("Save inaccessible · Pending", "Save inacessível · Pendente");
+                if (ultima.Estado == EstadoPagamento.LimiteEconomico)
+                    return L("Wallet limit · Pending", "Limite da carteira · Pendente");
+                if (ultima.Estado is EstadoPagamento.RegraInvalida or EstadoPagamento.SerializacaoFalhou ||
+                    ultima.Escrita is EscritaPagamento.DadosInvalidos or EscritaPagamento.LimiteDeRevisao or EscritaPagamento.FalhaAntesDaPublicacao)
+                    return L("Save unconfirmed · Pending", "Gravação não confirmada · Pendente");
+                gravacaoEmCurso |= ultima.Estado == EstadoPagamento.BancoOcupado;
+            }
+            return gravacaoEmCurso
+                ? L("Another save in progress", "Aguardando outra gravação")
+                : L("Confirming payment…", "Confirmando pagamento…");
+        }
+
+        internal string AvisoNoSolo(Notice notice, int pay) =>
+            notice == Notice.SaveFailed && pagamento != null
+                ? AvisoPagamentoPendente(pagamento)
+                : FormatNotice(notice, pay, Current.streak);
+
         internal static string FormatNotice(Notice notice, int pay = 0, int streak = 0) => notice switch
         {
             Notice.TaxiStarted => L("Taxi ride started! Pick up the passenger.", "Corrida iniciada! Busque o passageiro."),
@@ -514,7 +544,7 @@ namespace CostaLivre
             Notice.LeftTaxi => L("Left the car — Taxi ride cancelled.", "Saiu do carro — corrida de táxi cancelada."),
             Notice.TimedOut => L("Time's up! Job failed.", "Tempo esgotado! Serviço cancelado."),
             Notice.Paid => L($"Completed! +${pay} (combo x{streak})", $"Concluído! +${pay} (combo x{streak})"),
-            Notice.SaveFailed => L("Couldn't save payment. Retrying…", "Não foi possível salvar o pagamento. Tentando de novo…"),
+            Notice.SaveFailed => L("Payment not confirmed.", "Pagamento não confirmado."),
             _ => ""
         };
 

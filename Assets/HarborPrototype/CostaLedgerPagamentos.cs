@@ -27,12 +27,19 @@ namespace CostaLivre
         }
 
         private readonly List<PagamentoServico> pagamentosServico = new();
-        internal bool TemPagamentoServico(Account conta, bool evento = false)
+        internal bool TemPagamentoServico(Account conta, bool evento = false) =>
+            PagamentoServicoPendente(conta, evento) != null;
+
+        // Usado na interface quando a atividade já desvinculou sua apresentação.
+        internal PagamentoServico PagamentoServicoPendente(Account conta, bool evento = false)
         {
             for (int i = 0; i < pagamentosServico.Count; i++)
-                if (pagamentosServico[i].Evento == evento && ReferenceEquals(pagamentosServico[i].Conta, conta))
-                    return true;
-            return false;
+            {
+                var recibo = pagamentosServico[i];
+                if (recibo.Evento == evento && ReferenceEquals(recibo.Conta, conta))
+                    return recibo;
+            }
+            return null;
         }
 
         internal PagamentoServico RegistrarServico(Account conta, int valor, float agora, bool evento = false)

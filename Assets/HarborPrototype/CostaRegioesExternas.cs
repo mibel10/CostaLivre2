@@ -63,44 +63,78 @@ namespace CostaLivre
         {
             internal readonly float X, Z;
             internal float Raio;
-            internal readonly List<(int Id, float X, float Z, float Raio, long Bytes)> Pecas = new();
+            internal int Inicio, Fim;
             internal Setor(int x, int z) => (X, Z) = ((x + .5f) * Lado, (z + .5f) * Lado);
         }
 
-        private readonly Dictionary<(int Cidade, int X, int Z), int> enderecos = new();
+        private Dictionary<(int Cidade, int X, int Z), int> enderecos = new();
         private readonly List<Setor> setores = new();
-        private readonly List<int> local = new();
-        private readonly int[] ocupacao;
+        private readonly (int Id, float X, float Z, float Raio, long Bytes)[] pecas;
+        private readonly int[] local;
+        private readonly List<int> ocupacao = new();
+        private int total;
         private readonly float[] usos;
         private List<int> lotesEmRepouso;
         private float ultimoRepouso;
-        private bool selada;
         private long revisao;
         internal int Quantidade => setores.Count;
 
         internal CostaRegioesExternas(int capacidade)
         {
             usos = new float[capacidade];
-            ocupacao = new int[capacidade];
-            local.Capacity = capacidade;
+            pecas = new (int, float, float, float, long)[capacidade];
+            local = new int[capacidade];
         }
 
         internal void Adicionar(int cidade, float x, float z, float raio, long bytes)
         {
-            if (selada) throw new InvalidOperationException("Índice regional já está em uso.");
+            if (enderecos == null) throw new InvalidOperationException("Índice regional já está em uso.");
             int cx = SetorDe(x), cz = SetorDe(z);
             if (!enderecos.TryGetValue((cidade, cx, cz), out int i))
             {
                 i = setores.Count;
                 enderecos.Add((cidade, cx, cz), i);
                 setores.Add(new Setor(cx, cz));
+                ocupacao.Add(0);
             }
             Setor s = setores[i];
             float dx = s.X - x, dz = s.Z - z;
             s.Raio = Math.Max(s.Raio, MathF.Sqrt(dx*dx + dz*dz) + raio + .01f);
-            s.Pecas.Add((local.Count, x, z, raio, bytes));
-            usos[local.Count] = float.NegativeInfinity;
-            local.Add(i);
+            s.Fim++; // Contagem até fechar o índice.
+            pecas[total] = (total, x, z, raio, bytes);
+            usos[total] = float.NegativeInfinity;
+            local[total++] = i;
+        }
+
+        // O índice é montado uma vez. Conserve os IDs originais em vez de
+        // reter um dicionário e uma lista que dobra de tamanho em cada setor.
+        // Distribuição linear no próprio vetor: Fim é a próxima vaga do setor.
+        private void Selar()
+        {
+            if (enderecos == null) return;
+            enderecos = null;
+            int inicio = 0;
+            foreach (Setor s in setores)
+            {
+                s.Inicio = inicio;
+                inicio += s.Fim;
+                s.Fim = s.Inicio;
+            }
+            // Empreste a tabela de localização para preservar a ordem de cadastro
+            // dentro de cada setor. Depois da permutação, restaure setor por ID.
+            for (int id = 0; id < total; id++)
+                local[id] = setores[local[id]].Fim++;
+            for (int i = 0; i < total; i++)
+            {
+                int destino;
+                while ((destino = local[pecas[i].Id]) != i)
+                    (pecas[i], pecas[destino]) = (pecas[destino], pecas[i]);
+            }
+            for (int i = 0; i < setores.Count; i++)
+            {
+                Setor s = setores[i];
+                for (int j = s.Inicio; j < s.Fim; j++) local[pecas[j].Id] = i;
+            }
         }
 
         internal void Montou(int id, float agora)
@@ -182,7 +216,7 @@ namespace CostaLivre
                 indice.AplicarRepouso();
                 grade = indice;
                 revisao = grade.revisao;
-                grade.selada = true;
+                grade.Selar();
                 janela = visao;
                 agora = hora;
                 saldo = disponivel;
@@ -193,11 +227,11 @@ namespace CostaLivre
                 saida.Clear();
                 manter.Clear();
                 // Dois buffers reutilizados. O índice é imutável; residência é uma fotografia privada.
-                int n = grade.local.Count;
+                int n = grade.total;
                 if (usos == null || usos.Length < n) usos = new float[n];
                 if (ocupacao == null || ocupacao.Length < grade.Quantidade) ocupacao = new int[grade.Quantidade];
                 Array.Copy(grade.usos, usos, n);
-                Array.Copy(grade.ocupacao, ocupacao, grade.Quantidade);
+                grade.ocupacao.CopyTo(ocupacao);
                 tarefa = null;
                 if (n < MinimoAssincrono) Calcular();
                 else
@@ -238,29 +272,50 @@ namespace CostaLivre
                     SetoresVisitados = 0;
                     retiradaPendente = float.PositiveInfinity;
                     bool recuperar = estrito && saldo < 0;
-                    for (int i = 0; i < grade.setores.Count; i++)
+                    var pecas = grade.pecas;
+                    var setores = grade.setores;
+                    for (int i = 0; i < setores.Count; i++)
                     {
                         if (cancelado) return;
-                        Setor s = grade.setores[i];
-                        if (ocupacao[i] == 0 && !janela.Quer(s.X, s.Z, s.Raio, true)) continue;
+                        Setor s = setores[i];
+                        bool emAlcance = janela.Quer(s.X, s.Z, s.Raio, true);
+                        if (!emAlcance && ocupacao[i] == 0) continue;
                         SetoresVisitados++;
-                        foreach (var p in s.Pecas)
+                        // A esfera do setor engloba todos os lotes, inclusive
+                        // em tela dividida. Fora das duas margens resta só a
+                        // carência; na emergência ainda ordene pela distância.
+                        if (!emAlcance && !recuperar && float.IsFinite(s.Raio) && !janela.Imediata(s.X, s.Z, s.Raio))
                         {
+                            for (int k = s.Inicio; k < s.Fim; k++)
+                            {
+                                int id = pecas[k].Id;
+                                float uso = usos[id];
+                                if (float.IsNegativeInfinity(uso)) continue;
+                                if (agora - uso >= Retencao) saida.Add((id, uso));
+                                else retiradaPendente = Math.Min(retiradaPendente, uso);
+                            }
+                            continue;
+                        }
+                        for (int k = s.Inicio; k < s.Fim; k++)
+                        {
+                            var p = pecas[k];
                             float uso = usos[p.Id];
-                            bool residente = !float.IsNegativeInfinity(uso);
-                            bool perto = janela.Imediata(p.X, p.Z, p.Raio);
-                            bool quer = janela.Quer(p.X, p.Z, p.Raio, residente);
-                            if (residente)
+                            if (!float.IsNegativeInfinity(uso))
                             {
                                 // Emergência: só os detalhes visuais entram na fila, os mais distantes
                                 // de ambas as câmeras primeiro, sem a carência normal de 2,5 s.
                                 if (recuperar) saida.Add((p.Id, -janela.DistanciaAtual2(p.X, p.Z)));
-                                else if (perto || quer && saldo >= 0) manter.Add(p.Id);
+                                else if (janela.Imediata(p.X, p.Z, p.Raio) ||
+                                    saldo >= 0 && janela.Quer(p.X, p.Z, p.Raio, true)) manter.Add(p.Id);
                                 else if (agora - uso >= Retencao) saida.Add((p.Id, uso));
                                 else retiradaPendente = Math.Min(retiradaPendente, uso);
                             }
-                            else if (quer && CostaOrcamentoExterior.PodeMontar(p.Bytes, saldo, perto, estrito))
-                                entrada.Add((p.Id, janela.Prioridade(p.X, p.Z) - (perto ? 1_000_000f : 0f)));
+                            else if ((!estrito || p.Bytes <= saldo) && janela.Quer(p.X, p.Z, p.Raio, false))
+                            {
+                                bool perto = janela.Imediata(p.X, p.Z, p.Raio);
+                                if (CostaOrcamentoExterior.PodeMontar(p.Bytes, saldo, perto, estrito))
+                                    entrada.Add((p.Id, janela.Prioridade(p.X, p.Z) - (perto ? 1_000_000f : 0f)));
+                            }
                         }
                     }
                     CostaOrcamentoExterior.Preparar(entrada, Ordem);

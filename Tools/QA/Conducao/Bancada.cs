@@ -71,16 +71,19 @@ namespace CostaLivre
         private object DriveObstacle;
         private CostaRampas.Voo vooDaRampa;
         private float speed, slip, steeringInput, chassisPitch, chassisRoll, wheelVisualAngle, ImpactSpeed;
-        private float grau, GrauVisual, tombo, sentidoDoTombo, capotadoHa, pitRestante, pitDuracao, NitroCharge;
+        private float grau, GrauVisual, pitRestante, pitDuracao, NitroCharge;
         private bool Drifting, RiscandoAoFrear, NitroActive, IsBike, Wrecked;
         private float Speed => MathF.Abs(speed);
         private void PoseSteering() {}
-        private void AvaliarIncendioPorImpacto(float intensidade) {}
+        private float frontDamage, rearDamage, FuelBurnTimer;
+        private bool FuelBurning;
+        private int ignicoes;
+        private void EnsureFuelFlame(bool ativar) { if (ativar) ignicoes++; }
         private sealed class Trafego { internal CostaVehicle[] VehiclesForAudio; }
         private Trafego traffic;
         private CostaVehicle car;
         private CostaVehicle[] cars, soloFleet;
-        private bool RetiradoDoFluxo, PousoPendente;
+        private bool RetiradoDoFluxo;
         private (bool Online, bool Hosting) session;
         private int impactos, varreduras, chamadas;
         private bool Drive(Comando entrada, bool freio, bool acrobacias = false)
@@ -188,6 +191,52 @@ namespace CostaLivre
             chamadas = 0;
             for (int i = 0; i < 100; i++) CoastIdleVehicles();
             Exigir(chamadas == 0, "não simula carro já estacionado");
+
+            // Um carro vazio pode parar de avançar antes de terminar o giro.
+            // Simular somente até a janela de recuperação acabar, e só no solo.
+            foreach (bool tomado in new[] { false, true })
+            foreach (float sentido in new[] { -1f, 1f })
+            {
+                StopForBoarding();
+                RetiradoDoFluxo = tomado;
+                cars = soloFleet = tomado ? Array.Empty<CostaVehicle>() : new[] { this };
+                traffic = tomado ? new Trafego { VehiclesForAudio = new[] { this } } : null;
+                Root.position = Vector3.up * .03f;
+                vooDaRampa.Velocidade = -9f;
+                slip = sentido * 10f;
+                speed = 0f;
+                FuelBurning = false;
+                FuelBurnTimer = 0f;
+                ignicoes = chamadas = 0;
+                SimularAcrobacias(0, .02f);
+                string cenario = $"tomado {tomado}, lado {sentido}";
+                Exigir(!PousoPendente && tombo > 0f && tombo < 180f, "início do giro: " + cenario);
+                session = (false, true);
+                CoastIdleVehicles();
+                session = (true, false);
+                CoastIdleVehicles();
+                Exigir(chamadas == 0, "rede sem simulação ociosa do giro: " + cenario);
+                session = default;
+                for (int i = 0; i < 48; i++) CoastIdleVehicles();
+                Exigir(tombo == 180f && capotadoHa > 0f && !FuelBurning, "termina o giro sem acelerar o prazo: " + cenario);
+                for (int i = 0; i < 160; i++) CoastIdleVehicles();
+                Exigir(capotadoHa >= 3f && capotadoHa < 3.021f && FuelBurning && ignicoes == 1,
+                    "avalia o impacto uma vez ao esgotar o prazo: " + cenario);
+                chamadas = 0;
+                for (int i = 0; i < 120; i++) CoastIdleVehicles();
+                Exigir(chamadas == 0 && ignicoes == 1, "volta ao repouso depois do giro: " + cenario);
+            }
+            StopForBoarding();
+            FuelBurning = false;
+            RetiradoDoFluxo = false;
+            traffic = null;
+            cars = soloFleet = new[] { this };
+            ComecarCapotamento(-1f);
+            for (int i = 0; i < 65; i++) SimularAcrobacias(0, .02f);
+            SimularAcrobacias(1f, .02f);
+            chamadas = 0;
+            for (int i = 0; i < 200; i++) CoastIdleVehicles();
+            Exigir(tombo == 0f && chamadas == 0 && !FuelBurning, "giro recuperado não reinicia sem piloto");
 
             var centro = new Vector3(10, 0, 20);
             Root.position = new Vector3(3, 0, -6);

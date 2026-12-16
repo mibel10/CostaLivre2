@@ -1597,7 +1597,10 @@ namespace CostaLivre
         private float grau;
         private CostaRampas.Voo vooDaRampa;
         internal bool PousoPendente { get; private set; }
+        private const float JanelaDeRecuperacao = 3f;
         private float tombo, sentidoDoTombo, capotadoHa;
+        internal bool AcrobaciaPendente => PousoPendente ||
+            (sentidoDoTombo != 0f && capotadoHa < JanelaDeRecuperacao);
         internal float GrauVisual { get; private set; }
 
         internal void ApresentarAcrobacias(float arfagem, float giro, float empinada)
@@ -1641,8 +1644,8 @@ namespace CostaLivre
                 {
                     capotadoHa += dt;
                     speed = Mathf.MoveTowards(speed, 0f, 22f * dt);
-                    if (capotadoHa >= 3f) AvaliarIncendioPorImpacto(28f);
-                    if (capotadoHa < 3f && Mathf.Abs(direcao) > .65f && Speed < 1f)
+                    if (capotadoHa >= JanelaDeRecuperacao) AvaliarIncendioPorImpacto(28f);
+                    if (capotadoHa < JanelaDeRecuperacao && Mathf.Abs(direcao) > .65f && Speed < 1f)
                     {
                         tombo = 0f;
                         sentidoDoTombo = 0f;

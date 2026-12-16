@@ -3498,8 +3498,8 @@ namespace CostaLivre
             bool moved = false;
             // No solo a frota da garagem não contém os carros tomados do trânsito.
             // Se o motorista saltar em movimento, estes também devem desacelerar.
-            // A velocidade horizontal pode zerar no ar. Conclua a queda mesmo
-            // assim, sem simular a frota parada nem assumir a função do host.
+            // A velocidade horizontal pode zerar no ar ou durante o capotamento.
+            // Conclua a manobra sem simular a frota parada ou substituir o host.
             bool acrobacias = !session.Online && !session.Hosting;
             var fluxo = traffic?.VehiclesForAudio;
             int total = cars.Length + (cars == soloFleet ? fluxo?.Length ?? 0 : 0);
@@ -3510,7 +3510,7 @@ namespace CostaLivre
                 if (extra && !vehicle.RetiradoDoFluxo || vehicle == car)
                     continue;
                 float speed = vehicle.Speed;
-                if (speed <= .05f && !(acrobacias && vehicle.PousoPendente))
+                if (speed <= .05f && !(acrobacias && vehicle.AcrobaciaPendente))
                     continue;
 
                 Vector3 before = vehicle.Root.position;

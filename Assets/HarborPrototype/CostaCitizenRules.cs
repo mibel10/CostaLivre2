@@ -54,13 +54,22 @@ namespace CostaLivre
         private bool abrigo;
 
         internal CostaCitizenGoal Decidir(CostaCompromisso turno, double agora,
-            float chuva, bool exposto, bool perigo, int falhasDeAbrigo)
+            float chuva, bool exposto, bool perigo, int falhasDeAbrigo, int bloqueiosDeAbrigo = 0)
         {
             if (!CostaCitizenRules.Finite(chuva)) chuva = 0f;
             if (chuva >= .42f && exposto) abrigo = true;
             if (abrigo && chuva >= .30f) secoEm = agora + 3d;
-            if (agora >= secoEm) abrigo = false;
-            if (falhasDeAbrigo >= 3 && agora >= tentarEm) tentarEm = agora + 34d;
+            if (agora >= secoEm)
+            {
+                abrigo = false;
+                // Uma tentativa perdida na chuva anterior não vale para a
+                // próxima pancada, depois que a margem seca realmente passou.
+                if (chuva < .30f) tentarEm = 0;
+            }
+            // Um caminho calculável também pode ficar bloqueado por colisões.
+            // Espera na faixa não entra nos bloqueios de percurso.
+            if (abrigo && (falhasDeAbrigo >= 3 || bloqueiosDeAbrigo >= 3) && agora >= tentarEm)
+                tentarEm = agora + 34d;
             if (perigo) return CostaCitizenGoal.Escape;
             return abrigo && agora >= tentarEm ? CostaCitizenGoal.Shelter : turno.Meta;
         }
@@ -468,6 +477,7 @@ namespace CostaLivre
     {
         private float origemX, origemZ;
         private int falhas;
+        internal int Falhas => falhas;
 
         internal int Atualizar(float x, float z, bool bloqueado)
         {

@@ -79,6 +79,21 @@ Check(tempo.Decidir(servico, 25, .9f, true, false, 3) == CostaCitizenGoal.Work &
     tempo.Decidir(descanso, 58, .9f, true, false, 0) == CostaCitizenGoal.Leisure &&
     tempo.Decidir(descanso, 59, .9f, true, false, 0) == CostaCitizenGoal.Shelter,
     "Abrigo sem caminho não congela o pedestre e volta a ser consultado");
+{
+    var clima = new CostaReacaoAoTempo();
+    Check(clima.Decidir(servico, 100, .9f, true, false, 0, 2) == CostaCitizenGoal.Shelter,
+        "não desistir só por dois bloqueios no caminho");
+    Check(clima.Decidir(descanso, 102, .9f, true, false, 0, 3) == CostaCitizenGoal.Leisure,
+        "rota calculada mas fisicamente bloqueada retoma compromisso atual");
+    Check(clima.Decidir(servico, 104, .9f, true, true, 0) == CostaCitizenGoal.Escape,
+        "perigo continua prioritário durante intervalo de abrigo");
+    Check(clima.Decidir(servico, 106, .29f, true, false, 0) == CostaCitizenGoal.Work &&
+        clima.Decidir(servico, 106.5, .9f, true, false, 0) == CostaCitizenGoal.Work,
+        "trégua curta não libera o caminho recentemente bloqueado");
+    Check(clima.Decidir(servico, 110, .29f, true, false, 0) == CostaCitizenGoal.Work &&
+        clima.Decidir(servico, 112, .9f, true, false, 0) == CostaCitizenGoal.Shelter,
+        "estiagem encerra bloqueio antes da próxima tempestade");
+}
 for (int id = 1; id <= CostaCitizenRules.MaxIdentities; id++)
 {
     Check(CostaCitizenRules.LadoDeSaida(id, 12f, 7f, -1.2f, 0) == -1 &&

@@ -530,8 +530,9 @@ namespace CostaLivre
                         c.Exposed = !CostaCitizenNavigation.Covered(c.Position);
                     }
                     var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
-                    CostaCitizenGoal goal = c.Tempo.Decidir(turno, now, chuvaLocal, c.Exposed,
-                        now < c.PanicUntil, c.HasGoal && c.Goal == CostaCitizenGoal.Shelter ? c.FailedPaths : 0);
+                    bool buscandoAbrigo = c.HasGoal && c.Goal == CostaCitizenGoal.Shelter && !c.Completed;
+                    CostaCitizenGoal goal = c.Tempo.Decidir(turno, now, chuvaLocal, c.Exposed, now < c.PanicUntil,
+                        buscandoAbrigo ? c.FailedPaths : 0, buscandoAbrigo ? c.Bloqueios.Falhas : 0);
                     Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin :
                         goal == CostaCitizenGoal.Shelter ? c.Profile.Shelter :
                         CostaDailyRoutines.Endereco(c.Profile, turno, hour, weekend);

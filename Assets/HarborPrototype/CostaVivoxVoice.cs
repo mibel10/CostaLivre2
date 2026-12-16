@@ -757,7 +757,12 @@ namespace CostaLivre
             if (interromper || appliedInputMuted == false) ApplyMuteState();
         }
 
-        private void OnDisable() => CancelarPtt();
+        private void OnDisable()
+        {
+            // Invalida gestos segurados mesmo se o componente voltar no mesmo quadro.
+            GeracaoPtt++;
+            CancelarPtt();
+        }
 
         internal void SetPushToTalkHeld(bool held)
         {

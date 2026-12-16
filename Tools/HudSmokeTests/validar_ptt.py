@@ -72,7 +72,10 @@ class VivoxService {
 class Voice {
     public bool IsInChannel=true,Available=true;
     public int consultasAtivas;
-    public bool isActiveAndEnabled { get { consultasAtivas++; return true; } }
+    bool ativo=true;
+    public bool isActiveAndEnabled { get { consultasAtivas++; return ativo; } }
+    public void Disable(){ativo=false;OnDisable();}
+    public void Enable(){ativo=true;}
     bool destroyed,inputMuted,outputMuted,pushToTalk=true,pttHeld;
     bool? appliedInputMuted=true,appliedOutputMuted=false;
     public void Channel(bool status){IsInChannel=status;ApplyMuteState();}
@@ -156,8 +159,13 @@ class Program {
         vivoxVoice.ToggleMicMute();Frame(13.5,b:true);Verify("mic toggle",false);
         vivoxVoice.ToggleMicMute();Frame(13.6,b:true);Frame(13.7,b:true);Verify("unmute held",false);
         Frame(13.8);Frame(13.9,b:true);Verify("fresh mic",true);
+        vivoxVoice.Disable();Verify("voice disabled immediately",false);
+        vivoxVoice.Enable();
+        Frame(13.91,b:true);Frame(13.92,b:true);Verify("reenable in same frame never recaptures held press",false);
+        Frame(13.93);Frame(13.94,b:true);Verify("new press after reenable",true);
         InterromperPtt();Verify("disable immediate",false);
         Frame(14);vivoxVoice.SetPushToTalk(false);Frame(14.1,view:true);Verify("open mic unchanged",true,true);
+        vivoxVoice.Disable();vivoxVoice.Enable();Verify("open mic unchanged by PTT disable",true,true);
         vivoxVoice.SetPushToTalk(true);Frame(14.3,true);Frame(14.5);Verify("restore PTT",false);
         Frame(14.6,true,view:true); Verify("View e Start simultâneos",false,true);
         Frame(14.7); Frame(14.8,true); Frame(14.9); Verify("retorno sem captura",false);

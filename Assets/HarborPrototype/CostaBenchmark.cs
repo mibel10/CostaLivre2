@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -19,6 +20,8 @@ namespace CostaLivre
         private Resultado resultado;
         private Task<string> exportacao;
         private string retorno;
+        private string resumo;
+        private NumberFormatInfo formatoDoResumo;
         private ProfilerRecorder drawCalls, gcBytes;
         private long totalDesenhos, totalGc;
         private int amostrasDesenhos, amostrasGc;
@@ -95,8 +98,22 @@ namespace CostaLivre
         }
 #endif
 
-        internal string ResultadoCurto => Estado == Etapa.Resultado && resultado != null
-            ? $"{resultado.fpsMedio:0.0} FPS · P99 {resultado.p99Ms:0.0} ms · n={resultado.amostras}" : "";
+        internal string ResultadoCurto
+        {
+            get
+            {
+                if (Estado != Etapa.Resultado || resultado == null) return "";
+                // O resultado é imutável até Armar. Não formatar de novo a cada
+                // evento IMGUI, exceto se a cultura mudou ou permite alteração.
+                var formato = NumberFormatInfo.CurrentInfo;
+                if (!ReferenceEquals(formatoDoResumo, formato))
+                {
+                    resumo = $"{resultado.fpsMedio:0.0} FPS · P99 {resultado.p99Ms:0.0} ms · n={resultado.amostras}";
+                    formatoDoResumo = formato.IsReadOnly ? formato : null;
+                }
+                return resumo;
+            }
+        }
         internal bool PodeExportar => Estado == Etapa.Resultado && exportacao == null;
 
         internal void Armar()
@@ -106,7 +123,8 @@ namespace CostaLivre
             quadros = null;
             // O JSON anterior ainda pode terminar de gravar, mas não pertence a esta medição.
             exportacao = null;
-            retorno = null;
+            retorno = resumo = null;
+            formatoDoResumo = null;
             n = 0;
             resultado = null;
         }
@@ -147,6 +165,7 @@ namespace CostaLivre
             {
                 // Alocar antes dos 5 s de aquecimento, não na primeira amostra.
                 quadros = new float[CostaAmostraDesempenho.Capacidade];
+                int alvoFps = graficos.PracticalTarget;
                 resultado = new Resultado
                 {
                     editor = Application.isEditor, versao = Application.version, unity = Application.unityVersion,
@@ -156,10 +175,10 @@ namespace CostaLivre
                     api = SystemInfo.graphicsDeviceType.ToString(), cpu = SystemInfo.processorType,
                     sessao = online ? "multiplayer" : "solo", telaDividida = telaDividida,
                     ramSistemaMiB = SystemInfo.systemMemorySize, largura = Screen.width, altura = Screen.height,
-                    alvoFps = graficos.PracticalTarget, preset = graficos.Preset, sombras = graficos.ShadowQuality,
+                    alvoFps = alvoFps, preset = graficos.Preset, sombras = graficos.ShadowQuality,
                     texturas = graficos.TextureQuality, adaptativo = graficos.AdaptiveResolution,
                     escalaSolicitada = graficos.ResolutionPercent, distancia = graficos.Distance,
-                    desfoque = graficos.DesfoqueDoPerfil, extremo = graficos.Extreme
+                    desfoque = graficos.DesfoqueDoPerfilPara(alvoFps), extremo = graficos.Extreme
                 };
                 relogio.Iniciar(agora);
                 Estado = Etapa.Aquecendo;
@@ -173,7 +192,8 @@ namespace CostaLivre
                 resultado.texturas != graficos.TextureQuality || resultado.adaptativo != graficos.AdaptiveResolution ||
                 resultado.fsrSolicitado != graficos.FsrEnabled || resultado.escalaTravada != graficos.ScaleLocked ||
                 resultado.mundoTravado != graficos.WorldLocked || resultado.escalaSolicitada != graficos.ResolutionPercent ||
-                resultado.distancia != graficos.Distance || resultado.desfoque != graficos.DesfoqueDoPerfil ||
+                // A meta já foi conferida acima. Evitar consultar a tela e o vSync novamente.
+                resultado.distancia != graficos.Distance || resultado.desfoque != graficos.DesfoqueDoPerfilPara(resultado.alvoFps) ||
                 resultado.extremo != graficos.Extreme || !relogio.Avancar(agora, out int trecho, out float ms))
             {
                 Cancelar();
@@ -211,13 +231,16 @@ namespace CostaLivre
             resultado.atrasos.Somar(ms, resultado.alvoFps);
             ref Trecho atual = ref resultado.trechos[trecho];
             atual.medicao.Somar(ms, resultado.alvoFps);
-            // Ler o Transform apenas no fechamento de um trecho ou em novo pico.
+            // Pico, fechamento e telemetria usam a mesma posição deste quadro.
             bool fechou = relogio.TempoMs >= (trecho + 1) * 1000d;
+            bool terminou = relogio.Terminou;
+            bool medirPosicao = terminou || relogio.TempoMs >= proximaTelemetriaMs;
+            Vector3 posicao = maior || fechou || medirPosicao ? alvo.position : default;
             if (maior || fechou)
             {
                 var ponto = new Ponto
                 {
-                    tempoMs = relogio.TempoMs, posicao = alvo.position, chuva = chuva, procurado = procurado,
+                    tempoMs = relogio.TempoMs, posicao = posicao, chuva = chuva, procurado = procurado,
                     noite = noite, modeloVeiculo = carro == null ? -1 : (int)carro.VisualStyle,
                     velocidadeMps = carro?.Speed ?? 0f, andares = interiores?.LoadedFloors ?? -1,
                     reacoesAtivas = CostaNpcReactions.Active.Count,
@@ -248,13 +271,13 @@ namespace CostaLivre
             // LateUpdate lê o último quadro completo, correspondente ao unscaledDeltaTime.
             Acumular(drawCalls, ref totalDesenhos, ref amostrasDesenhos);
             Acumular(gcBytes, ref totalGc, ref amostrasGc);
-            if (!relogio.Terminou && relogio.TempoMs >= proximaTelemetriaMs)
+            if (!terminou && medirPosicao)
             {
                 proximaTelemetriaMs = (Math.Floor(relogio.TempoMs / 500d) + 1) * 500d;
                 resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, MemoriaAtual());
-                RegistrarPosicao(alvo.position);
+                RegistrarPosicao(posicao);
             }
-            if (!relogio.Terminou) return;
+            if (!terminou) return;
             var m = CostaAmostraDesempenho.Resumir(quadros, n);
             resultado.amostras = n;
             resultado.mediaMs = m.Media;
@@ -266,7 +289,7 @@ namespace CostaLivre
             resultado.memoriaUnityFimMiB = MemoriaAtual();
             resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, resultado.memoriaUnityFimMiB);
             resultado.gcGeracao0 = GC.CollectionCount(0) - gcInicial;
-            RegistrarPosicao(alvo.position);
+            RegistrarPosicao(posicao);
             if (resultado.janelasCpu > 0) resultado.cpuMsMediaDasJanelas = totalCpu / resultado.janelasCpu;
             if (resultado.janelasGpu > 0) resultado.gpuMsMediaDasJanelas = totalGpu / resultado.janelasGpu;
             resultado.cpuMsUltimaJanela = resultado.janelasCpu > 0 && double.IsFinite(graficos.CpuMs) && graficos.CpuMs > 0 ? graficos.CpuMs : -1;

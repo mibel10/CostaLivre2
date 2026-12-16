@@ -217,7 +217,8 @@ namespace CostaLivre
         private bool desfoquePersonalizado;
         private int MotionBlurPercent { get; set; }
         // O benchmark registra o perfil solicitado, não desligamentos transitórios por pressão.
-        internal int DesfoqueDoPerfil => CostaDesfoque.Percentual(PracticalTarget, Preset, 0,
+        internal int DesfoqueDoPerfil => DesfoqueDoPerfilPara(PracticalTarget);
+        internal int DesfoqueDoPerfilPara(int alvoFps) => CostaDesfoque.Percentual(alvoFps, Preset, 0,
             Extreme, PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
         private bool MotionBlurLeve => Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
         private bool MotionBlurComVetores => janelaModerna && camera.CompareTag("MainCamera") &&

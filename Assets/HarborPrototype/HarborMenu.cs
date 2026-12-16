@@ -12,6 +12,9 @@ namespace CostaLivre
     internal sealed partial class HarborMenu
     {
         private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit, Historia, ConfirmSplitExit }
+        private static bool duplaLadoALado = PlayerPrefs.GetInt("CostaDuplaLadoALado", 0) == 1;
+        internal static bool DuplaLadoALado => duplaLadoALado;
+
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -549,7 +552,7 @@ namespace CostaLivre
                 if (planejarGolpe != null && MenuButton(new Rect(direita, linha + 2 * passo, coluna, alturaBotao),
                         L("Plan heist", "Planejar golpe"), false))
                     planejarGolpe();
-                if (splitScreen != null && MenuButton(new Rect(x, linha + 3 * passo, largura, alturaBotao),
+                if (splitScreen != null && MenuButton(new Rect(x, linha + 3 * passo, coluna, alturaBotao),
                         CostaInterfaceNativa.ConfirmacaoDaDupla.Acao(splitActive), false, foco: 7862))
                 {
                     if (splitActive)
@@ -559,6 +562,14 @@ namespace CostaLivre
                     }
                     else
                         splitScreen();
+                }
+                if (splitScreen != null && MenuButton(new Rect(direita, linha + 3 * passo, coluna, alturaBotao),
+                        duplaLadoALado ? L("Split: side by side", "Tela: lado a lado") :
+                            L("Split: stacked", "Tela: uma em cima"), false, foco: 7865))
+                {
+                    duplaLadoALado = !duplaLadoALado;
+                    PlayerPrefs.SetInt("CostaDuplaLadoALado", duplaLadoALado ? 1 : 0);
+                    PlayerPrefs.Save();
                 }
                 float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
                 bool separarHistoria = lateral > 0 && historia != null;

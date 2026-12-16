@@ -89,11 +89,10 @@ namespace CostaLivre
             secondCamera.transform.SetParent(transform, false);
             secondCamera.CopyFrom(followCamera);
             secondCamera.depth = followCamera.depth + 1f;
-            secondCamera.rect = new Rect(0f, 0f, 1f, .5f);
             secondCamera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
             HarborAtmosphereFeature.SplitScreenCamera = secondCamera;
             singleViewport = followCamera.rect;
-            followCamera.rect = new Rect(0f, .5f, 1f, .5f);
+            AplicarVistaDaDupla();
             PositionSecondCamera(false, true);
         }
 
@@ -251,6 +250,19 @@ namespace CostaLivre
                 L("Player 2: press A to join · B to cancel", "Jogador 2: aperte A para entrar · B para cancelar"), dicaConviteLocal);
         }
 
+        private void AplicarVistaDaDupla()
+        {
+            Aplicar(followCamera, false);
+            Aplicar(secondCamera, true);
+            static void Aplicar(Camera camera, bool segundo)
+            {
+                if (camera == null) return;
+                var v = CostaFaixasHud.VistaDupla(segundo, HarborMenu.DuplaLadoALado);
+                Rect viewport = new Rect(v.X, v.Y, v.W, v.H);
+                if (camera.rect != viewport) camera.rect = viewport;
+            }
+        }
+
         private void StopSplitScreen()
         {
             if (secondPlayer == null)
@@ -315,6 +327,7 @@ namespace CostaLivre
 
         private bool AtualizarControlesLocais()
         {
+            if (secondPlayer != null && !splitScreenSuspendedForPhoto) AplicarVistaDaDupla();
             if (secondPlayer == null)
                 return false;
             if (session.Online || football != null)
@@ -555,7 +568,6 @@ namespace CostaLivre
         private void DrawSplitPlayer(bool segundo, int health, int maximo, HarborArsenal weapon, int cash,
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao)
         {
-            float top = segundo ? Screen.height * .5f : 0f;
             string nome = weapon.Armed && weapon.Slot >= 0 ? Weapon(weapon.Slot) : L("Unarmed", "Desarmado");
             float rumo = segundo ? CostaMarcadorJogador.Angulo(secondBody.Root.forward, secondYaw) : MapHeading;
             Camera cameraLocal = segundo ? secondCamera : followCamera;
@@ -564,8 +576,9 @@ namespace CostaLivre
             hud.DesenharMetade(segundo, health, maximo, nome, cash, segundo ? p2 : p1, segundo ? p1 : p2,
                 rumo, olhar, !segundo && (car != null || EstouNaLancha), segundo ? 0 : wantedLevel,
                 navegacao, menu.HudMode, menu.ReduzirMovimento);
-            float x = Screen.width * .5f;
-            float y = top + Screen.height * .25f;
+            var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
+            float x = vista.center.x;
+            float y = Screen.height - vista.center.y;
             // A confirmação de cada metade vem do próprio jogador.
             HarborHud.DrawCrosshair(x, y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
         }

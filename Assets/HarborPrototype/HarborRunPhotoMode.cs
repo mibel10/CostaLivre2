@@ -263,7 +263,7 @@ namespace CostaLivre
             {
                 splitScreenSuspendedForPhoto = false;
                 if (secondPlayer != null && followCamera != null)
-                    followCamera.rect = new Rect(0f, .5f, 1f, .5f);
+                    AplicarVistaDaDupla();
                 if (secondCamera != null)
                     secondCamera.enabled = true;
             }

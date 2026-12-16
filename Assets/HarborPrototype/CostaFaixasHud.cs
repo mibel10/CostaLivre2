@@ -31,6 +31,22 @@ namespace CostaLivre
             return (topo, altura, Math.Min(escala, Math.Min(larguraSegura / 620f, altura / 170f)));
         }
 
+        internal static (float X, float Y, float W, float H) VistaDupla(bool segundo, bool ladoALado) =>
+            ladoALado ? (segundo ? .5f : 0f, 0f, .5f, 1f) :
+                (0f, segundo ? 0f : .5f, 1f, .5f);
+
+        internal static (float Esquerda, float Topo, float Largura, float Altura, float Escala) RecorteDupla(
+            bool segundo, bool ladoALado, float telaW, float telaH,
+            float safeX, float safeY, float safeW, float safeH, float escala)
+        {
+            var v = VistaDupla(segundo, ladoALado);
+            float x = Math.Max(safeX, v.X * telaW);
+            float y = Math.Max(safeY, (1f - v.Y - v.H) * telaH);
+            float w = Math.Max(0f, Math.Min(safeX + safeW, (v.X + v.W) * telaW) - x);
+            float h = Math.Max(0f, Math.Min(safeY + safeH, (1f - v.Y) * telaH) - y);
+            return (x, y, w, h, Math.Min(escala, Math.Min(w / 620f, h / 170f)));
+        }
+
         // Se há pouco espaço, a orientação de curva é a primeira a ceder.
         // A mensagem de interação nunca perde o lugar para uma dica de rota.
         internal static bool CabeCurva(float y, float limite, float alturaObjetivo,

@@ -115,17 +115,20 @@ namespace CostaLivre
             var layout = CostaHudLayout.Current;
             var safe = layout.Safe;
             var mapa = layout.MiniMapa(1f);
-            float topo = safe.TopLeft.y, escala = safe.Scale;
+            float esquerda = safe.TopLeft.x, largura = safe.Area.width, topo = safe.TopLeft.y, escala = safe.Scale;
             float limite = layout.Android ? CostaHudLayout.FaixaAndroid : safe.Height;
             if (dividido)
             {
-                var p1 = CostaFaixasHud.Metade(false, Screen.height, topo, safe.Area.height, safe.Area.width, escala);
+                var p1 = CostaFaixasHud.RecorteDupla(false, HarborMenu.DuplaLadoALado, Screen.width, Screen.height,
+                    esquerda, topo, largura, safe.Area.height, escala);
                 if (p1.Escala <= 0) return;
+                esquerda = p1.Esquerda;
+                largura = p1.Largura;
                 topo = p1.Topo;
                 escala = p1.Escala;
                 limite = p1.Altura / escala;
             }
-            var r = CostaDiagnosticoHud.Posicao(dividido, layout.Xbox, safe.Area.width / escala, limite,
+            var r = CostaDiagnosticoHud.Posicao(dividido, layout.Xbox, largura / escala, limite,
                 mapa.x, mapa.yMax, mapa.width);
             if (r.Linha <= 0) return;
             Matrix4x4 antiga = GUI.matrix;
@@ -133,7 +136,7 @@ namespace CostaLivre
             {
                 Begin(safe);
                 if (dividido)
-                    GUI.matrix = Matrix4x4.TRS(new Vector3(safe.TopLeft.x, topo, 0), Quaternion.identity,
+                    GUI.matrix = Matrix4x4.TRS(new Vector3(esquerda, topo, 0), Quaternion.identity,
                         new Vector3(escala, escala, 1f));
                 Box(new Rect(r.X, r.Y, r.Largura, 5f * r.Linha), Panel);
                 GUIStyle fonte = FonteDaLeitura(d, r.Largura);
@@ -219,20 +222,20 @@ namespace CostaLivre
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, Mode modo, bool reduzirMovimento)
         {
             var safe = CostaHudLayout.Current.Safe;
-            var faixa = CostaFaixasHud.Metade(segundo, Screen.height, safe.TopLeft.y, safe.Area.height,
-                safe.Area.width, safe.Scale);
+            var faixa = CostaFaixasHud.RecorteDupla(segundo, HarborMenu.DuplaLadoALado,
+                Screen.width, Screen.height, safe.TopLeft.x, safe.TopLeft.y, safe.Area.width, safe.Area.height, safe.Scale);
             if (faixa.Escala <= 0f) return;
             Matrix4x4 antiga = GUI.matrix;
             try
             {
                 Begin(safe);
-                GUI.matrix = Matrix4x4.TRS(new Vector3(safe.TopLeft.x, faixa.Topo, 0), Quaternion.identity,
+                GUI.matrix = Matrix4x4.TRS(new Vector3(faixa.Esquerda, faixa.Topo, 0), Quaternion.identity,
                     new Vector3(faixa.Escala, faixa.Escala, 1f));
                 ref LeituraLocal leitura = ref (segundo ? ref jogadorDois : ref jogadorUm);
                 leitura.Atualizar(vida, saldo);
                 float cheio = Mathf.Clamp01(vida / (float)Mathf.Max(1, maximo));
                 Color tinta = segundo ? HarborBlockout.Amber : Foam;
-                float direita = safe.Area.width / faixa.Escala - 12f;
+                float direita = faixa.Largura / faixa.Escala - 12f;
                 Box(new Rect(12f, 8f, 264f, 32f), Panel);
                 Box(new Rect(15f, 11f, 34f, 26f), tinta);
                 Label(new Rect(15f, 11f, 34f, 26f), segundo ? "P2" : "P1", centered, Color.black);

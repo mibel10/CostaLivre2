@@ -155,6 +155,62 @@ class Pacotes(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, nome):
                 validar.validar(self.raiz, 'Xbox')
 
+    def test_xbox_caminho_codificado_pelo_makeappx(self):
+        # O manifesto e o mapa de blocos mantêm espaços, o ZIP usa URIs.
+        for caminho, chave in (
+            (b'Costa Livre 2.exe', 'Costa%20Livre%202.exe'),
+            ('Binários\\Costa Livre 2+QA.exe'.encode(), 'Bin%C3%A1rios/Costa%20Livre%202+QA.exe'),
+            (b'Costa%20Livre.exe', 'Costa%2520Livre.exe'),
+        ):
+            with self.subTest(chave=chave):
+                dados = self.criar_xbox()
+                dados['AppxManifest.xml'] = dados['AppxManifest.xml'].replace(b'Costa Livre 2.exe', caminho)
+                dados[chave] = dados.pop('Costa Livre 2.exe')
+                self.gravar_zip(self.appx, dados)
+                validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_executavel_codificado_ainda_precisa_ser_pe_x64(self):
+        for conteudo, motivo in ((b'', 'vazia'), (PE[:-2] + b'\x4c\x01', 'x64')):
+            dados = self.criar_xbox()
+            del dados['Costa Livre 2.exe']
+            dados['Costa%20Livre%202.exe'] = conteudo
+            self.gravar_zip(self.appx, dados)
+            with self.assertRaisesRegex(ValueError, motivo):
+                validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_nao_aceita_alias_ambiguo(self):
+        for alias in ('Costa%20Livre%202.exe', 'COSTA%20LIVRE%202.EXE'):
+            dados = self.criar_xbox()
+            dados[alias] = PE
+            self.gravar_zip(self.appx, dados)
+            with self.assertRaisesRegex(ValueError, 'duplicada'):
+                validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_nao_aceita_caminho_ambiguo_ou_fora_do_pacote(self):
+        for chave in ('%2e%2e/Jogo.exe', '/Jogo.exe', 'C:/Jogo.exe', 'bin%2FJogo.exe',
+                      'bin%5cJogo.exe', 'Jogo%00.exe', 'bin//Jogo.exe'):
+            with self.subTest(chave=chave):
+                dados = self.criar_xbox()
+                dados[chave] = PE
+                self.gravar_zip(self.appx, dados)
+                with self.assertRaisesRegex(ValueError, 'Caminho'):
+                    validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_nao_procura_executavel_parecido(self):
+        for chave in ('bin/Costa%20Livre%202.exe', 'Costa+Livre+2.exe', 'Costa%2520Livre%25202.exe'):
+            dados = self.criar_xbox()
+            dados[chave] = dados.pop('Costa Livre 2.exe')
+            self.gravar_zip(self.appx, dados)
+            with self.assertRaisesRegex(ValueError, 'ausente'):
+                validar.validar(self.raiz, 'Xbox')
+
+    def test_android_nao_decodifica_uri_appx(self):
+        dados = self.criar_android()
+        dados['classes%2Edex'] = dados.pop('classes.dex')
+        self.gravar_zip(self.apk, dados)
+        with self.assertRaisesRegex(ValueError, 'classes.dex'):
+            validar.validar(self.raiz, 'Android')
+
     def test_xbox_dois_pacotes(self):
         self.gravar_zip(self.appx, self.criar_xbox())
         self.gravar_zip(self.xbox / 'Outro.appx', self.criar_xbox())

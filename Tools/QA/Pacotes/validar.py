@@ -1,6 +1,7 @@
 """Confere a saída de build antes do upload. Não assina nem executa o jogo."""
 import argparse
 from pathlib import Path
+from urllib.parse import unquote
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
@@ -75,6 +76,23 @@ def android(pasta):
         exigir(apk.testzip() is None, "Integridade do ZIP do Android falhou.")
 
 
+def nomes_appx(partes):
+    # MakeAppx usa nomes URI no ZIP e caminhos locais no manifesto. Decodificar
+    # uma única vez, nunca como formulário (+ é literal), e abrir o ZipInfo real.
+    indice = {}
+    vistos = set()
+    for chave, info in partes.items():
+        nome = unquote(chave, errors="strict")
+        exigir(nome.count("/") == chave.count("/") and not any(c in nome for c in ("\\", "\0", ":"))
+               and all(p not in ("", ".", "..") for p in nome.split("/")),
+               f"Caminho APPX inválido: {chave!r}")
+        canonico = nome.casefold()
+        exigir(canonico not in vistos, f"Entrada APPX duplicada: {nome!r}")
+        vistos.add(canonico)
+        indice[nome] = info
+    return indice
+
+
 def xbox(pasta):
     # A CI gera SideloadOnly, sem bundle. VCLibs e outras dependências não são o jogo.
     jogos = [p for p in pasta.rglob("*") if p.is_file() and p.suffix.lower() == ".appx"
@@ -94,9 +112,10 @@ def xbox(pasta):
                "Identidade UWP incompatível com CostaLivre2 x64.")
         apps = doc.findall("{*}Applications/{*}Application")
         exigir(apps, "APPX sem aplicativo.")
+        carga = nomes_appx(partes)
         for app in apps:
             nome = app.get("Executable", "").replace("\\", "/")
-            with appx.open(entrada(partes, nome)) as fluxo:
+            with appx.open(entrada(carga, nome)) as fluxo:
                 imagem_nativa(fluxo, nome, "PE64")
         exigir(appx.testzip() is None, "Integridade do ZIP do Xbox falhou.")
 

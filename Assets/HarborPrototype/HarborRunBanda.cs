@@ -15,6 +15,7 @@ namespace CostaLivre
         private int sessaoDaBanda, palcoAberto, ultimoPulsoDaBanda = -1;
         private int palcoComSom = -1;
         private int ultimoQuadroDaBanda = -1;
+        private uint revisaoDaBandaSolo;
         private CostaBanda.Vista bandaSoloVista, bandaVistaAnterior;
         private float bandaVistaEm;
         // IMGUI redesenha a mesma batida várias vezes. Guarde só as duas linhas visíveis.
@@ -38,9 +39,14 @@ namespace CostaLivre
             {
                 if (session.Online)
                     return session.BandaRecebida;
-                if (ultimoQuadroDaBanda != Time.frameCount)
+                int quadro = Time.frameCount;
+                uint revisao = bandaSolo.RevisaoDaVista;
+                // Para guarda um retrato da fase, mas referencia os arrays da banda.
+                // Uma mutação no mesmo quadro pode tornar o retrato incoerente.
+                if (ultimoQuadroDaBanda != quadro || revisaoDaBandaSolo != revisao)
                 {
-                    ultimoQuadroDaBanda = Time.frameCount;
+                    ultimoQuadroDaBanda = quadro;
+                    revisaoDaBandaSolo = revisao;
                     bandaSoloVista = bandaSolo.Para(Time.unscaledTime);
                 }
                 return bandaSoloVista;
@@ -197,8 +203,8 @@ namespace CostaLivre
             float agora = Time.unscaledTime;
             if (!session.Online)
             {
-                var solo = BandaAtual;
-                if (solo != null && CostaBanda.Perto(player.transform.position) != solo.local)
+                int local = bandaSolo.LocalAtivo;
+                if (local >= 0 && CostaBanda.Perto(player.transform.position) != local)
                     bandaSolo.Sair(1);
                 bandaSolo.Atualizar(agora);
             }
@@ -409,8 +415,7 @@ namespace CostaLivre
                 if (!tocar)
                     continue;
                 if (session.Online) session.EnviarNota(banda.id, i);
-                else if (bandaSolo.Tocar(eu, banda.id, i, Time.unscaledTime))
-                    ultimoQuadroDaBanda = -1;
+                else bandaSolo.Tocar(eu, banda.id, i, Time.unscaledTime);
             }
             GUI.color = cor;
         }

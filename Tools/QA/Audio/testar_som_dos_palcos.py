@@ -109,9 +109,113 @@ class HarborRun
         }
     }
 
+    static void Quadro(float tempo)
+    {
+        Time.unscaledTime = tempo;
+        Time.frameCount++;
+    }
+
+    static HarborRun Ensaiar()
+    {
+        Quadro(0f);
+        var h = new HarborRun();
+        if (!h.bandaSolo.Inscrever(1, 0, 0, Time.unscaledTime) ||
+            !h.bandaSolo.Iniciar(1, 1, Time.unscaledTime))
+            throw new Exception("Não iniciou ensaio solo.");
+        return h;
+    }
+
+    static void SaidaEReentrada()
+    {
+        var h = Ensaiar();
+        AudioSource canal = h.audioDosPalcos[0];
+        Quadro(3f);
+        if (!h.bandaSolo.Tocar(1, 1, 2, Time.unscaledTime))
+            throw new Exception("Não registrou nota do músico solo.");
+        _ = h.BandaAtual; // Leitor alternativo preenche o cache antes da atualização do palco.
+        h.AtualizarPalcos();
+        Verificar(canal.Oneshots.Count == 2 && canal.Oneshots[^1] == (2, .66f), "pulso e nota inicial");
+
+        Quadro(3.2f);
+        h.player.transform.position = new(3.1f, 0, 0); // Deixou a área de participação (3 m).
+        h.followCamera.transform.position = new(7f, 0, 0); // Ainda ouve o palco (25 m).
+        var vistaAntes = h.BandaAtual;
+        Verificar(vistaAntes.sequencias[0] == 1, "pré-condição: nota válida no cache anterior");
+        h.AtualizarPalcos();
+        Verificar(canal.Oneshots.Count == 2 && canal.Oneshots[^1] == (2, .66f),
+                  "saída não toca a sequência zerada como nota 0");
+        Verificar(canal.Paradas == 1, "fonte para no próprio quadro da saída");
+        Verificar(h.BandaAtual == null, "outros leitores não recebem a apresentação encerrada");
+        h.AtualizarPalcos();
+        Verificar(canal.Paradas == 1, "repetir o quadro não manda parar de novo");
+
+        h.player.transform.position = default;
+        if (!h.bandaSolo.Inscrever(1, 0, 0, Time.unscaledTime))
+            throw new Exception("Não permitiu inscrição para novo ensaio.");
+        Verificar(h.BandaAtual?.id == 2 && h.BandaAtual.fase == CostaBanda.Fase.Inscricao,
+                  "mesmo quadro vê a nova inscrição depois da saída");
+        if (!h.bandaSolo.Iniciar(1, 2, Time.unscaledTime))
+            throw new Exception("Não permitiu iniciar novo ensaio.");
+        Verificar(h.BandaAtual?.fase == CostaBanda.Fase.Tocando && MathF.Abs(h.BandaAtual.tempo + 3f) < 1e-6f,
+                  "mesmo quadro vê a contagem do novo ensaio");
+        Quadro(6.2f);
+        _ = h.BandaAtual;
+        if (!h.bandaSolo.Tocar(1, 2, 1, Time.unscaledTime))
+            throw new Exception("Não registrou primeira nota da nova sessão.");
+        h.AtualizarPalcos();
+        h.AtualizarPalcos();
+        Verificar(canal.Oneshots.Count == 4 && canal.Oneshots[^1] == (1, .66f),
+                  "ensaio novo toca primeira nota uma vez mesmo após reset da sequência");
+        Console.WriteLine($"Saída e reentrada: {canal.Oneshots.Count} comandos de áudio, {canal.Paradas} parada(s)");
+    }
+
+    static void MudancasPeloRelogio()
+    {
+        var h = Ensaiar();
+        Quadro(3f + 24 * .68f);
+        Verificar(h.BandaAtual?.fase == CostaBanda.Fase.Tocando, "pré-condição: cache preenchido antes do tick");
+        h.AtualizarPalcos();
+        Verificar(h.BandaAtual?.fase == CostaBanda.Fase.Resultado, "passa para resultado no mesmo quadro");
+        Quadro(Time.unscaledTime + 15f);
+        Verificar(h.BandaAtual?.fase == CostaBanda.Fase.Resultado, "pré-condição: resultado ainda no cache");
+        h.AtualizarPalcos();
+        Verificar(h.BandaAtual == null, "resultado expirado deixa de ocupar palco sem atraso");
+        Console.WriteLine("Atualização de fase e expiração verificadas no mesmo quadro");
+    }
+
+    static void RevisaoECacheEstavel()
+    {
+        var h = Ensaiar();
+        Quadro(3f);
+        var antes = h.BandaAtual;
+        bool aceita = h.bandaSolo.Tocar(1, 1, 0, Time.unscaledTime);
+        var depois = h.BandaAtual;
+        Verificar(aceita && depois.notasCertas == 1 && !ReferenceEquals(antes, depois),
+                  "mesmo quadro expõe a pontuação nova, além dos arrays compartilhados");
+        Verificar(!h.bandaSolo.Tocar(1, 1, 0, Time.unscaledTime) && ReferenceEquals(depois, h.BandaAtual),
+                  "nota rejeitada não invalida o cache");
+        h.AtualizarPalcos();
+        for (int i = 0; i < 1000; i++) h.AtualizarPalcos();
+        long bytes = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100_000; i++)
+        {
+            h.AtualizarPalcos();
+            if (!ReferenceEquals(depois, h.BandaAtual))
+                throw new Exception("Cache alocou outra vista no caminho estável.");
+        }
+        bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        Verificar(bytes == 0, "não deve alocar em leituras estáveis do mesmo quadro");
+        Console.WriteLine($"Cache estável: 100.000 atualizações/leituras, {bytes} bytes alocados");
+        h.bandaSolo.Sair(1);
+        Verificar(h.BandaAtual == null, "saída manual também invalida o cache");
+    }
+
     static int Main()
     {
         SomDoPalco();
+        SaidaEReentrada();
+        MudancasPeloRelogio();
+        RevisaoECacheEstavel();
         return falhas == 0 ? 0 : 1;
     }
 }

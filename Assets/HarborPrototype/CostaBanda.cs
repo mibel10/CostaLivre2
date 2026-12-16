@@ -26,6 +26,8 @@ namespace CostaLivre
         private float inicio, ate;
         private int lider, local, id;
         private Fase fase;
+        internal uint RevisaoDaVista { get; private set; }
+        internal int LocalAtivo => fase == Fase.Livre ? -1 : local;
 
         internal static string Instrumento(int i) => i switch
         {
@@ -67,6 +69,7 @@ namespace CostaLivre
             if (anterior >= 0)
                 musicos[anterior] = 0;
             musicos[instrumento] = jogador;
+            RevisaoDaVista++;
             return true;
         }
 
@@ -78,6 +81,7 @@ namespace CostaLivre
             inicio = agora + 3f;
             ate = inicio + Batidas * Intervalo;
             fase = Fase.Tocando;
+            RevisaoDaVista++;
             return true;
         }
 
@@ -97,6 +101,7 @@ namespace CostaLivre
             sequencias[instrumento]++;
             if (nota == NotaDaBatida(instrumento, batida))
                 pontos[instrumento]++;
+            RevisaoDaVista++;
             return true;
         }
 
@@ -110,6 +115,8 @@ namespace CostaLivre
                 lider = Array.Find(musicos, id => id > 0);
             if (lider == 0 && fase != Fase.Resultado)
                 Limpar();
+            else
+                RevisaoDaVista++;
         }
 
         internal bool Atualizar(float agora)
@@ -120,6 +127,7 @@ namespace CostaLivre
             {
                 fase = Fase.Resultado;
                 ate = agora + 15f;
+                RevisaoDaVista++;
                 return local != 0 && pontos[0] + pontos[1] + pontos[2] > 0;
             }
             Limpar();
@@ -135,6 +143,7 @@ namespace CostaLivre
             Array.Clear(sequencias, 0, Instrumentos);
             Array.Clear(notas, 0, Instrumentos);
             Array.Fill(batidas, -1);
+            RevisaoDaVista++;
         }
 
         internal Vista Para(float agora) => fase == Fase.Livre ? null : new Vista

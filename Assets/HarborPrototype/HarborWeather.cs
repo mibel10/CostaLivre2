@@ -174,16 +174,19 @@ namespace CostaLivre
             Color previous = GUI.color;
             int count = Application.isMobilePlatform || preset < 3 ? 5 : 12;
             float now = Time.unscaledTime;
-            float scale = Mathf.Min(Screen.width, Screen.height) * .055f;
+            int largura = Screen.width, altura = Screen.height;
+            float scale = Mathf.Min(largura, altura) * .055f;
+            float intensidadeDaLente = Mathf.InverseLerp(.62f, 1f, intensity);
             for (int i = 0; i < count; i++)
             {
                 float cycle = now * (.33f + i * .019f) + i * .73f;
                 float age = Mathf.Repeat(cycle, 1f);
-                float x = Mathf.Repeat(i * .618f + Mathf.Floor(cycle) * .392f + .072f, 1f);
-                float y = Mathf.Repeat(i * .315f + Mathf.Floor(cycle) * .233f, .72f) + age * .23f;
-                float alpha = Mathf.Sin(age * Mathf.PI) * Mathf.InverseLerp(.62f, 1f, intensity) * .32f;
+                float volta = Mathf.Floor(cycle);
+                float x = Mathf.Repeat(i * .618f + volta * .392f + .072f, 1f);
+                float y = Mathf.Repeat(i * .315f + volta * .233f, .72f) + age * .23f;
+                float alpha = Mathf.Sin(age * Mathf.PI) * intensidadeDaLente * .32f;
                 GUI.color = new Color(1f, 1f, 1f, alpha);
-                GUI.DrawTexture(new Rect(x * Screen.width, y * Screen.height, scale, scale * (1f + age)), lensDrop);
+                GUI.DrawTexture(new Rect(x * largura, y * altura, scale, scale * (1f + age)), lensDrop);
             }
             GUI.color = previous;
         }
@@ -202,9 +205,10 @@ namespace CostaLivre
             optica.AtualizarFarol(chuvaProxima && preset >= 2 && pressao < 4);
             bool bruma = chuvaProxima && preset >= 3 && pressao < 2 && !Application.isMobilePlatform;
             optica.AtualizarBruma(bruma ? camera : null, .61f * tempo.Mist + .39f * tempo.Rain);
-            float peso = hora.HasValue ? CostaClimaOptico.PesoDoCalor(HarborDaylight.SolarHeight(hora.Value),
+            bool habilitarMiragem = emJogo && miragem;
+            float peso = habilitarMiragem && hora.HasValue ? CostaClimaOptico.PesoDoCalor(HarborDaylight.SolarHeight(hora.Value),
                 tempo.Rain, tempo.Clouds, tempo.Wet) : 0f;
-            optica.AtualizarMiragem(camera, local, peso, emJogo && miragem);
+            optica.AtualizarMiragem(camera, local, peso, habilitarMiragem);
         }
 
         internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
@@ -224,7 +228,10 @@ namespace CostaLivre
             float campo = chovendo ? CostaAderecosVivos.CampoDeVento(observador, emJogo ? Time.time : Time.unscaledTime) : 0f;
             var cortina = CostaClimaVisual.Cortina(chovendo ? weather.Rain : 0f, campo, mobile, preset, tierDeChuva);
             float noite = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f;
-            AtualizarAbrigo(art, observador, camera.transform.position, carro, emJogo && weather.Rain > .015f);
+            // Uma leitura por aplicação, não por quadro: a câmera local pode mudar na tela dividida.
+            Transform vista = camera.transform;
+            Vector3 center = vista.position;
+            AtualizarAbrigo(art, observador, center, carro, emJogo && weather.Rain > .015f);
             if (rain != null)
             {
                 int level = cortina.Nivel;
@@ -249,7 +256,6 @@ namespace CostaLivre
                 }
                 if (level > 0)
                 {
-                    Vector3 center = camera.transform.position;
                     if ((center - priorCenter).sqrMagnitude > rainRange * rainRange)
                         rain.Clear();
                     priorCenter = center;
@@ -260,7 +266,7 @@ namespace CostaLivre
                         Mathf.Clamp01(weather.Mist + weather.Rain * .77f)));
                     // Com 12 m de queda a 20 m/s a cortina antiga ficava atrás
                     // do carro em alta velocidade. Antecipe sem aumentar a emissão.
-                    Vector3 frente = camera.transform.forward;
+                    Vector3 frente = vista.forward;
                     frente.y = 0;
                     Vector3 antecipa = carro == null ? Vector3.zero :
                         carro.Root.forward * Mathf.Clamp(carro.SignedSpeed * .56f, -6f, 40f);
@@ -281,7 +287,7 @@ namespace CostaLivre
                 chuvaDaOrla = new CostaChuvaOrla(root);
             chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 noite, preset, tierDeChuva, cortina.Rajada, art.PocasDaRua, carro, frota, trafego);
-            UpdateReflections(hour, camera.transform.position, preset, mobileTier, pressaoGrafica, weather);
+            UpdateReflections(hour.HasValue, noite, center, preset, mobile, mobileTier, pressaoGrafica, weather);
         }
 
         private void CreateRain()
@@ -337,11 +343,9 @@ namespace CostaLivre
             emitter.SetActive(true);
         }
 
-        private void UpdateReflections(float? hour, Vector3 view, int preset, int mobileTier,
+        private void UpdateReflections(bool mundo, float noite, Vector3 view, int preset, bool mobile, int mobileTier,
             int pressaoGrafica, Conditions clima)
         {
-            bool mobile = Application.isMobilePlatform;
-            bool mundo = hour.HasValue;
             bool permitir = mundo && !mobile && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
                 SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
                 SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
@@ -350,7 +354,6 @@ namespace CostaLivre
 #endif
             int lado = CostaSondasDaRua.Orcamento(preset, pressaoGrafica,
                 permitir ? SystemInfo.maxCubemapSize : 0, permitir);
-            float noite = mundo ? HarborDaylight.CityNight(hour.Value) : 0f;
             float luz = (1f - noite) * (1f - .45f * clima.Clouds);
             bool local = ambientesLeves.Atualizar(root, mundo && pressaoGrafica < 5, noite, clima.Clouds);
             bool captura = reflexosDeRua.Atualizar(root, view, lado, luz, clima.Flash > .01f);

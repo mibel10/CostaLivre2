@@ -31,7 +31,7 @@ namespace CostaLivre
 
         private bool UpdatePhotoMode()
         {
-            if (deposito != null) return false;
+            if (deposito != null || tutorialDaBalsaAtivo) return false;
             Keyboard keys = Keyboard.current;
             Gamepad pad = CostaUi.MenuPad;
             bool toggle = keys?.f7Key.wasPressedThisFrame == true && (photoActive || !bindings.EmUso("<Keyboard>/f7"));

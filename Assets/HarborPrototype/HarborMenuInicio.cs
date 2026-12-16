@@ -40,7 +40,7 @@ namespace CostaLivre
         private readonly bool[] slotsDisponiveis = new bool[CostaSlots.Quantidade];
         private Func<int, bool> trocarSlot;
         private Func<bool> podeTrocarSlot;
-        private Action abrirCampanha, abrirLivre, continuarSlot;
+        private Action abrirCampanha, abrirLivre, continuarSlot, abrirTutorial;
         private CostaCampaign campanhaDosSlots;
         private string avisoDosSlots = "";
         private int slotNaCapa = -1;
@@ -66,11 +66,12 @@ namespace CostaLivre
             }
         }
 
-        internal void ConfigurarInicio(Func<int, bool> selecionar, Action campanha, Action livre, Action continuar, Func<bool> disponivel)
+        internal void ConfigurarInicio(Func<int, bool> selecionar, Action campanha, Action livre, Action continuar, Func<bool> disponivel, Action tutorial)
         {
             trocarSlot = selecionar;
             abrirCampanha = campanha;
             abrirLivre = livre;
+            abrirTutorial = tutorial;
             continuarSlot = continuar;
             podeTrocarSlot = disponivel;
             pageChanged = Time.unscaledTime;
@@ -467,11 +468,14 @@ namespace CostaLivre
                     EntrarPeloMapa(bairro);
                 Text(new Rect(x + 296, topo, 292, 44), AjustarLinha(perto, label, 288), label, cor);
             }
-            if (MenuButton(new Rect(x + 60, y + 337, 280, 42), jobs.Account.retomadaLivre == null ?
+            if (MenuButton(new Rect(x + 22, y + 337, 184, 42), jobs.Account.retomadaLivre == null ?
                     L("Default start", "Início padrão") : L("Resume free roam", "Retomar modo livre"), false))
                 EntrarPeloMapa(-1);
+            if (abrirTutorial != null && MenuButton(new Rect(x + 216, y + 337, 202, 42),
+                    L("Learn to play", "Aprender a jogar"), false, foco: 2483))
+                abrirTutorial();
             GUI.enabled = habilitado;
-            if (MenuButton(new Rect(x + 396, y + 337, 178, 42), L("Back", "Voltar"), false))
+            if (MenuButton(new Rect(x + 429, y + 337, 149, 42), L("Back", "Voltar"), false))
                 VoltarDoMapaInicial();
         }
 

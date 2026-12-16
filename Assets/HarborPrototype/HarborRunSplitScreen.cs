@@ -28,7 +28,7 @@ namespace CostaLivre
         private bool DuplaDisponivel(out Gamepad primeiro, out Gamepad segundo)
         {
             primeiro = segundo = null;
-            if (!worldReady || session?.Online == true || session?.Hosting == true || session?.Connecting == true ||
+            if (tutorialDaBalsaAtivo || !worldReady || session?.Online == true || session?.Hosting == true || session?.Connecting == true ||
                 FreteAtivo || EstouNaLancha || football != null || photoActive) return false;
             // Dois controles sempre funcionam. No PC, um controle também é
             // suficiente se o primeiro jogador estiver usando teclado e mouse.
@@ -105,7 +105,7 @@ namespace CostaLivre
             CostaUi.Entrada == CostaUi.Origem.TecladoMouse;
         private GUIStyle dicaConviteLocal;
 
-        private bool AceitaConviteLocal => secondPlayer == null && worldReady && session != null && enteredRun &&
+        private bool AceitaConviteLocal => !tutorialDaBalsaAtivo && secondPlayer == null && worldReady && session != null && enteredRun &&
             !inMenu && overlay == FieldOverlay.None && CampanhaPrincipalPausada &&
             !session.Online && !session.Hosting && !session.Connecting && !session.EmRetomada &&
             !pausedForFocus && !aplicativoSuspenso && !trocandoSlot && Application.isFocused &&

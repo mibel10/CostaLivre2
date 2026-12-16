@@ -63,8 +63,8 @@ namespace CostaLivre
             ledge = default;
             direction = Planar(direction);
             if (direction == Vector3.zero || !Physics.Raycast(feet + Vector3.up * .45f, direction, out RaycastHit face,
-                assisted ? .66f : .96f, Layers, Triggers) || face.collider is CharacterController || Mathf.Abs(face.normal.y) > .22f ||
-                Vector3.Dot(face.normal, direction) > -.62f || face.collider.attachedRigidbody != null)
+                assisted ? .66f : .96f, Layers, Triggers) || Mathf.Abs(face.normal.y) > .22f ||
+                Vector3.Dot(face.normal, direction) > -.62f || !Fixo(face.collider))
                 return false;
 
             float limit = assisted ? .92f : 2.28f;
@@ -72,8 +72,7 @@ namespace CostaLivre
             Vector3 probe = face.point + inward * .56f;
             probe.y = feet.y + limit + .13f;
             if (!Physics.Raycast(probe, Vector3.down, out RaycastHit top, limit - .18f, Layers, Triggers) ||
-                top.collider is CharacterController || top.normal.y < .82f || top.collider.attachedRigidbody != null ||
-                top.point.y - feet.y > limit)
+                top.normal.y < .82f || top.point.y - feet.y > limit || !Fixo(top.collider))
                 return false;
             Vector3 end = top.point + Vector3.up * .055f;
             ledge = new Ledge(feet, end, inward);
@@ -97,11 +96,12 @@ namespace CostaLivre
             {
                 if (!Physics.Raycast(feet + Vector3.up * .90f, side * sign, out RaycastHit hit,
                     nearest, Layers, Triggers) || Mathf.Abs(hit.normal.y) > .20f ||
-                    hit.collider is CharacterController || hit.collider.attachedRigidbody != null ||
-                    Mathf.Abs(Vector3.Dot(Planar(hit.normal), direction)) > .42f)
+                    !Fixo(hit.collider))
                     continue;
+                Vector3 lateral = Planar(hit.normal);
+                if (Mathf.Abs(Vector3.Dot(lateral, direction)) > .42f) continue;
                 nearest = hit.distance;
-                normal = Planar(hit.normal);
+                normal = lateral;
             }
             if (normal == Vector3.zero)
                 return false;
@@ -109,6 +109,10 @@ namespace CostaLivre
             along = Vector3.ProjectOnPlane(direction, normal).normalized;
             return along != Vector3.zero;
         }
+
+        // RaycastHit.collider resolve o ID no motor. Reutilizar a referência
+        // apenas no próprio contato, nunca entre sondas ou passos da cápsula.
+        private static bool Fixo(Collider alvo) => !(alvo is CharacterController) && alvo.attachedRigidbody == null;
 
         private static readonly RaycastHit[] contatosDaBorda = new RaycastHit[8];
 
@@ -120,16 +124,19 @@ namespace CostaLivre
                 contatosDaBorda, .30f, Layers, Triggers);
             if (total == contatosDaBorda.Length) return false;
             float distancia = float.PositiveInfinity;
-            bool firme = false;
+            Collider maisProximo = null;
+            float apoioY = 0f;
             for (int i = 0; i < total; i++)
             {
                 RaycastHit piso = contatosDaBorda[i];
-                if (piso.collider == proprio || piso.distance >= distancia) continue;
+                if (piso.distance >= distancia) continue;
+                Collider alvo = piso.collider;
+                if (alvo == proprio) continue;
                 distancia = piso.distance;
-                firme = !(piso.collider is CharacterController) && piso.normal.y >= .82f &&
-                    piso.collider.attachedRigidbody == null;
+                maisProximo = alvo;
+                apoioY = piso.normal.y;
             }
-            return firme;
+            return apoioY >= .82f && Fixo(maisProximo);
         }
 
         internal static bool Fits(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * .35f,

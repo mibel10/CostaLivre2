@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using UnityEngine;
 
+ProvaParkour.Conferir();
 int testes = 0;
 void Exigir(bool ok, string caso)
 {

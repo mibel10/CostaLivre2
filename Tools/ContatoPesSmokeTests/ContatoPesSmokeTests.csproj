@@ -10,6 +10,8 @@
   <ItemGroup>
     <Reference Include="$(UnityManagedDir)/UnityEngine.CoreModule.dll" />
     <Compile Include="../../Assets/HarborPrototype/CostaContatoDoPe.cs" Link="CostaContatoDoPe.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaParkour.cs" Link="CostaParkour.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPassagemReborn.cs" Link="CostaPassagemReborn.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPassada.cs" Link="CostaPassada.cs" />
   </ItemGroup>
 </Project>

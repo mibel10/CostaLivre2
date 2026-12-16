@@ -1,4 +1,5 @@
 """Teste offline do contrato entre validação das builds e criação do rascunho."""
+from contextlib import redirect_stderr
 import gzip
 import hashlib
 import importlib.util
@@ -69,6 +70,25 @@ class EstruturaTarLinux(unittest.TestCase):
         comprimido[-8] ^= 1
         with self.assertRaises(gzip.BadGzipFile):
             pub.validar_linux(io.BytesIO(comprimido))
+
+    def test_cli_recusa_gzip_truncado_com_uma_mensagem(self):
+        dados, _ = fixture_tar_linux()
+        comprimido = gzip.compress(dados)
+        for ausentes in (1, 8, 12):
+            def ler_pacote():
+                pub.validar_linux(io.BytesIO(comprimido[:-ausentes]))
+
+            erro = io.StringIO()
+            with self.subTest(ausentes=ausentes), patch.object(pub, "main", side_effect=ler_pacote):
+                with redirect_stderr(erro), self.assertRaises(SystemExit) as saida:
+                    pub.executar_cli()
+                self.assertEqual(saida.exception.code, 1)
+                self.assertEqual(erro.getvalue(), "Falha: TAR Linux truncado: fluxo gzip incompleto.\n")
+
+    def test_cli_nao_oculta_excecao_inesperada(self):
+        with patch.object(pub, "main", side_effect=AttributeError("falha não prevista")):
+            with self.assertRaisesRegex(AttributeError, "falha não prevista"):
+                pub.executar_cli()
 
 
 class ContratoDoRascunho(unittest.TestCase):

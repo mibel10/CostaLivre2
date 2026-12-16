@@ -161,6 +161,13 @@ def validar_zip(arquivo, plataforma):
 
 
 def validar_linux(arquivo):
+    try:
+        _validar_tar_linux(arquivo)
+    except EOFError:
+        raise ValueError("TAR Linux truncado: fluxo gzip incompleto.") from None
+
+
+def _validar_tar_linux(arquivo):
     nomes, total, exe, dados, player = set(), 0, False, False, False
     # O gzip também é lido até o fim para verificar CRC e rodapé.
     with gzip.GzipFile(fileobj=arquivo) as gzip_aberto:
@@ -419,7 +426,7 @@ def main():
         raise ValueError("Ação inválida.")
 
 
-if __name__ == "__main__":
+def executar_cli():
     try:
         main()
     except urllib.error.URLError:
@@ -428,3 +435,7 @@ if __name__ == "__main__":
     except (ValueError, OSError, RuntimeError, KeyError, zipfile.BadZipFile, tarfile.TarError) as erro:
         print(f"Falha: {erro}", file=sys.stderr)
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    executar_cli()

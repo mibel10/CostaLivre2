@@ -7,7 +7,7 @@ void Check(bool certo) { if (!certo) throw new Exception("Regra " + n); n++; }
 var job = new CostaChamados();
 foreach (var tipo in Enum.GetValues<Tipo>())
 {
-    if (tipo == Tipo.Estacionamento) continue;
+    if (tipo is Tipo.Estacionamento or Tipo.TrilhaDaMare) continue;
     job.Iniciar(tipo, 36);
     Check(job.Ativo && job.Segundos > 0 && job.Etapa == 0);
     Check(job.Passar(.1f,float.NaN,true,0,true) == Resposta.Nenhuma && job.Etapa == 0);
@@ -137,6 +137,48 @@ foreach (float centro in new[] {265f,495f,721f})
         foreach (var outraBaia in patio.Externas)
             Check(baia.Z == outraBaia.Z || Math.Abs(baia.Z-outraBaia.Z) > largura*2f);
     }
+}
+
+// Trilha de observação: a planta utilizada no cenário também limita os
+// pontos a pé. Não aceitar a outra plataforma, os andares ou posição inválida.
+var a = CostaLugares.MiranteDaMare.Estacao(0);
+var b = CostaLugares.MiranteDaMare.Estacao(1);
+Check((int)Tipo.Estacionamento == 6 && (int)Tipo.TrilhaDaMare == 7);
+Check(a.Perto(a.X,a.Y,a.Z) && b.Perto(b.X,b.Y,b.Z));
+Check(!a.Perto(b.X,b.Y,b.Z) && !a.Perto(a.X,a.Y+1.2f,a.Z) && !b.Perto(b.X+1.66f,b.Y,b.Z) &&
+    !b.Perto(b.X,float.NaN,b.Z));
+Check(CostaChamados.Enquadrado(.5f,.5f,8f) && CostaChamados.Enquadrado(.63f,.34f,2f));
+Check(!CostaChamados.Enquadrado(.65f,.5f,5f) && !CostaChamados.Enquadrado(.5f,.31f,5f) &&
+    !CostaChamados.Enquadrado(.5f,.5f,0f) && !CostaChamados.Enquadrado(.5f,.5f,-4f) &&
+    !CostaChamados.Enquadrado(.5f,.5f,float.PositiveInfinity) && !CostaChamados.Enquadrado(float.NaN,.5f,5f));
+
+TrilhaDaMareProvas.Validar(Check);
+
+foreach (int hz in new[] { 15,30,45,60,120 })
+{
+    job.Iniciar(Tipo.TrilhaDaMare,14f);
+    Check(!job.Volante && job.TotalDePontos == 2 && job.Segundos == 55f);
+    Check(job.Observar(0f,true,true,true,true) == Resposta.Nenhuma && job.Segundos == 55f);
+    Check(job.Passar(.2f,0f,false,0f,true) == Resposta.Nenhuma && job.Segundos == 55f && job.Etapa == 0);
+    float delta = 1f/hz;
+    int passos = (int)Math.Ceiling(hz*CostaChamados.TempoDeVisada-.00001);
+    Check(job.Observar(delta,true,false,true,true) == Resposta.Nenhuma && job.PosicaoDaVisada == CostaChamados.Visada.Aproximar);
+    Check(job.Observar(delta,true,true,false,true) == Resposta.Nenhuma && job.PosicaoDaVisada == CostaChamados.Visada.Enquadrar);
+    for (int k = 0; k < passos-1; k++) Check(job.Observar(delta,true,true,true,true) == Resposta.Nenhuma && !job.Pagar);
+    Check(job.VaiValidarVisada(delta));
+    Check(job.Observar(delta,true,true,true,false) == Resposta.Nenhuma &&
+        job.PosicaoDaVisada == CostaChamados.Visada.Desobstruir && job.Etapa == 0);
+    for (int k = 0; k < passos-1; k++) Check(job.Observar(delta,true,true,true,true) == Resposta.Nenhuma && !job.Pagar);
+    Check(job.Observar(delta,true,true,true,true) == Resposta.MudouEtapa && job.Etapa == 1 && !job.Pagar);
+    for (int k = 0; k < passos-1; k++) Check(job.Observar(delta,true,true,true,true) == Resposta.Nenhuma);
+    Check(job.Observar(delta,true,true,true,true) == Resposta.Pagamento && job.Etapa == 2);
+    Check(job.ConfirmarPagamento(job.Premio(14), true, static (gravou,valor) => gravou && valor > 0));
+    Check(job.Observar(delta,true,true,true,true) == Resposta.Nenhuma && !job.Pagar);
+    job.Iniciar(Tipo.TrilhaDaMare,14f);
+    Check(job.Observar(54f,true,true,true,true) == Resposta.Nenhuma && job.Etapa == 0);
+    Check(job.Observar(1f,true,true,true,true) == Resposta.Falhou && !job.Pagar);
+    job.Iniciar(Tipo.TrilhaDaMare,14f);
+    Check(job.Observar(delta,false,true,true,true) == Resposta.Falhou && !job.Pagar);
 }
 
 // Central de emergência: gravidade, duplicados em alturas diferentes, ordem,

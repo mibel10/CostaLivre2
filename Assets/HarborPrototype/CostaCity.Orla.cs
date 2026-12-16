@@ -121,7 +121,8 @@ namespace CostaLivre
                             Medida(passo + .04f, .44f, profundidade), Musgo, bake: false);
                     }
                     art.BatchDecoration(centro + Vector3.up*.21f, Medida(passo,.46f,.37f), Pavement);
-                    art.BatchDecoration(centro + Vector3.up*.95f, Medida(passo,.13f,.18f), cais ? Brisa : Stone);
+                    art.BatchDecoration(centro + Vector3.up*CostaLugares.MiranteDaMare.BarraDoGuardaY,
+                        Medida(passo,CostaLugares.MiranteDaMare.BarraDoGuardaAltura,.18f), cais ? Brisa : Stone);
                     for (int j = -1; j <= 1; j+=2)
                         art.BatchDecoration(centro + eixo * (passo*.25f*j) + Vector3.up*.69f,
                             Medida(.14f,.54f,.14f), Stone);

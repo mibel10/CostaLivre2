@@ -2,6 +2,7 @@ using UnityEngine;
 using static CostaLivre.CostaText;
 using Tipo = CostaLivre.CostaChamados.Tipo;
 using Resposta = CostaLivre.CostaChamados.Resposta;
+using Trilha = CostaLivre.CostaLugares.MiranteDaMare;
 
 namespace CostaLivre
 {
@@ -20,6 +21,81 @@ namespace CostaLivre
         private int primeiraVagaAnterior = -1;
         private float reverVagaApos;
         private bool vagaOcupada, avisouErroDePremio;
+        private float reverVisadaApos;
+        private bool visadaLivre;
+        private static Vector3 NaCidade(Trilha.Marco ponto) => new(ponto.X, ponto.Y, ponto.Z);
+        private static Vector3 InicioDaTrilhaDaMare => NaCidade(Trilha.Inicio);
+        private bool TrilhaAPe => car == null && !EstouNaLancha && !Mergulhando &&
+            !vehicleMotion.Active && CurrentSeat < 0 && CurrentLift < 0;
+
+        private bool LinhaDaTrilhaLivre(Vector3 origem, Vector3 assunto)
+        {
+            Vector3 deslocamento = assunto-origem;
+            float distancia = deslocamento.magnitude;
+            if (!float.IsFinite(distancia) || distancia < .12f) return false;
+            int n = Physics.RaycastNonAlloc(origem, deslocamento/distancia, pontosDeValidacaoChamado,
+                distancia-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool livre = n < pontosDeValidacaoChamado.Length;
+            for (int i = 0; i < n; i++)
+            {
+                Collider col = pontosDeValidacaoChamado[i].collider;
+                pontosDeValidacaoChamado[i] = default;
+                if (col != null && col != player && (playerBody?.Root == null || !col.transform.IsChildOf(playerBody.Root)) &&
+                    !city.SobrouApenasAParteInvisivel(col, origem, assunto))
+                    livre = false;
+            }
+            return livre;
+        }
+
+        private bool IniciarTrilhaDaMare()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 piso = NaCidade(Trilha.Estacao(i));
+                if (!Physics.Raycast(piso+Vector3.up*.60f, Vector3.down, out var apoio, .91f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    apoio.normal.y < .87f || Mathf.Abs(apoio.point.y-piso.y) > .14f ||
+                    Physics.CheckCapsule(piso+Vector3.up*.41f, piso+Vector3.up*1.37f, .32f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    !LinhaDaTrilhaLivre(piso+Vector3.up*1.55f, NaCidade(Trilha.Assunto(i))))
+                {
+                    ShowWorldNotice(L("The lookout route is blocked. Try again when it clears.",
+                        "A rota do mirante está bloqueada. Tente quando liberar."));
+                    return true;
+                }
+                pontosChamado[i] = piso;
+            }
+            chamado.Iniciar(Tipo.TrilhaDaMare, 0f);
+            carroDoChamado = null;
+            reverVisadaApos = pagarChamadoApos = 0f;
+            visadaLivre = avisouErroDePremio = false;
+            ShowWorldNotice(L("Tide Trail · Frame both landmarks from the promenade",
+                "Trilha da Maré · Enquadre os dois marcos a partir do passeio da orla"));
+            return true;
+        }
+
+        private Resposta AtualizarVisada(Vector3 posicao, float dt)
+        {
+            if (chamado.Pagar) return chamado.Observar(dt, false, false, false, false);
+            bool aPe = TrilhaAPe;
+            bool naEstacao = aPe && grounded && Trilha.Estacao(chamado.Etapa).Perto(posicao.x, posicao.y, posicao.z);
+            bool enquadrado = false;
+            if (naEstacao)
+            {
+                Vector3 assunto = NaCidade(Trilha.Assunto(chamado.Etapa));
+                Vector3 quadro = followCamera.WorldToViewportPoint(assunto);
+                enquadrado = CostaChamados.Enquadrado(quadro.x, quadro.y, quadro.z);
+                if (enquadrado && (Time.unscaledTime >= reverVisadaApos || chamado.VaiValidarVisada(dt)))
+                {
+                    // Não faça consultas de visibilidade enquanto o jogador só anda
+                    // pela cidade; na confirmação, consulte um quadro fresco.
+                    visadaLivre = LinhaDaTrilhaLivre(followCamera.transform.position, assunto);
+                    reverVisadaApos = Time.unscaledTime+.16f;
+                }
+            }
+            if (!enquadrado) reverVisadaApos = 0f;
+            return chamado.Observar(dt, aPe, naEstacao, enquadrado, visadaLivre);
+        }
 
         private static Vector3 PatioDaProva(int regiao)
         {
@@ -31,7 +107,7 @@ namespace CostaLivre
             (PatioDaProva(regiao) - posicao).sqrMagnitude <=
                 CostaLugares.Posto.RaioDaProva * CostaLugares.Posto.RaioDaProva;
 
-        private bool PodeOferecerEstacionamento => CheckpointDaProva == null && CheckpointDaTemporada == null;
+        private bool PodeOferecerAtividadeCurta => CheckpointDaProva == null && CheckpointDaTemporada == null;
         private bool CarroDisponivelParaEstacionar => CanUseDrivingControls && !car.IsBike && !car.Wrecked &&
             !car.FuelBurning && !car.AcrobaciaPendente && !vehicleMotion.Active && car.Speed <= CostaChamados.VelocidadeNaVaga;
 
@@ -126,6 +202,7 @@ namespace CostaLivre
             Tipo.Investigacao => L("City dispatch · Investigation", "Chamado · Investigação"),
             Tipo.Corrida => L("City dispatch · Timed race", "Chamado · Corrida"),
             Tipo.Estacionamento => L("Precision parking", "Estacionamento de precisão"),
+            Tipo.TrilhaDaMare => L("Tide Trail · Calado", "Trilha da Maré · Calado"),
             _ => L("City dispatch · Escort", "Chamado · Proteção")
         };
 
@@ -135,7 +212,23 @@ namespace CostaLivre
                 : pontosChamado[Mathf.Clamp(chamado.Etapa, 0, 2)]
             : null;
 
-        private Vector3? VagaDaProva => chamado.Trabalho == Tipo.Estacionamento ? DestinoChamado : null;
+        private Vector3? PontoDaAtividadeCurta => chamado.Trabalho is Tipo.Estacionamento or Tipo.TrilhaDaMare
+            ? DestinoChamado : null;
+
+        private string ObjetivoDaTrilha()
+        {
+            return chamado.PosicaoDaVisada switch
+            {
+                CostaChamados.Visada.Desobstruir => L("The view is blocked · Move a little", "Visão bloqueada · Mude um pouco de posição"),
+                CostaChamados.Visada.Manter => L("Hold the landmark in the center", "Mantenha o marco no centro"),
+                CostaChamados.Visada.Enquadrar => chamado.Etapa == 0
+                    ? L("Center the Mirante da Maré sign", "Centralize a placa Mirante da Maré")
+                    : L("Center the post at the far end of the pier", "Centralize a estaca na ponta do cais"),
+                _ => chamado.Etapa == 0
+                    ? L("Observation 1 of 2 · Lookout viewpoint", "Observação 1 de 2 · Vista do mirante")
+                    : L("Observation 2 of 2 · Old pier viewpoint", "Observação 2 de 2 · Vista do cais antigo")
+            };
+        }
 
         private string ObjetivoChamado()
         {
@@ -151,6 +244,7 @@ namespace CostaLivre
                 Tipo.Perseguicao => L("Stay close to the fleeing car for two seconds", "Fique perto do carro em fuga por dois segundos"),
                 Tipo.Investigacao => L($"Inspect clue {chamado.Etapa + 1}/3", $"Examine a pista {chamado.Etapa + 1}/3"),
                 Tipo.Corrida => L($"Drive through checkpoint {chamado.Etapa + 1}/3", $"Passe de carro pelo checkpoint {chamado.Etapa + 1}/3"),
+                Tipo.TrilhaDaMare => ObjetivoDaTrilha(),
                 Tipo.Estacionamento => chamado.PosicaoNaVaga switch
                 {
                     CostaChamados.Vaga.Alinhar => L("Align the entire car inside the lines", "Alinhe o carro inteiro dentro das faixas"),
@@ -260,7 +354,9 @@ namespace CostaLivre
                 int regiao = CostaCity.RegionAt(posicao);
                 if (!usar || regiao < 0 || regiao >= CostaCity.Districts.Length || !PodeIniciarChamado())
                     return false;
-                if (CarroDisponivelParaEstacionar && PodeOferecerEstacionamento && NoPatioDaProva(regiao, posicao))
+                if (TrilhaAPe && grounded && PodeOferecerAtividadeCurta && Trilha.Inicio.Perto(posicao.x, posicao.y, posicao.z))
+                    return IniciarTrilhaDaMare();
+                if (CarroDisponivelParaEstacionar && PodeOferecerAtividadeCurta && NoPatioDaProva(regiao, posicao))
                     return EstacionamentoNoPatio(regiao);
                 if ((BalcaoChamados(regiao) - posicao).sqrMagnitude > 3.2f * 3.2f) return false;
                 sorteioChamado = unchecked(sorteioChamado * 1664525u + 1013904223u + (uint)jobs.Account.history.Length);
@@ -294,8 +390,9 @@ namespace CostaLivre
             Vector3 alvo = DestinoChamado ?? posicao;
             float distancia = Vector3.Distance(posicao, alvo);
             bool estacionamento = chamado.Trabalho == Tipo.Estacionamento;
+            bool trilha = chamado.Trabalho == Tipo.TrilhaDaMare;
             if (!chamado.Pagar && (FreteAtivo || harborJob || jobs.InProgress || encounter.Active ||
-                estacionamento && !PodeOferecerEstacionamento))
+                (estacionamento || trilha) && !PodeOferecerAtividadeCurta))
             {
                 CancelarChamado();
                 ShowWorldNotice(L("Dispatch cancelled · another operation has started", "Chamado cancelado · outra operação começou"));
@@ -333,7 +430,8 @@ namespace CostaLivre
                 }
                 else reverVagaApos = 0f;
             }
-            Resposta r = chamado.Passar(Time.deltaTime, distancia, piloto, Mathf.Abs(car?.Speed ?? 0), usar, alinhado, vagaOcupada);
+            Resposta r = trilha ? AtualizarVisada(posicao, Time.deltaTime) :
+                chamado.Passar(Time.deltaTime, distancia, piloto, Mathf.Abs(car?.Speed ?? 0), usar, alinhado, vagaOcupada);
             bool civil = chamado.Ativo && !chamado.Pagar &&
                 (chamado.Trabalho == Tipo.Protecao || chamado.Trabalho == Tipo.Resgate && chamado.Etapa == 0);
             if (civilDoChamado?.Root != null && civilDoChamado.Root.gameObject.activeSelf != civil)
@@ -352,7 +450,9 @@ namespace CostaLivre
             if (r == Resposta.Falhou)
             {
                 CancelarChamado();
-                ShowWorldNotice(!estacionamento ? L("Dispatch failed", "Chamado falhou") : !piloto ?
+                ShowWorldNotice(trilha ? (TrilhaAPe ? L("Tide Trail failed · Time expired", "Trilha da Maré falhou · Tempo esgotado") :
+                        L("Tide Trail failed · Stay on foot", "Trilha da Maré falhou · Faça o percurso a pé")) :
+                    !estacionamento ? L("Dispatch failed", "Chamado falhou") : !piloto ?
                     L("Parking challenge failed · You left the original car", "Prova de estacionamento falhou · Você saiu do carro") :
                     L("Parking challenge failed · Time expired", "Prova de estacionamento falhou · Tempo esgotado"));
             }
@@ -361,11 +461,17 @@ namespace CostaLivre
                 reverVagaApos = 0f;
                 ShowWorldNotice(L("First bay accepted · Drive to the next one", "Primeira vaga validada · Siga para a próxima"));
             }
+            else if (trilha && r == Resposta.MudouEtapa)
+            {
+                reverVisadaApos = 0f;
+                ShowWorldNotice(L("Lookout logged · Follow the promenade to the pier viewpoint",
+                    "Mirante registrado · Siga pelo passeio até a vista do cais"));
+            }
             if (r == Resposta.Pagamento && Time.unscaledTime >= pagarChamadoApos)
             {
                 pagarChamadoApos = Time.unscaledTime + 1.5f;
                 int premio = chamado.Premio(Mathf.RoundToInt(Vector3.Distance(pontosChamado[0],
-                    pontosChamado[estacionamento ? 1 : 2])));
+                    pontosChamado[estacionamento || trilha ? 1 : 2])));
                 if (jobs.Account.cash > CostaLedger.Limit - premio)
                 {
                     ShowWorldNotice(L("Dispatch payment on hold · make room in your wallet",
@@ -380,12 +486,13 @@ namespace CostaLivre
                     CancelarChamado();
                     ShowWorldNotice(estacionamento
                         ? AvisoDoPremioEstacionamento(premio)
+                        : trilha ? L($"Tide Trail complete · +{Money(premio)}", $"Trilha da Maré concluída · +{Money(premio)}")
                         : L($"Dispatch complete · +${premio}", $"Chamado concluído · +${premio}"));
                 }
-                else if (estacionamento && !avisouErroDePremio)
+                else if ((estacionamento || trilha) && !avisouErroDePremio)
                 {
                     avisouErroDePremio = true;
-                    ShowWorldNotice(L("Could not save the parking prize. Retrying…", "Não foi possível salvar o prêmio. Tentando de novo…"));
+                    ShowWorldNotice(L("Could not save the prize. Retrying…", "Não foi possível salvar o prêmio. Tentando de novo…"));
                 }
             }
             return usar && r is Resposta.MudouEtapa or Resposta.ConsumiuAcao or Resposta.Pagamento;
@@ -396,11 +503,13 @@ namespace CostaLivre
             if (!IsSinglePlayer) return "";
             if (chamado.Ativo)
                 return DestinoChamado is Vector3 ponto && (posicao - ponto).sqrMagnitude < 4.2f * 4.2f &&
-                    chamado.Trabalho is not (Tipo.Corrida or Tipo.Perseguicao or Tipo.Estacionamento) &&
+                    chamado.Trabalho is not (Tipo.Corrida or Tipo.Perseguicao or Tipo.Estacionamento or Tipo.TrilhaDaMare) &&
                     (chamado.Trabalho != Tipo.Protecao || chamado.Perigo) ? $"{usar} · {ObjetivoChamado()}" : "";
             int regiao = CostaCity.RegionAt(posicao);
             if (regiao < 0 || regiao >= CostaCity.Districts.Length || !PodeIniciarChamado()) return "";
-            if (PodeOferecerEstacionamento && NoPatioDaProva(regiao, posicao))
+            if (TrilhaAPe && grounded && PodeOferecerAtividadeCurta && Trilha.Inicio.Perto(posicao.x, posicao.y, posicao.z))
+                return L($"{usar} · Tide Trail", $"{usar} · Trilha da Maré");
+            if (PodeOferecerAtividadeCurta && NoPatioDaProva(regiao, posicao))
             {
                 if (CarroDisponivelParaEstacionar)
                     return L($"{usar} · Precision parking", $"{usar} · Estacionamento de precisão");

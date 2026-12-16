@@ -65,7 +65,7 @@ namespace CostaLivre
 
         private void MostrarCheckpointDaProva()
         {
-            Vector3? checkpoint = CheckpointDaTemporada ?? CheckpointDaProva ?? VagaDaProva;
+            Vector3? checkpoint = CheckpointDaTemporada ?? CheckpointDaProva ?? PontoDaAtividadeCurta;
             if (checkpoint.HasValue)
                 farolDaProva ??= new CostaWorldBeacon(transform);
             farolDaProva?.Set(checkpoint);

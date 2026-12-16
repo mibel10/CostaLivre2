@@ -4,9 +4,12 @@ namespace CostaLivre
 {
     internal sealed class CostaChamados
     {
-        internal enum Tipo { Entrega, Resgate, Perseguicao, Investigacao, Corrida, Protecao, Estacionamento }
+        internal enum Tipo { Entrega, Resgate, Perseguicao, Investigacao, Corrida, Protecao, Estacionamento, TrilhaDaMare }
         internal enum Resposta { Nenhuma, ConsumiuAcao, MudouEtapa, Pagamento, Falhou }
         internal enum Vaga { Aproximar, Alinhar, Frear, Ocupada, Manter }
+        internal enum Visada { Aproximar, Enquadrar, Desobstruir, Manter }
+        internal const double TempoDeVisada = 1.60;
+        internal Visada PosicaoDaVisada { get; private set; }
         internal const float VelocidadeNaVaga = .38f;
         internal const double TempoNaVaga = 1.25;
         internal Vaga PosicaoNaVaga { get; private set; }
@@ -35,12 +38,14 @@ namespace CostaLivre
             manter = RotaMovel = 0;
             estabilidade = 0;
             PosicaoNaVaga = Vaga.Aproximar;
+            PosicaoDaVisada = Visada.Aproximar;
             Protegido = 1;
             Segundos = tipo switch
             {
                 Tipo.Perseguicao => Math.Clamp(32f + metros * .12f, 40f, 65f),
                 Tipo.Corrida => Math.Clamp(20f + metros * .32f, 33f, 72f),
                 Tipo.Estacionamento => 50f,
+                Tipo.TrilhaDaMare => 55f,
                 _ => Math.Clamp(54f + metros * .50f, 70f, 135f)
             };
         }
@@ -48,7 +53,8 @@ namespace CostaLivre
         internal Resposta Passar(float dt, float distancia, bool mesmoMotorista, float velocidade, bool usar,
             bool alinhadoNaVaga = false, bool vagaOcupada = false)
         {
-            if (!Ativo || !float.IsFinite(dt) || !float.IsFinite(distancia) || !float.IsFinite(velocidade))
+            if (!Ativo || Trabalho == Tipo.TrilhaDaMare || !float.IsFinite(dt) ||
+                !float.IsFinite(distancia) || !float.IsFinite(velocidade))
                 return Resposta.Nenhuma;
             if (Pagar) return Resposta.Pagamento;
             float tempoDoQuadro = Trabalho == Tipo.Estacionamento ? Math.Max(0, dt) : Math.Clamp(dt, 0, .25f);
@@ -99,6 +105,36 @@ namespace CostaLivre
                 return Resposta.Nenhuma;
             if (Trabalho != Tipo.Corrida && !usar) return Resposta.Nenhuma;
             if (++Etapa == TotalDePontos) return Concluir();
+            return Resposta.MudouEtapa;
+        }
+
+        internal static bool Enquadrado(float x, float y, float profundidade) => float.IsFinite(profundidade) &&
+            profundidade > .12f && x is >= .36f and <= .64f && y is >= .33f and <= .67f;
+
+        internal bool VaiValidarVisada(float dt) =>
+            estabilidade + Math.Clamp(dt, 0f, .25f) + .00001 >= TempoDeVisada;
+
+        internal Resposta Observar(float dt, bool aPe, bool naEstacao, bool enquadrado, bool visivel)
+        {
+            if (!Ativo || Trabalho != Tipo.TrilhaDaMare || !float.IsFinite(dt) || dt <= 0f)
+                return Resposta.Nenhuma;
+            if (Pagar) return Resposta.Pagamento;
+            Segundos = Math.Max(0f, Segundos-dt);
+            if (Segundos == 0f || !aPe) { Cancelar(); return Resposta.Falhou; }
+            PosicaoDaVisada = !naEstacao ? Visada.Aproximar : !enquadrado ? Visada.Enquadrar :
+                !visivel ? Visada.Desobstruir : Visada.Manter;
+            if (PosicaoDaVisada != Visada.Manter)
+            {
+                estabilidade = 0;
+                return Resposta.Nenhuma;
+            }
+            // Um quadro longo pode consumir o prazo, mas não concluir uma observação.
+            estabilidade += Math.Clamp(dt, 0f, .25f);
+            if (estabilidade + .00001 < TempoDeVisada)
+                return Resposta.Nenhuma;
+            estabilidade = 0;
+            if (++Etapa == TotalDePontos) return Concluir();
+            PosicaoDaVisada = Visada.Aproximar;
             return Resposta.MudouEtapa;
         }
 

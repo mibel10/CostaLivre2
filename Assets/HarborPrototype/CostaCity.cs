@@ -53,6 +53,7 @@ namespace CostaLivre
             new("Antutu City", 495, new Color(0.26f, 0.58f, 0.78f)),
             new("Vice City", 721, new Color(0.92f, 0.40f, 0.60f))
         };
+        private BoxCollider limiteMaritimoDeCalado;
         internal const int RegiaoCalado = 0;
         internal static readonly Vector3 LetreiroDeCalado = new(47.3f, 2.83f, 282.5f);
 
@@ -507,7 +508,9 @@ namespace CostaLivre
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side < 0 ? area.xMin : area.xMax;
-                Barrier(new Vector3(x, 1.15f, z), new Vector3(0.45f, 2.3f, area.height));
+                var limite = Barrier(new Vector3(x, 1.15f, z), new Vector3(0.45f, 2.3f, area.height));
+                if (index == RegiaoCalado && side > 0)
+                    limiteMaritimoDeCalado = limite;
             }
             Edge(area.xMin, HighwayArea.xMin, area.yMin);
             Edge(HighwayArea.xMax, area.xMax, area.yMin);
@@ -641,7 +644,11 @@ namespace CostaLivre
         private void MontarOrlaDeCalado()
         {
             Color madeira = new(.42f, .29f, .20f);
-            art.MarkFootFloor(art.Box("Passeio da Orla de Calado", new(46f, .04f, 283f), new(6f, .08f, 30f),
+            const float deckX = CostaLugares.MiranteDaMare.DeckX, deckZ = CostaLugares.MiranteDaMare.DeckZ;
+            const float caisX = CostaLugares.MiranteDaMare.CaisX, caisZ = CostaLugares.MiranteDaMare.CaisZ;
+            art.MarkFootFloor(art.Box("Passeio da Orla de Calado",
+                new(CostaLugares.MiranteDaMare.PasseioX, CostaLugares.MiranteDaMare.PasseioY*.5f, CostaLugares.MiranteDaMare.PasseioZ),
+                new(CostaLugares.MiranteDaMare.PasseioL, CostaLugares.MiranteDaMare.PasseioY, CostaLugares.MiranteDaMare.PasseioP),
                 LinenSign, true, "ExposedPaving", new Vector2(2f, 10f)), Floor.Stone);
             art.Box("Moldura do letreiro de Calado", LetreiroDeCalado + Vector3.right * .14f,
                 new(.22f, 1.24f, 7.6f), Districts[RegiaoCalado].Accent, solid: true);
@@ -657,7 +664,8 @@ namespace CostaLivre
 
             // Silhuetas do mirante ficam do lado do mar, longe da rota de pedestres.
             Color verde = new(.18f,.44f,.43f);
-            art.Box("Mirante da Orla · deck", new(54.2f,.105f,278.2f), new(10.7f,.21f,5.3f), LinenSign, true);
+            art.Box("Mirante da Orla · deck", new(deckX,.105f,deckZ),
+                new(CostaLugares.MiranteDaMare.DeckL,CostaLugares.MiranteDaMare.DeckY,CostaLugares.MiranteDaMare.DeckP), LinenSign, true);
             for (int k = 0; k < 4; k++)
             {
                 float z = 275.75f + k * 1.63f;
@@ -667,16 +675,20 @@ namespace CostaLivre
             art.Box("Corrimão do mirante",new Vector3(59.37f,1.19f,278.2f),
                 new(.14f,.085f,5.12f), madeira, solid: true);
             ApoiosDoDeck(madeira);
-            PlacaDeCalado("MIRANTE DA MARÉ", new Vector3(53.32f,2.28f,280.71f), 3.4f, 0f);
+            var placa = CostaLugares.MiranteDaMare.Letreiro;
+            PlacaDeCalado("MIRANTE DA MARÉ", new Vector3(placa.X, placa.Y, placa.Z), 3.4f, 0f);
 
-            art.MarkFootFloor(art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f),
+            art.MarkFootFloor(art.Box("Tablado do antigo cais de Calado", new(caisX, .13f, caisZ),
+                new(CostaLugares.MiranteDaMare.CaisL, .35f, CostaLugares.MiranteDaMare.CaisP),
                 Color.Lerp(Color.white, madeira, .36f), true, surface: "CaisMadeira", tiling: new(8f,2f)), Floor.Wood);
             for (int i = 0; i < 3; i++)
             {
-                float x = 53.5f + i * 6.4f;
                 for (int lado = -1; lado <= 1; lado += 2)
-                    art.Box("Estaca do antigo cais de Calado", new(x, .28f, 289f + lado * 1.94f),
+                {
+                    var estaca = CostaLugares.MiranteDaMare.Estaca(i, lado);
+                    art.Box("Estaca do antigo cais de Calado", new(estaca.X, estaca.Y, estaca.Z),
                         new(.25f, 1.85f, .25f), madeira, solid: true);
+                }
             }
         }
 
@@ -889,15 +901,27 @@ namespace CostaLivre
             }
         }
 
-        private void Barrier(Vector3 position, Vector3 size)
+        private BoxCollider Barrier(Vector3 position, Vector3 size)
         {
             // A física e a navegação mantêm exatamente o limite anterior.
             var limite = new GameObject("Perimeter seawall");
             limite.transform.SetParent(root, false);
             limite.transform.localPosition = position;
-            limite.AddComponent<BoxCollider>().size = size;
+            var colisor = limite.AddComponent<BoxCollider>();
+            colisor.size = size;
             art.AddNavigationBox(limite.transform.position, Quaternion.identity, size);
             GuardaCorpo(position, size);
+            return colisor;
+        }
+
+        // Exclusivo da observação. O limite, a navegação e a câmera de jogo
+        // continuam usando o colisor inteiro, inclusive no multiplayer.
+        internal bool SobrouApenasAParteInvisivel(Collider colisor, Vector3 olho, Vector3 assunto)
+        {
+            if (!CostaLugares.MiranteDaMare.MesmoLimite(limiteMaritimoDeCalado, colisor)) return false;
+            Bounds volume = limiteMaritimoDeCalado.bounds;
+            return CostaLugares.MiranteDaMare.AcimaDoGuarda(new(olho.x, olho.y, olho.z),
+                new(assunto.x, assunto.y, assunto.z), volume.min.x, volume.max.x);
         }
 
         private static bool PontoNoRetangulo(float x, float z, Rect rect) =>

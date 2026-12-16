@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup>
  <ItemGroup>
+  <Compile Include="../../Assets/HarborPrototype/CostaFeelConfig.cs" Link="CostaFeelConfig.cs"/>
+  <Compile Include="../../Assets/HarborPrototype/CostaLocomocao.cs" Link="CostaLocomocao.cs"/>
   <Compile Include="../../Assets/HarborPrototype/CostaCaminhoViario.cs" Link="CostaCaminhoViario.cs"/>
   <Compile Include="../../Assets/HarborPrototype/CostaChamados.cs" Link="CostaChamados.cs"/>
   <Compile Include="../../Assets/HarborPrototype/CostaLugares.cs" Link="CostaLugares.cs"/>

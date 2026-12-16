@@ -186,8 +186,33 @@ namespace CostaLivre
             finally { CostaText.Language(idioma); }
         }
 
+        private static void TestarCreditoDaTrilha()
+        {
+            using var l = new Laboratorio(2);
+            var par = l.Par(1);
+            var prova = new CostaChamados();
+            int saldo = par.Account.cash;
+            prova.Iniciar(CostaChamados.Tipo.TrilhaDaMare, 14);
+            for (int i = 0; i < 7; i++) prova.Observar(.25f, true, true, true, true);
+            Verificar(prova.Etapa == 1 && !prova.Pagar && par.Account.cash == saldo, "o mirante não libera prêmio sozinho");
+            for (int i = 0; i < 7; i++) prova.Observar(.25f, true, true, true, false);
+            Verificar(prova.Etapa == 1 && !prova.Pagar && par.Account.cash == saldo, "estaca ocluída não libera prêmio");
+            for (int i = 0; i < 7; i++) prova.Observar(.25f, true, true, true, true);
+            int premio = prova.Premio(14);
+            bool Confirmar() => prova.ConfirmarPagamento(premio, (livro: l.Host.ledger, conta: par.Account),
+                static (p, valor) => p.livro.Apply(p.conta, CostaLedger.Operation.Reward, valor));
+            l.gravacoesRestantes = 0;
+            Verificar(!Confirmar() && prova.Pagar && par.Account.cash == saldo, "falha de escrita não paga a trilha");
+            l.gravacoesRestantes = int.MaxValue;
+            Verificar(Confirmar() && !Confirmar() && par.Account.cash == saldo+premio, "uma confirmação da trilha");
+            var relido = new CostaLedger(l.caminho).Get(par.ResumeKey);
+            Verificar(relido.cash == saldo+premio && relido.history.Length == 1 && relido.history[0].amount == premio,
+                "o prêmio usual persiste uma vez");
+        }
+
         private static void TestarServicoNaSala()
         {
+            TestarCreditoDaTrilha();
             foreach (var patio in CostaEnderecos.Postos)
                 TestarReciboDoEstacionamento(patio);
             using var l = new Laboratorio(2);

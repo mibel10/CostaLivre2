@@ -105,6 +105,7 @@ namespace CostaLivre
                         {
                             MarcarPeloDiario(222, CostaSideJobs.DeliveryHub, L("Fast delivery", "Entrega rápida"));
                             MarcarPeloDiario(280, PatioDaProva(regiao), L("Precision parking · Regional garage", "Estacionamento de precisão · Garagem regional"));
+                            MarcarPeloDiario(338, InicioDaTrilhaDaMare, L("Tide Trail · Calado promenade", "Trilha da Maré · Passeio de Calado"));
                         }
                     }
                     else if (sideJobs?.Destination is Vector3 secundario)

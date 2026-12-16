@@ -4,6 +4,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+        private RaycastHit[] contatosDaCameraViaria;
         private CostaCameraViaria viaria;
         private CostaManobraViaria manobra;
         private int ultimoQuadroViario = -1;

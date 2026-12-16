@@ -4842,13 +4842,25 @@ namespace CostaLivre
         {
             if (cameraVehicle == null)
                 return AlcanceAPe(pivot, direction, distance, raio);
-            int hitCount = Physics.SphereCastNonAlloc(pivot, raio, direction, cameraHits, distance,
+            var hits = contatosDaCameraViaria ?? cameraHits;
+            int hitCount = Physics.SphereCastNonAlloc(pivot, raio, direction, hits, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            // Uma lista cheia pode omitir justamente a parede mais próxima.
+            // Amplie uma vez; se saturar de novo, recue no primeiro sólido,
+            // mesmo que seja o próprio veículo, em vez de atravessar o cenário.
+            if (hitCount == hits.Length && contatosDaCameraViaria == null)
+            {
+                hits = contatosDaCameraViaria = new RaycastHit[48];
+                hitCount = Physics.SphereCastNonAlloc(pivot, raio, direction, hits, distance,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            }
+            if (hitCount == hits.Length)
+                return AlcanceAPe(pivot, direction, distance, raio);
             for (int i = 0; i < hitCount; i++)
             {
-                RaycastHit obstacle = cameraHits[i];
-                if (obstacle.collider != player && (cameraVehicle == null || !cameraVehicle.OwnsCollider(obstacle.collider)))
-                    distance = Mathf.Min(distance, Mathf.Max(.14f, obstacle.distance - .07f));
+                RaycastHit obstacle = hits[i];
+                if (obstacle.collider != player && !cameraVehicle.OwnsCollider(obstacle.collider))
+                    distance = Mathf.Min(distance, Mathf.Max(.02f, obstacle.distance - .07f));
             }
             return distance;
         }

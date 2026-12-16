@@ -7,6 +7,13 @@ void Check(bool ok, string label)
     checks++;
 }
 
+Check(CostaRoll.Landing(.4f, -5f, false) == CostaRoll.LandingKind.Stride, "small step keeps stride");
+Check(CostaRoll.Landing(1.2f, -6f, false) == CostaRoll.LandingKind.Knee, "medium drop bends knees");
+Check(CostaRoll.Landing(.9f, -7.5f, true) == CostaRoll.LandingKind.Roll, "fast landing honors buffered roll");
+Check(CostaRoll.Landing(2f, -6f, true) == CostaRoll.LandingKind.Roll, "buffered drop honors roll");
+Check(CostaRoll.Landing(3.6f, -8f, false) == CostaRoll.LandingKind.Stumble, "high drop strong recovery");
+Check(CostaRoll.Landing(1.6f, -11f, false) == CostaRoll.LandingKind.Stumble, "fast impact strong recovery");
+Check(CostaRoll.Landing(.3f, -11f, true) == CostaRoll.LandingKind.Stride, "small steps do not consume buffered roll");
 float total = CostaRoll.Duration * (CostaRoll.PeakSpeed + CostaRoll.ExitSpeed) * .5f;
 Check(Math.Abs(total - 3.19f) < .002f, "keeps the practical travel distance");
 Check(CostaRoll.Duration < .69f && CostaRoll.Cooldown > CostaRoll.Duration + CostaRoll.PacketGrace,

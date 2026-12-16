@@ -58,7 +58,7 @@ namespace CostaLivre
             }
         }
 
-        internal static bool TryLedge(Vector3 feet, Vector3 direction, bool assisted, out Ledge ledge)
+        internal static bool TryLedge(Vector3 feet, Vector3 direction, bool assisted, out Ledge ledge, bool bancoEstreito = false)
         {
             ledge = default;
             direction = Planar(direction);
@@ -71,12 +71,53 @@ namespace CostaLivre
             Vector3 inward = -Planar(face.normal);
             Vector3 probe = face.point + inward * .56f;
             probe.y = feet.y + limit + .13f;
-            if (!Physics.Raycast(probe, Vector3.down, out RaycastHit top, limit - .18f, Layers, Triggers) ||
-                top.normal.y < .82f || top.point.y - feet.y > limit || !Fixo(top.collider))
-                return false;
+            if (!SondarTopo(probe, feet, limit, out RaycastHit top))
+            {
+                if (!bancoEstreito) return false;
+                probe -= inward * .22f;
+                probe.y = feet.y + 1.05f;
+                if (!SondarTopo(probe, feet, .92f, out top)) return false;
+            }
             Vector3 end = top.point + Vector3.up * .055f;
             ledge = new Ledge(feet, end, inward);
             return Fits(end) && Sweep(feet, ledge.Lift) && Sweep(ledge.Lift, end);
+        }
+
+        internal static float DistanciaBorda(Vector3 feet, in Ledge ledge) =>
+            Vector3.Dot(ledge.End - feet, ledge.Direction);
+
+        private static bool SondarTopo(Vector3 probe, Vector3 feet, float limite, out RaycastHit top) =>
+            Physics.Raycast(probe, Vector3.down, out top, limite - .18f, Layers, Triggers) &&
+            top.normal.y >= .82f && top.point.y - feet.y <= limite && Fixo(top.collider);
+
+        // For a low, thin obstacle, verify both the farther standing spot
+        // and its descent before replacing the safe default approach.
+        internal static bool TryVault(in Ledge ledge, Collider own, out Ledge vault)
+        {
+            vault = default;
+            float height = ledge.End.y - ledge.Start.y;
+            if (height < .24f || height > .92f) return false;
+            Vector3 beyond = ledge.End + ledge.Direction * .70f;
+            if (!Physics.Raycast(beyond + Vector3.up * .12f, Vector3.down, out RaycastHit floor,
+                height + .40f, Layers, Triggers) || floor.normal.y < .82f || !Fixo(floor.collider) ||
+                floor.point.y > ledge.End.y - .20f || floor.point.y < ledge.Start.y - .20f)
+                return false;
+            Vector3 landing = floor.point + Vector3.up * .055f;
+            if (!Fits(beyond) || !Fits(landing) || !ApoioNaBorda(landing, own) ||
+                !Sweep(ledge.Lift, beyond) || !Sweep(beyond, landing)) return false;
+            // Use the existing lift and crossing path, then reacquire ground
+            // using the player's regular collision/gravity step.
+            vault = new Ledge(ledge.Start, beyond, ledge.Direction);
+            return true;
+        }
+
+        internal static bool ApoioAbaixoDoCofre(Vector3 point, Collider own)
+        {
+            if (!Physics.Raycast(point + Vector3.up * .10f, Vector3.down, out RaycastHit floor,
+                1.40f, Layers, Triggers) || floor.normal.y < .82f || !Fixo(floor.collider))
+                return false;
+            Vector3 landing = floor.point + Vector3.up * .055f;
+            return ApoioNaBorda(landing, own) && Fits(landing) && Sweep(point, landing);
         }
 
         internal static bool TryWall(Vector3 feet, Vector3 direction, out Vector3 normal, out Vector3 along) =>
@@ -112,7 +153,7 @@ namespace CostaLivre
 
         // RaycastHit.collider resolve o ID no motor. Reutilizar a referência
         // apenas no próprio contato, nunca entre sondas ou passos da cápsula.
-        private static bool Fixo(Collider alvo) => !(alvo is CharacterController) && alvo.attachedRigidbody == null;
+        private static bool Fixo(Collider alvo) => alvo != null && !(alvo is CharacterController) && alvo.attachedRigidbody == null;
 
         private static readonly RaycastHit[] contatosDaBorda = new RaycastHit[8];
 

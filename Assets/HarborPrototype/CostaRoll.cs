@@ -5,6 +5,18 @@ namespace CostaLivre
     // One clock for traversal, the Walker clip and multiplayer.
     internal static class CostaRoll
     {
+        internal enum LandingKind { Stride, Knee, Roll, Stumble }
+
+        internal static LandingKind Landing(float drop, float verticalSpeed, bool buffered)
+        {
+            float impact = Math.Max(0f, -verticalSpeed);
+            if (buffered && (drop >= 1.35f || drop >= .70f && impact >= 7f))
+                return LandingKind.Roll;
+            if (drop >= 3.35f || drop >= 1.45f && impact >= 10.5f)
+                return LandingKind.Stumble;
+            return drop >= .68f ? LandingKind.Knee : LandingKind.Stride;
+        }
+
         internal const float Duration = .44f;
         internal const float Cooldown = 1.25f;
         internal const float PacketGrace = .13f;

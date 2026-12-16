@@ -107,6 +107,16 @@ namespace CostaLivre
             pe.rotation = Quaternion.AngleAxis(lado * 58f * soltar, Root.forward) * pe.rotation;
         }
 
+        internal void PosePendurado(Vector3 destino)
+        {
+            Animate(Motion.Jump, progress: .43f);
+            Vector3 borda = destino - Root.forward * .48f;
+            PalmaNaBorda(true, borda + Root.right * .21f, .94f);
+            PalmaNaBorda(false, borda - Root.right * .21f, .94f);
+            PernaEmVoo(true, Root.TransformPoint(new Vector3(.17f, .27f, .12f)), .72f, Root.forward);
+            PernaEmVoo(false, Root.TransformPoint(new Vector3(-.17f, .44f, .18f)), .72f, Root.forward);
+        }
+
         private void PoseDaBorda(Vector3 destino, float fase, bool snap)
         {
             Animate(Motion.Jump, progress: CostaTravessia.ClipeDaBorda(fase), snap: snap);

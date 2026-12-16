@@ -16,6 +16,10 @@ namespace CostaLivre
         private Vector3 parkourCameraLead;
         private bool parkourAssisted;
         private float proximaSondaAutomatica;
+        private bool penduradoNaBorda, soltouSaltoNaBorda;
+        private Vector3 apoioDoCofre, maosDoCofre;
+        private bool cruzandoCofre;
+        private float ateSoltarBorda;
         private float impulsoDaTravessia, duracaoDaSubida, bloqueioNaParede;
         private bool aguardarSoltarParede;
         private int soloParkourCity = -1, soloParkourGate;
@@ -329,7 +333,7 @@ namespace CostaLivre
             bool ganchoPressionado = grappleKey.WasPressedThisFrame() || aiming && Pressed(sprint, TouchControl.Sprint);
             bool esquivar = direction.sqrMagnitude > .10f && !aiming &&
                 (dashKey.WasPressedThisFrame() ||
-                 Pressed(roll, TouchControl.Roll) && (!grounded || Held(sprint, TouchControl.Sprint)) ||
+                 grounded && Pressed(roll, TouchControl.Roll) && Held(sprint, TouchControl.Sprint) ||
                  !grounded && Pressed(crouchKey, TouchControl.Crouch));
             if (!ParkourActive && !crouching && rollClock <= 0 && now >= nextParkour)
             {
@@ -382,9 +386,22 @@ namespace CostaLivre
                 if (assisted)
                     proximaSondaAutomatica = now + CostaPassagemReborn.IntervaloDeSonda(
                         groundVelocity.magnitude, Application.isMobilePlatform);
-                if ((assisted || jumpPressed) && CostaParkour.TryLedge(feet, direction, assisted, out var ledge))
+                if ((assisted || jumpPressed) && CostaParkour.TryLedge(feet, direction, assisted, out var ledge, bancoEstreito: grounded && !session.Online))
                 {
-                    parkourLedge = ledge;
+                    cruzandoCofre = false;
+                    if (!session.Online && grounded && CostaParkour.TryVault(ledge, player, out var cofre))
+                    {
+                        apoioDoCofre = cofre.End;
+                        maosDoCofre = ledge.End;
+                        parkourLedge = cofre;
+                        cruzandoCofre = true;
+                    }
+                    else parkourLedge = ledge;
+                    penduradoNaBorda = !session.Online && secondPlayer == null && !grounded && jumpPressed &&
+                        verticalSpeed <= 0f && ledge.End.y - feet.y >= .82f && ledge.End.y - feet.y <= 1.60f &&
+                        CostaParkour.DistanciaBorda(feet, ledge) <= 1.12f;
+                    soltouSaltoNaBorda = false;
+                    ateSoltarBorda = now + 2.6f;
                     parkourStart = feet;
                     parkourDirection = CostaParkour.Planar(direction);
                     parkourAssisted = assisted;
@@ -416,6 +433,8 @@ namespace CostaLivre
 
             if (parkourMove == CostaParkour.Move.Mantle)
             {
+                if (penduradoNaBorda)
+                    return MoverPendurado(direction, jumpPressed, now, step);
                 // O cancelamento abandona a trajetória, não teleporta de volta ao início.
                 bool desistiu = Pressed(crouchKey, TouchControl.Crouch) ||
                     (parkourProgress < .72f && direction.sqrMagnitude > .25f &&
@@ -425,7 +444,9 @@ namespace CostaLivre
                 // A quina não vira uma diagonal a 15 FPS. Resolver a última
                 // fração vertical antes de iniciar a passada horizontal.
                 if (desistiu || knockbackTimer > 0f ||
-                    ((cruzaTopo || seguinte >= 1f) && !CostaParkour.ApoioNaBorda(parkourLedge.End, player)) ||
+                    ((cruzaTopo || seguinte >= 1f) && !(cruzandoCofre
+                        ? CostaParkour.ApoioAbaixoDoCofre(apoioDoCofre, player)
+                        : CostaParkour.ApoioNaBorda(parkourLedge.End, player))) ||
                     (cruzaTopo && !PassoDaEscalada(parkourLedge.Point(CostaPassagemReborn.FimDaSubida))) ||
                     !PassoDaEscalada(parkourLedge.Point(seguinte)))
                 {
@@ -435,7 +456,7 @@ namespace CostaLivre
                 }
                 parkourProgress = seguinte;
                 playerModel.rotation = Quaternion.LookRotation(parkourLedge.Direction);
-                playerBody.PoseParkour(parkourMove, parkourLedge.End, parkourProgress);
+                playerBody.PoseParkour(parkourMove, cruzandoCofre ? maosDoCofre : parkourLedge.End, parkourProgress);
                 if (parkourProgress >= 1f)
                 {
                     // Keep the last traversal pose until the next foot tick, then reacquire the floor.
@@ -575,6 +596,40 @@ namespace CostaLivre
             return true;
         }
 
+        private bool MoverPendurado(Vector3 direction, bool jumpPressed, float now, float step)
+        {
+            Vector3 feet = player.transform.position;
+            float longitudinal = Vector3.Dot(direction, parkourLedge.Direction);
+            if (session.Online || knockbackTimer > 0f || now >= ateSoltarBorda || longitudinal < -.48f ||
+                Pressed(crouchKey, TouchControl.Crouch) || !CostaParkour.ApoioNaBorda(parkourLedge.End, player))
+            {
+                FinishParkour();
+                return true;
+            }
+            if (!Held(jump, TouchControl.Jump)) soltouSaltoNaBorda = true;
+            if (soltouSaltoNaBorda && jumpPressed)
+            {
+                penduradoNaBorda = false;
+                jumpBufferedUntil = 0f;
+                return true;
+            }
+
+            Vector3 tangent = Vector3.Cross(Vector3.up, parkourLedge.Direction);
+            float lateral = Vector3.Dot(direction, tangent);
+            if (Mathf.Abs(lateral) > .18f)
+            {
+                Vector3 target = feet + tangent * (1.35f * lateral * step);
+                if (CostaParkour.TryLedge(target, parkourLedge.Direction, false, out var next) &&
+                    Vector3.Dot(parkourLedge.Direction, next.Direction) > .95f &&
+                    Mathf.Abs(next.End.y - parkourLedge.End.y) < .12f &&
+                    CostaParkour.Sweep(feet, target) && PassoDaEscalada(target))
+                    parkourLedge = next;
+            }
+            playerModel.rotation = Quaternion.LookRotation(parkourLedge.Direction);
+            playerBody.PosePendurado(parkourLedge.End);
+            return true;
+        }
+
         private bool PassoDaEscalada(Vector3 destino)
         {
             Vector3 inicio = player.transform.position;
@@ -630,6 +685,7 @@ namespace CostaLivre
             // Após a saída a pose volta ao chão/voo. Não reutilizar o mesmo
             // salto mantido nem entrar antes do término da janela da sala.
             parkourMove = CostaParkour.Move.None;
+            penduradoNaBorda = cruzandoCofre = false;
             veiculoDoGancho = -1;
             esquivaAte = 0f;
             nextParkour = Mathf.Max(nextParkour, Mathf.Max(Time.unscaledTime + .22f, recargaDoImpulsoAte));
@@ -642,19 +698,29 @@ namespace CostaLivre
         {
             wallKickUntil = 0f;
             float fall = Mathf.Max(0, airbornePeak - player.transform.position.y);
-            bool rolled = fall > 1.35f && now < rollBufferedUntil && !crouching &&
+            var recovery = CostaRoll.Landing(fall, verticalSpeed, now < rollBufferedUntil);
+            bool rolled = recovery == CostaRoll.LandingKind.Roll && !crouching && !crouchToggled &&
                 !Sliding && knockbackTimer <= 0f && rollClock <= 0f && rollCooldown <= 0f &&
                 stamina >= CostaRoll.Cost;
             if (rolled)
                 BeginFootRoll(direction.sqrMagnitude > .01f ? direction.normalized : playerModel.forward);
-            landingSeverity = HarborCharacter.FallSeverity(fall);
-            if (rolled)
-                landingSeverity *= .40f;
+            if (!rolled && recovery == CostaRoll.LandingKind.Roll)
+                recovery = CostaRoll.Landing(fall, verticalSpeed, false);
+            landingSeverity = recovery switch
+            {
+                CostaRoll.LandingKind.Stride => 0f,
+                CostaRoll.LandingKind.Knee => Mathf.Clamp(HarborCharacter.FallSeverity(fall), .16f, .52f),
+                CostaRoll.LandingKind.Roll => .24f,
+                _ => Mathf.Max(.66f, HarborCharacter.FallSeverity(fall))
+            };
             landingDuration = CostaTravessia.DuracaoPouso(landingSeverity);
-            landing = rolled ? 0f : landingDuration;
+            landing = recovery is CostaRoll.LandingKind.Stride or CostaRoll.LandingKind.Roll ? 0f : landingDuration;
             effects.PlayAt(Cue.Land, player.transform.position + Vector3.up * .2f, Mathf.Lerp(.28f, .68f, landingSeverity));
-            haptics.Play(CostaHaptics.Cue.Land, Mathf.Lerp(.22f, .84f, landingSeverity));
-            CameraKick(Mathf.Lerp(.075f, .56f, landingSeverity));
+            if (recovery != CostaRoll.LandingKind.Stride)
+            {
+                haptics.Play(CostaHaptics.Cue.Land, Mathf.Lerp(.22f, .84f, landingSeverity));
+                CameraKick(Mathf.Lerp(.075f, .56f, landingSeverity));
+            }
             if (fall > .55f && now >= nextMovementDust)
             {
                 effects.KickMovementDust(player.transform.position, Vector3.zero, Mathf.Lerp(.28f, .83f, landingSeverity));

@@ -69,14 +69,17 @@ namespace CostaLivre
         private float horaDaDirecao = float.NaN;
         private Color regionSky = Color.white, regionSun = Color.white;
         private float caladoBlend, lastCaladoBlend;
+        private float brumaRegional = 1f, ultimaBrumaRegional = 1f;
+        private Color reboteRegional = Color.white, ultimoReboteRegional = Color.white;
+        private Color haloRegional = new(.41f, .24f, .19f), ultimoHaloRegional;
         private Color lastRegionSky = Color.white, lastRegionSun = Color.white;
-        private static readonly (Color Sky, Color Sun)[] RegionalPalettes =
+        private static readonly (Color Sky, Color Sun, Color Ground, Color Halo, float Fog)[] RegionalPalettes =
         {
-            (new Color(.88f, 1.04f, 1.01f), new Color(1.04f, .98f, .90f)), // Calado: cais verde e latão
-            (new Color(.91f, 1.01f, 1.09f), new Color(.97f, 1.01f, 1.08f)), // Antutu: vidro marinho
-            (new Color(1.11f, .91f, 1.06f), new Color(1.03f, .97f, 1.01f)), // Vice: rosa e violeta
-            (Color.white, Color.white),                                     // Rodovia: faixa neutra
-            (new Color(1.08f, 1.02f, .93f), new Color(1.07f, 1.01f, .90f)), // Santa Luz: areia e terracota
+            (new Color(.88f, 1.04f, 1.01f), new Color(1.04f, .98f, .90f), new Color(.92f, 1.02f, 1.10f), new Color(.25f, .37f, .40f), 1.18f), // Calado: cais verde e latão
+            (new Color(.91f, 1.01f, 1.09f), new Color(.97f, 1.01f, 1.08f), new Color(.94f, 1.01f, 1.08f), new Color(.25f, .34f, .46f), .94f), // Antutu: vidro marinho
+            (new Color(1.11f, .91f, 1.06f), new Color(1.03f, .97f, 1.01f), new Color(1.06f, .95f, 1.02f), new Color(.46f, .25f, .36f), 1.05f), // Vice: rosa e violeta
+            (Color.white, Color.white, Color.white, new Color(.32f, .24f, .19f), .85f),                                     // Rodovia: faixa neutra
+            (new Color(1.08f, 1.02f, .93f), new Color(1.07f, 1.01f, .90f), new Color(1.15f, 1.055f, .92f), new Color(.48f, .30f, .17f), 1.13f), // Santa Luz: areia e terracota
         };
 
         internal HarborDaylight(Light sun)
@@ -147,7 +150,11 @@ namespace CostaLivre
             regionSky = Color.Lerp(regionSky, palette.Sky, blend);
             regionSun = Color.Lerp(regionSun, palette.Sun, blend);
             caladoBlend = Mathf.Lerp(caladoBlend, region == CostaCity.RegiaoCalado ? 1f : 0f, blend);
-            return ColorDelta(regionSky, lastRegionSky) >= .003f || ColorDelta(regionSun, lastRegionSun) >= .003f ||
+            brumaRegional = Mathf.Lerp(brumaRegional, palette.Fog, blend);
+            reboteRegional = Color.Lerp(reboteRegional, palette.Ground, blend);
+            haloRegional = Color.Lerp(haloRegional, palette.Halo, blend);
+            return ColorDelta(haloRegional, ultimoHaloRegional) >= .004f || ColorDelta(reboteRegional, ultimoReboteRegional) >= .003f ||
+                Mathf.Abs(brumaRegional - ultimaBrumaRegional) >= .005f || ColorDelta(regionSky, lastRegionSky) >= .003f || ColorDelta(regionSun, lastRegionSun) >= .003f ||
                 Mathf.Abs(caladoBlend - lastCaladoBlend) >= .006f;
         }
 
@@ -195,6 +202,9 @@ namespace CostaLivre
             lastRegionSky = regionSky;
             lastRegionSun = regionSun;
             lastCaladoBlend = caladoBlend;
+            ultimaBrumaRegional = brumaRegional;
+            ultimoReboteRegional = reboteRegional;
+            ultimoHaloRegional = haloRegional;
             float time = Mathf.Repeat(hour.Value, 24f);
             float azul = HoraAzul(time) * caladoBlend * (1f - weather.Rain * .32f);
             Shader.SetGlobalFloat(JanelaNoite, CityNight(time));
@@ -216,7 +226,7 @@ namespace CostaLivre
                 bool needsExposureLift = !volumetric;
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
                 float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
-                sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
+                sun.intensity = direct * CostaClimaVisual.TransmissaoSolarDasNuvens(weather.Clouds) + 3.0f * weather.Flash;
                 float forca = filtroDaRua == LightShadows.None ? 0f :
                     CostaLuzDaRua.Sombra(height, weather.Clouds, weather.Rain, sombraDaLua, filtroDaRua == LightShadows.Soft);
                 sun.shadowStrength = forca;
@@ -250,12 +260,12 @@ namespace CostaLivre
             // O solo molhado devolve o âmbar da rua à faixa baixa das nuvens,
             // sem colorir o zênite azul ou alterar a exposição de todos os objetos.
             float halo = CostaClimaVisual.HaloUrbano(CityNight(time), weather.Clouds, weather.Wet, weather.Flash);
-            Color faixaDaCidade = new Color(.41f, .24f, .19f) * regionSun;
+            Color faixaDaCidade = haloRegional * regionSun;
             haze = Color.Lerp(haze, faixaDaCidade, halo * .48f);
             horizonteDifuso = Color.Lerp(horizonteDifuso,
                 faixaDaCidade, halo * .36f);
             var ambiente = CostaLuzDaRua.Indireta(ceuDifuso, horizonteDifuso, solDaRua, skyLight, sunset,
-                weather.Clouds, Mathf.Max(weather.Wet, weather.Rain), CityNight(time), nightBoost, halo);
+                weather.Clouds, Mathf.Max(weather.Wet, weather.Rain), CityNight(time), nightBoost, halo, reboteRegional);
             RenderSettings.ambientSkyColor = ambiente.Ceu;
             RenderSettings.ambientEquatorColor = ambiente.Parede;
             RenderSettings.ambientGroundColor = ambiente.Solo;
@@ -270,7 +280,7 @@ namespace CostaLivre
             RenderSettings.fogColor = haze;
             // O horizonte converge para a névoa antes do corte da câmera;
             // não aumentar o far clip nos perfis leves.
-            float humidity = Mathf.Clamp01(weather.Mist * .83f + weather.Rain * .46f);
+            float humidity = Mathf.Clamp01((weather.Mist * .83f + weather.Rain * .46f) * brumaRegional);
             var faixaDaNevoa = CostaClimaVisual.FaixaDaNevoa(viewDistance, humidity, volumetric);
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogStartDistance = faixaDaNevoa.Inicio;
@@ -285,7 +295,7 @@ namespace CostaLivre
                 RenderSettings.fog = !volumetric;
             Shader.SetGlobalColor(MistColor, haze);
             Shader.SetGlobalVector(Mist, new Vector4(volumetric ? 1 : 0, Mathf.Lerp(.00075f, .0045f, humidity),
-                .034f, 6f));
+                CostaClimaVisual.QuedaVerticalDaNevoa(brumaRegional), 6f));
             RenderSettings.reflectionIntensity = originalReflections *
                 CostaClimaVisual.Reflexo(skyLight, weather.Wet, weather.Clouds);
 

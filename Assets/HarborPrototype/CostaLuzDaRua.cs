@@ -34,12 +34,13 @@ namespace CostaLivre
         // A rua recebe a cúpula e o sol; as fachadas recebem a rua. Misturar antes
         // de publicar evita realimentar as próprias cores de um quadro para o outro.
         internal static (Color Ceu, Color Parede, Color Solo) Indireta(Color ceu, Color horizonte, Color sol,
-            float dia, float ocaso, float nuvens, float molhado, float noite, float ganhoNoite, float halo)
+            float dia, float ocaso, float nuvens, float molhado, float noite, float ganhoNoite, float halo, Color? reboteRegional = null)
         {
             // A película de água retira energia da componente difusa mesmo após
             // a chuva parar. O reflexo especular fica por conta das sondas.
             float aberto = 1f - nuvens;
             Color albedo = Color.Lerp(new Color(.51f, .435f, .354f), new Color(.365f, .415f, .456f), nuvens);
+            if (reboteRegional.HasValue) albedo *= reboteRegional.Value;
             Color difusa = Color.Lerp(ceu, horizonte, .34f) * (.52f + .15f * nuvens);
             Color direta = sol * (aberto * dia * (.36f - .16f * ocaso));
             Color calcada = Color.Lerp(albedo * (difusa + direta),

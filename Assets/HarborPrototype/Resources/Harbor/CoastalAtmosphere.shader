@@ -213,12 +213,12 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
 
             float _CostaFogLightCount;
             float4 _CostaFogLights[2];
-            float4 _CostaFogLightColor;
+            float4 _CostaFogLightColor[2];
             float4 _CostaFogWeights;
 
             float3 LampScattering(float3 positionWS)
             {
-                float radiance = 0;
+                float3 radiance = 0;
                 [loop] for (int i = 0; i < min(2, (int)_CostaFogLightCount); i++)
                 {
                     float3 offset = positionWS - _CostaFogLights[i].xyz;
@@ -227,10 +227,10 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float range2 = max(.001, range * range);
                     float rangeFade = saturate(1 - squared / range2);
                     float direction = -offset.y * rsqrt(max(0.001, squared));
-                    float cone = smoothstep(_CostaFogLightColor.w, 0.866, direction);
-                    radiance += saturate(_CostaFogWeights[i]) * cone * rangeFade * rangeFade / max(1, squared);
+                    float cone = smoothstep(_CostaFogLightColor[i].w, 0.866, direction);
+                    radiance += _CostaFogLightColor[i].rgb * saturate(_CostaFogWeights[i]) * cone * rangeFade * rangeFade / max(1, squared);
                 }
-                return _CostaFogLightColor.rgb * (radiance * 0.42);
+                return radiance * 0.42;
             }
 
             // Interseção de um segmento da câmera com a bruma. Integra as

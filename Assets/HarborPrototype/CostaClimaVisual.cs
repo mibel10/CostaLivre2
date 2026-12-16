@@ -133,6 +133,19 @@ namespace CostaLivre
             return (distancia * inicio, distancia * fim);
         }
 
+        // Nuvens finas causam pouca perda; bordas de frentes espessas
+        // chegam à atenuação máxima sem quina nem mudança no relâmpago.
+        internal static float TransmissaoSolarDasNuvens(float nuvens)
+        {
+            float t = Unidade(nuvens);
+            return 1f - .42f * t * t * (3f - 2f * t);
+        }
+
+        // Um mesmo plano de volume com diferentes alturas de dissipação:
+        // 1/e da densidade a ~25 m na orla e ~34 m na rodovia.
+        internal static float QuedaVerticalDaNevoa(float perfil) =>
+            .028f + .012f * Unidade((perfil - .85f) / .33f);
+
         internal static float Reflexo(float luzDoDia, float molhado, float nuvens)
         {
             float dia = Unidade(luzDoDia);

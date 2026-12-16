@@ -8,6 +8,19 @@ void Check(bool ok, string id)
     testes++;
     if (!ok) throw new InvalidOperationException(id);
 }
+float anteriorLuz = 1f;
+for (int i = 0; i <= 1000; ++i)
+{
+    float luz = TransmissaoSolarDasNuvens(i / 1000f);
+    Check(luz <= anteriorLuz && luz >= .57999f && anteriorLuz - luz < .001f,
+        "transmissão contínua de luz entre frentes");
+    anteriorLuz = luz;
+}
+Check(TransmissaoSolarDasNuvens(float.NaN) == 1f, "clima inválido não escurece o sol");
+Check(QuedaVerticalDaNevoa(.85f) < QuedaVerticalDaNevoa(1.18f), "bruma costeira mais baixa");
+Check(QuedaVerticalDaNevoa(float.NaN) == .028f && QuedaVerticalDaNevoa(3f) <= .04f,
+    "queda vertical confinada aos perfis conhecidos");
+
 var todos = Efeitos.Pocas | Efeitos.Vidros | Efeitos.Calor | Efeitos.Agua;
 Efeitos P(bool ativo=true, bool desktop=true, bool inteira=true, int sm=50, int ram=8192,
     int vram=4096, int preset=4, int pressao=0, bool agua=true, bool poca=true, bool vidro=true, bool calor=true)

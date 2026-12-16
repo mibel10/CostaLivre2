@@ -18,18 +18,25 @@ namespace CostaLivre
         private static readonly int FogWeights = Shader.PropertyToID("_CostaFogWeights");
         private const float ScanRange = CostaIndiceDePostes.Alcance;
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
-        private static readonly Color Warm = new(1f, 0.72f, 0.36f);
+        private static readonly Color[] CorDosPostes =
+        {
+            new(1f, .72f, .36f),                         // rodovia
+            new(.86f, .91f, .72f), new(.92f, .84f, .61f), new(1f, .75f, .48f), // Calado
+            new(.77f, .87f, 1f), new(1f, .72f, .61f),  // Antutu, Vice
+            new(1f, .78f, .47f),                        // Santa Luz
+        };
 
         private readonly Transform root;
         private readonly CostaIndiceDePostes lamps = new();
-        private readonly Material[] caladoDiffusers = new Material[3];
-        private readonly float[] groupGlows = new float[4];
+        private readonly Material[] caladoDiffusers = new Material[CorDosPostes.Length - 1];
+        private readonly float[] groupGlows = new float[CorDosPostes.Length];
         private readonly CostaIndiceDePostes.Amostra[] proximas = new CostaIndiceDePostes.Amostra[MaxLights + 1];
         private readonly Light[] lights = new Light[MaxLights];
         private Vector3 ultimaVista;
         private bool alterada = true;
         private readonly Vector4[] fogLights = new Vector4[ScatteringLights];
-        private readonly Vector4 corDoHalo;
+        private readonly Vector4[] coresDosHalos = new Vector4[ScatteringLights];
+        private static readonly float ConeHalo = Mathf.Cos(OuterCone * Mathf.Deg2Rad * .5f);
         private int activeLights;
         private int previousBudget;
         private int posteComSombra = -1;
@@ -42,8 +49,6 @@ namespace CostaLivre
         internal HarborStreetLights(Transform root, Shader shader)
         {
             this.root = root;
-            Color color = Warm.linear * Intensity;
-            corDoHalo = new Vector4(color.r, color.g, color.b, Mathf.Cos(OuterCone * Mathf.Deg2Rad * 0.5f));
             Material authored = Resources.Load<Material>("Harbor/StreetLamp");
             Diffuser = authored != null ? new Material(authored) : new Material(shader);
             Diffuser.name = "Street lamp diffuser";
@@ -65,17 +70,19 @@ namespace CostaLivre
             bool calado = position.z >= limite.yMin && position.z <= limite.yMax &&
                 position.x >= limite.xMin && position.x <= limite.xMax + 1f;
             int group = calado ? (position.x >= 20f ? 1 : position.x >= -35f ? 2 : 3) : 0;
+            if (!calado)
+                group = CostaCity.RegionAt(position) switch { 1 => 4, 2 => 5, 4 => 6, _ => 0 };
             indice = lamps.Inserir(position.x, position.y, position.z, group);
             alterada = true;
             if (group == 0)
                 return Diffuser;
             return caladoDiffusers[group - 1] ??= new Material(Diffuser)
-                { name = $"Difusor de Calado · {group}" };
+                { name = $"Difusor da rua · {group}" };
         }
 
         internal static float Acendimento(float noite, int group)
         {
-            if (group == 0)
+            if (group == 0 || group >= 4)
                 return noite;
             float atraso = .04f + (group - 1) * .16f;
             // Mantém a faixa completa à noite e apaga suavemente no amanhecer.
@@ -94,7 +101,7 @@ namespace CostaLivre
                     groupGlows[group] = glow;
                     Material diffuser = group == 0 ? Diffuser : caladoDiffusers[group - 1];
                     if (diffuser != null)
-                        diffuser.SetColor(Emission, Warm * (2.65f * glow));
+                        diffuser.SetColor(Emission, CorDosPostes[group] * (2.65f * glow));
                 }
                 alterada = true;
             }
@@ -148,6 +155,8 @@ namespace CostaLivre
                 Transform suporte = light.transform;
                 if (!suporte.position.Equals(ponto)) suporte.position = ponto;
                 float distancia = distancias[i];
+                Color cor = CorDosPostes[p.Grupo];
+                if (light.color != cor) light.color = cor;
                 light.intensity = Intensity * groupGlows[p.Grupo] * AtenuacaoDaTroca(distancia, limite);
                 var projetar = i == sombra ? LightShadows.Soft : LightShadows.None;
                 if (light.shadows != projetar) light.shadows = projetar;
@@ -160,14 +169,18 @@ namespace CostaLivre
             TurnOffFrom(count);
             int fogCount = Mathf.Min(count, ScatteringLights);
             for (int i = 0; i < fogCount; i++)
+            {
                 fogLights[i] = new Vector4(proximas[i].X, proximas[i].Y, proximas[i].Z, Range);
+                Color cor = CorDosPostes[proximas[i].Grupo].linear * Intensity;
+                coresDosHalos[i] = new Vector4(cor.r, cor.g, cor.b, ConeHalo);
+            }
             if (fogCount > 0)
             {
                 // Cada halo segue a emissão real, inclusive ao sair do orçamento.
                 // Não transferir o brilho do poste aceso ao que ainda está apagado.
                 Shader.SetGlobalVector(FogWeights, new Vector4(lights[0].intensity / Intensity,
                     fogCount > 1 ? lights[1].intensity / Intensity : 0f, 0f, 0f));
-                Shader.SetGlobalVector(FogLightColor, corDoHalo);
+                Shader.SetGlobalVectorArray(FogLightColor, coresDosHalos);
                 Shader.SetGlobalVectorArray(FogLights, fogLights);
             }
             Shader.SetGlobalFloat(FogLightCount, fogCount);
@@ -183,7 +196,7 @@ namespace CostaLivre
             obj.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             Light light = obj.AddComponent<Light>();
             light.type = LightType.Spot;
-            light.color = Warm;
+            light.color = CorDosPostes[0];
             light.intensity = Intensity;
             light.range = Range;
             light.spotAngle = OuterCone;

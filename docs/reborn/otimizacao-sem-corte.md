@@ -78,3 +78,26 @@ Os testes de navegação mantiveram a assinatura dos argumentos e estados em
 115.200 amostras; os eventos urbanos preservaram posição, estado, efeitos e
 mudanças de luz em 200 mil passos de bancada. São verificações de equivalência
 do código exercitado, não capturas nem medições de FPS no Unity.
+
+## Quarta rodada: áudio, luz, patrulha e prévias
+
+- **Áudio da frota:** leituras de ouvinte 402.478 → 153.897 em 144 mil quadros
+  de bancada, com 8.548.594 campos/comandos iguais. Mesmas vozes, movimentos
+  e buzinas. Na voz por proximidade, os updates 3D e estados foram mantidos;
+  o PTT agora também exige nova pressão após desativar só seu componente,
+  sem interferir na opção de microfone aberto.
+- **Prévias e oficina:** 8.750 → 8 criações de materiais *do dublê* em
+  10 mil trocas de aerofólio. Material de uma peça sobrevivente não é reutilizado.
+  O catálogo de cores compartilhado preserva sua identidade. Não é
+  medição de objetos nativos ou memória da Unity.
+- **Luz de rua, lojas e balizas:** mesmas seleções, histerese, sombras e
+  emissão nas bancadas; 2.030.062 → 1.063.476 raízes de distância no ensaio
+  dos postes e 384.032 → 80.064 chamadas SetActive no ensaio das balizas.
+- **Polícia e bairros:** no recorte de patrulha, 2.494.797 → 782.283 leituras
+  instrumentadas de transformações em 30 mil passos, mesmos contatos. A busca
+  de região é preservada em disputas e evitada entre patrulhas que não a usam.
+- **Vibração:** comandos iguais em 1.003.932 passos de bancada com tempo
+  controlado, sem alterar gatilhos. Menos consultas idênticas ao relógio.
+
+As verificações isoladas não substituem o teste de voz, vibração, imagem,
+PhysX ou FPS no Player, em cada plataforma.

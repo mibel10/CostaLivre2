@@ -737,7 +737,8 @@ namespace CostaLivre
                 !Physics.Linecast(followCamera.transform.position, alvo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
-        private bool CelularNaTela => phone.Open && !inMenu && overlay == FieldOverlay.None &&
+        private bool CelularNaTela => phone.Open && PodeUsarCelular;
+        private bool PodeUsarCelular => !inMenu && overlay == FieldOverlay.None &&
             !pausedForFocus && !deathScreen.BlocksGameplay && secondPlayer == null && !trocandoSlot &&
             !session.UsesChaosRounds && minigames?.BlocksWorld != true && state is not (RunState.Delivered or RunState.Caught);
 
@@ -748,6 +749,7 @@ namespace CostaLivre
             GUI.matrix = Matrix4x4.TRS(safe.TopLeft, Quaternion.identity, new Vector3(safe.Scale, safe.Scale, 1f));
             try { DesenharAplicativos(); }
             finally { GUI.matrix = anterior; }
+            if (!phone.Open && PodeUsarCelular && Application.isFocused) SetCursor(true);
         }
 
         private void DesenharAplicativos()
@@ -3022,8 +3024,10 @@ namespace CostaLivre
                         }
                     }
                 }
-                if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay &&
-                    Pressed(phoneKey, TouchControl.Phone))
+                // Não liberar o ponteiro se o painel não pode ser desenhado.
+                if (phone.Open && !PodeUsarCelular)
+                    phone.Close();
+                else if (Pressed(phoneKey, TouchControl.Phone) && PodeUsarCelular)
                 {
                     phone.Toggle();
                     SetCursor(!phone.Open);

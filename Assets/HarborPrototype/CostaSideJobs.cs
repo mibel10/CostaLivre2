@@ -100,6 +100,7 @@ namespace CostaLivre
         private bool cachedHudPending;
         private bool cachedHudPortuguese;
         private int cachedHudStreak;
+        private string cachedPromptKey, cachedPromptSuffix, cachedPrompt;
 
         internal View Current { get; private set; }
         internal bool Active => Current.job != JobType.None;
@@ -168,11 +169,23 @@ namespace CostaLivre
             return AtStand(point) switch
             {
                 JobType.Taxi when taxiDriver =>
-                    L($"{useKey} Start taxi ride", $"{useKey} Iniciar corrida de táxi"),
+                    DicaComTecla(useKey, L(" Start taxi ride", " Iniciar corrida de táxi")),
                 JobType.Taxi => L("Drive a car to start a taxi ride", "Dirija um carro para iniciar uma corrida"),
-                JobType.Delivery => L($"{useKey} Start Fast Delivery", $"{useKey} Iniciar Entrega Rápida"),
+                JobType.Delivery => DicaComTecla(useKey, L(" Start Fast Delivery", " Iniciar Entrega Rápida")),
                 _ => ""
             };
+        }
+
+        private string DicaComTecla(string tecla, string sufixo)
+        {
+            // O sufixo já distingue o idioma e o serviço. A tecla pode mudar com o dispositivo.
+            if (cachedPromptSuffix != sufixo || cachedPromptKey != tecla)
+            {
+                cachedPromptKey = tecla;
+                cachedPromptSuffix = sufixo;
+                cachedPrompt = tecla + sufixo;
+            }
+            return cachedPrompt;
         }
 
         internal Notice TryStart(Vector3 point, bool taxiDriver)

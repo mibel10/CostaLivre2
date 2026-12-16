@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         private static void TestarSistemasViceNaSala()
         {
-            Verificar(Protocol == 50, "Protocolo deve ser 50.");
+            Verificar(Protocol >= 50, "Protocolo deve ser >= 50.");
             using var l = new Laboratorio(2);
             var cliente = l.salas[1];
             var conta = l.Par(1).Account;

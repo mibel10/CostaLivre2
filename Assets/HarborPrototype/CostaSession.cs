@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 50; // Reborn + Pay'n'Spray, Império e Celular.
+        internal const int Protocol = 51; // Reborn + Leonida GTA 6 (15 sistemas).
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -179,8 +179,10 @@ namespace CostaLivre
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int dirtyCash;
+            public int trunkMask, motelsMask;
             public CostaEmpireSave empireState;
             public CostaCrewSave crewState;
+            public CostaOrlaGramSave orlaGramState;
             public int ownedVehicles, territoryVault;
             public int fashionOwned, fashionHomes;
             public CostaLedger.Entry[] bankHistory;
@@ -372,8 +374,10 @@ namespace CostaLivre
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int dirtyCash;
+            public int trunkMask, motelsMask;
             public CostaEmpireSave empireState;
             public CostaCrewSave crewState;
+            public CostaOrlaGramSave orlaGramState;
             public int ownedVehicles, territoryVault;
             public int fashionOwned, fashionHomes;
             public int evidence;
@@ -1476,8 +1480,11 @@ namespace CostaLivre
                 BankPersonal = frame.bankPersonal;
                 BankBusiness = frame.bankBusiness;
                 DirtyCash = frame.dirtyCash;
+                TrunkMask = frame.trunkMask;
+                MotelsMask = frame.motelsMask;
                 EmpireState = frame.empireState;
                 CrewRosterState = frame.crewState;
+                OrlaGramState = frame.orlaGramState;
                 OwnedVehicles = frame.ownedVehicles;
                 TerritoryVault = frame.territoryVault;
                 StaminaRefill = frame.staminaRefill;
@@ -2240,8 +2247,11 @@ namespace CostaLivre
                 snapshot.bankPersonal = peer.Account.personal;
                 snapshot.bankBusiness = peer.Account.business;
                 snapshot.dirtyCash = peer.Account.dirtyCash;
+                snapshot.trunkMask = peer.Account.trunkMask;
+                snapshot.motelsMask = peer.Account.motelsMask;
                 snapshot.empireState = peer.Account.empire;
                 snapshot.crewState = peer.Account.crew;
+                snapshot.orlaGramState = peer.Account.orlaGram;
                 snapshot.ownedVehicles = peer.Account.ownedVehicles;
                 snapshot.fashionOwned = peer.Account.fashionOwned;
                 snapshot.fashionHomes = peer.Account.properties;
@@ -2511,6 +2521,18 @@ namespace CostaLivre
                     break;
                 case "phone_service":
                     ReceivePhoneService(peer, msg, now);
+                    break;
+                case "trunk_swap":
+                    ReceiveTrunkSwap(peer, msg);
+                    break;
+                case "motel_rest":
+                    ReceiveMotelRest(peer, msg);
+                    break;
+                case "surrender":
+                    ReceiveSurrender(peer, msg);
+                    break;
+                case "armored_loot":
+                    ReceiveArmoredLoot(peer, msg);
                     break;
                 case "cash_pickup":
                     // Legado carregava apenas valor escolhido pelo cliente, nunca prova de saque.

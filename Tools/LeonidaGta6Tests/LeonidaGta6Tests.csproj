@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <DefineConstants>UNITY_STANDALONE;UNITY_STANDALONE_WIN;UNITY_2022_3_OR_NEWER;UNITY_6000_0_OR_NEWER;ENABLE_INPUT_SYSTEM;COSTA_VIVOX</DefineConstants>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <NoWarn>$(NoWarn);0649;0162</NoWarn>
+  </PropertyGroup>
+  <Target Name="ValidarReferencias" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(UnityManagedDir)/UnityEngine.CoreModule.dll')" Text="Indique a pasta Managed de um Player de Costa Livre 2: -p:UnityManagedDir=/caminho/Managed" />
+  </Target>
+  <ItemGroup>
+    <Reference Include="$(UnityManagedDir)/Unity*.dll" />
+    <Compile Include="../../Assets/HarborPrototype/**/*.cs" Exclude="../../Assets/HarborPrototype/CostaPreferencias.cs" />
+    <Compile Include="../SessionIntegrationTests/Ambiente.cs" Link="Ambiente.cs" />
+  </ItemGroup>
+</Project>

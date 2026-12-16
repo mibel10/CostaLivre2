@@ -81,7 +81,19 @@ namespace CostaLivre
 
         internal bool TickTransition(float dt, Camera cam, CostaDuoSave save, CostaEffects effects)
         {
-            if (!IsSwitching || cam == null || save == null) return false;
+            if (cam == null) return false;
+            bool running = TickTransitionPose(dt, save, effects, out Vector3 pos, out Vector3 euler);
+            if (IsSwitching || running)
+                cam.transform.SetPositionAndRotation(pos, Quaternion.Euler(euler));
+            return running;
+        }
+
+        internal bool TickTransitionPose(float dt, CostaDuoSave save, CostaEffects effects,
+            out Vector3 camPos, out Vector3 camEuler)
+        {
+            camPos = default;
+            camEuler = default;
+            if (!IsSwitching || save == null) return false;
             phaseElapsed += dt;
 
             if (Phase == SwitchPhase.Ascending)
@@ -94,8 +106,8 @@ namespace CostaLivre
                     effects?.Play(CostaEffects.Cue.Equip, 0.3f);
                 }
                 float[] heights = { 18f, 52f, 118f };
-                Vector3 pos = fromPos + new Vector3(0f, heights[step], -6f - step * 4f);
-                cam.transform.SetPositionAndRotation(pos, Quaternion.Euler(72f + step * 5f, fromYaw, 0f));
+                camPos = fromPos + new Vector3(0f, heights[step], -6f - step * 4f);
+                camEuler = new Vector3(72f + step * 5f, fromYaw, 0f);
                 if (phaseElapsed >= dur)
                 {
                     Phase = SwitchPhase.Panning;
@@ -111,8 +123,8 @@ namespace CostaLivre
             {
                 const float dur = 0.65f;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(phaseElapsed / dur));
-                Vector3 pos = Vector3.Lerp(fromPos + Vector3.up * 118f, toPos + Vector3.up * 118f, t);
-                cam.transform.SetPositionAndRotation(pos, Quaternion.Euler(82f, Mathf.LerpAngle(fromYaw, toYaw, t), 0f));
+                camPos = Vector3.Lerp(fromPos + Vector3.up * 118f, toPos + Vector3.up * 118f, t);
+                camEuler = new Vector3(82f, Mathf.LerpAngle(fromYaw, toYaw, t), 0f);
                 if (phaseElapsed >= dur)
                 {
                     Phase = SwitchPhase.Descending;
@@ -122,7 +134,6 @@ namespace CostaLivre
                 return true;
             }
 
-            // Descending (3 degraus estilo GTA V)
             {
                 const float dur = 0.66f;
                 int step = Mathf.Clamp(Mathf.FloorToInt((phaseElapsed / dur) * 3f), 0, 2);
@@ -132,8 +143,8 @@ namespace CostaLivre
                     effects?.Play(CostaEffects.Cue.Equip, 0.32f);
                 }
                 float[] heights = { 118f, 52f, 16f };
-                Vector3 pos = toPos + new Vector3(0f, heights[step], -14f + step * 4f);
-                cam.transform.SetPositionAndRotation(pos, Quaternion.Euler(74f - step * 18f, toYaw, 0f));
+                camPos = toPos + new Vector3(0f, heights[step], -14f + step * 4f);
+                camEuler = new Vector3(74f - step * 18f, toYaw, 0f);
                 if (phaseElapsed >= dur)
                 {
                     Phase = SwitchPhase.None;

@@ -16,7 +16,22 @@ namespace UnityEngine
     internal class Object
     {
         public bool destruido;
-        public static void Destroy(Object o) => o.destruido = true;
+        public static void Destroy(Object o)
+        {
+            if (o is GameObject go)
+            {
+                go.transform.destruido = true;
+                if (go.colisor != null) go.colisor.destruido = true;
+                foreach (var malha in go.filhos)
+                    if (malha != null) malha.destruido = true;
+            }
+            o.destruido = true;
+        }
+
+        protected void ExigirObjetoVivo()
+        {
+            if (destruido) throw new InvalidOperationException("Acesso a objeto Unity destruído");
+        }
         public static bool operator ==(Object a, Object b) => ReferenceEquals(a,b) ||
             (a is null && b.destruido) || (b is null && a.destruido);
         public static bool operator !=(Object a, Object b) => !(a == b);
@@ -32,12 +47,14 @@ namespace UnityEngine
         public T[] GetComponentsInChildren<T>(bool _) => (T[])(object)gameObject.filhos;
     }
 
-    internal class GameObject
+    internal class GameObject : Object
     {
         public int layer;
-        public bool activeSelf = true;
+        private bool ativo = true;
+        public bool activeSelf { get { ExigirObjetoVivo(); return ativo; } }
         public int ativacoes;
-        public Transform transform = new();
+        private readonly Transform pose = new();
+        public Transform transform { get { ExigirObjetoVivo(); return pose; } }
         public Renderer[] filhos = Array.Empty<Renderer>();
         public Collider colisor;
         public Rigidbody corpo;
@@ -51,9 +68,16 @@ namespace UnityEngine
         public T GetComponent<T>() where T : class => typeof(T) == typeof(Renderer)
             ? (filhos.Length == 0 ? null : filhos[0] as T) : corpo as T;
         public bool TryGetComponent(out Collider c) => (c = colisor) != null;
-        public void SetActive(bool v) { ativacoes++; activeSelf = v; }
+        public void SetActive(bool v) { ExigirObjetoVivo(); ativacoes++; ativo = v; }
     }
-    internal class Collider : MonoBehaviour {}
+    internal class Collider : MonoBehaviour
+    {
+        public new bool enabled
+        {
+            get { ExigirObjetoVivo(); return base.enabled; }
+            set { ExigirObjetoVivo(); base.enabled = value; }
+        }
+    }
     internal enum CameraType { Game, SceneView, Reflection }
     internal class Camera : MonoBehaviour
     {

@@ -253,3 +253,51 @@ for (int i = 0; i < 2; i++)
 Console.WriteLine("OK: recuperação do colisor com corpo destruído ou já cinemático.");
 
 CiclosDeEfeito.Executar(Array.IndexOf(args, "--sem-pool") >= 0);
+
+// A desmontagem de objetos pode ocorrer antes de Dispose da sessão.
+// Não compactar os índices: o anfitrião define o mesmo vetor durante toda a sessão.
+static Collider CriarParaDesmontagem(CostaWorldDamage registro, Surface superficie)
+{
+    var obj = new GameObject();
+    var col = obj.AddComponent<Collider>();
+    var r = obj.AddComponent<Renderer>();
+    r.sharedMaterial = new Material(1);
+    obj.filhos = new[] { r };
+    registro.Mark(obj, superficie, 20);
+    return col;
+}
+var setor = new CostaWorldDamage();
+var caixaSaiu = CriarParaDesmontagem(setor, Surface.Wood);
+var concretoSaiu = CriarParaDesmontagem(setor, Surface.Concrete);
+var vidroSaiu = CriarParaDesmontagem(setor, Surface.Glass);
+var caixaFicou = CriarParaDesmontagem(setor, Surface.Wood);
+var vidroFicou = CriarParaDesmontagem(setor, Surface.Glass);
+var painel = setor.Capture();
+setor.Apply(new[] { 20, 7, 20, 20, 0 });
+Exigir(painel.AsSpan().SequenceEqual(new[] { 20, 7, 20, 20, 0 }), "estado inicial de cada peça");
+var caixaSemColisor = caixaFicou.gameObject;
+UnityEngine.Object.Destroy(caixaSaiu.gameObject);
+UnityEngine.Object.Destroy(concretoSaiu.gameObject);
+UnityEngine.Object.Destroy(vidroSaiu.gameObject);
+UnityEngine.Object.Destroy(caixaFicou);
+Time.instante += .2f;
+setor.Animate();
+Exigir(caixaSemColisor.transform.localPosition.z > 0f, "queda vizinha continua após desmontar a primeira caixa");
+setor.Apply(new[] { 0, 14, 0, 0, 15 });
+Exigir(painel.AsSpan().SequenceEqual(new[] { 0, 14, 0, 0, 15 }) &&
+    caixaSemColisor.transform.localPosition == default, "pacote mantém índices e restaura a caixa com malha viva");
+Exigir(!setor.Hit(null, 20) && !setor.Hit(vidroSaiu, 20), "estado de peças removidas não aceita contato");
+Physics.contatos = new[] { null, vidroSaiu, vidroFicou };
+setor.BreakGlassAtBumper(default, 0, 9, 4);
+Exigir(painel[4] == 20 && !vidroFicou.gameObject.activeSelf, "contatos inválidos não escondem o último vidro válido");
+setor.Reset();
+setor.Animate();
+Exigir(ReferenceEquals(painel, setor.Capture()) && painel.AsSpan().SequenceEqual(new int[5]) &&
+    vidroFicou.gameObject.activeSelf, "reset de fim de sessão termina sem deslocar índices");
+// O shutdown não necessariamente executa outro Animate ou recebe outro pacote.
+setor.Apply(new[] { 0, 20, 0, 20, 20 });
+UnityEngine.Object.Destroy(caixaSemColisor);
+setor.Reset();
+Exigir(painel.AsSpan().SequenceEqual(new int[5]) && vidroFicou.gameObject.activeSelf,
+    "reset direto depois da remoção libera a fila e recupera o restante");
+Console.WriteLine("OK: descarrega peças no meio da queda, pacote, colisão parcial e reset sem acesso a Unity destruído.");

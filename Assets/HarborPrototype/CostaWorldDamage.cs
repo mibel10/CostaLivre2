@@ -92,11 +92,11 @@ namespace CostaLivre
         }
 
         internal Surface Resolve(Collider collider) =>
-            surfaces.TryGetValue(collider, out Surface surface) ? surface : Surface.Concrete;
+            collider != null && surfaces.TryGetValue(collider, out Surface surface) ? surface : Surface.Concrete;
 
         internal bool Hit(Collider collider, int power)
         {
-            if (!indices.TryGetValue(collider, out int index))
+            if (collider == null || !indices.TryGetValue(collider, out int index))
                 return false;
             Piece piece = pieces[index];
             if (piece.Damage >= piece.Limit)
@@ -145,8 +145,14 @@ namespace CostaLivre
             for (int i = toppling.Count - 1; i >= 0; i--)
             {
                 Piece piece = toppling[i];
+                GameObject alvo = piece.Object;
+                if (alvo == null)
+                {
+                    toppling.RemoveAt(i);
+                    continue;
+                }
                 float t = Mathf.Clamp01((now - piece.FellAt) / .39f);
-                piece.Object.transform.SetLocalPositionAndRotation(
+                alvo.transform.SetLocalPositionAndRotation(
                     piece.Rest + new Vector3(.12f * t, -.046f * Mathf.Sin(t * Mathf.PI), .28f * t),
                     piece.RestRotation * Quaternion.Euler(Mathf.SmoothStep(0, 90, t), 8f * t, 0));
                 if (t >= 1)
@@ -162,10 +168,20 @@ namespace CostaLivre
             piece.Damage = damage;
             if (snapshot != null)
                 snapshot[piece.Index] = damage;
+            // O fim da sessão pode chegar depois que a cena removeu algumas
+            // peças. Atualize o estado lógico no mesmo índice sem acessar Unity.
+            GameObject alvo = piece.Object;
+            if (alvo == null)
+            {
+                if (wasBroken && piece.Material == Surface.Wood) toppling.Remove(piece);
+                CostaBlocosDoCenario.Devolver(ref piece.BlocoOriginal);
+                return;
+            }
+
             bool intact = damage < piece.Limit;
             if (piece.Material == Surface.Wood)
             {
-                piece.Collider.enabled = intact;
+                if (piece.Collider != null) piece.Collider.enabled = intact;
                 if (!intact && !wasBroken)
                 {
                     piece.FellAt = Time.unscaledTime;
@@ -174,12 +190,12 @@ namespace CostaLivre
                 else if (intact && wasBroken)
                 {
                     toppling.Remove(piece);
-                    piece.Object.transform.SetLocalPositionAndRotation(piece.Rest, piece.RestRotation);
+                    alvo.transform.SetLocalPositionAndRotation(piece.Rest, piece.RestRotation);
                 }
                 return;
             }
-            if (piece.Object.activeSelf != intact)
-                piece.Object.SetActive(intact);
+            if (alvo.activeSelf != intact)
+                alvo.SetActive(intact);
             if (piece.Material == Surface.Concrete)
                 AtualizarCorDoConcreto(piece);
         }

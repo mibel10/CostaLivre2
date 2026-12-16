@@ -31,3 +31,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Revisão independente do save: 11/11 migração de primeira gravação, 72 reaberturas/1.524 verificações de checkpoint/slots, 8 reaberturas no mesmo processo, host local cobriu legado e leitura transacional, sem usar saves reais. Revisão 17 pós-abertura: 36/36 bloqueios do writer-lock/.0/.1; 594 verificações.
 - Integração final local: 71/71 sessões, 167 conexões iniciais, 47 retomadas e 15.833 passos (loopback e KCP simulado). QA independente também relata 15/15 matriz de perda/latência e 6 perfis Roslyn. Sem Unity Player e sem build desta revisão.
 - Efeitos: 3 casos de falha de síntese com 600 chamadas cada; 12 decisões de volume de 4 alertas com mudo/retomada. Áudio simulado.
+
+- HUD 42.170 Xbox / 51.944 Android / 42.166 padrão em bancada. Saída de emergência: 733/733 com contatos injetados (589/733 antes). Não avalia colisões PhysX ou posicionamento físico na cena real.

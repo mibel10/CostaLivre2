@@ -63,3 +63,5 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 - Total: 37 commits de código, testes e CI excluindo checkpoints. Windows #61: ZIP da base anterior. Xbox #64 e Android #65 em andamento. Save ainda retido para rever host/migração.
 
 - 40 commits de código/testes/CI. Save e migração publicados juntos em `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76` após duas revisões independentes da recuperação; 11/11 de migração, 71/71 sessão. Banco de efeitos preserva vozes se síntese falhar (`6ea61b14905fde582afd68da878376ddc5201ab4`), alertas mudos não abaixam trilha (`0adafff25eb04620c6e9da28f138693bf7312ca6`).
+
+- 42 commits de código/testes/CI. Saldo solo utiliza R$ e idioma do jogo, com margem segura (`6c40ad2394f00730d234f7f62c93e81d46a61004`), saída de emergência offline procura espaço junto ao veículo, depois entrada oficial do mapa (`f62fd009aaf3b7cffc416306b4d707674a80e04f`).

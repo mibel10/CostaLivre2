@@ -14,3 +14,5 @@ Iniciado GPT-6.3 Astra / Persistente: HUD/minimapa/UX específica por plataforma
 Lote 1 `c438481310441a4fe6e0159c695fd48aaee5b97f`: `Assets/HarborPrototype/CostaControlesHud.cs`, `Assets/HarborPrototype/CostaEntradaMapa.cs`, `Assets/HarborPrototype/CostaEntradaMapa.cs.meta`, `Assets/HarborPrototype/CostaMap.cs`, `Assets/HarborPrototype/HarborHud.cs`, `Tools/InterfaceRebornSmokeTests/Bancada.cs`, `Tools/InterfaceRebornSmokeTests/InterfaceRebornSmokeTests.csproj`, `Tools/InterfaceRebornSmokeTests/Program.cs`. Dedo reciclado, toque cancelado, abertura e recorte. Antes/depois validado na lógica; falta touchscreen em dispositivo. Lote 2 de analógico pendente.
 
 Lote 2 `a4eb0e2ca1f8d97092fecbbb883d65da4ca56993`: `Assets/HarborPrototype/CostaEntradaMapa.cs`, `Assets/HarborPrototype/CostaMap.cs`, `Tools/InterfaceRebornSmokeTests/Bancada.cs`, `Tools/InterfaceRebornSmokeTests/Program.cs`. Analógico e foco, retomar moeda/idioma do HUD solo em onda separada agora iniciada. Sem render Unity.
+
+Lote 3 `6c40ad2394f00730d234f7f62c93e81d46a61004`: formatação de saldo e variação PT/EN, margem segura e cache; aba solo igual a mochila/2P. Onda fechada. Sem screenshots Unity.

@@ -103,6 +103,32 @@ jobs:
             grep "^Pkg.Revision *=" "$root/NDK/source.properties"
           ' 2>&1 | tee "Library/CostaCI/android-toolchain.txt"
 
+      - name: Resolver plugins oficiais do Gradle antes da Unity
+        if: matrix.platform == 'Android'
+        shell: bash
+        timeout-minutes: 6
+        env:
+          COSTA_ANDROID_IMAGE: ${{ steps.android_toolchain.outputs.image }}
+        run: |
+          version="$(sed -n 's/^m_EditorVersion: //p' "ProjectSettings/ProjectVersion.txt" | tr -d '\r')"
+          # O GameCI v0.1.77 monta o HOME deste runner hospedado em /root.
+          # Compartilhe só as dependências do job, sem cache externo, licença
+          # ou diretório do projeto no container de verificação.
+          cache="$HOME/.gradle/caches/modules-2"
+          for dir in "$HOME/.gradle" "$HOME/.gradle/caches" "$cache"; do
+            if [[ -L "$dir" ]]; then
+              echo "::error::O cache Gradle do runner não pode ser um link simbólico."
+              exit 1
+            fi
+          done
+          (umask 077; mkdir -p -- "$cache")
+          [[ -O "$cache" && -w "$cache" ]] || { echo "::error::Cache Gradle não pertence ao runner ou não é gravável."; exit 1; }
+          docker run --rm -i --entrypoint /bin/bash \
+            --env HOME=/root --env GRADLE_USER_HOME=/root/.gradle \
+            --mount "type=bind,src=$cache,dst=/root/.gradle/caches/modules-2" \
+            "$COSTA_ANDROID_IMAGE" -s -- "/opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer" "$version" \
+            < ".github/scripts/android-gradle-preflight.sh" 2>&1 | tee "Library/CostaCI/android-gradle.txt"
+
       - name: Conferir ferramentas de empacotamento UWP (Xbox)
         if: matrix.platform == 'Xbox'
         shell: pwsh

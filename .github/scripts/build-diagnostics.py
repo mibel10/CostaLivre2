@@ -11,6 +11,8 @@ SINAIS = re.compile(
     r"Costa UWP|Native extension for UWP|error\s+CS\d+|error (?:C\d+|MSB\d+)|"
     r"Exception|timed? ?out|cancel[l]?ed|out of memory|bad_alloc|no space|disk space|"
     r"Crash!!!|dbghelp\.dll|was killed|SIGKILL|Gradle build failed|BUILD FAILED|"
+    r"Gradle não resolveu|could not resolve plugin artifact|com\.android\.(?:application|library).*not found|"
+    r"UnknownHostException|PKIX|SSLHandshakeException|status code (?:40[13]|429|5\d\d)|"
     r"Shader.{0,40}(compil|variant)|(?:convert|compil).{0,20}\bIL2CPP|"
     r"JDK:|Android NDK:|Android SDK:|Build (?:completed|failed|result)|ExitCode:",
     re.I,
@@ -63,6 +65,7 @@ def main():
         Path("Builds/UWP/build.log"),
         destino / "Editor.log",
     ]
+    arquivos.append(destino / "android-gradle.txt")
     arquivos += sorted(Path("Logs").glob("AssetImportWorker*.log"))[:8]
     arquivos += sorted((destino / "Crashes").glob("*/Editor.log"))[:5]
     arquivos += sorted((destino / "Crashes").glob("*/error.log"))[:5]

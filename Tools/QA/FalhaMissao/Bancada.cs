@@ -10,6 +10,7 @@ partial class Bancada
     static class Application { internal static bool isFocused; }
     static class Mathf
     {
+        internal static int Max(int a, int b) => Math.Max(a, b);
         internal static float Min(float a, float b) => Math.Min(a, b);
         internal static float Clamp01(float n) => Math.Clamp(n, 0, 1);
         internal static float Lerp(float a, float b, float t) => a + (b - a) * t;
@@ -20,7 +21,11 @@ partial class Bancada
     class HarborCharacter { internal void RetirarQueda() {} }
     static string L(string en, string pt) => pt;
     class Sala { internal bool Online; }
-    class Campanha { internal bool Failed; }
+    class Campanha
+    {
+        internal bool Failed, deveFalhar;
+        internal bool FalharAoMorrer(Vector3 ponto, bool freteAtivo) => Failed = deveFalhar;
+    }
     class Atalho { internal bool WasPressedThisFrame() => false; }
     class Menu { internal void ShowJobs() {} internal void ShowDeploy() {} }
     class Aviso { internal void Begin(string texto, float tempo, float intensidade) {} }
@@ -101,6 +106,7 @@ partial class Bancada
             jogo.session.Online = (valor & 4) != 0;
             jogo.Verificar((valor & 8) != 0);
         }
+        TestarOutrosDanos();
         Console.WriteLine($"Falha de missão: {casos} verificações, {falhas} falhas.");
         return falhas == 0 ? 0 : 1;
     }

@@ -28,6 +28,8 @@ def morte(inicio, fim):
 
 # Injetar dano nos pontos de entrada. O percurso sem veículo não passa pelo
 # ramo vehicleMotion.Active; o percurso da prisão já está após o menu/F5.
+veiculos = jogo("bool pendingVehicleSync = false;", "bool mochila = (car == null")
+apos_frota = veiculos.split("\n            }\n", 1)[1]
 codigo = """
 partial class Bancada
 {
@@ -39,6 +41,25 @@ partial class Bancada
 """ + jogo("private void SetCursor(bool locked)", "private bool IsNear(") + campanha(
     "private bool FalhaDaCampanhaAtiva =>", "private float tempoDaCenaDeFalha") + campanha(
     "private bool AceitarRespostaDaFalha =>", "private void AtualizarFalhaDaCampanha()") + """
+    void AposFrota(bool pendingVehicleSync)
+    {
+""" + apos_frota + """
+        movimentou = true;
+    }
+    void AposSeguranca()
+    {
+""" + jogo("danoSeguranca = dmg =>", "alertaFurtivo =") + """
+        danoSeguranca(9);
+""" + jogo("                danoSeguranca);", "if (!session.Online && soloLootSite >= 0)").split(");", 1)[1] + """
+        movimentou = true;
+    }
+    class Encontro
+    {
+        internal int Health { get; set; }
+        internal bool Active;
+""" + trecho("CostaEncounter", "internal void TakeDamage(int amount)", "internal bool Active") + """
+    }
+""" + jogo("private void TriggerSoloDeath(", "private void RespawnAtHospital(") + """
     void Territorio()
     {
 """ + jogo("UpdateTerritories();", "if (vehicleMotion.Active)") + jogo(
@@ -56,6 +77,7 @@ partial class Bancada
 
 with tempfile.TemporaryDirectory(prefix="costa-falha-") as tmp:
     pasta = Path(tmp)
+    (pasta / "Dano.cs").write_text((aqui / "Dano.cs").read_text(encoding="utf8"), encoding="utf8")
     (pasta / "Bancada.cs").write_text((aqui / "Bancada.cs").read_text(encoding="utf8") + codigo, encoding="utf8")
     (pasta / "NuGet.Config").write_text("<configuration><packageSources><clear/></packageSources></configuration>")
     (pasta / "Teste.csproj").write_text("""

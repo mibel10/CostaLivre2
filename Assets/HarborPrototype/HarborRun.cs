@@ -3057,6 +3057,10 @@ namespace CostaLivre
                     }
                 }
             }
+            // O atropelamento e a explosão podem zerar a vida sem contrato ativo.
+            // Resolva antes do pagamento de serviços e das interações deste quadro.
+            if (InterromperPorDanoSolo(pendingVehicleSync))
+                return;
             bool mochila = (car == null || car.IsBike) && (CurrentBag.Count > 0 || state == RunState.Escape
                 || !session.Online && encounter.CarryingLoot || session.Online && session.LevandoCaixa);
             if (cargoPack.activeSelf != mochila) cargoPack.SetActive(mochila);
@@ -3425,6 +3429,8 @@ namespace CostaLivre
                 alarmeSilencioso,
                 danoSeguranca);
 
+            if (InterromperPorDanoSolo())
+                return;
             if (!session.Online && soloLootSite >= 0)
             {
                 if (car != null || travaDeAcaoAPe || robberies.Nearby(player.transform.position) != soloLootSite ||
@@ -5629,8 +5635,12 @@ namespace CostaLivre
 
         private void TriggerSoloDeath(bool fromContract)
         {
-            if (deathScreen.Active || FalhaDaCampanhaAtiva)
+            if (session.Online || deathScreen.BlocksGameplay || FalhaDaCampanhaAtiva)
                 return;
+            // O retorno ao hospital libera o controle antes de o fade terminar.
+            // Não descarte uma nova morte, mas nunca reinicie uma morte pendente.
+            if (deathScreen.Active)
+                deathScreen.Cancel();
             if (!fromContract && campaignRunner?.FalharAoMorrer(player.transform.position, FreteAtivo) == true)
             {
                 effects.Play(Cue.Wasted, .78f);
@@ -5660,6 +5670,20 @@ namespace CostaLivre
             string situacao = L($"{regiao}  ·  Wanted level {wantedLevel}", $"{regiao}  ·  Procurado nível {wantedLevel}");
             deathScreen.BeginSolo(detail + "\n" + situacao, () => RespawnAtHospital(fromContract),
                 quedaDoJogador, eixoDeQueda);
+        }
+
+        private bool InterromperPorDanoSolo(bool sincronizarVeiculos = false)
+        {
+            if (session.Online || encounter.Health > 0)
+                return false;
+            if (sincronizarVeiculos)
+                Physics.SyncTransforms();
+            // Uma falha de missão no mesmo quadro tem precedência sobre o hospital.
+            if (FalhaDaCampanhaAtiva)
+                AbrirFalhaDaCampanha();
+            else
+                TriggerSoloDeath(fromContract: encounter.Active);
+            return true;
         }
 
         private void RespawnAtHospital(bool fromContract)

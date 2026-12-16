@@ -65,6 +65,11 @@ namespace CostaLivre
         private GUIStyle bodyStyle;
         private int actionFinger = -1;
 
+        // IMGUI pode repetir o desenho no mesmo quadro. Guarde só a última legenda de cada tipo.
+        private string placar, dica;
+        private int segundosDoPlacar, pontosDoPlacar, recordeDaDica;
+        private bool dicaPesca, dicaControle, dicaPortugues;
+
         internal Vector3? CurrentWaypoint => (Active is Mode.Drift or Mode.StreetRace) && raceWaypoints != null && checkpointIndex < raceWaypoints.Length
             ? raceWaypoints[checkpointIndex] : null;
 
@@ -416,17 +421,23 @@ namespace CostaLivre
             action = held = exit = false;
             if (!CostaTouch.Available)
                 return;
-            Rect panel = PanelBounds();
             var touchscreen = Touchscreen.current;
             if (touchscreen == null) return;
+            Rect panel = default;
+            bool painelCalculado = false;
             foreach (var finger in touchscreen.touches)
             {
                 if (!finger.press.isPressed)
                     continue;
                 int id = finger.touchId.ReadValue();
-                Vector2 point = CostaTouch.ScreenPoint(finger.position.ReadValue());
                 if (finger.press.wasPressedThisFrame)
                 {
+                    if (!painelCalculado)
+                    {
+                        panel = PanelBounds();
+                        painelCalculado = true;
+                    }
+                    Vector2 point = CostaTouch.ScreenPoint(finger.position.ReadValue());
                     exit |= ExitBounds(panel).Contains(point);
                     if (ActionBounds(panel).Contains(point))
                     {
@@ -462,8 +473,14 @@ namespace CostaLivre
                 _ => L("IRON & SEA GYM", "ACADEMIA FERRO & MAR")
             };
             Label(new Rect(box.x + 20, box.y + 14, box.width - 125, 30), heading, titleStyle, Paper);
-            Label(new Rect(box.xMax - 105, box.y + 18, 100, 24),
-                $"{Mathf.CeilToInt(sessionTimer)}s · {score} pts", bodyStyle, Accent);
+            int segundos = Mathf.CeilToInt(sessionTimer);
+            if (placar == null || segundosDoPlacar != segundos || pontosDoPlacar != score)
+            {
+                segundosDoPlacar = segundos;
+                pontosDoPlacar = score;
+                placar = $"{segundos}s · {score} pts";
+            }
+            Label(new Rect(box.xMax - 105, box.y + 18, 100, 24), placar, bodyStyle, Accent);
             Label(new Rect(box.x + 20, box.y + 52, box.width - 40, 24), statusText, bodyStyle, Mint);
 
             Rect bar = new(box.x + 24, box.y + 98, box.width - 48, 28);
@@ -493,12 +510,22 @@ namespace CostaLivre
             else
             {
                 bool controle = CostaUi.DicasDeControle;
-                string acao = controle ? "A" : L("Space", "Espaço");
-                string sair = controle ? "B" : "Esc";
-                string verbo = Active == Mode.Fishing ? L("Hold to reel", "Segure para puxar") : L("Action", "Ação");
-                Label(new Rect(box.x + 20, box.y + box.height * .74f, box.width - 40, 24),
-                    L($"Best: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Exit",
-                      $"Recorde: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Sair"), bodyStyle, Paper);
+                bool pesca = Active == Mode.Fishing;
+                if (dica == null || recordeDaDica != bestScore || dicaControle != controle ||
+                    dicaPesca != pesca || dicaPortugues != Portuguese)
+                {
+                    recordeDaDica = bestScore;
+                    dicaControle = controle;
+                    dicaPesca = pesca;
+                    dicaPortugues = Portuguese;
+                    string acao = controle ? "A" : L("Space", "Espaço");
+                    string sair = controle ? "B" : "Esc";
+                    string verbo = pesca ? L("Hold to reel", "Segure para puxar") : L("Action", "Ação");
+                    dica = Portuguese
+                        ? $"Recorde: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Sair"
+                        : $"Best: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Exit";
+                }
+                Label(new Rect(box.x + 20, box.y + box.height * .74f, box.width - 40, 24), dica, bodyStyle, Paper);
             }
         }
 

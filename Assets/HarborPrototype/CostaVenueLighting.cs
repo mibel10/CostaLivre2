@@ -48,6 +48,8 @@ namespace CostaLivre
         private Venue lit;
         private float exposure;
         private float nextUpdate;
+        private float noiteAplicada, aberturaAplicada;
+        private bool apoioLigado;
 
         internal void Add(Transform parent, Bounds area, Color keyColor, Color fillColor, float intensity,
             int opens = 0, int closes = 0)
@@ -109,7 +111,8 @@ namespace CostaLivre
                     nearest = venue;
                 }
             }
-            if (lit != nearest)
+            bool mudouLocal = lit != nearest;
+            if (mudouLocal)
             {
                 if (lit != null)
                 {
@@ -125,13 +128,23 @@ namespace CostaLivre
                 float time = hour.Value;
                 float night = HarborDaylight.CityNight(time);
                 float open = OpeningLight(time, lit.Opens, lit.Closes);
-                float intensity = lit.Intensity * Mathf.Lerp(.27f, Mathf.Lerp(.63f, 1f, night), open);
-                lit.Key.enabled = true;
-                lit.Key.color = Color.Lerp(lit.Day, lit.Evening, night);
-                lit.Key.intensity = intensity;
-                lit.Fill.enabled = open > .05f && preset >= 2 && !Application.isMobilePlatform;
-                lit.Fill.color = Color.Lerp(lit.FillDay, lit.FillEvening, night);
-                lit.Fill.intensity = intensity * Mathf.Lerp(.32f, .56f, night) * open;
+                // Só esta classe escreve nas duas lâmpadas. Trocar de local
+                // reaplica tudo, mesmo entre lojas com horários iguais. A câmera
+                // continua ajustando a exposição abaixo, mesmo com luz estável.
+                bool apoio = open > .05f && preset >= 2 && !Application.isMobilePlatform;
+                bool mudouCor = mudouLocal || night != noiteAplicada;
+                bool mudouEnergia = mudouCor || open != aberturaAplicada;
+                if (mudouLocal) lit.Key.enabled = true;
+                if (mudouCor) lit.Key.color = Color.Lerp(lit.Day, lit.Evening, night);
+                float intensity = mudouEnergia ? lit.Intensity * Mathf.Lerp(.27f, Mathf.Lerp(.63f, 1f, night), open) : 0f;
+                if (mudouEnergia) lit.Key.intensity = intensity;
+                if (mudouLocal || apoio != apoioLigado) lit.Fill.enabled = apoio;
+                if (mudouCor) lit.Fill.color = Color.Lerp(lit.FillDay, lit.FillEvening, night);
+                if (mudouEnergia) lit.Fill.intensity = intensity * Mathf.Lerp(.32f, .56f, night) * open;
+                noiteAplicada = night;
+                aberturaAplicada = open;
+                apoioLigado = apoio;
+
                 if (inside && lit.Area.Contains(camera))
                 {
                     // Grade the doorway using the camera, not just the player.

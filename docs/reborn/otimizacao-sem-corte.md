@@ -101,3 +101,36 @@ do código exercitado, não capturas nem medições de FPS no Unity.
 
 As verificações isoladas não substituem o teste de voz, vibração, imagem,
 PhysX ou FPS no Player, em cada plataforma.
+
+## Quinta rodada: HUD, carregamento, clima e som em quadros estáveis
+
+| Trecho isolado | Antes | Depois | Equivalência verificada |
+|---|---:|---:|---|
+| Formatação de seis linhas do chat, 10 mil redesenhos | 6.240.000 B | 0 B | Texto e recorte equivalentes; fade, entrada e histórico não foram alterados |
+| Tela de carregamento, 10 mil chamadas de ensaio | 2.358.400 B | 11.664 B | 312.630 comandos iguais; a carga e as transições continuaram |
+| Legenda de um cartão já aquecido, 10 mil repetições | 1.600.000 B | 0 B | 770.370 amostras de texto/caixa/ordem comparadas em PT/EN |
+| Prova solo inativa, 60 mil leituras | 5.280.000 B | 0 B | Mesmos campos da vista, cronômetro e ações |
+| Chuva, leituras de tela no ensaio | 133.140 | 15.568 | Mesmos 58.786 desenhos e 11.181 raycasts; duas câmeras em cada quadro |
+| Áudio espacial, distâncias em 12 mil quadros de carga móvel | 400.769 | 86.351 | Mesma seleção de vozes, ordem, volumes e consultas físicas em bancada |
+| Adereços, raízes no ensaio de 60 mil quadros | 601.923 | 45.217 | Mesma pose e mesmos 601.923 comandos de rotação, inclusive com deriva do pai |
+
+Os números descrevem trechos específicos. Não são somáveis e não representam
+a RAM, uso de CPU ou FPS de uma cena inteira. Trilha, efeitos, minijogos,
+dano, atividades secundárias e futebol passaram por comparação isolada.
+Preferimos não aplicar ideias sem prova: reaproveitar a leitura de uma pose
+no figurino poderia mudar a manga, e otimizar um navegador antigo sem
+referências não melhoraria o caminho ativo da interface.
+
+**Organização:** 60 assistentes Astra 6.3 no esforço Persistente, em rodadas
+de até seis ao mesmo tempo. Parte deles fez revisão independente ou eliminou
+propostas de risco, sem precisar modificar o jogo.
+
+**Aceite no Player:** manter preset, escala, API, plataforma, hardware,
+temperatura, configuração da câmera, relógio, save e percurso idênticos.
+Comparar três pares A/B e B/A, FPS médio e percentis, CPU/GPU frametime,
+RAM/VRAM e passos de coleta de lixo. Usar a captura PNG em uma prova separada
+para não afetar frametime. A meta de 60 FPS no Android continua sendo uma meta.
+
+Na revisão final, o jogo voltou a medir a exposição se o histórico da pausa
+perdeu a textura e passou a atualizar o cabeçalho do futebol ao trocar idioma.
+São correções defensivas, não ganhos de FPS medidos.

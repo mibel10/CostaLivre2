@@ -120,6 +120,10 @@ namespace CostaLivre
                         art.Box("Avental do guarda-corpo", centro + lado * (profundidade * .5f - .06f) - Vector3.up * .25f,
                             Medida(passo + .04f, .44f, profundidade), Musgo, bake: false);
                     }
+                    // Solo do lado interno, sem cobrir água ou atravessar a abertura do portal.
+                    if (!cais)
+                        art.ImprimirRua(HarborBlockout.Marca.Contato, centro - lado * .22f,
+                            passo + .07f, .64f, lateral ? 90f : 0f);
                     art.BatchDecoration(centro + Vector3.up*.21f, Medida(passo,.46f,.37f), Pavement);
                     art.BatchDecoration(centro + Vector3.up*CostaLugares.MiranteDaMare.BarraDoGuardaY,
                         Medida(passo,CostaLugares.MiranteDaMare.BarraDoGuardaAltura,.18f), cais ? Brisa : Stone);

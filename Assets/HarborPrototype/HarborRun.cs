@@ -2634,6 +2634,7 @@ namespace CostaLivre
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
+            exposure = ExposicaoDoPortal(observador, exposure);
             // Suavize a referência durante a passagem. A adaptação dos olhos e o
             // limite final continuam em HarborGraphics, inclusive no perfil leve.
             exposicaoDeReferencia = inMenu ? 0f : CostaCameraViaria.Adaptar(exposicaoDeReferencia,
@@ -4808,7 +4809,8 @@ namespace CostaLivre
         {
             sombrasContato.Atualizar(transform, car == null && grounded ? playerBody : null, car,
                 menu != null && worldReady && !inMenu && !aplicativoSuspenso && !trocandoSlot &&
-                menu.GraphicsPreset >= 2 && menu.PressaoGrafica < 2 && !vehicleMotion.Active);
+                menu.GraphicsPreset >= 1 && menu.PressaoGrafica < 2 && !vehicleMotion.Active,
+                menu == null || menu.GraphicsPreset < 2 || menu.PressaoGrafica != 0);
             if (worldReady)
             {
                 AtualizarApresentacaoDosImpulsos();
@@ -5371,7 +5373,8 @@ namespace CostaLivre
             }
             float walkingFov = menu.ReduzirMovimento ? 0f : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
             float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * ConfortoViario + viaria.Lente +
-                aberturaDePerseguicao * 6f, vehicleCameraBlend);
+                aberturaDePerseguicao * 6f * CostaCameraViaria.FolgaDaLente(boomDistance, distance),
+                vehicleCameraBlend);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
             // Não realimente o filtro da câmera externa com a lente já misturada da cabine.
             if (!snap) fov = Mathf.Lerp(fovDaRua > 0f ? fovDaRua : followCamera.fieldOfView, fov, quick);

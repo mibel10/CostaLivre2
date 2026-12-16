@@ -8,7 +8,7 @@ namespace CostaLivre
         private CostaCameraViaria viaria;
         private CostaManobraViaria manobra;
         private int ultimoQuadroViario = -1;
-        private float rumoViario, exposicaoDeReferencia;
+        private float rumoViario, exposicaoDeReferencia, adaptacaoDoPortal;
         private Vector3 posicaoViaria;
         private float imersaoCabine, inicioDaCabine, limiteNaCalcada, fovDaRua;
         private bool reverSaida;
@@ -21,6 +21,21 @@ namespace CostaLivre
         private Vector3 ultimoFoco, retomarFoco;
         private int quadroDoFoco = -10;
         private bool embarcando;
+
+        private float ExposicaoDoPortal(Vector3 observador, float atual)
+        {
+            // Não escureça a vista do outro jogador, o título, o modo foto
+            // nem uma câmera de roteiro ao atravessar a área de sombra.
+            if (inMenu || secondPlayer != null || photoActive || cinematics?.Active == true || EmCenaDoCais)
+            {
+                adaptacaoDoPortal = 0f;
+                return atual;
+            }
+            float alvo = CostaCameraViaria.PesoDoPortal(observador.x - CostaCity.HighwayX,
+                CostaCity.HighwayEnd - observador.z, observador.y);
+            adaptacaoDoPortal = CostaCameraViaria.AdaptarPortal(adaptacaoDoPortal, alvo, Time.unscaledDeltaTime);
+            return atual + .24f * adaptacaoDoPortal;
+        }
 
         private float ConfortoViario => menu.ReduzirMovimento ? 0f : menu.BalancoCamera;
 

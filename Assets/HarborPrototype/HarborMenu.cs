@@ -1463,7 +1463,7 @@ namespace CostaLivre
             int desfoque = graphics.DesfoqueDoPerfil;
             GUI.enabled &= graphics.MotionBlurSupported;
             string textoDesfoque = !graphics.MotionBlurSupported ? L("Blur: unavailable", "Desfoque: indisponível") :
-                desfoque > 0 ? L("Motion blur: on", "Desfoque de movimento: sim") : L("Motion blur: off", "Desfoque de movimento: não");
+                desfoque > 0 ? L($"Motion blur: {desfoque}%", $"Desfoque: {desfoque}%") : L("Motion blur: off", "Desfoque: não");
             if (MenuButton(new Rect(x, y, 202, 34), textoDesfoque, desfoque > 0, true))
             {
                 if (desfoque > 0)
@@ -1471,8 +1471,8 @@ namespace CostaLivre
                 graphics.SetMotionBlur(desfoque > 0 ? 0 : Mathf.Clamp(PlayerPrefs.GetInt("CostaUltimoDesfoque", 25), 1, 100));
             }
             GUI.enabled = habilitado;
-            string textoTremor = CameraShake > 0 ? L("Camera shake: on", "Tremor da câmera: sim") :
-                L("Camera shake: off", "Tremor da câmera: não");
+            string textoTremor = CameraShake > 0 ? L($"Camera shake: {CameraShake:P0}", $"Tremor: {CameraShake:P0}") :
+                L("Camera shake: off", "Tremor: não");
             if (MenuButton(new Rect(x + 207, y, 187, 34), textoTremor, CameraShake > 0, true))
             {
                 if (CameraShake > 0)

@@ -14,9 +14,11 @@ namespace CostaLivre
         private MaterialPropertyBlock bloco;
         private bool tentouShader;
 
-        internal void Atualizar(Transform pai, HarborCharacter pessoa, CostaVehicle carro, bool permitido)
+        internal void Atualizar(Transform pai, HarborCharacter pessoa, CostaVehicle carro, bool permitido, bool leve)
         {
-            if (!permitido) { Ocultar(); return; }
+            // No perfil econômico, a mancha única do chassi já desenhada
+            // pelo cenário substitui as quatro transparências dos pneus.
+            if (!permitido || (leve && carro != null)) { Ocultar(); return; }
             for (int i = 0; i < renderers.Length; i++)
             {
                 Vector3 ponto = default, normal = default, frente = default;

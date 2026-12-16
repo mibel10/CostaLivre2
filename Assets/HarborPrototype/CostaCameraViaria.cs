@@ -108,6 +108,32 @@ namespace CostaLivre
             return destino + (anterior - destino) * retencao;
         }
 
+        // A cancela do portal permanece fechada. Só muda a leitura da
+        // exposição na aproximação à sombra, não a colisão nem a luz global.
+        internal static float PesoDoPortal(float lateral, float distanciaAntes, float altura)
+        {
+            if (!float.IsFinite(lateral + distanciaAntes + altura) || distanciaAntes < -1.5f) return 0f;
+            return (1f - Suave(3.8f, 8f, Math.Abs(lateral))) *
+                (1f - Suave(1.5f, 13f, distanciaAntes)) *
+                (1f - Suave(3f, 5.5f, altura));
+        }
+
+        internal static float AdaptarPortal(float atual, float alvo, float dt)
+        {
+            if (!float.IsFinite(alvo)) alvo = 0f;
+            alvo = Math.Clamp(alvo, 0f, 1f);
+            if (!float.IsFinite(atual)) atual = 0f;
+            if (!float.IsFinite(dt) || dt <= 0f) return atual;
+            float taxa = alvo > atual ? 1.85f : 3.6f;
+            return alvo + (atual - alvo) * (float)Math.Exp(-taxa * Math.Min(dt, .1f));
+        }
+
+        internal static float FolgaDaLente(float alcance, float desejado)
+        {
+            if (!float.IsFinite(alcance + desejado) || desejado <= 0f) return 0f;
+            return Suave(.53f, .94f, alcance / desejado);
+        }
+
         internal static float Vento(float velocidade, bool moto) =>
             float.IsFinite(velocidade) ? Suave(4.5f, moto ? 28f : 43f, velocidade) * (moto ? 1f : .70f) : 0f;
     }

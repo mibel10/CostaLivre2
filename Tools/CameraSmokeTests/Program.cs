@@ -33,6 +33,30 @@ Check(CostaDesfoque.Percentual(30, 2, 2, false, false, false, 0) == 0 &&
       CostaDesfoque.Percentual(30, 2, 0, true, false, false, 0) == 0 &&
       CostaDesfoque.Percentual(30, 2, 0, false, true, false, 0) == 0, "sem padrão caro sob pressão ou preset leve");
 
+Check(CostaCameraViaria.PesoDoPortal(0f, 1f, 2f) == 1f, "portal center");
+foreach (var point in new[] { (9f, 1f, 2f), (0f, 15f, 2f), (0f, 1f, 7f), (0f, -2f, 2f), (float.NaN, 0f, 0f) })
+    Check(CostaCameraViaria.PesoDoPortal(point.Item1, point.Item2, point.Item3) == 0f, "portal outside");
+float expectedPortal = 1f - (float)Math.Exp(-1.85f);
+foreach (int hz in new[] { 24, 30, 45, 60, 90, 120, 144 })
+{
+    float level = 0f;
+    for (int i = 0; i < hz; ++i)
+        level = CostaCameraViaria.AdaptarPortal(level, 1f, 1f / hz);
+    Check(Near(level, expectedPortal), "portal adaptation must not depend on refresh rate");
+    for (int i = 0; i < hz; ++i)
+        level = CostaCameraViaria.AdaptarPortal(level, 0f, 1f / hz);
+    Check(Near(level, expectedPortal * (float)Math.Exp(-3.6f)), "daylight recovery");
+}
+Check(CostaCameraViaria.FolgaDaLente(1f, 5f) == 0f &&
+      CostaCameraViaria.FolgaDaLente(5f, 5f) == 1f, "cinematic lens in a tight/open path");
+float previousLens = 0f;
+for (int i = 0; i <= 100; i++)
+{
+    float value = CostaCameraViaria.FolgaDaLente(i * .05f, 5f);
+    Check(value >= previousLens && value <= 1f, "camera clearance blend must be bounded and monotone");
+    previousLens = value;
+}
+
 var reference = Drive(60, 25f, 42f, 5f, 8f, 0f, .65f);
 Check(reference.Curva > 0f && reference.Lado > 0f, "the bend must become visible");
 foreach (int hz in new[] { 24, 30, 45, 60, 90, 120, 144 })

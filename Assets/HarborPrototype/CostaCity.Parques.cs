@@ -44,6 +44,7 @@ namespace CostaLivre
             for (int i=0;i<3;i++)
             {
                 Vector3 banco = new(x-2.15f,0,z+8+i*13);
+                art.ImprimirRua(HarborBlockout.Marca.Contato, banco, .96f, 2.76f);
                 art.Box("Banco da alameda",banco+Vector3.up*.22f,new(.62f,.44f,2.32f),Stone,true);
                 art.BatchDecoration(banco+Vector3.up*.46f,new(.69f,.058f,2.36f),Argila);
                 art.BatchDecoration(banco+new Vector3(-.272f,.67f,0),new(.094f,.48f,2.33f),cor);

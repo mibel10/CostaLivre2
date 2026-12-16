@@ -255,16 +255,37 @@ namespace CostaLivre
                 }
                 float raio = 0f;
                 long vertices = 0, indices = 0;
+                Mesh anterior = null;
+                int submalhaAnterior = 0, verticesDaMalha = 0;
+                uint indicesDaSubmalha = 0;
+                Bounds limites = default;
                 foreach (CombineInstance fonte in grupo)
                 {
-                    vertices += fonte.mesh.vertexCount;
-                    indices += fonte.mesh.GetIndexCount(fonte.subMeshIndex);
-                    Bounds b = fonte.mesh.bounds;
+                    // Uma resolução de Mesh por fonte. Os cubos e módulos
+                    // vizinhos costumam usar a mesma malha; reuse só neste lote.
+                    Mesh malha = fonte.mesh;
+                    int submalha = fonte.subMeshIndex;
+                    if (malha is null || !ReferenceEquals(anterior, malha))
+                    {
+                        verticesDaMalha = malha.vertexCount;
+                        indicesDaSubmalha = malha.GetIndexCount(submalha);
+                        limites = malha.bounds;
+                        anterior = malha;
+                        submalhaAnterior = submalha;
+                    }
+                    else if (submalha != submalhaAnterior)
+                    {
+                        indicesDaSubmalha = malha.GetIndexCount(submalha);
+                        submalhaAnterior = submalha;
+                    }
+                    vertices += verticesDaMalha;
+                    indices += indicesDaSubmalha;
                     Matrix4x4 m = fonte.transform;
-                    Vector3 x = m.MultiplyVector(new Vector3(b.extents.x, 0f, 0f));
-                    Vector3 z = m.MultiplyVector(new Vector3(0f, 0f, b.extents.z));
-                    Vector3 y = m.MultiplyVector(new Vector3(0f, b.extents.y, 0f));
-                    Vector3 c = m.MultiplyPoint3x4(b.center);
+                    Vector3 e = limites.extents;
+                    Vector3 x = m.MultiplyVector(new Vector3(e.x, 0f, 0f));
+                    Vector3 z = m.MultiplyVector(new Vector3(0f, 0f, e.z));
+                    Vector3 y = m.MultiplyVector(new Vector3(0f, e.y, 0f));
+                    Vector3 c = m.MultiplyPoint3x4(limites.center);
                     raio = Mathf.Max(raio, Horizontal(c) + Horizontal(x) + Horizontal(y) + Horizontal(z));
                 }
                 partes.Add(new Parte {

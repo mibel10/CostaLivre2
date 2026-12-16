@@ -64,26 +64,26 @@ namespace CostaLivre
             return lider;
         }
 
+        private bool EsquadraoOcupado(int grupo)
+        {
+            // Conta também a conexão em processo de queda, até entrar no cache de retomada.
+            foreach (var membro in peers)
+                if (membro.Ready && !membro.Pose.police && membro.Pose.squad == grupo)
+                    return true;
+            foreach (var ausente in disconnected.Values)
+                if (ausente.State.Pose.squad == grupo)
+                    return true;
+            return false;
+        }
+
         private void PrepararPoliticaEsquadrao()
         {
-            // IDs de jogadores crescem na sala. Limpa somente grupos sem membros
-            // ativos ou retomada em cache antes de inserir um grupo novo.
             if (politicasEsquadrao.Count < MaxPlayers * 5)
                 return;
             var remover = new System.Collections.Generic.List<int>();
-            foreach (var par in politicasEsquadrao)
-            {
-                if (LiderDoEsquadrao(par.Key) > 0)
-                    continue;
-                bool salvo = false;
-                foreach (var ausente in disconnected.Values)
-                    if (ausente.State.Pose.squad == par.Key)
-                    {
-                        salvo = true;
-                        break;
-                    }
-                if (!salvo) remover.Add(par.Key);
-            }
+            foreach (int grupo in politicasEsquadrao.Keys)
+                if (!EsquadraoOcupado(grupo))
+                    remover.Add(grupo);
             foreach (int id in remover)
                 politicasEsquadrao.Remove(id);
         }
@@ -269,6 +269,13 @@ namespace CostaLivre
             if (peer.Pose.police || id < 0)
                 return;
             politicasEsquadrao.TryGetValue(id, out var politica);
+            // A mesma pessoa volta a criar pelo próprio ID. Não herdar o cadeado
+            // e as remoções de uma equipe já dissolvida, mesmo em salas pequenas.
+            if (politica != null && !convidado && id == peer.Pose.id && peer.Pose.squad == 0 && !EsquadraoOcupado(id))
+            {
+                politicasEsquadrao.Remove(id);
+                politica = null;
+            }
             if (!convidado && politica != null && (politica.Privado || politica.Removidos.Contains(peer.ResumeKey)) &&
                 peer.Pose.squad != id)
                 return;

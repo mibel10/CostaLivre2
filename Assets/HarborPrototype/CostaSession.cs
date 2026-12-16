@@ -1846,6 +1846,9 @@ namespace CostaLivre
                             ResetMotion(peer);
                             peer.BancoAoCair = saved.BancoAoCair;
                             peer.NextRoll = saved.NextRoll;
+                            peer.ProximoConviteEquipe = saved.ProximoConviteEquipe;
+                            peer.NextSquadPing = saved.NextSquadPing;
+                            peer.NextChat = saved.NextChat;
                             peer.Travessia.ParkourReady = saved.Travessia.ParkourReady;
                             peer.RecoverAfter = saved.RecoverAfter;
                             peer.Stamina = saved.Stamina;

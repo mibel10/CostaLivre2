@@ -54,6 +54,14 @@ namespace CostaLivre
             internal bool NaRampa;
             private float tempoSemAvanco;
 
+            // Um piso elevado pode interromper a queda antes de chegar a Y=0.
+            // Preserve o impacto uma única vez, sem acumular gravidade no apoio.
+            internal void Colidir(float sinal, ref float impacto)
+            {
+                if (sinal < 0f) impacto = Mathf.Max(impacto, -Velocidade);
+                this = default;
+            }
+
             internal float Passo(Vector3 posicao, float dt, out float impacto)
             {
                 impacto = 0f;

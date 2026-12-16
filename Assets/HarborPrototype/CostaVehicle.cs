@@ -1570,6 +1570,19 @@ namespace CostaLivre
         {
             Vector3 posicao = Root.position;
             float y = vooDaRampa.Passo(posicao, dt, out float impacto);
+            // A rampa é analítica, mas o trajeto vertical também precisa
+            // respeitar lajes, passarelas e o teto dos túneis no modo local.
+            float curso = Mathf.Abs(y - posicao.y);
+            if (curso > 0f)
+            {
+                float sinal = Mathf.Sign(y - posicao.y);
+                float livre = SimulatedTravel(posicao, Root.rotation, Vector3.up * sinal, curso);
+                if (livre < curso)
+                {
+                    y = posicao.y + sinal * livre;
+                    vooDaRampa.Colidir(sinal, ref impacto);
+                }
+            }
             if (impacto > 5f) RegisterDamage(true, impacto * 2f);
             if (!IsBike && impacto > 8f && Mathf.Abs(Slip) > 7f) ComecarCapotamento(Mathf.Sign(Slip));
 

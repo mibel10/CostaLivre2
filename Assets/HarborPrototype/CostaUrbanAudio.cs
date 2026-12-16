@@ -211,8 +211,7 @@ namespace CostaLivre
                 PickMotors(localCar, activity > .05f, activity > .65f && !prioridade && !palcoOcupado && heat == 0 && passagem > .35f);
                 motorsAt = now + .21f;
             }
-            foreach (Motor motor in motors)
-                UpdateMotor(motor, localCar, blend, player);
+            AtualizarMotores(localCar, blend, player);
 
             // A sirene de fundo só representa uma ocorrência distante.
             // As duas viaturas mais próximas já têm voz própria.
@@ -462,12 +461,15 @@ namespace CostaLivre
                         CostaVehicle a = selected[j-1], b = selected[j];
                         if (a == null || b == null || distancias[j] > 26f*26f ||
                             Mathf.Abs(a.Speed) > .9f || Mathf.Abs(b.Speed) > .9f) continue;
-                        Vector3 fila = b.Root.position - a.Root.position;
-                        if (fila.sqrMagnitude > 10f*10f || fila.sqrMagnitude < 3f*3f ||
-                            Vector3.Dot(a.Root.forward, b.Root.forward) < .8f) continue;
-                        float alinhamento = Vector3.Dot(fila.normalized, a.Root.forward);
+                        Vector3 posB = b.Root.position, posA = a.Root.position;
+                        Vector3 fila = posB - posA;
+                        float separacao = fila.sqrMagnitude;
+                        if (separacao > 10f*10f || separacao < 3f*3f) continue;
+                        Vector3 frente = a.Root.forward;
+                        if (Vector3.Dot(frente, b.Root.forward) < .8f) continue;
+                        float alinhamento = Vector3.Dot(fila.normalized, frente);
                         if (Mathf.Abs(alinhamento) < .83f) continue;
-                        effects.PlayAt(CostaEffects.Cue.Buzina, (alinhamento > 0 ? a : b).Root.position, .23f);
+                        effects.PlayAt(CostaEffects.Cue.Buzina, alinhamento > 0 ? posA : posB, .23f);
                         buzinaEm = Time.unscaledTime + Between(12f, 24f);
                         break;
                     }
@@ -496,18 +498,33 @@ namespace CostaLivre
             }
         }
 
-        private void UpdateMotor(Motor motor, CostaVehicle localCar, float blend, Vector3 jogador = default)
+        private void AtualizarMotores(CostaVehicle localCar, float blend, Vector3 jogador, bool silenciar = false)
+        {
+            // Posição da câmera apenas para a absorção do ar. Não confundir
+            // com a do jogador (efeito de passagem), nem reter entre quadros.
+            Vector3? ouvinte = null;
+            foreach (Motor motor in motors)
+            {
+                if (silenciar) motor.Desired = null;
+                UpdateMotor(motor, localCar, blend, jogador, ref ouvinte);
+            }
+        }
+
+        private void UpdateMotor(Motor motor, CostaVehicle localCar, float blend, Vector3 jogador, ref Vector3? ouvinte)
         {
             bool Inativo(CostaVehicle v) => v == localCar || v.Root == null || !v.Root.gameObject.activeInHierarchy;
-            if (motor.Desired != null && Inativo(motor.Desired)) motor.Desired = null;
+            // Enquanto a voz segue o mesmo carro, consultar a hierarquia uma só vez.
+            bool mesmo = motor.Vehicle == motor.Desired;
+            if (!mesmo && motor.Desired != null && Inativo(motor.Desired)) motor.Desired = null;
             if (motor.Vehicle != null && Inativo(motor.Vehicle))
             {
+                if (mesmo) motor.Desired = null;
                 motor.Voice.Stop();
                 motor.Vehicle = null;
                 motor.Gain = 0f;
             }
             if (motor.Vehicle == null && motor.Desired == null) return;
-            bool keep = motor.Vehicle != null && motor.Vehicle == motor.Desired && motor.Vehicle != localCar;
+            bool keep = mesmo && motor.Vehicle != null;
             motor.Gain = Mathf.Lerp(motor.Gain, keep ? presence * mixDePrioridade *
                 (.20f + .04f * bairros.y - .08f * bairros.z) : 0, blend);
             if (!keep && motor.Gain < .004f)
@@ -530,13 +547,13 @@ namespace CostaLivre
                 CostaVehicle.Style.Arraia => .78f, CostaVehicle.Style.Kombi => .61f,
                 CostaVehicle.Style.Compact => .85f, _ => car.IsBike ? .76f : .71f
             };
-            float distancia = Vector3.Distance(point, jogador);
+            float distancia = keep ? Vector3.Distance(point, jogador) : -1f;
             float passagem = keep ? EfeitoDePassagem(motor.DistanciaAnterior, distancia, Time.unscaledDeltaTime) : 1f;
-            motor.DistanciaAnterior = keep ? distancia : -1f;
+            motor.DistanciaAnterior = distancia;
             float rotacao = (baseDoMotor + speed * (car.IsBike ? .72f : .83f)) * passagem;
             motor.Pitch = Mathf.Lerp(motor.Pitch, rotacao, blend);
             float gain = motor.Gain * (.71f + speed * .41f);
-            if (!motor.Voice.Playing && keep)
+            if (keep && !motor.Voice.Playing)
             {
                 AudioClip clip = AmostraDeMotor(car);
                 if (clip != null && clip.loadState == AudioDataLoadState.Loaded)
@@ -550,7 +567,8 @@ namespace CostaLivre
             }
             if (motor.Voice.Playing)
             {
-                motor.Voice.AtenuarPeloAr(Mathf.InverseLerp(8f, 45f, Vector3.Distance(point, space.Listener)) * .72f);
+                ouvinte ??= space.Listener;
+                motor.Voice.AtenuarPeloAr(Mathf.InverseLerp(8f, 45f, Vector3.Distance(point, ouvinte.Value)) * .72f);
                 motor.Voice.Move(point, gain, motor.Pitch);
                 motor.Voice.Update(space, blend, .18f);
             }
@@ -659,11 +677,7 @@ namespace CostaLivre
             proximaAmostraDaZona = 0f;
             AtualizarConversa(Vector3.zero, false, 0f, Time.unscaledTime, blend);
             SilenciarSirene(blend);
-            foreach (Motor motor in motors)
-            {
-                motor.Desired = null;
-                UpdateMotor(motor, null, blend);
-            }
+            AtualizarMotores(null, blend, default, silenciar: true);
         }
 
         private void SilenciarSirene(float blend)

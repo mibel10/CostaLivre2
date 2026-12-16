@@ -21,8 +21,9 @@ namespace CostaLivre
         internal void Adicionar(GameObject objeto, Tipo tipo)
         {
             Transform t = objeto.transform;
+            Vector3 ponto = t.position;
             aderecos.Add(new Adereco { objeto = t, rotacao = t.localRotation, posicao = t.localPosition,
-                tipo = tipo, fase = Mathf.Repeat(t.position.x * 1.43f + t.position.z * 1.87f, 6.283185f) });
+                tipo = tipo, fase = Mathf.Repeat(ponto.x * 1.43f + ponto.z * 1.87f, 6.283185f) });
         }
 
         internal static float CampoDeVento(Vector3 pos, float tempo)
@@ -47,9 +48,14 @@ namespace CostaLivre
                 float distancia2 = (camera - ponto).sqrMagnitude;
                 if (distancia2 >= 58f * 58f)
                     continue;
-                float perto = Mathf.Clamp01(1f - (jogador - ponto).magnitude / 2.6f);
-                item.resposta = Mathf.MoveTowards(item.resposta, perto, dt * (perto > item.resposta ? 4f : 1.2f));
-                float envelope = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(42f * 42f, 58f * 58f, distancia2));
+                // Fora do alcance só resta dissipar a resposta anterior. O vento continua em movimento.
+                float distanciaJogador2 = (jogador - ponto).sqrMagnitude;
+                float perto = distanciaJogador2 >= 2.6f * 2.6f ? 0f :
+                    Mathf.Clamp01(1f - Mathf.Sqrt(distanciaJogador2) / 2.6f);
+                if (perto != 0f || item.resposta != 0f)
+                    item.resposta = Mathf.MoveTowards(item.resposta, perto, dt * (perto > item.resposta ? 4f : 1.2f));
+                float envelope = distancia2 <= 42f * 42f ? 1f :
+                    1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(42f * 42f, 58f * 58f, distancia2));
                 float campo = CampoDeVento(ponto, agora);
                 float vibracao = Mathf.Sin(agora * 3.23f + item.fase);
                 float vento = envelope * forca * (.76f * campo + .24f * vibracao);

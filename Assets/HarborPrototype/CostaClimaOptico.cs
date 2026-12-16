@@ -46,11 +46,15 @@ namespace CostaLivre
             {
                 Vector3 posicao = camera.transform.position;
                 var plano = new Vector2(posicao.x, posicao.z);
-                float marina = (Marina - plano).sqrMagnitude, tunel = (Tunel - plano).sqrMagnitude;
-                if (marina < 115f * 115f)
-                    nova = new Vector4(Marina.x, Marina.y, 27f, umidade);
-                else if (tunel < 95f * 95f)
-                    nova = new Vector4(Tunel.x, Tunel.y, 17f, umidade * .94f);
+                float forca = umidade * CostaClimaVisual.PesoDaBruma((Marina - plano).sqrMagnitude, true);
+                if (forca > PesoAtivo)
+                    nova = new Vector4(Marina.x, Marina.y, 27f, forca);
+                else
+                {
+                    forca = umidade * .94f * CostaClimaVisual.PesoDaBruma((Tunel - plano).sqrMagnitude, false);
+                    if (forca > PesoAtivo)
+                        nova = new Vector4(Tunel.x, Tunel.y, 17f, forca);
+                }
             }
             if (brumaAtual != nova)
             {
@@ -86,16 +90,21 @@ namespace CostaLivre
                 float distanciaTraseira = carro.BodyLength * .53f;
                 Vector3 escape = t.TransformPoint(new Vector3(.34f, .35f, -distanciaTraseira));
                 Vector3 direcaoDoAr = t.forward;
-                float d = (olho - escape).sqrMagnitude;
-                mostrarEscape = d > 2.25f && d < 16f * 16f &&
-                    Vector3.Dot(olho - escape, direcaoDoAr) < -.30f;
-                if (mostrarEscape)
+                Vector3 ateOlho = olho - escape;
+                float pesoEscape = calorAtual * CostaClimaVisual.PesoDoEscape(ateOlho.sqrMagnitude,
+                    Vector3.Dot(ateOlho, direcaoDoAr), olho.y);
+                if (pesoEscape > PesoAtivo)
                 {
                     float motor = Mathf.Lerp(.40f, 1f, Mathf.Clamp01(carro.Speed / 27f));
-                    float alcance = Mathf.Lerp(.35f, .70f, motor);
-                    Vector3 posicao = escape - direcaoDoAr * alcance;
-                    posicao.y += .25f;
-                    Posicionar(0, posicao, olho, new Vector2(.62f + motor * .46f, .61f), calorAtual * motor);
+                    float intensidade = pesoEscape * motor;
+                    if (intensidade > PesoAtivo)
+                    {
+                        float alcance = Mathf.Lerp(.35f, .70f, motor);
+                        Vector3 posicao = escape - direcaoDoAr * alcance;
+                        posicao.y += .25f;
+                        Posicionar(0, posicao, olho, new Vector2(.62f + motor * .46f, .61f), intensidade);
+                        mostrarEscape = true;
+                    }
                 }
             }
             Mostrar(0, mostrarEscape);
@@ -103,13 +112,13 @@ namespace CostaLivre
             // Um recorte longe e rente ao asfalto, sem retângulo sobre céu,
             // jogador ou veículo. Limita-se à laje plana existente do porto.
             Vector3 arDaRua = olho + eixoXz.normalized * 22f;
-            float rampa = 1f - Mathf.InverseLerp(2.6f, 5f, olho.y);
-            bool mostrarRua = rampa > 0f && Mathf.Abs(arDaRua.x) < 19f && Mathf.Abs(arDaRua.z) < 18f;
+            float pesoRua = calorAtual * CostaClimaVisual.PesoDoAsfalto(arDaRua.x, arDaRua.z, olho.y) * .45f;
+            bool mostrarRua = pesoRua > PesoAtivo;
             Mostrar(1, mostrarRua);
             if (mostrarRua)
             {
                 arDaRua.y = .23f;
-                Posicionar(1, arDaRua, olho, new Vector2(5.8f, .55f), calorAtual * rampa * .45f);
+                Posicionar(1, arDaRua, olho, new Vector2(5.8f, .55f), pesoRua);
             }
         }
 

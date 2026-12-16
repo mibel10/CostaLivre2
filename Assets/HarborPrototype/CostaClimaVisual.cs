@@ -56,9 +56,37 @@ namespace CostaLivre
         {
             float sol = Suave((Unidade(alturaSolar) - .51f) / .28f);
             float seco = 1f - Suave(Math.Max(Unidade(chuva) * 2.4f, Unidade(umidade)) / .28f);
-            float claro = 1f - Suave(Unidade(nuvens) / .85f);
+            // HarborRun desativa a miragem a 58% de cobertura.
+            // Preserve o calor comum, mas termine a curva antes desse corte.
+            float teto = Unidade(nuvens);
+            float claro = (1f - Suave(teto / .85f)) * Suave((.58f - teto) / .12f);
             return sol * seco * claro;
         }
+
+        // Deixe o volume desaparecer antes de desligar o passe, sem aumentar
+        // o alcance nem custo de amostragem. A distância já vem ao quadrado.
+        internal static float PesoDaBruma(float distancia2, bool marina)
+        {
+            const float faixaMarina = 115f * 115f - 83f * 83f;
+            const float faixaTunel = 95f * 95f - 63f * 63f;
+            return marina ? Suave((115f * 115f - distancia2) / faixaMarina)
+                          : Suave((95f * 95f - distancia2) / faixaTunel);
+        }
+
+        // A fita fica a 22 m da câmera. Uma guinada lateral cruza a laje
+        // depressa: dissolver a distorção nos 5 m finais de cada borda.
+        internal static float PesoDoAsfalto(float x, float z, float altura)
+        {
+            float margem = Math.Min(19f - Math.Abs(x), 18f - Math.Abs(z));
+            return Suave(margem / 5f) * Unidade((5f - altura) / 2.4f);
+        }
+
+        // Lente na cabine ou na lateral não deve ver calor à frente do escapamento.
+        // Mantém a zona de segurança original e dissolve antes de sair dela.
+        internal static float PesoDoEscape(float distancia2, float frente, float altura) =>
+            Suave((distancia2 - 2.25f) / (6.25f - 2.25f)) *
+            Suave((16f * 16f - distancia2) / (16f * 16f - 12f * 12f)) *
+            Suave((-frente - .30f) / 1.2f) * Suave((6f - altura) / 1.5f);
 
         private static float Suave(float x)
         {

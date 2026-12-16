@@ -25,6 +25,11 @@ namespace CostaLivre
         private int inCount;
         private int outCount;
         private byte[] latestState;
+        // Só a conexão dona reutiliza este buffer. Nunca guardar o estado
+        // pendente nem o que o transporte ainda está lendo na reserva.
+        // A segunda vaga só é usada se houve sobreposição ou substituição:
+        // no máximo 2 x (Limit + 4) por conexão, sem pré-alocação.
+        private byte[] reservaEstado, reservaSobreposta;
         private readonly byte[] initialFrame;
         private int closed;
         private int dropWarnTick;
@@ -143,12 +148,23 @@ namespace CostaLivre
             if (length > Limit)
                 return length - Limit;
 
-            byte[] frame = AllocateFrame(length);
+            byte[] frame = Interlocked.Exchange(ref reservaEstado, null) ??
+                Interlocked.Exchange(ref reservaSobreposta, null);
+            if (frame == null || frame.Length < length + 4)
+                frame = new byte[((length + 1023) & ~1023) + 4];
+            GravarCabecalho(frame, length);
             Buffer.BlockCopy(shared, 0, frame, 4, sharedLength - 1);
             frame[sharedLength + 3] = (byte)',';
-            Encoding.UTF8.GetBytes(personal, 1, personal.Length - 1, frame, sharedLength + 4);
-            // One queue marker represents the newest state waiting to be sent.
-            if (Interlocked.Exchange(ref latestState, frame) == null)
+            int escritos = Encoding.UTF8.GetBytes(personal, 1, personal.Length - 1, frame, sharedLength + 4);
+            // O primeiro caractere do JSON é '{'. Não expor bytes antigos
+            // nem se o chamador entregar outro prefixo de vários bytes.
+            if (escritos < length - sharedLength)
+                Array.Clear(frame, sharedLength + 4 + escritos, length - sharedLength - escritos);
+            // Um só marcador de fila representa sempre o estado mais recente.
+            var anterior = Interlocked.Exchange(ref latestState, frame);
+            if (anterior != null)
+                DevolverEstado(anterior);
+            else
             {
                 outgoing.Enqueue(null);
                 if (!datagram)
@@ -166,7 +182,7 @@ namespace CostaLivre
             }
             try
             {
-                await WriteFrame(Encode(text, Encoding.UTF8.GetByteCount(text))).ConfigureAwait(false);
+                await WriteFrame(new ArraySegment<byte>(Encode(text, Encoding.UTF8.GetByteCount(text)))).ConfigureAwait(false);
             }
             catch (Exception exception) when (NetworkException(exception))
             {
@@ -177,29 +193,85 @@ namespace CostaLivre
             }
         }
 
-        internal bool TakeOutgoing(out byte[] frame)
+        private void DevolverEstado(byte[] frame)
         {
-            while (outgoing.TryDequeue(out frame))
+            if (Closed) return;
+            if (Interlocked.CompareExchange(ref reservaEstado, frame, null) != null)
+                Interlocked.Exchange(ref reservaSobreposta, frame);
+            if (Closed) LimparReservas(); // Dispose simultâneo à devolução.
+        }
+
+        private void LimparReservas()
+        {
+            Interlocked.Exchange(ref reservaEstado, null);
+            Interlocked.Exchange(ref reservaSobreposta, null);
+        }
+
+        private bool Retirar(out ArraySegment<byte> pacote, out bool estado)
+        {
+            while (outgoing.TryDequeue(out var frame))
             {
-                if (frame == null)
+                estado = frame == null;
+                if (estado)
+                {
                     frame = Interlocked.Exchange(ref latestState, null);
+                    if (frame == null) continue;
+                    pacote = new ArraySegment<byte>(frame, 0, LerTamanho(frame) + 4);
+                }
                 else
                 {
                     Interlocked.Decrement(ref outCount);
                     if (datagram && frame == Volatile.Read(ref poseNaFila))
                         Volatile.Write(ref poseNaFila, null);
+                    pacote = new ArraySegment<byte>(frame);
                 }
-                if (frame != null)
-                    return true;
+                return true;
             }
+            pacote = default;
+            estado = false;
             return false;
+        }
+
+        // Consumidor que retém o pacote: entregar propriedade da matriz exata.
+        internal bool TakeOutgoing(out byte[] frame)
+        {
+            if (!Retirar(out var pacote, out bool estado))
+            {
+                frame = null;
+                return false;
+            }
+            frame = pacote.Array;
+            if (estado && pacote.Count < frame.Length)
+            {
+                frame = pacote.ToArray();
+                DevolverEstado(pacote.Array);
+            }
+            return true;
+        }
+
+        // O KCP copia os fragmentos antes do retorno de Send. O transporte
+        // assíncrono em WriteLoop só pode devolver o buffer após o await.
+        internal bool EnviarDatagrama(Func<byte[], int, int, int> enviar)
+        {
+            if (!datagram || Closed || !Retirar(out var pacote, out bool estado)) return false;
+            try
+            {
+                if (enviar(pacote.Array, pacote.Offset, pacote.Count) >= 0)
+                    return true;
+                Dispose();
+                return false;
+            }
+            finally
+            {
+                if (estado) DevolverEstado(pacote.Array);
+            }
         }
 
         internal bool ReceiveDatagram(byte[] frame, int size)
         {
             if (Closed || frame == null || size <= 4 || size > Limit + 4 || size > frame.Length)
                 return false;
-            int length = (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];
+            int length = LerTamanho(frame);
             if (length != size - 4)
                 return false;
             if (Interlocked.Increment(ref inCount) > 96)
@@ -211,16 +283,16 @@ namespace CostaLivre
             return true;
         }
 
-        private async Task WriteFrame(byte[] frame)
+        private async Task WriteFrame(ArraySegment<byte> frame)
         {
             // Reject também envia: nunca sobrepor dois envios no mesmo socket.
             await writing.WaitAsync(cancel.Token).ConfigureAwait(false);
             try
             {
                 if (websocket == null)
-                    await stream.WriteAsync(frame, 0, frame.Length, cancel.Token).ConfigureAwait(false);
+                    await stream.WriteAsync(frame.Array, frame.Offset, frame.Count, cancel.Token).ConfigureAwait(false);
                 else
-                    await websocket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, cancel.Token).ConfigureAwait(false);
+                    await websocket.SendAsync(frame, WebSocketMessageType.Binary, true, cancel.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -242,11 +314,19 @@ namespace CostaLivre
         private static byte[] AllocateFrame(int length)
         {
             byte[] frame = new byte[length + 4];
+            GravarCabecalho(frame, length);
+            return frame;
+        }
+
+        private static int LerTamanho(byte[] frame) =>
+            (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];
+
+        private static void GravarCabecalho(byte[] frame, int length)
+        {
             frame[0] = (byte)(length >> 24);
             frame[1] = (byte)(length >> 16);
             frame[2] = (byte)(length >> 8);
             frame[3] = (byte)length;
-            return frame;
         }
 
         private async Task ReadLoop()
@@ -274,7 +354,7 @@ namespace CostaLivre
                     }
 
                     await ReadExact(header, header.Length).ConfigureAwait(false);
-                    int length = (header[0] << 24) | (header[1] << 16) | (header[2] << 8) | header[3];
+                    int length = LerTamanho(header);
                     if (length <= 0 || length > Limit || Interlocked.Increment(ref inCount) > 96)
                         break;
 
@@ -318,7 +398,7 @@ namespace CostaLivre
         {
             if (total < 5)
                 throw new InvalidDataException("Incomplete WebSocket wire frame.");
-            int length = (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];
+            int length = LerTamanho(frame);
             if (length <= 0 || length > Limit || length != total - 4)
                 throw new InvalidDataException("WebSocket wire framing mismatch.");
             if (Interlocked.Increment(ref inCount) > 96)
@@ -349,8 +429,15 @@ namespace CostaLivre
                 while (!Closed)
                 {
                     await pending.WaitAsync(cancel.Token).ConfigureAwait(false);
-                    if (TakeOutgoing(out byte[] frame))
-                        await WriteFrame(frame).ConfigureAwait(false);
+                    if (!Retirar(out var pacote, out bool estado)) continue;
+                    try
+                    {
+                        await WriteFrame(pacote).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        if (estado) DevolverEstado(pacote.Array);
+                    }
                 }
             }
             catch (Exception exception) when (NetworkException(exception))
@@ -376,6 +463,7 @@ namespace CostaLivre
         {
             if (Interlocked.Exchange(ref closed, 1) == 0)
             {
+                LimparReservas();
                 cancel.Cancel();
                 client?.Close();
                 websocket?.Dispose();

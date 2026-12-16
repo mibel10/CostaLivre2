@@ -269,6 +269,18 @@ using (var prazoPose = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
     Check(await Esperar(par, prazoPose.Token) == "A");
     Check(await Esperar(par, prazoPose.Token) == "B");
 }
+QuadrosNaFila.Testar(Check);
+await QuadrosNaFila.TestarTcpFracionado(Check);
+using (var prazoEstado = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+{
+    var mundo = Encoding.UTF8.GetBytes("{\"mapa\":\"São João\"}");
+    foreach (int tamanho in new[] { 31000, 4, 2100, 7 })
+    {
+        string nome = new string('x', tamanho);
+        tcp.SendState(mundo, "{\"nome\":\"" + nome + "\"}");
+        Check(await Esperar(par, prazoEstado.Token) == "{\"mapa\":\"São João\",\"nome\":\"" + nome + "\"}");
+    }
+}
 CostaSession.TestarEventos(Check);
 CostaSession.TestarAdmissao(Check);
 CostaSession.TestarRetomada(Check);

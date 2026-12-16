@@ -100,6 +100,7 @@ namespace CostaLivre
             private sealed class Ponta
             {
                 internal Kcp canal;
+                internal Func<byte[], int, int, int> enviar;
                 internal readonly CostaWire wire = new();
                 internal int ultimo;
             }
@@ -144,6 +145,7 @@ namespace CostaLivre
                     int chegada = agora + rtt / 2 + sorteio.Next(-rtt / 10, rtt / 10 + 1);
                     pendentes.Enqueue((b, bytes.AsSpan(0, tam).ToArray()), (chegada, enviados));
                 });
+                a.enviar = a.canal.Send;
                 pontas.Add(a);
             }
 
@@ -171,8 +173,9 @@ namespace CostaLivre
                             continue;
                         }
                         int limite = Transporte.LimiteDaFila(canal);
-                        for (int i = 0; i < 8 && canal.WaitSnd < limite && p.wire.TakeOutgoing(out var quadro); i++)
-                            Verificar(canal.Send(quadro, 0, quadro.Length) >= 0, "envio KCP");
+                        for (int i = 0; i < 8 && canal.WaitSnd < limite; i++)
+                            if (!p.wire.EnviarDatagrama(p.enviar)) break;
+                        Verificar(!p.wire.Closed, "envio KCP");
                         filaMaxima = Math.Max(filaMaxima, canal.WaitSnd);
                         canal.Update((uint)agora);
                         while (canal.PeekSize() > 0)

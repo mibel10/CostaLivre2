@@ -39,6 +39,7 @@ namespace CostaLivre
         private sealed class Peer
         {
             internal Kcp Channel;
+            internal Func<byte[], int, int, int> Enviar;
             internal CostaWire Wire;
             internal long LastPacket;
             internal long NextHandshake;
@@ -206,7 +207,7 @@ namespace CostaLivre
         {
             var endpoint = new IPEndPoint(address, port);
             var channel = CriarCanal((bytes, length) => udp.Send(bytes, length, endpoint));
-            var peer = new Peer { Channel = channel, Wire = new CostaWire(), LastPacket = clock.ElapsedMilliseconds };
+            var peer = new Peer { Channel = channel, Enviar = channel.Send, Wire = new CostaWire(), LastPacket = clock.ElapsedMilliseconds };
             peers.Add(port, peer);
             return peer;
         }
@@ -258,15 +259,11 @@ namespace CostaLivre
                             peer.NextHandshake = now + 125;
                         }
                         int limite = LimiteDaFila(peer.Channel);
-                        for (int i = 0; i < 8 && peer.Channel.WaitSnd < limite && peer.Wire.TakeOutgoing(out byte[] frame); i++)
+                        for (int i = 0; i < 8 && peer.Channel.WaitSnd < limite; i++)
                         {
                             try
                             {
-                                if (peer.Channel.Send(frame, 0, frame.Length) < 0)
-                                {
-                                    peer.Wire.Dispose();
-                                    break;
-                                }
+                                if (!peer.Wire.EnviarDatagrama(peer.Enviar)) break;
                             }
                             catch (Exception error)
                             {

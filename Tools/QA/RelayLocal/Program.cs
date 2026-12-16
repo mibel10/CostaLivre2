@@ -171,6 +171,13 @@ async Task Trocar(CostaWire host, CostaWire convidado)
     await Receber(host, "Píer");
     host.SendState(Encoding.UTF8.GetBytes("{\"sala\":42}"), "{\"nome\":\"João\"}");
     await Receber(convidado, "{\"sala\":42,\"nome\":\"João\"}");
+    // O mesmo socket reutiliza o buffer, mas não envia a sobra do quadro grande.
+    foreach (int tamanho in new[] { 32000, 3 })
+    {
+        var estado = new string('a', tamanho);
+        host.SendState(Encoding.UTF8.GetBytes("{\"sala\":42}"), "{\"estado\":\"" + estado + "\"}");
+        await Receber(convidado, "{\"sala\":42,\"estado\":\"" + estado + "\"}");
+    }
     var longo = new string('x', CostaWire.Limit);
     convidado.Send(longo);
     await Receber(host, longo);

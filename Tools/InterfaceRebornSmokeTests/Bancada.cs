@@ -151,7 +151,8 @@ namespace UnityEngine
             public static Gamepad[] all=Array.Empty<Gamepad>();
             public bool added=true, enabled=true; public int deviceId=1;
             public Value<Vector2> dpad=new(),leftStick=new(),rightStick=new();
-            public Key buttonSouth=new();
+            public Key buttonSouth=new(),buttonWest=new();
+            public Value<float> leftTrigger=new(),rightTrigger=new();
         }
         class Key { public bool isPressed,wasPressedThisFrame,wasReleasedThisFrame; }
         class Value<T> { public T value; public int leituras; public T ReadValue(){leituras++;return value;} }

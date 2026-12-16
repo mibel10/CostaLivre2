@@ -811,22 +811,25 @@ namespace CostaLivre
                 ClampCenter();
                 input.Use();
             }
-            Gamepad pad = CostaUi.MenuPad;
-            if (pad != null && input.type == EventType.Repaint)
+            bool cursorDoControle = false;
+            if (input.type == EventType.Repaint)
             {
-                Vector2 stick = pad.rightStick.ReadValue();
-                if (stick.sqrMagnitude > 0.05f)
+                Gamepad pad = CostaUi.MenuPad;
+                var comando = entrada.LerControle(pad);
+                cursorDoControle = pad != null && entrada.PodeInteragir && !CostaUi.TouchPointer &&
+                    (CostaUi.NavigatingWithPad || comando.Passo != Vector2.zero || comando.Zoom != 0 || comando.Marcar);
+                if (comando.Passo != Vector2.zero)
                 {
-                    mapCenter += new Vector2(-stick.x, stick.y) * 180f * Time.unscaledDeltaTime / pixelsPerMeter;
+                    // Mover o centro do mapa para leste/norte, como nas setas de toque.
+                    mapCenter += comando.Passo / pixelsPerMeter;
                     ClampCenter();
                 }
-                float zoomInput = pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
-                if (Mathf.Abs(zoomInput) > 0.05f)
+                if (comando.Zoom != 0)
                 {
-                    zoom = Mathf.Clamp(zoom * (1f + zoomInput * Time.unscaledDeltaTime * 2f), 0.90f, 12f);
+                    zoom = Mathf.Clamp(zoom * (1f + comando.Zoom), 0.90f, 12f);
                     pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
                 }
-                if (pad.buttonWest.wasPressedThisFrame)
+                if (comando.Marcar)
                     PickDestination(new Projection(mapCenter, size, pixelsPerMeter), size * .5f, size);
             }
             projection = new Projection(mapCenter, size, pixelsPerMeter);
@@ -928,8 +931,7 @@ namespace CostaLivre
                 DesenharSimbolo(projection.Point(etapa), Accent, 16f, false);
             if (Waypoint is Vector3 marcado)
                 DesenharSimbolo(projection.Point(marcado), Route, 16f, true);
-            if (pad != null && input.type == EventType.Repaint && (CostaUi.NavigatingWithPad ||
-                pad.rightStick.ReadValue().sqrMagnitude > .05f || pad.buttonWest.wasPressedThisFrame))
+            if (cursorDoControle)
             {
                 float cursor = Vector2.Distance(jogadorNaTela, size * .5f) < 16f
                     ? CostaMarcadorJogador.Tamanho(scale) + 11f : 9f;

@@ -11,6 +11,8 @@ namespace CostaLivre
         private int quadroAbertura, quadroToque, tela, alturaTela;
         private Rect recorte, quadro;
         private CostaControlesHud.ArrastoDoMapa arrasto;
+        private bool leuControle, esperarManche, esperarGatilhos;
+        private int quadroControle, controle;
 
         internal void Abrir()
         {
@@ -21,6 +23,37 @@ namespace CostaLivre
 
         internal bool PodeInteragir => Application.isFocused && GUI.enabled &&
             (!abriu || quadroAbertura != Time.frameCount);
+
+        // Ao entrar dirigindo, RT ainda pode estar acelerando e o analógico
+        // movendo a câmera. Cada comando volta ao neutro de forma independente.
+        internal (Vector2 Passo, float Zoom, bool Marcar) LerControle(Gamepad pad)
+        {
+            if (!Application.isFocused || !GUI.enabled || CostaUi.TouchPointer || !CostaUi.PadValido(pad))
+            {
+                leuControle = false;
+                return default;
+            }
+            int atual = Time.frameCount;
+            if (leuControle && quadroControle == atual) return default;
+            bool novo = !leuControle || controle != pad.deviceId || atual != quadroControle + 1 ||
+                abriu && quadroAbertura == atual;
+            leuControle = true;
+            quadroControle = atual;
+            controle = pad.deviceId;
+
+            Vector2 eixo = pad.rightStick.ReadValue();
+            float lt = pad.leftTrigger.ReadValue(), rt = pad.rightTrigger.ReadValue();
+            bool movendo = eixo.sqrMagnitude > .05f && float.IsFinite(eixo.sqrMagnitude);
+            esperarManche = (novo || esperarManche) && movendo;
+            // Os dois gatilhos pressionados se anulam, mas nenhum foi solto.
+            esperarGatilhos = (novo || esperarGatilhos) && (lt > .05f || rt > .05f);
+            float diferenca = rt - lt;
+            float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .1f);
+            Vector2 passo = !esperarManche && movendo ? eixo * (180f * dt) : Vector2.zero;
+            float zoom = !esperarGatilhos && Mathf.Abs(diferenca) > .05f && float.IsFinite(diferenca)
+                ? diferenca * dt * 2f : 0f;
+            return (passo, zoom, !novo && pad.buttonWest.wasPressedThisFrame);
+        }
 
         internal static bool TocouMiniMapa(Rect area)
         {

@@ -39,6 +39,7 @@ static class Jornada
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
         if (perfil=="Xbox") ReconectarDupla();
         Simultaneos();
+        ControleNoMapa();
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
     }
 
@@ -358,6 +359,90 @@ static class Jornada
         return dedo;
     }
     static void Dedos(params Finger[] amostras)=>Touchscreen.current=new(){touches=new(amostras)};
+
+    static void ControleNoMapa()
+    {
+        Gamepad pad=Gamepad.current=new(){deviceId=240};
+        Application.isFocused=true;
+        GUI.enabled=true;
+        Dedos();
+        ++Time.frameCount;
+        CostaUi.Update(false,scope:323);
+        var entrada=new CostaEntradaMapa();
+        entrada.Abrir();
+        var dt=Time.unscaledDeltaTime;
+        Time.unscaledDeltaTime=1f/60;
+        (Vector2 Passo,float Zoom,bool Marcar) Ler()
+        {
+            ++Time.frameCount;
+            return entrada.LerControle(pad);
+        }
+        pad.rightStick.value=new(1,0);
+        pad.rightTrigger.value=1;
+        pad.buttonWest.wasPressedThisFrame=true;
+        Ver(entrada.LerControle(pad)==default,"mapa não herda o X remapeado");
+        pad.buttonWest.wasPressedThisFrame=false;
+        Ver(Ler()==default,"manche da câmera e acelerador em espera");
+        pad.leftTrigger.value=1;
+        pad.rightStick.value=default;
+        Ver(Ler()==default,"dois gatilhos ativos não liberam zoom");
+        pad.leftTrigger.value=0;
+        pad.rightStick.value=new(1,0);
+        var leste=Ler();
+        Ver(Mathf.Approximately(leste.Passo.x,3f) && leste.Passo.y==0 && leste.Zoom==0 && !leste.Marcar,
+            "leste como a seta de toque sem herdar RT");
+        pad.rightTrigger.value=0;
+        pad.rightStick.value=new(0,1);
+        var norte=Ler();
+        Ver(Mathf.Approximately(norte.Passo.y,3f) && norte.Passo.x==0 && norte.Zoom==0 && !norte.Marcar,
+            "norte como a seta de toque");
+        pad.rightStick.value=default;
+        pad.rightTrigger.value=.75f;
+        pad.buttonWest.wasPressedThisFrame=true;
+        var c=Ler();
+        Ver(c.Marcar && c.Zoom>0 && c.Passo==default,"gatilho e X após soltar");
+        Ver(entrada.LerControle(pad)==default,"Repaint não repete X nem zoom");
+        pad.deviceId++;
+        Ver(Ler()==default,"outro controle não herda confirmação nem zoom");
+        pad.buttonWest.wasPressedThisFrame=false;
+        pad.rightTrigger.value=0;
+        Ler();
+        pad.leftTrigger.value=1;
+        Ver(Ler().Zoom<0,"LT afasta");
+        Application.isFocused=false;
+        pad.buttonWest.wasPressedThisFrame=true;
+        Ver(Ler()==default,"sem ação fora de foco");
+        Application.isFocused=true;
+        Ver(Ler()==default,"sem ação ao retomar");
+        pad.leftTrigger.value=0;
+        pad.buttonWest.wasPressedThisFrame=false;
+        Ler();
+        ++Time.frameCount;
+        pad.buttonWest.wasPressedThisFrame=true;
+        Ver(Ler()==default,"volta de outro painel não marca GPS");
+        pad.enabled=false;
+        Ver(Ler()==default,"controle desabilitado");
+        pad.enabled=true;
+        Ler();
+        if (CostaTouch.Available)
+        {
+            Dedos(Novo(41,90,40));
+            ++Time.frameCount;
+            CostaUi.Update(false,scope:323);
+            Ver(CostaUi.TouchPointer && entrada.LerControle(pad)==default,"o dedo tem prioridade sobre X");
+            Dedos();
+            ++Time.frameCount;
+            CostaUi.Update(false,scope:323);
+        }
+        pad.buttonWest.wasPressedThisFrame=false;
+        pad.rightStick.value=default;
+        Ler();
+        for (int i=0;i<250;i++) Ler();
+        long antes=GC.GetAllocatedBytesForCurrentThread();
+        for (int i=0;i<10000;i++) Ler();
+        Ver(GC.GetAllocatedBytesForCurrentThread()==antes,"controle do mapa sem alocações na bancada");
+        Time.unscaledDeltaTime=dt;
+    }
 
     static void ToqueNoMapa()
     {

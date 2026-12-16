@@ -54,7 +54,6 @@ namespace CostaLivre
             entregador = arte.Person("Entregador da orla", moto.Root, moto.RaizOcupante(0),
                 new Color(.97f,.64f,.17f));
             entregador.Root.rotation = moto.RotacaoMoto;
-            entregador.PosaAoVolante(moto);
             var pecas = moto.Root.GetComponentsInChildren<Renderer>(true);
             foreach (var p in pecas)
                 p.shadowCastingMode = ShadowCastingMode.Off;
@@ -66,7 +65,12 @@ namespace CostaLivre
 
         internal void Atualizar(bool solo, Vector3 jogador, Transform segundo, CostaCitizenWeather clima)
         {
-            if (moto.Root.gameObject.activeSelf != solo) moto.Root.gameObject.SetActive(solo);
+            if (moto.Root.gameObject.activeSelf != solo)
+            {
+                moto.Root.gameObject.SetActive(solo);
+                // O Animator pode voltar à pose de importação após o menu.
+                if (solo) entregador.PosaAoVolante(moto);
+            }
             if (!solo || Time.deltaTime <= 0f) return;
             if ((jogador - Abrigo).sqrMagnitude > 64f * 64f &&
                 (segundo == null || (segundo.position - Abrigo).sqrMagnitude > 64f * 64f)) return;
@@ -87,7 +91,7 @@ namespace CostaLivre
         internal void Liberar()
         {
             entregador.Release();
-            Object.Destroy(moto.Root.gameObject);
+            if (moto.Root != null) Object.Destroy(moto.Root.gameObject);
         }
     }
 

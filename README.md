@@ -64,7 +64,7 @@ Na aba **Multiplayer → Código / IP**, também é possível conectar por códi
 
 Os requisitos abaixo são metas de compatibilidade e desempenho, ainda não validadas por benchmarks em todas as configurações.
 
-| Componente | Mínimo (480p · Muito baixo · meta de 30 FPS) | Recomendado (1080p · Alto · meta de 60 FPS) |
+| Componente | Mínimo (1366×768 · Médio · referência de 60 FPS) | Recomendado (1080p · Alto · meta de 60 FPS) |
 | --- | --- | --- |
 | Sistema Operacional | Windows 10 64 bits ou Linux 64 bits com drivers gráficos compatíveis | Windows 10/11 ou Ubuntu 22.04/24.04 (64 bits) |
 | Processador | Intel Core i5-4210U | Intel Core i5-8400 ou AMD Ryzen 5 2600 |
@@ -72,7 +72,7 @@ Os requisitos abaixo são metas de compatibilidade e desempenho, ainda não vali
 | Memória RAM | 4 GB | 8 GB (16 GB para maior folga) |
 | Armazenamento | 2 GB livres (HDD ou SSD; estimativa) | 2 GB livres em SSD (estimativa) |
 
-A configuração mínima é um alvo de otimização, não uma garantia de execução ou FPS. O tamanho final da instalação depende da versão do jogo.
+Referência de desempenho relatada pelo desenvolvedor: Intel Core i5-4210U, Intel HD Graphics 4400 e 4 GB de RAM, com 60 FPS em 1366×768 no preset Médio. Resultado ainda não verificado por benchmark independente; o desempenho pode variar conforme a cena, versão, sistema e drivers. O tamanho final da instalação depende da versão do jogo.
 
 ### Mobile (Android / iOS)
 

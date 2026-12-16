@@ -112,6 +112,8 @@ namespace CostaLivre
             private readonly int rtt, perda, semente;
             private int agora, fim, enviados, descartados, filaMaxima, entregues;
             internal int maiorEspera;
+            internal Func<bool> ReterDatagramas;
+            internal int ConexoesCriadas => pontas.Count / 2;
             private long bytesEnviados;
 
             internal RedeKcp(int rtt, int perda, int semente)
@@ -147,10 +149,11 @@ namespace CostaLivre
 
             internal void Avancar(float delta)
             {
+                bool reteve = ReterDatagramas?.Invoke() == true;
                 fim += (int)Math.Round(delta * 1000);
                 for (; agora < fim; agora += 12)
                 {
-                    while (pendentes.TryPeek(out var item, out var quando) && quando.chegada <= agora)
+                    while (!reteve && pendentes.TryPeek(out var item, out var quando) && quando.chegada <= agora)
                     {
                         pendentes.Dequeue();
                         var destino = item.destino;
@@ -195,6 +198,24 @@ namespace CostaLivre
                 fila.Clear();
                 pendentes.Clear();
             }
+        }
+
+        private static void TestarPrimeiroEstadoAtrasado(RedeKcp rede)
+        {
+            using var l = new Laboratorio(2, rede: rede);
+            l.Cair(1);
+            // Após a validação do perfil, uma interrupção temporária atrasa o
+            // primeiro estado. O canal ainda está ativo e o servidor já tem a vaga.
+            float liberar = 0f;
+            rede.ReterDatagramas = () =>
+            {
+                if (liberar == 0f && l.Host.peers.Any(p => p.Ready && p.Pose.id == l.Id(1)))
+                    liberar = l.Agora + 5.25f;
+                return l.Agora < liberar;
+            };
+            l.Voltar(1);
+            Verificar(liberar > 0f && l.Agora >= liberar && rede.ConexoesCriadas == 2 && l.retornos[1] == 1,
+                "a espera pelo primeiro estado descartou um canal ativo e iniciou outra tentativa");
         }
 
         private static void TestarGrupo(RedeKcp rede)

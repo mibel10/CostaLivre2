@@ -1238,6 +1238,11 @@ namespace CostaLivre
                         status = L("Could not authenticate the session.", "Não foi possível autenticar a sessão.");
                         return;
                     }
+                    // A primeira réplica KCP pode depender de retransmissões. Depois
+                    // de reconhecer a sala, respeite os 8 s já reservados à tentativa
+                    // de internet, sem reiniciar o prazo global nem aumentar o de LAN.
+                    if (retomandoConexao && norayRoom != null)
+                        nextWatchdog = Mathf.Max(nextWatchdog, connectDeadline);
                     continue;
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "wrong_password")

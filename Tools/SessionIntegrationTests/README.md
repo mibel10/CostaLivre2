@@ -7,7 +7,7 @@ Em uma cópia limpa do projeto, aponte para a pasta `Managed` de um Player Mono 
 dotnet run --project "Tools/SessionIntegrationTests" "-p:UnityManagedDir=/caminho/absoluto/Managed"
 ```
 
-Usa .NET 8. Cada cenário tem um anfitrião e 1–3 convidados em um único processo.
+Usa .NET 8. Nos cenários de sala há um anfitrião e 1–3 convidados em um único processo.
 O anfitrião se conecta como jogador, como no jogo. Cada perfil usa uma identidade
 temporária, `CostaSession.Start/Tick`, os comandos de jogo, snapshots e o `CostaWire`
 do projeto. O TCP escuta apenas em 127.0.0.1, em porta efêmera, sem anunciar salas.
@@ -36,9 +36,22 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   e o processamento da recompensa. Não há direção nem combate físico na Unity.
 - `protocolo`: a pose completa e a compacta usam o mesmo receptor e a mesma
   versão. A comparação de bytes vale para o JSON desta suíte, não para a Unity.
+- `linklauncher` e `argslauncher`: o painel processa os links de sala colados e os
+  argumentos de abertura, inclusive na segunda tentativa com senha. Só o contrato
+  local: relógio, argumentos, sincronização externa do nome e função de conexão
+  são controlados. Não abrem o launcher, nem usam MPS, contas ou serviços remotos.
 - `carona`: motorista e três passageiros, quedas, troca de banco e saída.
+- `ejecao` e `alturaonline`: piloto e garupa com uma lateral obstruída e pouso em
+  plataforma elevada. Injeta-se a folga de colisão, não a escolha da saída, o
+  impacto de pouso, a decisão de preservar o banco ou a replicação.
+- `equipeprivada` e `retomadasocial`: dissolução e recriação de equipes,
+  reserva para ausentes e intervalos de chat, sinal e convite após a queda.
+- `retomadaKcp`: retenção de datagramas por 5,25 s após a admissão; confirma
+  que o canal ativo não é descartado antes da primeira réplica.
 - `entrega`: dupla, carga e escolta recuperadas no checkpoint, falha de escrita,
   nova tentativa e releitura das duas cotas.
+- `entregalan` e `entregakcp`: queda da dupla enquanto o anfitrião segue na
+  sala, retomada de internet aos 21 s e liberação após abandono em ambas as redes.
 - `equipe` e `recibos`: retomada antes do líder, extração de quatro integrantes,
   saldo cheio, falhas de escrita, conciliação e plano antigo sem recibo de apoio.
 - `sprint`, `circuito` e `tempo`: portões, desistência, reconexão depois da
@@ -63,8 +76,9 @@ O RTT informado é nominal, com variação de ±10% desse RTT em cada direção.
 A perda é aplicada por datagrama, inclusive ACKs e retransmissões. O teste
 informa o descarte efetivo, bytes KCP emitidos (sem IP/UDP) e quadros remontados.
 
-O relógio de teste avança em passos de 50 ms nos cenários KCP e a fila é
-processada a cada 12 ms virtuais. A espera de chat vai do envio até a leitura
+O relógio de teste avança normalmente em passos de 50 ms nos cenários KCP
+(250 ms durante a ausência da dupla em `entregakcp`). A fila é processada
+a cada 12 ms virtuais. A espera de chat vai do envio até a leitura
 nas três sessões. Os prazos, a ordem e as regras do jogo não são relaxados.
 O TCP local ainda depende do agendamento real, e o tamanho do JSON pode variar.
 Os resultados não medem ping, banda, taxa de atualização nem FPS de jogadores.

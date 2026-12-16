@@ -1,0 +1,118 @@
+using System;
+using UnityEngine;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    // Rádio de Santa Luz: 4 estações leves procedurais (síntese em memória de baixo custo)
+    // + boletins de notícia dinâmicos reagindo a perseguições, tempestades e OrlaGram.
+    internal sealed class CostaRadio : IDisposable
+    {
+        internal static readonly string[] StationNames =
+        {
+            "Off / Desligado",
+            "CostaVibe FM",
+            "Orla Funk & Bass",
+            "Rock do Cais",
+            "Santa Luz News"
+        };
+
+        internal int Station { get; private set; } = 1;
+        private readonly AudioSource source;
+        private readonly AudioClip[] clips = new AudioClip[StationNames.Length];
+        private float nextNewsAt;
+        internal string CurrentTicker { get; private set; } = "";
+
+        internal CostaRadio(Transform parent)
+        {
+            var go = new GameObject("Santa Luz Radio");
+            go.transform.SetParent(parent, false);
+            source = go.AddComponent<AudioSource>();
+            source.loop = true;
+            source.spatialBlend = 0f;
+            source.volume = 0.22f;
+        }
+
+        internal void CycleStation(int dir)
+        {
+            Station = (Station + dir + StationNames.Length) % StationNames.Length;
+            if (Station == 0)
+            {
+                source.Stop();
+                CurrentTicker = L("Radio Off", "Rádio Desligado");
+            }
+            else
+            {
+                EnsureClip(Station);
+                source.clip = clips[Station];
+                source.Play();
+                CurrentTicker = StationNames[Station];
+            }
+        }
+
+        internal void Tick(bool inVehicle, int wantedLevel, bool storming, int viralFame)
+        {
+            if (!inVehicle || Station == 0)
+            {
+                if (source.isPlaying) source.Pause();
+                return;
+            }
+            if (!source.isPlaying)
+            {
+                EnsureClip(Station);
+                if (source.clip != clips[Station]) source.clip = clips[Station];
+                source.Play();
+            }
+
+            if (Time.unscaledTime >= nextNewsAt)
+            {
+                nextNewsAt = Time.unscaledTime + 14f;
+                if (Station == 4 || wantedLevel >= 2 || storming || viralFame >= 50)
+                    CurrentTicker = BuildLiveBulletin(wantedLevel, storming, viralFame);
+                else
+                    CurrentTicker = StationNames[Station];
+            }
+        }
+
+        internal static string BuildLiveBulletin(int wantedLevel, bool storming, int viralFame)
+        {
+            if (wantedLevel >= 3)
+                return L("NEWS: Police chopper chasing suspect across Santa Luz!",
+                         "PLANTÃO: Helicóptero da polícia em perseguição por Santa Luz!");
+            if (storming)
+                return L("NEWS: Tropical storm warning! Coastal roads flooded.",
+                         "PLANTÃO: Alerta de tempestade tropical! Vias da orla alagadas.");
+            if (viralFame >= 60)
+                return L("NEWS: Viral outlaw trending on OrlaGram — bounty active!",
+                         "PLANTÃO: Foragido viralizando no OrlaGram — recompensa ativa!");
+            return L("NEWS: Smooth traffic along Vice Boulevard.",
+                     "PLANTÃO: Trânsito tranquilo no Boulevard Vice.");
+        }
+
+        private void EnsureClip(int station)
+        {
+            if (station <= 0 || station >= clips.Length || clips[station] != null) return;
+            const int sr = 11025;
+            const int samples = sr * 2; // 2s loop leve (~44 KB)
+            var clip = AudioClip.Create($"Radio_{station}", samples, 1, sr, false);
+            var data = new float[samples];
+            float baseHz = station switch { 1 => 110f, 2 => 73.4f, 3 => 130.8f, _ => 196f };
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sr;
+                float beat = Mathf.Sin(t * Mathf.PI * 4f) > 0f ? 1f : 0.45f;
+                float bass = Mathf.Sin(2f * Mathf.PI * baseHz * t) * 0.25f;
+                float lead = Mathf.Sin(2f * Mathf.PI * baseHz * (station == 2 ? 2.5f : 1.5f) * t) * 0.12f * beat;
+                data[i] = (bass + lead) * 0.35f;
+            }
+            clip.SetData(data, 0);
+            clips[station] = clip;
+        }
+
+        public void Dispose()
+        {
+            for (int i = 0; i < clips.Length; i++)
+                if (clips[i] != null) UnityEngine.Object.Destroy(clips[i]);
+        }
+    }
+}

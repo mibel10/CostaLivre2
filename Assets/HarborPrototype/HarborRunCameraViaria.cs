@@ -189,7 +189,7 @@ namespace CostaLivre
 
         // Caminho pela janela, não pelo centro do teto. O segundo teste de
         // obstrução do arco só existe durante o cruzamento da porta.
-        private bool UsaCameraDaCabine => car != null && menu.CameraInterna && !car.IsBike && CanUseDrivingControls;
+        private bool UsaCameraDaCabine => car != null && (menu.CameraInterna || carFirstPerson) && !car.IsBike && CanUseDrivingControls;
 
         private void EnquadrarCabine(CostaVehicle veiculo, bool livre, ref Vector3 posicao,
             ref Quaternion rotacao, ref float fov)

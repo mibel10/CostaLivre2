@@ -50,6 +50,9 @@ namespace CostaLivre
         private CostaEmpireSystem empireSystem;
         private CostaCrewSystem crewSystem;
         private readonly CostaPhone phone = new();
+        private readonly CostaDuoSystem duoSystem = new();
+        private CostaRadio radio;
+        private bool carFirstPerson;
         private float nextPhoneCarDeliveryAt;
         private int CurrentDirtyCash => session?.Online == true ? session.DirtyCash : jobs?.Account?.dirtyCash ?? 0;
         // Delegados em cache (atribuídos uma vez no Awake) para não alocar lambdas por frame.
@@ -239,7 +242,7 @@ namespace CostaLivre
         private AsyncOperation navigationBuild;
         private NavMeshDataInstance navMeshInstance;
         private InputActionAsset controls;
-        private InputAction move, dashKey, grappleKey, phoneKey;
+        private InputAction move, dashKey, grappleKey, phoneKey, switchKey, cameraModeKey, radioNextKey, radioPrevKey;
         private InputAction sprint;
         private InputAction interact, buzina;
         private float buzinaEm;
@@ -703,6 +706,7 @@ namespace CostaLivre
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             empireSystem = new CostaEmpireSystem(harbor, transform);
             crewSystem = new CostaCrewSystem(harbor, transform);
+            radio = new CostaRadio(transform);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
             session.TerritoryContestedSource = () => territories.ContestedZone;
             cityMap.Territories = territories;
@@ -843,6 +847,52 @@ namespace CostaLivre
                     else
                         phone.StatusMessage = L("No dirty cash or full", "Sem dinheiro sujo ou cheio");
                 });
+        }
+
+        private void AplicarPerfilProtagonistaAtual()
+        {
+            var duo = jobs?.Account?.duo;
+            if (duo?.profiles == null) return;
+            var p = duo.profiles[duo.activeIndex];
+            player.enabled = false;
+            player.transform.position = new Vector3(p.x, p.y, p.z);
+            player.enabled = true;
+            yaw = p.yaw;
+            playerModel.rotation = Quaternion.Euler(0f, yaw, 0f);
+            Physics.SyncTransforms();
+
+            localLook?.Apply(p.outfit, false, p.fashion);
+            int deltaHealth = p.health - encounter.Health;
+            if (deltaHealth > 0) encounter.RestoreHealth(deltaHealth);
+            if (p.equippedWeapon >= 0 && p.equippedWeapon < HarborArsenal.WeaponNames.Length && OwnsWeapon(p.equippedWeapon))
+                arsenal?.Select(p.equippedWeapon);
+            int deltaCash = p.pocketCash - jobs.Account.cash;
+            if (deltaCash != 0)
+                jobs.Ledger.ApplyLeonidaState(jobs.Account, deltaCash, 0, CostaLedger.Operation.Reward);
+            ShowWorldNotice(L($"Switched to {p.name}", $"Trocou para {p.name}"));
+        }
+
+        private void DescansarNoMotel(int motelIdx)
+        {
+            var acc = jobs?.Account;
+            if (acc == null) return;
+            if (!jobs.Ledger.ApplyLeonidaState(acc, -CostaMotels.StayPrice, 0, CostaLedger.Operation.MotelStay))
+            {
+                ShowWorldNotice(L("Insufficient funds for Motel.", "Saldo insuficiente para o Motel."));
+                return;
+            }
+            acc.motelsMask |= 1 << motelIdx;
+            encounter.RestoreHealth(encounter.MaximumHealth);
+            stamina = MaxStamina;
+            soloDaySeconds += 6d * 3600d;
+            if (wantedLevel > 0 && policeSystem != null && !policeSystem.AlgumPolicialVendo())
+            {
+                policeSystem.ReduzirEstrelasPorFuga(ref wantedLevel, 1);
+                pursuit = wantedLevel > 0;
+            }
+            effects.Play(Cue.Reward, 0.35f);
+            ShowWorldNotice(L($"Rested at {CostaMotels.All[motelIdx].Name} (Full HP)",
+                $"Descansou em {CostaMotels.All[motelIdx].Name} (Vida cheia)"));
         }
 
         private void AtualizarImperioSolo()
@@ -1553,6 +1603,10 @@ namespace CostaLivre
             dashKey = AddButton(map, "Directional dash", "<Keyboard>/q");
             grappleKey = AddButton(map, "Grapple", "<Keyboard>/y");
             phoneKey = AddButton(map, "Phone", "<Keyboard>/p");
+            switchKey = AddButton(map, "Switch protagonist", "<Keyboard>/k");
+            cameraModeKey = AddButton(map, "Car camera mode", "<Keyboard>/c");
+            radioNextKey = AddButton(map, "Radio next", "<Keyboard>/rightBracket");
+            radioPrevKey = AddButton(map, "Radio prev", "<Keyboard>/leftBracket");
             for (int i = 0; i < weaponSlots.Length; i++)
                 weaponSlots[i] = AddButton(map, $"Weapon slot {i + 1}", $"<Keyboard>/{i + 1}");
 
@@ -1587,6 +1641,8 @@ namespace CostaLivre
             bindings.Add(dashKey, "Dash", "Directional dash", "Esquiva direcional", 0);
             bindings.Add(grappleKey, "Grapple", "Grapple", "Gancho", 0);
             bindings.Add(phoneKey, "Phone", "Phone", "Celular", 2);
+            bindings.Add(switchKey, "Switch", "Switch protagonist", "Trocar protagonista", 2);
+            bindings.Add(cameraModeKey, "CarCamera", "Car 1st person", "Câmera interna", 2);
 
             padBindings = new CostaPadBindings(sprint, jump, roll, interact, reload, shoot, aim,
                 nextWeapon, previousWeapon, crouchKey, mapKey, bagKey, openMenu, jobsBoard, shoulderSwap);
@@ -1792,6 +1848,7 @@ namespace CostaLivre
             Destroy(navMesh);
             Destroy(controls);
             arsenal?.Dispose();
+            radio?.Dispose();
             urbanAudio?.Release();
             effects?.Release();
             bagPanel?.Release();
@@ -2817,6 +2874,39 @@ namespace CostaLivre
                     AtualizarImperioSolo();
                     crewSystem?.Tick(Time.deltaTime, player.transform.position, yaw, car,
                         jobs?.Account?.crew, session.Online, effects);
+                    if (car == null && !pausedForFocus && !deathScreen.BlocksGameplay)
+                    {
+                        if (switchKey.WasPressedThisFrame())
+                            duoSystem.OpenWheel(jobs.Account.duo.activeIndex);
+                        if (duoSystem.WheelOpen)
+                            duoSystem.HandleWheelInput(move.ReadValue<Vector2>());
+                        if (switchKey.WasReleasedThisFrame())
+                            duoSystem.CloseWheel(true, jobs.Account.duo, player.transform.position, yaw,
+                                encounter.Health, arsenal.Slot, jobs.Account.cash, effects, AplicarPerfilProtagonistaAtual);
+                    }
+                }
+                if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay)
+                {
+                    if (car != null && cameraModeKey.WasPressedThisFrame())
+                    {
+                        carFirstPerson = !carFirstPerson;
+                        ShowWorldNotice(carFirstPerson ? L("Cabin camera", "Câmera 1ª pessoa") : L("Chase camera", "Câmera externa"));
+                    }
+                    if (car != null)
+                    {
+                        if (radioNextKey.WasPressedThisFrame())
+                        {
+                            radio?.CycleStation(1);
+                            ShowWorldNotice(radio?.CurrentTicker ?? "");
+                        }
+                        else if (radioPrevKey.WasPressedThisFrame())
+                        {
+                            radio?.CycleStation(-1);
+                            ShowWorldNotice(radio?.CurrentTicker ?? "");
+                        }
+                    }
+                    radio?.Tick(car != null, session.Online ? session.Local.wantedLevel : wantedLevel,
+                        worldWeather.Rain > 0.6f, jobs?.Account?.orlaGram?.viralFame ?? 0);
                 }
                 if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay &&
                     Pressed(phoneKey, TouchControl.Phone))
@@ -3247,6 +3337,25 @@ namespace CostaLivre
             if (interaction && CanDeliverChopShop())
             {
                 TryDeliverChopShop();
+                return;
+            }
+            if (!session.Online && interaction && car == null && CostaMotels.FindNearby(player.transform.position) is int motelIdx && motelIdx >= 0)
+            {
+                DescansarNoMotel(motelIdx);
+                return;
+            }
+            if (!session.Online && interaction && car == null && NearbyVehicle() is CostaVehicle trunkCar &&
+                CostaTrunkSystem.IsAtTrunk(player.transform.position, trunkCar))
+            {
+                int nextWeapon = CostaTrunkSystem.SwapNextHeavy(jobs.Account.weapons, ref jobs.Account.trunkMask, arsenal.Slot);
+                if (nextWeapon >= 0)
+                {
+                    arsenal.Select(nextWeapon);
+                    jobs.Ledger.ApplyLeonidaState(jobs.Account, 0, 0, CostaLedger.Operation.Workshop);
+                    effects.Play(Cue.Equip, 0.35f);
+                    ShowWorldNotice(L($"Equipped {HarborArsenal.WeaponNames[nextWeapon]} from trunk",
+                        $"Equipou {HarborArsenal.WeaponNames[nextWeapon]} do porta-malas"));
+                }
                 return;
             }
             if (interaction && CanOpenWorkshop())
@@ -4992,6 +5101,11 @@ namespace CostaLivre
 
         private void PositionCamera(bool aiming, bool snap = false)
         {
+            if (duoSystem.IsSwitching)
+            {
+                duoSystem.TickTransition(Time.unscaledDeltaTime, followCamera, jobs?.Account?.duo, effects);
+                return;
+            }
             if (Time.unscaledTime < hitstopUntil)
                 Time.timeScale = CostaFeelConfig.HitStopEscala;
             else if (Time.timeScale != 1f && !inMenu && !juicePerseguicao.CamaraLentaAtiva)
@@ -7049,6 +7163,8 @@ namespace CostaLivre
                 menu.ReduzirMovimento, CurrentDirtyCash);
             if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay && phone.Open)
                 DesenharCelular();
+            if (!inMenu && overlay == FieldOverlay.None && duoSystem.WheelOpen)
+                duoSystem.DrawWheel(jobs?.Account?.duo);
         }
 
         private int quadrosHud, ultimosFps;
@@ -7265,6 +7381,11 @@ namespace CostaLivre
                 return L($"{use} Repair · ${CostaSession.PrecoReparoFluxo}", $"{use} Reparar · ${CostaSession.PrecoReparoFluxo}");
             if (CanDeliverChopShop())
                 return L($"{use} Deliver to Chop Shop", $"{use} Entregar no Desmanche");
+            if (!session.Online && car == null && CostaMotels.FindNearby(player.transform.position) >= 0)
+                return L($"{use} Motel Rest (${CostaMotels.StayPrice})", $"{use} Descansar no Motel (${CostaMotels.StayPrice})");
+            if (!session.Online && car == null && NearbyVehicle() is CostaVehicle trunkCar &&
+                CostaTrunkSystem.IsAtTrunk(player.transform.position, trunkCar))
+                return CostaTrunkSystem.PromptText(use, arsenal.Slot);
             if (CanOpenWorkshop())
                 return L($"{use} Workshop",$"{use} Oficina");
             if (CanOpenDealership())

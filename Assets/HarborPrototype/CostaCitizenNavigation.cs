@@ -151,7 +151,8 @@ namespace CostaLivre
                         break;
                     }
                     // O próprio ator e objetos móveis não são cobertura segura para um spawn.
-                    if ((own != null && hit.collider.transform.IsChildOf(own)) || CoberturaMovel(hit.collider))
+                    Collider colisor = hit.collider;
+                    if ((own != null && colisor.transform.IsChildOf(own)) || CoberturaMovel(colisor))
                     {
                         covered = false;
                         break;
@@ -442,7 +443,10 @@ namespace CostaLivre
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (found >= hits.Length) return false;
             for (int i = 0; i < found; i++)
-                if (hits[i].collider != null && (own == null || !hits[i].collider.transform.IsChildOf(own))) return false;
+            {
+                Collider colisor = hits[i].collider;
+                if (colisor != null && (own == null || !colisor.transform.IsChildOf(own))) return false;
+            }
             return true;
         }
 

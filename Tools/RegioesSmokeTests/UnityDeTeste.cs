@@ -53,17 +53,24 @@ namespace UnityEngine
         public static bool TestPlanesAABB(Plane[] p, Bounds b) => throw new NotSupportedException();
     }
     public enum QueryTriggerInteraction { Ignore }
-    public record struct RaycastHit(Collider collider);
+    public readonly record struct RaycastHit(Collider contato)
+    {
+        public Collider collider { get { Physics.Leituras++; return contato; } }
+    }
     public static class Physics
     {
         public const int DefaultRaycastLayers = 1;
-        public static int Varreduras, Sobreposicoes;
+        public static int Varreduras, Sobreposicoes, Leituras, Linhas;
         public static Collider Contato;
         public static bool Lotado, Obstruido, SoFrente;
         public static bool Raycast(Vector3 a, Vector3 b, float d, int m, QueryTriggerInteraction i) =>
             throw new NotSupportedException();
-        public static bool Linecast(Vector3 a, Vector3 b, out RaycastHit hit, int m, QueryTriggerInteraction i) =>
-            throw new NotSupportedException();
+        public static bool Linecast(Vector3 a, Vector3 b, out RaycastHit hit, int m, QueryTriggerInteraction i)
+        {
+            Linhas++;
+            hit = new RaycastHit(Contato);
+            return Contato != null;
+        }
         public static int OverlapCapsuleNonAlloc(Vector3 a, Vector3 b, float r, Collider[] c, int m,
             QueryTriggerInteraction i)
         {

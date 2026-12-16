@@ -168,7 +168,7 @@ internal static class NavegacaoDeTeste
         var percurso = new Vector3[2];
         NavMesh.Cantos = percurso;
         NavMesh.Planos = NavMesh.Amostras = NavMesh.Raios = 0;
-        Physics.Sobreposicoes = Physics.Varreduras = 0;
+        Physics.Sobreposicoes = Physics.Varreduras = Physics.Leituras = Physics.Linhas = 0;
         long antes = GC.GetAllocatedBytesForCurrentThread();
         var consultas = new CostaCitizenNavigation.Consultas();
         var nav = new CostaCitizenNavigation[n];
@@ -201,7 +201,13 @@ internal static class NavegacaoDeTeste
         exigir(NavMesh.Planos == n + 1 && NavMesh.Amostras == (n + 1) * 2 + passos &&
             NavMesh.Raios == passos && Physics.Varreduras == passos && Physics.Sobreposicoes == n + 1 + passos,
             "Consultas independentes mesmo com área compartilhada");
+        exigir(Physics.Leituras == passos / 2, "Cada impacto de varredura resolve o colisor uma vez");
+        visao.Solo(new Vector3(30, 0, 0), null);
         Physics.Contato = contato;
+        exigir(visao.CanChange(default, new Transform()) && Physics.Linhas == 8 && Physics.Leituras == passos / 2 + 8,
+            "Cobertura testa os oito cantos, com uma resolução por colisão");
+        exigir(!visao.CanChange(default, contato.transform) && Physics.Linhas == 9 && Physics.Leituras == passos / 2 + 9,
+            "O corpo do próprio cidadão não cobre um reaparecimento");
         Physics.Lotado = true;
         exigir(!nav[0].Free(default, contato.transform) && consultas.contatos[0] == null, "Saturação limpa o buffer");
         Physics.Lotado = false;

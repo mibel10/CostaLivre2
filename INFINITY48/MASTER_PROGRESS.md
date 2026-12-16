@@ -103,3 +103,6 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 
 - 94 commits de código/testes/CI. a9c7f4051029dc92513135d0ff837f08ee673ae2 manda o pedestre avaliar outro abrigo só quando perde proteção confirmada em chuva. 7216b34f8cc84b3425cfdf7e4a90375dba3a4a92 guarda 24 casos reproduzíveis de versões de save, sem mudar produção. 4b8563fd027b95bbb43af548f0b2e6535ef77249 reduz folga do último vetor de fontes da navegação sem alterar as fontes.
 - 95 commits: 1769ef8c449302ae914fc11a387208b50e752e8c conclui a pose de aterrissagem do P2 antes da passada, sem mudar física, câmera ou entrada. Retorno normal após uma pose terminal; novo salto interrompe na hora.
+## Rodada 02h35–02h41 BRT
+
+- 96 commits de código/testes/CI. 411543c65361693b91289343a3d10a9f11891c89 pede confirmação antes de encerrar tela dividida; opção segura é a inicial. Android #66 terminou com sucesso e [APK em ZIP](https://github.com/mibel10/CostaLivre2/actions/runs/49719299830/artifacts/16966042491) entregue às 02h36. Isso encerra só a tarefa separada de builds.

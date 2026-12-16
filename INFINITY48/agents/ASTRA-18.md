@@ -20,3 +20,4 @@ Xbox #64 passou no commit f70019d, artefato 16963860480 (94.430.749 bytes). Wind
 Revalidação Linux no histórico: #41 e #42 atingiram o teto anterior (120 min) após obter a imagem, sem pacote. Nova configuração usa runner padrão público, mas margem de armazenamento/licença Linux não confirmada. Nenhum dispatch Linux.
 
 345cf47d2cf7c98cdca6152cb4877b29b13afcca: validação do final do TAR via leitor gzip único, blocos/padding/CRC. Validado localmente; não é nova build Linux.
+Android #66 confirmou passo Unity, verificação e artifact 16966042491 em c8352fb; pacote entregue 02h36. Windows #61 e Xbox #64 em revisões anteriores verificados, sem gameplay/console físico nem Linux.

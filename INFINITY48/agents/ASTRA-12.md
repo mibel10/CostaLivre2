@@ -20,3 +20,4 @@ Lote 3 `6c40ad2394f00730d234f7f62c93e81d46a61004`: formatação de saldo e varia
 12.4 integrado fba884adae463da49339aa2df21c428e019313f1: pilha e escopo do Diário; B/Esc/toque preservam replay. Próximo: entrada real em Android/Xbox.
 12.05 554abecf4f2c054a1744e79580bebbfb2cba22d6: posse por tela ativa e botões já ocupados não viram câmera. Android 51.967, padrão 42.189, Xbox 42.193 checagens; P2 Draw→Update encaminhado.
 `5fffbab`: safe area e retângulo de controles do Update são independentes do Draw. Ao redimensionar o eixo antigo vai a zero; novo gesto normal. Sem Android físico.
+411543c65361693b91289343a3d10a9f11891c89: confirma sair da dupla com foco em Continuar em dupla; A que abriu não confirma e B/Esc cancelam. Reconexão com P2 já removido cancela o modal, nunca recria P2. Bancada 136.589 e QA +15.

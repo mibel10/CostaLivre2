@@ -71,3 +71,5 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 - 50 commits de código/testes/CI integrados: contêiner UV (`f705f795c552feeadc3ac6ac5d452bdd824eb04b`), hitbox da campanha solo (`d76570b74fe9e7320010caf35e3ee364282937f7`), pausa curta no mixer (`dd483ef076212d03a6403f7836c456d615306cb6`), fixture migratória (`46493e45991f4719c18ae513f1534dfd5ff1def8`), aviso de slot provisório (`d907158863755506e1e0b81ef75e7faa3a8f732c`), evacuação host (`10c2c81defed89268bb3ba307bff2252b88d0794`) e política Gradle (`c8352fbf9eaa264c34cb416092133edd6fcb820e`). Android #66 run 49719299830 na última revisão indicada, sem artefato ainda.
 
 - 51 commits de código/testes/CI. Atalhos de teclado G/J/0 remapeados não disparam mais ações duplicadas (`858f0fbe3cade3584a9c8c8329f1099170ea23c4`).
+
+- 52 commits de código/teste/CI. Destruição reaproveita blocos de material (`cd75a1d7789c5c0e7ab77f8949d88cd5b332ada7`). Xbox #64 passou empacotamento e validação, artefato 16963860480 já entregue (fonte f70019d, não main atual); Android #66 continua em verificação.

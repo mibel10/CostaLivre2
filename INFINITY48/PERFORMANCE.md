@@ -9,3 +9,5 @@ Meta: 60 FPS sustentados no Android em aparelho compatível, orçamento de 16,67
 - 82 arquivos de catálogo: bancada A/B relata 1.453 peças, saída de 24.193.692 bytes idêntica, 1.230 entradas corrompidas recusadas (mesma validação). Alocações da passagem simulada 36.073.328 → 25.480.776 B, mediana 51,160 → 38,804 ms. Sem medir TextAsset real em Player, pico de RAM ou FPS.
 
 - Pneu: 262.248 → 131.152 bytes gerenciados por geração simulada (−131.096 B); estrada e barro sem mudança de pixels ou alocação. Mips e cor no Player pendentes.
+
+- 1.000 ciclos simulados com 8 postes e 2 concretos: mesma assinatura de efeito/estado 9204841D, 34.000→0 blocos criados com pool aquecido e 2.800.208→896.208 bytes gerenciados. CPU isolada sem ganho consistente; heap nativo, PhysX e FPS não medidos.

@@ -14,3 +14,5 @@ Lote Xbox `f70019d97132687f6d68012322a86c657aead8dc`: `Tools/QA/Pacotes/test_pac
 Windows #61 confirmado na base de otimização 68fcd41, artefato 16961785646. Não é validação do Player atual. Android #62 e Xbox #64 em andamento neste checkpoint.
 
 Lotes 2 `891cd133ffa3ae39788d46116ebfbe4fd8e2311e` (`Tools/QA/Pacotes/README.md`, `Tools/QA/Pacotes/test_pacotes.py`, `Tools/QA/Pacotes/validar.py`) e 3 `d654dfedb7caf026f35e25c821919f06309bc744` (`Tools/QA/Pacotes/test_wrappers.py`, `build_common.sh`) aprovados por 26 casos. Encerrou onda. Pipeline atual de Xbox #64 não inclui esses dois últimos commits; nenhum novo disparo por eles.
+
+Xbox #64 passou no commit f70019d, artefato 16963860480 (94.430.749 bytes). Windows #61 permanece validada no pipeline da base. Android #66 em execução. Linux sem Player ou Editor local; verificando se pipeline padrão é exercitável sem custos.

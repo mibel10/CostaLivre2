@@ -32,6 +32,7 @@ static class Jornada
         Application.platform = perfil == "Android" ? RuntimePlatform.Android : RuntimePlatform.Desktop;
         Ver(CostaHudLayout.Atual.ToString()==perfil,"perfil");
         Areas();
+        RotulosDaMochila();
         if (perfil == "Android") { Icones(); Toque(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
@@ -39,6 +40,56 @@ static class Jornada
         if (perfil=="Xbox") ReconectarDupla();
         Simultaneos();
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void RotulosDaMochila()
+    {
+        var bolsa = new CostaBag();
+        var painel = new CostaBagPanel(null, null);
+        painel.Open();
+        Event.current.type = EventType.Repaint;
+        GUI.rotulos = new List<string>();
+        void Conferir(int saldo)
+        {
+            GUI.rotulos.Clear();
+            painel.Draw(bolsa, saldo, false, null, null);
+            int i = 0;
+            Ver(GUI.rotulos[++i] == $"{bolsa.Count} / {CostaBag.Capacity}  {CostaText.L("spaces","espaços")}   ·   {CostaText.Money(saldo)}",
+                "espaços e saldo da mochila");
+            for (int id = 0; id < bolsa.Amounts.Length; id++)
+            {
+                if (bolsa.Amounts[id] == 0) continue;
+                Ver(GUI.rotulos[++i] == $"{bolsa.Amounts[id]}×" && GUI.rotulos[++i] == CostaBag.Catalog[id].Title &&
+                    GUI.rotulos[++i] == CostaText.Money(CostaBag.Catalog[id].Price), "linha atual no idioma do jogo");
+            }
+            Ver(GUI.rotulos[^1] == CostaText.L("Total value  ", "Valor total  ") + CostaText.Money(bolsa.Value),
+                "total sem defasagem");
+        }
+        Conferir(0);
+        bolsa.AddLoot(0);
+        Conferir(12500);
+        bolsa.Sell(1);
+        Conferir(13125);
+        CostaText.Language(false);
+        Conferir(13125);
+        bolsa.Clear();
+        bolsa.AddLoot(2);
+        Conferir(13125);
+        CostaText.Language(true);
+        Conferir(13125);
+        bolsa.Replace(new[]{1,2});
+        Conferir(13125);
+        bolsa.Replace(new[]{2,1});
+        Conferir(13125);
+        bolsa.Replace(new[]{1,1,1,1,1,1,1,1,1,1,0});
+        Conferir(999999);
+        GUI.rotulos = null;
+        for (int i = 0; i < 500; i++) painel.Draw(bolsa, 999999, false, null, null);
+        long antes = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++) painel.Draw(bolsa, 999999, false, null, null);
+        Ver(GC.GetAllocatedBytesForCurrentThread() == antes,
+            "mochila aquecida e estável não realoca a cada desenho na bancada");
+        painel.Release();
     }
 
     static void Icones()
@@ -353,6 +404,7 @@ static class Jornada
     {
         int vendas=0,ultimo=-2,saidas=0;
         var bolsa=new CostaBag();
+        bolsa.AddLoot(0);
         var painel=new CostaBagPanel(null,null);
         painel.Open();
         Screen.width=740; Screen.height=525; Screen.safeArea=new(0,0,740,525);
@@ -366,7 +418,7 @@ static class Jornada
             Mouse.current.leftButton.wasPressedThisFrame=tipo==EventType.MouseDown;
             Time.frameCount++; Time.unscaledTime+=.25f;
             CostaUi.Update(false,true,4,permitirTeclado:true,permitirPercurso:false);
-            painel.Draw(bolsa,0,true,i=>{vendas++;ultimo=i;},()=>saidas++);
+            painel.Draw(bolsa,0,true,i=>{vendas++;ultimo=i;bolsa.Sell(i);},()=>saidas++);
         }
         if (tv)
         {
@@ -393,8 +445,13 @@ static class Jornada
             Ver(saidas==0 && vendas==0 && CostaUi.NavigatingWithPad,"End sem controle físico");
             Keyboard.current=new();
             Keyboard.current.enterKey.wasPressedThisFrame=true;
+            GUI.rotulos=new List<string>();
             QuadroDaLoja();
-            Ver(vendas==1 && ultimo==-1,"venda de tudo no teclado");
+            Ver(vendas==1 && ultimo==-1 && bolsa.Value==0,"venda de tudo no teclado");
+            Ver(GUI.rotulos[^1]==CostaText.L("Total value  ", "Valor total  ")+CostaText.Money(0),
+                "a venda atualiza o total no próprio desenho");
+            GUI.rotulos=null;
+            bolsa.AddLoot(0);
             Keyboard.current=new();
             QuadroDaLoja(EventType.MouseDown,110,150);
             QuadroDaLoja(EventType.MouseDrag,470,380);
@@ -415,6 +472,7 @@ static class Jornada
     {
         int vendas=0,ultimo=-2;
         var bolsa=new CostaBag();
+        bolsa.AddLoot(0);
         var painel=new CostaBagPanel(null,null);
         painel.Open();
         // A matriz de 740 × 525 do painel é identidade aqui. Primeira linha

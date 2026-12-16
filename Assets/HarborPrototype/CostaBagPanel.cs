@@ -18,6 +18,19 @@ namespace CostaLivre
         private readonly CostaItemPreview preview;
         private readonly int[] order = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
         private readonly Rect[] slots = new Rect[CostaBag.Catalog.Length];
+        // Indexar pelo item, não pela posição: filtros e arraste mudam a ordem.
+        private readonly Linha[] linhas = new Linha[CostaBag.Catalog.Length];
+        private (int itens, int saldo, bool pt) ultimoSaldo;
+        private (int valor, bool pt) ultimoTotal;
+        private string textoSaldo, textoTotal;
+
+        private struct Linha
+        {
+            internal int Quantidade, Preco;
+            internal bool Portugues;
+            internal string TextoQuantidade, TextoPreco;
+        }
+
         private int selected = -1;
         private int filter;
         private int drag = -1;
@@ -64,7 +77,7 @@ namespace CostaLivre
             if (safe.width <= 0 || safe.height <= 0)
                 safe = screen;
             Box(screen, new Color(0.03f, 0.06f, 0.07f, 0.74f));
-            float scale = Mathf.Min(safe.width / 740f, safe.height / 525f, 1.8f);
+            float scale = Mathf.Min(Mathf.Min(safe.width / 740f, safe.height / 525f), 1.8f);
             float width = safe.width / scale;
             float height = safe.height / scale;
             GUI.matrix = before * Matrix4x4.TRS(new Vector3(safe.x, Screen.height - safe.yMax, 0),
@@ -82,8 +95,12 @@ namespace CostaLivre
                 close();
                 return;
             }
-            Text(new Rect(bounds.x + 24, bounds.y + 51, 530, 27),
-                $"{bag.Count} / {CostaBag.Capacity}  {L("spaces", "espaços")}   ·   {Money(cash)}", label, Gold);
+            if (textoSaldo == null || ultimoSaldo != (bag.Count, cash, Portuguese))
+            {
+                ultimoSaldo = (bag.Count, cash, Portuguese);
+                textoSaldo = $"{bag.Count} / {CostaBag.Capacity}  {L("spaces", "espaços")}   ·   {Money(cash)}";
+            }
+            Text(new Rect(bounds.x + 24, bounds.y + 51, 530, 27), textoSaldo, label, Gold);
 
             for (int i = 0; i < 4; i++)
             {
@@ -124,9 +141,22 @@ namespace CostaLivre
                     .7f * Mathf.Clamp01((Time.unscaledTime - selectedAt) * 6)) : Row);
                 if (id == selected)
                     Box(new Rect(slot.x, slot.y, 3, slot.height), Gold);
-                Text(new Rect(slot.x + 13, y, 45, slot.height), $"{quantity}×", label, Gold);
+                ref Linha linha = ref linhas[id];
+                if (linha.Quantidade != quantity)
+                {
+                    linha.Quantidade = quantity;
+                    linha.TextoQuantidade = $"{quantity}×";
+                }
+                int preco = CostaBag.Catalog[id].Price;
+                if (linha.TextoPreco == null || linha.Preco != preco || linha.Portugues != Portuguese)
+                {
+                    linha.Preco = preco;
+                    linha.Portugues = Portuguese;
+                    linha.TextoPreco = Money(preco);
+                }
+                Text(new Rect(slot.x + 13, y, 45, slot.height), linha.TextoQuantidade, label, Gold);
                 Text(new Rect(slot.x + 57, y, 200, slot.height), CostaBag.Catalog[id].Title, label, Ink);
-                Text(new Rect(slot.xMax - 88, y, 85, slot.height), Money(CostaBag.Catalog[id].Price), label, Detail);
+                Text(new Rect(slot.xMax - 88, y, 85, slot.height), linha.TextoPreco, label, Detail);
                 if (CostaUi.FocusArea(slot, 0x5B000000 + id))
                     Select(id);
             }
@@ -181,8 +211,13 @@ namespace CostaLivre
                     : CostaUi.DicasDeControle
                         ? L("A: inspect · Right stick: rotate", "A: inspecionar · Analógico D: girar")
                         : L("Tab: navigate · Enter: inspect", "Tab: navegar · Enter: inspecionar"), label, Detail);
-            Text(new Rect(showcase.x, bounds.yMax - 39, 279, 27),
-                L("Total value  ", "Valor total  ") + Money(bag.Value), label, Gold);
+            // A venda acima já pode ter alterado o estoque nesta chamada.
+            if (textoTotal == null || ultimoTotal != (bag.Value, Portuguese))
+            {
+                ultimoTotal = (bag.Value, Portuguese);
+                textoTotal = L("Total value  ", "Valor total  ") + Money(bag.Value);
+            }
+            Text(new Rect(showcase.x, bounds.yMax - 39, 279, 27), textoTotal, label, Gold);
 
             if (CostaUi.NavigatingWithPad)
                 drag = -1;

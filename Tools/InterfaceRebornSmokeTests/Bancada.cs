@@ -58,7 +58,7 @@ namespace UnityEngine
     static class Mathf
     {
         public static float Min(float a,float b)=>Math.Min(a,b);
-        public static float Min(float a,float b,float c)=>Math.Min(a,Math.Min(b,c));
+        public static float Min(params float[] valores)=>valores.Min();
         public static float Repeat(float a,float b)=>a-MathF.Floor(a/b)*b;
         public static float SmoothStep(float a,float b,float t)=>Lerp(a,b,t*t*(3-2*t));
         public static int Min(int a,int b)=>Math.Min(a,b);
@@ -132,7 +132,8 @@ namespace UnityEngine
         public class Skin { public GUIStyle button=new(),label=new(); } public static Skin skin = new();
         public static bool enabled=true;
         public static Color color,contentColor;
-        public static void Label(Rect r,string l,GUIStyle s=null){}
+        public static List<string> rotulos;
+        public static void Label(Rect r,string l,GUIStyle s=null)=>rotulos?.Add(l);
         public static bool Button(Rect r,string l,GUIStyle s)=>false;
         public static float HorizontalSlider(Rect r,float v,float a,float b,GUIStyle s,GUIStyle t)=>v;
         public static void DrawTexture(Rect r,Texture2D t,ScaleMode m=0,bool b=true,float p=0,Color c=default,float w=0,float z=0){}
@@ -181,11 +182,7 @@ namespace CostaLivre
     using UnityEngine;
     internal sealed partial class HarborMenu { bool testMode=false,OnlinePage=false,CapturingKey=false; }
     static class HarborHud { public enum Mode { Full, Contextual } }
-    static class CostaText
-    {
-        public static string L(string en,string pt)=>pt;
-        public static string Money(int value)=>value.ToString();
-    }
+    static class HarborArsenal { public const int Knife = 5; }
     class HarborBlockout {}
     class CostaItemPreview
     {
@@ -199,18 +196,10 @@ namespace CostaLivre
         public void Hide(){}
         public void Release(){}
     }
-    // Catálogo e estoque locais; o painel real decide quando chamar o vendedor.
-    class CostaBag
-    {
-        public const int Capacity=20;
-        public static readonly (string Title,int Price)[] Catalog=Enumerable.Repeat(("Teste",10),11).ToArray();
-        public int[] Amounts={1,2,0,0,0,0,0,0,0,0,0};
-        public int Count=>3;
-        public int Value=>30;
-    }
     static class CostaPreferencias
     {
         public static readonly Dictionary<string,float> Dados = new();
+        public static string GetString(string key,string fallback)=>fallback;
         public static float GetFloat(string key,float fallback)=>Dados.GetValueOrDefault(key,fallback);
         public static int GetInt(string key,int fallback)=>(int)GetFloat(key,fallback);
         public static void SetInt(string key,int value)=>Dados[key]=value;

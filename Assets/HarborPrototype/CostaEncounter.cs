@@ -63,6 +63,7 @@ namespace CostaLivre
         }
 
         internal void RestoreHealth(int amount) => Health = Mathf.Clamp(Health + amount, 0, MaximumHealth);
+        internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, MaximumHealth);
         internal void TakeDamage(int amount) => Health = Mathf.Max(0, Health - amount);
         internal bool Active => jobs.Active >= CostaJobs.OriginalCount && !jobs.RegistroDePremioPendente;
         internal void BuscarAlvoDeMira(ref CostaAssistenciaMira mira)

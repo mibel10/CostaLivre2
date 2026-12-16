@@ -872,8 +872,7 @@ namespace CostaLivre
             Physics.SyncTransforms();
 
             localLook?.Apply(p.outfit, false, p.fashion);
-            int deltaHealth = p.health - encounter.Health;
-            if (deltaHealth > 0) encounter.RestoreHealth(deltaHealth);
+            encounter?.SetHealth(p.health);
             if (p.equippedWeapon >= 0 && p.equippedWeapon < HarborArsenal.WeaponNames.Length && OwnsWeapon(p.equippedWeapon))
                 arsenal?.Select(p.equippedWeapon);
             int deltaCash = p.pocketCash - jobs.Account.cash;
@@ -1258,6 +1257,8 @@ namespace CostaLivre
 
         private void ShowMenu(bool pause = false)
         {
+            phone.Close();
+            duoSystem.Close();
             InterromperPtt();
             FinalizarRolamentoParaMenuOnline();
             if (!pause)
@@ -3280,11 +3281,16 @@ namespace CostaLivre
             if (interagirLancha && UsarLancha())
                 return;
 
-            bool recapturing = hackDaCampanha == null && prisao?.HackAtivo != true &&
+            bool recapturing = !phone.Open && !duoSystem.WheelOpen && hackDaCampanha == null && prisao?.HackAtivo != true &&
                 Cursor.lockState != CursorLockMode.Locked && Mouse.current?.leftButton.wasPressedThisFrame == true;
             if (recapturing)
                 SetCursor(true);
 
+            if (duoSystem.IsSwitching)
+            {
+                PositionCamera(false);
+                return;
+            }
             if (session.Online && session.Local?.ejetado == true)
             {
                 playerBody.Animate(HarborCharacter.Motion.Jump, progress: session.Local.jumpPose);

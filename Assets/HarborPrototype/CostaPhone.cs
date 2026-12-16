@@ -15,8 +15,6 @@ namespace CostaLivre
         internal string StatusMessage { get; set; } = "";
 
         private GUIStyle panelStyle, titleStyle, btnStyle, labelStyle, smallStyle;
-        private readonly CostaChopShop.Order[] orderBuffer = new CostaChopShop.Order[3];
-        private int cachedOrderDay = -1;
 
         internal void Toggle()
         {

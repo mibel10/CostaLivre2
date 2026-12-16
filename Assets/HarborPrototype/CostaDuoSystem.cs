@@ -32,6 +32,11 @@ namespace CostaLivre
             ? new Color(0.95f, 0.36f, 0.54f)  // Lúcia: Vice Coral
             : new Color(0.24f, 0.78f, 0.88f); // Jason: Ciano Tático
 
+        internal void Close()
+        {
+            WheelOpen = false;
+        }
+
         internal void OpenWheel(int currentIndex)
         {
             if (IsSwitching) return;

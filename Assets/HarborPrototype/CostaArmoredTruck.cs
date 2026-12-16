@@ -54,6 +54,7 @@ namespace CostaLivre
                 looted = true;
                 respawnAt = Time.time + 150f;
                 lootCash = RollPayout(respectStat);
+                truck.Root.gameObject.SetActive(false);
                 effects?.Explosion(rear);
                 notice = L($"Armored truck breached! +${lootCash:N0}", $"Carro-forte arrombado! +${lootCash:N0}");
                 return true;

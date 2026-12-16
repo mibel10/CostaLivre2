@@ -4640,7 +4640,8 @@ namespace CostaLivre
             if (olharLivre)
                 return;
 
-            float rumo = car.Root.eulerAngles.y + (manobra.Re ? 180f : 0f) + vehicleCurveLook;
+            // LerTrajetoria registra o rumo deste quadro mesmo nos cortes da câmera.
+            float rumo = rumoViario + (manobra.Re ? 180f : 0f) + vehicleCurveLook;
             float inclinacao = Mathf.Lerp((car.IsBike ? 13f : 16f) - viaria.Horizonte, 23f, reverseCameraBlend);
             float erro = manobra.Arco(Mathf.DeltaAngle(yaw, rumo));
             float inercia = Mathf.InverseLerp(.6f, 6.5f, Mathf.Abs(erro));
@@ -4864,7 +4865,8 @@ namespace CostaLivre
             for (int i = 0; i < hitCount; i++)
             {
                 RaycastHit obstacle = hits[i];
-                if (obstacle.collider != player && !cameraVehicle.OwnsCollider(obstacle.collider))
+                var colisor = obstacle.collider;
+                if (colisor != player && !cameraVehicle.OwnsCollider(colisor))
                     distance = Mathf.Min(distance, Mathf.Max(.02f, obstacle.distance - .07f));
             }
             return distance;

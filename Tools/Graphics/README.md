@@ -38,3 +38,18 @@ do caso antes/depois, além do commit, preset, resolução, FSR e API da build.
 Para FPS, use [o comparador já integrado ao jogo](../PerformanceSmokeTests/README.md).
 Compare tempo de quadro P95/P99, picos, temperatura e escala de renderização no
 mesmo dispositivo; não declare 60 FPS ou compatibilidade pela configuração.
+
+### Vitrines de fachada
+
+Padaria (Orla/Calado), eletrônicos (Antutu) e galeria (Mirante) compartilham um
+atlas original de 512×512. Na qualidade padrão, o balcão se desloca antes do
+fundo conforme a câmera passa; no perfil econômico, usa-se a composição pronta
+com uma amostra de textura. A fachada usa o vidro opaco já combinado por setor:
+não adiciona cômodos, luzes, transparências, colisores ou câmeras. As vitrines
+das lojas visitáveis, portas e regras de horário não foram alteradas.
+
+Regenerar: `python Tools/Graphics/gerar_vitrines.py`. Verificar:
+`python -m unittest discover -s Tools/Graphics -p test_vitrines.py`.
+No Unity, caminhe lateralmente em frente às lojas em cada bairro, teste dia e
+noite e repita no Costa Mobile. Compare o custo da mesma rota e configuração
+com a versão anterior para medir o impacto real.

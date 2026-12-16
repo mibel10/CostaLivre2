@@ -69,7 +69,7 @@ namespace CostaLivre
         private readonly Dictionary<Color, Material> neonMaterials = new();
         // Three shared UV variants survive the regional mesh combine. Never pick a
         // room light from fragment world position (it would split the same window).
-        private readonly Mesh[] vidrosDoBairro = new Mesh[3];
+        private readonly Mesh[] vidrosDoBairro = new Mesh[5];
         private Mesh distantCanopy, galhoDistante;
         private Mesh distantPalm, sombraDaPalma, frondeCosteira, vegetacaoDeRestinga;
         private Material materialJanelaDistante;
@@ -1162,21 +1162,31 @@ namespace CostaLivre
             }
         }
 
-        internal void JanelaDistante(Vector3 position, Vector2 size, Color fallback, bool vitrine = false)
+        internal void JanelaDistante(Vector3 position, Vector2 size, Color fallback, int perfilComercial = -1)
         {
             if (!carregouJanelaDistante)
             {
                 carregouJanelaDistante = true;
                 Shader window = Resources.Load<Shader>("Harbor/CostaJanelaDistante");
                 if (window != null && window.isSupported)
+                {
                     materialJanelaDistante = new Material(window);
+                    var atlas = Resources.Load<Texture2D>("Harbor/CostaVitrines");
+                    if (atlas != null)
+                    {
+                        materialJanelaDistante.SetTexture("_CostaVitrines", atlas);
+                        materialJanelaDistante.SetFloat("_CostaVitrinesDisponiveis", 1f);
+                    }
+                }
             }
             if (materialJanelaDistante == null)
             {
                 BatchDecoration(position, new Vector3(size.x, size.y, .029f), fallback, finish: Finish.Glass);
                 return;
             }
-            int variante = PerfilVidro(Mathf.RoundToInt(position.x * 4f), Mathf.RoundToInt(position.y * 4f), Mathf.RoundToInt(position.z * 4f), vitrine);
+            int variante = perfilComercial >= 0 ? 2 + Mathf.Clamp(perfilComercial, 0, 2) :
+                PerfilVidro(Mathf.RoundToInt(position.x * 4f), Mathf.RoundToInt(position.y * 4f),
+                    Mathf.RoundToInt(position.z * 4f), false);
             Mesh malhaJanelaDistante = vidrosDoBairro[variante];
             if (malhaJanelaDistante == null)
             {
@@ -1187,7 +1197,7 @@ namespace CostaLivre
                     uv = new Vector2[] { new(0,0), new(0,1), new(1,1), new(1,0) },
                     triangles = new[] { 0, 1, 2, 0, 2, 3 }
                 };
-                Vector2 controle = new(variante == 1 ? 1f : 0f, variante == 2 ? 1f : 0f);
+                Vector2 controle = new(variante == 1 ? 1f : 0f, variante >= 2 ? variante - 1f : 0f);
                 malhaJanelaDistante.uv2 = new[] { controle, controle, controle, controle };
                 vidrosDoBairro[variante] = malhaJanelaDistante;
                 malhaJanelaDistante.RecalculateNormals();

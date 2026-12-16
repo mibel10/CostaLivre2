@@ -1191,7 +1191,7 @@ namespace CostaLivre
             float awningWidth = Mathf.Min(width - 1.2f, 6.4f);
             art.ToldoDaFachada(new Vector3(center.x, 3.02f, frontZ - .045f), awningWidth, trimColor);
             art.JanelaDistante(new Vector3(center.x, 1.55f, frontZ - 0.047f),
-                new Vector2(awningWidth * 0.86f, 2.35f), Glass, vitrine: true);
+                new Vector2(awningWidth * 0.86f, 2.35f), Glass, perfilComercial: district == 2 ? 2 : district == 1 ? 1 : 0);
 
             // A face voltada para a avenida mantém a assinatura do bairro nos dois lados.
             if (district >= 0)

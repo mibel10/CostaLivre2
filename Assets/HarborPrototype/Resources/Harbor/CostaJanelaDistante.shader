@@ -1,5 +1,11 @@
 Shader "CostaLivre/JanelaDistante"
 {
+    Properties
+    {
+        [NoScaleOffset] _CostaVitrines ("Atlas de vitrines", 2D) = "white" {}
+        [HideInInspector] _CostaVitrinesDisponiveis ("Atlas carregado", Float) = 0
+    }
+
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
@@ -23,6 +29,12 @@ Shader "CostaLivre/JanelaDistante"
             };
             float _CostaJanelaNoite, _CostaJanelaEconomica;
 
+            TEXTURE2D(_CostaVitrines);
+            SAMPLER(sampler_CostaVitrines);
+            CBUFFER_START(UnityPerMaterial)
+                float _CostaVitrinesDisponiveis;
+            CBUFFER_END
+
             half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
 
             half3 Lamina(half3 antiga, half altura)
@@ -44,12 +56,61 @@ Shader "CostaLivre/JanelaDistante"
                 return o;
             }
 
+            half4 VitrineAtlas(float2 uv, float coluna, float linha)
+            {
+                // Células de 128 com 4 texels de margem extrudida. O atlas
+                // usa as linhas 1..3 de baixo para cima (UV do Unity).
+                float2 atlasUV = (float2(coluna, linha) * 128 + 4.5 + saturate(uv) * 119) * (1.0 / 512);
+                return SAMPLE_TEXTURE2D(_CostaVitrines, sampler_CostaVitrines, atlasUV);
+            }
+
+            half3 Vitrine(Varyings i, half night)
+            {
+                float coluna = clamp(round(i.roomLight.y) - 1, 0, 2);
+                float3 ray = SafeNormalize(i.positionWS - _WorldSpaceCameraPos);
+                half3 room;
+                UNITY_BRANCH if (_CostaJanelaEconomica > .5)
+                {
+                    // A composição já contém os dois planos. Um sample, sem
+                    // buscar cor/profundidade da cena e sem sobreposição.
+                    room = VitrineAtlas(i.uv, coluna, 3).rgb;
+                }
+                else
+                {
+                    float2 dir = clamp(ray.xy / max(abs(ray.z), .14), -2.2, 2.2) * float2(.52, .70);
+                    float2 limite = lerp(i.uv, 1 - i.uv, step(0, dir)) / max(abs(dir), .001);
+                    float t = min(1.0, min(limite.x, limite.y));
+                    float2 fundoUV = i.uv + dir * t;
+                    half3 fundo = VitrineAtlas(fundoUV, coluna, 1).rgb;
+                    half salaVisivel = smoothstep(.88, 1.0, t);
+                    half teto = step(limite.y, limite.x) * step(0, dir.y);
+                    half3 lateral = lerp(half3(.095,.099,.115), half3(.18,.15,.12), teto);
+                    fundo = lerp(lateral, fundo, salaVisivel);
+                    float2 pertoUV = i.uv + dir * .31;
+                    half4 balcao = VitrineAtlas(pertoUV, coluna, 2);
+                    room = lerp(fundo, balcao.rgb, balcao.a * step(.31, t));
+                }
+                // Luz de vitrine já pintada no atlas; o vidro usa a mesma
+                // paleta de reflexos da rua, inclusive no perfil econômico.
+                room *= lerp(.57h, 1.20h, night);
+                half grazing = 1 - saturate(abs(ray.z));
+                half3 reflexo = Lamina(lerp(half3(.24,.37,.43),half3(.052,.081,.144),night), ray.y);
+                half3 vidro = lerp(room, reflexo, .085h + .54h * grazing * grazing);
+                float2 aa = clamp(fwidth(i.uv), .002, .16);
+                float borda = min(min(i.uv.x,i.uv.y),min(1-i.uv.x,1-i.uv.y));
+                half moldura = (1 - smoothstep(.025-aa.y,.025+aa.y,borda)) * saturate(.05 / aa.y);
+                half travessa = (1 - smoothstep(.008-aa.x,.008+aa.x,abs(i.uv.x-.5))) * saturate(.016 / aa.x);
+                return lerp(vidro, half3(.071,.095,.105), max(moldura, travessa));
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 // x = apartamento ocupado; y = vitrine com lâmpadas brancas.
                 // Sombreamento opaco: a transmissão é na sala virtual, não na parede atrás dela.
                 half night = saturate(_CostaJanelaNoite);
-                half shop = i.roomLight.y;
+                UNITY_BRANCH if (i.roomLight.y > .5 && _CostaVitrinesDisponiveis > .5)
+                    return half4(MixFog(Vitrine(i, night), i.fog), 1);
+                half shop = step(.5, i.roomLight.y);
                 half lights = saturate(i.roomLight.x + shop);
                 half3 lamp = lerp(half3(1,1,1),half3(1.07,1.57,2.35),shop);
                 half darkness = lerp(.095h, 1.0h, lights);

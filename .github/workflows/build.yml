@@ -115,17 +115,29 @@ jobs:
           # Compartilhe só as dependências do job, sem cache externo, licença
           # ou diretório do projeto no container de verificação.
           cache="$HOME/.gradle/caches/modules-2"
-          for dir in "$HOME/.gradle" "$HOME/.gradle/caches" "$cache"; do
+          init_dir="$HOME/.gradle/init.d"
+          init="$init_dir/costa-android-repositories.init.gradle"
+          for dir in "$HOME/.gradle" "$HOME/.gradle/caches" "$cache" "$init_dir"; do
             if [[ -L "$dir" ]]; then
-              echo "::error::O cache Gradle do runner não pode ser um link simbólico."
+              echo "::error::Diretórios Gradle do runner não podem ser links simbólicos."
               exit 1
             fi
           done
-          (umask 077; mkdir -p -- "$cache")
-          [[ -O "$cache" && -w "$cache" ]] || { echo "::error::Cache Gradle não pertence ao runner ou não é gravável."; exit 1; }
+          (umask 077; mkdir -p -- "$cache" "$init_dir")
+          for dir in "$cache" "$init_dir"; do
+            [[ -O "$dir" && -w "$dir" ]] || { echo "::error::Diretório Gradle não pertence ao runner ou não é gravável."; exit 1; }
+          done
+          # Instala no HOME efêmero do runner, que a Unity verá em /root.
+          # No preflight, montar só esta política em leitura e o cache de módulos.
+          if [[ -e "$init" || -L "$init" ]]; then
+            echo "::error::Já existe uma política Costa no runner; não sobrescrever."
+            exit 1
+          fi
+          (umask 077; set -C; cat ".github/scripts/android-gradle-repositories.init.gradle" > "$init")
           docker run --rm -i --entrypoint /bin/bash \
             --env HOME=/root --env GRADLE_USER_HOME=/root/.gradle \
             --mount "type=bind,src=$cache,dst=/root/.gradle/caches/modules-2" \
+            --mount "type=bind,src=$init,dst=/root/.gradle/init.d/costa-android-repositories.init.gradle,readonly" \
             "$COSTA_ANDROID_IMAGE" -s -- "/opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer" "$version" \
             < ".github/scripts/android-gradle-preflight.sh" 2>&1 | tee "Library/CostaCI/android-gradle.txt"
 

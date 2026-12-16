@@ -50,9 +50,13 @@ GRADLE
 for tentativa in 1 2; do
   printf 'Verificação do Gradle Android: tentativa %d/2\n' "$tentativa"
   if timeout --kill-after=5s 120s "$java" -classpath "$gradle" org.gradle.launcher.GradleMain \
-      --project-dir "$pasta" --no-daemon --console=plain --info --stacktrace --refresh-dependencies \
+      --project-dir "$pasta" --no-daemon --console=plain --info --stacktrace \
       help > "$pasta/gradle.log" 2>&1; then
     cat -- "$pasta/gradle.log"
+    if ! grep -Fq 'Costa: marcadores Android e módulos com.android.tools só em Google Maven.' "$pasta/gradle.log"; then
+      printf '::error::O Gradle não carregou a política de repositórios Android do runner.\n'
+      exit 1
+    fi
     printf 'Plugins Android application e library resolvidos pelo Gradle.\n'
     exit 0
   else
@@ -60,11 +64,11 @@ for tentativa in 1 2; do
   fi
   cat -- "$pasta/gradle.log"
   if (( tentativa >= 2 )) ||
-    grep -Eiq 'PKIX|certificate|SSLHandshakeException|status code (401|403)|UnsupportedClassVersionError|Minimum supported Gradle version' "$pasta/gradle.log"; then
+    grep -Eiq 'PKIX|certificate|SSLHandshakeException|status code (401|403)|429 Too Many Requests|status code 429|UnsupportedClassVersionError|Minimum supported Gradle version' "$pasta/gradle.log"; then
     break
   fi
   if (( status != 124 && status != 137 )) &&
-    ! grep -Eiq 'could not resolve|could not (get|head)|UnknownHostException|connection (reset|refused|timed out)|status code (429|5[0-9]{2})' "$pasta/gradle.log"; then
+    ! grep -Eiq 'could not resolve|could not (get|head)|UnknownHostException|connection (reset|refused|timed out)|status code 5[0-9]{2}' "$pasta/gradle.log"; then
     break
   fi
   printf 'A resolução falhou (código %d); repetindo apenas o teste do Gradle em 8 s.\n' "$status"

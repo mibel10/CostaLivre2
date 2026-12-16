@@ -1,0 +1,31 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// A Unity resolve o AGP no build.gradle gerado, depois de settings.gradle.
+// Aplicar o mesmo filtro ao preflight e ao projeto Android real, sem alterar templates.
+gradle.settingsEvaluated { settings ->
+    File pasta = settings.settingsDir
+    boolean preflight = settings.rootProject.name == 'costa-verificacao-agp'
+    boolean unityAndroid = new File(pasta, 'unityLibrary/build.gradle').isFile() &&
+        new File(pasta, 'launcher/build.gradle').isFile()
+    if (!preflight && !unityAndroid) return
+
+    def repositorios = settings.pluginManagement.repositories
+    def oficiais = repositorios.findAll { repo ->
+        if (!(repo instanceof MavenArtifactRepository)) return false
+        def endereco = repo.url?.toString()?.replaceFirst('/+$', '')
+        endereco == 'https://dl.google.com/dl/android/maven2' || endereco == 'https://maven.google.com'
+    }
+    if (oficiais.isEmpty())
+        throw new GradleException('Google Maven ausente nos repositórios de plugins Android.')
+
+    // O Plugin Portal e Maven Central continuam na ordem original para os
+    // demais plugins e transitivos. Não trocar URLs nem habilitar fallback.
+    repositorios.findAll { !oficiais.contains(it) }.each { repo ->
+        repo.content {
+            excludeModule('com.android.application', 'com.android.application.gradle.plugin')
+            excludeModule('com.android.library', 'com.android.library.gradle.plugin')
+            excludeGroupByRegex('com[.]android[.]tools([.].*)?')
+        }
+    }
+    logger.lifecycle('Costa: marcadores Android e módulos com.android.tools só em Google Maven.')
+}

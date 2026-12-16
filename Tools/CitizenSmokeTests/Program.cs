@@ -194,6 +194,25 @@ foreach (float velocidade in new[] { 1.1f, 4.8f })
     for (int i = 0; i < 100000; i++) bloqueios.Atualizar(i * .01f, 0, i % 16 == 0);
     Check(GC.GetAllocatedBytesForCurrentThread() == antes, "controle de bloqueios não aloca por passo");
 }
+{
+    Check(!CostaRetornoDePedestre.Perto(0, 0, 0), "não aceitar a origem como posição de retorno");
+    Check(!CostaRetornoDePedestre.Perto(.12f, 0, 0), "rejeitar tremor abaixo do deslocamento mínimo");
+    Check(CostaRetornoDePedestre.Perto(.13f, 0, 0) && CostaRetornoDePedestre.Perto(0, -.15f, 0),
+        "uma correção curta também recupera o nível do piso logo abaixo");
+    Check(!CostaRetornoDePedestre.Perto(.5f, .241f, .3f) && !CostaRetornoDePedestre.Perto(.5f, -.241f, .3f),
+        "não atravessar níveis verticais");
+    Check(CostaRetornoDePedestre.Perto(1.3f, 0, 0) && !CostaRetornoDePedestre.Perto(1.3f, .1f, 0) &&
+        !CostaRetornoDePedestre.Perto(1f, 0, 1f), "limitar a distância espacial a um ajuste local");
+    Check(!CostaRetornoDePedestre.Perto(0, float.NaN, 0) && !CostaRetornoDePedestre.Perto(float.PositiveInfinity, 0, 0),
+        "não recuperar rumo ou altura inválida");
+    foreach (bool fora in new[] {false, true})
+    {
+        int cursor = 0, passos = fora ? 5 : 4;
+        for (int i = 0; i < 3 * passos; i++)
+            Check(CostaRetornoDePedestre.ProximaSonda(ref cursor, fora) == i % passos + (fora ? 0 : 1),
+                "alternar a direção; só projetar a origem quando saiu da malha");
+    }
+}
 Check(Math.Abs(CostaCitizenRules.SegmentDistanceSquared(0, 1, -2, 0, 2, 0) - 1) < .001,
     "cápsula de jogador usa distância ao corredor");
 Check(CostaCitizenRules.SegmentDistanceSquared(0, 0, 0, 0, 0, 0) == 0, "corredor parado não divide por zero");

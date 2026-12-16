@@ -302,11 +302,9 @@ namespace CostaLivre
         {
             Clear();
             NavMeshPath query = consultas.caminho;
-            if (!Finite(from) || !Finite(target) ||
-                !NavMesh.SamplePosition(from, out NavMeshHit start, .8f, NavMesh.AllAreas) ||
+            if (!Finite(from) || !Finite(target) || !NaMalhaDePartida(from, out NavMeshHit start) ||
                 !NavMesh.SamplePosition(target, out NavMeshHit end, 1.6f, NavMesh.AllAreas) ||
-                !Finite(start.position) || !Finite(end.position) ||
-                (start.position - from).sqrMagnitude > .12f * .12f ||
+                !Finite(end.position) ||
                 Mathf.Abs(end.position.y - target.y) > .55f ||
                 !Free(end.position, own) ||
                 !NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, query) ||
@@ -328,6 +326,26 @@ namespace CostaLivre
             Destination = end.position;
             corner = 0;
             return true;
+        }
+
+        internal static bool NaMalhaDePartida(Vector3 origem) => NaMalhaDePartida(origem, out _);
+
+        private static bool NaMalhaDePartida(Vector3 origem, out NavMeshHit piso) =>
+            NavMesh.SamplePosition(origem, out piso, .8f, NavMesh.AllAreas) &&
+            Finite(piso.position) && (piso.position - origem).sqrMagnitude <= .12f * .12f;
+
+        internal bool CorredorDeRetornoLivre(Vector3 origem, Vector3 destino, Transform own,
+            CostaCitizenVisibility observadores, CostaTraffic transito)
+        {
+            // O destino veio de Sample, mas isso não prova que o trajeto é
+            // livre. Sweep não deve ser usado para escapar de uma sobreposição.
+            if (NavMesh.Raycast(origem, destino, out _, NavMesh.AllAreas) ||
+                observadores.Blocks(origem, destino, Radius + .12f, 1.8f) ||
+                transito?.ShouldWaitForTraffic(origem, destino, Radius) == true || !Free(origem, own))
+                return false;
+            Vector3 delta = destino - origem;
+            float comprimento = delta.magnitude;
+            return Sweep(origem, delta / comprimento, comprimento, own);
         }
 
         internal bool Sample(Vector3 target, Transform own, out Vector3 point)

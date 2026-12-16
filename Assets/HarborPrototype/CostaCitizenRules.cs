@@ -445,6 +445,22 @@ namespace CostaLivre
         }
     }
 
+    internal static class CostaRetornoDePedestre
+    {
+        internal static bool Perto(float dx, float dy, float dz) =>
+            Math.Abs(dy) <= .24f && dx * dx + dy * dy + dz * dz is > .12f * .12f and <= 1.3f * 1.3f;
+
+        // Fora da malha, tentamos a projeção direta antes do anel. Em
+        // bloqueio sobre a malha não oferecemos a mesma origem como solução.
+        internal static int ProximaSonda(ref int cursor, bool foraDaMalha)
+        {
+            int total = foraDaMalha ? 5 : 4;
+            int indice = cursor % total;
+            cursor = (indice + 1) % total;
+            return indice + (foraDaMalha ? 0 : 1);
+        }
+    }
+
     // O replanejamento interrompe o relógio de Progress, não a sequência
     // de bloqueios. Medir a saída do primeiro local, nunca o tamanho do passo
     // por quadro nem a soma de pequenas oscilações no mesmo lugar.

@@ -33,7 +33,7 @@ namespace CostaLivre
             internal bool Initialized, HasGoal, Exposed = true, Completed;
             internal double ThinkAt, MoveAt, ShelterAt, PanicUntil, RetryAt, DeadUntil, TaskAt, ObserveUntil, FimDaConversa;
             internal Citizen Conversa;
-            internal int UltimoPar;
+            internal int UltimoPar, SondaDeRetorno;
             internal float Speed;
             internal CostaNpcReactions.Memory Reactions;
         }
@@ -324,7 +324,7 @@ namespace CostaLivre
                 // Prazos do relógio anterior (host usa realtime; solo reinicia) não valem no novo modo.
                 c.DeadUntil = c.ShelterAt = c.TaskAt = c.FimDaConversa = 0;
                 c.Conversa = null;
-                c.UltimoPar = 0;
+                c.UltimoPar = c.SondaDeRetorno = 0;
                 c.FailedPaths = 0;
                 c.Bloqueios = default;
                 c.Progress = default;
@@ -391,6 +391,7 @@ namespace CostaLivre
             }
             // Orçamento de até dois cálculos de caminho/inicializações por tick.
             int paths = mode == CostaCitizenSimulationMode.Solo && orcamentoDoMundo >= 3 && !dangerActive ? 1 : 2;
+            bool podeSondarRetorno = true;
             for (int n = 0; n < citizens.Length; n++)
             {
                 Citizen c = citizens[(logicalCursor + n) % citizens.Length];
@@ -437,7 +438,7 @@ namespace CostaLivre
                                 c.DeadUntil = c.SairAte = c.PanicUntil = c.ThinkAt = c.ObserveUntil = c.ShelterAt = 0;
                                 c.Conversa = null;
                                 c.FimDaConversa = 0;
-                                c.UltimoPar = 0;
+                                c.UltimoPar = c.SondaDeRetorno = 0;
                                 c.Tempo = default;
                                 c.Exposed = true;
                                 c.HasGoal = false;
@@ -604,19 +605,10 @@ namespace CostaLivre
                     {
                         // Repetir sem overflow: 78 preserva os ciclos de 2, 3 e 13 tentativas.
                         c.FailedPaths = c.FailedPaths >= 85 ? 8 : c.FailedPaths + 1;
-                        // Se o piso de partida ficou fora da malha, a fila da agenda
-                        // jamais conseguiria criar um caminho. Corrigir só fora de vista
-                        // e somente para um ponto próximo também oculto, nunca no destino.
-                        if (c.FailedPaths % 3 == 0 && observers.CanChange(c.Position, own) &&
-                            FindPoint(c, c.Position, false, out Vector3 retorno) &&
-                            (retorno - c.Position).sqrMagnitude <= 1.3f * 1.3f &&
-                            (retorno - c.Position).sqrMagnitude > .12f * .12f &&
-                            observers.CanChange(retorno, own))
-                        {
-                            if (slot != null) { Retire(c); slot = null; }
-                            c.Position = retorno;
-                            c.Progress = default;
-                        }
+                        // Fracasso por destino ocupado ou rota isolada não
+                        // autoriza deslocar um morador que já pisa na malha.
+                        if (c.FailedPaths % 3 == 0)
+                            TentarRetorno(c, slot, ref podeSondarRetorno, soForaDaMalha: true);
                         c.Activity = CostaCitizenActivity.WaitingPath;
                         if (c.FailedPaths >= 3 && c.Goal == CostaCitizenGoal.Escape)
                             c.Target = EscapePoint(c) + new Vector3(c.FailedPaths % 2 == 0 ? 3 : -3, 0, 2);
@@ -688,15 +680,8 @@ namespace CostaLivre
                         c.RetryAt = now + stuck * .5;
                         c.Completed = false;
                         c.Activity = CostaCitizenActivity.WaitingPath;
-                        if (bloqueios >= 3 && observers.CanChange(c.Position, slot?.Body.Root))
-                        {
-                            if (slot != null) Retire(c);
-                            // Só fora de vista: recuperar malha próxima, nunca saltar ao destino da agenda.
-                            if (FindPoint(c, c.Position, false, out Vector3 recovery) && observers.CanChange(recovery))
-                                c.Position = recovery;
-                            c.Progress = default;
-                            c.Bloqueios = default;
-                        }
+                        if (bloqueios >= 3 && TentarRetorno(c, slot, ref podeSondarRetorno))
+                            before = c.Position; // Sem fingir velocidade ou giro pelo ajuste oculto.
                     }
                     if (slot != null && c.Slot >= 0)
                     {
@@ -773,6 +758,42 @@ namespace CostaLivre
         }
 
         private static Vector3 NaOrla(CostaOrlaPorto.Ponto p) => new(p.X, .04f, p.Z);
+
+        private bool TentarRetorno(Citizen c, BodySlot slot, ref bool disponivel, bool soForaDaMalha = false)
+        {
+            if (!disponivel) return false;
+            Transform own = slot?.Body.Root;
+            Vector3 origem = c.Position;
+            // Um passo pendente ainda não atualizou o corpo visível. Espere
+            // uma origem estável, em vez de testar uma posição hipotética.
+            if (own != null && (own.position - origem).sqrMagnitude > .000001f) return false;
+            disponivel = false; // Uma sonda de recuperação por mundo/tick, sem CalculatePath.
+            if (!observers.CanChange(origem, own) ||
+                soForaDaMalha && CostaCitizenNavigation.NaMalhaDePartida(origem)) return false;
+
+            int i = CostaRetornoDePedestre.ProximaSonda(ref c.SondaDeRetorno, soForaDaMalha);
+            float angle = (i + c.Profile.Id % 8) * 2.399963f;
+            Vector3 consulta = i == 0 ? origem : origem + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * .75f;
+            if (!c.Navigation.Sample(consulta, own, out Vector3 destino)) return false;
+            Vector3 delta = destino - origem;
+            if (!CostaRetornoDePedestre.Perto(delta.x, delta.y, delta.z) ||
+                !c.Navigation.CorredorDeRetornoLivre(origem, destino, own, observers, currentTraffic) ||
+                !observers.CanChange(destino, own)) return false;
+
+            // Só publicar a mudança depois de validar os dois pontos para
+            // todos os observadores. Preservar corpo, HP e geração no pool.
+            c.Position = destino;
+            c.Progress = default;
+            c.Bloqueios = default;
+            c.VelocidadeDeRua = default;
+            c.Speed = 0f;
+            if (own != null)
+            {
+                own.position = destino;
+                collisionDirty = true;
+            }
+            return true;
+        }
 
         private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point, int falhas = 0)
         {

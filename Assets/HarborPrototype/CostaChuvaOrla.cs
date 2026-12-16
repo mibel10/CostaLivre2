@@ -71,12 +71,13 @@ namespace CostaLivre
 
         private Mesh MontarPocas()
         {
-            const int quantidade = 32;
+            const int antigas = 32, quantidade = antigas + 4;
             var vertices = new Vector3[quantidade * 4];
+            var cores = new Color32[vertices.Length];
             var uv = new Vector2[vertices.Length];
             var indices = new int[quantidade * 6];
             var acaso = new System.Random(718);
-            for (int i = 0; i < quantidade; i++)
+            for (int i = 0; i < antigas; i++)
             {
                 float altura = .011f;
                 bool baia = i >= 15;
@@ -92,8 +93,24 @@ namespace CostaLivre
                 }
                 float largura = .36f + (float)acaso.NextDouble() * .62f;
                 float comprimento = .47f + (float)acaso.NextDouble() * 1.05f;
+                Adicionar(i, x, altura, z, largura, comprimento, default);
+            }
+            // Dois reflexos partidos de cada placa, na frente sul. Deixar a
+            // calçada elevada e a área de embarque secas sob os respectivos tetos.
+            float parada = CostaOrlaPorto.Abrigo.X;
+            Adicionar(antigas, parada - 1.28f, .011f, 32.02f, .83f, 1.14f, CostaCity.NeonGold);
+            Adicionar(antigas + 1, parada + 1.07f, .011f, 31.33f, .98f, 1.65f, CostaCity.NeonGold);
+            Vector3 coleta = CostaEntregaOrla.Coleta;
+            Adicionar(antigas + 2, coleta.x - .14f, .011f, coleta.z - 1.90f, .50f, .96f, CostaEntregaOrla.CorDaColeta);
+            Adicionar(antigas + 3, coleta.x + .33f, .011f, coleta.z - 3.77f, .47f, .72f, CostaEntregaOrla.CorDaColeta);
+            return new Mesh { name = "Poças da avenida da orla", vertices = vertices,
+                uv = uv, colors32 = cores, triangles = indices };
+
+            void Adicionar(int i, float x, float altura, float z, float largura, float comprimento, Color32 placa)
+            {
                 avenida.Adicionar(new Vector3(x, altura, z), largura, comprimento, 0, true);
                 int vertice = i * 4, indice = i * 6;
+                cores[vertice] = cores[vertice + 1] = cores[vertice + 2] = cores[vertice + 3] = placa;
                 vertices[vertice] = new(x - largura, altura, z - comprimento);
                 vertices[vertice + 1] = new(x - largura, altura, z + comprimento);
                 vertices[vertice + 2] = new(x + largura, altura, z + comprimento);
@@ -107,7 +124,6 @@ namespace CostaLivre
                 indices[indice + 2] = indices[indice + 4] = vertice + 2;
                 indices[indice + 5] = vertice + 3;
             }
-            return new Mesh { name = "Poças da avenida da orla", vertices = vertices, uv = uv, triangles = indices };
         }
 
         internal void Atualizar(float molhado, float chuva, Vector3 observador, float noite, int preset, int pressao, float rajada,

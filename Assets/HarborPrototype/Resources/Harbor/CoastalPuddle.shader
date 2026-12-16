@@ -29,13 +29,14 @@ Shader "CostaLivre/CoastalPuddle"
                 half _Detalhe;
                 half _Noite;
             CBUFFER_END
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
+            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 placa : COLOR; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float2 uv : TEXCOORD1;
                 half fog : TEXCOORD2;
+                half4 placa : TEXCOORD3;
             };
             Varyings Vertex(Attributes input)
             {
@@ -43,6 +44,7 @@ Shader "CostaLivre/CoastalPuddle"
                 output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.uv = input.uv;
+                output.placa = input.placa;
                 output.fog = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -116,6 +118,17 @@ Shader "CostaLivre/CoastalPuddle"
                     }
                 #endif
                 half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
+                // As placas da Linha 02 e da coleta olham para o sul. Fazer
+                // o filete aparecer na direção de reflexão, não como tinta
+                // fixa no chão. A chuva já distorce a normal no perfil alto.
+                UNITY_BRANCH if (input.placa.a > .5h)
+                {
+                    half frente = saturate(direcao.z * 1.65h - .38h);
+                    half eixo = (half)oval.x + .35h * direcao.x + .14h * (half)oval.y;
+                    half filete = saturate(1.0h - eixo * eixo * 3.1h);
+                    half energia = (.16h + .84h * _Noite) * (.21h + .79h * fresnel);
+                    agua += input.placa.rgb * (energia * frente * (.20h + .80h * filete * filete));
+                }
                 UNITY_BRANCH if (_Noite > 0.0h)
                 {
                     float2 poste = float2(62.0, 35.0 + round((input.positionWS.z - 35.0) / 24.0) * 24.0);

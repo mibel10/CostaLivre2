@@ -9,6 +9,7 @@ namespace CostaLivre
         internal enum Acao { Aceitar, Recolher, Entregar }
 
         internal const float Raio = 2.8f;
+        internal static readonly Color CorDaColeta = new(.18f, .78f, .70f);
         internal static readonly Vector3 Coleta = new(57.7f, 0, 46.7f);
         internal static readonly Vector3 Destino = new(57.5f, 0, 70);
         internal static readonly Vector3 Marquise = new(57.5f, 2.32f, 47.22f);
@@ -37,7 +38,7 @@ namespace CostaLivre
         {
             var rota = new GameObject("Atalho da entrega na orla").transform;
             rota.SetParent(pai, false);
-            Color destaque = new(.18f, .78f, .70f);
+            Color destaque = CorDaColeta;
             Color reboco = new(.57f, .62f, .60f);
             for (int i = 2; i <= 5; i++)
             {

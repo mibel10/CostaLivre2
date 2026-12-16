@@ -96,7 +96,7 @@ namespace CostaLivre
         private static readonly Color Terracotta = new(0.82f, 0.44f, 0.33f);
         private static readonly Color NeonPink = new(0.96f, 0.36f, 0.62f);
         private static readonly Color NeonCyan = new(0.18f, 0.84f, 0.86f);
-        private static readonly Color NeonGold = new(0.98f, 0.74f, 0.28f);
+        internal static readonly Color NeonGold = new(0.98f, 0.74f, 0.28f);
 
         private static readonly Color[] SantaLuzPalette =
         {

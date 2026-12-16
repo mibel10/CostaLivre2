@@ -22,6 +22,26 @@ def faixa(a, b, v):
 
 
 class ClimaOptico(unittest.TestCase):
+    def test_filete_do_letreiro(self):
+        malha = (JOGO / "CostaChuvaOrla.cs").read_text()
+        self.assertEqual(malha.count("CostaCity.NeonGold"), 2)
+        self.assertEqual(malha.count("CostaEntregaOrla.CorDaColeta"), 2)
+        self.assertIn("colors32 = cores", malha)
+        self.assertIn("largura, comprimento, default);", malha)
+        self.assertEqual(PUDDLE.count("HLSLPROGRAM"), 1)
+        self.assertIn("input.placa.a > .5h", PUDDLE)
+        faixa_cor = PUDDLE.split("if (input.placa.a > .5h)")[1].split("}")[0]
+        self.assertNotIn("Sample", faixa_cor)
+        self.assertIn("input.placa.rgb", faixa_cor)
+        for noite, fresnel in product((0, .5, 1), repeat=2):
+            def energia(z, eixo):
+                frente = max(0, min(1, z * 1.65 - .38))
+                filete = max(0, min(1, 1 - eixo * eixo * 3.1))
+                return (.16 + .84 * noite) * (.21 + .79 * fresnel) * frente * (.20 + .80 * filete**2)
+            self.assertEqual(energia(-.5, 0), 0)
+            self.assertLess(energia(1, .8), energia(1, 0))
+            self.assertLessEqual(energia(1, 0), 1)
+
     def test_onda_assinada_morre_antes_da_borda(self):
         centro, largura = map(float, re.search(r"frac\(pos\) - \((\.[0-9]+) \+ h\.xy \* (\.[0-9]+)\)", PUDDLE).groups())
         propagacao, ganho = map(float, re.search(r"\(r - fase \* (\.[0-9]+)\) \* ([0-9]+)", PUDDLE).groups())

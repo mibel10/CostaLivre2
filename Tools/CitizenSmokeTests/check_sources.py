@@ -63,6 +63,13 @@ for signature in ["public struct CitizenSnapshot", "public CitizenSnapshot[] Cap
     check(signature in living, "API ausente: " + signature)
 check("mode != CostaCitizenSimulationMode.Replica || !ValidateStates(states)" in living, "aplicação só em réplica")
 check("frame.sequence <= lastSequence" in living and "frame.epoch != epoch" in living, "ordem/epoch explícitos")
+check("FindPoint(c, c.Target," in living and "c.Target = c.Navigation.Destination" not in living,
+      "replano não desloca o endereço da rotina a cada amostra")
+check("out target, c.FailedPaths + c.SondaDeRota" in living and
+      "c.SondaDeRota = CostaCitizenNavigation.OrdemDaAmostra(1, c.SondaDeRota)" in living,
+      "a falha física alterna a primeira sonda sem deslocar o centro")
+check("(c.Position - c.Navigation.Destination).sqrMagnitude" in living,
+      "concluir ao alcançar o ponto de chegada amostrado, não a origem da busca")
 reaction = lexical_text["CostaNpcReactions"]
 for signature in ["public bool Execute(", "public bool Kill(", "public bool TriggerDeath(", "public void ResetForSpawn(",
                   "public void ResetState(", "public event Action Died"]:

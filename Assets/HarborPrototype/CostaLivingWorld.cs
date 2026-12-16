@@ -33,7 +33,7 @@ namespace CostaLivre
             internal bool Initialized, HasGoal, Exposed = true, Completed;
             internal double ThinkAt, MoveAt, ShelterAt, PanicUntil, RetryAt, DeadUntil, TaskAt, ObserveUntil, FimDaConversa;
             internal Citizen Conversa;
-            internal int UltimoPar, SondaDeRetorno;
+            internal int UltimoPar, SondaDeRetorno, SondaDeRota;
             internal float Speed;
             internal CostaNpcReactions.Memory Reactions;
         }
@@ -324,7 +324,7 @@ namespace CostaLivre
                 // Prazos do relógio anterior (host usa realtime; solo reinicia) não valem no novo modo.
                 c.DeadUntil = c.ShelterAt = c.TaskAt = c.FimDaConversa = 0;
                 c.Conversa = null;
-                c.UltimoPar = c.SondaDeRetorno = 0;
+                c.UltimoPar = c.SondaDeRetorno = c.SondaDeRota = 0;
                 c.FailedPaths = 0;
                 c.Bloqueios = default;
                 c.Progress = default;
@@ -570,7 +570,7 @@ namespace CostaLivre
                         c.HasGoal = true;
                         c.Completed = false;
                         c.Progress = default;
-                        c.FailedPaths = 0;
+                        c.FailedPaths = c.SondaDeRota = 0;
                         c.Bloqueios = default;
                         c.RetryAt = now;
                     }
@@ -578,6 +578,7 @@ namespace CostaLivre
                     {
                         // Só mudar de posto depois de permanecer no destino.
                         c.Visita = (c.Visita + 1) & 255;
+                        c.SondaDeRota = 0;
                         c.Target = CostaDailyRoutines.TarefaLocal(c.Profile, turno, c.Visita, c.RotinaAtual, moradorDaOrla);
                         c.Completed = (c.Target - c.Position).sqrMagnitude < .15f * .15f;
                         if (c.Completed) c.TaskAt = now + turno.Permanencia(c.Profile.Id, c.Visita);
@@ -596,11 +597,13 @@ namespace CostaLivre
                     if (c.Linha02.Ativa) c.Target = NaOrla(c.Linha02.Proximo);
                     bool livre = c.Linha02.Ativa
                         ? c.Navigation.Sample(c.Target, own, out target) && (target - c.Target).sqrMagnitude < .30f * .30f
-                        : FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter, out target, c.FailedPaths);
+                        : FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter,
+                            out target, c.FailedPaths + c.SondaDeRota);
                     if (livre && c.Navigation.Plan(c.Position, target, own))
                     {
+                        // A projeção livre não substitui o endereço da agenda.
+                        // Após um bloqueio, a nova busca parte do endereço original.
                         c.FailedPaths = 0;
-                        c.Target = c.Navigation.Destination;
                     }
                     else
                     {
@@ -655,7 +658,8 @@ namespace CostaLivre
                             c.Position = before;
                             c.Navigation.RecusarPasso(cursorAnterior);
                         }
-                        c.Completed = !c.Navigation.HasPath && (c.Position - c.Target).sqrMagnitude < .5f * .5f;
+                        c.Completed = !c.Navigation.HasPath &&
+                            (c.Position - c.Navigation.Destination).sqrMagnitude < .5f * .5f;
                         if (c.Completed && c.Linha02.Ativa)
                         {
                             c.Linha02.Avancar();
@@ -677,6 +681,9 @@ namespace CostaLivre
                     int bloqueios = c.Bloqueios.Atualizar(c.Position.x, c.Position.z, stuck > 0);
                     if (stuck > 0)
                     {
+                        // Mesmo centro e orçamento, mas não repetir a primeira
+                        // amostra cujo trajeto foi bloqueado por uma colisão.
+                        c.SondaDeRota = CostaCitizenNavigation.OrdemDaAmostra(1, c.SondaDeRota);
                         c.Navigation.Clear();
                         c.RetryAt = now + stuck * .5;
                         c.Completed = false;

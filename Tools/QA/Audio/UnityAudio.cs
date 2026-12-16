@@ -2,6 +2,7 @@
 using System;
 namespace CostaLivre
 {
+    static class CostaAcousticScene { internal enum Floor { Stone, Asphalt, Earth, Wood, Metal, Carpet, Grass, Water, Sand } }
     enum FaseProcura { Nenhuma, Contato }
     static class CostaText { internal static bool Portuguese => true; }
     static class CostaAudioMix
@@ -31,15 +32,16 @@ namespace UnityEngine
     {
         public enum Falha { Nenhuma, Criar, Escrever }
         public static Falha Modo;
-        public static int Tentativas, Criados, Liberados;
+        public static int Tentativas, Criados, Liberados, FalharEm;
+        private static bool FalhaAtiva => FalharEm == 0 || FalharEm == Tentativas;
         public static AudioClip Create(string nome, int n, int canais, int hz, bool fluxo)
         {
             Tentativas++;
-            if (Modo == Falha.Criar) return null;
+            if (FalhaAtiva && Modo == Falha.Criar) return null;
             Criados++;
             return new AudioClip();
         }
-        public bool SetData(float[] pcm, int inicio) => Modo != Falha.Escrever;
+        public bool SetData(float[] pcm, int inicio) => !FalhaAtiva || Modo != Falha.Escrever;
     }
     class AudioSource : Object
     {
@@ -71,6 +73,8 @@ namespace UnityEngine
         public static float Exp(float t) => MathF.Exp(t);
         public static float Min(float a, float b) => MathF.Min(a,b);
         public static int Clamp(int v, int a, int b) => Math.Clamp(v,a,b);
+        public static float Clamp(float v, float a, float b) => Math.Clamp(v,a,b);
+        public static int RoundToInt(float v) => (int)MathF.Round(v);
         public static float Clamp01(float t) => Math.Clamp(t,0f,1f);
         public static float Lerp(float a, float b, float t) => a + (b-a) * Clamp01(t);
     }

@@ -12,6 +12,7 @@ namespace CostaLivre
         private readonly AudioClip[,] clips = new AudioClip[Floors, Variants];
         private readonly bool[,] owned = new bool[Floors, Variants];
         private readonly System.Random choice = new();
+        private float[,] tentarEm;
 
         internal AudioClip Pick(Floor surface, ref int previous)
         {
@@ -21,8 +22,22 @@ namespace CostaLivre
             bool repetirAnterior = (uint)previous < opcoes;
             int roll = choice.Next(repetirAnterior ? opcoes - 1 : opcoes);
             int index = repetirAnterior && roll >= previous ? roll + 1 : roll;
+            AudioClip clip = ClipAt(surface, index);
+            if (clip == null)
+            {
+                // As demais variantes já foram aquecidas. Não criar outra
+                // no mesmo passo nem armazenar duas vezes a mesma referência.
+                for (int i = 1; i < opcoes; i++)
+                {
+                    int outra = (index + i) % opcoes;
+                    if (outra == previous || clips[(int)surface, outra] == null) continue;
+                    previous = outra;
+                    return clips[(int)surface, outra];
+                }
+                return repetirAnterior ? clips[(int)surface, previous] : null;
+            }
             previous = index;
-            return ClipAt(surface, index);
+            return clip;
         }
 
         internal static int VariantWithoutRepeat(int previous, int pick) =>
@@ -46,6 +61,8 @@ namespace CostaLivre
             int index = (int)surface;
             if (clips[index, variant] != null)
                 return clips[index, variant];
+            if (tentarEm != null && Time.unscaledTime < tentarEm[index, variant])
+                return null;
 
             string recurso = surface switch
             {
@@ -56,7 +73,13 @@ namespace CostaLivre
             };
             AudioClip gravado = recurso != null ? Resources.Load<AudioClip>("Harbor/Sfx2026/" + recurso) : null;
             owned[index, variant] = gravado == null;
-            return clips[index, variant] = gravado != null ? gravado : Build(surface, variant);
+            AudioClip clip = gravado != null ? gravado : Build(surface, variant);
+            if (clip == null)
+            {
+                tentarEm ??= new float[Floors, Variants];
+                tentarEm[index, variant] = Time.unscaledTime + 5f;
+            }
+            return clips[index, variant] = clip;
         }
 
         private static AudioClip Build(Floor surface, int variant)
@@ -103,9 +126,7 @@ namespace CostaLivre
                 };
                 samples[i] = Mathf.Clamp(sample * weight, -.95f, .95f) * Mathf.Clamp01((length - t) * 56);
             }
-            AudioClip clip = AudioClip.Create($"{surface} step {variant + 1}", samples.Length, 1, Rate, false);
-            clip.SetData(samples, 0);
-            return clip;
+            return CostaAudioPcm.Criar($"{surface} step {variant + 1}", samples, Rate);
         }
 
         private static float Envelope(float t, float decay) =>

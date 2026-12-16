@@ -966,7 +966,7 @@ namespace CostaLivre
             return TentarSaidaNaDirecao(position, rotation * Vector3.right * (side * ExitOffset), out exit);
         }
 
-        private bool TentarSaidaNaDirecao(Vector3 posicao, Vector3 deslocamento, out Vector3 saida)
+        internal bool TentarSaidaNaDirecao(Vector3 posicao, Vector3 deslocamento, out Vector3 saida)
         {
             saida = posicao + deslocamento;
             bool estavaAtivo = body.enabled;
@@ -985,7 +985,7 @@ namespace CostaLivre
             }
         }
 
-        private static bool TentarPisoDaSaida(Vector3 ponto, out Vector3 saida)
+        internal static bool TentarPisoDaSaida(Vector3 ponto, out Vector3 saida)
         {
             saida = ponto;
             int layers = Physics.DefaultRaycastLayers;

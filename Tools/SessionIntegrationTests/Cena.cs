@@ -112,6 +112,7 @@ namespace CostaLivre
             internal const float NitroSpeedMultiplier = Mecanica.NitroSpeedMultiplier,
                 NitroAccelerationMultiplier = Mecanica.NitroAccelerationMultiplier, NitroThreshold = Mecanica.NitroThreshold;
             internal float BodyLength => 4f;
+            internal float ExitOffset => IsBike ? .91f : 1.64f;
             internal float TopSpeed => 30;
             internal float Acceleration => 7;
             internal float BrakePower => 20;
@@ -140,6 +141,13 @@ namespace CostaLivre
                 saida = p + q * Vector3.right * (lado * 2.2f);
                 return portaBloqueada != 2 && portaBloqueada != lado;
             }
+            internal bool TentarSaidaNaDirecao(Vector3 p, Vector3 deslocamento, out Vector3 saida) =>
+                TentarPisoDaSaida(p + deslocamento, out saida);
+            internal static bool TentarPisoDaSaida(Vector3 ponto, out Vector3 saida)
+            {
+                saida = ponto;
+                return CostaParkour.Fits(ponto);
+            }
             internal bool TryBoard(Vector3 origem, Vector3 p, Quaternion q, out int lado, out Vector3 passo)
             {
                 lado = origem.x < p.x ? -1 : 1;
@@ -160,10 +168,10 @@ namespace CostaLivre
             internal float ImpactSpeed => 0;
             internal Vector3 ImpactDirection => default;
             internal bool FuelBurning { get; private set; }
-            internal bool Wrecked => false;
+            internal bool Wrecked { get; private set; }
             internal int TireMask => 0;
             internal int GlassMask => 0;
-            internal void Reset() { Root.position = Home; FuelBurning = false; }
+            internal void Reset() { Root.position = Home; FuelBurning = Wrecked = false; }
             internal void Drive(Vector2 entrada, bool freio, bool nitro, bool ilimitado, float dt) { } // pose injetada
             internal bool OwnsCollider(Collider c) => false;
             internal (float Piso, float Teto)? CorredorVertical;
@@ -180,7 +188,14 @@ namespace CostaLivre
                 return SimulatedTravel(p, q, d, alcance);
             }
             internal bool FollowChaosHeight(float y, bool snap) => throw new NotSupportedException();
-            internal bool TickCombat(float dt, object contexto, out bool explodiu) => explodiu = false;
+            internal bool IncendioInjetado;
+            internal bool TickCombat(float dt, object contexto, out bool explodiu)
+            {
+                explodiu = IncendioInjetado;
+                Wrecked |= explodiu;
+                IncendioInjetado = false;
+                return explodiu;
+            }
             internal bool TryHitLocalized(Vector3 p, int dano, object contexto, out bool atingiu) => throw new NotSupportedException();
             internal void StopForBoarding() { }
             internal void ResetCombat() { }

@@ -113,6 +113,84 @@ namespace CostaLivre
         private static bool SaidaDeEjecaoLivre(Vector3 origem, Vector3 destino) =>
             Supported(destino) && CostaParkour.Fits(destino) && CostaParkour.Sweep(origem, destino);
 
+        private void DesembarcarAposIncendio(int indice, float agora)
+        {
+            Vehicle carro = hostCars[indice];
+            carro.speed = 0;
+            CostaVehicle modelo = sceneVehicles[indice];
+            Quaternion rotacao = Quaternion.Euler(0f, carro.yaw, 0f);
+            foreach (Peer ocupante in peers)
+            {
+                Avatar pose = ocupante.Pose;
+                if (!ocupante.Ready || pose.vehicle != indice) continue;
+                Vector3 saida = SaidaDoIncendio(carro.pos, rotacao, modelo, ocupante);
+                ReleaseVehicle(ocupante);
+                ResetMotion(ocupante);
+                pose.pos = saida;
+                pose.yaw = carro.yaw;
+                pose.standing = true;
+                pose.moving = pose.running = pose.aiming = pose.crouched = pose.boosting = pose.braking = false;
+                pose.bikeLean = 0;
+                pose.health = Mathf.Max(1, pose.health - 45);
+                pose.revision++;
+                ocupante.LastPose = agora;
+            }
+        }
+
+        private Vector3 SaidaDoIncendio(Vector3 centro, Quaternion rotacao, CostaVehicle modelo, Peer ocupante)
+        {
+            int assento = ocupante.Pose.seatIndex;
+            Vector3 ladoDoAssento = rotacao * Vector3.right * ((assento & 1) == 0 ? -1f : 1f);
+            Vector3 frente = rotacao * Vector3.forward;
+            float ponta = modelo.BodyLength * .5f + .55f;
+            // Primeiro as portas, depois as pontas. A pequena margem evita
+            // colocar o passageiro no ponto onde o piloto já desembarcou.
+            for (int rota = 0; rota < 4; rota++)
+            {
+                Vector3 rumo = rota switch
+                {
+                    0 => ladoDoAssento * modelo.ExitOffset,
+                    1 => -ladoDoAssento * modelo.ExitOffset,
+                    2 => -frente * ponta,
+                    _ => frente * ponta
+                };
+                Vector3 afastar = rota < 2 ? frente * ((assento & 2) == 0 ? .86f : -.86f) : ladoDoAssento * .86f;
+                for (int alternativa = 0; alternativa < 3; alternativa++)
+                {
+                    Vector3 deslocamento = rumo + afastar * (alternativa == 2 ? -1f : alternativa);
+                    if (modelo.TentarSaidaNaDirecao(centro, deslocamento, out Vector3 ponto) &&
+                        PontoDeSaidaLivre(ponto, ocupante))
+                        return ponto;
+                }
+            }
+
+            // Só se nenhuma rota local for utilizável: procure chão livre na zona
+            // de retorno do papel. Uma cena sem piso ainda não prende ao carro.
+            Vector3 retorno = RetornoAPe(ocupante.Pose);
+            if (CostaVehicle.TentarPisoDaSaida(retorno, out Vector3 saida) && PontoDeSaidaLivre(saida, ocupante))
+                return saida;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 margem = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * 1.25f;
+                if (CostaVehicle.TentarPisoDaSaida(retorno + margem, out saida) && PontoDeSaidaLivre(saida, ocupante))
+                    return saida;
+            }
+            return retorno;
+        }
+
+        private bool PontoDeSaidaLivre(Vector3 ponto, Peer ocupante)
+        {
+            if (!ValidPoint(ponto)) return false;
+            foreach (Peer par in peers)
+                if (par != ocupante && par.Ready && par.Pose.playing && par.Pose.vehicle < 0)
+                {
+                    Vector3 d = par.Pose.pos - ponto;
+                    if (Mathf.Abs(d.y) < 1.65f && d.x * d.x + d.z * d.z < .8f * .8f)
+                        return false;
+                }
+            return true;
+        }
+
         private void AvancarEjecao(Peer peer, float dt, float agora)
         {
             Avatar avatar = peer.Pose;

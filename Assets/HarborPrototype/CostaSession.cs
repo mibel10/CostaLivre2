@@ -1988,19 +1988,7 @@ namespace CostaLivre
                     vehicle.fuelBurning = sceneVehicles[i].FuelBurning;
                     vehicle.wrecked = sceneVehicles[i].Wrecked;
                     if (exploded)
-                    {
-                        vehicle.speed = 0;
-                        foreach (Peer occupant in peers)
-                        {
-                            if (occupant.Ready && occupant.Pose.vehicle == i)
-                            {
-                                ReleaseVehicle(occupant);
-                                occupant.Pose.pos = vehicle.pos + Vector3.right * 2.1f;
-                                occupant.Pose.health = Mathf.Max(1, occupant.Pose.health - 45);
-                                occupant.Pose.revision++;
-                            }
-                        }
-                    }
+                        DesembarcarAposIncendio(i, now);
                 }
                 if (vehicle.driver != 0 || Mathf.Abs(vehicle.speed) < 0.05f)
                     continue;

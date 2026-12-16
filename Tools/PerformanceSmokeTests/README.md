@@ -88,6 +88,26 @@ manualmente eventos, câmera, quantidade de veículos, carga térmica e versão.
   `Costa.City.Exterior.Create`, `Costa.City.Exterior.Evict` e
   `Costa.Traffic.FleetStep`. Não compare a sessão instrumentada com release.
 
+## Conferir que a aparência foi preservada
+
+Se a mudança puder afetar a imagem, capture o mesmo quadro em A e B: mesmo
+save de ensaio, câmera/viewport, pose, horário, clima, perfil gráfico, luzes,
+resolução interna e histórico dos efeitos temporais. Use PNG RGB/RGBA de
+8 bits, sem HDR convertido ou recodificação de rede social. Não compare
+uma imagem gravada durante a coleta de FPS: a captura também custa recursos.
+
+```sh
+python3 "Tools/PerformanceSmokeTests/validar_frames.py" "quadro-A.png" "quadro-B.png"
+```
+
+Esse comparador opcional usa Pillow e só roda localmente. As métricas de FPS
+acima continuam sem dependências. Dimensão ou espaço de cor diferentes
+invalidam o par. Saída 0 significa pixels RGBA iguais nas duas capturas;
+1 significa pixels diferentes e informa quantidade, área e erro por canal.
+Eventos ou efeitos temporais dessincronizados também podem causar diferenças:
+nesse caso use outra captura, sem chamar o resultado inconclusivo de perda
+de qualidade. Uma imagem igual não certifica as demais cenas ou plataformas.
+
 ## Percursos automáticos: APK isolado de ensaio
 
 Este caminho **não altera o botão de medição manual**. Usa `CostaBenchmark` v2 e

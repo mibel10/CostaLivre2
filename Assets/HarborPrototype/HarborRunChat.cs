@@ -344,6 +344,7 @@ namespace CostaLivre
         }
 
         private CostaControlesHud.GestoPtt gestoTeclaPtt, gestoControlePtt, gestoToquePtt;
+        private Touchscreen telaDoGestoToquePtt;
         private Rect areaPtt;
         private int quadroDoBotaoPtt = -2, geracaoPtt;
         private bool entradaPttLiberada;
@@ -352,7 +353,8 @@ namespace CostaLivre
         {
             entradaPttLiberada = false;
             quadroDoBotaoPtt = -2;
-            gestoTeclaPtt = gestoControlePtt = gestoToquePtt = default;
+            gestoTeclaPtt = gestoControlePtt = default;
+            LimparToquePtt();
             if (vivoxVoice != null) vivoxVoice.CancelarPtt();
         }
 
@@ -395,7 +397,11 @@ namespace CostaLivre
         private bool LerToquePtt(double agora)
         {
             var tela = Touchscreen.current;
-            if (CostaTouch.Available && tela != null && tela.enabled && quadroDoBotaoPtt == Time.frameCount - 1)
+            // O ID do contato só vale na tela que recebeu o início do gesto.
+            if (!ReferenceEquals(telaDoGestoToquePtt, tela))
+                LimparToquePtt();
+            if (CostaTouch.Available && tela is { added: true, enabled: true } &&
+                quadroDoBotaoPtt == Time.frameCount - 1)
             {
                 foreach (var dedo in tela.touches)
                 {
@@ -404,11 +410,21 @@ namespace CostaLivre
                     if ((gestoToquePtt.Capturado && gestoToquePtt.Id != id) || touch.DedoOcupado(id) ||
                         !areaPtt.Contains(dedo.position.ReadValue()) || !areaPtt.Contains(dedo.startPosition.ReadValue()))
                         continue;
-                    if (gestoToquePtt.Ler(id, dedo.press.wasPressedThisFrame, true, agora)) return true;
+                    if (gestoToquePtt.Ler(id, dedo.press.wasPressedThisFrame, true, agora))
+                    {
+                        telaDoGestoToquePtt = tela;
+                        return true;
+                    }
                 }
             }
-            gestoToquePtt = default;
+            LimparToquePtt();
             return false;
+        }
+
+        private void LimparToquePtt()
+        {
+            gestoToquePtt = default;
+            telaDoGestoToquePtt = null;
         }
     }
 }

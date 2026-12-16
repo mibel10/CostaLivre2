@@ -55,7 +55,7 @@ class Touch {
 }
 class Value {public int v=1; public int ReadValue()=>v;}
 struct Rect {public bool Contains(int x)=>x==1;}
-class Touchscreen {public static Touchscreen current=new();public bool enabled=true;public Touch[] touches={new()};}
+class Touchscreen {public static Touchscreen current=new();public bool added=true, enabled=true;public Touch[] touches={new()};}
 class CostaTouch {public static bool Available=true; public bool occupied; public bool DedoOcupado(int id)=>occupied;}
 class CostaUi {public static Pad MenuPad=new(); public static bool ConfirmacaoDeTeclado;}
 class Application {public static bool isFocused=true, isMobilePlatform;}

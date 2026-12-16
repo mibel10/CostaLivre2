@@ -35,6 +35,10 @@ namespace CostaLivre
         private readonly List<Entry> entries = new();
         private readonly List<string> nameCache = new();
         private bool? nameCachePortuguese;
+        private enum TeclaDaSala { Original, Enter, Backspace, Bloqueada }
+        private bool recalcularSala = true;
+        private bool enterOcupado, apagarOcupado;
+        private TeclaDaSala chat, banco;
         private int pending = -1;
         private int beginFrame = -1;
         private string candidate;
@@ -76,6 +80,7 @@ namespace CostaLivre
         private void AddExplicit(InputAction action, int bindingIndex, string saveKey, string en, string pt, int category)
         {
             entries.Add(new Entry(action, bindingIndex, saveKey, en, pt, category));
+            recalcularSala = true;
             nameCache.Add(null);
             string saved = PlayerPrefs.GetString($"CostaBind.{saveKey}", "");
             if (saved.Length > 0)
@@ -102,11 +107,12 @@ namespace CostaLivre
         internal string Label(int index)
         {
             Entry e = entries[index];
-            if (e.SaveKey == "Vehicle" && !EmUso("<Keyboard>/enter"))
+            if (e.SaveKey == "Vehicle")
             {
-                if (UsaAtalho(e, "<Keyboard>/t"))
+                AtualizarAtalhosDaSala();
+                if (chat == TeclaDaSala.Enter && UsaAtalho(e, "<Keyboard>/t"))
                     return CostaText.L("Car · Enter: chat", "Carro · Enter: chat");
-                if (UsaAtalho(e, "<Keyboard>/h"))
+                if (banco == TeclaDaSala.Enter && UsaAtalho(e, "<Keyboard>/h"))
                     return CostaText.L("Car · Enter: seat", "Carro · Enter: banco");
             }
             return CostaText.L(e.En, e.Pt);
@@ -115,16 +121,71 @@ namespace CostaLivre
         private static bool UsaAtalho(Entry e, string caminho) =>
             string.Equals(e.Action.bindings[e.BindingIndex].effectivePath, caminho, StringComparison.OrdinalIgnoreCase);
 
-        // T e H têm funções contextuais no online. Se um deles virou o comando
-        // de veículo, reserve-o para o carro. Enter já é reservado na remarcação;
-        // não assuma essa tecla quando ela veio ocupada num save anterior.
+        // Mantenha as duplas contextuais de fábrica. Qualquer outro dono de T/H
+        // (inclusive em save antigo com sobreposição) tem prioridade sobre a sala.
+        // Resolva na mudança das teclas, não a cada quadro da partida.
+        private void AtualizarAtalhosDaSala()
+        {
+            if (!recalcularSala) return;
+            bool moverChat = false, moverBanco = false;
+            foreach (var e in entries)
+            {
+                if (e.SaveKey != "Threaten" && UsaAtalho(e, "<Keyboard>/t")) moverChat = true;
+                if (e.SaveKey != "Holster" && UsaAtalho(e, "<Keyboard>/h")) moverBanco = true;
+            }
+            enterOcupado = EmUso("<Keyboard>/enter");
+            apagarOcupado = EmUso("<Keyboard>/backspace");
+            chat = moverChat ? ReservaLivre(TeclaDaSala.Original) : TeclaDaSala.Original;
+            banco = moverBanco ? ReservaLivre(chat) : TeclaDaSala.Original;
+            recalcularSala = false;
+        }
+
+        private TeclaDaSala ReservaLivre(TeclaDaSala outra)
+        {
+            if (!enterOcupado && outra != TeclaDaSala.Enter) return TeclaDaSala.Enter;
+            if (!apagarOcupado && outra != TeclaDaSala.Backspace) return TeclaDaSala.Backspace;
+            return TeclaDaSala.Bloqueada;
+        }
+
+        internal string DicaDaSala(bool doChat)
+        {
+            AtualizarAtalhosDaSala();
+            if (doChat)
+                return chat switch
+                {
+                    TeclaDaSala.Original => "Chat: T",
+                    TeclaDaSala.Enter => "Chat: Enter",
+                    TeclaDaSala.Backspace => "Chat: Backspace",
+                    _ => CostaText.L("Chat: free Enter", "Chat: libere Enter")
+                };
+            return banco switch
+            {
+                TeclaDaSala.Original => CostaText.L("Seat: H", "Banco: H"),
+                TeclaDaSala.Enter => CostaText.L("Seat: Enter", "Banco: Enter"),
+                TeclaDaSala.Backspace => CostaText.L("Seat: Backspace", "Banco: Backspace"),
+                _ when chat == TeclaDaSala.Backspace => CostaText.L("Seat: free Enter", "Banco: libere Enter"),
+                _ => CostaText.L("Seat: free Backspace", "Banco: libere Backspace")
+            };
+        }
+
         internal bool AtalhoDaSala(string caminho, bool pressionado, bool enter)
         {
-            if (!pressionado && !enter) return false;
-            foreach (var e in entries)
-                if (e.SaveKey == "Vehicle" && UsaAtalho(e, caminho))
-                    return enter && !pressionado && !EmUso("<Keyboard>/enter");
-            return pressionado;
+            var teclado = Keyboard.current;
+            bool apagar = teclado?.backspaceKey.wasPressedThisFrame == true;
+            if (!pressionado && !enter && !apagar) return false;
+            AtualizarAtalhosDaSala();
+            if (enterOcupado && enter || apagarOcupado && apagar ||
+                chat != TeclaDaSala.Original && teclado?.tKey.wasPressedThisFrame == true ||
+                banco != TeclaDaSala.Original && teclado?.hKey.wasPressedThisFrame == true)
+                return false;
+            var tecla = string.Equals(caminho, "<Keyboard>/t", StringComparison.OrdinalIgnoreCase) ? chat : banco;
+            return tecla switch
+            {
+                TeclaDaSala.Original => pressionado,
+                TeclaDaSala.Enter => enter && !pressionado,
+                TeclaDaSala.Backspace => apagar && !pressionado,
+                _ => false
+            };
         }
 
         internal string Name(int index)
@@ -212,6 +273,7 @@ namespace CostaLivre
         internal void Reset()
         {
             Cancel();
+            recalcularSala = true;
             for (int i = 0; i < entries.Count; i++)
             {
                 Entry e = entries[i];
@@ -313,6 +375,7 @@ namespace CostaLivre
         {
             Entry entry = entries[index];
             entry.Action.ApplyBindingOverride(entry.BindingIndex, path);
+            recalcularSala = true;
             if (index >= 0 && index < nameCache.Count)
                 nameCache[index] = null;
             PlayerPrefs.SetString($"CostaBind.{entry.SaveKey}", path);

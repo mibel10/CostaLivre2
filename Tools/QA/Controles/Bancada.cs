@@ -45,7 +45,7 @@ namespace UnityEngine.InputSystem
         internal bool added = true, enabled = true;
         internal readonly Botao buttonSouth = new();
     }
-    enum Key { F, T, H, B, Enter, NumpadEnter, Escape, F6, F7 }
+    enum Key { F, T, H, B, Enter, NumpadEnter, Escape, F6, F7, W, Backspace }
     class Botao
     {
         public Key keyCode;
@@ -62,6 +62,7 @@ namespace UnityEngine.InputSystem
         internal Botao escapeKey => allKeys[(int)Key.Escape];
         internal Botao enterKey => allKeys[(int)Key.Enter];
         internal Botao numpadEnterKey => allKeys[(int)Key.NumpadEnter];
+        internal Botao backspaceKey => allKeys[(int)Key.Backspace];
     }
     class Mouse
     {
@@ -164,6 +165,11 @@ namespace CostaLivre
         {
             foreach (var (tecla, nome) in new[] { ("f", "Vehicle"), ("t", "Threaten"), ("h", "Holster"), ("b", "PushToTalk") })
                 bindings.Add(new InputAction("<Keyboard>/" + tecla), nome, nome, nome, 2);
+            var movimento = new InputAction("<Keyboard>/w");
+            movimento.bindings[0].isPartOfComposite = true;
+            movimento.bindings[0].name = "up";
+            bindings.AddCompositePart(movimento, "up", "MoveUp", "Move forward", "Mover frente", 0);
+            bindings.Add(new InputAction("<Mouse>/rightButton"), "Aim", "Aim", "Mirar", 1);
         }
 
         private static int verificacoes;
@@ -188,20 +194,125 @@ namespace CostaLivre
 
         private void Trocar(Key tecla, int outraAcao)
         {
-            bindings.Begin(0);
+            TrocarCom(0, tecla, outraAcao);
+            Exigir(bindings.Name(outraAcao) == "F", "troca sem dono");
+            Exigir(bindings.NameByKey("Vehicle") == tecla.ToString(), "rótulo do veículo");
+        }
+
+        private void TrocarCom(int alvo, Key tecla, int outraAcao)
+        {
+            bindings.Begin(alvo);
             bindings.Tick();
             Exigir(bindings.Waiting && bindings.Conflict < 0, "o quadro da seleção não pode remapear");
             Teclas(tecla);
             bindings.Tick();
             Exigir(bindings.Conflict == outraAcao, "colisão não confirmada");
             bindings.SwapConflict();
-            Exigir(!bindings.Waiting && bindings.Name(outraAcao) == "F", "troca sem dono");
-            Exigir(bindings.NameByKey("Vehicle") == tecla.ToString(), "rótulo do veículo");
+            Exigir(!bindings.Waiting && bindings.Name(alvo) == tecla.ToString(), "troca não aplicada");
+        }
+
+        private void TestarAtalhosDaSala()
+        {
+            Exigir(bindings.DicaDaSala(true) == "Chat: T" && bindings.DicaDaSala(false) == "Banco: H",
+                "atalhos originais no painel");
+            TrocarCom(3, Key.T, 1);
+            Exigir(bindings.DicaDaSala(true) == "Chat: Enter", "dica após trocar o comando de voz");
+            Apertar(Key.T);
+            Exigir(!chatOpen && pausasPtt == 0, "T remapeado para voz não deve abrir chat");
+            TrocarCom(4, Key.H, 2);
+            Exigir(bindings.DicaDaSala(false) == "Banco: Backspace", "dica após a segunda troca");
+            Apertar(Key.H);
+            Exigir(session.pedidos == 0 && bindings.NameByKey("MoveUp") == "H",
+                "acelerar com H remapeado não pode solicitar outro banco");
+            Apertar(Key.T, Key.Enter);
+            Apertar(Key.H, Key.Enter);
+            Apertar(Key.H, Key.Backspace);
+            Exigir(!chatOpen && session.pedidos == 0, "as ações remapeadas têm prioridade");
+            Apertar(Key.Enter);
+            Exigir(chatOpen, "Enter deve abrir o chat quando T e H estão ocupados");
+            chatDraft = "mensagem";
+            Apertar(Key.Backspace);
+            Exigir(chatOpen && session.pedidos == 0, "editar o chat não deve trocar o banco");
+            Apertar(Key.NumpadEnter);
+            Exigir(!chatOpen && enviada == "mensagem", "envio do chat com Enter numérico");
+            Apertar(Key.Backspace);
+            Exigir(!chatOpen && session.pedidos == 1, "Backspace deve solicitar só um banco");
+            session.Online = false;
+            Apertar(Key.Backspace);
+            Exigir(session.pedidos == 1, "não solicitar banco fora da sessão");
+            session.Online = true;
+            bindings.Reset();
+            TrocarCom(5, Key.T, 1);
+            Exigir(bindings.Name(1) == "Botão Dir.", "preservar a atribuição do mouse após a troca");
+            Apertar(Key.T);
+            Exigir(!chatOpen, "trocar com o mouse também deve bloquear T para o chat");
+            var anterior = Keyboard.current;
+            Keyboard.current = null;
+            Quadro();
+            Keyboard.current = anterior;
+            Exigir(!chatOpen && session.pedidos == 1, "não inventar uma entrada sem teclado");
+            TouchScreenKeyboard.isSupported = true;
+            Apertar(Key.Enter);
+            Exigir(chatOpen && chatKeyboard != null, "preservar teclado de toque");
+            chatKeyboard.text = "toque";
+            chatKeyboard.status = TouchScreenKeyboard.Status.Done;
+            Apertar();
+            Exigir(!chatOpen && enviada == "toque" && cursorPreso, "envio pelo teclado de toque");
+            TouchScreenKeyboard.isSupported = false;
+            bindings.Reset();
+            Apertar(Key.Backspace);
+            Exigir(!chatOpen && session.pedidos == 1, "reset deve liberar Backspace");
+            Exigir(bindings.DicaDaSala(true) == "Chat: T" && bindings.DicaDaSala(false) == "Banco: H",
+                "reset deve restaurar as dicas do painel");
+        }
+
+        private static void TestarPerfisAntigos()
+        {
+            // Combinações reais e sobrepostas. Cada bit representa uma tecla já usada
+            // por outro comando: T=1, H=2, Enter=4, Backspace=8. Não gravar migrações.
+            Key?[] chat = { Key.T, Key.Enter, Key.T, Key.Enter, Key.T, Key.Backspace, Key.T, Key.Backspace,
+                Key.T, Key.Enter, Key.T, Key.Enter, Key.T, null, Key.T, null };
+            Key?[] banco = { Key.H, Key.H, Key.Enter, Key.Backspace, Key.H, Key.H, Key.Backspace, null,
+                Key.H, Key.H, Key.Enter, null, Key.H, Key.H, null, null };
+            for (int perfil = 0; perfil < 16; perfil++)
+            {
+                CostaPreferencias.SetString("CostaBind.Vehicle", (perfil & 1) != 0 ? "<Keyboard>/T" : "<Keyboard>/f");
+                CostaPreferencias.SetString("CostaBind.MoveUp", (perfil & 2) != 0 ? "<Keyboard>/H" : "<Keyboard>/w");
+                CostaPreferencias.SetString("CostaBind.PushToTalk", (perfil & 4) != 0 ? "<Keyboard>/Enter" : "<Keyboard>/b");
+                CostaPreferencias.SetString("CostaBind.Aim", (perfil & 8) != 0 ? "<Keyboard>/Backspace" : "<Mouse>/rightButton");
+                CostaPreferencias.SetString("CostaBind.Threaten", "<Keyboard>/t");
+                CostaPreferencias.SetString("CostaBind.Holster", "<Keyboard>/h");
+                var antigo = new Bancada();
+                Exigir(chat[perfil] != null ? antigo.bindings.DicaDaSala(true) == "Chat: " + chat[perfil] :
+                    antigo.bindings.DicaDaSala(true).Contains("libere"), $"dica de chat no perfil {perfil}");
+                Exigir(banco[perfil] != null ? antigo.bindings.DicaDaSala(false) == "Banco: " + banco[perfil] :
+                    antigo.bindings.DicaDaSala(false).Contains("libere"), $"dica de banco no perfil {perfil}");
+                CostaText.Portuguese = false;
+                Exigir(antigo.bindings.DicaDaSala(false).StartsWith("Seat: "), "troca de idioma");
+                CostaText.Portuguese = true;
+                foreach (var tecla in new[] { Key.T, Key.H, Key.Enter, Key.Backspace })
+                {
+                    int antes = antigo.session.pedidos;
+                    antigo.Apertar(tecla);
+                    Exigir(antigo.chatOpen == (tecla == chat[perfil]), $"chat em {tecla}, perfil {perfil}");
+                    Exigir(antigo.session.pedidos - antes == (tecla == banco[perfil] ? 1 : 0),
+                        $"banco em {tecla}, perfil {perfil}");
+                    if (antigo.chatOpen) antigo.Apertar(Key.Escape);
+                }
+                if ((perfil & 12) != 0)
+                {
+                    int antes = antigo.session.pedidos;
+                    antigo.Apertar(Key.Enter, Key.Backspace);
+                    Exigir(!antigo.chatOpen && antigo.session.pedidos == antes,
+                        $"prioridade das teclas reservadas já ocupadas, perfil {perfil}");
+                }
+            }
         }
 
         private void Gravar(int limite)
         {
             Exigir(frameCap == 60 && !vsync && bindings.Name(0) == "F", "perfil inicial");
+            new Bancada().TestarAtalhosDaSala();
             Apertar(Key.Enter);
             Exigir(!chatOpen && session.pedidos == 0, "Enter não deve acionar atalhos por padrão");
             Apertar(Key.H);
@@ -280,6 +391,7 @@ namespace CostaLivre
             antigo.Apertar(Key.F6);
             Exigir(!antigo.chatOpen && antigo.overlay == FieldOverlay.None && antigo.bindings.Label(0) == "Vehicle",
                 "atalho de sala não deve atropelar perfil legado");
+            TestarPerfisAntigos();
             Application.isMobilePlatform = true;
             Exigir(FrameCapValido(-1) == 60 && FrameCapValido(45) == 45, "limites mobile");
             Application.isMobilePlatform = false;

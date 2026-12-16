@@ -1512,6 +1512,8 @@ namespace CostaLivre
                 Sensitivity = sensitivity;
                 PlayerPrefs.SetFloat("HarborSensitivity", sensitivity);
             }
+            Text(new Rect(x + direita, y + 239, 231, 27), bindings.DicaDaSala(doChat: true), label, Grey);
+            Text(new Rect(x + direita, y + 268, 231, 27), bindings.DicaDaSala(doChat: false), label, Grey);
             if (MenuButton(new Rect(x + direita, y + 314, 231, 43), L("Reset keys", "Restaurar teclas"), false, true, 7895))
                 bindings.Reset();
         }

@@ -149,6 +149,7 @@ namespace CostaLivre
 
                 RTHandle anterior = history[fotometro.Leitura];
                 bool disponivel = MeterPaused && continuing && anterior.rt != null && anterior.rt.IsCreated();
+                continuing = CostaClimaVisual.HistoricoDisponivel(continuing, MeterPaused, disponivel);
                 TextureHandle previous = graph.ImportTexture(anterior);
                 TextureHandle current = previous;
                 if (fotometro.Gravar(continuing, MeterPaused, disponivel))

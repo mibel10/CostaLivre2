@@ -76,6 +76,11 @@ namespace CostaLivre
             return .75f + .30f * dia + (1f - dia) * Unidade(molhado) * (.15f - .06f * Unidade(nuvens));
         }
 
+        // Na perda do RT de 1×1 (por exemplo depois de suspender), o
+        // primeiro quadro pausado precisa medir em vez de ler exposição vazia.
+        internal static bool HistoricoDisponivel(bool continuo, bool pausado, bool texturaCriada) =>
+            continuo && (!pausado || texturaCriada);
+
         // Meter saneia e limita o EV na primeira cópia congelada. As próximas
         // só repetiriam a mesma conversão FP16. Manter o índice da textura
         // lida até gravar de novo; não alternar para um histórico antigo.

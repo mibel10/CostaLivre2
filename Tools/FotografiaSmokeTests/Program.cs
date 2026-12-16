@@ -105,6 +105,10 @@ for (int bits = 0; bits <= ushort.MaxValue; ++bits)
         "Cópia congelada precisa ser idempotente em FP16.");
 }
 
+Confere(!CostaClimaVisual.HistoricoDisponivel(true, true, false), "Sem textura criada, remedir logo na retomada da pausa.");
+Confere(CostaClimaVisual.HistoricoDisponivel(true, true, true), "O mesmo histórico ainda criado continua congelável.");
+Confere(CostaClimaVisual.HistoricoDisponivel(true, false, false), "Não mudar o fluxo normal da medição ativa.");
+Confere(!CostaClimaVisual.HistoricoDisponivel(false, true, true), "Não reabrir o histórico de uma câmera anterior.");
 var medidor = new CostaClimaVisual.HistoricoDoFotometro();
 Confere(medidor.Leitura == 1 && medidor.Gravar(false, false, false) && medidor.Leitura == 0,
     "Primeira exposição.");

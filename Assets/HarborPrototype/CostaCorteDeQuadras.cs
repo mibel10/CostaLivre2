@@ -14,6 +14,7 @@ namespace CostaLivre
         internal sealed class Quadra
         {
             internal Setor Pai;
+            internal (int X, int Z) Chave;
             internal Bounds Caixa;
             internal bool Oculta;
             internal readonly List<T> Itens = new();
@@ -28,6 +29,13 @@ namespace CostaLivre
         }
 
         private readonly Dictionary<(int, int), Setor> setores = new();
+        // Só o catálogo residente participa do corte. Reutilize alguns recipientes
+        // vazios nas bordas do streaming sem reter uma lista por rua já visitada.
+        private const int MaxSetoresLivres = 8, MaxQuadrasLivres = 32;
+        private readonly Stack<Setor> setoresLivres = new(MaxSetoresLivres);
+        private readonly Stack<Quadra> quadrasLivres = new(MaxQuadrasLivres);
+        private readonly Plane[] ultimaA = new Plane[6], ultimaB = new Plane[6];
+        private bool corteValido, ultimaDupla;
         private readonly Action<T, bool> ocultar;
         internal int Total { get; private set; }
         internal int Ocultos { get; private set; }
@@ -54,9 +62,16 @@ namespace CostaLivre
             int x = (int)MathF.Floor(volume.center.x / 24f);
             int z = (int)MathF.Floor(volume.center.z / 24f);
             var chave = (x >> 2, z >> 2);
-            if (!setores.TryGetValue(chave, out var setor)) setores.Add(chave, setor = new Setor());
+            corteValido = false;
+            if (!setores.TryGetValue(chave, out var setor))
+                setores.Add(chave, setor = setoresLivres.Count > 0 ? setoresLivres.Pop() : new Setor());
             if (!setor.Quadras.TryGetValue((x, z), out var quadra))
-                setor.Quadras.Add((x, z), quadra = new Quadra { Pai = setor });
+            {
+                quadra = quadrasLivres.Count > 0 ? quadrasLivres.Pop() : new Quadra();
+                quadra.Pai = setor;
+                quadra.Chave = (x, z);
+                setor.Quadras.Add(quadra.Chave, quadra);
+            }
             if (setor.Total++ == 0) setor.Caixa = volume;
             else setor.Caixa.Encapsulate(volume);
             if (quadra.Itens.Count == 0) quadra.Caixa = volume;
@@ -73,15 +88,26 @@ namespace CostaLivre
         internal void Retirar(T item, Quadra quadra)
         {
             if (quadra == null || !quadra.Itens.Remove(item)) return;
+            corteValido = false;
             if (quadra.Oculta)
             {
                 ocultar(item, false);
                 Ocultos--;
             }
-            if (quadra.Itens.Count == 0) quadra.Oculta = false;
-            // Manter caixa maior é conservador. Reinicie-a quando o último sair.
-            quadra.Pai.Total--;
+            Setor setor = quadra.Pai;
+            setor.Total--;
             Total--;
+            // Uma caixa maior continua conservadora até o último lote sair.
+            if (quadra.Itens.Count != 0) return;
+            var chave = quadra.Chave;
+            setor.Quadras.Remove(chave);
+            quadra.Oculta = false;
+            quadra.Pai = null;
+            if (quadrasLivres.Count < MaxQuadrasLivres && quadra.Itens.Capacity <= 64)
+                quadrasLivres.Push(quadra);
+            if (setor.Total != 0) return;
+            setores.Remove((chave.X >> 2, chave.Z >> 2));
+            if (setoresLivres.Count < MaxSetoresLivres) setoresLivres.Push(setor);
         }
 
         internal void Limpar()
@@ -92,11 +118,14 @@ namespace CostaLivre
             foreach (var setor in setores.Values)
                 foreach (var quadra in setor.Quadras.Values) quadra.Itens.Clear();
             setores.Clear();
+            setoresLivres.Clear();
+            quadrasLivres.Clear();
             Total = TestesDeQuadra = 0;
         }
 
         internal void Revelar()
         {
+            corteValido = false;
             if (Ocultos == 0) return;
             foreach (var setor in setores.Values)
             {
@@ -125,6 +154,21 @@ namespace CostaLivre
             return true;
         }
 
+        // As duas câmeras reutilizam os mesmos arrays. Não compare as referências
+        // nem use a igualdade aproximada de Vector3 nas bordas do campo de visão.
+        private static bool MesmaVista(Plane[] atual, Plane[] anterior)
+        {
+            if (atual == null || atual.Length != 6) return false;
+            for (int i = 0; i < 6; i++)
+            {
+                var a = atual[i].normal;
+                var b = anterior[i].normal;
+                if (a.x != b.x || a.y != b.y || a.z != b.z || atual[i].distance != anterior[i].distance)
+                    return false;
+            }
+            return true;
+        }
+
         private static bool Fora(in Bounds b, Plane[] planos, float margem)
         {
             var c = b.center;
@@ -141,6 +185,8 @@ namespace CostaLivre
         internal void Atualizar(Plane[] a, Plane[] b = null)
         {
             TestesDeQuadra = 0;
+            if (corteValido && ultimaDupla == (b != null) && MesmaVista(a, ultimaA) &&
+                (b == null || MesmaVista(b, ultimaB))) return;
             if (Total < Minimo || !Validos(a) || b != null && !Validos(b))
             {
                 Revelar();
@@ -161,6 +207,10 @@ namespace CostaLivre
                         (b == null || Fora(quadra.Caixa, b, margem)));
                 }
             }
+            Array.Copy(a, ultimaA, 6);
+            ultimaDupla = b != null;
+            if (ultimaDupla) Array.Copy(b, ultimaB, 6);
+            corteValido = true;
         }
     }
 }

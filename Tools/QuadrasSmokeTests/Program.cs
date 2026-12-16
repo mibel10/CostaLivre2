@@ -88,6 +88,8 @@ long inicio = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 1000; i++) corte.Atualizar(limite, b);
 long bytes = GC.GetAllocatedBytesForCurrentThread() - inicio;
 Exigir(bytes == 0, "alocação recorrente no cálculo de quadras estáveis");
+
+Streaming.Verificar(Exigir);
 Console.WriteLine($"Quadras: {checks} verificações; {bytes} bytes em 1000 passagens estáveis (.NET, sem renderização).");
 
 sealed class Peca

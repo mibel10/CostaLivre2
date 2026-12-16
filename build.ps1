@@ -59,6 +59,16 @@ function Assert-BuildFile([string]$Path) {
     }
 }
 
+function Assert-PlayerOutput([string]$BuildTarget, [string]$OutputPath) {
+    Assert-BuildFile "$OutputPath"
+    if ($BuildTarget -eq "Android") { return }
+    $dir = [IO.Path]::GetDirectoryName($OutputPath)
+    $stem = [IO.Path]::GetFileNameWithoutExtension($OutputPath)
+    $motor = if ($BuildTarget -eq "Win64") { "UnityPlayer.dll" } else { "UnityPlayer.so" }
+    Assert-BuildFile (Join-Path "$dir" "$motor")
+    Assert-BuildFile (Join-Path "$dir" "${stem}_Data/globalgamemanagers")
+}
+
 function Get-UwpSolution([string]$Directory) {
     if (-not (Test-Path -LiteralPath "$Directory" -PathType Container)) {
         throw "Diretório UWP ausente: $Directory"
@@ -114,12 +124,7 @@ function Invoke-UnityBuild([string]$BuildTarget, [string]$Method, [string]$LogNa
     if ($BuildTarget -eq "WSAPlayer") {
         $null = Get-UwpSolution "$output"
     } else {
-        Assert-BuildFile "$output"
-        if ($BuildTarget -ne "Android") {
-            $stem = [IO.Path]::GetFileNameWithoutExtension($output)
-            $data = Join-Path "$([IO.Path]::GetDirectoryName($output))" "${stem}_Data/globalgamemanagers"
-            Assert-BuildFile "$data"
-        }
+        Assert-PlayerOutput "$BuildTarget" "$output"
     }
     Write-Host "OK: Unity concluiu $BuildTarget." -ForegroundColor Green
     Write-Host $saved.Line -ForegroundColor Green

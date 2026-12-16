@@ -40,6 +40,32 @@ resolve_unity() {
     exit 1
 }
 
+check_player_output() {
+    local target="$1" output="$2"
+    if [[ ! -f "$output" || ! -s "$output" ]]; then
+        echo "ERRO: Arquivo da build ausente ou vazio: $output" >&2
+        return 1
+    fi
+    if [[ "$target" == "Android" ]]; then return 0; fi
+    local executable="${output##*/}" motor="${output%/*}/UnityPlayer.dll"
+    if [[ "$target" == "Linux64" ]]; then
+        motor="${output%/*}/UnityPlayer.so"
+        if [[ ! -x "$output" ]]; then
+            echo "ERRO: Player Linux sem permissão de execução: $output" >&2
+            return 1
+        fi
+    fi
+    if [[ ! -f "$motor" || ! -s "$motor" ]]; then
+        echo "ERRO: Biblioteca da build ausente ou vazia: $motor" >&2
+        return 1
+    fi
+    local data_dir="${output%/*}/${executable%.*}_Data"
+    if [[ ! -f "$data_dir/globalgamemanagers" || ! -s "$data_dir/globalgamemanagers" ]]; then
+        echo "ERRO: Dados da build desktop ausentes ou vazios: $data_dir/globalgamemanagers" >&2
+        return 1
+    fi
+}
+
 run_unity_build() {
     local target="$1"
     local method="$2"
@@ -79,19 +105,7 @@ run_unity_build() {
         echo "ERRO: Unity terminou sem relatório de sucesso para $output." >&2
         exit 1
     fi
-    if [[ ! -f "$output" || ! -s "$output" ]]; then
-        echo "ERRO: Arquivo da build ausente ou vazio: $output" >&2
-        exit 1
-    fi
-    if [[ "$target" != "Android" ]]; then
-        local executable
-        executable="$(basename -- "$output")"
-        local data_dir="${output%/*}/${executable%.*}_Data"
-        if [[ ! -f "$data_dir/globalgamemanagers" || ! -s "$data_dir/globalgamemanagers" ]]; then
-            echo "ERRO: Dados da build desktop ausentes em $data_dir." >&2
-            exit 1
-        fi
-    fi
+    check_player_output "$target" "$output" || exit 1
     echo "OK: Build $target concluído!"
     grep -F -- "$marker" "$log_file" | tail -n 1
 }

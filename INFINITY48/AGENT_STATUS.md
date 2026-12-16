@@ -35,3 +35,4 @@ Inicia rodada após a miniatividade: 04, 12, 15 e 17 retomaram. 13 e 16 encerrar
 01h53 BRT: 04, 12 e 15 entregaram commits da rodada; QA16 validou UI e áudio separadamente. 17 terminou prova do conflito P2. Agentes em execução conforme verificação: 01, 06, 10, 11 e 16 (cinco de seis vagas; 14 entregou). Não medir tempo efetivo como tempo entre wakes.
 Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico dos saves. 05, 12, 13, 17 seguem com escopo separado. Nenhum tempo contínuo inferido.
 01h59 BRT: 05 integrado e liberado; 12.05 aprovado por 16 e integrado. 12 investiga mudança de safe area entre Draw e Update; 13, 17, 09 e 02 nas suas frentes. 16 encerra auditoria do lote e registra regressão preexistente.
+02h05 BRT: 02, 09, 12, 16 e 17 completaram o lote desta rodada. 13 ainda corrige rota da Trilha da Maré; 07 e 08 iniciaram novas provas locais. Verificar roster vivo antes de redistribuir vagas.

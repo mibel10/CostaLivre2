@@ -19,3 +19,4 @@
 
 - Seguem faltando Unity Player/local, Android físico e teste a quente. Nova falha de save concorrente não é vazamento nem duplicação; recuperação durável após fecho precisa registrar o direito separado e confirmar marca+crédito atomicamente, com testes e revisão. Não publicar rebase de snapshots.
 - Android #66 segue compilando, sem APK confirmado no check desta rodada. Telemetria FPS/frametime real, tela branca e Xbox físico seguem pendentes. Recebível durável após descarte/reabertura continua fora deste lote; diagnóstico não recupera pagamento.
+- Android #66 ainda sem APK no check desta rodada; acompanhamento separado. Trilha retida por P1 no acesso, sem exposição de feature incompleta à main. O teste de layout de recibo é estimativa FreeType, não inspeção no Player.

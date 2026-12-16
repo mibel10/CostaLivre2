@@ -150,8 +150,7 @@ class CostaUrbanAudio
     public readonly AudioSource wind = new();
     readonly Paisagem paisagem = new();
     readonly AudioSource conversa = new();
-    object pessoaDaConversa = new();
-    float falaDaRua = 1f;
+    void PararConversaDaRua() => conversa.Stop();
     public void Retomar() { MixBed(wind, .7f, .12f); }
     public AudioSource[] Acordar()
     {

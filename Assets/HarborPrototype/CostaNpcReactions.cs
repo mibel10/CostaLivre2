@@ -53,6 +53,8 @@ namespace CostaLivre
         internal Action OnPoliceCalled;
 
         internal bool Alive => Health > 0f && !dead;
+        // A mesma Transform pode ser devolvida e ocupada de novo no mesmo quadro.
+        internal uint RevisaoDoCorpo { get; private set; }
         internal bool CanExecute => !replica && Alive && Health <= MaxHealth * 0.3f && !launching;
         internal bool IsLaunched => launching;
         internal bool IsIntimidated => Surrender == SurrenderState.HandsUp || Surrender == SurrenderState.Kneeling;
@@ -115,6 +117,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            RevisaoDoCorpo = unchecked(RevisaoDoCorpo + 1);
             Active.Remove(this);
             LimparClarao();
             RetirarResposta();
@@ -281,6 +284,7 @@ namespace CostaLivre
         public void ResetState(float? newHealth = null)
         {
             if (replica) return;
+            RevisaoDoCorpo = unchecked(RevisaoDoCorpo + 1);
             float maximum = MaxHealth;
             life.Reset(maximum);
             life.SetHealth(newHealth ?? maximum);

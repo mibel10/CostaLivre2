@@ -50,6 +50,8 @@ namespace CostaLivre
         private float presence, ventoDeRodagem;
         private float falaDaRua, ganhoDaConversa, mixDePrioridade = 1f;
         private Transform pessoaDaConversa;
+        private CostaNpcReactions donoDaConversa;
+        private uint revisaoDaConversa;
         private Vector3 pontoDaConversa;
         private Vector3 bairros, alvosDosBairros;
         private float densidadeDaRua, alvoDaRua, proximaAmostraDaZona;
@@ -332,16 +334,19 @@ namespace CostaLivre
         {
             if (conversa.Playing)
             {
-                if (pessoaDaConversa != null && pessoaDaConversa.gameObject.activeInHierarchy)
-                    pontoDaConversa = pessoaDaConversa.position + Vector3.up * 1.56f;
-                else
-                    ativa = false;
+                if (pessoaDaConversa == null || !pessoaDaConversa.gameObject.activeInHierarchy ||
+                    !ReferenceEquals(donoDaConversa, null) && (donoDaConversa == null ||
+                        !donoDaConversa.Alive || donoDaConversa.RevisaoDoCorpo != revisaoDaConversa))
+                {
+                    PararConversaDaRua();
+                    return;
+                }
+                pontoDaConversa = pessoaDaConversa.position + Vector3.up * 1.56f;
                 ativa &= (pontoDaConversa - jogador).sqrMagnitude < 23f * 23f;
                 falaDaRua = Mathf.Lerp(falaDaRua, ativa ? ganhoDaConversa * CostaAudioMix.GanhoLocalDoAmbiente : 0f, blend);
                 if (!ativa && falaDaRua < .004f)
                 {
-                    conversa.Stop();
-                    pessoaDaConversa = null;
+                    PararConversaDaRua();
                     return;
                 }
                 conversa.Move(pontoDaConversa, falaDaRua, tomDaConversa);
@@ -355,6 +360,10 @@ namespace CostaLivre
             conversationAt = agora + (pessoa == null ? 2.4f : Mathf.Lerp(Between(10f, 16f), Between(6.7f, 10.3f), bairros.y));
             if (pessoa == null)
                 return;
+            // A consulta do componente só acontece ao escolher uma nova fala.
+            var dono = pessoa.GetComponent<CostaNpcReactions>();
+            if (dono != null && !dono.Alive)
+                return;
             int clip = random.Next(3);
             if (clip == lastConversation)
                 clip = (clip + 1) % 3;
@@ -364,11 +373,21 @@ namespace CostaLivre
                 return;
             lastConversation = clip;
             pessoaDaConversa = pessoa;
+            donoDaConversa = dono;
+            revisaoDaConversa = dono != null ? dono.RevisaoDoCorpo : 0;
             pontoDaConversa = pessoa.position + Vector3.up * 1.56f;
             ganhoDaConversa = Mathf.Lerp(.17f, .30f, bairros.y) * Mathf.Lerp(1f, .64f, noite);
             falaDaRua = 0f;
             conversa.Play(audio, pontoDaConversa, 0f, 2.3f, 22f, 147, tomDaConversa, false, space,
                 CostaAudioMix.Canal.Ambiente);
+        }
+
+        private void PararConversaDaRua()
+        {
+            conversa.Stop();
+            pessoaDaConversa = null;
+            donoDaConversa = null;
+            falaDaRua = 0f;
         }
 
         private float tomDaConversa;
@@ -693,12 +712,7 @@ namespace CostaLivre
             }
             paisagem.Silenciar(blend);
             proximaAmostraDaZona = 0f;
-            if (imediato)
-            {
-                conversa.Stop();
-                pessoaDaConversa = null;
-                falaDaRua = 0f;
-            }
+            if (imediato) PararConversaDaRua();
             else AtualizarConversa(Vector3.zero, false, 0f, Time.unscaledTime, blend);
             SilenciarSirene(blend);
             AtualizarMotores(null, blend, default, silenciar: true);

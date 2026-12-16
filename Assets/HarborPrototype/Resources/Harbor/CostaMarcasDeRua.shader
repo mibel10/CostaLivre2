@@ -82,7 +82,8 @@ Shader "CostaLivre/MarcasDeRua"
                     // A margem porosa retém um halo escuro sem mudar a
                     // meia-borda da água usada pela física dos respingos.
                     half halo = (1 - smoothstep(.24 + .62 * chuva, .38 + .64 * chuva, r)) *
-                        smoothstep(.045, .27, _ChuvaNaRua) * (1 - area);
+                        smoothstep(.045, .27, _ChuvaNaRua) * (1 - area) *
+                        (1 - smoothstep(.82, 1.0, max(a.x, a.y)));
                     half alfaAgua = area * chuva * .74;
                     half alfaHalo = halo * .30;
                     marca = half4(lerp(half3(.057,.059,.064), agua,

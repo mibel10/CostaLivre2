@@ -62,13 +62,17 @@ Na aba **Multiplayer → Código / IP**, também é possível conectar por códi
 
 ### PC (Windows / Linux)
 
-| Componente | Mínimo (720p/1080p · Baixo/Médio · 30–60 FPS) | Recomendado (1080p · Alto/Ultra · 60 FPS) |
+Os requisitos abaixo são metas de compatibilidade e desempenho, ainda não validadas por benchmarks em todas as configurações.
+
+| Componente | Mínimo (480p · Muito baixo · meta de 30 FPS) | Recomendado (1080p · Alto · meta de 60 FPS) |
 | --- | --- | --- |
-| Sistema Operacional | Windows 10 21H1+ ou Ubuntu 22.04/24.04 (64 bits) | Windows 10/11 ou Ubuntu 22.04/24.04 (64 bits) |
-| Processador | Intel Core i3-8100 / i5-6400 ou AMD Ryzen 3 3200G | Intel Core i5-10400F ou AMD Ryzen 5 3600 / 5600 |
-| Placa de vídeo | GTX 1050 / RX 560 (2–4 GB) ou vídeo integrado moderno | GeForce GTX 1660 / RTX 2060 ou Radeon RX 6600 |
-| Memória RAM | 6 GB (8 GB recomendado) | 16 GB |
-| Armazenamento | 2 GB livres | 2 GB livres em SSD |
+| Sistema Operacional | Windows 10 64 bits ou Linux 64 bits com drivers gráficos compatíveis | Windows 10/11 ou Ubuntu 22.04/24.04 (64 bits) |
+| Processador | Intel Core i5-4210U | Intel Core i5-8400 ou AMD Ryzen 5 2600 |
+| Placa de vídeo | Intel HD Graphics 4400 (memória compartilhada) | GeForce GTX 1050 Ti ou Radeon RX 570 (4 GB) |
+| Memória RAM | 4 GB | 8 GB (16 GB para maior folga) |
+| Armazenamento | 2 GB livres (HDD ou SSD; estimativa) | 2 GB livres em SSD (estimativa) |
+
+A configuração mínima é um alvo de otimização, não uma garantia de execução ou FPS. O tamanho final da instalação depende da versão do jogo.
 
 ### Mobile (Android / iOS)
 

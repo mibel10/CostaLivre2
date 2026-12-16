@@ -36,3 +36,4 @@ Inicia rodada após a miniatividade: 04, 12, 15 e 17 retomaram. 13 e 16 encerrar
 Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico dos saves. 05, 12, 13, 17 seguem com escopo separado. Nenhum tempo contínuo inferido.
 01h59 BRT: 05 integrado e liberado; 12.05 aprovado por 16 e integrado. 12 investiga mudança de safe area entre Draw e Update; 13, 17, 09 e 02 nas suas frentes. 16 encerra auditoria do lote e registra regressão preexistente.
 02h05 BRT: 02, 09, 12, 16 e 17 completaram o lote desta rodada. 13 ainda corrige rota da Trilha da Maré; 07 e 08 iniciaram novas provas locais. Verificar roster vivo antes de redistribuir vagas.
+02h13 BRT: 07, 08, 13, 14 e 15 fecharam os lotes testados; 16 aprovou construção, percurso, desmontagem e controles. 03 mede validação de relatório de Android e 05 prova sinalização de física. Confirmar roster antes de redistribuir; tempo efetivo de compute não fornecido.

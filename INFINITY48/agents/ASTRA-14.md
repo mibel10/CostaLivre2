@@ -16,3 +16,4 @@ Lote 1 `751399d6dd60172569a9a276f173100d9daa3a3e`: `Assets/HarborPrototype/Harbo
 Onda 2 `f705f795c552feeadc3ac6ac5d452bdd824eb04b`: UV lateral segue 11 dobras, 180 bases com sinal preservado e A/B Blender com mapas do projeto. Os outros catálogos e colisor não mudaram. URP/ASTC no Player pendente.
 
 14.3 0ff82285e0b5cb263a19ab56570e53da3e1b7c1a: casco aberto e três travessas sustentam o baú na posição original. 312→272 tris, 45/45 catálogos regenerados, verificação arquitetural e três vistas no Blender 4.3.2. Sem render Unity.
+d53268033e8f614b5a3c5ffdf2fefc6783be36c9: letra autorada da Corrida Noturna tem chapa marinha chanfada presa a poste. +60 tri, sem colisor, A/B Blender e verificação em escala.

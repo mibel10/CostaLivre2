@@ -23,3 +23,4 @@ Verificação de áudio 05–08, Diário 12.4 e confirmação sem bloqueadores n
 Save diagnóstico 4a7b7fe347b482d78ea6e4c9a2bc1b8d94d92234 aprovado sem bloqueadores; 18+9+6 provas e 11/11 migração. UI e áudio conferidos blob a blob na main; nenhuma validação Player.
 05.05/12.05 independentes sem bloqueadores: A/B e 9 casos de entrada; safe area mascarada por Draw era anterior ao patch.
 `3606fac`: captura PTT vinculada à touchscreen original; 22+51, 6 perfis, nenhuma abertura de microfone. UI recorte 136.352 +9. UX de pagamento revisada e abreviada.
+Rodada 9: verificou Trilha (38 casos extras), destruição e controles (40 casos extras). Ressalva de sirene no menu reproduzida e verificada em correção posterior.

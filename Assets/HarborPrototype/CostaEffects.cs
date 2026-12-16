@@ -553,6 +553,8 @@ namespace CostaLivre
                 engine.Play(clip, motor, engineGain, 4f, 32f, 84, enginePitch, true, spatialAudio, CostaAudioMix.Canal.Veiculos);
             engineClip = clip;
             engine.AtenuarPeloAr(cabine * .72f + spatialAudio.Enclosure * .22f);
+            engine.EnviarParaSala(CostaSomDeConducao.RetornoDaSala(spatialAudio.Enclosure,
+                cabine, somDaVia.Carga, escape: false));
             engine.Move(motor, engineGain, enginePitch);
             engine.Update(spatialAudio, blend, .12f);
             if (exhaust != null) AtualizarEscapeSonoro(vehicle, local, blend);
@@ -599,6 +601,9 @@ namespace CostaLivre
                 return;
             }
             exhaust.AtenuarPeloAr(.52f + .38f * somDaVia.Cabine);
+            if (vehicle != null)
+                exhaust.EnviarParaSala(CostaSomDeConducao.RetornoDaSala(spatialAudio.Enclosure,
+                    somDaVia.Cabine, somDaVia.Carga, escape: true));
             exhaust.Move(pos, exhaustGain, enginePitch * .92f);
             exhaust.Update(spatialAudio, blend, .22f);
         }

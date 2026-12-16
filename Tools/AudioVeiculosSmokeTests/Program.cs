@@ -147,6 +147,28 @@ foreach (bool movel in new[] { true, false })
         "parado ou sem irregularidades");
 }
 
+// Entrada e saída pela abertura de uma sala, sem trocar nem duplicar amostras.
+foreach (int hz in new[] { 10, 30, 45, 60, 90, 120 })
+{
+    float sala = 0f, anterior = .18f;
+    float passo = 1f - MathF.Exp(-5.5f / hz);
+    for (int i = 0; i < 3 * hz; i++)
+    {
+        bool entrando = i < hz;
+        sala += ((entrando ? 1f : 0f) - sala) * passo;
+        float motor = RetornoDaSala(sala, 0f, 1f, false);
+        float escape = RetornoDaSala(sala, 0f, 1f, true);
+        Exigir(motor >= .18f && motor <= escape && escape <= .911f, "envios sem saturar");
+        Exigir(entrando ? motor >= anterior : motor <= anterior, "troca sem salto de direção");
+        Exigir(RetornoDaSala(sala, 1f, 1f, false) <= motor, "cabine filtra sala");
+        if (i == hz - 1)
+            Exigir(motor > .76f && motor > RetornoDaSala(sala, 0f, 0f, false), "motor carregado sob a cobertura");
+        anterior = motor;
+    }
+    Exigir(anterior == .18f, "na rua volta ao envio original");
+}
+Exigir(RetornoDaSala(float.NaN, 0f, 1f, false) == .18f, "sala indisponível");
+
 var combo = new CostaSomInteracao();
 Exigir(combo.Tentar(0f, out float nota) && nota == 1f, "primeira confirmação");
 Exigir(!combo.Tentar(.01f, out _), "não dobrar confirmação");

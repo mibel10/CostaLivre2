@@ -17,6 +17,7 @@ namespace CostaLivre
             private float tetoDeOclusao = 1f;
             private float appliedVolume = -1f;
             private float appliedCutoff = -1f;
+            private float envioAplicado = .36f;
             private static readonly AnimationCurve CurvaDaSirene = new(
                 new Keyframe(0f, 1f), new Keyframe(.06f, 1f), new Keyframe(.25f, .62f),
                 new Keyframe(.56f, .26f), new Keyframe(.82f, .10f), new Keyframe(1f, 0f));
@@ -53,7 +54,7 @@ namespace CostaLivre
                 source.loop = loop;
                 source.pitch = pitch;
                 source.priority = priority;
-                source.reverbZoneMix = canal is CostaAudioMix.Canal.Dialogo or CostaAudioMix.Canal.Interface
+                source.reverbZoneMix = envioAplicado = canal is CostaAudioMix.Canal.Dialogo or CostaAudioMix.Canal.Interface
                     ? 0f : priority <= 98 || loop ? .18f : .42f;
                 source.minDistance = near;
                 source.maxDistance = far;
@@ -85,6 +86,15 @@ namespace CostaLivre
                 source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, CurvaDaSirene);
                 source.rolloffMode = AudioRolloffMode.Custom;
                 source.spread = 14f;
+            }
+
+            // Altera só o envio desta voz. Nunca o volume do canal, a zona
+            // do ouvinte ou outras fontes. Play redefine o envio no reuso.
+            internal void EnviarParaSala(float valor)
+            {
+                if (Mathf.Abs(valor - envioAplicado) < .005f && !(valor == .18f && envioAplicado != .18f))
+                    return;
+                source.reverbZoneMix = envioAplicado = valor;
             }
 
             internal void AtenuarPeloAr(float valor) => absorcaoDoAr = Mathf.Clamp01(valor);

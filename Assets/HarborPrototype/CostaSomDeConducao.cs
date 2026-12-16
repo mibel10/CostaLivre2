@@ -55,6 +55,18 @@ namespace CostaLivre
 
         private static float Normal(float valor) => float.IsFinite(valor) ? Math.Clamp(valor, 0f, 1f) : 0f;
 
+        // Use a envoltória já suavizada pela sala física (p.ex. garagem do
+        // Café do Cais). A lataria segura o retorno da sala; acelerar debaixo
+        // do teto realça mais a reflexão do escape do que a do bloco.
+        internal static float RetornoDaSala(float sala, float cabine, float carga, bool escape)
+        {
+            float dentro = Normal(sala);
+            if (dentro <= .02f) return .18f;
+            float reflexao = dentro * dentro * (3f - 2f * dentro);
+            float envio = (escape ? .52f : .39f) + .21f * Normal(carga);
+            return .18f + envio * reflexao * (1f - .58f * Normal(cabine));
+        }
+
         internal static int SelecionarMarcha(float velocidade, int anterior)
         {
             int marcha = Math.Clamp(anterior, 0, Faixas.Length - 2);

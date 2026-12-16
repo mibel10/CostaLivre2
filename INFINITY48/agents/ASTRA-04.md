@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: confirmar ambiente e evitar sobreposição de arquivos.
 - Próxima ação: Triar bloqueios e repetições em pedestres/trânsito.
+
+Triagem: contador de deslocamento dependente da taxa de quadros e busca de conversa que sempre começa na vaga zero. Próximo: reproduzir e comparar em 30/60/120 Hz, mantendo mesma rede.

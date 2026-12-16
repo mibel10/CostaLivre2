@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: confirmar ambiente e evitar sobreposição de arquivos.
 - Próxima ação: Auditar saves, campanha inicial, falhas e progressão em modo leitura.
+
+Reproduzidos em bancada .NET dois cenários de risco ao save sob falhas injetadas. Assumiu exclusivamente `CostaArquivoTransacional.cs` e testes de save para a primeira correção. Sem ocorrência observada em aparelho real.

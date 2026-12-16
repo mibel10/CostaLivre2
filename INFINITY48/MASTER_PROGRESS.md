@@ -9,3 +9,6 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 ## Primeiro lote aprovado
 
 - Veículos: correção de capotamento no pouso solo em `7a9dd6b38da2011d71e5c815cee6344821c9fc64`, reproduzida em bancada nos dois lados. As seis frentes seguem abertas; este é o primeiro lote, não o encerramento da frente 05.
+
+- Lote 05.2: capotamento sem piloto continua até a recuperação (`61becb14bd9bb2dde97a2f6019f3fbe8962043a9`).
+- Lote 06.1: neblina e miragem se dissolvem nas bordas da área ativa (`59b714f22a744725e8ca05c753922b369ced013f`), sem novos passes. Três commits de código publicados nesta onda até aqui.

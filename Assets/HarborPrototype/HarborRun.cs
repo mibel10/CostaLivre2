@@ -5597,8 +5597,13 @@ namespace CostaLivre
                     }
                 }
                 turnAngle = Mathf.DeltaAngle(playerModel.eulerAngles.y, facing.eulerAngles.y);
-                if (grounded && !aiming && Mathf.Abs(turnAngle) >= 75f)
-                    turnRate = Mathf.Lerp(turnRate, 1050f, Mathf.InverseLerp(75f, 165f, Mathf.Abs(turnAngle)));
+                if (grounded && !aiming && direction.sqrMagnitude > .015f)
+                {
+                    float reversao = Mathf.InverseLerp(70f, 155f, Mathf.Abs(turnAngle));
+                    float apoioRapido = Mathf.InverseLerp(1.8f, 4.8f, groundVelocity.magnitude);
+                    turnRate = Mathf.Lerp(1300f, turnRate, apoioRapido);
+                    turnRate = Mathf.Lerp(turnRate, 1000f, reversao * apoioRapido);
+                }
                 playerModel.rotation = Quaternion.RotateTowards(playerModel.rotation, facing, turnRate * step);
             }
 
@@ -5755,6 +5760,8 @@ namespace CostaLivre
 
             playerBody.PoseDeAcao(arsenal.Slot, aiming, pitch, runningPose && grounded, arsenal.KnifeSwing);
 
+            playerBody.PoseDeSetor(player, groundVelocity, grounded && !aiming && !knockbackWasActive && landing <= 0f,
+                !arsenal.HasFirearm && !arsenal.KnifeEquipped);
             playerBody.BraceLanding(compression, !arsenal.KnifeEquipped && !arsenal.HasFirearm);
             bool freeToReach = !aiming && grounded && groundVelocity.sqrMagnitude < 10;
             if (session.Online)

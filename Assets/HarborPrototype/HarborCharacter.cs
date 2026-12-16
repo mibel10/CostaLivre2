@@ -163,6 +163,7 @@ namespace CostaLivre
         private float turnLean;
         private Vector2 travelBlend;
         private float pivotTime, pivotAngle, pivotLength;
+        private int peDePivo;
         private struct ContatoVisualDoPe
         {
             internal Collider Piso;
@@ -762,12 +763,13 @@ namespace CostaLivre
             travelBlend = Vector2.Lerp(travelBlend, input, 1f - Mathf.Exp(-dt * resposta));
             brakingPose = Mathf.Lerp(brakingPose, braking, 1 - Mathf.Exp(-dt * (braking > brakingPose ? 25 : 12)));
 
-            if (Mathf.Abs(turn) >= 42 && pivotTime <= 0)
+            if (Mathf.Abs(turn) >= 55f && pivotTime <= 0f && velocidadeVisual >= 2.15f && braking >= .22f)
             {
                 float angle = Mathf.Abs(turn);
                 pivotAngle = Mathf.Sign(turn) * (angle < 68 ? 45 : angle < 135 ? 90 : 180);
                 pivotLength = Mathf.Lerp(.19f, .33f, Mathf.Abs(pivotAngle) / 180);
                 pivotTime = pivotLength;
+                peDePivo = ApoioVisual(0) >= ApoioVisual(1) ? 0 : 1;
             }
 
             if (IsGait(activeMotion) && !locomotion.IsValid())
@@ -791,7 +793,7 @@ namespace CostaLivre
                 return;
             pivotTime = Mathf.Max(0, pivotTime - dt);
             float pose = Mathf.Sin(Mathf.PI * (1 - pivotTime / pivotLength));
-            Transform lead = pivotAngle < 0 ? leftThigh : rightThigh;
+            Transform lead = peDePivo == 0 ? rightThigh : leftThigh;
             lead.rotation = Quaternion.AngleAxis(pivotAngle * pose * .19f, Root.up) *
                 Quaternion.AngleAxis(-pose * 12, Root.right) * lead.rotation;
             Chest.rotation = Quaternion.AngleAxis(-pivotAngle * pose * .14f, Root.up) * Chest.rotation;
@@ -831,6 +833,8 @@ namespace CostaLivre
             inclinacaoDoPiso = Vector2.zero;
             pesoDaPostura = velocidadeDaPostura = Vector2.zero;
             pivotTime = brakingPose = 0;
+            proximaAmostraDeSetor = setorEsq = setorDir = setorTeto = 0f;
+            poseDeSetor = default;
             travelBlend = Vector2.zero;
             velocidadeVisual = marchaVisual = 0f;
             apoioAmostrado = default;
@@ -944,6 +948,68 @@ namespace CostaLivre
             }
         }
 
+        private float proximaAmostraDeSetor, setorEsq, setorDir, setorTeto;
+        private Vector3 pontoEsq, pontoDir;
+        private Vector3 poseDeSetor;
+
+        internal void PoseDeSetor(CharacterController own, Vector3 velocity, bool eligible, bool freeHands)
+        {
+            float dt = Mathf.Min(Time.deltaTime, .08f);
+            if (!(dt > 0f)) return;
+            bool andando = eligible && velocity.sqrMagnitude is > .12f and < 18f;
+            if (!andando)
+            {
+                proximaAmostraDeSetor = setorEsq = setorDir = setorTeto = 0f;
+            }
+            else if (Time.unscaledTime >= proximaAmostraDeSetor)
+            {
+                proximaAmostraDeSetor = Time.unscaledTime + (Application.isMobilePlatform ? .11f : .067f);
+                Vector3 frente = velocity.normalized;
+                Vector3 p = own.transform.position + Vector3.up * Mathf.Min(1.10f, own.height * .75f) + frente * .10f;
+                setorEsq = ProximidadeDoSetor(own, p, -Root.right, .57f, out pontoEsq);
+                setorDir = ProximidadeDoSetor(own, p, Root.right, .57f, out pontoDir);
+                // Use a altura real da cápsula como referência, sem tocar no collider.
+                setorTeto = ProximidadeDoSetor(own, p + frente * .27f, Vector3.up, .85f, out _);
+            }
+
+            float compressao = Mathf.Min(setorEsq, setorDir);
+            float lado = (setorEsq - setorDir) * (1f - .60f * compressao);
+            poseDeSetor = Vector3.Lerp(poseDeSetor, new Vector3(lado, setorTeto, compressao), 1f - Mathf.Exp(-dt * 14f));
+            if (!eligible) return;
+            float curva = poseDeSetor.y * 19f + poseDeSetor.z * 5f;
+            Chest.rotation = Quaternion.AngleAxis(poseDeSetor.z * 24f, Root.up) * Quaternion.AngleAxis(curva, Root.right) *
+                Quaternion.AngleAxis(poseDeSetor.x * 9f, Root.forward) * Chest.rotation;
+            Head.rotation = Quaternion.AngleAxis(-poseDeSetor.z * 17f, Root.up) *
+                Quaternion.AngleAxis(curva * .46f, Root.right) * Head.rotation;
+            if (!andando || !freeHands || setorTeto > .25f || velocity.sqrMagnitude > 6.25f) return;
+            if (poseDeSetor.z > .20f)
+            {
+                float recolher = poseDeSetor.z * .085f;
+                AlignArm(leftShoulder, leftElbow, leftHand, leftHand.position + Root.right * recolher, -Root.right);
+                AlignArm(rightShoulder, rightElbow, rightHand, rightHand.position - Root.right * recolher, Root.right);
+            }
+            else if (setorEsq > .16f && poseDeSetor.x > .10f)
+                AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, pontoEsq + Root.right * .07f, poseDeSetor.x * .72f), -Root.right);
+            else if (setorDir > .16f && poseDeSetor.x < -.10f)
+                AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, pontoDir - Root.right * .07f, -poseDeSetor.x * .72f), Root.right);
+        }
+
+        private float ProximidadeDoSetor(CharacterController own, Vector3 p, Vector3 dir, float length, out Vector3 contato)
+        {
+            contato = default;
+            int n = Physics.RaycastNonAlloc(p, dir, footHits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (n >= footHits.Length) return 0f;
+            float nearest = length;
+            for (int i = 0; i < n; i++)
+            {
+                var hit = footHits[i];
+                if (hit.collider == null || hit.collider == own || !(hit.distance >= 0f && hit.distance < nearest)) continue;
+                nearest = hit.distance;
+                contato = hit.point;
+            }
+            return 1f - Mathf.InverseLerp(.18f, length, nearest);
+        }
+
         internal void RegisterAttachment(Transform anchor, float response) =>
             attachments.Add((anchor, anchor.localRotation, response));
 
@@ -977,8 +1043,17 @@ namespace CostaLivre
                 ? (esquerdo.Normal * esquerdo.Peso + direito.Normal * direito.Peso) / peso
                 : Vector3.up;
             Vector3 local = Root.InverseTransformDirection(perpendicular);
+            float degrau = 0f;
+            if (esquerdo.Peso > .15f && direito.Peso > .15f && sombrasDosPes[0].Quadro == quadro &&
+                sombrasDosPes[1].Quadro == quadro && sombrasDosPes[0].Normal.y >= .67f && sombrasDosPes[1].Normal.y >= .67f)
+            {
+                Vector3 trecho = sombrasDosPes[1].Ponto - sombrasDosPes[0].Ponto;
+                // Desconte a contribuição de uma rampa contínua.
+                float descontinuidade = Vector3.Dot(trecho, perpendicular);
+                if (Mathf.Abs(descontinuidade) <= .28f) degrau = Mathf.Clamp(descontinuidade * 19f, -4f, 4f);
+            }
             var corrente = new Vector2(
-                Mathf.Clamp(local.z * 14f, -6.5f, 6.5f), Mathf.Clamp(-local.x * 14f, -6.5f, 6.5f));
+                Mathf.Clamp(local.z * 14f, -6.5f, 6.5f), Mathf.Clamp(-local.x * 14f + degrau, -6.5f, 6.5f));
             inclinacaoDoPiso = Vector2.Lerp(inclinacaoDoPiso, corrente, 1f - Mathf.Exp(-8f * Time.deltaTime));
             if (inclinacaoDoPiso.sqrMagnitude < .003f || aimBlend >= .94f)
                 return;
@@ -1034,7 +1109,7 @@ namespace CostaLivre
                         apoio = posturaBaixa.MisturarApoio(apoio,
                             CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index));
                 }
-                fixar = apoio > 0f && !(posturaBaixa.Ativa && activeMotion == Motion.Idle) && pivotTime <= 0f;
+                fixar = apoio > 0f && !(posturaBaixa.Ativa && activeMotion == Motion.Idle) && (pivotTime <= 0f || (index == peDePivo && gap < .12f));
             }
             else if (activeMotion == Motion.Jump && gap <= .12f)
             {

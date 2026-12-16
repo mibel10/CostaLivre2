@@ -11,7 +11,7 @@ internal partial class CostaVehicle
     private Vector3 ultimaDirecaoDeEncaixe;
 
     private bool PodeRestaurarEm(Vector3 p, Quaternion q, Collider colisor) =>
-        corredorDoEnsaio?.LivreNoDestino == true;
+        Sondas.Reposicao != null ? CabeNaPoseReal(p, q, colisor) : corredorDoEnsaio?.LivreNoDestino == true;
 
     private void TestarSaidaComSobreposicao()
     {

@@ -21,8 +21,35 @@ with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     shutil.copyfile(aqui / "Bancada.cs", pasta / "Bancada.cs")
     shutil.copyfile(aqui / "Frota.cs", pasta / "Frota.cs")
     shutil.copyfile(aqui / "Corredor.cs", pasta / "Corredor.cs")
-    for dependencia in ("CostaVehicle.Dinamica.cs", "CostaConducao.cs"):
+    shutil.copyfile(aqui / "Reposicao.cs", pasta / "Reposicao.cs")
+    for dependencia in ("CostaVehicle.Dinamica.cs", "CostaConducao.cs", "CostaContatoDaRua.cs"):
         shutil.copyfile(assets / dependencia, pasta / dependencia)
+    inicioPasso = "            bool bodyWasEnabled = body.enabled;\n            body.enabled = false;\n            try\n"
+    fontePasso = trecho("CostaVehicle", "private bool PassoDeConducao(", "private static CostaContatoDaRua ResolverContato(")
+    transp = fontePasso[fontePasso.index(inicioPasso):fontePasso.index("                float distance = requestedDistance;")]
+    fimPasso = fontePasso[fontePasso.index("                Root.position += direction * distance + desvio;"):]
+    depende = trecho("CostaVehicle", "internal bool CorrigirEncaixe(", "internal bool IsBike")
+    depende += trecho("CostaVehicle", "internal bool PodeRestaurarEm(Vector3 posicao,",
+        "internal float SimulatedTravel(").replace("internal bool PodeRestaurarEm(", "private bool CabeNaPoseReal(")
+    depende += trecho("CostaVehicle", "internal static float RollingYaw(", "internal static float TravelYawLimit(")
+    (pasta / "PassoReposicao.cs").write_text("""
+using UnityEngine;
+using Physics = CostaLivre.Sondas;
+using Mathf = CostaLivre.Calculo;
+using Vector2 = CostaLivre.Comando;
+namespace CostaLivre;
+internal partial class CostaVehicle
+{
+""" + depende + """
+    private bool PercorrerComContatosInjetados(MovimentoDeChassi marcha, float before, float dt, float pitK = 0f)
+    {
+        float y = Root.eulerAngles.y;
+""" + transp + """
+                float distance = Sondas.PercursoComContato(Speed, requestedDistance);
+                Vector3 desvio = Vector3.zero;
+""" + fimPasso + """
+}
+""", encoding="utf-8")
     trechoDoEncaixe = trecho("CostaVehicle", "                // A corda do arco usa", "                float distance = requestedDistance;")
     (pasta / "Encaixe.cs").write_text("""
 using UnityEngine;

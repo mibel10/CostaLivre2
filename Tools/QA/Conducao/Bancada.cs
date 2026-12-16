@@ -16,7 +16,10 @@ namespace CostaLivre
         public static Comando zero => default;
         public static Comando one => new(1f, 1f);
     }
-    internal readonly record struct Contato(Collider collider, float distance, Vector3 normal = default, Vector3 point = default);
+    internal readonly record struct Contato(Collider collider, float distance, Vector3 normal = default, Vector3 point = default)
+    {
+        internal Transform transform => collider.transform;
+    }
 
     internal static class Calculo
     {
@@ -26,10 +29,14 @@ namespace CostaLivre
         public static float Min(float x, float y) => MathF.Min(x, y);
         public static float Max(float x, float y) => MathF.Max(x, y);
         public static bool Approximately(float a, float b) => MathF.Abs(a - b) < .000001f;
+        public static float Clamp(float x, float lo, float hi) => Math.Clamp(x, lo, hi);
+        public static float Clamp01(float x) => Mathf.Clamp01(x);
+        public static float DeltaAngle(float a, float b) => Mathf.DeltaAngle(a, b);
+        public static float Sqrt(float x) => MathF.Sqrt(x);
         public static float MoveTowards(float a, float b, float d) => Mathf.MoveTowards(a, b, d);
     }
 
-    internal static class Sondas
+    internal static partial class Sondas
     {
         internal const int DefaultRaycastLayers = 1;
         internal static Vector3 LadoLivre;
@@ -77,14 +84,16 @@ namespace CostaLivre
             public new Vector3 forward => rotation * Vector3.forward;
         }
         private readonly Raiz Root = new();
-        private readonly Collider player = new(), carro = new(), body = new();
+        private readonly Collider player = new(), carro = new();
+        private readonly CaixaDoEnsaio body = new();
         private float ExitOffset => IsBike ? .91f : 1.64f;
         private float BodyLength => IsBike ? 2.33f : 4.44f;
         private readonly Contato[] cameraHits = new Contato[12];
         private Contato[] contatosDaCameraViaria;
         private readonly Vector3 olhoLocal = new(-.4f, 1.3f, .25f);
         private (Vector3 position, Quaternion rotation) olhoDaSaida;
-        private Vector3 direitaDaSaida, ImpactPoint, ImpactDirection, ImpactNormal, pitDirecao, pitImpulso;
+        private Vector3 direitaDaSaida, ImpactPoint, ImpactDirection, ImpactNormal, pitDirecao;
+        private (float Giro, float Lateral) pitImpulso;
         private (Quaternion RumoDaPorta, int LadoDaPorta) vehicleMotion;
         private object DriveObstacle;
         private CostaRampas.Voo vooDaRampa;
@@ -116,6 +125,7 @@ namespace CostaLivre
         private (Vector3, Quaternion) OlhoDaCabine() => (Root.position + Root.rotation * olhoLocal, Root.rotation);
         private float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float max)
         {
+            if (Sondas.Reposicao is { } reposicao) return reposicao.SemPiso ? 0f : max;
             if (corredorDoEnsaio is { } corredor)
             {
                 sondasDeEncaixe++;
@@ -292,6 +302,7 @@ namespace CostaLivre
             TestarCombustao();
             TestarExpulsao();
             TestarSaidaComSobreposicao();
+            TestarSinalDaReposicao();
             Console.WriteLine($"Condução: {casos - erros}/{casos} casos .NET com contatos injetados.");
         }
 

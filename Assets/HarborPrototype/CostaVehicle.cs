@@ -1359,7 +1359,10 @@ namespace CostaLivre
             body.enabled = false;
             try
             {
-                Vector3 origin = Root.position;
+                // Não conte a despenetração como rolagem dos pneus, mas
+                // informe ao chamador que a pose do colisor mudou.
+                Vector3 inicioDoPasso = Root.position;
+                Vector3 origin = inicioDoPasso;
                 Quaternion initial = Root.rotation;
                 bool encaixado = !PodeRestaurarEm(origin, initial, null);
                 if (encaixado && CorrigirEncaixe(origin, initial, out Vector3 solto))
@@ -1556,14 +1559,14 @@ namespace CostaLivre
                 {
                     Root.SetPositionAndRotation(origin, initial);
                     StopForBoarding();
-                    return false;
+                    return !origin.Equals(inicioDoPasso);
                 }
                 if (actualDistance > 0f)
                     SpinWheels(Vector3.Dot(movement, Root.forward));
                 PoseSteering();
                 AnimateChassis(dt, Mathf.DeltaAngle(y, Root.eulerAngles.y) / dt,
                     Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: actualDistance > 0f);
-                return actualDistance > 0f || !Root.position.Equals(origin);
+                return actualDistance > 0f || !Root.position.Equals(inicioDoPasso);
             }
             finally
             {

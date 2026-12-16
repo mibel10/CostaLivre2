@@ -7,7 +7,7 @@ namespace CostaLivre
     static class CostaText { internal static bool Portuguese => true; }
     static class CostaAudioMix
     {
-        internal enum Canal { Interface, Efeitos }
+        internal enum Canal { Interface, Efeitos, Ambiente, Veiculos, Personagem }
         internal static void Roteiar(UnityEngine.AudioSource fonte, Canal canal) => fonte.Canal = canal;
     }
 }
@@ -28,8 +28,10 @@ namespace UnityEngine
     static class Time { public static float unscaledTime; }
     static class Random { public static float Range(float a, float b) => b; }
     static class Resources { public static AudioClip Clipe; public static T Load<T>(string caminho) where T : class => Clipe as T; }
+    enum AudioDataLoadState { Loaded, Failed }
     class AudioClip : Object
     {
+        public AudioDataLoadState loadState = AudioDataLoadState.Loaded;
         public enum Falha { Nenhuma, Criar, Escrever }
         public static Falha Modo;
         public static int Tentativas, Criados, Liberados, FalharEm;
@@ -53,7 +55,7 @@ namespace UnityEngine
         public AudioClip clip;
         public void Play()
         {
-            if (clip == null || Canal != CostaLivre.CostaAudioMix.Canal.Interface || volume is < .18f or > .22f)
+            if (clip == null || (priority == 104 && (Canal != CostaLivre.CostaAudioMix.Canal.Interface || volume is < .18f or > .22f)))
                 throw new InvalidOperationException("clique sem clipe, rota ou ganho");
             isPlaying = true;
             Toques++;
@@ -69,6 +71,7 @@ namespace UnityEngine
     static class Mathf
     {
         public const float PI = MathF.PI;
+        public static float SmoothStep(float a, float b, float t) => Lerp(a, b, t*t*(3-2*t));
         public static float Sin(float t) => MathF.Sin(t);
         public static float Exp(float t) => MathF.Exp(t);
         public static float Min(float a, float b) => MathF.Min(a,b);

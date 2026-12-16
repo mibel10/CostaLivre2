@@ -40,6 +40,7 @@ namespace CostaLivre
         private readonly AudioClip[] bank = new AudioClip[(int)Cue.Batimento + 1];
         private readonly AudioClip[] amostras = new AudioClip[(int)Cue.Batimento + 1];
         private readonly bool[] consultouAmostra = new bool[(int)Cue.Batimento + 1];
+        private float[] tentarSinteseEm;
         private readonly AudioSource[] feedback = new AudioSource[4];
         private readonly CostaSpatialAudio spatialAudio;
         private readonly CostaAcousticScene acousticScene;
@@ -189,11 +190,14 @@ namespace CostaLivre
                 if (!interacoes[(int)cue].Tentar(Time.unscaledTime, out float sequencia)) return;
                 tom ??= sequencia;
             }
+            // Nunca roubar uma voz do pool se o novo clipe falhou.
+            AudioClip clip = Get(cue);
+            if (clip == null) return;
             // Definir o tom ANTES do Play, na voz realmente reservada. Buscar
             // por clipe depois poderia desafinar outra instância já em curso.
             disponivel.Stop();
             CostaAudioMix.Roteiar(disponivel, CanalDoCue(cue));
-            disponivel.clip = Get(cue);
+            disponivel.clip = clip;
             disponivel.priority = prioridade;
             disponivel.pitch = tom ?? (cue is Cue.Lock or Cue.Wasted or Cue.Discovery or Cue.LiftChime
                 ? 1f
@@ -534,7 +538,16 @@ namespace CostaLivre
             AudioClip clip = amostra != null && amostra.loadState == AudioDataLoadState.Loaded
                 ? amostra : Get(vehicle.IsBike ? Cue.BikeEngine : Cue.CarEngine);
             Vector3 motor = carro.TransformPoint(new Vector3(0, .60f, somDaVia.Posicao));
-            if (!engine.Playing || engineClip != clip)
+            // Conserve a amostra válida do mesmo carro se a de reserva
+            // falhar. Sem motor, rodas e engates continuam independentes.
+            if (clip == null && engineClip != null && engineClip.loadState == AudioDataLoadState.Loaded)
+                clip = engineClip;
+            if (clip == null)
+            {
+                if (engine.Playing) engine.Stop();
+                engineGain = 0f;
+            }
+            else if (!engine.Playing || engineClip != clip)
                 engine.Play(clip, motor, engineGain, 4f, 32f, 84, enginePitch, true, spatialAudio, CostaAudioMix.Canal.Veiculos);
             engineClip = clip;
             engine.AtenuarPeloAr(cabine * .72f + spatialAudio.Enclosure * .22f);
@@ -721,7 +734,17 @@ namespace CostaLivre
                     or Cue.Blast or Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone))
                     amostras[index] = Resources.Load<AudioClip>("Harbor/Sfx2026/" + cue);
             }
-            return amostras[index] != null ? amostras[index] : bank[index] ??= Create(cue);
+            if (amostras[index] != null) return amostras[index];
+            if (bank[index] != null) return bank[index];
+            // Drive pede a reserva em cada quadro enquanto a gravação carrega.
+            if (tentarSinteseEm != null && Time.unscaledTime < tentarSinteseEm[index]) return null;
+            AudioClip clip = Create(cue);
+            if (clip == null)
+            {
+                tentarSinteseEm ??= new float[bank.Length];
+                tentarSinteseEm[index] = Time.unscaledTime + 5f;
+            }
+            return bank[index] = clip;
         }
 
         private static AudioClip Create(Cue cue)
@@ -818,9 +841,7 @@ namespace CostaLivre
                 samples[i] = Mathf.Clamp(sample, -1f, 1f) * Mathf.Clamp01((length - time) * 38f);
             }
 
-            AudioClip clip = AudioClip.Create("Costa " + cue, samples.Length, 1, Rate, false);
-            clip.SetData(samples, 0);
-            return clip;
+            return CostaAudioPcm.Criar("Costa " + cue, samples, Rate);
         }
 
         private static float Wave(float time, float frequency) => Mathf.Sin(2f * Mathf.PI * time * frequency);

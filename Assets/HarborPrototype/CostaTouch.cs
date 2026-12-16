@@ -201,6 +201,26 @@ namespace CostaLivre
         internal static bool VisivelComArmaGuardada(Control controle, bool ocultar) =>
             !ocultar || controle is not (Control.Aim or Control.Fire or Control.Holster);
 
+        // A lista do Input System é ordenada por slot, não pela hora do evento.
+        // No mesmo quadro o substituto pode chegar antes do Ended do dono antigo.
+        // Reutilizar down como marca de continuidade antes de processar os inícios.
+        private void PrepararCapturas(Touchscreen tela)
+        {
+            Array.Clear(down, 0, down.Length);
+            bool manterOlhar = false;
+            foreach (var dedo in tela.touches)
+            {
+                if (!dedo.press.isPressed || dedo.press.wasPressedThisFrame) continue;
+                int id = dedo.touchId.ReadValue();
+                if (lookFinger == id) manterOlhar = true;
+                int indice = Array.IndexOf(fingers, id);
+                if (indice >= 0) down[indice] = true;
+            }
+            if (!manterOlhar) lookFinger = -1;
+            for (int i = 0; i < fingers.Length; i++)
+                if (!down[i]) fingers[i] = -1;
+        }
+
         internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false)
         {
             ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
@@ -218,36 +238,22 @@ namespace CostaLivre
             FitLayout();
             if (anterior != layoutArea) ResetInput();
             contextoAnterior = contexto;
+            PrepararCapturas(screen);
             Array.Clear(pressed, 0, pressed.Length);
             Array.Clear(down, 0, down.Length);
             Move = Look = stickOffset = Vector2.zero;
-            bool keepLook = false;
             foreach (var finger in screen.touches)
             {
-                int id = finger.touchId.ReadValue();
-                int button = Array.IndexOf(fingers, id);
                 bool iniciou = finger.press.wasPressedThisFrame;
                 // Um toque muito curto pode chegar e terminar no mesmo quadro.
                 bool toqueBreve = iniciou && !finger.press.isPressed && finger.press.wasReleasedThisFrame &&
                     finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended;
-                if (!finger.press.isPressed && !toqueBreve)
-                {
-                    if (button >= 0)
-                        fingers[button] = -1;
-                    if (lookFinger == id)
-                        lookFinger = -1;
-                    continue;
-                }
-
+                if (!finger.press.isPressed && !toqueBreve) continue;
+                int id = finger.touchId.ReadValue();
+                int button = iniciou ? -1 : Array.IndexOf(fingers, id);
                 Vector2 p = ScreenPoint(finger.position.ReadValue());
                 if (iniciou)
                 {
-                    // O sistema pode reciclar o ID sem um quadro intermediário vazio.
-                    if (button >= 0)
-                        fingers[button] = -1;
-                    button = -1;
-                    if (lookFinger == id)
-                        lookFinger = -1;
                     Vector2 origem = ScreenPoint(finger.startPosition.ReadValue());
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
@@ -284,16 +290,11 @@ namespace CostaLivre
                 if (button >= 0 && toqueBreve)
                     fingers[button] = -1;
                 if (lookFinger == id)
-                {
                     Look = finger.delta.ReadValue();
-                    keepLook = true;
-                }
             }
             for (int i = 0; i < fingers.Length; i++)
                 if (!down[i])
                     fingers[i] = -1;
-            if (!keepLook)
-                lookFinger = -1;
         }
 
         internal static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)

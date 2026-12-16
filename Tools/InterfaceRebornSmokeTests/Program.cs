@@ -314,6 +314,46 @@ static class Jornada
         Ver(!hud.Pressed(CostaTouch.Control.Jump),"toque cancelado pelo sistema no primeiro quadro");
         Dedos(Novo(10,1203,648,fim:true)); hud.Update(true,false,false);
         Ver(hud.Pressed(CostaTouch.Control.Jump) && !hud.DedoOcupado(10),"tap rápido não prende dedo");
+        // A ordem dos slots não é a ordem dos eventos. O novo dono do botão
+        // deve ser aceito mesmo se o antigo vier no final ou sumir sem Ended.
+        foreach (int caso in new[] {0,1,2,3})
+        {
+            hud.ResetInput();
+            Dedos(Novo(15,1203,648),Novo(16,179,590)); hud.Update(true,false,false);
+            var novo=Novo(17,1203,648);
+            var antigo=Novo(15,1203,648,false,true,cancelar:caso==2);
+            var manche=Novo(16,239,590,false);
+            if (caso==0) Dedos(antigo,novo,manche);
+            else if (caso==3) Dedos(novo,manche);
+            else Dedos(novo,manche,antigo);
+            hud.Update(true,false,false);
+            Ver(hud.Pressed(CostaTouch.Control.Jump) && !hud.DedoOcupado(15) && hud.DedoOcupado(17)
+                && hud.Move.x>.95f,$"troca de dedo no pulo sem soltar o manche: {caso}");
+            novo=Novo(17,1263,590,false);
+            novo.delta.value=new(60,58);
+            Dedos(novo,manche); hud.Update(true,false,false);
+            Ver(hud.Down(CostaTouch.Control.Jump) && !hud.Pressed(CostaTouch.Control.Jump)
+                && hud.Look==Vector2.zero && hud.Move.x>.95f,"pulo não vira arrasto de câmera");
+        }
+        hud.ResetInput();
+        Dedos(Novo(31,665,422)); hud.Update(true,false,false);
+        var olhar=Novo(32,685,422);
+        olhar.delta.value=new(4,7);
+        Dedos(olhar,Novo(31,665,422,false,true)); hud.Update(true,false,false);
+        Ver(hud.Look==new Vector2(4,7) && hud.DedoOcupado(32) && !hud.DedoOcupado(31),
+            "troca de dedo da câmera no mesmo quadro");
+        Dedos(Novo(32,1203,648),Novo(32,665,422,false,true)); hud.Update(true,false,false);
+        Ver(hud.Pressed(CostaTouch.Control.Jump) && hud.Look==Vector2.zero && hud.DedoOcupado(32),
+            "slot antigo não desfaz ID reciclado no novo botão");
+        Dedos(Novo(32,1203,648,false));
+        hud.Update(true,false,false);
+        Ver(hud.Down(CostaTouch.Control.Jump) && !hud.Pressed(CostaTouch.Control.Jump),"ID reciclado continua no novo botão");
+        Dedos(Novo(32,1203,648,false),Novo(33,238,590,false),Novo(34,630,450,false));
+        for(int i=0;i<100;i++) hud.Update(true,false,false);
+        long alocado=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<10000;i++) hud.Update(true,false,false);
+        Ver(GC.GetAllocatedBytesForCurrentThread()==alocado,"captura em estado estável não aloca na bancada");
+        hud.ResetInput();
         Dedos(Novo(10,179,590)); hud.Update(true,false,false);
         Ver(hud.Down(CostaTouch.Control.Move),"manche");
         Dedos(Novo(10,239,590,false)); hud.Update(true,false,false);

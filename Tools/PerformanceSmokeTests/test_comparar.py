@@ -10,7 +10,8 @@ def medicao():
     pos = dict(x=37, y=0, z=50)
     ponto = dict(posicao=pos, tempoMs=20, chuva=.4, noite=.0,
                  modeloVeiculo=-1, velocidadeMps=0, procurado=0,
-                 reacoesAtivas=3, andares=1, escala=80)
+                 reacoesAtivas=3, andares=1, escala=80, pressaoGrafica=0,
+                 pressaoMundo=0, poucaMemoria=False)
     m = dict(amostras=50, tempoMs=1000, picoMs=20,
              dobroDoOrcamento=0, acima50ms=0, acima100ms=0)
     return dict(
@@ -24,7 +25,7 @@ def medicao():
                  for i in range(1, 31)],
         pico=ponto.copy(), atrasos=dict(m, amostras=1500, tempoMs=30000), amostras=1500,
         mediaMs=20, p95Ms=20, p99Ms=20, fpsMedio=50, fpsPior1=50, fpsPior01=50,
-        memoriaUnityPicoMiB=720, escalaMin=70, escalaMax=80, quadrosFsr=0,
+        memoriaUnityPicoMiB=720, escalaInicial=80, escalaMin=70, escalaMax=80, quadrosFsr=0,
         janelasCpu=0, janelasGpu=5, cpuMsMediaDasJanelas=-1, gpuMsMediaDasJanelas=15,
         amostrasDrawCalls=0, amostrasGcBytes=0, drawCallsPorQuadro=-1, gcBytesPorQuadro=-1)
 

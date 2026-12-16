@@ -135,6 +135,41 @@ class Roteiro(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "builds distintos"):
             laudo.apurar_metas(antes, depois)
 
+    def test_metas_exigem_qualidade_observada_nao_inferior(self):
+        a, b = coleta(20), dict(coleta(20), ensaio="2"*32, revisao="b"*40)
+        apos = [janela(i, b) for i in range(60)]
+        antes = [janela(i, a) for i in range(60)]
+        for base, rs in ((True, antes), (False, apos)):
+            for r in rs:
+                r["medicao"].update(amostrasDrawCalls=100, drawCallsPorQuadro=100 if base else 50,
+                                    memoriaUnityPicoMiB=100 if base else 60,
+                                    escalaMin=70 if base else 75)
+        codigo, texto = laudo.apurar_metas((a, antes), (b, apos))
+        self.assertEqual(codigo, 0)
+        self.assertEqual(texto.count("meta atendida"), 6)
+        self.assertIn("não comprova imagens equivalentes", texto)
+
+        for campo, valor in (("escala", 60), ("pressaoGrafica", 1), ("pressaoMundo", 1), ("poucaMemoria", True)):
+            with self.subTest(campo=campo):
+                adaptado = copy.deepcopy(apos)
+                adaptado[0]["medicao"]["trechos"][7]["fim"][campo] = valor
+                estado, texto = laudo.apurar_metas((a, antes), (b, adaptado))
+                self.assertEqual(estado, 1)
+                self.assertIn("não atende: qualidade observada inferior ou contenção maior", texto)
+                self.assertIn("+50.00%", texto)  # Métrica bruta permanece disponível.
+        for reduzir in (False, True):
+            adaptado = copy.deepcopy(apos)
+            adaptado[0]["medicao"]["trechos"][7]["fim"].pop("pressaoGrafica")
+            if reduzir:
+                adaptado[0]["medicao"]["escalaMin"] = 40
+            estado, texto = laudo.apurar_metas((a, antes), (b, adaptado))
+            self.assertEqual(estado, 1 if reduzir else 3)
+            self.assertIn("1 par(es) com escala menor" if reduzir else "1 sem evidência completa", texto)
+            self.assertIn("+50.00%", texto)
+        apos[0]["medicao"]["escalaSolicitada"] = 70
+        with self.assertRaisesRegex(ValueError, "mudou o perfil: escalaSolicitada"):
+            laudo.apurar_metas((a, antes), (b, apos))
+
     def test_escopo_da_rota(self):
         c = coleta(20)
         for i, k, v in [(0, "quadrosComObstaculo", 1), (0, "falhasTermicas", 2),

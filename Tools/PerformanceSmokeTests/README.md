@@ -222,7 +222,11 @@ mas revisões e builds distintos. A redução percentual é a mediana de
 `100 × (A − B) / A` dos pares por rota, separadamente para draw calls/quadro
 e pico de memória alocada pelo Unity (não é RSS nem VRAM). Ausência de
 amostras ou denominador nulo não vira ganho: o laudo marca a meta inconclusiva
-quando a cobertura não é total.
+quando a cobertura não é total. Mesmo com o mesmo preset solicitado, B não
+pode apresentar escala menor, níveis de contenção maiores ou nova pressão de
+memória nas amostras. As reduções brutas continuam visíveis se isso ocorrer
+ou se a telemetria não permitir a comparação. Esses sinais são necessários
+para aprovar as metas, mas não demonstram equivalência visual.
 
 A cadência do Android é conferida contra a tela e o limite solicitado, com
 a mesma regra do jogo. Por exemplo, 60 solicitados em 90 Hz produzem alvo 45:
@@ -236,11 +240,12 @@ respectivamente. Memória indisponível não é relatada como pico zero.
   No A/B exige também redução ≥40% de draw calls e ≥30% de memória Unity
   em **cada rota**, com todos os pares válidos.
 - **1**: algum limite verificável não foi atendido, inclusive quando um
-  travamento medido deixa um ou mais segundos sem novos quadros.
+  travamento medido deixa um ou mais segundos sem novos quadros ou quando B
+  usa escala menor ou orçamento mais restrito nas amostras.
 - **2**: coleta inválida, incompleta ou não comparável. Um segundo sem
   amostras e sem cobertura pelo relógio do quadro anterior indica lacuna.
-- **3**: série curta válida ou A/B inconclusivo por falta de contadores
-  ou de um ponto de rota durante um travamento na série de referência.
+- **3**: série curta válida ou A/B inconclusivo por falta de contadores,
+  evidência de qualidade ou ponto de rota durante um travamento na referência.
 
 O tempo medido é o intervalo de quadros do jogo, não a apresentação física no
 painel. Medir uma série ou passar o limite acima não prova 60 FPS em outros

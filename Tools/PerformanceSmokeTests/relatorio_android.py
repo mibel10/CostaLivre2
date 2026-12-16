@@ -241,16 +241,54 @@ def reducao_pareada(pares, chave, amostras):
     return len(reducoes), median(reducoes) if reducoes else None
 
 
+def qualidade_observada(m):
+    # Valores maiores significam escala maior ou menos contenção. N/D
+    # continua ausente; não substituir pelo preset, que é só a solicitação.
+    def escala(dados, chave):
+        valor = dados.get(chave)
+        return valor if type(valor) is int and 0 < valor <= 100 else None
+
+    for campo in ("escalaInicial", "escalaMin", "escalaMax"):
+        yield escala(m, campo)
+    for trecho in m["trechos"]:
+        ponto = trecho["fim"]
+        yield escala(ponto, "escala")
+        for campo in ("pressaoGrafica", "pressaoMundo"):
+            nivel = ponto.get(campo)
+            yield -nivel if type(nivel) is int and nivel >= 0 else None
+        mem = ponto.get("poucaMemoria")
+        yield int(not mem) if type(mem) is bool else None
+
+
+def qualidade_nao_inferior(a, b):
+    faltam = False
+    for x, y in zip(qualidade_observada(a), qualidade_observada(b)):
+        if x is None or y is None:
+            faltam = True
+        elif y < x:
+            return False
+    return None if faltam else True
+
+
 def apurar_metas(a, b):
     conferir_par(a, b)
-    linhas = ["Redução A → B (mediana das reduções por par; exige cobertura completa em cada rota):"]
+    linhas = ["Redução A → B (mediana das reduções por par; exige cobertura completa em cada rota):",
+              "Escala e orçamentos amostrados não podem piorar em B; isso não comprova imagens equivalentes."]
     falta_evidencia = falhou = False
     for i, (nome, *_) in enumerate(ROTAS):
         pares = [(x["medicao"], y["medicao"]) for x, y in zip(a[1][i::3], b[1][i::3])]
+        qualidade = [qualidade_nao_inferior(x, y) for x, y in pares]
+        inferiores, sem_evidencia = qualidade.count(False), qualidade.count(None)
+        if inferiores or sem_evidencia:
+            linhas.append(f"  {nome} · qualidade: {inferiores} par(es) com escala menor ou pressão maior, "
+                          f"{sem_evidencia} sem evidência completa.")
         for rotulo, chave, amostras, meta in METAS_APARELHO:
             n, reducao = reducao_pareada(pares, chave, amostras)
             medida = "N/D" if reducao is None else f"{reducao:+.2f}%"
-            if n < len(pares) or len(pares) < 20:
+            if inferiores:
+                situacao = "não atende: qualidade observada inferior ou contenção maior"
+                falhou = True
+            elif sem_evidencia or n < len(pares) or len(pares) < 20:
                 situacao = "inconclusiva"
                 falta_evidencia = True
             elif reducao + 1e-9 < meta:  # somente tolerância numérica da divisão

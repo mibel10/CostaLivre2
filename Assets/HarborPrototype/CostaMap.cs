@@ -255,8 +255,14 @@ namespace CostaLivre
         internal void Prepare()
         {
             const int width = 512, height = 1536;
-            var pixels = new Color32[width * height];
-            System.Array.Fill(pixels, (Color32)Water);
+            mapBase = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                name = "Costa Livre minimap geometry", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            // RGBA32 sem mipmaps: o buffer da própria textura já tem um Color32
+            // por texel. Só o usamos nesta pintura síncrona, antes de Apply.
+            var dados = mapBase.GetRawTextureData<Color32>();
+            dados.AsSpan().Fill(Water);
             DrawMapGeometry(buildings, (area, color) =>
             {
                 int x0 = Mathf.Clamp(Mathf.RoundToInt((area.xMin - MapBounds.xMin) / MapBounds.width * width), 0, width);
@@ -266,21 +272,17 @@ namespace CostaLivre
                 if (x0 == x1 || y0 == y1)
                     return;
                 Color32 paint = color;
+                var pixels = dados.AsSpan();
                 for (int y = y0; y < y1; y++)
                 {
                     int index = y * width + x0;
                     if (paint.a == 255)
-                        System.Array.Fill(pixels, paint, index, x1 - x0);
+                        pixels.Slice(index, x1 - x0).Fill(paint);
                     else
                         for (int x = x0; x < x1; x++, index++)
                             pixels[index] = Color32.Lerp(pixels[index], new Color32(paint.r, paint.g, paint.b, 255), color.a);
                 }
             });
-            mapBase = new Texture2D(width, height, TextureFormat.RGBA32, false)
-            {
-                name = "Costa Livre minimap geometry", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            mapBase.SetPixels32(pixels);
             mapBase.Apply(false, true);
 
             pinTexture = BuildPinTexture(false);
@@ -1405,18 +1407,17 @@ namespace CostaLivre
         private static Texture2D BuildShape(string name, System.Func<Vector2, float> distance)
         {
             const int size = 16;
-            var pixels = new Color32[size * size];
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Costa minimap icon " + name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            var pixels = texture.GetRawTextureData<Color32>().AsSpan();
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
                     float alpha = Mathf.Clamp01(.5f - distance(new Vector2((x + .5f) / size - .5f, (y + .5f) / size - .5f)) * size);
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
                 }
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "Costa minimap icon " + name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
         }
@@ -1479,7 +1480,12 @@ namespace CostaLivre
         private static Texture2D BuildPinTexture(bool ring)
         {
             const int size = 16;
-            var pixels = new Color32[size * size];
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = ring ? "Costa minimap ring" : "Costa minimap pin",
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            var pixels = texture.GetRawTextureData<Color32>().AsSpan();
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -1494,12 +1500,6 @@ namespace CostaLivre
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
                 }
             }
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = ring ? "Costa minimap ring" : "Costa minimap pin",
-                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
         }
@@ -1508,7 +1508,11 @@ namespace CostaLivre
         {
             int tile = camera ? CostaMarcadorJogador.TexturaOlhar : CostaMarcadorJogador.Textura;
             int size = tile * CostaMarcadorJogador.LadoAtlas;
-            var pixels = new Color32[size * size];
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = camera ? "Costa minimap gaze" : "Costa minimap arrow", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            var pixels = texture.GetRawTextureData<Color32>().AsSpan();
             for (int frame = 0; frame < CostaMarcadorJogador.Quadros; frame++)
             {
                 int ax = frame % CostaMarcadorJogador.LadoAtlas * tile;
@@ -1519,11 +1523,6 @@ namespace CostaLivre
                     for (int x = 0; x < tile; x++)
                         pixels[(ay + y) * size + ax + x] = CostaMarcadorJogador.Pixel(x, y, sin, cos, camera);
             }
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = camera ? "Costa minimap gaze" : "Costa minimap arrow", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
         }
@@ -1531,7 +1530,11 @@ namespace CostaLivre
         private static Texture2D BuildObjectiveTexture()
         {
             const int size = 16;
-            var pixels = new Color32[size * size];
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Costa minimap objective", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            var pixels = texture.GetRawTextureData<Color32>().AsSpan();
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -1545,11 +1548,6 @@ namespace CostaLivre
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
                 }
             }
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "Costa minimap objective", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
         }

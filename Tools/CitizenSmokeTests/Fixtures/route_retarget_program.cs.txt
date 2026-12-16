@@ -1,0 +1,98 @@
+using System;
+foreach (int fps in new[]{30,60,120})
+foreach (double cadencia in new[]{0d,.08d,.2d,1d,1.15d})
+{
+    var a=Rodar(new MundoBase(),fps,cadencia,true);
+    var b=Rodar(new MundoAtual(),fps,cadencia,true);
+    if(a.chegou||a.desvio<3.2f || !b.chegou || b.desvio!=0 || b.planos!=3 || b.deslocamento>1 || b.teleporte || a.teleporte)
+        throw new Exception($"{fps}/{cadencia}: {a} => {b}");
+    Console.WriteLine($"{fps,3} Hz; passo {cadencia,4:F2}s: antes {a.planos} planos, endereço desviou {a.desvio:F2}m e não concluiu; depois {b.planos} planos, sem desvio e concluiu em {b.tempo:F2}s.");
+    var c=Rodar(new MundoBase(),fps,cadencia,false);
+    var d=Rodar(new MundoAtual(),fps,cadencia,false);
+    if (c!=d || !d.chegou)throw new Exception("rota desimpedida mudou");
+}
+Console.WriteLine("30 comparações A/B de agenda e chegada, com malha física simulada.");
+
+static (bool chegou,int planos,float desvio,float deslocamento,bool teleporte,double tempo) Rodar(
+    Mundo mundo,int fps,double cadencia,bool bloqueio)
+{
+    var c=new Citizen();
+    var nav=c.Navigation;
+    nav.MudarSonda=bloqueio;
+    double proximo=0, agora=0, ultima=0, bloqueadoAte=0;
+    int planos=0;
+    bool salto=false;
+    Vector3 destinoOriginal=c.Target;
+    for(int f=0; f<=22*fps; f++) {
+        agora=(double)f/fps;
+        if(!nav.HasPath && !c.Completed && agora>=proximo) {
+           mundo.Plan(c);
+           planos++;
+           bloqueadoAte=agora+2;
+           if(!nav.HasPath)throw new Exception("a bancada deve conseguir planejamentos");
+        }
+        if(agora-ultima<cadencia || !nav.HasPath)continue;
+        double dt=agora-ultima;
+        ultima=agora;
+        if(bloqueio && nav.Destination.z>=0f) {
+           if(agora>=bloqueadoAte) {mundo.Block(c); proximo=agora+.5;}
+           continue;
+        }
+        Vector3 delta=nav.Destination-c.Position;
+        float distancia=delta.Magnitude;
+        float passo=1.1f*Math.Min(cadencia>0.3?1.2f:.24f,(float)dt);
+        Vector3 antes=c.Position;
+        if(distancia<=passo) {c.Position=nav.Destination;nav.Clear();mundo.Complete(c);}
+        else if (passo>0) c.Position+=delta*(passo/distancia);
+        if ((c.Position-antes).Magnitude>passo+.001f)salto=true;
+        if(c.Completed)break;
+    }
+    return (c.Completed,planos,(c.Target-destinoOriginal).Magnitude,
+       (c.Position-destinoOriginal).Magnitude,salto,agora);
+}
+abstract class Mundo {
+    protected readonly BodySlot[] bodies=Array.Empty<BodySlot>();
+    internal abstract void Plan(Citizen c);
+    internal abstract void Block(Citizen c);
+    internal abstract void Complete(Citizen c);
+    protected static Vector3 NaOrla(Vector3 p)=>p;
+}
+sealed class BodySlot { internal Body Body; }
+sealed class Body {internal Transform Root;}
+sealed class Transform {}
+sealed class Citizen {
+    internal int Slot=-1, FailedPaths, SondaDeRota;
+    internal Vector3 Target, Position;
+    internal bool Completed;
+    internal CostaCitizenGoal Goal=CostaCitizenGoal.Work;
+    internal Linha Linha02;
+    internal Perfil Profile=new();
+    internal CostaCitizenNavigation Navigation=new();
+}
+struct Linha {internal bool Ativa; internal Vector3 Proximo;}
+sealed class Perfil {internal int Id=8;}
+enum CostaCitizenGoal{Work,Shelter}
+sealed partial class CostaCitizenNavigation {
+    internal Vector3 Centro,Destination;
+    internal bool MudarSonda,HasPath;
+    internal bool Sample(Vector3 p,Transform own,out Vector3 ponto) {
+        ponto=p;
+        return !MudarSonda||(p-Centro).sqrMagnitude>.1f;
+    }
+    internal bool Plan(Vector3 origem,Vector3 alvo,Transform proprio) {
+        Destination=alvo; return HasPath=true;
+    }
+    internal static bool Covered(Vector3 p)=>true;
+    internal void Clear()=>HasPath=false;
+}
+static class Mathf {
+    internal static float Sin(float v)=>MathF.Sin(v);
+    internal static float Cos(float v)=>MathF.Cos(v);
+}
+readonly record struct Vector3(float x,float y,float z) {
+    public float sqrMagnitude=>x*x+y*y+z*z;
+    public float Magnitude=>MathF.Sqrt(sqrMagnitude);
+    public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);
+    public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);
+    public static Vector3 operator *(Vector3 a,float f)=>new(a.x*f,a.y*f,a.z*f);
+}

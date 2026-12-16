@@ -4,3 +4,9 @@
 - `python -B "Tools/CitizenSmokeTests/check_sources.py"` apenas lê fontes/metas e verifica invariantes estruturais. Não é teste de compilação, física, cena ou rede.
 - Este recorte não executa builds, Unity ou `dotnet run`. A validação central deve compilar as fontes de jogo e testar NavMesh/rotas, pooling visível, morte/respawn e host+cliente em processos separados.
 - Casos puros cobrem identidade independente da ordem, turno noturno/almoço, prioridade perigo/chuva, vida única e 100 resets, watchdog com espera legítima, geometria de corredor e DTOs inválidos/limitados.
+
+### A/B: destinos de pedestres
+
+Execute `python3 "Tools/CitizenSmokeTests/check_route_ab.py"` com Git e o SDK .NET 8. A revisão de referência é o começo da INFINITY48; ela precisa estar disponível no histórico local. É possível fornecê-la com `--base REV` ou escolher o SDK com `--dotnet EXECUTÁVEL`.
+
+O script compila em pasta temporária os trechos de planejamento, amostragem e chegada extraídos da base e da árvore de trabalho. Compara obstáculo e passagem livre em 30, 60 e 120 Hz e cinco cadências de movimento. O cenário bloqueado exige concluir com até três planos, sem arrastar o endereço da agenda. Os dublês simulam o piso e o deslocamento; o teste não executa NavMesh, PhysX ou Unity.

@@ -99,6 +99,44 @@ namespace CostaLivre
         private readonly double[] colisaoAte;
         private readonly CostaCitizenRules.RitmoDoTrafego[] creditoDeSimulacao;
         internal Action<Vector3> AoColidir;
+        private CostaVidaDaOrla.Incidente batidaNaOrla;
+        private Vector3 ultimoDesvio;
+        private double desvioAte;
+
+        internal bool DesvioNaOrla(out Vector3 ponto)
+        {
+            ponto = ultimoDesvio;
+            return localPopulation && running && simulationTime < desvioAte;
+        }
+
+        // Uma consulta de visão no máximo por ocorrência. Nunca escolher
+        // uma vaga, um condutor retirado ou um envolvido na própria batida.
+        internal void ReagirNaOrla(Vector3 impacto, CostaUrbanAudio audio)
+        {
+            if (!localPopulation || !running ||
+                !batidaNaOrla.Registrar(impacto.x, impacto.y, impacto.z, simulationTime)) return;
+            int escolhido = -1;
+            float melhor = 21f * 21f;
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (!activeLocal[i] || cars[i].RetiradoDoFluxo || cars[i].Wrecked ||
+                    simulationTime < colisaoAte[i] || localState[i].speed < .6f) continue;
+                Vector3 delta = impacto - localState[i].position;
+                float d = delta.sqrMagnitude;
+                if (d >= melhor || d < 3f * 3f ||
+                    Vector3.Dot(cars[i].Root.forward,delta) < .82f * Mathf.Sqrt(d)) continue;
+                escolhido = i;
+                melhor = d;
+            }
+            if (escolhido < 0 || audio == null) return;
+            Vector3 origem = localState[escolhido].position;
+            Vector3 olhos = origem + Vector3.up * 1.52f;
+            Vector3 visao = new Vector3(impacto.x,1.5f,impacto.z) - olhos;
+            if (!Physics.Raycast(olhos,visao.normalized,visao.magnitude - 1.45f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                audio.AvisoDoCondutor(origem);
+        }
+
         internal Func<bool> EventoDeRuaAtivo;
         private Collider bloqueioReportado;
         private RaycastHit contatoDaSonda;
@@ -437,6 +475,9 @@ namespace CostaLivre
         {
             accumulator = 0;
             vagaOrla = 0;
+            batidaNaOrla = default;
+            ultimoDesvio = default;
+            desvioAte = 0d;
             carroDaParada = -1;
             proximaParada = sairDaParada = 0d;
             foreach (var corpo in condutores) corpo?.Root.gameObject.SetActive(false);
@@ -994,6 +1035,23 @@ namespace CostaLivre
                 }
                 targetSpeed = Mathf.Min(2.7f, targetSpeed);
             }
+            // No acidente da orla antecipar a saída lateral e retomar
+            // a linha depois da cauda. A mesma sonda decide se cabe;
+            // sem espaço parar na fila, não atravessar guia nem contramão.
+            bool atento = localPopulation && localRoute[index] == RotaDaOrla && a == 0 &&
+                batidaNaOrla.Proximo(car.position.x, car.position.z, simulationTime);
+            bool contorno = false;
+            if (atento)
+            {
+                targetSpeed = Mathf.Min(targetSpeed, 3.3f);
+                if (!red && !resgatePerto && !flee && !aviso && simulationTime >= colisaoAte[index] &&
+                    batidaNaOrla.Manobra(car.position.x, car.position.z, vehicle.MeiasDimensoes.x,
+                        simulationTime, out float correcao))
+                {
+                    lane += correcao;
+                    contorno = true;
+                }
+            }
             lane = Mathf.Clamp(lane, -1.4f, 1.4f);
             float curva = distance < 2.65f && !naParada && !red
                 ? Vector3.Dot(right, (proximo - route[b]).normalized) : 0f;
@@ -1018,7 +1076,7 @@ namespace CostaLivre
             {
                 // Mantém zona de frenagem junto ao cruzamento e nunca usa
                 // a contramão para desviar do veículo parado à frente.
-                bool bypass = lider < 0f && !red && !naParada && distance > 14f && Mathf.Abs(lane) < .8f && sondagemCompleta &&
+                bool bypass = !atento && lider < 0f && !red && !naParada && distance > 14f && Mathf.Abs(lane) < .8f && sondagemCompleta &&
                     primeiroBloqueio > 1.2f && car.speed < 4.5f;
                 Vector3 detour = (direction + right * .46f).normalized;
                 if (bypass && !Blocked(vehicle, car.position, detour, probe + 1f))
@@ -1054,7 +1112,17 @@ namespace CostaLivre
             float giro = Mathf.MoveTowardsAngle(car.yaw, idealYaw, dt * 116f);
             if (percursoLivre && vehicle.TrajetoLivre(car.position, car.position + heading * advance,
                 Quaternion.Euler(0, car.yaw, 0), Quaternion.Euler(0, giro, 0)))
+            {
+                float antes = car.position.x;
                 car.position += heading * advance;
+                // Aviso somente após cruzar o ponto pela lateral com movimento
+                // efetivo. Uma intenção de virar ou uma fila não viram notícia.
+                if (contorno && batidaNaOrla.Contornou(antes,car.position.x,car.position.z,simulationTime,out var lugar))
+                {
+                    ultimoDesvio = new(lugar.X,0,lugar.Z);
+                    desvioAte = simulationTime + 8d;
+                }
+            }
             else if (advance > 0)
                 car.speed = 0;
 

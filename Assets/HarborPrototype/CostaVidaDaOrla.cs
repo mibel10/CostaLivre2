@@ -15,6 +15,58 @@ namespace CostaLivre
             return atual < alvo ? System.Math.Min(alvo, atual + passo) : System.Math.Max(alvo, atual - passo);
         }
 
+        // Trecho reto entre a travessia da Linha 02 e a esquina dos quiosques.
+        internal static bool NaRua(float x, float y, float z) =>
+            x >= 24f && x <= 62f && y >= -.45f && y <= 2.2f && z >= 24.1f && z <= 34f;
+
+        internal static Ponto Recuo(float x, float z, float impactoX)
+        {
+            // Não atravessar a pista para chegar ao passeio do outro lado.
+            float lado = x >= impactoX ? 1f : -1f;
+            float calcada = z < CruzZ ? 23.5f : PasseioZ;
+            float limite = lado > 0f ? System.Math.Max(x,59.9f) : System.Math.Min(x,25.8f);
+            return new(lado > 0f ? System.Math.Min(x + 2.15f, limite) :
+                System.Math.Max(x - 2.15f, limite), calcada);
+        }
+
+        // Deslocamento gradual dentro da própria faixa. O impacto determina
+        // o lado, não concede passagem: a sonda de tráfego e a varredura da
+        // carroceria continuam podendo vetar cada passo.
+        internal struct Incidente
+        {
+            private double termina, novoAviso;
+            private Ponto impacto;
+            internal bool Registrar(float x, float y, float z, double agora)
+            {
+                if (!NaRua(x,y,z) || !double.IsFinite(agora) || agora < novoAviso) return false;
+                impacto = new(x,z);
+                termina = agora + 7d;
+                novoAviso = agora + 8d;
+                return true;
+            }
+
+            internal bool Proximo(float x, float z, double agora) => agora < termina &&
+                impacto.X - x >= -5f && impacto.X - x <= 16f && z >= 24.4f && z <= 29f;
+
+            internal bool Manobra(float x, float z, float meiaLargura, double agora, out float correcao)
+            {
+                correcao = 0f;
+                if (!Proximo(x,z,agora) || x < 25f || x > 61f ||
+                    System.Math.Abs(impacto.Z - Volta[0].Z) > 2.8f) return false;
+                float margem = System.Math.Clamp(2.25f - meiaLargura - .24f, 0f, 1.05f);
+                float peso = System.Math.Clamp((16f - (impacto.X - x)) / 7f, 0f, 1f);
+                correcao = (impacto.Z >= Volta[0].Z ? margem : -margem) * peso;
+                return true;
+            }
+
+            internal bool Contornou(float antesX, float x, float z, double agora, out Ponto lugar)
+            {
+                lugar = impacto;
+                return agora < termina && antesX < impacto.X && x >= impacto.X &&
+                    (impacto.Z >= Volta[0].Z ? Volta[0].Z - z : z - Volta[0].Z) >= .42f;
+            }
+        }
+
         internal static bool Morador(int id) => id is 2 or 8 or 11 or 14;
         internal static bool Noturno(int id) => id is 8 or 14;
 

@@ -41,7 +41,18 @@ namespace CostaLivre
         private ResourceRequest[] pending;
         private readonly AudioClip[] clips = new AudioClip[SoundNames.Length];
         private float motorsAt;
-        private float conversationAt, buzinaEm;
+        private float conversationAt, buzinaEm, avisoDeBatidaEm;
+        private bool ruaLivre;
+
+        internal void AvisoDoCondutor(Vector3 motorista)
+        {
+            float agora = Time.unscaledTime;
+            if (!ruaLivre || agora < avisoDeBatidaEm || !CostaAudioMix.AmbienteAudivel ||
+                (space.Listener - motorista).sqrMagnitude > 28f * 28f) return;
+            effects.PlayAt(CostaEffects.Cue.Buzina, motorista, .36f * CostaAudioMix.GanhoLocalDoAmbiente);
+            avisoDeBatidaEm = agora + 8f;
+            buzinaEm = Mathf.Max(buzinaEm, avisoDeBatidaEm);
+        }
         private int lastConversation = -1;
         private float sirenAt;
         private float incidentUntil;
@@ -208,9 +219,10 @@ namespace CostaLivre
             paisagem.Atualizar(bedPresence, passagem, cabine, prioridade || palcoOcupado ||
                 heat > 0 || activity < .65f || combatBlend > .18f, rain, dt, now, sintese != null);
 
+            ruaLivre = activity > .65f && !prioridade && !palcoOcupado && heat == 0 && passagem > .35f;
             if (now >= motorsAt)
             {
-                PickMotors(localCar, activity > .05f, activity > .65f && !prioridade && !palcoOcupado && heat == 0 && passagem > .35f);
+                PickMotors(localCar, activity > .05f, ruaLivre);
                 motorsAt = now + .21f;
             }
             AtualizarMotores(localCar, blend, player);
@@ -489,6 +501,7 @@ namespace CostaLivre
                         float alinhamento = Vector3.Dot(fila.normalized, frente);
                         if (Mathf.Abs(alinhamento) < .83f) continue;
                         effects.PlayAt(CostaEffects.Cue.Buzina, alinhamento > 0 ? posA : posB, .23f);
+                        avisoDeBatidaEm = Time.unscaledTime + 8f;
                         buzinaEm = Time.unscaledTime + Between(12f, 24f);
                         break;
                     }

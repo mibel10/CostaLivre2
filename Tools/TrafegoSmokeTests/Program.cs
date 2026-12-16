@@ -173,6 +173,49 @@ internal static class Program
         foreach (float posicao in p) Verificar(posicao >= 16f, "esquina não liberou todos os acessos");
     }
 
+    private static void OcorrenciaDaOrla()
+    {
+        foreach (float dt in new[] { .075f, .10f, .15f, .2f })
+        foreach (float lado in new[] { -1f, 1f })
+        foreach (float metade in new[] { .82f, 1f, 1.17f })
+        {
+            CostaVidaDaOrla.Incidente caso = default;
+            float centro = CostaVidaDaOrla.Volta[0].Z;
+            Verificar(!caso.Registrar(45,5,centro,1) && !caso.Registrar(-80,0,centro,1) &&
+                !caso.Registrar(float.NaN,0,31,1), "fora da rua");
+            Verificar(caso.Registrar(45,0,centro+1.72f*lado,1), "aviso local");
+            Verificar(!caso.Registrar(51,0,centro,1.4), "não reiniciar com contatos repetidos");
+            Verificar(!caso.Contornou(40,40,centro - lado,1.5d,out _) &&
+                !caso.Contornou(44,46,centro,1.5d,out _), "parado ou em linha reta não registra desvio");
+            Verificar(!caso.Proximo(44,31.25f,2.5d), "não interferir na mão contrária");
+            float x = 29f, z = centro;
+            int cruzou = 0;
+            for (double tempo = 1d; tempo < 12d; tempo += dt)
+            {
+                bool mudou = caso.Manobra(x,z,metade,tempo,out float correcao);
+                float anterior = x;
+                float direcao = Direcao(z - centro + correcao,69.25f - x,0f);
+                x += 3.3f * dt / MathF.Sqrt(1f + direcao * direcao);
+                z -= direcao * (x-anterior);
+                if (mudou && caso.Contornou(anterior,x,z,tempo,out var ponto))
+                {
+                    Verificar(ponto.X == 45f && (centro - z) * lado > .65f, "contorno no lado livre");
+                    cruzou++;
+                }
+                Verificar(MathF.Abs(z-centro) + metade < 2.25f, "preservar guia e faixa oposta");
+            }
+            Verificar(cruzou == 1 && MathF.Abs(z-centro) < .015f, "retornar à faixa após o desvio");
+            Verificar(!caso.Proximo(44,centro,12d) && caso.Registrar(44,1,centro,12d), "nova ocorrência após expiração");
+        }
+        foreach (float z in new[] { 24f, 27f, 31f, 34f, 36f })
+        {
+            var esquerda = CostaVidaDaOrla.Recuo(43,z,45);
+            var direita = CostaVidaDaOrla.Recuo(47,z,45);
+            Verificar(esquerda.X < 43 && direita.X > 47 && esquerda.Z == direita.Z &&
+                (z < 29 ? esquerda.Z < 24.5f : esquerda.Z > 33.5f), "recuo para a calçada do próprio lado");
+        }
+    }
+
     private static float Amostrar(int n)
     {
         float v = 0f;
@@ -188,6 +231,7 @@ internal static class Program
     private static void Main()
     {
         Cruzamento();
+        OcorrenciaDaOrla();
         foreach (int hz in new[] { 10, 15, 30, 45, 60, 90, 120 })
         {
             Sinais(hz, true);

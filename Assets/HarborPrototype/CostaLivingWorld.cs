@@ -167,6 +167,63 @@ namespace CostaLivre
             }
         }
 
+        private double proximaBatida;
+
+        internal void ReagirABatida(Vector3 ponto, float alcance)
+        {
+            if (mode != CostaCitizenSimulationMode.Solo || !CostaVidaDaOrla.NaRua(ponto.x,ponto.y,ponto.z))
+            {
+                AlertDanger(ponto, alcance);
+                return;
+            }
+            double agora = Math.Max(0,simulationNow);
+            if (agora < proximaBatida) return;
+            proximaBatida = agora + 2.4d;
+
+            // Só os dois corpos próximos. Uma parede bloqueia a reação;
+            // cidadãos distantes/invisíveis não interrompem rotas ou conversas.
+            Citizen primeiro = null, segundo = null;
+            float d1 = 15f * 15f, d2 = d1;
+            foreach (var vaga in bodies)
+            {
+                Citizen c = vaga?.Citizen;
+                if (c == null || !c.Life.Alive || !Tranquilo(vaga.Reactions) ||
+                    c.SairAte > agora || c.PanicUntil > agora || c.ObserveUntil > agora ||
+                    c.Position.x < 24f || c.Position.x > 62f || c.Position.z < 22f || c.Position.z > 41f) continue;
+                float d = (c.Position - ponto).sqrMagnitude;
+                if (d >= d2) continue;
+                if (d < d1)
+                {
+                    segundo = primeiro; d2 = d1;
+                    primeiro = c; d1 = d;
+                }
+                else { segundo = c; d2 = d; }
+            }
+
+            for (int i = 0; i < 2; i++)
+            {
+                Citizen c = i == 0 ? primeiro : segundo;
+                if (c == null) break;
+                Vector3 olhos = c.Position + Vector3.up * 1.51f;
+                Vector3 rumo = new Vector3(ponto.x,1.48f,ponto.z) - olhos;
+                if (rumo.sqrMagnitude > 2.25f && Physics.Raycast(olhos, rumo.normalized,
+                    rumo.magnitude - 1.35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (c.Position.z <= 35f || i == 0 && c.Position.z <= 37f && rumo.sqrMagnitude <= 11.6f * 11.6f)
+                {
+                    var saida = CostaVidaDaOrla.Recuo(c.Position.x, c.Position.z, ponto.x);
+                    Afastar(c,ponto,agora,2.45d);
+                    c.SaidaDaVia = NaOrla(saida);
+                    c.SairAte = agora + 2.45d;
+                }
+                else
+                {
+                    c.Conversa = null;
+                    c.DangerOrigin = ponto;
+                    c.ObserveUntil = agora + (i == 0 ? 1.65d : 1.12d);
+                }
+            }
+        }
+
         internal void AlertDanger(Vector3 origin, float radius)
         {
             if (!CostaCitizenNavigation.Finite(origin) || !CostaCitizenRules.Finite(radius) || radius <= 0) return;
@@ -312,6 +369,7 @@ namespace CostaLivre
             localClock = 0;
             authorityDay = 0;
             previousHour = -1f;
+            proximaBatida = 0d;
             proximaAmeacaDeTransito = 0;
             proximaConversa = 0;
             roda.Reiniciar();

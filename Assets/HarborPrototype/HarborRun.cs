@@ -1279,7 +1279,7 @@ namespace CostaLivre
             move = map.FindAction("Move", true);
             sprint = map.FindAction("Sprint", true);
             interact = map.FindAction("Interact", true);
-            buzina = AddButton(map, "Vehicle horn", "<Keyboard>/j", "<Gamepad>/leftStickPress");
+            buzina = AddButton(map, "Vehicle horn", "<Gamepad>/leftStickPress");
             look = map.FindAction("Look", true);
             jump = map.FindAction("Jump", true);
             roll = map.FindAction("Crouch", true);
@@ -2818,7 +2818,7 @@ namespace CostaLivre
                 return;
             }
             bool travaDeAcaoAPe = CostaRoll.BlocksFootActions(rollClock, Sliding);
-            if (car == null && !travaDeAcaoAPe && Keyboard.current?.gKey.wasPressedThisFrame == true)
+            if (car == null && !travaDeAcaoAPe && bindings.ApertouAtalhoFixo(Key.G))
             {
                 SummonOwnedVehicle(FindFirstOwnedVehicle());
             }
@@ -3173,7 +3173,7 @@ namespace CostaLivre
                     engineThrottle = steering.y;
                     float previousSpeed = car.Speed;
                     if (!session.Online && !car.IsBike && Time.unscaledTime >= buzinaEm &&
-                        Pressed(buzina, TouchControl.Use))
+                        (Pressed(buzina, TouchControl.Use) || bindings.ApertouAtalhoFixo(Key.J)))
                     {
                         buzinaEm = Time.unscaledTime + .65f;
                         effects.PlayAt(Cue.Buzina, car.Root.position, .72f);
@@ -4609,7 +4609,8 @@ namespace CostaLivre
             {
                 arsenal.Select(arsenal.Slot == HarborArsenal.Knife ? -1 : HarborArsenal.Knife);
             }
-            else if (holsterKey.WasPressedThisFrame() || touch.Pressed(TouchControl.Holster) || (Keyboard.current != null && Keyboard.current.digit0Key.wasPressedThisFrame))
+            else if (holsterKey.WasPressedThisFrame() || touch.Pressed(TouchControl.Holster) ||
+                bindings.ApertouAtalhoFixo(Key.Digit0))
             {
                 arsenal.Select(-1);
             }

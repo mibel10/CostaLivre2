@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
 using static CostaLivre.CostaText;
 using Cue = CostaLivre.CostaEffects.Cue;
@@ -148,7 +149,9 @@ namespace CostaLivre
                 $"{L("Class", "Classe")}: {vehicle.VisualStyle}");
             GUI.Label(new Rect(220, 328, 380, 22),
                 owned
-                    ? L("Owned · Available in your Garage (press G to summon)", "Comprado · Disponível na sua Garagem (tecla G)")
+                    ? bindings.AtalhoFixoDisponivel(Key.G)
+                        ? L("Owned · Available in your Garage (press G to summon)", "Comprado · Disponível na sua Garagem (tecla G)")
+                        : L("Owned · Summon it from your Garage", "Comprado · Chame pela Garagem")
                     : L("Saved permanently to your Garage with tuning", "Salvo permanentemente na sua Garagem com tunagem"));
 
             if (CostaUi.Button(new Rect(14, 386, 155, 34), dealerBank ? L("Bank account", "Conta bancária") : L("Cash", "Dinheiro"), serviceButton))

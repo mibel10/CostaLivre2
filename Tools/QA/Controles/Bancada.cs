@@ -13,7 +13,7 @@ namespace UnityEngine
     }
     static class QualitySettings { internal static int vSyncCount; }
     static class Debug { public static void LogWarning(string msg) => throw new Exception(msg); }
-    static class Time { internal static int frameCount; internal static float realtimeSinceStartup, timeScale = 1f; }
+    static class Time { internal static int frameCount; internal static float realtimeSinceStartup, timeScale = 1f, unscaledTime; }
     static class PlayerPrefs
     {
         public static bool HasKey(string chave) => false;
@@ -45,11 +45,11 @@ namespace UnityEngine.InputSystem
         internal bool added = true, enabled = true;
         internal readonly Botao buttonSouth = new();
     }
-    enum Key { F, T, H, B, Enter, NumpadEnter, Escape, F6, F7, W, Backspace }
+    enum Key { F, T, H, B, Enter, NumpadEnter, Escape, F6, F7, W, Backspace, G, J, Digit0 }
     class Botao
     {
         public Key keyCode;
-        public string name => keyCode.ToString().ToLowerInvariant();
+        public string name => keyCode == Key.Digit0 ? "0" : keyCode.ToString().ToLowerInvariant();
         public bool wasPressedThisFrame;
     }
     class Keyboard
@@ -63,6 +63,10 @@ namespace UnityEngine.InputSystem
         internal Botao enterKey => allKeys[(int)Key.Enter];
         internal Botao numpadEnterKey => allKeys[(int)Key.NumpadEnter];
         internal Botao backspaceKey => allKeys[(int)Key.Backspace];
+        internal Botao gKey => allKeys[(int)Key.G];
+        internal Botao jKey => allKeys[(int)Key.J];
+        internal Botao digit0Key => allKeys[(int)Key.Digit0];
+        internal Botao this[Key tecla] => allKeys[(int)tecla];
     }
     class Mouse
     {
@@ -77,12 +81,17 @@ namespace UnityEngine.InputSystem
     }
     class InputAction
     {
+        internal static bool ApertouLs;
         internal readonly List<InputBinding> bindings;
         public InputAction(string path) => bindings = new() { new() { path = path, effectivePath = path } };
         public void ApplyBindingOverride(int i, string p) => bindings[i].effectivePath = p;
         public void RemoveBindingOverride(int i) => bindings[i].effectivePath = bindings[i].path;
         public string GetBindingDisplayString(int i, InputBinding.DisplayStringOptions opt) =>
             bindings[i].effectivePath.Split('/')[1].ToUpperInvariant();
+        public bool WasPressedThisFrame() => bindings.Any(b => b.effectivePath == "<Gamepad>/leftStickPress"
+            ? ApertouLs
+            : Keyboard.current?.allKeys.Any(k => k.wasPressedThisFrame &&
+                string.Equals("<Keyboard>/" + k.name, b.effectivePath, StringComparison.OrdinalIgnoreCase)) == true);
     }
 }
 namespace CostaLivre
@@ -121,6 +130,28 @@ namespace CostaLivre
         private void AbrirPlanejadorDeGolpe() => overlay = FieldOverlay.Heists;
         private void SendOnlineChat(string texto) => enviada = texto;
         private static string L(string en, string pt) => CostaText.L(en, pt);
+        private class Carro { public bool IsBike; }
+        private Carro car;
+        private bool travaDeAcaoAPe;
+        private float buzinaEm;
+        private int entregas, buzinas, retiradas;
+        private InputAction buzina, holsterKey;
+        private enum TouchControl { Use, Holster }
+        private readonly Toque touch = new();
+        private class Toque
+        {
+            public TouchControl? ToqueAtual;
+            public bool Pressed(TouchControl acao) => ToqueAtual == acao;
+        }
+        private bool Pressed(InputAction action, TouchControl acao) => action.WasPressedThisFrame() || touch.Pressed(acao);
+        private static InputAction AddButton(object map, string nome, string principal, string secundario = null)
+        {
+            var acao = new InputAction(principal);
+            if (secundario != null) acao.bindings.Add(new() { path = secundario, effectivePath = secundario });
+            return acao;
+        }
+        private int FindFirstOwnedVehicle() => 0;
+        private void SummonOwnedVehicle(int i) => entregas++;
 
         private Gamepad primeiroPad = new(), secondPad = new();
         private readonly object secondPlayer = new(), football;
@@ -164,12 +195,17 @@ namespace CostaLivre
         private Bancada()
         {
             foreach (var (tecla, nome) in new[] { ("f", "Vehicle"), ("t", "Threaten"), ("h", "Holster"), ("b", "PushToTalk") })
-                bindings.Add(new InputAction("<Keyboard>/" + tecla), nome, nome, nome, 2);
+            {
+                var acao = new InputAction("<Keyboard>/" + tecla);
+                bindings.Add(acao, nome, nome, nome, 2);
+                if (nome == "Holster") holsterKey = acao;
+            }
             var movimento = new InputAction("<Keyboard>/w");
             movimento.bindings[0].isPartOfComposite = true;
             movimento.bindings[0].name = "up";
             bindings.AddCompositePart(movimento, "up", "MoveUp", "Move forward", "Mover frente", 0);
             bindings.Add(new InputAction("<Mouse>/rightButton"), "Aim", "Aim", "Mirar", 1);
+            VincularBuzina();
         }
 
         private static int verificacoes;
@@ -337,9 +373,88 @@ namespace CostaLivre
             teclas.Reset();
         }
 
+        private static void TestarAtalhosFixos()
+        {
+            var falhas = new List<string>();
+            // 8 perfis legados: G na interação do carro, J para voz e 0 para avançar.
+            for (int caso = 0; caso < 8; caso++)
+            {
+                void Verificar(bool condicao, string descricao)
+                {
+                    if (condicao) verificacoes++;
+                    else falhas.Add($"perfil {caso}: {descricao}");
+                }
+                CostaPreferencias.SetString("CostaBind.Vehicle", (caso & 1) != 0 ? "<Keyboard>/G" : "<Keyboard>/f");
+                CostaPreferencias.SetString("CostaBind.PushToTalk", (caso & 2) != 0 ? "<Keyboard>/J" : "<Keyboard>/b");
+                CostaPreferencias.SetString("CostaBind.MoveUp", (caso & 4) != 0 ? "<Keyboard>/0" : "<Keyboard>/w");
+                var perfil = new Bancada();
+                perfil.session.Online = false;
+                foreach (bool pt in new[] { true, false })
+                {
+                    CostaText.Portuguese = pt;
+                    string rotulo = perfil.RotuloDaGaragem(true);
+                    Verificar(rotulo.Contains(pt ? "tecla G)" : "press G to summon)") == ((caso & 1) == 0),
+                        "a loja não deve anunciar G remapeado");
+                }
+                CostaText.Portuguese = true;
+                Teclas(Key.G, Key.Digit0);
+                perfil.AcionarAtalhosFixos();
+                Verificar(perfil.entregas == ((caso & 1) == 0 ? 1 : 0), "G remapeado não deve solicitar entrega da garagem");
+                Verificar(perfil.retiradas == ((caso & 4) == 0 ? 1 : 0), "0 remapeado não deve retirar item equipado");
+                int antes = perfil.retiradas;
+                perfil.touch.ToqueAtual = TouchControl.Holster;
+                perfil.AcionarAtalhosFixos();
+                Verificar(perfil.retiradas == ++antes, "atalho de toque independe da atribuição do 0");
+                perfil.touch.ToqueAtual = null;
+                Teclas(Key.H);
+                perfil.AcionarAtalhosFixos();
+                Verificar(perfil.retiradas == ++antes, "preservar ação pelo teclado");
+
+                perfil.car = new();
+                Teclas(Key.J);
+                perfil.AcionarAtalhosFixos();
+                int esperado = (caso & 2) == 0 ? 1 : 0;
+                Verificar(perfil.buzinas == esperado, "J remapeado não deve acionar buzina de teclado");
+                esperado = perfil.buzinas;
+                InputAction.ApertouLs = true;
+                perfil.AcionarAtalhosFixos();
+                InputAction.ApertouLs = false;
+                Verificar(perfil.buzinas == ++esperado, "LS deve continuar tocando uma vez mesmo junto de J");
+                perfil.touch.ToqueAtual = TouchControl.Use;
+                perfil.AcionarAtalhosFixos();
+                Verificar(perfil.buzinas == ++esperado, "preservar buzina de toque com teclado conectado");
+                perfil.session.Online = true;
+                perfil.AcionarAtalhosFixos();
+                Verificar(perfil.buzinas == esperado, "não ampliar escopo da buzina para partidas online");
+                perfil.bindings.Reset();
+            }
+            if (falhas.Count > 0) throw new Exception(string.Join("\n", falhas));
+
+            var atual = new Bancada();
+            atual.session.Online = false;
+            atual.bindings.Begin(0);
+            Teclas(Key.G);
+            atual.bindings.Tick();
+            atual.AcionarAtalhosFixos();
+            Exigir(!atual.bindings.Waiting && atual.bindings.Name(0) == "G" && atual.entregas == 0,
+                "remapeamento pela interface deve ter efeito imediato, sem reiniciar");
+            atual.bindings.Reset();
+            atual.AcionarAtalhosFixos();
+            Exigir(atual.entregas == 1, "restaurar comandos deve recuperar G");
+            var teclado = Keyboard.current;
+            Keyboard.current = null;
+            atual.car = new();
+            InputAction.ApertouLs = true;
+            atual.AcionarAtalhosFixos();
+            InputAction.ApertouLs = false;
+            Keyboard.current = teclado;
+            Exigir(atual.buzinas == 1, "funcionar com controle e nenhum teclado");
+        }
+
         private void Gravar(int limite)
         {
             Exigir(frameCap == 60 && !vsync && bindings.Name(0) == "F", "perfil inicial");
+            TestarAtalhosFixos();
             TestarTrocaSobreposta();
             new Bancada().TestarAtalhosDaSala();
             Apertar(Key.Enter);

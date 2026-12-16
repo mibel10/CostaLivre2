@@ -34,6 +34,13 @@ with tempfile.TemporaryDirectory(prefix="costa-teclas-") as temp:
     foco = trecho("HarborRun.cs", "private void PausarPorFoco()", "private void OnApplicationPause(")
     dupla = trecho("HarborRunSplitScreen.cs", "private void RestaurarRelogioLocal()", "private void MostrarReconexaoControles()")
     pad = trecho("CostaUi.cs", "internal static bool PadValido(", "internal static Gamepad MenuPad")
+    chamar = trecho("HarborRun.cs", "if (car == null && !travaDeAcaoAPe &&",
+                    "\n            if (session.Online && session.Local.held")
+    vincular_buzina = trecho("HarborRun.cs", 'buzina = AddButton(map, "Vehicle horn",', ";") + ";"
+    buzinar = trecho("HarborRun.cs", "if (!session.Online && !car.IsBike && Time.unscaledTime >= buzinaEm &&",
+                     "{").strip()
+    guardar = trecho("HarborRun.cs", "else if (holsterKey.WasPressedThisFrame()", "{").replace("else if", "if", 1).strip()
+    rotulo = trecho("HarborRunDealership.cs", "new Rect(220, 328, 380, 22),", ");").split("\n", 1)[1].strip()
     (pasta / "Trechos.cs").write_text("""
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -53,6 +60,28 @@ internal partial class Bancada
         if (HandleChatInput()) return;
 """ + banco + """
     }
+
+    private void VincularBuzina()
+    {
+        object map = null;
+""" + vincular_buzina + """
+    }
+
+    private void AcionarAtalhosFixos()
+    {
+""" + chamar + """
+        if (car != null)
+        {
+""" + buzinar + """ buzinas++;
+        }
+        else
+        {
+""" + guardar + """ retiradas++;
+        }
+    }
+
+    private string RotuloDaGaragem(bool owned) =>
+""" + rotulo + """;
 }
 """, encoding="utf-8")
     (pasta / "NuGet.Config").write_text("<configuration><packageSources><clear/></packageSources></configuration>")

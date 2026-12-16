@@ -254,6 +254,23 @@ namespace CostaLivre
             return false;
         }
 
+        // Atalhos extras só existem enquanto o jogador não atribui a tecla
+        // a um comando. A atribuição vale também ao carregar um perfil antigo.
+        internal bool AtalhoFixoDisponivel(Key tecla)
+        {
+            string caminho = tecla switch
+            {
+                Key.G => "<Keyboard>/g",
+                Key.J => "<Keyboard>/j",
+                Key.Digit0 => "<Keyboard>/0",
+                _ => null
+            };
+            return caminho != null && !EmUso(caminho);
+        }
+
+        internal bool ApertouAtalhoFixo(Key tecla) =>
+            Keyboard.current?[tecla].wasPressedThisFrame == true && AtalhoFixoDisponivel(tecla);
+
         internal void Begin(int index)
         {
             Cancel();

@@ -963,28 +963,62 @@ namespace CostaLivre
             if (side != -1 && side != 1)
                 return false;
 
-            Vector3 offset = rotation * Vector3.right * (side * ExitOffset);
-            exit += offset;
-            int layers = Physics.DefaultRaycastLayers;
-            const QueryTriggerInteraction triggers = QueryTriggerInteraction.Ignore;
-            bool wasEnabled = body.enabled;
+            return TentarSaidaNaDirecao(position, rotation * Vector3.right * (side * ExitOffset), out exit);
+        }
+
+        private bool TentarSaidaNaDirecao(Vector3 posicao, Vector3 deslocamento, out Vector3 saida)
+        {
+            saida = posicao + deslocamento;
+            bool estavaAtivo = body.enabled;
             body.enabled = false;
             try
             {
-                if (Physics.CapsuleCast(position + Vector3.up * 0.38f, position + Vector3.up * 1.46f,
-                        0.34f, offset.normalized, offset.magnitude, layers, triggers)
-                    || !Physics.Raycast(exit + Vector3.up, Vector3.down, out RaycastHit ground, 1.45f, layers, triggers)
-                    || ground.normal.y < 0.65f)
+                if (Physics.CapsuleCast(posicao + Vector3.up * .38f, posicao + Vector3.up * 1.46f,
+                        .34f, deslocamento.normalized, deslocamento.magnitude,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     return false;
-
-                exit.y = ground.point.y + 0.03f;
-                return !Physics.CheckCapsule(exit + Vector3.up * 0.38f, exit + Vector3.up * 1.46f,
-                    0.34f, layers, triggers);
+                return TentarPisoDaSaida(saida, out saida);
             }
             finally
             {
-                body.enabled = wasEnabled;
+                body.enabled = estavaAtivo;
             }
+        }
+
+        private static bool TentarPisoDaSaida(Vector3 ponto, out Vector3 saida)
+        {
+            saida = ponto;
+            int layers = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction triggers = QueryTriggerInteraction.Ignore;
+            if (!Physics.Raycast(ponto + Vector3.up, Vector3.down, out RaycastHit piso, 1.45f, layers, triggers)
+                    || piso.normal.y < .65f)
+                return false;
+            saida.y = piso.point.y + .03f;
+            return !Physics.CheckCapsule(saida + Vector3.up * .38f, saida + Vector3.up * 1.46f, .34f, layers, triggers);
+        }
+
+        internal Vector3 SaidaDeEmergencia(Vector3 retorno)
+        {
+            if (TryBestExit(-1, out _, out Vector3 saida))
+                return saida;
+
+            Vector3 posicao = Root.position;
+            Vector3 ponta = Root.forward * (BodyLength * .5f + .55f);
+            if (TentarSaidaNaDirecao(posicao, ponta, out saida) ||
+                TentarSaidaNaDirecao(posicao, -ponta, out saida))
+                return saida;
+
+            // Se não cabe uma evacuação ao redor do carro, use a zona de
+            // retorno da partida. Não recoloque o personagem atrás de um muro.
+            if (TentarPisoDaSaida(retorno, out saida)) return saida;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 deslocamento = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * 1.25f;
+                if (TentarPisoDaSaida(retorno + deslocamento, out saida)) return saida;
+            }
+            // Mesmo com obstáculo no ponto inicial, não deixe o controle preso
+            // ao veículo destruído. Use o mesmo retorno que ResetRun.
+            return retorno;
         }
 
         internal bool TryBestExit(int preferredSide, out int side, out Vector3 exit) =>

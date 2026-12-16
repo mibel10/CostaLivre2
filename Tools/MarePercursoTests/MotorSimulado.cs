@@ -47,6 +47,7 @@ namespace UnityEngine
         public float magnitude => MathF.Sqrt(sqrMagnitude);
         public Vector3 normalized => magnitude > .00001f ? this/magnitude : zero;
         public static Vector3 right => new(1,0,0);
+        public static Vector3 left => new(-1,0,0);
         public static bool operator ==(Vector3 a, Vector3 b) => (a-b).sqrMagnitude<1e-10f;
         public static bool operator !=(Vector3 a, Vector3 b) => !(a==b);
         public override bool Equals(object other) => other is Vector3 v && x.Equals(v.x) && y.Equals(v.y) && z.Equals(v.z);

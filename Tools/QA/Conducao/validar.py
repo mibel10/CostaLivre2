@@ -48,7 +48,7 @@ internal partial class CostaVehicle
 
     metodos = trecho("CostaVehicle", "internal float Slip =>", "internal Vector2 Damage =>")
     metodos += trecho("CostaVehicle", "internal void StopForBoarding()", "internal float TopSpeed")
-    metodos += trecho("CostaVehicle", "internal bool TryBestExit(Vector3 pos,", "internal bool ValidNetworkTravel")
+    metodos += trecho("CostaVehicle", "internal bool TryExit(Vector3 position,", "internal bool ValidNetworkTravel")
     metodos += trecho("CostaVehicle", "internal bool PousoPendente", "internal float GrauVisual")
     metodos += trecho("CostaVehicleCombat", "internal void AvaliarIncendioPorImpacto(", "internal static int DanoDaEjecao")
     metodos += trecho("CostaVehicle", "private bool SimularAcrobacias(", "internal void AtualizarGrau(")

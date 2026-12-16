@@ -3037,7 +3037,8 @@ namespace CostaLivre
                         {
                             CostaVehicle wreckedCar = car;
                             car = null;
-                            Vector3 safeExit = wreckedCar.Root.position + wreckedCar.Root.right * 2.2f + Vector3.up * 0.2f;
+                            Vector3 safeExit = wreckedCar.SaidaDeEmergencia(harborJob
+                                ? HarborBlockout.Spawn : CostaCity.CitySpawn + Vector3.left * 2.8f);
                             player.enabled = true;
                             player.transform.position = safeExit;
                             vehicleMotion.Clear();

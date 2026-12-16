@@ -16,6 +16,11 @@ internal partial class CostaVehicle
         internal void Explosion(Vector3 _) => Explosoes++;
     }
 
+    // Os dados de origem devem modelar pontos de recuperação diferentes, e
+    // não coincidir com o carro. Não substituem a geometria das cenas Unity.
+    private static class HarborBlockout { internal static readonly Vector3 Spawn = new(-30f, .03f, -60f); }
+    private static class CostaCity { internal static readonly Vector3 CitySpawn = new(43f, .03f, 88f); }
+
     private partial class Partida
     {
         internal readonly CostaEffects effects = new();
@@ -35,12 +40,77 @@ internal partial class CostaVehicle
         internal CostaVehicle car;
         internal Trafego traffic;
         internal (bool Online, bool Hosting) session;
+        internal bool harborJob;
         private bool grounded;
         private float verticalSpeed;
         private void ShowWorldNotice(string _) {}
         private static string L(string en, string pt) => pt;
         private void ResetFootMotion() {}
         private void ApplyVehiclePresentation() {}
+    }
+
+    private void TestarExpulsao()
+    {
+        Time.deltaTime = 2.5f;
+        foreach (bool porto in new[] { false, true })
+        foreach (bool moto in new[] { false, true })
+        foreach (float yaw in new[] { 0f, 90f, -90f, 180f })
+        {
+            Quaternion rumo = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 direita = rumo * Vector3.right, frente = rumo * Vector3.forward;
+            Vector3 origem = new(9f, 0f, -13f);
+            Vector3 retorno = porto ? HarborBlockout.Spawn : CostaCity.CitySpawn - Vector3.right * 2.8f;
+            for (int cenario = 0; cenario < 9; cenario++)
+            {
+                var carro = new CostaVehicle { IsBike = moto };
+                carro.Root.SetPositionAndRotation(origem, rumo);
+                var partida = new Partida { harborJob = porto, car = carro, cars = new[] { carro } };
+                partida.soloFleet = partida.cars;
+                partida.player.enabled = false;
+                partida.player.transform.position = origem;
+                Sondas.LivreEmTodasAsDirecoes = cenario is 0 or 5 or 6;
+                Sondas.LadoLivre = cenario switch
+                {
+                    1 => -direita, 2 => direita, 3 => frente, 4 => -frente, _ => Vector3.zero
+                };
+                Vector3 esperado = cenario switch
+                {
+                    0 or 1 => origem - direita * carro.ExitOffset,
+                    2 => origem + direita * carro.ExitOffset,
+                    3 => origem + frente * (.5f * carro.BodyLength + .55f),
+                    4 => origem - frente * (.5f * carro.BodyLength + .55f),
+                    5 => origem - frente * (.5f * carro.BodyLength + .55f),
+                    6 => origem + frente * (.5f * carro.BodyLength + .55f),
+                    8 => retorno + Vector3.forward * 1.25f,
+                    _ => retorno
+                };
+                // Escarpa sem chão na frente e paredes nas portas; em outro
+                // cenário há chão, porém não cabe a cápsula junto às portas.
+                Sondas.Apoio = p => cenario != 5 || Vector3.Dot(p - origem, frente) < -.25f;
+                Sondas.Ocupado = p => cenario == 6 && MathF.Abs(Vector3.Dot(p - origem, direita)) > .25f ||
+                    cenario == 8 && (p.x - retorno.x) * (p.x - retorno.x) + (p.z - retorno.z) * (p.z - retorno.z) < .01f;
+                esperado.y = .03f;
+                carro.AvaliarIncendioPorImpacto(28f);
+                partida.session = (true, false);
+                partida.Quadro();
+                string caso = $"rumo {yaw}, moto {moto}, porto {porto}, cenário {cenario}";
+                Exigir(!carro.Wrecked && partida.car == carro && !partida.player.enabled,
+                    "cliente não executa a saída de emergência: " + caso);
+                partida.session = (true, true);
+                partida.Quadro();
+                Exigir(!carro.Wrecked && partida.car == carro && !partida.player.enabled,
+                    "o anfitrião não duplica a saída na apresentação: " + caso);
+                partida.session = default;
+                partida.Quadro();
+                Exigir(partida.player.transform.position == esperado, "saída de emergência desobstruída: " + caso);
+                Exigir(partida.car == null && partida.player.enabled && partida.Dano == 45 &&
+                    partida.effects.Explosoes == 1 && carro.body.enabled,
+                    "evacuação termina sem perder controles nem duplicar dano: " + caso);
+            }
+        }
+        Sondas.Apoio = Sondas.Ocupado = null;
+        Sondas.LivreEmTodasAsDirecoes = false;
+        Sondas.LadoLivre = Vector3.zero;
     }
 
     private void TestarCombustao()

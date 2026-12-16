@@ -16,7 +16,7 @@ namespace CostaLivre
         public static Comando zero => default;
         public static Comando one => new(1f, 1f);
     }
-    internal readonly record struct Contato(Collider collider, float distance, Vector3 normal = default);
+    internal readonly record struct Contato(Collider collider, float distance, Vector3 normal = default, Vector3 point = default);
 
     internal static class Calculo
     {
@@ -32,19 +32,26 @@ namespace CostaLivre
     {
         internal const int DefaultRaycastLayers = 1;
         internal static Vector3 LadoLivre;
+        internal static bool LivreEmTodasAsDirecoes;
+        internal static Func<Vector3, bool> Apoio, Ocupado;
         internal static Contato[] Obstaculos = Array.Empty<Contato>();
         internal static int BuscasCurtas;
         internal static bool Raycast(Vector3 p, Vector3 d, out Contato piso, float max, int m, QueryTriggerInteraction t)
         {
-            piso = new Contato(null, .5f, Vector3.up);
-            return true;
+            Vector3 ponto = new(p.x, 0f, p.z);
+            piso = new Contato(null, .5f, Vector3.up, ponto);
+            return Apoio?.Invoke(ponto) != false;
         }
+        internal static bool CapsuleCast(Vector3 a, Vector3 b, float r, Vector3 dir, float max,
+            int m, QueryTriggerInteraction t) => CapsuleCast(a, b, r, dir, out _, max, m, t);
         internal static bool CapsuleCast(Vector3 a, Vector3 b, float r, Vector3 dir, out Contato hit, float max,
             int m, QueryTriggerInteraction t)
         {
             hit = new Contato(null, .04f);
-            return Vector3.Dot(dir, LadoLivre) < .99f;
+            return !LivreEmTodasAsDirecoes && Vector3.Dot(dir, LadoLivre) < .99f;
         }
+        internal static bool CheckCapsule(Vector3 a, Vector3 b, float r, int m, QueryTriggerInteraction t) =>
+            Ocupado?.Invoke(a - Vector3.up * .41f) == true;
         internal static int SphereCastNonAlloc(Vector3 p, float r, Vector3 d, Contato[] hits, float max, int m,
             QueryTriggerInteraction t)
         {
@@ -63,9 +70,15 @@ namespace CostaLivre
 
     internal partial class CostaVehicle
     {
-        private sealed class Raiz : Transform { public Vector3 right => rotation * Vector3.right; }
+        private sealed class Raiz : Transform
+        {
+            public Vector3 right => rotation * Vector3.right;
+            public new Vector3 forward => rotation * Vector3.forward;
+        }
         private readonly Raiz Root = new();
-        private readonly Collider player = new(), carro = new();
+        private readonly Collider player = new(), carro = new(), body = new();
+        private float ExitOffset => IsBike ? .91f : 1.64f;
+        private float BodyLength => IsBike ? 2.33f : 4.44f;
         private readonly Contato[] cameraHits = new Contato[12];
         private Contato[] contatosDaCameraViaria;
         private readonly Vector3 olhoLocal = new(-.4f, 1.3f, .25f);
@@ -100,11 +113,6 @@ namespace CostaLivre
         private void RegisterDamage(bool impacto, float dano) => impactos++;
         private bool OwnsCollider(Collider c) => c == carro;
         private (Vector3, Quaternion) OlhoDaCabine() => (Root.position + Root.rotation * olhoLocal, Root.rotation);
-        private bool TryExit(Vector3 p, Quaternion q, int lado, out Vector3 destino)
-        {
-            destino = p + q * Vector3.right * lado;
-            return true;
-        }
         private float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float max)
         {
             varreduras++;
@@ -255,7 +263,7 @@ namespace CostaLivre
                 {
                     Sondas.LadoLivre = rumo * Vector3.right * lado;
                     Exigir(TryBestExit(centro, rumo, -lado, out int escolhido, out Vector3 saida)
-                        && escolhido == lado && saida == centro + Sondas.LadoLivre, $"calçada {angulo}° lado {lado}");
+                        && escolhido == lado && saida == centro + Sondas.LadoLivre * ExitOffset + Vector3.up * .03f, $"calçada {angulo}° lado {lado}");
                 }
             }
 
@@ -275,6 +283,7 @@ namespace CostaLivre
             }
             Exigir(Sondas.BuscasCurtas == 1, "reúso do buffer ampliado");
             TestarCombustao();
+            TestarExpulsao();
             Console.WriteLine($"Condução: {casos - erros}/{casos} casos .NET com contatos injetados.");
         }
 

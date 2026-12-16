@@ -75,7 +75,10 @@ for required in ["NavMeshPathStatus.PathComplete", "GetCornersNonAlloc", "Capsul
                  "OverlapCapsuleNonAlloc", "GeometryUtility.TestPlanesAABB", "Count == 0) return false"]:
     check(required in navigation, "garantia de navegação/visibilidade ausente: " + required)
 traffic = lexical_text["CostaTraffic"]
-check("!red && !waitingPerson" in traffic, "watchdog de trânsito respeita espera")
+watchdog = re.search(r"progress\[index\]\.Tick\(([^;]+)\);", traffic)
+check(watchdog is not None and re.search(
+    r"!\(red\s*&&\s*distance\s*<=\s*stopLine\s*\+\s*1f\)\s*&&\s*!aguardarFila\s*&&\s*!waitingPerson\s*&&",
+    watchdog.group(1)) is not None, "watchdog de trânsito respeita retenção, fila e pedestres")
 check("internal bool SetObservers(" in traffic and "observers.Blocks(" in traffic, "cápsulas autoritativas fora de layer")
 for name in ["CostaCitizenRules", "CostaCitizenNavigation"]:
     meta = (source / (name + ".cs.meta")).read_text(encoding="utf-8")

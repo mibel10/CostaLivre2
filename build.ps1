@@ -219,6 +219,9 @@ switch ($Target) {
     "linux"       { Build-Linux }
     "xbox"        { Build-XboxUwp }
     "all" {
+        if (-not [string]::IsNullOrWhiteSpace($env:COSTA_BUILD_OUTPUT)) {
+            throw "COSTA_BUILD_OUTPUT define um arquivo único. Remova a variável para -Target all ou faça uma build por vez com destinos diferentes."
+        }
         Build-Windows
         Build-Linux
         Build-Android

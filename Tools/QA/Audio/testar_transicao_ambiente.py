@@ -7,6 +7,7 @@ import tempfile
 jogo = Path(__file__).resolve().parents[3] / "Assets/HarborPrototype"
 harbor = (jogo / "HarborRun.cs").read_text(encoding="utf8")
 cidade = (jogo / "CostaUrbanAudio.cs").read_text(encoding="utf8")
+paisagem = (jogo / "CostaPaisagemSonora.cs").read_text(encoding="utf8")
 
 
 def trecho(fonte, primeiro, ultimo):
@@ -21,7 +22,7 @@ def antes_de(fonte, raiz, primeiro, ultimo):
 with tempfile.TemporaryDirectory(prefix="CostaSomAmbiente-") as temp:
     pasta = Path(temp)
     (pasta / "Som.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><NoWarn>0649;0414</NoWarn></PropertyGroup>
 </Project>""", encoding="utf8")
     (pasta / "Prova.cs").write_text("""
 using System;
@@ -29,6 +30,11 @@ class HarborRun
 {
     bool TransicaoDaSala, worldLoadFailed, trocandoSlot, aplicativoSuspenso, pausedForFocus, inMenu, pauseMenu, quiet;
     object secondPlayer = null;
+    readonly Farol farolLocal = new();
+    readonly Voz vozFrete = new();
+    void InterromperPtt() {}
+    class Farol { public void Suspender() {} }
+    class Voz { public void Pausar(bool p) {} }
     readonly Menu menu = new();
     readonly Efeitos effects = new();
     readonly Sede sedeDaOrla = new();
@@ -37,6 +43,7 @@ class HarborRun
     class Menu {
         public void SuspenderFotografia(bool dupla) {}
         public void InterromperMedicaoEmAndamento() {}
+        public void CancelarMedicaoInterrompida() {}
     }
     class Sede {
         public void AtualizarAmbiente(Vector3 ponto, bool ativo) {}
@@ -48,12 +55,17 @@ class HarborRun
     }
     class Interiores {
         public int Fades;
-        public void SilenciarAmbiencia() { Fades++; }
+        public bool Parou;
+        public void SilenciarAmbiencia(bool imediato = false) { if (imediato) Parou = true; else Fades++; }
     }
     class Cidade { public readonly Interiores Interiors = new(); }
     void LateUpdateAudio()
     {
 """ + antes_de(harbor, "private void LateUpdate()", "if (TransicaoDaSala)", "if (worldReady && !blockingWorldLoad") + """
+    }
+    void NotificarSO(bool paused)
+    {
+""" + antes_de(harbor, "private void OnApplicationPause(bool paused)", "if (paused)", "if (!bootReady") + """
     }
     float AlvoNormal()
     {
@@ -108,6 +120,24 @@ class HarborRun
             falhas++;
         }
         else Console.WriteLine("OK: suspensão, menu inicial, pausa intencional, foco e retorno");
+        foreach (bool app in new[] { false, true })
+        {
+            a = new HarborRun();
+            var sons = a.urbanAudio.Acordar();
+            foreach (AudioSource v in sons) v.Pause();
+            a.NotificarSO(false);
+            if (Array.Exists(sons, v => !v.Pausada)) throw new Exception("parou som durante a notificação de retorno");
+            if (app) a.NotificarSO(true);
+            else a.urbanAudio.Silenciar(imediato: true);
+            foreach (AudioSource v in sons) v.UnPause();
+            if (Array.Exists(sons, v => v.isPlaying) || app && !a.city.Interiors.Parou)
+            {
+                Console.Error.WriteLine("FALHA: som pausado retomou no ganho antigo: " + (app ? "notificação" : "silêncio imediato"));
+                falhas++;
+            }
+            else Console.WriteLine("OK: sem retomada de bed, conversa ou detalhe obsoleto, via " +
+                (app ? "notificação de pausa" : "silêncio imediato"));
+        }
         return falhas;
     }
 }
@@ -116,11 +146,33 @@ class CostaUrbanAudio
     readonly AudioSource streets = new(), chuvaNaRua = new();
     public readonly AudioSource wind = new();
     readonly Paisagem paisagem = new();
+    readonly AudioSource conversa = new();
+    object pessoaDaConversa = new();
+    float falaDaRua = 1f;
     public void Retomar() { MixBed(wind, .7f, .12f); }
-    class Paisagem { public void Silenciar(float blend) {} }
+    public AudioSource[] Acordar()
+    {
+        AudioSource[] sons = { wind, streets, chuvaNaRua, conversa, paisagem.agua, paisagem.detalhe };
+        foreach (var v in sons) { v.Play(); v.volume = .7f; }
+        return sons;
+    }
+    internal class Paisagem
+    {
+        internal readonly AudioSource agua = new(), detalhe = new();
+        bool tocando = true;
+        float ganho = .7f, ganhoDetalhe = .7f;
+        Vector3 posicao;
+        float tom;
+        int alvo, toque, espaco;
+        void MoverDetalhe(float volume, float blend) { if (volume == 0f) detalhe.Stop(); }
+""" + trecho(paisagem, "internal void Silenciar(float blend)", "internal void Release()") + """
+    }
     float presence = 1f, proximaAmostraDaZona;
     void AfinarVento(float alvo, float blend) {}
-    void AtualizarConversa(Vector3 ouvinte, bool ativa, float noite, float agora, float blend) {}
+    void AtualizarConversa(Vector3 ouvinte, bool ativa, float noite, float agora, float blend)
+    {
+        if (conversa.isPlaying && !ativa && blend == 1f) conversa.Stop();
+    }
     void SilenciarSirene(float blend) {}
     void AtualizarMotores(object carro, float blend, Vector3 posicao, bool silenciar) {}
 """ + trecho(cidade, "private static void MixBed(", "private void SilenciarSirene(") + """
@@ -133,10 +185,15 @@ class AudioSource
 {
     public readonly AudioClip clip = new();
     public float volume;
-    public bool isPlaying;
+    public bool isPlaying, Pausada;
+    public bool Playing => isPlaying;
     public int Inicios;
     public void Play() { isPlaying = true; Inicios++; }
-    public void Stop() => isPlaying = false;
+    public void Stop() => isPlaying = Pausada = false;
+    public void Pause() { Pausada = isPlaying; isPlaying = false; }
+    public void UnPause() { if (Pausada) isPlaying = true; Pausada = false; }
+    public void Update(int p, float x, float y) {}
+    public void Move(Vector3 p, float x, float y) {}
 }
 static class Mathf
 {

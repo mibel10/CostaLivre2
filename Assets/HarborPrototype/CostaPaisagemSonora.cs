@@ -237,6 +237,14 @@ namespace CostaLivre
         internal void Silenciar(float blend)
         {
             alvo = toque = default;
+            if (blend >= 1f)
+            {
+                if (tocando) agua.Stop();
+                detalhe.Stop();
+                tocando = false;
+                ganho = ganhoDetalhe = 0f;
+                return;
+            }
             if (tocando)
             {
                 ganho = Mathf.Lerp(ganho, 0, blend);

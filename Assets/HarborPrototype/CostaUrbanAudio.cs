@@ -670,14 +670,38 @@ namespace CostaLivre
             float blend = imediato ? 1f : 1f - Mathf.Exp(-12f * Mathf.Min(.10f, Time.unscaledDeltaTime));
             presence = Mathf.Lerp(presence, 0f, blend);
             AfinarVento(0f, blend);
-            MixBed(wind, 0f, blend);
-            MixBed(streets, 0f, blend);
-            MixBed(chuvaNaRua, 0f, blend);
+            if (imediato)
+            {
+                // Uma fonte pausada também responde isPlaying=false.
+                // Stop descarta a reprodução anterior em vez de retomá-la.
+                PararCamada(wind);
+                PararCamada(streets);
+                PararCamada(chuvaNaRua);
+            }
+            else
+            {
+                MixBed(wind, 0f, blend);
+                MixBed(streets, 0f, blend);
+                MixBed(chuvaNaRua, 0f, blend);
+            }
             paisagem.Silenciar(blend);
             proximaAmostraDaZona = 0f;
-            AtualizarConversa(Vector3.zero, false, 0f, Time.unscaledTime, blend);
+            if (imediato)
+            {
+                conversa.Stop();
+                pessoaDaConversa = null;
+                falaDaRua = 0f;
+            }
+            else AtualizarConversa(Vector3.zero, false, 0f, Time.unscaledTime, blend);
             SilenciarSirene(blend);
             AtualizarMotores(null, blend, default, silenciar: true);
+        }
+
+        private static void PararCamada(AudioSource source)
+        {
+            if (source == null) return;
+            source.Stop();
+            source.volume = 0f;
         }
 
         private void SilenciarSirene(float blend)

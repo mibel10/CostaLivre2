@@ -131,6 +131,29 @@ namespace CostaLivre
             Verificar(l.salas.All(s => s.EncontroAtual?.id == publico), "dissolução cancelou o encontro público");
         }
 
+        private static void TestarTrocaDeSinal(RedeKcp rede = null)
+        {
+            using var l = new Laboratorio(3, rede: rede);
+            l.Formar(1, 2);
+            l.Formar(0);
+            var colega = l.salas[2];
+            l.salas[1].EnviarSinalDeEquipe(SinalDeEquipe.Entrada);
+            l.Esperar(() => colega.UltimoSinal.Tipo == SinalDeEquipe.Entrada, "primeiro sinal da equipe");
+            float prazo = colega.UltimoSinal.Expira;
+            EsperarFilaEconomica(l, colega);
+            Verificar(colega.UltimoSinal.Expira == prazo, "o mesmo grupo perdeu o sinal no quadro seguinte");
+
+            colega.RequestSquad(l.Id(0));
+            l.Esperar(() => colega.Local.squad == l.Id(0), "troca direta de equipe");
+            Verificar(l.Agora < prazo && colega.UltimoSinal.Expira == 0,
+                "o marcador da equipe antiga continuou visível na equipe nova");
+            l.Host.EnviarSinalDeEquipe(SinalDeEquipe.Espera);
+            l.Esperar(() => colega.UltimoSinal.Tipo == SinalDeEquipe.Espera, "novo sinal do segundo grupo");
+            l.Host.RemoverDoEsquadrao(l.Id(2));
+            l.Esperar(() => colega.Local.squad == 0, "removido da segunda equipe");
+            Verificar(colega.UltimoSinal.Expira == 0, "o sinal ficou pendente após remoção da equipe");
+        }
+
         private static void TestarRetomadaSocial()
         {
             using var l = new Laboratorio(3);

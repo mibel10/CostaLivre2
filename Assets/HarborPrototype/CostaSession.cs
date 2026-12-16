@@ -1378,12 +1378,15 @@ namespace CostaLivre
                 Evidence = frame.evidence;
                 CrewTask = frame.crew?.role > 0 ? frame.crew : null;
                 availableCrewSlots = frame.crewSlots;
+                int equipeAnterior = Local?.squad ?? 0;
                 Local = null;
                 foreach (Avatar avatar in Players)
                     if (avatar != null && avatar.id == identity)
                         Local = avatar;
                 if (Local == null)
                     continue;
+                if (Local.squad != equipeAnterior)
+                    UltimoSinal = default;
                 ConfirmouRetomada |= retomandoConexao;
                 perfilRetomada = 0;
                 retomandoConexao = false;

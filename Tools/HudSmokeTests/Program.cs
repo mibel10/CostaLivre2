@@ -54,6 +54,13 @@ foreach (float raio in new[] { 12f, 38.5f, 112f, 181f })
         }
     }
 }
+Verificar(CostaControlesHud.CurvaAPe(.15f, 0f, .20f, .3f) == default, "zona morta configurada");
+Verificar(CostaControlesHud.CurvaAPe(.50f, 0f, .12f, 1f).X <
+    CostaControlesHud.CurvaAPe(.50f, 0f, .12f, 0f).X, "curva de baixa velocidade");
+Verificar(CostaControlesHud.CurvaAPe(1f, 0f, .35f, 1f).X == 1f, "curso cheio preservado");
+Verificar(CostaControlesHud.CurvaAPe(float.NaN, 0f, .1f, .3f) == default, "eixo fisico invalido");
+Verificar(CostaControlesHud.Analogo(8f, 0f, 40f, false, .22f) == default &&
+    CostaControlesHud.Analogo(8f, 0f, 40f, true, .22f).X > 0f, "zona a pe nao altera direcao");
 Verificar(CostaControlesHud.Analogo(2, 48, 50, true).X == 0f, "desvio ao acelerar");
 Verificar(CostaControlesHud.Analogo(44, -1, 50, true).Y == 0f, "ré fantasma");
 Verificar(CostaControlesHud.Analogo(float.NaN, 3, 45, true) == default &&

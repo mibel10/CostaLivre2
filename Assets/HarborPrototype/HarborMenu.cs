@@ -263,6 +263,10 @@ namespace CostaLivre
         private GUIStyle centeredButton;
         internal int SelectedWeapon { get; private set; }
         internal int SelectionVersion { get; private set; }
+        private float zonaToqueAPe = Mathf.Clamp(PlayerPrefs.GetFloat("CostaToqueZonaAPe", .12f), .03f, .35f);
+        private float curvaControleAPe = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaControleCurvaAPe", .35f));
+        internal float ZonaToqueAPe => zonaToqueAPe;
+        internal float CurvaControleAPe => curvaControleAPe;
         private float direcaoZona = Mathf.Clamp(PlayerPrefs.GetFloat("CostaDirecaoZona", .125f), .03f, .35f);
         private float direcaoGanho = Mathf.Clamp(PlayerPrefs.GetFloat("CostaDirecaoGanho", 1f), .45f, 1.8f);
         private float cameraZona = Mathf.Clamp(PlayerPrefs.GetFloat("CostaCameraZona", .16f), .03f, .35f);
@@ -1355,6 +1359,8 @@ namespace CostaLivre
                             AjusteControle(x, y + 237, L("Aim assist", "Assistência de mira"),
                                 "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
                             DesenharVibracao(x + 250, y + 240);
+                            AjusteControle(x, y + 297, L("Movement curve", "Curva do movimento"),
+                                "CostaControleCurvaAPe", ref curvaControleAPe, 0f, 1f);
                         }
                         break;
                     }
@@ -1367,9 +1373,13 @@ namespace CostaLivre
                         if (showPadBindings)
                             DrawPadBindings(x, y + 34);
                         else
-                            Text(new Rect(x, y + 61, 560, 58),
-                                L("Move the touch buttons, then save the layout for walking or driving.",
-                                    "Mova os botões e salve o layout para andar a pé ou dirigir."), label, Grey);
+                        {
+                            AjusteControle(x, y + 62, L("Walking stick deadzone", "Zona morta do analógico a pé"),
+                                "CostaToqueZonaAPe", ref zonaToqueAPe, .03f, .35f);
+                            Text(new Rect(x, y + 116, 560, 58),
+                                L("Select the stick in Touch layout to change its size.",
+                                    "Selecione o analógico no Layout de toque para mudar o tamanho."), label, Grey);
+                        }
                         break;
                     }
                     DrawControls(x, y);
@@ -1409,7 +1419,7 @@ namespace CostaLivre
                     CostaTvSettings.AreaSegura, 4, CostaTvSettings.MudarArea);
             }
             if (MenuAndroid && MenuButton(new Rect(x, y + 84, 382, 34),
-                L("Auto sprint with touch stick", "Corrida automática no analógico de toque"), CostaTvSettings.CorridaAutomaticaTouch))
+                L("Auto run with touch stick", "Trote automático no analógico de toque"), CostaTvSettings.CorridaAutomaticaTouch))
                 CostaTvSettings.MudarCorridaTouch();
             if (MenuXbox && MenuButton(new Rect(x + 308, y + 269, 137, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))
                 CostaTvSettings.AlternarContraste();

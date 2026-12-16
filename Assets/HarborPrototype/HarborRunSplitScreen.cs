@@ -238,7 +238,7 @@ namespace CostaLivre
             secondYaw += giro.x;
             secondPitch = Mathf.Clamp(secondPitch - giro.y, -25f, 55f);
             Quaternion heading = Quaternion.Euler(0f, secondYaw, 0f);
-            Vector2 moveInput = Vector2.ClampMagnitude(secondPad.leftStick.ReadValue(), 1f);
+            Vector2 moveInput = MoldarCaminhadaDoControle(secondPad.leftStick.ReadUnprocessedValue());
             Vector3 alvo = heading * new Vector3(moveInput.x, 0f, moveInput.y) * 5.2f;
             bool solo = secondPlayer.isGrounded;
             bool saltar = saltoP2.Consumir(Time.unscaledTime, secondPad.buttonSouth.wasPressedThisFrame, solo);

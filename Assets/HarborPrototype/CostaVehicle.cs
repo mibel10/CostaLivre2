@@ -843,10 +843,22 @@ namespace CostaLivre
         internal bool TryBoard(Vector3 from, Vector3 position, Quaternion rotation, out int side, out Vector3 step)
         {
             side = Vector3.Dot(from - position, rotation * Vector3.right) < 0 ? -1 : 1;
-            Vector3 handHeight = Vector3.up * 0.65f;
+            if (PortaAcessivel(from, position, rotation, side, out step))
+                return true;
+            // Não atravesse a carroceria para chegar à outra porta: teste a aproximação
+            // com o colisor restaurado, incluindo quando o jogador está em frente ao capô.
+            side = -side;
+            return PortaAcessivel(from, position, rotation, side, out step);
+        }
+
+        private bool PortaAcessivel(Vector3 from, Vector3 position, Quaternion rotation, int side, out Vector3 step)
+        {
+            Vector3 mao = Vector3.up * .65f;
+            const QueryTriggerInteraction triggers = QueryTriggerInteraction.Ignore;
+            const int layers = Physics.DefaultRaycastLayers;
             return TryExit(position, rotation, side, out step)
-                && !Physics.Linecast(from + handHeight, step + handHeight,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                && !Physics.Linecast(from + mao, step + mao, layers, triggers)
+                && !Physics.Linecast(from + Vector3.up * 1.25f, step + Vector3.up * 1.25f, layers, triggers);
         }
 
         internal bool OwnsCollider(Collider collider) => collider == body;
@@ -975,11 +987,17 @@ namespace CostaLivre
             body.enabled = false;
             try
             {
-                if (Physics.CapsuleCast(posicao + Vector3.up * .38f, posicao + Vector3.up * 1.46f,
-                        .34f, deslocamento.normalized, deslocamento.magnitude,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!TentarPisoDaSaida(saida, out saida))
                     return false;
-                return TentarPisoDaSaida(saida, out saida);
+                Vector3 percurso = saida - posicao;
+                float distancia = percurso.magnitude;
+                if (!float.IsFinite(distancia) || distancia <= .001f) return false;
+                // Projete a travessia até o chão confirmado, não na altura fixa do chassi.
+                // A cápsula final já verifica pernas e cabeça; a varredura procura
+                // obstáculos no trajeto apoiado, sem confundir o piso inclinado com muro.
+                return !Physics.CapsuleCast(posicao + Vector3.up * .54f, posicao + Vector3.up * 1.46f,
+                    .34f, percurso / distancia, distancia,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             }
             finally
             {

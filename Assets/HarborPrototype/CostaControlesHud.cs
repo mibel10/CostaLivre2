@@ -44,22 +44,28 @@ namespace CostaLivre
             return (largura * (direita ? .714f : .286f) - w * .5f, altura * .805f - h - 3f, w, h);
         }
 
-        internal static (float X, float Y) Analogo(float x, float y, float raio, bool dirigindo)
+        internal static (float X, float Y) CurvaAPe(float x, float y, float zona, float curva)
+        {
+            if (!float.IsFinite(x) || !float.IsFinite(y)) return default;
+            zona = float.IsFinite(zona) ? Math.Clamp(zona, .03f, .35f) : .125f;
+            curva = float.IsFinite(curva) ? Math.Clamp(curva, 0f, 1f) : .22f;
+            float distancia = (float)Math.Sqrt(x * x + y * y);
+            if (!(distancia > zona) || !float.IsFinite(distancia)) return default;
+            float t = (Math.Min(1f, distancia) - zona) / (1f - zona);
+            float forca = t * (1f - curva + curva * t);
+            return (x / distancia * forca, y / distancia * forca);
+        }
+
+        internal static (float X, float Y) Analogo(float x, float y, float raio, bool dirigindo, float zona = .12f)
         {
             if (!(raio > .01f) || float.IsInfinity(raio))
                 return default;
+            if (!dirigindo) return CurvaAPe(x / raio, y / raio, zona, .22f);
             float distancia = (float)Math.Sqrt(x * x + y * y);
             if (!(distancia > raio * .12f) || float.IsInfinity(distancia))
                 return default;
 
             float t = (Math.Min(1f, distancia / raio) - .12f) / .88f;
-            if (!dirigindo)
-            {
-                // Mais curso andando devagar; preserve a zona externa da corrida.
-                float forca = t * (.78f + .22f * t);
-                return (x / distancia * forca, y / distancia * forca);
-            }
-
             // Um pequeno desvio do polegar não vira o carro ao acelerar/recuar.
             // A compensação é angular: permanece igual fora do círculo visível.
             float lateral = Math.Max(0f, Math.Abs(x) - .09f * Math.Abs(y)) / distancia;

@@ -2550,6 +2550,12 @@ namespace CostaLivre
             car == null || (arsenal != null && (arsenal.Owned(0) || arsenal.Owned(2)));
         private Vector2 MovementInput() => touch.Down(TouchControl.Move) ? touch.Move : move.ReadValue<Vector2>();
 
+        private Vector2 MoldarCaminhadaDoControle(Vector2 input)
+        {
+            var eixo = CostaControlesHud.CurvaAPe(input.x, input.y, .125f, menu.CurvaControleAPe);
+            return new Vector2(eixo.X, eixo.Y);
+        }
+
         private void AplicarDirecaoControle(ref Vector2 entrada)
         {
             if (touch.Down(TouchControl.Move) || move.activeControl?.device is Keyboard)
@@ -3036,6 +3042,7 @@ namespace CostaLivre
                 AtualizarCenarioFrete();
                 UpdateInteriors();
             }
+            touch.ZonaAPe = menu.ZonaToqueAPe;
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
                 car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                 TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
@@ -5433,6 +5440,9 @@ namespace CostaLivre
             float step = Time.deltaTime;
             if (!(step > 0f)) return;
             Vector2 amostra = MovementInput();
+            if (!touch.Down(TouchControl.Move) && move.activeControl is UnityEngine.InputSystem.Controls.StickControl stick
+                && stick.device is Gamepad)
+                amostra = MoldarCaminhadaDoControle(stick.ReadUnprocessedValue());
             var pulso = pulsoAPe.Ler(Time.frameCount, amostra.x, amostra.y, touch.Down(TouchControl.Move));
             Vector2 input = Vector2.ClampMagnitude(new Vector2(pulso.X, pulso.Z), 1f);
             if (input.sqrMagnitude > .01f)
@@ -5508,7 +5518,8 @@ namespace CostaLivre
             bool rolling = rollClock > 0;
             bool running = !rolling && !sliding && !crouching && !aiming && querCorrer
                 && direction.sqrMagnitude > 0.01f && stamina > 0;
-            if (running && grounded)
+            bool sprintando = running && sprintToggled;
+            if ((sprintando || session.Online && running) && grounded)
             {
                 stamina = Mathf.Max(0, stamina - step);
                 sprintRecoveryDelay = 0.75f;
@@ -5547,8 +5558,10 @@ namespace CostaLivre
                 ? crouching ? .15f : .25f : 0f;
             if (Mathf.Abs(player.stepOffset - limiteDegrau) > .001f)
                 player.stepOffset = limiteDegrau;
-            float speed = crouching ? 2f : running ? HarborArsenal.SprintSpeed(arsenal.Slot)
-                : HarborArsenal.WalkSpeed(arsenal.Slot, aiming);
+            float caminhada = HarborArsenal.WalkSpeed(arsenal.Slot, aiming);
+            float sprintSpeed = HarborArsenal.SprintSpeed(arsenal.Slot);
+            float speed = crouching ? 2f : sprintando ? sprintSpeed :
+                running ? Mathf.Lerp(caminhada, sprintSpeed, .56f * Mathf.InverseLerp(.90f, 1f, input.magnitude)) : caminhada;
             if (!aiming && !crouching) speed *= RitmoDoAliadoPorto;
             float landingRecovery = landing > 0 ? landingSeverity * (landing / landingDuration) : 0;
             Vector3 desired = direction * (speed * Mathf.Lerp(1f, 0.69f, landingRecovery));

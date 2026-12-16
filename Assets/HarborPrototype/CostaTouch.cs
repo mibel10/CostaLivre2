@@ -139,6 +139,7 @@ namespace CostaLivre
         private static readonly Color Azul = new(.075f, .17f, .225f);
         private static readonly Color Fundo = new(.024f, .069f, .111f, .985f);
 
+        internal float ZonaAPe { get; set; } = .12f;
         internal Vector2 Move { get; private set; }
         internal Vector2 Look { get; private set; }
         private static bool? forceEnabled;
@@ -318,7 +319,7 @@ namespace CostaLivre
                         Rect area = Bounds(button, driving && !navegando && !retry);
                         float travel = area.width * .32f;
                         var eixo = CostaControlesHud.Analogo(p.x - area.center.x, area.center.y - p.y,
-                            travel, driving || navegando);
+                            travel, driving || navegando, ZonaAPe);
                         Move = new Vector2(eixo.X, eixo.Y);
                         stickOffset = new Vector2(eixo.X, -eixo.Y) * travel;
                     }

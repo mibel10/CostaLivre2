@@ -18,3 +18,4 @@ Lote 2 `20cd36616e87ff761417da68a187a496dad72651` em `CostaOrlaModels.Superficie
 Lote 3 `8d3da6dd6fcdc66e535d43debcaba5f0de5888c4` modifica apenas CostaExteriorStreaming.cs. Cache por identidade da câmera + bits da matriz; casos inválidos/reentrada cobertos. 173.577 verificações de quadras na integração, sem render nem FPS.
 
 3bf6018433bf4c8fb0730ac4f93a77f250ddb3f2 + 43387d7f5533334c0a5bae38ab248b59f1c4f8db: cache apenas durante registro síncrono; 6.828 fontes A/B e runner reproduzível. Sem medição Unity.
+4b8563fd027b95bbb43af548f0b2e6535ef77249: diminuir última expansão da lista temporária de NavMesh; mesmos 60.989 volumes/ordem e 2.126 fatias. Worker que piorou foi descartado.

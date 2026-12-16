@@ -15,3 +15,4 @@ Corrigiu primeira migração e consolidou os patches em `1a9aa5b593984c9f8b4d8e2
 
 Investigado P2: 18/18 casos em três slots/processos, sem duplicação e sem sobrescrita; renomeação ambígua injetada derruba inferência de não pagamento. Encaminhado à 01 só diagnóstico; versão durável não iniciada.
 913b9e55e15c9b648ccc98edb82e19e48ff39684: motivo curto na HUD/troca de slot, histórico de salva incerta prioritário; não recarrega, não escreve nem diz que não pagou. Prova física de layout pendente.
+7216b34f8cc84b3425cfdf7e4a90375dba3a4a92: QA 24/24 com fontes A e B e saves fictícios. Binário A reaberto pode regravar geração v2 hipotética; sidecar perde/duplica dependendo da ordem. Mantenha aviso atual; rollout futuro com autoridade/perfil separado e verificação Unity/FS. Sem mudança de schema.

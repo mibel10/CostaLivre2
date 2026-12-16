@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/HarborPrototype/HarborAtmosphereFeature.cs" Link="HarborAtmosphereFeature.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaClimaVisual.cs" Link="CostaClimaVisual.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaOpticaTela.cs" Link="CostaOpticaTela.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaOpticaPerfil.cs" Link="CostaOpticaPerfil.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaEntradasDaCamera.cs" Link="CostaEntradasDaCamera.cs" />
+    <Compile Include="$(LigacoesDupla)" Link="Ligacoes.cs" Condition="'$(LigacoesDupla)' != ''" />
+  </ItemGroup>
+  <Target Name="VerificarLigacoesDupla" BeforeTargets="CoreCompile" Condition="'$(LigacoesDupla)' == ''">
+    <Error Text="Execute Tools/Graphics/DuplaSmokeTests/rodar.py para extrair as guardas atuais e executar o diagnóstico." />
+  </Target>
+</Project>

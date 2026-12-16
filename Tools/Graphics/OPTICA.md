@@ -38,3 +38,6 @@ renderização com o driver da Unity.
   novo nem mudança no alcance de desenho.
 - Salve capturas do mesmo local/hora/câmera e tempos de quadro no mesmo hardware.
   Não promova submissão do shader ou teste de política como imagem/FPS obtido.
+
+Para a diferença entre névoa e óptica de água em tela dividida, consulte
+[o diagnóstico e roteiro de validação](DuplaSmokeTests/README.md).

@@ -178,12 +178,13 @@ namespace CostaLivre
         {
             destino = default;
             float melhor = 45f * 45f;
+            Vector3 deslocamento = new(((id % 5) - 2) * .65f, 0f, -1.2f);
             for (int i = 0; i < venues.Length; i++)
             {
                 Venue local = venues[i];
                 if (local.Plan?.IsOpen(hour) == false)
                     continue;
-                Vector3 ponto = local.Threshold + new Vector3(((id % 5) - 2) * .65f, 0f, -1.2f);
+                Vector3 ponto = local.Threshold + deslocamento;
                 float d = (origem - ponto).sqrMagnitude;
                 if (d >= melhor) continue;
                 melhor = d;
@@ -197,10 +198,13 @@ namespace CostaLivre
             venueHour = hour;
             if (viewerCamera == null) viewerCamera = Camera.main;
             if (!replicated) visibility.Solo(viewer, viewerCamera);
-            float night = HarborDaylight.CityNight(hour);
-            bool rethink = Time.unscaledTime >= updateAt;
-            if (rethink)
-                updateAt = Time.unscaledTime + .13f;
+            float agora = Time.unscaledTime;
+            bool rethink = agora >= updateAt;
+            // Em rede só existem os terminais e a apresentação dos estabelecimentos.
+            // A hora dos prompts continua atual mesmo entre duas amostras de luz.
+            if (replicated && !rethink) return;
+            if (rethink) updateAt = agora + .13f;
+            float night = rethink ? HarborDaylight.CityNight(hour) : 0f;
             for (int i = 0; i < venues.Length; i++)
             {
                 Venue venue = venues[i];
@@ -209,11 +213,11 @@ namespace CostaLivre
                 bool nearby = distSqr < 42 * 42;
                 var plan = venue.Plan;
                 float open = plan?.IsOpen(hour) != false ? 1 : 0;
-                float activity = plan == null ? 1f : CostaVenueLighting.OpeningLight(hour, plan.Opens, plan.Closes);
-                float afterOpen = plan == null ? 24f : Mathf.Repeat(hour - plan.Opens, 24f);
-                float beforeClose = plan == null ? 24f : Mathf.Repeat(plan.Closes - hour, 24f);
+                float afterOpen = 24f;
                 if (rethink)
                 {
+                    float activity = plan == null || open == 0f ? 1f : CostaVenueLighting.OpeningLight(hour, plan.Opens, plan.Closes);
+                    if (plan != null) afterOpen = Mathf.Repeat(hour - plan.Opens, 24f);
                     venue.Lamp.enabled = nearby && (open > .5f || night > .26f);
                     venue.Lamp.intensity = open > .5f ? Mathf.Lerp(.55f, Mathf.Lerp(1.4f, 2.6f, night), activity)
                         : night * .32f;
@@ -239,18 +243,24 @@ namespace CostaLivre
                     }
                     continue;
                 }
-                // Attendants slowly move between service and stock during business hours.
-                float phase = Mathf.Repeat(hour * 3.75f + i * .71f, 4);
-                float walk = phase < 1 ? Mathf.SmoothStep(0, 1, phase)
-                    : phase < 2 ? 1 : phase < 3 ? 1 - Mathf.SmoothStep(0, 1, phase - 2) : 0;
                 bool visible = nearby && open > .06f;
-                if (venue.Clerk.Root.gameObject.activeSelf != visible &&
-                    visibility.CanChange(venue.Clerk.Root.position, venue.Clerk.Root, 12))
-                    venue.Clerk.Root.gameObject.SetActive(visible);
-                if (!venue.Clerk.Root.gameObject.activeSelf || reaction.IsLaunched || reaction.IsRecovering ||
+                GameObject atendente = venue.Clerk.Root.gameObject;
+                bool ativo = atendente.activeSelf;
+                if (ativo != visible && visibility.CanChange(venue.Clerk.Root.position, venue.Clerk.Root, 12))
+                {
+                    atendente.SetActive(visible);
+                    ativo = atendente.activeSelf; // OnEnable/OnDisable pode mudar o estado.
+                }
+                if (!ativo || reaction.IsLaunched || reaction.IsRecovering ||
                     reaction.IsIntimidated || reaction.Surrender != CostaNpcReactions.SurrenderState.None)
                     continue;
 
+                // O turno e a caminhada dependem da hora absoluta, não de passos acumulados.
+                float phase = Mathf.Repeat(hour * 3.75f + i * .71f, 4);
+                float walk = phase < 1 ? Mathf.SmoothStep(0, 1, phase)
+                    : phase < 2 ? 1 : phase < 3 ? 1 - Mathf.SmoothStep(0, 1, phase - 2) : 0;
+                if (!rethink && plan != null) afterOpen = Mathf.Repeat(hour - plan.Opens, 24f);
+                float beforeClose = plan == null ? 24f : Mathf.Repeat(plan.Closes - hour, 24f);
                 float turno = Mathf.Max(1f - Mathf.Clamp01(afterOpen / .48f),
                     1f - Mathf.Clamp01(beforeClose / .36f)) * open;
                 Vector3 nearDoor = Vector3.Lerp(venue.WorkStart, venue.Threshold, .75f);
@@ -288,8 +298,9 @@ namespace CostaLivre
             foreach (Venue venue in venues)
             {
                 Transform clerk = venue.Clerk.Root;
+                if (!clerk.gameObject.activeInHierarchy) continue;
                 float distance = (clerk.position - listener).sqrMagnitude;
-                if (clerk.gameObject.activeInHierarchy && distance < range)
+                if (distance < range)
                 {
                     speaker = clerk;
                     range = distance;

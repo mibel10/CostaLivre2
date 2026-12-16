@@ -40,10 +40,9 @@ namespace CostaLivre
             internal int[] Indices;
         }
 
-        internal static Dictionary<string, DadosDaPeca[]> LerAtelie(byte[] bytes)
+        internal static Dictionary<string, DadosDaPeca[]> LerAtelie(System.ReadOnlySpan<byte> bytes)
         {
-            using var stream = new MemoryStream(bytes, false);
-            using var leitor = new BinaryReader(stream);
+            var leitor = new CostaLeitorDeMalhas(bytes);
             if (leitor.ReadUInt32() != 0x324D4C43)
                 throw new InvalidDataException("versão CLM2");
             int total = leitor.ReadUInt16();
@@ -72,7 +71,7 @@ namespace CostaLivre
                     if (peca.Nome.Length is < 1 or > 127 || peca.Eixo > 8 ||
                         (int)peca.Acabamento > (int)Finish.Couro || !(peca.Pivo.sqrMagnitude < 1024f) ||
                         n is < 3 or >= 48000 || m < 3 || m % 3 != 0 ||
-                        n * 16 + m * 2 > stream.Length - stream.Position)
+                        n * 16 + m * 2 > leitor.Restantes)
                         throw new InvalidDataException("dimensões CLM2");
                     peca.Posicoes = new Vector3[n];
                     peca.Normais = new Vector3[n];
@@ -97,7 +96,7 @@ namespace CostaLivre
                     partes[grupo] = peca;
                 }
             }
-            if (stream.Position != stream.Length)
+            if (leitor.Restantes != 0)
                 throw new InvalidDataException("bytes excedentes");
             return dados;
         }
@@ -125,7 +124,7 @@ namespace CostaLivre
                 {
                     try
                     {
-                        var origem = LerAtelie(recurso.bytes);
+                        var origem = LerAtelie(CostaLeitorDeMalhas.Fonte(recurso));
                         colecao = new Dictionary<string, PecaDoAtelie[]>(origem.Count);
                         foreach (var modelo in origem)
                         {

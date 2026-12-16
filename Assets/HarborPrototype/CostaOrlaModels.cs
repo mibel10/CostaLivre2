@@ -37,7 +37,7 @@ namespace CostaLivre
             var data = Resources.Load<TextAsset>(path);
             if (data != null)
             {
-                try { result = Decode(data.bytes, style == CostaVehicle.Style.Executive); }
+                try { result = Decode(CostaLeitorDeMalhas.Fonte(data), style == CostaVehicle.Style.Executive); }
                 catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
                 {
                     Debug.LogWarning($"Modelo {path} inválido: {error.Message}. Usando modelo anterior.");
@@ -50,10 +50,9 @@ namespace CostaLivre
             return result;
         }
 
-        private static Piece[] Decode(byte[] bytes, bool executivo)
+        private static Piece[] Decode(ReadOnlySpan<byte> bytes, bool executivo)
         {
-            using var stream = new MemoryStream(bytes, false);
-            using var reader = new BinaryReader(stream);
+            var reader = new CostaLeitorDeMalhas(bytes);
             if (reader.ReadUInt32() != 0x31564C43) throw new InvalidDataException("CLV1");
             int count = reader.ReadUInt16();
             if (count is < 1 or > 32) throw new InvalidDataException("peças");
@@ -67,7 +66,7 @@ namespace CostaLivre
                     Vector3 pivot = new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
                     int n = reader.ReadUInt16(), m = reader.ReadInt32();
                     if (k >= Labels.Length || !(pivot.sqrMagnitude < 16f) || n is < 3 or > 18000 ||
-                        m is < 3 or > 90000 || m % 3 != 0 || n * 12 + m * 2 > stream.Length - stream.Position)
+                        m is < 3 or > 90000 || m % 3 != 0 || n * 12 + m * 2 > reader.Restantes)
                         throw new InvalidDataException("limites");
                     if (k is 8 or 9 ? p is not (1 or 2) :
                         k is 10 or 11 or 12 ? p is not (3 or 4) : p != 0)
@@ -120,7 +119,7 @@ namespace CostaLivre
                     }
                 }
                 const int required = 1023 | (1 << 10) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 23) | (1 << 24);
-                if (mask != required || stream.Position != stream.Length)
+                if (mask != required || reader.Restantes != 0)
                     throw new InvalidDataException("catálogo incompleto");
                 return pieces;
             }

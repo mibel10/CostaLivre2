@@ -85,7 +85,7 @@ namespace CostaLivre
                 if (arquivo == null) return;
                 try
                 {
-                    var catalogo = LerAtelie(arquivo.bytes);
+                    var catalogo = LerAtelie(CostaLeitorDeMalhas.Fonte(arquivo));
                     // Um único carregamento por álbum (no máximo cinco silhuetas);
                     // não desserializar o grupo inteiro a cada nova conversa.
                     foreach (var par in catalogo)

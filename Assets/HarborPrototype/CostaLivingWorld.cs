@@ -16,7 +16,8 @@ namespace CostaLivre
         {
             internal CostaDailyRoutines.Profile Profile;
             internal readonly CostaCitizenLife Life = new(55);
-            internal readonly CostaCitizenNavigation Navigation = new();
+            internal readonly CostaCitizenNavigation Navigation;
+            internal Citizen(CostaCitizenNavigation.Consultas consultas) => Navigation = new(consultas);
             internal CostaCitizenProgress Progress;
             internal CostaReacaoAoTempo Tempo;
             internal Vector3 SaidaDaVia;
@@ -138,8 +139,9 @@ namespace CostaLivre
 
             for (int i = 0; i < wardrobe.Length; i++)
                 wardrobe[i] = Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{i + 1}");
+            var consultas = new CostaCitizenNavigation.Consultas();
             for (int i = 0; i < citizens.Length; i++)
-                citizens[i] = new Citizen { Profile = CostaDailyRoutines.Profiles[i] };
+                citizens[i] = new Citizen(consultas) { Profile = CostaDailyRoutines.Profiles[i] };
             for (int i = 0; i < baselineCapacity; i++) EnsureBody(i);
 
             eventProp = art.Box("Dynamic event crate", Vector3.zero, new Vector3(1.1f, 0.7f, 1.1f),

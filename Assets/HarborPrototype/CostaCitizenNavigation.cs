@@ -191,7 +191,18 @@ namespace CostaLivre
     internal sealed class CostaCitizenNavigation
     {
         private const float Radius = .36f;
-        private readonly NavMeshPath query = new();
+        // Uma área por mundo, só no tick sequencial da thread Unity. Cada consulta
+        // é síncrona, consumida antes da próxima e sem callbacks do jogo. Nenhuma
+        // rota, cursor ou posição pertence a esta área de trabalho.
+        internal sealed class Consultas
+        {
+            internal readonly NavMeshPath caminho = new();
+            internal readonly RaycastHit[] impactos = new RaycastHit[16];
+            internal readonly Collider[] contatos = new Collider[16];
+        }
+
+        private readonly Consultas consultas;
+        internal CostaCitizenNavigation(Consultas consultas) => this.consultas = consultas;
         private Vector3[] corners = new Vector3[48];
         private const int MaxCorners = 384;
         private int preferencia = 1;
@@ -199,8 +210,6 @@ namespace CostaLivre
         private Vector3 eixo, inicio;
         private float horizonte, obstaculo, anguloDePassagem, ritmo;
         internal bool Cedendo => anguloDePassagem != 0f;
-        private readonly RaycastHit[] hits = new RaycastHit[16];
-        private readonly Collider[] overlaps = new Collider[16];
         private int count, corner;
         internal bool HasPath => count > 0 && corner < count;
         internal Vector3 Destination { get; private set; }
@@ -291,6 +300,7 @@ namespace CostaLivre
         internal bool Plan(Vector3 from, Vector3 target, Transform own = null)
         {
             Clear();
+            NavMeshPath query = consultas.caminho;
             if (!Finite(from) || !Finite(target) ||
                 !NavMesh.SamplePosition(from, out NavMeshHit start, .8f, NavMesh.AllAreas) ||
                 !NavMesh.SamplePosition(target, out NavMeshHit end, 1.6f, NavMesh.AllAreas) ||
@@ -330,12 +340,16 @@ namespace CostaLivre
 
         internal bool Free(Vector3 point, Transform own)
         {
+            Collider[] overlaps = consultas.contatos;
             int found = Physics.OverlapCapsuleNonAlloc(point + Vector3.up * .41f,
                 point + Vector3.up * 1.43f, Radius, overlaps, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            if (found >= overlaps.Length) return false;
-            for (int i = 0; i < found; i++)
-                if (overlaps[i] != null && (own == null || !overlaps[i].transform.IsChildOf(own))) return false;
-            return true;
+            if (found == 0) return true;
+            bool livre = found < overlaps.Length;
+            for (int i = 0; livre && i < found; i++)
+                if (overlaps[i] != null && (own == null || !overlaps[i].transform.IsChildOf(own))) livre = false;
+            // Não prolongue a vida das referências de uma região já descarregada.
+            Array.Clear(overlaps, 0, Math.Min(found, overlaps.Length));
+            return livre;
         }
 
         internal bool Step(ref Vector3 position, float travel, Transform own, bool physical,
@@ -422,6 +436,7 @@ namespace CostaLivre
 
         private bool Sweep(Vector3 position, Vector3 direction, float distance, Transform own)
         {
+            RaycastHit[] hits = consultas.impactos;
             int found = Physics.CapsuleCastNonAlloc(position + Vector3.up * .41f,
                 position + Vector3.up * 1.43f, Radius, direction, hits, distance + .035f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);

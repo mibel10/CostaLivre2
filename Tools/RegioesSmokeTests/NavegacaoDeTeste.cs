@@ -18,7 +18,8 @@ internal static class NavegacaoDeTeste
             CostaCitizenRules.ProjecaoDeCarro(5f, true) == 7f && alcanceParado == 2.4f,
             "Movimento, outro carro parado e sinais não perdem as margens de espera.");
 
-        var nav = new CostaCitizenNavigation();
+        var consultas = new CostaCitizenNavigation.Consultas();
+        var nav = new CostaCitizenNavigation(consultas);
         var visao = new CostaCitizenVisibility();
         var transito = new CostaTraffic();
         var jogadores = new[]
@@ -105,7 +106,7 @@ internal static class NavegacaoDeTeste
         foreach (bool leve in new[] { false, true })
         {
             Vector3 origem = new(-4,0,0), destino = new(4,0,0);
-            var outro = new CostaCitizenNavigation();
+            var outro = new CostaCitizenNavigation(consultas);
             NavMesh.Cantos = new[] { origem, destino };
             exigir(nav.Plan(origem, destino), "Primeiro caminho");
             NavMesh.Cantos = new[] { destino, origem };
@@ -155,5 +156,56 @@ internal static class NavegacaoDeTeste
             "Desvio preditivo não ultrapassa sinal");
         exigir(!nav.LerFluxo(p, .01, 2f, visao, false, false) && !nav.Cedendo,
             "Linha 02 conserva sua faixa mesmo com desvio ainda vigente");
+        IntercalarMoradores(exigir);
+    }
+
+    private static void IntercalarMoradores(Action<bool, string> exigir)
+    {
+        const int n = 64;
+        var visao = new CostaCitizenVisibility();
+        var contato = new Collider();
+        var posicoes = new Vector3[n];
+        var percurso = new Vector3[2];
+        NavMesh.Cantos = percurso;
+        NavMesh.Planos = NavMesh.Amostras = NavMesh.Raios = 0;
+        Physics.Sobreposicoes = Physics.Varreduras = 0;
+        long antes = GC.GetAllocatedBytesForCurrentThread();
+        var consultas = new CostaCitizenNavigation.Consultas();
+        var nav = new CostaCitizenNavigation[n];
+        for (int i = 0; i < n; i++) nav[i] = new CostaCitizenNavigation(consultas);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - antes;
+        Console.WriteLine($"Navegação: {n} moradores, {bytes} B na construção (.NET com dublês).");
+        exigir(bytes < 900 * n, "Sem alocar as áreas de consulta por morador");
+        for (int i = 0; i < n; i++)
+        {
+            percurso[0] = posicoes[i] = new(0, 0, i);
+            percurso[1] = new((i % 2 == 0 ? 1 : -1) * 3, 0, i);
+            exigir(nav[i].Plan(percurso[0], percurso[1]), "Trajeto individual");
+        }
+        // Limpar a consulta de um não pode invalidar os cantos copiados pelos demais.
+        NavMesh.Parcial = true;
+        exigir(!nav[0].Plan(percurso[0], percurso[1]), "O morador 0 perdeu a rota");
+        NavMesh.Parcial = false;
+        for (int k = 0; k < 8; k++)
+        for (int i = 1; i < n; i++)
+        {
+            Physics.Contato = (i + k) % 2 == 0 ? contato : null;
+            exigir(nav[i].Step(ref posicoes[i], .125f, contato.transform, true, visao, null, out bool espera)
+                && !espera && nav[i].Cursor == 1 && nav[i].HasPath && !nav[0].HasPath, "Cursores separados");
+            float rumo = i % 2 == 0 ? 1f : -1f;
+            exigir(posicoes[i] == new Vector3(rumo * (k + 1) * .125f, 0, i) &&
+                nav[i].Destination == new Vector3(rumo * 3, 0, i), "Cantos e destinos por morador");
+            exigir(consultas.contatos[0] == null, "Sem reter referências físicas de outro morador");
+        }
+        int passos = (n - 1) * 8;
+        exigir(NavMesh.Planos == n + 1 && NavMesh.Amostras == (n + 1) * 2 + passos &&
+            NavMesh.Raios == passos && Physics.Varreduras == passos && Physics.Sobreposicoes == n + 1 + passos,
+            "Consultas independentes mesmo com área compartilhada");
+        Physics.Contato = contato;
+        Physics.Lotado = true;
+        exigir(!nav[0].Free(default, contato.transform) && consultas.contatos[0] == null, "Saturação limpa o buffer");
+        Physics.Lotado = false;
+        exigir(!nav[1].Free(default, null) && consultas.contatos[0] == null, "Contato alheio ainda bloqueia");
+        Physics.Contato = null;
     }
 }

@@ -57,19 +57,26 @@ namespace UnityEngine
     public static class Physics
     {
         public const int DefaultRaycastLayers = 1;
-        public static int Varreduras;
+        public static int Varreduras, Sobreposicoes;
+        public static Collider Contato;
         public static bool Lotado, Obstruido, SoFrente;
         public static bool Raycast(Vector3 a, Vector3 b, float d, int m, QueryTriggerInteraction i) =>
             throw new NotSupportedException();
         public static bool Linecast(Vector3 a, Vector3 b, out RaycastHit hit, int m, QueryTriggerInteraction i) =>
             throw new NotSupportedException();
         public static int OverlapCapsuleNonAlloc(Vector3 a, Vector3 b, float r, Collider[] c, int m,
-            QueryTriggerInteraction i) => Lotado ? c.Length : 0;
+            QueryTriggerInteraction i)
+        {
+            Sobreposicoes++;
+            if (Contato != null) c[0] = Contato;
+            return Lotado ? c.Length : Contato == null ? 0 : 1;
+        }
         public static int CapsuleCastNonAlloc(Vector3 a, Vector3 b, float r, Vector3 rumo, RaycastHit[] h,
             float d, int m, QueryTriggerInteraction i)
         {
             Varreduras++;
             if (Obstruido) return h.Length;
+            if (Contato != null) { h[0] = new RaycastHit(Contato); return 1; }
             if (!SoFrente || rumo.x < .95f) return 0;
             h[0] = new RaycastHit(new Collider());
             return 1;
@@ -94,20 +101,24 @@ namespace UnityEngine.AI
     {
         public const int AllAreas = -1;
         public static bool Parcial, Parede;
+        public static int Planos, Amostras, Raios;
         public static Vector3 Correcao;
         public static Vector3[] Cantos;
         public static bool CalculatePath(Vector3 a, Vector3 b, int m, NavMeshPath p)
         {
+            Planos++;
             p.status = Parcial ? NavMeshPathStatus.PathPartial : NavMeshPathStatus.PathComplete;
             return true;
         }
         public static bool SamplePosition(Vector3 a, out NavMeshHit h, float r, int m)
         {
+            Amostras++;
             h = new NavMeshHit(a + Correcao);
             return true;
         }
         public static bool Raycast(Vector3 a, Vector3 b, out NavMeshHit h, int m)
         {
+            Raios++;
             h = default;
             return Parede;
         }

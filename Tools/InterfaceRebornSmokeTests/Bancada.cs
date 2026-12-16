@@ -129,6 +129,7 @@ namespace UnityEngine
         class Gamepad
         {
             public static Gamepad current;
+            public static Gamepad[] all=Array.Empty<Gamepad>();
             public bool added=true, enabled=true; public int deviceId=1;
             public Value<Vector2> dpad=new(),leftStick=new(),rightStick=new();
             public Key buttonSouth=new();

@@ -23,8 +23,14 @@ namespace CostaLivre
         private CostaTravessia.PousoLocal travessiaP2;
         private int secondHealth, secondCash;
 
-        private bool CanSplitScreen => worldReady && session?.Online != true && !FreteAtivo && !EstouNaLancha && Gamepad.all.Count >= 2
-            && football == null && !photoActive;
+        private bool CanSplitScreen => DuplaDisponivel(out _, out _);
+
+        private bool DuplaDisponivel(out Gamepad primeiro, out Gamepad segundo)
+        {
+            primeiro = segundo = null;
+            return worldReady && session?.Online != true && !FreteAtivo && !EstouNaLancha
+                && football == null && !photoActive && CostaUi.DuplaLocal(out primeiro, out segundo);
+        }
 
         private void ToggleSplitScreen()
         {
@@ -33,11 +39,8 @@ namespace CostaLivre
                 StopSplitScreen();
                 return;
             }
-            if (!CanSplitScreen)
+            if (!DuplaDisponivel(out primeiroPad, out secondPad))
                 return;
-
-            primeiroPad = Gamepad.all[0];
-            secondPad = Gamepad.all[1];
             LimitarControlesLocais();
 
             var runner = new GameObject("Jogador 2") { layer = LayerMask.NameToLayer("Ignore Raycast") };
@@ -108,13 +111,11 @@ namespace CostaLivre
             CostaUi.PreferredPad = null;
         }
 
-        private static bool ControleConectado(Gamepad pad) => pad != null && pad.added && pad.enabled;
-
         private void LimitarControlesLocais()
         {
             CostaUi.PreferredPad = primeiroPad;
             var devices = new List<InputDevice>(4);
-            if (ControleConectado(primeiroPad)) devices.Add(primeiroPad);
+            if (CostaUi.PadValido(primeiroPad)) devices.Add(primeiroPad);
             if (Keyboard.current != null) devices.Add(Keyboard.current);
             if (Mouse.current != null) devices.Add(Mouse.current);
             if (Touchscreen.current != null) devices.Add(Touchscreen.current);
@@ -144,7 +145,7 @@ namespace CostaLivre
                 StopSplitScreen();
                 return false;
             }
-            if (ControleConectado(primeiroPad) && ControleConectado(secondPad))
+            if (CostaUi.PadValido(primeiroPad) && CostaUi.PadValido(secondPad))
             {
                 if (esperandoControles)
                 {
@@ -169,16 +170,7 @@ namespace CostaLivre
                 LimitarControlesLocais();
             }
 
-            CostaUi.Update(false);
-            foreach (Gamepad pad in Gamepad.all)
-            {
-                if (!ControleConectado(pad) || !pad.buttonSouth.wasPressedThisFrame ||
-                    ControleConectado(primeiroPad) && pad == primeiroPad || ControleConectado(secondPad) && pad == secondPad)
-                    continue;
-                if (!ControleConectado(primeiroPad)) primeiroPad = pad;
-                else secondPad = pad;
-                break;
-            }
+            CostaUi.AtualizarReconexaoLocal(ref primeiroPad, ref secondPad);
             return true;
         }
 
@@ -197,7 +189,7 @@ namespace CostaLivre
             reconectarControlesStyle.fontSize = Mathf.RoundToInt(17f * safe.Scale);
             reconectarBotao ??= new GUIStyle(GUI.skin.button);
             reconectarBotao.fontSize = Mathf.RoundToInt(15f * safe.Scale);
-            string slot = ControleConectado(primeiroPad) ? "2" : "1";
+            string slot = CostaUi.PadValido(primeiroPad) ? "2" : "1";
             GUI.Label(new Rect(panel.x + 12f, y + 8f * safe.Scale, w - 24f, 51f * safe.Scale),
                 L($"Player {slot} · Connect a controller and press A", $"Jogador {slot} · Conecte um controle e aperte A"), reconectarControlesStyle);
             if (CostaUi.Button(new Rect(area.center.x - w * .25f, y + 65f * safe.Scale, w * .5f, 36f * safe.Scale),

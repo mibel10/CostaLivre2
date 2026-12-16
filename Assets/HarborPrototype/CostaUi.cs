@@ -24,7 +24,45 @@ namespace CostaLivre
 
         internal static Gamepad PreferredPad { get; set; }
         internal static Gamepad PadDosAtalhos { get; set; }
-        private static bool PadValido(Gamepad pad) => pad != null && pad.added && pad.enabled;
+        internal static bool PadValido(Gamepad pad) => pad != null && pad.added && pad.enabled;
+
+        internal static bool DuplaLocal(out Gamepad primeiro, out Gamepad segundo)
+        {
+            primeiro = segundo = null;
+            foreach (Gamepad pad in Gamepad.all)
+            {
+                if (!PadValido(pad) || pad == primeiro) continue;
+                if (primeiro == null)
+                    primeiro = pad;
+                else
+                {
+                    segundo = pad;
+                    return true;
+                }
+            }
+            primeiro = null;
+            return false;
+        }
+
+        internal static void AtualizarReconexaoLocal(ref Gamepad primeiro, ref Gamepad segundo)
+        {
+            // A de um controle novo ocupa uma vaga. Não entregar o mesmo A
+            // ao botão "Encerrar 2P", que já pode estar com foco na TV.
+            bool assumiu = false;
+            if (Application.isFocused)
+            {
+                foreach (Gamepad pad in Gamepad.all)
+                {
+                    if (!PadValido(pad) || pad == primeiro || pad == segundo || !pad.buttonSouth.wasPressedThisFrame)
+                        continue;
+                    if (!PadValido(primeiro)) primeiro = pad;
+                    else if (!PadValido(segundo)) segundo = pad;
+                    else break;
+                    assumiu = true;
+                }
+            }
+            Update(assumiu, confirmTouchOnRelease: true, scope: 743, permitirTeclado: true);
+        }
 
         // Controle desconectado/desabilitado não bloqueia o fallback para o próximo controle.
         internal static Gamepad MenuPad

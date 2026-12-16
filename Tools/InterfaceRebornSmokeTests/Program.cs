@@ -36,6 +36,7 @@ static class Jornada
         else if (perfil == "Xbox") Controle();
         else Desktop();
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
+        if (perfil=="Xbox") ReconectarDupla();
         Simultaneos();
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
     }
@@ -280,6 +281,47 @@ static class Jornada
         return dedo;
     }
     static void Dedos(params Finger[] amostras)=>Touchscreen.current=new(){touches=amostras};
+
+    static void ReconectarDupla()
+    {
+        var p1=new Gamepad {deviceId=101,added=false};
+        var p2=new Gamepad {deviceId=102};
+        var novo=Gamepad.current=new Gamepad {deviceId=103};
+        CostaUi.PreferredPad=p1;
+        bool QuadroDaEspera()
+        {
+            Time.frameCount++; Time.unscaledTime+=.25f;
+            CostaUi.AtualizarReconexaoLocal(ref p1,ref p2);
+            return CostaUi.Button(A,"Encerrar 2P",estilo);
+        }
+        var desligado=new Gamepad{deviceId=104,enabled=false};
+        Gamepad.all=new[]{p1,p2,desligado};
+        Ver(!CostaUi.DuplaLocal(out var um,out var dois) && um==null && dois==null,"não iniciar 2P com controle desabilitado");
+        Gamepad.all=new[]{p1,p2,desligado,novo};
+        Ver(CostaUi.DuplaLocal(out um,out dois) && um==p2 && dois==novo,"dois controles ativos em ordem");
+        Ver(!QuadroDaEspera() && !QuadroDaEspera() && CostaUi.Hovering(A),"foco de reconexão 2P");
+        novo.buttonSouth.wasPressedThisFrame=true;
+        Ver(!QuadroDaEspera() && p1==novo && p2.deviceId==102,"o mesmo A não pode entrar e encerrar 2P");
+        CostaUi.PreferredPad=novo;
+        novo.buttonSouth.wasPressedThisFrame=false;
+        p2.enabled=false;
+        Ver(!QuadroDaEspera() && !QuadroDaEspera(),"aguardar segundo controle");
+        novo.buttonSouth.wasPressedThisFrame=true;
+        Ver(QuadroDaEspera() && !p2.enabled,"controle do P1 pode encerrar sem roubar vaga");
+        var substituto=new Gamepad{deviceId=105};
+        Gamepad.all=new[]{p1,substituto};
+        novo.buttonSouth.wasPressedThisFrame=false;
+        substituto.buttonSouth.wasPressedThisFrame=true;
+        Application.isFocused=false;
+        Ver(!QuadroDaEspera() && !p2.enabled,"não atribuir segundo controle em segundo plano");
+        Application.isFocused=true;
+        Ver(!QuadroDaEspera() && p2==substituto && p1==novo,"atribuir segundo controle ao recuperar o foco");
+        p1=p2=null;
+        novo.buttonSouth.wasPressedThisFrame=true;
+        Ver(!QuadroDaEspera() && p1==novo && p2==substituto,"repor dois controles simultâneos");
+        Gamepad.all=Array.Empty<Gamepad>();
+        CostaUi.PreferredPad=Gamepad.current=null;
+    }
 
     static void MochilaDesktopOuTv(bool tv)
     {

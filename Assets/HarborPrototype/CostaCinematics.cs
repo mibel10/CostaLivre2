@@ -50,7 +50,7 @@ namespace CostaLivre
         internal bool CorteFotografico => Active && corteFotografico == Time.frameCount;
         private bool Dupla => !narracao && interlocutor != null && interlocutor != actor;
         internal Vector3 FocoDoPlano { get; private set; }
-        private bool temFoco, planoFechado;
+        private bool temFoco;
         private GUIStyle caption, skip;
         private readonly GUIContent medirLegenda = new();
         private float fimLegenda, larguraMedida, alturaMedida;
@@ -65,7 +65,7 @@ namespace CostaLivre
             clips != null && clips[^1] != null && sequence.shots?.Length == clips.Length - 2 &&
             legendas != null && (sequence.lines?.Length ?? 0) == legendas.Length;
         internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
-        internal bool FocusActive => Active && VinculosValidos && temFoco && planoFechado && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
+        internal bool FocusActive => Active && VinculosValidos && temFoco && !CartaoInicialVisivel && skipElapsed < 0f;
 
         internal CostaCinematics(Camera camera, Transform parent, Func<Vector3, Vector3, float, float> medirBraco,
             Func<bool> reduzirMovimento)
@@ -287,6 +287,12 @@ namespace CostaLivre
                     // corte. Não reter a tela preta nem uma fala já encerrada.
                     mascara = 0f;
                     subtitle = "";
+                    temFoco = false;
+                    if (planoFotografico != clips.Length - 1)
+                    {
+                        corteFotografico = Time.frameCount;
+                        planoFotografico = clips.Length - 1;
+                    }
                     if (voice.isPlaying) voice.Stop();
                     DevolverCamera();
                     return;
@@ -327,24 +333,21 @@ namespace CostaLivre
 
             bool suave = reduzirMovimento();
             int anterior = -1, atual = -1;
+            (Vector3 alvo, bool fechado) origem = default, destino = default;
             temFoco = false;
             for (int i = 0; i < clips.Length; i++)
             {
-                if (time < clips[i].start || time > clips[i].end) continue;
+                if (!CostaPlanos.EmQuadro(time, clips[i].start, clips[i].end)) continue;
+                if (cameras[i] == null)
+                    throw new InvalidOperationException("Câmera do plano indisponível.");
                 anterior = atual;
                 atual = i;
+                origem = destino;
+                destino = default; // Entrada e saída de gameplay não têm foco de cinema.
                 if (i == 0 || i == clips.Length - 1) continue;
                 var shot = sequence.shots[i - 1];
                 float t = suave ? .5f : CostaPlanos.Entrada((time - (float)clips[i].start) / shot.seconds);
-                Vector3 alvo = Enquadrar(i, shot, t);
-                if (temFoco)
-                {
-                    float peso = PesoDaTroca(time, anterior, atual);
-                    if (Corte(anterior, atual, suave)) peso = peso < .5f ? 0f : 1f;
-                    alvo = Vector3.Lerp(FocoDoPlano, alvo, peso);
-                }
-                FocoDoPlano = alvo;
-                temFoco = true;
+                destino = Enquadrar(i, shot, t);
             }
 
             interlocutor?.Animate(HarborCharacter.Motion.Idle, tempoAmostrado: Mathf.Min(.1f, Time.unscaledDeltaTime));
@@ -419,7 +422,15 @@ namespace CostaLivre
             director.time = time;
             director.Evaluate();
             brain.ManualUpdate();
-            MontarTransicao(time, anterior, atual, suave);
+            var troca = MontarTransicao(time, anterior, atual, suave);
+            if (atual >= 0)
+            {
+                temFoco = troca.Dominante == anterior ? origem.fechado : destino.fechado;
+                if (temFoco)
+                    FocoDoPlano = anterior > 0 && atual < clips.Length - 1
+                        ? Vector3.Lerp(origem.alvo, destino.alvo, troca.Peso)
+                        : troca.Dominante == anterior ? origem.alvo : destino.alvo;
+            }
             if (CartaoInicialVisivel)
                 CostaTitleBackdrop.EnquadrarCalado(camera);
             if (usarCartaoInicial && !suave)
@@ -493,13 +504,12 @@ namespace CostaLivre
                 olho += (olho - alvo).normalized * marca.recuo;
         }
 
-        private Vector3 Enquadrar(int indice, CostaCinematic.Shot shot, float fase)
+        private (Vector3 alvo, bool fechado) Enquadrar(int indice, CostaCinematic.Shot shot, float fase)
         {
             Compor(indice, shot, fase, lado, out var foco, out var olho);
             Vector3 eixo = olho - foco;
             if (eixo.sqrMagnitude < .01f) eixo = -actor.Root.forward;
             float alcance = eixo.magnitude;
-            planoFechado = alcance <= 12f;
             eixo /= alcance;
             float livre = medirBraco(foco, eixo, alcance);
             if (!float.IsFinite(livre)) livre = alcance;
@@ -507,7 +517,7 @@ namespace CostaLivre
             Vector3 cima = Mathf.Abs(eixo.y) > .999f ? actor.Root.forward : Vector3.up;
             Position(indice, foco + eixo * livre, Quaternion.LookRotation(-eixo, cima),
                 CostaPlanos.Lente(shot.fieldOfView, camera.aspect, alcance, livre));
-            return foco;
+            return (foco, alcance <= 12f);
         }
 
         private float PesoDaTroca(float tempo, int de, int para) =>
@@ -537,28 +547,23 @@ namespace CostaLivre
         // quando ambas as posições são livres. Nessas janelas a montagem
         // corta no eixo; na ida/volta à gameplay, corta encoberta. A Timeline
         // continua dirigindo os movimentos curtos e as dissoluções normais.
-        private void MontarTransicao(float tempo, int de, int para, bool suave)
+        private CostaPlanos.Troca MontarTransicao(float tempo, int de, int para, bool suave)
         {
             mascara = 0f;
-            if (para < 0) return;
-            if (de < 0 || cameras[de] == null || cameras[para] == null || !Corte(de, para, suave))
-            {
-                if (de < 0 && planoFotografico >= 0 && para != planoFotografico &&
-                    clips[para].start >= clips[planoFotografico].end - .001)
-                    corteFotografico = Time.frameCount;
-                planoFotografico = para;
-                return;
-            }
-            float t = PesoDaTroca(tempo, de, para);
-            int indice = t < .5f ? de : para;
-            if (planoFotografico != indice)
+            if (para < 0) return default;
+            bool corte = de >= 0 && Corte(de, para, suave);
+            float t = de < 0 ? 1f : PesoDaTroca(tempo, de, para);
+            var troca = new CostaPlanos.Troca(planoFotografico, de, para, t, corte, CartaoInicialVisivel);
+            if (troca.Reiniciar)
                 corteFotografico = Time.frameCount;
-            planoFotografico = indice;
-            var plano = cameras[indice];
+            planoFotografico = troca.Historico;
+            if (!corte) return troca;
+            var plano = cameras[troca.Dominante];
             camera.transform.SetPositionAndRotation(plano.transform.position, plano.transform.rotation);
             camera.fieldOfView = plano.Lens.FieldOfView;
             if (!suave && (de == 0 || para == clips.Length - 1))
                 mascara = CostaPlanos.Mascara(t);
+            return troca;
         }
 
         private Vector3 World(Vector3 offset) => anchor.position + anchor.rotation * offset;

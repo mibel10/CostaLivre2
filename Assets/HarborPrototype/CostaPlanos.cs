@@ -114,6 +114,30 @@ namespace CostaLivre
         internal static bool CorteLongo(float distanciaQuadrada, float angulo) =>
             distanciaQuadrada > 16f || angulo > 68f;
 
+        // No limite exato de um corte seco, só a próxima câmera está em cena.
+        internal static bool EmQuadro(double tempo, double inicio, double fim) =>
+            tempo >= inicio && tempo < fim;
+
+        // A câmera dominante determina o foco. Já o histórico de uma fusão
+        // contínua passa ao novo plano desde o primeiro quadro misturado.
+        // Se uma atualização do host saltar a janela inteira, não houve fusão.
+        internal readonly struct Troca
+        {
+            private const int Cartao = -2;
+            internal readonly int Dominante, Historico;
+            internal readonly float Peso;
+            internal readonly bool Reiniciar;
+
+            internal Troca(int ultimo, int de, int para, float fase, bool cortar, bool cartao)
+            {
+                Peso = de < 0 ? 1f : cortar ? (fase < .5f ? 0f : 1f) : fase;
+                Dominante = Peso < .5f ? de : para;
+                Historico = cartao ? Cartao : cortar ? Dominante : para;
+                bool fusao = !cartao && de >= 0 && !cortar && ultimo == de;
+                Reiniciar = ultimo != -1 && ultimo != Historico && !fusao;
+            }
+        }
+
         internal static float Mascara(float fase)
         {
             if (!float.IsFinite(fase)) return 0f;

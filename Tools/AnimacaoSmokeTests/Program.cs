@@ -153,6 +153,8 @@ for (int i = 0; i <= 100; i++)
         "simetria do corte e retorno");
 }
 
+Cortes.Verificar(Exigir);
+
 int AmostrarMontagem()
 {
     int soma = 0;
@@ -161,6 +163,7 @@ int AmostrarMontagem()
         float fase = i % 100 * .01f;
         soma += primeira.Texto(4.8f * fase).Length + (outra.Resposta(primeira, 1) ? 1 : 0);
         soma += (int)(CostaPlanos.Lente(34, 1.2f, 2, fase) + CostaPlanos.Mascara(fase));
+        soma += new CostaPlanos.Troca(1, 1, 2, fase, (i & 1) == 0, false).Dominante;
     }
     return soma;
 }

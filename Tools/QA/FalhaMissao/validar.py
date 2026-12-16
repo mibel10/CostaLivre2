@@ -30,6 +30,8 @@ def morte(inicio, fim):
 # ramo vehicleMotion.Active; o percurso da prisão já está após o menu/F5.
 veiculos = jogo("bool pendingVehicleSync = false;", "bool mochila = (car == null")
 apos_frota = veiculos.split("\n            }\n", 1)[1]
+depoisDoDisparo = jogo("                else if (!contractCombat)\n                    StartPursuit(0.25f, combat: true);",
+                       "            hostages?.Update(").split("\n            }\n", 1)[1]
 codigo = """
 partial class Bancada
 {
@@ -44,6 +46,12 @@ partial class Bancada
     void AposFrota(bool pendingVehicleSync)
     {
 """ + apos_frota + """
+        movimentou = true;
+    }
+    void AposDisparo()
+    {
+""" + depoisDoDisparo + """
+        fezSeguranca = true;
         movimentou = true;
     }
     void AposSeguranca()

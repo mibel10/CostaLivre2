@@ -32,8 +32,35 @@ partial class Bancada
     void AbrirFalhaDaCampanha() { falhasAbertas++; SetCursor(false); }
     void RespawnAtHospital(bool fromContract) { hospital++; encerrouContrato = fromContract; }
 
+    bool fezSeguranca;
+
+    static void TestarFalhaComVida()
+    {
+        foreach (bool online in new[] { false, true })
+        foreach (bool falha in new[] { false, true })
+        {
+            var jogo = new Bancada { emMissao = true };
+            jogo.campaignRunner.Failed = falha; // o acerto no aliado já chamou Fail
+            jogo.session.Online = online;
+            jogo.encounter.Health = 75;
+            // O mouse estava capturado quando aconteceu o acerto.
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            jogo.AposDisparo();
+            bool esperaFalha = falha && !online;
+            jogo.Exigir(jogo.falhasAbertas == (esperaFalha ? 1 : 0) && !jogo.deathScreen.Active,
+                "acerto em aliado não abriu diretamente o resultado da missão");
+            jogo.Exigir(jogo.fezSeguranca != esperaFalha && jogo.movimentou != esperaFalha,
+                "segurança ou interação no quadro da falha da missão");
+            jogo.Exigir(Cursor.visible == esperaFalha &&
+                Cursor.lockState == (esperaFalha ? CursorLockMode.None : CursorLockMode.Locked),
+                "cursor não mudou junto da falha");
+        }
+    }
+
     static void TestarOutrosDanos()
     {
+        TestarFalhaComVida();
         foreach (int dano in new[] { 9, 30, 45, 50 })
         foreach (int caso in Enumerable.Range(0, 32))
         {

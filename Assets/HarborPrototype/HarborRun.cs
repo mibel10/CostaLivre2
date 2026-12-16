@@ -3434,6 +3434,14 @@ namespace CostaLivre
                     StartPursuit(0.25f, combat: true);
             }
 
+            // Atingir um aliado pode falhar a missão sem zerar a vida do jogador.
+            // Não processe segurança, saques ou outra interação depois disso.
+            if (FalhaDaCampanhaAtiva)
+            {
+                AbrirFalhaDaCampanha();
+                return;
+            }
+
             hostages?.Update(player.transform.position, followCamera, aiming, arsenal.HasFirearm, pitch,
                 shotFiredThisFrame, Time.deltaTime,
                 alarmeSilencioso,

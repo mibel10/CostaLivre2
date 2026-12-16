@@ -5,3 +5,5 @@
 01h00: 01, 02, 03, 04, 05 e 07 ativos. 06 encerrou a primeira onda após integração e ensaio A/B; pendente confirmar cores e custo no Player. 08–18 ainda na fila.
 
 Onda em rotação: 01 e 05 concluíram a rodada. 08 assumiu colisão de atalhos remapeados, 09 assumiu continuidade de fase entre caminhada/corrida. Nove auxiliares únicos iniciados até aqui.
+
+01h10: 01 retomou save; 03 e 04 concluíram rodada; 07 e 09 ainda ativos; 08 concluiu a rodada; 10, 16 e 18 iniciaram. Seis auxiliares ativos após rotação: 01, 07, 09, 10, 16, 18.

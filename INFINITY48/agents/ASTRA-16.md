@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: aguardar vaga e consultar fila de integração.
 - Próxima ação: selecionar escopo verificável ao assumir a frente
+
+Iniciado: QA independente da revisão integrada, começando por controles, morte, colisão e destructibles. Nenhum teste concluído ainda nesta frente.

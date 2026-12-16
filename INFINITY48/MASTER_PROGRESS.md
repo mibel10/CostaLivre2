@@ -25,3 +25,11 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 - 05.3 `85bda316fbc2cec4313e0423ff8422224fa64326`: encerra incêndio de veículo tomado no trânsito em solo.
 - 02.2 `20e8273d76980ade9c33050886e8c228c3e59633`: dano fatal fora de contrato agora entra no fluxo de morte/hospital, sem alterar autoridade online.
 - 03.2 `410a6e40681e14049c0b56f166b8f9384f241b19`: reaproveita memória das janelas em sequência na coleta do Android. Nove commits de código integrados até aqui. O patch de save não está na main.
+
+## 01h10 · seis novos lotes
+
+- 07: concreto restaura cor/alpha e bloco visual (`c397c4d4d1fc5c0e22e722ffbad9bcd0576f89ab`).
+- 04: mais duplas de pedestres têm vez e diálogos pausam em emergências (`262596c5735e3071b3bcd353a31dcb837ce986a8`).
+- 03: laudo Android rejeita medições incompatíveis (`efe10aadc7a7a1d95305c47b29067293664ef32a`) e adaptativo reconhece lentidão contínua (`ae3050db1c98fae23fd5e12e5dfa13b47195d2de`).
+- 08: chat/troca de banco não conflitam com o remapeamento (`70be2d3fe3dc9e2644dc80f5dc044de271569cd4`).
+- 18: validador reconhece nome URI no APPX (`f70019d97132687f6d68012322a86c657aead8dc`). Nova Xbox #64, run 49715667464 explicitamente autorizada pelo pedido anterior; artefato novo pendente. Total: 15 commits de código e 12 auxiliares únicos até aqui.

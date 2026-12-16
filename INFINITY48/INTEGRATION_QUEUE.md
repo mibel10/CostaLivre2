@@ -11,3 +11,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 02.1, 04.1 e 03.1 integrados em `c41cf2cbe4a4088ccec2b94a3dc23faf7dc8fa23`, `f1a168af261873ed067091a7502ab843962e9012`, `1c9eaa28796fb1cf41e817da25e60da4b7f7cd53`. 01 apresentou patch de save; aguarda checagem de recuperação concorrente. 07 em diagnóstico, sem patch publicado.
 
 - 05.3, 02.2 e 03.2 integrados; save 01 retido, revisão cruzada reproduziu sessão que lê backup mas não recupera a capacidade de gravar após erro transitório. Não publicar até resolução do fluxo de recuperação.
+
+- 07.1, 04.2, 03.3, 03.4, 08.1 e 18.1 integrados. Fila seguinte: 07.2 visibilidade em tela dividida, 08.2 remapeamento legado, 09 mixer. Save continua retido até revisão do fluxo de reabertura.

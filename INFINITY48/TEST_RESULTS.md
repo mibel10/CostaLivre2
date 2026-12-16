@@ -13,3 +13,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Falha solo, 84 verificações, 0 falhas na integração (15 falhas em 84 antes, na bancada de referência). Pedestres: 176.402 verificações .NET. Cadência Android: 275.310 verificações de desempenho; janela simulada a 90 Hz com limite 60 deixou de marcar pressão indevida.
 
 - Integração desta revisão: condução 157/157 (.NET com contatos injetados), falha/morte 602/602, desempenho 276.680 verificações. Sem Unity ou FPS medido.
+
+- Conversas: 177.311 verificações de moradores. Nos cenários isolados 24/36/52, duplas atendidas 4→12, 4→18, 6→26. Concreto: regressão de cor e reset passou em bancada. Android adaptativo: 276.730 verificações .NET, 21 Python. Controles: lote 1, 1.400 verificações em cinco perfis. Estrutura de APPX: 20 regressões Python e APPX oficial anterior, sem teste em console.

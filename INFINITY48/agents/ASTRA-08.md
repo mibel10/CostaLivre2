@@ -10,3 +10,5 @@
 - Próxima ação: selecionar escopo verificável ao assumir a frente
 
 Iniciado em GPT-6.3 Astra / Persistente. Investigará atalhos de chat/banco em conflito com teclado remapeado, preservando controles móveis e Xbox. Ainda sem patch aceito.
+
+Lote 1 `70be2d3fe3dc9e2644dc80f5dc044de271569cd4`: `Assets/HarborPrototype/CostaBindings.cs`, `Assets/HarborPrototype/HarborMenu.cs`, `Tools/QA/Controles/Bancada.cs`. 1.400 verificações integradas. Lote 2 entregue para revisão quando integrar próximo conjunto; vaga cedida à 16.

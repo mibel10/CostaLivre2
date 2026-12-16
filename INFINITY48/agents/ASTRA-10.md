@@ -8,3 +8,5 @@
 - Testes: nenhum concluído nesta frente.
 - Dependências e bloqueios: aguardar vaga e consultar fila de integração.
 - Próxima ação: selecionar escopo verificável ao assumir a frente
+
+Iniciado: avaliar eliminação de cópia TextAsset dos leitores CLM2/CLV1. Verificar tempo de vida e equivalência bit a bit. Nenhum patch integrado ainda.

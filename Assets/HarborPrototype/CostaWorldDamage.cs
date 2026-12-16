@@ -303,10 +303,16 @@ namespace CostaLivre
             if (!IsKnocked)
                 return;
             float now = Time.time;
-            if (now >= settleAt && rb != null && !rb.isKinematic)
+            if (now >= settleAt)
             {
-                rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
-                rb.isKinematic = true;
+                // O Rigidbody pode ter sido retirado ou já colocado em repouso.
+                // A colisão do obstáculo termina uma vez, independentemente disso.
+                settleAt = float.PositiveInfinity;
+                if (rb != null && !rb.isKinematic)
+                {
+                    rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+                    rb.isKinematic = true;
+                }
                 if (propCollider != null)
                     propCollider.enabled = false;
             }

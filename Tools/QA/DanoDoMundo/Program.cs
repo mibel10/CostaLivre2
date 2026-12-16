@@ -236,3 +236,18 @@ Time.instante += 45f;
 tick();
 Exigir(!prop.IsKnocked && !prop.enabled, "sem câmera não deixa objeto registrado");
 Console.WriteLine($"OK: duas telas, 1.000 consultas de retorno, {bytes} bytes, câmeras auxiliares e sem câmera.");
+
+// Interromper a simulação externa não pode deixar um obstáculo deitado com colisão.
+for (int i = 0; i < 2; i++)
+{
+    Time.instante += 1f;
+    prop.KnockDown(Vector3.forward, default);
+    if (i == 0) UnityEngine.Object.Destroy(poste.corpo);
+    else poste.corpo.isKinematic = true;
+    Time.instante += 3.5f;
+    tick();
+    Exigir(!col.enabled && prop.IsKnocked, "desativa colisor mesmo sem corpo dinâmico no repouso");
+    CostaKnockdownProp.RestoreAll();
+    Exigir(col.enabled && poste.layer == 9 && !prop.IsKnocked, "recupera colisão depois da interrupção");
+}
+Console.WriteLine("OK: recuperação do colisor com corpo destruído ou já cinemático.");

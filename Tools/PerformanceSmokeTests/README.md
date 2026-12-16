@@ -223,6 +223,13 @@ e pico de memória alocada pelo Unity (não é RSS nem VRAM). Ausência de
 amostras ou denominador nulo não vira ganho: o laudo marca a meta inconclusiva
 quando a cobertura não é total.
 
+A cadência do Android é conferida contra a tela e o limite solicitado, com
+a mesma regra do jogo. Por exemplo, 60 solicitados em 90 Hz produzem alvo 45:
+é um ensaio válido para análise, mas não comprova 60 FPS. Uma janela em que
+o alvo informado contradiz o modo da tela é inválida. Os mínimos de 1% e 0,1%
+ficam como N/D se uma janela da rota não tiver 100 ou 1.000 amostras,
+respectivamente. Memória indisponível não é relatada como pico zero.
+
 - **0**: pelo menos 20 ciclos; em **cada janela de B** pedido e alvo de 60,
   média ≥60 FPS, P95 ≤1000/60 ms, P99 ≤2000/60 ms e nenhum quadro ≥50 ms.
   No A/B exige também redução ≥40% de draw calls e ≥30% de memória Unity

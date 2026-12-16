@@ -29,6 +29,17 @@ def ler(arquivo):
         return json.load(f)
 
 
+def cadencia_efetiva(pedido, hz):
+    # Mesma regra de CostaCadenciaMobile.Efetiva: divisores da tela, inclusive
+    # a tolerância para modos como 60,01 Hz e o arredondamento final para cima em .5.
+    exigir(type(pedido) is int and 1 <= numero(hz) <= 1000, "cadência de tela inválida")
+    if pedido <= 0:
+        pedido = 30
+    multiplo = max(1, round(hz / pedido))
+    divisor = multiplo if abs(hz - multiplo * pedido) <= .05 else max(1, math.ceil(hz / pedido))
+    return max(1, math.floor(hz / divisor + .5))
+
+
 def conferir_janela(registro, coleta, i, anterior):
     p, m = registro["percurso"], registro["medicao"]
     validar(m)
@@ -44,11 +55,18 @@ def conferir_janela(registro, coleta, i, anterior):
            "buildGuid ausente")
     for k in ("modelo", "sistema", "bateria"):
         exigir(isinstance(p[k], str) and p[k].strip(), f"sem {k}")
-    exigir(numero(p["telaHz"]) > 0 and type(p["fpsPedido"]) is int and type(p["vsync"]) is int,
-           "cadência de tela inválida")
+    exigir(type(p["vsync"]) is int, "vsync inválido")
+    efetiva = cadencia_efetiva(p["fpsPedido"], p["telaHz"])
+    exigir(efetiva == m["alvoFps"], f"alvo incompatível com a tela e o limite: esperado {efetiva} FPS")
     exigir(m["fpsMedio"] <= 1.025 * min(p["telaHz"], m["alvoFps"]), "cadência acima do modo de tela ou alvo")
     for k in ("cargaInicio", "cargaFim"):
         exigir(numero(p[k]) == -1 or 0 <= p[k] <= 1, f"{k} inválida")
+    exigir(p["cargaInicio"] == -1 or p["cargaInicio"] > .10, "bateria insuficiente no início da janela")
+    for k in ("memoriaUnityInicioMiB", "memoriaUnityFimMiB"):
+        exigir(0 <= numero(m[k]) <= m["memoriaUnityPicoMiB"], "pico de memória inconsistente")
+    for k, minimo, limite in (("fpsPior1", 100, m["fpsMedio"]), ("fpsPior01", 1000, m["fpsPior1"])):
+        exigir((0 < m[k] <= limite + .001) if m["amostras"] >= minimo else m[k] == 0,
+               f"{k} incompatível com a série")
     inicio, fim = numero(p["inicioS"]), numero(p["fimS"])
     exigir(0 <= inicio - anterior <= 5 and 34.98 <= fim - inicio <= 42,
            "pausa, relógio ou aquecimento incompatível")
@@ -149,21 +167,28 @@ def passa(m):
 
 def relatar(serie):
     coleta, rodadas = serie
+    tela = rodadas[0]["percurso"]
     linhas = [f'{coleta["revisao"]} · build {rodadas[0]["medicao"]["buildGuid"]}',
+              f'Tela {tela["telaHz"]:.3f} Hz · pedido {tela["fpsPedido"]} FPS · alvo efetivo {rodadas[0]["medicao"]["alvoFps"]} FPS',
               f'{len(rodadas)} janelas · {len(rodadas)*30} s medidos · {rodadas[-1]["percurso"]["fimS"]:.1f} s totais']
     for i, (nome, *_) in enumerate(ROTAS):
         grupo = rodadas[i::3]
         ms = [r["medicao"] for r in grupo]
         fps = [m["fpsMedio"] for m in ms]
-        lows = [m["fpsPior1"] for m in ms if m["amostras"] >= 100 and m["fpsPior1"] > 0]
-        low = f"{min(lows):.2f}" if len(lows) == len(ms) else "N/D"
+        def minimo_disponivel(campo):
+            valor = min(m[campo] for m in ms)
+            return f"{valor:.2f}" if valor > 0 else "N/D"
+
+        picos = [m["memoriaUnityPicoMiB"] for m in ms]
+        pico = f"{max(picos):.1f} MiB" if min(picos) > 0 else "N/D"
         termica = max(r["percurso"]["termicoMaximo"] for r in grupo)
         linhas += [
-            f'{nome}: FPS mediano {median(fps):.3f}, mínimo {min(fps):.3f}, 1% low mínimo {low}, '
+            f'{nome}: FPS mediano {median(fps):.3f}, mínimo {min(fps):.3f}, '
+            f'1% low mínimo {minimo_disponivel("fpsPior1")}, 0,1% low mínimo {minimo_disponivel("fpsPior01")}, '
             f'primeira → última {fps[0]:.3f} → {fps[-1]:.3f}',
             f'  P95/P99 máximos {max(m["p95Ms"] for m in ms):.3f}/{max(m["p99Ms"] for m in ms):.3f} ms · '
             f'≥50 ms {sum(m["atrasos"]["acima50ms"] for m in ms)} · '
-            f'pico Unity {max(m["memoriaUnityPicoMiB"] for m in ms):.1f} MiB · '
+            f'pico Unity {pico} · '
             f'GC0 {sum(m["gcGeracao0"] for m in ms)} · térmico máx. {termica if termica >= 0 else "N/D"} · '
             f'escala {min(m["escalaMin"] for m in ms)}–{max(m["escalaMax"] for m in ms)}%']
         if len(fps) >= 20:

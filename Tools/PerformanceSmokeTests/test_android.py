@@ -29,7 +29,8 @@ def janela(i, c, fps=60):
     m = medicao()
     dt = 1000/fps
     m.update(buildGuid=c["revisao"][:32], gcGeracao0=0, inicio=dict(x=x, y=0, z=z), distanciaAmostrada=30*velocidade,
-             mediaMs=dt, p95Ms=dt, p99Ms=dt, fpsMedio=fps, amostras=30*fps, fpsPior1=fps, fpsPior01=fps)
+             memoriaUnityInicioMiB=58, memoriaUnityFimMiB=62, mediaMs=dt, p95Ms=dt, p99Ms=dt,
+             fpsMedio=fps, amostras=30*fps, fpsPior1=fps, fpsPior01=fps if 30*fps >= 1000 else 0)
     m["atrasos"].update(amostras=30*fps, picoMs=dt)
     for j, t in enumerate(m["trechos"], 1):
         t["medicao"].update(amostras=fps, picoMs=dt)
@@ -147,6 +148,42 @@ class Roteiro(unittest.TestCase):
             r["medicao"]["trechos"][8]["fim"][k] = v
             with self.subTest(i=i,k=k), self.assertRaises(ValueError):
                 laudo.conferir_janela(r, c, i, 35*i)
+
+    def test_cadencia_confere_com_painel_e_limite(self):
+        c = coleta()
+        for pedido, hz, alvo in ((60, 90, 45), (90, 120, 60), (45, 60, 30), (60, 144, 48),
+                                 (60, 60.01, 60), (60, 59.94, 60), (-1, 120, 30), (60, 85, 43)):
+            with self.subTest(pedido=pedido, hz=hz):
+                r = janela(0, c, alvo)
+                r["percurso"].update(fpsPedido=pedido, telaHz=hz)
+                r["medicao"]["alvoFps"] = alvo
+                self.assertEqual(laudo.conferir_janela(r, c, 0, 0), 35)
+        r = janela(0, c)
+        r["percurso"]["telaHz"] = 90
+        with self.assertRaisesRegex(ValueError, "esperado 45 FPS"):
+            laudo.conferir_janela(r, c, 0, 0)
+        for hz in (0, float("inf"), float("nan"), 1001, True):
+            with self.subTest(hz=hz), self.assertRaises(ValueError):
+                laudo.cadencia_efetiva(60, hz)
+
+    def test_nao_certifica_telemetria_contraditoria(self):
+        c = coleta()
+        for secao, k, v in (("percurso", "cargaInicio", .1), ("medicao", "memoriaUnityPicoMiB", 61),
+                            ("medicao", "memoriaUnityFimMiB", -1), ("medicao", "fpsPior01", 61),
+                            ("medicao", "fpsPior1", 0), ("medicao", "fpsPior1", 65)):
+            r = janela(0, c)
+            r[secao][k] = v
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                laudo.conferir_janela(r, c, 0, 0)
+        rs = [janela(i, c, 30) for i in range(3)]
+        for i, r in enumerate(rs):
+            r["medicao"].update(memoriaUnityInicioMiB=0, memoriaUnityFimMiB=0, memoriaUnityPicoMiB=0)
+            laudo.conferir_janela(r, c, i, i * 35)
+        codigo, texto = laudo.relatar((c, rs))
+        self.assertEqual(codigo, 1)
+        self.assertIn("0,1% low mínimo N/D", texto)
+        self.assertIn("pico Unity N/D", texto)
+        self.assertIn("alvo efetivo 60 FPS", texto)
 
     def test_nao_arredonda_para_sessenta(self):
         m = janela(0, coleta())["medicao"]

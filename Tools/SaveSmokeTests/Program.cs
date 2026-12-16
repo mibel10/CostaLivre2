@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using CostaLivre;
 static void Check(bool actual, string why) { if (!actual) throw new InvalidOperationException(why); }
 for (int angulo = -180; angulo <= 180; angulo += 5)
@@ -70,6 +71,74 @@ try {
     falharMovimento = false;
     Check(falhaEntreDeleteEMove.Gravar(new byte[] { 14 }) && Latest()[0] == 14,
         "same writer retries successfully without reload after failed rename");
+    // Formato legado independente: Int64 little-endian, SHA-256(revisão || dados), dados.
+    static byte[] Geracao(long numero, byte[] dados)
+    {
+        using var fluxo = new MemoryStream();
+        using var writer = new BinaryWriter(fluxo);
+        writer.Write(numero);
+        writer.Write(dados);
+        var hash = SHA256.HashData(fluxo.ToArray());
+        fluxo.Position = sizeof(long);
+        writer.Write(hash);
+        writer.Write(dados);
+        return fluxo.ToArray();
+    }
+
+    var antigo = Geracao(256, new byte[] { 21 });
+    var recente = Geracao(257, new byte[] { 22 });
+    File.WriteAllBytes(path + ".0", antigo);
+    File.WriteAllBytes(path + ".1", recente);
+    int validacoes = 0;
+    byte[] Validar(byte[] dados) { validacoes++; return dados; }
+    Check(save.Ler(Validar)[0] == 22 && validacoes == 1, "não desserializa o slot antigo quando o novo é válido");
+    Check(save.Ler(x => x[0] == 22 ? null : x)[0] == 21, "fallback após rejeição lógica do slot novo");
+    Check(save.Ler(x => x[0] == 22 ? throw new IOException("erro de leitura") : x)[0] == 21,
+        "erro recuperável no candidato preferido");
+    Check(save.Ler(x => x[0] == 22 ? throw new FileNotFoundException() : x)[0] == 21 &&
+        !save.Gravar(new byte[] { 25 }), "suposta ausência durante a leitura também exige recarregar os selos");
+    File.WriteAllBytes(path + ".1", Geracao(256, new byte[] { 23 }));
+    Check(Latest()[0] == 21 && save.Ler(x => x[0] == 21 ? null : x)[0] == 23, "empate prioriza .0 somente se válido");
+    File.WriteAllBytes(path + ".0", Geracao(258, new byte[] { 24 }));
+    Check(save.Ler(Validar)[0] == 24 && validacoes == 2, "ordem inversa aceita o primeiro sem duplicar trabalho");
+    File.WriteAllBytes(path + ".1", recente);
+    Check(!save.Gravar(new byte[] { 25 }) && Latest()[0] == 24, "mudança só no selo inativo também bloqueia escrita");
+    File.WriteAllBytes(path + ".0", antigo);
+    recente[^1] ^= 1;
+    File.WriteAllBytes(path + ".1", recente);
+    Check(save.Ler(Validar)[0] == 21 && validacoes == 3, "não passa dados corrompidos ao desserializador");
+    recente[^1] ^= 1;
+    File.WriteAllBytes(path + ".1.new", recente[..17]);
+    for (int i = 0; i <= 40; ++i)
+    {
+        File.WriteAllBytes(path + ".1", recente[..i]);
+        Check(save.Ler(Validar)[0] == 21, "cabeçalho parcial ou sem dados não oculta a revisão anterior");
+    }
+    Check(save.Gravar(new byte[] { 22 }) && File.ReadAllBytes(path + ".1").AsSpan().SequenceEqual(recente)
+        && !File.Exists(path + ".1.new"), "repara após escrita parcial e mantém bytes legados");
+    File.WriteAllBytes(path + ".0", Geracao(long.MinValue, new byte[] { 24 }));
+    Check(Latest()[0] == 22, "rejeita número de revisão não positivo");
+    File.WriteAllBytes(path + ".0", Geracao(long.MaxValue, new byte[] { 25 }));
+    Check(save.Ler(Validar)[0] == 25 && !save.Gravar(new byte[] { 26 }), "sem overflow de revisão");
+
+    // Exercita o arquivo completo, não só o cálculo de SHA. A margem cobre os
+    // custos fixos de E/S e criptografia, mas não uma segunda cópia do payload.
+    byte[] grande = new byte[256 * 1024];
+    new Random(138).NextBytes(grande);
+    File.WriteAllBytes(path + ".0", Geracao(65536, grande));
+    File.WriteAllBytes(path + ".1", Geracao(65537, grande));
+    save.Ler(Validar);
+    long inicio = GC.GetAllocatedBytesForCurrentThread();
+    var carregado = save.Ler(Validar);
+    long alocadoLeitura = GC.GetAllocatedBytesForCurrentThread() - inicio;
+    Check(carregado.AsSpan().SequenceEqual(grande) && alocadoLeitura < grande.Length + 65536,
+        "na leitura só aloca um payload");
+    inicio = GC.GetAllocatedBytesForCurrentThread();
+    bool gravou = save.Gravar(grande);
+    long alocadoEscrita = GC.GetAllocatedBytesForCurrentThread() - inicio;
+    Check(gravou && alocadoEscrita < 65536 && File.ReadAllBytes(path + ".0").AsSpan().SequenceEqual(Geracao(65538, grande)),
+        "a gravação não copia o payload e mantém a ordem dos bytes");
+    Console.WriteLine($"Save 256 KiB: leitura {alocadoLeitura} B, gravação {alocadoEscrita} B alocados na thread.");
     Console.WriteLine("Transactional assertions passed: corruption fallback, stale snapshots, writer lock, and rename retry");
 }
 finally { root.Delete(true); }

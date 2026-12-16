@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Security.Cryptography;
 
@@ -23,6 +24,8 @@ namespace CostaLivre
             internal readonly long Tamanho;
             internal readonly byte[] Cabecalho;
             internal Selo(long tamanho, byte[] cabecalho) { Tamanho = tamanho; Cabecalho = cabecalho; }
+            internal long Numero => Tamanho > Header && Tamanho <= Limite + Header && Cabecalho?.Length == Header
+                ? BinaryPrimitives.ReadInt64LittleEndian(Cabecalho) : 0;
             internal bool Igual(Selo outro) => Tamanho == outro.Tamanho && Cabecalho != null &&
                 outro.Cabecalho != null && Cabecalho.AsSpan().SequenceEqual(outro.Cabecalho);
         }
@@ -45,52 +48,67 @@ namespace CostaLivre
 
         private T LerInterno<T>(Func<byte[], T> validar) where T : class
         {
-            T resultado = null;
             revisao = 0;
             ativo = -1;
-            for (int slot = 0; slot < 2; slot++)
+            // Guarde os dois selos para detectar outro escritor, mas só leia e
+            // desserialize a geração anterior se a preferida for inválida.
+            // Em empate, .0 mantém a prioridade original.
+            using var a = AbrirSlot(0);
+            using var b = AbrirSlot(1);
+            return observados[1].Numero > observados[0].Numero
+                ? TentarLer(1, b, validar) ?? TentarLer(0, a, validar)
+                : TentarLer(0, a, validar) ?? TentarLer(1, b, validar);
+        }
+
+        // O mesmo descritor liga o cabeçalho ao payload, mesmo se outro processo
+        // substituir o slot. Não antecipe 4 KiB para uma consulta de só 40 bytes.
+        private BinaryReader AbrirLeitor(int slot) => new(new FileStream(caminho + "." + slot, FileMode.Open,
+            FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: Header));
+
+        private static Selo LerSelo(BinaryReader leitor) => new(leitor.BaseStream.Length, leitor.ReadBytes(Header));
+
+        private BinaryReader AbrirSlot(int slot)
+        {
+            observados[slot] = default; // Falha de leitura não autoriza sobrescrever o arquivo.
+            BinaryReader leitor = null;
+            try
             {
-                observados[slot] = default; // Se a leitura falhar, não é seguro escrever sobre este caminho.
-                try
-                {
-                    // O leitor mantém o descritor da revisão que abriu. Em
-                    // Windows, compartilhar exclusão deixa a próxima gravação
-                    // trocar o slot inativo sem bloquear esta leitura.
-                    using var arquivo = new FileStream(caminho + "." + slot, FileMode.Open,
-                        FileAccess.Read, FileShare.Read | FileShare.Delete);
-                    long tamanho = arquivo.Length;
-                    using var reader = new BinaryReader(arquivo);
-                    byte[] cabecalho = reader.ReadBytes(Header);
-                    observados[slot] = new Selo(tamanho, cabecalho);
-                    if (tamanho <= Header || tamanho > Limite + Header || cabecalho.Length != Header)
-                        continue;
-                    using var metadados = new BinaryReader(new MemoryStream(cabecalho, writable: false));
-                    long numero = metadados.ReadInt64();
-                    if (numero <= revisao)
-                        continue;
-                    byte[] hash = metadados.ReadBytes(HashSize);
-                    int tamanhoDados = (int)tamanho - Header;
-                    byte[] dados = reader.ReadBytes(tamanhoDados);
-                    if (hash.Length != HashSize || dados.Length != tamanhoDados)
-                        continue;
-                    using var sha = SHA256.Create();
-                    if (!hash.AsSpan().SequenceEqual(Hash(sha, numero, dados)))
-                        continue;
-                    T candidato = validar(dados);
-                    if (candidato == null)
-                        continue;
-                    ativo = slot;
-                    revisao = numero;
-                    resultado = candidato;
-                }
-                catch (FileNotFoundException) { observados[slot] = Selo.Ausente; }
-                catch (DirectoryNotFoundException) { observados[slot] = Selo.Ausente; }
-                catch (Exception erro) when (ErroDeArquivo(erro) || erro is CryptographicException)
-                {
-                    // Um slot truncado ou inacessível não impede a leitura do outro.
-                }
+                leitor = AbrirLeitor(slot);
+                observados[slot] = LerSelo(leitor);
+                return leitor;
             }
-            return resultado;
+            catch (FileNotFoundException) { observados[slot] = Selo.Ausente; }
+            catch (DirectoryNotFoundException) { observados[slot] = Selo.Ausente; }
+            catch (Exception erro) when (ErroDeArquivo(erro)) { }
+            leitor?.Dispose();
+            return null;
+        }
+
+        private T TentarLer<T>(int slot, BinaryReader leitor, Func<byte[], T> validar) where T : class
+        {
+            Selo selo = observados[slot];
+            long numero = selo.Numero;
+            if (leitor == null || numero <= 0) return null;
+            try
+            {
+                int tamanhoDados = (int)selo.Tamanho - Header;
+                byte[] dados = leitor.ReadBytes(tamanhoDados);
+                if (dados.Length != tamanhoDados ||
+                    !selo.Cabecalho.AsSpan(sizeof(long)).SequenceEqual(Hash(selo.Cabecalho, dados)))
+                    return null;
+                T candidato = validar(dados);
+                if (candidato == null) return null;
+                ativo = slot;
+                revisao = numero;
+                return candidato;
+            }
+            catch (Exception erro) when (ErroDeArquivo(erro) || erro is CryptographicException)
+            {
+                // Preserve a proteção contra escrita se o arquivo sumiu na leitura.
+                if (erro is FileNotFoundException or DirectoryNotFoundException)
+                    observados[slot] = Selo.Ausente;
+                return null;
+            }
         }
 
         internal bool Gravar(byte[] dados)
@@ -102,11 +120,8 @@ namespace CostaLivre
         {
             try
             {
-                using var stream = new FileStream(caminho + "." + slot, FileMode.Open,
-                    FileAccess.Read, FileShare.Read | FileShare.Delete);
-                using var reader = new BinaryReader(stream);
-                long tamanho = stream.Length;
-                return new Selo(tamanho, reader.ReadBytes(Header));
+                using var leitor = AbrirLeitor(slot);
+                return LerSelo(leitor);
             }
             catch (FileNotFoundException) { return Selo.Ausente; }
             catch (DirectoryNotFoundException) { return Selo.Ausente; }
@@ -134,14 +149,11 @@ namespace CostaLivre
                 byte[] cabecalho;
                 using (var stream = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 using (var writer = new BinaryWriter(stream))
-                using (var sha = SHA256.Create())
                 {
                     criouTemporario = true;
-                    byte[] hash = Hash(sha, numero, dados);
                     cabecalho = new byte[Header];
-                    var id = BitConverter.GetBytes(numero);
-                    if (!BitConverter.IsLittleEndian) Array.Reverse(id);
-                    Buffer.BlockCopy(id, 0, cabecalho, 0, id.Length);
+                    BinaryPrimitives.WriteInt64LittleEndian(cabecalho, numero);
+                    byte[] hash = Hash(cabecalho, dados);
                     Buffer.BlockCopy(hash, 0, cabecalho, sizeof(long), HashSize);
                     writer.Write(cabecalho);
                     writer.Write(dados);
@@ -170,13 +182,14 @@ namespace CostaLivre
             finally { exclusao?.Dispose(); }
         }
 
-        private static byte[] Hash(HashAlgorithm sha, long numero, byte[] dados)
+        private static byte[] Hash(byte[] cabecalho, byte[] dados)
         {
-            byte[] id = BitConverter.GetBytes(numero);
-            if (!BitConverter.IsLittleEndian)
-                Array.Reverse(id);
-            sha.TransformBlock(id, 0, id.Length, null, 0);
-            sha.TransformFinalBlock(dados, 0, dados.Length);
+            using var sha = SHA256.Create();
+            sha.TransformBlock(cabecalho, 0, sizeof(long), null, 0);
+            // TransformFinalBlock devolve uma cópia do bloco. Finalize vazio
+            // para não duplicar todo o save na leitura e na gravação.
+            sha.TransformBlock(dados, 0, dados.Length, null, 0);
+            sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
             return sha.Hash;
         }
 

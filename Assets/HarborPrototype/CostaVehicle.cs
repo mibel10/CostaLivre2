@@ -865,7 +865,7 @@ namespace CostaLivre
 
         internal void StopForBoarding()
         {
-            grau = 0f;
+            grau = GrauVisual = 0f;
             vooDaRampa = default;
             tombo = sentidoDoTombo = capotadoHa = 0f;
             speed = slip = steeringInput = wheelVisualAngle = 0;
@@ -1032,18 +1032,18 @@ namespace CostaLivre
 
         internal void RestaurarNaVaga(Vector3 posicao)
         {
-            speed = slip = steeringInput = chassisPitch = chassisRoll = wheelVisualAngle = 0;
-            Drifting = false;
-            RiscandoAoFrear = false;
+            // Um reinício também encerra voo, grau e capotamento, mesmo que
+            // o carro tenha sido restaurado sem ninguém entrar nele novamente.
+            chassisPitch = chassisRoll = 0f;
+            StopForBoarding();
             DriveObstacle = null;
+            ImpactPoint = ImpactNormal = ImpactDirection = Vector3.zero;
             ImpactSpeed = 0f;
             pitRestante = 0f;
             pitDuracao = 0f;
             pitDirecao = Vector3.zero;
             pitImpulso = default;
-            PoseSteering();
             NitroCharge = 1;
-            NitroActive = false;
             ResetCombat();
             SetDamage(Vector2.zero);
             npcReactionsCache.Clear();

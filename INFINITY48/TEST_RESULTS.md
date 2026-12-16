@@ -41,3 +41,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Controles: 1.860 verificações na integração, casos de carregar perfil e mudanças de FPS. Rede: 96.305 checagens TCP loopback e perda/latência simuladas; sem host Unity real.
 
 - Destruição: testes de duas telas, colisor, retorno de 64 blocos sem renderer e 22 quedas simultâneas passaram. A validação Unity real do Xbox #64 confirmou estrutura do APPX e publicou artefato; falta instalar em Xbox Dev Mode.
+
+- Estacionamento: 3.370 verificações de chamados, 225 de planta regional, 135 de entrada nas três garagens em dublês e 7/7 cenários de serviços na matriz do especialista, com prêmio único após gravação. Integração repetiu Dispatch e serviço. Sem manobra real no Unity/PhysX.

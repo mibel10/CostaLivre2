@@ -29,3 +29,5 @@ Onda atual: 01 (UX de seletor sob leitura temporária), 02 (hitbox virtual da mi
 Após novas rotações: 01, 02, 03, 09, 11 e 14 encerraram esta rodada. 07, 08, 10, 13 e 16 já retomaram fronts, respeitando seis concorrentes; nenhuma execução contínua presumida.
 
 Após rotação 16 e 08 encerraram as revisões mais recentes. Permanecem em trabalho 07, 10, 13 e 18 com arquitetura/tarefas independentes. Aguardar evidências de qualidade/Player antes de afirmar conclusão de qualquer especialidade.
+
+Inicia rodada após a miniatividade: 04, 12, 15 e 17 retomaram. 13 e 16 encerraram a aprovação da atividade; vagas podem ser usadas para Android/CI se a #66 exigir. 18 frentes já mobilizadas.

@@ -31,3 +31,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - Acerto virtual, UV, parada curta, migração/aviso e evacuação host estão integrados. 07 avalia lifecycle de materiais, 08 atalhos fixos remapeados, 10 planos de corte, 13 estacionamento e 16 revisão. Evitar tocar áreas alheias até entregar o lote.
 
 - Corte 10.3 aprovado por 16 e integrado. Prova de estacionamento 13.3 entregue; aguardando validação cruzada de vagas, estado online e recompensa antes de publicar.
+
+- Estacionamento 13.3/13.4 aprovado por 16 e integrado. Durante disco irrecuperável, avaliar aviso de pagamento pendente heredado; não mudar saldo ou criar nova rota de pagamento. Próximas frentes: 04 clima e rotinas, 12 usabilidade touch/Xbox, 15 ciclo de áudio, 17 conflito de escritores em temporários.

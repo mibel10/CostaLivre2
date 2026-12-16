@@ -75,3 +75,7 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 - 52 commits de código/teste/CI. Destruição reaproveita blocos de material (`cd75a1d7789c5c0e7ab77f8949d88cd5b332ada7`). Xbox #64 passou empacotamento e validação, artefato 16963860480 já entregue (fonte f70019d, não main atual); Android #66 continua em verificação.
 
 - 53 commits de código/testes/CI. O lote de corte apenas reutiliza planos quando câmera e matriz são idênticas (`8d3da6dd6fcdc66e535d43debcaba5f0de5888c4`). Android #66 passou a resolução oficial e começou a compilar; sem APK confirmado.
+
+## Nova atividade solo
+
+- `9522626821f1f691d15ef949625c22ee74f32802`: estacionamento de precisão no Calado, Antutu e Vice. Entrada no corredor de garagem pelo Diário, duas vagas existentes, 50 s, carro inteiro dentro das faixas e 1,25 s parado em cada. `d970b2d87c272d03e0f7b4a44ac1ca41e36ba093`: recompensa informada em R$ conforme idioma. Total: 55 commits de código/testes/CI; 18 auxiliares únicos em ondas.

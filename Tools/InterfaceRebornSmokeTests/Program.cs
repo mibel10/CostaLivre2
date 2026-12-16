@@ -33,6 +33,7 @@ static class Jornada
         Ver(CostaHudLayout.Atual.ToString()==perfil,"perfil");
         Areas();
         RotulosDaMochila();
+        SaldoDaPartida();
         if (perfil == "Android") { Icones(); Toque(); ToqueNoMapa(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
@@ -41,6 +42,56 @@ static class Jornada
         Simultaneos();
         ControleNoMapa();
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void SaldoDaPartida()
+    {
+        var cultura = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            CostaText.Language(true);
+            CostaHudSaldo saldo = default;
+            saldo.Atualizar(12500,1f);
+            Ver(saldo.Texto=="R$ 12.500" && saldo.Restante(1f)==0 && !saldo.Ganhou,
+                "carregar o saldo inicial em PT sem notificação, apesar da cultura do SO");
+            saldo.Atualizar(20500,2f);
+            Ver(saldo.Texto==CostaText.Money(20500) && saldo.Delta=="+R$ 8.000" &&
+                saldo.Ganhou && saldo.Restante(2.7f)>.75f,"recompensa no cartão Android e no delta do PC/TV");
+            float restante = saldo.Restante(2.7f);
+            CostaText.Language(false);
+            saldo.Atualizar(20500,2.7f);
+            Ver(saldo.Texto=="R$ 20,500" && saldo.Delta=="+R$ 8,000" && saldo.Restante(2.7f)==restante,
+                "idioma atualiza saldo e delta sem reiniciar a animação");
+            Ver(saldo.Restante(3.56f)<=0,"expiração no mesmo instante");
+            saldo.Atualizar(800,4f);
+            Ver(saldo.Ganhou==false && saldo.Texto=="R$ 800" && saldo.Delta=="−R$ 19,700",
+                "compra usa sinal negativo e real, inclusive em inglês");
+            saldo.Atualizar(800,5f);
+            Ver(Mathf.Approximately(saldo.Restante(5f),.55f),"repetição não cria outra notificação");
+            string texto=saldo.Texto, delta=saldo.Delta;
+            for(int i=0;i<250;i++) saldo.Atualizar(800,5f);
+            long bytes=GC.GetAllocatedBytesForCurrentThread();
+            for(int i=0;i<100000;i++)
+            {
+                saldo.Atualizar(800,5f);
+                if (!ReferenceEquals(texto,saldo.Texto) || !ReferenceEquals(delta,saldo.Delta))
+                    throw new Exception("texto de saldo recriado no caminho quente");
+            }
+            Ver(GC.GetAllocatedBytesForCurrentThread()==bytes,"saldo/delta estáveis sem alocação");
+            saldo.Atualizar(-1,6f);
+            Ver(ReferenceEquals(saldo.Texto,texto) && saldo.Restante(6f)<=0,"não exibir transação ao ocultar saldo");
+            saldo.Atualizar(int.MaxValue,7f);
+            Ver(saldo.Texto=="R$ 2,147,483,647" && saldo.Delta=="+R$ 2,147,482,847",
+                "valor máximo sem abreviação");
+            saldo.Atualizar(0,8f);
+            Ver(saldo.Texto=="R$ 0" && saldo.Delta=="−R$ 2,147,483,647","zerar saldo sem overflow");
+        }
+        finally
+        {
+            CostaText.Language(true);
+            System.Globalization.CultureInfo.CurrentCulture = cultura;
+        }
     }
 
     static void RotulosDaMochila()
@@ -149,6 +200,13 @@ static class Jornada
     {
         var perfil = CostaHudLayout.Atual;
         bool tv = perfil==Plataforma.Xbox, celular = perfil==Plataforma.Android;
+        var baixa=new CostaHudLayout(Plataforma.Padrao,new Rect(10,10,620,94),640,360,1f,0);
+        Rect cartao=baixa.Saldo(true,1f,133f);
+        Rect varAcima=baixa.DeltaDoSaldo(cartao,true,10f);
+        Ver(varAcima.width>0 && varAcima.yMax<=cartao.yMin && cartao.yMax<=baixa.Safe.Height,
+            "área excepcionalmente baixa leva o delta do touch-PC para cima");
+        var recorteMinimo=new CostaHudLayout(Plataforma.Padrao,new Rect(10,10,620,12),640,360,1f,0);
+        Ver(recorteMinimo.Saldo(true,1f,133f).width==0,"não desenhar saldo em recorte inválido");
         foreach (var (w,h) in new[] {(640,360),(1024,768),(1280,720),(1920,1080),(2340,1080),(3840,2160),(1080,2340)})
         foreach (int margem in new[] {0,2,4})
         foreach (float escala in new[] {.8f,1,1.1f,1.3f})
@@ -166,6 +224,25 @@ static class Jornada
                     p.Y+(corpo+p.Rodape)*p.Escala<=s.height+.01,"corpo e rodapé");
                 Ver(corpo!=102 || p.Y>=s.height*.52f-.01,"transmissão preserva câmera");
                 Ver((p.Rodape==0)==(celular || corpo==102),"modos");
+            }
+            foreach (bool toque in new[]{false,true})
+            foreach (float mapa in new[]{0f,.4f,1f})
+            foreach (float medidores in new[]{0f,50f,133f})
+            {
+                Rect saldo=layout.Saldo(toque,mapa,medidores);
+                Ver(saldo.width>0 && saldo.height==24 && saldo.xMin>=0 && saldo.xMax<=layout.Safe.Width &&
+                    saldo.yMin>=0 && saldo.yMax<=layout.Safe.Height,"cartão de saldo em área segura");
+                if (celular)
+                    Ver(saldo.yMin>=layout.MiniMapa(1f).yMax && saldo.yMax<=CostaHudLayout.FaixaAndroid &&
+                        saldo.xMax<layout.LimiteEsquerdoAndroid,"saldo não cruza minimapa, objetivo ou controles");
+                foreach (float deslocamento in new[]{0f,4.5f,10f})
+                {
+                    var variacao=layout.DeltaDoSaldo(saldo,toque,deslocamento);
+                    Ver(celular ? variacao.width==0 :
+                        variacao.width>0 && variacao.xMin>=saldo.xMin && variacao.xMax<=saldo.xMax+.01f &&
+                        variacao.yMin>=0 && variacao.yMax<=layout.Safe.Height && !variacao.Overlaps(saldo),
+                        "delta respeita o cartão, margens e movimento reduzido");
+                }
             }
             if (celular)
             {

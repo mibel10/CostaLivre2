@@ -41,12 +41,7 @@ namespace CostaLivre
         private string wantedText;
         private (int Weapon, int Loaded, int Capacity, bool Reloading, bool Portuguese)? ammoState;
         private string weaponTitle, ammoText;
-        private int lastCash = -1;
-        private string cashText;
-        private int cashAnimAmount;
-        private int cashDeltaAmount = int.MinValue;
-        private string cashDeltaText;
-        private float cashAnimUntil;
+        private CostaHudSaldo saldo;
         private int bannerTimer = int.MinValue;
         internal static readonly Color Foam = new(.38f, .94f, .8f);
         private string timerChipText;
@@ -432,44 +427,33 @@ namespace CostaLivre
 
             if (cash >= 0)
             {
-                if (cash != lastCash)
-                {
-                    if (lastCash >= 0)
-                    {
-                        cashAnimAmount = cash - lastCash;
-                        cashAnimUntil = Time.unscaledTime + 1.55f;
-                    }
-                    lastCash = cash;
-                    cashText = "$ " + cash.ToString("N0");
-                }
-                bool cashAnim = Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0;
+                float agora = Time.unscaledTime;
+                saldo.Atualizar(cash, agora);
+                float restante = saldo.Restante(agora);
+                bool cashAnim = restante > 0f;
                 if (CostaHudContexto.Mostrar(adaptativo, true, cashAnim, HudFixo.Dinheiro))
                 {
-                    float cashY = layout.Android ? layout.MiniMapa(1f).yMax + 6f : touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
-                    float cashX = layout.Android ? CostaHudLayout.MargemAndroid : 18f;
-                    Rect cashRect = new(cashX, cashY, layout.Android ? layout.MiniMapa(1f).width : 152, 24);
-                    Box(cashRect, Panel);
-                    var cashColor = layout.Android && cashAnim && cashAnimAmount < 0 ? Danger : new Color(.46f, .88f, .56f);
-                    Box(new Rect(cashX + 4, cashY + 5, 3, 14), cashColor);
-                    if (cashAnim && cashDeltaAmount != cashAnimAmount)
+                    Rect cartao = layout.Saldo(touch, mapVisibility, meters.StackHeight);
+                    if (cartao.width > 0f)
                     {
-                        cashDeltaAmount = cashAnimAmount;
-                        cashDeltaText = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
-                    }
-                    // No toque, usar o mesmo espaço: primeiro a variação com sinal, depois o saldo.
-                    bool deltaNoToque = layout.Android && cashAnim && cashAnimUntil - Time.unscaledTime > .75f;
-                    Label(new Rect(cashX + 10, cashY, cashRect.width - 14, 24),
-                        deltaNoToque ? cashDeltaText : cashText, centered, cashColor);
-                    if (!layout.Android && cashAnim)
-                    {
-                        float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
-                        string delta = cashDeltaText;
-                        Color deltaColor = cashAnimAmount > 0
-                            ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
-                            : new Color(1f, .49f, .39f, 1f - age * .75f);
-                        float deslocamento = reduzirMovimento ? 0f : age * 10f;
-                        Label(new Rect(cashX + 8, touch ? cashY + 24 + deslocamento : cashY - 18 - deslocamento,
-                            150, 19), delta, small, deltaColor);
+                        Box(cartao, Panel);
+                        var cashColor = layout.Android && cashAnim && !saldo.Ganhou ? Danger : new Color(.46f, .88f, .56f);
+                        Box(new Rect(cartao.x + 4f, cartao.y + 5f, 3f, 14f), cashColor);
+                        // No toque, usar o mesmo espaço: primeiro a variação com sinal, depois o saldo.
+                        bool deltaNoToque = layout.Android && restante > .75f;
+                        Label(new Rect(cartao.x + 10f, cartao.y, cartao.width - 14f, cartao.height),
+                            deltaNoToque ? saldo.Delta : saldo.Texto, centered, cashColor);
+                        if (!layout.Android && cashAnim)
+                        {
+                            float age = 1f - restante / CostaHudSaldo.Duracao;
+                            Color deltaColor = saldo.Ganhou
+                                ? new Color(.46f, .88f, .56f, 1f - age * .75f)
+                                : new Color(1f, .49f, .39f, 1f - age * .75f);
+                            float deslocamento = reduzirMovimento ? 0f : age * 10f;
+                            Rect deltaRect = layout.DeltaDoSaldo(cartao, touch, deslocamento);
+                            if (deltaRect.width > 0f)
+                                Label(deltaRect, saldo.Delta, small, deltaColor);
+                        }
                     }
                 }
             }

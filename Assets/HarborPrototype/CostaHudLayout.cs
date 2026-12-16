@@ -88,6 +88,31 @@ namespace CostaLivre
             return new(18, 39 - deslocamento, 152, 112);
         }
 
+        internal Rect Saldo(bool toque, float mapa, float medidores)
+        {
+            Rect mini = Android ? MiniMapa(1f) : default;
+            float x = Android ? MargemAndroid : 18f;
+            float teto = Android ? Mathf.Min(Safe.Height, FaixaAndroid) : Safe.Height;
+            float largura = Mathf.Min(Android ? mini.width : 152f, Safe.Width - 2f * x);
+            if (largura < 36f || teto < 32f) return default;
+            float y = Android ? mini.yMax + 6f
+                : toque ? 47f + 119f * mapa + medidores : Safe.Height - 54f - medidores;
+            return new Rect(x, Mathf.Clamp(y, 4f, teto - 28f), largura, 24f);
+        }
+
+        internal Rect DeltaDoSaldo(Rect saldo, bool toque, float deslocamento)
+        {
+            if (Android || saldo.width <= 0f) return default;
+            // Quando a tela baixa não comporta mais o delta sob o cartão,
+            // mantenha a animação no espaço de cima, sem invadir o saldo.
+            float y = saldo.yMax + deslocamento;
+            if (!toque || y + 19f > Safe.Height - 4f)
+                y = Mathf.Max(4f, saldo.y - 19f - deslocamento);
+            return y + 19f <= saldo.y || y >= saldo.yMax
+                ? new Rect(saldo.x + 8f, y, saldo.width - 8f, 19f)
+                : default;
+        }
+
         internal float ColunaDireita => Safe.Width - MargemAndroid - LarguraMedidor;
         internal float CentroAndroid => (LimiteEsquerdoAndroid + ColunaDireita - 12f) * .5f;
         internal float LarguraCentral => Mathf.Max(124f, ColunaDireita - 12f - LimiteEsquerdoAndroid);

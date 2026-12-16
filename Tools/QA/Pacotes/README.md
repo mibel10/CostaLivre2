@@ -22,5 +22,15 @@ ZIPs e presença dos componentes de assinatura UWP. **Não verifica a cadeia de
 confiança**, não instala, não acessa chaves, não executa binários e não mede FPS.
 A aprovação exige ainda gerar e instalar a revisão nos dispositivos de teste.
 
+O APPX usa caminhos URI no ZIP: `Costa%20Livre%202.exe` corresponde a
+`Costa Livre 2.exe` no manifesto. Só o índice do APPX decodifica esses nomes;
+os arquivos do APK são procurados literalmente. A conferência também recusa
+links e junções nas pastas enviadas por inteiro e extensões de chave privada
+(`.pfx`, `.p12`, `.keystore`, `.jks`) nessas pastas e dentro do APK ou APPX
+do jogo. Só arquivos avulsos com sufixo literal `.pfx` e `.p12` nas pastas
+Windows e Xbox ficam a cargo das exclusões explícitas de `build.yml`. O TAR
+Linux não tem essa exceção. É um controle por nome, não uma varredura do
+conteúdo dos arquivos.
+
 Testes locais com estruturas sintéticas e arquivos temporários:
 `python3 -B -m unittest discover -s Tools/QA/Pacotes -v`.

@@ -1,5 +1,6 @@
 """Confere a saída de build antes do upload. Não assina nem executa o jogo."""
 import argparse
+import stat
 from pathlib import Path
 from urllib.parse import unquote
 from xml.etree import ElementTree
@@ -31,8 +32,37 @@ def imagem_nativa(fluxo, nome, arquitetura):
                f"Não é um ELF {arquitetura}: {nome}")
 
 
+def recusar_chave(nome):
+    # Os filtros do upload não enxergam o conteúdo de APK, APPX e tar.gz.
+    # O certificado público .cer do Xbox precisa acompanhar o pacote.
+    exigir(not nome.rstrip(" .").casefold().endswith((".pfx", ".p12", ".keystore", ".jks")),
+           "Material de assinatura privado não pode ser incluído na build.")
+
+
+def conferir_pasta(pasta, *, upload_direto=False):
+    # Não seguir atalhos, inclusive junções NTFS, para fora da pasta da build.
+    fila = [pasta]
+    while fila:
+        item = fila.pop()
+        info = item.lstat()
+        exigir(not stat.S_ISLNK(info.st_mode) and
+               not (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT),
+               "Não empacote links ou junções na build.")
+        if stat.S_ISDIR(info.st_mode):
+            fila.extend(item.iterdir())
+        else:
+            exigir(stat.S_ISREG(info.st_mode), "Arquivo especial na pasta da build.")
+            # As duas exclusões literais de build.yml só valem para pastas
+            # de upload direto. Nunca pular o conteúdo de APK, APPX ou TAR.
+            if upload_direto and item.name.endswith((".pfx", ".p12")):
+                continue
+            recusar_chave(item.name)
+
+
 def desktop(pasta, plataforma):
+    # As duas pastas são publicadas inteiras, não apenas os binários.
     windows = plataforma == "Windows"
+    conferir_pasta(pasta, upload_direto=windows)
     executavel = "CostaLivre2.exe" if windows else "CostaLivre2.x86_64"
     motor = "UnityPlayer.dll" if windows else "UnityPlayer.so"
     for nome in (executavel, motor):
@@ -41,11 +71,6 @@ def desktop(pasta, plataforma):
     arquivo(pasta / "CostaLivre2_Data/globalgamemanagers")
     if not windows:
         exigir((pasta / executavel).stat().st_mode & 0o111, "Binário Linux sem bit de execução.")
-        # Os filtros de upload não enxergam arquivos dentro do tar.gz.
-        for item in pasta.rglob("*"):
-            exigir(not item.is_symlink(), "Não empacote links simbólicos no TAR do launcher.")
-            exigir(item.suffix.casefold() not in {".pfx", ".p12", ".keystore", ".jks"},
-                   "Material de assinatura não pode ser incluído no TAR do launcher.")
 
 
 def membros(pacote):
@@ -68,6 +93,8 @@ def android(pasta):
     # O perfil Android do projeto é APK independente, IL2CPP ARM64.
     with ZipFile(arquivo(pasta / "CostaLivre2.apk")) as apk:
         partes = membros(apk)
+        for nome in partes:
+            recusar_chave(nome)
         for nome in ("AndroidManifest.xml", "classes.dex"):
             entrada(partes, nome)
         for nome in ("lib/arm64-v8a/libunity.so", "lib/arm64-v8a/libil2cpp.so"):
@@ -86,6 +113,7 @@ def nomes_appx(partes):
         exigir(nome.count("/") == chave.count("/") and not any(c in nome for c in ("\\", "\0", ":"))
                and all(p not in ("", ".", "..") for p in nome.split("/")),
                f"Caminho APPX inválido: {chave!r}")
+        recusar_chave(nome)
         canonico = nome.casefold()
         exigir(canonico not in vistos, f"Entrada APPX duplicada: {nome!r}")
         vistos.add(canonico)
@@ -95,6 +123,7 @@ def nomes_appx(partes):
 
 def xbox(pasta):
     # A CI gera SideloadOnly, sem bundle. VCLibs e outras dependências não são o jogo.
+    conferir_pasta(pasta, upload_direto=True)
     jogos = [p for p in pasta.rglob("*") if p.is_file() and p.suffix.lower() == ".appx"
              and all(s.lower() != "dependencies" for s in p.relative_to(pasta).parts[:-1])]
     exigir(len(jogos) == 1, "Esperava exatamente um APPX do jogo fora de Dependencies.")

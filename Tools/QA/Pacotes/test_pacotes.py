@@ -1,9 +1,12 @@
 """Fixtures estruturais. Não são jogadores Unity, instaladores nem assinaturas reais."""
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import validar
@@ -108,6 +111,61 @@ class Pacotes(unittest.TestCase):
         self.gravar(self.raiz / 'Linux/sub/pessoal.PFX', b'teste sem chave')
         with self.assertRaisesRegex(ValueError, 'assinatura'):
             validar.validar(self.raiz, 'Linux')
+
+    def test_recusa_material_privado_antes_do_upload_de_pastas(self):
+        self.desktop('Windows')
+        self.desktop('Linux')
+        self.gravar_zip(self.appx, self.criar_xbox())
+        for alvo, pasta, nome in (('Windows', self.raiz / 'Windows', 'debug.JkS'),
+                                  ('Linux', self.raiz / 'Linux', '.keystore'),
+                                  ('Xbox', self.xbox, 'backup.keystore')):
+            with self.subTest(alvo=alvo):
+                self.gravar(pasta / 'extras' / nome, b'apenas teste')
+                with self.assertRaisesRegex(ValueError, 'assinatura'):
+                    validar.validar(self.raiz, alvo)
+
+    def test_filtro_existente_so_vale_fora_de_arquivos_compactados(self):
+        self.desktop('Windows')
+        self.desktop('Linux')
+        self.gravar_zip(self.appx, self.criar_xbox())
+        for nome in ('temporario.pfx', 'temporario.p12'):
+            for alvo, pasta in (('Windows', self.raiz / 'Windows'), ('Xbox', self.xbox)):
+                self.gravar(pasta / nome, b'apenas teste')
+                validar.validar(self.raiz, alvo)
+            arquivo = self.raiz / 'Linux' / nome
+            self.gravar(arquivo, b'apenas teste')
+            with self.assertRaisesRegex(ValueError, 'assinatura'):
+                validar.validar(self.raiz, 'Linux')
+            arquivo.unlink()
+
+    def test_recusa_chave_embutida_dentro_do_pacote(self):
+        for alvo, arquivo, dados, nome in (
+            ('Android', self.apk, self.criar_android(), 'assets/segredo.KEYSTORE'),
+            ('Xbox', self.appx, self.criar_xbox(), 'Data/assinatura%2Epfx'),
+        ):
+            with self.subTest(alvo=alvo):
+                dados[nome] = b'apenas teste'
+                self.gravar_zip(arquivo, dados)
+                with self.assertRaisesRegex(ValueError, 'assinatura'):
+                    validar.validar(self.raiz, alvo)
+
+    @unittest.skipIf(sys.platform == 'win32', 'Link sem privilégio em runner Unix')
+    def test_recusa_link_para_fora_da_pasta_de_upload(self):
+        self.desktop('Windows')
+        self.gravar_zip(self.appx, self.criar_xbox())
+        self.gravar(self.raiz / 'fora.txt')
+        for alvo, pasta in (('Windows', self.raiz / 'Windows'), ('Xbox', self.xbox)):
+            with self.subTest(alvo=alvo):
+                (pasta / 'atalho').symlink_to(self.raiz / 'fora.txt')
+                with self.assertRaisesRegex(ValueError, 'links'):
+                    validar.validar(self.raiz, alvo)
+
+    def test_marcador_de_juncao_ntfs_bloqueia_descida(self):
+        juncao = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with patch.object(Path, 'lstat', return_value=juncao), patch.object(Path, 'iterdir') as listar:
+            with self.assertRaisesRegex(ValueError, 'junções'):
+                validar.conferir_pasta(self.xbox)
+            listar.assert_not_called()
 
     def test_android_zip_qualquer(self):
         self.gravar_zip(self.apk, {'nota.txt': b'arquivo qualquer'})

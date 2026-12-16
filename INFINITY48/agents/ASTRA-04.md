@@ -18,3 +18,4 @@ Lote 2 `262596c5735e3071b3bcd353a31dcb837ce986a8`: `Assets/HarborPrototype/Costa
 Lote 3 `a7ead27b3e544ab2e142b60251b545ffd1965ea9` integrado. Preservadas vida, geração e corpo. Falta verificar paredes e NavMesh na cena real. Segunda rodada fechada.
 
 04.4 integrado e66e6fed8285790e96bcd3840db98910001698bd: liberar abrigo bloqueado e reabrir busca após estiagem. Regras + navegação + teste, 177.349/942.705. Próximo: validar com física real.
+16040e9050e095b91a025e7a8cec5218f82735ae / 611ded8eae6b3ea66d79b9a3dedfc9dbc246c277: alvo autorado distinto da projeção navegável; menos insistência em ponto bloqueado, 30 A/B. Pendente confirmar navegação e filas em região real.

@@ -83,7 +83,7 @@ namespace CostaLivre
         private float copiedUntil;
         private float linkCopiedUntil;
         private string versaoDoLauncher = "";
-        private long validadeConviteDoLauncher;
+        private const string PrefixoLinkDoLauncher = "costalivre2://join/";
         private bool entrarPeloLauncher;
         private int listPage;
         private const int RoomsPerPage = 3;
@@ -146,25 +146,52 @@ namespace CostaLivre
             return true;
         }
 
+        private static bool VersaoDeLauncherValida(string valor) =>
+            valor is { Length: >= 1 and <= 64 } && CaracteresDeConvite(valor, 0, codigo: false);
+
+        private static bool PrazoDeLauncherValido(string texto, long agora, out long validade) =>
+            long.TryParse(texto, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out validade) && validade > agora && validade - agora <= 3600;
+
+        private static string LinkDoLauncher(string codigo, string versao, long validade) =>
+            $"{PrefixoLinkDoLauncher}{codigo}?tag={versao}&until={validade.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
+        private static bool LerLinkDoLauncher(string link, out string codigo, out bool expirou)
+        {
+            codigo = "";
+            expirou = false;
+            int inicio = link.IndexOf('?');
+            if (inicio <= PrefixoLinkDoLauncher.Length || link.Length > 270) return false;
+            codigo = link.Substring(PrefixoLinkDoLauncher.Length, inicio - PrefixoLinkDoLauncher.Length).ToUpperInvariant();
+            if (!CodigoDeLauncherValido(codigo)) return false;
+            string versao = null, prazo = null;
+            foreach (string campo in link.Substring(inicio + 1).Split('&'))
+            {
+                if (campo.StartsWith("tag=", StringComparison.Ordinal) && versao == null)
+                    versao = campo.Substring(4);
+                else if (campo.StartsWith("until=", StringComparison.Ordinal) && prazo == null)
+                    prazo = campo.Substring(6);
+                else return false;
+            }
+            if (!VersaoDeLauncherValida(versao)) return false;
+            long agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (PrazoDeLauncherValido(prazo, agora, out long validade)) return true;
+            expirou = validade > 0 && validade <= agora;
+            return false;
+        }
+
         internal bool LerConviteDoLauncher()
         {
             var args = Environment.GetCommandLineArgs();
             int versao = Array.IndexOf(args, "--cl2-release-tag");
-            if (versao >= 0 && versao + 1 < args.Length)
-            {
-                string candidata = args[versao + 1];
-                if (candidata.Length is >= 1 and <= 64 && CaracteresDeConvite(candidata, 0, codigo: false))
-                    versaoDoLauncher = candidata;
-            }
+            if (versao >= 0 && versao + 1 < args.Length && VersaoDeLauncherValida(args[versao + 1]))
+                versaoDoLauncher = args[versao + 1];
             int acao = Array.IndexOf(args, "--cl2-join-room");
             if (acao < 0 || acao + 2 >= args.Length || versaoDoLauncher.Length == 0 || !CodigoDeLauncherValido(args[acao + 1])
-                || !long.TryParse(args[acao + 2], System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out long validade))
+                || !PrazoDeLauncherValido(args[acao + 2], DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out long validade))
                 return false;
-            long agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (validade <= agora || validade - agora > 3600) return false;
-            validadeConviteDoLauncher = validade;
-            invite = args[acao + 1];
+            // A segunda tentativa (por exemplo, após pedir senha) conserva o prazo original.
+            invite = LinkDoLauncher(args[acao + 1], versaoDoLauncher, validade);
             internet = true;
             tab = LobbyTab.Manual;
             entrarPeloLauncher = true;
@@ -176,11 +203,6 @@ namespace CostaLivre
             if (!entrarPeloLauncher || !hasChosenName || session?.Connecting == true || session?.EmRetomada == true || session?.Online == true)
                 return;
             entrarPeloLauncher = false;
-            if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= validadeConviteDoLauncher)
-            {
-                inputError = L("This invite expired.", "Este convite expirou.");
-                return;
-            }
             StartManualJoin();
         }
         internal void AttachVivox(CostaVivoxVoice voice) => vivox = voice;
@@ -600,7 +622,7 @@ namespace CostaLivre
                     Time.unscaledTime < linkCopiedUntil ? L("Copied", "Copiado") : L("Copy link", "Copiar link"), true))
                 {
                     long expira = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 30 * 60;
-                    GUIUtility.systemCopyBuffer = $"costalivre2://join/{session.RoomInvite}?tag={versaoDoLauncher}&until={expira.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                    GUIUtility.systemCopyBuffer = LinkDoLauncher(session.RoomInvite, versaoDoLauncher, expira);
                     linkCopiedUntil = Time.unscaledTime + 2f;
                 }
                 if (Button(new Rect(x + (podeCopiarLink ? 256 : 242), row + 69, podeCopiarLink ? 142 : 156, 28),
@@ -1485,21 +1507,17 @@ namespace CostaLivre
             string endpoint = null;
             if (internet)
             {
-                // Aceita o link do painel (costalivre2://join/<código>?tag=...&until=...)
-                // colado aqui, ignorando a query do launcher.
                 string pastedInvite = (invite ?? "").Trim();
-                const string launcherPrefix = "costalivre2://join/";
-                if (pastedInvite.StartsWith(launcherPrefix, StringComparison.OrdinalIgnoreCase))
+                if (pastedInvite.StartsWith(PrefixoLinkDoLauncher, StringComparison.OrdinalIgnoreCase))
                 {
-                    pastedInvite = pastedInvite.Substring(launcherPrefix.Length);
-                    int queryIndex = pastedInvite.IndexOf('?');
-                    if (queryIndex >= 0)
-                        pastedInvite = pastedInvite.Substring(0, queryIndex);
-                    int fragmentIndex = pastedInvite.IndexOf('#');
-                    if (fragmentIndex >= 0)
-                        pastedInvite = pastedInvite.Substring(0, fragmentIndex);
-                    pastedInvite = pastedInvite.Trim().TrimEnd('/');
-                    invite = pastedInvite;
+                    if (!LerLinkDoLauncher(pastedInvite, out string codigo, out bool expirou))
+                    {
+                        inputError = expirou ? L("This invite expired.", "Este convite expirou.")
+                            : L("Paste a valid room invitation.", "Cole um convite de sala válido.");
+                        return;
+                    }
+                    // Não sobrescrever o link no campo: o prazo é revalidado a cada entrada.
+                    pastedInvite = codigo;
                 }
                 if (CostaMpsRooms.TryCode(pastedInvite, out _))
                 {

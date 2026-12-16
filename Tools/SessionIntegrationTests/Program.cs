@@ -24,6 +24,8 @@ namespace CostaLivre
             Rodar("migracao", TestarMigracaoDaHistoria);
             Rodar("consenso", TestarVotacaoDeCena);
             Rodar("busca", TestarBuscaDeSala);
+            Rodar("linklauncher", CostaOnlinePanel.TestarLinksDoLauncher);
+            Rodar("argslauncher", CostaOnlinePanel.TestarArgumentosDoLauncher);
             Rodar("retomada", TestarRetomadaDaSala);
             Rodar("historia", TestarHistoriaColetiva);
             Rodar("protegidos", TestarProtegidos);

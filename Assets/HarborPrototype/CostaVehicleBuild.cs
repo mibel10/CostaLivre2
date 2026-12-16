@@ -11,7 +11,7 @@ namespace CostaLivre
         private bool customizable;
         private HarborBlockout workshopArt;
         private Color originalPaint;
-        private readonly List<(Renderer Mesh, Vector3 Scale, BuildPart Part)> styling = new();
+        private List<(Renderer Mesh, Vector3 Scale, BuildPart Part)> styling;
         private Transform addOns;
         private readonly MaterialPropertyBlock paintBlock = new();
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -23,35 +23,37 @@ namespace CostaLivre
         internal Color OriginalPaint => originalPaint;
         internal bool Customizable => customizable;
 
-        private void SetupCustomization(HarborBlockout art, bool allowed, Color color, Renderer[] renderers)
+        private void SetupCustomization(HarborBlockout art, bool allowed, Color color)
         {
             customizable = allowed;
             if (!allowed) return;
             workshopArt = art;
             originalPaint = color;
-            foreach (var renderer in renderers)
+            styling = new();
+        }
+
+        private void RegistrarPecaDaOficina(Renderer renderer, string nome)
+        {
+            BuildPart? part = nome switch
             {
-                BuildPart? part = renderer.name switch
-                {
-                    "Sculpted body" or "Wedge body" or "Roof" or "Swept roof" or "Door skin" or "Tank and fairing" => BuildPart.Paint,
-                    "Alloy rim" or "Aro de liga distante" or "Alloy spoke" or "Brake rotor" => BuildPart.Wheels,
-                    "Tire" => BuildPart.Tires,
-                    "Deformable front trim" or "Deformable rear trim" => BuildPart.Bumper,
-                    "Headlight" or "Headlamp" => BuildPart.Lights,
-                    "Mirror" => BuildPart.Mirrors,
-                    "Volante · aro, cubo e raios" => BuildPart.Volante,
-                    "Glazing" or "Swept glazing" or "Windshield" => BuildPart.WindowTint,
-                    _ => null
-                };
-                if (!part.HasValue) continue;
-                styling.Add((renderer,renderer.transform.localScale,part.Value));
-                if (part.Value == BuildPart.Paint)
-                {
-                    renderer.GetPropertyBlock(paintBlock);
-                    AplicarAcabamentoFabrica(paintBlock);
-                    renderer.SetPropertyBlock(paintBlock);
-                    paintBlock.Clear();
-                }
+                "Sculpted body" or "Wedge body" or "Roof" or "Swept roof" or "Door skin" or "Tank and fairing" => BuildPart.Paint,
+                "Alloy rim" or "Aro de liga distante" or "Alloy spoke" or "Brake rotor" => BuildPart.Wheels,
+                "Tire" => BuildPart.Tires,
+                "Deformable front trim" or "Deformable rear trim" => BuildPart.Bumper,
+                "Headlight" or "Headlamp" => BuildPart.Lights,
+                "Mirror" => BuildPart.Mirrors,
+                "Volante · aro, cubo e raios" => BuildPart.Volante,
+                "Glazing" or "Swept glazing" or "Windshield" => BuildPart.WindowTint,
+                _ => null
+            };
+            if (!part.HasValue) return;
+            styling.Add((renderer,renderer.transform.localScale,part.Value));
+            if (part.Value == BuildPart.Paint)
+            {
+                renderer.GetPropertyBlock(paintBlock);
+                AplicarAcabamentoFabrica(paintBlock);
+                renderer.SetPropertyBlock(paintBlock);
+                paintBlock.Clear();
             }
         }
 

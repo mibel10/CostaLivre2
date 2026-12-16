@@ -59,7 +59,8 @@ namespace CostaLivre
         private readonly float[] wheelSpin;
         internal bool Drifting { get; private set; }
         internal bool RiscandoAoFrear { get; private set; }
-        private readonly Renderer[] runningLights;
+        private enum GrupoVisual : byte { Outro, Vidro, Farol, Lanterna }
+        private readonly (Renderer Peca, bool Traseira)[] runningLights;
         private readonly MaterialPropertyBlock lampProperties = new();
         private int lampsLevel = -1;
         internal float Grip { get; set; } = 1;
@@ -309,21 +310,13 @@ namespace CostaLivre
             frontEscalaInteira = frontPanel.localScale;
             rearEscalaInteira = rearPanel.localScale;
             rearRest = rearPanel.localPosition;
-            Renderer[] renderers = shell.GetComponentsInChildren<Renderer>();
-            SetupCustomization(art,!service && !traffic && style != Style.Kombi,paint,renderers);
+            SetupCustomization(art, !service && !traffic && style != Style.Kombi, paint);
             luzDeAvaria = art.MaterialNeon(new Color(1f, .42f, .08f));
-            InitCombat(renderers);
-            PrepararReflexos(art, renderers, traffic);
+            runningLights = CatalogarPecas(preview);
+            PrepararVidroDoTrafego(art, traffic);
             if (portasDaOrla && !traffic && !preview) pinturaDaRua = art;
-            // Nas rodas, basta girar o filho para produzir o vetor em relação à lataria.
-            // Não muda os materiais nem gera trabalho extra quando a URP não pede vetores.
-            if (!preview)
-                foreach (Renderer renderer in renderers)
-                    if (renderer is MeshRenderer)
-                        renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-            runningLights = System.Array.FindAll(renderers, renderer => renderer.name is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp");
-            foreach (Renderer renderer in runningLights)
-                renderer.sharedMaterial = art.RunningLightMaterial(renderer.sharedMaterial);
+            foreach (var farol in runningLights)
+                farol.Peca.sharedMaterial = art.RunningLightMaterial(farol.Peca.sharedMaterial);
 
             var collision = new GameObject("Vehicle collision").transform;
             collision.SetParent(Root, false);
@@ -342,6 +335,54 @@ namespace CostaLivre
             }
             Reset();
             if (preview) body.enabled = false;
+        }
+
+        private (Renderer Peca, bool Traseira)[] CatalogarPecas(bool preview)
+        {
+            // A leitura de Object.name atravessa o limite nativo. Todas as
+            // classificações usam o mesmo nome, sem manter as strings na frota.
+            var pecas = shell.GetComponentsInChildren<Renderer>();
+            System.Span<GrupoVisual> grupos = pecas.Length <= 256
+                ? stackalloc GrupoVisual[pecas.Length] : new GrupoVisual[pecas.Length];
+            int vidros = 0, luzes = 0;
+            for (int i = 0; i < pecas.Length; i++)
+            {
+                var peca = pecas[i];
+                grupos[i] = GrupoVisual.Outro;
+                if (peca == null) continue;
+                string nome = peca.name;
+                if (customizable) RegistrarPecaDaOficina(peca, nome);
+                AncorarReflexo(peca, nome);
+                if (nome is "Glass cabin" or "Swept glazing" or "Glazing" or "Windshield")
+                {
+                    grupos[i] = GrupoVisual.Vidro;
+                    vidros++;
+                }
+                else if (nome is "Mirror" or "Planar mirror glass")
+                    RegistrarRetrovisor(peca, nome);
+                else if (nome is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp")
+                {
+                    grupos[i] = nome is "Tail light" or "Tail lamp" ? GrupoVisual.Lanterna : GrupoVisual.Farol;
+                    luzes++;
+                }
+
+                // Nas rodas, basta girar o filho para produzir o vetor em relação à lataria.
+                if (!preview && peca is MeshRenderer)
+                    peca.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
+            }
+
+            // Tamanho exato sem listas auxiliares. Preserve a ordem da hierarquia:
+            // o primeiro vidro define o material e as sombras do trânsito.
+            glassRenderers = vidros == 0 ? System.Array.Empty<Renderer>() : new Renderer[vidros];
+            var farois = luzes == 0 ? System.Array.Empty<(Renderer, bool)>() : new (Renderer, bool)[luzes];
+            int v = 0, l = 0;
+            for (int i = 0; i < pecas.Length; i++)
+            {
+                if (grupos[i] == GrupoVisual.Vidro) glassRenderers[v++] = pecas[i];
+                else if (grupos[i] is GrupoVisual.Farol or GrupoVisual.Lanterna)
+                    farois[l++] = (pecas[i], grupos[i] == GrupoVisual.Lanterna);
+            }
+            return farois;
         }
 
         private void BuildCar(HarborBlockout art, Color paint, bool service, bool mirrors, bool detailed, bool entregaOrla)
@@ -1800,9 +1841,8 @@ namespace CostaLivre
 
         private void AtualizarFarois()
         {
-            foreach (Renderer renderer in runningLights)
+            foreach (var (renderer, tras) in runningLights)
             {
-                bool tras = renderer.name.StartsWith("Tail", System.StringComparison.Ordinal);
                 float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
                     tras ? ladoTraseiro : ladoFrontal, renderer.transform.localPosition.x);
                 Color color = tras

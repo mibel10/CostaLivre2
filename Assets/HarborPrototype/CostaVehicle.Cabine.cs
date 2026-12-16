@@ -116,19 +116,22 @@ namespace CostaLivre
             return shell.TransformPoint(RaizNoBanco(lugar));
         }
 
-        private void PrepararReflexos(HarborBlockout art, Renderer[] renderers, bool trafego)
+        private void AncorarReflexo(Renderer peca, string nome)
         {
             // Use a mesma amostra para a pintura, portas e para-choques atravessando
             // a fronteira entre duas sondas. Não promova reflexos antes desativados.
-            foreach (var r in renderers)
-                if (r != null && r.reflectionProbeUsage != ReflectionProbeUsage.Off &&
-                    r.name is "Sculpted body" or "Door skin" or "Deformable front trim" or
-                              "Deformable rear trim" or "Roof" or "Roof ivory" or "Body stripe" or
-                              "Glass cabin" or "Swept glazing" or "Glazing" or "Windshield")
-                {
-                    r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
-                    r.probeAnchor = shell;
-                }
+            if (nome is "Sculpted body" or "Door skin" or "Deformable front trim" or
+                        "Deformable rear trim" or "Roof" or "Roof ivory" or "Body stripe" or
+                        "Glass cabin" or "Swept glazing" or "Glazing" or "Windshield")
+            {
+                if (peca.reflectionProbeUsage == ReflectionProbeUsage.Off) return;
+                peca.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
+                peca.probeAnchor = shell;
+            }
+        }
+
+        private void PrepararVidroDoTrafego(HarborBlockout art, bool trafego)
+        {
             if (!trafego || glassRenderers.Length == 0 || IsBike) return;
             vidroDistante = glassRenderers[0].sharedMaterial;
             sombraOriginal = glassRenderers[0].shadowCastingMode;

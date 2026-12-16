@@ -43,24 +43,18 @@ namespace CostaLivre
         internal static int DanoDaEjecao(float velocidade) =>
             Mathf.RoundToInt(Mathf.Lerp(30f, 65f, Mathf.InverseLerp(15f, 35f, velocidade)));
 
-        private void InitCombat(Renderer[] renderers)
+        private void RegistrarRetrovisor(Renderer peca, string nome)
         {
-            glassRenderers = System.Array.FindAll(renderers, r =>
-                r != null && (r.name == "Glass cabin" || r.name == "Swept glazing" || r.name == "Glazing" || r.name == "Windshield"));
-            foreach (var rende in renderers)
+            float lateral = peca.transform.localPosition.x;
+            if (nome == "Mirror")
             {
-                if (rende == null) continue;
-                float lateral = rende.transform.localPosition.x;
-                if (rende.name == "Mirror")
-                {
-                    if (lateral < 0f) retrovisorEsquerdo = rende;
-                    else retrovisorDireito = rende;
-                }
-                else if (rende.name == "Planar mirror glass" && Mathf.Abs(lateral) >= .12f)
-                {
-                    if (lateral < 0f) reflexoRetrovisorEsquerdo = rende;
-                    else reflexoRetrovisorDireito = rende;
-                }
+                if (lateral < 0f) retrovisorEsquerdo = peca;
+                else retrovisorDireito = peca;
+            }
+            else if (Mathf.Abs(lateral) >= .12f)
+            {
+                if (lateral < 0f) reflexoRetrovisorEsquerdo = peca;
+                else reflexoRetrovisorDireito = peca;
             }
         }
 

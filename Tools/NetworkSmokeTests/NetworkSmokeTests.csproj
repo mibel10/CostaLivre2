@@ -13,6 +13,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaSessionChaos.cs" Link="CostaSessionChaos.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSessionChaosRounds.cs" Link="CostaSessionChaosRounds.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedgerPagamentos.cs" Link="CostaLedgerPagamentos.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaArquivoTransacional.cs" Link="CostaArquivoTransacional.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaOrlaPorto.cs" Link="CostaOrlaPorto.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaEventosCidade.cs" Link="CostaEventosCidade.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSessionEventos.cs" Link="CostaSessionEventos.cs" />

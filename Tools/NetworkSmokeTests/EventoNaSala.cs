@@ -12,9 +12,38 @@ namespace CostaLivre
         internal enum Operation { Reward }
         internal sealed class Account { internal int saldo; }
         internal bool BankWritePending, falhar;
-        private bool Apply(Account conta, Operation op, int valor)
+        internal enum EstadoOperacao { NaoTentada, BancoOcupado, RegraInvalida, LimiteEconomico, TentouGravar }
+        internal readonly struct DiagnosticoOperacao
         {
-            if (falhar || BankWritePending || op != Operation.Reward) return false;
+            internal readonly EstadoOperacao Estado;
+            internal readonly CostaArquivoTransacional.Gravacao Escrita;
+
+            internal DiagnosticoOperacao(EstadoOperacao estado,
+                CostaArquivoTransacional.Gravacao escrita = CostaArquivoTransacional.Gravacao.NaoTentada) =>
+                (Estado, Escrita) = (estado, escrita);
+        }
+
+        private bool AplicarComDiagnostico(Account conta, Operation op, int valor, out DiagnosticoOperacao diagnostico)
+        {
+            if (BankWritePending)
+            {
+                diagnostico = new(EstadoOperacao.BancoOcupado);
+                return false;
+            }
+            if (conta == null || op != Operation.Reward || valor <= 0 || valor > Limit)
+            {
+                diagnostico = new(EstadoOperacao.RegraInvalida);
+                return false;
+            }
+            if (conta.saldo > Limit - valor)
+            {
+                diagnostico = new(EstadoOperacao.LimiteEconomico);
+                return false;
+            }
+            diagnostico = new(EstadoOperacao.TentouGravar, falhar
+                ? CostaArquivoTransacional.Gravacao.FalhaAntesDaPublicacao
+                : CostaArquivoTransacional.Gravacao.Confirmada);
+            if (falhar) return false;
             conta.saldo += valor;
             return true;
         }
@@ -64,7 +93,10 @@ namespace CostaLivre
             Peer jogador = Conectar("a");
             host.ledger.falhar = true;
             Receber(jogador, pedido);
-            verificar(a.saldo == 0 && host.ledger.TemPagamentoServico(a, evento: true));
+            var pendente = host.ledger.PagamentoServicoPendente(a, evento: true);
+            verificar(a.saldo == 0 && pendente is { Pago: false, JaHouvePublicacaoIncerta: false } &&
+                pendente.UltimaTentativa is { Estado: CostaLedger.EstadoOperacao.TentouGravar,
+                    Escrita: CostaArquivoTransacional.Gravacao.FalhaAntesDaPublicacao });
             host.ledger.falhar = false;
             Receber(Conectar("a"), pedido); // Outra conexão, mesma conta e mesmo evento.
             host.ledger.ProcessarServicos(Time.unscaledTime + 1);
@@ -76,12 +108,15 @@ namespace CostaLivre
             verificar(a.saldo == CostaEventosCidadeRegras.BonusCarnaval);
             host.ledger.BankWritePending = true;
             var trabalho = host.ledger.RegistrarServico(b, 70, Time.unscaledTime);
+            verificar(trabalho.UltimaTentativa is { Estado: CostaLedger.EstadoOperacao.BancoOcupado,
+                Escrita: CostaArquivoTransacional.Gravacao.NaoTentada });
             Receber(Conectar("b"), pedido);
             verificar(b.saldo == 0 && host.ledger.TemPagamentoServico(b) && host.ledger.TemPagamentoServico(b, evento: true));
             host.ledger.BankWritePending = false;
             host.ledger.ProcessarServicos(Time.unscaledTime);
             host.ledger.ProcessarServicos(Time.unscaledTime);
-            verificar(trabalho.Pago && b.saldo == CostaEventosCidadeRegras.BonusCarnaval + 70);
+            verificar(trabalho.Pago && trabalho.UltimaTentativa.Escrita == CostaArquivoTransacional.Gravacao.Confirmada &&
+                b.saldo == CostaEventosCidadeRegras.BonusCarnaval + 70);
             diretor.Forcar(TipoEventoCidade.BlitzPolicial);
             jogador = Conectar("a");
             jogador.Pose.vehicle = 0;

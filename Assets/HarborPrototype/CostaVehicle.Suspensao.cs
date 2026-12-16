@@ -8,7 +8,13 @@ namespace CostaLivre
         // Quando furado, a redução é radial (Y e Z): elipse girando faria o
         // centro quicar uma vez a cada meia volta, mesmo parado num piso plano.
         private const float RaioFurado = .76f;
-        private readonly float[] apoioVisual;
+        // Os quatro valores pertencem à mesma mola e zeram juntos.
+        // O ângulo de rolagem continua independente ao trocar só o piso.
+        private struct EstadoDaMola
+        {
+            internal float Curso, Velocidade, Piso, Apoio;
+        }
+        private readonly EstadoDaMola[] suspensao;
         private readonly Vector3[] pontoDoPiso, decliveDoPiso;
         private float multiplicadorPneu = 1f;
 
@@ -19,10 +25,7 @@ namespace CostaLivre
         {
             chassisPitch = chassisRoll = 0f;
             shell.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            System.Array.Clear(springTravel, 0, springTravel.Length);
-            System.Array.Clear(springSpeed, 0, springSpeed.Length);
-            System.Array.Clear(groundHeights, 0, groundHeights.Length);
-            System.Array.Clear(apoioVisual, 0, apoioVisual.Length);
+            System.Array.Clear(suspensao, 0, suspensao.Length);
             System.Array.Clear(decliveDoPiso, 0, decliveDoPiso.Length);
             System.Array.Clear(contatoDeRoda, 0, contatoDeRoda.Length);
             alvoDosEixos = pisoDosEixos = PisoDosEixos.Seco;
@@ -71,19 +74,20 @@ namespace CostaLivre
             for (int i = 0; i < wheels.Length; i++)
             {
                 Vector3 centro = Vector3.Scale(wheelRest[i], escala);
-                float destino = groundHeights[i];
+                ref var mola = ref suspensao[i];
+                float destino = mola.Piso;
                 if (decliveDoPiso[i].y > .5f)
                 {
                     Vector3 passo = origem + rumo * centro - pontoDoPiso[i];
                     if (passo.x * passo.x + passo.z * passo.z < 2.25f)
                         destino = Mathf.Clamp(centro.y - Vector3.Dot(decliveDoPiso[i], passo), -.095f, .17f);
                 }
-                apoioVisual[i] = Mathf.Lerp(apoioVisual[i], destino, resposta);
+                mola.Apoio = Mathf.Lerp(mola.Apoio, destino, resposta);
                 float raio = RaioDaRoda(i) * escala.y;
                 float y = altura + Vector3.Dot(vertical, centro);
                 // Compense a oscilação já aplicada à carroceria, em vez de somar
                 // duas vezes a mesma mola. Limite o curso em saltos/colisões.
-                float curso = CursoDoCubo(apoioVisual[i], raio, y, unidade);
+                float curso = CursoDoCubo(mola.Apoio, raio, y, unidade);
                 wheels[i].localPosition = wheelRest[i] + Vector3.up * curso;
             }
         }

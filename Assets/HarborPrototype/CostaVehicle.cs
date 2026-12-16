@@ -41,8 +41,6 @@ namespace CostaLivre
         private readonly float[] doorUpdated = new float[2];
         private CostaAberturaDaPorta portaEsquerda, portaDireita;
         private readonly Vector3[] wheelRest;
-        private readonly float[] springTravel;
-        private readonly float[] springSpeed;
         private readonly RaycastHit[] contacts = new RaycastHit[6];
         private readonly Transform frontPanel;
         private readonly Transform rearPanel;
@@ -55,7 +53,6 @@ namespace CostaLivre
         private float frontDamage, rearDamage;
         private float nextGroundSample;
         private float settleUntil;
-        private readonly float[] groundHeights;
         private readonly float[] wheelSpin;
         internal bool Drifting { get; private set; }
         internal bool RiscandoAoFrear { get; private set; }
@@ -131,7 +128,7 @@ namespace CostaLivre
                 {
                     if (contatoDeRoda[i] == null) continue;
                     var material = mapaDaPista.Acoustics.PisoDeRoda(contatoDeRoda[i], pontoDoPiso[i], mapaDaPista.Damage);
-                    amostra.Somar(wheelRest[i].z > 0f, wheelRest[i].x, balanco.Atrito(AtritoBase(material)), groundHeights[i]);
+                    amostra.Somar(wheelRest[i].z > 0f, wheelRest[i].x, balanco.Atrito(AtritoBase(material)), suspensao[i].Piso);
                 }
                 alvoDosEixos = amostra.NoTerreno(balanco);
             }
@@ -285,11 +282,8 @@ namespace CostaLivre
             }
 
             wheelRest = new Vector3[wheels.Length];
-            springTravel = new float[wheels.Length];
-            springSpeed = new float[wheels.Length];
-            groundHeights = new float[wheels.Length];
             wheelSpin = new float[wheels.Length];
-            apoioVisual = new float[wheels.Length];
+            suspensao = new EstadoDaMola[wheels.Length];
             pontoDoPiso = new Vector3[wheels.Length];
             contatoDeRoda = new Collider[wheels.Length];
             decliveDoPiso = new Vector3[wheels.Length];
@@ -1713,7 +1707,7 @@ namespace CostaLivre
                             pisoMaisAlto = hit.point.y;
                         }
                     }
-                    groundHeights[i] = Mathf.Clamp(offset, -.095f, .17f);
+                    suspensao[i].Piso = Mathf.Clamp(offset, -.095f, .17f);
                 }
             }
 
@@ -1726,8 +1720,8 @@ namespace CostaLivre
                 for (int i = 0; i < wheels.Length; i++)
                 {
                     float lado = wheelRest[i].x > 0f ? 1f : -1f;
-                    if (wheelRest[i].z > 0f) desnivelFrontal += groundHeights[i] * lado;
-                    else desnivelTraseiro += groundHeights[i] * lado;
+                    if (wheelRest[i].z > 0f) desnivelFrontal += suspensao[i].Piso * lado;
+                    else desnivelTraseiro += suspensao[i].Piso * lado;
                 }
             for (int i = 0; i < wheels.Length; i++)
             {
@@ -1737,16 +1731,17 @@ namespace CostaLivre
                 float transferencia = CostaConducao.Transferencia(eixo, acceleration, handling.BodyRoll);
                 float lado = IsBike ? 0f : Mathf.Sign(rest.x);
                 float cargaLateral = lado * lateral * .003f;
-                float piso = balanco.Apoio(groundHeights[i], lado, rest.z > 0f ? desnivelFrontal : desnivelTraseiro);
+                ref var mola = ref suspensao[i];
+                float piso = balanco.Apoio(mola.Piso, lado, rest.z > 0f ? desnivelFrontal : desnivelTraseiro);
                 float target = piso + transferencia + cargaLateral +
                     (rest.z < 0 && NitroActive ? .045f : 0f);
                 float suporteDoEixo = (IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f)
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
-                CostaMolaNumerica.Avancar(ref springTravel[i], ref springSpeed[i], target, dt,
+                CostaMolaNumerica.Avancar(ref mola.Curso, ref mola.Velocidade, target, dt,
                     springRate * suporteDoEixo, damping);
-                mean += springTravel[i];
-                if (rest.z > 0) front += springTravel[i]; else rear += springTravel[i];
-                if (rest.x > 0) right += springTravel[i]; else left += springTravel[i];
+                mean += mola.Curso;
+                if (rest.z > 0) front += mola.Curso; else rear += mola.Curso;
+                if (rest.x > 0) right += mola.Curso; else left += mola.Curso;
             }
             float alpha = 1 - Mathf.Exp(-dt * 9f);
             chassisPitch = Mathf.Lerp(chassisPitch, CostaConducao.Arfagem(rear - front, acceleration), alpha);

@@ -12,3 +12,5 @@
 Iniciado por volta de 00h59, após rotação da 06. GPT-6.3 Astra / Persistente. Possui destruição cenográfica, pool/limpeza/restauração e teste; coordenar integração se tocar HarborRun. Nenhuma correção ou teste concluído ainda.
 
 Lote 1 `c397c4d4d1fc5c0e22e722ffbad9bcd0576f89ab`: `Assets/HarborPrototype/CostaWorldDamage.cs`, `Tools/QA/DanoDoMundo/Motor.cs`, `Tools/QA/DanoDoMundo/Program.cs`. Cor/alpha e reset passaram na integração. Lote 2 aguarda validação integrada.
+
+Lote 2 `7f790539924cbfd0cbaef43c4f60cfe14ea7d331` (`Assets/HarborPrototype/CostaWorldDamage.cs`, `Tools/QA/DanoDoMundo/Motor.cs`, `Tools/QA/DanoDoMundo/Program.cs`); lote 3 `6853a196b5eb8e7670c841084135ea22bbab5126` (`Assets/HarborPrototype/CostaWorldDamage.cs`, `Tools/QA/DanoDoMundo/Program.cs`). Bancada reproduz câmera do P2 e colisor sem Rigidbody; sem validação Unity. Onda fechada, próximo lote só após medição de quedas e orçamento sem redução da fidelidade padrão.

@@ -33,3 +33,8 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 - 03: laudo Android rejeita medições incompatíveis (`efe10aadc7a7a1d95305c47b29067293664ef32a`) e adaptativo reconhece lentidão contínua (`ae3050db1c98fae23fd5e12e5dfa13b47195d2de`).
 - 08: chat/troca de banco não conflitam com o remapeamento (`70be2d3fe3dc9e2644dc80f5dc044de271569cd4`).
 - 18: validador reconhece nome URI no APPX (`f70019d97132687f6d68012322a86c657aead8dc`). Nova Xbox #64, run 49715667464 explicitamente autorizada pelo pedido anterior; artefato novo pendente. Total: 15 commits de código e 12 auxiliares únicos até aqui.
+
+## 01h13 · tela dividida, controles e passadas
+
+- Quatro commits a mais na main: retorno de postes/árvores não interrompe a visão do P2 (`7f790539924cbfd0cbaef43c4f60cfe14ea7d331`), recuperação de colisor de poste sem Rigidbody (`6853a196b5eb8e7670c841084135ea22bbab5126`), conflito de teclas legado não contamina outra ação (`339a8be01ecad01f820b85817e0f84fbda3a2aa1`) e caminhada/corrida preservam fase dos pés (`c410fc4d1abbb02d6ae470c2cddd5228ce8754dc`). Total: 19 commits de código.
+- 11 iniciou multiplayer, elevando a 13 auxiliares únicos (seis concorrentes). Builds: Windows #61 passou no commit de otimização anterior à Infinity48; Android #62 e Xbox #64 ainda em execução.

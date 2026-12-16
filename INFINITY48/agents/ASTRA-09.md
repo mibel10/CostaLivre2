@@ -10,3 +10,5 @@
 - Próxima ação: selecionar escopo verificável ao assumir a frente
 
 Iniciado em GPT-6.3 Astra / Persistente. Investigará salto de fase entre caminhada e corrida no mixer sem relógio espacial. Ainda sem patch aceito.
+
+Lote 1 `c410fc4d1abbb02d6ae470c2cddd5228ce8754dc`: `Assets/HarborPrototype/HarborCharacter.cs`, `Tools/QA/MisturaDeAnimacao/Bancada.cs`, `Tools/QA/MisturaDeAnimacao/README.md`, `Tools/QA/MisturaDeAnimacao/validar.py`. 10.248 quadros com Playables simulados. Ajuste de apoio do pé no agachamento em triagem.

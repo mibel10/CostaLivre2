@@ -7,3 +7,5 @@
 Onda em rotação: 01 e 05 concluíram a rodada. 08 assumiu colisão de atalhos remapeados, 09 assumiu continuidade de fase entre caminhada/corrida. Nove auxiliares únicos iniciados até aqui.
 
 01h10: 01 retomou save; 03 e 04 concluíram rodada; 07 e 09 ainda ativos; 08 concluiu a rodada; 10, 16 e 18 iniciaram. Seis auxiliares ativos após rotação: 01, 07, 09, 10, 16, 18.
+
+01h13: 07 fechou a onda. 11 iniciou. Ativos: 01, 09, 10, 11, 16, 18. Aguardam primeira rodada: 12, 13, 14, 15, 17.

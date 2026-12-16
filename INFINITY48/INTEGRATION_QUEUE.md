@@ -13,3 +13,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 05.3, 02.2 e 03.2 integrados; save 01 retido, revisão cruzada reproduziu sessão que lê backup mas não recupera a capacidade de gravar após erro transitório. Não publicar até resolução do fluxo de recuperação.
 
 - 07.1, 04.2, 03.3, 03.4, 08.1 e 18.1 integrados. Fila seguinte: 07.2 visibilidade em tela dividida, 08.2 remapeamento legado, 09 mixer. Save continua retido até revisão do fluxo de reabertura.
+
+- 07.2/07.3, 08.2, 09.1 integrados. Save continua retido; 01 implementa recuperação integral com reabertura segura antes de entrar em sessão. 09 examina agachamento e 10 leituras de malhas; 16 revisa a revisão integrada.

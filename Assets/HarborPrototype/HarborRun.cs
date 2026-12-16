@@ -999,6 +999,9 @@ namespace CostaLivre
             skipCheckpointOnStart = true;
             if (!session.Online)
             {
+                // O replay é temporário. Seu executor bloqueia o checkpoint
+                // da capa enquanto a campanha principal estiver suspensa.
+                FinishCampaignReplay();
                 ResetRun(capturarCursor: false);
             }
             else

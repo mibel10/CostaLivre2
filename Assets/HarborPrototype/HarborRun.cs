@@ -1635,6 +1635,7 @@ namespace CostaLivre
                 farolLocal.Suspender();
                 InterromperPtt();
                 effects?.PararVeiculo();
+                sedeDaOrla?.PararVentoDaVila();
                 urbanAudio?.Silenciar(imediato: true);
                 city?.Interiors?.SilenciarAmbiencia(imediato: true);
                 vozFrete?.Pausar(true);

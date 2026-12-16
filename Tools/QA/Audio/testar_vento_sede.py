@@ -17,6 +17,8 @@ def trecho(inicio, fim):
 
 normal = re.search(r"sedeDaOrla\?\.(AtualizarAmbiente\(listenerArea, [^;]+\))", harbor)[1]
 transicao = re.search(r"sedeDaOrla\?\.(AtualizarAmbiente\(Vector3.zero, false(?:, false)?\))", harbor)[1]
+pausa = harbor[harbor.index("private void OnApplicationPause(bool paused)"):]
+pausa = pausa[pausa.index("if (paused)"):pausa.index("if (!bootReady")]
 with tempfile.TemporaryDirectory(prefix="CostaVentoVila-") as temp:
     pasta = Path(temp)
     (pasta / "Vento.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
@@ -42,14 +44,42 @@ class CostaSede
         """ + normal + """;
     }
     void Transicao() { """ + transicao + """; }
+    class Notificacao
+    {
+        readonly CostaSede sedeDaOrla;
+        readonly Auxiliar farolLocal = new(), effects = new(), urbanAudio = new(), vozFrete = new(), menu = new();
+        readonly Cidade city = new();
+        public Notificacao(CostaSede s) { sedeDaOrla = s; }
+        class Cidade { public readonly Auxiliar Interiors = new(); }
+        class Auxiliar
+        {
+            public void Suspender() {}
+            public void PararVeiculo() {}
+            public void Silenciar(bool imediato) {}
+            public void SilenciarAmbiencia(bool imediato) {}
+            public void Pausar(bool pausa) {}
+            public void CancelarMedicaoInterrompida() {}
+        }
+        void InterromperPtt() {}
+        public void Callback(bool paused)
+        {
+""" + pausa + """
+        }
+    }
     static int Main()
     {
         var primeiro = new CostaSede(new Transform());
         var vento = GameObject.Ventos[0];
         var segundo = new CostaSede(new Transform());
         var outro = GameObject.Ventos[1];
+        int falhas = 0;
+        if (vento.isPlaying || outro.isPlaying)
+        {
+            Console.Error.WriteLine("FALHA: som antes do primeiro quadro de gameplay");
+            falhas++;
+        }
         Time.unscaledDeltaTime = .10f;
-        primeiro.AudioNormal(true);
+        for (int i = 0; i < 2; i++) { primeiro.AudioNormal(true); segundo.AudioNormal(true); }
         if (vento.volume != .20f || vento.minDistance != 1.5f || vento.maxDistance != 25f ||
             vento.Inicios != 1 || !vento.loop || vento.spatialBlend != 1f)
             throw new Exception("alterou som normal ou alcance na Vila");
@@ -71,7 +101,28 @@ class CostaSede
         primeiro.AudioNormal(false);
         primeiro.AudioNormal(false);
         if (vento.isPlaying) throw new Exception("fora do jogo, mas ainda há vento");
+        primeiro.AudioNormal(true);
+        primeiro.AudioNormal(true);
+        // O áudio nativo pode estar pausado quando chega o callback. Não há
+        // LateUpdate entre as duas notificações nem entre retorno e UnPause.
+        vento.Pause();
+        var app = new Notificacao(primeiro);
+        app.Callback(true);
+        app.Callback(false);
+        vento.UnPause();
+        if (vento.isPlaying || vento.volume != 0f)
+        {
+            Console.Error.WriteLine("FALHA: vento anterior retomou sem LateUpdate");
+            falhas++;
+        }
+        int antes = vento.Inicios;
+        primeiro.AudioNormal(true);
+        primeiro.AudioNormal(true);
+        primeiro.AudioNormal(true);
+        if (!vento.isPlaying || vento.Inicios != antes + 1 || vento.volume != .20f)
+            throw new Exception("retorno à Vila não reativou o som uma única vez");
         vento.Destruida = true;
+        app.Callback(true);
         primeiro.AudioNormal(true);
         primeiro.Transicao();
         foreach (int hz in new[] { 30, 60, 120 })
@@ -79,6 +130,7 @@ class CostaSede
             Time.unscaledDeltaTime = 1f / hz;
             var local = new CostaSede(new Transform());
             var som = GameObject.Ventos[^1];
+            for (int i = 0; i < hz; i++) local.AudioNormal(true);
             int quadros = 0;
             while (som.isPlaying && quadros++ < hz)
             {
@@ -92,8 +144,9 @@ class CostaSede
                 throw new Exception("duração incorreta a " + hz + " Hz: " + segundos);
             Console.WriteLine($"{hz} Hz: {quadros} quadros de rampa ({segundos:F3}s)");
         }
-        Console.WriteLine("OK: original, rampa de 200 ms, duas sedes, parada, retomada única e referência Unity destruída");
-        return 0;
+        if (falhas == 0)
+            Console.WriteLine("OK: ganho original, rampa, duas sedes, pré-boot, pausa sem quadro e referência Unity destruída");
+        return falhas;
     }
 }
 struct Vector3
@@ -130,9 +183,12 @@ class AudioSource
     public bool isPlaying, playOnAwake, loop, Destruida;
     public float reverbZoneMix, spatialBlend, minDistance, maxDistance, dopplerLevel, volume;
     public int priority, Inicios, Paradas;
+    bool pausada;
     public AudioRolloffMode rolloffMode;
     public void Play() { if (Destruida) throw new Exception("Play na fonte destruída"); isPlaying = true; Inicios++; }
-    public void Stop() { if (Destruida) throw new Exception("Stop na fonte destruída"); isPlaying = false; Paradas++; }
+    public void Stop() { if (Destruida) throw new Exception("Stop na fonte destruída"); isPlaying = pausada = false; Paradas++; }
+    public void Pause() { pausada = isPlaying; isPlaying = false; }
+    public void UnPause() { isPlaying |= pausada; pausada = false; }
     public static bool operator ==(AudioSource a, AudioSource b) =>
         ReferenceEquals(a,b) || (a is null || a.Destruida) && (b is null || b.Destruida);
     public static bool operator !=(AudioSource a, AudioSource b) => !(a == b);

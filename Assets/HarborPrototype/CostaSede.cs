@@ -41,7 +41,7 @@ namespace CostaLivre
 
         private readonly AudioSource vizinhanca, conversaDoBar, ventoDaVila;
         private const float NivelDoVento = .20f;
-        private float proximaVizinhanca, proximaDoBar, ganhoDoVento = NivelDoVento;
+        private float proximaVizinhanca, proximaDoBar, ganhoDoVento;
         private bool ventoEmReproducao;
 
         internal void AtualizarAmbiente(Vector3 ouvinte, bool ativo, bool manterVento)
@@ -86,12 +86,18 @@ namespace CostaLivre
                 ventoEmReproducao = true;
                 ventoDaVila.Play();
             }
-            ventoDaVila.volume = ganhoDoVento = ganho;
-            if (!ativo && ganho == 0f)
-            {
-                ventoDaVila.Stop();
-                ventoEmReproducao = false;
-            }
+            if (!ativo && ganho == 0f) PararVentoDaVila();
+            else ventoDaVila.volume = ganhoDoVento = ganho;
+        }
+
+        internal void PararVentoDaVila()
+        {
+            if (!ventoEmReproducao) return;
+            ventoEmReproducao = false;
+            ganhoDoVento = 0f;
+            if (ventoDaVila == null) return;
+            ventoDaVila.Stop();
+            ventoDaVila.volume = 0f;
         }
 
         internal CostaSede(HarborBlockout arte, Transform pai)
@@ -108,7 +114,6 @@ namespace CostaLivre
             destaques = new[] { faixa, tapete, bancada };
             vizinhanca = Som(pai, "Sede · vizinhança", Clube + new Vector3(0, 1.2f, 2.4f), "Conversation2", .14f, 16f);
             ventoDaVila = Som(pai, "Vila · vento no cais", CostaArquipelago.Vila, "Wind", NivelDoVento, 25f, continuo:true);
-            ventoEmReproducao = ventoDaVila != null;
             conversaDoBar = Som(pai, "Bar · conversa", Boteco, "Conversation3", .16f, 13f);
         }
 
@@ -130,8 +135,8 @@ namespace CostaLivre
             fonte.rolloffMode = AudioRolloffMode.Linear;
             fonte.minDistance = 1.5f;
             fonte.maxDistance = raio;
-            fonte.volume = volume;
-            if (continuo) fonte.Play();
+            // O leito contínuo começa só depois do primeiro quadro no mundo.
+            fonte.volume = continuo ? 0f : volume;
             return fonte;
         }
 

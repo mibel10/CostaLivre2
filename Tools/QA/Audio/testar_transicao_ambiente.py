@@ -47,6 +47,7 @@ class HarborRun
     }
     class Sede {
         public void AtualizarAmbiente(Vector3 ponto, bool ativo, bool vento = false) {}
+        public void PararVentoDaVila() {}
     }
     class Efeitos {
         public void PararVeiculo() { Paradas++; }

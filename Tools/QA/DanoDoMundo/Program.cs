@@ -121,3 +121,60 @@ tick();
 Exigir(!prop.IsKnocked && col.enabled && poste.layer == 9 && luzes.ligado && lampada.enabled &&
     a.cores.GetColor(1).a == .5f && !a.cores.HasColor(2), "restaura poste, luz e bloco original");
 Console.WriteLine("OK: dano, contatos, queda, fade, materiais e troca de câmera.");
+
+// Duas cópias do cais: o host decide o dano, a réplica aplica o estado numérico.
+// Cores individuais, materiais e o ciclo de vida da malha são exclusivamente locais.
+static (Collider Colisor, Renderer Malha) MontarCais(CostaWorldDamage mundo, Material superficie)
+{
+    var bloco = new GameObject();
+    var colisor = bloco.AddComponent<Collider>();
+    var malha = bloco.AddComponent<Renderer>();
+    malha.sharedMaterial = superficie;
+    bloco.filhos = new[] { malha };
+    mundo.Mark(bloco, Surface.Concrete, 80);
+    return (colisor, malha);
+}
+
+static bool Perto(float valor, float esperado) => MathF.Abs(valor - esperado) < .00001f;
+var host = new CostaWorldDamage();
+var replica = new CostaWorldDamage();
+var tinta = new Material(1) { color = new Color { r = .3f, g = .6f, b = .2f, a = .8f } };
+var cais = MontarCais(host, tinta);
+var copia = MontarCais(replica, new Material(2) { color = tinta.color });
+var local = new Color { r = .9f, g = .5f, b = .2f, a = .4f };
+cais.Malha.cores.SetColor(1, local);
+cais.Malha.cores.SetColor(2, new Color { g = .75f });
+var dados = host.Capture();
+Exigir(!host.Hit(cais.Colisor, 20), "primeiro dano parcial");
+replica.Apply(dados);
+var escuro = cais.Malha.cores.GetColor(1);
+Exigir(Perto(escuro.r, local.r * .905f) && Perto(escuro.g, local.g * .905f) &&
+    Perto(escuro.b, local.b * .905f) && escuro.a == local.a && cais.Malha.cores.GetColor(2).g == .75f,
+    "dano escurece somente o RGB da cor individual");
+Exigir(!copia.Malha.cores.HasColor(1) && Perto(copia.Malha.cores.GetColor(2).r, .3f * .905f) &&
+    copia.Malha.cores.GetColor(2).a == .8f, "réplica usa a propriedade compatível sem alterar alfa");
+host.Hit(cais.Colisor, 20);
+replica.Apply(dados);
+replica.Apply(dados);
+Exigir(Perto(cais.Malha.cores.GetColor(1).r, .9f * .81f) &&
+    Perto(copia.Malha.cores.GetColor(2).r, .3f * .81f) && tinta.color.r == .3f, "cor não acumula dano");
+Exigir(host.Hit(cais.Colisor, int.MaxValue), "quebrou no limite");
+replica.Apply(dados);
+Exigir(!cais.Colisor.gameObject.activeSelf && !copia.Colisor.gameObject.activeSelf, "quebra sincronizada");
+host.Reset();
+replica.Apply(dados);
+Exigir(cais.Colisor.gameObject.activeSelf && copia.Colisor.gameObject.activeSelf &&
+    cais.Malha.cores.GetColor(1).Equals(local) && cais.Malha.cores.GetColor(2).g == .75f &&
+    !copia.Malha.HasPropertyBlock(), "reset restaura o bloco local ou remove a sobrescrita temporária");
+cais.Malha.cores.SetColor(1, tinta.color);
+host.Hit(cais.Colisor, 40);
+Exigir(Perto(cais.Malha.cores.GetColor(1).r, .3f * .81f), "novo ciclo relê a tinta no momento do dano");
+cais.Malha.sharedMaterial = null;
+host.Reset();
+Exigir(cais.Malha.cores.GetColor(1).Equals(tinta.color), "restauração sem o material");
+host.Hit(cais.Colisor, 1);
+cais.Malha.sharedMaterial = new Material(0);
+host.Hit(cais.Colisor, 2);
+Exigir(dados[0] == 3 && cais.Malha.cores.GetColor(1).Equals(tinta.color),
+    "material ausente ou incompatível não impede sincronização");
+Console.WriteLine("OK: concreto, duas cópias, cor e transparência locais, quebra e reset.");

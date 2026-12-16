@@ -80,13 +80,14 @@ namespace UnityEngine
     }
     internal struct Color
     {
-        public float a;
-        public static Color operator *(Color cor, float v) => new() { a = cor.a * v };
+        public float r, g, b, a;
+        public static Color operator *(Color cor, float v) => new()
+            { r = cor.r * v, g = cor.g * v, b = cor.b * v, a = cor.a * v };
     }
     internal class Material(int mascara) : Object
     {
         public static int consultas;
-        public Color color = new() { a = 1f };
+        public Color color = new() { r = 1f, g = 1f, b = 1f, a = 1f };
         public bool HasProperty(int id) { consultas++; return (mascara & id) != 0; }
         public Color GetColor(int id) => Has(id) ? color : throw new Exception("propriedade ausente");
         private bool Has(int id) => (mascara & id) != 0;
@@ -95,6 +96,7 @@ namespace UnityEngine
     internal class MaterialPropertyBlock
     {
         public int mascara;
+        public bool isEmpty => mascara == 0;
         private Color principal, alternativa;
         public void Copiar(MaterialPropertyBlock b) => (mascara, principal, alternativa) =
             (b?.mascara ?? 0, b?.principal ?? default, b?.alternativa ?? default);

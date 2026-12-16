@@ -18,6 +18,7 @@ namespace CostaLivre
             internal Quaternion RestRotation;
             internal Collider Collider;
             internal Renderer Renderer;
+            internal MaterialPropertyBlock BlocoOriginal;
             internal float FellAt;
         }
 
@@ -27,6 +28,7 @@ namespace CostaLivre
         private readonly List<Piece> toppling = new();
         private readonly MaterialPropertyBlock color = new();
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorAlternativa = Shader.PropertyToID("_Color");
         private int[] snapshot;
         private readonly Collider[] vehicleGlassHits = new Collider[24];
 
@@ -154,11 +156,49 @@ namespace CostaLivre
             if (piece.Object.activeSelf != intact)
                 piece.Object.SetActive(intact);
             if (piece.Material == Surface.Concrete && piece.Renderer != null)
+                AtualizarCorDoConcreto(piece);
+        }
+
+        private void AtualizarCorDoConcreto(Piece peca)
+        {
+            Renderer malha = peca.Renderer;
+            if (peca.Damage == 0)
             {
-                piece.Renderer.GetPropertyBlock(color);
-                color.SetColor(BaseColor, piece.Renderer.sharedMaterial.color * Mathf.Lerp(1, .62f, damage / (float)piece.Limit));
-                piece.Renderer.SetPropertyBlock(color);
+                // Devolver também a ausência de bloco, sem fixar a cor do material
+                // no renderer em futuras trocas de qualidade ou iluminação.
+                if (peca.BlocoOriginal != null)
+                {
+                    malha.SetPropertyBlock(peca.BlocoOriginal.isEmpty ? null : peca.BlocoOriginal);
+                    peca.BlocoOriginal = null;
+                }
+                return;
             }
+
+            Material material = malha.sharedMaterial;
+            if (material == null) return;
+            int propriedade = BaseColor;
+            if (!material.HasProperty(BaseColor))
+            {
+                if (!material.HasProperty(ColorAlternativa)) return;
+                propriedade = ColorAlternativa;
+            }
+
+            // Captura local no primeiro dano, não em cada pacote nem para toda a cidade.
+            // Um segundo impacto parte da mesma cor intacta, nunca da já escurecida.
+            if (peca.BlocoOriginal == null)
+            {
+                peca.BlocoOriginal = new MaterialPropertyBlock();
+                malha.GetPropertyBlock(peca.BlocoOriginal);
+            }
+            Color tinta = peca.BlocoOriginal.HasColor(propriedade)
+                ? peca.BlocoOriginal.GetColor(propriedade) : material.GetColor(propriedade);
+            float brilho = Mathf.Lerp(1f, .62f, peca.Damage / (float)peca.Limit);
+            tinta.r *= brilho;
+            tinta.g *= brilho;
+            tinta.b *= brilho;
+            malha.GetPropertyBlock(color);
+            color.SetColor(propriedade, tinta);
+            malha.SetPropertyBlock(color);
         }
     }
 

@@ -292,7 +292,11 @@ namespace CostaLivre
 
             float now = Time.time;
             float dt = Time.deltaTime;
-            int currentZone = ZoneAt(playerPos);
+            // Fora de uma disputa só a reposição da patrulha consulta a região.
+            // Não guardar resultado entre quadros: o jogador pode cruzar a divisa.
+            bool verificarPatrulha = now >= nextPatrolCheck;
+            int currentZone = warZone >= 0 || defenseZone >= 0 || verificarPatrulha
+                ? ZoneAt(playerPos) : -1;
 
             // 1. Passive income cycle
             if (now >= nextIncomeAt)
@@ -449,18 +453,14 @@ namespace CostaLivre
                 }
 
                 // Spawn light patrol in rival zone
-                if (now >= nextPatrolCheck)
+                if (verificarPatrulha)
                 {
                     nextPatrolCheck = now + 1.25f;
+                    // SpawnPatrol já conta as vagas e DespawnAll só recolhe membros ativos.
                     if (currentZone >= 0 && zones[currentZone].Owner != PlayerFaction)
-                    {
-                        if (ActiveMemberCount() < 2)
-                            SpawnPatrol(currentZone, playerPos);
-                    }
-                    else if (ActiveMemberCount() > 0)
-                    {
+                        SpawnPatrol(currentZone, playerPos);
+                    else
                         DespawnAll();
-                    }
                 }
             }
 

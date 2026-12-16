@@ -13,5 +13,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaTvSettings.cs" Link="CostaTvSettings.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaControlesHud.cs" Link="CostaControlesHud.cs" />
     <Compile Include="../../Assets/HarborPrototype/SafeAreaFitter.cs" Link="SafeAreaFitter.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaBagPanel.cs" Link="CostaBagPanel.cs" />
   </ItemGroup>
 </Project>

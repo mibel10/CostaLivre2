@@ -50,10 +50,15 @@ namespace UnityEngine
         public static Color black, gray, white;
         public static Color Lerp(Color a,Color b,float v) => a;
     }
+    class Transform {}
+    class RectOffset {}
     class RectTransform { public Vector2 anchorMin, anchorMax; }
     static class Mathf
     {
         public static float Min(float a,float b)=>Math.Min(a,b);
+        public static float Min(float a,float b,float c)=>Math.Min(a,Math.Min(b,c));
+        public static float Repeat(float a,float b)=>a-MathF.Floor(a/b)*b;
+        public static float SmoothStep(float a,float b,float t)=>Lerp(a,b,t*t*(3-2*t));
         public static int Min(int a,int b)=>Math.Min(a,b);
         public static float Max(float a,float b)=>Math.Max(a,b);
         public static int Max(int a,int b)=>Math.Max(a,b);
@@ -72,6 +77,7 @@ namespace UnityEngine
     struct Quaternion { public static Quaternion identity => default; }
     record struct Matrix4x4(float X,float Y,float S)
     {
+        public static Matrix4x4 operator *(Matrix4x4 a,Matrix4x4 b)=>new(a.X+a.S*b.X,a.Y+a.S*b.Y,a.S*b.S);
         public static Matrix4x4 identity => new(0,0,1);
         public static Matrix4x4 TRS(Vector3 p,Quaternion q,Vector3 s)=>new(p.x,p.y,s.x);
     }
@@ -93,6 +99,7 @@ namespace UnityEngine
     {
         public GUIStyle(){} public GUIStyle(GUIStyle s){}
         public static GUIStyle none = new();
+        public bool wordWrap; public RectOffset padding;
         public int fontSize; public float fixedWidth; public FontStyle fontStyle;
         public TextAnchor alignment; public TextClipping clipping;
         public class State { public Color textColor; }
@@ -155,7 +162,33 @@ namespace CostaLivre
     using UnityEngine;
     internal sealed partial class HarborMenu { bool testMode=false,OnlinePage=false,CapturingKey=false; }
     static class HarborHud { public enum Mode { Full, Contextual } }
-    static class CostaText { public static string L(string en,string pt)=>pt; }
+    static class CostaText
+    {
+        public static string L(string en,string pt)=>pt;
+        public static string Money(int value)=>value.ToString();
+    }
+    class HarborBlockout {}
+    class CostaItemPreview
+    {
+        public CostaItemPreview(HarborBlockout art, Transform root){}
+        public static float Rotacao;
+        public Texture2D Render(int selected,float rotation,float tilt,float fov)
+        {
+            Rotacao=rotation;
+            return Texture2D.whiteTexture;
+        }
+        public void Hide(){}
+        public void Release(){}
+    }
+    // Catálogo e estoque locais; o painel real decide quando chamar o vendedor.
+    class CostaBag
+    {
+        public const int Capacity=20;
+        public static readonly (string Title,int Price)[] Catalog=Enumerable.Repeat(("Teste",10),11).ToArray();
+        public int[] Amounts={1,2,0,0,0,0,0,0,0,0,0};
+        public int Count=>3;
+        public int Value=>30;
+    }
     class CostaTouchIcons
     {
         public const int PedalFreio=17,SairDoVeiculo=18;

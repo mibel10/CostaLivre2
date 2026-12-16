@@ -35,6 +35,7 @@ static class Jornada
         if (perfil == "Android") Toque();
         else if (perfil == "Xbox") Controle();
         else Desktop();
+        if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
         Simultaneos();
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
     }
@@ -280,9 +281,117 @@ static class Jornada
     }
     static void Dedos(params Finger[] amostras)=>Touchscreen.current=new(){touches=amostras};
 
+    static void MochilaDesktopOuTv(bool tv)
+    {
+        int vendas=0,ultimo=-2,saidas=0;
+        var bolsa=new CostaBag();
+        var painel=new CostaBagPanel(null,null);
+        painel.Open();
+        Screen.width=740; Screen.height=525; Screen.safeArea=new(0,0,740,525);
+        CostaUi.PreferredPad=null;
+        Gamepad.current=tv?new(){deviceId=123}:null;
+        Keyboard.current=new();
+        Mouse.current=new();
+        void QuadroDaLoja(EventType tipo=EventType.Repaint,int x=0,int y=0)
+        {
+            Event.current=new(){type=tipo,mousePosition=new(x,y),button=0};
+            Mouse.current.leftButton.wasPressedThisFrame=tipo==EventType.MouseDown;
+            Time.frameCount++; Time.unscaledTime+=.25f;
+            CostaUi.Update(false,true,4,permitirTeclado:true,permitirPercurso:false);
+            painel.Draw(bolsa,0,true,i=>{vendas++;ultimo=i;},()=>saidas++);
+        }
+        if (tv)
+        {
+            var pad=Gamepad.current;
+            pad.buttonSouth.wasPressedThisFrame=true;
+            QuadroDaLoja();
+            Ver(saidas==0 && vendas==0,"reconectar na mochila sem fechar");
+            pad.buttonSouth.wasPressedThisFrame=false;
+            QuadroDaLoja();
+            float inicial=CostaItemPreview.Rotacao;
+            pad.rightStick.value=new(1,-1);
+            QuadroDaLoja();
+            Ver(inicial!=CostaItemPreview.Rotacao,"analógico da TV gira o item");
+            pad.rightStick.value=default;
+            pad.buttonSouth.wasPressedThisFrame=true;
+            QuadroDaLoja();
+            Ver(saidas==1 && vendas==0,"inspecionar não desloca foco da saída");
+        }
+        else
+        {
+            QuadroDaLoja();
+            Keyboard.current.endKey.wasPressedThisFrame=true;
+            QuadroDaLoja();
+            Ver(saidas==0 && vendas==0 && CostaUi.NavigatingWithPad,"End sem controle físico");
+            Keyboard.current=new();
+            Keyboard.current.enterKey.wasPressedThisFrame=true;
+            QuadroDaLoja();
+            Ver(vendas==1 && ultimo==-1,"venda de tudo no teclado");
+            Keyboard.current=new();
+            QuadroDaLoja(EventType.MouseDown,110,150);
+            QuadroDaLoja(EventType.MouseDrag,470,380);
+            QuadroDaLoja(EventType.MouseUp,470,380);
+            Ver(vendas==2 && ultimo==0,"venda unitária por arrasto do mouse");
+            QuadroDaLoja(EventType.MouseDown,110,150);
+            Application.isFocused=false;
+            QuadroDaLoja();
+            Application.isFocused=true;
+            QuadroDaLoja(EventType.MouseUp,470,380);
+            Ver(vendas==2 && saidas==0,"perda de foco cancela o arrasto do mouse");
+        }
+        painel.Release();
+        Screen.width=1280; Screen.height=720; Screen.safeArea=new(0,0,1280,720);
+    }
+
+    static void Mochila()
+    {
+        int vendas=0,ultimo=-2;
+        var bolsa=new CostaBag();
+        var painel=new CostaBagPanel(null,null);
+        painel.Open();
+        // A matriz de 740 × 525 do painel é identidade aqui. Primeira linha
+        // em (44,140), área de venda em (411,358), botão tudo em (557,422).
+        Screen.width=740; Screen.height=525; Screen.safeArea=new(0,0,740,525);
+        void QuadroDaLoja(params Finger[] dedos)
+        {
+            Dedos(dedos);
+            Time.frameCount++; Time.unscaledTime+=.25f;
+            CostaUi.Update(false,true,4,permitirTeclado:true);
+            painel.Draw(bolsa,0,true,i=>{vendas++;ultimo=i;},()=>throw new Exception("saída inesperada"));
+        }
+        QuadroDaLoja(Novo(51,110,150));
+        QuadroDaLoja(Novo(51,470,380,false,true,true));
+        Ver(vendas==0,"cancelar o arrasto no posto não vende");
+        QuadroDaLoja(Novo(52,110,150));
+        QuadroDaLoja(Novo(53,600,435),Novo(52,115,150,false));
+        QuadroDaLoja(Novo(53,470,380,false,true),Novo(52,115,150,false));
+        QuadroDaLoja(Novo(52,115,150,false,true));
+        Ver(vendas==0,"segundo dedo não vende nem rouba arrasto");
+        QuadroDaLoja(Novo(54,110,150));
+        QuadroDaLoja(Novo(54,470,380,false));
+        QuadroDaLoja(Novo(54,470,380,false,true));
+        Ver(vendas==1 && ultimo==0,"soltura válida chama o vendedor uma vez");
+        QuadroDaLoja(Novo(55,600,435,fim:true,cancelar:true));
+        Ver(vendas==1,"toque cancelado em vender tudo");
+        QuadroDaLoja(Novo(56,600,435));
+        Ver(vendas==1,"vender tudo só na soltura");
+        QuadroDaLoja(Novo(56,600,435,false,true));
+        Ver(vendas==2 && ultimo==-1,"confirmar venda de tudo");
+        QuadroDaLoja(Novo(57,110,150));
+        QuadroDaLoja(Novo(57,460,380,fim:true));
+        Ver(vendas==2,"um ID reciclado não finaliza a venda antiga");
+        QuadroDaLoja(Novo(58,110,150));
+        Screen.safeArea=new(12,0,720,525);
+        QuadroDaLoja(Novo(58,480,380,false,true));
+        Ver(vendas==2,"rotação ou recorte cancela a venda");
+        painel.Release();
+        Screen.width=1280; Screen.height=720; Screen.safeArea=new(0,0,1280,720);
+    }
+
     static void Toque()
     {
         Ver(CostaUi.DicasDeToque,"Android");
+        Mochila();
         Dedos(Novo(1,20,20,fim:true));
         Ver(Quadro()==1,"toque completo entre atualizações");
         Dedos(Novo(2,20,20)); Ver(Quadro()==0,"não acionar no início");

@@ -2581,6 +2581,9 @@ namespace CostaLivre
                 int scope = inMenu ? 100 + menu.NavigationPage + (pauseMenu ? 128 : 0) : (int)overlay;
                 if (onlineText)
                     scope += 256;
+                // A mochila usa início e fim do mesmo dedo. Não emprestar
+                // o analógico direito (inspeção de itens) ao percurso da TV.
+                bool mochilaAberta = overlay is FieldOverlay.Bag or FieldOverlay.Vendor;
                 // Teclado e percurso da TV alcançam também os serviços da cidade.
                 // Ritmo e jogos de precisão continuam registrando o início do toque.
                 bool imediato = overlay is FieldOverlay.Banda or FieldOverlay.JogosBairro;
@@ -2589,8 +2592,8 @@ namespace CostaLivre
                     FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
                     FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
-                    confirmTouchOnRelease: inMenu || painelNavegavel && !imediato, scope: scope,
-                    permitirTeclado: (inMenu || painelNavegavel) && !onlineText && !menu.CapturingKey,
+                    confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
+                    permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
                     lembrarFoco: !menu.ConfirmandoSaida,
                     permitirPercurso: inMenu ? menu.PercursoXbox : painelNavegavel);
             }

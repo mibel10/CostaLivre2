@@ -71,7 +71,7 @@ namespace CostaLivre
         private static Rect recorteDoGesto;
         private static int dedoDoQuadro = -1;
         private static Vector2 menuTouchStart;
-        private static bool menuTouchClick, toqueTerminou;
+        private static bool menuTouchClick, toqueIniciou, toqueTerminou;
         internal static bool TouchPointer { get; private set; }
         internal static event System.Action Clicked;
         private static float clickedAt = -10;
@@ -126,7 +126,7 @@ namespace CostaLivre
             passoSlider = 0;
             if (TouchPointer)
                 active = false;
-            click = held = TouchPointer = menuTouchClick = toqueTerminou = false;
+            click = held = TouchPointer = menuTouchClick = toqueIniciou = toqueTerminou = false;
             if (Application.isFocused && CostaTouch.Available && Touchscreen.current is { } tela &&
                 LerToque(tela, confirmTouchOnRelease))
             {
@@ -322,6 +322,7 @@ namespace CostaLivre
                     continue;
                 }
                 dedoDoQuadro = id;
+                toqueIniciou = inicio;
                 pointer = ponto;
                 held = ativo;
                 bool terminou = toqueTerminou = soltou && dedo.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended;
@@ -387,7 +388,11 @@ namespace CostaLivre
         }
 
         internal static bool PointerActive => active;
-        internal static bool PointerPressed => active && click;
+        // A mochila precisa do gesto completo, não do clique de confirmação
+        // (um arrasto legítimo ultrapassa a tolerância de um clique).
+        internal static bool IniciouArrasto => TouchPointer && toqueIniciou && (held || menuTouchClick);
+        internal static bool ConcluiuArrasto => TouchPointer && toqueTerminou && !toqueIniciou;
+        internal static Vector2 InicioDoArrasto => GUIUtility.ScreenToGUIPoint(menuTouchStart);
         internal static bool PointerHeld => active && held;
 
         internal static Vector2 Position => GUIUtility.ScreenToGUIPoint(pointer);

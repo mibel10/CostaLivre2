@@ -143,7 +143,7 @@ namespace CostaLivre
                 if (CostaUi.NavigatingWithPad && Event.current.type == EventType.Repaint)
                 {
                     inspecting = false;
-                    Vector2 stick = CostaUi.MenuPad.rightStick.ReadValue();
+                    Vector2 stick = CostaUi.MenuPad?.rightStick.ReadValue() ?? Vector2.zero;
                     if (stick.sqrMagnitude > .05f)
                     {
                         rotation = Mathf.Repeat(rotation - stick.x * 125f * Time.unscaledDeltaTime, 360f);
@@ -176,9 +176,11 @@ namespace CostaLivre
                     sell(-1);
             }
             else
-                Text(new Rect(showcase.x, bounds.y + 340, 279, 34), CostaUi.NavigatingWithPad
-                    ? L("A: inspect · Right stick: rotate", "A: inspecionar · Analógico D: girar")
-                    : L("Drag to reorder", "Arraste para reorganizar"), label, Detail);
+                Text(new Rect(showcase.x, bounds.y + 340, 279, 34), !CostaUi.NavigatingWithPad
+                    ? L("Drag to reorder", "Arraste para reorganizar")
+                    : CostaUi.DicasDeControle
+                        ? L("A: inspect · Right stick: rotate", "A: inspecionar · Analógico D: girar")
+                        : L("Tab: navigate · Enter: inspect", "Tab: navegar · Enter: inspecionar"), label, Detail);
             Text(new Rect(showcase.x, bounds.yMax - 39, 279, 27),
                 L("Total value  ", "Valor total  ") + Money(bag.Value), label, Gold);
 
@@ -206,9 +208,11 @@ namespace CostaLivre
                 return;
             }
 
-            bool press = pointer ? CostaUi.PointerPressed : input.type == EventType.MouseDown && input.button == 0;
-            if (!inspecting && drag < 0 && press && area.Contains(position) &&
-                !zoomOut.Contains(position) && !zoomIn.Contains(position))
+            bool press = pointer ? CostaUi.IniciouArrasto : input.type == EventType.MouseDown && input.button == 0;
+            Vector2 origem = pointer ? CostaUi.InicioDoArrasto : position;
+            if (press) inspecting = false;
+            if (drag < 0 && press && area.Contains(origem) &&
+                !zoomOut.Contains(origem) && !zoomIn.Contains(origem))
             {
                 inspecting = true;
                 inspectWithPointer = pointer;
@@ -247,16 +251,20 @@ namespace CostaLivre
             if (pointer && input.type != EventType.Repaint)
                 return;
             Vector2 at = pointer ? CostaUi.Position : input.mousePosition;
-            bool press = pointer ? CostaUi.PointerPressed : input.type == EventType.MouseDown && input.button == 0;
+            bool press = pointer ? CostaUi.IniciouArrasto : input.type == EventType.MouseDown && input.button == 0;
             bool release = pointer ? !CostaUi.PointerHeld : input.type == EventType.MouseUp && input.button == 0;
+            Vector2 origem = pointer ? CostaUi.InicioDoArrasto : at;
+            // Cancelamento, ID reutilizado ou perda do foco nunca são uma venda.
+            if (press || !Application.isFocused || pointer && release && !CostaUi.ConcluiuArrasto)
+                drag = -1;
 
-            if (press && drag < 0)
+            if (press && Application.isFocused)
                 for (int i = 0; i < slots.Length; i++)
-                    if (slots[i].Contains(at))
+                    if (slots[i].Contains(origem))
                     {
                         drag = i;
                         dragWithPointer = pointer;
-                        dragOrigin = at;
+                        dragOrigin = origem;
                         moved = false;
                         Select(i);
                         if (!pointer)

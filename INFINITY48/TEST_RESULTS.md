@@ -19,3 +19,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Integração: destruição em tela dividida, colisor sem corpo e restauração passaram na bancada .NET; controles 1.445 verificações. Mixer: 10.248 quadros de troca de passada com Playables simulados, salto máximo inicial de 0,0000001 ciclo; sem medição de ossos no Unity.
 
 - 19.803 verificações de postura e 153.643 de marcha baixa; 6.013 verificações de recados com WAVs reais e reprodução simulada. Pacotes/wrappers 26 testes e APPX antigo. Catálogo: 5.265.382 verificações com 82 assets reais e dublês Unity.
+
+- Rede 11.1: 63/63 cenários integrados, TCP em loopback/KCP em memória. Não é host-client no Unity ou internet real.

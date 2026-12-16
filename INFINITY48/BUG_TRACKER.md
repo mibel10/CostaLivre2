@@ -15,3 +15,6 @@
 | Corrigido em bancada | Menu, F5 e ações podiam entrar no quadro da morte | `c41cf2cbe4a4088ccec2b94a3dc23faf7dc8fa23` |
 | Corrigido em bancada | Passos por quadro podiam acumular falso bloqueio do pedestre | `f1a168af261873ed067091a7502ab843962e9012` |
 | Corrigido em bancada | Pressão tratava cadência Android válida como sobrecarga | `1c9eaa28796fb1cf41e817da25e60da4b7f7cd53` |
+
+| Em revisão, sem publicar | Na primeira migração de saves, geração antiga podia entrar quando a atual estivesse travada | 16 reproduziu com legado .old e preferências antigas; deve retornar a 01 |
+| Em investigação | Android #62 compilou IL2CPP; plugin Gradle Android 9.1.1 não resolveu | 03 verifica conectividade com Maven oficial e versão da Unity |

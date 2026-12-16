@@ -6,3 +6,5 @@
 
 - Save: revisão independente reproduziu recuperação incompleta quando reabrir somente o selo não é suficiente. Patch aguardando nova revisão, não integrado.
 - Xbox #63 segunda tentativa: Unity compilou, a conferência de download encontrou executável ausente no pacote. Sem APPX publicado; correção segue no acompanhamento separado.
+
+- Save: após uma correção no fluxo principal, QA achou outro P1 isolado na primeira migração de preferências/legado com leitura bloqueada. Ambos os patches permanecem fora da main até a correção de migração.

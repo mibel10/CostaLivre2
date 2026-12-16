@@ -11,3 +11,5 @@ Onda em rotação: 01 e 05 concluíram a rodada. 08 assumiu colisão de atalhos 
 01h13: 07 fechou a onda. 11 iniciou. Ativos: 01, 09, 10, 11, 16, 18. Aguardam primeira rodada: 12, 13, 14, 15, 17.
 
 Checkpoint: 01 terminou a segunda passagem e o save segue sob revisão de 16. 09 e 18 encerraram esta onda. 12, 13, 14 iniciaram. Ativos: 10, 11, 12, 13, 14, 16. Em fila: 15 e 17.
+
+01h15: 10 encerrou a onda, 03 retomou a investigação Android. Ativos: 03, 11, 12, 13, 14, 16. 15 e 17 ainda na fila. 01 precisa de nova passagem de save quando houver vaga.

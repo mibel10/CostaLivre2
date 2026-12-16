@@ -46,3 +46,5 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 - Pacotes evitam material privado/links indevidos (`891cd133ffa3ae39788d46116ebfbe4fd8e2311e`); wrappers Bash respeitam editor relativo escolhido pelo usuário (`d654dfedb7caf026f35e25c821919f06309bc744`).
 - Carregadores CLM2/CLV1 usam vista temporária do TextAsset quando disponível (`6ac811cca0e54b576d53cf9548307c139d2526ad`). Conteúdo intacto na comparação de bancada.
 - 24 commits de código integrados (incluindo QA/CI). 16 auxiliares únicos iniciados; 15 áudio e 17 integração ainda faltam iniciar, sem ultrapassar seis ativos.
+
+- Multiplayer 11.1 em `2b75a4c61123858b96bc9d9d4236dfd5acb0017b`: esquadrão sobrevive quando integrante volta primeiro ou líder remanescente cai. Total: 25 commits de código/teste/CI. Android #62 falhou ao resolver AGP após IL2CPP, 03 retomou investigação. Sem APK novo.

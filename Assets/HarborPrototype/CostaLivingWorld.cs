@@ -927,6 +927,7 @@ namespace CostaLivre
         private bool ValidateStates(CitizenSnapshot[] states)
         {
             if (states == null || states.Length > CostaCitizenRules.MaxVisible) return false;
+            ulong vistos = 0;
             for (int i = 0; i < states.Length; i++)
             {
                 CitizenSnapshot c = states[i];
@@ -940,7 +941,7 @@ namespace CostaLivre
                     c.activity > (int)CostaCitizenActivity.WaitingPath || c.reaction < 0 || c.reaction > 4 ||
                     (c.vital == (int)CostaCitizenVital.Dead && c.health != 0) ||
                     (c.health == 0 && c.vital != (int)CostaCitizenVital.Dead && c.vital != (int)CostaCitizenVital.Launched)) return false;
-                for (int j = 0; j < i; j++) if (states[j].id == c.id) return false;
+                if (!CostaCitizenRules.RegistrarIdValidado(ref vistos, c.id)) return false;
             }
             return true;
         }

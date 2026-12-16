@@ -255,12 +255,22 @@ namespace CostaLivre
         internal static int WitnessResponse(int id, float distanceSquared)
             => distanceSquared <= 6f * 6f ? 1 : (int)(Hash(id) % 5u) switch { 0 => 0, 1 => 2, _ => 1 };
 
+        // Após validar o domínio 1..64, o bit 0 representa o morador 1 e o 63 o 64.
+        // A máscara pertence ao lote, não à sessão ou à geração do corpo.
+        internal static bool RegistrarIdValidado(ref ulong vistos, int id)
+        {
+            ulong bit = 1UL << (id - 1);
+            if ((vistos & bit) != 0) return false;
+            vistos |= bit;
+            return true;
+        }
+
         internal static bool Valid(CostaCitizenFrame frame)
         {
             if (frame == null || frame.schema != 1 || frame.epoch <= 0 || frame.sequence < 0 ||
                 !Finite(frame.time) || frame.time < 0 || frame.citizens == null || frame.citizens.Length > MaxVisible)
                 return false;
-            // No máximo 32: busca limitada evita HashSet/alocação na recepção.
+            ulong vistos = 0;
             for (int i = 0; i < frame.citizens.Length; i++)
             {
                 CostaCitizenSnapshot c = frame.citizens[i];
@@ -275,8 +285,7 @@ namespace CostaLivre
                     (c.vital == CostaCitizenVital.Dead && c.health != 0) ||
                     (c.health == 0 && c.vital != CostaCitizenVital.Dead && c.vital != CostaCitizenVital.Launched))
                     return false;
-                for (int j = 0; j < i; j++)
-                    if (frame.citizens[j].id == c.id) return false;
+                if (!RegistrarIdValidado(ref vistos, c.id)) return false;
             }
             return true;
         }

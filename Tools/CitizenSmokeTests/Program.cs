@@ -119,6 +119,39 @@ Check(CostaCitizenRules.GenerationIsNewer(1, int.MaxValue) &&
     !CostaCitizenRules.GenerationIsNewer(int.MaxValue, 1) &&
     !CostaCitizenRules.GenerationIsNewer(7, 8), "ordem de geração sobrevive ao wrap e rejeita snapshots antigos");
 
+{
+    // A identidade continua única mesmo quando a geração muda. Testar todos os
+    // pares também impede que uma futura ampliação do domínio reaproveite bits.
+    var lote = new CostaCitizenFrame { epoch = 1, sequence = 3, time = 1.2, citizens = new CostaCitizenSnapshot[2] };
+    for (int i = 1; i <= CostaCitizenRules.MaxIdentities; i++)
+    for (int j = 1; j <= CostaCitizenRules.MaxIdentities; j++)
+    {
+        lote.citizens[0] = new CostaCitizenSnapshot { id = i, generation = 1, health = 55 };
+        lote.citizens[1] = new CostaCitizenSnapshot { id = j, generation = 2, health = 55 };
+        Check(CostaCitizenRules.Valid(lote) == (i != j), "unicidade dos IDs do quadro");
+    }
+    lote.citizens[0].id = 2;
+    foreach (int id in new[] { int.MinValue, -1, 0, CostaCitizenRules.MaxIdentities + 1, int.MaxValue })
+    {
+        lote.citizens[1].id = id;
+        Check(!CostaCitizenRules.Valid(lote), "identidade fora do cadastro");
+    }
+    lote.citizens = new CostaCitizenSnapshot[CostaCitizenRules.MaxVisible];
+    for (int i = 0; i < lote.citizens.Length; i++)
+        lote.citizens[i] = new CostaCitizenSnapshot { id = CostaCitizenRules.MaxIdentities - i, generation = 1,
+            x = i, y = .1f, z = -i, yaw = 90, pitch = 10, roll = 5, speed = 1, health = 55,
+            vital = CostaCitizenVital.Alive, activity = CostaCitizenActivity.GoingToWork, surrender = 0 };
+    Check(CostaCitizenRules.Valid(lote), "lote cheio em ordem decrescente");
+    long antes = GC.GetAllocatedBytesForCurrentThread();
+    bool todosValidos = true;
+    for (int i = 0; i < 1000; i++) todosValidos &= CostaCitizenRules.Valid(lote);
+    Check(todosValidos && GC.GetAllocatedBytesForCurrentThread() == antes, "máscara reinicia por lote sem alocar");
+    lote.citizens[^1].id = lote.citizens[0].id;
+    Check(!CostaCitizenRules.Valid(lote), "último ID repetido");
+    lote.citizens = Array.Empty<CostaCitizenSnapshot>();
+    Check(CostaCitizenRules.Valid(lote), "lote vazio limpa a réplica");
+}
+
 var progress = new CostaCitizenProgress();
 Check(progress.Tick(1, 0, 0, true) == 0, "watchdog começa sem falso positivo");
 Check(progress.Tick(3.01, 0, 0, true) == 1, "watchdog pede primeiro replanejamento");

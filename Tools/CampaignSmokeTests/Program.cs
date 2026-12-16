@@ -227,6 +227,12 @@ static class Program
         Check(Execution.PodeAutossalvarEtapa(node, run.Data, null), "Checkpoint antes do combate");
         Check(!Execution.PodeAutossalvarEtapa(node, run.Data, run.Data.Copy()), "Não regrava a mesma etapa");
         var stale = run.Data.Copy();
+        Check(!ReferenceEquals(stale, run.Data) && stale.revision == run.Data.revision &&
+            ReferenceEquals(stale.guards, Array.Empty<Execution.GuardState>()),
+            "Snapshot de espera mantém a revisão e reutiliza somente o vetor vazio");
+        var semVetor = new Execution.State { guards = null };
+        Check(semVetor.Copy().guards is { Length: 0 } && semVetor.guards == null,
+            "Guarda ausente vira vetor vazio só na cópia");
         stale.elapsed = 4.01f;
         Check(!Execution.PodeAutossalvarEtapa(node, stale, null), "Não grava etapa já em andamento");
         stale.elapsed = 0;
@@ -241,6 +247,9 @@ static class Program
         var copy = run.Data.Copy();
         copy.guards[1].health = 0;
         Check(run.Data.guards[1].health == 70, "Snapshot não compartilha HP mutável");
+        copy.guards[0] = null;
+        Check(run.Data.guards[0] != null && copy.Copy().guards[0] == null,
+            "Snapshot não compartilha o vetor de combate e conserva posições nulas");
         run.Hit(1, 70, out _);
         Tick(run, old, Actor(quay));
         Check(run.Data.stage == 2, "Etapa só avança com todos mortos no domínio");

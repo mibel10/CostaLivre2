@@ -39,8 +39,14 @@ namespace CostaLivre
             internal State Copy()
             {
                 var copy = (State)MemberwiseClone();
-                copy.guards = new GuardState[guards?.Length ?? 0];
-                for (int i = 0; i < copy.guards.Length; i++) copy.guards[i] = guards[i]?.Copy();
+                var origem = copy.guards;
+                if (origem == null || origem.Length == 0)
+                {
+                    copy.guards = Array.Empty<GuardState>();
+                    return copy;
+                }
+                copy.guards = new GuardState[origem.Length];
+                for (int i = 0; i < origem.Length; i++) copy.guards[i] = origem[i]?.Copy();
                 return copy;
             }
         }

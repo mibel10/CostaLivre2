@@ -48,7 +48,8 @@ namespace CostaLivre
         private HarborCharacter testemunha;
         private CapsuleCollider caixaDaTestemunha, caixaDoContato, caixaDoPassageiro;
         private float tempoLongeDoCombate;
-        private readonly CostaCaminhoDaTestemunha caminhoDaTestemunha = new();
+        private CostaCaminhoDaTestemunha caminhoDaTestemunha;
+        private Func<Vector3, Vector3, float, Vector3> moverTestemunha;
         private readonly Transform root;
         private readonly CostaEffects effects;
         private readonly CostaCampaign campaign;
@@ -776,7 +777,8 @@ namespace CostaLivre
             if (stage.escoltarTestemunha && CostaCampaign.TryPoint("enfermaria_hospital", out Vector3 enfermaria))
             {
                 Vector3 antes = testemunha?.Root.position ?? enfermaria;
-                Vector3 destino = CostaCampaignExecution.PassoDaTestemunha(antes, player, delta, caminhoDaTestemunha.Mover);
+                Vector3 destino = CostaCampaignExecution.PassoDaTestemunha(antes, player, delta,
+                    moverTestemunha ??= (caminhoDaTestemunha ??= new CostaCaminhoDaTestemunha()).Mover);
                 ApresentarTestemunha(destino);
                 if (!driving && near && (destino - anchor).sqrMagnitude <= 4f * 4f) CompleteStage();
                 return false;
@@ -1653,7 +1655,7 @@ namespace CostaLivre
             testemunha = null;
             caixaDaTestemunha = null;
             tempoLongeDoCombate = 0f;
-            caminhoDaTestemunha.Limpar();
+            caminhoDaTestemunha?.Limpar();
             escoltaSolo?.Cancel();
             portaoArmado = portaoAvisado = false;
             passagemDeCarro = default;

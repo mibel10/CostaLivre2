@@ -23,6 +23,12 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 
 ## Cenários
 
+- `custoHistoria` (somente com filtro): mede a mediana de 9 lotes de 8.192
+  atualizações do host, duas execuções pessoais em `cl2_09` após aquecimento.
+  Verifica o avanço do tempo nas duas, sem alteração de etapa nem gravação.
+  Mede bytes alocados pela thread e tempo do tick de campanha, **não** memória
+  residente, renderização, rede inteira ou FPS. Para A/B use Release com
+  `DOTNET_TieredCompilation=0` na mesma máquina, mantendo a bancada nas duas revisões.
 - `historia`, `historia4` e `aberturas`: adesão no diário, não participantes,
   comandos antigos, votação e saída da sala durante a cena, contatos,
   decisões individuais, queda/retomada, falha, retry, expiração, falha de escrita

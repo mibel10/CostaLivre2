@@ -289,7 +289,14 @@ namespace CostaLivre
         // observação já dentro da marca (reconexão, retomada etc.) não comprova passagem.
         internal static bool CruzouPortao(ref CostaPassagemDeCarro leitura, ref bool fora,
             CostaCampaign.Stage etapa, Vector3 ponto, int carro, float velocidade, Vector3 alvo,
-            Action<int> escalar = null)
+            Action<int> escalar = null) =>
+            CruzouPortao(ref leitura, ref fora, etapa, ponto, carro, velocidade, alvo, escalar == null ? null : Avisar, escalar);
+
+        private static readonly Action<Action<int>, int> Avisar = (acao, estrelas) => acao?.Invoke(estrelas);
+
+        private static bool CruzouPortao<T>(ref CostaPassagemDeCarro leitura, ref bool fora,
+            CostaCampaign.Stage etapa, Vector3 ponto, int carro, float velocidade, Vector3 alvo,
+            Action<T, int> escalar, T contexto)
         {
             if (carro < 0 || carro != etapa.vehicleId || !float.IsFinite(velocidade) || velocidade < 0f ||
                 !Point(ponto) || Math.Abs(ponto.y - alvo.y) > 1.5f)
@@ -312,7 +319,7 @@ namespace CostaLivre
             if (velocidade < .8f || (etapa.limiteDeLeituraKmh > 0 && velocidade > etapa.limiteDeLeituraKmh / 3.6f))
                 return false;
             if (leitura.CruzouPrincipal && etapa.alertaPortaoPrincipal > 0)
-                escalar?.Invoke(etapa.alertaPortaoPrincipal);
+                escalar?.Invoke(contexto, etapa.alertaPortaoPrincipal);
             return true;
         }
 
@@ -445,7 +452,16 @@ namespace CostaLivre
         }
 
         internal void Step(Observation actor, CostaCampaign.Progress progress, float dt, bool use,
-            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<int> escalate, bool escoltaConcluida = false, Vector3? comboio = null, Func<Vector3, Vector3, float, Vector3> moverTestemunha = null)
+            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<int> escalate,
+            bool escoltaConcluida = false, Vector3? comboio = null, Func<Vector3, Vector3, float, Vector3> moverTestemunha = null) =>
+            StepComContexto(actor, progress, dt, use, spawn, visible, escalate == null ? null : Avisar, escalate,
+                escoltaConcluida, comboio, moverTestemunha);
+
+        // O ator da equipe pode mudar a cada passo. Passá-lo por valor mantém o
+        // alerta síncrono na etapa de origem sem capturar nem reter uma conexão.
+        internal void StepComContexto<T>(Observation actor, CostaCampaign.Progress progress, float dt, bool use,
+            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<T, int> escalate, T contexto,
+            bool escoltaConcluida, Vector3? comboio, Func<Vector3, Vector3, float, Vector3> moverTestemunha)
         {
             DamageTaken = 0;
             if (Data.outcome != Outcome.Active || !float.IsFinite(dt) || dt < 0f || !Point(actor.Position)) return;
@@ -523,10 +539,10 @@ namespace CostaLivre
                     if (actor.Vehicle == stage.vehicleId && stage.wantedStars > 0 && !Data.escapeStarted)
                     {
                         Data.escapeStarted = true;
-                        escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, progress));
+                        escalate?.Invoke(contexto, CostaCampaignConsequences.Wanted(node, stage, progress));
                         Changed();
                     }
-                    if (CruzouPortao(ref passagem, ref armado, stage, actor.Position, actor.Vehicle, actor.Speed, anchor, escalate))
+                    if (CruzouPortao(ref passagem, ref armado, stage, actor.Position, actor.Vehicle, actor.Speed, anchor, escalate, contexto))
                         FinishStage();
                     break;
                 case CostaCampaign.StageType.VehicleDelivery:
@@ -534,7 +550,7 @@ namespace CostaLivre
                     if (actor.Vehicle == Data.targetVehicle && stage.wantedStars > 0 && !Data.escapeStarted)
                     {
                         Data.escapeStarted = true;
-                        escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, progress));
+                        escalate?.Invoke(contexto, CostaCampaignConsequences.Wanted(node, stage, progress));
                         Changed();
                     }
                     if (actor.Vehicle == Data.targetVehicle && actor.Speed is >= 0f and <= .8f && near &&
@@ -544,7 +560,7 @@ namespace CostaLivre
                     if (!Data.escapeStarted)
                     {
                         Data.escapeStarted = true;
-                        escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, progress));
+                        escalate?.Invoke(contexto, CostaCampaignConsequences.Wanted(node, stage, progress));
                         Changed();
                     }
                     if (!Data.sawWanted && actor.Wanted > 0) { Data.sawWanted = true; Changed(); }

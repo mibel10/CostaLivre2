@@ -29,6 +29,7 @@ namespace CostaLivre
             Rodar("retomada", TestarRetomadaDaSala);
             Rodar("retomadaKcp", () => TestarRede(100, 0, 719, TestarPrimeiroEstadoAtrasado));
             Rodar("historia", TestarHistoriaColetiva);
+            if (Array.IndexOf(filtro, "custoHistoria") >= 0) Rodar("custoHistoria", MedirCustoDaHistoria);
             Rodar("protegidos", TestarProtegidos);
             Rodar("tinta", TestarMareDeTinta);
             Rodar("historia4", TestarInterrupcoesDaHistoria);

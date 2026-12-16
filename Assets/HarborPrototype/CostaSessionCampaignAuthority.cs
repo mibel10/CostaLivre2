@@ -10,7 +10,14 @@ namespace CostaLivre
         private enum CampaignIntent { Use, Choice, Retry, Abandon, Reunir, Separar, PularCena }
         private sealed class CampaignAuthorityRun
         {
-            internal readonly CostaCaminhoDaTestemunha CaminhoDaTestemunha = new();
+            // Só a escolta precisa de NavMeshPath e de um vetor com 48 cantos.
+            private CostaCaminhoDaTestemunha caminho;
+            internal readonly Func<Vector3, Vector3, float, Vector3> MoverTestemunha;
+            internal CampaignAuthorityRun() => MoverTestemunha = Mover;
+            private Vector3 Mover(Vector3 de, Vector3 ate, float dt) =>
+                (caminho ??= new CostaCaminhoDaTestemunha()).Mover(de, ate, dt);
+            internal void LimparCaminho() => caminho?.Limpar();
+
             internal string ExecucaoDaEscolta;
             internal CostaCampaignExecution Execution;
             internal GrupoDaHistoria Grupo;
@@ -31,6 +38,12 @@ namespace CostaLivre
                 ExecucaoDoAliado == Execution.Data.runId && Execution.Data.outcome == CostaCampaignExecution.Outcome.Active;
             internal readonly float[] PressaoAte = new float[CostaCampaignExecution.Offsets.Length];
         }
+
+        // No C# 9 da Unity, converter o grupo de métodos no tick aloca até para métodos estáticos.
+        private static readonly Func<Vector3, Vector3?> PosicaoDeGuarda = CampaignGuardSpawn;
+        private static readonly Func<Vector3, Vector3, bool> VisaoDaCampanha = CampaignVisible;
+        private static readonly Action<(CostaSession sala, CampaignAuthorityRun run, Peer ator), int> AlertarNaHistoria =
+            static (c, estrelas) => c.sala.IniciarPerseguicaoDaHistoria(c.run, c.ator, estrelas);
 
         // Identidade vem da conexão autenticada. Cada conta começa com objetivos pessoais;
         // não há voto que sobrescreva decisões pessoais dos demais membros da sala.
@@ -184,12 +197,12 @@ namespace CostaLivre
             }
             if (run.ExecucaoDaEscolta != dados.runId)
             {
-                run.CaminhoDaTestemunha.Limpar();
+                run.LimparCaminho();
                 run.ExecucaoDaEscolta = dados.runId;
             }
-            run.Execution.Step(observation, progresso, dt, false, CampaignGuardSpawn, CampaignVisible,
-                stars => IniciarPerseguicaoDaHistoria(run, peer, stars), entregue,
-                traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null, run.CaminhoDaTestemunha.Mover);
+            run.Execution.StepComContexto(observation, progresso, dt, false, PosicaoDeGuarda, VisaoDaCampanha,
+                AlertarNaHistoria, (this, run, peer), entregue,
+                traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null, run.MoverTestemunha);
             PosicionarAliado(run, capitulo, observation.Position, now);
             AvancarEsquadraoDaCampanha(run, observation, now);
             int damage = run.Execution.DamageTaken;
@@ -456,11 +469,11 @@ namespace CostaLivre
                             candidate.Fail();
                         }
                         else
-                            candidate.Step(observador, peer.Account.campaign, 0f, true, CampaignGuardSpawn, CampaignVisible, null);
+                            candidate.Step(observador, peer.Account.campaign, 0f, true, PosicaoDeGuarda, VisaoDaCampanha, null);
                     }
                     else
                         candidate.Step(observador, peer.Account.campaign, 0f, true,
-                            CampaignGuardSpawn, CampaignVisible, null,
+                            PosicaoDeGuarda, VisaoDaCampanha, null,
                             comboio: traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
                     accepted = revision != candidate.Data.revision && CommitCampaignIntent(peer, run, candidate);
                 }

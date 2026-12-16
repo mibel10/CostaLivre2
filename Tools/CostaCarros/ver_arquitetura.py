@@ -158,9 +158,54 @@ def validar_doca(doca):
     print('Contêiner: dobras, UVs e trancas aprovadas;', len(v), 'vértices e', len(ids)//3, 'triângulos.')
 
 
+def validar_naufragio(doca):
+    v, ids = doca['CascoPartido'][0][-2:]
+    assert len(v) <= 636 and len(ids) <= 312*3
+    pontos = [q[:3] for q in v]
+    faces = [tuple(pontos[k] for k in t) for t in zip(*[iter(ids)]*3)]
+    arestas = Counter()
+    for a, b, c in faces:
+        arestas.update(((a,b), (b,c), (c,a)))
+    assert all(n == 1 and arestas[b,a] == 1 for (a,b), n in arestas.items())
+
+    # A casca tem espessura e interior descoberto nas extremidades. A
+    # posição do baú é fixa na missão; nenhuma alteração nos pontos de ação.
+    def altura_em(x, z):
+        alturas = []
+        for a, b, c in faces:
+            ab, ac = sub(b,a), sub(c,a)
+            det = ab[0]*ac[2] - ab[2]*ac[0]
+            if det >= 0:
+                continue
+            dx, dz = x-a[0], z-a[2]
+            u = (dx*ac[2] - dz*ac[0])/det
+            w = (ab[0]*dz - ab[2]*dx)/det
+            if u >= -1e-6 and w >= -1e-6 and u+w <= 1+1e-6:
+                alturas.append(a[1]+u*ab[1]+w*ac[1])
+        return max(alturas)
+
+    assert max(altura_em(x,z) for x in (-120,0,120) for z in (-320,320)) < -160
+    fonte = (OUT.parents[1] / 'CostaNaufragio.cs').read_text(encoding='utf-8')
+    def medidas(nome):
+        args = fonte.split('Box("' + nome + '",', 1)[1].split(');', 1)[0]
+        assert 'bake: false' in args and 'true' not in args
+        return [float(x) for x in re.findall(r'(-?[0-9]*[.]?[0-9]+)f', args)][:4]
+
+    centro, largura, altura, comprimento = medidas('Casco naufragado')
+    baul_x, baul_y, baul_z = medidas('Caixa de lembranças')[:3]
+    base = -baul_y/2
+    # A travessa do meio toca a base; as externas a apoiam perto das pontas.
+    for xm in (-baul_x*.42, 0, baul_x*.42):
+        for zm in (-baul_z*.43, 0, baul_z*.43):
+            nivel = centro + altura*.001*altura_em(xm/largura*1000, zm/comprimento*1000)
+            assert -.002 < nivel-base < .015
+    print('Casco aberto e três travessas conferidos em escala;', len(v), 'vértices e', len(ids)//3, 'triângulos.')
+
+
 def validar():
     grupos = reproduzir('CidadeCalado', 'CidadeFerragens', 'CidadeMobiliario', 'CidadeLoja', 'CidadeDoca')
     validar_doca(grupos['CidadeDoca'])
+    validar_naufragio(grupos['CidadeDoca'])
     validar_mobiliario(grupos)
     modelos = grupos['CidadeCalado']
     for nome in ('BriseDeSal', 'CobogoDaMare', 'VelasDoPorto', 'CoroaDaBaia'):

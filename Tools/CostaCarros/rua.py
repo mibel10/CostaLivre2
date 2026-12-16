@@ -93,6 +93,57 @@ def caixa(p):
         unir(a,b)
         p.face(b,(0,0,1))
 
+def casco_partido(p):
+    # Uma casca aberta: a borda quebrada conduz o olhar para a caixa, sem
+    # bloquear a rota de mergulho. As três travessas sustentam o baú em vez
+    # de disfarçar o volume com um convés inteiriço.
+    secoes=[
+        # z, meia-boca, borda esquerda, borda direita, fundo
+        (-.500,.326,.470,.440,-.295),
+        (-.388,.434,.420,.354,-.404),
+        (-.235,.491,.321,.387,-.472),
+        ( .000,.500,.392,.386,-.500),
+        ( .175,.469,.311,.289,-.458),
+        ( .332,.351,.357,.397,-.376),
+        ( .444,.197,.449,.408,-.257),
+        ( .500,.043,.500,.468,-.150),
+    ]
+
+    def secao(z,w,esq,dir,base,dentro):
+        # As cavernas têm fundo mais estreito que a boca. O casco externo e
+        # o interno compartilham o mesmo traçado, com espessura até no bico.
+        if dentro:
+            w-=.027
+            base+=.122
+        return [(-w,esq,z),(-.85*w,mix(base,esq,.39),z),(-.44*w,base,z),
+                (.44*w,base,z),(.85*w,mix(base,dir,.39),z),(w,dir,z)]
+
+    normais=((-1,0,0),(-1,-1,0),(0,-1,0),(1,-1,0),(1,0,0))
+    fora=[secao(*sec,dentro=False) for sec in secoes]
+    dentro=[secao(*sec,dentro=True) for sec in secoes]
+    for a,b,c,d in zip(fora,fora[1:],dentro,dentro[1:]):
+        for k,n in enumerate(normais):
+            j=k+1
+            p.face([a[k],b[k],b[j],a[j]],n)
+            p.face([c[k],d[k],d[j],c[j]],mul(n,-1))
+        for k in (0,5):
+            p.face([a[k],c[k],d[k],b[k]],(0,1,0))
+    for k,n in ((0,(0,0,-1)),(-1,(0,0,1))):
+        for j in range(5):
+            p.face([fora[k][j],dentro[k][j],dentro[k][j+1],fora[k][j+1]],n)
+
+    # Travessas do cavername, com lascas assimétricas junto ao costado. A
+    # central é plana no topo e fica rente à base da caixa de lembranças.
+    for i,(z,meia,topo) in enumerate(((-.057,.482,.486),(0,.489,.500),(.057,.481,.486))):
+        y=topo-.138
+        centro=(i-1)*.008
+        frente=[
+            (-meia+centro,y+.029,z+.025),(-meia+.044+centro,topo-.034,z+.025),
+            (-.181,topo,z+.025),(.212,topo,z+.025),
+            (meia-.032+centro,topo-.038,z+.025),(meia+centro,y+.012,z+.025),
+            (.152,y,z+.025),(-.137,y,z+.025)]
+        painel(p,frente,(0,0,1),.050)
+
 def uv_da_chapa(eixo,face):
     # Só as duas laterais do casco, não as ferragens, portas ou teto.
     if eixo != 0 or not all(abs(q[0]) >= 479 and abs(q[2]) <= 482 for q in face):
@@ -213,12 +264,7 @@ def gerar(c):
     torno(p,ORIGEM,[(-.497,.196),(-.331,.388),(-.232,.488),(-.158,.492),(-.089,.428),
                      (-.034,.455),(.089,.421),(.215,.236),(.307,.181),(.351,.205),(.404,.151)],10,1,'boia',caps=True)
     aro(p,(0,.426,0),.058,.121,.058,9,2)
-    p=doc('CascoPartido','Casco naufragado')
-    casco(p,[(-.499,0,.094,.354,.347,.061),(-.424,0,.018,.415,.414,.128),(-.227,0,0,.474,.469,.102),
-             (.123,0,0,.472,.474,.114),(.346,0,.01,.333,.448,.218),(.496,0,.09,.048,.331,.34)],10,.712)
-    for k in range(7):
-        x=(k-3)*.093
-        bloco(p,(x,.421-abs(x)*.153,-.041-abs(x)*.19),(.087,.062,.862-abs(x)*.37))
+    casco_partido(doc('CascoPartido','Casco naufragado'))
     p=doc('Costado','Costado partido')
     for k in range(11):
         z=(k-5)*.089;x=.313-z*z*2.614;h=.69+.172*sin(k*16.56)+.119*cos(k*2.45)

@@ -436,6 +436,7 @@ namespace CostaLivre
         private int cachedScoreS1;
         private int cachedSeconds;
         private bool cachedGoldenGoal;
+        private bool cachedScorePortuguese;
         // Textos comuns aos eventos de IMGUI da partida, sem guardar nomes de jogadores.
         private (int rodada, bool portugues, string estado) chaveLiga;
         private string textoLiga;
@@ -614,7 +615,8 @@ namespace CostaLivre
             GUI.Box(panel, GUIContent.none);
             int seconds = view.Seconds;
             string opponent = string.IsNullOrEmpty(view.runners[1 - side].name) ? "BOT" : view.runners[1 - side].name;
-            bool dirty = cachedScore == null || cachedSide != side || cachedScoreS0 != view.runners[side].goals || cachedScoreS1 != view.runners[1 - side].goals
+            bool portuguesNoPlacar = Portuguese;
+            bool dirty = cachedScore == null || cachedScorePortuguese != portuguesNoPlacar || cachedSide != side || cachedScoreS0 != view.runners[side].goals || cachedScoreS1 != view.runners[1 - side].goals
                 || cachedSeconds != seconds || cachedGoldenGoal != view.goldenGoal || cachedOpponentName != opponent;
             if (dirty)
             {
@@ -622,6 +624,7 @@ namespace CostaLivre
                 cachedScore = $"{L("You", "Você")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";
                 cachedSide = side; cachedScoreS0 = view.runners[side].goals; cachedScoreS1 = view.runners[1 - side].goals;
                 cachedSeconds = seconds; cachedGoldenGoal = view.goldenGoal; cachedOpponentName = opponent;
+                cachedScorePortuguese = portuguesNoPlacar;
             }
             GUI.Label(new Rect(x, y, width, 38f), cachedScore, scoreStyle);
             string state = Finished ? view.winner == side ? L("You won", "Você venceu") : L("Opponent won", "O adversário venceu")

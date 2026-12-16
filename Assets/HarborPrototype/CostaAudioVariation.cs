@@ -23,10 +23,25 @@ namespace CostaLivre
         }
     }
 
+    // A criação pode falhar sem lançar uma exceção. Só entregar ao banco
+    // um clipe completo; um PCM recusado ainda pertence ao chamador.
+    internal static class CostaAudioPcm
+    {
+        internal static AudioClip Criar(string nome, float[] amostras, int taxa)
+        {
+            AudioClip clipe = AudioClip.Create(nome, amostras.Length, 1, taxa, false);
+            if (clipe == null) return null;
+            if (clipe.SetData(amostras, 0)) return clipe;
+            Object.Destroy(clipe);
+            return null;
+        }
+    }
+
     internal sealed class CostaUiClickAudio
     {
         private readonly GameObject root;
-        private readonly AudioClip clip;
+        private AudioClip clip;
+        private float novaTentativa;
         private readonly bool ownsClip;
         private readonly AudioSource[] voices = new AudioSource[3];
         private readonly CostaAudioVariation variation = new(57313);
@@ -37,7 +52,7 @@ namespace CostaLivre
             root.transform.SetParent(parent, false);
             clip = Resources.Load<AudioClip>("Harbor/Foley2026/MenuClick");
             ownsClip = clip == null;
-            clip ??= MakeClick();
+            if (ownsClip) PrepararClique();
             for (int i = 0; i < voices.Length; i++)
             {
                 AudioSource audio = root.AddComponent<AudioSource>();
@@ -51,8 +66,21 @@ namespace CostaLivre
             }
         }
 
+        private void PrepararClique()
+        {
+            clip = MakeClick();
+            if (clip == null) novaTentativa = Time.unscaledTime + 5f;
+        }
+
         internal void Play()
         {
+            if (clip == null)
+            {
+                if (!ownsClip || Time.unscaledTime < novaTentativa) return;
+                PrepararClique();
+                if (clip == null) return;
+                foreach (AudioSource voice in voices) voice.clip = clip;
+            }
             foreach (AudioSource voice in voices)
             {
                 if (voice.isPlaying)
@@ -85,9 +113,7 @@ namespace CostaLivre
                 envelope *= Mathf.Clamp01((samples.Length - i - 1) / 90f);
                 samples[i] = envelope * (.45f * Mathf.Sin(time * 4900f) + .14f * Mathf.Sin(time * 9100f));
             }
-            AudioClip click = AudioClip.Create("Menu confirmation", samples.Length, 1, sampleRate, false);
-            click.SetData(samples, 0);
-            return click;
+            return CostaAudioPcm.Criar("Menu confirmation", samples, sampleRate);
         }
     }
 }

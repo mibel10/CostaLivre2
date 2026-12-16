@@ -38,7 +38,7 @@ namespace CostaLivre
                 CostaAudioMix.Roteiar(radio, CostaAudioMix.Canal.Efeitos);
             }
             if (beepClip == null) beepClip = MakeBeep();
-            radio.PlayOneShot(beepClip, 0.35f);
+            if (beepClip != null) radio.PlayOneShot(beepClip, 0.35f);
         }
 
         private void OnDestroy()
@@ -49,11 +49,9 @@ namespace CostaLivre
         private static AudioClip MakeBeep()
         {
             int sr = 22050; int len = sr / 5;
-            var clip = AudioClip.Create("beep", len, 1, sr, false);
             float[] data = new float[len];
             for (int i = 0; i < len; i++) { float t = i / (float)sr; float env = 1f - i / (float)len; data[i] = Mathf.Sin(t * 880f * Mathf.PI * 2f) * env * 0.5f; }
-            clip.SetData(data, 0);
-            return clip;
+            return CostaAudioPcm.Criar("beep", data, sr);
         }
 
         internal string RadioHint(int wantedLevel)

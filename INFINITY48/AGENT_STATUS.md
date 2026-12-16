@@ -27,3 +27,5 @@ Após fechamento da 15, 02 retomou investigação de bloqueio de combate/missõe
 Onda atual: 01 (UX de seletor sob leitura temporária), 02 (hitbox virtual da missão), 03 (build Android), 09 (parada breve), 11 (evacuação veículo host), 14 (UV). 04 e 05 encerraram a segunda rodada, com validação prática pendente.
 
 Após novas rotações: 01, 02, 03, 09, 11 e 14 encerraram esta rodada. 07, 08, 10, 13 e 16 já retomaram fronts, respeitando seis concorrentes; nenhuma execução contínua presumida.
+
+Após rotação 16 e 08 encerraram as revisões mais recentes. Permanecem em trabalho 07, 10, 13 e 18 com arquitetura/tarefas independentes. Aguardar evidências de qualidade/Player antes de afirmar conclusão de qualquer especialidade.

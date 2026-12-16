@@ -14,3 +14,5 @@ Iniciado em GPT-6.3 Astra / Persistente. Investigará atalhos de chat/banco em c
 Lote 1 `70be2d3fe3dc9e2644dc80f5dc044de271569cd4`: `Assets/HarborPrototype/CostaBindings.cs`, `Assets/HarborPrototype/HarborMenu.cs`, `Tools/QA/Controles/Bancada.cs`. 1.400 verificações integradas. Lote 2 entregue para revisão quando integrar próximo conjunto; vaga cedida à 16.
 
 Lote 2 `339a8be01ecad01f820b85817e0f84fbda3a2aa1`: `Assets/HarborPrototype/CostaBindings.cs`, `Tools/QA/Controles/Bancada.cs`. 1.445 verificações integradas em cinco perfis. Onda fechada. Falta UX real PT/EN e teste host/jogadores com remapeamento.
+
+Lote 3 publicado `858f0fbe3cade3584a9c8c8329f1099170ea23c4`: G/J/0, preferência antiga, indicação PT/EN da Garagem. Sem alteração de controle físico ou autoridade. Rodada fechada; validar touch/gamepad reais.

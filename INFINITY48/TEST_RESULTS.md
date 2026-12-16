@@ -37,3 +37,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - 04.3: 177.344 checagens de cidadãos e 942.705 de trânsito na integração. A/B com 40 sondagens em dublê de malha/visibilidade: posição não muda se inválida; até 1 candidato/tick e sem desalocar/recriar corpo.
 
 - 44/44 hitbox virtual (.NET), 2.016 sequências de pausa + 10.248 trocas, 205.424 verificações do solver de apoio, 69 verificações de slots com 11/11 migrações, 74/74 sessão (173 conexões, 47 retomadas, 16.267 passos). 21/21 blobs do lote revisado conferem com QA independente; sem regressões P0/P1 observadas na bancada. 13 testes de pré-verificação Gradle, sem prova de disponibilidade do repositório no runner até a #66.
+
+- Controles: 1.860 verificações na integração, casos de carregar perfil e mudanças de FPS. Rede: 96.305 checagens TCP loopback e perda/latência simuladas; sem host Unity real.

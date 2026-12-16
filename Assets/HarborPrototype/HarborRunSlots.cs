@@ -45,7 +45,16 @@ namespace CostaLivre
             if (!PodeTrocarSlot)
                 return false;
             int anterior = CostaSlots.Atual;
-            if (slot == anterior && jobs.PodeAbrirSlot)
+            bool relerSelecao = CostaSlots.SelecaoInsegura;
+            if (relerSelecao && slot != anterior)
+            {
+                // Se a recarga falhar, não restaure uma seleção provisória
+                // sobre a escolha real. Primeiro confirme a leitura na nova cena.
+                menu.AvisarNoInicio(L("Recheck the selection before switching saves.",
+                    "Releia a seleção antes de trocar de partida."));
+                return false;
+            }
+            if (slot == anterior && jobs.PodeAbrirSlot && !relerSelecao)
                 return true;
             if (!PodeRecarregar(out _))
                 return false;
@@ -72,7 +81,8 @@ namespace CostaLivre
             }
             loadingScreen ??= new HarborLoadingScreen();
             loadingScreen.Begin();
-            loadingPhase = L("Opening save slot", "Abrindo o slot de save");
+            loadingPhase = relerSelecao ? L("Checking selected save", "Relendo o save selecionado")
+                : L("Opening save slot", "Abrindo o slot de save");
             return true;
         }
 

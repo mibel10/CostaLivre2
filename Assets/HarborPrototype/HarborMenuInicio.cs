@@ -21,6 +21,18 @@ namespace CostaLivre
         private bool reduzirMovimentoMenu = PlayerPrefs.GetInt("CostaReduzirMovimentoMenu", 0) != 0;
         private bool AnimarMenu => !reduzirMovimentoMenu && !CostaTvSettings.ReduzirClaroes &&
             !CostaTvSettings.ContrasteNaTv && !HarborGraphics.PerfilLeveDoLauncher;
+        private static readonly string[] SelecaoProvisoriaPt =
+        {
+            "Espaço 01 provisório · Releia em Partidas salvas",
+            "Espaço 02 provisório · Releia em Partidas salvas",
+            "Espaço 03 provisório · Releia em Partidas salvas"
+        };
+        private static readonly string[] SelecaoProvisoriaEn =
+        {
+            "Slot 01 provisional · Recheck in Saved Games",
+            "Slot 02 provisional · Recheck in Saved Games",
+            "Slot 03 provisional · Recheck in Saved Games"
+        };
         private readonly Texture2D[] previasDosSlots = new Texture2D[CostaSlots.Quantidade];
         private readonly string[] resumosDosSlots = new string[CostaSlots.Quantidade];
         private readonly CostaCheckpoint[] pontosDosSlots = new CostaCheckpoint[CostaSlots.Quantidade];
@@ -409,8 +421,10 @@ namespace CostaLivre
                 }
                 Text(new Rect(42, altura - 34f, frame.Width - 164f, 32f), dica, label, corDica);
             }
-            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : !jobs.PodeAbrirSlot
-                ? L("Reopen it in Saved Games or select another slot", "Reabra em Partidas salvas ou escolha outro espaço") : "";
+            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : CostaSlots.SelecaoInsegura
+                ? (Portuguese ? SelecaoProvisoriaPt : SelecaoProvisoriaEn)[slotAtivo]
+                : !jobs.PodeAbrirSlot
+                    ? L("Reopen it in Saved Games or select another slot", "Reabra em Partidas salvas ou escolha outro espaço") : "";
             if (aviso.Length > 0)
             {
                 float larguraAviso = frame.Width - (seletor ? 290f : MenuAndroid && !campanha ? 174f : 72f);
@@ -584,6 +598,7 @@ namespace CostaLivre
             float width = Mathf.Min(MenuFrame.Current.Width - x - 24, 650);
             top = Mathf.Min(top, altura - 360);
             Text(new Rect(x, top, width, 62), L("Saved games", "Partidas salvas"), headline, Paper);
+            bool selecaoIncerta = CostaSlots.SelecaoInsegura;
             for (int i = 0; i < CostaSlots.Quantidade; i++)
             {
                 float y = top + 69 + i * 76;
@@ -597,7 +612,10 @@ namespace CostaLivre
                     GUI.DrawTexture(new Rect(x + 8, y + 5, 103, 57), previasDosSlots[i], ScaleMode.ScaleToFit);
                     textoX = x + 122;
                 }
-                string titulo = atual ? L($"Slot {i + 1:00} · Active", $"Espaço {i + 1:00} · Ativo") : L($"Slot {i + 1:00}", $"Espaço {i + 1:00}");
+                bool reler = atual && selecaoIncerta;
+                string titulo = reler ? L($"Slot {i + 1:00} · Provisional", $"Espaço {i + 1:00} · Provisório")
+                    : atual ? L($"Slot {i + 1:00} · Active", $"Espaço {i + 1:00} · Ativo")
+                    : L($"Slot {i + 1:00}", $"Espaço {i + 1:00}");
                 Text(new Rect(textoX, y + 6, width - (textoX - x) - 154, 28), titulo, subhead, Paper);
                 float disponivel = width - (textoX - x) - 154;
                 Text(new Rect(textoX, y + 33, disponivel, 27),
@@ -606,9 +624,9 @@ namespace CostaLivre
                     continue;
                 bool reabrir = atual && !slotsDisponiveis[i];
                 bool habilitado = GUI.enabled;
-                GUI.enabled &= podeTrocarSlot?.Invoke() == true;
+                GUI.enabled &= podeTrocarSlot?.Invoke() == true && (!selecaoIncerta || atual);
                 bool escolhido = MenuButton(new Rect(x + width - 143, y + 12, 132, 43),
-                    reabrir ? L("Reopen", "Reabrir") : atual ? L("Return", "Voltar") : L("Select", "Selecionar"),
+                    reler ? L("Recheck", "Reler") : reabrir ? L("Reopen", "Reabrir") : atual ? L("Return", "Voltar") : L("Select", "Selecionar"),
                     atual, true, foco: 2440 + i);
                 if (!escolhido && GUI.enabled && MenuAndroid && CostaUi.TouchPointer)
                     escolhido = CostaUi.Pick(cartao);
@@ -619,13 +637,16 @@ namespace CostaLivre
                     if (trocarSlot(i))
                         ShowDeploy();
                     else if (string.IsNullOrEmpty(avisoDosSlots))
-                        avisoDosSlots = reabrir ? L("Could not reopen. Restart the game.", "Não foi possível reabrir. Reinicie o jogo.")
+                        avisoDosSlots = reler || reabrir ? L("Could not reopen. Restart the game.", "Não foi possível reabrir. Reinicie o jogo.")
                             : L("Could not switch saves. Try again.", "Não foi possível trocar de partida. Tente de novo.");
                 }
             }
             if (MenuButton(new Rect(x, top + 303, 126, 40), L("Back", "Voltar"), false, foco: 2449))
                 ShowDeploy();
-            Text(new Rect(x + 140, top + 303, width - 140, 40), avisoDosSlots, label, Coral);
+            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : selecaoIncerta
+                ? L("Read interrupted. Recheck before switching.", "Leitura interrompida. Releia antes de trocar.") : "";
+            Text(new Rect(x + 140, top + 303, width - 140, 40),
+                AjustarLinha(aviso, label, width - 140), label, Coral);
         }
 
         private void LiberarPrevias()

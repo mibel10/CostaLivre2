@@ -9,23 +9,31 @@ namespace CostaLivre
     internal static class CostaSlots
     {
         internal const int Quantidade = 3;
-        private static int? atual;
+        // Slot e confiança pertencem à mesma leitura feita na abertura da cena.
+        // A seleção não muda enquanto o livro e as chaves desta cena estão abertos.
+        private static (int Slot, bool Insegura)? selecaoAtiva;
         private static readonly object gravacaoPrevia = new();
         private static readonly long[] pedidosPrevia = new long[Quantidade];
-        internal static int Atual => atual ??= LerSelecionado();
+        private static (int Slot, bool Insegura) SelecaoAtiva => selecaoAtiva ??= LerSelecionado();
+        internal static int Atual => SelecaoAtiva.Slot;
+        internal static bool SelecaoInsegura => SelecaoAtiva.Insegura;
         private static string Raiz => Application.persistentDataPath;
         private static CostaArquivoTransacional Selecao() => new(Path.Combine(Raiz, "CostaSlotSelecionado"));
 
         internal static string ArquivoDoSaldo(int slot) => Path.Combine(Raiz,
             slot == 0 ? "CostaBank-v1.json" : $"CostaBank-solo-{slot + 1}.json");
 
-        private static int LerSelecionado() =>
-            Selecao().Ler(ValidarSelecao)?[0] ?? 0;
+        private static (int Slot, bool Insegura) LerSelecionado()
+        {
+            var arquivo = Selecao();
+            byte[] lido = arquivo.Ler(ValidarSelecao);
+            return (lido?[0] ?? 0, arquivo.LeituraInsegura);
+        }
 
         private static byte[] ValidarSelecao(byte[] dados) =>
             dados.Length == 1 && dados[0] < Quantidade ? dados : null;
 
-        internal static void AtivarSelecionado() => atual = LerSelecionado();
+        internal static void AtivarSelecionado() => selecaoAtiva = LerSelecionado();
 
         internal static bool Selecionar(int slot)
         {
@@ -33,7 +41,7 @@ namespace CostaLivre
                 return false;
             var arquivo = Selecao();
             arquivo.Ler(ValidarSelecao);
-            return arquivo.Gravar(new[] { (byte)slot });
+            return !arquivo.LeituraInsegura && arquivo.Gravar(new[] { (byte)slot });
         }
 
         internal static string ChaveProgresso(string chave) => Atual == 0 ? chave : $"CostaSlot{Atual + 1}.{chave}";

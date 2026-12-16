@@ -824,13 +824,15 @@ namespace CostaLivre
         // Contexto: 0 gameplay, 1 cena, 2 foto, 3 pausa/menu/carga.
         internal void PrepararQuadro(int contexto, bool telaDividida, bool corteExplicito = false)
         {
-            Transform vista = camera.transform;
+            // O corte e o histórico devem usar a mesma amostra do quadro.
+            camera.transform.GetPositionAndRotation(out Vector3 posicao, out Quaternion rotacao);
+            float fov = camera.fieldOfView;
             int quadro = Time.frameCount;
             float dt = Time.unscaledDeltaTime;
             bool mudouContexto = contextoAnterior != contexto;
             bool corte = mudouContexto || corteExplicito || CostaFotografia.Corte(quadroObservado,
-                (vista.position - vistaAnterior).sqrMagnitude, Mathf.Abs(Quaternion.Dot(vista.rotation, giroAnterior)),
-                camera.fieldOfView - fovAnterior, quadro, ultimoQuadro, dt);
+                (posicao - vistaAnterior).sqrMagnitude, Mathf.Abs(Quaternion.Dot(rotacao, giroAnterior)),
+                fov - fovAnterior, quadro, ultimoQuadro, dt);
             if (corte)
             {
                 corteNoQuadro = quadro;
@@ -842,22 +844,25 @@ namespace CostaLivre
             contextoAnterior = contexto;
             quadroObservado = true;
             ultimoQuadro = quadro;
-            vistaAnterior = vista.position;
-            giroAnterior = vista.rotation;
-            fovAnterior = camera.fieldOfView;
+            vistaAnterior = posicao;
+            giroAnterior = rotacao;
+            fovAnterior = fov;
             HarborAtmosphereFeature.MeterPaused = contexto == 2 || contexto == 3;
             AtualizarAntisserrilhado(contexto != 3, telaDividida);
         }
 
         private void AtualizarAntisserrilhado(bool temporal, bool telaDividida)
         {
-            bool compativel = cameraData.renderPostProcessing && cameraData.renderType == CameraRenderType.Base &&
-                !camera.stereoEnabled && camera.targetTexture == null;
-            bool pleno = temporal && !camera.allowDynamicResolution && pipeline != null &&
-                pipeline.msaaSampleCount == 1 && (cameraData.cameraStack?.Count ?? 0) == 0 &&
-                (!AdaptiveResolution || ScaleLocked) && !FsrAplicado;
+            // A pilha da URP consulta o renderer. Só a leia se TAA ainda for candidato;
+            // não guarde o resultado entre quadros (foto, tela dividida, troca de perfil).
+            bool compativel = cameraData.renderPostProcessing && cameraData.renderType == CameraRenderType.Base;
             var modo = CostaFotografia.Antisserrilhado(janelaModerna && !Extreme && !MemoriaPressionada,
-                pleno, telaDividida, compativel, Preset, PressaoGrafica, ActualPercent);
+                temporal && (!AdaptiveResolution || ScaleLocked), telaDividida, compativel, Preset, PressaoGrafica, ActualPercent);
+            if (modo != CostaFotografia.Borda.Rapida && (camera.stereoEnabled || camera.targetTexture != null))
+                modo = CostaFotografia.Borda.Rapida;
+            else if (modo == CostaFotografia.Borda.Temporal && (camera.allowDynamicResolution || pipeline == null ||
+                pipeline.msaaSampleCount != 1 || FsrAplicado || (cameraData.cameraStack?.Count ?? 0) != 0))
+                modo = CostaFotografia.Borda.Morfologica;
             var aa = modo switch
             {
                 CostaFotografia.Borda.Temporal => AntialiasingMode.TemporalAntiAliasing,
@@ -883,6 +888,8 @@ namespace CostaLivre
 
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null)
         {
+            // Antes do primeiro plano de foco não há volume para desvanecer.
+            if (!closeShot && focusVolume == null) return;
             var focoDoPlano = CostaFotografia.FocoDoPlano(closeShot, Application.isMobilePlatform,
                 CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox, janelaModerna,
                 Extreme || MemoriaPressionada, Preset, PressaoGrafica);
@@ -915,20 +922,25 @@ namespace CostaLivre
             float step = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .1f);
             if (enabled)
             {
-                Transform view = camera.transform;
                 float abertura = Mathf.Clamp(aperture ?? 11f, 2.8f, 22f);
-                float distance = Mathf.Clamp(Vector3.Dot(subject - view.position, view.forward), .4f, 18f);
+                float distance;
                 if (aperture.HasValue)
                 {
                     if (Time.unscaledTime >= proximaMedicaoDeFoco || focusVolume.weight <= 0f || corte)
                     {
                         alvoFoto = Mathf.Min(camera.farClipPlane, 150f);
+                        Transform view = camera.transform;
                         if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, alvoFoto,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                             alvoFoto = Mathf.Max(.4f, hit.distance);
                         proximaMedicaoDeFoco = Time.unscaledTime + .10f;
                     }
                     distance = alvoFoto;
+                }
+                else
+                {
+                    Transform view = camera.transform;
+                    distance = Mathf.Clamp(Vector3.Dot(subject - view.position, view.forward), .4f, 18f);
                 }
                 depthOfField.focusDistance.value = corte || focusVolume.weight <= 0f ? distance :
                     Mathf.Lerp(depthOfField.focusDistance.value, distance, 1f - Mathf.Exp(-8f * step));

@@ -236,7 +236,7 @@ namespace CostaLivre
                     bodies[i].Root.rotation = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z));
                     int dmg = member.role == RoleGunner ? 18 + member.level * 4 : 11 + member.level * 2;
                     targetEnemy.TakeHit(dmg, targetEnemy.transform.position + Vector3.up, -dir, dir * 3f);
-                    effects?.PlayAt(CostaEffects.Cue.Shot, bodies[i].Root.position + Vector3.up * 1.4f, 0.35f);
+                    effects?.PlayAt(CostaEffects.Cue.Incoming, bodies[i].Root.position + Vector3.up * 1.4f, 0.35f);
                 }
 
                 Vector3 followPos = playerPos + Quaternion.Euler(0f, playerYaw, 0f) * new Vector3(i == 0 ? -2.2f : 2.2f, 0f, -2.6f);

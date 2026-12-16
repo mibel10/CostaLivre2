@@ -85,7 +85,8 @@ namespace CostaLivre
             internal sealed class TransformTeste
             {
                 internal TransformTeste gameObject => this;
-                internal bool activeSelf => true;
+                internal bool activeSelf { get; private set; } = true;
+                internal void SetActive(bool active) => activeSelf = active;
                 internal Vector3 position;
                 internal Quaternion rotation;
                 internal Vector3 eulerAngles => rotation.eulerAngles;
@@ -93,6 +94,8 @@ namespace CostaLivre
             }
 
             internal readonly TransformTeste Root = new();
+            internal int ExtrasMask { get; private set; }
+            internal void ApplyExtras(int extras) => ExtrasMask = extras;
             internal Vector3 Home;
             internal bool IsBike { get; set; }
             internal int SeatCount => IsBike ? 2 : 4;

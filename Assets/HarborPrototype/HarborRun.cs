@@ -717,7 +717,7 @@ namespace CostaLivre
             bool online = session?.Online == true;
             var acc = jobs?.Account;
             var empire = online ? session.EmpireState : acc?.empire;
-            var crew = online ? session.CrewState : acc?.crew;
+            var crew = online ? session.CrewRosterState : acc?.crew;
             int bankPersonal = online ? session.BankPersonal : acc?.personal ?? 0;
             int wLevel = online ? session.Local.wantedLevel : wantedLevel;
             int raid = online ? -1 : empireSystem?.ActiveRaidScheme ?? -1;
@@ -786,7 +786,7 @@ namespace CostaLivre
                 onHireCrew: slot =>
                 {
                     if (online) { session.PhoneServiceRequest(3, slot); return; }
-                    var copy = acc.crew != null ? acc.crew.Copiar() : new CostaCrewSave();
+                    var copy = CostaCrewSave.Validar(acc.crew?.Copiar());
                     if (CostaCrewSystem.TryHire(copy, slot, acc.cash, out int cost) &&
                         jobs.Ledger.ApplyCrew(acc, copy, -cost))
                     {
@@ -799,7 +799,7 @@ namespace CostaLivre
                 onToggleCrew: slot =>
                 {
                     if (online) { session.PhoneServiceRequest(4, slot); return; }
-                    var copy = acc.crew != null ? acc.crew.Copiar() : new CostaCrewSave();
+                    var copy = CostaCrewSave.Validar(acc.crew?.Copiar());
                     if (CostaCrewSystem.ToggleActive(copy, slot) &&
                         jobs.Ledger.ApplyCrew(acc, copy, 0))
                         phone.StatusMessage = L("Crew updated!", "Equipe atualizada!");
@@ -807,7 +807,7 @@ namespace CostaLivre
                 onBuyScheme: scheme =>
                 {
                     if (online) { session.EmpireActionRequest(0, scheme, 0); return; }
-                    var copy = acc.empire != null ? acc.empire.Copiar() : new CostaEmpireSave();
+                    var copy = CostaEmpireSave.Validar(acc.empire?.Copiar());
                     if (CostaEmpireSystem.TryBuyScheme(copy, scheme, acc.cash, out int cost) &&
                         jobs.Ledger.ApplyEmpire(acc, copy, -cost, 0, CostaLedger.Operation.EnterpriseBuy, toBank: false))
                     {
@@ -820,7 +820,7 @@ namespace CostaLivre
                 onUpgradeScheme: (scheme, track) =>
                 {
                     if (online) { session.EmpireActionRequest(1, scheme, track); return; }
-                    var copy = acc.empire != null ? acc.empire.Copiar() : new CostaEmpireSave();
+                    var copy = CostaEmpireSave.Validar(acc.empire?.Copiar());
                     if (CostaEmpireSystem.TryUpgradeScheme(copy, scheme, track, acc.cash, out int cost) &&
                         jobs.Ledger.ApplyEmpire(acc, copy, -cost, 0, CostaLedger.Operation.EnterpriseUpgrade, toBank: false))
                     {
@@ -833,7 +833,7 @@ namespace CostaLivre
                 onDepositDirty: scheme =>
                 {
                     if (online) { session.EmpireActionRequest(2, scheme, acc?.dirtyCash ?? session.DirtyCash); return; }
-                    var copy = acc.empire != null ? acc.empire.Copiar() : new CostaEmpireSave();
+                    var copy = CostaEmpireSave.Validar(acc.empire?.Copiar());
                     int moved = CostaEmpireSystem.DepositDirtyToScheme(copy, scheme, acc.dirtyCash, acc.dirtyCash);
                     if (moved > 0 && jobs.Ledger.ApplyEmpire(acc, copy, 0, -moved, CostaLedger.Operation.Launder, toBank: false))
                     {

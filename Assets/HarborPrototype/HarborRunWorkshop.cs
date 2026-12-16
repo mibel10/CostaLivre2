@@ -312,8 +312,7 @@ namespace CostaLivre
                 session.PayNSprayRequest(workshopCar, nextExtras, nextBuild, preco, workshopBank);
                 return;
             }
-            if (jobs.Ledger.ApplyExtraWorkshop(jobs.Account, workshopCar, nextExtras, preco, workshopBank) &&
-                jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Workshop, 1, vehicle: workshopCar, build: nextBuild, fromBank: workshopBank))
+            if (jobs.Ledger.ApplyExtraWorkshop(jobs.Account, workshopCar, nextExtras, preco, workshopBank, nextBuild: nextBuild))
             {
                 v.ApplyExtras(nextExtras);
                 v.ApplyBuild(nextBuild);

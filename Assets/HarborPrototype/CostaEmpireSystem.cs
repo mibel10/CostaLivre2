@@ -76,8 +76,8 @@ namespace CostaLivre
                 col.height = CostaEscalaHumana.Altura;
                 col.radius = .36f;
                 col.center = Vector3.up * (CostaEscalaHumana.Altura * .5f);
-                var rx = body.Root.gameObject.AddComponent<CostaNpcReactions>();
-                rx.Configure(body, 65, true);
+                var rx = CostaNpcReactions.Attach(body.Root.gameObject, body, 65f, courage: 1f, canDropCash: false, ensureCollider: false);
+                rx.ImmuneToIntimidation = true;
                 raiders[i] = body;
                 agents[i] = agent;
                 reactions[i] = rx;
@@ -217,7 +217,7 @@ namespace CostaLivre
                 raiders[i].Root.gameObject.SetActive(true);
                 raiders[i].Root.position = pos;
                 agents[i].Warp(pos);
-                reactions[i].Revive(65);
+                reactions[i].ResetForSpawn(65f);
                 fireCooldown[i] = Time.time + 1f;
             }
         }

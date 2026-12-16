@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         internal int DirtyCash { get; private set; }
         internal CostaEmpireSave EmpireState { get; private set; }
-        internal CostaCrewSave CrewState { get; private set; }
+        internal CostaCrewSave CrewRosterState { get; private set; }
 
         private float empireHostTickAt = CostaEmpireSystem.CycleSeconds;
 
@@ -99,7 +99,7 @@ namespace CostaLivre
             {
                 peer.Pose.wantedLevel = Mathf.Max(0, peer.Pose.wantedLevel - 2);
                 if (peer.Pose.wantedLevel == 0)
-                    peer.Rastro.Limpar();
+                    peer.Rastro = default;
             }
             SetNotice(peer, 36);
         }
@@ -198,7 +198,7 @@ namespace CostaLivre
         {
             if (peer?.Account == null || ledger == null || msg.transaction <= 0)
                 return;
-            var empire = peer.Account.empire != null ? peer.Account.empire.Copiar() : new CostaEmpireSave();
+            var empire = CostaEmpireSave.Validar(peer.Account.empire?.Copiar());
             int action = msg.id;
             int scheme = msg.index;
             int arg = msg.amount;
@@ -285,7 +285,7 @@ namespace CostaLivre
                     return;
                 }
                 peer.Pose.wantedLevel = 0;
-                peer.Rastro.Limpar();
+                peer.Rastro = default;
                 SetNotice(peer, 36);
             }
             else if (service == 2) // Limpar placa do veículo atual
@@ -310,7 +310,7 @@ namespace CostaLivre
             }
             else if (service == 3) // Contratar comparsa
             {
-                var crew = peer.Account.crew != null ? peer.Account.crew.Copiar() : new CostaCrewSave();
+                var crew = CostaCrewSave.Validar(peer.Account.crew?.Copiar());
                 if (!CostaCrewSystem.TryHire(crew, arg, peer.Account.cash, out int cost) ||
                     !ledger.ApplyCrew(peer.Account, crew, -cost, CostaLedger.Operation.CrewAction, msg.transaction))
                 {
@@ -321,7 +321,7 @@ namespace CostaLivre
             }
             else if (service == 4) // Alternar comparsa ativo
             {
-                var crew = peer.Account.crew != null ? peer.Account.crew.Copiar() : new CostaCrewSave();
+                var crew = CostaCrewSave.Validar(peer.Account.crew?.Copiar());
                 if (!CostaCrewSystem.ToggleActive(crew, arg) ||
                     !ledger.ApplyCrew(peer.Account, crew, 0, CostaLedger.Operation.CrewAction, msg.transaction))
                 {

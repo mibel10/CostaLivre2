@@ -1477,7 +1477,7 @@ namespace CostaLivre
                 BankBusiness = frame.bankBusiness;
                 DirtyCash = frame.dirtyCash;
                 EmpireState = frame.empireState;
-                CrewState = frame.crewState;
+                CrewRosterState = frame.crewState;
                 OwnedVehicles = frame.ownedVehicles;
                 TerritoryVault = frame.territoryVault;
                 StaminaRefill = frame.staminaRefill;

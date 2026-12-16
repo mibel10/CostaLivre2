@@ -682,7 +682,7 @@ namespace CostaLivre
         }
 
         internal bool ApplyExtraWorkshop(Account account, int vehicle, int nextExtras, int cleanCost,
-            bool fromBank = false, int serial = 0)
+            bool fromBank = false, int serial = 0, long? nextBuild = null)
         {
             lock (gate)
             {
@@ -699,11 +699,14 @@ namespace CostaLivre
                     return false;
                 int prevCash = account.cash, prevPersonal = account.personal, prevSerial = account.serial;
                 int prevExtra = account.vehicleExtras[vehicle];
+                long prevMod = account.mods[vehicle];
                 Entry[] prevHistory = account.history;
                 account.cash = cash;
                 account.personal = personal;
                 if (serial != 0) account.serial = serial;
                 account.vehicleExtras[vehicle] = nextExtras;
+                if (nextBuild.HasValue)
+                    account.mods[vehicle] = nextBuild.Value;
                 if (cleanCost > 0)
                     Append(account, Operation.Workshop, -cleanCost, Guid.NewGuid().ToString("N"));
                 if (Write(out _))
@@ -712,6 +715,7 @@ namespace CostaLivre
                 account.personal = prevPersonal;
                 account.serial = prevSerial;
                 account.vehicleExtras[vehicle] = prevExtra;
+                account.mods[vehicle] = prevMod;
                 account.history = prevHistory;
                 return false;
             }

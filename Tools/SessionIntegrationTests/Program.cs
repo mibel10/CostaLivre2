@@ -96,6 +96,7 @@ namespace CostaLivre
             Rodar("venda", TestarVendaPersistente);
             Rodar("transferencias", TestarTransferenciasPersistentes);
             Rodar("inventario", TestarInventarioLegado);
+            Rodar("vicesystems", TestarSistemasViceNaSala);
             Rodar("apresentacao", TestarApresentacao);
             Rodar("rondas", () => TestarRondas());
             Rodar("rondasKcp", () => TestarRede(100, 5, 719, TestarRondas));

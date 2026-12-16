@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 49; // Reborn e acrobacias/campanha da main.
+        internal const int Protocol = 50; // Reborn + Pay'n'Spray, Império e Celular.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -145,6 +145,7 @@ namespace CostaLivre
             public bool wrecked;
             public float nitroCharge = 1f;
             public bool nitroActive;
+            public int extrasMask;
             [NonSerialized] internal float chaosVerticalSpeed, chaosNextHop;
             [NonSerialized] internal bool chaosRebounded, chaosBraking;
             [NonSerialized] internal bool TuneChosen;
@@ -177,6 +178,9 @@ namespace CostaLivre
             public int sinalEvento;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
+            public int dirtyCash;
+            public CostaEmpireSave empireState;
+            public CostaCrewSave crewState;
             public int ownedVehicles, territoryVault;
             public int fashionOwned, fashionHomes;
             public CostaLedger.Entry[] bankHistory;
@@ -367,6 +371,9 @@ namespace CostaLivre
             public int sinalEvento;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
+            public int dirtyCash;
+            public CostaEmpireSave empireState;
+            public CostaCrewSave crewState;
             public int ownedVehicles, territoryVault;
             public int fashionOwned, fashionHomes;
             public int evidence;
@@ -1468,6 +1475,9 @@ namespace CostaLivre
                 FashionHomes = frame.fashionHomes;
                 BankPersonal = frame.bankPersonal;
                 BankBusiness = frame.bankBusiness;
+                DirtyCash = frame.dirtyCash;
+                EmpireState = frame.empireState;
+                CrewState = frame.crewState;
                 OwnedVehicles = frame.ownedVehicles;
                 TerritoryVault = frame.territoryVault;
                 StaminaRefill = frame.staminaRefill;
@@ -2042,6 +2052,7 @@ namespace CostaLivre
             TickCitizensHost(now, delta);
             TickPoliceHost(now, delta);
             TickEventosHost(now, delta);
+            TickEmpireHost(delta);
             if (traffic != null)
             {
                 float hour = WorldHour;
@@ -2228,6 +2239,9 @@ namespace CostaLivre
                 snapshot.sinalEvento = exigeRondas && peer.RondasUrbanas ? SinalDoEvento(peer) : 0;
                 snapshot.bankPersonal = peer.Account.personal;
                 snapshot.bankBusiness = peer.Account.business;
+                snapshot.dirtyCash = peer.Account.dirtyCash;
+                snapshot.empireState = peer.Account.empire;
+                snapshot.crewState = peer.Account.crew;
                 snapshot.ownedVehicles = peer.Account.ownedVehicles;
                 snapshot.fashionOwned = peer.Account.fashionOwned;
                 snapshot.fashionHomes = peer.Account.properties;
@@ -2483,6 +2497,21 @@ namespace CostaLivre
                 case "workshop":
                     ReceiveWorkshop(peer,msg);
                     break;
+                case "pay_n_spray":
+                    ReceivePayNSpray(peer, msg);
+                    break;
+                case "workshop_extra":
+                    ReceiveWorkshopExtra(peer, msg);
+                    break;
+                case "chop_deliver":
+                    ReceiveChopDeliver(peer, msg);
+                    break;
+                case "empire_action":
+                    ReceiveEmpireAction(peer, msg);
+                    break;
+                case "phone_service":
+                    ReceivePhoneService(peer, msg, now);
+                    break;
                 case "cash_pickup":
                     // Legado carregava apenas valor escolhido pelo cliente, nunca prova de saque.
                     SetNotice(peer, 37);
@@ -2637,6 +2666,12 @@ namespace CostaLivre
                                     car.tune = peer.Account.mods[msg.index];
                                     car.TuneChosen = true;
                                     sceneVehicles[msg.index].ApplyBuild(car.tune);
+                                }
+                                if (msg.index < CostaVehicle.NetworkGarageSize && peer.Account.vehicleExtras != null &&
+                                    msg.index < peer.Account.vehicleExtras.Length && peer.Account.vehicleExtras[msg.index] != 0)
+                                {
+                                    car.extrasMask = peer.Account.vehicleExtras[msg.index];
+                                    sceneVehicles[msg.index].ApplyExtras(car.extrasMask);
                                 }
                                 car.speed = 0;
                             }

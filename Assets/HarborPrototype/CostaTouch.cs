@@ -14,26 +14,26 @@ namespace CostaLivre
     {
         internal enum Control
         {
-            Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster
+            Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster, Phone
         }
 
 
         private static readonly string[] English =
         {
             "Move", "Run", "Crouch", "Jump", "Roll", "Use / Car", "Aim", "Fire", "Reload",
-            "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder", "Threaten", "Holster"
+            "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder", "Threaten", "Holster", "Phone"
         };
         private static readonly string[] PortugueseNames =
         {
             "Mover", "Correr", "Agachar", "Pular", "Rolar", "Usar / Carro", "Mirar", "Atirar", "Recarregar",
-            "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro", "Ameaçar", "Guardar"
+            "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro", "Ameaçar", "Guardar", "Celular"
         };
         private static readonly Vector2[] DefaultCenters =
         {
             new(.13f,.76f), new(.24f,.57f), new(.66f,.88f), new(.89f,.77f), new(.77f,.80f),
             new(.91f,.56f), new(.80f,.61f), new(.92f,.39f), new(.72f,.70f), new(.58f,.87f),
             new(.76f,.13f), new(.85f,.13f), new(.94f,.13f), new(.50f,.77f), new(.65f,.13f),
-            new(.64f,.56f), new(.52f,.87f)
+            new(.64f,.56f), new(.52f,.87f), new(.55f,.13f)
         };
 
         private static readonly Vector2[] CentrosAndroid =
@@ -41,7 +41,7 @@ namespace CostaLivre
             new(.14f,.82f), new(.26f,.56f), new(.55f,.90f), new(.94f,.90f), new(.81f,.90f),
             new(.94f,.62f), new(.81f,.62f), new(.94f,.76f), new(.81f,.76f), new(.68f,.76f),
             new(.68f,.48f), new(.81f,.48f), new(.94f,.48f), new(.15f,.48f), new(.55f,.48f),
-            new(.68f,.62f), new(.68f,.90f)
+            new(.68f,.62f), new(.68f,.90f), new(.42f,.48f)
         };
         private static bool Android => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static Vector2 CentroPadrao(int i, bool dirigindo)

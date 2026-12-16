@@ -49,6 +49,8 @@ namespace CostaLivre
         private CostaTerritorySystem territories;
         private CostaEmpireSystem empireSystem;
         private CostaCrewSystem crewSystem;
+        private readonly CostaPhone phone = new();
+        private float nextPhoneCarDeliveryAt;
         private int CurrentDirtyCash => session?.Online == true ? session.DirtyCash : jobs?.Account?.dirtyCash ?? 0;
         // Delegados em cache (atribuídos uma vez no Awake) para não alocar lambdas por frame.
         private System.Action<string> avisoMundial;
@@ -237,7 +239,7 @@ namespace CostaLivre
         private AsyncOperation navigationBuild;
         private NavMeshDataInstance navMeshInstance;
         private InputActionAsset controls;
-        private InputAction move, dashKey, grappleKey;
+        private InputAction move, dashKey, grappleKey, phoneKey;
         private InputAction sprint;
         private InputAction interact, buzina;
         private float buzinaEm;
@@ -700,6 +702,7 @@ namespace CostaLivre
             eventosMundo = new CostaEventosMundo(transform, harbor);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             empireSystem = new CostaEmpireSystem(harbor, transform);
+            crewSystem = new CostaCrewSystem(harbor, transform);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
             session.TerritoryContestedSource = () => territories.ContestedZone;
             cityMap.Territories = territories;
@@ -707,6 +710,139 @@ namespace CostaLivre
             SetCursor(false);
             loadingPhase = L("Santa Luz is ready", "Santa Luz está pronta");
             yield return 1f;
+        }
+
+        private void DesenharCelular()
+        {
+            bool online = session?.Online == true;
+            var acc = jobs?.Account;
+            var empire = online ? session.EmpireState : acc?.empire;
+            var crew = online ? session.CrewState : acc?.crew;
+            int bankPersonal = online ? session.BankPersonal : acc?.personal ?? 0;
+            int wLevel = online ? session.Local.wantedLevel : wantedLevel;
+            int raid = online ? -1 : empireSystem?.ActiveRaidScheme ?? -1;
+
+            phone.Draw(
+                acc, CurrentCash, bankPersonal, CurrentDirtyCash, wLevel, empire, crew, raid, online,
+                onDeliverCar: () =>
+                {
+                    int targetCar = acc?.activeGarageVehicle >= 0 ? acc.activeGarageVehicle : 0;
+                    if (online) { session.PhoneServiceRequest(0, targetCar); return; }
+                    if (car != null || Time.unscaledTime < nextPhoneCarDeliveryAt)
+                    {
+                        phone.StatusMessage = L("Wait or exit vehicle first.", "Aguarde ou saia do veículo.");
+                        return;
+                    }
+                    bool hasDriver = crewSystem?.TemMotoristaAtivo == true;
+                    nextPhoneCarDeliveryAt = Time.unscaledTime + (hasDriver ? 27f : 45f);
+                    Vector3 drop = player.transform.position + Quaternion.Euler(0f, yaw, 0f) * new Vector3(3.5f, 0f, 3.5f);
+                    cars[targetCar].ApplyNetwork(drop, yaw, 0f, true);
+                    effects.Play(Cue.Purchase, .28f);
+                    phone.StatusMessage = L("Vehicle delivered nearby!", "Veículo entregue por perto!");
+                },
+                onBribeStars: () =>
+                {
+                    if (online) { session.PhoneServiceRequest(1); return; }
+                    if (wantedLevel <= 0) return;
+                    bool hacker = crewSystem?.TemHackerAtivo == true;
+                    int cost = wantedLevel * (hacker ? 450 : 600);
+                    if (jobs.Ledger.ApplyPhoneService(acc, cost))
+                    {
+                        policeSystem?.ReduzirEstrelasPorFuga(ref wantedLevel, wantedLevel);
+                        pursuit = false;
+                        effects.Play(Cue.Purchase, .28f);
+                        phone.StatusMessage = L("Stars cleared!", "Estrelas removidas!");
+                    }
+                    else
+                        phone.StatusMessage = L("Insufficient funds", "Saldo insuficiente");
+                },
+                onClearPlate: () =>
+                {
+                    if (online) { session.PhoneServiceRequest(2); return; }
+                    if (car == null || car == prisao?.Carro || car.RetiradoDoFluxo)
+                    {
+                        phone.StatusMessage = L("Enter a garage vehicle.", "Entre em um carro da garagem.");
+                        return;
+                    }
+                    int vIdx = System.Array.IndexOf(cars, car);
+                    if (vIdx < 0 || vIdx >= CostaVehicle.GarageSize) return;
+                    bool hacker = crewSystem?.TemHackerAtivo == true;
+                    int cost = hacker ? 340 : 450;
+                    int nextExtras = CostaBuildExtras.ResprayAndSwapPlate(car.ExtrasMask, UnityEngine.Random.Range(1, CostaBuildExtras.MaxSeed + 1));
+                    if (jobs.Ledger.ApplyPhoneService(acc, cost, vIdx, nextExtras, updateExtras: true))
+                    {
+                        car.ApplyExtras(nextExtras);
+                        effects.Play(Cue.Purchase, .28f);
+                        phone.StatusMessage = L("Plate swapped!", "Placa clonada!");
+                    }
+                    else
+                        phone.StatusMessage = L("Insufficient funds", "Saldo insuficiente");
+                },
+                onMarkChopShop: () =>
+                {
+                    cityMap.Marcar(CostaChopShop.BayPosition, L("Chop Shop", "Desmanche Clandestino"));
+                    phone.StatusMessage = L("GPS set to Chop Shop!", "Desmanche marcado no GPS!");
+                },
+                onHireCrew: slot =>
+                {
+                    if (online) { session.PhoneServiceRequest(3, slot); return; }
+                    var copy = acc.crew != null ? acc.crew.Copiar() : new CostaCrewSave();
+                    if (CostaCrewSystem.TryHire(copy, slot, acc.cash, out int cost) &&
+                        jobs.Ledger.ApplyCrew(acc, copy, -cost))
+                    {
+                        effects.Play(Cue.Purchase, .28f);
+                        phone.StatusMessage = L("Crew member hired!", "Comparsa contratado!");
+                    }
+                    else
+                        phone.StatusMessage = L("Cannot hire (funds/slot)", "Não foi possível contratar");
+                },
+                onToggleCrew: slot =>
+                {
+                    if (online) { session.PhoneServiceRequest(4, slot); return; }
+                    var copy = acc.crew != null ? acc.crew.Copiar() : new CostaCrewSave();
+                    if (CostaCrewSystem.ToggleActive(copy, slot) &&
+                        jobs.Ledger.ApplyCrew(acc, copy, 0))
+                        phone.StatusMessage = L("Crew updated!", "Equipe atualizada!");
+                },
+                onBuyScheme: scheme =>
+                {
+                    if (online) { session.EmpireActionRequest(0, scheme, 0); return; }
+                    var copy = acc.empire != null ? acc.empire.Copiar() : new CostaEmpireSave();
+                    if (CostaEmpireSystem.TryBuyScheme(copy, scheme, acc.cash, out int cost) &&
+                        jobs.Ledger.ApplyEmpire(acc, copy, -cost, 0, CostaLedger.Operation.EnterpriseBuy, toBank: false))
+                    {
+                        effects.Play(Cue.Purchase, .35f);
+                        phone.StatusMessage = L("Scheme purchased!", "Esquema adquirido!");
+                    }
+                    else
+                        phone.StatusMessage = L("Insufficient funds", "Saldo insuficiente");
+                },
+                onUpgradeScheme: (scheme, track) =>
+                {
+                    if (online) { session.EmpireActionRequest(1, scheme, track); return; }
+                    var copy = acc.empire != null ? acc.empire.Copiar() : new CostaEmpireSave();
+                    if (CostaEmpireSystem.TryUpgradeScheme(copy, scheme, track, acc.cash, out int cost) &&
+                        jobs.Ledger.ApplyEmpire(acc, copy, -cost, 0, CostaLedger.Operation.EnterpriseUpgrade, toBank: false))
+                    {
+                        effects.Play(Cue.Purchase, .3f);
+                        phone.StatusMessage = L("Upgrade applied!", "Melhoria aplicada!");
+                    }
+                    else
+                        phone.StatusMessage = L("Max level or no funds", "Nível máximo ou sem saldo");
+                },
+                onDepositDirty: scheme =>
+                {
+                    if (online) { session.EmpireActionRequest(2, scheme, acc?.dirtyCash ?? session.DirtyCash); return; }
+                    var copy = acc.empire != null ? acc.empire.Copiar() : new CostaEmpireSave();
+                    int moved = CostaEmpireSystem.DepositDirtyToScheme(copy, scheme, acc.dirtyCash, acc.dirtyCash);
+                    if (moved > 0 && jobs.Ledger.ApplyEmpire(acc, copy, 0, -moved, CostaLedger.Operation.Launder, toBank: false))
+                    {
+                        effects.Play(Cue.Purchase, .25f);
+                        phone.StatusMessage = L($"Deposited ${moved:N0} dirty!", $"Depositado ${moved:N0} sujo!");
+                    }
+                    else
+                        phone.StatusMessage = L("No dirty cash or full", "Sem dinheiro sujo ou cheio");
+                });
         }
 
         private void AtualizarImperioSolo()
@@ -1416,6 +1552,7 @@ namespace CostaLivre
             pushToTalkKey = AddButton(map, "Push to talk", "<Keyboard>/b");
             dashKey = AddButton(map, "Directional dash", "<Keyboard>/q");
             grappleKey = AddButton(map, "Grapple", "<Keyboard>/y");
+            phoneKey = AddButton(map, "Phone", "<Keyboard>/p");
             for (int i = 0; i < weaponSlots.Length; i++)
                 weaponSlots[i] = AddButton(map, $"Weapon slot {i + 1}", $"<Keyboard>/{i + 1}");
 
@@ -1449,6 +1586,7 @@ namespace CostaLivre
             pushToTalkBindingIndex = bindings.Count - 1;
             bindings.Add(dashKey, "Dash", "Directional dash", "Esquiva direcional", 0);
             bindings.Add(grappleKey, "Grapple", "Grapple", "Gancho", 0);
+            bindings.Add(phoneKey, "Phone", "Phone", "Celular", 2);
 
             padBindings = new CostaPadBindings(sprint, jump, roll, interact, reload, shoot, aim,
                 nextWeapon, previousWeapon, crouchKey, mapKey, bagKey, openMenu, jobsBoard, shoulderSwap);
@@ -2186,6 +2324,7 @@ namespace CostaLivre
                     syncCars |= cars[i].FollowChaosHeight(vehicle.pos.y);
                 if (!chaosRound)
                     cars[i].ApresentarAcrobacias(vehicle.arfagem, vehicle.capotamento, vehicle.grau);
+                cars[i].ApplyExtras(vehicle.extrasMask);
                 cars[i].SetDamage(new Vector2(vehicle.frontDamage, vehicle.rearDamage));
                 cars[i].ApplyCombatState(vehicle.tireMask, vehicle.glassMask, vehicle.fuelBurning, vehicle.wrecked, effects);
             }
@@ -2676,6 +2815,14 @@ namespace CostaLivre
                 {
                     soloDaySeconds += Time.deltaTime;
                     AtualizarImperioSolo();
+                    crewSystem?.Tick(Time.deltaTime, player.transform.position, yaw, car,
+                        jobs?.Account?.crew, session.Online, effects);
+                }
+                if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay &&
+                    Pressed(phoneKey, TouchControl.Phone))
+                {
+                    phone.Toggle();
+                    SetCursor(!phone.Open);
                 }
                 ApplyWorldHour();
                 AtualizarCenarioFrete();
@@ -6900,6 +7047,8 @@ namespace CostaLivre
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
                 menu.ReduzirMovimento, CurrentDirtyCash);
+            if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay && phone.Open)
+                DesenharCelular();
         }
 
         private int quadrosHud, ultimosFps;

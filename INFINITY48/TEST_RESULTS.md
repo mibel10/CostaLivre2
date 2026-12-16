@@ -60,3 +60,6 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Assentos `c7f2978`: QA 10/10 (40 conexões, 18 retomadas, 3.754 passos na repetição); 84/84 na suíte do especialista. Bancada de eventos `dbe293d`: 96.450 verificações de rede locais após integrar as duas mudanças. Sem Player/PhysX.
 - Linux `cda6cb6`: 45 testes offline do especialista, 13/13 no publicador pela coordenação; sem build Linux nova.
 - Replay `d913d8a`: 49/49 em QA independente; 614 checagens de falha/cursor, 50.900 da campanha offline simulada na coordenação. Sem teste no Unity Player.
+
+- `0d2cf3f` GPS: 40 verificações focadas, 9 QA independentes de HUD duplo, 314.893 radar e 614 falha/cursor. Cinco perfis C#. Marca manual/serviço e replay preservados.
+- `bc382e3` + `d662c16` áudio: revisados somente em conjunto; 7 grupos de bancada, 100 mil leituras estáveis/0 B no cenário, cinco perfis C#, 3 integrações locais do especialista. Unity Player e áudio físico não testados.

@@ -111,3 +111,6 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 - 02h52 BRT: a nuvem voltou com /tmp vazio. Main e o painel foram verificados em e4af6a1 (96 commits de código/testes/CI), e o APK Android já entregue não foi afetado. A cópia de integração foi restaurada limpo via Git. Não houve 48h contínuas de computação.
 ### 03h00 BRT — 101 commits de código/teste/CI integrados
 A fila restaurada após o reinício foi publicada na main; nenhum patch dessa fila foi perdido. Áudio de NPC reciclado, restauração de banco após liberação da porta e saída do replay pela pausa revisados pelo QA independente. Também restauramos a bancada de eventos e melhoramos o diagnóstico de pacote Linux truncado. As builds entregues seguem sendo de revisões anteriores; nenhuma nova ação disparada.
+
+### 16h20 BRT — 104 commits da operação integrados
+O limite de prévia interrompeu os agentes durante a madrugada; o trabalho foi retomado em ondas no mesmo Astra 6.3 Persistente. GPS e áudio da banda, restaurados e revisados, publicados em conjunto sem sobrescrever alterações do usuário até `fc68993`. GPS retira marcador antigo após falha; áudio não carrega notas antigas e não toca nota 0 na saída no mesmo quadro. Sem novo disparo de build, sem Player.

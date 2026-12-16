@@ -43,3 +43,5 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 02h41 BRT: 12 entregou confirmação de 2P, 16 validou ramos reais Xbox/PC e regressão de pose. Rodada da madrugada do launcher é independente da Infinity48 e não publica nessa autorização. Vagas liberadas; próximos trabalhos exigem desacoplar UI/Unity e dados reais.
 02h52 BRT: 11 e 15 refazem patches locais perdidos (reprodução de assento durante animação de porta e conversa de NPC reciclada); 18 faz checklist de pacotes em leitura, sem CI. SDK/referências preservados. Usar cópias isoladas e guardar patches pequenos fora do diretório volátil quando possível.
 03h00 BRT: especialistas 02 (minimapa/objetivos), 15 (ciclo de áudio) e 18 (validação de empacotamento) retomaram em paralelo. QA 16 concluiu a revisão independente da rodada anterior. Sem substituição de modelo/esforço.
+
+16h20 BRT: 02, 15 e 16 entregaram correção/revisão de GPS e áudio; 11 recuperou contexto da revanche, mas não concluiu a bancada na nova base. Todos retomados no mesmo esforço. Tempo efetivo não equivale às horas de relógio.

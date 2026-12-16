@@ -203,6 +203,29 @@ Check(n == 5 && saida.Take(n).SequenceEqual(new[] {0, 1, 2, 5, 6}), "vias escolh
 n = vias.Buscar(0, 6, saida, 1, 2);
 Check(n == 6 && saida.Take(n).SequenceEqual(new[] {0, 1, 3, 4, 5, 6}), "interdição escolhe rota alternativa");
 Check(vias.Buscar(6, 0, saida) == 0 && vias.Buscar(0, 6, new int[2]) == 0, "sentido e espaço de destino validados");
+{
+    // O último vizinho inserido é o primeiro visitado, não o vencedor de empate.
+    var rede = new CostaCaminhoViario(6);
+    rede.Ligar(0, 1, 1f); rede.Ligar(0, 2, 1f); rede.Ligar(0, 4, 9f);
+    rede.Ligar(1, 4, 1f); rede.Ligar(2, 4, 1f); rede.Ligar(4, 0, .25f);
+    Check(rede.Buscar(0, 4, saida) == 3 && saida[1] == 1, "desempate estável e melhoria de rota já aberta");
+    rede.Ligar(1, 4, 3f); rede.Ligar(2, 4, float.NaN);
+    Check(rede.Buscar(0, 4, saida) == 3 && saida[1] == 2, "recalcular custo sem manter aresta duplicada");
+    Check(rede.Buscar(0, 4, saida, 2, 4) == 3 && saida[1] == 1 &&
+        rede.Buscar(0, 4, saida) == 3 && saida[1] == 2, "interdição não altera o grafo");
+    Check(rede.Buscar(0, 5, saida) == 0 && !rede.Ligado(0, 5), "ciclo sem destino alcançável");
+    for (int i = 0; i < rede.Total; i++)
+        for (int j = 0; j < rede.Total; j++)
+            rede.Ligar(i, j, 1f);
+    for (int i = 0; i < rede.Total; i++)
+        for (int j = 0; j < rede.Total; j++)
+            Check(i == j ? !rede.Ligado(i, j) : rede.Ligado(i, j) &&
+                rede.Buscar(i, j, saida) == 2 && saida[0] == i && saida[1] == j, "crescimento preserva todas as ligações");
+    long inicio = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 10000; i++) rede.Buscar(0, 5, saida, 0, 5);
+    Check(GC.GetAllocatedBytesForCurrentThread() == inicio, "rotas reutilizam a mesma área de trabalho");
+}
+
 for (int c = 0; c < 3; c++)
 {
     var estoque = CostaOfertaLocal.Ler(-1, -1, 100, c);

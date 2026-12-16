@@ -23,7 +23,8 @@ with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     rampas += trecho("CostaRampas", "internal struct Voo")
     (pasta / "CostaRampas.cs").write_text(rampas, encoding="utf-8")
 
-    metodos = trecho("CostaVehicle", "internal void StopForBoarding()", "internal float TopSpeed")
+    metodos = trecho("CostaVehicle", "internal float Slip =>", "internal Vector2 Damage =>")
+    metodos += trecho("CostaVehicle", "internal void StopForBoarding()", "internal float TopSpeed")
     metodos += trecho("CostaVehicle", "internal bool TryBestExit(Vector3 pos,", "internal bool ValidNetworkTravel")
     metodos += trecho("CostaVehicle", "private bool SimularAcrobacias(", "internal void AtualizarGrau(")
     metodos += trecho("CostaVehicle", "internal void RestaurarNaVaga(", "ResetCombat();") + "}\n"

@@ -1627,7 +1627,9 @@ namespace CostaLivre
             }
             PousoPendente = !apoiado && !vooDaRampa.NaRampa && y > .001f;
             if (impacto > 5f) RegisterDamage(true, impacto * 2f);
-            if (!IsBike && impacto > 8f && Mathf.Abs(Slip) > 7f) ComecarCapotamento(Mathf.Sign(Slip));
+            // Slip é a magnitude para som e efeitos. Só a deriva assinada
+            // distingue pousos espelhados ao decidir o lado do capotamento.
+            if (!IsBike && impacto > 8f && Slip > 7f) ComecarCapotamento(Mathf.Sign(slip));
 
             if (!IsBike && sentidoDoTombo == 0f && Speed > 30f && Mathf.Abs(direcao) > .90f && Mathf.Abs(Slip) > 14f)
                 ComecarCapotamento(Mathf.Sign(direcao));

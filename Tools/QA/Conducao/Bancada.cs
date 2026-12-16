@@ -74,7 +74,6 @@ namespace CostaLivre
         private float grau, GrauVisual, tombo, sentidoDoTombo, capotadoHa, pitRestante, pitDuracao, NitroCharge;
         private bool Drifting, RiscandoAoFrear, NitroActive, IsBike, Wrecked;
         private float Speed => MathF.Abs(speed);
-        private float Slip => slip;
         private void PoseSteering() {}
         private void AvaliarIncendioPorImpacto(float intensidade) {}
         private sealed class Trafego { internal CostaVehicle[] VehiclesForAudio; }
@@ -142,6 +141,28 @@ namespace CostaLivre
                 for (int i = 0; i < 100; i++) SimularAcrobacias(0, dt);
                 Exigir(Root.position.y == 0f && impactos == 2, $"queda após deixar laje {dt}");
             }
+
+            // O indicador de deriva não tem sinal; a dinâmica do capotamento
+            // precisa do lado real, inclusive ao pousar numa laje acima da rua.
+            foreach (float dt in new[] { .02f, 1f/60f, 1f/120f })
+            foreach (float laje in new[] { 0f, 1.5f })
+            foreach (float angulo in new[] { -10f, 10f, -7f, 7f, 0f })
+            foreach (bool moto in new[] { false, true })
+            {
+                StopForBoarding();
+                IsBike = moto;
+                piso = laje;
+                Root.position = Vector3.up * (piso + .03f);
+                vooDaRampa.Velocidade = -9f;
+                slip = angulo;
+                SimularAcrobacias(0f, dt);
+                float esperado = moto || MathF.Abs(angulo) <= 7f ? 0f : MathF.Sign(angulo);
+                Exigir(sentidoDoTombo == esperado && Slip == MathF.Abs(angulo) &&
+                    (tombo > 0f) == (esperado != 0f), $"lado do pouso: deriva {angulo}, moto {moto}, piso {laje}, dt {dt}");
+            }
+            StopForBoarding();
+            IsBike = false;
+            piso = 0f;
 
             // O carro passa pela ponta da rampa, perde o condutor e para
             // horizontalmente. O host não deve ganhar uma segunda simulação.

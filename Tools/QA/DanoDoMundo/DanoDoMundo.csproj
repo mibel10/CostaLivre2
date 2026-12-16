@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <FonteDoMundo Condition="'$(FonteDoMundo)' == ''">../../../Assets/HarborPrototype/CostaWorldDamage.cs</FonteDoMundo>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(FonteDoMundo)" Link="CostaWorldDamage.cs" />
+  </ItemGroup>
+</Project>

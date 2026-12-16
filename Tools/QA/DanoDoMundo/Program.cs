@@ -1,0 +1,123 @@
+// dotnet run -c Release [ -p:FonteDoMundo=/caminho/versao-anterior.cs -- --antes ]
+using System;
+using System.Reflection;
+using CostaLivre;
+using UnityEngine;
+using Surface = CostaLivre.CostaWorldDamage.Surface;
+
+static void Exigir(bool ok, string caso)
+{
+    if (!ok) throw new Exception(caso);
+}
+
+bool antes = Array.IndexOf(args, "--antes") >= 0;
+var mundo = new CostaWorldDamage();
+Collider Marcar(Surface material)
+{
+    var objeto = new GameObject();
+    var colisor = objeto.AddComponent<Collider>();
+    objeto.transform.localPosition = Vector3.up;
+    mundo.Mark(objeto, material, 12);
+    return colisor;
+}
+
+var vidro = Marcar(Surface.Glass);
+int[] antigo = mundo.Capture();
+var madeira = Marcar(Surface.Wood);
+var caixa = Marcar(Surface.Wood);
+for (int i = 3; i < 320; i++) Marcar(Surface.Glass);
+int[] atual = mundo.Capture();
+Exigir(atual.Length == 320 && antigo.Length == 1, "registro invalida a captura");
+Physics.contatos = new[] { vidro, madeira, vidro };
+mundo.BreakGlassAtBumper(default,0,8,4);
+mundo.BreakGlassAtBumper(default,0,9,4);
+mundo.BreakGlassAtBumper(default,0,9,4);
+Exigir(Physics.consultas == 2 && vidro.gameObject.ativacoes == 1 && atual[0] == 12 &&
+    atual[1] == 0 && !mundo.Hit(vidro, 12), "contatos idênticos e vidro já quebrado");
+var pacote = (int[])atual.Clone();
+mundo.Apply(pacote);
+Mathf.limites = 0;
+long inicio = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 1000; i++) mundo.Apply(pacote);
+long bytes = GC.GetAllocatedBytesForCurrentThread() - inicio;
+Console.WriteLine($"1000 pacotes idênticos x 320 peças: {Mathf.limites} Clamp, {bytes} bytes.");
+Exigir((antes || Mathf.limites == 0) && bytes == 0, "pacotes não devem alocar ou revalidar valores idênticos");
+pacote[0] = -1;
+pacote[1] = pacote[2] = int.MaxValue;
+mundo.Apply(pacote);
+mundo.Apply(null);
+mundo.Apply(antigo);
+Exigir(vidro.gameObject.activeSelf && atual[0] == 0 && atual[1] == 12 &&
+    !madeira.enabled && !caixa.enabled, "mesmo buffer alterado, pacotes extremos, incompletos e nulos");
+Time.instante = .2f;
+mundo.Animate();
+Exigir(madeira.transform.localPosition == caixa.transform.localPosition &&
+    caixa.transform.localPosition.z > 0, "duas quedas em curso");
+pacote[1] = 0;
+mundo.Apply(pacote);
+Time.instante = .4f;
+mundo.Animate();
+Exigir(madeira.enabled && madeira.transform.localPosition == Vector3.up &&
+    caixa.transform.localPosition.z == .28f, "restauração no meio da animação");
+mundo.Reset();
+Exigir(caixa.enabled && caixa.transform.localPosition == Vector3.up, "restauração da caixa");
+
+var poste = new GameObject { layer = 9 };
+poste.transform.parent = new Transform { position = new(80,0,0) };
+poste.transform.localPosition = new(3,0,0);
+var col = poste.AddComponent<Collider>();
+var prop = CostaKnockdownProp.Attach(poste, col);
+var luzes = new HarborStreetLights();
+var lampada = new GameObject().AddComponent<Renderer>();
+prop.LigarPoste(luzes, 1, lampada);
+var a = poste.AddComponent<Renderer>();
+var b = poste.AddComponent<Renderer>();
+var c = poste.AddComponent<Renderer>();
+a.sharedMaterial = new Material(3);
+a.cores.SetColor(1, new Color { a = .5f });
+b.sharedMaterial = new Material(2);
+c.sharedMaterial = new Material(0);
+poste.filhos = new[] { a, b, c, null };
+var tick = typeof(CostaKnockdownProp).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance)
+    .CreateDelegate<Action>(prop);
+Time.instante = 0;
+prop.KnockDown(Vector3.forward,default);
+prop.KnockDown(Vector3.forward,default);
+Exigir(!luzes.ligado && !lampada.enabled && poste.corpo.impulsos == 2, "uma só queda");
+Time.acessos = 0;
+for (int i = 0; i <= 2610; i++)
+{
+    Time.instante = i/60f;
+    tick();
+    Exigir(col.enabled == (i < 210) && poste.corpo.isKinematic == (i >= 210), "tempo de repouso");
+}
+Exigir(a.cores.GetColor(1).a == .25f && b.cores.GetColor(2).a == .5f && !c.HasPropertyBlock(),
+    "fade respeita bloco original, fallback e material sem cor");
+Console.WriteLine($"2611 atualizações, 91 com fade: {Time.acessos} leituras de tempo, {Material.consultas} HasProperty.");
+Exigir(antes || (Time.acessos == 2611 && Material.consultas == 91*5), "leituras duplicadas");
+a.sharedMaterial = new Material(2);
+UnityEngine.Object.Destroy(b);
+UnityEngine.Object.Destroy(c.sharedMaterial);
+Time.instante = 44.25f;
+tick();
+Exigir(a.cores.GetColor(2).a == .25f && b.cores.GetColor(2).a == .5f && !c.HasPropertyBlock(),
+    "troca de material, renderer destruído e material destruído");
+Camera.main = new GameObject().AddComponent<Camera>();
+Camera.main.transform.position = new(83,0,0);
+Time.instante = 45;
+tick();
+Exigir(prop.IsKnocked, "protege origem");
+UnityEngine.Object.Destroy(Camera.main);
+Camera.main = new GameObject().AddComponent<Camera>();
+Time.instante = 47;
+tick();
+Exigir(prop.IsKnocked, "nova câmera perto do destroço");
+Camera.main.transform.position = new(50,0,0);
+Time.instante = 48.99f;
+tick();
+Exigir(prop.IsKnocked, "intervalo de nova consulta");
+Time.instante = 49;
+tick();
+Exigir(!prop.IsKnocked && col.enabled && poste.layer == 9 && luzes.ligado && lampada.enabled &&
+    a.cores.GetColor(1).a == .5f && !a.cores.HasColor(2), "restaura poste, luz e bloco original");
+Console.WriteLine("OK: dano, contatos, queda, fade, materiais e troca de câmera.");

@@ -54,10 +54,11 @@ namespace CostaLivre
             if (durability <= 0)
                 return;
             indices[collider] = pieces.Count;
+            target.transform.GetLocalPositionAndRotation(out Vector3 rest, out Quaternion rotation);
             pieces.Add(new Piece
             {
                 Index = pieces.Count, Object = target, Limit = durability, Material = surface, Collider = collider,
-                Rest = target.transform.localPosition, RestRotation = target.transform.localRotation,
+                Rest = rest, RestRotation = rotation,
                 Renderer = target.GetComponent<Renderer>()
             });
             snapshot = null;
@@ -93,7 +94,14 @@ namespace CostaLivre
             if (state?.Length != pieces.Count)
                 return;
             for (int i = 0; i < pieces.Count; i++)
-                Set(pieces[i], Mathf.Clamp(state[i], 0, pieces[i].Limit));
+            {
+                Piece piece = pieces[i];
+                // O cliente recebe muitas peças sem alteração. Compare com a
+                // peça, não com a identidade do array que a rede pode reutilizar.
+                int damage = state[i];
+                if (damage != piece.Damage)
+                    Set(piece, Mathf.Clamp(damage, 0, piece.Limit));
+            }
         }
 
         internal void Reset()
@@ -105,10 +113,12 @@ namespace CostaLivre
 
         internal void Animate()
         {
+            if (toppling.Count == 0) return;
+            float now = Time.unscaledTime;
             for (int i = toppling.Count - 1; i >= 0; i--)
             {
                 Piece piece = toppling[i];
-                float t = Mathf.Clamp01((Time.unscaledTime - piece.FellAt) / .39f);
+                float t = Mathf.Clamp01((now - piece.FellAt) / .39f);
                 piece.Object.transform.SetLocalPositionAndRotation(
                     piece.Rest + new Vector3(.12f * t, -.046f * Mathf.Sin(t * Mathf.PI), .28f * t),
                     piece.RestRotation * Quaternion.Euler(Mathf.SmoothStep(0, 90, t), 8f * t, 0));
@@ -186,8 +196,7 @@ namespace CostaLivre
                 return null;
             CostaKnockdownProp prop = propRoot.AddComponent<CostaKnockdownProp>();
             prop.propCollider = collider;
-            prop.restLocalPos = propRoot.transform.localPosition;
-            prop.restLocalRot = propRoot.transform.localRotation;
+            propRoot.transform.GetLocalPositionAndRotation(out prop.restLocalPos, out prop.restLocalRot);
             prop.originalLayer = collider.gameObject.layer;
             // O collider continua elegível ao BoxCast. Não há Update, Rigidbody,
             // registro estático ou blocos de material para a cidade inteira em pé.
@@ -229,8 +238,9 @@ namespace CostaLivre
             if (difusor != null) difusor.enabled = false;
             registrados.Add(this);
             enabled = true;
-            respawnAt = Time.time + 45f;
-            settleAt = Time.time + 3.5f;
+            float now = Time.time;
+            respawnAt = now + 45f;
+            settleAt = now + 3.5f;
 
             propCollider.gameObject.layer = 2; // Ignore Raycast while falling so car passes smoothly
             rb = gameObject.GetComponent<Rigidbody>();
@@ -252,25 +262,30 @@ namespace CostaLivre
         {
             if (!IsKnocked)
                 return;
-            if (rb != null && !rb.isKinematic && Time.time >= settleAt)
+            float now = Time.time;
+            if (now >= settleAt && rb != null && !rb.isKinematic)
             {
                 rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
                 rb.isKinematic = true;
                 if (propCollider != null)
                     propCollider.enabled = false;
             }
-            if (Time.time >= respawnAt - 3f && !aguardandoRetorno)
+            if (now >= respawnAt - 3f && !aguardandoRetorno)
             {
                 if (renderers == null) IniciarEsmaecimento();
-                float fade = Mathf.Clamp01((respawnAt - Time.time) / 3f);
+                float fade = Mathf.Clamp01((respawnAt - now) / 3f);
                 for (int i = 0; i < renderers.Length; i++)
                 {
                     Renderer r = renderers[i];
                     if (r == null) continue;
                     Material material = r.sharedMaterial;
                     if (material == null) continue;
-                    int propriedade = material.HasProperty(BaseColorId) ? BaseColorId : ColorId;
-                    if (!material.HasProperty(propriedade)) continue;
+                    int propriedade = BaseColorId;
+                    if (!material.HasProperty(BaseColorId))
+                    {
+                        if (!material.HasProperty(ColorId)) continue;
+                        propriedade = ColorId;
+                    }
                     var antes = antesDaQueda[i];
                     Color c = antes != null && antes.HasColor(propriedade)
                         ? antes.GetColor(propriedade) : material.GetColor(propriedade);
@@ -281,20 +296,25 @@ namespace CostaLivre
                     r.SetPropertyBlock(mpb);
                 }
             }
-            if (Time.time >= respawnAt && Time.time >= proximaConsulta)
+            if (now >= respawnAt && now >= proximaConsulta)
             {
                 if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
                     cachedCamera = Camera.main;
                 Camera cam = cachedCamera;
                 // Não repita o fade enquanto alguém observa os escombros. A árvore
                 // pode ter sido arremessada longe: proteja também a posição original.
-                Vector3 origem = transform.parent != null ? transform.parent.TransformPoint(restLocalPos) : restLocalPos;
-                if (cam != null && ((cam.transform.position - transform.position).sqrMagnitude < 25f * 25f ||
-                    (cam.transform.position - origem).sqrMagnitude < 25f * 25f))
+                if (cam != null)
                 {
-                    aguardandoRetorno = true;
-                    proximaConsulta = Time.time + 2f;
-                    return;
+                    Transform raiz = transform;
+                    Transform pai = raiz.parent;
+                    Vector3 origem = pai != null ? pai.TransformPoint(restLocalPos) : restLocalPos;
+                    Vector3 olho = cam.transform.position;
+                    if ((olho - raiz.position).sqrMagnitude < 25f * 25f || (olho - origem).sqrMagnitude < 25f * 25f)
+                    {
+                        aguardandoRetorno = true;
+                        proximaConsulta = now + 2f;
+                        return;
+                    }
                 }
                 Restore();
             }

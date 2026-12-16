@@ -16,3 +16,5 @@ Lote 1 `6ac811cca0e54b576d53cf9548307c139d2526ad`: `Assets/HarborPrototype/Costa
 Lote 2 `20cd36616e87ff761417da68a187a496dad72651` em `CostaOrlaModels.Superficies.cs`. Resultado comparável com dublê de textura, sem GPU ou Player. Rodada finalizada.
 
 Lote 3 `8d3da6dd6fcdc66e535d43debcaba5f0de5888c4` modifica apenas CostaExteriorStreaming.cs. Cache por identidade da câmera + bits da matriz; casos inválidos/reentrada cobertos. 173.577 verificações de quadras na integração, sem render nem FPS.
+
+3bf6018433bf4c8fb0730ac4f93a77f250ddb3f2 + 43387d7f5533334c0a5bae38ab248b59f1c4f8db: cache apenas durante registro síncrono; 6.828 fontes A/B e runner reproduzível. Sem medição Unity.

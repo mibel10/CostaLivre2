@@ -18,3 +18,4 @@
 - Linux: pipeline e imagem existem, mas tentativas #41/#42 atingiram teto antigo durante shaders. Sem Editor/Player Linux local, licença e margem de armazenamento real na CI não confirmadas. Não foi disparada nova build Linux nesta janela até aqui.
 
 - Seguem faltando Unity Player/local, Android físico e teste a quente. Nova falha de save concorrente não é vazamento nem duplicação; recuperação durável após fecho precisa registrar o direito separado e confirmar marca+crédito atomicamente, com testes e revisão. Não publicar rebase de snapshots.
+- Android #66 segue compilando, sem APK confirmado no check desta rodada. Telemetria FPS/frametime real, tela branca e Xbox físico seguem pendentes. Recebível durável após descarte/reabertura continua fora deste lote; diagnóstico não recupera pagamento.

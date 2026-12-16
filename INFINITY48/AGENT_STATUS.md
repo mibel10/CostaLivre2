@@ -33,3 +33,4 @@ Após rotação 16 e 08 encerraram as revisões mais recentes. Permanecem em tra
 Inicia rodada após a miniatividade: 04, 12, 15 e 17 retomaram. 13 e 16 encerraram a aprovação da atividade; vagas podem ser usadas para Android/CI se a #66 exigir. 18 frentes já mobilizadas.
 
 01h53 BRT: 04, 12 e 15 entregaram commits da rodada; QA16 validou UI e áudio separadamente. 17 terminou prova do conflito P2. Agentes em execução conforme verificação: 01, 06, 10, 11 e 16 (cinco de seis vagas; 14 entregou). Não medir tempo efetivo como tempo entre wakes.
+Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico dos saves. 05, 12, 13, 17 seguem com escopo separado. Nenhum tempo contínuo inferido.

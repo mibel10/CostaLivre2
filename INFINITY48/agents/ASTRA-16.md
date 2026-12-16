@@ -20,3 +20,4 @@ Conferiu byte por byte 19 blobs da publicação de saves idênticos à revisão 
 Onda 3: 21/21 arquivos conferidos por hash remoto e 13/13 grupos de bancada passaram; sem P0/P1 novo. Revalidar fases posteriores, sem contar isso como teste nativo.
 
 Verificação de áudio 05–08, Diário 12.4 e confirmação sem bloqueadores na unidade testada. Bancada não substitui Player.
+Save diagnóstico 4a7b7fe347b482d78ea6e4c9a2bc1b8d94d92234 aprovado sem bloqueadores; 18+9+6 provas e 11/11 migração. UI e áudio conferidos blob a blob na main; nenhuma validação Player.

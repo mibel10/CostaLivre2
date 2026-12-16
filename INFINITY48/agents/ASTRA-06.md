@@ -18,3 +18,5 @@ Lote 1 publicado em `59b714f22a744725e8ca05c753922b369ced013f`. Modificados: `As
 Onda 1 encerrada após A/B de nove travessias em .NET. Picos de intensidade iguais no ensaio; saltos nas bordas diminuíram. Risco para próxima rodada: horizonte seco pode cortar objetos antes da neblina completar a transição. Pendências: render Unity e custo GPU.
 
 Onda 2 `e31c16a7a32d8ede1fc4614789720d7ad757ccb6`: `Assets/HarborPrototype/CostaClimaVisual.cs`, `Assets/HarborPrototype/HarborDaylight.cs`, `Tools/Graphics/OPTICA.md`, `Tools/Graphics/OpticaSmokeTests/Program.cs`. Modelo linear seco: contraste próprio residual no corte 27,3182%→0; distância/frustum e variante volumétrica sem mudanças. A segunda câmera do split desktop pode não receber névoa, hipótese para teste no Player. Onda fechada.
+
+9230a5c2590ced0e44988942eb22cccc31b907d8: leitura de histórico inválido bloqueada e exposição remede/recria; textura neutra na falha. 196.147 checagens e dublês de RenderGraph; falta Windows/Linux Unity Player e causa de tela branca não confirmada.

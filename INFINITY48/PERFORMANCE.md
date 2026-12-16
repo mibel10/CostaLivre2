@@ -16,3 +16,4 @@ Meta: 60 FPS sustentados no Android em aparelho compatível, orçamento de 16,67
 
 - Pedestres, dublês: cenário com um caminho calculável eternamente bloqueado não retomava rotina em 32 s; passou a retomar em 7,00–8,40 s conforme cadência. Não é ganho de FPS nem testado com NavMesh/PhysX. Áudio da Vila encerra em .200–.233 s em bancada, não um benchmark de CPU/GPU.
 - Casco de missão: 312→272 triângulos, sem alteração de AABB ou posições de montagem; não é medição de render no Player.
+- Registro exterior: rodovia + módulos reais com dublês .NET, 2.472 fontes consultavam Mesh 7.416 vezes e agora consultam 2.472; leituras de cada um dos três metadados: 2.472→1.258. Na repetição do coordenador, 8,788→8,209 ms em 25 passagens; 3.856.600 B iguais. Não é medida de FPS nem de memória do jogo. Prova em Tools/RegistroExteriorAB.

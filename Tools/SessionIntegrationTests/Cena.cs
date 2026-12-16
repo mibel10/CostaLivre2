@@ -37,11 +37,14 @@ namespace CostaLivre
         internal static bool Fits(Vector3 p) => EspacoDoEnsaio?.Invoke(p) ?? true;
         internal static bool Sweep(Vector3 a, Vector3 b) => true;
         internal static Vector3 Planar(Vector3 d) => new Vector3(d.x,0,d.z).normalized;
-        internal static bool TryLedge(Vector3 p,Vector3 d,bool assistido,out Ledge ledge) => throw new NotSupportedException();
+        internal static bool TryLedge(Vector3 p,Vector3 d,bool assistido,out Ledge ledge,bool bancoEstreito=false) => throw new NotSupportedException();
         internal static bool TryWall(Vector3 p,Vector3 d,out Vector3 n,out Vector3 lado) => throw new NotSupportedException();
         internal static bool TryWall(Vector3 p,Vector3 d,out Vector3 n,out Vector3 lado,out float distancia) =>
             throw new NotSupportedException();
         internal static bool ApoioNaBorda(Vector3 p,Collider corpo) => throw new NotSupportedException();
+        internal static bool TryVault(in Ledge ledge, Collider own, out Ledge vault) => throw new NotSupportedException();
+        internal static float DistanciaBorda(Vector3 p, in Ledge ledge) => throw new NotSupportedException();
+        internal static bool ApoioAbaixoDoCofre(Vector3 p, Collider own) => throw new NotSupportedException();
         internal static int FallDamage(float h,bool rolou) => Mathf.Min(120, Mathf.FloorToInt(Mathf.Max(0, h - 3.8f) * (rolou ? 5f : 13f)));
     }
 

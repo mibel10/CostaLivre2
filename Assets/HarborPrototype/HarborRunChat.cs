@@ -14,6 +14,9 @@ namespace CostaLivre
         private GUIStyle chatInputStyle;
         private GUIStyle voicePillStyle;
         private readonly GUIContent chatMeasureContent = new();
+        private const int MaxLinhasDoChat = 6;
+        private string[] linhasDoChat;
+        private int linhasVisiveisDoChat;
         private readonly List<string> activeSpeakers = new(8);
 
         private void SendOnlineChat(string raw)
@@ -116,7 +119,10 @@ namespace CostaLivre
         private void DrawOnlineChat()
         {
             if (session == null || (!session.Online && !session.Migrating))
+            {
+                LiberarLinhasDoChat(0);
                 return;
+            }
 
             var messages = session.ChatMessages;
             bool showFeed = chatOpen;
@@ -159,20 +165,20 @@ namespace CostaLivre
             float bottomY = h - (CostaTouch.Available ? 148f : 74f);
             float feedTopY = bottomY - 12f;
 
-            if (showFeed && Event.current.type == EventType.Repaint)
+            if (!showFeed)
+                LiberarLinhasDoChat(0);
+            else if (Event.current.type == EventType.Repaint)
             {
                 int drawn = 0;
                 float cursorY = bottomY - 10f;
-                for (int i = messages.Count - 1; i >= 0 && drawn < 6; i--)
+                for (int i = messages.Count - 1; i >= 0 && drawn < MaxLinhasDoChat; i--)
                 {
                     var msg = messages[i];
                     float age = now - msg.Time;
                     if (!chatOpen && age >= 10f)
                         continue;
                     float alpha = chatOpen ? 1f : Mathf.Clamp01(1f - Mathf.InverseLerp(8f, 10f, age));
-                    string line = msg.System
-                        ? LimitarTextoDoChat(msg.Text, 200)
-                        : $"{LimitarTextoDoChat(msg.Sender, 32)}: {LimitarTextoDoChat(msg.Text, 200)}";
+                    string line = LinhaDoChat(drawn, msg);
                     chatMeasureContent.text = line;
                     float textH = Mathf.Max(18f, chatStyle.CalcHeight(chatMeasureContent, boxW - 16f));
                     float boxH = textH + 6f;
@@ -199,6 +205,7 @@ namespace CostaLivre
                     feedTopY = lineY;
                     drawn++;
                 }
+                LiberarLinhasDoChat(drawn);
             }
 
             if (vivoxVoice != null && session.Online && (chatOpen || vivoxVoice.IsInChannel))
@@ -280,13 +287,60 @@ namespace CostaLivre
             GUI.matrix = prev;
         }
 
+        // Só o rótulo final, nunca o texto bruto sem limite. A posição pode mudar
+        // por chegada, expiração ou silêncio, mesmo se duas mensagens têm a mesma hora.
+        private string LinhaDoChat(int indice, in CostaSession.ChatMessage mensagem)
+        {
+            linhasDoChat ??= new string[MaxLinhasDoChat];
+            string anterior = linhasDoChat[indice];
+            string autor = mensagem.Sender ?? "";
+            string texto = mensagem.Text ?? "";
+            int nome = mensagem.System ? 0 : System.Math.Min(autor.Length, 32);
+            int inicio = mensagem.System ? 0 : nome + 2;
+            int corpo = System.Math.Min(texto.Length, 200);
+            if (anterior != null && anterior.Length == inicio + corpo &&
+                (mensagem.System || (anterior[nome] == ':' && anterior[nome + 1] == ' ' &&
+                    TrechoDoChatIgual(anterior, 0, autor, nome))) &&
+                TrechoDoChatIgual(anterior, inicio, texto, corpo))
+                return anterior;
+
+            return linhasDoChat[indice] = mensagem.System
+                ? LimitarTextoDoChat(texto, 200)
+                : $"{LimitarTextoDoChat(autor, 32)}: {LimitarTextoDoChat(texto, 200)}";
+        }
+
+        private static bool TrechoDoChatIgual(string linha, int inicio, string bruto, int tamanho)
+        {
+            if (string.CompareOrdinal(linha, inicio, bruto, 0, tamanho) == 0)
+                return true;
+            for (int i = 0; i < tamanho; i++)
+            {
+                char c = bruto[i];
+                if (linha[inicio + i] != (c == '\r' || c == '\n' ? ' ' : c))
+                    return false;
+            }
+            return true;
+        }
+
+        private void LiberarLinhasDoChat(int manter)
+        {
+            if (manter < linhasVisiveisDoChat)
+            {
+                System.Array.Clear(linhasDoChat, manter, linhasVisiveisDoChat - manter);
+                if (manter == 0)
+                    chatMeasureContent.text = "";
+            }
+            linhasVisiveisDoChat = manter;
+        }
+
         // Defesa local na exibição: o caminho externo (Vivox) não tem o teto do envio; limitar antes de medir/desenhar.
         private static string LimitarTextoDoChat(string texto, int limite)
         {
             if (string.IsNullOrEmpty(texto))
                 return "";
-            string limpo = texto.Replace('\r', ' ').Replace('\n', ' ');
-            return limpo.Length > limite ? limpo.Substring(0, limite) : limpo;
+            if (texto.Length > limite)
+                texto = texto.Substring(0, limite);
+            return texto.Replace('\r', ' ').Replace('\n', ' ');
         }
 
         private CostaControlesHud.GestoPtt gestoTeclaPtt, gestoControlePtt, gestoToquePtt;

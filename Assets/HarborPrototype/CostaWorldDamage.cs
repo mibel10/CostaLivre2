@@ -221,7 +221,7 @@ namespace CostaLivre
         private float proximaConsulta;
         private float settleAt;
         private float respawnAt;
-        private Camera cachedCamera;
+        private static Camera[] camerasDeRetorno = new Camera[4];
         private static readonly List<CostaKnockdownProp> registrados = new();
 
         internal bool IsKnocked { get; private set; }
@@ -338,27 +338,47 @@ namespace CostaLivre
             }
             if (now >= respawnAt && now >= proximaConsulta)
             {
-                if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
-                    cachedCamera = Camera.main;
-                Camera cam = cachedCamera;
-                // Não repita o fade enquanto alguém observa os escombros. A árvore
-                // pode ter sido arremessada longe: proteja também a posição original.
-                if (cam != null)
+                if (HaObservadorProximo())
                 {
-                    Transform raiz = transform;
-                    Transform pai = raiz.parent;
-                    Vector3 origem = pai != null ? pai.TransformPoint(restLocalPos) : restLocalPos;
-                    Vector3 olho = cam.transform.position;
-                    if ((olho - raiz.position).sqrMagnitude < 25f * 25f || (olho - origem).sqrMagnitude < 25f * 25f)
-                    {
-                        aguardandoRetorno = true;
-                        proximaConsulta = now + 2f;
-                        return;
-                    }
+                    aguardandoRetorno = true;
+                    proximaConsulta = now + 2f;
+                    return;
                 }
                 Restore();
             }
         }
+
+        // A tela do P2 e a câmera de espectador não dependem da tag MainCamera.
+        // Só consultar na hora de devolver a peça, depois no máximo a cada 2 s.
+        private bool HaObservadorProximo()
+        {
+            int total = Camera.allCamerasCount;
+            if (total == 0) return false;
+            if (total > camerasDeRetorno.Length) camerasDeRetorno = new Camera[total];
+            int lidas = Camera.GetAllCameras(camerasDeRetorno);
+            Camera principal = Camera.main;
+            Transform raiz = transform;
+            Transform pai = raiz.parent;
+            Vector3 origem = pai != null ? pai.TransformPoint(restLocalPos) : restLocalPos;
+            Vector3 destroco = raiz.position;
+            bool perto = false;
+            for (int i = 0; i < lidas; i++)
+            {
+                Camera cam = camerasDeRetorno[i];
+                camerasDeRetorno[i] = null; // não reter jogadores nem câmeras de outra cena
+                if (perto || cam == null || !cam.isActiveAndEnabled) continue;
+                if (cam != principal && (cam.cameraType != CameraType.Game || cam.targetTexture != null))
+                    continue; // vitrine, espelho e editor
+                Vector3 olho = cam.transform.position;
+                // Só liberar quando ambas as distâncias forem seguramente grandes.
+                perto = !DistanciaSegura((olho - origem).sqrMagnitude) ||
+                    !DistanciaSegura((olho - destroco).sqrMagnitude);
+            }
+            return perto;
+        }
+
+        private static bool DistanciaSegura(float metrosQuadrados) =>
+            metrosQuadrados >= 25f * 25f && metrosQuadrados <= float.MaxValue;
 
         internal void Restore()
         {
@@ -386,7 +406,6 @@ namespace CostaLivre
             proximaConsulta = 0f;
             renderers = null;
             antesDaQueda = null;
-            cachedCamera = null;
             mpb = null;
             registrados.Remove(this);
             enabled = false;

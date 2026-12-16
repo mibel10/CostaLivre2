@@ -178,3 +178,61 @@ host.Hit(cais.Colisor, 2);
 Exigir(dados[0] == 3 && cais.Malha.cores.GetColor(1).Equals(tinta.color),
     "material ausente ou incompatível não impede sincronização");
 Console.WriteLine("OK: concreto, duas cópias, cor e transparência locais, quebra e reset.");
+
+// A segunda câmera não recebe a tag MainCamera. Não restaurar a árvore sob o P2.
+var dupla = new GameObject().AddComponent<Camera>();
+dupla.transform.position = new(83f, 0, 0);
+var vitrine = new GameObject().AddComponent<Camera>();
+vitrine.targetTexture = new object();
+var reflexo = new GameObject().AddComponent<Camera>();
+reflexo.cameraType = CameraType.Reflection;
+var editor = new GameObject().AddComponent<Camera>();
+editor.cameraType = CameraType.SceneView;
+var antiga = new GameObject().AddComponent<Camera>();
+antiga.enabled = false;
+Camera.outras = new[] { vitrine, reflexo, editor, antiga, dupla };
+Time.instante = 100f;
+prop.KnockDown(Vector3.forward, default);
+Time.instante = 145f;
+tick();
+Exigir(prop.IsKnocked && !col.enabled, "P2 perto da origem segura o retorno mesmo com P1 longe");
+dupla.transform.position = default;
+Time.instante = 147f;
+tick();
+Exigir(prop.IsKnocked, "P2 perto do destroço também segura o retorno");
+int consultas = Camera.consultas;
+inicio = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 1000; i++)
+{
+    Time.instante = 148f + i * 2f;
+    tick();
+    Time.instante += 1f;
+    tick();
+}
+bytes = GC.GetAllocatedBytesForCurrentThread() - inicio;
+Exigir(Camera.consultas - consultas == 1000 && bytes == 0 && prop.IsKnocked,
+    "consulta espaçada, sem alocar por câmera ou mandar o objeto para a posição original");
+dupla.transform.position = new(float.NaN, 0, 0);
+Time.instante += 2f;
+tick();
+Exigir(prop.IsKnocked, "não restaurar se a posição de um jogador for incerta");
+dupla.transform.position = new(float.PositiveInfinity, 0, 0);
+Time.instante += 2f;
+tick();
+Exigir(prop.IsKnocked, "não liberar com posição infinita");
+Camera.main = null;
+dupla.transform.position = default;
+Time.instante += 2f;
+tick();
+Exigir(prop.IsKnocked, "espectador ativo mesmo sem a câmera principal");
+dupla.enabled = false;
+Time.instante += 2f;
+tick();
+Exigir(!prop.IsKnocked && col.enabled && luzes.ligado, "câmeras auxiliares não bloqueiam o retorno");
+Camera.main = null;
+Camera.outras = Array.Empty<Camera>();
+prop.KnockDown(Vector3.forward, default);
+Time.instante += 45f;
+tick();
+Exigir(!prop.IsKnocked && !prop.enabled, "sem câmera não deixa objeto registrado");
+Console.WriteLine($"OK: duas telas, 1.000 consultas de retorno, {bytes} bytes, câmeras auxiliares e sem câmera.");

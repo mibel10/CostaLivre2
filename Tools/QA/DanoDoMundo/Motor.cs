@@ -54,9 +54,23 @@ namespace UnityEngine
         public void SetActive(bool v) { ativacoes++; activeSelf = v; }
     }
     internal class Collider : MonoBehaviour {}
+    internal enum CameraType { Game, SceneView, Reflection }
     internal class Camera : MonoBehaviour
     {
         public static Camera main;
+        public static Camera[] outras = Array.Empty<Camera>();
+        public CameraType cameraType = CameraType.Game;
+        public object targetTexture;
+        public static int consultas;
+        public static int allCamerasCount => outras.Length + (main != null ? 1 : 0);
+        public static int GetAllCameras(Camera[] destino)
+        {
+            consultas++;
+            int i = 0;
+            if (main != null) destino[i++] = main;
+            foreach (var cam in outras) destino[i++] = cam;
+            return i;
+        }
         public bool isActiveAndEnabled => enabled;
     }
     internal class Transform : Object

@@ -862,6 +862,9 @@ namespace CostaLivre
         }
 
         internal bool OwnsCollider(Collider collider) => collider == body;
+
+        internal void RetirarSuperficieTemporaria(CostaWorldDamage dano) =>
+            dano.RemoverSuperficieTemporaria(body);
         internal Vector3 NearestBodyPoint(Vector3 point) => body.ClosestPoint(point);
 
         internal bool SweepsPedestrian(Vector3 from, Vector3 to, Quaternion facing, Vector3 feet, float height, float radius)

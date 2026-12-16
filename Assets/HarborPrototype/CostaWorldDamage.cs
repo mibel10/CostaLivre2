@@ -91,6 +91,10 @@ namespace CostaLivre
             snapshot = null;
         }
 
+        // Só para um objeto transitório que nunca entrou no snapshot.
+        internal bool RemoverSuperficieTemporaria(Collider collider) =>
+            !ReferenceEquals(collider, null) && !indices.ContainsKey(collider) && surfaces.Remove(collider);
+
         internal Surface Resolve(Collider collider) =>
             collider != null && surfaces.TryGetValue(collider, out Surface surface) ? surface : Surface.Concrete;
 

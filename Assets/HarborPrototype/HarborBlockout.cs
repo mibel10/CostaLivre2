@@ -693,6 +693,14 @@ namespace CostaLivre
                 Object.Destroy(mesh);
         }
 
+        internal void LiberarVeiculoTemporario(CostaVehicle modelo)
+        {
+            if (modelo == null) return;
+            Mirrors?.RetirarVeiculo(modelo);
+            modelo.RetirarSuperficieTemporaria(Damage);
+            LiberarVeiculoDePrevia(modelo);
+        }
+
         internal void LiberarVeiculoDePrevia(CostaVehicle modelo)
         {
             if (modelo == null || modelo.Root == null) return;

@@ -81,12 +81,26 @@ namespace CostaLivre
             {
                 Surface surface = surfaces[i];
                 if (!ReferenceEquals(surface.Renderer, renderer)) continue;
-                if (surface.Slot >= 0 && slots[surface.Slot].Surface == surface)
-                    Clear(slots[surface.Slot], false);
-                surfaces.RemoveAt(i);
+                RetirarSuperficie(i);
                 return true;
             }
             return false;
+        }
+
+        internal void RetirarVeiculo(CostaVehicle veiculo)
+        {
+            if (veiculo == null) return;
+            for (int i = surfaces.Count - 1; i >= 0; --i)
+                if (ReferenceEquals(surfaces[i].Vehicle, veiculo))
+                    RetirarSuperficie(i);
+        }
+
+        private void RetirarSuperficie(int i)
+        {
+            Surface surface = surfaces[i];
+            if (surface.Slot >= 0 && ReferenceEquals(slots[surface.Slot].Surface, surface))
+                Clear(slots[surface.Slot], false);
+            surfaces.RemoveAt(i);
         }
 
         internal void Tick(int preset, int quality, bool active, CostaVehicle car, bool sobPressao = false)

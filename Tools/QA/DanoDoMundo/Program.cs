@@ -28,6 +28,22 @@ var caixa = Marcar(Surface.Wood);
 for (int i = 3; i < 320; i++) Marcar(Surface.Glass);
 int[] atual = mundo.Capture();
 Exigir(atual.Length == 320 && antigo.Length == 1, "registro invalida a captura");
+if (!antes)
+{
+    var retirar = typeof(CostaWorldDamage).GetMethod("RemoverSuperficieTemporaria", BindingFlags.Instance | BindingFlags.NonPublic)
+        ?.CreateDelegate<Func<Collider, bool>>(mundo) ?? throw new Exception("liberação ausente");
+    for (int i = 0; i < 1000; i++)
+    {
+        var carroTemporario = new GameObject();
+        var casco = carroTemporario.AddComponent<Collider>();
+        mundo.Mark(carroTemporario, Surface.Metal, 0);
+        Exigir(mundo.Resolve(casco) == Surface.Metal && retirar(casco) &&
+            mundo.Resolve(casco) == Surface.Concrete && !retirar(casco), "liberação repetida de metal transitório");
+    }
+    Exigir(!retirar(null) && !retirar(vidro) && mundo.Resolve(vidro) == Surface.Glass &&
+        ReferenceEquals(mundo.Capture(), atual), "superfície persistente e snapshot não mudam");
+    Console.WriteLine("1.000 ciclos transitórios limpos sem alterar 320 peças persistentes.");
+}
 Physics.contatos = new[] { vidro, madeira, vidro };
 mundo.BreakGlassAtBumper(default,0,8,4);
 mundo.BreakGlassAtBumper(default,0,9,4);

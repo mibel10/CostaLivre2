@@ -100,11 +100,7 @@ namespace CostaLivre
             tutorialDaBalsaAtivo = tutorialDaBalsaAvulso = false;
             if (vehicleMotion.Active) vehicleMotion.Clear();
             if (car == carroDaBalsa) car = null;
-            if (carroDaBalsa?.Root != null)
-            {
-                carroDaBalsa.Root.gameObject.SetActive(false);
-                Destroy(carroDaBalsa.Root.gameObject);
-            }
+            if (carroDaBalsa != null) harbor.LiberarVeiculoTemporario(carroDaBalsa);
             carroDaBalsa = null;
             if (dudaDaBalsa != null)
             {

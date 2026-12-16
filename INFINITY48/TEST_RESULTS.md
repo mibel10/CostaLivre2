@@ -65,3 +65,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - `bc382e3` + `d662c16` áudio: revisados somente em conjunto; 7 grupos de bancada, 100 mil leituras estáveis/0 B no cenário, cinco perfis C#, 3 integrações locais do especialista. Unity Player e áudio físico não testados.
 
 - Orla sobre `9c2457f`: 8/8 cenários focados (24 conexões, 12 retornos), 94/94 sessão (252 conexões, 87 retornos, 25.665 passos), e suíte Leonida aprovada. Nos A/B anteriores, o resultado e a revanche falharam sem cada correção; QA independente 11/11 + 5/5, sem Player. A matriz complementar P50 foi 79/80 com uma hipótese inválida: no caso 250ms/10% o prazo venceu antes do primeiro retorno ao jogo. O protocolo 51 permanece o mesmo; não houve nova build.
+
+- 20h45 BRT: `DanoDoMundo` passou 1.000 ciclos de superfície transitória preservando as 320 peças persistentes, além dos canários de dano/efeitos e 1.000 consultas de retorno em câmera dupla. Compilação de referência em Windows/Linux/Android/Xbox UWP e GameCore passou. Na revisão da base, Última Balsa 560 verificações e Último Depósito 512 sementes/36 verificações de rota. Não equivale a Player, PhysX ou FPS.

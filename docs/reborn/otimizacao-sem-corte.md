@@ -41,3 +41,20 @@ necessária. Nenhum APK/EXE, Action ou publicação de versão faz parte desta r
 A ferramenta opcional de comparação de capturas é
 [`validar_frames.py`](../../Tools/PerformanceSmokeTests/validar_frames.py).
 Os testes de PNG usam quadros sintéticos; não são capturas da Unity.
+
+## Segunda rodada: disco, câmera, áudio e cenas
+
+| Trecho | Antes | Depois | Limite |
+|---|---:|---:|---|
+| Gravação transacional de save de 256 KiB | 277.220 B alocados por operação | 6.728 B | .NET em tmpfs; 961 pares de slots e 28 tamanhos, bytes em disco iguais. Não mede HDD. |
+| Abertura de save de 256 KiB, slot .1 mais novo | 1.060.247 B alocados por operação | 263.560 B | Mesmo fallback, SHA e conteúdo; tempos de leitura oscilaram. |
+| Consultas de câmera em uma janela de 36 mil quadros | 295.395 leituras | 127.336 | Poses, foco, AA, histórico, cortes e raycasts iguais com dublês. |
+| Pilha URP na mesma janela | 32.400 consultas | 13.104 | Exatamente o mesmo resultado de estabilização em bancada. |
+| Acompanhamento da câmera viária, 48 mil quadros | 84.563 leituras de Euler | 48.000 | Mesmos cortes, poses e 104.460 consultas físicas com contatos injetados. |
+| Movimento de portas/elevadores, 12 mil quadros | 886.117 chamadas | 296.195 | 11 prédios, iguais poses, áudio, indicadores e sincronização em bancada. |
+| Descarte de prévias, 512 liberações | 274.432 B temporários | 0 B no trecho aquecido | Mesmas raízes e malhas exclusivas liberadas, sem destruir malhas compartilhadas. |
+| Atualizações de capítulo no host, teste isolado após aquecimento | 2.752.512 B transitórios | 0 B no recorte | Dois jogadores; abertura, save e rede não fazem parte da medida. |
+
+A busca de acabamento de piso também foi filtrada de forma conservadora,
+mantendo ordem, empates, posição do contato e normal em 1.061.898 comparações
+de bancada. Não alteramos clipes, volume, luzes ou frequência da simulação.

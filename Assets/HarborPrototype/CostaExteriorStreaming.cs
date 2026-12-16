@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -157,6 +158,8 @@ namespace CostaLivre
             if (v.Renderer != null) v.Renderer.forceRenderingOff = ocultar;
         });
         private readonly Plane[] planosA = new Plane[6], planosB = new Plane[6];
+        private Matrix4x4 matrizA, matrizB;
+        private Camera origemPlanosA, origemPlanosB;
         private Camera principal, adicional;
         private bool vinculado;
         private static readonly ProfilerMarker CorteMarcador = new("Costa.City.Exterior.Cull");
@@ -169,7 +172,7 @@ namespace CostaLivre
             using (CorteMarcador.Auto())
             {
                 if (corte.Total < CostaCorteDeQuadras<Visual>.Minimo ||
-                    principal == null || !principal.isActiveAndEnabled ||
+                    !VistaPrincipalDisponivel(principal) ||
                     camera == null || !camera.isActiveAndEnabled || (camera != principal && camera != adicional) ||
                     camera.cameraType != CameraType.Game || camera.stereoEnabled)
                 {
@@ -177,10 +180,34 @@ namespace CostaLivre
                     return;
                 }
                 bool dupla = adicional != null && adicional.isActiveAndEnabled;
-                GeometryUtility.CalculateFrustumPlanes(principal.cullingMatrix, planosA);
-                if (dupla) GeometryUtility.CalculateFrustumPlanes(adicional.cullingMatrix, planosB);
+                ExtrairPlanos(principal, planosA, ref matrizA, ref origemPlanosA);
+                if (dupla) ExtrairPlanos(adicional, planosB, ref matrizB, ref origemPlanosB);
+                else origemPlanosB = null;
                 corte.Atualizar(planosA, dupla ? planosB : null);
             }
+        }
+
+        private bool VistaPrincipalDisponivel(Camera vista)
+        {
+            if (vista != null && vista.isActiveAndEnabled) return true;
+            origemPlanosA = origemPlanosB = null;
+            return false;
+        }
+
+        private static void ExtrairPlanos(Camera camera, Plane[] planos, ref Matrix4x4 anterior, ref Camera origem)
+        {
+            // Ler cullingMatrix, não reconstruir a projeção: a câmera pode ter
+            // substituído os planos, até entre callbacks de um mesmo quadro.
+            Matrix4x4 matriz = camera.cullingMatrix;
+            // Comparação por bits: não engolir jitter, mudança de frustum ou
+            // matriz especial que difere em um único coeficiente.
+            if (ReferenceEquals(origem, camera) && matriz.m23 == anterior.m23 && matriz.m03 == anterior.m03 &&
+                matriz.m13 == anterior.m13 &&
+                MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref matriz, 1))
+                    .SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref anterior, 1)))) return;
+            GeometryUtility.CalculateFrustumPlanes(matriz, planos);
+            anterior = matriz;
+            origem = camera;
         }
 
         private void IncluirNoCorte(Visual v)
@@ -255,6 +282,7 @@ namespace CostaLivre
             corte.Limpar();
             if (vinculado) RenderPipelineManager.beginCameraRendering -= AntesDaCamera;
             vinculado = false;
+            origemPlanosA = origemPlanosB = null;
             proximo.Cancelar();
             proximo = new CostaRegioesExternas.Plano();
             calculando = false;
@@ -377,8 +405,7 @@ namespace CostaLivre
                 if (!memoria)
                     break;
             }
-            if (vista == null || !vista.isActiveAndEnabled)
-                return;
+            if (!VistaPrincipalDisponivel(vista)) return;
             Vector3 pos = vista.transform.position;
             bool dupla = segunda != null && segunda.isActiveAndEnabled;
             Vector3 pos2 = dupla ? segunda.transform.position : pos;

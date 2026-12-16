@@ -172,8 +172,8 @@ PlayerSettings:
   androidMinAspectRatio: 1
   applicationIdentifier:
     Android: com.costalivre2.game
-    Standalone: com.Unity-Technologies.com.unity.template.urp-blank
-    iPhone: com.Unity-Technologies.com.unity.template.urp-blank
+    Standalone: com.costalivre2.game
+    iPhone: com.costalivre2.game
   buildNumber:
     Standalone: 0
     VisionOS: 0

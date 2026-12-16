@@ -9,6 +9,18 @@ namespace CostaLivre
     // inclusive se o último slot ativo se corrompeu depois da leitura.
     internal sealed class CostaArquivoTransacional
     {
+        internal enum Gravacao
+        {
+            NaoTentada, Confirmada, DadosInvalidos, LimiteDeRevisao, LeituraAnteriorInsegura,
+            // Houve divergência entre selos legíveis, sem identificar quem escreveu.
+            ConflitoDeBase,
+            // A exclusão ou a leitura dos selos falhou; pode ser trava, permissão ou E/S.
+            BaseInacessivel,
+            FalhaAntesDaPublicacao,
+            // O ponto de publicação foi alcançado: não há prova de commit ou de ausência dele.
+            PublicacaoIndeterminada
+        }
+
         private const int Limite = 64 * 1024 * 1024;
         private const int HashSize = 32;
         private const int Header = sizeof(long) + HashSize;
@@ -146,7 +158,9 @@ namespace CostaLivre
             }
         }
 
-        internal bool Gravar(byte[] dados)
+        internal bool Gravar(byte[] dados) => GravarComDiagnostico(dados) == Gravacao.Confirmada;
+
+        internal Gravacao GravarComDiagnostico(byte[] dados)
         {
             lock (gate) return GravarInterno(dados);
         }
@@ -168,10 +182,12 @@ namespace CostaLivre
             catch (Exception erro) when (ErroDeArquivo(erro)) { }
         }
 
-        private bool GravarInterno(byte[] dados)
+        private Gravacao GravarInterno(byte[] dados)
         {
-            if (dados == null || dados.Length == 0 || dados.Length > Limite || revisao == long.MaxValue)
-                return false;
+            if (dados == null || dados.Length == 0 || dados.Length > Limite)
+                return Gravacao.DadosInvalidos;
+            if (revisao == long.MaxValue)
+                return Gravacao.LimiteDeRevisao;
             int slot = ativo == 0 ? 1 : 0;
             long numero = revisao + 1;
             string destino = caminho + "." + slot;
@@ -179,6 +195,7 @@ namespace CostaLivre
             string reserva = destino + Reserva;
             bool criouTemporario = false, reservou = false;
             FileStream exclusao = null;
+            Gravacao falha = Gravacao.BaseInacessivel;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(caminho)));
@@ -186,7 +203,8 @@ namespace CostaLivre
                 exclusao = new FileStream(caminho + ".writer-lock", FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None);
                 if (!observados[0].Igual(LerSeloDoDisco(0)) || !observados[1].Igual(LerSeloDoDisco(1)))
-                    return false;
+                    return LeituraInsegura ? Gravacao.LeituraAnteriorInsegura : Gravacao.ConflitoDeBase;
+                falha = Gravacao.FalhaAntesDaPublicacao;
                 File.Delete(temporario);
                 byte[] cabecalho;
                 using (var stream = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -212,12 +230,13 @@ namespace CostaLivre
                     File.Move(destino, reserva);
                     reservou = true;
                 }
+                falha = Gravacao.PublicacaoIndeterminada;
                 moverSlot(temporario, destino);
                 if (tinhaGeracao) TentarExcluir(reserva);
                 observados[slot] = new Selo(Header + (long)dados.Length, cabecalho);
                 revisao = numero;
                 ativo = slot;
-                return true;
+                return Gravacao.Confirmada;
             }
             catch (Exception erro) when (ErroDeArquivo(erro) || erro is CryptographicException)
             {
@@ -227,7 +246,7 @@ namespace CostaLivre
                     try { File.Move(reserva, destino); }
                     catch (Exception restauracao) when (ErroDeArquivo(restauracao)) { }
                 if (criouTemporario) TentarExcluir(temporario);
-                return false;
+                return falha;
             }
             finally { exclusao?.Dispose(); }
         }

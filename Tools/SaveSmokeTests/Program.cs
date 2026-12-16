@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using CostaLivre;
+using Gravacao = CostaLivre.CostaArquivoTransacional.Gravacao;
 static void Check(bool actual, string why) { if (!actual) throw new InvalidOperationException(why); }
 for (int angulo = -180; angulo <= 180; angulo += 5)
 {
@@ -27,7 +28,7 @@ try {
     var save = new CostaArquivoTransacional(path);
     byte[] Latest() => new CostaArquivoTransacional(path).Ler(x => x);
     Check(Latest() == null, "missing file");
-    Check(!save.Gravar(null) && !save.Gravar(Array.Empty<byte>()), "empty out");
+    Check(!save.Gravar(null) && save.GravarComDiagnostico(Array.Empty<byte>()) == Gravacao.DadosInvalidos, "empty out");
     Check(save.Gravar(new byte[] { 1 }), "first revision");
     Check(save.Gravar(new byte[] { 2 }), "second revision");
     Check(Latest()[0] == 2, "prefers latest");
@@ -48,13 +49,16 @@ try {
     var writerB = new CostaArquivoTransacional(path);
     Check(writerA.Ler(x => x)[0] == 7 && writerB.Ler(x => x)[0] == 7, "writers open together");
     Check(writerA.Gravar(new byte[] { 8 }) && writerA.Gravar(new byte[] { 9 }), "fresh writer saves");
-    Check(!writerB.Gravar(new byte[] { 10 }) && Latest()[0] == 9, "stale writer reports conflict without overwriting");
+    Check(!writerB.Gravar(new byte[] { 10 }) &&
+        writerB.GravarComDiagnostico(new byte[] { 10 }) == Gravacao.ConflitoDeBase &&
+        Latest()[0] == 9, "stale writer reports conflict without overwriting");
     Check(writerB.Ler(x => x)[0] == 9 && writerB.Gravar(new byte[] { 10 }) && Latest()[0] == 10, "reloaded writer succeeds");
     Check(!new CostaArquivoTransacional(path).Gravar(new byte[] { 11 }), "reject blind replacement of an existing save");
     using (var busy = new FileStream(path + ".writer-lock", FileMode.OpenOrCreate,
         FileAccess.ReadWrite, FileShare.None))
     {
-        Check(!writerB.Gravar(new byte[] { 12 }), "an active writer lock blocks the second writer");
+        Check(writerB.GravarComDiagnostico(new byte[] { 12 }) == Gravacao.BaseInacessivel,
+            "writer lock should not look like a conflict with readable seals");
         Check(Latest()[0] == 10, "busy write leaves the current data intact");
     }
     Check(writerB.Gravar(new byte[] { 12 }) && Latest()[0] == 12, "writer can retry after unlock");
@@ -66,7 +70,8 @@ try {
         File.Move(origem, destino);
     });
     Check(falhaDePublicacao.Ler(x => x)[0] == 12, "read before transient rename failure");
-    Check(!falhaDePublicacao.Gravar(new byte[] { 13 }), "rename failure is reported");
+    Check(falhaDePublicacao.GravarComDiagnostico(new byte[] { 13 }) == Gravacao.PublicacaoIndeterminada,
+        "rename failure does not promise that publication was absent");
     Check(Latest()[0] == 12, "rename failure leaves active slot intact");
     falharMovimento = false;
     Check(falhaDePublicacao.Gravar(new byte[] { 14 }) && Latest()[0] == 14,
@@ -99,7 +104,7 @@ try {
     {
         Check(save.Ler(x => x[0] == 22 ? throw falha : x)[0] == 21 && save.LeituraInsegura,
             "o fallback após falha de leitura é só para leitura");
-        Check(!save.Gravar(new byte[] { 25 }) && Latest()[0] == 22,
+        Check(save.GravarComDiagnostico(new byte[] { 25 }) == Gravacao.LeituraAnteriorInsegura && Latest()[0] == 22,
             $"erro transitório não permite sobrescrever a geração mais nova: {falha.GetType().Name}");
     }
     Check(save.Ler(x => x)[0] == 22 && !save.LeituraInsegura && save.Gravar(new byte[] { 25 }) && Latest()[0] == 25,
@@ -127,7 +132,31 @@ try {
     File.WriteAllBytes(path + ".0", Geracao(long.MinValue, new byte[] { 24 }));
     Check(Latest()[0] == 22, "rejeita número de revisão não positivo");
     File.WriteAllBytes(path + ".0", Geracao(long.MaxValue, new byte[] { 25 }));
-    Check(save.Ler(Validar)[0] == 25 && !save.Gravar(new byte[] { 26 }), "sem overflow de revisão");
+    Check(save.Ler(Validar)[0] == 25 &&
+        save.GravarComDiagnostico(new byte[] { 26 }) == Gravacao.LimiteDeRevisao, "sem overflow de revisão");
+
+    string diagnostico = path + "-diagnostico";
+    var preparo = new CostaArquivoTransacional(diagnostico);
+    Check(preparo.GravarComDiagnostico(new byte[] { 1 }) == Gravacao.Confirmada, "gravação tipada confirmada");
+    using (File.Open(diagnostico + ".0", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        Check(preparo.GravarComDiagnostico(new byte[] { 2 }) == Gravacao.BaseInacessivel,
+            "base momentaneamente ilegível não é conflito legível");
+    Directory.CreateDirectory(diagnostico + ".1.new");
+    Check(preparo.GravarComDiagnostico(new byte[] { 2 }) == Gravacao.FalhaAntesDaPublicacao,
+        "falhou ao preparar o temporário, sem tentar publicar");
+    Directory.Delete(diagnostico + ".1.new");
+    var incerto = new CostaArquivoTransacional(diagnostico, (origem, destino) =>
+    {
+        File.Move(origem, destino);
+        throw new IOException("falha injetada após publicar");
+    });
+    Check(incerto.Ler(x => x)[0] == 1 &&
+        incerto.GravarComDiagnostico(new byte[] { 2 }) == Gravacao.PublicacaoIndeterminada &&
+        new CostaArquivoTransacional(diagnostico).Ler(x => x)[0] == 2 &&
+        incerto.GravarComDiagnostico(new byte[] { 3 }) == Gravacao.ConflitoDeBase &&
+        new CostaArquivoTransacional(diagnostico).Ler(x => x)[0] == 2,
+        "resultado incerto pode conter a nova geração; sem retry sobre a nova base");
+    Console.WriteLine("Gravação: acesso bloqueado, conflito de selos, preparação, publicação incerta e confirmação distintos.");
 
     foreach (int alvo in new[] { 0, 1 })
     {

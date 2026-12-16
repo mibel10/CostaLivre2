@@ -524,12 +524,47 @@ namespace CostaLivre
             }
         }
 
+        internal enum EstadoOperacao
+        {
+            NaoTentada, LivroIndisponivel, BancoOcupado, RegraInvalida, LimiteEconomico,
+            SerializacaoFalhou, Preparada, TentouGravar
+        }
+
+        // Resultado desta operação, não um "último erro" partilhado entre contas ou threads.
+        internal readonly struct DiagnosticoOperacao
+        {
+            internal readonly EstadoOperacao Estado;
+            internal readonly CostaArquivoTransacional.Gravacao Escrita;
+            internal DiagnosticoOperacao(EstadoOperacao estado,
+                CostaArquivoTransacional.Gravacao escrita = CostaArquivoTransacional.Gravacao.NaoTentada)
+            {
+                Estado = estado;
+                Escrita = escrita;
+            }
+        }
+
         internal bool Apply(Account account, Operation op, int amount, int serial = 0, Account target = null,
-            int vehicle = -1, long build = 0, bool fromBank = false, int weapon = -1, int relic = -1)
+            int vehicle = -1, long build = 0, bool fromBank = false, int weapon = -1, int relic = -1) =>
+            AplicarComDiagnostico(account, op, amount, out _, serial, target, vehicle, build, fromBank, weapon, relic);
+
+        private bool AplicarComDiagnostico(Account account, Operation op, int amount,
+            out DiagnosticoOperacao diagnostico, int serial = 0, Account target = null, int vehicle = -1,
+            long build = 0, bool fromBank = false, int weapon = -1, int relic = -1)
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || amount <= 0 || amount > Limit || serial < 0
+                if (!available)
+                {
+                    diagnostico = new(EstadoOperacao.LivroIndisponivel);
+                    return false;
+                }
+                if (bankWrite != null)
+                {
+                    diagnostico = new(EstadoOperacao.BancoOcupado);
+                    return false;
+                }
+                diagnostico = new(EstadoOperacao.RegraInvalida);
+                if (amount <= 0 || amount > Limit || serial < 0
                     || !ContainsAccount(account) || serial != 0 && serial <= account.serial
                     || op != Operation.Transfer && target != null)
                     return false;
@@ -561,7 +596,10 @@ namespace CostaLivre
                     default: return false;
                 }
                 if (cash is < 0 or > Limit || personal is < 0 or > Limit || business is < 0 or > Limit)
+                {
+                    diagnostico = new(EstadoOperacao.LimiteEconomico);
                     return false;
+                }
                 var prev = (account.cash, account.personal, account.business, account.serial, account.history, account.weapons, account.relics);
                 long oldMod = op == Operation.Workshop ? account.mods[vehicle] : 0;
                 Entry[] targetHistory = target?.history;
@@ -581,7 +619,7 @@ namespace CostaLivre
                     target.personal += amount;
                     Append(target, op, amount, id);
                 }
-                if (Write())
+                if (Write(out diagnostico))
                     return true;
                 (account.cash, account.personal, account.business, account.serial, account.history, account.weapons, account.relics) = prev;
                 if (op == Operation.Workshop)
@@ -1103,23 +1141,36 @@ namespace CostaLivre
 
         // Os caminhos síncrono e assíncrono compartilham a mesma gravação. Nos testes,
         // uma falha de disco atinge também o banco, não apenas compras síncronas.
-        private bool GravarBytes(byte[] bytes) => gravarParaTeste != null ? gravarParaTeste(bytes) : arquivo.Gravar(bytes);
+        private bool GravarBytes(byte[] bytes) =>
+            GravarBytesComDiagnostico(bytes) == CostaArquivoTransacional.Gravacao.Confirmada;
 
-        private bool Write(bool mostrarProgresso = false)
+        private CostaArquivoTransacional.Gravacao GravarBytesComDiagnostico(byte[] bytes) =>
+            gravarParaTeste == null ? arquivo.GravarComDiagnostico(bytes)
+            // O adaptador booleano de teste não fornece garantias em caso de falha.
+            : gravarParaTeste(bytes) ? CostaArquivoTransacional.Gravacao.Confirmada
+                : CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada;
+
+        private bool Write(bool mostrarProgresso = false) => Write(out _, mostrarProgresso);
+
+        private bool Write(out DiagnosticoOperacao diagnostico, bool mostrarProgresso = false)
         {
             byte[] bytes;
             try { bytes = Serializar(); }
             catch (Exception erro) when (erro is ArgumentException or InvalidOperationException or NotSupportedException)
             {
+                diagnostico = new(EstadoOperacao.SerializacaoFalhou);
                 if (mostrarProgresso && !staging) PublicarResultadoDoProgresso(false);
                 return false;
             }
             if (staging)
             {
+                diagnostico = new(EstadoOperacao.Preparada);
                 stagedBytes = bytes;
                 return true;
             }
-            bool gravado = GravarBytes(bytes);
+            var resultado = GravarBytesComDiagnostico(bytes);
+            diagnostico = new(EstadoOperacao.TentouGravar, resultado);
+            bool gravado = resultado == CostaArquivoTransacional.Gravacao.Confirmada;
             if (mostrarProgresso)
                 PublicarResultadoDoProgresso(gravado);
             if (gravado)

@@ -14,6 +14,9 @@ namespace CostaLivre
             internal readonly int Valor;
             internal readonly bool Evento;
             internal bool Pago, Falhou;
+            internal DiagnosticoOperacao UltimaTentativa;
+            // Um conflito após retry não desfaz a incerteza da primeira publicação.
+            internal bool JaHouvePublicacaoIncerta;
             internal float ProximaTentativa;
             internal PagamentoServico(Account conta, int valor, bool evento)
             {
@@ -37,7 +40,12 @@ namespace CostaLivre
             if (conta == null || valor <= 0 || valor > Limit || TemPagamentoServico(conta, evento))
                 return null;
             var recibo = new PagamentoServico(conta, valor, evento);
-            if (BankWritePending || !TentarPagarServico(recibo, agora))
+            if (BankWritePending)
+            {
+                recibo.UltimaTentativa = new(EstadoOperacao.BancoOcupado);
+                pagamentosServico.Add(recibo);
+            }
+            else if (!TentarPagarServico(recibo, agora))
                 pagamentosServico.Add(recibo);
             return recibo;
         }
@@ -45,11 +53,14 @@ namespace CostaLivre
         private bool TentarPagarServico(PagamentoServico recibo, float agora)
         {
             if (recibo.Pago) return true;
-            if (Apply(recibo.Conta, Operation.Reward, recibo.Valor))
+            bool pago = AplicarComDiagnostico(recibo.Conta, Operation.Reward, recibo.Valor, out var diagnostico);
+            recibo.UltimaTentativa = diagnostico;
+            if (pago)
             {
                 recibo.Pago = true;
                 return true;
             }
+            recibo.JaHouvePublicacaoIncerta |= diagnostico.Escrita == CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada;
             recibo.Falhou = true;
             recibo.ProximaTentativa = agora + 2f;
             return false;

@@ -317,13 +317,13 @@ namespace CostaLivre
                 GUI.enabled = entrada && disponivel;
                 // A capa retoma o último modo. Aqui o jogador pediu a campanha, mesmo
                 // quando a localização mais recente for uma partida livre.
-                bool emLivre = retomada.Modo == CostaSlots.Retomada.Livre;
-                string rotulo = emLivre ? (CostaSlots.TemCampanha(jobs.Account)
+                bool emOutroModo = temRetomada && retomada.Modo != CostaSlots.Retomada.Campanha;
+                string rotulo = emOutroModo ? (CostaSlots.TemCampanha(jobs.Account)
                     ? L("Resume campaign", "Retomar campanha") : L("Start campaign", "Iniciar campanha"))
                     : temRetomada ? continuar : L("Start campaign", "Iniciar campanha");
                 if (LinhaDeMenu(new Rect(x, y, w, passo), rotulo, 2450, 0, true))
                 {
-                    if (emLivre && CostaSlots.Atual == slotAtivo) abrirCampanha?.Invoke();
+                    if (emOutroModo && CostaSlots.Atual == slotAtivo) abrirCampanha?.Invoke();
                     else RetomarSlotExibido(jobs, slotAtivo, retomada.Modo);
                 }
                 if (LinhaDeMenu(new Rect(x, y + passo, w, passo), L("Free roam", "Modo livre"), 2431, 1))
@@ -349,7 +349,7 @@ namespace CostaLivre
                 }
                 if (LinhaDeMenu(new Rect(x, y, w, passo), L("Campaign", "Campanha"), 2452, 1, !temRetomada))
                     OpenPage(ScreenPage.Campaign);
-                if (LinhaDeMenu(new Rect(x, y + passo, w, passo), L("Online", "Online"), 2434, 2))
+                if (LinhaDeMenu(new Rect(x, y + passo, w, passo), L("Multiplayer", "Multijogador"), 2434, 2))
                     ShowOnline();
                 if (LinhaDeMenu(new Rect(x, y + passo * 2, w, passo), L("Friends playing now", "Amigos jogando agora"), 2454, 3))
                 {

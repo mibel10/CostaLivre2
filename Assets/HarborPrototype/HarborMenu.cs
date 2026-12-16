@@ -658,7 +658,7 @@ namespace CostaLivre
                     detalhe = L("Leaving ends this job.", "Sair encerra o serviço.");
                     break;
                 case CostaPainelDaOrla.Contexto.Online:
-                    titulo = "Multiplayer";
+                    titulo = L("Multiplayer", "Multijogador");
                     detalhe = L("The world keeps moving while you use this menu.",
                         "A partida continua enquanto você usa o menu.");
                     break;
@@ -1077,7 +1077,7 @@ namespace CostaLivre
                     Tab(new Rect(x, y, width, altura), ScreenPage.Jobs, L("Jobs", "Missões"));
                     x += width + gap;
                 }
-                Tab(new Rect(x, y, width, altura), ScreenPage.Online, "Multiplayer");
+                Tab(new Rect(x, y, width, altura), ScreenPage.Online, L("Multiplayer", "Multijogador"));
                 Tab(new Rect(x + width + gap, y, width, altura), ScreenPage.Achievements, L("Achievements", "Conquistas"));
                 if (MenuButton(new Rect(end - 82, 5, 82, 30), L("Quit", "Sair"), false))
                     quit();
@@ -1094,7 +1094,7 @@ namespace CostaLivre
             Tab(new Rect(38, rail + 100, 162, 43), ScreenPage.Options, L("Options", "Opções"));
             if (!sessionActive)
                 Tab(new Rect(38, rail + 150, 162, 43), ScreenPage.Jobs, L("Jobs", "Missões"));
-            Tab(new Rect(38, rail + (sessionActive ? 150 : 200), 162, 43), ScreenPage.Online, "Multiplayer");
+            Tab(new Rect(38, rail + (sessionActive ? 150 : 200), 162, 43), ScreenPage.Online, L("Multiplayer", "Multijogador"));
             Tab(new Rect(38, rail + (sessionActive ? 200 : 250), 162, 43), ScreenPage.Achievements, L("Achievements", "Conquistas"));
             if (MenuButton(new Rect(38, frame.Height - 84, 162, 42), L("Quit", "Sair"), false))
                 quit();

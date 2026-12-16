@@ -10,7 +10,9 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private int dealerSelection;
-        private int garageSelection;
+        private int garageSelection = -1;
+        private int garagePage;
+        private const int GaragePageSize = 6;
         private bool dealerBank = true;
         private string dealerMessage = "";
         private float nextGarageSummonAt;
@@ -45,10 +47,16 @@ namespace CostaLivre
         private void OpenGarage()
         {
             dealerMessage = "";
+            garagePage = 0;
+            garageSelection = -1;
             int firstOwned = FindFirstOwnedVehicle();
             if (firstOwned >= 0)
             {
                 garageSelection = firstOwned;
+                int ordinal = 0;
+                for (int i = 0; i < AvailableListings && CostaDealership.Catalog[i].VehicleIndex != firstOwned; i++)
+                    if ((CurrentOwnedVehicles & (1 << CostaDealership.Catalog[i].VehicleIndex)) != 0) ordinal++;
+                garagePage = ordinal / GaragePageSize;
                 SetupVehiclePreview(firstOwned);
             }
             OpenOverlay(FieldOverlay.Garage);
@@ -204,21 +212,57 @@ namespace CostaLivre
 
             int ownedMask = CurrentOwnedVehicles;
             int count = 0;
+            bool selectedStillOwned = false;
+            for (int i = 0; i < AvailableListings; i++)
+            {
+                int idx = CostaDealership.Catalog[i].VehicleIndex;
+                if ((ownedMask & (1 << idx)) == 0) continue;
+                count++;
+                selectedStillOwned |= garageSelection == idx;
+            }
+            if (!selectedStillOwned && pendingWorkshopVehicle < 0)
+            {
+                int atual = FindFirstOwnedVehicle();
+                if (atual != garageSelection)
+                {
+                    garageSelection = atual;
+                    SetupVehiclePreview(atual);
+                }
+            }
+            int lastPage = Mathf.Max(0, (count - 1) / GaragePageSize);
+            garagePage = Mathf.Clamp(garagePage, 0, lastPage);
+            int page = garagePage;
+            int ordinal = 0;
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && pendingWorkshopVehicle < 0;
             for (int i = 0; i < AvailableListings; i++)
             {
                 var item = CostaDealership.Catalog[i];
-                if ((ownedMask & (1 << item.VehicleIndex)) == 0)
-                    continue;
-                Rect row = ModelButton(count);
-                if (CostaUi.Button(row, item.Name, serviceButton))
+                if ((ownedMask & (1 << item.VehicleIndex)) == 0) continue;
+                int slot = ordinal++ - page * GaragePageSize;
+                if (slot < 0 || slot >= GaragePageSize) continue;
+                string rotulo = item.VehicleIndex == garageSelection ? "✓ " + item.Name : item.Name;
+                if (CostaUi.Button(new Rect(14, 55 + 44 * slot, 190, 40), rotulo, serviceButton,
+                    focusId: 0x3D0100 + item.VehicleIndex) && garageSelection != item.VehicleIndex)
                 {
                     garageSelection = item.VehicleIndex;
+                    dealerMessage = "";
                     if (!session.Online)
                         jobs.Ledger.SetGarageVehicle(jobs.Account, garageSelection);
                     SetupVehiclePreview(garageSelection);
                 }
-                count++;
             }
+            if (lastPage > 0)
+            {
+                GUI.enabled = enabled && pendingWorkshopVehicle < 0 && page > 0;
+                if (CostaUi.Button(new Rect(14, 322, 60, 36), "‹", serviceButton, focusId: 0x3D0201))
+                    garagePage--;
+                GUI.enabled = enabled && pendingWorkshopVehicle < 0 && page < lastPage;
+                if (CostaUi.Button(new Rect(144, 322, 60, 36), "›", serviceButton, focusId: 0x3D0202))
+                    garagePage++;
+                GUI.Label(new Rect(78, 322, 62, 36), $"{page + 1}/{lastPage + 1}", serviceButton);
+            }
+            GUI.enabled = enabled;
 
             if (count == 0)
             {
@@ -233,15 +277,14 @@ namespace CostaLivre
                 string name = CostaDealership.FindListing(garageSelection, out var found) ? found.Name : "Vehicle";
                 GUI.Label(new Rect(220, 278, 380, 26), $"{name}  ·  {L("Saved & tuned", "Salvo e tunado")}");
 
-                GUI.enabled = pendingWorkshopVehicle < 0;
+                GUI.enabled = enabled && pendingWorkshopVehicle < 0 && garageSelection >= 0;
                 if (CostaUi.Button(new Rect(220, 314, 185, 36), L("Deliver outside", "Retirar na rua"), serviceButton))
                 {
                     SummonOwnedVehicle(garageSelection);
-                    CloseOverlay();
                 }
                 if (CostaUi.Button(new Rect(414, 314, 185, 36), L("Open Workshop", "Abrir Oficina"), serviceButton))
                     SummonOwnedVehicle(garageSelection, enterAfter: true);
-                GUI.enabled = true;
+                GUI.enabled = enabled;
             }
 
             int vault = session.Online ? session.TerritoryVault : jobs.Account.territoryVault;
@@ -304,10 +347,16 @@ namespace CostaLivre
                     OpenWorkshop();
                 }
                 else
-                    ShowWorldNotice(L("Personal vehicle delivered nearby!", "Seu veículo da garagem foi entregue por perto!"));
+                {
+                    dealerMessage = L("Personal vehicle delivered nearby!", "Seu veículo da garagem foi entregue por perto!");
+                    ShowWorldNotice(dealerMessage);
+                }
             }
             else
-                ShowWorldNotice(L("No clear road space nearby.", "Sem espaço livre na rua por perto."));
+            {
+                dealerMessage = L("No clear road space nearby.", "Sem espaço livre na rua por perto.");
+                ShowWorldNotice(dealerMessage);
+            }
         }
 
         private void CompletePendingWorkshopEntry()

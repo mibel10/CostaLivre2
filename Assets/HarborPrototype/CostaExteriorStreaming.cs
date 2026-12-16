@@ -368,6 +368,15 @@ namespace CostaLivre
             if (vinculado && (GraphicsSettings.currentRenderPipeline == null ||
                 vista == null || !vista.isActiveAndEnabled)) corte.Revelar();
             if (memoria || pressao > 0) LimitarRetencao(0, 0);
+            // O aviso de RAM ainda vale na troca de câmera ou após a saída da última região.
+            int limiteReserva = memoria ? 0 : PlataformaLeve ? 4 : 12;
+            // Sob pressão de memória esvazia a reserva de uma vez; senão, uma por chamada.
+            while (reserva.Count > limiteReserva)
+            {
+                Object.Destroy(reserva.Pop().Objeto);
+                if (!memoria)
+                    break;
+            }
             if (vista == null || !vista.isActiveAndEnabled)
                 return;
             Vector3 pos = vista.transform.position;
@@ -384,14 +393,6 @@ namespace CostaLivre
             long teto = reter ? Math.Min(orcamento - bytesResidentes, PlataformaLeve ? 1048576L : 4194304L) : 0L;
             int vagas = reter ? (PlataformaLeve ? 2 : 4) : 0;
             LimitarRetencao(vagas, teto);
-            int limiteReserva = memoria ? 0 : PlataformaLeve ? 4 : 12;
-            // Sob pressão de memória esvazia a reserva de uma vez; senão, uma por chamada.
-            while (reserva.Count > limiteReserva)
-            {
-                Object.Destroy(reserva.Pop().Objeto);
-                if (!memoria)
-                    break;
-            }
             if (grade == null || MudouOrigem()) Indexar(agora);
             if (partes.Count == 0) return;
             // Verificação amortizada de componentes removidos sem destruir a raiz.

@@ -282,16 +282,28 @@ namespace CostaLivre
                 exterior.Atualizar(a, b, 7.2f, 3, true);
                 Require(Contar() == 1 && exterior.VisuaisEmReserva == 0 && exterior.MalhasRetidas == 0,
                     "pressão de memória esvazia reserva sem apagar visual perto das câmeras");
+                // Retorne, despeje sem pressão e suspenda a câmera antes do próximo aviso.
+                a.transform.position = Vector3.zero;
+                exterior.Atualizar(a, b, 7.4f);
+                Require(Contar() == 2, "a região volta quando a pressão de memória acaba");
+                a.transform.position = longe;
+                exterior.Atualizar(a, b, 7.6f);
+                exterior.Atualizar(a, b, 10.2f);
+                Require(Contar() == 1 && exterior.VisuaisEmReserva == 1 && exterior.MalhasRetidas == 1,
+                    "o despejo normal preenche as duas reservas");
+                exterior.Atualizar(null, null, 10.3f, 3, true);
+                Require(Contar() == 1 && exterior.VisuaisEmReserva == 0 && exterior.MalhasRetidas == 0,
+                    "sem câmera, o aviso de pouca RAM também libera visuais e malhas ociosos");
                 exterior.Liberar();
                 Require(Contar() == 0, "reset de cena desativa e libera as malhas");
                 var temporaria = new GameObject("Raiz temporária de validação");
                 temporaria.transform.SetParent(raiz.transform, false);
                 exterior.Registrar(temporaria.transform, longe, null, false,
                     ReflectionProbeUsage.Off, LightProbeUsage.Off, fontes, 0f);
-                exterior.Atualizar(a, null, 8f);
+                exterior.Atualizar(a, null, 11f);
                 Require(exterior.BytesResidentesEstimados > 0, "a malha de validação está residente");
                 UnityEngine.Object.DestroyImmediate(temporaria);
-                exterior.Atualizar(a, null, 8.4f);
+                exterior.Atualizar(a, null, 11.4f);
                 Require(exterior.BytesResidentesEstimados == 0, "a região removida não conserva malha órfã");
             }
             finally

@@ -17,3 +17,5 @@ Checkpoint: 01 terminou a segunda passagem e o save segue sob revisão de 16. 09
 01h17: 11 fechou a onda e 15 iniciou. Ativos 03, 12, 13, 14, 15, 16; 17 aguarda a liberação de 16. 17 especialistas únicos já iniciados.
 
 Agora todas as 18 especialidades tiveram ao menos uma inicialização. Ativos: 03, 12, 13, 14, 15, 17. 16 encerrou matriz de revisão e aguarda o pacote de correção de save. 17 coordena a correção de migração.
+
+Após rotação: 03, 06, 13 e 14 encerraram suas rodadas. Ativos: 04, 05, 12, 15, 16, 17. Já foram usados todos os 18 auxiliares solicitados, em ondas; sem execução contínua presumida.

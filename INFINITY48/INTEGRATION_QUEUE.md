@@ -21,3 +21,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 11.2, 11.3 e 10.2 validados e integrados. 16 guardou prova da migração: 6/11 no candidato retido; voltar a testar com correção, preservar backups e não publicar apenas um dos patches.
 
 - 12.1 e 13.1 integrados. 12.2 controle e 15.1 áudio aguardam nova rodada. 14 faz prova visual; 17 pegou o P1 de save, mantenha o patch fora da main até revisão 16 e regressão 11/11. Android: 03 trata o preflight, sem nova tentativa ainda.
+
+- 12.2, 13.2, 15.1, 15.2, 03 CI, 14.1 e 06.2 integrados. 15.3 aguarda validação. 17 e 16 revisam migração de saves, 11/11 no canário corrigido mas pendente revisão final integrada e host. Não publique em partes.

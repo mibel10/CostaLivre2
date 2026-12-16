@@ -25,3 +25,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Após 11.2/11.3: 67/67 cenários de sessão no reaproveitamento integrado, 161 conexões iniciais, 47 retomadas e 15.506 passos de rede. Pneu/estrada/barro: bancada 98.304 texels RGBA idênticos.
 
 - GPS: 17.952 Xbox, 21.677 Android, 17.948 padrão em lógica simulada. Radar 314.893; HUD 628.822 mais 78 checagens diagnóstico. Transporte/serviços na última aceitação: 70/70, 167 conexões iniciais, 47 retomadas, 15.531 passos, sem Unity Player ou rede pública.
+
+- Mapa controle: Xbox 17.966, Android 21.692, padrão 17.962 checagens. Áudio: 18/18 com criação/escrita de clipe simulada; não é áudio real da Unity. Óptica: 24.568; 60 mil amostras sem bytes gerenciados. Contêiner 1.272 vértices e 720 triângulos, uma peça de grupo e AABB/BoxCollider mantidos. Grade Android: 10 testes do pipeline, não valida repositório no runner real.

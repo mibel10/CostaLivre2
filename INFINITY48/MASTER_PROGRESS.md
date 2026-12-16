@@ -54,3 +54,10 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 ## Checkpoint de 30 minutos
 
 As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Persistente. 30 commits de código, testes e pipeline na main, sem misturar os commits de checkpoint. Lotes novos: GPS no toque (`c438481310441a4fe6e0159c695fd48aaee5b97f`) e prazo correto para táxi/entrega (`751e2071ff535b24841b1dc31507a04ac43e9849`). É tempo de janela decorrido, não soma de computação.
+
+## Após a primeira meia hora
+
+- Novo: analógico/gestos herdados do mapa (`a4eb0e2ca1f8d97092fecbbb883d65da4ca56993`), dica correta de serviços ao dirigir (`c55c88376c1d9abd2e1a59fc122feb8f37122711`), tolerância a falhas no clique/rádio e em passos (`8b3ecd387ca564ce8c13695cb2c047e0e92f0bd2`, `63180b52148e7350b9b3fe094df62f0c1db418a5`).
+- Android pré-resolve AGP oficial antes da Unity (`b2f5e54c977bdb8676885086b5815ce8e5bce19e`); Android #65 run 49717749726 já disparada por autorização anterior. Ainda sem APK nesta revisão.
+- Contêineres do cais com corrugação e trancas assentes (`751399d6dd60172569a9a276f173100d9daa3a3e`); fallback leve de névoa cobre objetos antes do far clip (`e31c16a7a32d8ede1fc4614789720d7ad757ccb6`).
+- Total: 37 commits de código, testes e CI excluindo checkpoints. Windows #61: ZIP da base anterior. Xbox #64 e Android #65 em andamento. Save ainda retido para rever host/migração.

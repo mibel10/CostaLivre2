@@ -1,4 +1,4 @@
-// dotnet run -c Release [ -p:FonteDoMundo=/caminho/versao-anterior.cs -- --antes ]
+// dotnet run -c Release [ -p:FonteDoMundo=/caminho/versao-anterior.cs -- --sem-pool ]
 using System;
 using System.Reflection;
 using CostaLivre;
@@ -251,3 +251,5 @@ for (int i = 0; i < 2; i++)
     Exigir(col.enabled && poste.layer == 9 && !prop.IsKnocked, "recupera colisão depois da interrupção");
 }
 Console.WriteLine("OK: recuperação do colisor com corpo destruído ou já cinemático.");
+
+CiclosDeEfeito.Executar(Array.IndexOf(args, "--sem-pool") >= 0);

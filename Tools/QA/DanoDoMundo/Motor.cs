@@ -109,11 +109,18 @@ namespace UnityEngine
     internal static class Shader { public static int PropertyToID(string nome) => nome == "_BaseColor" ? 1 : 2; }
     internal class MaterialPropertyBlock
     {
+        public const int Ventania = 4;
+        public static int criados;
+        public MaterialPropertyBlock() => criados++;
         public int mascara;
         public bool isEmpty => mascara == 0;
         private Color principal, alternativa;
-        public void Copiar(MaterialPropertyBlock b) => (mascara, principal, alternativa) =
-            (b?.mascara ?? 0, b?.principal ?? default, b?.alternativa ?? default);
+        private float vento;
+        public void Copiar(MaterialPropertyBlock b) => (mascara, principal, alternativa, vento) =
+            (b?.mascara ?? 0, b?.principal ?? default, b?.alternativa ?? default, b?.vento ?? 0f);
+        public void Clear() => Copiar(null);
+        public void SetFloat(int id, float valor) { mascara |= id; vento = valor; }
+        public float GetFloat(int id) => (mascara & id) != 0 ? vento : 0f;
         public void SetColor(int id, Color c) { mascara |= id; if (id == 1) principal = c; else alternativa = c; }
         public Color GetColor(int id) => id == 1 ? principal : alternativa;
         public bool HasColor(int id) => (mascara & id) != 0;

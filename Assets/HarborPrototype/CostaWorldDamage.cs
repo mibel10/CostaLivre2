@@ -3,6 +3,31 @@ using UnityEngine;
 
 namespace CostaLivre
 {
+    // Só para objetos do cenário, na thread principal. O teto limita blocos vazios
+    // em espera, nunca a quantidade de destroços, nem o que cada jogador vê.
+    internal static class CostaBlocosDoCenario
+    {
+        private static readonly MaterialPropertyBlock[] livres = new MaterialPropertyBlock[64];
+        private static int quantidade;
+
+        internal static MaterialPropertyBlock Alugar()
+        {
+            if (quantidade == 0) return new MaterialPropertyBlock();
+            MaterialPropertyBlock bloco = livres[--quantidade];
+            livres[quantidade] = null;
+            return bloco;
+        }
+
+        internal static void Devolver(ref MaterialPropertyBlock bloco)
+        {
+            MaterialPropertyBlock devolvido = bloco;
+            bloco = null;
+            if (devolvido == null || quantidade == livres.Length) return;
+            devolvido.Clear();
+            livres[quantidade++] = devolvido;
+        }
+    }
+
     internal sealed class CostaWorldDamage
     {
         internal enum Surface { Concrete, Metal, Wood, Glass, Earth }
@@ -155,21 +180,22 @@ namespace CostaLivre
             }
             if (piece.Object.activeSelf != intact)
                 piece.Object.SetActive(intact);
-            if (piece.Material == Surface.Concrete && piece.Renderer != null)
+            if (piece.Material == Surface.Concrete)
                 AtualizarCorDoConcreto(piece);
         }
 
         private void AtualizarCorDoConcreto(Piece peca)
         {
             Renderer malha = peca.Renderer;
-            if (peca.Damage == 0)
+            if (peca.Damage == 0 || malha == null)
             {
                 // Devolver também a ausência de bloco, sem fixar a cor do material
                 // no renderer em futuras trocas de qualidade ou iluminação.
                 if (peca.BlocoOriginal != null)
                 {
-                    malha.SetPropertyBlock(peca.BlocoOriginal.isEmpty ? null : peca.BlocoOriginal);
-                    peca.BlocoOriginal = null;
+                    if (malha != null)
+                        malha.SetPropertyBlock(peca.BlocoOriginal.isEmpty ? null : peca.BlocoOriginal);
+                    CostaBlocosDoCenario.Devolver(ref peca.BlocoOriginal);
                 }
                 return;
             }
@@ -187,7 +213,7 @@ namespace CostaLivre
             // Um segundo impacto parte da mesma cor intacta, nunca da já escurecida.
             if (peca.BlocoOriginal == null)
             {
-                peca.BlocoOriginal = new MaterialPropertyBlock();
+                peca.BlocoOriginal = CostaBlocosDoCenario.Alugar();
                 malha.GetPropertyBlock(peca.BlocoOriginal);
             }
             Color tinta = peca.BlocoOriginal.HasColor(propriedade)
@@ -248,13 +274,13 @@ namespace CostaLivre
         // já foram anexados; preserve também a tonalidade particular de cada árvore.
         private void IniciarEsmaecimento()
         {
-            mpb = new MaterialPropertyBlock();
+            mpb = CostaBlocosDoCenario.Alugar();
             renderers = GetComponentsInChildren<Renderer>(true);
             antesDaQueda = new MaterialPropertyBlock[renderers.Length];
             for (int i = 0; i < renderers.Length; i++)
             {
                 if (renderers[i] == null || !renderers[i].HasPropertyBlock()) continue;
-                antesDaQueda[i] = new MaterialPropertyBlock();
+                antesDaQueda[i] = CostaBlocosDoCenario.Alugar();
                 renderers[i].GetPropertyBlock(antesDaQueda[i]);
             }
         }
@@ -395,12 +421,7 @@ namespace CostaLivre
             }
             transform.localPosition = restLocalPos;
             transform.localRotation = restLocalRot;
-            for (int i = 0; renderers != null && i < renderers.Length; i++)
-            {
-                Renderer r = renderers[i];
-                if (r == null) continue;
-                r.SetPropertyBlock(antesDaQueda[i]);
-            }
+            EncerrarEsmaecimento(restaurarCor: true);
             if (propCollider != null)
             {
                 propCollider.gameObject.layer = originalLayer;
@@ -410,11 +431,22 @@ namespace CostaLivre
             rede?.Alimentar(indiceDoPoste, true);
             if (difusor != null) difusor.enabled = true;
             proximaConsulta = 0f;
-            renderers = null;
-            antesDaQueda = null;
-            mpb = null;
             registrados.Remove(this);
             enabled = false;
+        }
+
+        private void EncerrarEsmaecimento(bool restaurarCor)
+        {
+            for (int i = 0; renderers != null && i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (restaurarCor && r != null)
+                    r.SetPropertyBlock(antesDaQueda[i]); // Unity copia o conteúdo do bloco.
+                CostaBlocosDoCenario.Devolver(ref antesDaQueda[i]);
+            }
+            renderers = null;
+            antesDaQueda = null;
+            CostaBlocosDoCenario.Devolver(ref mpb);
         }
 
         internal static void RestoreAll()
@@ -429,6 +461,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarEsmaecimento(restaurarCor: false);
             rede?.Alimentar(indiceDoPoste, false);
             if (IsKnocked) registrados.Remove(this);
         }

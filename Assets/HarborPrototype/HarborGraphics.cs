@@ -167,12 +167,15 @@ namespace CostaLivre
             get
             {
                 int pedido = Application.targetFrameRate;
-                double atualizacao = Screen.currentResolution.refreshRateRatio.value;
                 if (Application.platform == RuntimePlatform.Android)
-                    return CostaCadenciaMobile.Efetiva(pedido, atualizacao);
+                    return CostaPressaoDeQuadro.AlvoAndroid(pedido);
                 int vsync = QualitySettings.vSyncCount;
-                if (!Application.isMobilePlatform && vsync > 0 && atualizacao > 0)
-                    return Mathf.Max(1, Mathf.RoundToInt((float)(atualizacao / vsync)));
+                if (!Application.isMobilePlatform && vsync > 0)
+                {
+                    double atualizacao = Screen.currentResolution.refreshRateRatio.value;
+                    if (atualizacao > 0)
+                        return Mathf.Max(1, Mathf.RoundToInt((float)(atualizacao / vsync)));
+                }
                 return pedido is 30 or 45 or 60 or 90 or 120 ? pedido : 60;
             }
         }

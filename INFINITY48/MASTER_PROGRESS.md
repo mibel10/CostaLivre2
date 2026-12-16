@@ -106,3 +106,6 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 ## Rodada 02h35–02h41 BRT
 
 - 96 commits de código/testes/CI. 411543c65361693b91289343a3d10a9f11891c89 pede confirmação antes de encerrar tela dividida; opção segura é a inicial. Android #66 terminou com sucesso e [APK em ZIP](https://github.com/mibel10/CostaLivre2/actions/runs/49719299830/artifacts/16966042491) entregue às 02h36. Isso encerra só a tarefa separada de builds.
+## Retomada após reinício do computador
+
+- 02h52 BRT: a nuvem voltou com /tmp vazio. Main e o painel foram verificados em e4af6a1 (96 commits de código/testes/CI), e o APK Android já entregue não foi afetado. A cópia de integração foi restaurada limpo via Git. Não houve 48h contínuas de computação.

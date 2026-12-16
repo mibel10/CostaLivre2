@@ -53,11 +53,14 @@ namespace CostaLivre
                 !float.IsFinite(delta) || delta > .14f || delta < 0f;
         }
 
+        private static float LimitarEv(float ev) => float.IsFinite(ev) ? Math.Clamp(ev, -.24f, .26f) : 0f;
+
         internal static float Exposicao(float atual, float alvo, float delta, bool cena)
         {
-            if (!float.IsFinite(atual)) atual = 0f;
-            if (!float.IsFinite(alvo)) alvo = 0f;
-            alvo = Math.Clamp(alvo, -.24f, .26f);
+            // Limitar também a origem: o primeiro quadro pode herdar o valor
+            // do volume anterior sem ainda ter delta para corrigi-lo.
+            atual = LimitarEv(atual);
+            alvo = LimitarEv(alvo);
             delta = float.IsFinite(delta) ? Math.Clamp(delta, 0f, .10f) : 0f;
             // Durante o plano físico não carregar a compensação da sala anterior.
             float taxa = cena ? 8f : alvo < atual ? 7.5f : 1.30f;

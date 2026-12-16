@@ -80,6 +80,18 @@ Confere(CostaFotografia.Corte(true, float.NaN, 1f, 0f, 15, 14, .02f), "Posição
 Confere(CostaFotografia.Corte(true, 0f, 1f, 0f, 15, 14, float.NaN), "Delta inválido.");
 Confere(CostaFotografia.Exposicao(float.NaN, float.NaN, .06f, false) == 0f, "Neutralidade para amostra inválida.");
 
+// Um perfil anterior pode trazer EV finito mas fora da faixa. O primeiro
+// quadro (inclusive com dt=0) já precisa ser seguro para o pós-processamento.
+foreach (float antigo in new[] { 16f, -16f, float.MaxValue, float.MinValue, float.NaN, float.PositiveInfinity })
+foreach (float alvo in new[] { 0f, -.24f, .26f, float.MaxValue, float.MinValue, float.NegativeInfinity })
+foreach (float dt in new[] { 0f, 1f / 144f, .8f, float.NaN, float.PositiveInfinity })
+foreach (bool cena in new[] { false, true })
+{
+    float ev = CostaFotografia.Exposicao(antigo, alvo, dt, cena);
+    Confere(float.IsFinite(ev) && ev >= -.24f && ev <= .26f,
+        $"Exposição herdada fora da faixa: {antigo} → {ev} em {dt}s.");
+}
+
 var fpsAmostra = new[] { 15, 24, 30, 45, 60, 90, 120 };
 foreach (int hz in fpsAmostra)
 {

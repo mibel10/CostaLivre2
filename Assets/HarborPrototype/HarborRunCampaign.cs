@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
+using PaginaDiario = CostaLivre.CostaInterfaceNativa.PaginaDiario;
 
 namespace CostaLivre
 {
@@ -9,8 +10,9 @@ namespace CostaLivre
         private GUIStyle campaignProse;
         private GUIStyle campaignConsequenceStyle;
         private CostaCampaignRunner suspendedCampaign;
-        private int replayPage;
-        private bool replayList, recapList;
+        private CostaInterfaceNativa.Diario diario;
+        private int EscopoDoDiario => diario.Escopo(suspendedCampaign != null);
+        private bool VoltarPaginaDoDiario() => diario.Voltar(suspendedCampaign != null);
         private string replayRecord;
         private double replayStart;
         private int replayShots, replayHits, replayDamage;
@@ -58,21 +60,21 @@ namespace CostaLivre
         private float showcaseUntil;
         private Vector3 showcaseFocus;
         private int quadroDaFalha = -1;
-        private bool contatosNoDiario;
-        private bool atividadesNoDiario;
-        private int categoriaDoDiario;
         private void DesenharAtividadesDoDiario()
         {
             if (CostaUi.Button(new Rect(18, 52, 213, 35), L("Back to journal", "Voltar ao diário"), serviceButton))
-                atividadesNoDiario = false;
+            {
+                VoltarPaginaDoDiario();
+                return;
+            }
             for (int i = 0; i < 3; i++)
             {
                 string titulo = i == 0 ? L("Campaign", "Campanha") : i == 1 ? L("Side activities", "Secundárias") : L("City events", "Eventos");
                 if (CostaUi.Button(new Rect(18 + 192 * i, 99, 177, 40),
-                    categoriaDoDiario == i ? "• " + titulo : titulo, serviceButton))
-                    categoriaDoDiario = i;
+                    diario.Filtro == i ? "• " + titulo : titulo, serviceButton))
+                    diario.Filtro = i;
             }
-            switch (categoriaDoDiario)
+            switch (diario.Filtro)
             {
                 case 0:
                     GUI.Label(new Rect(18, 164, 561, 25), CampanhaAtual.Current(CampaignProgress).Title);
@@ -82,9 +84,7 @@ namespace CostaLivre
                     if (!session.Online && CostaUi.Button(new Rect(18, 294, 294, 39),
                         L("Replays, extras & records", "Replays, extras e recordes"), serviceButton))
                     {
-                        atividadesNoDiario = false;
-                        replayPage = 0;
-                        replayList = true;
+                        diario.Abrir(PaginaDiario.Repeticoes);
                     }
                     break;
                 case 1:
@@ -135,14 +135,16 @@ namespace CostaLivre
             if (!CostaUi.Button(new Rect(18, linha, 557, 43), titulo, serviceButton))
                 return;
             cityMap.Marcar(destino, titulo);
-            atividadesNoDiario = false;
             CloseOverlay();
         }
 
         private void DesenharContatosDaCampanha(CostaCampaign.Progress progress)
         {
             if (CostaUi.Button(new Rect(18, 54, 205, 36), L("Back to journal", "Voltar ao diário"), serviceButton))
-                contatosNoDiario = false;
+            {
+                VoltarPaginaDoDiario();
+                return;
+            }
             GUI.Label(new Rect(18, 110, 560, 24), L("Relationships from campaign decisions", "Relações construídas pelas decisões da campanha"));
             GUI.Label(new Rect(18, 150, 560, 32), L("Crew: ", "Equipe: ") + CostaCampaignConsequences.Equipe(progress));
             int aliados = progress?.journalist ?? 0, acordos = progress?.mechanic ?? 0;
@@ -598,7 +600,6 @@ namespace CostaLivre
             LigarAtividadesMare(campaignRunner);
             campaignRunner.Showcase += StartCampaignShowcase;
             PrepararCampanhaPorto();
-            replayList = false;
             CloseOverlay();
         }
 
@@ -645,9 +646,13 @@ namespace CostaLivre
 
         private void DrawReplayList(CostaCampaign campaign, CostaCampaign.Progress progress)
         {
-            if (CostaUi.Button(new Rect(18, 54, 205, 31), L("Back to journal", "Voltar ao diário"), serviceButton))
-                replayList = false;
+            if (CostaUi.Button(new Rect(18, 54, 205, 31), diario.VoltarDasRepeticoes, serviceButton))
+            {
+                VoltarPaginaDoDiario();
+                return;
+            }
             const int pageSize = 5;
+            int replayPage = diario.PaginaDeRepeticoes;
             int index = 0;
             foreach (var (mission, extra) in campaign.ParaRepetir(progress))
             {
@@ -673,10 +678,10 @@ namespace CostaLivre
                 GUI.Label(new Rect(18, 105, 570, 38), L("Finish a chapter to unlock its replay.",
                     "Conclua um capítulo para liberar o replay."));
             if (replayPage > 0 && CostaUi.Button(new Rect(18, 324, 120, 27), L("Previous", "Anterior"), serviceButton))
-                replayPage--;
-            if (index > (replayPage + 1) * pageSize &&
+                diario.PaginaDeRepeticoes--;
+            else if (index > (replayPage + 1) * pageSize &&
                 CostaUi.Button(new Rect(474, 324, 120, 27), L("Next", "Próxima"), serviceButton))
-                replayPage++;
+                diario.PaginaDeRepeticoes++;
         }
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
 
@@ -889,28 +894,34 @@ namespace CostaLivre
             if (campaign == null) return;
             var progress = CampaignProgress;
             var node = campaign.Current(progress);
-            DrawServiceFrame(L("THE PRICE OF FREEDOM", "O PREÇO DA LIBERDADE"), 440);
-            if (overlay != FieldOverlay.Campaign)
+            PaginaDiario pagina = diario.Pagina;
+            DrawServiceFrame(L("THE PRICE OF FREEDOM", "O PREÇO DA LIBERDADE"), 440,
+                voltarPagina: diario.TemVolta(suspendedCampaign != null));
+            if (overlay != FieldOverlay.Campaign || diario.Pagina != pagina)
             {
                 EndServiceFrame();
                 return;
             }
-            if (suspendedCampaign == null && atividadesNoDiario)
+            if (suspendedCampaign == null && pagina == PaginaDiario.Filtros)
             {
                 DesenharAtividadesDoDiario();
                 EndServiceFrame();
                 return;
             }
-            if (suspendedCampaign == null && contatosNoDiario)
+            if (suspendedCampaign == null && pagina == PaginaDiario.Contatos)
             {
                 DesenharContatosDaCampanha(progress);
                 EndServiceFrame();
                 return;
             }
-            if (!session.Online && suspendedCampaign == null && recapList)
+            if (!session.Online && suspendedCampaign == null && pagina == PaginaDiario.Resumo)
             {
                 if (CostaUi.Button(new Rect(18, 54, 205, 31), L("Back to journal", "Voltar ao diário"), serviceButton))
-                    recapList = false;
+                {
+                    VoltarPaginaDoDiario();
+                    EndServiceFrame();
+                    return;
+                }
                 campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
                 campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
                 GUI.Label(new Rect(18, 99, 555, 88), campaign.ResumoDoCapitulo(progress), campaignProse);
@@ -918,7 +929,6 @@ namespace CostaLivre
                     CostaUi.Button(new Rect(18, 195, 340, 36), L("Pin active objective", "Marcar objetivo atual no GPS"), serviceButton))
                 {
                     cityMap.Marcar(destino, node.Title);
-                    recapList = false;
                     CloseOverlay();
                     EndServiceFrame();
                     return;
@@ -945,7 +955,7 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
-            if (replayList && !session.Online && suspendedCampaign == null)
+            if (pagina == PaginaDiario.Repeticoes && !session.Online && suspendedCampaign == null)
             {
                 DrawReplayList(campaign, progress);
                 EndServiceFrame();
@@ -963,17 +973,14 @@ namespace CostaLivre
                 return;
             }
             if (!session.Online && CostaUi.Button(new Rect(18, 401, 221, 28), L("Replays & extras", "Replays e extras"), serviceButton))
-            {
-                replayPage = 0;
-                replayList = true;
-            }
+                diario.Abrir(PaginaDiario.Repeticoes);
             if (!session.Online && CostaUi.Button(new Rect(250, 401, 195, 28),
                 L("Chapter recap", "Resumo do capítulo"), serviceButton))
-                recapList = true;
+                diario.Abrir(PaginaDiario.Resumo);
             if (CostaUi.Button(new Rect(442, 45, 153, 35), L("Contacts", "Contatos"), serviceButton))
-                contatosNoDiario = true;
+                diario.Abrir(PaginaDiario.Contatos);
             if (CostaUi.Button(new Rect(328, 45, 108, 35), L("Filters", "Filtros"), serviceButton))
-                atividadesNoDiario = true;
+                diario.Abrir(PaginaDiario.Filtros);
             GUI.Label(new Rect(18, 51, 306, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);

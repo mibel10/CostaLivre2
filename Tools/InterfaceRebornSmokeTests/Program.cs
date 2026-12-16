@@ -3,6 +3,7 @@ using CostaLivre;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Plataforma = CostaLivre.CostaHudLayout.Plataforma;
+using PaginaDiario = CostaLivre.CostaInterfaceNativa.PaginaDiario;
 
 // CostaHudLayout.Atual é calculado uma vez por processo. Cada contexto inicia uma
 // cópia limpa das classes do jogo, sem ganchos de teste no código de produção.
@@ -41,7 +42,142 @@ static class Jornada
         if (perfil=="Xbox") ReconectarDupla();
         Simultaneos();
         ControleNoMapa();
+        DiarioDaCampanha(perfil);
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void DiarioDaCampanha(string perfil)
+    {
+        var diario = new CostaInterfaceNativa.Diario();
+        var escopos = new HashSet<int>() { diario.Escopo(false), diario.Escopo(true) };
+        foreach (var pagina in new[] { PaginaDiario.Contatos, PaginaDiario.Resumo, PaginaDiario.Filtros })
+        {
+            diario.Abrir(pagina);
+            Ver(escopos.Add(diario.Escopo(false)) && diario.TemVolta(false) && !diario.Voltar(true),
+                "tela independente; voltar durante o replay não termina nem troca o replay");
+            Ver(diario.Voltar(false) && diario.Pagina==PaginaDiario.Inicio && !diario.Voltar(false),
+                "cada subpágina volta ao início antes de sair do diário");
+        }
+        diario.Abrir(PaginaDiario.Filtros);
+        for (diario.Filtro=1; diario.Filtro<3; ++diario.Filtro)
+            Ver(escopos.Add(diario.Escopo(false)), "cada categoria tem seus alvos");
+        diario.Filtro=0;
+        diario.Abrir(PaginaDiario.Repeticoes);
+        for (diario.PaginaDeRepeticoes=0; diario.PaginaDeRepeticoes<6; ++diario.PaginaDeRepeticoes)
+            Ver(escopos.Add(diario.Escopo(false)),"não confirmar outro replay na mesma linha após paginar");
+        CostaText.Language(true);
+        Ver(diario.VoltarDasRepeticoes=="Voltar aos filtros" && CostaInterfaceNativa.RotuloVoltar(true)=="Voltar",
+            "PT: o rótulo descreve a volta efetiva");
+        CostaText.Language(false);
+        Ver(diario.VoltarDasRepeticoes=="Back to filters" && CostaInterfaceNativa.RotuloVoltar(true)=="Back" &&
+            CostaInterfaceNativa.RotuloVoltar(false)=="Close", "EN: rótulos sem tradução antiga");
+        Ver(diario.Voltar(false) && diario.Pagina==PaginaDiario.Filtros && diario.Filtro==0 &&
+            diario.Voltar(false),"repetições retorna pelo caminho de filtros");
+        diario.Abrir(PaginaDiario.Repeticoes);
+        Ver(diario.PaginaDeRepeticoes==0 && diario.VoltarDasRepeticoes=="Back to journal" && diario.Voltar(false) &&
+            !diario.Voltar(false),"repetições aberta do início não volta para filtros");
+        CostaText.Language(true);
+
+        // IMGUI em bancada: usa CostaUi.Button e os mesmos modos de entrada do
+        // diário, sem desenhar a cena nem usar a pilha real de painéis da Unity.
+        Rect voltar = new(475,4,131,38);
+        Rect primeiro = new(18,54,205,31);
+        var antiga = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;
+        Application.isFocused=true;
+        GUI.enabled=true;
+        CostaUi.EstiloDeServico=estilo;
+        Gamepad pad = perfil=="Xbox" ? new() { deviceId=825 } : null;
+        Gamepad.current=CostaUi.PreferredPad=pad;
+        Keyboard.current=perfil=="Padrao" ? new() : null;
+        bool emReplay=false, aberto=true, mapaAnterior=false;
+        int saidas=0, jogo=0, mapa=0, ativacoes=0;
+        void Voltar()
+        {
+            if (diario.Voltar(emReplay)) return;
+            aberto=false;
+            saidas++;
+            if (mapaAnterior) mapa++; else jogo++;
+        }
+        void QuadroDoDiario(bool botaoVoltar=false, bool confirmar=false, bool tab=false, params Finger[] dedos)
+        {
+            ++Time.frameCount;
+            Time.unscaledTime += .23f;
+            Dedos(dedos);
+            if (pad!=null)
+            {
+                pad.buttonEast.wasPressedThisFrame=botaoVoltar;
+                pad.buttonSouth.wasPressedThisFrame=confirmar;
+            }
+            if (Keyboard.current is { } key)
+            {
+                key.escapeKey.wasPressedThisFrame=botaoVoltar;
+                key.enterKey.wasPressedThisFrame=confirmar;
+                key.tabKey.wasPressedThisFrame=tab;
+            }
+            bool back=pad?.buttonEast.wasPressedThisFrame==true || Keyboard.current?.escapeKey.wasPressedThisFrame==true;
+            if (back && diario.Voltar(emReplay)) back=false;
+            CostaUi.Update(false,true,diario.Escopo(emReplay),permitirTeclado:true,permitirPercurso:true);
+            if (back) Voltar();
+            if (!aberto) return;
+            bool voltarNaTela=diario.TemVolta(emReplay) || mapaAnterior;
+            if (CostaUi.Button(voltar,CostaInterfaceNativa.RotuloVoltar(voltarNaTela),estilo,focusId:0x3D0000))
+            {
+                Voltar();
+                return;
+            }
+            if (CostaUi.Button(primeiro,CostaText.L("Open", "Abrir"),estilo,focusId:0x3D0001))
+                ativacoes++;
+        }
+
+        if (perfil=="Android")
+        {
+            diario.Abrir(PaginaDiario.Contatos);
+            QuadroDoDiario(dedos:Novo(100,20,60));
+            diario.Abrir(PaginaDiario.Filtros);
+            QuadroDoDiario(dedos:Novo(100,20,60,false,true));
+            Ver(ativacoes==0 && diario.Pagina==PaginaDiario.Filtros,"soltura não herda botão de outra página");
+            QuadroDoDiario(dedos:Novo(101,488,20));
+            Ver(diario.Pagina==PaginaDiario.Filtros,"Voltar no touch só na soltura");
+            QuadroDoDiario(dedos:Novo(101,488,20,false,true));
+            Ver(diario.Pagina==PaginaDiario.Inicio && aberto && saidas==0,"Voltar volta ao diário no Android");
+            QuadroDoDiario(dedos:Novo(102,488,20,fim:true));
+            Ver(!aberto && saidas==1 && jogo==1 && mapa==0,"Fechar retorna à partida");
+        }
+        else
+        {
+            if (perfil=="Padrao") QuadroDoDiario(tab:true); else QuadroDoDiario();
+            QuadroDoDiario();
+            diario.Abrir(PaginaDiario.Contatos);
+            QuadroDoDiario();
+            QuadroDoDiario();
+            QuadroDoDiario(botaoVoltar:true,confirmar:true);
+            Ver(aberto && ativacoes==0 && saidas==0 && diario.Pagina==PaginaDiario.Inicio,
+                "B/Esc tem prioridade sobre A/Enter; não fecha dois níveis no mesmo quadro");
+            QuadroDoDiario();
+            QuadroDoDiario(botaoVoltar:true);
+            Ver(!aberto && jogo==1 && mapa==0,"B/Esc no início fecha para o jogo");
+            aberto=true;
+            mapaAnterior=true;
+            diario.Abrir(PaginaDiario.Resumo);
+            QuadroDoDiario();
+            QuadroDoDiario(botaoVoltar:true);
+            Ver(aberto && diario.Pagina==PaginaDiario.Inicio && mapa==0,
+                "diário aberto pelo mapa volta primeiro ao próprio início");
+            QuadroDoDiario();
+            QuadroDoDiario(botaoVoltar:true);
+            Ver(!aberto && jogo==1 && mapa==1,"B/Esc final retoma o mapa");
+            aberto=true;
+            mapaAnterior=false;
+            emReplay=true;
+            QuadroDoDiario();
+            QuadroDoDiario(botaoVoltar:true);
+            Ver(!aberto && emReplay && jogo==2,"sair do diário sem encerrar sessão de replay");
+        }
+
+        CostaUi.EstiloDeServico=null;
+        CostaUi.PreferredPad=null;
+        GUI.matrix=antiga;
     }
 
     static void SaldoDaPartida()

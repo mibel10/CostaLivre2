@@ -2575,12 +2575,18 @@ namespace CostaLivre
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));
             if (onlineText && menuBack && !pausedForFocus)
                 onlinePanel.CancelControllerText();
+            // Voltar de uma subpágina antes de registrar os alvos do quadro.
+            // B/Esc ganha de A/Enter se forem pressionados juntos.
+            if (menuBack && !inMenu && overlay == FieldOverlay.Campaign && !pausedForFocus &&
+                Application.isFocused && VoltarPaginaDoDiario())
+                menuBack = false;
             if (inMenu || overlay != FieldOverlay.None)
             {
                 if (inMenu && !onlineText && !menuBack && !pausedForFocus && Application.isFocused)
                     menu.AtalhosDasGuias();
                 // A seleção do mapa ocupa o índice 64: a pausa precisa de outro intervalo.
-                int scope = inMenu ? 100 + menu.NavigationPage + (pauseMenu ? 128 : 0) : (int)overlay;
+                int scope = inMenu ? 100 + menu.NavigationPage + (pauseMenu ? 128 : 0) :
+                    overlay == FieldOverlay.Campaign ? EscopoDoDiario : (int)overlay;
                 if (onlineText)
                     scope += 256;
                 // A mochila usa início e fim do mesmo dedo. Não emprestar
@@ -3562,6 +3568,7 @@ namespace CostaLivre
 
         private void VoltarPainel()
         {
+            if (overlay == FieldOverlay.Campaign && VoltarPaginaDoDiario()) return;
             if (paineisAnteriores.TryPop(out FieldOverlay anterior))
             {
                 FecharPainelAtual();
@@ -3601,6 +3608,7 @@ namespace CostaLivre
 
         private void FecharPainelAtual()
         {
+            if (overlay == FieldOverlay.Campaign) diario.Abrir(CostaInterfaceNativa.PaginaDiario.Inicio);
             if (overlay == FieldOverlay.Frete) vozFrete?.Parar();
             if (overlay == FieldOverlay.Garage) pendingWorkshopVehicle = -1;
             CancelarConfirmacaoCompra();

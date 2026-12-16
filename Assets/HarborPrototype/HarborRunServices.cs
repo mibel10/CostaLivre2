@@ -15,7 +15,8 @@ namespace CostaLivre
         private GUIStyle tituloServico, dicaServico;
         private readonly GUIContent nomeServico = new();
 
-        private Rect DrawServiceFrame(string title, float frameHeight, Action fechar = null, bool rodape = false)
+        private Rect DrawServiceFrame(string title, float frameHeight, Action fechar = null, bool rodape = false,
+            bool voltarPagina = false)
         {
             Rect visivel = SafeAreaFitter.AreaDaTela;
             bool celular = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
@@ -41,7 +42,7 @@ namespace CostaLivre
                 dicaServico = new GUIStyle(tituloServico) { fontSize = tv ? 16 : 14 };
             }
 
-            string voltar = paineisAnteriores.Count > 0 ? L("Back", "Voltar") : L("Close", "Fechar");
+            string voltar = CostaInterfaceNativa.RotuloVoltar(voltarPagina || paineisAnteriores.Count > 0);
             if (Event.current.type == EventType.Repaint)
             {
                 bool contraste = CostaTvSettings.ContrasteNaTv;

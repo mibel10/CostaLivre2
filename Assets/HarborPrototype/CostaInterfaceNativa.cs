@@ -44,6 +44,50 @@ namespace CostaLivre
             }
         }
 
+        internal static string RotuloVoltar(bool temAnterior) =>
+            temAnterior ? CostaText.L("Back", "Voltar") : CostaText.L("Close", "Fechar");
+
+        internal enum PaginaDiario { Inicio, Filtros, Contatos, Resumo, Repeticoes, ReplayAtivo }
+
+        internal struct Diario
+        {
+            private PaginaDiario origemDasRepeticoes;
+            internal PaginaDiario Pagina { get; private set; }
+            internal int Filtro { get; set; }
+            internal int PaginaDeRepeticoes { get; set; }
+            internal string VoltarDasRepeticoes => origemDasRepeticoes == PaginaDiario.Filtros
+                ? CostaText.L("Back to filters", "Voltar aos filtros")
+                : CostaText.L("Back to journal", "Voltar ao diário");
+
+            internal void Abrir(PaginaDiario pagina)
+            {
+                if (pagina == PaginaDiario.Repeticoes)
+                {
+                    origemDasRepeticoes = Pagina == PaginaDiario.Filtros ? Pagina : PaginaDiario.Inicio;
+                    PaginaDeRepeticoes = 0;
+                }
+                Pagina = pagina;
+            }
+
+            internal bool TemVolta(bool emReplay) => !emReplay && Pagina != PaginaDiario.Inicio;
+
+            internal bool Voltar(bool emReplay)
+            {
+                if (!TemVolta(emReplay)) return false;
+                Pagina = Pagina == PaginaDiario.Repeticoes ? origemDasRepeticoes : PaginaDiario.Inicio;
+                return true;
+            }
+
+            internal int Escopo(bool emReplay)
+            {
+                PaginaDiario tela = emReplay ? PaginaDiario.ReplayAtivo : Pagina;
+                int secao = tela == PaginaDiario.Filtros ? Filtro :
+                    tela == PaginaDiario.Repeticoes ? PaginaDeRepeticoes : 0;
+                // Fora dos escopos do menu, dos painéis de serviço e do 2P.
+                return 8192 + 256 * (int)tela + Math.Clamp(secao, 0, 255);
+            }
+        }
+
         // Um gesto, um dono. Não confirmar ao voltar à origem depois de arrastar,
         // nem aceitar a soltura de um segundo dedo como confirmação do primeiro.
         internal struct Gesto

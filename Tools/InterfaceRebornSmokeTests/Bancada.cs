@@ -151,7 +151,7 @@ namespace UnityEngine
             public static Gamepad[] all=Array.Empty<Gamepad>();
             public bool added=true, enabled=true; public int deviceId=1;
             public Value<Vector2> dpad=new(),leftStick=new(),rightStick=new();
-            public Key buttonSouth=new(),buttonWest=new();
+            public Key buttonSouth=new(),buttonEast=new(),buttonWest=new();
             public Value<float> leftTrigger=new(),rightTrigger=new();
         }
         class Key { public bool isPressed,wasPressedThisFrame,wasReleasedThisFrame; }
@@ -159,7 +159,7 @@ namespace UnityEngine
         class Keyboard
         {
             public static Keyboard current;
-            public Key tabKey=new(),shiftKey=new(),enterKey=new(),numpadEnterKey=new(),spaceKey=new(),homeKey=new(),endKey=new();
+            public Key tabKey=new(),shiftKey=new(),enterKey=new(),numpadEnterKey=new(),spaceKey=new(),homeKey=new(),endKey=new(),escapeKey=new();
             public Key anyKey=new(),leftArrowKey=new(),rightArrowKey=new(),upArrowKey=new(),downArrowKey=new();
         }
         class Mouse

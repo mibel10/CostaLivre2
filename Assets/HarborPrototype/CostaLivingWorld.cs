@@ -937,10 +937,13 @@ namespace CostaLivre
             }
             bool pescando = CostaVidaDaOrla.Pescando(c.Profile.Id, c.CenaLocal, c.Activity, c.Position.x, c.Position.z);
             if (pescando)
-                slot.Body.Root.rotation = Quaternion.RotateTowards(slot.Body.Root.rotation, Quaternion.Euler(0,90f,0),
-                    Time.deltaTime * 165f);
+            {
+                Quaternion alvo = Quaternion.Euler(0,CostaVidaDaOrla.RumoDaPesca,0);
+                slot.Body.Root.rotation = Quaternion.RotateTowards(slot.Body.Root.rotation, alvo, Time.deltaTime * 165f);
+                pescando = Quaternion.Angle(slot.Body.Root.rotation, alvo) < 1f;
+            }
             slot.Body.Morador(art, c.Profile.Id, c.Activity, c.Speed, distance, (float)simulationNow,
-                constrained || framePressure > .48f, pescando: pescando && slot.Body.Root.forward.x > .97f);
+                constrained || framePressure > .48f, pescando: pescando);
         }
 
         public bool TryGetCitizen(int id, int generation, out CostaNpcReactions reactions)

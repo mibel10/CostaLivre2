@@ -71,6 +71,9 @@ namespace CostaLivre
         internal static bool Noturno(int id) => id is 8 or 14;
 
         internal enum Cena { Rotina, Pesca, Cooper, Quiosques, Boteco }
+        // O píer termina em z=20,50 e o parapeito em x=24,875.
+        // Lançar na diagonal para a água, não diretamente sobre o tablado.
+        internal const float RumoDaPesca = 59f, ComprimentoDaVara = 2.64f;
         internal static readonly Ponto Pesqueiro = new(23.36f,20.05f);
         internal static bool SaidaDoTrabalho(float hora) => hora >= 16.35f && hora < 18.8f;
 

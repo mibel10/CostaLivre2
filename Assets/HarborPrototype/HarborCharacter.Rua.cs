@@ -33,8 +33,9 @@ namespace CostaLivre
             var vara = new GameObject("Pesca · caniço").transform;
             vara.SetParent(pai, false);
             Haste("Empunhadura", -.105f, .36f, .045f, new(.38f,.224f,.11f));
-            Haste("Fibra", .97f, 1.84f, .026f, new(.055f,.14f,.18f));
-            Haste("Ponteira", 1.93f, .14f, .031f, new(.97f,.46f,.15f));
+            const float fibra = CostaVidaDaOrla.ComprimentoDaVara - .19f;
+            Haste("Fibra", .05f + fibra * .5f, fibra, .026f, new(.055f,.14f,.18f));
+            Haste("Ponteira", CostaVidaDaOrla.ComprimentoDaVara - .07f, .14f, .031f, new(.97f,.46f,.15f));
             return vara;
 
             void Haste(string nome, float z, float l, float d, Color cor)
@@ -199,7 +200,7 @@ namespace CostaLivre
                 Vector3 pega = Root.TransformPoint(new(.18f,1.35f + toque * .06f,.36f));
                 Vector3 palma = Agarrar(true, pega, Root.forward, -Root.right, .73f);
                 varaDoCais.SetPositionAndRotation(palma, Root.rotation *
-                    Quaternion.Euler(-28f - toque * 15f + balanco * 2.8f, 0, 0));
+                    Quaternion.Euler(-28f - toque * 9f + balanco * 2.8f, 0, 0));
                 OlharPara(palma + Root.forward * 2.3f - Root.up * (.32f - toque * .48f), .93f);
                 return;
             }

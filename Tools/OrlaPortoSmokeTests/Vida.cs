@@ -100,6 +100,17 @@ internal static partial class Program
         foreach (var estado in Enum.GetValues<CostaCitizenActivity>())
             Confere(Pescando(2,Cena.Pesca,estado,Pesqueiro.X,Pesqueiro.Z) ==
                 (estado == CostaCitizenActivity.Leisure), "sem pose durante outras atividades");
+        // Plano de alcance ao longo das três posições do pescador e
+        // da elevação mais curta. Não avalia os ossos do rig no Player.
+        foreach (float lado in new[] { -.34f, 0f, .34f })
+        foreach (float rumo in new[] { RumoDaPesca - 1f, RumoDaPesca, RumoDaPesca + 1f })
+        {
+            double a = rumo * Math.PI / 180;
+            double d = .36 + ComprimentoDaVara * Math.Cos(40 * Math.PI / 180);
+            double x = Pesqueiro.X + lado + d * Math.Sin(a) + .18 * Math.Cos(a);
+            double z = Pesqueiro.Z + d * Math.Cos(a) - .18 * Math.Sin(a);
+            Confere(x > 24.875 && z > 20.5 && z < 22, "ponta sobre a água, fora do píer e da orla");
+        }
         Confere(!Pescando(2,Cena.Boteco,CostaCitizenActivity.Leisure,Pesqueiro.X,Pesqueiro.Z) &&
             !Pescando(2,Cena.Pesca,CostaCitizenActivity.Leisure,23,16) &&
             !Pescando(8,Cena.Pesca,CostaCitizenActivity.Leisure,Pesqueiro.X,Pesqueiro.Z), "não vazar gesto ao mudar turno, local ou dono");

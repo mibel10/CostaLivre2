@@ -879,6 +879,18 @@ static class Jornada
         p1=p2=null;
         novo.buttonSouth.wasPressedThisFrame=true;
         Ver(!QuadroDaEspera() && p1==novo && p2==substituto,"repor dois controles simultâneos");
+        var sozinho = new Gamepad {deviceId=106};
+        Gamepad.all = new[]{sozinho};
+        Gamepad.current = sozinho;
+        CostaUi.PreferredPad = null;
+        CostaUi.ApenasTecladoNoMenuLocal = true;
+        Ver(CostaUi.MenuPad == null, "P2 não navega o menu reservado ao P1 no teclado");
+        p1 = p2 = null;
+        sozinho.buttonSouth.wasPressedThisFrame = true;
+        Time.frameCount++;
+        CostaUi.AtualizarReconexaoLocal(ref p1, ref p2, primeiroUsaTeclado:true);
+        Ver(p1 == null && p2 == sozinho && !CostaUi.Button(A,"Encerrar 2P",estilo), "reconectar único controle no P2 sem trocar P1");
+        CostaUi.ApenasTecladoNoMenuLocal = false;
         Gamepad.all=Array.Empty<Gamepad>();
         CostaUi.PreferredPad=Gamepad.current=null;
     }

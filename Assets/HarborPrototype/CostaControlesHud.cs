@@ -7,12 +7,13 @@ namespace CostaLivre
     {
         internal struct EntradaDeDupla
         {
+            internal const int Teclado = -1;
             private int um, dois;
             private bool armada;
 
             internal bool Ler(int primeiro, int segundo, bool pressionado, bool iniciou)
             {
-                if (primeiro <= 0 || segundo <= 0 || primeiro == segundo)
+                if (primeiro < Teclado || primeiro == 0 || segundo <= 0 || primeiro == segundo)
                 {
                     this = default;
                     return false;

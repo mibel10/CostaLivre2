@@ -23,6 +23,7 @@ namespace CostaLivre
         internal static void LimparOrigem() => entrada = null;
 
         internal static Gamepad PreferredPad { get; set; }
+        internal static bool ApenasTecladoNoMenuLocal { get; set; }
         internal static Gamepad PadDosAtalhos { get; set; }
         internal static bool PadValido(Gamepad pad) => pad != null && pad.added && pad.enabled;
 
@@ -44,7 +45,7 @@ namespace CostaLivre
             return false;
         }
 
-        internal static void AtualizarReconexaoLocal(ref Gamepad primeiro, ref Gamepad segundo)
+        internal static void AtualizarReconexaoLocal(ref Gamepad primeiro, ref Gamepad segundo, bool primeiroUsaTeclado = false)
         {
             // A de um controle novo ocupa uma vaga. Não entregar o mesmo A
             // ao botão "Encerrar 2P", que já pode estar com foco na TV.
@@ -55,7 +56,7 @@ namespace CostaLivre
                 {
                     if (!PadValido(pad) || pad == primeiro || pad == segundo || !pad.buttonSouth.wasPressedThisFrame)
                         continue;
-                    if (!PadValido(primeiro)) primeiro = pad;
+                    if (!primeiroUsaTeclado && !PadValido(primeiro)) primeiro = pad;
                     else if (!PadValido(segundo)) segundo = pad;
                     else break;
                     assumiu = true;
@@ -69,6 +70,7 @@ namespace CostaLivre
         {
             get
             {
+                if (ApenasTecladoNoMenuLocal) return null;
                 if (PreferredPad != null)
                 {
                     if (PadValido(PreferredPad))

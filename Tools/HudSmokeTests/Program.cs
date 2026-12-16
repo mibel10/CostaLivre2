@@ -20,6 +20,13 @@ Verificar(!dupla.Ler(10, 10, false, false), "o mesmo controle não vira dois");
 Verificar(!dupla.Ler(10, 7, true, true), "reentrada após contexto inválido exige neutral");
 Verificar(!dupla.Ler(10, 7, false, false) && dupla.Ler(10, 7, false, true), "toque breve de Menu é aceito");
 
+var conviteTeclado = new CostaControlesHud.EntradaDeDupla();
+int tecladoP1 = CostaControlesHud.EntradaDeDupla.Teclado;
+Verificar(!conviteTeclado.Ler(tecladoP1, 41, true, true), "o primeiro A só chama o P2");
+Verificar(!conviteTeclado.Ler(tecladoP1, 41, false, false), "soltura arma P2 com teclado no P1");
+Verificar(conviteTeclado.Ler(tecladoP1, 41, true, true), "novo A confirma P2 com um controle");
+Verificar(!conviteTeclado.Ler(tecladoP1, 41, true, false), "A segurado não confirma duas vezes");
+
 var gesto = new CostaControlesHud.ArrastoDoMapa();
 gesto.Iniciar(4, 43, 30);
 Verificar(gesto.Mover(44, 31, false, true, true).Marcar && !gesto.EmCurso, "toque breve");

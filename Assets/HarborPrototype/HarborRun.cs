@@ -1603,7 +1603,7 @@ namespace CostaLivre
             if (action.activeControl is UnityEngine.InputSystem.Controls.ButtonControl botao &&
                 botao.device is Gamepad pad && botao.wasPressedThisFrame)
             {
-                if (botao == pad.startButton && AceitaConviteLocal) return;
+                if (EvitarQueConviteRoubeP1(pad)) return;
                 SelecionarControleParaDicas(pad);
             }
             else if (action.activeControl is UnityEngine.InputSystem.Controls.Vector2Control eixo &&
@@ -1674,6 +1674,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            FecharConviteLocal();
             farolLocal.Suspender();
             sombrasContato.Ocultar();
             opticaDaCena.Liberar();

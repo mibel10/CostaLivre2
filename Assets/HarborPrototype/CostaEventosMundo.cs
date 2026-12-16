@@ -22,6 +22,10 @@ namespace CostaLivre
 
         private float proximoTrovao = 9f;
         private float tempoPisca;
+        // Só este controlador ativa os dois grupos e escreve nas suas luzes.
+        private bool blitzVisivel, carnavalVisivel, carnavalFixo;
+        private int faseBlitz = -1;
+        private Transform ancoraVisivel;
         private CostaPassagemBlitz passagemBlitz;
         private int ultimaSeqObjetivo;
         private Texture2D fundoHud;
@@ -102,38 +106,7 @@ namespace CostaLivre
             IntensidadeTemporal = Mathf.MoveTowards(IntensidadeTemporal, alvoTemporal, dt * 0.35f);
             tempoPisca += dt;
 
-            bool blitzAtiva = tipo == TipoEventoCidade.BlitzPolicial;
-            if (grupoBlitz.activeSelf != blitzAtiva)
-                grupoBlitz.SetActive(blitzAtiva);
-            if (blitzAtiva)
-            {
-                grupoBlitz.transform.position = new Vector3(estado.x, estado.y, estado.z);
-                if (CostaTvSettings.ReduzirClaroes)
-                {
-                    luzesBlitz[0].intensity = 1.6f;
-                    luzesBlitz[1].intensity = 1.6f;
-                }
-                else
-                {
-                    bool faseA = Mathf.FloorToInt(tempoPisca * 2f) % 2 == 0;
-                    luzesBlitz[0].intensity = faseA ? 2.6f : 0.35f;
-                    luzesBlitz[1].intensity = faseA ? 0.35f : 2.6f;
-                }
-            }
-
-            bool carnavalAtivo = tipo == TipoEventoCidade.CarnavalOrla;
-            if (grupoCarnaval.activeSelf != carnavalAtivo)
-                grupoCarnaval.SetActive(carnavalAtivo);
-            if (carnavalAtivo)
-            {
-                grupoCarnaval.transform.position = new Vector3(estado.x, estado.y, estado.z);
-                for (int i = 0; i < luzesCarnaval.Length; i++)
-                {
-                    luzesCarnaval[i].intensity = CostaTvSettings.ReduzirClaroes
-                        ? 1.8f
-                        : 1.4f + 0.7f * Mathf.Sin(tempoPisca * 3f + i * 1.4f);
-                }
-            }
+            AtualizarCenario(tipo, estado);
 
             if (tipo == TipoEventoCidade.TemporalOrla && clipTrovao != null && audioTrovao != null)
             {
@@ -158,13 +131,11 @@ namespace CostaLivre
             if (tipo == TipoEventoCidade.Nenhum || estado == null)
                 return;
 
-            Vector3 centro = new Vector3(estado.x, estado.y, estado.z);
-            float dist = Vector3.Distance(jogadorPos, centro);
-            float vel = car != null ? car.Speed : 0f;
-
             switch (tipo)
             {
                 case TipoEventoCidade.BlitzPolicial:
+                    float dist = Vector3.Distance(jogadorPos, new Vector3(estado.x, estado.y, estado.z));
+                    float vel = car != null ? car.Speed : 0f;
                     bool evadiu = passagemBlitz.Atualizar(estado.sequence, dist, nivelProcurado, vel,
                         estado.restante, out disparouBlitz);
                     if (ultimaSeqObjetivo != estado.sequence && evadiu)
@@ -183,13 +154,53 @@ namespace CostaLivre
                     break;
 
                 case TipoEventoCidade.CarnavalOrla:
-                    if (ultimaSeqObjetivo != estado.sequence && dist <= CostaEventosCidadeRegras.RaioCarnaval)
+                    if (ultimaSeqObjetivo != estado.sequence &&
+                        Vector3.Distance(jogadorPos, new Vector3(estado.x, estado.y, estado.z)) <= CostaEventosCidadeRegras.RaioCarnaval)
                     {
                         ultimaSeqObjetivo = estado.sequence;
                         concluiuObjetivo = true;
                     }
                     break;
             }
+        }
+
+        private void AtualizarCenario(TipoEventoCidade tipo, CostaEventoCidadeFrame estado)
+        {
+            bool blitz = tipo == TipoEventoCidade.BlitzPolicial;
+            bool carnaval = tipo == TipoEventoCidade.CarnavalOrla;
+            if (blitzVisivel != blitz)
+            {
+                grupoBlitz.SetActive(blitz);
+                blitzVisivel = blitz;
+                faseBlitz = -1;
+                if (blitz) ancoraVisivel = grupoBlitz.transform;
+            }
+            if (carnavalVisivel != carnaval)
+            {
+                grupoCarnaval.SetActive(carnaval);
+                carnavalVisivel = carnaval;
+                carnavalFixo = false;
+                if (carnaval) ancoraVisivel = grupoCarnaval.transform;
+            }
+            if (!blitz && !carnaval) return;
+
+            // Compare no mundo (inclusive se o pai se moveu), sem tolerância.
+            var centro = new Vector3(estado.x, estado.y, estado.z);
+            if (!ancoraVisivel.position.Equals(centro)) ancoraVisivel.position = centro;
+            bool fixo = CostaTvSettings.ReduzirClaroes;
+            if (blitz)
+            {
+                int fase = fixo ? 2 : (Mathf.FloorToInt(tempoPisca * 2f) & 1);
+                if (fase == faseBlitz) return;
+                faseBlitz = fase;
+                luzesBlitz[0].intensity = fixo ? 1.6f : fase == 0 ? 2.6f : 0.35f;
+                luzesBlitz[1].intensity = fixo ? 1.6f : fase == 0 ? 0.35f : 2.6f;
+                return;
+            }
+            if (fixo && carnavalFixo) return;
+            carnavalFixo = fixo;
+            for (int i = 0; i < luzesCarnaval.Length; i++)
+                luzesCarnaval[i].intensity = fixo ? 1.8f : 1.4f + 0.7f * Mathf.Sin(tempoPisca * 3f + i * 1.4f);
         }
 
         private void LimparRota()
@@ -371,6 +382,9 @@ namespace CostaLivre
             ultimaSeqObjetivo = 0;
             proximoTrovao = 9f;
             tempoPisca = 0f;
+            blitzVisivel = carnavalVisivel = carnavalFixo = false;
+            faseBlitz = -1;
+            ancoraVisivel = null;
             if (grupoBlitz != null)
                 grupoBlitz.SetActive(false);
             if (grupoCarnaval != null)

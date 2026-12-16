@@ -33,7 +33,8 @@ namespace CostaLivre
             internal Vector3 Point(float t) => throw new NotSupportedException();
             internal bool NearPath(Vector3 p) => throw new NotSupportedException();
         }
-        internal static bool Fits(Vector3 p) => true;
+        internal static Func<Vector3, bool> EspacoDoEnsaio;
+        internal static bool Fits(Vector3 p) => EspacoDoEnsaio?.Invoke(p) ?? true;
         internal static bool Sweep(Vector3 a, Vector3 b) => true;
         internal static Vector3 Planar(Vector3 d) => new Vector3(d.x,0,d.z).normalized;
         internal static bool TryLedge(Vector3 p,Vector3 d,bool assistido,out Ledge ledge) => throw new NotSupportedException();
@@ -130,12 +131,14 @@ namespace CostaLivre
             internal bool TryBestExit(Vector3 p, Quaternion q, int lado, out int ladoReal, out Vector3 saida)
             {
                 ladoReal = lado;
-                return TryExit(p, q, lado, out saida);
+                if (TryExit(p, q, lado, out saida)) return true;
+                ladoReal = -lado;
+                return TryExit(p, q, ladoReal, out saida);
             }
             internal bool TryExit(Vector3 p, Quaternion q, int lado, out Vector3 saida)
             {
                 saida = p + q * Vector3.right * (lado * 2.2f);
-                return true;
+                return portaBloqueada != 2 && portaBloqueada != lado;
             }
             internal bool TryBoard(Vector3 origem, Vector3 p, Quaternion q, out int lado, out Vector3 passo)
             {

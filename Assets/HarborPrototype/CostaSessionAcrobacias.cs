@@ -79,9 +79,15 @@ namespace CostaLivre
                         saida = oposta;
                     else
                     {
-                        Vector3 atras = saida - rumo * .86f;
-                        if (Supported(atras) && CostaParkour.Fits(atras) && CostaParkour.Sweep(saida, atras))
-                            saida = atras;
+                        // Um corredor estreito pode ter só um ponto de saída.
+                        // Sem outro destino livre, mantenha o segundo ocupante no banco.
+                        Vector3 destino = saida - rumo * .86f;
+                        if (!SaidaDeEjecaoLivre(saida, destino))
+                        {
+                            destino = saida + rumo * .86f;
+                            if (!SaidaDeEjecaoLivre(saida, destino)) continue;
+                        }
+                        saida = destino;
                     }
                 }
                 ladoUsado = escolhido;
@@ -102,6 +108,9 @@ namespace CostaLivre
             carro.pediuGrau = false;
             carro.speed = 0f;
         }
+
+        private static bool SaidaDeEjecaoLivre(Vector3 origem, Vector3 destino) =>
+            Supported(destino) && CostaParkour.Fits(destino) && CostaParkour.Sweep(origem, destino);
 
         private void AvancarEjecao(Peer peer, float dt, float agora)
         {

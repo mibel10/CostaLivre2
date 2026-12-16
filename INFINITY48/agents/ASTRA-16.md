@@ -12,3 +12,5 @@
 Iniciado: QA independente da revisão integrada, começando por controles, morte, colisão e destructibles. Nenhum teste concluído ainda nesta frente.
 
 Lote 1 `700ae699a683ce6fea1e35b19ab5f52dcb5a0771`: `Tools/CampaignSmokeTests/testar_recados.py`. 6.013 verificações da fala e WAVs reais. QA anterior: 61/61 sessão e matriz KCP 15/15; revisa save agora.
+
+Aprovou exatamente a correção que entrou em `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76`; revisou lógica de host, reabrir/selecionar e casos de discos temporários, sem P0/P1 novo. Matriz 15/15 fases e 71/71 sessões na revisão independente.

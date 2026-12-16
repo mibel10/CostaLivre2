@@ -18,3 +18,6 @@
 
 | Em revisão, sem publicar | Na primeira migração de saves, geração antiga podia entrar quando a atual estivesse travada | 16 reproduziu com legado .old e preferências antigas; deve retornar a 01 |
 | Em investigação | Android #62 compilou IL2CPP; plugin Gradle Android 9.1.1 não resolveu | 03 verifica conectividade com Maven oficial e versão da Unity |
+
+| Corrigido em bancada | Após falha de leitura, primeira migração podia usar progresso antigo | `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76`: bloqueio, recuperação expressa por reabertura e preservação dos outros slots, ver 17 e QA16 |
+| Corrigido em bancada | Falha de síntese roubava voz de efeitos; alerta mudo diminuía trilha | `6ea61b14905fde582afd68da878376ddc5201ab4` e `0adafff25eb04620c6e9da28f138693bf7312ca6` |

@@ -27,3 +27,7 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - GPS: 17.952 Xbox, 21.677 Android, 17.948 padrão em lógica simulada. Radar 314.893; HUD 628.822 mais 78 checagens diagnóstico. Transporte/serviços na última aceitação: 70/70, 167 conexões iniciais, 47 retomadas, 15.531 passos, sem Unity Player ou rede pública.
 
 - Mapa controle: Xbox 17.966, Android 21.692, padrão 17.962 checagens. Áudio: 18/18 com criação/escrita de clipe simulada; não é áudio real da Unity. Óptica: 24.568; 60 mil amostras sem bytes gerenciados. Contêiner 1.272 vértices e 720 triângulos, uma peça de grupo e AABB/BoxCollider mantidos. Grade Android: 10 testes do pipeline, não valida repositório no runner real.
+
+- Revisão independente do save: 11/11 migração de primeira gravação, 72 reaberturas/1.524 verificações de checkpoint/slots, 8 reaberturas no mesmo processo, host local cobriu legado e leitura transacional, sem usar saves reais. Revisão 17 pós-abertura: 36/36 bloqueios do writer-lock/.0/.1; 594 verificações.
+- Integração final local: 71/71 sessões, 167 conexões iniciais, 47 retomadas e 15.833 passos (loopback e KCP simulado). QA independente também relata 15/15 matriz de perda/latência e 6 perfis Roslyn. Sem Unity Player e sem build desta revisão.
+- Efeitos: 3 casos de falha de síntese com 600 chamadas cada; 12 decisões de volume de 4 alertas com mudo/retomada. Áudio simulado.

@@ -61,3 +61,5 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 - Android pré-resolve AGP oficial antes da Unity (`b2f5e54c977bdb8676885086b5815ce8e5bce19e`); Android #65 run 49717749726 já disparada por autorização anterior. Ainda sem APK nesta revisão.
 - Contêineres do cais com corrugação e trancas assentes (`751399d6dd60172569a9a276f173100d9daa3a3e`); fallback leve de névoa cobre objetos antes do far clip (`e31c16a7a32d8ede1fc4614789720d7ad757ccb6`).
 - Total: 37 commits de código, testes e CI excluindo checkpoints. Windows #61: ZIP da base anterior. Xbox #64 e Android #65 em andamento. Save ainda retido para rever host/migração.
+
+- 40 commits de código/testes/CI. Save e migração publicados juntos em `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76` após duas revisões independentes da recuperação; 11/11 de migração, 71/71 sessão. Banco de efeitos preserva vozes se síntese falhar (`6ea61b14905fde582afd68da878376ddc5201ab4`), alertas mudos não abaixam trilha (`0adafff25eb04620c6e9da28f138693bf7312ca6`).

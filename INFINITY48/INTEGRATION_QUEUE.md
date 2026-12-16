@@ -23,3 +23,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 12.1 e 13.1 integrados. 12.2 controle e 15.1 áudio aguardam nova rodada. 14 faz prova visual; 17 pegou o P1 de save, mantenha o patch fora da main até revisão 16 e regressão 11/11. Android: 03 trata o preflight, sem nova tentativa ainda.
 
 - 12.2, 13.2, 15.1, 15.2, 03 CI, 14.1 e 06.2 integrados. 15.3 aguarda validação. 17 e 16 revisam migração de saves, 11/11 no canário corrigido mas pendente revisão final integrada e host. Não publique em partes.
+
+- Save `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76` integrado em uma unidade, aprovado pela 16 e pelo coordenador. Não aplicar os patches parciais anteriores. Próximo: checklist real de Unity/Player com saves de teste e P2 de aviso de seleção incerta. Áudio 15.3/15.4 integrados.

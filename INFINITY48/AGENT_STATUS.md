@@ -19,3 +19,5 @@ Checkpoint: 01 terminou a segunda passagem e o save segue sob revisão de 16. 09
 Agora todas as 18 especialidades tiveram ao menos uma inicialização. Ativos: 03, 12, 13, 14, 15, 17. 16 encerrou matriz de revisão e aguarda o pacote de correção de save. 17 coordena a correção de migração.
 
 Após rotação: 03, 06, 13 e 14 encerraram suas rodadas. Ativos: 04, 05, 12, 15, 16, 17. Já foram usados todos os 18 auxiliares solicitados, em ondas; sem execução contínua presumida.
+
+Após fechamento da 15, 02 retomou investigação de bloqueio de combate/missões. Ativos: 02, 04, 05, 12, 16 e 17. 18 mobilizados; sem afirmar horas efetivas de processamento.

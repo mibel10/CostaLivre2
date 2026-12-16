@@ -8,3 +8,5 @@
 - Xbox #63 segunda tentativa: Unity compilou, a conferência de download encontrou executável ausente no pacote. Sem APPX publicado; correção segue no acompanhamento separado.
 
 - Save: após uma correção no fluxo principal, QA achou outro P1 isolado na primeira migração de preferências/legado com leitura bloqueada. Ambos os patches permanecem fora da main até a correção de migração.
+
+- O bloqueio P1 de migração foi resolvido e aprovado em bancada; não há alegação de validação em multiplataforma real. P2 pré-existente do seletor ocupado ainda carece de aviso/releitura no Player.

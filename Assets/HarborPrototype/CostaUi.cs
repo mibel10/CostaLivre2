@@ -148,12 +148,6 @@ namespace CostaLivre
             Gamepad pad = MenuPad;
             int controle = pad?.deviceId ?? -1;
             bool trocouPad = ultimoControle != controle;
-            if (trocouPad && !focoTeclado)
-            {
-                active = false;
-                sliderEmEdicao = null;
-                previousDirection = Vector2.zero;
-            }
             ultimoControle = controle;
             Mouse mouseInput = Mouse.current;
             bool mouseReal = !Xbox && mouseInput != null && (mouseInput.delta.ReadValue().sqrMagnitude >= 9f ||
@@ -165,6 +159,15 @@ namespace CostaLivre
             bool cliquePad = pad != null && pad.buttonSouth.wasPressedThisFrame;
             if (mouseReal || cliquePad || move.sqrMagnitude >= .20f)
                 focoTeclado = false;
+            // Primeiro decida quem assumiu o foco. Um controle conectado em repouso
+            // preserva a edição pelo teclado; se assumir já com A/eixo ativo,
+            // não herda a confirmação nem o ajuste que pertenciam ao teclado.
+            if (trocouPad && !focoTeclado)
+            {
+                active = false;
+                sliderEmEdicao = null;
+                previousDirection = Vector2.zero;
+            }
             bool iniciouTeclado = false;
             int limite = 0;
             int passoTab = percurso.Ler(Xbox && pad != null ? pad.rightStick.ReadValue().y : 0f, Time.unscaledTime,

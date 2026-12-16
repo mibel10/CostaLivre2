@@ -183,6 +183,36 @@ static class Jornada
             Compra("Comprar",112,false,true) && !Compra("Confirmar",112.04f,false,true) &&
             Compra("Confirmar",112.5f,false,true),"confirmação conserva foco e rejeita clique duplo");
         CostaUi.EstiloDeServico=null;
+        // O teclado já tem foco quando um controle entra com A pressionado.
+        // O clique de chegada não pode confirmar a opção nem abrir a régua.
+        Keyboard.current=new();
+        Quadro();
+        Keyboard.current.homeKey.wasPressedThisFrame=true;
+        Quadro();
+        Ver(CostaUi.Hovering(A),"foco do teclado antes de conectar o controle");
+        Keyboard.current=new();
+        Gamepad.current=new(){buttonSouth=new(){wasPressedThisFrame=true,isPressed=true}};
+        Ver(Quadro()==0,"controle novo não confirma escolha do teclado");
+        Gamepad.current.buttonSouth=new();
+        Quadro();
+        Gamepad.current.buttonSouth.wasPressedThisFrame=true;
+        Ver(Quadro()==1,"segunda confirmação intencional no controle");
+        Gamepad.current=null;
+        Keyboard.current.tabKey.wasPressedThisFrame=true;
+        Quadro(); Quadro();
+        Ver(CostaUi.Hovering(Regua),"teclado volta à régua");
+        Keyboard.current=new();
+        Keyboard.current.enterKey.wasPressedThisFrame=true;
+        Quadro();
+        Ver(CostaUi.EditandoSlider,"editando com teclado");
+        Keyboard.current=new();
+        float valorAnterior=valor;
+        Gamepad.current=new();
+        Quadro();
+        Ver(CostaUi.EditandoSlider && valor==valorAnterior,"controle ocioso preserva edição pelo teclado");
+        Gamepad.current=new(){deviceId=2,leftStick=new(){value=new(1,0)}};
+        Quadro();
+        Ver(!CostaUi.EditandoSlider && valor==valorAnterior,"troca de controle não desloca ajuste do teclado");
     }
 
     static void Controle()

@@ -141,24 +141,38 @@ namespace CostaLivre
 
                 int cameraId = camera.GetInstanceID();
                 bool cut = cutCamera == cameraId && cutFrame == Time.frameCount;
+                bool pausado = MeterPaused;
                 bool continuing = CostaClimaVisual.PodeAdaptar(cameraId, lastCamera, world, lastWorld,
-                    Time.frameCount, lastFrame, Time.unscaledDeltaTime, cut, MeterPaused);
+                    Time.frameCount, lastFrame, Time.unscaledDeltaTime, cut, pausado);
                 lastFrame = Time.frameCount;
                 lastWorld = world;
                 lastCamera = cameraId;
 
                 RTHandle anterior = history[fotometro.Leitura];
-                bool disponivel = MeterPaused && continuing && anterior.rt != null && anterior.rt.IsCreated();
-                continuing = CostaClimaVisual.HistoricoDisponivel(continuing, MeterPaused, disponivel);
-                TextureHandle previous = graph.ImportTexture(anterior);
-                TextureHandle current = previous;
-                if (fotometro.Gravar(continuing, MeterPaused, disponivel))
+                bool criada = continuing && anterior.rt != null && anterior.rt.IsCreated();
+                TextureHandle current;
+                if (fotometro.Gravar(continuing, pausado, criada, out bool lerAnterior))
                 {
-                    current = graph.ImportTexture(history[fotometro.Leitura]);
-                    Draw(graph, "Costa scene luminance", 0, color, current, previous, History,
-                        parameters: new Vector4(Mathf.Min(Time.unscaledDeltaTime, 0.1f), continuing ? 1 : 0,
-                            MeterPaused ? 1 : 0, 0));
+                    RTHandle novo = history[fotometro.Leitura];
+                    var destino = novo.rt;
+                    if (destino != null && (destino.IsCreated() || destino.Create()))
+                    {
+                        current = graph.ImportTexture(novo);
+                        var previous = lerAnterior ? graph.ImportTexture(anterior) : graph.defaultResources.blackTexture;
+                        Draw(graph, "Costa scene luminance", 0, color, current, previous, History,
+                            parameters: new Vector4(Mathf.Min(Time.unscaledDeltaTime, 0.1f), lerAnterior ? 1 : 0,
+                                pausado ? 1 : 0, 0));
+                    }
+                    else
+                    {
+                        // EV zero já existe no grafo. Preserve cor e névoa
+                        // em vez de importar uma superfície cuja criação falhou.
+                        current = graph.defaultResources.blackTexture;
+                        lastFrame = -2;
+                    }
                 }
+                else
+                    current = graph.ImportTexture(anterior);
 
                 TextureHandle scattering = TextureHandle.nullHandle;
                 Vector4 composite = default;

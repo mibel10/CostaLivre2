@@ -105,27 +105,46 @@ for (int bits = 0; bits <= ushort.MaxValue; ++bits)
         "Cópia congelada precisa ser idempotente em FP16.");
 }
 
-Confere(!CostaClimaVisual.HistoricoDisponivel(true, true, false), "Sem textura criada, remedir logo na retomada da pausa.");
-Confere(CostaClimaVisual.HistoricoDisponivel(true, true, true), "O mesmo histórico ainda criado continua congelável.");
-Confere(CostaClimaVisual.HistoricoDisponivel(true, false, false), "Não mudar o fluxo normal da medição ativa.");
-Confere(!CostaClimaVisual.HistoricoDisponivel(false, true, true), "Não reabrir o histórico de uma câmera anterior.");
 var medidor = new CostaClimaVisual.HistoricoDoFotometro();
-Confere(medidor.Leitura == 1 && medidor.Gravar(false, false, false) && medidor.Leitura == 0,
+Confere(medidor.Leitura == 1 && medidor.Gravar(false, false, false, out bool leu) && !leu && medidor.Leitura == 0,
     "Primeira exposição.");
 int escritasNaPausa = 0;
 for (int i = 0; i < 600; i++)
 {
-    if (medidor.Gravar(true, true, true)) escritasNaPausa++;
-    Confere(medidor.Leitura == 1, "Manter a textura que recebeu a primeira cópia congelada.");
+    if (medidor.Gravar(true, true, true, out leu)) escritasNaPausa++;
+    Confere(leu && medidor.Leitura == 1, "Manter a textura que recebeu a primeira cópia congelada.");
 }
 Confere(escritasNaPausa == 1, "Sem novas cópias da mesma exposição durante a pausa.");
-Confere(medidor.Gravar(true, true, false) && medidor.Leitura == 0, "Textura perdeu o conteúdo.");
-Confere(medidor.Gravar(false, true, true) && medidor.Leitura == 1, "Nova câmera ou quadro perdido na pausa.");
-Confere(medidor.Gravar(true, true, true) && medidor.Leitura == 0, "Primeiro congelamento da câmera nova.");
-Confere(!medidor.Gravar(true, true, true) && medidor.Leitura == 0, "Foto contínua.");
-Confere(medidor.Gravar(true, false, true) && medidor.Leitura == 1, "Retomar sem ler um EV antigo.");
-Confere(medidor.Gravar(true, false, true) && medidor.Leitura == 0, "Manter medição em movimento.");
-Confere(medidor.Gravar(true, true, true) && medidor.Leitura == 1, "Novo ciclo de pausa.");
+Confere(medidor.Gravar(true, true, false, out leu) && !leu && medidor.Leitura == 0, "Textura perdeu o conteúdo.");
+Confere(medidor.Gravar(false, true, true, out leu) && !leu && medidor.Leitura == 1, "Nova câmera ou quadro perdido na pausa.");
+Confere(medidor.Gravar(true, true, true, out leu) && leu && medidor.Leitura == 0, "Primeiro congelamento da câmera nova.");
+Confere(!medidor.Gravar(true, true, true, out leu) && leu && medidor.Leitura == 0, "Foto contínua.");
+Confere(medidor.Gravar(true, false, true, out leu) && leu && medidor.Leitura == 1, "Retomar sem ler um EV antigo.");
+Confere(medidor.Gravar(true, false, true, out leu) && leu && medidor.Leitura == 0, "Manter medição em movimento.");
+Confere(medidor.Gravar(true, false, false, out leu) && !leu && medidor.Leitura == 1,
+    "Perda de superfície durante quadros consecutivos ainda exige remedição.");
+Confere(medidor.Gravar(false, false, true, out leu) && !leu && medidor.Leitura == 0,
+    "Se a criação falhar, o quadro seguinte não adapta a partir do alvo anterior.");
+Confere(medidor.Gravar(true, true, true, out leu) && leu && medidor.Leitura == 1, "Novo ciclo de pausa.");
+
+// Compare o caminho original para toda sequência que possui histórico válido.
+// Alterar o agendamento ou o índice nesse caso alteraria a cor sem motivo.
+bool congelava = false;
+int escritaAntiga = 0, iguais = 0;
+var medidorAB = new CostaClimaVisual.HistoricoDoFotometro();
+var sorte = new Random(2039);
+for (int quadro = 0; quadro < 120000; ++quadro)
+{
+    bool continuo = quadro > 0 && sorte.Next(10) > 0;
+    bool pausa = sorte.Next(4) != 0;
+    bool copiar = !(continuo && pausa && congelava);
+    congelava = continuo && pausa;
+    if (copiar) escritaAntiga = 1 - escritaAntiga;
+    Confere(medidorAB.Gravar(continuo, pausa, true, out leu) == copiar &&
+        medidorAB.Leitura == 1 - escritaAntiga && leu == continuo, "Fotômetro válido mudou.");
+    iguais++;
+}
+Console.WriteLine($"Fotômetro: {iguais} quadros com histórico válido preservaram leitura, escrita e pausa.");
 
 // Um perfil anterior pode trazer EV finito mas fora da faixa. O primeiro
 // quadro (inclusive com dt=0) já precisa ser seguro para o pós-processamento.

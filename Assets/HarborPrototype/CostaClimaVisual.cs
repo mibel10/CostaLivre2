@@ -122,24 +122,21 @@ namespace CostaLivre
             return .75f + .30f * dia + (1f - dia) * Unidade(molhado) * (.15f - .06f * Unidade(nuvens));
         }
 
-        // Na perda do RT de 1×1 (por exemplo depois de suspender), o
-        // primeiro quadro pausado precisa medir em vez de ler exposição vazia.
-        internal static bool HistoricoDisponivel(bool continuo, bool pausado, bool texturaCriada) =>
-            continuo && (!pausado || texturaCriada);
-
         // Meter saneia e limita o EV na primeira cópia congelada. As próximas
-        // só repetiriam a mesma conversão FP16. Manter o índice da textura
-        // lida até gravar de novo; não alternar para um histórico antigo.
+        // só repetiriam a mesma conversão FP16. Manter a textura já gravada.
         internal struct HistoricoDoFotometro
         {
             private int escrita;
             private bool copiaCongelada;
             internal int Leitura => 1 - escrita;
 
-            internal bool Gravar(bool continuo, bool pausado, bool disponivel)
+            internal bool Gravar(bool continuo, bool pausado, bool texturaCriada, out bool lerAnterior)
             {
-                bool congelar = continuo && pausado;
-                bool manter = congelar && copiaCongelada && disponivel;
+                // A superfície pode se perder mesmo sem pular um quadro ao
+                // retomar. Histórico ausente exige medir, em movimento ou pausa.
+                lerAnterior = continuo && texturaCriada;
+                bool congelar = lerAnterior && pausado;
+                bool manter = congelar && copiaCongelada;
                 copiaCongelada = congelar;
                 if (manter) return false;
                 escrita = 1 - escrita;

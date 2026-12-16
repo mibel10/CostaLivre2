@@ -104,7 +104,7 @@ namespace CostaLivre
         private void PoseSteering() {}
         private float frontDamage, rearDamage, FuelBurnTimer;
         private bool FuelBurning;
-        private int ignicoes;
+        private int ignicoes, ArmorLevel;
         private void EnsureFuelFlame(bool ativar) { if (ativar) ignicoes++; }
         private sealed class Trafego { internal CostaVehicle[] VehiclesForAudio; }
         private Trafego traffic;
@@ -299,6 +299,11 @@ namespace CostaLivre
                 Exigir(limite > .5f && limite < .6f, $"parede omitida pelo primeiro lote ({n})");
             }
             Exigir(Sondas.BuscasCurtas == 1, "reúso do buffer ampliado");
+            var reforcado = new CostaVehicle { ArmorLevel = 1 };
+            reforcado.AvaliarIncendioPorImpacto(28f);
+            Exigir(!reforcado.FuelBurning, "carro reforçado usa seu próprio limiar");
+            reforcado.AvaliarIncendioPorImpacto(33f);
+            Exigir(reforcado.FuelBurning, "carro reforçado não é invulnerável");
             TestarCombustao();
             TestarExpulsao();
             TestarSaidaComSobreposicao();

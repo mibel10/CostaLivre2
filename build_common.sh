@@ -6,8 +6,14 @@ BUILDS_DIR="$PROJECT_ROOT/Builds"
 mkdir -p "$BUILDS_DIR"
 
 resolve_unity() {
-    if [[ -n "${UNITY_EXE:-}" && -x "$UNITY_EXE" ]]; then
-        echo "$UNITY_EXE"
+    if [[ -n "${UNITY_EXE:-}" && -f "$UNITY_EXE" && -x "$UNITY_EXE" ]]; then
+        # O build muda para PROJECT_ROOT antes de iniciar o Editor. Um caminho
+        # relativo deve continuar apontando para o binário escolhido pelo usuário.
+        if [[ "$UNITY_EXE" == /* ]]; then
+            printf '%s\n' "$UNITY_EXE"
+        else
+            printf '%s/%s\n' "$PWD" "$UNITY_EXE"
+        fi
         return 0
     fi
 

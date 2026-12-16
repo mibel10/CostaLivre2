@@ -378,18 +378,24 @@ namespace CostaLivre
                     transformDirty = true;
                 }
 
-                for (int f = 0; f < b.RoomDoors.Length; f++)
+                if (b.PortasEmRepouso != state.roomDoors)
                 {
-                    Transform hinge = b.RoomDoors[f];
-                    if (hinge == null)
-                        continue;
-                    float target = (state.roomDoors & (1 << f)) != 0 ? 1 : 0;
-                    float roomDoor = Mathf.MoveTowards(b.RoomDoorVisual[f],target,delta*3.1f);
-                    if (roomDoor == b.RoomDoorVisual[f])
-                        continue;
-                    b.RoomDoorVisual[f] = roomDoor;
-                    hinge.rotation = Quaternion.Euler(0,92*Mathf.SmoothStep(0,1,roomDoor),0);
-                    transformDirty = true;
+                    bool prontas = true;
+                    for (int f = 0; f < b.RoomDoors.Length; f++)
+                    {
+                        Transform hinge = b.RoomDoors[f];
+                        if (hinge == null)
+                            continue;
+                        float target = (state.roomDoors & (1 << f)) != 0 ? 1 : 0;
+                        float roomDoor = Mathf.MoveTowards(b.RoomDoorVisual[f],target,delta*3.1f);
+                        if (roomDoor != target) prontas = false;
+                        if (roomDoor == b.RoomDoorVisual[f])
+                            continue;
+                        b.RoomDoorVisual[f] = roomDoor;
+                        hinge.rotation = Quaternion.Euler(0,92*Mathf.SmoothStep(0,1,roomDoor),0);
+                        transformDirty = true;
+                    }
+                    b.PortasEmRepouso = prontas ? state.roomDoors : null;
                 }
 
                 if (b.Cab == null)
@@ -419,16 +425,24 @@ namespace CostaLivre
                     effects?.PlayAt(CostaEffects.Cue.LiftChime,b.Cab.position,.23f);
                 if (!state.moving)
                     b.DisplayFloor = state.target;
+                // O destino pode chegar pela rede antes da cabine interpolada.
+                // Só abra o portão se ela já alcançou a tolerância do patamar.
+                int patamar = !state.moving && Mathf.Abs(p.Y(state.target) - height) < .04f ? state.target : -1;
+                if (b.PatamarEmRepouso == patamar)
+                    continue;
+                bool portoesProntos = true;
                 for (int level = 0; level < b.Gates.Length; level++)
                 {
-                    float gate = Mathf.MoveTowards(b.GateVisual[level],
-                        !state.moving && state.target == level && Mathf.Abs(p.Y(level)-height)<.04f ? 1 : 0, delta*2.9f);
+                    float alvo = patamar == level ? 1f : 0f;
+                    float gate = Mathf.MoveTowards(b.GateVisual[level], alvo, delta*2.9f);
+                    if (gate != alvo) portoesProntos = false;
                     if (gate == b.GateVisual[level])
                         continue;
                     b.GateVisual[level] = gate;
                     RaiseShutter(b.Gates[level],new Vector3(p.Cabin(0).x,p.Y(level),p.ShaftFront),2.22f,gate);
                     transformDirty = true;
                 }
+                b.PatamarEmRepouso = portoesProntos ? patamar : null;
             }
             if (transformDirty)
             {

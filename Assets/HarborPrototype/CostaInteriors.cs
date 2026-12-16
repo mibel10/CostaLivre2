@@ -58,6 +58,9 @@ namespace CostaLivre
             internal Transform[] Gates;
             internal Transform[] RoomDoors;
             internal float[] RoomDoorVisual;
+            // Nulo durante a animação: uma inversão a meio curso também deve
+            // recalcular a pose. Não faz parte do estado replicado.
+            internal int? PortasEmRepouso, PatamarEmRepouso;
             internal Transform Cab;
             internal float DoorVisual;
             internal float CabVisual;
@@ -173,6 +176,7 @@ namespace CostaLivre
                 art.Acoustics.MarcarMaterialSonoro(folha, CostaWorldDamage.Surface.Wood);
                 art.Part(hinge,PrimitiveType.Cube,"Room lever",new(-.075f,-.05f,-1.30f),new(.11f,.04f,.14f),Metal);
                 building.RoomDoors[f] = hinge;
+                building.PortasEmRepouso = null;
             }
             Vector3 chair = p.Chair(f);
             Solid("Seat upholstered base", chair + Vector3.up * .21f, new(.64f,.42f,.63f), p.Accent);
@@ -330,6 +334,7 @@ namespace CostaLivre
                 new(.36f,2.9f,p.Back-p.ShaftFront), Metal);
             building.Gates = new Transform[p.Levels + 1];
             building.GateVisual = new float[p.Levels + 1];
+            building.PatamarEmRepouso = null;
             for (int f = 0; f <= p.Levels; f++)
             {
                 float y = p.Y(f);

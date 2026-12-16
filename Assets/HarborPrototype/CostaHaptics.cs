@@ -16,7 +16,7 @@ namespace CostaLivre
         private float nextBeat, proximoImpacto;
         private int previousHealth = -1;
         private Vector2 motors;
-        private bool mobile;
+        private bool mobile, pulsosPendentes;
         private float nextMobilePulse, lastMobileAmplitude;
         private readonly CostaAndroidHaptics android = new();
 
@@ -37,6 +37,7 @@ namespace CostaLivre
             if (CostaControlesHud.ManterPico(atual.Strength, strength, agora - atual.Started, Durations[(int)cue]))
                 return;
             atual = new Pulse { Started = agora, Strength = Mathf.Clamp01(strength) };
+            pulsosPendentes = true;
         }
 
         internal void Colisao(float velocidade, float perda, float resposta = 1f)
@@ -79,8 +80,18 @@ namespace CostaLivre
                     Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(1, 45, previousHealth - health)));
             previousHealth = health;
 
+            bool batimento = health is > 0 and <= 25;
+            // Validar troca/desconexão e dano antes do atalho. Um motor ainda
+            // ligado deve passar pelo envio normal, inclusive para voltar a zero.
+            if (!batimento && !pulsosPendentes &&
+                (mobile || motor == 0f && derrapagem == 0f && motors == Vector2.zero))
+            {
+                nextBeat = 0f;
+                return;
+            }
+
             float now = Time.unscaledTime;
-            if (health is > 0 and <= 25)
+            if (batimento)
             {
                 float urgency = 1f - health / 25f;
                 if (now >= nextBeat)
@@ -97,21 +108,30 @@ namespace CostaLivre
 
             if (mobile)
             {
-                UpdateMobile(now, intensidade);
+                if (pulsosPendentes)
+                    UpdateMobile(now, intensidade);
                 return;
             }
 
-            float marcha = .65f + .35f * Mathf.Sin(now * (lancha ? 23f : 37f));
+            float marcha = motor == 0f && derrapagem == 0f ? 1f : .65f + .35f * Mathf.Sin(now * (lancha ? 23f : 37f));
             Vector2 output = new Vector2(motor * .19f * marcha, motor * (lancha ? .045f : .087f));
             output = Vector2.Max(output, new Vector2(.11f * derrapagem, .21f * derrapagem * marcha));
-            for (int i = 0; i < pulses.Length; i++)
+            int limite = pulsosPendentes ? pulses.Length : 0;
+            pulsosPendentes = false;
+            for (int i = 0; i < limite; i++)
             {
                 Pulse pulse = pulses[i];
+                if (pulse.Strength <= 0f)
+                    continue;
                 float duration = (Cue)i == Cue.VehicleImpact
                     ? Mathf.Lerp(.105f, .285f, pulse.Strength / .65f) : Durations[i];
                 float age = (now - pulse.Started) / duration;
-                if (pulse.Strength <= 0 || age >= 1f)
+                if (age >= 1f)
+                {
+                    pulses[i] = default;
                     continue;
+                }
+                pulsosPendentes = true;
                 Vector2 envelope = Envelope((Cue)i, age) * pulse.Strength;
                 output = Vector2.Max(output, envelope);
             }
@@ -127,6 +147,7 @@ namespace CostaLivre
         // If multiple cues start together, play only the meaningful strongest one.
         private void UpdateMobile(float now, float intensity)
         {
+            pulsosPendentes = false;
             float best = 0f;
             int duration = 0, bestIndex = -1;
             for (int i = 0; i < pulses.Length; i++)
@@ -186,6 +207,7 @@ namespace CostaLivre
                 for (int i = 0; i < pulses.Length; i++)
                     if ((Cue)i is not (Cue.VehicleImpact or Cue.Impact))
                         pulses[i] = default;
+                pulsosPendentes = pulses[(int)Cue.Impact].Strength > 0f || pulses[(int)Cue.VehicleImpact].Strength > 0f;
                 return;
             }
             Array.Clear(pulses, 0, pulses.Length);
@@ -208,7 +230,7 @@ namespace CostaLivre
                 return;
             if (mobile)
                 android.Stop();
-            mobile = false;
+            mobile = pulsosPendentes = false;
             nextMobilePulse = lastMobileAmplitude = 0f;
             if (device?.added == true && motors != Vector2.zero)
                 device.SetMotorSpeeds(0, 0);

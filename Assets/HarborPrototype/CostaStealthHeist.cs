@@ -23,6 +23,16 @@ namespace CostaLivre
         private sealed class Resident
         {
             internal HarborCharacter Body;
+            internal CostaNpcReactions Reacao;
+
+            // A raiz do morador é fixa. Resolva de novo só se o componente foi removido.
+            internal CostaNpcReactions ReacaoAtual()
+            {
+                if (Reacao == null)
+                    Reacao = Body?.Root?.GetComponent<CostaNpcReactions>();
+                return Reacao;
+            }
+
             internal Vector3 Home;
             internal Vector3 PatrolA, PatrolB;
             internal Vector3 CurrentPos;
@@ -261,12 +271,14 @@ namespace CostaLivre
             if (look != null) body.WearTexture(look);
             art.VestirCena(body, guard ? "Marujo" : "Passeio",
                 guard ? new Color(.149f,.211f,.29f) : new Color(.509f,.388f,.287f));
-            CostaNpcReactions.Attach(body.Root.gameObject, body, guard ? 85f : 55f, guard ? 0.85f : 0.3f, canDropCash: !guard);
+            var reacao = CostaNpcReactions.Attach(body.Root.gameObject, body, guard ? 85f : 55f,
+                guard ? 0.85f : 0.3f, canDropCash: !guard);
             body.Root.gameObject.SetActive(false);
 
             house.Residents.Add(new Resident
             {
                 Body = body,
+                Reacao = reacao,
                 Home = home,
                 PatrolA = a,
                 PatrolB = b,
@@ -352,10 +364,10 @@ namespace CostaLivre
                 House h = houses[i];
                 if (h.LinkedEstateIndex >= 0 && jobs.Owned(h.LinkedEstateIndex))
                     continue;
-                if (h.ResetAt > 0f && Time.time >= h.ResetAt && (h.Center - playerPos).sqrMagnitude > 22f * 22f)
+                float dSq = (h.Center - playerPos).sqrMagnitude;
+                if (h.ResetAt > 0f && Time.time >= h.ResetAt && dSq > 22f * 22f)
                     ResetHouse(h);
 
-                float dSq = (h.Center - playerPos).sqrMagnitude;
                 if (dSq < bestDistSq)
                 {
                     bestDistSq = dSq;
@@ -503,8 +515,9 @@ namespace CostaLivre
             // Door breach prompt & actions (for locked houses)
             if (!active.Unlocked && (playerPos - active.DoorPos).sqrMagnitude <= 2.35f * 2.35f)
             {
-                Prompt = L($"[{usarAtalho}] Pick lock  ·  [{chutarAtalho}] Kick door (loud)",
-                    $"[{usarAtalho}] Usar gazua  ·  [{chutarAtalho}] Chutar porta (barulho)");
+                Prompt = Portuguese
+                    ? $"[{usarAtalho}] Usar gazua  ·  [{chutarAtalho}] Chutar porta (barulho)"
+                    : $"[{usarAtalho}] Pick lock  ·  [{chutarAtalho}] Kick door (loud)";
                 if (interactPressed)
                 {
                     StartLockpick(activeHouse, null, 2);
@@ -530,9 +543,12 @@ namespace CostaLivre
                     if ((playerPos - item.Position).sqrMagnitude <= 2.0f * 2.0f)
                     {
                         bool lockedSafe = item.IsSafe && !item.Unlocked;
-                        Prompt = lockedSafe
-                            ? L($"[{usarAtalho}] Crack {item.NameEn} (${item.Value})", $"[{usarAtalho}] Abrir {item.NamePt} (${item.Value})")
-                            : L($"[{usarAtalho}] Take {item.NameEn} (${item.Value})", $"[{usarAtalho}] Pegar {item.NamePt} (${item.Value})");
+                        if (lockedSafe)
+                            Prompt = Portuguese ? $"[{usarAtalho}] Abrir {item.NamePt} (${item.Value})"
+                                : $"[{usarAtalho}] Crack {item.NameEn} (${item.Value})";
+                        else
+                            Prompt = Portuguese ? $"[{usarAtalho}] Pegar {item.NamePt} (${item.Value})"
+                                : $"[{usarAtalho}] Take {item.NameEn} (${item.Value})";
                         if (interactPressed)
                         {
                             if (lockedSafe)
@@ -552,7 +568,7 @@ namespace CostaLivre
             for (int r = 0; r < active.Residents.Count; r++)
             {
                 Resident res = active.Residents[r];
-                var reaction = res.Body?.Root?.GetComponent<CostaNpcReactions>();
+                var reaction = res.ReacaoAtual();
                 if (reaction != null && (!reaction.Alive || reaction.IsLaunched || reaction.IsIntimidated))
                     continue;
                 float distToPlayer = Vector3.Distance(res.CurrentPos, playerPos);
@@ -594,12 +610,13 @@ namespace CostaLivre
                 }
 
                 // Vision cone check (~65 deg, 11m, Linecast occlusion by walls/furniture)
+                Quaternion orientacao = Quaternion.Euler(0f, res.Yaw, 0f);
                 bool seesPlayer = false;
                 if (!res.Sleeping && inside && distToPlayer <= VisionRange)
                 {
                     Vector3 eye = res.CurrentPos + Vector3.up * 1.52f;
                     Vector3 toPlayer = playerChest - eye;
-                    Vector3 forward = Quaternion.Euler(0f, res.Yaw, 0f) * Vector3.forward;
+                    Vector3 forward = orientacao * Vector3.forward;
                     if (Vector3.Dot(forward, toPlayer.normalized) >= VisionCosHalfAngle)
                     {
                         if (!Physics.Linecast(eye, playerChest, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -626,7 +643,7 @@ namespace CostaLivre
                 }
 
                 res.Body.Root.position = res.CurrentPos;
-                res.Body.Root.rotation = Quaternion.Euler(0f, res.Yaw, 0f);
+                res.Body.Root.rotation = orientacao;
                 res.Body.AmostrarRepousoDeNpc(moving ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle,
                     distToPlayer * distToPlayer, res.Sleeping);
             }
@@ -642,6 +659,7 @@ namespace CostaLivre
 
             House active = houses[activeHouse];
 
+            Texture2D branco = null;
             // 1. Resident overhead suspicion tags
             for (int r = 0; r < active.Residents.Count; r++)
             {
@@ -658,16 +676,17 @@ namespace CostaLivre
                     : res.Suspicion > 0.05f ? $"{Mathf.RoundToInt(res.Suspicion * 100f)}%"
                     : (res.IsGuard ? L("Guard", "Segurança") : L("Resident", "Morador"));
 
+                branco ??= Texture2D.whiteTexture;
                 GUI.color = new Color(0.05f, 0.08f, 0.11f, 0.78f);
-                GUI.DrawTexture(new Rect(x - w * 0.5f - 2, y - 18, w + 4, 26), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x - w * 0.5f - 2, y - 18, w + 4, 26), branco);
                 GUI.color = Color.white;
                 GUI.Label(new Rect(x - w * 0.5f, y - 17, w, 15), label, tagStyle);
                 GUI.color = new Color(0.18f, 0.22f, 0.25f, 0.9f);
-                GUI.DrawTexture(new Rect(x - w * 0.5f, y - 1, w, 6f), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x - w * 0.5f, y - 1, w, 6f), branco);
                 GUI.color = res.Alerted ? new Color(0.95f, 0.22f, 0.20f)
                     : res.Suspicion > 0.5f ? new Color(0.96f, 0.56f, 0.18f)
                     : new Color(0.92f, 0.80f, 0.26f);
-                GUI.DrawTexture(new Rect(x - w * 0.5f, y - 1, w * Mathf.Clamp01(res.Suspicion), 6f), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x - w * 0.5f, y - 1, w * Mathf.Clamp01(res.Suspicion), 6f), branco);
                 GUI.color = Color.white;
             }
 
@@ -676,22 +695,23 @@ namespace CostaLivre
                 float lw = 280f;
                 float lx = (Screen.width - lw) * 0.5f;
                 float ly = Screen.height * 0.62f;
+                branco ??= Texture2D.whiteTexture;
                 GUI.color = new Color(0.05f, 0.08f, 0.11f, 0.90f);
-                GUI.DrawTexture(new Rect(lx - 12, ly - 32, lw + 24, 72), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(lx - 12, ly - 32, lw + 24, 72), branco);
                 GUI.color = Color.white;
                 GUI.Label(new Rect(lx, ly - 28, lw, 20),
-                    L($"LOCKPICK · {lockpickPinsLeft} pins · [{usarAtalho}]",
-                      $"GAZUA · {lockpickPinsLeft} pinos · [{usarAtalho}]"), tagStyle);
+                    Portuguese ? $"GAZUA · {lockpickPinsLeft} pinos · [{usarAtalho}]"
+                        : $"LOCKPICK · {lockpickPinsLeft} pins · [{usarAtalho}]", tagStyle);
 
                 // Track
                 GUI.color = new Color(0.18f, 0.22f, 0.26f, 1f);
-                GUI.DrawTexture(new Rect(lx, ly, lw, 16), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(lx, ly, lw, 16), branco);
                 // Green sweet spot
                 GUI.color = new Color(0.22f, 0.84f, 0.48f, 0.9f);
-                GUI.DrawTexture(new Rect(lx + (lockpickTarget - 0.14f) * lw, ly, lw * 0.28f, 16), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(lx + (lockpickTarget - 0.14f) * lw, ly, lw * 0.28f, 16), branco);
                 // Moving pin cursor
                 GUI.color = Color.white;
-                GUI.DrawTexture(new Rect(lx + lockpickCursor * lw - 3f, ly - 4f, 6f, 24f), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(lx + lockpickCursor * lw - 3f, ly - 4f, 6f, 24f), branco);
             }
         }
 
@@ -780,7 +800,7 @@ namespace CostaLivre
                 res.Suspicion = 0f;
                 res.Alerted = false;
                 res.Sleeping = !res.IsGuard;
-                var reaction = res.Body?.Root?.GetComponent<CostaNpcReactions>();
+                var reaction = res.ReacaoAtual();
                 reaction?.ResetForSpawn(res.IsGuard ? 85f : 55f);
             }
         }
@@ -789,9 +809,9 @@ namespace CostaLivre
         {
             for (int r = 0; r < h.Residents.Count; r++)
             {
-                var body = h.Residents[r].Body;
-                var reaction = body.Root.GetComponent<CostaNpcReactions>();
-                body.Root.gameObject.SetActive(visible && (reaction == null || reaction.Alive));
+                Resident res = h.Residents[r];
+                var reaction = res.ReacaoAtual();
+                res.Body.Root.gameObject.SetActive(visible && (reaction == null || reaction.Alive));
             }
         }
 

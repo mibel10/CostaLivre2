@@ -164,6 +164,45 @@ jobs:
           if (-not $kit) { throw 'Windows SDK UWP (10.0.19041+ com SignTool x64) indisponível.' }
           "Windows SDK: $($kit.Name)" | Tee-Object -FilePath 'Library/CostaCI/uwp-toolchain.txt'
 
+      - name: Baixar imagem oficial da Unity para Windows
+        if: matrix.platform == 'Windows'
+        id: windows_unity_image
+        shell: bash
+        timeout-minutes: 20
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          # Use o tag da mesma versão do projeto e a imagem Mono do GameCI.
+          version="$(sed -n 's/^m_EditorVersion: //p' "ProjectSettings/ProjectVersion.txt" | tr -d '\r')"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[a-z][0-9]+$ ]]; then
+            echo "::error::Não foi possível identificar a versão da Unity em ProjectSettings/ProjectVersion.txt."
+            exit 1
+          fi
+          image="unityci/editor:ubuntu-${version}-windows-mono-4"
+          if [[ -n "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" || -z "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            echo "::error::Configure DOCKERHUB_USERNAME e DOCKERHUB_TOKEN juntos nos secrets do GitHub Actions."
+            exit 1
+          fi
+
+          # Não herde credenciais do runner nem repasse o token ao GameCI.
+          umask 077
+          docker_config="$(mktemp -d "$RUNNER_TEMP/costa-windows-docker.XXXXXX")"
+          trap 'rm -f -- "$docker_config/config.json"; rmdir -- "$docker_config"' EXIT
+          printf '%s\n' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$docker_config/config.json"
+          if [[ -n "$DOCKERHUB_USERNAME" ]]; then
+            if ! printf '%s\n' "$DOCKERHUB_TOKEN" | docker --config "$docker_config" login --username "$DOCKERHUB_USERNAME" --password-stdin > /dev/null 2>&1; then
+              echo "::error::O Docker Hub recusou o login. Confira o Docker ID e use um token ativo com acesso de leitura."
+              exit 1
+            fi
+          fi
+          unset DOCKERHUB_USERNAME DOCKERHUB_TOKEN
+          if ! docker --config "$docker_config" pull "$image"; then
+            echo "::error::Não foi possível baixar a imagem oficial GameCI ($image). Se o Docker Hub negar acesso ou limitar downloads, confira DOCKERHUB_USERNAME e DOCKERHUB_TOKEN."
+            exit 1
+          fi
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
       - name: Marcar início da etapa de compilação
         id: build_clock
         shell: bash
@@ -182,7 +221,7 @@ jobs:
           unityVersion: auto
           cliVersion: v0.1.77
           containerRegistryImageVersion: '4'
-          customImage: ${{ steps.android_toolchain.outputs.image }}
+          customImage: ${{ steps.windows_unity_image.outputs.image || steps.android_toolchain.outputs.image }}
           targetPlatform: ${{ matrix.platform == 'Xbox' && 'WSAPlayer' || matrix.platform == 'Android' && 'Android' || format('Standalone{0}64', matrix.platform) }}
           buildMethod: ${{ matrix.platform == 'Xbox' && 'CostaLivre.Editor.CostaUwpBuild.BuildUwp' || format('CostaLivre.Editor.CostaPlatformBuild.{0}', matrix.platform) }}
           buildsPath: Builds

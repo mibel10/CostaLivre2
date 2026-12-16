@@ -22,3 +22,5 @@ Lote 2 publicado em `61becb14bd9bb2dde97a2f6019f3fbe8962043a9`. Modificados: `As
 Lote 3 `85bda316fbc2cec4313e0423ff8422224fa64326`: `Assets/HarborPrototype/HarborRun.cs`, `Tools/QA/Conducao/Bancada.cs`, `Tools/QA/Conducao/Frota.cs`, `Tools/QA/Conducao/validar.py`. 157/157. Encerrou a rodada e deixou saída forçada junto a paredes para outra frente.
 
 Lote 4 `f62fd009aaf3b7cffc416306b4d707674a80e04f`: egressão solo checa portas, frente/trás e retorno válido; se zona inteira estiver impraticável, última tentativa usa o ponto oficial sem prender controle. 733/733 com duplês. Não mudou host, ainda a verificar.
+
+05.05 `5cbb352ddea3b75778a914b59a066a60da274f34`: sentido do integrador mantido na sonda fallback após velocidade zerar. Regressão reproduzida em 48/1.213, corrigida. Sem mudança de tuning ou teste físico.

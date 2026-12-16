@@ -18,3 +18,4 @@ Lote 2 `a4eb0e2ca1f8d97092fecbbb883d65da4ca56993`: `Assets/HarborPrototype/Costa
 Lote 3 `6c40ad2394f00730d234f7f62c93e81d46a61004`: formatação de saldo e variação PT/EN, margem segura e cache; aba solo igual a mochila/2P. Onda fechada. Sem screenshots Unity.
 
 12.4 integrado fba884adae463da49339aa2df21c428e019313f1: pilha e escopo do Diário; B/Esc/toque preservam replay. Próximo: entrada real em Android/Xbox.
+12.05 554abecf4f2c054a1744e79580bebbfb2cba22d6: posse por tela ativa e botões já ocupados não viram câmera. Android 51.967, padrão 42.189, Xbox 42.193 checagens; P2 Draw→Update encaminhado.

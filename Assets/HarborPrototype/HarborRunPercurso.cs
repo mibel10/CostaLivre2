@@ -118,6 +118,8 @@ namespace CostaLivre
                 throw new InvalidOperationException("É necessário iniciar em solo, com câmera externa e foco.");
             double inicio = Time.realtimeSinceStartupAsDouble;
             var medidor = menu.MedidorDoPercurso;
+            // Janelas sequenciais: uma única reserva de 128 KiB para até 120 medições.
+            var areaDeQuadros = new float[CostaAmostraDesempenho.Capacidade];
             for (int i = 0; i < ciclos * Rotas; i++)
             {
                 var plano = new Plano(i);
@@ -134,7 +136,7 @@ namespace CostaLivre
                     throw new InvalidOperationException("Sessão incompatível ou pouca bateria.");
                 VerificarTermica(dados, sensor);
                 PrepararPercurso(plano);
-                medidor.Armar();
+                medidor.Armar(areaDeQuadros);
                 double proxima = Time.realtimeSinceStartupAsDouble + 3;
                 limite = Time.realtimeSinceStartupAsDouble + 90;
                 while (medidor.Estado != CostaBenchmark.Etapa.Resultado)

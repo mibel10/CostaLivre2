@@ -64,38 +64,3 @@ internal static class PressaoMobile
         Console.WriteLine($"Cadência Android simulada: 90 Hz / limite 60, pressão {anterior} → {atual}; 150.000 consultas, 30.000 leituras de tela, {bytes} B .NET.");
     }
 }
-
-namespace UnityEngine
-{
-    internal enum RuntimePlatform { Android, WindowsPlayer }
-    internal static class Time
-    {
-        internal static int frameCount;
-        internal static float realtimeSinceStartup;
-    }
-    internal static class Application
-    {
-        internal static int targetFrameRate;
-        internal static RuntimePlatform platform;
-        internal static bool isMobilePlatform => platform == RuntimePlatform.Android;
-    }
-    internal static class QualitySettings { internal static int vSyncCount; }
-    internal static class Screen
-    {
-        internal static double Hz;
-        internal static int Leituras;
-        internal readonly struct Resolucao
-        {
-            internal Resolucao refreshRateRatio => this;
-            internal double value => Hz;
-        }
-        internal static Resolucao currentResolution { get { Leituras++; return default; } }
-    }
-    internal static class Mathf
-    {
-        internal static int RoundToInt(float n) => (int)MathF.Round(n);
-        internal static float Clamp(float x, float a, float b) => Math.Clamp(x, a, b);
-        internal static float MoveTowards(float atual, float alvo, float passo) =>
-            Math.Abs(alvo - atual) <= passo ? alvo : atual + MathF.Sign(alvo - atual) * passo;
-    }
-}

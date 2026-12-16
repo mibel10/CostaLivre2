@@ -116,11 +116,15 @@ namespace CostaLivre
         }
         internal bool PodeExportar => Estado == Etapa.Resultado && exportacao == null;
 
-        internal void Armar()
+        // O percurso automático empresta uma área exclusiva até o fim da janela.
+        // Não a guardamos no resultado: Resumir lê apenas as n amostras novas.
+        internal void Armar(float[] areaDoPercurso = null)
         {
+            if (areaDoPercurso != null && areaDoPercurso.Length != CostaAmostraDesempenho.Capacidade)
+                throw new ArgumentException("Capacidade de medição inválida.", nameof(areaDoPercurso));
             SoltarContadores();
             Estado = Etapa.NaFila;
-            quadros = null;
+            quadros = areaDoPercurso;
             // O JSON anterior ainda pode terminar de gravar, mas não pertence a esta medição.
             exportacao = null;
             retorno = resumo = null;
@@ -164,7 +168,7 @@ namespace CostaLivre
             if (Estado == Etapa.NaFila)
             {
                 // Alocar antes dos 5 s de aquecimento, não na primeira amostra.
-                quadros = new float[CostaAmostraDesempenho.Capacidade];
+                quadros ??= new float[CostaAmostraDesempenho.Capacidade];
                 int alvoFps = graficos.PracticalTarget;
                 resultado = new Resultado
                 {

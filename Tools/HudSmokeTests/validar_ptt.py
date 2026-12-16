@@ -64,13 +64,15 @@ class PlayerPrefs {public static void SetInt(string s,int i){} public static voi
 class Debug {public static void LogWarning(string s){}}
 class VivoxService {
  public static VivoxService Instance=new();
- public bool muted=true; public int calls;
- public void MuteInputDevice(){muted=true;calls++;}
+ public bool muted=true, failNextMute; public int calls;
+ public void MuteInputDevice(){if(failNextMute){failNextMute=false;throw new Exception("mute");}muted=true;calls++;}
  public void UnmuteInputDevice(){muted=false;calls++;}
  public void MuteOutputDevice(){} public void UnmuteOutputDevice(){}
 }
 class Voice {
-    public bool isActiveAndEnabled=true,IsInChannel=true,Available=true;
+    public bool IsInChannel=true,Available=true;
+    public int consultasAtivas;
+    public bool isActiveAndEnabled { get { consultasAtivas++; return true; } }
     bool destroyed,inputMuted,outputMuted,pushToTalk=true,pttHeld;
     bool? appliedInputMuted=true,appliedOutputMuted=false;
     public void Channel(bool status){IsInChannel=status;ApplyMuteState();}
@@ -174,6 +176,20 @@ class Program {
         Verify("offline interrompe",false,false,1);
         Frame(38);replayAtivo=true;Frame(38.3,true);Frame(38.8,true);
         Verify("Start em replay solo não reinicia a partida nem fala",false,false,1);
+        // Ler o mesmo estado não precisa atravessar a API da Unity de novo.
+        foreach (bool pressionado in new[]{true,false}) {
+            vivoxVoice.SetPushToTalkHeld(pressionado);
+            int leituras=vivoxVoice.consultasAtivas;
+            for (int i=0;i<1500;i++) vivoxVoice.SetPushToTalkHeld(pressionado);
+            if(vivoxVoice.consultasAtivas!=leituras) throw new Exception("isActiveAndEnabled em PTT estável");
+            Verify("estado estável",pressionado,false,1);
+        }
+        vivoxVoice.SetPushToTalkHeld(true);
+        VivoxService.Instance.failNextMute=true;
+        vivoxVoice.SetPushToTalkHeld(false);
+        if(VivoxService.Instance.muted) throw new Exception("falha de mute não simulada");
+        vivoxVoice.SetPushToTalkHeld(false);
+        Verify("mute repetido após falha",false,false,1);
         Console.WriteLine($"{n} cenários PTT de ramos reais com Input, tempo e serviço Vivox de teste; {VivoxService.Instance.calls} atualizações simuladas do microfone.");
     }
     public static void Main()=>new Program().Run();

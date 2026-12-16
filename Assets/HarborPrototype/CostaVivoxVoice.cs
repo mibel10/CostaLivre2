@@ -87,7 +87,7 @@ namespace CostaLivre
         private Transform localListener;
 
         internal bool Available => !destroyed && sdkOwner == this && initialized && loggedIn;
-        internal bool IsInChannel => Available && !joining && currentChannel != null &&
+        internal bool IsInChannel => currentChannel != null && !joining && Available &&
             currentChannel == desiredChannel && joinedRevision == desiredRevision;
         internal bool InputMuted => inputMuted;
         internal bool OutputMuted => outputMuted;
@@ -100,7 +100,7 @@ namespace CostaLivre
         {
             get
             {
-                if (OutputMuted || !IsInChannel) return false;
+                if (OutputMuted || participants.Count == 0 || !IsInChannel) return false;
                 foreach (var item in participants)
                 {
                     var p = item.Value;
@@ -761,9 +761,11 @@ namespace CostaLivre
 
         internal void SetPushToTalkHeld(bool held)
         {
-            if (destroyed || !pushToTalk || !IsInChannel || inputMuted || !isActiveAndEnabled)
-                return;
+            // No LateUpdate, o botão costuma continuar no mesmo estado. Se o mute
+            // falhou ao soltar, ainda precisamos tentar novamente neste quadro.
+            if (destroyed || !pushToTalk || inputMuted) return;
             if (pttHeld == held && (held || appliedInputMuted == true)) return;
+            if (!IsInChannel || !isActiveAndEnabled) return;
             pttHeld = held;
             ApplyMuteState();
         }
@@ -784,14 +786,15 @@ namespace CostaLivre
 
         private void ApplyMuteState()
         {
-            if (!IsInChannel)
+            bool noCanal = IsInChannel;
+            if (!noCanal)
             {
                 GeracaoPtt++;
                 pttHeld = false;
+                if (!Available) return;
             }
-            if (!Available) return;
-            bool effectiveInputMute = !IsInChannel || inputMuted || (pushToTalk && !PushToTalkActive);
-            bool effectiveOutputMute = !IsInChannel || outputMuted;
+            bool effectiveInputMute = !noCanal || inputMuted || (pushToTalk && !PushToTalkActive);
+            bool effectiveOutputMute = !noCanal || outputMuted;
             if (appliedInputMuted != effectiveInputMute)
             {
                 try
@@ -844,9 +847,12 @@ namespace CostaLivre
                     TryJoinDesired();
             }
 
-            if (!proximityMode || !IsInChannel || localListener == null) return;
-            if (Time.unscaledTime < nextPosUpdate) return;
-            nextPosUpdate = Time.unscaledTime + PosUpdateInterval;
+            // Entre envios, só examine referências gerenciadas. Ainda valide o
+            // objeto da Unity (inclusive destruído) antes de enviar a posição.
+            if (!proximityMode || currentChannel == null || joining || localListener is null) return;
+            float agora = Time.unscaledTime;
+            if (agora < nextPosUpdate || !IsInChannel || localListener == null) return;
+            nextPosUpdate = agora + PosUpdateInterval;
             try
             {
                 VivoxService.Instance.Set3DPosition(localListener.gameObject, currentChannel);

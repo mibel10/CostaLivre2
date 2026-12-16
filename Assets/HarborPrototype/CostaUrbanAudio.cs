@@ -574,6 +574,13 @@ namespace CostaLivre
             }
         }
 
+        internal void PararSireneDaRua()
+        {
+            incidentUntil = 0f;
+            sirenGain = 0f;
+            PararSirene();
+        }
+
         private void PararSirene()
         {
             if (!sireneSolicitada) return;

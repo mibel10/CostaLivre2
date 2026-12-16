@@ -130,6 +130,7 @@ namespace CostaLivre
         private readonly float[] distSirene = new float[MaxSirenesDesktop];
         private ResourceRequest sirenRequest;
         private AudioClip sirenClip;
+        private bool sirenesSuspensas;
 
         internal Vector3 LastKnownPosition => rastro.Ponto;
         internal FaseProcura Fase => rastro.Fase(Time.time);
@@ -1102,6 +1103,16 @@ namespace CostaLivre
 
         internal bool TemSireneAtiva { get; private set; }
 
+        internal bool DefinirSirenesSuspensas(bool suspender)
+        {
+            if (sirenesSuspensas == suspender) return false;
+            sirenesSuspensas = suspender;
+            if (suspender) PararSirenes();
+            // Não retomar as vozes antigas por UnPause: a próxima seleção
+            // é que decide se viaturas ativas e audíveis ainda existem.
+            return !suspender;
+        }
+
         private void PararSirenes()
         {
             TemSireneAtiva = false;
@@ -1111,6 +1122,7 @@ namespace CostaLivre
 
         private void AtualizarSirenes(int nivel, FaseProcura fase, float dt)
         {
+            if (sirenesSuspensas) return;
             if (nivel <= 0 || fase == FaseProcura.Nenhuma || effects?.WorldAudio == null
                 || !effects.WorldAudio.TryGetListener(out Vector3 ouvinte))
             {

@@ -1482,6 +1482,7 @@ namespace CostaLivre
             menu?.SuspenderDiagnostico();
             harbor?.LotesDePostes?.Suspender();
             InterromperPtt();
+            policeSystem?.DefinirSirenesSuspensas(true);
             effects?.PararVeiculo();
             vozFrete?.Parar();
             if (CostaLauncherSocial.ProfileUnavailable) return;
@@ -1579,6 +1580,8 @@ namespace CostaLivre
         {
             if (!focused)
             {
+                policeSystem?.DefinirSirenesSuspensas(true);
+                urbanAudio?.PararSireneDaRua();
                 InterromperPtt();
                 vozFrete?.Pausar(true);
                 menu?.CancelarMedicaoInterrompida();
@@ -1634,6 +1637,7 @@ namespace CostaLivre
             {
                 farolLocal.Suspender();
                 InterromperPtt();
+                policeSystem?.DefinirSirenesSuspensas(true);
                 effects?.PararVeiculo();
                 sedeDaOrla?.PararVentoDaVila();
                 urbanAudio?.Silenciar(imediato: true);
@@ -4360,6 +4364,10 @@ namespace CostaLivre
                 overlay != FieldOverlay.None || state == RunState.Delivered || state == RunState.Caught;
             bool closeShot = cinematics?.Active == true || EmCenaDoCais;
             bool online = session?.Online == true;
+            bool suspenderSirenes = aplicativoSuspenso || pausedForFocus || inMenu || !Application.isFocused;
+            // A réplica aplica as viaturas antes de LateUpdate. Não abrir a
+            // sirene distante no quadro em que o áudio ainda se rearma.
+            bool retomandoSirenes = policeSystem?.DefinirSirenesSuspensas(suspenderSirenes) == true;
             if (!quiet && !closeShot && !online && football == null && minigames?.BlocksWorld != true)
             {
                 UpdatePursuit();
@@ -4459,7 +4467,8 @@ namespace CostaLivre
             sedeDaOrla?.AtualizarAmbiente(listenerArea, ambience > .65f && !fala && !palcoOcupado && heat < 3, ambience > 0f);
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null,
-                score.CombatBlend, fala, palcoOcupado, policeSystem?.TemSireneAtiva == true);
+                score.CombatBlend, fala, palcoOcupado,
+                suspenderSirenes || retomandoSirenes || policeSystem?.TemSireneAtiva == true);
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQualityEfetiva, !quiet && cinematics?.Active != true, car,
                 sobPressao: menu.AdiarPreviaDoSave);
@@ -4471,6 +4480,7 @@ namespace CostaLivre
 
         private void SilenciarAmbiencia()
         {
+            policeSystem?.DefinirSirenesSuspensas(true);
             effects?.PararVeiculo();
             sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false, false);
             urbanAudio?.Silenciar();

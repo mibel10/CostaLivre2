@@ -47,7 +47,7 @@ class CostaSede
     class Notificacao
     {
         readonly CostaSede sedeDaOrla;
-        readonly Auxiliar farolLocal = new(), effects = new(), urbanAudio = new(), vozFrete = new(), menu = new();
+        readonly Auxiliar farolLocal = new(), effects = new(), urbanAudio = new(), vozFrete = new(), menu = new(), policeSystem = new();
         readonly Cidade city = new();
         public Notificacao(CostaSede s) { sedeDaOrla = s; }
         class Cidade { public readonly Auxiliar Interiors = new(); }
@@ -55,6 +55,7 @@ class CostaSede
         {
             public void Suspender() {}
             public void PararVeiculo() {}
+            public void DefinirSirenesSuspensas(bool pausada) {}
             public void Silenciar(bool imediato) {}
             public void SilenciarAmbiencia(bool imediato) {}
             public void Pausar(bool pausa) {}

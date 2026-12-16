@@ -30,6 +30,8 @@ class HarborRun
 {
     bool TransicaoDaSala, worldLoadFailed, trocandoSlot, aplicativoSuspenso, pausedForFocus, inMenu, pauseMenu, quiet;
     object secondPlayer = null;
+    readonly Policia policeSystem = new();
+    class Policia { public void DefinirSirenesSuspensas(bool pausada) {} }
     readonly Farol farolLocal = new();
     readonly Voz vozFrete = new();
     void InterromperPtt() {}

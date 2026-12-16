@@ -124,6 +124,7 @@ namespace CostaLivre
         private bool editorPassageiro;
         private Disposicao edicaoAnteriorAPe, edicaoAnteriorCarro;
         private int contextoAnterior = -1;
+        private int telaAnterior = -1;
         private bool editorToolbarBottom = !Android;
 
         private readonly CostaTouchIcons icons = new();
@@ -190,7 +191,7 @@ namespace CostaLivre
             Array.Clear(down, 0, down.Length);
             Array.Clear(pressed, 0, pressed.Length);
             lookFinger = -1;
-            contextoAnterior = -1;
+            contextoAnterior = telaAnterior = -1;
             Move = Look = stickOffset = Vector2.zero;
         }
 
@@ -241,18 +242,21 @@ namespace CostaLivre
         {
             ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             var screen = Touchscreen.current;
-            if (!Available || !gameplay || screen == null || !Application.isFocused)
+            if (!Available || !gameplay || !Application.isFocused || screen is not { added: true, enabled: true })
             {
                 ResetInput();
                 return;
             }
 
             int contexto = retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
-            if (Android && contexto != contextoAnterior)
-                ResetInput();
-            Rect anterior = layoutArea;
+            Rect anterior = layoutArea, controlesAnteriores = areaDosControles;
             FitLayout();
-            if (anterior != layoutArea) ResetInput();
+            // IDs de contato são locais à tela. Nem o manche nem a câmera
+            // podem herdar um dedo já apoiado em outro dispositivo.
+            if (telaAnterior != screen.deviceId || Android && contexto != contextoAnterior ||
+                anterior != layoutArea || controlesAnteriores != areaDosControles)
+                ResetInput();
+            telaAnterior = screen.deviceId;
             contextoAnterior = contexto;
             var slots = screen.touches;
             const int limitePilha = 64;
@@ -274,19 +278,25 @@ namespace CostaLivre
                 {
                     Vector2 inicio = finger.startPosition.ReadValue();
                     Vector2 origem = ScreenPoint(inicio);
+                    bool sobreBotao = false;
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
-                        if (fingers[i] < 0 && DisponivelNoContexto(i) && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo) && Bounds(i, driving && !navegando && !retry).Contains(origem))
-                        {
-                            if (toqueBreve && (Control)i == Control.Move)
-                                break;
-                            button = i;
-                            fingers[i] = id;
-                            pressed[i] = true;
-                            break;
-                        }
+                        if (!DisponivelNoContexto(i) || !Visible(i, driving, retry, nitro, hop, navegando,
+                                reinicioMissao, passageiro, disparoNoVeiculo) ||
+                            !Bounds(i, driving && !navegando && !retry).Contains(origem)) continue;
+                        sobreBotao = true;
+                        // Alguns layouts antigos preservam sobreposições:
+                        // outro botão visível e livre ainda pode receber o toque.
+                        if (fingers[i] >= 0) continue;
+                        if (toqueBreve && (Control)i == Control.Move) break;
+                        button = i;
+                        fingers[i] = id;
+                        pressed[i] = true;
+                        break;
                     }
-                    if (!toqueBreve && button < 0 && lookFinger < 0 && !retry)
+                    // Um dedo iniciado sobre um botão sem vaga não se torna
+                    // uma entrada de câmera, nem ao sair arrastando do botão.
+                    if (!toqueBreve && !sobreBotao && lookFinger < 0 && !retry)
                     {
                         bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
                         float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);

@@ -35,7 +35,7 @@ static class Jornada
         Areas();
         RotulosDaMochila();
         SaldoDaPartida();
-        if (perfil == "Android") { Icones(); Toque(); ToqueNoMapa(); }
+        if (perfil == "Android") { Icones(); DonoDoToqueEmJogo(); Toque(); ToqueNoMapa(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
@@ -880,6 +880,83 @@ static class Jornada
         Ver(vendas==2,"rotação ou recorte cancela a venda");
         painel.Release();
         Screen.width=1280; Screen.height=720; Screen.safeArea=new(0,0,1280,720);
+    }
+
+    static void DonoDoToqueEmJogo()
+    {
+        var hud=new CostaTouch();
+        var falhas=new List<string>();
+        void VerPosse(bool ok,string caso) { if (!ok) falhas.Add(caso); }
+        void Jogar(int tela, bool habilitada, bool adicionada, params Finger[] dedos)
+        {
+            Dedos(dedos);
+            Touchscreen.current.deviceId=tela;
+            Touchscreen.current.enabled=habilitada;
+            Touchscreen.current.added=adicionada;
+            hud.Update(true,false,false);
+        }
+        Jogar(101,true,true,Novo(4,179,590));
+        VerPosse(hud.Down(CostaTouch.Control.Move) && hud.Pressed(CostaTouch.Control.Move),"captura inicial do manche");
+        Jogar(101,true,true,Novo(4,239,590,false));
+        VerPosse(hud.Move.x>.95f,"manche original segue respondendo");
+        Jogar(102,true,true,Novo(4,239,590,false));
+        VerPosse(!hud.Down(CostaTouch.Control.Move) && hud.Move==Vector2.zero && !hud.DedoOcupado(4),
+            "outra tela com ID de contato igual não herda aceleração/movimento");
+        Jogar(102,true,true,Novo(4,179,590));
+        VerPosse(hud.Pressed(CostaTouch.Control.Move),"novo toque na tela substituta");
+        Jogar(102,false,true,Novo(4,239,590,false));
+        VerPosse(hud.Move==Vector2.zero && !hud.Down(CostaTouch.Control.Move),"tela desabilitada não segura o manche");
+        Jogar(102,true,true,Novo(4,239,590,false));
+        VerPosse(!hud.Down(CostaTouch.Control.Move),"reativar a tela não retoma gesto antigo");
+        Jogar(102,true,true,Novo(5,179,590));
+        Jogar(102,true,false,Novo(5,239,590,false));
+        VerPosse(!hud.Down(CostaTouch.Control.Move) && hud.Move==Vector2.zero,"tela removida não move");
+        Jogar(103,true,true,Novo(6,179,590));
+        Application.isFocused=false;
+        Jogar(103,true,true,Novo(6,239,590,false));
+        Application.isFocused=true;
+        Jogar(103,true,true,Novo(6,239,590,false));
+        VerPosse(!hud.Down(CostaTouch.Control.Move) && hud.Move==Vector2.zero,"foco não restaura gesto velho");
+        Jogar(103,true,true,Novo(11,179,590),Novo(12,1203,648));
+        var um=Novo(11,239,590,false);
+        var dois=Novo(12,1203,648,false);
+        var extra=Novo(13,1203,648);
+        extra.delta.value=new(24,-7);
+        Jogar(103,true,true,extra,dois,um);
+        VerPosse(hud.Down(CostaTouch.Control.Jump) && !hud.Pressed(CostaTouch.Control.Jump) &&
+            hud.Move.x>.95f && hud.Look==Vector2.zero && !hud.DedoOcupado(13),
+            "segundo dedo sobre o pulo não rouba câmera nem manche");
+        var arrastou=Novo(13,665,422,false);
+        arrastou.delta.value=new(-25,6);
+        Jogar(103,true,true,um,arrastou,Novo(12,1203,648,false,true));
+        VerPosse(hud.Look==Vector2.zero && !hud.Down(CostaTouch.Control.Jump),"arrastar dedo ignorado não vira comando");
+        var camera=Novo(14,665,422);
+        camera.delta.value=new(7,8);
+        Jogar(103,true,true,um,camera,Novo(15,1203,648));
+        VerPosse(hud.Pressed(CostaTouch.Control.Jump) && hud.Move.x>.95f && hud.Look==new Vector2(7,8),
+            "câmera em área livre continua junto do manche e pulo");
+        Jogar(104,true,true,um,Novo(14,700,420,false));
+        VerPosse(hud.Look==Vector2.zero && hud.Move==Vector2.zero && !hud.DedoOcupado(14),
+            "trocar a tela descarta também o dono da câmera");
+        // Preferência antiga sobreposta, aceita pelo editor: os dois
+        // comandos continuam utilizáveis e um terceiro dedo não gira a câmera.
+        var preferencias=CostaPreferencias.Dados;
+        preferencias["CostaTouchPosX8"]=.94f;
+        preferencias["CostaTouchPosY8"]=.90f;
+        hud=new CostaTouch();
+        Jogar(105,true,true,Novo(31,1203,648));
+        VerPosse(hud.Pressed(CostaTouch.Control.Reload),"botão por cima no layout legado");
+        Jogar(105,true,true,Novo(31,1203,648,false),Novo(32,1203,648));
+        VerPosse(hud.Down(CostaTouch.Control.Reload) && hud.Pressed(CostaTouch.Control.Jump),
+            "outra ação livre do layout legado mantém o toque");
+        var terceiro=Novo(33,1203,648);
+        terceiro.delta.value=new(14,12);
+        Jogar(105,true,true,Novo(31,1203,648,false),Novo(32,1203,648,false),terceiro);
+        VerPosse(hud.Look==Vector2.zero && !hud.DedoOcupado(33),"pilha de botões cheia ainda não aciona câmera");
+        preferencias.Remove("CostaTouchPosX8");
+        preferencias.Remove("CostaTouchPosY8");
+        Dedos();
+        Ver(falhas.Count==0,"continuidade de toques: "+string.Join("; ",falhas));
     }
 
     static void Toque()

@@ -166,7 +166,14 @@ namespace CostaLivre
             internal void Reset() { Root.position = Home; FuelBurning = false; }
             internal void Drive(Vector2 entrada, bool freio, bool nitro, bool ilimitado, float dt) { } // pose injetada
             internal bool OwnsCollider(Collider c) => false;
-            internal float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float alcance) => throw new NotSupportedException();
+            internal (float Piso, float Teto)? CorredorVertical;
+            internal float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float alcance)
+            {
+                if (CorredorVertical is not { } limites || Mathf.Abs(d.y) != 1f)
+                    throw new NotSupportedException();
+                float folga = d.y > 0f ? limites.Teto - p.y : p.y - limites.Piso;
+                return Mathf.Clamp(folga, 0f, alcance);
+            }
             internal float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float alcance, out RaycastHit contato)
             {
                 contato = default;

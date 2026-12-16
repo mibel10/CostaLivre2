@@ -44,6 +44,7 @@ namespace CostaLivre
             Rodar("recantos", TestarRelicarios);
             Rodar("acrobacias", TestarAcrobaciasNaSala);
             Rodar("ejecao", TestarEjecaoEmCorredor);
+            Rodar("alturaonline", TestarQuedaEmPisoElevado);
             Rodar("rampas", TestarRampaPorAmostras);
             Rodar("transito", TestarDisputaDeCarro);
             Rodar("comandoscurtos", TestarComandosCurtos);

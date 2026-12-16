@@ -27,13 +27,14 @@ namespace CostaLivre
             CostaVehicle modelo = sceneVehicles[indice];
             float y = carro.voo.Passo(carro.pos, dt, out float impacto);
             float deslocamento = y - carro.pos.y;
-            if (Mathf.Abs(deslocamento) > .001f)
+            float curso = Mathf.Abs(deslocamento);
+            if (curso > 0f)
             {
-                Vector3 vertical = Mathf.Sign(deslocamento) * Vector3.up;
+                float sinal = Mathf.Sign(deslocamento);
                 float livre = modelo.SimulatedTravel(carro.pos, Quaternion.Euler(0f, carro.yaw, 0f),
-                    vertical, Mathf.Abs(deslocamento));
-                carro.pos.y += Mathf.Sign(deslocamento) * livre;
-                if (livre + .005f < Mathf.Abs(deslocamento)) carro.voo = default;
+                    sinal * Vector3.up, curso);
+                carro.pos.y += sinal * livre;
+                if (livre < curso) carro.voo.Colidir(sinal, ref impacto);
                 bool mudou = modelo.SetAuthoritativePose(carro.pos, carro.yaw);
                 if (carro.driver == identity)
                     mudou |= modelo.FollowChaosHeight(carro.pos.y, snap: true);

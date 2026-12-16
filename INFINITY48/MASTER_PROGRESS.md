@@ -38,3 +38,11 @@ Início: 16/12/2026 às 00h51 (Brasília). Encerramento previsto da janela: 18/1
 
 - Quatro commits a mais na main: retorno de postes/árvores não interrompe a visão do P2 (`7f790539924cbfd0cbaef43c4f60cfe14ea7d331`), recuperação de colisor de poste sem Rigidbody (`6853a196b5eb8e7670c841084135ea22bbab5126`), conflito de teclas legado não contamina outra ação (`339a8be01ecad01f820b85817e0f84fbda3a2aa1`) e caminhada/corrida preservam fase dos pés (`c410fc4d1abbb02d6ae470c2cddd5228ce8754dc`). Total: 19 commits de código.
 - 11 iniciou multiplayer, elevando a 13 auxiliares únicos (seis concorrentes). Builds: Windows #61 passou no commit de otimização anterior à Infinity48; Android #62 e Xbox #64 ainda em execução.
+
+## 01h14 · segunda rodada em andamento
+
+- Agachamento corrige apoio indevido do pé em fase aérea (`b3bd5f284c0abcb50d7037405eebfee7a17d6983`).
+- QA conserta teste da fala do cais sem depender de comentário (`700ae699a683ce6fea1e35b19ab5f52dcb5a0771`).
+- Pacotes evitam material privado/links indevidos (`891cd133ffa3ae39788d46116ebfbe4fd8e2311e`); wrappers Bash respeitam editor relativo escolhido pelo usuário (`d654dfedb7caf026f35e25c821919f06309bc744`).
+- Carregadores CLM2/CLV1 usam vista temporária do TextAsset quando disponível (`6ac811cca0e54b576d53cf9548307c139d2526ad`). Conteúdo intacto na comparação de bancada.
+- 24 commits de código integrados (incluindo QA/CI). 16 auxiliares únicos iniciados; 15 áudio e 17 integração ainda faltam iniciar, sem ultrapassar seis ativos.

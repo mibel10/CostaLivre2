@@ -10,3 +10,5 @@
 - Próxima ação: selecionar escopo verificável ao assumir a frente
 
 Iniciado: avaliar eliminação de cópia TextAsset dos leitores CLM2/CLV1. Verificar tempo de vida e equivalência bit a bit. Nenhum patch integrado ainda.
+
+Lote 1 `6ac811cca0e54b576d53cf9548307c139d2526ad`: `Assets/HarborPrototype/CostaFigurasReborn.cs`, `Assets/HarborPrototype/CostaLeitorDeMalhas.cs`, `Assets/HarborPrototype/CostaLeitorDeMalhas.cs.meta`, `Assets/HarborPrototype/CostaOrlaModels.cs`, `Assets/HarborPrototype/HarborBlockout.Atelie.cs`, `Tools/CatalogoSmokeTests/CatalogoSmokeTests.csproj`, `Tools/CatalogoSmokeTests/Program.cs`. A/B de catálogo e cinco perfis estáticos passaram. Próximo lote: escrita direta de pixels do pneu, somente com equivalência.

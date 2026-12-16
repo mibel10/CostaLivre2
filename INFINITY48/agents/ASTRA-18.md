@@ -12,3 +12,5 @@
 Lote Xbox `f70019d97132687f6d68012322a86c657aead8dc`: `Tools/QA/Pacotes/test_pacotes.py`, `Tools/QA/Pacotes/validar.py`. APPX usa nomes URI; checagem agora reconhece espaços codificados sem mudar assinatura e CRC. 20 testes e APPX público antigo validados. Nova build #64 acionada e ainda sem artefato. Linux atual não validado em execução.
 
 Windows #61 confirmado na base de otimização 68fcd41, artefato 16961785646. Não é validação do Player atual. Android #62 e Xbox #64 em andamento neste checkpoint.
+
+Lotes 2 `891cd133ffa3ae39788d46116ebfbe4fd8e2311e` (`Tools/QA/Pacotes/README.md`, `Tools/QA/Pacotes/test_pacotes.py`, `Tools/QA/Pacotes/validar.py`) e 3 `d654dfedb7caf026f35e25c821919f06309bc744` (`Tools/QA/Pacotes/test_wrappers.py`, `build_common.sh`) aprovados por 26 casos. Encerrou onda. Pipeline atual de Xbox #64 não inclui esses dois últimos commits; nenhum novo disparo por eles.

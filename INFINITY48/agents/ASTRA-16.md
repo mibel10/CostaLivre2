@@ -10,3 +10,5 @@
 - Próxima ação: selecionar escopo verificável ao assumir a frente
 
 Iniciado: QA independente da revisão integrada, começando por controles, morte, colisão e destructibles. Nenhum teste concluído ainda nesta frente.
+
+Lote 1 `700ae699a683ce6fea1e35b19ab5f52dcb5a0771`: `Tools/CampaignSmokeTests/testar_recados.py`. 6.013 verificações da fala e WAVs reais. QA anterior: 61/61 sessão e matriz KCP 15/15; revisa save agora.

@@ -15,3 +15,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - 07.1, 04.2, 03.3, 03.4, 08.1 e 18.1 integrados. Fila seguinte: 07.2 visibilidade em tela dividida, 08.2 remapeamento legado, 09 mixer. Save continua retido até revisão do fluxo de reabertura.
 
 - 07.2/07.3, 08.2, 09.1 integrados. Save continua retido; 01 implementa recuperação integral com reabertura segura antes de entrar em sessão. 09 examina agachamento e 10 leituras de malhas; 16 revisa a revisão integrada.
+
+- 09.2, 16.1, 18.2, 18.3 e 10.1 integrados. Save 01 dois patches em revisão P1 independente; publicar juntos somente após checagem. 11 prepara reconexão de esquadrão; 12–14 triagem.

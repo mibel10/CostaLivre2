@@ -17,3 +17,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - Conversas: 177.311 verificações de moradores. Nos cenários isolados 24/36/52, duplas atendidas 4→12, 4→18, 6→26. Concreto: regressão de cor e reset passou em bancada. Android adaptativo: 276.730 verificações .NET, 21 Python. Controles: lote 1, 1.400 verificações em cinco perfis. Estrutura de APPX: 20 regressões Python e APPX oficial anterior, sem teste em console.
 
 - Integração: destruição em tela dividida, colisor sem corpo e restauração passaram na bancada .NET; controles 1.445 verificações. Mixer: 10.248 quadros de troca de passada com Playables simulados, salto máximo inicial de 0,0000001 ciclo; sem medição de ossos no Unity.
+
+- 19.803 verificações de postura e 153.643 de marcha baixa; 6.013 verificações de recados com WAVs reais e reprodução simulada. Pacotes/wrappers 26 testes e APPX antigo. Catálogo: 5.265.382 verificações com 82 assets reais e dublês Unity.

@@ -33,3 +33,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - Corte 10.3 aprovado por 16 e integrado. Prova de estacionamento 13.3 entregue; aguardando validação cruzada de vagas, estado online e recompensa antes de publicar.
 
 - Estacionamento 13.3/13.4 aprovado por 16 e integrado. Durante disco irrecuperável, avaliar aviso de pagamento pendente heredado; não mudar saldo ou criar nova rota de pagamento. Próximas frentes: 04 clima e rotinas, 12 usabilidade touch/Xbox, 15 ciclo de áudio, 17 conflito de escritores em temporários.
+
+- Áudio 05–08 aprovado em duas etapas; Diário 12.4 e abrigo 04.4 integrados. Evitar novo writer em HarborRun sem reservar função. Lotes em revisão: casco 14, streaming de metadados 10, diagnóstico de save 01, reconexão 11 e gráficos 06. Sem conflito entre escritores de código observado nesta rodada. Próxima verificação de Android #66 separada.

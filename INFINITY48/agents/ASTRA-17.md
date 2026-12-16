@@ -12,3 +12,5 @@
 Iniciado GPT-6.3 Astra / Persistente. Integração e correção de risco de migração de save reproduzido pelo 16; patches 01/16 isolados na nuvem, não publicados. Reabrir sem migrar fallback temporário e testar 11 casos antes da revisão independente.
 
 Corrigiu primeira migração e consolidou os patches em `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76`, publicada após leitura cruzada com 16. Mudou 19 arquivos isolados do ciclo de save e suas provas. Testes: 11/11 migrações, 71/71 sessão, 36/36 falhas temporárias após abrir. Sem Unity. Próximo: validar P2 seletor/UX em Player e não retornar ao fallback incerto.
+
+Investigado P2: 18/18 casos em três slots/processos, sem duplicação e sem sobrescrita; renomeação ambígua injetada derruba inferência de não pagamento. Encaminhado à 01 só diagnóstico; versão durável não iniciada.

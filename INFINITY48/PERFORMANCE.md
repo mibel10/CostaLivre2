@@ -13,3 +13,6 @@ Meta: 60 FPS sustentados no Android em aparelho compatível, orçamento de 16,67
 - 1.000 ciclos simulados com 8 postes e 2 concretos: mesma assinatura de efeito/estado 9204841D, 34.000→0 blocos criados com pool aquecido e 2.800.208→896.208 bytes gerenciados. CPU isolada sem ganho consistente; heap nativo, PhysX e FPS não medidos.
 
 - Corte de quadras, A/B .NET/duplês: 13.601.788 decisões de visibilidade iguais; extrações solo parado 12.000→1, tela dividida em movimento 48.000→24.000, solo em movimento sem ganho. QA independente preservou estados em 29 callbacks e confirmou 40→12 consultas no ensaio menor; efeitos de câmera, split e reflexão no Player pendentes.
+
+- Pedestres, dublês: cenário com um caminho calculável eternamente bloqueado não retomava rotina em 32 s; passou a retomar em 7,00–8,40 s conforme cadência. Não é ganho de FPS nem testado com NavMesh/PhysX. Áudio da Vila encerra em .200–.233 s em bancada, não um benchmark de CPU/GPU.
+- Casco de missão: 312→272 triângulos, sem alteração de AABB ou posições de montagem; não é medição de render no Player.

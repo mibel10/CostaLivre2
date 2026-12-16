@@ -21,3 +21,6 @@
 
 | Corrigido em bancada | Após falha de leitura, primeira migração podia usar progresso antigo | `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76`: bloqueio, recuperação expressa por reabertura e preservação dos outros slots, ver 17 e QA16 |
 | Corrigido em bancada | Falha de síntese roubava voz de efeitos; alerta mudo diminuía trilha | `6ea61b14905fde582afd68da878376ddc5201ab4` e `0adafff25eb04620c6e9da28f138693bf7312ca6` |
+
+- Corrigido na bancada: ambiente antigo permanecia durante transições e suspensão; vento da Vila iniciava durante o boot e podia voltar após pausa sem quadro. Pedestre desistia só por erro ao calcular rota, não por caminho fisicamente travado. B/Esc no Diário fechava toda a interface em vez de voltar uma página. A conferir em Unity.
+- P2 confirmado (não duplicação): outra instância grava o slot; a instância antiga não sobrescreve, mas mantém recibo não confirmado só em RAM. Trava temporária e saldo no teto têm saídas distintas. Nunca reaplicar pagamento usando valor ou histórico curto.

@@ -18,3 +18,5 @@ Aprovou exatamente a correção que entrou em `1a9aa5b593984c9f8b4d8e2e137b02cec
 Conferiu byte por byte 19 blobs da publicação de saves idênticos à revisão independente. Nenhum P0/P1 novo. Rodada fechada e medições Unity/dispositivos pendentes.
 
 Onda 3: 21/21 arquivos conferidos por hash remoto e 13/13 grupos de bancada passaram; sem P0/P1 novo. Revalidar fases posteriores, sem contar isso como teste nativo.
+
+Verificação de áudio 05–08, Diário 12.4 e confirmação sem bloqueadores na unidade testada. Bancada não substitui Player.

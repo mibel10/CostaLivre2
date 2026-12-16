@@ -16,3 +16,5 @@
 - Android #66 usa fonte oficial Google Maven para os marcadores AGP e módulos com.android.tools. Os demais repos mantêm ordem. Se outra dependência legítima receber 429, não insistir/burlar; aguardar disponibilidade. Sem APK novo confirmado ainda.
 
 - Linux: pipeline e imagem existem, mas tentativas #41/#42 atingiram teto antigo durante shaders. Sem Editor/Player Linux local, licença e margem de armazenamento real na CI não confirmadas. Não foi disparada nova build Linux nesta janela até aqui.
+
+- Seguem faltando Unity Player/local, Android físico e teste a quente. Nova falha de save concorrente não é vazamento nem duplicação; recuperação durável após fecho precisa registrar o direito separado e confirmar marca+crédito atomicamente, com testes e revisão. Não publicar rebase de snapshots.

@@ -294,7 +294,13 @@ namespace CostaLivre
                 Vector2 ponto = CostaTouch.ScreenPoint(dedo.position.ReadValue());
                 if (!naSoltura)
                 {
-                    // Mochila, mapa e ritmo preservam o toque imediato e o arrasto.
+                    // O mapa e o ritmo continuam imediatos. O sistema pode
+                    // cancelar um toque no mesmo quadro em que ele começou.
+                    if (soltou && dedo.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Canceled)
+                    {
+                        toqueHerdado = true;
+                        continue;
+                    }
                     if (!candidato || inicio)
                     {
                         candidato = true;
@@ -331,7 +337,7 @@ namespace CostaLivre
                 menuTouchClick = click = toque && !sliderEmToque.HasValue;
                 return true;
             }
-            if (toqueHerdado)
+            if (toqueHerdado && !candidato)
             {
                 // Não entregar a soltura órfã como clique de mouse em outra tela.
                 gesto = default;

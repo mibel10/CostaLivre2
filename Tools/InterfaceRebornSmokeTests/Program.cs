@@ -410,6 +410,11 @@ static class Jornada
         Screen.safeArea=new(60,10,1200,690);
         Dedos(Novo(6,20,20,false,true)); Ver(Quadro()==0,"recorte mudou no mesmo tamanho de tela");
         Screen.safeArea=new(0,0,1280,720);
+        var interrompido=Novo(7,20,20,fim:true,cancelar:true);
+        Dedos(interrompido);
+        Ver(Quadro(soltar:false)==0 && CostaUi.TouchPointer && !CostaUi.Hovering(A),"ritmo ignora toque abortado entre quadros");
+        Dedos(interrompido,Novo(8,400,360,fim:true));
+        Ver(Quadro(soltar:false)==2,"cancelamento não bloqueia novo toque imediato");
         Dedos(Novo(7,20,20)); Ver(Quadro(soltar:false)==1,"ritmo ainda imediato");
         Dedos(Novo(8,118,95)); Quadro();
         Dedos(Novo(8,450,350,false)); Ver(Quadro()==0 && valor==1,"captura de slider fora do alvo");

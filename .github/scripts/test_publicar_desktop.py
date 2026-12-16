@@ -1,4 +1,5 @@
 """Teste offline do contrato entre validação das builds e criação do rascunho."""
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -15,6 +16,19 @@ pub = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pub)
 
 
+def fixture_tar_linux():
+    elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
+    f = io.BytesIO()
+    with tarfile.open(fileobj=f, mode="w") as tar:
+        for nome, dados in (("CostaLivre2.x86_64", elf), ("UnityPlayer.so", elf),
+                            ("CostaLivre2_Data/globalgamemanagers", b"unity")):
+            info = tarfile.TarInfo(nome)
+            info.mode, info.size = 0o755, len(dados)
+            tar.addfile(info, io.BytesIO(dados))
+        fim = tar.offset
+    return f.getvalue(), fim
+
+
 def artefato(plataforma):
     """Somente cabeçalhos sintéticos, nenhum binário executável."""
     saida = io.BytesIO()
@@ -25,16 +39,36 @@ def artefato(plataforma):
             pacote.writestr("UnityPlayer.dll", pe)
             pacote.writestr("CostaLivre2_Data/globalgamemanagers", b"unity")
         else:
-            elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
-            gzip = io.BytesIO()
-            with tarfile.open(fileobj=gzip, mode="w:gz") as tar:
-                for nome, dados in (("CostaLivre2.x86_64", elf), ("UnityPlayer.so", elf),
-                                    ("CostaLivre2_Data/globalgamemanagers", b"unity")):
-                    info = tarfile.TarInfo(nome)
-                    info.mode, info.size = 0o755, len(dados)
-                    tar.addfile(info, io.BytesIO(dados))
-            pacote.writestr(pub.LINUX_ORIGEM, gzip.getvalue())
+            conteudo, _ = fixture_tar_linux()
+            pacote.writestr(pub.LINUX_ORIGEM, gzip.compress(conteudo))
     return saida.getvalue()
+
+
+class EstruturaTarLinux(unittest.TestCase):
+    def test_fim_preenchido_com_zero(self):
+        dados, fim = fixture_tar_linux()
+        for bruto in (dados, dados[:fim + 1024]):
+            pub.validar_linux(io.BytesIO(gzip.compress(bruto)))
+
+    def test_recusa_terminador_incompleto(self):
+        dados, fim = fixture_tar_linux()
+        for zeros in (0, 512, 1025):
+            with self.subTest(zeros=zeros), self.assertRaisesRegex(ValueError, "Fim do TAR"):
+                pub.validar_linux(io.BytesIO(gzip.compress(dados[:fim] + bytes(zeros))))
+
+    def test_recusa_byte_nao_zero_no_mesmo_buffer(self):
+        dados, fim = fixture_tar_linux()
+        for pos in (fim, fim + 512, fim + 1024):
+            com_sobra = dados[:pos] + b"x" + dados[pos + 1:]
+            with self.subTest(pos=pos), self.assertRaisesRegex(ValueError, "Dados extras"):
+                pub.validar_linux(io.BytesIO(gzip.compress(com_sobra)))
+
+    def test_recusa_crc_do_gzip_incorreto(self):
+        dados, _ = fixture_tar_linux()
+        comprimido = bytearray(gzip.compress(dados))
+        comprimido[-8] ^= 1
+        with self.assertRaises(gzip.BadGzipFile):
+            pub.validar_linux(io.BytesIO(comprimido))
 
 
 class ContratoDoRascunho(unittest.TestCase):

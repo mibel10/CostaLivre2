@@ -164,7 +164,10 @@ def validar_linux(arquivo):
     nomes, total, exe, dados, player = set(), 0, False, False, False
     # O gzip também é lido até o fim para verificar CRC e rodapé.
     with gzip.GzipFile(fileobj=arquivo) as gzip_aberto:
-        with tarfile.open(fileobj=gzip_aberto, mode="r|") as tar:
+        # "r|" teria um segundo buffer próprio e ocultaria parte do final do
+        # TAR desta checagem. Use o mesmo leitor gzip e volte ao fim do último
+        # arquivo, incluindo o primeiro bloco terminador lido pelo tarfile.
+        with tarfile.open(fileobj=gzip_aberto, mode="r:") as tar:
             for e in tar:
                 nome = chave_nome(e.name)
                 exigir(nome not in nomes and (e.isdir() or e.isreg()) and not e.sparse
@@ -184,10 +187,13 @@ def validar_linux(arquivo):
                     player = True
                 elif nome == "CostaLivre2_Data/globalgamemanagers":
                     dados = e.isreg() and e.size > 0
+            gzip_aberto.seek(tar.offset)
         final = 0
         while trecho := gzip_aberto.read(1024 * 1024):
             final += len(trecho)
             exigir(final <= 1024 * 1024 and not any(trecho), "Dados extras no fim do TAR.")
+        exigir(final >= 2 * tarfile.BLOCKSIZE and final % tarfile.BLOCKSIZE == 0,
+               "Fim do TAR inválido: esperava dois blocos de zeros e alinhamento de 512 bytes.")
     exigir(exe and dados and player, "Arquivos do jogo Linux ausentes.")
 
 

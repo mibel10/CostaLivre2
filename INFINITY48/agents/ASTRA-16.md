@@ -16,3 +16,5 @@ Lote 1 `700ae699a683ce6fea1e35b19ab5f52dcb5a0771`: `Tools/CampaignSmokeTests/tes
 Aprovou exatamente a correção que entrou em `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76`; revisou lógica de host, reabrir/selecionar e casos de discos temporários, sem P0/P1 novo. Matriz 15/15 fases e 71/71 sessões na revisão independente.
 
 Conferiu byte por byte 19 blobs da publicação de saves idênticos à revisão independente. Nenhum P0/P1 novo. Rodada fechada e medições Unity/dispositivos pendentes.
+
+Onda 3: 21/21 arquivos conferidos por hash remoto e 13/13 grupos de bancada passaram; sem P0/P1 novo. Revalidar fases posteriores, sem contar isso como teste nativo.

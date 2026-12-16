@@ -27,3 +27,5 @@ Sem patches aprovados na abertura. 02: falha/cursor. 03: benchmark e perfis Andr
 - Save `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76` integrado em uma unidade, aprovado pela 16 e pelo coordenador. Não aplicar os patches parciais anteriores. Próximo: checklist real de Unity/Player com saves de teste e P2 de aviso de seleção incerta. Áudio 15.3/15.4 integrados.
 
 - 12.3 e 05.4 integrados. 05 host com egressão simultânea/assentos é tarefa separada, não mexer sem teste de autoridade. P2 17: uma sessão com conflito real de outro escritor evita sobrescrever e pode terminar com recompensa ainda não confirmada em RAM; planejar UX de resolução sem pagar duas vezes.
+
+- Acerto virtual, UV, parada curta, migração/aviso e evacuação host estão integrados. 07 avalia lifecycle de materiais, 08 atalhos fixos remapeados, 10 planos de corte, 13 estacionamento e 16 revisão. Evitar tocar áreas alheias até entregar o lote.

@@ -22,3 +22,5 @@ Lotes 3 `efe10aadc7a7a1d95305c47b29067293664ef32a` (`Tools/PerformanceSmokeTests
 Correção CI `b2f5e54c977bdb8676885086b5815ce8e5bce19e` em `.github/scripts/android-gradle-preflight.sh`, `.github/scripts/build-diagnostics.py`, `.github/scripts/test_android_gradle_preflight.py`, `.github/workflows/build.yml`. Android #65 run 49717749726; a Unity 6000.3.29f1 / Gradle 9.3.1 / AGP 9.1.1 não foram trocados. Permanece dependente de egress Maven real.
 
 #65 falhou no preflight com 429 do Maven Central em dois ensaios; retomada para validar que o plugin AGP aponta à fonte oficial Google Maven. Não mudar versões, não usar mirror externo ou repetir build sem correção.
+
+Lote build `c8352fbf9eaa264c34cb416092133edd6fcb820e`, 13 testes, AGP oficial no Google Maven tanto no preflight quanto no Gradle da Unity. Android #66 run 49719299830. Persistência de 429 deve ser respeitada, sem espelhos.

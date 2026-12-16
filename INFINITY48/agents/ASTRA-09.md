@@ -14,3 +14,5 @@ Iniciado em GPT-6.3 Astra / Persistente. Investigará salto de fase entre caminh
 Lote 1 `c410fc4d1abbb02d6ae470c2cddd5228ce8754dc`: `Assets/HarborPrototype/HarborCharacter.cs`, `Tools/QA/MisturaDeAnimacao/Bancada.cs`, `Tools/QA/MisturaDeAnimacao/README.md`, `Tools/QA/MisturaDeAnimacao/validar.py`. 10.248 quadros com Playables simulados. Ajuste de apoio do pé no agachamento em triagem.
 
 Lote 2 `b3bd5f284c0abcb50d7037405eebfee7a17d6983`: `Assets/HarborPrototype/CostaPosturaBaixa.cs`, `Assets/HarborPrototype/HarborCharacter.cs`, `Tools/PosturaBaixaSmokeTests/Program.cs`. 832 amostras A/B com correção: apoios indevidos 492 → 0; 19.803 verificações de postura em integração. Encerra rodada; verificar rampas e pausa no Player.
+
+Lote 3 `dd483ef076212d03a6403f7836c456d615306cb6`: fase visível residual durante retomada breve. Salto A/B 0,4951755→0,0000001 ciclo com Playables simulados. 2.016 sequências e 205.424 IK; sem render Player.

@@ -12,3 +12,5 @@
 - O bloqueio P1 de migração foi resolvido e aprovado em bancada; não há alegação de validação em multiplataforma real. P2 pré-existente do seletor ocupado ainda carece de aviso/releitura no Player.
 
 - Android #65: verificação inicial confirmou HTTP 429 do Maven Central antes da Unity. Não é erro do IL2CPP nem limite de minutos da conta. Não repetir execução idêntica; validar política de dependências oficiais ou aguardar liberação.
+
+- Android #66 usa fonte oficial Google Maven para os marcadores AGP e módulos com.android.tools. Os demais repos mantêm ordem. Se outra dependência legítima receber 429, não insistir/burlar; aguardar disponibilidade. Sem APK novo confirmado ainda.

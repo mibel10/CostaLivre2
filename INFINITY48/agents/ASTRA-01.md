@@ -12,3 +12,5 @@
 Reproduzidos em bancada .NET dois cenários de risco ao save sob falhas injetadas. Assumiu exclusivamente `CostaArquivoTransacional.cs` e testes de save para a primeira correção. Sem ocorrência observada em aparelho real.
 
 Trabalho da 01 incluído na correção integrada `1a9aa5b593984c9f8b4d8e2e137b02ceca9e2d76`, junto com integração e regressões da 16/17. Prova de versão, concorrência e falhas preservada; Unity pendente.
+
+Onda 3: fixture `46493e45991f4719c18ae513f1534dfd5ff1def8` e aviso de leitura provisória/reabrir `d907158863755506e1e0b81ef75e7faa3a8f732c`. Não troca seleção persistida nem mistura progresso. 69 verificações de seleção; UI real pendente.

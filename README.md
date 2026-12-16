@@ -67,7 +67,7 @@ Os requisitos abaixo são metas de compatibilidade e desempenho, ainda não vali
 | Componente | Mínimo (720p · Médio · meta de 30 FPS) | Recomendado (1080p · Alto · meta de 60 FPS) |
 | --- | --- | --- |
 | Sistema Operacional | Windows 10 64 bits ou Linux 64 bits com drivers gráficos compatíveis | Windows 10/11 ou Ubuntu 22.04/24.04 (64 bits) |
-| Processador | Intel Core i5-4210U | Intel Core i5-8400 ou AMD Ryzen 5 2600 |
+| Processador | Intel Core i3-4005U | Intel Core i5-8400 ou AMD Ryzen 5 2600 |
 | Placa de vídeo | Intel HD Graphics 4400 (memória compartilhada) | GeForce GTX 1050 Ti ou Radeon RX 570 (4 GB) |
 | Memória RAM | 4 GB | 8 GB (16 GB para maior folga) |
 | Armazenamento | 2 GB livres (HDD ou SSD; estimativa) | 2 GB livres em SSD (estimativa) |

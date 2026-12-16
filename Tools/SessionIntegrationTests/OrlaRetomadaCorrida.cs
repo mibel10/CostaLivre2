@@ -41,6 +41,77 @@ namespace CostaLivre
             return corredor.Finish;
         }
 
+        private static void TestarRevancheComReconexao(RedeKcp rede = null, bool expirar = false)
+        {
+            using var l = new Laboratorio(3, rede: rede);
+            var a = l.salas[1];
+            var b = l.salas[2];
+            var corrida = LargarDueloDaOrla(l);
+            int rodada = corrida.Rodada;
+            int saldoA = a.Cash, saldoB = b.Cash;
+            ConcluirDueloDaOrla(l, corrida, 1);
+            ConcluirDueloDaOrla(l, corrida, 2);
+            l.Esperar(() => a.RooftopRace?.phase == Fase.Results && b.RooftopRace?.phase == Fase.Results,
+                "resultado dos dois corredores");
+            a.PedirRevancheDaOrla(a.RooftopRace);
+            l.Esperar(() => b.RooftopRace?.votos == 1, "primeiro voto antes da queda");
+            Vector3 posicaoDeA = l.Par(1).Pose.pos, posicaoDeB = l.Par(2).Pose.pos;
+            l.Cair(1);
+
+            b.PedirRevancheDaOrla(b.RooftopRace);
+            l.Esperar(() => b.RooftopRace?.votos == 2, "segundo voto com o primeiro corredor ausente");
+            Verificar(l.Host.parkourRaces[DueloOrla] == corrida && corrida.Phase == Fase.Results,
+                "a revanche não pode começar com um corredor ausente");
+            l.Voltar(1, jogar: false);
+            Verificar(a.RooftopRace is { votou: true, votos: 2, phase: Fase.Results } placar && placar.rodada == rodada,
+                "o retorno ao lobby não gasta votos nem inicia revanche");
+            var curso = CostaParkourCourses.All[DueloOrla];
+            void ANoLobby(int i, Avatar pose) { if (i == 1) pose.playing = false; }
+            // O observador tenta a inscrição normal na largada; não integra
+            // o consenso que pertence aos dois corredores do resultado.
+            var observador = l.Par(0);
+            observador.Pose.pos = curso.Start;
+            observador.Pose.revision++;
+            l.Esperar(() => l.Host.Local.revision == observador.Pose.revision, "observador na largada",
+                prepararPose: ANoLobby);
+            int ack = l.Host.EquipAcknowledged + 1;
+            l.Host.Request("parkour_join", DueloOrla);
+            l.Host.Equip(-1, ack);
+            l.Esperar(() => l.Host.EquipAcknowledged == ack, "inscrição externa processada",
+                prepararPose: ANoLobby);
+            Verificar(l.Host.parkourRaces[DueloOrla] == corrida && corrida.Racers.Count == 2 &&
+                l.Host.RooftopRace == null && !l.Par(1).Pose.playing && corrida.Votos == 2,
+                "lobby ou pedido externo iniciou revanche com participante inapto");
+
+            if (expirar)
+            {
+                l.Esperar(() => l.Agora >= corrida.ResultsUntil && l.Host.parkourRaces[DueloOrla] == null,
+                    "prazo acaba com A no lobby", 160, .2f, ANoLobby);
+                l.Esperar(() => a.Local.playing && a.RooftopRace == null && b.RooftopRace == null,
+                    "participante só entra depois de expirar o consenso");
+                Verificar(l.Host.parkourRaces[DueloOrla] == null && l.Host.numeroDaRodada == rodada &&
+                    a.Cash == saldoA && b.Cash == saldoB, "consenso expirado foi usado depois");
+                return;
+            }
+
+            l.Esperar(() => a.RooftopRace is { voltando: true, phase: Fase.Waiting } nova &&
+                nova.rodada == rodada + 1 && b.RooftopRace?.rodada == nova.rodada,
+                "os dois votos voltam a valer quando A entra no jogo");
+            var revanche = l.Host.parkourRaces[DueloOrla];
+            Verificar(revanche.Racers.Count == 2 && revanche.Racers.Any(r => r.Peer == l.Par(1)) &&
+                revanche.Racers.Any(r => r.Peer == l.Par(2)) && l.Host.RooftopRace == null &&
+                (l.Par(1).Pose.pos - posicaoDeA).sqrMagnitude < .001f &&
+                (l.Par(2).Pose.pos - posicaoDeB).sqrMagnitude < .001f &&
+                l.Par(1).Pose.parkourRace == 0 && l.Par(2).Pose.parkourRace == 0,
+                "consenso colocou terceiro na prova, teleportou ou pulou a largada");
+            l.Posicionar(1, curso.Start + Vector3.left);
+            l.Posicionar(2, curso.Start + Vector3.right);
+            l.Esperar(() => a.RooftopRace?.phase == Fase.Running && b.RooftopRace?.phase == Fase.Running,
+                "largada somente após os dois se posicionarem", 220, .1f);
+            Verificar(revanche == l.Host.parkourRaces[DueloOrla] && l.Host.numeroDaRodada == rodada + 1 &&
+                a.Cash == saldoA && b.Cash == saldoB, "chegada, dinheiro ou nova rodada foram duplicados");
+        }
+
         private static void TestarLimitesDoResultadoDaOrla(RedeKcp rede = null)
         {
             using var l = new Laboratorio(3, rede: rede);

@@ -158,11 +158,20 @@ namespace CostaLivre
                 return;
             corredor.Votou = true;
             corrida.Votos++;
-            if (corrida.Racers.Count != 2 || !corrida.Racers.TrueForAll(item => item.Votou && PodeCompetir(item.Peer, agora)))
+            TentarRevancheDaOrla(indice, corrida, agora);
+        }
+
+        private void TentarRevancheDaOrla(int indice, ParkourRace corrida, float agora)
+        {
+            if (HostUsesChaosRounds || corrida.Votos != 2 || corrida.Racers.Count != 2) return;
+            var primeiro = corrida.Racers[0];
+            var segundo = corrida.Racers[1];
+            if (!primeiro.Votou || !segundo.Votou ||
+                !PodeCompetir(primeiro.Peer, agora) || !PodeCompetir(segundo.Peer, agora))
                 return;
             var revanche = new ParkourRace(agora, ++numeroDaRodada, revanche: true);
-            foreach (ParkourRacer inscrito in corrida.Racers)
-                revanche.Racers.Add(new ParkourRacer(inscrito.Peer));
+            revanche.Racers.Add(new ParkourRacer(primeiro.Peer));
+            revanche.Racers.Add(new ParkourRacer(segundo.Peer));
             parkourRaces[indice] = revanche;
         }
 
@@ -248,8 +257,15 @@ namespace CostaLivre
                             }).ToArray();
                     }
                 }
-                if (race.Phase == ParkourRacePhase.Results && now >= race.ResultsUntil)
-                    parkourRaces[city] = null;
+                if (race.Phase == ParkourRacePhase.Results)
+                {
+                    if (now >= race.ResultsUntil)
+                        parkourRaces[city] = null;
+                    // Um voto válido pode chegar durante a queda do parceiro. Só
+                    // abra a revanche quando ambos estiverem de volta ao jogo.
+                    else if (course.NaOrla && race.Votos == 2)
+                        TentarRevancheDaOrla(city, race, now);
+                }
             }
         }
 

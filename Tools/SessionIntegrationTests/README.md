@@ -84,6 +84,9 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 - `resultadoorla` e a variante `resultadoorlaKcp`: reconexão preserva chegada
   oficial durante a corrida e no pódio; ambos podem votar em revanche.
   `limitesresultadoorla` e a variante KCP mantêm abandonos e placares expirados fora.
+- `revanchependente` / `revanchependenteKcp`: o segundo voto chega durante
+  a queda; o consenso só abre a revanche quando ambos estão aptos no jogo.
+  `revancheexpirada` e sua variante KCP não iniciam após vencer no lobby.
 - `kcp30`: carona em 30 ms/1%; `kcp100` e `kcp250`: entrega em 100 ms/5% e
   250 ms/10%; `grupo` e `grupo250`: esquadrão, poses e 12 mensagens ordenadas
   em 100 ms/0% e 250 ms/10%.

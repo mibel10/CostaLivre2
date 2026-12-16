@@ -106,6 +106,10 @@ namespace CostaLivre
             Rodar("resultadoorlaKcp", () => TestarRede(100, 5, 719, TestarRetomadaDoResultadoDaOrla));
             Rodar("limitesresultadoorla", () => TestarLimitesDoResultadoDaOrla());
             Rodar("limitesresultadoorlaKcp", () => TestarRede(100, 5, 719, TestarLimitesDoResultadoDaOrla));
+            Rodar("revanchependente", () => TestarRevancheComReconexao());
+            Rodar("revanchependenteKcp", () => TestarRede(100, 5, 719, rede => TestarRevancheComReconexao(rede)));
+            Rodar("revancheexpirada", () => TestarRevancheComReconexao(expirar: true));
+            Rodar("revancheexpiradaKcp", () => TestarRede(100, 5, 719, rede => TestarRevancheComReconexao(rede, expirar: true)));
             Rodar("circuito", () => TestarChegada(CostaModosDeCorrida.Circuito));
             Rodar("tempo", () => TestarChegada(CostaModosDeCorrida.Tempo));
             Rodar("kcp30", () => TestarRede(30, 1, 719, TestarCarona));

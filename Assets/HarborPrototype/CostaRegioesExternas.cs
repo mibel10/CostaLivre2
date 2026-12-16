@@ -72,6 +72,8 @@ namespace CostaLivre
         private readonly List<int> local = new();
         private readonly int[] ocupacao;
         private readonly float[] usos;
+        private List<int> lotesEmRepouso;
+        private float ultimoRepouso;
         private bool selada;
         private long revisao;
         internal int Quantidade => setores.Count;
@@ -103,6 +105,7 @@ namespace CostaLivre
 
         internal void Montou(int id, float agora)
         {
+            AplicarRepouso();
             revisao++;
             if (float.IsNegativeInfinity(usos[id])) ocupacao[local[id]]++;
             usos[id] = agora;
@@ -110,9 +113,35 @@ namespace CostaLivre
 
         internal void Soltou(int id)
         {
+            AplicarRepouso();
             revisao++;
             if (!float.IsNegativeInfinity(usos[id])) ocupacao[local[id]]--;
             usos[id] = float.NegativeInfinity;
+        }
+
+        // Apenas a thread principal escreve a residência. Enquanto a janela é
+        // idêntica basta guardar uma data para o conjunto, sem percorrer todos
+        // os lotes a cada 160 ms. Aplique antes de mudar a residência, copiar
+        // outra fotografia para o worker ou reutilizar a lista do plano.
+        private void Tocar(List<int> lotes, float hora)
+        {
+            foreach (int id in lotes)
+                if (!float.IsNegativeInfinity(usos[id]))
+                    usos[id] = Math.Max(usos[id], hora);
+        }
+
+        private void AplicarRepouso()
+        {
+            if (lotesEmRepouso == null) return;
+            Tocar(lotesEmRepouso, ultimoRepouso);
+            lotesEmRepouso = null;
+        }
+
+        private void AdiarRepouso(List<int> lotes, float hora)
+        {
+            if (lotesEmRepouso != lotes) AplicarRepouso();
+            lotesEmRepouso = lotes;
+            ultimoRepouso = hora;
         }
 
         internal sealed class Plano
@@ -149,6 +178,8 @@ namespace CostaLivre
             {
                 if (!Pronto) throw new InvalidOperationException("Plano regional ainda em processamento.");
                 reutilizavel = false;
+                if (grade != indice) grade?.AplicarRepouso();
+                indice.AplicarRepouso();
                 grade = indice;
                 revisao = grade.revisao;
                 grade.selada = true;
@@ -179,9 +210,9 @@ namespace CostaLivre
             // Só após IsCompleted. Descarte silencioso de resultados antigos ao trocar de cena.
             internal bool Confirmar(CostaRegioesExternas atual)
             {
-                if (!Pronto || cancelado || grade != atual || Falha != null) return false;
+                if (!Pronto || cancelado || grade == null || grade != atual || Falha != null) return false;
                 reutilizavel = entrada.Count == 0 && saida.Count == 0;
-                Tocar(agora);
+                grade.Tocar(manter, agora);
                 return true;
             }
 
@@ -193,18 +224,11 @@ namespace CostaLivre
             {
                 if (!reutilizavel || cancelado || grade != indice || revisao != indice.revisao ||
                     saldo != disponivel || estrito != limiteEstrito || !janela.Igual(visao) ||
-                    hora < agora || hora - retiradaPendente >= Retencao)
+                    !float.IsFinite(hora) || hora < agora || hora - retiradaPendente >= Retencao)
                     return false;
                 agora = hora;
-                Tocar(hora);
+                grade.AdiarRepouso(manter, hora);
                 return true;
-            }
-
-            private void Tocar(float hora)
-            {
-                foreach (int id in manter)
-                    if (!float.IsNegativeInfinity(grade.usos[id]))
-                        grade.usos[id] = Math.Max(grade.usos[id], hora);
             }
 
             private void Calcular()

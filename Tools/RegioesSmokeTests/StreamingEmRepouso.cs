@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using CostaLivre;
 using Grade = CostaLivre.CostaRegioesExternas;
@@ -38,13 +39,15 @@ internal static class StreamingEmRepouso
         }
         Calcular(dupla, 0f);
         exigir(plano.Reaproveitar(grade, dupla, .1f, 1024, false), "Consulta idêntica não agenda novo worker");
+        long inicio = Stopwatch.GetTimestamp();
         long antes = GC.GetAllocatedBytesForCurrentThread();
         bool reusou = true;
         for (int i = 1; i <= 1000; i++)
             reusou &= plano.Reaproveitar(grade, dupla, i * .16f, 1024, false);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - antes;
+        double ms = Stopwatch.GetElapsedTime(inicio).TotalMilliseconds;
         exigir(reusou && bytes == 0, "Repouso não deve recriar a fila nem alocar memória");
-        Console.WriteLine($"Streaming: {lotes} lotes, 1000 consultas em repouso reaproveitadas: {bytes} B na thread chamadora.");
+        Console.WriteLine($"Streaming: {lotes} lotes, 1000 consultas em repouso reaproveitadas: {bytes} B na thread chamadora, {ms:F3} ms (.NET).");
         exigir(!plano.Reaproveitar(grade, dupla, 159f, 1024, false), "Não aceitar recuo do relógio");
         exigir(!plano.Reaproveitar(grade, dupla, 161f, 1023, false), "Orçamento mudou");
         exigir(!plano.Reaproveitar(grade, dupla, 161f, 1024, true), "Pressão de memória mudou");
@@ -75,5 +78,47 @@ internal static class StreamingEmRepouso
         grade.Montou(22, 166.1f);
         exigir(SpinWait.SpinUntil(() => plano.Pronto, 5000) && plano.Confirmar(grade), "Receber fotografia privada");
         exigir(!plano.Reaproveitar(grade, dupla, 167f, 1024, false), "Remontagem durante cálculo não passa pelo saldo idêntico");
+
+        // O jogo alterna dois planos. O último uso do conjunto parado precisa
+        // sobreviver à troca de buffer, mudança de cena e saída de uma peça.
+        var pequenos = new Grade(3);
+        for (int i = 0; i < 3; i++)
+        {
+            pequenos.Adicionar(0, i, 0, 0, 128);
+            pequenos.Montou(i, 0);
+        }
+        var fora = new Janela(c, default, false);
+        var primeiro = new Plano();
+        var outro = new Plano();
+        exigir(!primeiro.Confirmar(null), "Não aceitar um buffer nunca iniciado");
+        primeiro.Iniciar(pequenos, simples, 0f, 512);
+        exigir(primeiro.Confirmar(pequenos) && primeiro.Reaproveitar(pequenos, simples, 300f, 512, false),
+            "Repouso de cinco minutos");
+        exigir(!primeiro.Reaproveitar(pequenos, simples, float.NaN, 512, false) &&
+            !primeiro.Reaproveitar(pequenos, simples, float.PositiveInfinity, 512, false),
+            "Uma data inválida não contamina a próxima janela de despejo");
+        outro.Iniciar(pequenos, fora, 302.49f, 512);
+        exigir(outro.Confirmar(pequenos) && outro.Saidas == 0, "O segundo buffer herdou o uso recente");
+        outro.Iniciar(pequenos, fora, 302.5f, 512);
+        exigir(outro.Confirmar(pequenos) && outro.Saidas == 3, "Segundo buffer respeita a carência exata");
+        primeiro.Iniciar(pequenos, simples, 303f, 512);
+        exigir(primeiro.Confirmar(pequenos) && primeiro.Reaproveitar(pequenos, simples, 600f, 512, false),
+            "Retorno da câmera atualiza os três lotes");
+        pequenos.Soltou(1);
+        pequenos.Montou(1, 601f);
+        outro.Iniciar(pequenos, fora, 602.5f, 512);
+        exigir(outro.Confirmar(pequenos) && outro.Saidas == 2 && outro.ProximaSaida() == 0 &&
+            outro.ProximaSaida() == 2, "A remoção mantém a data dos outros e respeita a remontagem");
+        primeiro.Iniciar(pequenos, simples, 603f, 512);
+        exigir(primeiro.Confirmar(pequenos) && primeiro.Reaproveitar(pequenos, simples, 900f, 512, false),
+            "Última espera no primeiro índice");
+        var outraCena = new Grade(1);
+        outraCena.Adicionar(0, 5, 0, 0, 32);
+        primeiro.Iniciar(outraCena, simples, 1f, 64);
+        exigir(primeiro.Confirmar(outraCena) && primeiro.Entradas == 1, "A nova cena não herda dados antigos");
+        outro.Iniciar(pequenos, fora, 902f, 512);
+        exigir(outro.Confirmar(pequenos) && outro.Saidas == 0, "O buffer reatribuído não apagou a marca anterior");
+        outro.Iniciar(pequenos, fora, 902.5f, 512);
+        exigir(outro.Confirmar(pequenos) && outro.Saidas == 3, "A troca de cena não alterou a retenção");
     }
 }

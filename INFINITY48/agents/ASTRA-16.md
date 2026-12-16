@@ -24,3 +24,4 @@ Save diagnóstico 4a7b7fe347b482d78ea6e4c9a2bc1b8d94d92234 aprovado sem bloquead
 05.05/12.05 independentes sem bloqueadores: A/B e 9 casos de entrada; safe area mascarada por Draw era anterior ao patch.
 `3606fac`: captura PTT vinculada à touchscreen original; 22+51, 6 perfis, nenhuma abertura de microfone. UI recorte 136.352 +9. UX de pagamento revisada e abreviada.
 Rodada 9: verificou Trilha (38 casos extras), destruição e controles (40 casos extras). Ressalva de sirene no menu reproduzida e verificada em correção posterior.
+d222b4467122e48f71b691b5cd73555434856c76 / a9a8dc4a3306ccffef33c51b9590bb2a9303b2d0: canário independente de carro ocioso confirma posição sincronizada e ausência de dano quando só desencaixa; varredura legítima funciona. Próximo caso: benchmark CLI e avanço atrasado após stall.

@@ -18,3 +18,5 @@ Lotes 2 `891cd133ffa3ae39788d46116ebfbe4fd8e2311e` (`Tools/QA/Pacotes/README.md`
 Xbox #64 passou no commit f70019d, artefato 16963860480 (94.430.749 bytes). Windows #61 permanece validada no pipeline da base. Android #66 em execução. Linux sem Player ou Editor local; verificando se pipeline padrão é exercitável sem custos.
 
 Revalidação Linux no histórico: #41 e #42 atingiram o teto anterior (120 min) após obter a imagem, sem pacote. Nova configuração usa runner padrão público, mas margem de armazenamento/licença Linux não confirmada. Nenhum dispatch Linux.
+
+345cf47d2cf7c98cdca6152cb4877b29b13afcca: validação do final do TAR via leitor gzip único, blocos/padding/CRC. Validado localmente; não é nova build Linux.

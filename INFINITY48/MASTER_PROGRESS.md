@@ -94,3 +94,6 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 ## Checkpoint 02h15 BRT
 
 - 83 commits de código, testes e CI. 53b7bdd178d7869180683359a5b21080560c22ca: se um carro sai de um encaixe sem avançar, a mudança da posição do colisor não passa despercebida. dfe8e7859de7dd7398136e0d909a41ce295ce425 / 0cd24983b4a6806cdb54e876e0668a818463284a: o benchmark distingue travamento medido de dado ausente e não certifica ganho se a qualidade observada piorou. Nenhum ganho de FPS foi atribuído a estes testes.
+## Rodada 02h18–02h22 BRT
+
+- 88 commits de código, testes e CI. d222b4467122e48f71b691b5cd73555434856c76 preserva sincronismo do colisor sem varredura em mero desencaixe; a9a8dc4a3306ccffef33c51b9590bb2a9303b2d0 versiona o canário. 345cf47d2cf7c98cdca6152cb4877b29b13afcca verifica terminação e CRC do pacote TAR Linux antes de publicar. d41cd6b199eb02280fe54979555cd6092890e393 preserva o último líder público quando reconecta dentro da reserva do host. 23995727ec5ad376293d5d123dc382fa1a0a2faa documenta e reproduz assimetria gráfica P1/P2 sem mudar produção.

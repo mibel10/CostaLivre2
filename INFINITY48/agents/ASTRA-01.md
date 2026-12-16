@@ -16,3 +16,4 @@ Trabalho da 01 incluído na correção integrada `1a9aa5b593984c9f8b4d8e2e137b02
 Onda 3: fixture `46493e45991f4719c18ae513f1534dfd5ff1def8` e aviso de leitura provisória/reabrir `d907158863755506e1e0b81ef75e7faa3a8f732c`. Não troca seleção persistida nem mistura progresso. 69 verificações de seleção; UI real pendente.
 
 4a7b7fe347b482d78ea6e4c9a2bc1b8d94d92234: diagnóstico por tentativa, com testes de disco multiprocesso, sem E/S nova, alteração de recibos pagos ou formato. Compatibilidade bidirecional validada em bancada. Encaminhado ao aviso 17.
+33/33 em disco temporário/subprocessos: direito persistido + quitação e saldo na mesma imagem permitem recuperação; RAM anterior não é resgatável. Schema novo e binários antigos ainda exigem proteção contra cair/regravar backup. Nenhuma mudança de produção.

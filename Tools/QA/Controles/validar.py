@@ -33,7 +33,12 @@ with tempfile.TemporaryDirectory(prefix="costa-teclas-") as temp:
     vsync = trecho("HarborMenu.cs", "private bool vsync =", ";") + ";"
     foco = trecho("HarborRun.cs", "private void PausarPorFoco()", "private void OnApplicationPause(")
     dupla = trecho("HarborRunSplitScreen.cs", "private void RestaurarRelogioLocal()", "private void MostrarReconexaoControles()")
-    pad = trecho("CostaUi.cs", "internal static bool PadValido(", "internal static Gamepad MenuPad")
+    pad = trecho("CostaUi.cs", "internal static Gamepad PreferredPad", "private static Vector2 pointer")
+    pad_bindings = (assets / "CostaPadBindings.cs").read_text(encoding="utf-8")
+    # Remapeamento real, sem depender do desenho de ícones do IMGUI.
+    a = pad_bindings.index("        internal static void DesenharIcone")
+    b = pad_bindings.index("        internal void Begin(", a)
+    (pasta / "CostaPadBindings.cs").write_text(pad_bindings[:a] + pad_bindings[b:], encoding="utf-8")
     chamar = trecho("HarborRun.cs", "if (car == null && !travaDeAcaoAPe &&",
                     "\n            if (session.Online && session.Local.held")
     vincular_buzina = trecho("HarborRun.cs", 'buzina = AddButton(map, "Vehicle horn",', ";") + ";"

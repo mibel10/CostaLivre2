@@ -2,6 +2,7 @@
 // O script importa as decisões de produção: não há renderização nem dispositivo físico.
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace UnityEngine
 {
@@ -39,11 +40,27 @@ namespace UnityEngine
 }
 namespace UnityEngine.InputSystem
 {
+    class InputControl
+    {
+        internal string name;
+        internal object parent;
+    }
     class Gamepad
     {
         internal static Gamepad[] all;
+        internal static Gamepad current;
         internal bool added = true, enabled = true;
-        internal readonly Botao buttonSouth = new();
+        internal string layout = "Gamepad";
+        internal readonly object dpad = new();
+        internal readonly ButtonControl buttonSouth, buttonWest, startButton;
+        internal readonly InputControl[] allControls;
+        internal Gamepad()
+        {
+            buttonSouth = new() { name = "buttonSouth", parent = this };
+            buttonWest = new() { name = "buttonWest", parent = this };
+            startButton = new() { name = "start", parent = this };
+            allControls = new[] { buttonSouth, buttonWest, startButton };
+        }
     }
     enum Key { F, T, H, B, Enter, NumpadEnter, Escape, F6, F7, W, Backspace, G, J, Digit0 }
     class Botao
@@ -82,8 +99,13 @@ namespace UnityEngine.InputSystem
     class InputAction
     {
         internal static bool ApertouLs;
+        internal readonly string name;
         internal readonly List<InputBinding> bindings;
-        public InputAction(string path) => bindings = new() { new() { path = path, effectivePath = path } };
+        public InputAction(string path, string nome = "")
+        {
+            name = nome;
+            bindings = new() { new() { path = path, effectivePath = path } };
+        }
         public void ApplyBindingOverride(int i, string p) => bindings[i].effectivePath = p;
         public void RemoveBindingOverride(int i) => bindings[i].effectivePath = bindings[i].path;
         public string GetBindingDisplayString(int i, InputBinding.DisplayStringOptions opt) =>
@@ -94,6 +116,13 @@ namespace UnityEngine.InputSystem
                 string.Equals("<Keyboard>/" + k.name, b.effectivePath, StringComparison.OrdinalIgnoreCase)) == true);
     }
 }
+namespace UnityEngine.InputSystem.Controls
+{
+    class ButtonControl : InputControl
+    {
+        internal bool wasPressedThisFrame, isPressed;
+    }
+}
 namespace CostaLivre
 {
     static class CostaText
@@ -102,6 +131,11 @@ namespace CostaLivre
         public static string L(string en, string pt) => Portuguese ? pt : en;
     }
     static class HarborGraphics { internal static bool PerfilLeveDoLauncher; }
+    static class CostaHudLayout
+    {
+        internal enum Plataforma { Padrao, Xbox }
+        internal static Plataforma Atual;
+    }
 
     internal partial class Bancada
     {
@@ -451,9 +485,117 @@ namespace CostaLivre
             Exigir(atual.buzinas == 1, "funcionar com controle e nenhum teclado");
         }
 
+        private static void TestarCapturaDoControle()
+        {
+            var primeiro = new Gamepad();
+            var segundo = new Gamepad { layout = "DualSenseGamepad" };
+            Gamepad.all = new[] { primeiro, segundo };
+            Gamepad.current = segundo;
+            CostaUi.PreferredPad = primeiro;
+            var pular = new InputAction("<Gamepad>/buttonSouth", "Jump");
+            var atalhos = new CostaPadBindings(pular);
+            atalhos.Begin(0);
+            primeiro.buttonWest.wasPressedThisFrame = true;
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Name(0) == "A", "não capturar tecla usada no quadro de abertura");
+            primeiro.buttonWest.wasPressedThisFrame = false;
+            primeiro.added = false;
+            segundo.buttonWest.wasPressedThisFrame = true;
+            Teclas();
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Name(0) == "A" &&
+                CostaPreferencias.GetString("CostaPad.Jump", "") == "",
+                "P2 não deve remapear P1 após perder o controle que iniciou a captura");
+            Exigir(atalhos.Error.Contains("Reconecte"), "explicar como sair da captura quando desconecta");
+            CostaText.Portuguese = false;
+            atalhos.Tick();
+            Exigir(atalhos.Error.Contains("Reconnect"), "traduzir aviso de desconexão");
+            CostaText.Portuguese = true;
+            segundo.startButton.wasPressedThisFrame = true;
+            atalhos.Tick();
+            Exigir(!atalhos.Waiting && atalhos.Name(0) == "A", "Menu no controle substituto só cancela");
+            segundo.startButton.wasPressedThisFrame = segundo.buttonWest.wasPressedThisFrame = false;
+
+            primeiro.added = true;
+            atalhos.Begin(0);
+            CostaUi.PreferredPad = segundo;
+            segundo.startButton.wasPressedThisFrame = segundo.buttonWest.wasPressedThisFrame = true;
+            Teclas();
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Name(0) == "A", "não entregar captura válida ao controle das dicas");
+            segundo.startButton.wasPressedThisFrame = segundo.buttonWest.wasPressedThisFrame = false;
+            CostaUi.PreferredPad = primeiro;
+            primeiro.enabled = false;
+            Teclas();
+            atalhos.Tick();
+            primeiro.enabled = true;
+            primeiro.buttonWest.isPressed = primeiro.startButton.isPressed = true;
+            primeiro.buttonWest.wasPressedThisFrame = primeiro.startButton.wasPressedThisFrame = true;
+            Teclas();
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Error.Contains("Solte") && atalhos.Name(0) == "A",
+                "o quadro da reconexão não pode modificar o comando ou cancelar por botão retido");
+            primeiro.buttonWest.wasPressedThisFrame = primeiro.startButton.wasPressedThisFrame = false;
+            Teclas();
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Error.Contains("Solte") && atalhos.Name(0) == "A",
+                "a espera deve continuar mesmo sem borda nova quando o botão continua retido");
+            primeiro.buttonWest.isPressed = primeiro.startButton.isPressed = false;
+            Teclas();
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Error == "" && atalhos.Name(0) == "A", "o quadro neutro só reabre a captura");
+            primeiro.buttonWest.wasPressedThisFrame = true;
+            Teclas();
+            atalhos.Tick();
+            Exigir(!atalhos.Waiting && atalhos.Name(0) == "X" &&
+                CostaPreferencias.GetString("CostaPad.Jump", "") == "<Gamepad>/buttonWest",
+                "controle original deve conseguir concluir e salvar a captura");
+            atalhos.Reset();
+
+            atalhos.Begin(0);
+            primeiro.added = false;
+            var reconstruido = new Gamepad { layout = primeiro.layout };
+            Gamepad.current = reconstruido;
+            reconstruido.buttonWest.wasPressedThisFrame = true;
+            Teclas();
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Error.Contains("original") && atalhos.Name(0) == "A",
+                "um Gamepad reconstruído com o mesmo layout não é o mesmo dispositivo");
+            reconstruido.startButton.wasPressedThisFrame = true;
+            atalhos.Tick();
+            Exigir(!atalhos.Waiting && atalhos.Name(0) == "A", "o dispositivo novo pode cancelar");
+            reconstruido.startButton.wasPressedThisFrame = false;
+            atalhos.Begin(0);
+            Teclas();
+            atalhos.Tick();
+            Exigir(!atalhos.Waiting && atalhos.Name(0) == "X", "após nova captura, o novo dispositivo pode remapear");
+            atalhos.SetDevice(segundo);
+            Exigir(atalhos.Name(0) == "□" && atalhos.Badge(0) == "[□]", "ícones respondem à troca de controle");
+            atalhos.Reset();
+
+            CostaUi.PreferredPad = null;
+            Gamepad.current = null;
+            atalhos.Begin(0);
+            Teclas();
+            atalhos.Tick();
+            Exigir(atalhos.Waiting && atalhos.Error.Contains("Conecte"), "configuração pode começar sem controle");
+            Gamepad.current = segundo;
+            segundo.buttonWest.wasPressedThisFrame = true;
+            Teclas();
+            atalhos.Tick();
+            Exigir(!atalhos.Waiting && atalhos.Name(0) == "□", "primeiro controle conectado pode concluir o remapeamento");
+            atalhos.Reset();
+            atalhos.Begin(0);
+            Teclas(Key.Escape);
+            atalhos.Tick();
+            Exigir(!atalhos.Waiting && atalhos.Name(0) == "×", "Esc cancela mesmo junto de botão de controle");
+            Gamepad.current = null;
+        }
+
         private void Gravar(int limite)
         {
             Exigir(frameCap == 60 && !vsync && bindings.Name(0) == "F", "perfil inicial");
+            TestarCapturaDoControle();
             TestarAtalhosFixos();
             TestarTrocaSobreposta();
             new Bancada().TestarAtalhosDaSala();

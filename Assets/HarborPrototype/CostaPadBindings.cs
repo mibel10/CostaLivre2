@@ -15,6 +15,8 @@ namespace CostaLivre
         private readonly string[] promptNames;
         private readonly string[] promptBadges;
         private Gamepad device;
+        private Gamepad dispositivoDaCaptura;
+        private bool perdeuDispositivoDaCaptura;
         private bool playStation;
         private int pending = -1;
         private int captureFrame;
@@ -132,6 +134,7 @@ namespace CostaLivre
             Cancel();
             pending = i;
             captureFrame = Time.frameCount;
+            dispositivoDaCaptura = CostaUi.MenuPad;
             Error = "";
         }
 
@@ -140,6 +143,8 @@ namespace CostaLivre
             pending = -1;
             Conflict = -1;
             candidate = null;
+            dispositivoDaCaptura = null;
+            perdeuDispositivoDaCaptura = false;
             Error = "";
         }
 
@@ -160,16 +165,47 @@ namespace CostaLivre
         {
             if (!Waiting || Conflict >= 0 || Time.frameCount <= captureFrame)
                 return;
-            Gamepad pad = CostaUi.MenuPad;
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true)
+            Gamepad pad = dispositivoDaCaptura ?? CostaUi.MenuPad;
+            bool padValido = CostaUi.PadValido(pad);
+            bool retomouCaptura = padValido && perdeuDispositivoDaCaptura;
+            // Se o controle sumir, outro pode cancelar pelo Menu, não remapear.
+            Gamepad padQuePodeCancelar = padValido ? pad : CostaUi.MenuPad;
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+                !retomouCaptura && padQuePodeCancelar?.startButton.wasPressedThisFrame == true)
             {
                 Cancel();
                 return;
             }
-            if (pad?.added != true || !pad.enabled)
+            if (!padValido)
             {
-                Error = L("Connect a gamepad.", "Conecte um controle.");
+                perdeuDispositivoDaCaptura = dispositivoDaCaptura != null;
+                Error = perdeuDispositivoDaCaptura
+                    ? L("Reconnect the original gamepad, or cancel and try again.",
+                        "Reconecte o controle original ou cancele e tente de novo.")
+                    : L("Connect a gamepad.", "Conecte um controle.");
                 return;
+            }
+            if (retomouCaptura)
+            {
+                // O primeiro estado pode chegar com botões ainda pressionados.
+                // Exija um quadro neutro antes de aceitar outro comando.
+                foreach (var controle in pad.allControls)
+                    if (controle is ButtonControl botao && (botao.parent == pad || botao.parent == pad.dpad) &&
+                        (botao.isPressed || botao.wasPressedThisFrame))
+                    {
+                        Error = L("Release the gamepad buttons to continue.", "Solte os botões do controle para continuar.");
+                        return;
+                    }
+                perdeuDispositivoDaCaptura = false;
+                captureFrame = Time.frameCount;
+                Error = "";
+                return;
+            }
+            if (dispositivoDaCaptura == null)
+            {
+                // Ao abrir sem controle, o primeiro disponível assume a captura.
+                dispositivoDaCaptura = pad;
+                Error = "";
             }
 
             foreach (InputControl control in pad.allControls)

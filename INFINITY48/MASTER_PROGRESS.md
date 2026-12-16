@@ -97,3 +97,4 @@ As 18 especialidades foram mobilizadas em ondas de até seis GPT-6.3 Astra / Per
 ## Rodada 02h18–02h22 BRT
 
 - 88 commits de código, testes e CI. d222b4467122e48f71b691b5cd73555434856c76 preserva sincronismo do colisor sem varredura em mero desencaixe; a9a8dc4a3306ccffef33c51b9590bb2a9303b2d0 versiona o canário. 345cf47d2cf7c98cdca6152cb4877b29b13afcca verifica terminação e CRC do pacote TAR Linux antes de publicar. d41cd6b199eb02280fe54979555cd6092890e393 preserva o último líder público quando reconecta dentro da reserva do host. 23995727ec5ad376293d5d123dc382fa1a0a2faa documenta e reproduz assimetria gráfica P1/P2 sem mudar produção.
+- 89 commits de código/testes/CI. ec24378e9fa0ddbf23fd6c5cc2bfb43be35090ed preserva P95/P99 e pico quando um quadro longo documentado atrasa o carro; o par ainda é inelegível para certificar A/B.

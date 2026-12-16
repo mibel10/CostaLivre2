@@ -44,6 +44,33 @@ namespace CostaLivre
             }
         }
 
+        internal readonly struct ConfirmacaoDaDupla
+        {
+            internal const float Largura = 532f, Altura = 184f, LarguraBotao = 243f, AlturaBotao = 52f;
+            internal const float Margem = 18f, Linha = 111f, Intervalo = 10f;
+            internal readonly float X, Y;
+            internal ConfirmacaoDaDupla(float largura, float altura, bool tv)
+            {
+                // Em TVs, reservar o mesmo rodapé do menu de pausa para B.
+                X = (largura - Largura) * .5f;
+                Y = (altura - (tv ? 39f : 0f) - Altura) * .5f;
+            }
+
+            internal enum Estado { Invalidada, Abertura, Pronta }
+
+            internal static Estado Avaliar(bool dupla, bool temAcao, int abriuNoQuadro, int quadro) =>
+                !dupla || !temAcao ? Estado.Invalidada : abriuNoQuadro == quadro ? Estado.Abertura : Estado.Pronta;
+
+            internal static string Acao(bool dupla) => dupla
+                ? CostaText.L("End split screen", "Encerrar tela dividida")
+                : CostaText.L("Split screen (2 players)", "Tela dividida (2 jogadores)");
+            internal static string Pergunta => CostaText.L("End split screen?", "Encerrar tela dividida?");
+            internal static string Aviso => CostaText.L("Player 2 leaves. Player 1 keeps playing.",
+                "O jogador 2 sai. O jogador 1 continua.");
+            internal static string Cancelar => CostaText.L("Keep playing together", "Continuar em dupla");
+            internal static string Confirmar => CostaText.L("End split screen", "Encerrar 2P");
+        }
+
         internal static string RotuloVoltar(bool temAnterior) =>
             temAnterior ? CostaText.L("Back", "Voltar") : CostaText.L("Close", "Fechar");
 

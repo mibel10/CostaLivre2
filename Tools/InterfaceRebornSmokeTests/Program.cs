@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Plataforma = CostaLivre.CostaHudLayout.Plataforma;
 using PaginaDiario = CostaLivre.CostaInterfaceNativa.PaginaDiario;
+using ConfirmacaoDaDupla = CostaLivre.CostaInterfaceNativa.ConfirmacaoDaDupla;
 
 // CostaHudLayout.Atual é calculado uma vez por processo. Cada contexto inicia uma
 // cópia limpa das classes do jogo, sem ganchos de teste no código de produção.
@@ -43,7 +44,118 @@ static class Jornada
         Simultaneos();
         ControleNoMapa();
         DiarioDaCampanha(perfil);
+        SaidaDaDupla(perfil);
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void SaidaDaDupla(string perfil)
+    {
+        bool tv = perfil=="Xbox", android = perfil=="Android";
+        CostaText.Language(true);
+        Ver(ConfirmacaoDaDupla.Acao(false)=="Tela dividida (2 jogadores)" &&
+            ConfirmacaoDaDupla.Acao(true)=="Encerrar tela dividida" &&
+            ConfirmacaoDaDupla.Cancelar=="Continuar em dupla" &&
+            ConfirmacaoDaDupla.Confirmar=="Encerrar 2P" && ConfirmacaoDaDupla.Pergunta.EndsWith("?"),
+            "ações PT distinguem entrar, manter e encerrar o 2P");
+        CostaText.Language(false);
+        Ver(ConfirmacaoDaDupla.Acao(false)=="Split screen (2 players)" &&
+            ConfirmacaoDaDupla.Acao(true)=="End split screen" &&
+            ConfirmacaoDaDupla.Cancelar=="Keep playing together" &&
+            ConfirmacaoDaDupla.Aviso.Contains("Player 1 keeps playing."),"EN explica o que acontece com P1");
+        CostaText.Language(true);
+        foreach (var (w,h) in new[]{(640,360),(1280,720),(1920,1080),(800,600),(540,960),(2560,1080)})
+        foreach (int margem in new[]{0,2,4})
+        foreach (Rect recorte in new[]{new Rect(0,0,w,h),new Rect(w*.17f,h*.08f,w*.67f,h*.84f)})
+        {
+            Rect seguro=CostaHudLayout.AreaUtil(CostaHudLayout.Atual,recorte,w,h,margem);
+            bool compacto=android || seguro.width<seguro.height*1.5f;
+            float escala=compacto ? Mathf.Min(seguro.width/650f,seguro.height/(android?558f:482f),3f)
+                : Mathf.Min(seguro.width/1010f,seguro.height/570f,2.25f);
+            float largura=seguro.width/escala, altura=seguro.height/escala;
+            var card=new ConfirmacaoDaDupla(largura,altura,tv);
+            float fim=tv?altura-39f:altura;
+            Ver(card.X>=12 && card.Y>=12 && card.X+ConfirmacaoDaDupla.Largura<=largura-12 &&
+                card.Y+ConfirmacaoDaDupla.Altura<=fim-12,"confirmação não invade bordas nem rodapé da TV");
+            Ver(2*ConfirmacaoDaDupla.LarguraBotao+2*ConfirmacaoDaDupla.Margem+ConfirmacaoDaDupla.Intervalo
+                <= ConfirmacaoDaDupla.Largura && ConfirmacaoDaDupla.Linha+ConfirmacaoDaDupla.AlturaBotao
+                <= ConfirmacaoDaDupla.Altura-16,"alvos de manter e encerrar separados e inteiros");
+        }
+
+        var pad=tv?new Gamepad{deviceId=865}:null;
+        var key=!tv&&!android?new Keyboard():null;
+        Keyboard.current=key;
+        Gamepad.current=CostaUi.PreferredPad=pad;
+        Event.current.type=EventType.Repaint;
+        var antiga=GUI.matrix;
+        GUI.matrix=Matrix4x4.identity;
+        GUI.enabled=true;
+        Screen.width=1280; Screen.height=720; Screen.safeArea=new(0,0,1280,720);
+        Rect manter=new(170,240,ConfirmacaoDaDupla.LarguraBotao,ConfirmacaoDaDupla.AlturaBotao);
+        Rect encerrar=new(manter.xMax+ConfirmacaoDaDupla.Intervalo,manter.y,manter.width,manter.height);
+        bool aberto=true;
+        int quadroDeAbertura=Time.frameCount+1, encerramentos=0, cancelamentos=0;
+        void QuadroDeConfirmacao(bool confirma=false,bool navega=false,bool ativa=true,bool acao=true,params Finger[] dedos)
+        {
+            ++Time.frameCount;
+            Time.unscaledTime+=.25f;
+            Dedos(dedos);
+            if (pad!=null)
+            {
+                pad.buttonSouth.wasPressedThisFrame=confirma;
+                pad.dpad.value=navega?new Vector2(1,0):Vector2.zero;
+            }
+            if (key!=null)
+            {
+                key.enterKey.wasPressedThisFrame=confirma;
+                key.tabKey.wasPressedThisFrame=navega;
+            }
+            CostaUi.Update(false,true,scope:868,permitirTeclado:true,lembrarFoco:false);
+            var estado=ConfirmacaoDaDupla.Avaliar(ativa,acao,quadroDeAbertura,Time.frameCount);
+            if (estado==ConfirmacaoDaDupla.Estado.Invalidada) { aberto=false; return; }
+            GUI.enabled=estado==ConfirmacaoDaDupla.Estado.Pronta;
+            if (CostaUi.Button(manter,ConfirmacaoDaDupla.Cancelar,estilo,focusId:7863))
+            { aberto=false; cancelamentos++; }
+            else if (CostaUi.Button(encerrar,ConfirmacaoDaDupla.Confirmar,estilo,focusId:7864))
+            { aberto=false; encerramentos++; }
+            GUI.enabled=true;
+        }
+        if (android)
+        {
+            QuadroDeConfirmacao(dedos:Novo(71,encerrar.center.x,encerrar.center.y,fim:true));
+            Ver(aberto && encerramentos==0,"toque de abertura não pode encerrar");
+            QuadroDeConfirmacao(dedos:Novo(72,manter.center.x,manter.center.y,fim:true));
+            Ver(!aberto && cancelamentos==1 && encerramentos==0,"manter dupla no touch");
+        }
+        else
+        {
+            QuadroDeConfirmacao(confirma:true,navega:key!=null);
+            Ver(aberto && encerramentos==0 && cancelamentos==0,"A/Enter de abertura não fecha nem encerra");
+            QuadroDeConfirmacao();
+            QuadroDeConfirmacao();
+            QuadroDeConfirmacao(confirma:true);
+            Ver(!aberto && cancelamentos==1 && encerramentos==0,"primeira confirmação focada mantém a dupla");
+        }
+
+        aberto=true;
+        QuadroDeConfirmacao(confirma:true,ativa:false);
+        Ver(!aberto && encerramentos==0,"reconexão já encerrada não pode abrir outro P2");
+        aberto=true;
+        QuadroDeConfirmacao(confirma:true,acao:false);
+        Ver(!aberto && encerramentos==0,"sem ação disponível retorna à pausa sem callbacks");
+        aberto=true;
+        QuadroDeConfirmacao();
+        if (android)
+            QuadroDeConfirmacao(dedos:Novo(73,encerrar.center.x,encerrar.center.y,fim:true));
+        else
+        {
+            QuadroDeConfirmacao(navega:true);
+            QuadroDeConfirmacao();
+            QuadroDeConfirmacao(confirma:true);
+        }
+        Ver(!aberto && encerramentos==1,"confirmar deliberadamente encerra a dupla");
+        CostaUi.PreferredPad=null;
+        GUI.matrix=antiga;
+        Dedos();
     }
 
     static void DiarioDaCampanha(string perfil)

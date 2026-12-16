@@ -11,7 +11,7 @@ namespace CostaLivre
 {
     internal sealed partial class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit, Historia }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit, Historia, ConfirmSplitExit }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -245,7 +245,8 @@ namespace CostaLivre
         internal void ShowJobs() => OpenPage(ScreenPage.Jobs);
         internal void ShowOnline() => OpenPage(ScreenPage.Online);
         internal bool DeployPage => page == ScreenPage.Deploy;
-        internal bool ConfirmandoSaida => page == ScreenPage.ConfirmExit;
+        internal bool ConfirmandoSaida => page is ScreenPage.ConfirmExit or ScreenPage.ConfirmSplitExit;
+        private int quadroDaSaida2P = -1;
         internal bool VoltarDoHudFixo()
         {
             if (!editarHudFixo || page != ScreenPage.Options || settings != SettingsPage.Display)
@@ -473,6 +474,13 @@ namespace CostaLivre
                 return;
             }
 
+            if (page == ScreenPage.ConfirmSplitExit)
+            {
+                DesenharSaidaDaDupla(frame, splitActive, splitScreen);
+                GUI.matrix = original;
+                return;
+            }
+
             if (page == ScreenPage.ConfirmExit)
             {
                 // Manter o foco inicial na opção segura e deixar B/Esc voltar à pausa.
@@ -538,8 +546,16 @@ namespace CostaLivre
                         L("Plan heist", "Planejar golpe"), false))
                     planejarGolpe();
                 if (splitScreen != null && MenuButton(new Rect(x, linha + 3 * passo, largura, alturaBotao),
-                        L("Split screen (2 players)", "Tela dividida (2 jogadores)"), splitActive))
-                    splitScreen();
+                        CostaInterfaceNativa.ConfirmacaoDaDupla.Acao(splitActive), false, foco: 7862))
+                {
+                    if (splitActive)
+                    {
+                        quadroDaSaida2P = Time.frameCount;
+                        OpenPage(ScreenPage.ConfirmSplitExit);
+                    }
+                    else
+                        splitScreen();
+                }
                 float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
                 bool separarHistoria = lateral > 0 && historia != null;
                 Rect campanha = separarHistoria ? new Rect(16, ultima, lateral - 32, alturaBotao)
@@ -580,6 +596,43 @@ namespace CostaLivre
             if (MenuXbox)
                 DesenharVoltarXbox(frame);
             GUI.matrix = original;
+        }
+
+        private void DesenharSaidaDaDupla(MenuFrame frame, bool splitActive, Action splitScreen)
+        {
+            var estado = CostaInterfaceNativa.ConfirmacaoDaDupla.Avaliar(splitActive, splitScreen != null,
+                quadroDaSaida2P, Time.frameCount);
+            if (estado == CostaInterfaceNativa.ConfirmacaoDaDupla.Estado.Invalidada)
+            {
+                // Outra tela pode ter encerrado a dupla durante uma reconexão.
+                // Não interprete a confirmação antiga como pedido de um novo P2.
+                ShowDeploy();
+                return;
+            }
+            var card = new CostaInterfaceNativa.ConfirmacaoDaDupla(frame.Width, frame.Height, MenuXbox);
+            const float largura = CostaInterfaceNativa.ConfirmacaoDaDupla.Largura;
+            const float botao = CostaInterfaceNativa.ConfirmacaoDaDupla.LarguraBotao;
+            const float altura = CostaInterfaceNativa.ConfirmacaoDaDupla.AlturaBotao;
+            const float margem = CostaInterfaceNativa.ConfirmacaoDaDupla.Margem;
+            const float linha = CostaInterfaceNativa.ConfirmacaoDaDupla.Linha;
+            const float intervalo = CostaInterfaceNativa.ConfirmacaoDaDupla.Intervalo;
+            float x = card.X + margem, y = card.Y;
+            Cartao(new Rect(card.X, y, largura, CostaInterfaceNativa.ConfirmacaoDaDupla.Altura), Enseada, 12);
+            Text(new Rect(x, y + 16, largura - 2 * margem, 34), CostaInterfaceNativa.ConfirmacaoDaDupla.Pergunta, subhead, Paper);
+            Text(new Rect(x, y + 55, largura - 2 * margem, 46), CostaInterfaceNativa.ConfirmacaoDaDupla.Aviso, label, Grey);
+            bool habilitado = GUI.enabled;
+            GUI.enabled = habilitado && estado == CostaInterfaceNativa.ConfirmacaoDaDupla.Estado.Pronta;
+            bool cancelar = MenuButton(new Rect(x, y + linha, botao, altura),
+                CostaInterfaceNativa.ConfirmacaoDaDupla.Cancelar, true, true, 7863);
+            bool sair = !cancelar && MenuButton(new Rect(x + botao + intervalo, y + linha, botao, altura),
+                CostaInterfaceNativa.ConfirmacaoDaDupla.Confirmar, false, true, 7864);
+            GUI.enabled = habilitado;
+            if (cancelar || sair)
+                ShowDeploy();
+            if (sair)
+                splitScreen();
+            if (MenuXbox)
+                DesenharVoltarXbox(frame);
         }
 
         private GUIStyle detalhePausa;

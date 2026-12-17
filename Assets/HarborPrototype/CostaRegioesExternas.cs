@@ -242,11 +242,21 @@ namespace CostaLivre
             }
 
             // Só após IsCompleted. Descarte silencioso de resultados antigos ao trocar de cena.
-            internal bool Confirmar(CostaRegioesExternas atual)
+            internal bool Confirmar(CostaRegioesExternas atual, Plano seguinte = null)
             {
                 if (!Pronto || cancelado || grade == null || grade != atual || Falha != null) return false;
                 reutilizavel = entrada.Count == 0 && saida.Count == 0;
                 grade.Tocar(manter, agora);
+                // A fila visível continua neste plano, mas a fotografia já não
+                // é lida após o término do worker. Transfira os dois vetores ao
+                // plano livre; Iniciar sempre os preenche antes de usá-los.
+                if (seguinte != null && seguinte.Pronto && seguinte.usos == null)
+                {
+                    seguinte.usos = usos;
+                    seguinte.ocupacao = ocupacao;
+                    usos = null;
+                    ocupacao = null;
+                }
                 return true;
             }
 

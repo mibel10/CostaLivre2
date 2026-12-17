@@ -120,5 +120,28 @@ internal static class StreamingEmRepouso
         exigir(outro.Confirmar(pequenos) && outro.Saidas == 0, "O buffer reatribuído não apagou a marca anterior");
         outro.Iniciar(pequenos, fora, 902.5f, 512);
         exigir(outro.Confirmar(pequenos) && outro.Saidas == 3, "A troca de cena não alterou a retenção");
+
+        // O plano anterior ainda tem entradas pendentes quando o próximo
+        // recebe os vetores. A nova fotografia não deve apagar a fila antiga.
+        var indice = new Grade(lotes);
+        for (int i = 0; i < lotes; i++) indice.Adicionar(i % 48, 0, 0, 1, 128);
+        var visivel = new Plano();
+        var livre = new Plano();
+        visivel.Iniciar(indice, simples, 0f, 8192);
+        exigir(SpinWait.SpinUntil(() => visivel.Pronto, 5000) && visivel.Confirmar(indice, livre) &&
+            visivel.Entradas == lotes, "Primeiro plano publicado, vetores cedidos");
+        long inicioFoto = GC.GetAllocatedBytesForCurrentThread();
+        livre.Iniciar(indice, fora, 1f, 8192);
+        long bytesFoto = GC.GetAllocatedBytesForCurrentThread() - inicioFoto;
+        exigir(bytesFoto < lotes * sizeof(float), "Não duplicar a fotografia inteira no segundo plano");
+        int id = visivel.ProximaEntrada();
+        indice.Montou(id, 1.01f);
+        exigir(id == 0 && visivel.ProximaEntrada() == 1, "Ordem da fila sobrevive à transferência");
+        exigir(SpinWait.SpinUntil(() => livre.Pronto, 5000) && livre.Confirmar(indice, visivel) &&
+            livre.Entradas == 0 && livre.Saidas == 0, "Segundo plano não herda a fila");
+        exigir(!livre.Reaproveitar(indice, fora, 2f, 8192, false), "Montagem posterior invalida o repouso");
+        visivel.Iniciar(indice, fora, 4f, 8192);
+        exigir(SpinWait.SpinUntil(() => visivel.Pronto, 5000) && visivel.Confirmar(indice, livre) &&
+            visivel.Saidas == 1 && visivel.ProximaSaida() == id, "A fotografia devolvida é atualizada antes do uso");
     }
 }

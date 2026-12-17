@@ -557,7 +557,7 @@ namespace CostaLivre
             if (!calculando || !proximo.Pronto) return;
             calculando = false;
             if (proximo.Falha != null) throw new InvalidOperationException("Falha no plano de regiões.", proximo.Falha);
-            if (!proximo.Confirmar(grade)) return;
+            if (!proximo.Confirmar(grade, atual)) return;
             var anteriorPlano = atual;
             atual = proximo;
             proximo = anteriorPlano;

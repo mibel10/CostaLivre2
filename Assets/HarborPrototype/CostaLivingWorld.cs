@@ -460,11 +460,18 @@ namespace CostaLivre
             {
                 Citizen c = citizens[(logicalCursor + n) % citizens.Length];
                 BodySlot slot = c.Slot >= 0 ? bodies[c.Slot] : null;
+                const double passoLogico = 1d;
                 if (slot != null)
                 {
                     slot.Reactions.TickAuthority(delta, now);
                     c.Position = slot.Body.Root.position;
                 }
+                // Sem corpo, nenhuma animação precisa da distância. Preserve os
+                // prazos de pensamento, passo e planejamento, bem como as reações.
+                else if (!dangerActive && c.Initialized && c.Life.Alive && c.SairAte == 0d &&
+                    now < c.ThinkAt && now - c.MoveAt < passoLogico &&
+                    (paths <= 0 || now < c.RetryAt || c.Completed || c.Navigation.HasPath))
+                    continue;
                 bool moradorDaOrla = mode == CostaCitizenSimulationMode.Solo && CostaVidaDaOrla.Morador(c.Profile.Id);
                 bool noturno = c.Profile.NightShift || moradorDaOrla && CostaVidaDaOrla.Noturno(c.Profile.Id);
                 if (!c.Initialized)
@@ -696,7 +703,7 @@ namespace CostaLivre
                         c.RetryAt = now + Math.Min(8, 1.2 * c.FailedPaths);
                     }
                 }
-                double movePeriod = slot == null ? 1 : distance > 45 * 45 ? .2 : distance > 30 * 30 ? .08 : 0;
+                double movePeriod = slot == null ? passoLogico : distance > 45 * 45 ? .2 : distance > 30 * 30 ? .08 : 0;
                 // Só no jogo solo. Não atrase reações próximas, travessias ou fugas,
                 // nem mude a cadência do estado replicado pelo anfitrião.
                 if (mode == CostaCitizenSimulationMode.Solo && framePressure > .45f &&

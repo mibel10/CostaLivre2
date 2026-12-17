@@ -1,0 +1,175 @@
+using System;
+using System.Diagnostics;
+using CostaLivre;
+using UnityEngine;
+using UnityEngine.AI;
+
+// Geometria, hora, chuva, semáforo, capacidade e trajetória da câmera de teste.
+// Não há upload de estado, renderização nem criação/retirada de atores no Player.
+static class CostaCity
+{
+    public record struct Distrito(float Center);
+    public record struct Largo(Vector3 Chegada);
+    public static Vector3 ParkGate = new(-38, .04f, 32);
+    public static Distrito[] Districts = { new(289), new(515), new(780) };
+    public static Largo[] Largos = { new(new(-54, 0, 41)), new(new(23, 0, 83)), new(new(16, 0, 47)) };
+}
+sealed class Modelo
+{
+    internal readonly Transform Root = new();
+    internal void GuardarObjetos() { }
+    internal float Distancia;
+    internal int Animacoes;
+    internal void Morador(object art, int id, CostaCitizenActivity atividade, float velocidade, float dist, float now, bool mobile, Vector3 p, bool conversa = false) => Distancia = dist;
+}
+sealed class Servicos
+{
+    internal bool DestinoDeCliente(int id, Vector3 x, float h, out Vector3 y) { y = x; return false; }
+}
+sealed class BodySlot
+{
+    internal Mundo.Citizen Citizen;
+    internal readonly Modelo Body = new();
+    internal readonly CostaNpcReactions Reactions = new();
+    internal bool Capa;
+}
+abstract partial class Mundo
+{
+    protected bool weekend, collisionDirty, constrained;
+    protected const float RetireRadius = 65f;
+    protected readonly object art = new();
+    protected readonly Servicos estabelecimentos = new();
+    protected readonly Vector3? ActiveEventPoint;
+    protected int logicalCursor;
+    protected float framePressure;
+    protected CostaCitizenSimulationMode mode;
+    protected CostaCitizenWeather currentWeather;
+    protected readonly CostaTraffic currentTraffic = new();
+    internal readonly CostaCitizenVisibility observers = new();
+    internal readonly Citizen[] citizens = new Citizen[64];
+    internal BodySlot[] bodies;
+    internal readonly CostaCitizenObserver[] views = new CostaCitizenObserver[16];
+    protected void Animate(Citizen c, float d)
+    {
+        if (c.Slot < 0) return;
+        Modelo visual = bodies[c.Slot].Body;
+        visual.Animacoes++;
+        visual.Distancia = d;
+    }
+    protected static void ApplyRainCape(Citizen c, BodySlot s, float r) => s.Capa = r > .6f;
+    protected static bool Tranquilo(CostaNpcReactions r) => true;
+    internal abstract int Tick(float delta, double now, float hour, int paths, bool dangerActive);
+    internal void Init(int n, int o)
+    {
+        constrained = n <= 24; mode = o < 3 ? CostaCitizenSimulationMode.Solo : CostaCitizenSimulationMode.Host;
+        bodies = new BodySlot[mode == CostaCitizenSimulationMode.Host ? 16 : n <= 24 ? 24 : 52];
+        var consultas = new CostaCitizenNavigation.Consultas();
+        for (int i = 0; i < 64; i++)
+        {
+            var p = new Vector3((i % 8 - 4) * 10f, .04f, (i / 8 - 2) * 28f);
+            var c = citizens[i] = new Citizen(consultas)
+            {
+                Profile = new(i + 1, p, p + new Vector3(32, 0, 15), p + new Vector3(18, 0, 26),
+                    p + new Vector3(0, 0, 8), i % 3 == 0),
+                Initialized = true, Position = p
+            };
+            if (i < n) { c.Slot = i; bodies[i] = new BodySlot { Citizen = c }; bodies[i].Body.Root.position = p; }
+        }
+        for (int j = 0; j < o; j++) views[j] = new(new Vector3(3 + j * 10, .04f, j * 14), emPerseguicao: j == o - 1);
+        observers.Set(views, o);
+    }
+    internal int Run(int k, int o, int hz)
+    {
+        if (k % 90 == 0)
+        {
+            for (int i = 0; i < o; i++) views[i] = new(new Vector3((k / 90 + i * 2) % 12 * 5 - 40, .04f, i * 14 + (k / 90) % 7 * 12), emPerseguicao: i == o - 1);
+            observers.Set(views, o);
+        }
+        double now = 1d * k / hz;
+        // Morte e tentativa de reaparição, reinicialização e ruptura da rota no instante de uma sonda.
+        if (k == 230) { citizens[62].Life.Kill(); citizens[62].DeadUntil = now + 1.2d; }
+        if (k == 256) citizens[63].Initialized = false;
+        if (k % 373 == 99)
+        {
+            var c = citizens[61];
+            c.Navigation.Clear(); c.Completed = false; c.RetryAt = now;
+        }
+        if (k % 185 == 0) citizens[(k / 185 + 35) % 64].SairAte = now + 1d;
+        framePressure = k % 900 < 450 ? .8f : .1f;
+        currentTraffic.Parado = k % 204 < 24;
+        NavMesh.Parcial = k % 561 < 6; NavMesh.Parede = k % 810 < 30;
+        currentWeather = new CostaCitizenWeather(k % 1234 < 220 ? .82f : .04f);
+        return Tick(1f / hz, now, (6 + (float)(now / 40)) % 24, k % 503 < 10 ? 0 : k % 3 == 0 ? 1 : 2, k % 781 < 82);
+    }
+}
+static class Teste
+{
+    static void Main(string[] args)
+    {
+        bool medir = args[0] == "medir";
+        int nTeste = 0;
+        foreach (var (n, o) in new[] { (0, 0), (15, 1), (24, 1), (30, 2), (52, 2), (16, 16) })
+        {
+            foreach (int hz in new[] { 30, 60, 120 })
+            {
+                Mundo a = new MundoA(), b = new MundoB(); a.Init(n, o); b.Init(n, o);
+                for (int k = 0; k < 3600; k++)
+                {
+                    int p = a.Run(k, o, hz), q = b.Run(k, o, hz);
+                    if (p != q) throw new Exception($"Orçamento {k}: {p} {q}");
+                    for (int i = 0; i < 64; i++)
+                    {
+                        var x = a.citizens[i]; var y = b.citizens[i];
+                        if (x.Position != y.Position || x.Target != y.Target || x.DangerOrigin != y.DangerOrigin ||
+                            x.Goal != y.Goal || x.Activity != y.Activity || x.SairAte != y.SairAte ||
+                            x.ThinkAt != y.ThinkAt || x.MoveAt != y.MoveAt || x.RetryAt != y.RetryAt ||
+                            x.PanicUntil != y.PanicUntil || x.HasGoal != y.HasGoal || x.Completed != y.Completed ||
+                            x.VelocidadeDeRua != y.VelocidadeDeRua || x.Speed != y.Speed ||
+                            x.Navigation.HasPath != y.Navigation.HasPath || x.Navigation.Cursor != y.Navigation.Cursor ||
+                            x.Navigation.Destination != y.Navigation.Destination || x.FailedPaths != y.FailedPaths ||
+                            x.ShelterAt != y.ShelterAt || x.Exposed != y.Exposed || x.TaskAt != y.TaskAt ||
+                            x.Initialized != y.Initialized || x.DeadUntil != y.DeadUntil ||
+                            x.Generation != y.Generation || x.Life.Health != y.Life.Health)
+                            throw new Exception($"Divergência {n}/{o} Hz{hz} i{i} k{k}");
+                        if (i < n)
+                        {
+                            var u = a.bodies[i]; var v = b.bodies[i];
+                            if (u.Body.Root.rotation != v.Body.Root.rotation || u.Body.Root.position != v.Body.Root.position ||
+                                u.Capa != v.Capa || u.Body.Distancia != v.Body.Distancia || u.Body.Animacoes != v.Body.Animacoes)
+                                throw new Exception($"Corpo mudou: {n}/{o} Hz{hz} i{i} k{k}");
+                        }
+                        nTeste++;
+                    }
+                }
+                if (medir) continue;
+                if (b.observers.Consultas >= a.observers.Consultas || b.observers.Consultas < 3600L * n)
+                    throw new Exception("Consultas de distância fora da faixa esperada.");
+                Console.WriteLine($"Corpos {n,2}, observadores {o,2}, Hz {hz,3}: consultas A {a.observers.Consultas}, B {b.observers.Consultas}.");
+            }
+        }
+        Console.WriteLine($"{nTeste} estados comparados.");
+        if (!medir) return;
+        foreach (var (n, o) in new[] { (15, 1), (30, 2), (16, 16), (52, 1) })
+        {
+            (double ms, long bytes) Medir(Mundo m)
+            {
+                m.Init(n, o);
+                for (int k = 0; k < 900; k++) m.Run(k, o, 60);
+                long alloc = GC.GetAllocatedBytesForCurrentThread(), t = Stopwatch.GetTimestamp();
+                for (int k = 900; k < 6900; k++) m.Run(k, o, 60);
+                return (Stopwatch.GetElapsedTime(t).TotalMilliseconds, GC.GetAllocatedBytesForCurrentThread() - alloc);
+            }
+            double[] A = new double[16], B = new double[16];
+            long maxA = 0, maxB = 0;
+            for (int it = 0; it < 16; it++)
+            {
+                long ab, bb;
+                if (it % 2 == 0) { (A[it], ab) = Medir(new MundoA()); (B[it], bb) = Medir(new MundoB()); }
+                else { (B[it], bb) = Medir(new MundoB()); (A[it], ab) = Medir(new MundoA()); }
+                maxA = Math.Max(maxA, ab); maxB = Math.Max(maxB, bb);
+            }
+            Array.Sort(A); Array.Sort(B);
+            Console.WriteLine($"Corpos {n}, observadores {o}; mediana 6000 ticks A {(A[7] + A[8]) / 2:F3} ms, B {(B[7] + B[8]) / 2:F3} ms; máx bytes {maxA}, {maxB}");
+        }
+    }
+}

@@ -90,7 +90,7 @@ namespace CostaLivre
         private bool VeiculoLivreParaP2(CostaVehicle veiculo, int indice) =>
             veiculo != null && veiculo.Root.gameObject.activeInHierarchy && !veiculo.Wrecked &&
             !veiculo.FuelBurning && !veiculo.AcrobaciaPendente && veiculo.Speed < 1.5f &&
-            veiculo != car && veiculo != vehicleMotion.Vehicle && veiculo != carroEmRetirada &&
+            veiculo != car && veiculo != vehicleMotion.Vehicle && veiculo != carroEmRetirada && veiculo != RebocadoGuinchoRealSolo &&
             (!encounter.Active || !encounter.ReservesVehicle(indice)) && VeiculoAceitoPorP2(veiculo, indice);
 
         private static bool VeiculoAceitoPorP2(CostaVehicle veiculo, int indice) =>

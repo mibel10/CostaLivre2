@@ -29,7 +29,7 @@ namespace CostaLivre
         {
             primeiro = segundo = null;
             if (tutorialDaBalsaAtivo || !worldReady || session?.Online == true || session?.Hosting == true || session?.Connecting == true ||
-                FreteAtivo || EstouNaLancha || football != null || photoActive) return false;
+                FreteAtivo || RebocadoGuinchoRealSolo != null || EstouNaLancha || football != null || photoActive) return false;
             // Dois controles sempre funcionam. No PC, um controle também é
             // suficiente se o primeiro jogador estiver usando teclado e mouse.
             if (CostaUi.DuplaLocal(out primeiro, out segundo)) return true;
@@ -110,7 +110,7 @@ namespace CostaLivre
             !session.Online && !session.Hosting && !session.Connecting && !session.EmRetomada &&
             !pausedForFocus && !aplicativoSuspenso && !trocandoSlot && Application.isFocused &&
             !worldLoading && !deathScreen.BlocksGameplay && !vehicleMotion.Active && car == null && grounded &&
-            !EstouNaLancha && !Mergulhando && football == null && !photoActive &&
+            !EstouNaLancha && !Mergulhando && RebocadoGuinchoRealSolo == null && football == null && !photoActive &&
             wantedLevel == 0 && !pursuit && encounter?.Active != true && !jobs.InProgress && soloLootSite < 0 &&
             !AberturaAtiva && !UsandoPlanoSolo && !CampaignShowcaseActive && cinematics?.Active != true &&
             !EmCenaDoCais && minigames?.BlocksWorld != true &&

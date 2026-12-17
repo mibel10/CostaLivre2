@@ -43,85 +43,122 @@ namespace CostaLivre
                 yield return null;
             // Um quadro é necessário para os novos colliders estarem disponíveis.
             yield return null;
-            try
+            var cenarios = ValidarCenariosDoDia21();
+            while (true)
             {
-                Verificar21(worldReady && !worldLoadFailed && CampanhaPrincipalPausada &&
-                    !inMenu && player != null, "cena HarborRun não entrou no Modo Livre");
-                Verificar21(jobs.Ledger.Disponivel, "perfil isolado sem livro de contas");
-                Verificar21(player.GetComponent<CharacterController>() == player && player.enabled,
-                    "jogador sem controle de colisão");
-                Verificar21(TemPisoDeRetomada(CostaSideJobs.DeliveryHub + Vector3.up * .28f, out var posto),
-                    "central de entregas sem piso");
-                Verificar21(CostaSideJobs.AtStand(posto.point) == CostaSideJobs.JobType.Delivery,
-                    "local físico da central fora da interação");
-                Verificar21(TemPisoDeRetomada(CostaSideJobs.TaxiStand + Vector3.up * .28f, out var pontoTaxi) &&
-                    CostaSideJobs.AtStand(pontoTaxi.point) == CostaSideJobs.JobType.Taxi &&
-                    TemPisoDeRetomada(CostaSideJobs.PrivateStand + Vector3.up * .28f, out var pontoParticular) &&
-                    CostaSideJobs.AtStand(pontoParticular.point) == CostaSideJobs.JobType.PrivateDriver,
-                    "pontos de passageiros não correspondem às interações");
-
-                int saldoAntes = jobs.Account.cash;
-                var entrega = new CostaSideJobs();
-                Verificar21(entrega.TryStart(posto.point, false) == CostaSideJobs.Notice.DeliveryStarted,
-                    "central não entregou encomenda");
-                Verificar21(entrega.Destination is Vector3, "entrega sem destino");
-                var alvo = entrega.Destination.Value;
-                for (int i = 0; i < 12 && jobs.Account.cash == saldoAntes; ++i)
-                    entrega.Update(.06f, alvo, false, false, 0f, jobs.Ledger, jobs.Account);
-                Verificar21(jobs.Account.cash > saldoAntes && entrega.Current.streak == 1, "entrega não gravou um único prêmio");
-
-                // Pontos das profissões precisam existir no chão físico da cena,
-                // e não apenas como coordenadas no mapa ou no arquivo de regras.
-                for (int i = 3; i < 7; ++i)
-                {
-                    var ponto = BaseProfissao21(i);
-                    Verificar21(TemPisoDeRetomada(ponto + Vector3.up * .28f, out var piso) &&
-                        Mathf.Abs(piso.point.y - ponto.y) <= 1.15f, "base sem piso: " + NomeProfissao21(i));
-                }
-
-                foreach (var modelo in new[] { CostaVehicle.Style.Caminhao, CostaVehicle.Style.Guincho,
-                    CostaVehicle.Style.Ambulancia })
-                {
-                    int indice = CostaVehicle.IndiceServico21(modelo, false);
-                    int indiceOnline = CostaVehicle.IndiceServico21(modelo, true);
-                    Verificar21((uint)indice < (uint)soloFleet.Length && (uint)indiceOnline < (uint)networkFleet.Length,
-                        "índice de frota dedicado inválido: " + modelo);
-                    var veiculo = soloFleet[indice];
-                    Verificar21(veiculo != null && veiculo.VisualStyle == modelo &&
-                        networkFleet[indiceOnline] == veiculo && veiculo.Root.gameObject.activeInHierarchy,
-                        "veículo dedicado não registrado nas duas frotas: " + modelo);
-                    var collider = veiculo.Root.GetComponentInChildren<BoxCollider>(true);
-                    Verificar21(collider != null && collider.enabled && !collider.isTrigger &&
-                        collider.size.z >= 4.9f, "veículo dedicado sem colisão de carroceria: " + modelo);
-                    Verificar21(Physics.Raycast(veiculo.Root.position + Vector3.up * .4f, Vector3.down, out _, 1.2f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore),
-                        "veículo sem superfície na base: " + modelo);
-                }
-
-                var padTeste = InputSystem.AddDevice<Gamepad>();
+                object espera;
                 try
                 {
-                    secondPad = padTeste;
-                    IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
-                    Verificar21(secondPlayer != null && secondPlayer != player &&
-                        secondCamera != null && secondCamera != followCamera,
-                        "P2 sem jogador próprio ou segunda câmera");
+                    if (!cenarios.MoveNext()) break;
+                    espera = cenarios.Current;
                 }
-                finally
+                catch (Exception erro)
                 {
-                    if (secondPlayer != null) StopSplitScreen();
-                    InputSystem.RemoveDevice(padTeste);
+                    Debug.LogError("COSTA_DIA21_RUNTIME_FAIL: " + erro);
+                    Application.Quit(1);
+                    yield break;
                 }
-                Verificar21(secondPlayer == null && secondCamera == null, "desmontagem da tela dividida incompleta");
+                yield return espera;
+            }
+        }
 
-                Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
-                Application.Quit(0);
-            }
-            catch (Exception erro)
+        private IEnumerator ValidarCenariosDoDia21()
+        {
+            Verificar21(worldReady && !worldLoadFailed && CampanhaPrincipalPausada &&
+                !inMenu && player != null, "cena HarborRun não entrou no Modo Livre");
+            Verificar21(jobs.Ledger.Disponivel, "perfil isolado sem livro de contas");
+            Verificar21(player.GetComponent<CharacterController>() == player && player.enabled,
+                "jogador sem controle de colisão");
+            Verificar21(TemPisoDeRetomada(CostaSideJobs.DeliveryHub + Vector3.up * .28f, out var posto),
+                "central de entregas sem piso");
+            Verificar21(CostaSideJobs.AtStand(posto.point) == CostaSideJobs.JobType.Delivery,
+                "local físico da central fora da interação");
+            Verificar21(TemPisoDeRetomada(CostaSideJobs.TaxiStand + Vector3.up * .28f, out var pontoTaxi) &&
+                CostaSideJobs.AtStand(pontoTaxi.point) == CostaSideJobs.JobType.Taxi &&
+                TemPisoDeRetomada(CostaSideJobs.PrivateStand + Vector3.up * .28f, out var pontoParticular) &&
+                CostaSideJobs.AtStand(pontoParticular.point) == CostaSideJobs.JobType.PrivateDriver,
+                "pontos de passageiros não correspondem às interações");
+
+            var conta = jobs.Account;
+            var livro = jobs.Ledger;
+            int saldoAntes = conta.cash;
+            var entrega = new CostaSideJobs();
+            Verificar21(entrega.TryStart(posto.point, false) == CostaSideJobs.Notice.DeliveryStarted,
+                "central não entregou encomenda");
+            Verificar21(entrega.Destination is Vector3, "entrega sem destino");
+            var alvo = entrega.Destination.Value;
+            // Simule a parada; depois dê quadros reais ao ledger para concluir
+            // a gravação pendente. Saldo sozinho não confirma um recibo.
+            int premio = 0;
+            float prazoPagamento = Time.realtimeSinceStartup + 9f;
+            do
             {
-                Debug.LogError("COSTA_DIA21_RUNTIME_FAIL: " + erro);
-                Application.Quit(1);
+                var resultado = entrega.Update(.06f, alvo, false, false, 0f, livro, conta);
+                if (resultado.notice == CostaSideJobs.Notice.Paid)
+                {
+                    premio = resultado.pay;
+                    break;
+                }
+                yield return null;
+            } while (entrega.Active && Time.realtimeSinceStartup < prazoPagamento);
+
+            if (premio <= 0)
+            {
+                var pendente = livro.PagamentoServicoPendente(conta);
+                throw new InvalidOperationException(
+                    $"entrega sem recibo: pendente={entrega.Current.paymentPending}, " +
+                    $"gravando={livro.BankWritePending}, diagnóstico={pendente?.UltimaTentativa.Estado}, " +
+                    $"escrita={pendente?.UltimaTentativa.Escrita}");
             }
+            Verificar21(conta.cash - saldoAntes == premio && entrega.Current.streak == 1 &&
+                livro.PagamentoServicoPendente(conta) == null, "saldo, combo e recibo não confirmam um único prêmio");
+
+            // Pontos das profissões precisam existir no chão físico da cena,
+            // e não apenas como coordenadas no mapa ou no arquivo de regras.
+            for (int i = 3; i < 7; ++i)
+            {
+                var ponto = BaseProfissao21(i);
+                Verificar21(TemPisoDeRetomada(ponto + Vector3.up * .28f, out var piso) &&
+                    Mathf.Abs(piso.point.y - ponto.y) <= 1.15f, "base sem piso: " + NomeProfissao21(i));
+            }
+
+            foreach (var modelo in new[] { CostaVehicle.Style.Caminhao, CostaVehicle.Style.Guincho,
+                CostaVehicle.Style.Ambulancia })
+            {
+                int indice = CostaVehicle.IndiceServico21(modelo, false);
+                int indiceOnline = CostaVehicle.IndiceServico21(modelo, true);
+                Verificar21((uint)indice < (uint)soloFleet.Length && (uint)indiceOnline < (uint)networkFleet.Length,
+                    "índice de frota dedicado inválido: " + modelo);
+                var veiculo = soloFleet[indice];
+                Verificar21(veiculo != null && veiculo.VisualStyle == modelo &&
+                    networkFleet[indiceOnline] == veiculo && veiculo.Root.gameObject.activeInHierarchy,
+                    "veículo dedicado não registrado nas duas frotas: " + modelo);
+                var collider = veiculo.Root.GetComponentInChildren<BoxCollider>(true);
+                Verificar21(collider != null && collider.enabled && !collider.isTrigger &&
+                    collider.size.z >= 4.9f, "veículo dedicado sem colisão de carroceria: " + modelo);
+                Verificar21(Physics.Raycast(veiculo.Root.position + Vector3.up * .4f, Vector3.down, out _, 1.2f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore),
+                    "veículo sem superfície na base: " + modelo);
+            }
+
+            var padTeste = InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                secondPad = padTeste;
+                IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
+                Verificar21(secondPlayer != null && secondPlayer != player &&
+                    secondCamera != null && secondCamera != followCamera,
+                    "P2 sem jogador próprio ou segunda câmera");
+            }
+            finally
+            {
+                if (secondPlayer != null) StopSplitScreen();
+                InputSystem.RemoveDevice(padTeste);
+            }
+            Verificar21(secondPlayer == null && secondCamera == null, "desmontagem da tela dividida incompleta");
+
+            Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
+            Application.Quit(0);
         }
 
         private static void Verificar21(bool ok, string mensagem)

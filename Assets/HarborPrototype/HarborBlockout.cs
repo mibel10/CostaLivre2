@@ -763,6 +763,7 @@ namespace CostaLivre
         internal void ReleaseMaterials()
         {
             RestaurarTexturasDaPista();
+            LiberarConsoleEsportivo();
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();

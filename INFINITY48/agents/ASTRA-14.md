@@ -26,3 +26,9 @@ Variou o desgaste de 330 traços sem alterar contorno, normal geométrica, lógi
 23h18 BRT: cinco canteiros da Linha 02 ganharam copas e bromélias variadas. 1.683 checagens de planta e 11.968 da Orla reexecutadas, recortes externos em três ângulos. Sem novos objetos ou materiais, Mirante intacto. Sem Player/FPS.
 
 23h49 BRT: vitrine da Áurea com centro aberto e frisos próprios, mantendo porta, letreiro, materiais e quantidade de peças. 1.697 checagens de planta repetidas; 1.944 raios não detectaram nova obstrução no ensaio do auxiliar. Prévia dia/noite no Blender, sem Player ou FPS.
+
+### 17/12 00h37 BRT · Vice, Arcade Neon
+
+Em `CostaCity.Lugares.cs`, a marquise escondia o letreiro de perto. A placa agora assenta 10 mm no topo do toldo; o ciano da sala sublinha a entrada. Mesmos sólidos, 27 operações, três chaves de material/célula para os adornos e uma luz de ambiente registrada pelo coletor. A moldura das letras, em prévia Blender 1152×648 com a fonte Costa Compat, passou de 38×11 a 64×19 px na aproximação de carro. O teste geométrico contra toldo, fita e placa passou de 3.323 a 0 raios obstruídos em 15.400; 14.520 amostras de trajeto pelas duas portas sem contato nos perfis leve e completo (catálogo e fallback).
+
+Roslyn: cinco perfis sem erro. Lugares 225, Orla–Porto 11.968, Quadras 1.697 e Linha 02 71 verificações. Sem Unity/PhysX nem medição de FPS. Próximo: validar no Player a visibilidade de perto, fontes nativas, neons sob chuva e câmera em salto.

@@ -75,9 +75,21 @@ namespace CostaLivre
             Footprints.Add(new Rect(s.X-s.L*.5f,s.Frente,s.L,s.P));
             art.Box(loja.Nome+" awning",new(s.X,2.63f,s.Frente-.46f),new(5.8f,.22f,1.34f),cor);
             art.MarcarAbrigo(new(s.X,2.63f,s.Frente-.46f),5.8f,1.34f);
-            art.BatchDecoration(new(s.X,3.14f,s.Frente-.06f),new(5.52f,.67f,.12f),Marinho);
-            art.Sign(loja.Nome,new(s.X,3.14f,s.Frente-.139f),.147f,LinenSign);
-            art.NeonTrim(new(s.X,2.82f,s.Frente-.13f),new(5.53f,.042f,.048f),cor);
+            if (arcade)
+            {
+                // Apoiada na marquise, a placa continua legível de perto.
+                // A fita reaproveita o ciano da sala para marcar o vão.
+                art.BatchDecoration(new(s.X,3.05f,s.Frente-.925f),new(4.94f,.64f,.18f),Marinho);
+                art.Sign(loja.Nome,new(s.X,3.05f,s.Frente-1.035f),.258f,LinenSign);
+                art.NeonTrim(new(s.Sul.X,2.751f,s.Frente-1.144f),
+                    new(s.LarguraPorta+.62f,.055f,.055f),NeonCyan);
+            }
+            else
+            {
+                art.BatchDecoration(new(s.X,3.14f,s.Frente-.06f),new(5.52f,.67f,.12f),Marinho);
+                art.Sign(loja.Nome,new(s.X,3.14f,s.Frente-.139f),.147f,LinenSign);
+                art.NeonTrim(new(s.X,2.82f,s.Frente-.13f),new(5.53f,.042f,.048f),cor);
+            }
             art.NeonTrim(new(s.X,3.34f,s.Z),new(.145f,.08f,2.86f),arcade ? NeonCyan : NeonGold);
             if (arcade)
             {

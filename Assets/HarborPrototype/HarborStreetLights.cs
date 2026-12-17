@@ -36,7 +36,12 @@ namespace CostaLivre
         private bool alterada = true;
         private readonly Vector4[] fogLights = new Vector4[ScatteringLights];
         private readonly Vector4[] coresDosHalos = new Vector4[ScatteringLights];
-        private static readonly float ConeHalo = Mathf.Cos(OuterCone * Mathf.Deg2Rad * .5f);
+        private static readonly Vector4[] PaletaDosHalos = CriarPaletaDosHalos();
+        // O estado global não pode manter um mundo antigo vivo.
+        private static object donoDoHalo;
+        private readonly object publicacaoDosHalos = new();
+        private int halosPublicados = -1;
+        private Vector4 pesosDosHalos;
         private int activeLights;
         private int previousBudget;
         private int posteComSombra = -1;
@@ -167,23 +172,61 @@ namespace CostaLivre
                     light.enabled = true;
             }
             TurnOffFrom(count);
-            int fogCount = Mathf.Min(count, ScatteringLights);
-            for (int i = 0; i < fogCount; i++)
+            PublicarHalos(Mathf.Min(count, ScatteringLights));
+        }
+
+        private static Vector4[] CriarPaletaDosHalos()
+        {
+            float cone = Mathf.Cos(OuterCone * Mathf.Deg2Rad * .5f);
+            var paleta = new Vector4[CorDosPostes.Length];
+            for (int i = 0; i < paleta.Length; i++)
             {
-                fogLights[i] = new Vector4(proximas[i].X, proximas[i].Y, proximas[i].Z, Range);
-                Color cor = CorDosPostes[proximas[i].Grupo].linear * Intensity;
-                coresDosHalos[i] = new Vector4(cor.r, cor.g, cor.b, ConeHalo);
+                Color cor = CorDosPostes[i].linear * Intensity;
+                paleta[i] = new Vector4(cor.r, cor.g, cor.b, cone);
             }
-            if (fogCount > 0)
+            return paleta;
+        }
+
+        private void PublicarHalos(int count)
+        {
+            // Os uniforms são globais: reenvie ao trocar de mundo ou reentrar
+            // depois de apagar tudo. Não comparar vetores com tolerância.
+            bool mesmoDono = donoDoHalo == publicacaoDosHalos;
+            if (count > 0)
             {
-                // Cada halo segue a emissão real, inclusive ao sair do orçamento.
-                // Não transferir o brilho do poste aceso ao que ainda está apagado.
-                Shader.SetGlobalVector(FogWeights, new Vector4(lights[0].intensity / Intensity,
-                    fogCount > 1 ? lights[1].intensity / Intensity : 0f, 0f, 0f));
-                Shader.SetGlobalVectorArray(FogLightColor, coresDosHalos);
-                Shader.SetGlobalVectorArray(FogLights, fogLights);
+                bool enviarLuzes = !mesmoDono || halosPublicados <= 0;
+                bool enviarCores = enviarLuzes;
+                for (int i = 0; i < count; i++)
+                {
+                    var p = proximas[i];
+                    var posicao = new Vector4(p.X, p.Y, p.Z, Range);
+                    Vector4 cor = PaletaDosHalos[p.Grupo];
+                    if (!fogLights[i].Equals(posicao))
+                    {
+                        fogLights[i] = posicao;
+                        enviarLuzes = true;
+                    }
+                    if (!coresDosHalos[i].Equals(cor))
+                    {
+                        coresDosHalos[i] = cor;
+                        enviarCores = true;
+                    }
+                }
+                // Cada halo segue a intensidade real, mesmo na troca de orçamento.
+                var pesos = new Vector4(lights[0].intensity / Intensity,
+                    count > 1 ? lights[1].intensity / Intensity : 0f, 0f, 0f);
+                if (!mesmoDono || halosPublicados <= 0 || !pesosDosHalos.Equals(pesos))
+                {
+                    Shader.SetGlobalVector(FogWeights, pesos);
+                    pesosDosHalos = pesos;
+                }
+                if (enviarCores) Shader.SetGlobalVectorArray(FogLightColor, coresDosHalos);
+                if (enviarLuzes) Shader.SetGlobalVectorArray(FogLights, fogLights);
             }
-            Shader.SetGlobalFloat(FogLightCount, fogCount);
+            if (!mesmoDono || halosPublicados != count)
+                Shader.SetGlobalFloat(FogLightCount, count);
+            halosPublicados = count;
+            donoDoHalo = publicacaoDosHalos;
         }
 
         internal static float AtenuacaoDaTroca(float distancia, float limite) =>
@@ -210,7 +253,7 @@ namespace CostaLivre
             for (int i = count; i < activeLights; i++)
                 if (lights[i] != null) lights[i].enabled = false;
             if (count == 0 && activeLights != 0)
-                Shader.SetGlobalFloat(FogLightCount, 0);
+                PublicarHalos(0);
             activeLights = count;
             if (count == 0) posteComSombra = -1;
         }
@@ -219,6 +262,7 @@ namespace CostaLivre
         {
             Lotes.Liberar();
             TurnOffFrom(0);
+            if (donoDoHalo == publicacaoDosHalos) donoDoHalo = null;
             foreach (Light light in lights)
                 if (light != null)
                     Object.Destroy(light.gameObject);

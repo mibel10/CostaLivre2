@@ -40,3 +40,5 @@ e publicar apenas a métrica realmente observada. Para os ensaios em aparelho,
 começar pelas rotas de bairro, chuva e hospital de Tools/PerformanceSmokeTests.
 Pendências visuais: halos do Mirante, letreiros em movimento, fontes no Wine,
 câmeras em dupla e exibição conjunta dos efeitos no Player.
+
+- Postes/halos, 17/12 08h30: 244.002 atualizações com luz, posição, cor, intensidade, sombra e peso equivalentes em dois mundos simulados. No percurso misto, posições 90.983→6.194 uploads, cores 90.983→4.174, peso 90.983→52.292. Dezesseis pares ABBA de 160 mil chamadas: medianas .NET 54,00→45,19 ms no estável e 40,51→35,80 ms no misto, 0 B aquecido em ambos. Incluiu troca de mundo, dia/noite, perfis e rejeição quando se remove a identidade do dono. Luz 33.727; não altera a troca de prioridade do halo do Mirante, não mede Unity/GPU/FPS.

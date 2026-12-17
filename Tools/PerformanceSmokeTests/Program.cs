@@ -6,6 +6,7 @@ using CostaLivre;
 
 int total = 0;
 Chuva.Testar(Check);
+AderenciaDoCais.Testar(Check);
 FilaExterior.Testar(Check);
 Trajeto.Testar(Check);
 RoteiroAndroid.Testar(Check);

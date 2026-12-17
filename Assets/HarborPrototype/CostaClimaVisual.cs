@@ -96,8 +96,10 @@ namespace CostaLivre
 
         internal static float Aderencia(float umidade, float temporal, float x, float z)
         {
-            float baseGrip = 1f - .36f * Math.Max(Unidade(umidade), temporal > 0f ? TemporalNaOrla(temporal, x, z) : 0f);
-            float flood = AlagamentoCosteiro(Math.Max(Unidade(umidade), Unidade(temporal)), x, z);
+            // Use a água que chega neste ponto, não a intensidade no centro da frente.
+            float localWet = ChuvaNaRua(umidade, temporal, x, z);
+            float baseGrip = 1f - .36f * localWet;
+            float flood = AlagamentoCosteiro(localWet, x, z);
             return Math.Max(0.45f, baseGrip - flood * 0.14f);
         }
 

@@ -27,3 +27,5 @@
 22h11 BRT: faróis e névoa/chuva agora leem o mesmo tom. Lote seguinte verifica lanternas, água refletindo céu variável e silhuetas urbanas.
 
 22h13 BRT: horizontes renovados nos três bairros e reflexos do mar por horário/clima. Continuar refinamento de rua, ondas e lanternas. Sem novos builds; mudar foco às 06h.
+
+22h30 BRT: após a nuvem reiniciar, retomadas três frentes Astra 6.3 Persistente em paralelo: travessias (partindo do patch intermediário), lanternas (geometria existente) e continuidade atmosférica no horizonte. Base inclui ondas contínuas sob chuva em `d28d022`. Sem builds novas; 06h é a virada para FPS/CPU/GPU/RAM, sem baixar qualidade visual.

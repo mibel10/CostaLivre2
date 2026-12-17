@@ -121,3 +121,6 @@ O usuário sinalizou que concluiu as mudanças feitas em paralelo. Após confer�
 
 ### 22h03 BRT — maré contínua
 A virada da meia-noite não desloca abruptamente a água: no modelo a 60 amostras/s, o salto baixou de 74,9867 mm para 0,0692 mm na altura e de 299,9467 mm para 0,2766 mm na faixa de espuma. A janela diurna não mudou. É matemática de bancada; sem Player, render idêntico de cena ou FPS medido.
+
+### 22h30 BRT — polimento visual e regressões
+`19f1eb2`: o tom selecionado na oficina chega aos faróis e à chuva. `ecf23bd`: horizonte com silhuetas variadas em Calado, Antutu e Vice. `da5c61b`: a água reflete a paleta do céu e do clima. `d28d022`: ondas e espuma mudam de velocidade sem reposicionar a crista ao mudar a chuva (0,450012 → 0 ciclos de salto na bancada). 76.744 verificações ópticas e 5 testes Python repetidos pelo coordenador. Sem Unity Player, captura de gameplay ou medição de FPS. As bancadas de rua e veículo receberam reparos isolados de código de teste.

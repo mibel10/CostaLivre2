@@ -66,3 +66,5 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 17/12 06h30 BRT: primeira onda concluída; 03/04/05/06/10 entregaram e 16 revisou, todos Astra 6.3 Persistente. Complementos estão no lote separado de visibilidade e condução. Três novos auxiliares retomaram 12 (HUD), 14 (carregamento de modelos) e 15 (áudio) para procurar trabalho redundante preservando saída e qualidade. Não contabilizar espera entre rodadas como execução.
 
 17/12 07h30 BRT: 12/14/15 concluíram suas especialidades desta rodada. 09 animação, 11 rede, 13 atividades e 16 QA cruzado participaram da terceira onda; todos Astra 6.3 Persistente. 05 retomou isoladamente o bug da aderência no cais. Atividade entre mensagens não foi contabilizada como execução contínua.
+
+17/12 10h: Astra 6.3 Persistente 15 preparou áudio de passos; 06 otimizou vento; 04 descartou busca de rota sem ganho material; 16 conferiu equivalência. Sem medição contínua de duração de execução ou FPS. As frentes com bloqueios de ambiente seguem restritas à bancada.

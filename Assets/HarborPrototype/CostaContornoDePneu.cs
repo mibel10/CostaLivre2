@@ -208,6 +208,7 @@ namespace CostaLivre
             lod.SetLODs(new[] { new LOD(h, perto) { fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, h, Application.isMobilePlatform ? .19f : .27f) },
                 new LOD(0f, longe) });
             lod.RecalculateBounds();
+            lodDosPneusDaOficina = lod;
         }
     }
 }

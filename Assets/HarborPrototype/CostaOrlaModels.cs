@@ -245,7 +245,7 @@ namespace CostaLivre
 
             foreach (var piece in pieces)
             {
-                if (piece.Kind == 16) { orlaStripe = piece.Mesh; continue; }
+                if (piece.Kind == 16) { orlaStripe = piece.Mesh; continue; } // Reserva para renderizadores sem o vinil projetado.
                 (Color color, Finish finish) = piece.Kind switch
                 {
                     0 or 8 or 13 or 14 => (paint, Finish.Paint),

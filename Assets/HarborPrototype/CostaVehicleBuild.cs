@@ -35,10 +35,11 @@ namespace CostaLivre
 
         private void RegistrarPecaDaOficina(Renderer renderer, string nome)
         {
+            if (nome is "Alloy rim" or "Alloy spoke" or "Aro de liga distante")
+                RegistrarRodaDaOficina(renderer, nome == "Aro de liga distante");
             BuildPart? part = nome switch
             {
                 "Sculpted body" or "Wedge body" or "Roof" or "Swept roof" or "Door skin" or "Tank and fairing" => BuildPart.Paint,
-                "Alloy rim" or "Aro de liga distante" or "Alloy spoke" or "Brake rotor" => BuildPart.Wheels,
                 "Tire" => BuildPart.Tires,
                 "Deformable front trim" or "Deformable rear trim" => BuildPart.Bumper,
                 "Headlight" or "Headlamp" => BuildPart.Lights,
@@ -49,6 +50,7 @@ namespace CostaLivre
             };
             if (!part.HasValue) return;
             styling.Add((renderer,renderer.transform.localScale,part.Value));
+            if (part.Value is BuildPart.Paint or BuildPart.Bumper) RegistrarPainelVinil(renderer);
             if (part.Value == BuildPart.Paint)
             {
                 renderer.GetPropertyBlock(paintBlock);
@@ -108,11 +110,6 @@ namespace CostaLivre
                         }
                         break;
                     case BuildPart.Tires: mesh.localScale = target.Scale * (1 + level*.028f); break;
-                    case BuildPart.Wheels:
-                        mesh.localScale = target.Scale * (1+level*.09f);
-                        paintBlock.SetColor(BaseColor,level switch { 1 => new(.25f,.24f,.22f),2 => new(.61f,.44f,.23f),
-                            3 => new(.69f,.74f,.79f), _ => target.Mesh.sharedMaterial.color });
-                        break;
                     case BuildPart.Bumper:
                         paintBlock.SetColor(BaseColor,level == 0 ? bodyColor : new(.15f,.19f,.20f));
                         break;
@@ -170,18 +167,6 @@ namespace CostaLivre
                     IsBike ? new(.29f,.41f,-.82f+i*.21f) : new(.61f-i*.23f,.26f,-2.23f),
                     new(.106f,.12f,.106f),new(.48f,.50f,.46f),finish:HarborBlockout.Finish.Metal).transform
                     .localRotation=Quaternion.Euler(90,0,0);
-            int stripe = Option(build,BuildPart.Stripe);
-            if (stripe > 0)
-            {
-                Color secondary = stripe == 1 ? new(.86f,.81f,.67f) : stripe == 2 ? new(.85f,.24f,.13f) : new(.16f,.54f,.50f);
-                if (orlaStripe != null)
-                {
-                    var ribbon = workshopArt.FinishedModel(addOns, orlaStripe, secondary, HarborBlockout.Finish.Paint, true);
-                    ribbon.localScale = new Vector3(stripe == 3 ? 1f : .48f, 1f, 1f);
-                }
-                else Module("Body stripe",new(0,IsBike?.86f:.817f,IsBike?.17f:1.39f),
-                    new(stripe == 3 ? .36f : .17f,.012f,IsBike?.26f:1.26f),secondary);
-            }
             if (!IsBike && Option(build, BuildPart.Pingente) != 0)
             {
                 Module("Cordão do retrovisor", EspelhoInterno + Vector3.down * .065f, new(.005f, .10f, .005f), dark);
@@ -210,25 +195,6 @@ namespace CostaLivre
                 light.intensity = .72f;
                 light.shadows = LightShadows.None;
             }
-            int underglow = Option(build, BuildPart.Underglow);
-            if (underglow > 0)
-            {
-                Color neon = underglow switch
-                {
-                    1 => new Color(0.98f, 0.28f, 0.62f),
-                    2 => new Color(0.14f, 0.88f, 0.88f),
-                    _ => new Color(0.98f, 0.72f, 0.22f)
-                };
-                GameObject glow = workshopArt.Part(addOns, PrimitiveType.Cube, "Underglow neon",
-                    new(0, 0.14f, 0), IsBike ? new(0.28f, 0.035f, 1.35f) : new(1.52f, 0.038f, 3.25f), neon);
-                var glowRenderer = glow.GetComponent<Renderer>();
-                Material mat = workshopArt.RunningLightMaterial(glowRenderer.sharedMaterial);
-                glowRenderer.sharedMaterial = mat;
-                paintBlock.SetColor("_EmissionColor", neon * 2.6f);
-                glowRenderer.SetPropertyBlock(paintBlock);
-                paintBlock.Clear();
-                glowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
             if (HasNitro(build))
             {
                 GameObject bottle = workshopArt.Part(addOns, PrimitiveType.Cylinder, "Nitro canister",
@@ -236,8 +202,22 @@ namespace CostaLivre
                     new(0.085f, 0.22f, 0.085f), new Color(0.14f, 0.62f, 0.96f), finish: HarborBlockout.Finish.Metal);
                 bottle.transform.localRotation = Quaternion.Euler(0, 0, 90);
             }
-            // Trocar motor (inclusive desfazer uma cotação) invalida a pressão;
-            // pintar ou instalar outra peça não descarrega uma turbina ativa.
+            AplicarArosDaOficina(Option(build, BuildPart.Wheels));
+            int faixa = Option(build, BuildPart.Stripe);
+            if (!AplicarEnvelopamento(faixa) && faixa > 0)
+            {
+                Color cor = faixa == 1 ? new(.86f,.81f,.67f) : faixa == 2 ? new(.85f,.24f,.13f) : new(.16f,.54f,.50f);
+                if (orlaStripe != null)
+                {
+                    var detalhe = workshopArt.FinishedModel(addOns, orlaStripe, cor, HarborBlockout.Finish.Paint, true);
+                    detalhe.localScale = new Vector3(faixa == 3 ? 1f : .48f, 1f, 1f);
+                }
+                else
+                    Module("Body stripe", new(0, IsBike ? .86f : .817f, IsBike ? .17f : 1.39f),
+                        new(faixa == 3 ? .36f : .17f, .012f, IsBike ? .26f : 1.26f), cor);
+            }
+            AplicarNeonDaOficina(Option(build, BuildPart.Underglow));
+            // Pintar ou instalar outra peça não descarrega a turbina ativa.
             turbina.Reconfigurar(Option(build, BuildPart.Engine));
             appliedBuild = build;
             multiplicadorPneu = 1f + Option(build, BuildPart.Tires) * .028f;

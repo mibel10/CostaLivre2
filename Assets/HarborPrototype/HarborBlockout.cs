@@ -764,6 +764,8 @@ namespace CostaLivre
         {
             RestaurarTexturasDaPista();
             LiberarConsoleEsportivo();
+            LiberarVisuaisDaOficina();
+            LiberarArosDaOficina();
             LiberarPlacaDaEquipe();
             exterior.Liberar();
             Orla.Release();

@@ -1690,6 +1690,7 @@ namespace CostaLivre
             FecharDeposito(restaurar: false, apurar: false);
             FecharConviteLocal();
             farolLocal.Suspender();
+            SuspenderLanterna();
             sombrasContato.Ocultar();
             opticaDaCena.Liberar();
             menu?.SuspenderDiagnostico();
@@ -1795,6 +1796,7 @@ namespace CostaLivre
         {
             if (!focused)
             {
+                if (!photoActive) SuspenderLanterna();
                 policeSystem?.DefinirSirenesSuspensas(true);
                 urbanAudio?.PararSireneDaRua();
                 InterromperPtt();
@@ -1851,6 +1853,7 @@ namespace CostaLivre
             if (paused)
             {
                 farolLocal.Suspender();
+                if (!photoActive) SuspenderLanterna();
                 InterromperPtt();
                 policeSystem?.DefinirSirenesSuspensas(true);
                 effects?.PararVeiculo();
@@ -2518,7 +2521,6 @@ namespace CostaLivre
                 menu.AdaptarExposicao(exposicaoDeReferencia, cinematics?.Active == true || EmCenaDoCais);
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
-            AtualizarReflexoDaLanterna(night, weather.Wet);
             farolLocal.Atualizar(transform,
                 inMenu || vehicleMotion.Active ? null : car, night, weather.Rain,
                 menu.GraphicsPreset, Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox,
@@ -2627,12 +2629,53 @@ namespace CostaLivre
         private readonly CostaFarolLocal farolLocal = new();
         private readonly CostaSombrasContato sombrasContato = new();
 
+        private CostaVehicle condutorDoQuadro, lanternaAnterior;
+        private bool pediuFreio;
+        private float nivelDaLanterna;
+
+        // Só o motorista local produz este sinal, não inferir o pedal de um
+        // passageiro ou de correções de velocidade da rede. Consumido no LateUpdate.
+        private void RegistrarFreioDaLanterna(bool botao, float eixo)
+        {
+            condutorDoQuadro = car;
+            pediuFreio = CostaLuzDetalhe.PedidoDeFreio(botao, eixo, car.SignedSpeed);
+        }
+
+        // A plataforma pode interromper a execução antes do próximo LateUpdate.
+        private void SuspenderLanterna()
+        {
+            condutorDoQuadro = null;
+            TrocarPilotoDaLanterna(null);
+            if (reflexoDaLanterna != null) reflexoDaLanterna.enabled = false;
+        }
+
+        private void TrocarPilotoDaLanterna(CostaVehicle piloto)
+        {
+            if (piloto == lanternaAnterior) return;
+            // O emprestado do tutorial pode já ter sido destruído.
+            if (lanternaAnterior?.Root != null) lanternaAnterior.IluminarFreio(0f);
+            lanternaAnterior = piloto;
+            nivelDaLanterna = 0f;
+        }
+
         private void AtualizarReflexoDaLanterna(float noite, float molhado)
         {
-            // One pooled shadowless projector for the local vehicle only. Very-low
-            // devices keep the existing emissive brake lamps without an extra light.
-            bool enabled = !inMenu && !vehicleMotion.Active && car != null && noite > .2f
-                && menu.StreetLightBudget >= (Application.isMobilePlatform ? 4 : 1) && !car.Wrecked;
+            bool visivel = worldReady && !inMenu && !aplicativoSuspenso && !trocandoSlot &&
+                !vehicleMotion.Active && car?.Root != null && !car.Wrecked &&
+                !pausedForFocus && Application.isFocused && !TransicaoDaSala;
+            CostaVehicle piloto = visivel && condutorDoQuadro == car && CanUseDrivingControls ? car : null;
+            condutorDoQuadro = null;
+            TrocarPilotoDaLanterna(piloto);
+            if (piloto != null)
+            {
+                nivelDaLanterna = CostaLuzDetalhe.FreioDaLanterna(nivelDaLanterna, pediuFreio,
+                    CostaTvSettings.ReduzirClaroes, Time.deltaTime);
+                piloto.IluminarFreio(nivelDaLanterna);
+            }
+
+            // O perfil leve conserva as lentes, sem adicionar um projetor.
+            bool enabled = visivel && noite > .2f
+                && menu.StreetLightBudget >= (Application.isMobilePlatform ? 4 : 1);
             if (!enabled)
             {
                 if (reflexoDaLanterna != null && reflexoDaLanterna.enabled)
@@ -2655,7 +2698,7 @@ namespace CostaLivre
             Quaternion rumo = Quaternion.LookRotation(-car.Root.forward - Vector3.up * .75f);
             reflexoDaLanterna.transform.SetPositionAndRotation(origem, rumo);
             reflexoDaLanterna.intensity = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.20f, .95f, noite))
-                * Mathf.Lerp(1.25f, 2.05f, molhado) * (vehicleBraking ? 1.36f : 1f);
+                * Mathf.Lerp(1.25f, 2.05f, molhado) * (1f + .36f * nivelDaLanterna);
             reflexoDaLanterna.enabled = true;
         }
 
@@ -3578,6 +3621,7 @@ namespace CostaLivre
                     }
                     bool braking = Held(jump, TouchControl.Jump);
                     vehicleBraking = braking;
+                    RegistrarFreioDaLanterna(braking, steering.y);
                     bool nitro = Held(sprint, TouchControl.Sprint);
                     if (steering.sqrMagnitude > .01f || braking || nitro)
                         lastInputTime = Time.unscaledTime;
@@ -4693,6 +4737,8 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            if (photoActive) condutorDoQuadro = null;
+            else AtualizarReflexoDaLanterna(cityNight, worldWeather.Wet);
             sombrasContato.Atualizar(transform, car == null && grounded ? playerBody : null, car,
                 menu != null && worldReady && !inMenu && !aplicativoSuspenso && !trocandoSlot &&
                 menu.GraphicsPreset >= 1 && menu.PressaoGrafica < 2 && !vehicleMotion.Active,

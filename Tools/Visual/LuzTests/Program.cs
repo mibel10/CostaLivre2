@@ -155,6 +155,35 @@ for (int nivel = 1; nivel <= 3; nivel++)
     Testar(MathF.Abs(Luminancia(lente) - Luminancia(original.Emissao)) < .0002f, "luz da lente");
     Testar(MathF.Abs(Luminancia(facho) - Luminancia(original.Facho)) < .0002f, "luz na pista e na chuva");
 }
+// Frear ao trocar de sentido é diferente de acelerar de ré.
+foreach (float v in new[] { -12f, 0f, 12f })
+{
+    Testar(CostaLuzDetalhe.PedidoDeFreio(true, 0f, v), "botão de freio mesmo parado");
+    Testar(!CostaLuzDetalhe.PedidoDeFreio(false, 0f, v), "soltar o acelerador");
+    Testar(!CostaLuzDetalhe.PedidoDeFreio(false, .03f, v) &&
+        !CostaLuzDetalhe.PedidoDeFreio(false, -.03f, v), "zona morta do pedal");
+    Testar(CostaLuzDetalhe.PedidoDeFreio(false, -.031f, v) == (v > 0f), "ré só freia indo para frente");
+    Testar(CostaLuzDetalhe.PedidoDeFreio(false, .031f, v) == (v < 0f), "sair da ré");
+}
+foreach (int hz in new[] { 15, 30, 45, 60, 90, 120, 240 })
+foreach (bool reduzir in new[] { false, true })
+{
+    float intensidade = 0f, pico = reduzir ? .375f : 1f;
+    foreach (bool pisando in new[] { true, false })
+    {
+        for (int i = 0; i <= hz / 4; ++i)
+        {
+            float anterior = intensidade;
+            intensidade = CostaLuzDetalhe.FreioDaLanterna(anterior, pisando, reduzir, 1f / hz);
+            Testar(intensidade >= 0f && intensidade <= pico &&
+                (pisando ? intensidade >= anterior : intensidade <= anterior), "sem pulso na lanterna");
+            if (reduzir) Testar(MathF.Abs(anterior - intensidade) <= 2f / hz + .00001f, "transição acessível");
+        }
+        Testar(intensidade == (pisando ? pico : 0f), "resposta do freio independe do FPS");
+    }
+}
+Testar(CostaLuzDetalhe.FreioDaLanterna(1f, true, true, 0f) == .375f, "ativar clarões reduzidos durante freada");
+Testar(CostaLuzDetalhe.FreioDaLanterna(.25f, true, false, float.NaN) == .25f, "tempo de quadro inválido");
 Testar(!CostaLuzDetalhe.FarolAlto(21, 0, false) && CostaLuzDetalhe.FarolAlto(21, 0, true), "histerese do alto");
 Testar(!CostaLuzDetalhe.FarolAlto(25, .8f, true) && !CostaLuzDetalhe.FarolAlto(-35,0,true), "chuva e ré");
 Testar(!CostaLuzDetalhe.SombraDoPoste(false, 1, 5, true), "não projeta em perfil baixo");

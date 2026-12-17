@@ -1869,7 +1869,7 @@ namespace CostaLivre
             rearDamage = limit.y;
             ApresentarFriso(frontPanel, frontRest, frisoFrontal, vincosFrontais, frontDamage, ladoFrontal, 1f);
             ApresentarFriso(rearPanel, rearRest, frisoTraseiro, vincosTraseiros, rearDamage, ladoTraseiro, -1f);
-            if (lampsLevel >= 0) AtualizarFarois();
+            if (lampsLevel >= 0 || nivelFreio != 0) AtualizarFarois();
             AtualizarEscalaDosParaChoques();
             AtualizarRetrovisoresDanificados();
         }
@@ -1915,11 +1915,22 @@ namespace CostaLivre
             AtualizarFarois();
         }
 
-        private void AtualizarFarois()
+        private int nivelFreio;
+
+        internal void IluminarFreio(float intensidade)
         {
-            Color farol = CostaLuzDetalhe.TomDoFarol(NivelDoFarol).Emissao;
+            int nivel = Mathf.RoundToInt(intensidade * 8f);
+            if (nivel == nivelFreio) return;
+            nivelFreio = nivel;
+            AtualizarFarois(soTraseiras: true);
+        }
+
+        private void AtualizarFarois(bool soTraseiras = false)
+        {
+            Color farol = soTraseiras ? default : CostaLuzDetalhe.TomDoFarol(NivelDoFarol).Emissao;
             foreach (var (renderer, tras) in runningLights)
             {
+                if (soTraseiras && !tras) continue;
                 renderer.GetPropertyBlock(lampProperties);
                 AplicarLuzNaLente(lampProperties, renderer.transform, tras, farol);
                 renderer.SetPropertyBlock(lampProperties);
@@ -1932,7 +1943,12 @@ namespace CostaLivre
             float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
                 tras ? ladoTraseiro : ladoFrontal, lente.localPosition.x);
             Color cor = tras ? new Color(.90f,.06f,.025f) : farol;
-            bloco.SetColor("_EmissionColor", cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao));
+            Color luz = cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao);
+            // A segunda intensidade é visível também de dia. A mesma avaria
+            // atenua o sinal de freio e a luz de posição da peça atingida.
+            if (tras && nivelFreio > 0)
+                luz += new Color(1.02f, .195f, .075f, 0f) * (nivelFreio * .125f * emissao);
+            bloco.SetColor("_EmissionColor", luz);
         }
 
         private void AtualizarLuzPainel()

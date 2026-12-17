@@ -15,6 +15,22 @@ namespace CostaLivre
             _ => (new Color(.91f, .79f, .58f), new Color(1f, .923f, .795f))
         };
 
+        // O eixo contrário primeiro freia até parar (CostaVehicle.Integrar).
+        // Engatar a ré já parado ou apenas soltar o acelerador não é frear.
+        internal static bool PedidoDeFreio(bool botao, float eixo, float velocidade) =>
+            botao || Mathf.Abs(eixo) > .03f && eixo * velocidade < 0f;
+
+        // A lente e o reflexo usam a mesma rampa: ataque curto, cauda mais
+        // lenta e sem pulso. Em Clarões reduzidos o pico é 3/8 do normal.
+        internal static float FreioDaLanterna(float atual, bool frear, bool reduzido, float delta)
+        {
+            float maximo = reduzido ? .375f : 1f;
+            atual = Mathf.Min(atual, maximo);
+            if (!(delta > 0f) || !float.IsFinite(delta)) return atual;
+            float ritmo = reduzido ? 2f : frear ? 14f : 8f;
+            return Mathf.MoveTowards(atual, frear ? maximo : 0f, ritmo * delta);
+        }
+
         internal static bool FarolAlto(float velocidade, float chuva, bool jaAlto) =>
             velocidade >= (jaAlto ? 16f : 22f) && chuva < (jaAlto ? .53f : .42f);
 

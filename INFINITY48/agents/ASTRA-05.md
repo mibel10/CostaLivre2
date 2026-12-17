@@ -27,3 +27,6 @@ Lote 4 `f62fd009aaf3b7cffc416306b4d707674a80e04f`: egressão solo checa portas, 
 53b7bdd178d7869180683359a5b21080560c22ca: quando CorrigirEncaixe altera a pose, o chamador recebe o sinal correto; preserva a referência para sondas e rodas. 1.661/1.661 em dublês, sem medição de PhysX.
 
 22h11 BRT: faróis da oficina deixam de mostrar uma cor na lente e outra na pista/chuva. Cores da lente e facho calibradas com a luminância anterior; material, facho, alcance e regras do perfil fraco mantidos. A/B de dublês 81.655/91.313→91.313/91.313; prévia sem mudar hora 2/6→6/6. Sem User Player. Próximo: lanternas de freio respeitando redução de movimento, e bancada de condução.
+
+### 22h55 BRT — lanternas
+As lentes existentes respondem ao freio e à inversão de marcha do motorista local, também de dia e sem projetor adicional. Redução de clarões e avarias se aplicam. Limpa o sinal em pausa, perda de foco e troca de veículo. A/B de bancada: 4.363/6.076 → 6.076/6.076; coordenador repetiu 33.682 verificações de luz. Cinco perfis C#, 10/10 rede, sem alteração de protocolo. A resposta do pedal não é replicada remotamente; falta teste visual no Unity. Próximo: comparar reflexo e intensidade à noite em Player quando houver ambiente.

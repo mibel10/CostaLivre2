@@ -227,6 +227,7 @@ namespace CostaLivre
             bool boost = focused && Held(sprint, TouchControl.Sprint);
             if (competing)
             {
+                if (focused) RegistrarFreioDaLanterna(brake, input.y);
                 float now = Time.unscaledTime;
                 if (now >= nextChaosDrive)
                 {

@@ -184,6 +184,7 @@ namespace CostaLivre
                 AplicarDirecaoControle(ref entrada);
                 engineThrottle = entrada.y;
                 vehicleBraking = Held(jump, TouchControl.Jump);
+                RegistrarFreioDaLanterna(vehicleBraking, entrada.y);
                 if (entrada.sqrMagnitude > .01f || vehicleBraking || usar || embarque)
                     lastInputTime = Time.unscaledTime;
                 float previa = car.Speed;

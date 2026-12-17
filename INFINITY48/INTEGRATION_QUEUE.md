@@ -55,3 +55,5 @@ Orla 09+10 integrados juntos (`7d55683`, `75b9d58`) sobre as alterações conclu
 22h03 BRT: maré contínua aprovada. Paleta de reflexo, horizonte e faróis aguardam patch. Vitrine aguarda envelopes de rede com o catálogo de lojas atual; não aceitar um quadro próximo ao teto sem prova.
 
 22h30 BRT: horizonte, faróis, reflexos e fase da água integrados. Coletores da condução e da cidade tratados separadamente de alterações de produção. Travessias, lanternas e continuidade de névoa aguardam evidência comparativa e revisão; não disparar builds.
+
+22h55 BRT: lentes de freio prontas, reutilizando malhas e luzes preexistentes. Travessias e névoa baixa ainda em provas. Build Linux #74 compilou, mas a pasta Builds não permitiu gravar o pacote; acompanhamento separado encerrado, sem retry.

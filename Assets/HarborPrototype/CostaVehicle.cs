@@ -566,20 +566,33 @@ namespace CostaLivre
 
         private Transform limpador, indicador;
         private Renderer luzPainel;
-        private float faseLimpador;
+        private Vector3 inicioDoIndicador;
+        private float cursoDoIndicador, faseLimpador;
         private Vector3 EspelhoInterno => style == Style.Kombi ? new(0, 1.71f, 1.77f) :
             style == Style.Duna ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
 
         private void MontarPainel(HarborBlockout art, bool mirrors)
         {
-            Vector3 painel = steeringPivot.localPosition + new Vector3(.11f, .012f, .09f);
+            // Nas cabines baixas, o cubo e a coluna atravessavam a linha de
+            // visão do ponteiro. A faixa compacta fica no centro, à direita do
+            // aro, mas não cresce para fora da vista estreita em tela dividida.
+            bool esportivo = IsSportsBody;
+            float largura = esportivo ? .50f : 1f;
+            Vector3 painel = steeringPivot.localPosition + (esportivo
+                ? new Vector3(.30f, .043f, .19f) : new Vector3(.11f, .012f, .09f));
             Color preto = new(.042f, .052f, .065f);
-            Part(art, shell, PrimitiveType.Cube, "Painel", painel, new(.62f, .125f, .08f), preto);
+            // A capela já existente continua apoiada na coluna; só a faixa
+            // e seu ponteiro ocupam o lado direito, sem flutuar atrás do vidro.
+            Vector3 capela = esportivo ? painel + new Vector3(-.065f, -.018f, 0f) : painel;
+            Part(art, shell, PrimitiveType.Cube, "Painel", capela,
+                new(esportivo ? .42f : .62f, esportivo ? .132f : .125f, .08f), preto);
             luzPainel = Part(art, shell, PrimitiveType.Cube, "Instrumentos", painel + Vector3.back * .044f,
-                new(.46f, .058f, .008f), preto).GetComponent<Renderer>();
+                new(.46f * largura, .058f, .008f), preto).GetComponent<Renderer>();
             luzPainel.sharedMaterial = art.RunningLightMaterial(luzPainel.sharedMaterial);
-            indicador = Part(art, shell, PrimitiveType.Cube, "Velocímetro", painel + Vector3.back * .052f,
-                new(.02f, .033f, .006f), Color.white).transform;
+            cursoDoIndicador = .42f * largura;
+            inicioDoIndicador = painel + new Vector3(-.5f * cursoDoIndicador, 0, -.052f);
+            indicador = Part(art, shell, PrimitiveType.Cube, "Velocímetro", inicioDoIndicador,
+                new(.02f * largura, .033f, .006f), Color.white).transform;
             Part(art, shell, PrimitiveType.Cube, "Retrovisor interno", EspelhoInterno,
                 new(.215f, .065f, .028f), preto);
             if (mirrors)
@@ -611,7 +624,7 @@ namespace CostaLivre
             limpador.localRotation = Quaternion.Euler(0, 0, -4f - 51f * (1f - Mathf.Cos(faseLimpador)));
             limpador.localPosition = limpador.localRotation * Vector3.left * .29f;
             float velocidade = Mathf.Clamp01(Speed / Mathf.Max(1f, TopSpeed));
-            indicador.localPosition = luzPainel.transform.localPosition + new Vector3(.42f * velocidade - .21f, 0, -.008f);
+            indicador.localPosition = inicioDoIndicador + Vector3.right * (cursoDoIndicador * velocidade);
         }
 
         internal Pose OlhoDaCabine()

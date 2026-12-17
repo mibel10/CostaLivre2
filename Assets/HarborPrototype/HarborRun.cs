@@ -7231,7 +7231,6 @@ namespace CostaLivre
                 objective = StatusUltimoFrete();
 
             Vector3 position = player.transform.position;
-            Vector3 target = destination ?? position;
             string prompt = tutorialDaBalsaAtivo ? L("Pause · Skip tutorial", "Pausa · Pular tutorial") : InteractionPrompt(missionLocation ?? position);
             string dicaLoja = DicaRouboDeLojaP1();
             if (dicaLoja.Length > 0)
@@ -7251,8 +7250,14 @@ namespace CostaLivre
                     CostaUi.DicasDeControle ? padBindings.Name(2) : bindings.Name(2);
                 prompt = L($"{hop}  Hop", $"{hop}  Quicar");
             }
-            Vector3 viewport = followCamera.WorldToViewportPoint(target + Vector3.up * 2.45f);
-            float side = Vector3.Dot(target - position, followCamera.transform.right);
+            // Sem destino o HUD não desenha o selo; não projetar o próprio jogador.
+            Vector3 viewport = default;
+            float side = 0f;
+            if (destination is Vector3 target)
+            {
+                viewport = followCamera.WorldToViewportPoint(target + Vector3.up * 2.45f);
+                side = Vector3.Dot(target - position, followCamera.transform.right);
+            }
             string notice = session.Online ? session.CurrentNotice
                 : robberies.Notice.Length > 0 ? robberies.Notice : jobs.Notice;
             if (notice.Length == 0 && Time.unscaledTime < interiorNoticeUntil)

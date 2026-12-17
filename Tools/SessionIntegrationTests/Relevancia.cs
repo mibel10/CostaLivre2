@@ -45,6 +45,7 @@ namespace CostaLivre
             sala.hostCars[111].pos = piloto.pos;
             sala.hostCars[111].driver = piloto.id;
             sala.world.roster = sala.active.Select(a => new RosterEntry { id = a.id, name = a.name, position = a.pos }).ToArray();
+            sala.world.vagas = "PONMLKJIHGFEDCBA";
             sala.world.humans = MaxPlayers;
             sala.world.barco = sala.barcoHost;
             var mundo = Encoding.UTF8.GetBytes(JsonUtility.ToJson(sala.world));
@@ -65,6 +66,10 @@ namespace CostaLivre
                 quadro.vehicleIds.Contains(110) && quadro.vehicleIds.Contains(111), "local, próximos, piloto e carros obrigatórios");
             Verificar(!quadro.players.Any(a => a.id == MaxPlayers) && !quadro.vehicleIds.Contains(109) &&
                 quadro.roster.Length == MaxPlayers, "corte espacial preserva lista completa");
+            Verificar(quadro.vagas == sala.world.vagas, "mesmas vagas após o corte espacial");
+            VincularVagasVisuais(quadro.roster, quadro.vagas);
+            Verificar(quadro.roster.Single(p => p.id == MaxPlayers).visualSlot == 1,
+                "jogador fora da fatia ainda tem a vaga do anfitrião");
             Console.WriteLine($"  Fatia sintética com {frota.Length} carros: {semCorte} → {pacote.Length - 4} B, sem framing.");
 
             // Remover a pressão recupera o carro; a margem de saída vale

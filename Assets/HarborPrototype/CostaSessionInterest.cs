@@ -18,6 +18,7 @@ namespace CostaLivre
             public Vector3 position;
             public bool playing;
             public bool visualRecebido;
+            [NonSerialized] internal int visualSlot;
             public int outfit;
             public bool police;
             public long fashion;
@@ -55,6 +56,8 @@ namespace CostaLivre
             saidasDaSala.Commit(frame.id, frame.humans);
         }
 
+        private readonly char[] vagasDaSala = new char[MaxPlayers];
+
         private void UpdateRoster()
         {
             roster.Clear();
@@ -69,6 +72,7 @@ namespace CostaLivre
                     peer.Roster.position = peer.Pose.pos;
                     peer.Roster.playing = peer.Pose.playing;
                     peer.Roster.visualRecebido = true;
+                    vagasDaSala[roster.Count] = (char)('A' + peer.Pose.visualSlot - 1);
                     peer.Roster.outfit = peer.Pose.outfit;
                     peer.Roster.police = peer.Pose.police;
                     peer.Roster.fashion = peer.Pose.fashion;
@@ -79,6 +83,26 @@ namespace CostaLivre
                     roster.Add(peer.Roster);
                 }
             Copy(roster,ref world.roster);
+            // Protocolo 51: extensão opcional, A–P na ordem da lista, antes da
+            // paginação. Até 16 caracteres, sem criar outra string a cada quadro.
+            if (world.vagas == null || world.vagas.Length != roster.Count ||
+                !world.vagas.AsSpan().SequenceEqual(vagasDaSala.AsSpan(0, roster.Count)))
+                world.vagas = new string(vagasDaSala, 0, roster.Count);
+        }
+
+        private static void VincularVagasVisuais(RosterEntry[] lista, string vagas)
+        {
+            // Um quadro antigo ou incompleto nunca desloca o traje dos demais.
+            bool completo = vagas != null && vagas.Length == lista.Length && vagas.Length <= MaxPlayers;
+            int usadas = 0;
+            for (int i = 0; completo && i < vagas.Length; i++)
+            {
+                int indice = vagas[i] - 'A';
+                completo = (uint)indice < MaxPlayers && (usadas & (1 << indice)) == 0;
+                if (completo) usadas |= 1 << indice;
+            }
+            for (int i = 0; i < lista.Length; i++)
+                lista[i].visualSlot = completo ? vagas[i] - 'A' + 1 : 0;
         }
 
         internal CostaVehicle ModeloDaGaragem(int indice) =>
@@ -329,6 +353,7 @@ namespace CostaLivre
             networkHumans=frame.humans;
             networkPolice=frame.policeCount;
             ObservarSaidasDaSala(frame);
+            VincularVagasVisuais(frame.roster, frame.vagas);
             bankRoster=frame.roster;
         }
 

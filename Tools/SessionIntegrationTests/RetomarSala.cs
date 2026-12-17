@@ -16,6 +16,19 @@ namespace CostaLivre
             Verificar(!figurinos.Any(x => x.Item1 == CostaVagasVisuais.Traje(CostaVagasVisuais.ParceiroLocal)) &&
                 CostaVagasVisuais.Corte(-1) == null && CostaVagasVisuais.Traje(99) == null,
                 "o traje local é exclusivo e vagas inválidas não acessam o catálogo");
+            void ConferirVitrine()
+            {
+                l.Esperar(() => l.salas.All(s => s.SquadRoster.Length == 16), "lista completa na vitrine");
+                foreach (var sala in l.salas)
+                    foreach (var entrada in sala.SquadRoster)
+                    {
+                        var real = l.salas.Single(s => s.Local.id == entrada.id).Local;
+                        Verificar(CostaSalaVitrine.BuscarVisual(entrada, Array.Empty<Avatar>(), out var visual)
+                            && visual == (real.id, real.outfit, real.police, real.fashion, real.visualSlot),
+                            "vitrine de um jogador distante corresponde à sua vaga de jogo");
+                    }
+            }
+            ConferirVitrine();
             var ultimo = l.salas[15];
             int antiga = ultimo.Local.visualSlot, id = ultimo.Local.id;
             ultimo.SuspenderConexao(true);
@@ -26,6 +39,27 @@ namespace CostaLivre
             Verificar(ultimo.Local.visualSlot == antiga && ultimo.Local.id == id &&
                 l.Host.peers.Where(p => p.Ready).Select(p => p.Pose.visualSlot).Distinct().Count() == 16,
                 "o anfitrião reserva o perfil visual após queda");
+
+            ConferirVitrine();
+
+            // Anfitrião 51 anterior: só avatares próximos têm vaga; um ID reciclado não é uma vaga.
+            var antigaLista = new RosterEntry { id = 75, visualRecebido = true, outfit = 0 };
+            var vizinho = new Avatar { id = 75, visualSlot = 12 };
+            var longe = Array.Empty<Avatar>();
+            Verificar(CostaSalaVitrine.BuscarVisual(antigaLista, new[] { vizinho }, out var perto)
+                && perto.vaga == 12 && CostaSalaVitrine.BuscarVisual(antigaLista, longe, out var distante)
+                && distante.vaga == 0, "usa a vaga próxima sem inventar uma distante");
+            var dupla = new[] { antigaLista, new RosterEntry { id = 78 } };
+            VincularVagasVisuais(dupla, "PE");
+            Verificar(dupla[0].visualSlot == 16 && dupla[1].visualSlot == 5, "ordem original antes da paginação");
+            VincularVagasVisuais(dupla, null);
+            Verificar(dupla.All(p => p.visualSlot == 0), "lista antiga não herda vagas de uma sala anterior");
+            antigaLista.visualRecebido = false;
+            vizinho.police = true;
+            vizinho.outfit = 52;
+            Verificar(CostaSalaVitrine.BuscarVisual(antigaLista, new[] { vizinho }, out var farda)
+                && farda == (75, 52, true, 0L, 12) && !CostaSalaVitrine.BuscarVisual(antigaLista, longe, out _),
+                "sem visual na lista antiga, depende do avatar próximo");
 
             var conta = l.Par(0).Account;
             int saldo = conta.cash;

@@ -222,6 +222,7 @@ namespace CostaLivre
             public int[] vehicleIds;
             public int humans, policeCount;
             public RosterEntry[] roster;
+            public string vagas;
             public int[] bag;
             public int equipSequence;
             public int[] loaded;
@@ -345,6 +346,7 @@ namespace CostaLivre
             public int hostId;
             public int humans, policeCount;
             public RosterEntry[] roster;
+            public string vagas;
             public bool[] sites;
             public CostaInteriors.State[] interiors;
             public bool[] alarms;

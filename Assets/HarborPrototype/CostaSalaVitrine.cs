@@ -16,7 +16,7 @@ namespace CostaLivre
         {
             internal HarborCharacter corpo;
             internal CostaLook roupa;
-            internal (int id, int outfit, bool police, long fashion) visual;
+            internal (int id, int outfit, bool police, long fashion, int vaga) visual;
         }
 
         private readonly HarborBlockout arte;
@@ -223,28 +223,32 @@ namespace CostaLivre
                 pessoas.Insert(i, pessoa);
         }
 
-        private static bool BuscarVisual(CostaSession.RosterEntry pessoa, CostaSession.Avatar[] proximos,
-            out (int id, int outfit, bool police, long fashion) visual)
+        internal static bool BuscarVisual(CostaSession.RosterEntry pessoa, CostaSession.Avatar[] proximos,
+            out (int id, int outfit, bool police, long fashion, int vaga) visual)
         {
             visual = default;
             if (pessoa == null)
                 return false;
-            if (pessoa.visualRecebido && pessoa.outfit is >= 0 and <= 242 && CostaFashion.Valid(pessoa.fashion))
-            {
-                visual = (pessoa.id, pessoa.outfit, pessoa.police, pessoa.fashion);
-                return true;
-            }
-            // Versões anteriores do anfitrião só mandam roupas no recorte de avatares próximos.
-            foreach (var avatar in proximos)
-                if (avatar != null && avatar.id == pessoa.id && avatar.outfit is >= 0 and <= 242 && CostaFashion.Valid(avatar.fashion))
+            bool temRoupa = pessoa.visualRecebido && pessoa.outfit is >= 0 and <= 242 && CostaFashion.Valid(pessoa.fashion);
+            int vaga = pessoa.visualSlot;
+            // Um anfitrião anterior pode enviar a vaga apenas nos avatares próximos.
+            if (!temRoupa || vaga == 0)
+                foreach (var avatar in proximos)
                 {
-                    visual = (avatar.id, avatar.outfit, avatar.police, avatar.fashion);
+                    if (avatar == null || avatar.id != pessoa.id) continue;
+                    if (avatar.visualSlot is >= 1 and <= CostaVagasVisuais.Total)
+                        vaga = avatar.visualSlot;
+                    if (temRoupa) break;
+                    if (avatar.outfit is < 0 or > 242 || !CostaFashion.Valid(avatar.fashion)) return false;
+                    visual = (avatar.id, avatar.outfit, avatar.police, avatar.fashion, vaga);
                     return true;
                 }
-            return false;
+            if (!temRoupa) return false;
+            visual = (pessoa.id, pessoa.outfit, pessoa.police, pessoa.fashion, vaga);
+            return true;
         }
 
-        private void Posicionar(int lugar, (int id, int outfit, bool police, long fashion) visual)
+        private void Posicionar(int lugar, (int id, int outfit, bool police, long fashion, int vaga) visual)
         {
             if (palco == null)
                 CriarPalco();
@@ -262,8 +266,7 @@ namespace CostaLivre
             if (modelo.visual != visual)
             {
                 modelo.visual = visual;
-                modelo.roupa.DefinirPerfil(visual.id - 1);
-                modelo.roupa.Apply(visual.outfit, visual.police, visual.fashion);
+                modelo.roupa.AplicarOnline(visual.vaga, visual.id, visual.outfit, visual.police, visual.fashion);
                 modelo.corpo.Root.GetComponentsInChildren(true, hierarquia);
                 foreach (Transform parte in hierarquia)
                     parte.gameObject.layer = Layer;

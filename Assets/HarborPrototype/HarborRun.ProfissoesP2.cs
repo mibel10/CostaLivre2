@@ -93,10 +93,15 @@ namespace CostaLivre
             veiculo != car && veiculo != vehicleMotion.Vehicle && veiculo != carroEmRetirada &&
             (!encounter.Active || !encounter.ReservesVehicle(indice)) && VeiculoAceitoPorP2(veiculo, indice);
 
-        private static bool VeiculoAceitoPorP2(CostaVehicle veiculo, int indice) => CostaPostosVeiculares.Civil(indice);
+        private static bool VeiculoAceitoPorP2(CostaVehicle veiculo, int indice) =>
+            CostaPostosVeiculares.Civil(indice) || (veiculo.VisualStyle is CostaVehicle.Style.Caminhao or
+            CostaVehicle.Style.Guincho or CostaVehicle.Style.Ambulancia &&
+            CostaVehicle.IndiceServico21(veiculo.VisualStyle, false) == indice);
         private static bool CarroDePassageirosP2(CostaVehicle veiculo, int indice) =>
             veiculo != null && CostaPostosVeiculares.Civil(indice) && !veiculo.IsBike && veiculo.SeatCount > 1;
-        private static bool CarroDeEmergenciaP2(CostaVehicle veiculo, int indice) => CarroDePassageirosP2(veiculo, indice);
+        private static bool CarroDeEmergenciaP2(CostaVehicle veiculo, int indice) =>
+            veiculo != null && (veiculo.VisualStyle == CostaVehicle.Style.Ambulancia &&
+                CostaVehicle.IndiceServico21(CostaVehicle.Style.Ambulancia, false) == indice || CarroDePassageirosP2(veiculo, indice));
 
         private bool TentarEntrarCarroP2(Vector3 origem)
         {
@@ -155,9 +160,11 @@ namespace CostaLivre
             secondBody.PosaAoVolante(veiculo);
             var assinatura = AssinaturaDaCamera(veiculo);
             Quaternion rotacao = Quaternion.Euler(secondPitch, secondYaw, 0f);
-            Vector3 pivo = veiculo.Root.position + Vector3.up * assinatura.Altura;
+            float altura = veiculo.VisualStyle == CostaVehicle.Style.Caminhao ? 3.35f :
+                veiculo.VisualStyle is CostaVehicle.Style.Guincho or CostaVehicle.Style.Ambulancia ? 2.85f : assinatura.Altura;
+            Vector3 pivo = veiculo.Root.position + Vector3.up * altura;
             Vector3 direcao = -(rotacao * Vector3.forward);
-            float distancia = assinatura.Distancia;
+            float distancia = altura > 2.7f ? assinatura.Distancia + 1.45f : assinatura.Distancia;
             vistaCarroP2 = SmoothCameraBoom(vistaCarroP2, distancia,
                 CameraClearance(pivo, direcao, distancia + CameraWallCushion, veiculo),
                 Mathf.Min(Time.deltaTime, .1f), false, cortar);
@@ -354,7 +361,12 @@ namespace CostaLivre
             if (volumesP2 != null)
             {
                 if (volumesP2.gameObject.activeSelf != frete) volumesP2.gameObject.SetActive(frete);
-                if (frete) volumesP2.SetPositionAndRotation(carroP2.Root.TransformPoint(new Vector3(0f, 1.71f, -.63f)), carroP2.Root.rotation);
+                if (frete)
+                {
+                    Vector3 encaixe = carroP2.VisualStyle == CostaVehicle.Style.Caminhao ?
+                        new Vector3(0f, 1.21f, -1.30f) : new Vector3(0f, 1.71f, -.63f);
+                    volumesP2.SetPositionAndRotation(carroP2.Root.TransformPoint(encaixe), carroP2.Root.rotation);
+                }
             }
 
             bool guincho = exibir && carga.Ativo && carga.Id == CostaCargas21.Guincho;

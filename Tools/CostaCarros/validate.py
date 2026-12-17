@@ -28,7 +28,7 @@ def inspect(name,lite,folder=OUT):
             if p>=3:
                 for zz in (-axle,axle):
                     points.append((a/1000+x+(.93 if p==4 else -.93),b/1000+y+.35,c/1000+z+zz))
-                if k==10:assert (.171 if name=='Duna' else .192)<math.hypot(b,c)/1000<.352
+                if k==10:assert (.171 if name in ('Duna','Serra') else .192)<math.hypot(b,c)/1000<.352
             else:points.append((a/1000+x,b/1000+y,c/1000+z))
         if k==8:
             # As duas chapas precisam chegar à dobradiça, sem invadir o arco.
@@ -49,7 +49,7 @@ def inspect(name,lite,folder=OUT):
             for t in (a,b,c):
                 assert sum(normal[q]*t[q+3] for q in range(3))>0
         tris+=m//3*(2 if p>=3 else 1)
-    assert parts[16,0]==int(name in ('Vento','Duna','Samba'))
+    assert parts[16,0]==int(name in ('Vento','Duna','Samba','Furia','Falcao','Lince'))
     assert not f.read()
     for k in (0,1,2,3,5,13,14,15):assert parts[k,0]==1
     for side in (0,1):
@@ -84,5 +84,5 @@ if __name__=='__main__':
         assert low<.4*high
         mobile+=low
         detail+=high
-    print('All 24 model packs OK:',mobile,'Lite triangles,',detail,'detailed triangles')
+    print('All',len(P)*2,'model packs OK:',mobile,'Lite triangles,',detail,'detailed triangles')
 

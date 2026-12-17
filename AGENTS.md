@@ -40,3 +40,11 @@
 - Idioma do código/comentários: português. Mensagens de commit em português.
 - Ao editar C#, preserve estilo existente (sem reformatação em massa). Edições cirúrgicas.
 - Sem testes automatizados versionados além do Unity Test Framework; verificação é manual no Editor (Play) e em sessão host+cliente.
+
+
+## Roadmap e continuidade
+
+- Roadmap oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (fase 1 inicia 18/12/2026; 55 dias até 10/02/2027).
+- Manter `ROADMAP.md`, `PROGRESS.md`, `PENDENCIAS.md` atualizados a cada tarefa validada.
+- Veículos locais novos (fase 1) usam IDs de garagem além de `NetworkGarageSize` até handshake de rede futuro; não mover slots locais para sync sem protocolo.
+- Antes de marcar tarefa concluída: validar (Python/C# smoke/Play quando disponível), registrar limitações e só então commitar/push.

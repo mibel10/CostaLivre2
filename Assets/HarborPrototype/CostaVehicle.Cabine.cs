@@ -39,7 +39,8 @@ namespace CostaLivre
         {
             Style.Vento => "Vento",
             Style.Kombi => "Kombi",
-            Style.Sedan or Style.Compact or Style.Duna or Style.Samba => "Popular",
+            Style.Sedan or Style.Compact or Style.Duna or Style.Samba or Style.Brasa or Style.Vila or Style.Serra => "Popular",
+            Style.Lince => "Vento",
             _ => null
         };
 
@@ -89,7 +90,11 @@ namespace CostaLivre
                 Style.Track => (1.021f, .697f), Style.Kombi => (.986f, .76f),
                 Style.Voluta => (.990f, .725f), Style.Vertice => (1.025f, .703f),
                 Style.Vento => (1.024f, .724f), Style.Duna => (1.023f, .76f),
-                Style.Samba => (.986f, .76f), _ => (.993f, .76f)
+                Style.Samba => (.986f, .76f), Style.Furia => (1.009f, .710f),
+                Style.Corvo => (1.019f, .702f), Style.Falcao => (1.007f, .727f),
+                Style.Lince => (.994f, .744f), Style.Brasa => (.987f, .760f),
+                Style.Vila => (.997f, .756f), Style.Serra => (1.024f, .772f),
+                _ => (.993f, .76f)
             };
             return new Vector3(lado * x, y, -.2695f) - doors[DoorIndex(lado)].localPosition;
         }
@@ -100,7 +105,7 @@ namespace CostaLivre
         // Apenas a apresentação acompanha a suspensão. Não altere GetSeatLocalOffset:
         // ele faz parte do posicionamento autoritativo da sessão.
         private Vector3 RaizNoBanco(int lugar) => new(lugar == 1 ? .43f : -.43f,
-            style == Style.Kombi ? .55f : style == Style.Duna ? .30f : CabineBaixa ? .01f : .08f,
+            style == Style.Kombi ? .55f : style == Style.Duna || style == Style.Serra ? .30f : CabineBaixa ? .01f : .08f,
             style == Style.Kombi ? 1.19f : IsSportsBody ? .10f : .055f);
 
         internal Vector3 RaizOcupante(int lugar)

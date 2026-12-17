@@ -4,7 +4,7 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba }
+        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba, Furia, Corvo, Falcao, Lince, Brasa, Vila, Serra, Flecha }
 
         internal const float BrakeAcceleration = 20f;
         internal const float NitroSpeedMultiplier = 1.32f;
@@ -14,6 +14,14 @@ namespace CostaLivre
 
         internal static (float Final, float Motor, float Direcao) MotorOriginal(Style estilo) => estilo switch
         {
+            Style.Furia => (42, 16.8f, 1.07f),
+            Style.Corvo => (46, 17.6f, 1.00f),
+            Style.Falcao => (38, 14.8f, 1.10f),
+            Style.Lince => (36, 13.9f, 1.15f),
+            Style.Brasa => (20, 8.9f, 1.18f),
+            Style.Vila => (22, 8.6f, 1.10f),
+            Style.Serra => (30, 10.8f, 1.00f),
+            Style.Flecha => (39, 22.5f, 1.46f),
             Style.Voluta => (36, 14.1f, 1.16f),
             Style.Vento => (60, 22.5f, 1.03f),
             Style.Duna => (23, 9.9f, 1.02f),
@@ -66,6 +74,14 @@ namespace CostaLivre
 
         internal static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
         {
+            Style.Furia => new(21f, 69f, 1.24f, 1.08f, 4.7f, 1.28f, 1.02f, 1.22f, 1.04f, 1.33f, 1.20f, .60f, 26f),
+            Style.Corvo => new(19f, 64f, 1.30f, 1.02f, 4.9f, 1.34f, 1.08f, 1.24f, 1.10f, 1.40f, 1.24f, .54f, 25f),
+            Style.Falcao => new(20f, 76f, 1.12f, 1.02f, 4.4f, 1.15f, 1.06f, 1.16f, .96f, 1.20f, 1.14f, .74f, 28f),
+            Style.Lince => new(22f, 80f, 1.07f, 1.10f, 4.5f, 1.08f, 1.10f, 1.10f, .90f, 1.08f, 1.08f, .86f, 30f),
+            Style.Brasa => new(24f, 80f, .99f, 1.12f, 4.8f, 1.00f, 1.12f, .99f, .76f, .94f, 1.00f, 1.12f, 33f),
+            Style.Vila => new(17f, 84f, .96f, .96f, 4.2f, .96f, .99f, 1.02f, .95f, .92f, 1.02f, 1.00f, 29f),
+            Style.Serra => new(15f, 74f, .88f, .93f, 4.0f, .98f, 1.12f, 1.00f, .86f, .88f, 1.10f, 1.14f, 30f),
+            Style.Flecha => new(23f, 74f, 1.06f, .98f, 3.8f, .98f, 1.12f, 1.12f, .94f, 1.10f, 1.08f, 1f, 30f),
             Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f, .91f, 1.18f, .90f, 1.17f, 1.10f, .79f, 29f),
             Style.Vento => new(23f, 52f, 1.48f, 1.38f, 5.1f, 1.88f, 1.18f, 1.28f, 1.14f, 1.39f, 1.29f, .49f, 26f),
             Style.Duna => new(15f, 71f, .92f, .98f, 4.0f, .95f, 1.18f, 1.02f, .82f, .86f, 1.08f, 1.18f, 31f),
@@ -109,15 +125,23 @@ namespace CostaLivre
         {
             // Tração na frente, peso estático na frente, barra e perda no terreno solto.
             Style.Compact    => new(1f, .62f, .24f, 1f),
+            Style.Brasa      => new(1f, .61f, .23f, 1f),
+            Style.Vila       => new(1f, .60f, .28f, 1f),
             Style.Executive  => new(0f, .53f, .32f, 1f),
+            Style.Serra      => new(.55f, .56f, .16f, .70f),
             Style.Super      => new(0f, .43f, .48f, 1.06f),
             Style.Track      => new(.32f, .49f, .65f, 1.16f),
+            Style.Falcao     => new(0f, .46f, .52f, 1.08f),
+            Style.Lince      => new(1f, .58f, .40f, 1.02f),
             Style.StreetBike => new(0f, .51f, 0f, .98f),
             Style.Cruiser    => new(0f, .44f, 0f, 1.04f),
+            Style.Flecha     => new(0f, .49f, 0f, .98f),
             Style.Kombi      => new(0f, .46f, .18f, .80f),
             Style.Voluta     => new(.28f, .55f, .39f, 1f),
             Style.Vertice    => new(0f, .47f, .58f, 1.16f),
             Style.Arraia     => new(.20f, .45f, .61f, 1.16f),
+            Style.Furia      => new(.30f, .45f, .58f, 1.14f),
+            Style.Corvo      => new(.18f, .43f, .64f, 1.18f),
             Style.Vento      => new(.38f, .42f, .69f, 1.16f, true),
             Style.Duna       => new(.50f, .54f, .12f, .58f),
             Style.Samba      => new(1f, .57f, .27f, .93f),

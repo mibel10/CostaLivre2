@@ -63,15 +63,16 @@ namespace CostaLivre
             // Compacto lavado pelo sol, executivo brilhante e verniz profundo nos esportivos.
             var acabamento = style switch
             {
-                Style.Compact => (.17f, .57f, .10f),
-                Style.Executive => (.39f, .88f, .36f),
-                Style.Arraia or Style.Vento => (.52f, .92f, .68f),
-                Style.Voluta or Style.Vertice or Style.Super or Style.Track => (.42f, .89f, .47f),
+                Style.Compact or Style.Brasa => (.17f, .57f, .10f),
+                Style.Executive or Style.Vila => (.39f, .88f, .36f),
+                Style.Serra => (.24f, .69f, .18f),
+                Style.Arraia or Style.Vento or Style.Furia or Style.Corvo => (.52f, .92f, .68f),
+                Style.Voluta or Style.Vertice or Style.Super or Style.Track or Style.Falcao or Style.Lince => (.42f, .89f, .47f),
                 _ => (.25f, .73f, .20f)
             };
             // Sol e maresia: só no verniz original de carros comuns. A cor de
             // fábrica também é a semente da prévia, sem depender do índice na sessão.
-            float desgaste = pinturaOriginal && (style == Style.Sedan || style == Style.Compact)
+            float desgaste = pinturaOriginal && (style == Style.Sedan || style == Style.Compact || style == Style.Brasa || style == Style.Vila)
                 ? Mathf.Repeat(originalPaint.r * 13f + originalPaint.g * 7f + originalPaint.b * 3f, 1f)
                 : 0f;
             block.SetFloat(Metallic, acabamento.Item1 * (1f - .16f * desgaste));
@@ -153,7 +154,7 @@ namespace CostaLivre
             int wing = Option(build,BuildPart.Wing);
             if (!IsBike && wing > 0)
             {
-                float y = (style == Style.Duna ? 1.11f : style == Style.Samba ? 1.04f : style == Style.Vento ? .99f : .91f)+wing*.11f;
+                float y = (style == Style.Duna || style == Style.Serra ? 1.11f : style == Style.Samba ? 1.04f : style == Style.Vento ? .99f : .91f)+wing*.11f;
                 for (int side=-1;side<=1;side+=2)
                     Module("Wing support",new(side*.44f,y*.5f+.38f,-1.83f),new(.09f,y-.76f,.12f),dark);
                 workshopArt.Aerofolio(addOns,new(0,y,-1.82f),new(1.22f+wing*.13f,.08f,.19f+wing*.06f),bodyColor);
@@ -161,7 +162,7 @@ namespace CostaLivre
             int hood = Option(build,BuildPart.Hood);
             if (!IsBike && hood > 0)
                 for (int i=0;i<hood*2;i++)
-                    Module("Hood intake",new((i%2==0?-1:1)*.23f,style == Style.Duna ? 1.06f : style == Style.Vento ? .718f : style == Style.Samba ? .914f : .795f,(style == Style.Vento ? 1.42f : 1.32f)+i/2*.13f),
+                    Module("Hood intake",new((i%2==0?-1:1)*.23f,style == Style.Duna || style == Style.Serra ? 1.06f : style == Style.Vento || style == Style.Furia || style == Style.Corvo ? .718f : style == Style.Samba ? .914f : .795f,(style == Style.Vento || style == Style.Furia || style == Style.Corvo ? 1.42f : 1.32f)+i/2*.13f),
                         new(.21f,.105f,.094f),dark);
             int exhaust = Option(build,BuildPart.Exhaust);
             for (int i=0;i<exhaust;i++)

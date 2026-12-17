@@ -1,14 +1,15 @@
 """Carrocerias estilizadas da oficina da Orla e da marina."""
 from album import *
-def moto(cruzador,leve):
-    m=Modelo('Cruiser' if cruzador else 'StreetBike')
-    eixo=.91 if cruzador else .83
+def moto(cruzador,leve,nome=None):
+    nome = nome or ('Cruiser' if cruzador else 'StreetBike')
+    m=Modelo(nome)
+    eixo=.91 if cruzador else .86 if nome=='Flecha' else .83
     corpo=m.tinta('Tank and fairing',None,PINTURA)
     quadro=m.tinta('Quadro tubular',E,METAL)
     motor=m.tinta('Engine','646971',METAL)
     banco=m.tinta('Saddle','4d3326' if cruzador else '252a33',COURO)
     liga=m.tinta('Acabamento escovado',A,METAL)
-    filete=m.tinta('Faixa da Orla','efd493' if cruzador else 'e6f2e7',PINTURA)
+    filete=m.tinta('Faixa da Orla','efd493' if cruzador else 'ff7a45' if nome=='Flecha' else 'e6f2e7',PINTURA)
     lanterna=m.tinta('Tail lamp','de3129',NORMAL,0,(0,.8,-.98))
     luz=m.tinta('Headlamp','dff2ff',NORMAL,0,(0,.92,.886))
     guia=m.tinta('Handlebar',A,METAL,3,(0,1.1,.51))
@@ -466,6 +467,8 @@ def gerar():
         for cruzador in (False,True):
             bike=moto(cruzador,leve)
             gravar(bike.nome+suf,bike)
+        flecha=moto(False,leve,'Flecha')
+        gravar(flecha.nome+suf,flecha)
         gravar('Baia'+suf, lancha(leve),helico(leve))
         gravar('Socorro'+suf,viatura(False,leve),viatura(True,leve),salva(leve),maca(leve))
 

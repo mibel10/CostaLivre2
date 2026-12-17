@@ -17,7 +17,14 @@ P={
  'Vertice':  (.862,.991,.834,.78,.853,.52,1.205,-1.798,-.899,.008,1.083,.577,.102,1.016,6),
  'Vento': (.884,1.021,.857,.802,.848,.506,1.158,-1.68,-.696,.294,1.392,.632,.108,1.015,5),
  'Duna': (1.089,1.103,1.121,1.108,1.126,1.018,1.732,-.718,-.552,.41,1.202,.775,.073,1.014,6),
- 'Samba': (.873,1.031,.948,.899,.943,.808,1.385,-1.938,-.794,.045,.875,.615,.078,.977,5)}
+ 'Samba': (.873,1.031,.948,.899,.943,.808,1.385,-1.938,-.794,.045,.875,.615,.078,.977,5),
+ 'Furia': (.855,.970,.842,.792,.870,.600,1.240,-1.850,-.830,-.045,1.060,.690,.078,1.000,7),
+ 'Corvo': (.825,.952,.830,.770,.845,.550,1.200,-1.860,-.860,-.100,.990,.655,.090,1.010,6),
+ 'Falcao':(.875,.995,.858,.810,.875,.625,1.305,-1.720,-.800,.100,1.330,.665,.070,.998,5),
+ 'Lince': (.905,1.020,.940,.885,.905,.770,1.360,-1.950,-1.420,.200,1.220,.740,.062,.985,5),
+ 'Brasa': (1.005,1.045,1.020,.955,.910,.800,1.490,-2.030,-1.500,.300,1.250,.760,.060,.978,4),
+ 'Vila':  (.895,1.010,.955,.900,.885,.720,1.455,-1.740,-.950,.220,1.160,.675,.052,.988,5),
+ 'Serra': (1.100,1.200,1.160,1.100,1.140,.955,1.735,-2.030,-1.620,.450,1.320,.800,.066,1.015,5)}
 names=['Sculpted body','Glazing','Graphite','Satin','Headlight','Tail light','Roof ivory','Mirror','Door skin','Door seal','Tire','Alloy rim','Brake disc','Deformable front trim','Deformable rear trim','Interior','Body stripe']
 def sub(a,b):return tuple(x-y for x,y in zip(a,b))
 def add(a,b):return tuple(x+y for x,y in zip(a,b))
@@ -94,7 +101,12 @@ def car(name,light=False):
     sport=coupe or hyper
     duna=name=='Duna';retro=name=='Samba'
     track=name in ('Arraia','Track','Vertice')
-    van=name=='Kombi';lux=name=='Executive';hatch=name=='Compact'
+    van=name=='Kombi';lux=name=='Executive';hatch=name in ('Compact','Brasa','Lince')
+    furia=name=='Furia';corvo=name=='Corvo';falcao=name=='Falcao';lince=name=='Lince'
+    brasa=name=='Brasa';vila=name=='Vila';suv=name=='Serra';sedan=name in ('Sedan','Vila')
+    modern=furia or corvo or falcao or lince
+    sport=sport or modern
+    stripe_style=vento or duna or retro or furia or falcao or lince
     axle=1.5 if lux else 1.4
     parts={}
     def part(kind,parent=0,pivot=(0,0,0)):
@@ -103,7 +115,7 @@ def car(name,light=False):
         return parts[k]
     body,glass,black,alloy,red,inside=[part(i) for i in (0,1,2,3,5,15)]
     upper=part(6) if van else body
-    L=2.185;R=.409;floor=.168 if sport else .274 if duna else .216
+    L=2.185;R=.409;floor=.168 if sport else .274 if duna else .252 if suv else .216
     # Mede-se sempre no mesmo chassi. Pilares, vidros e capô compartilham
     # uma única superfície; não escalar rodas, bancos ou a porta animada.
     def width(z):
@@ -126,6 +138,12 @@ def car(name,light=False):
             depth=-.069 if circuit else .048 if berlinetta else .022
             spine=.054 if tourer else .021 if circuit else -.023
             return sin(pi*t)*(depth*exp(-((a-lip)/.157)**2)+spine*exp(-(a/.227)**2))
+        if modern:
+            # Nervura media dos tres volumes novos: V10, V12, cupê e hatch GT.
+            lip=mix(.34,.47,t) if corvo else mix(.40,.34,t)
+            depth=.052 if corvo else .038 if furia else .032 if falcao else .024
+            spine=.060 if corvo else .044 if furia else .030 if falcao else .022
+            return sin(pi*t)*(depth*exp(-((a-lip)/.121)**2)+spine*exp(-(a/.164)**2))
         if hyper:
             # Os dois canais mergulham nas pontas da asa no Arraia. Vértice
             # é uma quilha única; Vento tem ombros facetados e centro plano.
@@ -161,6 +179,11 @@ def car(name,light=False):
             depth*=1.71 if manta else 1.33
             cusp=mix(.61,.24 if blade else .33,clamp(.5+.59*z))
             shoulder*=1.46 if vento else 1.18
+        if modern:
+            # Laterais mais marcadas nos dois supercarros e no cupê RWD.
+            depth*=1.34 if corvo else 1.20 if furia else 1.08 if falcao else .94
+            shoulder*=1.32 if corvo else 1.24 if furia else 1.13 if falcao else 1.05
+            cusp=mix(.58,.27 if corvo else .32 if furia else .38,clamp(.5+.56*z))
         if not sport:
             # Ombro alto e cintura fina no cupê; porta alta no utilitário.
             depth*=1.69 if retro else 1.3 if hatch else .65 if van else 1.12
@@ -730,9 +753,10 @@ def car(name,light=False):
         parent=3 if s<0 else 4
         tire=part(10,parent);rim=part(11,parent,(s*.104,0,0));disk=part(12,parent,(s*.081,0,0))
         count=16 if light else 32
-        rr=.179 if duna else .237 if sport else .221 if lux else .197
+        rr=.179 if duna or suv else .237 if sport else .221 if lux else .197
         if retro:rr=.2
         if van:rr=.199
+        if brasa or vila:rr=.201
         def radial(x,r,t):return s*x,r*sin(t),r*cos(t)
         def lathe(target,profile,tag):
             for i in range(count):
@@ -776,11 +800,12 @@ def car(name,light=False):
                         v=quad[j];u=quad[j+1]
                         rim.face([v,u,add(u,(-s*.024,0,0)),add(v,(-s*.024,0,0))],cross(sub(v,u),(s,0,0)))
         if not light:lathe(disk,[(.124,.027),(.128,.025),(.128,0)],'centre')
-    if vento or duna or retro:
+    if stripe_style:
         stripe=part(16)
+        largura=.18 if not (furia or corvo) else .14
         for a,b in zip(stations,stations[1:]):
             if a<cf:continue
-            stripe.face([(x,panel(x,z)+.006,z) for x,z in [(-.18,a),(.18,a),(.18,b),(-.18,b)]],(0,1,0),'stripe')
+            stripe.face([(x,panel(x,z)+.006,z) for x,z in [(-largura,a),(largura,a),(largura,b),(-largura,b)]],(0,1,0),'stripe')
     return parts
 def write(name,light=False):
     parts=car(name,light)

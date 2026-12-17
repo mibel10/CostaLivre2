@@ -4,7 +4,8 @@ namespace CostaLivre
     internal sealed partial class CostaVehicle
     {
         internal const int ArraiaIndex = 16, LegacyGarageSize = 16, NetworkGarageSize = 17,
-            VentoIndex = 17, DunaIndex = 18, SambaIndex = 19, GarageSize = 20;
+            VentoIndex = 17, DunaIndex = 18, SambaIndex = 19, FuriaIndex = 20, CorvoIndex = 21, FalcaoIndex = 22,
+            LinceIndex = 23, BrasaIndex = 24, VilaIndex = 25, SerraIndex = 26, FlechaIndex = 27, GarageSize = 28;
 
         internal static bool ValidGarageSize(int count) =>
             count is LegacyGarageSize or NetworkGarageSize or GarageSize;

@@ -31,7 +31,7 @@ foreach (var estilo in frota)
 {
     var perfil = Perfil(estilo);
     Exigir(timbres.Add((perfil.Base, perfil.Faixa, perfil.Ganho)), "timbre distinto por categoria");
-    bool moto = estilo is Style.StreetBike or Style.Cruiser;
+    bool moto = estilo is Style.StreetBike or Style.Cruiser or Style.Flecha;
     var motor = MotorOriginal(estilo);
     var leitura = new Leitura { Estilo = estilo, Limite = motor.Final, Velocidade = motor.Final * .61f, Pedal = 1f };
     var externo = Ler(leitura);

@@ -942,6 +942,22 @@ namespace CostaLivre
                 90, new Color(.94f, .49f, .20f), style: CostaVehicle.Style.Duna);
             cars[CostaVehicle.SambaIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[1].Center - 3),
                 90, new Color(.50f, .19f, .40f), style: CostaVehicle.Style.Samba);
+            cars[CostaVehicle.FuriaIndex] = new(harbor, transform, new Vector3(-58, 0, 51), 270,
+                new Color(.93f, .30f, .12f), style: CostaVehicle.Style.Furia);
+            cars[CostaVehicle.CorvoIndex] = new(harbor, transform, new Vector3(-58, 0, 34), 90,
+                new Color(.16f, .17f, .20f), style: CostaVehicle.Style.Corvo);
+            cars[CostaVehicle.FalcaoIndex] = new(harbor, transform, new Vector3(65, 0, 87), 90,
+                new Color(.12f, .46f, .86f), style: CostaVehicle.Style.Falcao);
+            cars[CostaVehicle.LinceIndex] = new(harbor, transform, new Vector3(71, 0, 87), 90,
+                new Color(.90f, .86f, .72f), style: CostaVehicle.Style.Lince);
+            cars[CostaVehicle.BrasaIndex] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[0].Center + 8), 90,
+                new Color(.86f, .22f, .18f), style: CostaVehicle.Style.Brasa);
+            cars[CostaVehicle.VilaIndex] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[1].Center + 8), 90,
+                new Color(.72f, .78f, .82f), style: CostaVehicle.Style.Vila);
+            cars[CostaVehicle.SerraIndex] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[2].Center + 8), 90,
+                new Color(.28f, .52f, .34f), style: CostaVehicle.Style.Serra);
+            cars[CostaVehicle.FlechaIndex] = new(harbor, transform, new Vector3(-35, 0, 31.5f), 0,
+                new Color(.92f, .18f, .22f), style: CostaVehicle.Style.Flecha);
             prisao = new CostaPrisonEscape(harbor, transform);
             cars[^1] = prisao.Carro;
             foreach (CostaVehicle carro in cars)
@@ -5324,7 +5340,14 @@ namespace CostaLivre
                 CostaVehicle.Style.Voluta => (1.93f, 6.42f, .033f, 1.03f, .93f),
                 CostaVehicle.Style.Arraia => (1.79f, 6.74f, .018f, 1.22f, 1.05f),
                 CostaVehicle.Style.Vertice => (1.88f, 6.65f, .023f, 1.18f, 1.03f),
-                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => (1.78f, 5.35f, .035f, 1f, .95f),
+                CostaVehicle.Style.Furia => (1.84f, 6.72f, .020f, 1.20f, 1.04f),
+                CostaVehicle.Style.Corvo => (1.80f, 6.84f, .018f, 1.24f, 1.05f),
+                CostaVehicle.Style.Falcao => (1.90f, 6.46f, .030f, 1.08f, .96f),
+                CostaVehicle.Style.Lince => (1.92f, 6.18f, .034f, .96f, .92f),
+                CostaVehicle.Style.Brasa => (1.96f, 6.02f, .040f, .84f, .90f),
+                CostaVehicle.Style.Vila => (2.00f, 6.28f, .032f, .90f, .90f),
+                CostaVehicle.Style.Serra => (2.18f, 6.72f, .042f, 1.14f, 1.02f),
+                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser or CostaVehicle.Style.Flecha => (1.78f, 5.35f, .035f, 1f, .95f),
                 _ => (2.05f, 6.45f, .035f, 1f, 1f)
             };
 

@@ -68,11 +68,15 @@ namespace CostaLivre
             {
                 Style.Kombi => (new Vector4(.96f,1.22f,-2.075f,1.986f), new Vector4(.83f,1.971f,-1.945f,1.64f)),
                 Style.Duna => (new Vector4(.96f,1.10f,-.695f,1.068f), new Vector4(.80f,1.73f,-.548f,.453f)),
+                Style.Serra => (new Vector4(.98f,1.14f,-1.98f,1.28f), new Vector4(.82f,1.73f,-1.62f,.50f)),
                 Style.Compact => (new Vector4(.94f,.92f,-1.979f,1.14f), new Vector4(.72f,1.48f,-1.63f,.198f)),
+                Style.Brasa => (new Vector4(.94f,.92f,-1.99f,1.16f), new Vector4(.72f,1.49f,-1.62f,.22f)),
                 Style.Executive => (new Vector4(.95f,.94f,-1.73f,.985f), new Vector4(.684f,1.45f,-1.015f,.205f)),
+                Style.Vila => (new Vector4(.94f,.93f,-1.66f,1.08f), new Vector4(.69f,1.45f,-1.06f,.20f)),
                 Style.Vento => (new Vector4(.94f,.80f,-1.745f,1.349f), new Vector4(.597f,1.158f,-.745f,.147f)),
                 Style.Samba => (new Vector4(.94f,.90f,-1.853f,.904f), new Vector4(.64f,1.385f,-.94f,.091f)),
                 Style.Arraia => (new Vector4(.94f,.76f,-1.34f,1.125f), new Vector4(.59f,1.185f,-.63f,.11f)),
+                Style.Lince => (new Vector4(.93f,.88f,-1.88f,1.18f), new Vector4(.66f,1.36f,-1.45f,.22f)),
                 _ when carro.IsSportsBody => (new Vector4(.95f,.80f,-1.64f,1.11f), new Vector4(.61f,1.25f,-.78f,.16f)),
                 _ => (new Vector4(.94f,.94f,-1.54f,1.105f), new Vector4(.70f,1.458f,-.91f,.255f))
             };

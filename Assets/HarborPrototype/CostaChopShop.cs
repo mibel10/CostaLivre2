@@ -32,7 +32,15 @@ namespace CostaLivre
             new(CostaVehicle.Style.Super, 3200),
             new(CostaVehicle.Style.StreetBike, 1650),
             new(CostaVehicle.Style.Cruiser, 1850),
-            new(CostaVehicle.Style.Kombi, 1500)
+            new(CostaVehicle.Style.Kombi, 1500),
+            new(CostaVehicle.Style.Brasa, 1100),
+            new(CostaVehicle.Style.Vila, 1600),
+            new(CostaVehicle.Style.Serra, 2600),
+            new(CostaVehicle.Style.Falcao, 3400),
+            new(CostaVehicle.Style.Lince, 3000),
+            new(CostaVehicle.Style.Furia, 5200),
+            new(CostaVehicle.Style.Corvo, 5900),
+            new(CostaVehicle.Style.Flecha, 2450)
         };
 
         internal static int CurrentDay() => (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 86400L);
@@ -60,6 +68,14 @@ namespace CostaLivre
             CostaVehicle.Style.Cruiser => L("Cruiser Bike", "Moto Custom"),
             CostaVehicle.Style.Kombi => L("Coastal Van", "Van / Kombi"),
             _ => L("Sedan", "Sedã")
+            CostaVehicle.Style.Brasa => L("Popular Hatch", "Hatch Popular"),
+            CostaVehicle.Style.Vila => L("Popular Sedan", "Sedã Popular"),
+            CostaVehicle.Style.Serra => L("Urban SUV", "SUV Urbano"),
+            CostaVehicle.Style.Falcao => L("Sports Coupe", "Cupê Esportivo"),
+            CostaVehicle.Style.Lince => L("Sport Hatch GT", "Hatch GT Esportivo"),
+            CostaVehicle.Style.Furia => L("V10 Supercar", "Supercarro V10"),
+            CostaVehicle.Style.Corvo => L("V12 Hypercar", "Hipercarro V12"),
+            CostaVehicle.Style.Flecha => L("Sport Bike", "Moto Esportiva"),
         };
 
         internal static int FindOrderSlot(int day, int completedMask, CostaVehicle.Style style)

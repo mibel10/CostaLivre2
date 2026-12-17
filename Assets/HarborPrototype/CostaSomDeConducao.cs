@@ -37,8 +37,16 @@ namespace CostaLivre
             Estilo.Vento => new(.79f, .77f, 1.10f, .17f, -1.12f),
             Estilo.Duna => new(.62f, .52f, 1.06f, .12f, .97f),
             Estilo.Samba => new(.86f, .46f, .95f, .11f, .68f),
+            Estilo.Brasa => new(.92f, .42f, .90f, .10f, .74f),
+            Estilo.Vila => new(.71f, .40f, .96f, .115f, .78f),
+            Estilo.Serra => new(.64f, .49f, 1.10f, .125f, .95f),
+            Estilo.Falcao => new(.78f, .59f, 1.06f, .135f, -.74f),
+            Estilo.Lince => new(.87f, .54f, 1.02f, .12f, .70f),
+            Estilo.Furia => new(.70f, .72f, 1.16f, .16f, -1.05f),
+            Estilo.Corvo => new(.68f, .79f, 1.18f, .18f, -1.18f),
             Estilo.StreetBike => new(.93f, .63f, 1f, .105f, .02f),
             Estilo.Cruiser => new(.61f, .41f, 1.11f, .095f, .03f),
+            Estilo.Flecha => new(.98f, .69f, 1.05f, .11f, .01f),
             _ => new(.74f, .45f, 1f, .12f, .72f)
         };
 
@@ -82,7 +90,7 @@ namespace CostaLivre
         {
             dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, .10f) : 0f;
             var perfil = Perfil(l.Estilo);
-            bool moto = l.Estilo is Estilo.StreetBike or Estilo.Cruiser;
+            bool moto = l.Estilo is Estilo.StreetBike or Estilo.Cruiser or Estilo.Flecha;
             bool re = l.Velocidade < -.05f;
             float rapidez = float.IsFinite(l.Velocidade) ? Math.Abs(l.Velocidade) : 0f;
             float v = l.Limite > 0f ? Normal(rapidez / l.Limite) : 0f;

@@ -200,11 +200,11 @@ namespace CostaLivre
         private bool MotoDoAtelie(HarborBlockout arte, Color tinta, bool detalhada)
         {
             bool chopper = style == Style.Cruiser;
-            string modelo = chopper ? "Cruiser" : "StreetBike";
+            string modelo = chopper ? "Cruiser" : style == Style.Flecha ? "Flecha" : "StreetBike";
             bool leve = !detalhada || Application.isMobilePlatform;
             var partes = arte.ConsultarAtelie(leve ? modelo + "Leve" : modelo, modelo);
             if (partes == null) return false;
-            float eixo = chopper ? .91f : .83f;
+            float eixo = chopper ? .91f : style == Style.Flecha ? .86f : .83f;
             for (int i = 0; i < wheels.Length; i++)
             {
                 wheels[i] = new GameObject("Motorcycle wheel").transform;

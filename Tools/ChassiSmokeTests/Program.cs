@@ -13,7 +13,7 @@ var pisos = new[] { seco, new PisoDosEixos(.68f, .68f, 0f), new PisoDosEixos(.68
     new PisoDosEixos(1f, .68f, 0f), new PisoDosEixos(.8f, .8f, -.4f) };
 int[] taxas = { 10, 15, 30, 45, 60, 90, 120, 144 };
 var frota = Enum.GetValues<Style>();
-Exigir(frota.Length == 14, "catálogo de dirigibilidade");
+Exigir(frota.Length == 22, "catálogo de dirigibilidade");
 
 float Parar(Style estilo, int hz, float inicial, PisoDosEixos atrito, float pedal = 0f)
 {

@@ -45,10 +45,18 @@ namespace CostaLivre
             new(CostaVehicle.ArraiaIndex, "Arraia Strada V12", "Arraia Strada V12", 22400),
             new(CostaVehicle.VentoIndex, "Vento Corsa", "Vento Corsa", 20900),
             new(CostaVehicle.DunaIndex, "Duna Trail", "Duna Trilha", 8600),
-            new(CostaVehicle.SambaIndex, "Samba 78", "Samba 78", 9650)
+            new(CostaVehicle.SambaIndex, "Samba 78", "Samba 78", 9650),
+            new(CostaVehicle.BrasaIndex, "Brasa Popular", "Brasa Popular", 2100),
+            new(CostaVehicle.VilaIndex, "Vila Sedan", "Vila Sedan", 3900),
+            new(CostaVehicle.LinceIndex, "Lince GT", "Lince GT", 11800),
+            new(CostaVehicle.FalcaoIndex, "Falcão Cupê", "Falcão Cupê", 15400),
+            new(CostaVehicle.SerraIndex, "Serra SUV", "Serra SUV", 13200),
+            new(CostaVehicle.FuriaIndex, "Furia V10", "Furia V10", 27600),
+            new(CostaVehicle.CorvoIndex, "Corvo V12", "Corvo V12", 31800),
+            new(CostaVehicle.FlechaIndex, "Flecha Moto", "Flecha Moto", 7400)
         };
 
-        // IDs 17–19 are local until a future network handshake negotiates the larger roster.
+        // IDs 17–27 are local until a future network handshake negotiates the larger roster.
         internal static readonly int NetworkListings = System.Array.FindIndex(Catalog,
             item => item.VehicleIndex >= CostaVehicle.NetworkGarageSize);
 

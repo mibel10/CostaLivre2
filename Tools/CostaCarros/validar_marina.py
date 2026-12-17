@@ -29,7 +29,7 @@ def limites(pecas):
 
 
 def eixos_moto(nome, pecas):
-    distancia = .91 if nome == 'Cruiser' else .83
+    distancia = .91 if nome == 'Cruiser' else .86 if nome == 'Flecha' else .83
     assert {p[1] for p in pecas} == {0, 1, 2, 3}
     for eixo in (1, 2):
         roda = [p for p in pecas if p[1] == eixo]
@@ -51,6 +51,7 @@ def verificar():
     caixas = {
         'Cruiser': (.4, 0, 1.33, 1.251),
         'StreetBike': (.4, 0, 1.28, 1.171),
+        'Flecha': (.4, 0, 1.28, 1.22),
         'Patrulha': (1.07, 0, 1.50, 2.23),
         'Forte': (1, 0, 1.50, 2.25),
         'Resgate': (1.03, 0, 2.09, 2.305),
@@ -65,6 +66,7 @@ def verificar():
             ('Baia', [lancha(leve), helico(leve)]),
             ('StreetBike', [moto(False, leve)]),
             ('Cruiser', [moto(True, leve)]),
+            ('Flecha', [moto(False, leve, 'Flecha')]),
         ):
             for nome, pecas in malha(grupo + sufixo, modelos).items():
                 if nome not in caixas:
@@ -76,7 +78,7 @@ def verificar():
                 assert -comprimento <= z0 < z1 <= comprimento, nome
                 if fundo == 0 and nome != 'Resgate':
                     assert y0 < .01, (nome, 'fora do chão')
-                if nome in ('Cruiser', 'StreetBike'):
+                if nome in ('Cruiser', 'StreetBike', 'Flecha'):
                     eixos_moto(nome, pecas)
                 elif nome == 'Gaivota':
                     rotor = [p for p in pecas if p[1] == 4]

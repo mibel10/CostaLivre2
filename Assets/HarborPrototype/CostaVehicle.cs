@@ -8,8 +8,8 @@ namespace CostaLivre
         private readonly Transform shell;
         private readonly Style style;
         private bool BespokeSuper => style is Style.Voluta or Style.Vertice or Style.Arraia;
-        private bool IsSportsBody => style is Style.Super or Style.Track or Style.Vento || BespokeSuper;
-        private bool HasTrackHardware => style is Style.Track or Style.Vertice or Style.Arraia;
+        private bool IsSportsBody => style is Style.Super or Style.Track or Style.Vento or Style.Furia or Style.Corvo or Style.Falcao or Style.Lince || BespokeSuper;
+        private bool HasTrackHardware => style is Style.Track or Style.Vertice or Style.Arraia or Style.Furia or Style.Corvo or Style.Falcao;
         private readonly float topSpeed;
         private readonly float engine;
         private readonly float steeringStrength;
@@ -219,7 +219,7 @@ namespace CostaLivre
             livre = proposto;
             return true;
         }
-        internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
+        internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser || style == Style.Flecha;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
         // O ajuste de sobreposição sincroniza a pose, mas não é percurso de atropelamento.
@@ -278,10 +278,28 @@ namespace CostaLivre
             {
                 BuildCar(art, paint, service, !traffic && !preview, !traffic, entregaOrla,
                     traffic && !preview && !service && style == Style.Sedan);
-                Vector3 scale = style == Style.Compact ? new Vector3(0.88f, 1.04f, 0.84f)
-                    : style == Style.Executive ? new Vector3(1.03f, 1.04f, 1.12f) : Vector3.one;
+                Vector3 scale = style switch
+                {
+                    Style.Compact or Style.Brasa => new Vector3(0.88f, 1.04f, 0.84f),
+                    Style.Vila => new Vector3(0.93f, 1.02f, 0.95f),
+                    Style.Executive => new Vector3(1.03f, 1.04f, 1.12f),
+                    Style.Serra => new Vector3(1.08f, 1.08f, 1.04f),
+                    Style.Falcao => new Vector3(0.97f, 0.98f, 0.99f),
+                    Style.Lince => new Vector3(0.92f, 1.00f, 0.90f),
+                    Style.Furia => new Vector3(0.99f, 0.96f, 1.01f),
+                    Style.Corvo => new Vector3(1.01f, 0.94f, 1.03f),
+                    _ => Vector3.one
+                };
                 shell.localScale = scale;
-                collisionSize = Vector3.Scale(new Vector3(2.06f, style == Style.Kombi ? 1.98f : style == Style.Duna ? 1.73f : style == Style.Vento ? 1.18f : 1.40f, 4.44f), scale);
+                float altura = style switch
+                {
+                    Style.Kombi => 1.98f,
+                    Style.Duna or Style.Serra => 1.73f,
+                    Style.Vento or Style.Furia or Style.Corvo => 1.18f,
+                    Style.Falcao or Style.Lince => 1.30f,
+                    _ => 1.40f
+                };
+                collisionSize = Vector3.Scale(new Vector3(2.06f, altura, 4.44f), scale);
             }
 
             wheelRest = new Vector3[wheels.Length];
@@ -496,7 +514,7 @@ namespace CostaLivre
                         new Vector3(side * .22f, .03f, -1), new Vector2(.205f, .086f), this);
             }
 
-            if (style == Style.Executive || style == Style.Sedan)
+            if (style == Style.Executive || style == Style.Sedan || style == Style.Vila)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
@@ -513,10 +531,10 @@ namespace CostaLivre
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float outlet = style == Style.Voluta ? .21f : style == Style.Vertice ? .67f : .60f;
+                    float outlet = style == Style.Voluta ? .21f : style == Style.Vertice ? .67f : style == Style.Corvo ? .29f : style == Style.Furia ? .53f : .60f;
                     AddExhaust(art, side * outlet, .34f, -2.23f, .12f);
                     if (super && !BespokeSuper)
-                        AddExhaust(art, side * .76f, .34f, -2.23f, .12f);
+                        AddExhaust(art, side * (style == Style.Falcao ? .72f : .76f), .34f, -2.23f, style == Style.Furia or Style.Corvo ? .13f : .12f);
                 }
             }
             FinishCabin(art, service, mirrors, detailed, entregaOrla, trim, super);
@@ -550,8 +568,8 @@ namespace CostaLivre
         }
 
         private Vector3 PivoDoVolante => new(-.48f,
-            style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : style == Style.Samba ? .845f : IsSportsBody ? .775f : 1.01f,
-            style == Style.Kombi ? 1.65f : style is Style.Samba or Style.Executive ? .595f : IsSportsBody ? .56f : .67f);
+            style == Style.Kombi ? 1.41f : style == Style.Duna || style == Style.Serra ? 1.16f : style == Style.Samba ? .845f : IsSportsBody ? .775f : 1.01f,
+            style == Style.Kombi ? 1.65f : style is Style.Samba or Style.Executive or Style.Vila ? .595f : IsSportsBody ? .56f : .67f);
 
         private void MontarVolante(HarborBlockout art, Color finish)
         {
@@ -574,7 +592,7 @@ namespace CostaLivre
         private float cursoDoIndicador, faseLimpador;
         private float fracaoNoPainel = -1f;
         private Vector3 EspelhoInterno => style == Style.Kombi ? new(0, 1.71f, 1.77f) :
-            style == Style.Duna ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
+            style == Style.Duna || style == Style.Serra ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
 
         private void MontarPainel(HarborBlockout art, bool mirrors)
         {
@@ -604,16 +622,16 @@ namespace CostaLivre
                 art.Mirrors?.Install(shell, EspelhoInterno + Vector3.back * .018f,
                     new Vector3(-.055f, -.025f, -1f), new Vector2(.182f, .048f), this);
             bool kombi = style == Style.Kombi;
-            float recuo = style == Style.Compact ? 1.75f : style == Style.Executive ? 1.4f : IsSportsBody ? 1.65f : 1.08f;
-            if (style == Style.Duna) recuo = .93f;
+            float recuo = style == Style.Compact || style == Style.Brasa ? 1.75f : style == Style.Executive || style == Style.Vila ? 1.4f : IsSportsBody ? 1.65f : 1.08f;
+            if (style == Style.Duna || style == Style.Serra) recuo = .93f;
             else if (style == Style.Vento) recuo = 2.45f;
             else if (style == Style.Samba) recuo = 1.55f;
             var vidro = new GameObject("Base do limpador").transform;
             vidro.SetParent(shell, false);
-            vidro.localPosition = style == Style.Duna ? new(.12f, 1.086f, 1.07f) :
+            vidro.localPosition = style == Style.Duna || style == Style.Serra ? new(.12f, 1.086f, 1.07f) :
                 style == Style.Vento ? new(.12f, .73f, 1.30f) :
                 style == Style.Samba ? new(.12f, .907f, .886f) : kombi ? new(.12f, 1.26f, 1.905f) :
-                new(.12f, IsSportsBody ? .74f : .945f, style == Style.Executive ? .81f : IsSportsBody ? .82f : 1.02f);
+                new(.12f, IsSportsBody ? .74f : .945f, style == Style.Executive || style == Style.Vila ? .81f : IsSportsBody ? .82f : 1.02f);
             vidro.localRotation = Quaternion.Euler(kombi ? 0 : -Mathf.Atan(recuo) * Mathf.Rad2Deg, 0, 0);
             limpador = Part(art, vidro, PrimitiveType.Cube, "Palheta", Vector3.zero,
                 new(.54f, .017f, .014f), preto).transform;
@@ -774,9 +792,10 @@ namespace CostaLivre
             manoplasDoAtelie = MotoDoAtelie(art, paint, detailed);
             if (manoplasDoAtelie) return;
             bool cruiser = style == Style.Cruiser;
+            bool flecha = style == Style.Flecha;
             Color rubber = new(0.067f, 0.073f, 0.076f);
             Color engineColor = new(0.27f, 0.29f, 0.30f);
-            float axle = cruiser ? 0.91f : 0.83f;
+            float axle = cruiser ? 0.91f : flecha ? 0.86f : 0.83f;
             for (int i = 0; i < wheels.Length; i++)
             {
                 Transform wheel = new GameObject("Motorcycle wheel").transform;

@@ -88,7 +88,13 @@ namespace CostaLivre
         internal static Texture2D Grafismo()
         {
             const int largura = 128, altura = 32;
-            var pixels = new Color32[largura * altura];
+            var textura = new Texture2D(largura, altura, TextureFormat.RGBA32, true, false)
+            {
+                name = "Orla · placa de equipe",
+                filterMode = FilterMode.Trilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var pixels = textura.GetPixelData<Color32>(0).AsSpan();
             var aro = new Color32(28, 48, 53, 255);
             var faixa = new Color32(31, 102, 106, 255);
             var filete = new Color32(74, 154, 145, 255);
@@ -107,7 +113,7 @@ namespace CostaLivre
 
             // Letras da equipe, não uma matrícula nem um botão. O tamanho
             // e os mipmaps permitem o desaparecimento natural à distância.
-            byte[] desenho = {
+            System.ReadOnlySpan<byte> desenho = stackalloc byte[] {
                 14,17,17,17,17,17,14,  // O
                 30,17,17,30,20,18,17,  // R
                 16,16,16,16,16,16,31,  // L
@@ -123,13 +129,6 @@ namespace CostaLivre
                 for (int dx = 0; dx < 3; dx++)
                     pixels[(y + dy) * largura + x + dx] = letras;
             }
-            var textura = new Texture2D(largura, altura, TextureFormat.RGBA32, true, false)
-            {
-                name = "Orla · placa de equipe",
-                filterMode = FilterMode.Trilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            textura.SetPixels32(pixels);
             textura.Apply(true, true);
             return textura;
         }

@@ -1391,7 +1391,8 @@ namespace CostaLivre
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
-            var pixels = new Color32[size * size];
+            // Pintar só o mip base RGBA32, antes de Apply gerar os demais e liberar a vista.
+            var pixels = tex.GetPixelData<Color32>(0).AsSpan();
 
             for (int y = 0; y < size; y++)
             {
@@ -1462,7 +1463,6 @@ namespace CostaLivre
                         Mathf.Clamp01(c.b + grain), 1f);
                 }
             }
-            tex.SetPixels32(pixels);
             tex.Apply(true, true);
             return tex;
         }

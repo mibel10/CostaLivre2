@@ -131,7 +131,13 @@ namespace CostaLivre
         internal static Texture2D Grafismo()
         {
             const int largura = 64, altura = 32;
-            var pixels = new Color32[largura * altura];
+            var textura = new Texture2D(largura, altura, TextureFormat.RGBA32, true, false)
+            {
+                name = "Grafismo do console da Orla",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+            var pixels = textura.GetPixelData<Color32>(0).AsSpan();
             var fundo = new Color32(12, 24, 32, 255);
             var bisel = new Color32(28, 36, 43, 255);
             var sulco = new Color32(31, 58, 66, 255);
@@ -148,33 +154,26 @@ namespace CostaLivre
 
             // Mostrador da cabine, apenas decorativo. Traços grossos
             // sobrevivem à resolução dinâmica sem depender de fontes do SO.
-            Faixa(6, 22, 58, 24, sulco);
-            Faixa(7, 25, 21, 27, marca);
-            Faixa(47, 25, 57, 27, sulco);
-            Faixa(52, 25, 57, 27, ambar);
-            Faixa(6, 8, 58, 9, sulco);
+            Faixa(pixels, 6, 22, 58, 24, sulco);
+            Faixa(pixels, 7, 25, 21, 27, marca);
+            Faixa(pixels, 47, 25, 57, 27, sulco);
+            Faixa(pixels, 52, 25, 57, 27, ambar);
+            Faixa(pixels, 6, 8, 58, 9, sulco);
             for (int i = 0; i < 8; i++)
             {
                 int x = 7 + i * 7;
                 int h = i switch { 1 => 6, 2 => 10, 3 => 7, 4 => 12, 5 => 9, 6 => 5, _ => 4 };
-                Faixa(x, 9, x + 4, 9 + h, i is 2 or 4 or 5 ? onda : marca);
-                Faixa(x, 5, x + 3, 6, i >= 6 ? ambar : sulco);
+                Faixa(pixels, x, 9, x + 4, 9 + h, i is 2 or 4 or 5 ? onda : marca);
+                Faixa(pixels, x, 5, x + 3, 6, i >= 6 ? ambar : sulco);
             }
-            var textura = new Texture2D(largura, altura, TextureFormat.RGBA32, true, false)
-            {
-                name = "Grafismo do console da Orla",
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear
-            };
-            textura.SetPixels32(pixels);
             textura.Apply(true, true);
             return textura;
 
-            void Faixa(int x0, int y0, int x1, int y1, Color32 cor)
+            static void Faixa(System.Span<Color32> destino, int x0, int y0, int x1, int y1, Color32 cor)
             {
                 for (int y = y0; y < y1; y++)
                 for (int x = x0; x < x1; x++)
-                    pixels[y * largura + x] = cor;
+                    destino[y * largura + x] = cor;
             }
         }
     }

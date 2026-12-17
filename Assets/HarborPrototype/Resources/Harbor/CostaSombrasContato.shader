@@ -7,7 +7,9 @@ Shader "CostaLivre/SombrasContato"
         Pass
         {
             ColorMask RGB
-            Blend SrcAlpha OneMinusSrcAlpha
+            // O RGB do piso é multiplicado pela transmissão da sombra.
+            // Sem cor adicionada: nem asfalto preto ganha brilho em chuva/noite.
+            Blend Zero SrcColor
             ZWrite Off
             Cull Back
             HLSLPROGRAM
@@ -30,7 +32,15 @@ Shader "CostaLivre/SombrasContato"
             {
                 float2 d = i.uv * 2.0 - 1.0;
                 half peso = saturate(1.0 - dot(d, d));
-                return half4(.017, .021, .031, peso * peso * _CostaAlfa);
+                half opacidade = saturate(peso * peso * _CostaAlfa);
+                // Manter a leve separação fria no asfalto de meio-tom
+                // (aproximadamente .105 linear), agora sem adicionar luz.
+                #if defined(UNITY_COLORSPACE_GAMMA)
+                    const half3 absorcao = half3(.9525h, .9413h, .9133h);
+                #else
+                    const half3 absorcao = half3(.8381h, .8000h, .7048h);
+                #endif
+                return half4(1.0h - absorcao * opacidade, 1.0h);
             }
             ENDHLSL
         }

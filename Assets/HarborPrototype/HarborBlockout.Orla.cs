@@ -178,40 +178,20 @@ namespace CostaLivre
                 portico ? MaterialNeon(cor) : SolidMaterial(cor, Finish.Standard)));
         }
 
-        // Faixas irregulares de relevo, com contravertente de verdade para a
-        // câmera elevada. O pé fica atrás da muralha; não altera colisão ou NavMesh.
-        // As três dobras usam fases distintas, sem randomizar a cada carregamento.
-        // Duas malhas por bairro em vez de uma fonte de luz ou objeto por janela.
-        // O volume de cada bairro permite à câmera eliminar os distantes e não
-        // depende do streaming das lojas jogáveis do outro lado da serra.
+        // Duas malhas por bairro, sem fontes de luz ou objetos por janela.
+        // Não depender do streaming das lojas do outro lado da serra.
         internal void SilhuetaDoBairro(int bairro, float z, Color cor, Color lampada, bool leve)
         {
-            var predios = new List<CombineInstance>();
-            var janelas = new List<CombineInstance>();
-            void Caixa(List<CombineInstance> lote, Vector3 centro, Vector3 escala) =>
-                lote.Add(new CombineInstance { mesh = cubeMesh, transform = Matrix4x4.TRS(centro, Quaternion.identity, escala) });
-            for (int j = 0; j < 11; j++)
-            {
-                float x = -(j*j + bairro) % 4 * 6;
-                float rua = (j - 5) * 11;
-                float altura = 22 + (j * 13 + bairro * 7) % 26;
-                Caixa(predios, new(x, altura * .5f - 2, rua), new(10, altura, 9));
-                if (!leve || (j & 1) == 0)
-                    Caixa(predios, new(x - 18, altura * .35f + 4, rua - 5), new(14, altura * .7f + 12, 10));
-                if ((j + bairro) % 3 == 0)
-                    Caixa(predios, new(x, altura - .25f, rua), new(5, 3.5f, 6));
-                for (int andar = 0; andar < (leve ? 1 : 3); andar++)
-                    if (andar != 0 || (j + bairro) % 4 != 0)
-                        Caixa(janelas, new(x + 5.04f, altura - 4 - 3 * andar, rua),
-                            new(.12f, .58f, 3 + (j+andar)%4));
-            }
-            Agrupar(predios, SolidMaterial(cor, Finish.Standard));
-            Agrupar(janelas, MaterialNeon(lampada));
+            var corte = CostaHorizonte.Gerar(bairro, leve);
+            Agrupar(corte.Predios, SolidMaterial(cor, Finish.Standard));
+            Agrupar(corte.Janelas, MaterialNeon(lampada));
 
-            void Agrupar(List<CombineInstance> lote, Material acabamento)
+            void Agrupar(CostaHorizonte.Malha lote, Material acabamento)
             {
                 Mesh forma = new() { name = "Bairro ao longe" };
-                forma.CombineMeshes(lote.ToArray());
+                forma.SetVertices(lote.Pontos);
+                forma.SetTriangles(lote.Indices, 0);
+                forma.RecalculateNormals();
                 forma.UploadMeshData(true);
                 models.Add(forma);
                 MeshDaCidade(forma.name, forma, new(-152, 0, z), Vector3.one, Quaternion.identity, acabamento, false);

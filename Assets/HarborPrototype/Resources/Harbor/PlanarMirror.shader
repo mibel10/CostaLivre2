@@ -20,7 +20,7 @@ Shader "Costa/PlanarMirror"
 
             TEXTURE2D(_ReflectionTexture); SAMPLER(sampler_ReflectionTexture);
             CBUFFER_START(UnityPerMaterial)
-                float4x4 _ReflectionViewProjection;
+                float4x4 _ReflectionQuadProjection;
                 half _ReflectionAmount;
             CBUFFER_END
 
@@ -30,9 +30,8 @@ Shader "Costa/PlanarMirror"
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                float3 world = TransformObjectToWorld(input.positionOS);
-                output.positionCS = TransformWorldToHClip(world);
-                output.reflection = mul(_ReflectionViewProjection, float4(world, 1));
+                output.positionCS = TransformObjectToHClip(input.positionOS);
+                output.reflection = mul(_ReflectionQuadProjection, float4(input.uv - .5, 0, 1));
                 output.uv = input.uv;
                 return output;
             }

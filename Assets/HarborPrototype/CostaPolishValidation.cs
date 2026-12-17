@@ -711,6 +711,13 @@ namespace CostaLivre
             Matrix4x4 reflection = CostaMirrors.ReflectionMatrix(origin, Vector3.right);
             Require((reflection.MultiplyPoint(point) - new Vector3(2, 3, 2)).sqrMagnitude < .001f &&
                 (reflection.MultiplyPoint(reflection.MultiplyPoint(point)) - point).sqrMagnitude < .001f, "planar reflection matrix");
+            Matrix4x4 quadro = Matrix4x4.TRS(new Vector3(3, 1.18f, 4),
+                Quaternion.Euler(8, 23, 2), new Vector3(.173f, .067f, 1));
+            Matrix4x4 lente = Matrix4x4.Perspective(81, 16f / 9f, .07f, 42);
+            Matrix4x4 captura = CostaMirrors.ProjecaoDoQuadro(lente, reflection, quadro);
+            var borda = new Vector4(-.49f, .48f, 0, 1);
+            Require((captura * borda - lente * reflection * quadro * borda).sqrMagnitude < .00001f,
+                "retrovisor: coordenadas UV preservam o recorte da captura");
 
             var controller = Resources.Load<RuntimeAnimatorController>("Harbor/PassadaReborn");
             var repouso = Resources.Load<AnimationClip>("Harbor/RebornRepouso");

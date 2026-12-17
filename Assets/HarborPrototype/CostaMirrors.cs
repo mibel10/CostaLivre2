@@ -25,7 +25,7 @@ namespace CostaLivre
         }
 
         private static readonly int ReflectionTexture = Shader.PropertyToID("_ReflectionTexture");
-        private static readonly int ReflectionViewProjection = Shader.PropertyToID("_ReflectionViewProjection");
+        private static readonly int ReflectionQuadProjection = Shader.PropertyToID("_ReflectionQuadProjection");
         private static readonly int ReflectionAmount = Shader.PropertyToID("_ReflectionAmount");
         private static readonly ProfilerMarker CaptureMarker = new("Costa.Mirror.Capture");
         private readonly List<Surface> surfaces = new();
@@ -35,6 +35,7 @@ namespace CostaLivre
         private readonly Slot[] slots = { new(), new(), new() };
         private readonly Camera viewer;
         private readonly Material glass;
+        private Mesh quadro;
         private Camera reflected;
         private readonly UniversalRenderPipeline.SingleCameraRequest request = new();
         private float nextCapture;
@@ -56,20 +57,35 @@ namespace CostaLivre
         {
             if (glass == null)
                 return null;
-            GameObject panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Object.Destroy(panel.GetComponent<Collider>());
-            panel.name = "Planar mirror glass";
+            var panel = new GameObject("Planar mirror glass");
+            panel.AddComponent<MeshFilter>().sharedMesh = Quadro();
             panel.transform.SetParent(parent, false);
             panel.transform.localPosition = position;
             panel.transform.localRotation = Quaternion.LookRotation(-normal);
             panel.transform.localScale = new Vector3(dimensions.x, dimensions.y, 1);
-            Renderer renderer = panel.GetComponent<Renderer>();
+            Renderer renderer = panel.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = glass;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             surfaces.Add(new Surface { Renderer = renderer, Vehicle = vehicle,
                 Posicao = Mathf.Abs(position.x) < .12f ? 0 : position.x < 0 ? -1 : 1 });
             return renderer;
+        }
+
+        private Mesh Quadro()
+        {
+            if (quadro != null) return quadro;
+            // UV e posição local têm a correspondência explícita abaixo. O
+            // shader usa UV porque o batching pode entregar vértices em mundo.
+            quadro = new Mesh
+            {
+                name = "Costa mirror quad",
+                vertices = new Vector3[] { new(-.5f, -.5f, 0), new(-.5f, .5f, 0), new(.5f, .5f, 0), new(.5f, -.5f, 0) },
+                uv = new Vector2[] { new(0, 0), new(0, 1), new(1, 1), new(1, 0) },
+                triangles = new int[] { 0, 1, 2, 0, 2, 3 }
+            };
+            quadro.UploadMeshData(true);
+            return quadro;
         }
 
         // Com os reflexos desligados, Tick não percorre as superfícies. Retire
@@ -274,6 +290,11 @@ namespace CostaLivre
             Vector3 clipNormal = view.MultiplyVector(normal).normalized;
             reflected.projectionMatrix = reflected.CalculateObliqueMatrix(
                 new Vector4(clipNormal.x, clipNormal.y, clipNormal.z, -Vector3.Dot(clipPoint, clipNormal)));
+            // Congele também o modelo do painel. O carro se move entre
+            // capturas; usar o mundo do quadro atual deslocava a imagem
+            // do quadro anterior até escapar pela borda da textura.
+            Matrix4x4 projecaoDoQuadro = ProjecaoDoQuadro(
+                GL.GetGPUProjectionMatrix(reflected.projectionMatrix, true), view, panel.localToWorldMatrix);
             bool previous = GL.invertCulling;
             try
             {
@@ -304,11 +325,14 @@ namespace CostaLivre
             slot.Surface = surface;
             properties.Clear();
             properties.SetTexture(ReflectionTexture, slot.Texture);
-            properties.SetMatrix(ReflectionViewProjection, GL.GetGPUProjectionMatrix(reflected.projectionMatrix, true) * view);
+            properties.SetMatrix(ReflectionQuadProjection, projecaoDoQuadro);
             properties.SetFloat(ReflectionAmount, 1);
             surface.Renderer.SetPropertyBlock(properties);
             Captures++;
         }
+
+        internal static Matrix4x4 ProjecaoDoQuadro(Matrix4x4 projecao, Matrix4x4 vista, Matrix4x4 modelo) =>
+            projecao * (vista * modelo);
 
         internal static Matrix4x4 ReflectionMatrix(Vector3 point, Vector3 normal)
         {
@@ -344,6 +368,8 @@ namespace CostaLivre
             foreach (Slot slot in slots)
                 Clear(slot, true);
             Object.Destroy(glass);
+            Object.Destroy(quadro);
+            quadro = null;
             if (reflected != null)
                 Object.Destroy(reflected.gameObject);
             surfaces.Clear();

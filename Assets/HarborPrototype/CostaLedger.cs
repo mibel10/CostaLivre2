@@ -58,6 +58,7 @@ namespace CostaLivre
             public CostaCheckpoint checkpointCampanhaArquivada;
             public long[] mods = new long[CostaVehicle.GarageSize];
             public int[] vehicleExtras = new int[CostaVehicle.GarageSize];
+            public CostaCondicaoVeicular.Estado[] condicaoVeicular;
             public int dirtyCash;
             public CostaEmpireSave empire;
             public CostaCrewSave crew;
@@ -210,6 +211,7 @@ namespace CostaLivre
                     a.versaoNarrativa = 1;
                 }
                 CostaVehicle.ExpandGarage(ref a.mods);
+                    SanearCondicaoVeicular(a);
                     if (a.vehicleExtras == null)
                         a.vehicleExtras = new int[CostaVehicle.GarageSize];
                     else if (a.vehicleExtras.Length != CostaVehicle.GarageSize)

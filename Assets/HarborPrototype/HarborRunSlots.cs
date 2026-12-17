@@ -71,6 +71,11 @@ namespace CostaLivre
                         "Gravação pendente. Tente trocar de slot novamente em instantes."));
                 return false;
             }
+            if (!jobs.Ledger.GravarCondicaoVeicular())
+            {
+                menu.AvisarNoInicio(L("Could not save vehicle condition. Try again.", "Não foi possível salvar os veículos. Tente de novo."));
+                return false;
+            }
             CostaPreferencias.Encerrar();
             var resultado = slot == anterior
                 ? (cicloDaCena.Recarregar(IniciarRecarga) ? CostaCicloDeCena.Troca.Aceita : CostaCicloDeCena.Troca.Recusada)

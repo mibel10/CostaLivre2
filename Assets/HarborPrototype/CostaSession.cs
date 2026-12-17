@@ -163,6 +163,8 @@ namespace CostaLivre
             [NonSerialized] internal float chaosVerticalSpeed, chaosNextHop;
             [NonSerialized] internal bool chaosRebounded, chaosBraking;
             [NonSerialized] internal bool TuneChosen;
+            [NonSerialized] internal CostaCondicaoVeicular.Estado CondicaoVeicular;
+            [NonSerialized] internal string DonoDaCondicao;
         }
 
         [Serializable]
@@ -182,6 +184,7 @@ namespace CostaLivre
             public string type;
             public int protocol;
             public string frota;
+            public int cv; // state: condição quantizada do carro para o piloto.
             public int index;
             public int pong;
             public int staminaRefill;
@@ -386,6 +389,7 @@ namespace CostaLivre
         private sealed class PlayerSnapshot
         {
             public int id;
+            public int cv;
             public ConviteEsquadrao conviteEsquadrao;
             public VistaEncontro encontro;
             public int pong;
@@ -1597,6 +1601,7 @@ namespace CostaLivre
                 CrewRosterState = frame.crewState;
                 OrlaGramState = frame.orlaGramState;
                 OwnedVehicles = frame.ownedVehicles;
+                CondicaoVeicularDoPiloto = frame.cv > 0 && CostaCondicaoVeicular.NivelValido(frame.cv - 1) ? frame.cv : 0;
                 TerritoryVault = frame.territoryVault;
                 StaminaRefill = frame.staminaRefill;
                 nextTransaction = Mathf.Max(nextTransaction,frame.transaction);
@@ -2123,6 +2128,7 @@ namespace CostaLivre
             TickInteriors(now, delta);
             TickPayroll(now);
             TickSideJobs(elapsed);
+            GravarFrotaDaSala(now);
             TickCampaignAuthorityHost(delta);
             ReatarEquipesDeRoubo(now);
             TickGetaways(now);
@@ -2399,6 +2405,7 @@ namespace CostaLivre
                 snapshot.crewState = peer.Account.crew;
                 snapshot.orlaGramState = peer.Account.orlaGram;
                 snapshot.ownedVehicles = peer.Account.ownedVehicles;
+                snapshot.cv = NivelParaPiloto(peer);
                 snapshot.fashionOwned = peer.Account.fashionOwned;
                 snapshot.fashionHomes = peer.Account.properties;
                 snapshot.territoryVault = peer.Account.territoryVault;
@@ -2707,6 +2714,9 @@ namespace CostaLivre
                     break;
                 case "garage":
                     ReceiveGarageSummon(peer, msg, now);
+                    break;
+                case "servico_veicular":
+                    ReceberServicoVeicular(peer, msg, now);
                     break;
                 case "vault":
                     ReceiveCollectVault(peer, msg);
@@ -3294,10 +3304,12 @@ namespace CostaLivre
                     return true;
                 }
                 CostaVehicle rules = sceneVehicles[avatar.vehicle];
+                AtualizarDonoDaCondicao(peer, avatar.vehicle, car);
+                var condicao = UsaCondicaoVeicular(peer, avatar.vehicle) ? car.CondicaoVeicular : default;
                 float speed = CostaVehicle.DecodeSpeed(pose.held);
                 bool unlimited = HostChaosRule == CostaChaosRule.InfiniteNitro;
                 bool bouncing = HostChaosRule == CostaChaosRule.BouncyCars;
-                bool boosting = pose.boosting && car.tireMask == 0 && !car.wrecked && speed > 0 && (unlimited ||
+                bool boosting = pose.boosting && condicao.TemNitro && car.tireMask == 0 && !car.wrecked && speed > 0 && (unlimited ||
                     rules.HasNitro && car.nitroCharge > (car.nitroActive ? 0 : CostaVehicle.NitroThreshold));
                 if (bouncing || !HostUsesChaosRounds)
                     acceptedPoint.y = car.pos.y;
@@ -3312,9 +3324,9 @@ namespace CostaLivre
                         return true;
                     }
                 }
-                float maximum = rules.LimiteDosPneus(car.tireMask) * (boosting ? CostaVehicle.NitroSpeedMultiplier : 1f);
+                float maximum = rules.LimiteDosPneus(car.tireMask) * condicao.Velocidade * (boosting ? CostaVehicle.NitroSpeedMultiplier : 1f);
                 float acceleration = Mathf.Sign(speed) != Mathf.Sign(car.speed) ? rules.BrakePower
-                    : rules.Acceleration * CostaVehicle.TracaoDanificada(car.tireMask) * (boosting ? CostaVehicle.NitroAccelerationMultiplier : 1f);
+                    : rules.Acceleration * CostaVehicle.TracaoDanificada(car.tireMask) * condicao.Motor * (boosting ? CostaVehicle.NitroAccelerationMultiplier : 1f);
                 float speedLimit = car.tireMask == 0 && !boosting && car.speed > maximum
                     ? Mathf.Max(maximum, car.speed - 3.5f * elapsed)
                     : Mathf.Min(maximum, Mathf.Abs(car.speed) + acceleration * elapsed + 0.45f);
@@ -3413,6 +3425,7 @@ namespace CostaLivre
                 ResolvePedestrianImpacts(sceneVehicles[avatar.vehicle], previousCarPosition, car,
                     Mathf.Max(Mathf.Abs(oldSpeed), Mathf.Abs(acceptedSpeed)), now);
                 car.speed = acceptedSpeed;
+                RegistrarRodagemDaSala(peer, avatar.vehicle, car, car.pos - previousCarPosition, acceptedSpeed, car.nitroActive, car.yaw);
                 car.lean = sceneVehicles[avatar.vehicle].IsBike && Finite(pose.bikeLean)
                     ? Mathf.Clamp(pose.bikeLean, -24, 24) : 0;
             }
@@ -4369,6 +4382,10 @@ namespace CostaLivre
                 case CargoDeliveredNotice: return L("Valuable cargo delivered. Reward paid.", "Carga valiosa entregue. Recompensa recebida.");
                 case TemporadaReiniciada: return L("New championship season started.", "Nova temporada do campeonato iniciada.");
                 case TemporadaReinicioRecusado: return L("Cannot start a new season right now.", "Não foi possível iniciar uma nova temporada agora.");
+                case AvisoAbastecido: return L("Tank filled.", "Tanque abastecido.");
+                case AvisoRevisado: return L("Vehicle serviced.", "Revisão concluída.");
+                case AvisoServicoRecusado: return L("Service declined. Check the bay and cash.",
+                    "Serviço recusado. Confira a vaga e o dinheiro.");
                 case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");
                 default: return CostaInteriors.Notice(code);
             }
@@ -4536,6 +4553,7 @@ namespace CostaLivre
                 banco.ProcessarServicos(agora);
                 if (banco.TemServicoVolatil) return;
             }
+            if (!banco.GravarCondicaoVeicular() && agora < tentarPagamentosAte) return;
             bancoEncerrando = null;
         }
 
@@ -4690,19 +4708,23 @@ namespace CostaLivre
             identity = 0;
             if (terminando)
             {
-                (ledger ?? bancoEncerrando)?.FinalizarGravacoesNaInterrupcao(80);
+                var ultimoLivro = ledger ?? bancoEncerrando;
+                ultimoLivro?.FinalizarGravacoesNaInterrupcao(80);
+                ultimoLivro?.GravarCondicaoVeicular();
                 bancoEncerrando = null;
             }
             else
             {
                 ledger?.FinishBank();
-                if (ledger != null && (ledger.BankWritePending || ledger.TemServicoVolatil))
+                if (ledger != null && (ledger.BankWritePending || ledger.TemServicoVolatil || !ledger.GravarCondicaoVeicular()))
                 {
                     bancoEncerrando = ledger;
                     tentarPagamentosAte = Time.unscaledTime + 2.5f;
                 }
             }
             ResetParkourRaces();
+            CondicaoVeicularDoPiloto = 0;
+            proximaGravacaoDaFrotaOnline = 0f;
             ledger = null;
             nextTransaction = BankPersonal = BankBusiness = 0;
             StaminaRefill = 0;

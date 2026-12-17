@@ -1904,6 +1904,7 @@ namespace CostaLivre
         {
             CostaPreferencias.Atualizar(interrompendo: true);
             jobs?.Ledger.FinishBank();
+            jobs?.Ledger.GravarCondicaoVeicular();
             TentarAutosave(interrompendo: true);
             if (permitirEsperaCurta)
                 jobs?.Ledger.FinalizarGravacoesNaInterrupcao(200);
@@ -3340,6 +3341,7 @@ namespace CostaLivre
             }
             // Objetivos específicos têm precedência sobre oficina/loja no mesmo marco.
             if (interaction && UsarObjetivoDoPlano()) return;
+            if (interaction && UsarServicoDoVeiculo()) return;
             if (interaction && !CampanhaPrincipalPausada && car == null && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true &&
                 StepCampaign(true))
                 return;
@@ -3659,11 +3661,15 @@ namespace CostaLivre
                         nitro = false;
                     }
                     car.AtualizarGrau(!session.Online && steering.y > .25f && !braking && Held(roll, TouchControl.Roll), Time.deltaTime);
+                    var condicaoDoCarro = CondicaoAtualDoVeiculo();
+                    bool cobraRodagem = !session.Online && CondicaoVeicularAtiva;
+                    Vector3 inicioDaRodagem = cobraRodagem ? car.Root.position : default;
                     if (car.Drive(steering, braking, nitro, infiniteNitro,
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f,
                             predicaoDeRede: session.Online && !session.UsesChaosRounds,
-                            acrobacias: !session.Online && !session.Hosting) || pendingVehicleSync)
+                            acrobacias: !session.Online && !session.Hosting, condicao: condicaoDoCarro) || pendingVehicleSync)
                         Physics.SyncTransforms();
+                    if (cobraRodagem) RegistrarRodagemSolo(condicaoDoCarro, inicioDaRodagem);
                     // A predição recalcula o chassi e as rodas depois do snapshot.
                     // Reaplicar os ângulos da sala antes de posar piloto e câmera.
                     if (session.Online && !session.UsesChaosRounds && session.Local is { vehicle: >= 0 } piloto)
@@ -7309,6 +7315,7 @@ namespace CostaLivre
                 notice = territories.Banner;
             if (notice.Length == 0 && car != null && IsSinglePlayer && radio != null)
                 notice = radio.AvisoDeTransito;
+            if (notice.Length == 0 && car?.NitroActive != true) notice = ResumoCondicaoVeicular();
             if (notice.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.InfiniteNitro)
                 notice = car.NitroActive ? L("NITRO BOOST", "NITRO ATIVO") : L("Infinite nitro", "Nitro infinito");
             else if (notice.Length == 0 && car != null && car.HasNitro)
@@ -7509,6 +7516,8 @@ namespace CostaLivre
                 return $"{L("Detained", "Detido")} · {session.Local.held}s";
             if (vehicleMotion.Active)
                 return vehicleMotion.Entering ? L("Getting in", "Entrando no veículo") : L("Getting out", "Saindo do veículo");
+            string servicoVeicular = PromptServicoVeicular(use);
+            if (servicoVeicular.Length > 0) return servicoVeicular;
             if (car != null && Time.unscaledTime < blockedExitUntil)
                 return L("Both sides are blocked", "Saída bloqueada dos dois lados");
             if (car != null && !session.Online && encounter.Active && jobs.Current.Mode == CostaJobs.Action.DeliverVehicle

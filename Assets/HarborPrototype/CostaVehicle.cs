@@ -1348,7 +1348,8 @@ namespace CostaLivre
         }
 
         internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false,
-            float elapsed = -1f, float nitroMultiplier = 1f, bool predicaoDeRede = false, bool acrobacias = false)
+            float elapsed = -1f, float nitroMultiplier = 1f, bool predicaoDeRede = false, bool acrobacias = false,
+            CostaCondicaoVeicular.Estado condicao = default)
         {
             PercorreuNoDrive = false;
             DriveObstacle = null;
@@ -1368,7 +1369,7 @@ namespace CostaLivre
                 DriveObstacle = null;
                 ImpactSpeed = 0f;
                 float fatia = dt / passos;
-                moveu |= PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier, acrobacias, predicaoDeRede);
+                moveu |= PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier, acrobacias, predicaoDeRede, condicao);
                 if (acrobacias && SimularAcrobacias(input.x, fatia))
                     PercorreuNoDrive = moveu = true;
                 if (DriveObstacle == null || obstaculo != null && ImpactSpeed <= impacto) continue;
@@ -1390,7 +1391,7 @@ namespace CostaLivre
         }
 
         private bool PassoDeConducao(Vector2 input, bool braking, bool nitro, bool infiniteNitro,
-            float dt, float nitroMultiplier, bool acrobacias, bool predicaoDeRede)
+            float dt, float nitroMultiplier, bool acrobacias, bool predicaoDeRede, CostaCondicaoVeicular.Estado condicao)
         {
             if (acrobacias && capotadoHa > 0f)
             {
@@ -1400,7 +1401,7 @@ namespace CostaLivre
             // O relógio do empurrão avança mesmo se uma barreira parar o carro.
             // Use só o trecho que ainda resta do impulso neste quadro.
             float pitK = CostaConducao.ConsumirImpulso(ref pitRestante, pitDuracao, dt);
-            bool boosting = nitro && speed >= 0f && TireMask == 0 && !Wrecked && !braking && input.y > 0.1f
+            bool boosting = nitro && condicao.TemNitro && speed >= 0f && TireMask == 0 && !Wrecked && !braking && input.y > 0.1f
                 && (infiniteNitro || HasNitro && NitroCharge > (NitroActive ? 0f : NitroThreshold));
             NitroActive = boosting;
             if (HasNitro && !infiniteNitro)
@@ -1417,12 +1418,12 @@ namespace CostaLivre
                 return false;
             }
             AtualizarContatoDosEixos(dt);
-            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor;
-            int nivelTurbo = CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine);
+            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor * condicao.Velocidade;
+            int nivelTurbo = condicao.TemNitro ? CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) : 0;
             turbina.Avancar(nivelTurbo, speed, effectiveTop, input.y, braking, dt);
             float respostaDoMotor = input.y > 0f && speed >= 0f ? EntregaDoMotor(nivelTurbo, turbina.Pressao) : 1f;
             int suspensaoAjustada = CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Suspension);
-            var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask) * respostaDoMotor,
+            var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask) * respostaDoMotor * condicao.Motor,
                 BrakePower, steeringStrength, TireGrip * CombatGripFactor, CombatSteerDrift, IsBike, TireMask != 0,
                 RespostaDosAros(CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Wheels)), RecuperacaoDoAcerto(suspensaoAjustada));
             float comandoDirecao = IsBike && grau > 0f ? input.x * Mathf.Lerp(1f, .80f, grau / 30f) : input.x;

@@ -150,3 +150,8 @@ Seis auxiliares GPT-6.3 Astra Persistente foram usados nesta onda: 03 cadência/
 - 06: máscara conservadora fora da galeria: 300 variantes DXC e 1.990.656 pares RGBA iguais em llvmpipe com entradas sintéticas. Poças/sondas/sombras preservaram estados em QA; custo em GPU física não medido.
 - 10: descarte prévio de fachadas preserva LOD/sombras; 2.100.000→904.754 consultas no ensaio da dupla. Fila preserva ordem; 283.240→70.870 leituras de câmera no ensaio QA. Arrays privados reutilizados depois da conclusão do plano; mediana de alocação de 2º plano 16.752→128 B, não consumo total de RAM.
 - 16: cinco perfis Roslyn passaram em 433 fontes e 169 referências. Encontrou divergência preexistente na aderência perto do cais quando o núcleo do temporal supera o limiar de alagamento mas a chuva local não; candidato deliberadamente fora deste A/B por mudar a condução. Sem validação em Player.
+
+### 17/12, 06h30 BRT — complementos de visibilidade e condução
+Na revisão final da visibilidade, 13.630.368 decisões sem divergência em 69.341 vistas; guarda exata verificada a um passo de float dos 24 m. Em 4.800 atualizações .NET com 432 lotes, dupla 48,99→35,02 ms na réplica e 49,26→34,79 ms na segunda, sem medir Unity ou FPS. +144 B fixos e 0 B por passagem aquecida. Corte por câmera preservado.
+
+Na condução, reaproveitar a pose após a manobra preservou 2.437.808 sondas e poses idênticas em 1.411.200 passos com contatos injetados. Poses acumuladas das três melhorias de veículo conferiram em 2.822.400 passos; leituras do dublê 32.442.008→19.543.760, escritas 33.600.128→19.076.000. Custo de CPU isolado melhorou na mediana, sem garantia de cauda melhor em todos os cenários. Embarque/sessões 11/11. Sem PhysX ou inputs reais.

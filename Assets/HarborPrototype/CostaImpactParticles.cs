@@ -18,6 +18,7 @@ namespace CostaLivre
         private readonly RaycastHit[] floorMarkHits = new RaycastHit[12];
         private int nextFloorMark;
         private int countFloorMarks;
+        private float proximoVencimentoMarca = float.PositiveInfinity;
         private uint seed = 29791;
         private int mobileTier = -1;
 
@@ -153,25 +154,36 @@ namespace CostaLivre
             if (floorMarks == null || !TryFindMarkFloor(position, actor, out RaycastHit floor))
                 return;
             int indice = nextFloorMark;
-            // First reuse a free mark, otherwise replace the oldest (ring order).
-            for (int j = 0; j < floorMarks.Length; j++)
+            // As marcas são filhas privadas deste pool, ativadas só aqui.
+            // Quando todas estão em uso, a busca não pode mudar o índice.
+            int capacidade = floorMarks.Length;
+            bool livre = false;
+            if (countFloorMarks < capacidade)
             {
-                int candidate = (nextFloorMark + j) % floorMarks.Length;
-                if (!floorMarks[candidate].activeSelf)
+                int candidato = indice;
+                do
                 {
-                    indice = candidate;
-                    break;
-                }
+                    if (!floorMarks[candidato].activeSelf)
+                    {
+                        indice = candidato;
+                        livre = true;
+                        break;
+                    }
+                    if (++candidato == capacidade) candidato = 0;
+                } while (candidato != indice);
             }
-            nextFloorMark = (indice + 1) % floorMarks.Length;
+            nextFloorMark = indice + 1 == capacidade ? 0 : indice + 1;
             GameObject mark = floorMarks[indice];
             float radius = UnityEngine.Random.Range(.42f, .85f);
             Quaternion plane = Quaternion.FromToRotation(Vector3.up, floor.normal);
-            mark.transform.SetPositionAndRotation(floor.point + floor.normal * .022f,
+            Transform pose = mark.transform;
+            pose.SetPositionAndRotation(floor.point + floor.normal * .022f,
                 plane * Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
-            mark.transform.localScale = new Vector3(radius, 1f, radius);
-            floorMarkExpiry[indice] = Time.time + MarkLifetime;
-            if (!mark.activeSelf)
+            pose.localScale = new Vector3(radius, 1f, radius);
+            float vence = Time.time + MarkLifetime;
+            floorMarkExpiry[indice] = vence;
+            if (vence < proximoVencimentoMarca) proximoVencimentoMarca = vence;
+            if (livre)
             {
                 mark.SetActive(true);
                 countFloorMarks++;
@@ -220,12 +232,24 @@ namespace CostaLivre
             if (countFloorMarks == 0)
                 return;
             float now = Time.time;
+            // Substituir a marca mais antiga pode adiantar uma única varredura.
+            // Entre vencimentos, não há consultas aos objetos Unity do pool.
+            if (now < proximoVencimentoMarca) return;
+            float proximo = float.PositiveInfinity;
             for (int i = 0; i < floorMarks.Length; i++)
-                if (floorMarks[i].activeSelf && now >= floorMarkExpiry[i])
+            {
+                GameObject mark = floorMarks[i];
+                if (!mark.activeSelf) continue;
+                float vence = floorMarkExpiry[i];
+                if (now >= vence)
                 {
-                    floorMarks[i].SetActive(false);
+                    mark.SetActive(false);
                     countFloorMarks--;
                 }
+                else if (vence < proximo)
+                    proximo = vence;
+            }
+            proximoVencimentoMarca = proximo;
         }
 
         internal void Blast(Vector3 position, bool mobile, bool reduzirClaroes)

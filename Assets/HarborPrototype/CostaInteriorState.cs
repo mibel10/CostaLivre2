@@ -466,7 +466,7 @@ namespace CostaLivre
             go.transform.position = new Vector3(p.Cabin(0).x, p.Y(level)+2.66f,p.ShaftFront-.135f);
             var text = go.AddComponent<TextMesh>();
             text.text = "1";
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = CostaFonteDaInterface.Fonte();
             go.GetComponent<MeshRenderer>().sharedMaterial = text.font.material;
             text.fontSize = 48;
             text.characterSize = .035f;

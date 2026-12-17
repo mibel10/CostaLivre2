@@ -877,7 +877,7 @@ namespace CostaLivre
         {
             if (signFont == null || signMaterial == null)
             {
-                signFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                signFont = CostaFonteDaInterface.Fonte();
                 Shader signShader = Resources.Load<Shader>("Harbor/CitySign");
                 if (signFont == null || signFont.material == null) return null;
                 signMaterial = signShader != null && signShader.isSupported

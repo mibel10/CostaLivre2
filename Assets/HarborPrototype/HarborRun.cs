@@ -6547,6 +6547,20 @@ namespace CostaLivre
 
         private void OnGUI()
         {
+            GUISkin anterior = GUI.skin;
+            GUISkin skin = CostaFonteDaInterface.SkinDeCompatibilidade(anterior);
+            if (skin == null)
+            {
+                DesenharInterfaceDaCena();
+                return;
+            }
+            GUI.skin = skin;
+            try { DesenharInterfaceDaCena(); }
+            finally { GUI.skin = anterior; }
+        }
+
+        private void DesenharInterfaceDaCena()
+        {
             if (DesenharTransicaoDaCena())
                 return;
             if (TransicaoDaSala)

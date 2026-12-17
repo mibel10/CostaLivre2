@@ -114,7 +114,7 @@ namespace CostaLivre
             canvas.enabled = false;
             content = Element(hud.transform, "Safe area", 0, 0, 0, 0);
             SafeAreaFitter.Current.Fit(content);
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = CostaFonteDaInterface.Fonte();
             bool tv = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             speed = new Meter(content, font, "Speed", 46, speed: true, tv: tv);
             stamina = new Meter(content, font, "Stamina", 24, tv: tv);

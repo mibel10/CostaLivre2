@@ -22,7 +22,7 @@ namespace CostaLivre
             verificar(CostaHudTexto.ClassificarAviso("Couldn't save payment. Retrying…") == CostaHudTexto.TipoAviso.Erro &&
                 CostaHudTexto.ClassificarAviso("Não foi possível salvar o pagamento. Tentando de novo…") == CostaHudTexto.TipoAviso.Erro,
                 "falha de pagamento tem a mesma prioridade em inglês e português");
-            Font fonte = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font fonte = CostaFonteDaInterface.Fonte();
             var linha = new GUIStyle
             {
                 font = fonte, fontSize = 12, fontStyle = FontStyle.Bold, clipping = TextClipping.Clip,

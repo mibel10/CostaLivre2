@@ -42,6 +42,25 @@ namespace CostaLivre
                 "expiração sem ressuscitar saques antigos", 560, .1f);
         }
 
+        private static void MedirCiclosDeVista(string nome, Action ciclo)
+        {
+            const int vezes = 1024;
+            for (int i = 0; i < 100; i++) ciclo();
+            var ms = new double[9];
+            var memoria = new long[ms.Length];
+            for (int j = 0; j < ms.Length; j++)
+            {
+                long antes = GC.GetAllocatedBytesForCurrentThread();
+                long start = Stopwatch.GetTimestamp();
+                for (int i = 0; i < vezes; i++) ciclo();
+                ms[j] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                memoria[j] = GC.GetAllocatedBytesForCurrentThread() - antes;
+            }
+            Array.Sort(ms);
+            Array.Sort(memoria);
+            Console.WriteLine($"  {nome}, {vezes} ciclos × {MaxPlayers} perfis: {memoria[4]} B e {ms[4]:F3} ms.");
+        }
+
         private static void TestarVistasDaSala(bool medir)
         {
             using var host = new CostaSession(Array.Empty<CostaVehicle>()) { hostCars = Array.Empty<Vehicle>() };
@@ -90,32 +109,14 @@ namespace CostaLivre
                     pacotes++;
                 }
             }
-            void Medir(string nome)
-            {
-                if (!medir) return;
-                const int vezes = 1024;
-                for (int i = 0; i < 100; i++) { host.TickParkourRaces(15); Preparar(); }
-                var ms = new double[9];
-                var memoria = new long[ms.Length];
-                for (int j = 0; j < ms.Length; j++)
-                {
-                    long antes = GC.GetAllocatedBytesForCurrentThread();
-                    long start = Stopwatch.GetTimestamp();
-                    for (int i = 0; i < vezes; i++) { host.TickParkourRaces(15); Preparar(); }
-                    ms[j] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-                    memoria[j] = GC.GetAllocatedBytesForCurrentThread() - antes;
-                }
-                Array.Sort(ms);
-                Array.Sort(memoria);
-                Console.WriteLine($"  {nome}, {vezes} ciclos × {MaxPlayers} perfis: {memoria[4]} B e {ms[4]:F3} ms.");
-            }
+            void Ciclo() { host.TickParkourRaces(15); Preparar(); }
 
             var a = host.peers[0];
             var b = host.peers[1];
             var c = host.peers[2];
             var d = host.peers[3];
             Conferir();
-            Medir("Sem atividades");
+            if (medir) MedirCiclosDeVista("Sem atividades", Ciclo);
             host.encontroHost = new Encontro { Id = 1, Grupo = 3, Prazo = 40 };
             host.encontroHost.Lista.Add(new Expositor { chave = c.ResumeKey, nome = c.Pose.name, id = c.Pose.id });
             Copy(host.encontroHost.Lista, ref host.encontroHost.Enviados);
@@ -131,7 +132,7 @@ namespace CostaLivre
                 host.saquesAutorizados.Add(t.token, t);
             }
             Conferir();
-            Medir("Atividades");
+            if (medir) MedirCiclosDeVista("Atividades", Ciclo);
             Verificar(a.Snapshot.parkourRace is { votou: true, tiedWinner: true, place: 1 } &&
                 b.Snapshot.parkourRace is { votou: false, sharedPlace: true, place: 1 } &&
                 a.Snapshot.encontro == null && c.Snapshot.encontro.inscrito && !d.Snapshot.encontro.inscrito,

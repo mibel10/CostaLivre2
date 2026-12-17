@@ -23,6 +23,13 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 
 ## Cenários
 
+- `provaSala` e `provaSalaKcp`: gravação de percurso, convite, largada,
+  portão do espectador, troca para a temporada, retomada e saída do criador.
+- `custoProvas` (somente com filtro): 16 perfis e mesmas janelas de
+  `custoVistas` abaixo. Em cada ciclo, faz a atualização do domínio no host,
+  passa uma pose por perfil pelo filtro de comandos de prova e compõe
+  as vistas de prova e temporada. A comparação com vistas independentes e
+  o SHA-256 dos respectivos JSONs ficam fora da janela medida.
 - `saques` e `saquesKcp`: o host autoriza três fontes da cena para dois
   jogadores e mantém um observador. Verifica o conteúdo e a ordem por perfil,
   a coleta, uma desconexão com retomada e a expiração em TCP e KCP.

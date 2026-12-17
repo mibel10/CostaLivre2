@@ -31,6 +31,13 @@ namespace CostaLivre
             _ => peer.Pose.pos
         };
 
+        private bool PerfilNaSala(int id)
+        {
+            foreach (var p in peers)
+                if (p.Ready && p.Pose.id == id) return true;
+            return false;
+        }
+
         private bool ComandoDeProva(Peer peer, Frame msg, float agora)
         {
             bool temporada = msg.type.StartsWith("temporada_", System.StringComparison.Ordinal);
@@ -78,7 +85,7 @@ namespace CostaLivre
                 case "prova_publicar":
                     criadorHost.Publicar(id);
                     break;
-                case "prova_convidar" when peers.Exists(p => p.Ready && p.Pose.id == msg.index):
+                case "prova_convidar" when PerfilNaSala(msg.index):
                     criadorHost.Convidar(id, msg.index, agora);
                     break;
                 case "prova_iniciar" when msg.index == criadorHost.Dono && !temporadaHost.Estado(peer.ResumeKey).ativo:
@@ -88,10 +95,20 @@ namespace CostaLivre
             return true;
         }
 
+        private void EscreverProvas(Peer peer, float agora)
+        {
+            // O host serializa antes de enfileirar o texto e cada conexão é
+            // dona do seu retrato. Nunca compartilhar convite, piloto ou etapa.
+            var snapshot = peer.Snapshot;
+            criadorHost.PreencherVista(snapshot.provaCriada ??= new CostaProvas.Vista(),
+                peer.Pose.id, agora, donoNaPista, convidadoNaPista);
+            temporadaHost.PreencherVista(snapshot.temporada ??= new CostaTemporada.Vista(), peer.ResumeKey, agora);
+        }
+
         private void AtualizarProvas(float agora)
         {
             donoNaPista = convidadoNaPista = false;
-            if (criadorHost.Dono != 0 && !peers.Exists(p => p.Ready && p.Pose.id == criadorHost.Dono))
+            if (criadorHost.Dono != 0 && !PerfilNaSala(criadorHost.Dono))
                 criadorHost = new CostaProvas.Criador();
             foreach (Peer peer in peers)
             {

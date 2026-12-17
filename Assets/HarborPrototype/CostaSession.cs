@@ -2369,8 +2369,7 @@ namespace CostaLivre
                 snapshot.estiloCasa = peer.Account.estiloCasa;
                 snapshot.comercio = peer.Account.comercio;
                 snapshot.investigacao = peer.Account.investigacao;
-                snapshot.provaCriada = criadorHost.Para(peer.Pose.id, now, donoNaPista, convidadoNaPista);
-                snapshot.temporada = temporadaHost.Para(peer.ResumeKey, now);
+                EscreverProvas(peer, now);
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)

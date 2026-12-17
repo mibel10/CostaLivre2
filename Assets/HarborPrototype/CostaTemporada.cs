@@ -138,18 +138,29 @@ namespace CostaLivre
 
         internal Vista Para(string chave, float agora)
         {
+            var vista = new Vista();
+            PreencherVista(vista, chave, agora);
+            return vista;
+        }
+
+        internal void PreencherVista(Vista vista, string chave, float agora)
+        {
             inscricoes.TryGetValue(chave ?? "", out Registro r);
             int etapa = r?.Etapa ?? 0, proximo = r?.Volta?.Proximo ?? 0;
             float inicio = r?.Volta?.Largada ?? -1f;
-            return new Vista
-            {
-                numero = Numero, etapa = etapa, proximo = proximo, pontos = r?.Pontos ?? 0,
-                ativo = r?.Volta != null, terminou = r?.Finalizou == true, eliminado = r?.Eliminado == true,
-                tempo = inicio < 0f ? 0f : Mathf.Max(0f, agora - inicio), ultimoTempo = r?.UltimoTempo ?? 0,
-                alvo = etapa <= Final ? etapas[etapa].portoes[proximo] : Vector3.zero,
-                podeReiniciar = PodeReiniciar(),
-                lider = lider?.Nome ?? "", pontosDoLider = lider?.Pontos ?? 0
-            };
+            vista.numero = Numero;
+            vista.etapa = etapa;
+            vista.proximo = proximo;
+            vista.pontos = r?.Pontos ?? 0;
+            vista.ativo = r?.Volta != null;
+            vista.terminou = r?.Finalizou == true;
+            vista.eliminado = r?.Eliminado == true;
+            vista.tempo = inicio < 0f ? 0f : Mathf.Max(0f, agora - inicio);
+            vista.ultimoTempo = r?.UltimoTempo ?? 0;
+            vista.alvo = etapa <= Final ? etapas[etapa].portoes[proximo] : Vector3.zero;
+            vista.podeReiniciar = PodeReiniciar();
+            vista.lider = lider?.Nome ?? "";
+            vista.pontosDoLider = lider?.Pontos ?? 0;
         }
     }
 }

@@ -193,7 +193,9 @@ namespace CostaLivre
 
         private void StartSideJob(Peer peer, float agora)
         {
-            if (peer?.Account == null || ledger == null || !PodeTrabalharNoTransporte(peer, agora))
+            if (peer?.Account == null || ledger == null || !PodeTrabalharNoTransporte(peer, agora) ||
+                peer.Carga21 is { Ativo: true } or { Pendente: true } || peer.Servico21?.Ocupado == true ||
+                peer.Racha?.Ativa == true || temporadaHost.Estado(peer.ResumeKey).ativo || criadorHost.EmProva(peer.Pose.id))
                 return;
             if (ledger.TemPagamentoServico(peer.Account))
             {

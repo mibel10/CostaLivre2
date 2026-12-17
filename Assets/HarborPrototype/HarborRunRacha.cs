@@ -43,7 +43,7 @@ namespace CostaLivre
         private bool ProntoParaRacha(int id) => CostaRacha.Valida(id) && CanUseDrivingControls && !IsPolice &&
             !car.Wrecked && !car.FuelBurning && !vehicleMotion.Active && Mathf.Abs(car.SignedSpeed) <= 2.8f &&
             !deathScreen.BlocksGameplay && !temporadaSolo.Estado(PilotoSolo).ativo &&
-            CheckpointDaTemporada == null && CheckpointDaProva == null && sideJobs?.Active != true &&
+            CheckpointDaTemporada == null && CheckpointDaProva == null && !TemProfissaoAtiva &&
             !chamado.Ativo && !tutorialDaBalsaAtivo && !harborJob && !UsingContractObjective() &&
             (CostaRacha.Pistas[id].Modo != CostaRacha.Modalidade.Drift || !car.IsBike);
 

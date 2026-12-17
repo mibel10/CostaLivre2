@@ -450,7 +450,7 @@ namespace CostaLivre
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
             Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao, Action planejarGolpe,
-            CostaCampaign historia, CostaCampaign.Progress progresso, Action pularTutorial = null)
+            CostaCampaign historia, CostaCampaign.Progress progresso, Action pularTutorial = null, Action profissoes = null)
         {
             if (editTouch)
             {
@@ -526,7 +526,7 @@ namespace CostaLivre
 
             folhaAtiva = DeployPage;
             var folha = new CostaControlesHud.FolhaDePausa(frame.Width, frame.Height, MenuAndroid, MenuXbox,
-                DeployPage, splitScreen != null);
+                DeployPage, splitScreen != null, profissoes != null);
             float lateral = CostaPainelDaOrla.ColunaDePausa(folha, frame.Width, DeployPage);
             var matrizDaTela = GUI.matrix;
             GUI.matrix = matrizDaTela * Matrix4x4.TRS(new Vector3(folha.X - lateral * folha.Escala * .5f, folha.Y + PageOffset(), 0),
@@ -590,6 +590,12 @@ namespace CostaLivre
                     PlayerPrefs.Save();
                 }
                 float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
+                if (profissoes != null)
+                {
+                    if (MenuButton(new Rect(x, ultima, largura, alturaBotao), L("Professions", "Profissões"), false, true, 7852))
+                        profissoes();
+                    ultima += passo;
+                }
                 bool separarHistoria = lateral > 0 && historia != null;
                 Rect campanha = separarHistoria ? new Rect(16, ultima, lateral - 32, alturaBotao)
                     : new Rect(x, ultima, coluna, alturaBotao);

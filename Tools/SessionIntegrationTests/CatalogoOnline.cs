@@ -124,7 +124,7 @@ namespace CostaLivre
                 "diferença de frota avisa e não admite jogador");
 
             // O cliente legado recebe o desafio com versão nova; mesmo se
-            // enviar hello em 51, é recusado antes de reservar identidade.
+            // enviar hello em 53, é recusado antes de reservar identidade.
             using var tcp = new TcpClient("127.0.0.1", port);
             using var legado = new CostaWire(tcp);
             Frame frame = null;
@@ -132,13 +132,13 @@ namespace CostaLivre
                 "desafio para cliente antigo");
             Verificar(frame.type == "challenge" && frame.protocol == Protocol && frame.frota?.Length == 44,
                 "host anuncia a versão e a assinatura da frota");
-            legado.Send(JsonUtility.ToJson(new Frame { type = "hello", protocol = 52, frota = frame.frota }));
+            legado.Send(JsonUtility.ToJson(new Frame { type = "hello", protocol = Protocol - 1, frota = frame.frota }));
             l.Esperar(() => legado.Receive(out string texto) && Parse(texto)?.type == "incompatible",
                 "versão antiga é recusada pelo anfitrião");
             Verificar(l.Host.CountPlayers() == 1 && l.Host.nextIdentity == 1, "nenhuma conta ou vaga indevida");
 
             // No caminho inverso, o cliente novo não manda dados de entrada
-            // a um anfitrião 52 (desafio legítimo no formato anterior).
+            // a um anfitrião 53 (desafio legítimo no formato anterior).
             using var ouvinte = new TcpListener(IPAddress.Loopback, 0);
             ouvinte.Start();
             using var novo = new CostaSession(l.Host.sceneVehicles, traffic: l.Host.traffic);
@@ -146,7 +146,7 @@ namespace CostaLivre
             novo.Start("Versão nova", "127.0.0.1", ((IPEndPoint)ouvinte.LocalEndpoint).Port, false, publicRoom: false);
             l.Esperar(ouvinte.Pending, "nova versão abriu conexão");
             using var antigo = new CostaWire(ouvinte.AcceptTcpClient());
-            antigo.Send(JsonUtility.ToJson(new Frame { type = "challenge", protocol = 52, frota = frame.frota,
+            antigo.Send(JsonUtility.ToJson(new Frame { type = "challenge", protocol = Protocol - 1, frota = frame.frota,
                 challenge = Convert.ToBase64String(new byte[32]) }));
             for (int i = 0; i < 180 && novo.Connecting; ++i)
             {

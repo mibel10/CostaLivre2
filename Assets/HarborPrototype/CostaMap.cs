@@ -14,7 +14,7 @@ namespace CostaLivre
         private enum Kind
         {
             Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia, Golpe,
-            Corrida, Manutencao, Encontro
+            Corrida, Manutencao, Encontro, Profissao
         }
         private enum Filtro { Todos, Servicos, Provas, Travessias }
         private const string ChaveFiltro = "CostaMapaFiltro";
@@ -146,8 +146,15 @@ namespace CostaLivre
             ProvaAutomotiva(CostaRacha.Pistas[3].Quiosque, "Vice Sprint", "Sprint de Vice"),
             new(new Vector3(18f, 0f, CostaCity.Districts[1].Center + 13f), Kind.Shop, "Antutu Tuners", "Tunagem Antutu"),
             new(CostaBuildTuning.CityWorkshop, Kind.Shop, "Coastal Workshop", "Oficina Costeira"),
-            new(CostaSideJobs.TaxiStand, Kind.Landmark, "Taxi / App Stand", "Ponto de Táxi / App"),
-            new(CostaSideJobs.DeliveryHub, Kind.Landmark, "Fast Delivery Hub", "Central de Entregas"),
+            new(CostaSideJobs.TaxiStand, Kind.Profissao, "Taxi stand", "Ponto de Táxi", IdDeVisita(Kind.Landmark, CostaSideJobs.TaxiStand)),
+            new(CostaSideJobs.DeliveryHub, Kind.Profissao, "Fast Delivery Hub", "Central de Entregas", idHistorico: "0:-480:0:560"),
+            new(CostaSideJobs.PrivateStand, Kind.Profissao, "Private driver", "Motorista particular"),
+            new(CostaCargas21.Rotas[CostaCargas21.Frete].Base, Kind.Profissao, "Freight depot", "Pátio de carga"),
+            new(CostaCargas21.Rotas[CostaCargas21.Guincho].Base, Kind.Profissao, "Tow yard", "Pátio de guincho"),
+            new(CostaServicos21.Base(CostaServicos21.Mecanica, 0), Kind.Profissao, "Mechanic · Calado", "Mecânico · Calado"),
+            new(CostaServicos21.Base(CostaServicos21.Mecanica, 1), Kind.Profissao, "Mechanic · Antutu", "Mecânico · Antutu"),
+            new(CostaServicos21.Base(CostaServicos21.Mecanica, 2), Kind.Profissao, "Mechanic · Vice", "Mecânico · Vice"),
+            new(CostaServicos21.Base(CostaServicos21.Emergencia), Kind.Profissao, "Emergency base", "Base de emergência"),
             new(CostaDealership.SantaLuzShowroom, Kind.Shop, "Costa Motors", "Concessionária Costa Motors"),
             new(CostaEnderecos.Balcao(CostaEnderecos.Fliperama), Kind.Shop, "Neon Arcade", "Arcade Neon", idHistorico: "1:140:0:7330"),
             new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights"),
@@ -1044,7 +1051,7 @@ namespace CostaLivre
             int linha = 0;
             // Mantém a legenda completa no modo de base (540 de altura),
             // inclusive com as quatro facções visíveis.
-            float passo = Mathf.Min(22f, (legend.height - 56f) / (Territories != null ? 16f : 12f));
+            float passo = Mathf.Min(22f, (legend.height - 56f) / (Territories != null ? 18f : 14f));
             void Item(Kind tipo, string ingles, string portugues) =>
                 DrawLegend(x, y + 30f + linha++ * passo, ColorFor(tipo), L(ingles, portugues), tipo);
             Item(Kind.Shop, "Shop / Workshop", "Loja / Oficina");
@@ -1060,6 +1067,7 @@ namespace CostaLivre
             Item(Kind.Corrida, "Street race / Driving trials", "Corrida / Provas de direção");
             Item(Kind.Manutencao, "Fuel and maintenance", "Combustível e manutenção");
             Item(Kind.Encontro, "Car meet", "Encontro de carros");
+            Item(Kind.Profissao, "Professions", "Profissões");
             if (Territories != null)
                 for (int i = 0; i < 4; i++)
                     DrawLegend(x, y + 30f + linha++ * passo, CostaTerritorySystem.FactionSolidColor(i),
@@ -1200,6 +1208,7 @@ namespace CostaLivre
                 case Kind.Corrida: return new Color(1f, .64f, .25f);
                 case Kind.Manutencao: return new Color(.71f, .94f, .44f);
                 case Kind.Encontro: return new Color(.99f, .57f, .83f);
+                case Kind.Profissao: return new Color(.84f, .75f, 1f);
                 default: return new Color(0.78f, 0.81f, 0.72f);
             }
         }
@@ -1437,6 +1446,10 @@ namespace CostaLivre
                     -Box(p - new Vector2(-.09f, .12f), new Vector2(.14f, .10f), .03f)),
                 Mathf.Min(Box(p - new Vector2(.29f, -.11f), new Vector2(.06f, .19f), .035f),
                     Box(p - new Vector2(.32f, .09f), new Vector2(.10f, .054f), .025f))));
+            icons[(int)Kind.Profissao] = BuildShape("work briefcase", p => Mathf.Min(
+                Box(p - new Vector2(0f, -.07f), new Vector2(.38f, .25f), .045f),
+                Mathf.Max(Box(p - new Vector2(0f, .2f), new Vector2(.185f, .15f), .035f),
+                    -Box(p - new Vector2(0f, .21f), new Vector2(.11f, .095f), .02f))));
             icons[(int)Kind.Encontro] = BuildShape("two parked cars", p =>
             {
                 var a = p - new Vector2(-.11f, .15f);
@@ -1638,7 +1651,7 @@ namespace CostaLivre
 
         private bool VisivelNoFiltro(Kind tipo) => filtro switch
         {
-            Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse or Kind.Manutencao,
+            Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse or Kind.Manutencao or Kind.Profissao,
             Filtro.Provas => tipo is Kind.Parkour or Kind.Golpe or Kind.Corrida or Kind.Encontro,
             Filtro.Travessias => tipo == Kind.Travessia,
             _ => true

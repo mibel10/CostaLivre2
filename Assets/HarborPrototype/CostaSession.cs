@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 53; // Frota completa, condição veicular e atividades de direção.
+        internal const int Protocol = 54; // Profissões privadas e motorista particular.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -299,6 +299,7 @@ namespace CostaLivre
             public CostaTemporada.Vista temporada;
             public CostaRacha.Vista racha;
             public CostaCargas21.Vista c21;
+            public CostaServicos21.Vista servico21;
             public bool rachaDisponivel;
             public bool ac21;
         }
@@ -453,6 +454,7 @@ namespace CostaLivre
             public CostaTemporada.Vista temporada;
             public CostaRacha.Vista racha;
             public CostaCargas21.Vista c21;
+            public CostaServicos21.Vista servico21;
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
 
@@ -460,6 +462,8 @@ namespace CostaLivre
         {
             internal float InicioContrarrelogio;
             internal CostaRacha.Tentativa Racha;
+            internal CostaServicos21.Trabalho Servico21;
+            internal float ProximoServico21;
             internal float ProximoRacha;
             internal CostaCargas21.Contrato Carga21;
             internal float ProximoComandoCarga21, ProximoDepositoCarga21;
@@ -1552,6 +1556,7 @@ namespace CostaLivre
                 ProvaRecebida = frame.provaCriada;
                 TemporadaRecebida = frame.temporada;
                 RachaRecebido = frame.racha;
+                Servico21Recebido = frame.servico21;
                 RachaDisponivel = frame.rachaDisponivel;
                 Carga21Disponivel = frame.ac21;
                 Carga21Recebida = frame.c21;
@@ -2045,6 +2050,8 @@ namespace CostaLivre
                             ResetMotion(peer);
                             peer.BancoAoCair = saved.BancoAoCair;
                             peer.NextRoll = saved.NextRoll;
+                            peer.Servico21 = saved.Servico21;
+                            peer.ProximoServico21 = saved.ProximoServico21;
                             peer.ProximoConviteEquipe = saved.ProximoConviteEquipe;
                             peer.NextSquadPing = saved.NextSquadPing;
                             peer.NextChat = saved.NextChat;
@@ -2122,6 +2129,7 @@ namespace CostaLivre
             AtualizarProvas(now);
             AtualizarRachas(now);
             AtualizarCargas21(now);
+            AtualizarServicos21(now);
             AtualizarBandaHost(now);
             AtualizarMergulho(now, delta);
             AtualizarMesas(now, delta);
@@ -2468,6 +2476,7 @@ namespace CostaLivre
                 EscreverProvas(peer, now);
                 EscreverRacha(peer, now);
                 EscreverCarga21(peer, now);
+                EscreverServico21(peer, now);
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
@@ -2519,7 +2528,8 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
-            if (ComandoCarga21(peer, msg, now) || ComandoDeRacha(peer, msg, now) || ComandoDeProva(peer, msg, now))
+            if (ComandoCarga21(peer, msg, now) || ComandoServico21(peer, msg, now) ||
+                ComandoDeRacha(peer, msg, now) || ComandoDeProva(peer, msg, now))
                 return;
             if (ComandoDeBanda(peer, msg, now))
                 return;
@@ -4621,6 +4631,7 @@ namespace CostaLivre
             temporadaHost = new CostaTemporada();
             TemporadaRecebida = null;
             RachaRecebido = null;
+            Servico21Recebido = null;
             RachaDisponivel = false;
             Carga21Disponivel = false;
             Carga21Recebida = null;

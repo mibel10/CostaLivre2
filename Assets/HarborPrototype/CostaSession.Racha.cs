@@ -30,6 +30,7 @@ namespace CostaLivre
             }
             if (msg.type != "racha_entrar") return false;
             if (!CostaRacha.Valida(msg.index) || !PilotoDeRacha(peer, agora, out var carro) ||
+                peer.Carga21 is { Ativo: true } or { Pendente: true } || peer.Servico21?.Ocupado == true ||
                 string.IsNullOrEmpty(peer.ResumeKey) || ledger?.Disponivel != true ||
                 agora < peer.ProximoRacha || Mathf.Abs(carro.speed) > 2.8f ||
                 CostaRacha.Pistas[msg.index].Modo == CostaRacha.Modalidade.Drift && sceneVehicles[peer.Pose.vehicle].IsBike)

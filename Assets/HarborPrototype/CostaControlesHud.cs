@@ -229,7 +229,7 @@ namespace CostaLivre
         {
             internal readonly float X, Y, Escala, Largura, Altura, Primario, Linha, Passo;
 
-            internal FolhaDePausa(float largura, float altura, bool android, bool xbox, bool principal, bool dividido)
+            internal FolhaDePausa(float largura, float altura, bool android, bool xbox, bool principal, bool dividido, bool profissoes = false)
             {
                 // Conservar o espaço do rodapé em 4:3. O grupo inteiro, incluindo o
                 // teclado da sala, recebe uma única transformação para pintura e toque.
@@ -238,7 +238,7 @@ namespace CostaLivre
                 Primario = android ? 104 : xbox ? 108 : 123;
                 Linha = Primario + (android ? 68 : 65);
                 Passo = android ? 60 : xbox ? 54 : 49;
-                Altura = principal ? Linha + (dividido ? 5 : 4) * Passo + 14 : 498;
+                Altura = principal ? Linha + ((dividido ? 5 : 4) + (profissoes ? 1 : 0)) * Passo + 14 : 498;
                 Escala = Math.Min(1f, Math.Min((largura - 20) / Largura, (livre - 18) / Altura));
                 X = (largura - Largura * Escala) * .5f;
                 Y = (livre - Altura * Escala) * .5f;

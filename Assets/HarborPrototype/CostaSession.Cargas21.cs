@@ -36,7 +36,7 @@ namespace CostaLivre
             peer.ProximoComandoCarga21 = agora + .30f;
             if (msg.type == "c21_entrar")
             {
-                if (CostaCargas21.Valida(msg.index))
+                if (CostaCargas21.Valida(msg.index) && peer.Servico21?.Ocupado != true && !ledger.TemPagamentoServico(peer.Account))
                     (peer.Carga21 ??= new CostaCargas21.Contrato()).Iniciar(msg.index, peer.Pose.vehicle, carro.pos, carro.speed, agora);
             }
             else if (peer.Carga21 is { } contrato && contrato.Id == msg.index && (int)contrato.Estado == msg.amount)

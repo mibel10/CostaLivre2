@@ -41,13 +41,17 @@ foreach (int plataforma in new[] { 0, 1, 2 })
         }
         foreach (bool dividido in opcoes)
         foreach (bool principal in opcoes)
+        foreach (bool profissoes in opcoes)
         {
-            var folha = new CostaControlesHud.FolhaDePausa(largura, altura, android, xbox, principal, dividido);
+            var folha = new CostaControlesHud.FolhaDePausa(largura, altura, android, xbox, principal, dividido, profissoes);
             float lateral = CostaPainelDaOrla.ColunaDePausa(folha, largura, principal);
             float x = folha.X - lateral * folha.Escala * .5f;
             Exigir(x >= 9.99f && x + (lateral + folha.Largura) * folha.Escala <= largura - 9.99f, "limites da pausa");
             Exigir(principal || lateral == 0, "submenus deslocados");
-            float ultima = folha.Linha + (dividido ? 4 : 3) * folha.Passo;
+            float ultima = folha.Linha + ((dividido ? 4 : 3) + (profissoes ? 1 : 0)) * folha.Passo;
+            if (principal)
+                Exigir(folha.Y >= 0 && folha.Y + folha.Altura * folha.Escala <= altura - (xbox ? 39 : 0) &&
+                    ultima + folha.Passo <= folha.Altura, "ações de pausa e profissões fora da área segura");
             Exigir(lateral == 0 || ultima > 307 && ultima + folha.Passo <= folha.Altura,
                 "história invade o progresso");
         }

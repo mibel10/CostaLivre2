@@ -47,7 +47,7 @@ namespace CostaLivre
         // Também usada pelo catálogo profissional: se não estiver no guichê,
         // somente orientar pelo mapa, sem iniciar ou teleportar o jogador.
         private bool OfertaCarga21(int contrato) => CostaCargas21.Valida(contrato) && !Carga21Ativa &&
-            VistaCarga21?.p != 1 && PilotoCarga21(out _) && Mathf.Abs(car.SignedSpeed) <= .85f &&
+            VistaCarga21?.p != 1 && !Servico21Ativo && PilotoCarga21(out _) && Mathf.Abs(car.SignedSpeed) <= .85f &&
             CostaCargas21.Perto(car.Root.position, PontoEntradaCarga21(contrato), CostaCargas21.RaioDaBase);
 
         private bool InicioCarga21(int contrato)

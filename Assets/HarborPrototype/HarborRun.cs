@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros, Profissoes }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         [SerializeField] private Camera followCamera;
@@ -1187,6 +1187,7 @@ namespace CostaLivre
 
         private void ReturnToMainMenu()
         {
+            EncerrarProfissoes21();
             enteredRun = false;
             skipCheckpointOnStart = true;
             if (!session.Online)
@@ -1198,7 +1199,6 @@ namespace CostaLivre
             }
             else
             {
-                session.Request("side_job_cancel");
                 car = null;
                 playerModel.gameObject.SetActive(true);
                 arsenal.SetVisible(true);
@@ -3004,7 +3004,7 @@ namespace CostaLivre
                 bool painelNavegavel = imediato || overlay is FieldOverlay.Heists or FieldOverlay.Comercio or
                     FieldOverlay.Frete or FieldOverlay.Campaign or FieldOverlay.Bank or FieldOverlay.Workshop or
                     FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
-                    FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros;
+                    FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros or FieldOverlay.Profissoes;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
@@ -3091,8 +3091,13 @@ namespace CostaLivre
             if (deathScreen.BlocksGameplay)
             {
                 if (chamado.Ativo) CancelarChamado();
-                if (Carga21Ativa && !session.Online) CancelarCarga21();
+                if (!session.Online)
+                {
+                    if (Carga21Ativa) CancelarCarga21();
+                    if (Servico21Ativo) CancelarServico21();
+                }
                 AtualizarAcessoriosCarga21(null);
+                ApresentarServico21(null);
                 deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerBody, yaw, pitch, car != null, menu.ReduzirMovimento);
                 if (deathScreen.PulsarBatimento()) effects.Play(Cue.Batimento, .38f);
                 if (!session.Online)
@@ -3116,6 +3121,7 @@ namespace CostaLivre
             UpdateSplitScreen();
             AtualizarRachaLocal();
             AtualizarCarga21();
+            AtualizarServico21();
             if (AtualizarUltimoFrete())
                 return;
             if (HandleChatInput())
@@ -3333,6 +3339,7 @@ namespace CostaLivre
             }
             // Objetivos específicos têm precedência sobre oficina/loja no mesmo marco.
             if (interaction && UsarObjetivoDoPlano()) return;
+            if (interaction && UsarServico21()) return;
             if (interaction && UsarServicoDoVeiculo()) return;
             if (interaction && !CampanhaPrincipalPausada && car == null && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true &&
                 StepCampaign(true))
@@ -3528,7 +3535,7 @@ namespace CostaLivre
             if (session.Online)
             {
                 var stand = CostaSideJobs.AtStand(jobPosition);
-                if (interaction && aptoParaServico && !sideJobs.Active &&
+                if (interaction && aptoParaServico && LivreParaTransporte21 && !sideJobs.Active &&
                     CostaSideJobs.PodeIniciar(stand, stand == CostaSideJobs.JobType.Delivery
                         ? CanUseDrivingControls : taxiDriver, car != null, car?.Speed ?? 0f))
                 {
@@ -3547,7 +3554,7 @@ namespace CostaLivre
                 }
                 if (jobNotice != CostaSideJobs.Notice.None)
                     ShowWorldNotice(sideJobs.AvisoNoSolo(jobNotice, pay));
-                if (interaction && aptoParaServico && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
+                if (interaction && aptoParaServico && LivreParaTransporte21 && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
                     sideJobs.TryStart(jobPosition, taxiDriver, car != null, car?.Speed ?? 0f,
                         motoristaDaEntrega: CanUseDrivingControls) is var started && started != CostaSideJobs.Notice.None)
                 {
@@ -6973,6 +6980,11 @@ namespace CostaLivre
                 DesenharPlanejadorDeGolpe();
                 return;
             }
+            if (overlay == FieldOverlay.Profissoes)
+            {
+                DesenharGuiaDeProfissoes();
+                return;
+            }
             if (!CenaLocalIsolada) DesenharEntradaDoPlanejador();
             if (inMenu)
             {
@@ -6980,11 +6992,12 @@ namespace CostaLivre
                 if (pauseMenu)
                     menu.DrawPause(CanResume(), online, deploy, resume, returnHome, session?.UsesChaosRounds == true ? null : OpenFootballLobby,
                         jobs, selectJob, onlinePanel, OwnsWeapon, touch, CanSplitScreen || secondPlayer != null ? ToggleSplitScreen : null, secondPlayer != null,
-                        online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true,
+                        TemProfissaoAtiva,
                         !online && player != null ? CostaCity.RegionName(player.transform.position) : "",
                         CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null,
                         !CenaLocalIsolada && CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null,
-                        ProgressoDaPausa(), tutorialDaBalsaAtivo ? PularTutorialDaBalsa : null);
+                        ProgressoDaPausa(), tutorialDaBalsaAtivo ? PularTutorialDaBalsa : null,
+                        PodeConsultarProfissoes ? AbrirGuiaDeProfissoes : null);
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)
@@ -7183,10 +7196,10 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = ObjetivoCarga21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
+            Vector3? missionLocation = ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                ObjetivoCarga21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
+                ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.
             Vector3? pontoDaMissao = missionLocation ??
@@ -7213,6 +7226,8 @@ namespace CostaLivre
                 objective = StatusUltimoFrete();
             else if (prova.Length > 0)
                 objective = prova;
+            else if (Servico21Ativo)
+                objective = StatusServico21();
             else if (RachaEmCurso)
                 objective = StatusDoRacha();
             else if (Carga21Ativa)
@@ -7604,6 +7619,8 @@ namespace CostaLivre
             }
             string carga21 = PromptCarga21(use);
             if (carga21.Length > 0) return carga21;
+            string servico21 = PromptServico21(use);
+            if (servico21.Length > 0) return servico21;
             string racha = PromptDeRacha(use);
             if (racha.Length > 0) return racha;
             // O comando de serviço é consumido antes da interação genérica e da

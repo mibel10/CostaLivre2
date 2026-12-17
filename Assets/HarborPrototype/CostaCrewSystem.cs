@@ -134,9 +134,9 @@ namespace CostaLivre
         {
             if (save?.members == null || xpGain <= 0) return false;
             bool leveled = false;
-            int[] slots = { save.activeSlot0, save.activeSlot1 };
-            foreach (int s in slots)
+            for (int i = 0; i < CostaCrewSave.MaxActive; i++)
             {
+                int s = i == 0 ? save.activeSlot0 : save.activeSlot1;
                 if (s < 0 || s >= save.members.Length) continue;
                 var m = save.members[s];
                 if (!m.hired || m.level >= 5) continue;
@@ -174,11 +174,17 @@ namespace CostaLivre
                 return;
             }
 
+            // O primeiro comparsa pode disparar callbacks. Preserve os dois
+            // índices deste quadro sem alocar um vetor, inclusive com vaga vazia.
+            int primeiro = save.activeSlot0, segundo = save.activeSlot1;
+            // Ao dispensar a dupla, ainda passe uma vez para recolher os corpos.
+            if (primeiro < 0 && segundo < 0 && spawnedSlot[0] < 0 && spawnedSlot[1] < 0)
+                return;
+
             long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            int[] activeSlots = { save.activeSlot0, save.activeSlot1 };
             for (int i = 0; i < CostaCrewSave.MaxActive; i++)
             {
-                int slot = activeSlots[i];
+                int slot = i == 0 ? primeiro : segundo;
                 bool valid = slot >= 0 && slot < save.members.Length && save.members[slot].hired &&
                              save.members[slot].recoverUntilUtc <= nowUtc;
                 if (!valid)
@@ -228,10 +234,13 @@ namespace CostaLivre
                 }
 
                 // Combate próximo contra inimigos hostis ativos (ex. raiders ou gangues).
-                CostaNpcReactions targetEnemy = FindHostileNearby(bodies[i].Root.position, 22f);
-                if (targetEnemy != null && Time.time >= fireCooldown[i])
+                // A consulta só serve à ação deste comparsa, não à navegação.
+                // Refaça-a ao liberar a ação: o primeiro já pode ter mudado a cena.
+                float agora = Time.time;
+                var targetEnemy = agora >= fireCooldown[i] ? FindHostileNearby(bodies[i].Root.position, 22f) : null;
+                if (targetEnemy != null)
                 {
-                    fireCooldown[i] = Time.time + Mathf.Max(0.45f, 1.1f - member.level * 0.1f);
+                    fireCooldown[i] = agora + Mathf.Max(0.45f, 1.1f - member.level * 0.1f);
                     Vector3 dir = (targetEnemy.transform.position - bodies[i].Root.position).normalized;
                     bodies[i].Root.rotation = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z));
                     int dmg = member.role == RoleGunner ? 18 + member.level * 4 : 11 + member.level * 2;
@@ -262,8 +271,8 @@ namespace CostaLivre
             for (int i = 0; i < list.Count; i++)
             {
                 var npc = list[i];
-                if (npc == null || !npc.Alive || npc == reactions[0] || npc == reactions[1]) continue;
-                if (!npc.ImmuneToIntimidation) continue; // Somente hostis armados/raiders.
+                if (npc == null || !npc.ImmuneToIntimidation || !npc.Alive ||
+                    npc == reactions[0] || npc == reactions[1]) continue;
                 float d = (npc.transform.position - origin).sqrMagnitude;
                 if (d < best)
                 {

@@ -91,6 +91,22 @@ internal static class Program
         Assert(CostaCrewSystem.CutPercent(crew) == 10, "Dois comparsas nível 1 devem somar 10% de corte.");
         bool subiu = CostaCrewSystem.GrantXp(crew, 120);
         Assert(subiu && crew.members[1].level == 2, "XP deve subir nível dos comparsas ativos.");
+
+        // Desativar o primeiro comparsa deixa uma lacuna, não desloca o segundo.
+        Assert(CostaCrewSystem.ToggleActive(crew, 1) && crew.activeSlot0 == -1 && crew.activeSlot1 == 2,
+            "Mantém o segundo comparsa no próprio assento.");
+        var hacker = crew.members[2];
+        hacker.level = 4;
+        hacker.xp = 399;
+        hacker.loyalty = 98;
+        Assert(CostaCrewSystem.GrantXp(crew, 2) && hacker.level == 5 && hacker.xp == 1 && hacker.loyalty == 100 &&
+            crew.members[1].level == 2 && crew.members[1].xp == 20, "XP preserva excedente e respeita inativos e teto.");
+        for (int i = 0; i < 64; i++) CostaCrewSystem.GrantXp(crew, 1);
+        long inicio = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 8192; i++) CostaCrewSystem.GrantXp(crew, 1);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - inicio;
+        Assert(hacker.level == 5 && hacker.xp == 1 && bytes == 0,
+            $"Conceder XP não deve recriar a lista de comparsas ({bytes} B).");
     }
 
     private static void TestarMigracaoETransacoesLedger()

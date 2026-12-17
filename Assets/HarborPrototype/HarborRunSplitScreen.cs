@@ -604,36 +604,42 @@ namespace CostaLivre
             var alvo1 = DestinoDeposito(0);
             var rota1 = alvo1.HasValue || deposito != null ? (alvo1, (Vector3?)null, false) : navegacao;
             var rota2 = deposito != null ? (DestinoDeposito(1), (Vector3?)null, false) : navegacao;
-            DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash, rota1);
-            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash, rota2);
+            // Só este Repaint: radar, marcador e painel leem o mesmo par de posições.
+            Vector3 p1 = player.transform.position, p2 = secondPlayer.transform.position;
+            int alturaTela = Screen.height;
+            DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash, rota1, p1, p2, alturaTela);
+            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash, rota2, p2, p1, alturaTela);
         }
 
         private void DrawSplitPlayer(bool segundo, int health, int maximo, HarborArsenal weapon, int cash,
-            (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao)
+            (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao,
+            Vector3 local, Vector3 parceiro, int alturaTela)
         {
             string nome = deposito != null ? L("Stealth", "Furtivo") : weapon.Armed && weapon.Slot >= 0 ? Weapon(weapon.Slot) : L("Unarmed", "Desarmado");
             float rumo = segundo ? CostaMarcadorJogador.Angulo(secondBody.Root.forward, secondYaw) : MapHeading;
             Camera cameraLocal = segundo ? secondCamera : followCamera;
             float olhar = cameraLocal != null ? CostaMarcadorJogador.Angulo(cameraLocal.transform.forward, rumo) : rumo;
-            Vector3 p1 = player.transform.position, p2 = secondPlayer.transform.position;
-            hud.DesenharMetade(segundo, health, maximo, nome, cash, segundo ? p2 : p1, segundo ? p1 : p2,
+            hud.DesenharMetade(segundo, health, maximo, nome, cash, local, parceiro,
                 rumo, olhar, !segundo && (car != null || EstouNaLancha), segundo ? 0 : wantedLevel,
                 navegacao, menu.HudMode, menu.ReduzirMovimento);
             var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
-            float x = vista.center.x;
-            float y = Screen.height - vista.center.y;
-            // A confirmação de cada metade vem do próprio jogador.
-            if (deposito == null) HarborHud.DrawCrosshair(x, y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
-            if (deposito == null && menu.HudMode != HarborHud.Mode.Minimal)
-                DesenharMarcadorDoParceiro(cameraLocal, segundo ? playerBody : secondBody, segundo ? "P1" : "P2");
-            DesenharUltimoDeposito(segundo ? 1 : 0, vista);
+            if (deposito == null)
+            {
+                var centro = vista.center;
+                // A confirmação de cada metade vem do próprio jogador.
+                HarborHud.DrawCrosshair(centro.x, alturaTela - centro.y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
+                if (menu.HudMode != HarborHud.Mode.Minimal)
+                    DesenharMarcadorDoParceiro(cameraLocal, segundo ? playerBody : secondBody, segundo ? "P1" : "P2", vista, alturaTela);
+            }
+            DesenharUltimoDeposito(segundo ? 1 : 0, vista, local, navegacao.Principal, alturaTela);
             if (deposito == null)
             {
                 if (segundo) DesenharRouboLojaP2(vista);
                 else DesenharDicaDeSaqueLocal(vista, DicaRouboDeLojaP1());
             }
         }
-        private void DesenharMarcadorDoParceiro(Camera cameraLocal, HarborCharacter parceiro, string rotulo)
+        private void DesenharMarcadorDoParceiro(Camera cameraLocal, HarborCharacter parceiro, string rotulo,
+            Rect area, int alturaTela)
         {
             if (cameraLocal == null || parceiro == null || parceiro.Root == null ||
                 !parceiro.Root.gameObject.activeInHierarchy || parceiro.Head == null)
@@ -644,10 +650,9 @@ namespace CostaLivre
             if (distancia < 2.25f || distancia > 45f * 45f)
                 return;
             Vector3 ponto = cameraLocal.WorldToViewportPoint(topo);
-            Rect area = cameraLocal.pixelRect;
             float w = 34f, h = 20f;
             float x = area.xMin + ponto.x * area.width;
-            float y = Screen.height - area.yMin - ponto.y * area.height;
+            float y = alturaTela - area.yMin - ponto.y * area.height;
             if (!CabeMarcadorDupla(ponto.z, x - area.xMin, (1f - ponto.y) * area.height,
                 area.width, area.height, w, h) ||
                 Physics.Linecast(origem, topo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))

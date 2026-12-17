@@ -457,68 +457,79 @@ namespace CostaLivre
             });
         }
 
-        private void DesenharUltimoDeposito(int i, Rect vista)
+        private string TeclaPainelDeposito(int i) =>
+            i == 0 && primeiroPad == null ? NomeDoAtalho(3, "Use", "Usar") : "X";
+
+        private string FaseNoPainelDeposito(int i, Vector3 p, string tecla)
+        {
+            // O aviso substitui a etapa inteira. Não formate pistas ou discos ocultos.
+            if (Time.unscaledTime < avisoDepositoAte[i]) return avisoDeposito[i];
+            if (deposito.Stage == FaseDeposito.Pistas)
+            {
+                int selo = deposito.SeloDaPista(i);
+                string pista = selo < 0 ? (i == 0 ? L("Read the lobby note", "Leia a nota no saguão") :
+                    L("Check the delivery board", "Confira o quadro da entrega")) :
+                    (i == 0 ? L("Original seal: ", "Selo do original: ") + MarcaDeposito(selo)
+                        : $"A: {MarcaDeposito(selo)}  /  B: {MarcaDeposito(1 - selo)}");
+                return deposito.AmbosLeram ? pista + L(" · A left / B right. Agree together.", " · A esquerda / B direita. Escolham juntos.") : pista;
+            }
+            if (deposito.Stage == FaseDeposito.Cofre)
+            {
+                if (!PertoDeposito(p, PontoDeposito(4 + i), 2.05f))
+                    return L("Reach your own resonance panel.", "Vá até seu painel de ressonância.");
+                string acao = deposito.Confirmou(i) ? L(" · Waiting for partner", " · Aguardando parceiro")
+                    : " · " + tecla + L(" confirm", " confirmar");
+                string anel = DiscoDeposito(deposito.Anel(i)), outro = DiscoDeposito(deposito.Anel(1 - i));
+                return $"←/→: {anel} | {L("Partner ring", "Parceiro")}: {outro} → {DiscoDeposito(deposito.Simbolo(i))}{acao}";
+            }
+            if (deposito.Saiu(i)) return L("Outside · partner still in the bank", "Em segurança · parceiro ainda no banco");
+            if (deposito.Stage == FaseDeposito.Carga && deposito.Carga(i) == CargaDeposito.Nenhuma)
+                return L("Left: cash · Right: ledger. One per player.", "Esquerda: dinheiro · Direita: livro-caixa. Um por jogador.");
+            return deposito.SaidaServico ? L("Escape through the service exit", "Fuja pela saída de serviço") :
+                L("Leave through the lobby or service exit.", "Saia pelo saguão ou pelo serviço.");
+        }
+
+        private void DesenharUltimoDeposito(int i, Rect vista, Vector3 posicao, Vector3? alvo, int alturaTela)
         {
             bool exibirResumo = deposito == null && Time.unscaledTime < resumoDepositoAte &&
                 !string.IsNullOrEmpty(resumoDeposito);
-            if (deposito == null && !PodeIniciarDeposito && !exibirResumo) return;
-            string tecla = i == 0 && primeiroPad == null ? NomeDoAtalho(3, "Use", "Usar") : "X";
             string desc;
             if (exibirResumo) desc = resumoDeposito;
             else if (deposito == null)
             {
-                Vector3 p = (i == 0 ? player : secondPlayer).transform.position;
-                bool contato = i == 0 && (jobs.Account.ultimoDepositoPremios & 10) == 2 && PertoDeposito(p, EntregaDoLivro, 2.2f);
-                if (!contato && !PertoDeposito(p, EntradaDeposito, 4f)) return;
-                desc = contato ? L($"{tecla} · Deliver ledger to the contact", $"{tecla} · Entregar o livro-caixa ao contato") :
-                    (i == 0 ? L($"{tecla} · Start The Last Deposit with your partner", $"{tecla} · Começar O Último Depósito em dupla") : L("Wait for P1 to start The Last Deposit", "Aguarde o P1 iniciar O Último Depósito"));
+                if (!PodeIniciarDeposito) return;
+                bool contato = i == 0 && (jobs.Account.ultimoDepositoPremios & 10) == 2 && PertoDeposito(posicao, EntregaDoLivro, 2.2f);
+                if (!contato && !PertoDeposito(posicao, EntradaDeposito, 4f)) return;
+                desc = i != 0 ? L("Wait for P1 to start The Last Deposit", "Aguarde o P1 iniciar O Último Depósito") :
+                    TeclaPainelDeposito(i) + (contato ? L(" · Deliver ledger to the contact", " · Entregar o livro-caixa ao contato") :
+                        L(" · Start The Last Deposit with your partner", " · Começar O Último Depósito em dupla"));
             }
             else
             {
-                Vector3 p = (i == 0 ? player : secondPlayer).transform.position - OrigemDeposito;
-                int selo = deposito.SeloDaPista(i);
-                string pista = selo < 0 ? (i == 0 ? L("Read the lobby note", "Leia a nota no saguão") :
-                    L("Check the delivery board", "Confira o quadro da entrega")) :
-                    (i == 0 ? L($"Original seal: {MarcaDeposito(selo)}", $"Selo do original: {MarcaDeposito(selo)}")
-                        : $"A: {MarcaDeposito(selo)}  /  B: {MarcaDeposito(1 - selo)}");
-                string fase = deposito.Stage switch
-                {
-                    FaseDeposito.Pistas => pista + (deposito.AmbosLeram ?
-                        L(" · A left / B right. Agree together.", " · A esquerda / B direita. Escolham juntos.") : ""),
-                    FaseDeposito.Cofre when PertoDeposito(p, PontoDeposito(4 + i), 2.05f) =>
-                        L($"←/→: {DiscoDeposito(deposito.Anel(i))} | Partner ring: {DiscoDeposito(deposito.Anel(1-i))} → {DiscoDeposito(deposito.Simbolo(i))}",
-                        $"←/→: {DiscoDeposito(deposito.Anel(i))} | Parceiro: {DiscoDeposito(deposito.Anel(1-i))} → {DiscoDeposito(deposito.Simbolo(i))}") +
-                        (deposito.Confirmou(i) ? L(" · Waiting for partner", " · Aguardando parceiro") : L($" · {tecla} confirm", $" · {tecla} confirmar")),
-                    FaseDeposito.Cofre => L("Reach your own resonance panel.", "Vá até seu painel de ressonância."),
-                    _ => deposito.Saiu(i) ? L("Outside · partner still in the bank", "Em segurança · parceiro ainda no banco") :
-                        deposito.Carga(i) == CargaDeposito.Nenhuma && deposito.Stage == FaseDeposito.Carga ?
-                        L("Left: cash · Right: ledger. One per player.", "Esquerda: dinheiro · Direita: livro-caixa. Um por jogador.") :
-                        deposito.SaidaServico ? L("Escape through the service exit", "Fuja pela saída de serviço") :
-                        L("Leave through the lobby or service exit.", "Saia pelo saguão ou pelo serviço.")
-                };
+                Vector3 p = posicao - OrigemDeposito;
+                bool saiu = deposito.Saiu(i);
+                string tecla = saiu ? null : TeclaPainelDeposito(i);
+                string fase = FaseNoPainelDeposito(i, p, tecla);
                 int setor = p.z < 7 ? 0 : p.z < 15 ? 1 : 2;
                 int segundos = Mathf.CeilToInt(deposito.SegundosRestantes);
-                string relogio = $"{segundos/60}:{segundos%60:00}";
-                if (Time.unscaledTime < avisoDepositoAte[i]) fase = avisoDeposito[i];
-                desc = L($"THE LAST DEPOSIT  {relogio}  |  Suspicion {deposito.Suspeita(i, setor):0}%",
-                    $"O ÚLTIMO DEPÓSITO  {relogio}  |  Suspeita {deposito.Suspeita(i, setor):0}%") +
-                    (deposito.Alarme ? L(" · ALARM", " · ALARME") : deposito.AvisoFechamento ? L(" · Closing", " · Fechando") : "") +
-                    "\n" + fase + (deposito.Saiu(i) ? "" : L($" · {tecla} interact", $" · {tecla} interagir"));
+                string alerta = deposito.Alarme ? L(" · ALARM", " · ALARME") : deposito.AvisoFechamento ? L(" · Closing", " · Fechando") : "";
+                string acao = saiu ? "" : " · " + tecla + L(" interact", " interagir");
+                string titulo = L("THE LAST DEPOSIT", "O ÚLTIMO DEPÓSITO"), medidor = L("Suspicion", "Suspeita");
+                desc = $"{titulo}  {segundos/60}:{segundos%60:00}  |  {medidor} {deposito.Suspeita(i, setor):0}%{alerta}\n{fase}{acao}";
                 const float margem = 24f;
-                var alvo = DestinoDeposito(i);
                 Camera cam = i == 0 ? followCamera : secondCamera;
                 if (alvo.HasValue && cam != null)
                 {
                     Vector3 noQuadro = cam.WorldToScreenPoint(alvo.Value + Vector3.up * .65f);
                     if (noQuadro.z > 0 && noQuadro.x > vista.xMin + margem && noQuadro.x < vista.xMax - margem &&
                         noQuadro.y > vista.yMin + margem && noQuadro.y < vista.yMax - margem)
-                        GUI.Box(new Rect(noQuadro.x - 11, Screen.height - noQuadro.y - 11, 22, 22), "◆");
+                        GUI.Box(new Rect(noQuadro.x - 11, alturaTela - noQuadro.y - 11, 22, 22), "◆");
                 }
             }
             painelDeposito ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 13, wordWrap = true };
             float largura = Mathf.Min(vista.width - 18, 560);
             if (largura <= 0) return;
-            GUI.Box(new Rect(vista.center.x - largura * .5f, Screen.height - vista.yMax + 37, largura, largura < 365 ? 70 : 52), desc, painelDeposito);
+            GUI.Box(new Rect(vista.center.x - largura * .5f, alturaTela - vista.yMax + 37, largura, largura < 365 ? 70 : 52), desc, painelDeposito);
         }
     }
 }

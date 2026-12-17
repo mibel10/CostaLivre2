@@ -31,3 +31,5 @@
 22h30 BRT: após a nuvem reiniciar, retomadas três frentes Astra 6.3 Persistente em paralelo: travessias (partindo do patch intermediário), lanternas (geometria existente) e continuidade atmosférica no horizonte. Base inclui ondas contínuas sob chuva em `d28d022`. Sem builds novas; 06h é a virada para FPS/CPU/GPU/RAM, sem baixar qualidade visual.
 
 Rodada de 23h: travessias, lanternas, testes de dupla, névoa noturna e vidro molhado revistos em lotes. A opção que intensificava a troca climática foi descartada. Continuar paisagismo de Santa Luz e revisar o conjunto no mesmo ângulo quando houver Player. Sem build ou FPS medido. Às 06h mudar para desempenho preservando o visual.
+
+17/12, rodada 00h30 BRT: sombra multiplicativa com prova validada e publicada em `a6c6a89`. Próxima ação: recuperar provas revistas de fachada e rodas, confirmar a main atual e fechar o que passar. Manter a madrugada exclusivamente visual até 05h59; às 06h priorizar FPS/frame time, CPU/GPU/RAM sem perdas gráficas. Sem novas builds neste ciclo.

@@ -52,3 +52,5 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 22h BRT: revisão gráfica com quatro frentes. 06 água; 14 horizonte e rua; 05 iluminação dos veículos; 16 resolve divergência da vitrine com as vagas online. Recuperação de temporários após reinício da nuvem; sem novas builds.
 
 22h30 BRT: três Astra 6.3 Persistente reiniciados após a nuvem reciclar os temporários: 14 travessias, 05 lanternas, 06 atmosfera. A rodada anterior de água foi integrada. As evidências dos lotes da rua e do carro foram recuperadas, sem duplicar produção já na main.
+
+17/12, 00h30 BRT: três Astra 6.3 Persistente retomaram 06 (sombra local), 14 (fachada Arcade Neon) e 05 (rodas de Sedan do trânsito). Sombra integrada; 14 repetindo leitura noturna a curta distância; 05 medindo paridade de geometria e custo. A nuvem reciclou temporários; guardar patches validados antes da próxima retomada.

@@ -124,3 +124,7 @@ A virada da meia-noite não desloca abruptamente a água: no modelo a 60 amostra
 
 ### 22h30 BRT — polimento visual e regressões
 `19f1eb2`: o tom selecionado na oficina chega aos faróis e à chuva. `ecf23bd`: horizonte com silhuetas variadas em Calado, Antutu e Vice. `da5c61b`: a água reflete a paleta do céu e do clima. `d28d022`: ondas e espuma mudam de velocidade sem reposicionar a crista ao mudar a chuva (0,450012 → 0 ciclos de salto na bancada). 76.744 verificações ópticas e 5 testes Python repetidos pelo coordenador. Sem Unity Player, captura de gameplay ou medição de FPS. As bancadas de rua e veículo receberam reparos isolados de código de teste.
+
+### 17/12, 00h30 BRT — acabamento visual
+A main já trazia as correções de névoa noturna (`22b7497`), para-brisa na chuva (`7804e67`), canteiros de Santa Luz (`0153f15`), exposição no túnel (`97e730d`), leitura do velocímetro esportivo (`50b7611`) e fachada Áurea (`3baa4b8`). As provas foram de bancada; nenhuma build de Unity ou medição de FPS nesta rodada.
+Em `a6c6a89`, sombras locais passaram a escurecer por multiplicação, não por sobreposição de azul. No alvo HDR32, o passe anterior clareava 6.320/21.504 amostras com uma camada; agora zero. Penumbra e alfa do destino preservados na bancada. 26 testes Python, 12 variantes DXC em linear/gama (DXIL/SPIR-V/Mobile), 85.641 verificações ópticas de bancada. Nenhum teste em Unity Player, GPU física ou dispositivo.

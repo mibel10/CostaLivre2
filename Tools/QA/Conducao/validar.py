@@ -21,6 +21,18 @@ with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     shutil.copyfile(aqui.parents[1] / "MarePercursoTests" / "MotorSimulado.cs", pasta / "MotorSimulado.cs")
     shutil.copyfile(aqui / "Bancada.cs", pasta / "Bancada.cs")
     shutil.copyfile(aqui / "Frota.cs", pasta / "Frota.cs")
+    shutil.copyfile(aqui / "Painel.cs", pasta / "Painel.cs")
+    (pasta / "PainelReal.cs").write_text("""
+using UnityEngine;
+using Transform = CostaLivre.Painel.Peca;
+using Quaternion = CostaLivre.Painel.Giro;
+namespace CostaLivre;
+internal partial class Painel
+{
+""" + trecho("CostaVehicle", "private Transform limpador,", "private Renderer luzPainel;")
+        + trecho("CostaVehicle", "private Vector3 inicioDoIndicador;", "private Vector3 EspelhoInterno")
+        + trecho("CostaVehicle", "internal void AtualizarPainel(", "internal Pose OlhoDaCabine(")
+        + "}\n", encoding="utf-8")
     shutil.copyfile(aqui / "Corredor.cs", pasta / "Corredor.cs")
     shutil.copyfile(aqui / "Reposicao.cs", pasta / "Reposicao.cs")
     for dependencia in ("CostaVehicle.Dinamica.cs", "CostaConducao.cs", "CostaContatoDaRua.cs"):

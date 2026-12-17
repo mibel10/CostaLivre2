@@ -315,6 +315,7 @@ namespace CostaLivre
         {
             var teste = new CostaVehicle();
             teste.Testar();
+            Painel.Validar();
             return teste.erros == 0 ? 0 : 1;
         }
     }

@@ -572,6 +572,7 @@ namespace CostaLivre
         private Renderer luzPainel;
         private Vector3 inicioDoIndicador;
         private float cursoDoIndicador, faseLimpador;
+        private float fracaoNoPainel = -1f;
         private Vector3 EspelhoInterno => style == Style.Kombi ? new(0, 1.71f, 1.77f) :
             style == Style.Duna ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
 
@@ -624,10 +625,18 @@ namespace CostaLivre
             if (limpador == null)
                 return;
             bool ativo = chuva > .06f && (GlassMask & 1) == 0 && !Wrecked;
-            faseLimpador = ativo ? Mathf.Repeat(faseLimpador + Time.deltaTime * (3f + chuva * 6f), 2f * Mathf.PI) : 0f;
-            limpador.localRotation = Quaternion.Euler(0, 0, -4f - 51f * (1f - Mathf.Cos(faseLimpador)));
-            limpador.localPosition = limpador.localRotation * Vector3.left * .29f;
-            float velocidade = Mathf.Clamp01(Speed / Mathf.Max(1f, TopSpeed));
+            float fase = ativo ? Mathf.Repeat(faseLimpador + Time.deltaTime * (3f + chuva * 6f), 2f * Mathf.PI) : 0f;
+            // O painel é filho da cabine. Só as poses locais mudam aqui, inclusive
+            // o primeiro repouso e o retorno da palheta ao parar de chover.
+            if (fase != faseLimpador || fracaoNoPainel < 0f)
+            {
+                faseLimpador = fase;
+                limpador.localRotation = Quaternion.Euler(0, 0, -4f - 51f * (1f - Mathf.Cos(faseLimpador)));
+                limpador.localPosition = limpador.localRotation * Vector3.left * .29f;
+            }
+            float velocidade = Speed == 0f ? 0f : Mathf.Clamp01(Speed / Mathf.Max(1f, TopSpeed));
+            if (velocidade == fracaoNoPainel) return;
+            fracaoNoPainel = velocidade;
             indicador.localPosition = inicioDoIndicador + Vector3.right * (cursoDoIndicador * velocidade);
         }
 

@@ -439,6 +439,19 @@ namespace CostaLivre
                     DrawButton(i, down[i], driving && !navegando && !retry, false, conversar);
         }
 
+        internal Texture2D IconeDaGuia(Control controle) => icons.Icon((int)controle);
+
+        internal bool EspacoLivreParaGuia(Rect candidato, bool dirigindo, bool lancha)
+        {
+            FitLayout();
+            // A guia mantém folga inclusive para comandos ocultos que podem
+            // aparecer imediatamente após uma interação ou troca de equipamento.
+            for (int i = 0; i < DefaultCenters.Length; ++i)
+                if (Visible(i, dirigindo, false, navegando: lancha) &&
+                    candidato.Overlaps(Bounds(i, dirigindo && !lancha))) return false;
+            return true;
+        }
+
         private void DrawButton(int i, bool highlighted, bool driving, bool editorMode, bool conversar = false)
         {
             Rect area = Bounds(i, driving);

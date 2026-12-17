@@ -641,6 +641,8 @@ namespace CostaLivre
                 rumo, olhar, segundo ? carroP2 != null : car != null || EstouNaLancha, segundo ? 0 : wantedLevel,
                 navegacao, menu.HudMode, menu.ReduzirMovimento);
             var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
+            if (deposito == null && cameraLocal != null)
+                MostrarGuiaDeControles(new Rect(vista.x, alturaTela - vista.yMax, vista.width, vista.height), segundo);
             if (deposito == null)
             {
                 var centro = vista.center;

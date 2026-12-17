@@ -7366,6 +7366,11 @@ namespace CostaLivre
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
                 menu.ReduzirMovimento, CurrentDirtyCash);
+            if (!duoSystem.WheelOpen)
+            {
+                Rect segura = SafeAreaFitter.AreaDaTela;
+                MostrarGuiaDeControles(new Rect(segura.x, Screen.height - segura.yMax, segura.width, segura.height));
+            }
             if (!inMenu && overlay == FieldOverlay.None && duoSystem.WheelOpen)
                 duoSystem.DrawWheel(jobs?.Account?.duo);
         }

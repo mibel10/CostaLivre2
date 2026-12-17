@@ -57,6 +57,7 @@ namespace CostaLivre
             Rodar("profissoesExclusivas21", TestarExclusividadeProfissoes21);
             Rodar("servicos21tcp", () => TestarServico21NaSala(null));
             Rodar("servicos21kcp", () => TestarRede(60, 2, 2181, TestarServico21NaSala));
+            Rodar("emprestimoAmbulancia21", () => TestarRede(60, 2, 2184, TestarEmprestimoAmbulancia21));
             Rodar("autoridadeape", TestarAutoridadeAPe);
             Rodar("impulsos", TestarImpulsosDaSala);
             Rodar("curvas", TestarCurvasDasReplicas);

@@ -59,6 +59,33 @@ namespace CostaLivre
             }
         }
 
+        private static void TestarEmprestimoAmbulancia21(RedeKcp rede)
+        {
+            using var l = new Laboratorio(2, rede: rede, transito: true, profissoes: true);
+            var cliente = l.salas[1];
+            var peer = l.Par(1);
+            int id = AmbulanciaDoPlantao21;
+            var ambulancia = l.Host.hostCars[id];
+            int saldo = peer.Account.cash, posse = peer.Account.ownedVehicles;
+            Vector3 acesso = ambulancia.pos;
+            Verificar((acesso - CostaServicos21.VagaDaAmbulancia21).sqrMagnitude < .04f &&
+                CostaServicos21.NaBaseDoHospital(acesso), "vaga demarcada de empréstimo alcança início do plantão");
+            l.Posicionar(1, acesso + Vector3.forward * 49f);
+            cliente.Request("prof_ambulancia_pegar", 0);
+            for (int i = 0; i < 14; ++i) l.Passo();
+            Verificar(ambulancia.driver == 0 && cliente.Local.vehicle < 0, "empréstimo distante não atribui carro");
+            l.Posicionar(1, acesso + Vector3.left * 2f);
+            cliente.Request("prof_ambulancia_pegar", 0);
+            l.Esperar(() => cliente.Local.vehicle == id && cliente.Local.seatIndex == 0 &&
+                cliente.Local.doorTime == 0 && ambulancia.driver == cliente.Local.id,
+                "pedido só atribui a ambulância dedicada, não o identificador de carro arbitrário");
+            cliente.Request("prof_servico_iniciar", CostaServicos21.Emergencia);
+            l.Esperar(() => cliente.Servico21Recebido is { EmCurso: true, t: CostaServicos21.Emergencia } &&
+                l.Par(1).Servico21.Veiculo == id, "plantão aceita a ambulância de serviço");
+            Verificar(peer.Account.cash == saldo && peer.Account.ownedVehicles == posse &&
+                !CostaPostosVeiculares.Civil(id), "empréstimo sem cobrança, compra nem alteração da frota civil");
+        }
+
         private static void TestarServico21NaSala(RedeKcp rede)
         {
             using var l = new Laboratorio(2, rede: rede, transito: true);

@@ -35,7 +35,7 @@ namespace CostaLivre
             3 => L("Load cargo at the depot and deliver it in a utility vehicle.", "Carregue no pátio e faça o frete com um utilitário."),
             4 => L("Recover a vehicle and take it to the service yard.", "Recolha um veículo e leve-o ao pátio de serviço."),
             5 => L("Take on a roadside repair assignment.", "Aceite um chamado de reparo na rua."),
-            _ => L("Respond to a call and bring the patient to safety.", "Atenda um chamado e leve o paciente a um local seguro.")
+            _ => L("Borrow the ambulance and bring the patient to the hospital.", "Pegue a ambulância e leve o paciente ao hospital.")
         };
 
         private Vector3 BaseProfissao21(int indice) => indice switch

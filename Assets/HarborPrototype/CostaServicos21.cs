@@ -15,6 +15,7 @@ namespace CostaLivre
             (condicao.Nivel() & 0xfff) >= DesgasteMinimo;
         private const float Parado = 1.2f;
         private static readonly Vector3 BaseDoHospital = new(15.75f, 0f, CostaInteriorPlan.Hospital.Entry.z);
+        internal static Vector3 VagaDaAmbulancia21 => BaseDoHospital + new Vector3(4.4f, 0f, -2f);
         // Pontos sobre faixas do sistema que já despacha o resgate local. O
         // passageiro espera na calçada adjacente, não no centro da faixa.
         private static readonly Vector3[] Chamados =
@@ -44,7 +45,7 @@ namespace CostaLivre
         private static bool Perto(Vector3 a, Vector3 b, float raio) =>
             Mathf.Abs(a.y - b.y) <= 1f && (a - b).sqrMagnitude <= raio * raio;
 
-        internal static bool NaBaseDoHospital(Vector3 p) => Perto(p, BaseDoHospital, 5.1f);
+        internal static bool NaBaseDoHospital(Vector3 p, float raio = 5.1f) => Perto(p, BaseDoHospital, raio);
 
         internal static Vector3 Alvo(int tipo, int rota, int etapa)
         {

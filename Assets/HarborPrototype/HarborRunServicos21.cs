@@ -15,6 +15,9 @@ namespace CostaLivre
         private CostaVehicle carroServico21;
         private HarborCharacter socorrido21;
         private GameObject sinalServico21;
+        private float etapaSocorroMudouEm;
+        private bool mostrarAlta21;
+        private Vector3 acessoAlta21;
         private float pagarServico21Em;
         private int servico21UltimoTipo = -1, servico21UltimaFase, servico21UltimaEtapa;
         private (int tipo, int etapa, int segundos, bool pt) chaveServico21 = (-1, 0, 0, false);
@@ -32,7 +35,8 @@ namespace CostaLivre
         }
 
         private bool Servico21Ativo => VistaServico21 is { } v && v.f is (int)Fase.EmCurso or (int)Fase.Pagando;
-        private static Vector3 PontoEntradaServico21(int tipo) => CostaServicos21.Base(tipo);
+        private static Vector3 PontoEntradaServico21(int tipo) => tipo == CostaServicos21.Emergencia ?
+            CostaServicos21.VagaDaAmbulancia21 : CostaServicos21.Base(tipo);
         private Vector3? PontoServico21 => VistaServico21 is { EmCurso: true } vista ?
             CostaServicos21.Alvo(vista.t, vista.r, vista.e) : null;
 
@@ -48,9 +52,35 @@ namespace CostaLivre
             indice = -1;
             if (!CanUseDrivingControls || vehicleMotion.Active || car.Wrecked || car.FuelBurning ||
                 car.AcrobaciaPendente || (tipo == CostaServicos21.Emergencia && car.IsBike)) return false;
+            if (tipo == CostaServicos21.Emergencia &&
+                car.VisualStyle == CostaVehicle.Style.Ambulancia)
+            {
+                indice = CostaVehicle.IndiceServico21(CostaVehicle.Style.Ambulancia, session.Online);
+                return (uint)indice < (uint)cars.Length && cars[indice] == car;
+            }
             indice = IndiceCivilDaCondicao();
             if (indice < 0) return false;
             return tipo != CostaServicos21.Mecanica || (CurrentOwnedVehicles & (1 << indice)) != 0;
+        }
+
+        private CostaVehicle AmbulanciaDisponivel21()
+        {
+            if (car != null || !grounded || crouching || rollClock > 0f || vehicleMotion.Active ||
+                Carga21Ativa || VistaCarga21?.p == 1 || !PodeFazerServico21 ||
+                !CostaServicos21.NaBaseDoHospital(player.transform.position, 8f))
+                return null;
+            int indice = CostaVehicle.IndiceServico21(CostaVehicle.Style.Ambulancia, session.Online);
+            if ((uint)indice >= (uint)cars.Length || cars[indice] is not { } ambulancia ||
+                !ambulancia.Root.gameObject.activeInHierarchy || ambulancia.Wrecked || ambulancia.FuelBurning ||
+                ambulancia.Speed > 1f || !CostaServicos21.NaBaseDoHospital(ambulancia.Root.position) ||
+                (player.transform.position - ambulancia.Root.position).sqrMagnitude > 3.25f * 3.25f ||
+                session.Online && (!session.CarRelevant(indice) || session.Cars[indice].driver != 0))
+                return null;
+            if (Physics.Linecast(player.transform.position + Vector3.up * .8f, ambulancia.Root.position + Vector3.up * .8f,
+                out RaycastHit obstrucao, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                !ambulancia.OwnsCollider(obstrucao.collider))
+                return null;
+            return ambulancia;
         }
 
         private int Servico21NaBase()
@@ -76,7 +106,8 @@ namespace CostaLivre
             {
                 ShowWorldNotice(tipo == CostaServicos21.Mecanica
                     ? L("Stop your own car in workshop bay B.", "Pare seu veículo próprio na vaga B da garagem.")
-                    : L("Bring a civilian car to the hospital access.", "Leve um carro civil ao acesso do hospital."));
+                    : L("Borrow the ambulance at the hospital or bring a civil car.",
+                        "Use a ambulância do hospital ou leve um carro civil."));
                 return;
             }
             if (tipo == CostaServicos21.Mecanica &&
@@ -114,6 +145,13 @@ namespace CostaLivre
                 return true;
             }
             if (Servico21Ativo) return false;
+            if (AmbulanciaDisponivel21() is { } emprestada)
+            {
+                if (session.Online) session.Request("prof_ambulancia_pegar");
+                else if (BeginSoloBoarding(emprestada))
+                    ShowWorldNotice(L("Ambulance on loan · Start your shift here.", "Ambulância emprestada · Comece o plantão aqui."));
+                return true;
+            }
             int tipo = Servico21NaBase();
             if (tipo < 0) return false;
             IniciarServico21(tipo);
@@ -147,14 +185,29 @@ namespace CostaLivre
             }
 
             var vista = VistaServico21;
+            bool mudou = vista != null &&
+                (servico21UltimoTipo != vista.t || servico21UltimaFase != vista.f || servico21UltimaEtapa != vista.e);
+            if (mudou && (vista.t != CostaServicos21.Emergencia || vista.f == (int)Fase.Falhou ||
+                vista.EmCurso && vista.e < 2))
+                mostrarAlta21 = false;
+            if (mudou && vista.t == CostaServicos21.Emergencia &&
+                vista.f is (int)Fase.Pagando or (int)Fase.Concluida &&
+                servico21UltimoTipo == CostaServicos21.Emergencia && servico21UltimaFase == (int)Fase.EmCurso &&
+                servico21UltimaEtapa == 2)
+            {
+                Vector3 acesso = CostaServicos21.Base(CostaServicos21.Emergencia) + Vector3.right * 3.7f;
+                if (car != null && car.TryBestExit(1, out _, out Vector3 saida)) acesso = saida;
+                acessoAlta21 = acesso;
+                mostrarAlta21 = true;
+                etapaSocorroMudouEm = Time.time;
+            }
             ApresentarServico21(vista);
             if (vista == null)
             {
                 servico21UltimoTipo = -1;
                 return;
             }
-            if (servico21UltimoTipo == vista.t && servico21UltimaFase == vista.f && servico21UltimaEtapa == vista.e)
-                return;
+            if (!mudou) return;
             servico21UltimoTipo = vista.t; servico21UltimaFase = vista.f; servico21UltimaEtapa = vista.e;
             switch ((Fase)vista.f)
             {
@@ -195,20 +248,56 @@ namespace CostaLivre
                     if (!sinalServico21.transform.position.Equals(alvo)) sinalServico21.transform.position = alvo;
                 }
             }
-            bool mostrar = emCurso && vista.t == CostaServicos21.Emergencia && vista.e < 2 &&
-                (player.transform.position - CostaServicos21.Paciente(vista.r)).sqrMagnitude < 80f * 80f;
+            if (vista == null) mostrarAlta21 = false;
+            bool naOcorrencia = emCurso && vista.t == CostaServicos21.Emergencia && vista.e < 2;
+            bool aBordo = emCurso && vista.t == CostaServicos21.Emergencia && vista.e == 2 &&
+                PilotoServico21(CostaServicos21.Emergencia, out int indice) && BancoDoSocorroLivre21(indice);
+            float decorrido = Time.time - etapaSocorroMudouEm;
+            bool alta = mostrarAlta21 && decorrido < 11.8f && vista?.t == CostaServicos21.Emergencia;
+            bool mostrar = naOcorrencia &&
+                (player.transform.position - CostaServicos21.Paciente(vista.r)).sqrMagnitude < 80f * 80f ||
+                aBordo || alta && (player.transform.position - acessoAlta21).sqrMagnitude < 48f * 48f;
             if (socorrido21 == null && mostrar)
-                socorrido21 = harbor.Person("Paciente do plantão", transform, CostaServicos21.Paciente(vista.r), new Color(.80f,.48f,.27f));
-            if (socorrido21 != null)
+                socorrido21 = harbor.Person("Paciente do plantão", transform, acessoAlta21, new Color(.80f,.48f,.27f));
+            if (socorrido21 == null) return;
+            if (socorrido21.Root.gameObject.activeSelf != mostrar) socorrido21.Root.gameObject.SetActive(mostrar);
+            if (!mostrar) return;
+            if (aBordo)
             {
-                if (socorrido21.Root.gameObject.activeSelf != mostrar) socorrido21.Root.gameObject.SetActive(mostrar);
-                if (mostrar)
-                {
-                    Vector3 ponto = CostaServicos21.Paciente(vista.r);
-                    if (!socorrido21.Root.position.Equals(ponto)) socorrido21.Root.position = ponto;
-                    socorrido21.Animate(HarborCharacter.Motion.Idle);
-                }
+                socorrido21.Root.SetPositionAndRotation(car.RaizOcupante(1), car.RotacaoCabine);
+                socorrido21.Passageiro(car);
             }
+            else if (alta)
+            {
+                Vector3 entrada = CostaInteriorPlan.Hospital.Entrance;
+                Vector3 lado = entrada + Vector3.back * 2.3f;
+                Vector3 canto = new(acessoAlta21.x, acessoAlta21.y, lado.z);
+                Vector3 posicao = decorrido < 1.15f ? Vector3.Lerp(acessoAlta21, canto, decorrido / 1.15f)
+                    : decorrido < 10.1f ? Vector3.Lerp(canto, lado, (decorrido - 1.15f) / 8.95f)
+                    : Vector3.Lerp(lado, entrada, (decorrido - 10.1f) / 1.7f);
+                Vector3 rumo = decorrido < 1.15f ? canto - acessoAlta21 : decorrido < 10.1f ? lado - canto : entrada - lado;
+                rumo.y = 0f;
+                socorrido21.Root.SetPositionAndRotation(posicao, rumo.sqrMagnitude > .01f ?
+                    Quaternion.LookRotation(rumo) : Quaternion.identity);
+                socorrido21.Animate(HarborCharacter.Motion.Walk);
+            }
+            else
+            {
+                Vector3 ponto = CostaServicos21.Paciente(vista.r);
+                if (!socorrido21.Root.position.Equals(ponto)) socorrido21.Root.position = ponto;
+                socorrido21.Animate(HarborCharacter.Motion.Idle);
+            }
+        }
+
+        private bool BancoDoSocorroLivre21(int indice)
+        {
+            if (!session.Online) return true;
+            // A presença de um passageiro humano ganha prioridade no mesmo
+            // banco. O progresso de resgate continua confirmado pelo anfitrião.
+            foreach (var pessoa in session.Players)
+                if (pessoa != null && pessoa.vehicle == indice && pessoa.seatIndex == 1)
+                    return false;
+            return true;
         }
 
         private string StatusServico21()
@@ -246,6 +335,8 @@ namespace CostaLivre
                 return textoConducao.Acao(use, acao);
             }
             if (Servico21Ativo) return "";
+            if (AmbulanciaDisponivel21() != null)
+                return textoConducao.Acao(use, L("Borrow ambulance", "Pegar ambulância emprestada"));
             int tipo = Servico21NaBase();
             return tipo >= 0 ? textoConducao.Acao(use, CostaServicos21.Nome(tipo)) : "";
         }

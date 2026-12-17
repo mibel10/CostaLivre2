@@ -6,13 +6,27 @@ namespace CostaLivre
     {
         internal CostaServicos21.Vista Servico21Recebido { get; private set; }
 
+        private static int AmbulanciaDoPlantao21 =>
+            global::CostaLivre.CostaVehicle.IndiceServico21(global::CostaLivre.CostaVehicle.Style.Ambulancia, true);
+
+        private bool PodePegarAmbulancia21(Peer peer, float agora, int indice)
+        {
+            if (!CanRunParkour(peer, agora) || peer.Pose.police || peer.Pose.mergulhando ||
+                HostUsesChaosRounds || indice < 0 || hostCars == null || (uint)indice >= (uint)hostCars.Length ||
+                !CostaServicos21.NaBaseDoHospital(peer.Pose.pos, 8f)) return false;
+            var ambulancia = hostCars[indice];
+            return ambulancia != null && ambulancia.driver == 0 && !ambulancia.wrecked && !ambulancia.fuelBurning &&
+                Mathf.Abs(ambulancia.speed) < 1f && CostaServicos21.NaBaseDoHospital(ambulancia.pos);
+        }
+
         private bool PilotoDoServico21(Peer peer, float agora, int tipo, out Vehicle veiculo)
         {
             veiculo = null;
             if (!PodeUsarProvas(peer, agora) || peer.Account == null || peer.Pose.police ||
                 peer.Pose.seatIndex != 0 || peer.Pose.ejetado || peer.Pose.doorCar >= 0 || hostCars == null) return false;
             int indice = peer.Pose.vehicle;
-            if (!CostaPostosVeiculares.Civil(indice) || (uint)indice >= (uint)hostCars.Length ||
+            bool ambulancia = tipo == CostaServicos21.Emergencia && indice >= 0 && indice == AmbulanciaDoPlantao21;
+            if ((!ambulancia && !CostaPostosVeiculares.Civil(indice)) || (uint)indice >= (uint)hostCars.Length ||
                 sceneVehicles == null || (uint)indice >= (uint)sceneVehicles.Length || sceneVehicles[indice] == null ||
                 (tipo == CostaServicos21.Mecanica && (peer.Account.ownedVehicles & (1 << indice)) == 0) ||
                 (tipo == CostaServicos21.Emergencia && sceneVehicles[indice].IsBike)) return false;
@@ -25,6 +39,16 @@ namespace CostaLivre
         {
             switch (msg.type)
             {
+                case "prof_ambulancia_pegar":
+                    int ambulancia = AmbulanciaDoPlantao21;
+                    // O identificador que chega pelo menu não escolhe o carro
+                    // nem o banco. Reuse embarque/alcance/porta autoritativos.
+                    if (agora >= peer.ProximoServico21 && PodePegarAmbulancia21(peer, agora, ambulancia))
+                    {
+                        peer.ProximoServico21 = agora + .5f;
+                        Handle(peer, new Frame { type = "enter", index = ambulancia }, agora);
+                    }
+                    return true;
                 case "prof_servico_cancelar":
                     peer.Servico21?.Cancelar();
                     return true;

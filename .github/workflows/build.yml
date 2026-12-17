@@ -267,8 +267,11 @@ jobs:
             Windows) echo "path=Builds/Windows" >> "$GITHUB_OUTPUT" ;;
             Xbox) echo "path=Builds/UWP/AppPackagesAppx" >> "$GITHUB_OUTPUT" ;;
             Linux)
-              tar -czf "Builds/CostaLivre2-Linux.tar.gz" -C "Builds/Linux" .
-              echo "path=Builds/CostaLivre2-Linux.tar.gz" >> "$GITHUB_OUTPUT"
+              # O editor em contêiner pode deixar Builds legível, mas somente para leitura.
+              pasta_pacote=$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP indisponível}/costalivre-linux.XXXXXXXX")
+              pacote="$pasta_pacote/CostaLivre2-Linux.tar.gz"
+              tar -czf "$pacote" -C "Builds/Linux" .
+              printf 'path=%s\n' "$pacote" >> "$GITHUB_OUTPUT"
               ;;
           esac
 

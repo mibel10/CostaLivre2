@@ -1,10 +1,14 @@
 """Fixtures estruturais. Não são jogadores Unity, instaladores nem assinaturas reais."""
+import os
+import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from textwrap import dedent
 from types import SimpleNamespace
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -105,6 +109,49 @@ class Pacotes(unittest.TestCase):
         (self.raiz / 'Linux/CostaLivre2.x86_64').chmod(0o600)
         with self.assertRaisesRegex(ValueError, 'bit de execução'):
             validar.validar(self.raiz, 'Linux')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Etapa Bash do GitHub Actions Linux')
+    def test_workflow_linux_empacota_builds_sem_escrita(self):
+        if os.geteuid() == 0:
+            self.skipTest('A reprodução de permissão exige usuário sem privilégios')
+        self.desktop('Linux')
+        builds = self.raiz / 'Builds'
+        builds.mkdir()
+        (self.raiz / 'Linux').rename(builds / 'Linux')
+        builds.chmod(0o555)
+        self.addCleanup(builds.chmod, 0o755)
+        self.assertFalse(os.access(builds, os.W_OK))
+        temporario = self.raiz / 'Temporários do runner'
+        temporario.mkdir()
+        saida = self.raiz / 'output'
+        repo = Path(validar.__file__).resolve().parents[3]
+        workflow = (repo / '.github/workflows/build.yml').read_text()
+        bloco = workflow.split('id: package\n', 1)[1].split('      - name:', 1)[0]
+        etapa = dedent(bloco.split('run: |\n', 1)[1])
+        verificador = self.raiz / 'Tools/QA/Pacotes/validar.py'
+        verificador.parent.mkdir(parents=True)
+        shutil.copyfile(validar.__file__, verificador)
+        env = dict(os.environ, PLATFORM='Linux', RUNNER_TEMP=str(temporario), GITHUB_OUTPUT=str(saida))
+        args = ['bash', '-e', '-o', 'pipefail', '-c', etapa]
+        ok = subprocess.run(args, cwd=self.raiz, env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        pacote = Path(saida.read_text().strip().removeprefix('path='))
+        self.assertEqual(pacote.name, 'CostaLivre2-Linux.tar.gz')
+        self.assertEqual(pacote.parent.parent, temporario)
+        self.assertFalse((builds / pacote.name).exists())
+        with tarfile.open(pacote, 'r:gz') as tar:
+            exe = tar.getmember('./CostaLivre2.x86_64')
+            self.assertTrue(exe.mode & 0o111)
+            self.assertEqual(tar.extractfile(exe).read(), elf())
+            self.assertEqual(tar.extractfile('./UnityPlayer.so').read(), elf())
+            self.assertEqual(tar.extractfile('./CostaLivre2_Data/globalgamemanagers').read(), b'x')
+
+        # Se o destino não existe, o workflow deve falhar sem publicar caminho.
+        saida.unlink()
+        erro = subprocess.run(args, cwd=self.raiz, env=dict(env, RUNNER_TEMP=str(temporario / 'inexistente')),
+                              text=True, capture_output=True, timeout=20)
+        self.assertNotEqual(erro.returncode, 0, erro.stdout)
+        self.assertFalse(saida.exists())
 
     def test_linux_chave_nao_pode_ir_para_tar(self):
         self.desktop('Linux')

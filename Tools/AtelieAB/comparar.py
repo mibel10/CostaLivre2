@@ -21,6 +21,7 @@ def extrair(classe, sha=None):
         return subprocess.check_output(["git", "show", sha + ":" + caminho.as_posix()],
                                        cwd=ROOT, encoding="utf-8")
 
+    leitor = arquivo("CostaLeitorDeMalhas").replace("UnityEngine.TextAsset", "Duble.Arquivo")
     bloco = arquivo("HarborBlockout.Atelie")
     figuras = arquivo("CostaFigurasReborn")
     pneu = arquivo("CostaOrlaModels.Superficies")
@@ -32,6 +33,7 @@ def extrair(classe, sha=None):
     fim_figura = figuras.index("\n        }", figuras.index("        private Mesh CosturarFigura")) + 10
     acabamentos = next(l for l in arquivo("HarborBlockout").splitlines() if 'internal enum Finish' in l)
     return f"""using UnityEngine;
+using CostaLeitorDeMalhas = {classe}Dados.CostaLivre.CostaLeitorDeMalhas;
 using Mesh = Duble.Malha;
 using Resources = Duble.Recursos;
 using Application = Duble.Dispositivo;
@@ -90,6 +92,9 @@ internal sealed class {classe}
         }}
         return cena.models;
     }}
+}}
+namespace {classe}Dados {{
+{leitor}
 }}"""
 
 
@@ -104,8 +109,6 @@ def main():
         p = Path(pasta)
         for classe, revisao in (("Antes", sha), ("Depois", None)):
             (p / (classe + ".cs")).write_text(extrair(classe, revisao), encoding="utf-8")
-        leitor = (ROOT / FONTES / "CostaLeitorDeMalhas.cs").read_text(encoding="utf-8")
-        (p / "Leitor.cs").write_text(leitor.replace("UnityEngine.TextAsset", "Duble.Arquivo"), encoding="utf-8")
         for fonte in ("CostaAvariaVisual.cs", "CostaAroDistante.cs"):
             shutil.copyfile(ROOT / FONTES / fonte, p / fonte)
         shutil.copyfile(TOOL / "Programa.cs", p / "Programa.cs")

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Duble;
 using UnityEngine;
@@ -124,8 +125,9 @@ Console.WriteLine($"Limites OK; {invalidos} entradas inválidas rejeitadas da me
 
 void Medir((string album, byte[] bytes, bool figura)[] albuns)
 {
-    long Alocar(Func<string, byte[], bool, List<Malha>> rotina, long[] porAlbum)
+    long Alocar(Func<string, byte[], bool, List<Malha>> rotina, long[] porAlbum, out double ms)
     {
+        long tempo = Stopwatch.GetTimestamp();
         long inicio = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < albuns.Length; i++)
         {
@@ -134,6 +136,7 @@ void Medir((string album, byte[] bytes, bool figura)[] albuns)
             GC.KeepAlive(rotina(album, bytes, figura));
             porAlbum[i] = GC.GetAllocatedBytesForCurrentThread() - parcial;
         }
+        ms = Stopwatch.GetElapsedTime(tempo).TotalMilliseconds;
         return GC.GetAllocatedBytesForCurrentThread() - inicio;
     }
 
@@ -141,17 +144,22 @@ void Medir((string album, byte[] bytes, bool figura)[] albuns)
     var porAlbumB = new long[albuns.Length];
     var antes = new long[15];
     var depois = new long[15];
+    var msA = new double[antes.Length];
+    var msB = new double[depois.Length];
     for (int i = -3; i < antes.Length; i++)
     {
         int j = Math.Max(0, i);
-        if (i % 2 == 0) antes[j] = Alocar(Antes.Preparar, porAlbumA);
-        depois[j] = Alocar(Depois.Preparar, porAlbumB);
-        if (i % 2 != 0) antes[j] = Alocar(Antes.Preparar, porAlbumA);
+        if (i % 2 == 0) antes[j] = Alocar(Antes.Preparar, porAlbumA, out msA[j]);
+        depois[j] = Alocar(Depois.Preparar, porAlbumB, out msB[j]);
+        if (i % 2 != 0) antes[j] = Alocar(Antes.Preparar, porAlbumA, out msA[j]);
     }
     for (int i = 0; i < albuns.Length; i++)
         Exigir(porAlbumA[i] > porAlbumB[i], "Sem redução em " + albuns[i].album);
     Array.Sort(antes);
     Array.Sort(depois);
+    Array.Sort(msA);
+    Array.Sort(msB);
+    Console.WriteLine($"Tempo decorrido .NET / varredura (mediana 15 pares): {msA[7]:F3} → {msB[7]:F3} ms.");
     Console.WriteLine($"Alocação .NET / varredura, sem GPU (mediana 15 pares): {antes[7]} → {depois[7]} B.");
     Exigir(depois[7] < antes[7], "Sem redução na alocação.");
 }

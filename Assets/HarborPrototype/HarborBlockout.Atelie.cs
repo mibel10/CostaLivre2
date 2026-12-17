@@ -81,20 +81,15 @@ namespace CostaLivre
                     peca.Indices = new ushort[m];
                     for (int i = 0; i < n; i++)
                     {
-                        peca.Posicoes[i] = new Vector3(leitor.ReadInt16(), leitor.ReadInt16(), leitor.ReadInt16()) * .001f;
-                        var normal = new Vector3(leitor.ReadInt16(), leitor.ReadInt16(), leitor.ReadInt16()) / 32767f;
+                        var ponto = leitor.ReadVerticeClm();
+                        peca.Posicoes[i] = new Vector3(ponto.Base.x, ponto.Base.y, ponto.Base.z) * .001f;
+                        var normal = new Vector3(ponto.Base.nx, ponto.Base.ny, ponto.Base.nz) / 32767f;
                         if (Mathf.Abs(normal.sqrMagnitude - 1f) > .002f)
                             throw new InvalidDataException("normal da malha");
                         peca.Normais[i] = normal;
-                        peca.Uv[i] = new Vector2(leitor.ReadInt16(), leitor.ReadInt16()) * .001f;
+                        peca.Uv[i] = new Vector2(ponto.u, ponto.v) * .001f;
                     }
-                    for (int i = 0; i < m; i++)
-                    {
-                        ushort vertice = leitor.ReadUInt16();
-                        if (vertice >= n)
-                            throw new InvalidDataException("índice de vértice");
-                        peca.Indices[i] = vertice;
-                    }
+                    leitor.ReadIndices(peca.Indices, n, "índice de vértice");
                     partes[grupo] = peca;
                 }
             }

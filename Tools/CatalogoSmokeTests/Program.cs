@@ -37,8 +37,23 @@ void Comparar(byte[] bytes)
                          BitConverter.SingleToInt32Bits(atual.ReadSingle()));
             int n = antigo.ReadUInt16(), m = album ? antigo.ReadUInt16() : antigo.ReadInt32();
             Conferir(atual.ReadUInt16() == n && (album ? atual.ReadUInt16() : atual.ReadInt32()) == m);
-            for (int c = 0; c < n * (album ? 8 : 6); c++) Conferir(antigo.ReadInt16() == atual.ReadInt16());
-            for (int c = 0; c < m; c++) Conferir(antigo.ReadUInt16() == atual.ReadUInt16());
+            for (int c = 0; c < n; c++)
+            {
+                var completo = album ? atual.ReadVerticeClm() : default;
+                var ponto = album ? completo.Base : atual.ReadVertice();
+                Conferir(antigo.ReadInt16() == ponto.x);
+                Conferir(antigo.ReadInt16() == ponto.y);
+                Conferir(antigo.ReadInt16() == ponto.z);
+                Conferir(antigo.ReadInt16() == ponto.nx);
+                Conferir(antigo.ReadInt16() == ponto.ny);
+                Conferir(antigo.ReadInt16() == ponto.nz);
+                if (!album) continue;
+                Conferir(antigo.ReadInt16() == completo.u);
+                Conferir(antigo.ReadInt16() == completo.v);
+            }
+            var indices = new ushort[m];
+            atual.ReadIndices(indices, n, "índice");
+            foreach (ushort indice in indices) Conferir(antigo.ReadUInt16() == indice);
             Conferir(antigo.BaseStream.Length - antigo.BaseStream.Position == atual.Restantes);
         }
     }
@@ -78,6 +93,27 @@ for (int n = 0; n < 4; n++)
     var leitor = new CostaLeitorDeMalhas(new byte[n]);
     try { leitor.ReadSingle(); Conferir(false); }
     catch (EndOfStreamException) { Conferir(leitor.Restantes == n); }
+}
+
+// Posições ímpares, UInt16 altos, leitura curta e primeiro índice inválido.
+var sequencia = new byte[] { 0, 0, 0, 255, 127, 126, 187, 42 };
+var altos = new ushort[3];
+var parcial = new CostaLeitorDeMalhas(sequencia.AsSpan(1));
+parcial.ReadIndices(altos, 47999, "índice");
+Conferir(altos[0] == 0 && altos[1] == 32767 && altos[2] == 47998 && parcial.ReadByte() == 42);
+try { new CostaLeitorDeMalhas(sequencia.AsSpan(1)).ReadIndices(altos, 47998, "limite"); Conferir(false); }
+catch (InvalidDataException e) { Conferir(e.Message == "limite"); }
+for (int n = 0; n < 16; n++)
+{
+    var dados = new byte[n];
+    try { new CostaLeitorDeMalhas(dados).ReadVerticeClm(); Conferir(false); }
+    catch (EndOfStreamException) { Conferir(true); }
+    if (n >= 12) continue;
+    try { new CostaLeitorDeMalhas(dados).ReadVertice(); Conferir(false); }
+    catch (EndOfStreamException) { Conferir(true); }
+    if (n >= 6) continue;
+    try { new CostaLeitorDeMalhas(dados).ReadIndices(altos, 47999, "índice"); Conferir(false); }
+    catch (EndOfStreamException) { Conferir(true); }
 }
 
 // O dublê simula uma cópia por leitura de bytes, não mede o alocador nativo da Unity.

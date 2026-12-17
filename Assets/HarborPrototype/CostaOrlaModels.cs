@@ -89,8 +89,9 @@ namespace CostaLivre
                     var uv = new Vector2[n];
                     for (int j = 0; j < n; j++)
                     {
-                        var v = new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) * .001f;
-                        var normal = new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) / 32767f;
+                        var ponto = reader.ReadVertice();
+                        var v = new Vector3(ponto.x, ponto.y, ponto.z) * .001f;
+                        var normal = new Vector3(ponto.nx, ponto.ny, ponto.nz) / 32767f;
                         if (v.sqrMagnitude > 16f || Mathf.Abs(normal.sqrMagnitude - 1f) > .002f)
                             throw new InvalidDataException("geometria");
                         vertices[j] = v;
@@ -102,13 +103,13 @@ namespace CostaLivre
                     // os índices. O restante já vem em UInt16, com até 18 mil vértices.
                     int[] triangles = k is 1 or 10 ? new int[m] : null;
                     ushort[] fixos = triangles == null ? new ushort[m] : null;
-                    for (int j = 0; j < m; j++)
-                    {
-                        ushort indice = reader.ReadUInt16();
-                        if (indice >= n) throw new InvalidDataException("índice");
-                        if (fixos != null) fixos[j] = indice;
-                        else triangles[j] = indice;
-                    }
+                    if (fixos != null) reader.ReadIndices(fixos, n, "índice");
+                    else
+                        for (int j = 0; j < m; j++)
+                        {
+                            triangles[j] = reader.ReadUInt16();
+                            if (triangles[j] >= n) throw new InvalidDataException("índice");
+                        }
                     if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
                     Vector4[] borda = k == 1 ? Laminar(ref vertices, ref normals, ref uv, ref triangles) : null;
                     var mesh = new Mesh { name = Labels[k] };

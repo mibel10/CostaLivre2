@@ -70,6 +70,10 @@ internal partial class CostaVehicle
     ociosos = trecho("HarborRun", "private bool CoastIdleVehicles(", "if (checkPedestrians &&") + "} return moved; }\n"
     combustao = trecho("CostaVehicleCombat", "internal bool TickCombat(", "internal void ApplyCombatState(")
     quadro = trecho("HarborRun", "bool pendingVehicleSync = false;", "\n            }\n")
+    # A guarda offline também atualiza as lojas. Extraia apenas a simulação
+    # da frota, sem acoplar a bancada de combustão ao saldo ou ao relógio civil.
+    quadro = "".join(linha for linha in quadro.splitlines(keepends=True)
+        if not linha.lstrip().startswith(("robberies.AplicarSaquePersistido(", "robberies.Refresh(")))
     (pasta / "Combustao.cs").write_text("""
 using UnityEngine;
 using Vector2 = CostaLivre.Comando;

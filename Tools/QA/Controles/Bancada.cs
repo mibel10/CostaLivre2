@@ -166,7 +166,9 @@ namespace CostaLivre
         private static string L(string en, string pt) => CostaText.L(en, pt);
         private class Carro { public bool IsBike; }
         private Carro car;
-        private bool travaDeAcaoAPe;
+        // A bancada injeta o consumo da ação; as regras de fuga pertencem à sessão.
+        private bool travaDeAcaoAPe, fugaConsumiuEntrada;
+        private bool InteragirFugaDaSala() => fugaConsumiuEntrada;
         private float buzinaEm;
         private int entregas, buzinas, retiradas;
         private InputAction buzina, holsterKey;
@@ -191,6 +193,9 @@ namespace CostaLivre
         private readonly object secondPlayer = new(), football;
         private readonly Sala minigames = new(), haptics = new();
         private bool esperandoControles, miraAlternadaP2, pausedForFocus, aplicativoSuspenso;
+        private bool duplaP1Teclado, splitScreenSuspendedForPhoto;
+        private int aplicacoesDaVista;
+        private void AplicarVistaDaDupla() => aplicacoesDaVista++;
         private float escalaAntesDosControles, escalaAntesDaSuspensao;
         private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
         private void LimitarControlesLocais() {}
@@ -223,6 +228,26 @@ namespace CostaLivre
                 secondPad.buttonSouth.wasPressedThisFrame = false;
                 Exigir(!AtualizarControlesLocais(), "2P continuou bloqueado depois da retomada");
             }
+            int vistas = aplicacoesDaVista;
+            splitScreenSuspendedForPhoto = true;
+            Exigir(!AtualizarControlesLocais() && aplicacoesDaVista == vistas,
+                "a tela dividida não deve recortar a câmera da foto");
+            splitScreenSuspendedForPhoto = false;
+            Exigir(!AtualizarControlesLocais() && aplicacoesDaVista == vistas + 1,
+                "restaurar a vista de P1 e P2 após a foto");
+
+            var mouse = Mouse.current;
+            duplaP1Teclado = true;
+            primeiroPad = null;
+            Mouse.current = null;
+            Gamepad.all[0].buttonSouth.wasPressedThisFrame = true;
+            Exigir(AtualizarControlesLocais() && esperandoControles && primeiroPad == null && Time.timeScale == 0f,
+                "um controle avulso não deve tomar o lugar do mouse ausente de P1");
+            Gamepad.all[0].buttonSouth.wasPressedThisFrame = false;
+            Mouse.current = new Mouse();
+            Exigir(AtualizarControlesLocais() && !esperandoControles && Time.timeScale == .75f,
+                "retomar P1 no teclado sem exigir dois controles");
+            Mouse.current = mouse;
             Time.timeScale = 1f;
         }
 
@@ -475,6 +500,15 @@ namespace CostaLivre
             atual.bindings.Reset();
             atual.AcionarAtalhosFixos();
             Exigir(atual.entregas == 1, "restaurar comandos deve recuperar G");
+            atual.session.Online = true;
+            atual.fugaConsumiuEntrada = true;
+            Teclas(Key.Digit0);
+            atual.AcionarAtalhosFixos();
+            Exigir(atual.retiradas == 0, "uma interação de fuga consumida não pode guardar a arma também");
+            atual.fugaConsumiuEntrada = false;
+            atual.AcionarAtalhosFixos();
+            Exigir(atual.retiradas == 1, "sem interação de fuga a ação volta a funcionar");
+            atual.session.Online = false;
             var teclado = Keyboard.current;
             Keyboard.current = null;
             atual.car = new();

@@ -37,7 +37,9 @@ namespace CostaLivre
             internal Color32 Cor;
             internal Vector3[] Posicoes, Normais;
             internal Vector2[] Uv;
-            internal int[] Indices;
+            // Os índices locais do CLM2 já são UInt16 e validados contra n < 48000.
+            // Não os expandir só para o Mesh voltar a usar 16 bits na carga.
+            internal ushort[] Indices;
         }
 
         internal static Dictionary<string, DadosDaPeca[]> LerAtelie(System.ReadOnlySpan<byte> bytes)
@@ -76,7 +78,7 @@ namespace CostaLivre
                     peca.Posicoes = new Vector3[n];
                     peca.Normais = new Vector3[n];
                     peca.Uv = new Vector2[n];
-                    peca.Indices = new int[m];
+                    peca.Indices = new ushort[m];
                     for (int i = 0; i < n; i++)
                     {
                         peca.Posicoes[i] = new Vector3(leitor.ReadInt16(), leitor.ReadInt16(), leitor.ReadInt16()) * .001f;
@@ -88,7 +90,7 @@ namespace CostaLivre
                     }
                     for (int i = 0; i < m; i++)
                     {
-                        int vertice = leitor.ReadUInt16();
+                        ushort vertice = leitor.ReadUInt16();
                         if (vertice >= n)
                             throw new InvalidDataException("índice de vértice");
                         peca.Indices[i] = vertice;
@@ -132,14 +134,22 @@ namespace CostaLivre
                             for (int i = 0; i < pecas.Length; i++)
                             {
                                 var d = modelo.Value[i];
+                                int[] pneu = null;
                                 if (d.Nome == "Tire" && d.Eixo is 1 or 2)
-                                    CostaOrlaModels.UvPneu(ref d.Posicoes, ref d.Normais, ref d.Uv, d.Indices, true);
+                                {
+                                    // A costura acrescenta vértices e reescreve os índices.
+                                    // Preserve a faixa inteira e o caminho original do pneu.
+                                    pneu = new int[d.Indices.Length];
+                                    for (int j = 0; j < pneu.Length; j++) pneu[j] = d.Indices[j];
+                                    CostaOrlaModels.UvPneu(ref d.Posicoes, ref d.Normais, ref d.Uv, pneu, true);
+                                }
                                 var malha = new Mesh { name = d.Nome };
                                 models.Add(malha);
                                 malha.vertices = d.Posicoes;
                                 malha.normals = d.Normais;
                                 malha.uv = d.Uv;
-                                malha.triangles = d.Indices;
+                                if (pneu != null) malha.triangles = pneu;
+                                else malha.SetTriangles(d.Indices, 0);
                                 malha.RecalculateTangents();
                                 // Somente os módulos de cenário precisam ficar legíveis
                                 // para a combinação por células e o streaming.

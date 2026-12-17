@@ -134,14 +134,15 @@ namespace CostaLivre
             var uv = new Vector2[n];
             var cores = new Color32[n];
             var pesos = new BoneWeight[n];
-            var indices = new int[m];
+            // Até 16 mil vértices no molde inteiro, já contando o deslocamento de cada peça.
+            var indices = new ushort[m];
             int v = 0, t = 0;
             bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
             foreach (var p in pecas)
             {
                 Color32 tinta = linear ? (Color32)((Color)p.Cor).linear : p.Cor;
                 foreach (int indice in p.Indices)
-                    indices[t++] = v + indice;
+                    indices[t++] = (ushort)(v + indice);
                 for (int i = 0; i < p.Posicoes.Length; i++, v++)
                 {
                     posicoes[v] = p.Posicoes[i] + p.Pivo;
@@ -165,7 +166,7 @@ namespace CostaLivre
             malha.colors32 = cores;
             malha.bindposes = bind;
             malha.boneWeights = pesos;
-            malha.triangles = indices;
+            malha.SetTriangles(indices, 0);
             malha.UploadMeshData(true);
             return malha;
         }

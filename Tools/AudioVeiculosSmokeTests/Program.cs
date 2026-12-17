@@ -189,6 +189,57 @@ Exigir(CostaSomInteracao.Interpretar(34) == Retorno.Atendimento &&
     CostaSomInteracao.Interpretar(0) == Retorno.Nenhuma && CostaSomInteracao.Interpretar(999) == Retorno.Nenhuma,
     "retornos independentes e aviso desconhecido");
 
+// Distinção audível vem da mesma lógica invocada por Drive no desktop e
+// no celular, mesmo sem a segunda voz de escape neste último.
+foreach (var estilo in frota)
+{
+    var l = new Leitura { Estilo = estilo, Limite = 40f, Velocidade = 17f, Pedal = .82f };
+    var antes = Ler(l);
+    for (int nivel = 1; nivel <= 3; nivel++)
+    {
+        l.NivelDeEscape = nivel;
+        var depois = new CostaSomDeConducao();
+        Exigir(!depois.Atualizar(l, .03f) && depois.Tom < antes.Tom && depois.Volume > antes.Volume,
+            "troca do escape perceptível na voz principal");
+        Exigir(depois.Escape > antes.Escape && depois.Escape <= .63f && depois.Volume <= .46f,
+            "ganho de escape audível sem saturar");
+        antes = depois;
+    }
+}
+foreach (int hz in new[] { 10, 30, 60, 120 })
+{
+    var som = new CostaSomDeConducao();
+    var l = new Leitura { Estilo = Style.Furia, Limite = 42f, Velocidade = 25f, Pedal = .90f, PressaoDoTurbo = .93f };
+    float dt = 1f / hz;
+    som.Atualizar(l, dt);
+    Exigir(som.Valvula == 0f, "sem válvula ao engatar");
+    float tomCarregado = som.Tom;
+    l.PressaoDoTurbo = 0f;
+    som.Atualizar(l, dt);
+    Exigir(tomCarregado > som.Tom, "assobio cresce com pressão");
+    som.Atualizar(l, dt); // sem pressão: não dispara
+    l.Pedal = 0f;
+    som.Atualizar(l, dt);
+    Exigir(som.Valvula == 0f, "alívio sem pressão não gera evento");
+    l.Pedal = .8f;
+    l.PressaoDoTurbo = .9f;
+    som.Atualizar(l, dt);
+    l.Pedal = 0f;
+    som.Atualizar(l, dt);
+    Exigir(som.Valvula == .9f, "um sopro ao soltar turbo carregado");
+    for (int i = 0; i < hz / 2; i++)
+    {
+        som.Atualizar(l, dt);
+        Exigir(som.Valvula == 0f, "sem repetição ao continuar soltando");
+    }
+    l.Pedal = .8f;
+    som.Atualizar(l, dt);
+    l.Velocidade = -5f;
+    l.Pedal = 0f;
+    som.Atualizar(l, dt);
+    Exigir(som.Valvula == 0f, "ré não solta válvula");
+}
+
 var loop = new CostaSomDeConducao();
 var carga = new Leitura { Estilo = Style.Vento, Limite = 60, Pedal = .8f, DanosAtras = .45f };
 long Ciclo()
@@ -197,6 +248,8 @@ long Ciclo()
     for (int i = 0; i < 100_000; i++)
     {
         carga.Velocidade = i % 61;
+        carga.NivelDeEscape = i % 4;
+        carga.PressaoDoTurbo = i % 2 == 0 ? .9f : 0f;
         loop.Atualizar(carga, 1f / 60f);
         loop.Rolar(carga.Velocidade, 1f / 60f, true, true);
     }

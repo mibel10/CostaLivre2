@@ -10,7 +10,8 @@ namespace CostaLivre
         internal struct Leitura
         {
             internal Estilo Estilo;
-            internal float Velocidade, Limite, Pedal, DanosNaFrente, DanosAtras;
+            internal float Velocidade, Limite, Pedal, DanosNaFrente, DanosAtras, PressaoDoTurbo;
+            internal int NivelDeEscape;
             internal bool VidroQuebrado, EmChamas, Nitro, Derrapando, Freando, Cabine;
         }
 
@@ -50,15 +51,33 @@ namespace CostaLivre
             _ => new(.74f, .45f, 1f, .12f, .72f)
         };
 
+        internal readonly struct AfinacaoDeEscape
+        {
+            internal readonly float Tom, Presenca, Filtro, Lado;
+            internal AfinacaoDeEscape(float tom, float presenca, float filtro, float lado)
+            { Tom = tom; Presenca = presenca; Filtro = filtro; Lado = lado; }
+        }
+
+        // Cada escapamento muda o timbre e a abertura, não o volume
+        // global. O original continua idêntico, inclusive nas motos.
+        internal static AfinacaoDeEscape PerfilDoEscape(int nivel) => nivel switch
+        {
+            1 => new(.86f, 1.22f, .45f, .61f),
+            2 => new(.80f, 1.47f, .37f, .495f),
+            3 => new(.76f, 1.68f, .30f, .38f),
+            _ => new(.92f, 1f, .52f, 0f)
+        };
+
         private static readonly float[] Faixas = { 0f, .17f, .33f, .52f, .73f, .90f, 1.15f };
         private bool iniciou, estavaEmRe;
-        private float pulso, fase, engateEm;
+        private float pulso, fase, engateEm, pedalAnterior, pressaoAnterior, valvulaEm;
         internal int Marcha { get; private set; }
         internal float Carga { get; private set; }
         internal float Cabine { get; private set; }
         internal float Tom { get; private set; }
         internal float Volume { get; private set; }
         internal float Escape { get; private set; }
+        internal float Valvula { get; private set; }
         internal float Posicao { get; private set; }
 
         private static float Normal(float valor) => float.IsFinite(valor) ? Math.Clamp(valor, 0f, 1f) : 0f;
@@ -95,6 +114,16 @@ namespace CostaLivre
             float rapidez = float.IsFinite(l.Velocidade) ? Math.Abs(l.Velocidade) : 0f;
             float v = l.Limite > 0f ? Normal(rapidez / l.Limite) : 0f;
             Carga = l.Pedal * l.Velocidade < 0f || (l.Freando && !l.Derrapando) ? 0f : Normal(Math.Abs(l.Pedal));
+            float pedal = Normal(l.Pedal);
+            float pressao = Normal(l.PressaoDoTurbo);
+            // Somente a transição de soltar o acelerador com a turbina cheia.
+            // Sem rajada na entrada, parada, marcha a ré ou troca do ouvinte.
+            valvulaEm = Math.Max(0f, valvulaEm - dt);
+            Valvula = iniciou && !l.EmChamas && !re && rapidez > 3f && pedal < .14f &&
+                pedalAnterior > .45f && pressaoAnterior > .50f && valvulaEm == 0f ? pressaoAnterior : 0f;
+            if (Valvula > 0f) valvulaEm = .38f;
+            pedalAnterior = pedal;
+            pressaoAnterior = pressao;
             Posicao = perfil.Posicao;
             int antes = Marcha;
             Marcha = re ? 0 : SelecionarMarcha(v, antes);
@@ -119,8 +148,18 @@ namespace CostaLivre
             Volume = (.085f + v * .095f + Carga * .125f + (l.Nitro ? .028f : 0f))
                 * perfil.Ganho * (moto ? .86f : 1f) * (1f - .27f * pulso)
                 * (1f - .29f * falha) * (1f - .24f * Cabine);
-            Escape = moto ? 0f : (.10f + Carga * .22f) * (.48f + v * .52f) * (1f - pulso * .71f)
+            Escape = moto && l.NivelDeEscape == 0 ? 0f : (.10f + Carga * .22f) * (.48f + v * .52f) * (1f - pulso * .71f)
                 * (1f - Cabine * .68f) * (1f + Normal(l.DanosAtras) * .23f);
+            if (l.NivelDeEscape > 0)
+            {
+                var afinacao = PerfilDoEscape(l.NivelDeEscape);
+                // O celular também ouve a diferença sem uma segunda voz em loop.
+                Tom = Math.Max(.55f, Tom + (afinacao.Tom - .92f) * (.32f + .62f * Carga));
+                Volume = Math.Min(.46f, Volume * (1f + (afinacao.Presenca - 1f) * .33f * Carga));
+                Escape = Math.Min(.63f, Escape * afinacao.Presenca * (moto ? .72f : 1f));
+            }
+            if (pressao > 0f && !l.EmChamas)
+                Tom = Math.Min(1.58f, Tom + .065f * pressao * pedal * (1f - .55f * Cabine));
             return engate;
         }
 

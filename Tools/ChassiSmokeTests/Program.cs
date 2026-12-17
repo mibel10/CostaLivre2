@@ -234,9 +234,11 @@ float piorProjecao = 0f;
 foreach (var tipo in frota)
 foreach (int quadros in new[] { 5, 6, 10, 12, 15 })
 foreach (bool aposNitro in new[] { false, true })
+foreach (int acerto in new[] { 0, 1, 2, 3 })
 {
-    float teto = MotorOriginal(tipo).Final;
-    var carro = new Carro(tipo, teto * (aposNitro ? NitroSpeedMultiplier : 1f));
+    var carro = new Carro(tipo, 0f, acerto);
+    float teto = carro.Parametros.Final;
+    carro.V = teto * (aposNitro ? NitroSpeedMultiplier : 1f);
     for (int i = 0; i < 180; i += quadros)
     {
         float x = carro.X, z = carro.Z, yaw = carro.Yaw;
@@ -298,6 +300,86 @@ foreach (var estilo in frota)
         vertical.Avancar(dt, 18f, 0f, mola, amortecedor, true) == 0f, "sem impulso residual após corte ou voo");
 }
 
+// Dia 19: o torque enche sob carga, mas nunca aumenta o limite que o
+// anfitrião já conhecia. Teste etapas no motor/chassi de todos os modelos.
+foreach (var estilo in frota)
+foreach (int hz in new[] { 30, 60, 120 })
+{
+    var h = CategoryHandling(estilo);
+    var b = Distribuicao(estilo);
+    var motor = MotorOriginal(estilo);
+    float ultimaSaida = 0f;
+    for (int nivel = 0; nivel <= 3; nivel++)
+    {
+        var rotor = new Turbina();
+        float v = 0f, direcao = 0f, deriva = 0f, passo = 1f / hz;
+        float nominal = motor.Motor * (1f + .1f * nivel);
+        bool moto = estilo is Style.StreetBike or Style.Cruiser or Style.Flecha;
+        for (int i = 0; i < hz * 5; i++)
+        {
+            bool freio = i >= hz * 4;
+            bool nitro = i >= hz * 3 && !freio;
+            rotor.Avancar(nivel, v, motor.Final, 1f, freio, passo);
+            float antes = v;
+            var p = new ParametrosDeMarcha(motor.Final, nominal * EntregaDoMotor(nivel, rotor.Pressao),
+                BrakeAcceleration * h.Brakes, motor.Direcao, 1f, 0f, moto, false,
+                RespostaDosAros(nivel), RecuperacaoDoAcerto(nivel));
+            var trecho = Integrar(h, b, p, seco, ref v, ref direcao, ref deriva,
+                passo, 0f, 1f, freio, nitro, 0f, predicaoDeRede: true);
+            Exigir(rotor.Pressao is >= 0f and <= 1f && Math.Abs(trecho.Giro) <= .00001f, "pressão estável e giro conservado");
+            float tetoDeAceleracao = nominal * (nitro ? NitroAccelerationMultiplier : 1f) * passo;
+            Exigir(v - antes <= tetoDeAceleracao + .00012f &&
+                v <= motor.Final * NitroSpeedMultiplier + .00012f, "teto de aceleração/rede e nitro");
+            if (i == hz / 2)
+            {
+                Exigir(v > ultimaSaida, "cada estágio melhora a saída fria");
+                ultimaSaida = v;
+            }
+        }
+        Exigir(rotor.Pressao == 0f, "freada descarrega a turbina");
+    }
+}
+var rua = new Turbina();
+var pista = new Turbina();
+rua.Avancar(1, 12f, 40f, 1f, false, .04f);
+pista.Avancar(3, 12f, 40f, 1f, false, .04f);
+Exigir(rua.Pressao > pista.Pressao && pista.Pressao > 0f, "turbina menor enche mais cedo");
+Exigir(pista.Ler(0) == 0f && pista.Ler(3) > 0f, "troca de motor invalida pressão imediatamente");
+pista.Reconfigurar(3);
+Exigir(pista.Ler(3) > 0f, "outra peça não altera o nível do motor");
+pista.Reconfigurar(0);
+pista.Reconfigurar(3);
+Exigir(pista.Ler(3) == 0f, "reverter instalação sem Drive não ressuscita a pressão");
+pista.Avancar(0, 20f, 40f, 1f, false, .04f);
+Exigir(pista.Pressao == 0f, "remover turbo não conserva pressão");
+pista.Avancar(3, -4f, 40f, -1f, false, .04f);
+pista.Avancar(3, float.PositiveInfinity, 40f, 1f, false, .04f);
+Exigir(pista.Pressao == 0f && EntregaDoMotor(1, float.NaN) == EntregaDoMotor(1, 0f), "ré e entradas não finitas");
+Exigir(RespostaDosAros(0) == 1f && AmortecimentoDoAcerto(0) == 1f &&
+    RolagemDoAcerto(0) == 1f && RecuperacaoDoAcerto(0) == 1f && EntregaDoMotor(0, 0f) == 1f,
+    "original preservado");
+
+(float volante, float deriva, float giro) ManobraComAcerto(int aro, int suspensao)
+{
+    var h = CategoryHandling(Style.Sedan);
+    var b = Distribuicao(Style.Sedan);
+    float v = 14f, volante = 0f, deriva = 7f;
+    var p = new ParametrosDeMarcha(21f, 8f, 20f, 1.12f, 1f, 0f, false, false,
+        RespostaDosAros(aro), RecuperacaoDoAcerto(suspensao));
+    var trecho = Integrar(h, b, p, seco, ref v, ref volante, ref deriva,
+        .04f, .34f, .9f, false, false, 0f);
+    Exigir(Math.Abs(trecho.Giro) <= Math.Min(155f * p.Direcao * .04f, trecho.Distancia * 23f * p.Direcao) + .001f,
+        "aro/suspensão não alargam teto angular");
+    return (volante, deriva, trecho.Giro);
+}
+var original = ManobraComAcerto(0, 0);
+var forjada = ManobraComAcerto(2, 0);
+var pistaFirme = ManobraComAcerto(0, 3);
+Exigir(forjada.volante > original.volante && forjada.giro > original.giro, "aro responde sem mudar limite de direção");
+Exigir(Math.Abs(pistaFirme.deriva) < Math.Abs(original.deriva) &&
+    AmortecimentoDoAcerto(3) > AmortecimentoDoAcerto(2) && RolagemDoAcerto(3) < RolagemDoAcerto(2),
+    "suspensão recupera a deriva e reduz rolagem");
+
 var bancada = new Carro(Style.Vento, 0f);
 long inicio = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 100000; i++) bancada.Mover(1f / 60f, .84f, 1f, false, seco);
@@ -312,15 +394,19 @@ struct Carro
     public readonly Balanco Carga;
     public readonly ParametrosDeMarcha Parametros;
 
-    public Carro(Style tipo, float velocidade)
+    public Carro(Style tipo, float velocidade, int acerto = 0)
     {
         this = default;
         V = velocidade;
         var motor = MotorOriginal(tipo);
         Perfil = CategoryHandling(tipo);
         Carga = Distribuicao(tipo);
-        Parametros = new ParametrosDeMarcha(motor.Final, motor.Motor, BrakeAcceleration * Perfil.Brakes,
-            motor.Direcao, 1f, 0, tipo is Style.Cruiser or Style.StreetBike, false);
+        Parametros = new ParametrosDeMarcha(motor.Final * (1f + .065f * acerto),
+            motor.Motor * (1f + .10f * acerto + .035f * acerto),
+            BrakeAcceleration * Perfil.Brakes * (1f + .115f * acerto), motor.Direcao,
+            Math.Min(1.25f, 1f + .065f * acerto + .045f * acerto), 0,
+            tipo is Style.Cruiser or Style.StreetBike or Style.Flecha, false,
+            RespostaDosAros(acerto), RecuperacaoDoAcerto(acerto));
     }
 
     public MovimentoDeChassi Mover(float dt, float x, float y, bool freio, PisoDosEixos piso,

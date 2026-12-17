@@ -583,8 +583,15 @@ namespace CostaLivre
             float passagem = keep ? EfeitoDePassagem(motor.DistanciaAnterior, distancia, Time.unscaledDeltaTime) : 1f;
             motor.DistanciaAnterior = distancia;
             float rotacao = (baseDoMotor + speed * (car.IsBike ? .72f : .83f)) * passagem;
-            motor.Pitch = Mathf.Lerp(motor.Pitch, rotacao, blend);
             float gain = motor.Gain * (.71f + speed * .41f);
+            int escape = car.NivelDeEscape;
+            if (escape > 0)
+            {
+                var afinacao = CostaSomDeConducao.PerfilDoEscape(escape);
+                rotacao *= 1f + (afinacao.Tom - .92f) * .55f;
+                gain *= 1f + (afinacao.Presenca - 1f) * .29f * speed;
+            }
+            motor.Pitch = Mathf.Lerp(motor.Pitch, rotacao, blend);
             if (keep && !motor.Voice.Playing)
             {
                 AudioClip clip = AmostraDeMotor(car);

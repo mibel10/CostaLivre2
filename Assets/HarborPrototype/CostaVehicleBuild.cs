@@ -236,6 +236,9 @@ namespace CostaLivre
                     new(0.085f, 0.22f, 0.085f), new Color(0.14f, 0.62f, 0.96f), finish: HarborBlockout.Finish.Metal);
                 bottle.transform.localRotation = Quaternion.Euler(0, 0, 90);
             }
+            // Trocar motor (inclusive desfazer uma cotação) invalida a pressão;
+            // pintar ou instalar outra peça não descarrega uma turbina ativa.
+            turbina.Reconfigurar(Option(build, BuildPart.Engine));
             appliedBuild = build;
             multiplicadorPneu = 1f + Option(build, BuildPart.Tires) * .028f;
             ApoiarPneus(0f);

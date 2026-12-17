@@ -214,13 +214,59 @@ namespace CostaLivre
             }
         }
 
+        // O pacote já usa os 64 bits: os níveis existentes de motor são os
+        // estágios da turbina. A pressão só governa a entrega daquele bônus;
+        // o limite que o anfitrião usa continua sendo a potência nominal.
+        internal struct Turbina
+        {
+            private int nivelAnterior;
+            internal float Pressao { get; private set; }
+            internal float Ler(int nivel) => nivel == nivelAnterior ? Pressao : 0f;
+
+            internal void Reconfigurar(int nivel)
+            {
+                if (nivel == nivelAnterior) return;
+                nivelAnterior = nivel;
+                Pressao = 0f;
+            }
+
+            internal void Avancar(int nivel, float velocidade, float maxima, float pedal, bool freando, float dt)
+            {
+                Reconfigurar(nivel);
+                if (nivel <= 0) return;
+                if (!(dt > 0f) || !float.IsFinite(dt)) return;
+                float alvo = 0f;
+                if (!freando && velocidade >= 0f && maxima > 0f && pedal > .12f &&
+                    float.IsFinite(velocidade) && float.IsFinite(maxima) && float.IsFinite(pedal))
+                {
+                    // A turbina de rua enche mais cedo. As maiores respiram
+                    // melhor no trecho rápido, sem dar tranco na largada.
+                    float fim = nivel == 1 ? .28f : nivel == 2 ? .35f : .43f;
+                    float giro = Math.Clamp((velocidade / maxima - .04f) / (fim - .04f), 0f, 1f);
+                    alvo = (.18f + .82f * giro) * Math.Clamp((pedal - .12f) / .88f, 0f, 1f);
+                }
+                float taxa = alvo < Pressao ? 7.5f : nivel == 1 ? 4.7f : nivel == 2 ? 3.6f : 2.8f;
+                float passo = taxa * Math.Min(dt, .12f);
+                Pressao += Math.Clamp(alvo - Pressao, -passo, passo);
+            }
+        }
+
+        internal static float EntregaDoMotor(int nivelTurbo, float pressao) =>
+            1f - .025f * Math.Clamp(nivelTurbo, 0, 3) *
+                (1f - (float.IsFinite(pressao) ? Math.Clamp(pressao, 0f, 1f) : 0f));
+
+        internal static float RespostaDosAros(int nivel) => 1f + .08f * Math.Clamp(nivel, 0, 3);
+        internal static float AmortecimentoDoAcerto(int nivel) => 1f + .12f * Math.Clamp(nivel, 0, 3);
+        internal static float RolagemDoAcerto(int nivel) => 1f - .08f * Math.Clamp(nivel, 0, 3);
+        internal static float RecuperacaoDoAcerto(int nivel) => 1f + .07f * Math.Clamp(nivel, 0, 3);
+
         internal readonly struct ParametrosDeMarcha
         {
-            internal readonly float Final, Motor, Freio, Direcao, Aderencia, Desvio;
+            internal readonly float Final, Motor, Freio, Direcao, Aderencia, Desvio, Resposta, Recuperacao;
             internal readonly bool Moto, PneuDanificado;
 
             internal ParametrosDeMarcha(float final, float motor, float freio, float direcao,
-                float aderencia, float desvio, bool moto, bool pneuDanificado)
+                float aderencia, float desvio, bool moto, bool pneuDanificado, float resposta = 1f, float recuperacao = 1f)
             {
                 Final = final;
                 Motor = motor;
@@ -228,6 +274,8 @@ namespace CostaLivre
                 Direcao = direcao;
                 Aderencia = aderencia;
                 Desvio = desvio;
+                Resposta = resposta;
+                Recuperacao = recuperacao;
                 Moto = moto;
                 PneuDanificado = pneuDanificado;
             }
@@ -280,9 +328,11 @@ namespace CostaLivre
             float atritoFreando = traseira + (dianteira - traseira) * pesoFreando;
             float atritoCurva = dianteira * .65f + traseira * .35f;
             float curva = ForcaEmCurva(p.Moto, h.Cornering, atritoCurva);
-            float virar = 1f - MathF.Exp(-passo * h.SteeringResponse);
-            float contrariar = 1f - MathF.Exp(-passo * h.SteeringResponse * 1.45f);
-            float resposta = 1f - MathF.Exp(-passo * (3.5f + 7.5f * Math.Min(1f, traseira)) * h.Recovery);
+            float giroDosAros = h.SteeringResponse * p.Resposta;
+            float posDeriva = h.Recovery * p.Recuperacao;
+            float virar = 1f - MathF.Exp(-passo * giroDosAros);
+            float contrariar = 1f - MathF.Exp(-passo * giroDosAros * 1.45f);
+            float resposta = 1f - MathF.Exp(-passo * (3.5f + 7.5f * Math.Min(1f, traseira)) * posDeriva);
             float lateral = 0f, longitudinal = 0f;
             float maximoPorMetro = YawPerMeter * p.Direcao;
 
@@ -291,7 +341,7 @@ namespace CostaLivre
                 float anterior = Math.Abs(velocidade);
                 bool deMao = freio && velocidade > 7f && Math.Abs(pedido) > .48f && pedal >= 0f;
                 float forca;
-                if (deMao) forca = CostaConducao.PerdaEmDeriva(deriva, traseira, h.Recovery);
+                if (deMao) forca = CostaConducao.PerdaEmDeriva(deriva, traseira, posDeriva);
                 else if (freio || inverter)
                 {
                     // Reserva esforço para o esterço durante a frenagem combinada.
@@ -304,7 +354,7 @@ namespace CostaLivre
                 else
                 {
                     float potencia = pedal > 0f ? h.PowerAt(anterior / Math.Max(limite, 1f)) : 1f;
-                    forca = motor * potencia * CostaConducao.Tracao(deriva, motriz, h.Recovery);
+                    forca = motor * potencia * CostaConducao.Tracao(deriva, motriz, posDeriva);
                 }
                 // O host desconta 3,5 m/s² do excedente ao terminar o nitro.
                 // Reserve ainda 0,1 m/s (quantização das duas pontas) a 12 Hz.

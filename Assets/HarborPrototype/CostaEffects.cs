@@ -12,7 +12,7 @@ namespace CostaLivre
             Jump = 3, Land, Roll, Lock, DoorOpen, DoorShut, Mount, Brake,
             Equip, PanelOpen, PanelClose, Loot, Sale, Purchase, Alert, Cuffs, Reward, CarEngine, BikeEngine,
             Concrete, MetalHit, Wood, Glass, Earth, Blast, Incoming, Hurt, ReloadOut, ReloadIn, ReloadDone, LiftChime,
-            Wasted, Discovery, Thunder, Buzina, Batimento
+            Wasted, Discovery, Thunder, Buzina, Batimento, ValvulaTurbo
         }
 
         internal struct Footfalls
@@ -37,9 +37,9 @@ namespace CostaLivre
         }
 
         private const int Rate = 22050;
-        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Batimento + 1];
-        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.Batimento + 1];
-        private readonly bool[] consultouAmostra = new bool[(int)Cue.Batimento + 1];
+        private readonly AudioClip[] bank = new AudioClip[(int)Cue.ValvulaTurbo + 1];
+        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.ValvulaTurbo + 1];
+        private readonly bool[] consultouAmostra = new bool[(int)Cue.ValvulaTurbo + 1];
         private float[] tentarSinteseEm;
         private readonly AudioSource[] feedback = new AudioSource[4];
         private readonly CostaSpatialAudio spatialAudio;
@@ -49,7 +49,7 @@ namespace CostaLivre
         private readonly CostaSpatialAudio.Voice engine;
         private readonly CostaSpatialAudio.Voice exhaust;
         private AudioClip exhaustClip;
-        private float exhaustGain;
+        private float exhaustGain, exhaustPitch, exhaustFilter = .52f;
         private AudioClip engineClip;
         private float engineGain;
         private float enginePitch = .75f;
@@ -244,7 +244,7 @@ namespace CostaLivre
         private static CostaAudioMix.Canal CanalDoCue(Cue cue) => cue switch
         {
             Cue.Jump or Cue.Land or Cue.Roll or Cue.Mount => CostaAudioMix.Canal.Personagem,
-            Cue.Brake or Cue.CarEngine or Cue.BikeEngine or Cue.Buzina => CostaAudioMix.Canal.Veiculos,
+            Cue.Brake or Cue.CarEngine or Cue.BikeEngine or Cue.Buzina or Cue.ValvulaTurbo => CostaAudioMix.Canal.Veiculos,
             Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.Reward or Cue.Discovery
                 => CostaAudioMix.Canal.Interface,
             Cue.Thunder => CostaAudioMix.Canal.Ambiente,
@@ -276,8 +276,8 @@ namespace CostaLivre
             return impulse;
         }
 
-        private readonly float[] repetirEm = new float[(int)Cue.Batimento + 1];
-        private readonly Vector3[] ultimaFonte = new Vector3[(int)Cue.Batimento + 1];
+        private readonly float[] repetirEm = new float[(int)Cue.ValvulaTurbo + 1];
+        private readonly Vector3[] ultimaFonte = new Vector3[(int)Cue.ValvulaTurbo + 1];
 
         internal void PlayAt(Cue cue, Vector3 point, float volume)
         {
@@ -541,6 +541,7 @@ namespace CostaLivre
             {
                 Estilo = vehicle.VisualStyle, Velocidade = vehicle.SignedSpeed, Limite = vehicle.TopSpeed,
                 Pedal = throttle, Freando = vehicle.RiscandoAoFrear, Nitro = nitroActive, Derrapando = drifting,
+                PressaoDoTurbo = vehicle.PressaoDoTurbo, NivelDeEscape = vehicle.NivelDeEscape,
                 DanosNaFrente = danos.x, DanosAtras = danos.y, EmChamas = vehicle.FuelBurning,
                 VidroQuebrado = vehicle.GlassMask != 0,
                 Cabine = Mathf.Abs(local.x) < 1.05f && Mathf.Abs(local.z) < 1.48f && local.y > .24f && local.y < 2f
@@ -569,6 +570,9 @@ namespace CostaLivre
             engine.Move(motor, engineGain, enginePitch);
             engine.Update(spatialAudio, blend, .12f);
             if (exhaust != null) AtualizarEscapeSonoro(vehicle, local, blend);
+            if (somDaVia.Valvula > 0f)
+                spatialAudio.Play(Get(Cue.ValvulaTurbo), motor, .115f * somDaVia.Valvula * (1f - .60f * cabine),
+                    2.4f, 19f, 135, .81f + .27f * somDaVia.Valvula, CostaAudioMix.Canal.Veiculos);
             if (engate)
                 spatialAudio.Play(Get(Cue.Lock), carro.TransformPoint(new Vector3(0f, .52f, 0f)),
                     .060f + .048f * cabine, 3f, 14f, 139, vehicle.IsBike ? 1.04f : .76f, CostaAudioMix.Canal.Veiculos);
@@ -590,14 +594,23 @@ namespace CostaLivre
         {
             Vector3 pos = exhaust.Position;
             float target = 0f;
-            if (vehicle != null && !vehicle.IsBike && engineClip != null)
+            if (vehicle != null && engineClip != null)
             {
+                var afinacao = CostaSomDeConducao.PerfilDoEscape(vehicle.NivelDeEscape);
                 float paraTras = Mathf.Clamp01(.5f - .12f * ouvinteLocal.z);
                 target = engineGain * somDaVia.Escape * Mathf.Lerp(.24f, 1f, paraTras);
-                pos = vehicle.Root.TransformPoint(new Vector3(0, .32f, -.46f * vehicle.BodyLength));
+                if (!vehicle.IsBike || target > 0f)
+                {
+                    float lado = vehicle.IsBike ? .29f : afinacao.Lado;
+                    float altura = vehicle.IsBike ? .41f : .32f;
+                    float cauda = vehicle.IsBike ? -.82f : -.46f * vehicle.BodyLength;
+                    pos = vehicle.Root.TransformPoint(new Vector3(lado, altura, cauda));
+                }
+                exhaustPitch = enginePitch * afinacao.Tom;
+                exhaustFilter = afinacao.Filtro;
                 if (target > .008f && (!exhaust.Playing || exhaustClip != engineClip))
                 {
-                    exhaust.Play(engineClip, pos, 0f, 2.8f, 25f, 104, enginePitch * .92f, true,
+                    exhaust.Play(engineClip, pos, 0f, 2.8f, 25f, 104, exhaustPitch, true,
                         spatialAudio, CostaAudioMix.Canal.Veiculos);
                     exhaustClip = engineClip;
                 }
@@ -611,11 +624,11 @@ namespace CostaLivre
                 exhaustGain = 0f;
                 return;
             }
-            exhaust.AtenuarPeloAr(.52f + .38f * somDaVia.Cabine);
+            exhaust.AtenuarPeloAr(exhaustFilter + .38f * somDaVia.Cabine);
             if (vehicle != null)
                 exhaust.EnviarParaSala(CostaSomDeConducao.RetornoDaSala(spatialAudio.Enclosure,
                     somDaVia.Cabine, somDaVia.Carga, escape: true));
-            exhaust.Move(pos, exhaustGain, enginePitch * .92f);
+            exhaust.Move(pos, exhaustGain, exhaustPitch);
             exhaust.Update(spatialAudio, blend, .22f);
         }
 
@@ -782,6 +795,7 @@ namespace CostaLivre
                 Cue.Discovery => 1.24f,
                 Cue.Thunder => 2.6f,
                 Cue.Buzina => .33f,
+                Cue.ValvulaTurbo => .22f,
                 Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone => .13f,
                 _ => 1f
             };
@@ -831,6 +845,8 @@ namespace CostaLivre
                         * Fade(time, 21) * Mathf.Clamp01(time * 53),
                     Cue.Blast => (.87f * low + .51f * Wave(time, 66 - 72 * time)) * Fade(time, 8)
                         + .35f * high * Fade(time, 20),
+                    Cue.ValvulaTurbo => (.41f * high + .20f * low +
+                        .19f * Wave(time, 2020f - 3300f * time)) * Fade(time, 17f),
                     Cue.Buzina => (.44f * Wave(time, 381f) + .36f * Wave(time, 454f) +
                         .09f * Wave(time, 762f)) * Mathf.Clamp01(time * 70f),
                     Cue.Thunder => (.74f * low + .28f * Wave(time, 37f) + .15f * Wave(time, 53f))

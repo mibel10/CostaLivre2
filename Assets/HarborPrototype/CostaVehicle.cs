@@ -1,4 +1,5 @@
 using UnityEngine;
+using TipoDeAcerto = CostaLivre.CostaBuildTuning.Part;
 
 namespace CostaLivre
 {
@@ -162,6 +163,9 @@ namespace CostaLivre
             _ => 1f
         };
 
+        private Turbina turbina;
+        internal float PressaoDoTurbo => turbina.Ler(CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine));
+        internal int NivelDeEscape => CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Exhaust);
         internal float NitroCharge { get; private set; } = 1f;
         internal bool NitroActive { get; private set; }
         internal bool HasNitro => CostaBuildTuning.HasNitro(appliedBuild);
@@ -973,6 +977,7 @@ namespace CostaLivre
             Drifting = RiscandoAoFrear = false;
             PoseSteering();
             NitroActive = false;
+            turbina = default;
         }
 
         internal float TopSpeed => SpeedForBuild(appliedBuild);
@@ -984,7 +989,8 @@ namespace CostaLivre
         internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build)
         {
             float aderencia = TireGripForBuild(build, 1f);
-            return (SpeedForBuild(build) * 3.6f, AccelerationForBuild(build) * handling.PowerAt(0f) * Mathf.Lerp(.64f, 1f, aderencia),
+            float motorFrio = AccelerationForBuild(build) * EntregaDoMotor(CostaBuildTuning.Option(build, TipoDeAcerto.Engine), 0f);
+            return (SpeedForBuild(build) * 3.6f, motorFrio * handling.PowerAt(0f) * Mathf.Lerp(.64f, 1f, aderencia),
                 BrakePowerForBuild(build) * aderencia, CorneringForGrip(aderencia));
         }
 
@@ -1311,6 +1317,7 @@ namespace CostaLivre
             {
                 steeringInput = slip = 0f;
                 Drifting = false;
+                turbina = default;
             }
             AnimateChassis(dt, turnRate, acceleration, IsBike ? lean : null, sample: changed,
                 corte: snap || (next - previous).sqrMagnitude > 16f);
@@ -1403,6 +1410,7 @@ namespace CostaLivre
             if (Wrecked)
             {
                 Drifting = RiscandoAoFrear = false;
+                turbina = default;
                 speed = Mathf.MoveTowards(speed, 0f, BrakeAcceleration * dt);
                 slip = 0f;
                 AnimateChassis(dt, 0f, (speed - before) / dt, null, false, orientarRodas: false);
@@ -1410,8 +1418,13 @@ namespace CostaLivre
             }
             AtualizarContatoDosEixos(dt);
             float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor;
-            var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask),
-                BrakePower, steeringStrength, TireGrip * CombatGripFactor, CombatSteerDrift, IsBike, TireMask != 0);
+            int nivelTurbo = CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine);
+            turbina.Avancar(nivelTurbo, speed, effectiveTop, input.y, braking, dt);
+            float respostaDoMotor = input.y > 0f && speed >= 0f ? EntregaDoMotor(nivelTurbo, turbina.Pressao) : 1f;
+            int suspensaoAjustada = CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Suspension);
+            var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask) * respostaDoMotor,
+                BrakePower, steeringStrength, TireGrip * CombatGripFactor, CombatSteerDrift, IsBike, TireMask != 0,
+                RespostaDosAros(CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Wheels)), RecuperacaoDoAcerto(suspensaoAjustada));
             float comandoDirecao = IsBike && grau > 0f ? input.x * Mathf.Lerp(1f, .80f, grau / 30f) : input.x;
             var marcha = Integrar(handling, balanco, parametros, pisoDosEixos, ref speed, ref steeringInput, ref slip,
                 dt, comandoDirecao, input.y, braking, boosting, pitK, predicaoDeRede);
@@ -1836,8 +1849,11 @@ namespace CostaLivre
 
             float lateral = Mathf.Clamp(turn * speed * Mathf.Deg2Rad, -14, 14);
             float front = 0, rear = 0, left = 0, right = 0, mean = 0;
+            int nivelDeSuspensao = CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Suspension);
             float springRate = 115f * handling.Spring * CostaBuildTuning.Spring(appliedBuild);
-            float damping = 15f * handling.Damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed));
+            float damping = 15f * handling.Damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed)) *
+                AmortecimentoDoAcerto(nivelDeSuspensao);
+            float rolagem = handling.BodyRoll * RolagemDoAcerto(nivelDeSuspensao);
             float desnivelFrontal = 0f, desnivelTraseiro = 0f;
             if (!IsBike)
                 for (int i = 0; i < wheels.Length; i++)
@@ -1851,7 +1867,7 @@ namespace CostaLivre
                 Vector3 rest = wheelRest[i];
                 float eixo = rest.z > 0f ? 1f : -1f;
                 // Acelerar levanta a frente, frear comprime a dianteira.
-                float transferencia = CostaConducao.Transferencia(eixo, acceleration, handling.BodyRoll);
+                float transferencia = CostaConducao.Transferencia(eixo, acceleration, rolagem);
                 float lado = IsBike ? 0f : Mathf.Sign(rest.x);
                 float cargaLateral = lado * lateral * .003f;
                 ref var mola = ref suspensao[i];
@@ -1869,7 +1885,7 @@ namespace CostaLivre
             float alpha = 1 - Mathf.Exp(-dt * 9f);
             chassisPitch = Mathf.Lerp(chassisPitch, CostaConducao.Arfagem(rear - front, acceleration), alpha);
             float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.85f, -24, 24)
-                : Mathf.Clamp(((right - left) * 11 + lateral * .10f) * handling.BodyRoll, -8, 8);
+                : Mathf.Clamp(((right - left) * 11 + lateral * .10f) * rolagem, -8, 8);
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             float compressao = assentamento.Avancar(dt, speed, acceleration, springRate, damping,
                 !corte && !IsBike && !PousoPendente && sentidoDoTombo == 0f && apoioDePneu != null);

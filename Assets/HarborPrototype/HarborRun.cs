@@ -7231,7 +7231,7 @@ namespace CostaLivre
                 objective = StatusUltimoFrete();
 
             Vector3 position = player.transform.position;
-            string prompt = tutorialDaBalsaAtivo ? L("Pause · Skip tutorial", "Pausa · Pular tutorial") : InteractionPrompt(missionLocation ?? position);
+            string prompt = tutorialDaBalsaAtivo ? L("Pause · Skip tutorial", "Pausa · Pular tutorial") : InteractionPrompt(position, missionLocation ?? position);
             string dicaLoja = DicaRouboDeLojaP1();
             if (dicaLoja.Length > 0)
                 prompt = prompt.Length == 0 || soloLootSite >= CostaRobberies.LegacySites ? dicaLoja : $"{prompt} · {dicaLoja}";
@@ -7411,21 +7411,21 @@ namespace CostaLivre
         private string NomeDoAtalho(int slot, string toqueEn, string toquePt) =>
             CostaUi.DicasDeToque ? L(toqueEn, toquePt) : CostaUi.DicasDeControle ? padBindings.Name(slot) : bindings.Name(slot);
 
-        private string InteractionPrompt(Vector3 target)
+        private string InteractionPrompt(Vector3 position, Vector3 target)
         {
             bool controle = CostaUi.DicasDeControle;
             string use = CostaUi.DicasDeToque ? L("Use", "Usar")
                 : CostaUi.DicasDeControle ? padBindings.Badge(3) : bindings.Name(3);
             string fugaDaSala = DicaFugaDaSala(use);
             if (fugaDaSala.Length != 0) return fugaDaSala;
-            string promptChamado = PromptChamado(player.transform.position, use);
+            string promptChamado = PromptChamado(position, use);
             if (promptChamado.Length > 0) return promptChamado;
-            string abertura = PromptDaAbertura(player.transform.position, use);
+            string abertura = PromptDaAbertura(position, use);
             if (abertura.Length != 0) return abertura;
             if (car == null && CurrentSeat < 0 && CurrentLift < 0)
             {
-                if (!CampanhaPrincipalPausada && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true)
-                    return campaignRunner.Prompt(player.transform.position, use);
+                if (!CampanhaPrincipalPausada && campaignRunner?.ContatoAtivoPerto(position) == true)
+                    return campaignRunner.Prompt(position, use);
                 // O botão de ação abre o diário antes do palco, da loja ou da oficina.
                 if (!session.Online && !CampanhaPrincipalPausada && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao) && CanOpenCampaign())
                     return L($"{use} Campaign", $"{use} Campanha");
@@ -7435,7 +7435,7 @@ namespace CostaLivre
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;
-            if (car == null && OferecerFrete && !FreteEmReplay && CostaComercio.Perto(player.transform.position) == 0)
+            if (car == null && OferecerFrete && !FreteEmReplay && CostaComercio.Perto(position) == 0)
                 return L($"{use} Snack bar / Last Delivery", $"{use} Lanchonete / Último Frete");
             string frete = PromptUltimoFrete(use);
             if (frete.Length > 0)
@@ -7443,34 +7443,34 @@ namespace CostaLivre
             string banco = AvisoBanco(use);
             if (banco.Length > 0)
                 return banco;
-            int sede = TelaDaSede(player.transform.position);
+            int sede = TelaDaSede(position);
             if (sede == 1)
                 return L($"{use} Clubhouse", $"{use} Sede do clube");
             if (sede > 1 && (session.Online ? (session.FashionHomes & 1) != 0 : jobs.Owned(0)))
                 return sede == 2 ? L($"{use} Decorate home", $"{use} Decorar casa") : L($"{use} Decorate garage", $"{use} Decorar garagem");
-            if (car == null && CostaSede.Perto(player.transform.position, CostaSede.Boteco))
+            if (car == null && CostaSede.Perto(position, CostaSede.Boteco))
                 return L($"{use} Neighborhood games", $"{use} Jogos de bairro");
-            int comercio = car == null && !session.UsesChaosRounds ? CostaComercio.Perto(player.transform.position) : -1;
+            int comercio = car == null && !session.UsesChaosRounds ? CostaComercio.Perto(position) : -1;
             if (comercio >= 0)
                 return $"{use} {CostaComercio.Nome(comercio)}";
             if (PertoDaInvestigacao())
-                return CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo)
+                return CostaSede.Perto(position, CostaInvestigacao.Arquivo)
                     ? L($"{use} Waterfront archive", $"{use} Arquivo da Orla")
                     : L($"{use} Investigate", $"{use} Investigar");
             if (PertoDoShow())
             {
-                int palco = CostaBanda.Perto(player.transform.position);
+                int palco = CostaBanda.Perto(position);
                     return $"{use} {CostaBanda.Local(palco)}";
             }
-            string lancha = AvisoDaLancha(use, player.transform.position);
+            string lancha = AvisoDaLancha(use, position);
             if (lancha.Length > 0)
                 return lancha;
             if (PodeAbrirInicioDoPorto())
                 return L($"{use} Begin Dock Shift", $"{use} Iniciar Turno do Cais");
-            string entrega = PromptEntregaOrla(use, player.transform.position);
+            string entrega = PromptEntregaOrla(use, position);
             if (entrega.Length > 0)
                 return entrega;
-            string promptDaSala = PromptDaSala(use, player.transform.position);
+            string promptDaSala = PromptDaSala(use, position);
             if (promptDaSala.Length > 0)
                 return promptDaSala;
             if (session.Online && session.Local.held > 0)
@@ -7486,11 +7486,11 @@ namespace CostaLivre
             {
                 foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
                 {
-                    if (npc != null && npc.CanExecute && (npc.transform.position - player.transform.position).sqrMagnitude < 4f)
+                    if (npc != null && npc.CanExecute && (npc.transform.position - position).sqrMagnitude < 4f)
                         return L($"{use} Execute", $"{use} Executar");
                 }
             }
-            if (session.CrewInteraction(player.transform.position, car != null) >= 0)
+            if (session.CrewInteraction(position, car != null) >= 0)
             {
                 if (session.CrewTask?.getaway == true)
                     return L($"{use} Hand loot to driver", $"{use} Entregar saque ao motorista");
@@ -7499,7 +7499,7 @@ namespace CostaLivre
             }
 
             int robbery = CanReachRobbery() && !UsingContractObjective()
-                ? robberies.Nearby(player.transform.position) : -1;
+                ? robberies.Nearby(position) : -1;
             if (robbery >= 0)
             {
                 if (!robberies.Ready(robbery, session.Online ? session.Sites : null))
@@ -7521,15 +7521,18 @@ namespace CostaLivre
             if (PodeRepararFluxo())
                 return L($"{use} Repair · ${CostaSession.PrecoReparoFluxo}", $"{use} Reparar · ${CostaSession.PrecoReparoFluxo}");
             if (!session.Online && car == null && policeSystem != null &&
-                policeSystem.PodeRenderSe(player.transform.position, wantedLevel, true))
+                policeSystem.PodeRenderSe(position, wantedLevel, true))
                 return L($"Hold {bindings.NameByKey("Holster")} Surrender (${wantedLevel * 200})",
                     $"Segure {bindings.NameByKey("Holster")} Render-se (${wantedLevel * 200})");
             if (CanDeliverChopShop())
                 return L($"{use} Deliver to Chop Shop", $"{use} Entregar no Desmanche");
-            if (!session.Online && car == null && CostaMotels.FindNearby(player.transform.position) >= 0)
+            if (!session.Online && car == null && CostaMotels.FindNearby(position) >= 0)
                 return L($"{use} Motel Rest (${CostaMotels.StayPrice})", $"{use} Descansar no Motel (${CostaMotels.StayPrice})");
-            if (!session.Online && car == null && NearbyVehicle() is CostaVehicle trunkCar &&
-                CostaTrunkSystem.IsAtTrunk(player.transform.position, trunkCar))
+            // Só neste desenho: a consulta do porta-malas já percorreu a frota e
+            // o trânsito, mesmo se não encontrou nada. A interação real consulta de novo.
+            bool consultouVeiculo = !session.Online && car == null;
+            CostaVehicle proximoCarro = consultouVeiculo ? NearbyVehicle() : null;
+            if (proximoCarro != null && CostaTrunkSystem.IsAtTrunk(position, proximoCarro))
                 return CostaTrunkSystem.PromptText(use, arsenal.Slot);
             if (CanOpenWorkshop())
                 return L($"{use} Workshop",$"{use} Oficina");
@@ -7537,7 +7540,7 @@ namespace CostaLivre
                 return L($"{use} Costa Motors Dealership", $"{use} Concessionária Costa Motors");
             if (CanOpenGarage())
                 return L($"{use} Personal Garage", $"{use} Garagem Própria");
-            if (FashionAvailable(player.transform.position, out int clothesShop))
+            if (FashionAvailable(position, out int clothesShop))
                 return clothesShop >= 0 ? L($"{use} Fitting room", $"{use} Provador")
                     : L($"{use} Wardrobe", $"{use} Guarda-roupa");
             int largada = NearbyParkourStart();
@@ -7551,7 +7554,7 @@ namespace CostaLivre
             }
             if (!session.Online && car == null && livingWorld != null)
             {
-                string evPrompt = livingWorld.EventPrompt(player.transform.position, use);
+                string evPrompt = livingWorld.EventPrompt(position, use);
                 if (evPrompt.Length > 0)
                     return evPrompt;
             }
@@ -7559,14 +7562,14 @@ namespace CostaLivre
             // saída do carro. No toque/controle ambos usam o mesmo botão.
             if (car != null && sideJobs != null && (session.Online || !chamado.Ativo))
             {
-                string servico = sideJobs.Prompt(player.transform.position, CanUseDrivingControls && !car.IsBike,
+                string servico = sideJobs.Prompt(position, CanUseDrivingControls && !car.IsBike,
                     use, emVeiculo: true);
                 if (servico.Length > 0)
                     return servico;
             }
             if (!session.Online && worldInteractive != null)
             {
-                var node = worldInteractive.FindNearby(player.transform.position, car != null);
+                var node = worldInteractive.FindNearby(position, car != null);
                 if (node != null)
                     return worldInteractive.Prompt(node, use, InteriorHour,
                         node.PrecoBase > 0 ? CotarNaCidade(node.PrecoBase, node.CategoriaPreco) : 0);
@@ -7578,19 +7581,19 @@ namespace CostaLivre
             }
             if (!session.Online && encounter.Active)
             {
-                string contractPrompt = encounter.Prompt(player.transform.position, use);
+                string contractPrompt = encounter.Prompt(position, use);
                 if (contractPrompt.Length > 0)
                     return contractPrompt;
             }
             if (!CampanhaPrincipalPausada && campaignRunner != null)
             {
-                string campaignPrompt = campaignRunner.Prompt(player.transform.position, use);
+                string campaignPrompt = campaignRunner.Prompt(position, use);
                 if (campaignPrompt.Length > 0)
                     return campaignPrompt;
             }
-            if (IsPolice && remotes.ArrestCandidate(player.transform.position) != null)
+            if (IsPolice && remotes.ArrestCandidate(position) != null)
                 return L($"{use} Arrest", $"{use} Prender");
-            if (!IsPolice && CostaSession.AtVendor(player.transform.position))
+            if (!IsPolice && CostaSession.AtVendor(position))
                 return L($"{use} Sell loot", $"{use} Vender saque");
             if (!IsPolice && IsNear(CostaCity.GunCounter, 2f))
                 return L($"{use} Open gun shop", $"{use} Abrir armaria");
@@ -7604,25 +7607,27 @@ namespace CostaLivre
                     return $"{use} {jobs.Current.Title}";
             }
 
-            if (CostaSession.AtBank(player.transform.position))
+            if (CostaSession.AtBank(position))
                 return L($"{use} Bank ATM",$"{use} Caixa eletrônico");
-            city.Interiors.FindAction(player.transform.position, CurrentSeat, CurrentLift, InteriorHour, out string interior, out _);
+            city.Interiors.FindAction(position, CurrentSeat, CurrentLift, InteriorHour, out string interior, out _);
             if (interior.Length > 0)
                 return CurrentLift >= 0 ? interior : $"{use} {interior}";
 
             if (!session.Online && stealthHeist != null && stealthHeist.Prompt.Length > 0)
                 return stealthHeist.Prompt;
-            int property = session.Online ? -1 : jobs.NearbyProperty(player.transform.position);
+            int property = session.Online ? -1 : jobs.NearbyProperty(position);
             if (property >= 0 && !jobs.Owned(property))
                 return L($"{use} Buy Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}",
                     $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}");
             if (sideJobs != null)
             {
-                string sidePrompt = sideJobs.Prompt(player.transform.position, false, use);
+                string sidePrompt = sideJobs.Prompt(position, false, use);
                 if (sidePrompt.Length > 0)
                     return sidePrompt;
             }
-            if (NearbyVehicle() is CostaVehicle proximoCarro)
+            if (!consultouVeiculo)
+                proximoCarro = NearbyVehicle();
+            if (proximoCarro != null)
             {
                 string vehKey = CostaUi.DicasDeToque || controle ? use : bindings.NameByKey("Vehicle");
                 if (!proximoCarro.RetiradoDoFluxo && (session.Online

@@ -88,9 +88,14 @@ for required in ["NavMeshPathStatus.PathComplete", "GetCornersNonAlloc", "Capsul
     check(required in navigation, "garantia de navegação/visibilidade ausente: " + required)
 traffic = lexical_text["CostaTraffic"]
 watchdog = re.search(r"progress\[index\]\.Tick\(([^;]+)\);", traffic)
-check(watchdog is not None and re.search(
-    r"!\(red\s*&&\s*distance\s*<=\s*stopLine\s*\+\s*1f\)\s*&&\s*!aguardarFila\s*&&\s*!waitingPerson\s*&&",
-    watchdog.group(1)) is not None, "watchdog de trânsito respeita retenção, fila e pedestres")
+condicao = re.search(r"bool\s+deveAvancar\s*=\s*([^;]+);", traffic)
+corredor = re.search(r"if\s*\(deveAvancar\)\s+deveAvancar\s*=\s*([^;]+);", traffic)
+check(watchdog is not None and re.search(r",\s*deveAvancar\s*$", watchdog.group(1)) is not None and
+      condicao is not None and re.search(r"!\(red\s*&&\s*distance\s*<=\s*stopLine\s*\+\s*1f\)\s*&&\s*!aguardarFila\s*&&",
+                                        condicao.group(1)) is not None and
+      corredor is not None and re.search(r"!observers\.Blocks\([^;]+?\)\s*&&\s*citizens\?\.BlocksTraffic\([^;]+?\)\s*!=\s*true",
+                                        corredor.group(1)) is not None,
+      "watchdog respeita retenção, fila e ambos os tipos de pedestre")
 check("internal bool SetObservers(" in traffic and "observers.Blocks(" in traffic, "cápsulas autoritativas fora de layer")
 for name in ["CostaCitizenRules", "CostaCitizenNavigation"]:
     meta = (source / (name + ".cs.meta")).read_text(encoding="utf-8")

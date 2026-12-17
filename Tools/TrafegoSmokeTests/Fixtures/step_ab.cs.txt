@@ -1,0 +1,471 @@
+using System;
+using System.Diagnostics;
+using UnityEngine;
+using CostaLivre;
+
+namespace UnityEngine
+{
+    internal readonly record struct Vector3(float x, float y, float z)
+    {
+        internal static Vector3 zero => default;
+        internal static Vector3 up => new(0, 1, 0);
+        internal static Vector3 forward => new(0, 0, 1);
+        internal float sqrMagnitude => x*x + y*y + z*z;
+        internal float magnitude => MathF.Sqrt(sqrMagnitude);
+        internal Vector3 normalized => magnitude > 1e-5f ? this / magnitude : default;
+        internal static float Dot(Vector3 a, Vector3 b)
+        {
+            Contagem.Produto();
+            return a.x*b.x + a.y*b.y + a.z*b.z;
+        }
+        internal static Vector3 Cross(Vector3 a, Vector3 b) => new(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x);
+        internal static float Distance(Vector3 a, Vector3 b) => (a-b).magnitude;
+        internal static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b-a)*Mathf.Clamp01(t);
+        public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
+        public static Vector3 operator *(Vector3 a, float t) => new(a.x*t,a.y*t,a.z*t);
+        public static Vector3 operator /(Vector3 a, float t) => new(a.x/t,a.y/t,a.z/t);
+    }
+    internal readonly record struct Vector2(float x, float y)
+    {
+        internal static Vector2 one => new(1,1);
+        internal static Vector2 right => new(1,0);
+        internal static Vector2 up => new(0,1);
+        internal static Vector2 Min(Vector2 a, Vector2 b) => new(MathF.Min(a.x,b.x),MathF.Min(a.y,b.y));
+        public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.x+b.x,a.y+b.y);
+        public static Vector2 operator *(Vector2 a, float t) => new(a.x*t,a.y*t);
+    }
+    internal readonly record struct Quaternion(float Angulo)
+    {
+        internal static Quaternion Euler(float x, float y, float z) => new(y * MathF.PI / 180f);
+        internal static Quaternion LookRotation(Vector3 f) => new(MathF.Atan2(f.x,f.z));
+        public static Vector3 operator *(Quaternion q, Vector3 p)
+        {
+            (float s, float c) = MathF.SinCos(q.Angulo);
+            return new(p.x*c+p.z*s, p.y, p.z*c-p.x*s);
+        }
+    }
+    internal static class Mathf
+    {
+        internal const float Rad2Deg = 180f / MathF.PI;
+        internal static float Abs(float x) => MathF.Abs(x);
+        internal static float Min(float x, float y) => MathF.Min(x,y);
+        internal static float Max(float x, float y) => MathF.Max(x,y);
+        internal static float Atan2(float x, float y) => MathF.Atan2(x,y);
+        internal static float Sqrt(float x) => MathF.Sqrt(x);
+        internal static float Clamp(float x, float lo, float hi) => Math.Clamp(x,lo,hi);
+        internal static float Clamp01(float x) => Clamp(x,0,1);
+        internal static float Lerp(float x, float y, float t) => x + (y-x)*Clamp01(t);
+        internal static float InverseLerp(float x, float y, float t) => x == y ? 0 : Clamp01((t-x)/(y-x));
+        internal static float SmoothStep(float x, float y, float t) { t=Clamp01(t); return Lerp(x,y,t*t*(3f-2f*t)); }
+        internal static float Repeat(float x, float k) => Clamp(x-MathF.Floor(x/k)*k,0f,k);
+        internal static float DeltaAngle(float x, float y)
+        {
+            float d=Repeat(y-x,360f); return d > 180f ? d-360f : d;
+        }
+        internal static float MoveTowardsAngle(float x, float y, float step)
+        {
+            float d=DeltaAngle(x,y); return MathF.Abs(d)<step ? y : x + MathF.CopySign(step,d);
+        }
+    }
+    internal sealed class GameObject
+    {
+        internal bool activeSelf = true;
+        internal void SetActive(bool ligado) => activeSelf = ligado;
+    }
+    internal sealed class Transform
+    {
+        internal readonly GameObject gameObject = new();
+        internal Vector3 position;
+        internal float yaw;
+        internal Vector3 forward => Quaternion.Euler(0,yaw,0) * Vector3.forward;
+    }
+    internal sealed class Collider {}
+    internal readonly record struct RaycastHit(Collider collider, float distance, Vector3 normal, Vector3 point);
+    internal enum QueryTriggerInteraction { Ignore }
+    internal static class Physics
+    {
+        internal const int DefaultRaycastLayers = 1;
+        private static readonly Collider Obra = new();
+        internal static Trafego Mundo;
+        internal static int Passo;
+        // Separação simplificada. Imita apenas resultados, não é box cast real.
+        internal static int BoxCastNonAlloc(Vector3 origem, Vector3 meias, Vector3 rumo,
+            RaycastHit[] buffer, Quaternion rot, float alcance, int mask, QueryTriggerInteraction filtro)
+        {
+            Contagem.Sonda();
+            int n=0;
+            if (Mundo.Cenario > 0)
+            {
+                foreach (CostaVehicle veiculo in Mundo.Frota)
+                {
+                    if (!veiculo.Root.gameObject.activeSelf) continue;
+                    Vector3 at=veiculo.Root.position, dp=at-origem;
+                    float lado=dp.x*rumo.z-dp.z*rumo.x;
+                    if (MathF.Abs(lado)>1.34f || MathF.Abs(dp.y)>.8f) continue;
+                    float frente=dp.x*rumo.x+dp.z*rumo.z;
+                    if (frente<=.08f || frente>alcance+2.7f) continue;
+                    if (n>=buffer.Length) return n;
+                    buffer[n++]=new(veiculo.Corpo,MathF.Max(0,frente-2.65f),rumo * -1f,at);
+                }
+                if (Passo%517 is >= 120 and < 164 && n < buffer.Length)
+                {
+                    float d=2f+(Passo%7)*.06f;
+                    if (d<alcance) buffer[n++]=new(Obra,d,rumo*-1f,origem+rumo*d);
+                }
+            }
+            return n;
+        }
+    }
+}
+
+namespace CostaLivre
+{
+    internal static class Contagem
+    {
+        private static long visao, pedestres, produto, desvio, sonda;
+        [Conditional("CONTAR")] internal static void Visao() => visao++;
+        [Conditional("CONTAR")] internal static void Pedestres() => pedestres++;
+        [Conditional("CONTAR")] internal static void Produto() => produto++;
+        [Conditional("CONTAR")] internal static void Desvio() => desvio++;
+        [Conditional("CONTAR")] internal static void Sonda() => sonda++;
+        internal static (long Visao,long Pedestres,long Produto,long Desvio,long Sonda) Ler() => (visao,pedestres,produto,desvio,sonda);
+        internal static void Limpar() => visao=pedestres=produto=desvio=sonda=0;
+    }
+    internal static class HarborDaylight
+    {
+        // RELOGIO_REAL
+    }
+    internal static class CostaCity
+    {
+        internal const float HighwayX = -30f;
+        internal readonly record struct Area(float xMin, float xMax);
+        internal readonly record struct District(Area Area, float Center);
+        internal static readonly District[] Districts={new(new(-134,68),265),new(new(-118,62),495),new(new(-131,74),721)};
+    }
+    internal sealed class CostaVehicle
+    {
+        internal readonly Transform Root = new();
+        internal readonly Collider Corpo = new();
+        internal Vector2 Damage;
+        internal bool RetiradoDoFluxo;
+        internal Vector3 MeiasDimensoes => new(.96f,.51f,1.93f);
+        internal Vector3 CentroDeColisao => new(0,.49f,0);
+        internal bool OwnsCollider(Collider c) => Corpo == c;
+        internal void SetDamage(Vector2 d) => Damage=d;
+        internal bool TrajetoLivre(Vector3 a,Vector3 b,Quaternion x,Quaternion y) =>
+            Physics.Mundo.Cenario < 2 || Physics.Passo%521 is < 155 or > 180;
+        internal bool CorrigirEncaixe(Vector3 a,Quaternion q,out Vector3 b)
+        {
+            b=a + new Vector3(.07f,0,0);
+            return Physics.Passo%8==0;
+        }
+        internal bool ApplyNetwork(Vector3 p, float yaw, float velocidade, bool ligado)
+        {
+            bool mudou=Root.position!=p || Root.yaw!=yaw;
+            Root.position=p;
+            Root.yaw=yaw;
+            return mudou;
+        }
+        internal void SetRunningLights(float noite) => Luz=noite;
+        internal float Luz;
+    }
+    internal static class CostaConducao
+    {
+        // CONTATO_REAL
+    }
+    internal sealed class Visao
+    {
+        internal int Count;
+        internal readonly CostaCitizenObserver[] views;
+        internal Visao(int n) { Count=n; views=new CostaCitizenObserver[n]; }
+        internal readonly record struct CostaCitizenObserver(Vector3 Feet, bool OnFoot, float Radius = .36f, float Height = 1.8f);
+        internal void Atualizar(int k, int cenario)
+        {
+            for (int i=0;i<Count;i++)
+            {
+                float x=cenario==0 ? -20f : -33f + (i % 5)*4f;
+                float z=cenario==0 ? 220f : 65f+(k/9+i*2)%38;
+                views[i]=new(new(x,i%7==6?3f:0f,z),(k/125+i)%7!=6);
+            }
+        }
+        // VISAO_REAL
+    }
+    internal sealed class Pedestres
+    {
+        private readonly CostaCitizenSimulationMode mode;
+        private readonly BodySlot[] bodies;
+        private sealed class BodySlot { internal Citizen Citizen; }
+        private sealed class Citizen { internal Vector3 Position; internal CostaCitizenLife Life = new(55); }
+        internal Pedestres(int n, bool solo)
+        {
+            mode=solo ? CostaCitizenSimulationMode.Solo : CostaCitizenSimulationMode.Host;
+            bodies=new BodySlot[n];
+            for(int i=0;i<n;i++)
+                if (i%6!=4) bodies[i]=new(){ Citizen=new() };
+        }
+        internal void Atualizar(int k)
+        {
+            for(int i=0;i<bodies.Length;i++)
+            {
+                var c=bodies[i]?.Citizen;
+                if(c==null) continue;
+                c.Position=new(-88.35f+(i%9)*8f+(k/12+i%7)%10, i%7==6 ? 3f : 0f, 55.71f + (i%11)*6f + (k/9)%13);
+                if (k%509==18 && i%6==2) c.Life.Kill();
+                if (k%509==200 && i%6==2) c.Life.Reset(55);
+            }
+        }
+        // CORREDOR_REAL
+    }
+    internal abstract class Trafego
+    {
+        protected static readonly Vector3[] EventSites = new Vector3[3];
+        // ROTAS_REAIS
+        protected static readonly Vector3[][] LocalRoutes = BuildLocalRoutes();
+        protected static int RotaDaOrla => LocalRoutes.Length - 1;
+        protected int SharedCars => 10;
+        protected float HoraDosSinais => localPopulation ? HarborDaylight.Advance(6f, simulationTime) : motorHour;
+        protected const float EntradaParada=-68f, PontoParada=-58f, SaidaParada=-48f;
+        protected readonly bool localPopulation;
+        internal readonly int Cenario;
+        protected readonly Car[] localState, state;
+        protected readonly CostaVehicle[] cars;
+        internal CostaVehicle[] Frota => cars;
+        protected readonly int[] segment, localRoute, detourSide;
+        protected readonly bool[] activeLocal;
+        protected readonly double[] colisaoAte;
+        protected readonly CostaCitizenProgress[] progress;
+        protected readonly Viagem[] viagens;
+        protected readonly RaycastHit[] obstacles = new RaycastHit[12];
+        protected readonly Visao observers;
+        protected readonly Pedestres citizens;
+        protected readonly CostaVehicle ambulancia = new();
+        protected double proximaParada, sairDaParada, simulationTime, buzinaAte, desvioAte;
+        protected Vector3 buzinaOrigem, buzinaFrente, ultimoDesvio;
+        protected CostaVidaDaOrla.Incidente batidaNaOrla;
+        protected int carroDaParada = -1;
+        protected float motorHour, chuvaLocal;
+        protected Collider bloqueioReportado;
+        protected RaycastHit contatoDaSonda;
+        protected Action<int,Vector3,RaycastHit> ContatoDaFrota;
+        protected Action<Vector3> AoColidir;
+        private readonly int ativos;
+        private int recuperacoes, tentativas, acidentes, interacoes;
+
+        protected sealed class Car
+        {
+            internal Vector3 position;
+            internal float yaw,speed;
+            internal bool retirado,oculto,cedendoAosPedestres;
+            internal (Vector3,float,float,bool,bool,bool) Quadro => (position,yaw,speed,retirado,oculto,cedendoAosPedestres);
+        }
+        protected sealed class Viagem { internal int N; }
+
+        protected Trafego(int cenario, bool local, int n, int total, int ativos)
+        {
+            Cenario=cenario;
+            localPopulation=local;
+            this.ativos=ativos;
+            cars=new CostaVehicle[total];
+            localState=new Car[total];
+            state=localState;
+            segment=new int[total];
+            localRoute=new int[total];
+            detourSide=new int[total];
+            activeLocal=new bool[total];
+            colisaoAte=new double[total];
+            progress=new CostaCitizenProgress[total];
+            viagens=new Viagem[total];
+            observers=new Visao(n);
+            citizens=new Pedestres(cenario==0 ? 0 : local ? total==18 ? 15 : 30 : 16, local);
+            for (int i=0;i<total;i++)
+            {
+                cars[i]=new();
+                state[i]=new();
+                viagens[i]=new();
+            }
+            ContatoDaFrota=(i,rumo,hit)=>{ interacoes++; };
+            AoColidir=p=>{ interacoes++; };
+        }
+
+        protected static Vector3 Desvio(Vector3 delta) { Contagem.Desvio(); return delta.normalized; }
+        protected void ReportarAcidente(Vector3 p,bool ferido) => acidentes++;
+        protected bool TentarViagem(int i,Car c,int r,int v) { tentativas++; return false; }
+        protected bool Descongestionar(int i,Car c,Vector3[] r) => false;
+        protected bool TryRecover(int i,Car c,Vector3[] r)
+        {
+            recuperacoes++;
+            if(Cenario < 2 || Physics.Passo%5!=0) return false;
+            c.position=Vector3.Lerp(r[segment[i]],r[(segment[i]+1)%r.Length],.28f);
+            c.speed=0;
+            return true;
+        }
+
+        protected abstract bool StepCar(int index, Car car, Vector3[] route, float dt, float night, Vector3? pursuit);
+        internal abstract bool ShouldWaitForTraffic(Vector3 from,Vector3 to,float radius);
+
+        private void Repor(int k)
+        {
+            for (int i=0;i<cars.Length;i++)
+            {
+                int r=Cenario==0 ? i%LocalRoutes.Length : localPopulation && i%7==6 ? RotaDaOrla : (i/5+i%2)%3;
+                int a=Cenario==0 ? i%4 : r==0 ? 1 : r==1 ? 1 : r==2 ? 1 : 3;
+                localRoute[i]=r; segment[i]=a;
+                Vector3[] via=LocalRoutes[r];
+                Vector3 rumo=(via[(a+1)%via.Length]-via[a]).normalized;
+                var c=state[i];
+                c.position=via[(a+1)%via.Length]-rumo*(Cenario==0?15f:5.8f + (i%12)*4.22f);
+                c.speed=Cenario==0||i%3!=0? 4f + .5f*(i%6) : 0f;
+                c.yaw=Mathf.Atan2(rumo.x,rumo.z)*Mathf.Rad2Deg;
+                c.retirado=i>=ativos || Cenario>0 && k>0 && i%17==10;
+                c.oculto=i>=ativos;
+                c.cedendoAosPedestres=false;
+                activeLocal[i]=!c.retirado;
+                cars[i].RetiradoDoFluxo=c.retirado;
+                cars[i].Root.gameObject.SetActive(!c.retirado);
+                cars[i].ApplyNetwork(c.position,c.yaw,c.speed,true);
+                progress[i]=default;
+                detourSide[i]=0;
+                colisaoAte[i]=0;
+            }
+        }
+
+        internal int Passo(int k,int fase)
+        {
+            Physics.Mundo=this;
+            Physics.Passo=k;
+            const float dt=.081f;
+            simulationTime=15.75d+k*(double)dt;
+            motorHour=HarborDaylight.Advance(fase==0?6f:22f,simulationTime);
+            chuvaLocal=Cenario>0 && k%1700 is >= 581 and < 1227 ? .81f : 0f;
+            if (k%700==0) Repor(k);
+            if (Cenario>0 && k%873==17)
+            {
+                batidaNaOrla.Registrar(33f, 0f, 26.75f, simulationTime);
+                colisaoAte[(k/873)%ativos]=simulationTime+3d;
+            }
+            if (Cenario>0 && k%385==110)
+            {
+                buzinaOrigem=cars[0].Root.position;
+                buzinaFrente=cars[0].Root.forward;
+                buzinaAte=simulationTime+1.4d;
+            }
+            ambulancia.Root.gameObject.SetActive(Cenario==2 && k%694 is >= 129 and < 178);
+            ambulancia.Root.position=cars[3 % cars.Length].Root.position;
+            observers.Atualizar(k,Cenario);
+            citizens.Atualizar(k);
+            float noite = HarborDaylight.CityNight(motorHour);
+            Vector3? perseguicao= Cenario==2 && k%450 is >= 100 and < 180 ? new(-33f,0f,64f) : null;
+            int ativosAgora=0, mudou=0;
+            for (int i=0;i<cars.Length;i++)
+            {
+                if (!activeLocal[i] || state[i].retirado || state[i].oculto) continue;
+                ativosAgora++;
+                if (StepCar(i,state[i],LocalRoutes[localRoute[i]],dt,noite,perseguicao)) mudou++;
+            }
+            return ativosAgora*100+mudou;
+        }
+        protected bool running => true;
+
+        internal int Comparar(Trafego b)
+        {
+            if ((carroDaParada,proximaParada,sairDaParada,desvioAte,ultimoDesvio,
+                recuperacoes,tentativas,acidentes,interacoes)!=
+                (b.carroDaParada,b.proximaParada,b.sairDaParada,b.desvioAte,b.ultimoDesvio,
+                b.recuperacoes,b.tentativas,b.acidentes,b.interacoes)) return -1;
+            for(int i=0;i<cars.Length;i++)
+            {
+                if(localState[i].Quadro!=b.localState[i].Quadro || localRoute[i]!=b.localRoute[i] ||
+                    segment[i]!=b.segment[i] || colisaoAte[i]!=b.colisaoAte[i] || detourSide[i]!=b.detourSide[i] ||
+                    !progress[i].Equals(b.progress[i]) || cars[i].Root.position!=b.cars[i].Root.position ||
+                    cars[i].Root.yaw!=b.cars[i].Root.yaw || cars[i].Damage!=b.cars[i].Damage ||
+                    cars[i].Luz!=b.cars[i].Luz || activeLocal[i]!=b.activeLocal[i] ||
+                    cars[i].Root.gameObject.activeSelf!=b.cars[i].Root.gameObject.activeSelf)
+                    return i+1;
+            }
+            return 0;
+        }
+    }
+}
+
+internal static class Ensaio
+{
+    private readonly record struct Caso(string Nome,int Cenario,bool Solo,int Obs,int Total,int Ativos);
+    private static readonly Caso[] Casos =
+    {
+        new("via vazia",0,true,1,18,1), new("via livre",0,false,0,10,10),
+        new("fila Android",1,true,1,18,18), new("fila Dupla",2,true,2,38,38),
+        new("fila 16 online",2,false,16,10,10)
+    };
+
+    private static Trafego Criar(Caso c,bool b) => b ?
+        new TrafegoB(c.Cenario,c.Solo,c.Obs,c.Total,c.Ativos) :
+        new TrafegoA(c.Cenario,c.Solo,c.Obs,c.Total,c.Ativos);
+
+    private static void Main(string[] args)
+    {
+        bool medir=args[0]=="medir";
+        long estados=0;
+        foreach (Caso c in Casos)
+        {
+            for (int fase=0;fase<2;fase++)
+            {
+                Trafego a=Criar(c,false), b=Criar(c,true);
+                for (int k=0;k<3500;k++)
+                {
+                    int antes=a.Passo(k,fase), depois=b.Passo(k,fase), d=a.Comparar(b);
+                    if (antes!=depois||d!=0)
+                        throw new Exception($"{c.Nome}: divergência quadro {k}, fase {fase}, slot {d} ({antes}/{depois})");
+                    var x=new Vector3(-31+((k/9)%11),k%31==19?.6f:0,65+k%33);
+                    var y=x+new Vector3((k%7)*.16f,0,.5f);
+                    if (a.ShouldWaitForTraffic(x,y,.36f)!=b.ShouldWaitForTraffic(x,y,.36f))
+                        throw new Exception($"{c.Nome}: pedestre {k}");
+                    estados+=c.Total;
+                }
+            }
+            if (medir) Medir(c);
+            else
+            {
+                var a=Criar(c,false); var b=Criar(c,true);
+                Contagem.Limpar();
+                for(int k=0;k<4200;k++) a.Passo(k,0);
+                var antes=Contagem.Ler();
+                Contagem.Limpar();
+                for(int k=0;k<4200;k++) b.Passo(k,0);
+                var depois=Contagem.Ler();
+                if(antes.Sonda!=depois.Sonda || depois.Visao>antes.Visao ||
+                    depois.Pedestres>antes.Pedestres || depois.Produto>antes.Produto || depois.Desvio>antes.Desvio)
+                    throw new Exception($"{c.Nome}: alteração de sondas físicas ou aumento de consultas.");
+                if(c.Cenario>0 && (depois.Visao>=antes.Visao || depois.Pedestres>=antes.Pedestres ||
+                    depois.Desvio>=antes.Desvio))
+                    throw new Exception($"{c.Nome}: não eliminou consulta de corredor ou normalização de desvio.");
+                Console.WriteLine($"{c.Nome} · vista {antes.Visao} → {depois.Visao}; moradores {antes.Pedestres} → {depois.Pedestres}; " +
+                    $"normalizações de desvio {antes.Desvio} → {depois.Desvio}; produtos {antes.Produto} → {depois.Produto}; sondas {antes.Sonda} → {depois.Sonda}");
+            }
+        }
+        Console.WriteLine($"{estados} estados de slots comparados.");
+    }
+
+    private static void Medir(Caso c)
+    {
+        static (double ms,long bytes) Crono(Trafego t)
+        {
+            for(int k=0;k<700;k++) t.Passo(k,0);
+            long a=GC.GetAllocatedBytesForCurrentThread(), t0=Stopwatch.GetTimestamp();
+            for(int k=700;k<3500;k++) t.Passo(k,0);
+            return(Stopwatch.GetElapsedTime(t0).TotalMilliseconds,GC.GetAllocatedBytesForCurrentThread()-a);
+        }
+        double[] A=new double[16],B=new double[16];
+        long bytesA=0,bytesB=0;
+        for(int k=0;k<A.Length;k++)
+        {
+            (double ms,long bytes) a,b;
+            if((k&1)==0) {a=Crono(Criar(c,false));b=Crono(Criar(c,true));}
+            else {b=Crono(Criar(c,true));a=Crono(Criar(c,false));}
+            A[k]=a.ms; B[k]=b.ms;
+            bytesA=Math.Max(bytesA,a.bytes);bytesB=Math.Max(bytesB,b.bytes);
+        }
+        Array.Sort(A); Array.Sort(B);
+        Console.WriteLine($"{c.Nome}, mediana 2800 ciclos: {(A[7]+A[8])/2:F3} → {(B[7]+B[8])/2:F3} ms, GC máx {bytesA} → {bytesB} B");
+    }
+}

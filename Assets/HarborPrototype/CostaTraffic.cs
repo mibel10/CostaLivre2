@@ -1078,7 +1078,7 @@ namespace CostaLivre
                 // a contramão para desviar do veículo parado à frente.
                 bool bypass = !atento && lider < 0f && !red && !naParada && distance > 14f && Mathf.Abs(lane) < .8f && sondagemCompleta &&
                     primeiroBloqueio > 1.2f && car.speed < 4.5f;
-                Vector3 detour = (direction + right * .46f).normalized;
+                Vector3 detour = bypass ? (direction + right * .46f).normalized : default;
                 if (bypass && !Blocked(vehicle, car.position, detour, probe + 1f))
                 {
                     heading = detour;
@@ -1126,10 +1126,11 @@ namespace CostaLivre
             else if (advance > 0)
                 car.speed = 0;
 
-            if (red && Vector3.Dot(route[b] - car.position, direction) <= stopLine + .001f)
+            float distanciaFinal = Vector3.Dot(route[b] - car.position, direction);
+            if (red && distanciaFinal <= stopLine + .001f)
                 car.speed = 0f;
 
-            if (Vector3.Dot(route[b] - car.position, direction) <= .38f)
+            if (distanciaFinal <= .38f)
             {
                 segment[index] = b;
                 if (localPopulation && !red && !flee && simulationTime >= colisaoAte[index])
@@ -1140,12 +1141,15 @@ namespace CostaLivre
 
             // Esperar sinal/jogador não é falha de navegação. Bloqueio persistente tem recuperação
             // limitada, mas só muda de posição quando origem E destino estão fora de todas as vistas.
-            bool waitingPerson = observers.Blocks(car.position, car.position + heading * (probe + 2.4f), 1.05f, 1.8f) ||
-                citizens?.BlocksTraffic(car.position, heading, probe + 2.4f, 1.05f) == true;
-            int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
-                !(red && distance <= stopLine + 1f) && !aguardarFila &&
-                !waitingPerson && (!naParada || sairDaParada == 0d || simulationTime >= sairDaParada) &&
-                simulationTime >= colisaoAte[index] && distance > .5f);
+            // Consultas de corredor só informam a recuperação se não houver
+            // outra razão para esperar. A sonda de movimento continua intacta.
+            bool deveAvancar = !(red && distance <= stopLine + 1f) && !aguardarFila &&
+                (!naParada || sairDaParada == 0d || simulationTime >= sairDaParada) &&
+                simulationTime >= colisaoAte[index] && distance > .5f;
+            if (deveAvancar)
+                deveAvancar = !observers.Blocks(car.position, car.position + heading * (probe + 2.4f), 1.05f, 1.8f) &&
+                    citizens?.BlocksTraffic(car.position, heading, probe + 2.4f, 1.05f) != true;
+            int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z, deveAvancar);
             if (stalled > 0)
             {
                 detourSide[index]++;

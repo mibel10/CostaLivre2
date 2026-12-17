@@ -61,6 +61,8 @@ class CostaSede
             public void Pausar(bool pausa) {}
             public void CancelarMedicaoInterrompida() {}
         }
+        bool photoActive;
+        void SuspenderLanterna() {}
         void InterromperPtt() {}
         public void Callback(bool paused)
         {

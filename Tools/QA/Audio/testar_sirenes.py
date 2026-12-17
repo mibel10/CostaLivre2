@@ -19,6 +19,10 @@ def antes_de(metodo, inicio, fim):
     return trecho(harbor[harbor.index(metodo):], inicio, fim)
 
 
+# Delimitar pela última atribuição de áudio, não pelo if da perseguição que vem depois.
+late = harbor[harbor.index("private void LateUpdate()"):]
+notificacoes = late[late.index("bool online = session?.Online == true;"):
+                    late.index(";", late.index("bool retomandoSirenes =")) + 1]
 suprimir = trecho(harbor, "score.CombatBlend, fala, palcoOcupado,", ");").split(",", 3)[-1]
 inicio_distante = ("internal void PararSireneDaRua()" if "internal void PararSireneDaRua()" in cidade
                    else "private void PararSirene()")
@@ -52,6 +56,8 @@ class HarborRun
     }
     class Predio { public readonly Auxiliar Interiors = new(); }
     class Sessao { public bool Online; }
+    bool photoActive;
+    void SuspenderLanterna() {}
     void InterromperPtt() {}
 
     void Foco(bool focused)
@@ -66,7 +72,7 @@ class HarborRun
     }
     void AtualizarAudio()
     {
-""" + antes_de("private void LateUpdate()", "bool online = session?.Online == true;", "if (!quiet && !closeShot && !online") + """
+""" + notificacoes + """
         SuprimeDistante = """ + suprimir + """;
     }
 

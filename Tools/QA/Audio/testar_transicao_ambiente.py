@@ -34,6 +34,8 @@ class HarborRun
     class Policia { public void DefinirSirenesSuspensas(bool pausada) {} }
     readonly Farol farolLocal = new();
     readonly Voz vozFrete = new();
+    bool photoActive;
+    void SuspenderLanterna() {}
     void InterromperPtt() {}
     class Farol { public void Suspender() {} }
     class Voz { public void Pausar(bool p) {} }

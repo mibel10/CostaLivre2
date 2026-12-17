@@ -1,5 +1,14 @@
 # PROGRESS — Costa Livre 2
 
+## 2026-12-20: Atividades automotivas
+- Antutu e Vice ganham corridas noturnas em seis portões. Calado tem drift com zona, pontuação e combo; a Rodovia Costeira tem arrancada de 120 m com alinhamento, espera pelo verde e queima de largada. Provas têm HUD, checkpoints, prêmio gravado com o recorde e validação pelo anfitrião nas sessões online.
+- O Encontro do Pátio Costeiro, junto à Oficina Costeira de Santa Luz, tem vitrine 3D e julgamento solo em três temas com recordes por slot. Online, usa as fases de inscrição, voto e resultado dos encontros públicos/privados validadas pelo anfitrião.
+- Distância percorrida, carga, nitro e derrapagem alteram o consumo ou o desgaste. A condição reduz a resposta do veículo conforme piora, e tanque vazio preserva marcha de emergência. Calado, Antutu e Vice têm uma vaga externa de abastecimento e uma coberta de revisão com sinalização; o serviço só se aplica após débito e gravação. O estado do carro próprio persiste e saves sem condição começam novos.
+- O mapa mostra as quatro provas, o Pátio Costeiro e os três pontos de serviço. As marcações existentes de Drift e Corrida preservam as visitas salvas.
+- Protocolo 53: o anfitrião usa a condição na validação de direção. Toda a sala deve jogar na mesma build atual; entradas de versões antigas são recusadas antes de sincronizar estado. Catálogo online dos 27 civis preservado.
+- Validação: 143/143 cenários de sessão, 379 conexões, 108 retomadas confirmadas e 38.119 passos em TCP/KCP de bancada. A fatia densa de 16 jogadores e 28 veículos coube em 32 KiB. Cinco perfis C# e suítes de campanha, saves, chassi e mapa passaram.
+- Sem build Unity, FPS medido ou confirmação visual em Player. Próximo dia do roadmap: profissões em 21/12.
+
 ## Frota online completa (complemento dos dias 18 e 19)
 - Os 27 modelos civis agora aparecem na concessionária, garagem e oficina também nas salas online. O anfitrião valida preço, posse, disponibilidade da vaga e saldo antes de gravar ou entregar.
 - Protocolo 52: garagem em 0–27 (inclui viatura fora do catálogo); trânsito compartilhado em 28–37; carro da missão da prisão continua exclusivo do solo. Cliente e anfitrião comparam a versão e a assinatura da frota no primeiro contato. Builds 51 precisam atualizar para entrar em salas 52.
@@ -9,7 +18,7 @@
 - A oficina usa categorias Visual, Mecânica e Detalhes, mostra as peças instaladas, oferece paleta e RGB com pintura de fábrica, e permite conferir a aparência antes de comprar. A aplicação offline só ocorre depois do débito e da gravação bem-sucedidos.
 - Envelopamento projetado na carroceria, três desenhos de rodas e neon sob chassi. As peças voltam ao original sem perder cor, dano ou outros ajustes; prévia e carros usam a mesma montagem.
 - Rodas mudam a resposta da direção; suspensão muda amortecimento, rolagem e recuperação na deriva. Turbo entrega potência em três estágios progressivos e tem som de válvula; nitro continua separado. Escapes modificam geometria e timbre.
-- Reutiliza as opções existentes: protocolo 51, os 64 bits do tuning, 27 modelos civis no modo local e o catálogo anterior no multiplayer (ampliado para 27 na correção abaixo). Compra de todas as opções principais, reabertura do livro e falha de disco foram exercitadas; a compra online foi testada em TCP e KCP com o anfitrião cobrando e replicando.
+- Reutiliza as opções existentes: protocolo 51, os 64 bits do tuning, 27 modelos civis no modo local e o catálogo anterior no multiplayer (ampliado para 27 no protocolo 52). Compra de todas as opções principais, reabertura do livro e falha de disco foram exercitadas; a compra online foi testada em TCP e KCP com o anfitrião cobrando e replicando.
 - Validação: 135/135 cenários de sessão (TCP/KCP); cinco perfis C# sem erro; 198 estágios/variantes compilados com DXC e URP 17.3; 2.418.372 verificações de chassi e 169.808 de áudio em bancada. A oficina passou 20.645 verificações de geometria/alternância e o grafismo foi avaliado em 42 malhas completas e leves. A geometria de aro distante é mais simples e o neon não adiciona luz dinâmica.
 - Banco de testes reaproveitável: `Tools/OficinaVisualSmokeTests`, `Tools/CostaCarros/validar_tuning_visual.py` e `Tools/SessionIntegrationTests -- oficinadetuning` (referências especificadas no projeto).
 - O tuning preservou o formato do save, inclusive após a ampliação da frota de rede. Não houve build Unity, inspeção visual ou audição no Player, nem FPS medido.

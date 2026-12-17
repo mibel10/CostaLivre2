@@ -10,7 +10,7 @@
 - Validar no Unity (quando houver): spawn/garagem/loja/oficina/câmera/interior/portas/luzes/som de Furia, Corvo, Falcao, Lince, Brasa, Vila, Serra, Flecha.
 - Ajustar posição de mãos/câmera/painel por modelo após teste visual.
 - Migração de 16/17/20 para 28 validada em bancada com livro em disco, saldo, posse, carro ativo, tunagem e extras. Repetir com saves reais no Player.
-- Na próxima build 52, testar compra, retirada e tuning dos 27 modelos civis em host + cliente no Unity; validar o trânsito separado (IDs 28–37). Builds no protocolo 51 não entram nessas salas.
+- Na próxima build compatível com a main, testar compra, retirada e tuning dos 27 modelos civis em host + cliente no Unity; validar o trânsito separado (IDs 28–37). Builds no protocolo 51 ou 52 não entram nas salas do protocolo 53.
 - Refinar geometria/material dos novos CLV1/CLM2 após inspeção in-game (meta qualidade visual AAA).
 
 ## Validação no Player (19/12)
@@ -18,5 +18,11 @@
 - Conferir foco/legibilidade na interface real com toque, teclado e controle; comparar condução e ouvir escape/turbo no jogo, inclusive após trocar de carro. Repetir compra e reconexão com host + cliente no Player, além da bancada.
 - Validar com uma build da fase. Nenhum resultado de FPS, áudio reproduzido ou compatibilidade de Player foi medido.
 
+## Validação no Player (20/12)
+- No Modo Livre, testar corrida noturna em Antutu/Vice, a reação ao verde na arrancada e o combo de drift em Calado. Conferir direção, faixa, colisões, rotas do GPS, relógio e recompensa depois da recarga.
+- Testar as duas vagas de serviço em cada região em chão real, condução de emergência e reabertura de save; testar o Pátio a pé e ao volante, com teclado, toque e controle.
+- Em duas máquinas com protocolo 53, conferir pilotagem com desgaste, eventos do Pátio, início e término de prova, reconexão e recusa rápida de versões antigas. Provas na sala têm tempo/pontuação individual; não são uma competição simultânea administrada pelo anfitrião. Não há prova independente para o P2 da tela dividida.
+- Nenhuma build, Play no Unity ou medição de FPS foi feita neste lote.
+
 ## Seguir roadmap
-- 20/12: corridas, arrancadas, drift, encontros, combustível, manutenção e desgaste.
+- 21/12: profissões e serviços de emergência.

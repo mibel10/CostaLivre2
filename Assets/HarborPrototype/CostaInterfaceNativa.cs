@@ -6,6 +6,7 @@ namespace CostaLivre
     // O grupo de 616 unidades é o contrato dos serviços, inclusive o diário e as lojas.
     internal static class CostaInterfaceNativa
     {
+        internal const float AlturaDaOficina = 516;
         internal readonly struct Painel
         {
             internal const float Largura = 616;

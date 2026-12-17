@@ -48,7 +48,24 @@ static class Jornada
         ControleNoMapa();
         DiarioDaCampanha(perfil);
         SaidaDaDupla(perfil);
+        OficinaNoRecorte(perfil);
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void OficinaNoRecorte(string perfil)
+    {
+        bool tv = perfil == "Xbox", mobile = perfil == "Android";
+        float h = CostaInterfaceNativa.AlturaDaOficina;
+        foreach (var (largura, altura) in new[] { (320, 530), (569, 290), (1024, 576),
+            (1250, 680), (1920, 1005), (2530, 1060) })
+        foreach (float zoom in new[] { .8f, 1f, 1.3f })
+        {
+            var oficina = new CostaInterfaceNativa.Painel(largura, altura, h, mobile, tv, false, zoom);
+            Ver(oficina.Escala > 0 && oficina.X >= 0 && oficina.Y >= 0 &&
+                oficina.X + CostaInterfaceNativa.Painel.Largura * oficina.Escala <= largura &&
+                oficina.Y + (h + oficina.Rodape) * oficina.Escala <= altura,
+                "oficina inteira cabe na área segura, inclusive as opções inferiores e o rodapé");
+        }
     }
 
     static void SaidaDaDupla(string perfil)

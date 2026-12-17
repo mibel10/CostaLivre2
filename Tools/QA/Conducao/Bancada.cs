@@ -80,6 +80,7 @@ namespace CostaLivre
     {
         private sealed class Raiz : Transform
         {
+            public void GetPositionAndRotation(out Vector3 p, out Quaternion r) { p = position; r = rotation; }
             public Vector3 right => rotation * Vector3.right;
             public new Vector3 forward => rotation * Vector3.forward;
         }
@@ -316,6 +317,7 @@ namespace CostaLivre
             var teste = new CostaVehicle();
             teste.Testar();
             Painel.Validar();
+            Rodas.Validar();
             return teste.erros == 0 ? 0 : 1;
         }
     }

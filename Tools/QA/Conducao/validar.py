@@ -33,6 +33,18 @@ internal partial class Painel
         + trecho("CostaVehicle", "private Vector3 inicioDoIndicador;", "private Vector3 EspelhoInterno")
         + trecho("CostaVehicle", "internal void AtualizarPainel(", "internal Pose OlhoDaCabine(")
         + "}\n", encoding="utf-8")
+    shutil.copyfile(aqui / "Rodas.cs", pasta / "Rodas.cs")
+    (pasta / "RodasReais.cs").write_text("""
+using UnityEngine;
+using Quaternion = CostaLivre.Rodas.Giro;
+namespace CostaLivre
+{
+    internal partial class Rodas
+    {
+""" + trecho("CostaVehicle", "private struct GiroDasRodas", "private static GameObject Part(")
+        + trecho("CostaVehicle.Suspensao", "private const float RaioFurado", "private CostaAssentamento assentamento;")
+        + trecho("CostaVehicle.Suspensao", "private float RaioDaRoda(", "private void RestaurarSuspensao(")
+        + trecho("CostaVehicle.Suspensao", "private static float CursoDoCubo("), encoding="utf-8")
     shutil.copyfile(aqui / "Corredor.cs", pasta / "Corredor.cs")
     shutil.copyfile(aqui / "Reposicao.cs", pasta / "Reposicao.cs")
     for dependencia in ("CostaVehicle.Dinamica.cs", "CostaConducao.cs", "CostaContatoDaRua.cs"):

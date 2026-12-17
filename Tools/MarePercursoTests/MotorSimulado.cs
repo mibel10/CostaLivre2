@@ -63,6 +63,7 @@ namespace UnityEngine
         public static Vector3 operator -(Vector3 a) => a * -1;
         public static Vector3 operator *(Vector3 a, float b) => new(a.x*b,a.y*b,a.z*b);
         public static Vector3 operator /(Vector3 a, float b) => a * (1f/b);
+        public static Vector3 Scale(Vector3 a, Vector3 b) => new(a.x*b.x,a.y*b.y,a.z*b.z);
         public static float Dot(Vector3 a, Vector3 b) => a.x*b.x + a.y*b.y + a.z*b.z;
         public static float Distance(Vector3 a, Vector3 b) => (a-b).magnitude;
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a+(b-a)*Mathf.Clamp01(t);
@@ -112,6 +113,7 @@ namespace UnityEngine
         public static int FloorToInt(float a) => (int)MathF.Floor(a);
         public static int RoundToInt(float a) => (int)MathF.Round(a);
         public static float Atan2(float a,float b) => MathF.Atan2(a,b);
+        public static float Exp(float a) => MathF.Exp(a);
         public static float Sqrt(float a) => MathF.Sqrt(a);
         public static float Sin(float a) => MathF.Sin(a);
         public static float Cos(float a) => MathF.Cos(a);

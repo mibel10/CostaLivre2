@@ -46,12 +46,13 @@ namespace CostaLivre
             centro = lado = default;
             if ((uint)i >= wheels.Length || decliveDoPiso[i].y < .5f) return false;
             Vector3 eixo = decliveDoPiso[i];
-            centro = wheels[i].position - Vector3.up * (RaioDaRoda(i) * shell.localScale.y);
+            Vector3 escala = shell.localScale;
+            centro = wheels[i].position - Vector3.up * (RaioDaRoda(i) * escala.y);
             Vector3 passo = centro - pontoDoPiso[i];
             float erro = Vector3.Dot(passo, eixo);
             if (passo.sqrMagnitude > 30f || Mathf.Abs(erro) > .115f) return false;
             centro.y += .014f - erro;
-            lado = Root.right * ((IsBike ? .074f : .112f) * multiplicadorPneu * shell.localScale.x);
+            lado = Root.right * ((IsBike ? .074f : .112f) * multiplicadorPneu * escala.x);
             lado.y -= Vector3.Dot(eixo, lado);
             return true;
         }
@@ -63,16 +64,18 @@ namespace CostaLivre
 
         // Lê os planos da sondagem que já alimenta a suspensão, sem raycasts
         // adicionais. Em uma rampa, projeta por no máximo 1,5 m entre amostras.
-        private void ApoiarPneus(float dt)
+        private void ApoiarPneus(float dt, bool orientarRodas = false)
         {
             Vector3 escala = shell.localScale;
-            Quaternion inclinacao = shell.localRotation;
-            float altura = shell.localPosition.y;
+            shell.GetLocalPositionAndRotation(out Vector3 posicao, out Quaternion inclinacao);
+            float altura = posicao.y;
             Vector3 vertical = Quaternion.Inverse(inclinacao) * Vector3.up;
             float unidade = Mathf.Max(.5f, vertical.y * escala.y);
             float resposta = 1f - Mathf.Exp(-42f * dt);
-            Vector3 origem = Root.position;
-            Quaternion rumo = Root.rotation;
+            Root.GetPositionAndRotation(out Vector3 origem, out Quaternion rumo);
+            // O raio usa a âncora do chassi, nunca a pose visual da roda.
+            // Envie giro e apoio juntos por subpasso. Reparo e reset só movem o centro.
+            GiroDasRodas giro = orientarRodas ? PosarVolante() : default;
             for (int i = 0; i < wheels.Length; i++)
             {
                 Vector3 centro = Vector3.Scale(wheelRest[i], escala);
@@ -90,7 +93,10 @@ namespace CostaLivre
                 // Compense a oscilação já aplicada à carroceria, em vez de somar
                 // duas vezes a mesma mola. Limite o curso em saltos/colisões.
                 float curso = CursoDoCubo(mola.Apoio, raio, y, unidade);
-                wheels[i].localPosition = wheelRest[i] + Vector3.up * curso;
+                Vector3 local = wheelRest[i] + Vector3.up * curso;
+                if (orientarRodas)
+                    wheels[i].SetLocalPositionAndRotation(local, giro.Proxima(wheelSpin[i], wheelRest[i].z > 0f));
+                else wheels[i].localPosition = local;
             }
         }
     }

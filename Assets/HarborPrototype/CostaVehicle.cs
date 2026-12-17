@@ -1259,8 +1259,7 @@ namespace CostaLivre
         {
             // Uma pose amostrada no tempo de apresentação já foi suavizada.
             float blend = snap || interpolado ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 15f);
-            Vector3 previous = Root.position;
-            Quaternion previousRotation = Root.rotation;
+            Root.GetPositionAndRotation(out Vector3 previous, out Quaternion previousRotation);
             Quaternion targetRotation = Quaternion.Euler(0, yaw, 0);
             if (!snap && previous.Equals(position) && previousRotation.Equals(targetRotation)
                 && Mathf.Abs(velocity) <= .001f && Mathf.Abs(speed) <= .001f
@@ -1286,7 +1285,6 @@ namespace CostaLivre
             float rolling = Mathf.InverseLerp(.45f, 2.5f, Mathf.Abs(velocity));
             float inferredSteering = Mathf.Clamp(turnRate * Mathf.Sign(velocity) / 85f, -1f, 1f) * rolling;
             wheelVisualAngle = Mathf.Lerp(wheelVisualAngle, inferredSteering * 28f, 1f - Mathf.Exp(-12f * dt));
-            PoseSteering();
             if (snap || changed || Mathf.Abs(velocity) > .001f || Mathf.Abs(acceleration) > .001f || Mathf.Abs(lean) > .001f)
                 settleUntil = Time.unscaledTime + .85f;
             speed = velocity;
@@ -1388,7 +1386,7 @@ namespace CostaLivre
                 Drifting = RiscandoAoFrear = false;
                 speed = Mathf.MoveTowards(speed, 0f, BrakeAcceleration * dt);
                 slip = 0f;
-                AnimateChassis(dt, 0f, (speed - before) / dt, null, false);
+                AnimateChassis(dt, 0f, (speed - before) / dt, null, false, orientarRodas: false);
                 return false;
             }
             float y = Root.eulerAngles.y;
@@ -1405,7 +1403,6 @@ namespace CostaLivre
                 Mathf.Lerp(1f, .38f, Mathf.InverseLerp(2.5f, Mathf.Max(8f, effectiveTop), Speed));
             if (marcha.Distancia < .00001f)
             {
-                PoseSteering();
                 AnimateChassis(dt, 0, (speed - before) / dt, null, false);
                 return false;
             }
@@ -1416,9 +1413,8 @@ namespace CostaLivre
             {
                 // Não conte a despenetração como rolagem dos pneus, mas
                 // informe ao chamador que a pose do colisor mudou.
-                Vector3 inicioDoPasso = Root.position;
+                Root.GetPositionAndRotation(out Vector3 inicioDoPasso, out Quaternion initial);
                 Vector3 origin = inicioDoPasso;
-                Quaternion initial = Root.rotation;
                 bool encaixado = !PodeRestaurarEm(origin, initial, null);
                 if (encaixado && CorrigirEncaixe(origin, initial, out Vector3 solto))
                 {
@@ -1618,7 +1614,6 @@ namespace CostaLivre
                 }
                 if (actualDistance > 0f)
                     SpinWheels(Vector3.Dot(movement, Root.forward));
-                PoseSteering();
                 AnimateChassis(dt, Mathf.DeltaAngle(y, Root.eulerAngles.y) / dt,
                     Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: actualDistance > 0f);
                 bool percorreu = actualDistance > 0f || !Root.position.Equals(origin);
@@ -1699,10 +1694,13 @@ namespace CostaLivre
             (sentidoDoTombo != 0f && capotadoHa < JanelaDeRecuperacao);
         internal float GrauVisual { get; private set; }
 
-        internal void ApresentarAcrobacias(float arfagem, float giro, float empinada)
+        internal void ApresentarAcrobacias(float arfagem, float giro, float empinada) =>
+            shell.localRotation = AtualizarInclinacao(arfagem, giro, empinada);
+
+        private Quaternion AtualizarInclinacao(float arfagem, float giro, float empinada)
         {
             GrauVisual = empinada;
-            shell.localRotation = Quaternion.Euler(chassisPitch + arfagem - empinada, 0f, chassisRoll + giro);
+            return Quaternion.Euler(chassisPitch + arfagem - empinada, 0f, chassisRoll + giro);
         }
 
         private bool SimularAcrobacias(float direcao, float dt)
@@ -1768,7 +1766,8 @@ namespace CostaLivre
             grau = Mathf.MoveTowards(grau, alvo, 110f * dt);
         }
 
-        private void AnimateChassis(float dt, float turn, float acceleration, float? bikeLean, bool sample, bool corte = false)
+        private void AnimateChassis(float dt, float turn, float acceleration, float? bikeLean,
+            bool sample, bool corte = false, bool orientarRodas = true)
         {
             if (sample && Time.unscaledTime >= nextGroundSample)
             {
@@ -1851,9 +1850,10 @@ namespace CostaLivre
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             float compressao = assentamento.Avancar(dt, speed, acceleration, springRate, damping,
                 !corte && !IsBike && !PousoPendente && sentidoDoTombo == 0f && apoioDePneu != null);
-            shell.localPosition = Vector3.up * (mean / wheels.Length * .25f - compressao);
-            ApresentarAcrobacias(-Mathf.Clamp(vooDaRampa.Velocidade * 2.4f, -18f, 23f), tombo * sentidoDoTombo, grau);
-            ApoiarPneus(dt);
+            Quaternion inclinacao = AtualizarInclinacao(-Mathf.Clamp(vooDaRampa.Velocidade * 2.4f, -18f, 23f),
+                tombo * sentidoDoTombo, grau);
+            shell.SetLocalPositionAndRotation(Vector3.up * (mean / wheels.Length * .25f - compressao), inclinacao);
+            ApoiarPneus(dt, orientarRodas);
         }
 
         // Lado só para a apresentação local. O livro, a autoridade da sala
@@ -2003,26 +2003,47 @@ namespace CostaLivre
                 wheelSpin[i] = Mathf.Repeat(wheelSpin[i] + giro / RaioDaRoda(i), 360f);
         }
 
-        private void PoseSteering()
+        // Uma pose por subpasso. Pneus iguais giram juntos, mas uma avaria
+        // ou reparo pode separar seus ângulos. Nunca aproxime o giro por eixo.
+        private struct GiroDasRodas
+        {
+            private readonly Quaternion frente;
+            private Quaternion giro;
+            private float angulo;
+
+            internal GiroDasRodas(Quaternion frente, float inicial)
+            {
+                this.frente = frente;
+                angulo = inicial;
+                giro = Quaternion.Euler(inicial, 0f, 0f);
+            }
+
+            internal Quaternion Proxima(float atual, bool dianteira)
+            {
+                if (angulo != atual)
+                {
+                    angulo = atual;
+                    giro = Quaternion.Euler(angulo, 0f, 0f);
+                }
+                return (dianteira ? frente : Quaternion.identity) * giro;
+            }
+        }
+
+        private GiroDasRodas PosarVolante()
         {
             Quaternion frente = Quaternion.Euler(0f, wheelVisualAngle, 0f);
             if (steeringPivot != null)
                 steeringPivot.localRotation = IsBike ? frente : Quaternion.Euler(0f, 0f, -wheelVisualAngle * 2.9f);
+            return wheelSpin == null ? default : new GiroDasRodas(frente, wheelSpin[0]);
+        }
+
+        private void PoseSteering()
+        {
+            GiroDasRodas giro = PosarVolante();
             if (wheelSpin == null)
                 return;
-            // Pneus iguais costumam girar juntos, mas a avaria e o reparo
-            // podem deixar cada um em um ângulo diferente. Não use tolerância.
-            float angulo = wheelSpin[0];
-            Quaternion giro = Quaternion.Euler(angulo, 0f, 0f);
             for (int i = 0; i < wheels.Length; i++)
-            {
-                if (angulo != wheelSpin[i])
-                {
-                    angulo = wheelSpin[i];
-                    giro = Quaternion.Euler(angulo, 0f, 0f);
-                }
-                wheels[i].localRotation = (wheelRest[i].z > 0f ? frente : Quaternion.identity) * giro;
-            }
+                wheels[i].localRotation = giro.Proxima(wheelSpin[i], wheelRest[i].z > 0f);
         }
 
         private static GameObject Part(HarborBlockout art, Transform parent, PrimitiveType type, string name,

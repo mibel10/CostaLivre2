@@ -329,10 +329,11 @@ namespace CostaLivre
 
         private void BuildDealer(Vector3 pos, Action onDealerUpgrade)
         {
-            Color teal = new(0.22f, 0.68f, 0.62f);
-            art.Box("Dealer booth", pos + new Vector3(0f, 1.4f, 0f), new Vector3(4.6f, 2.8f, 3.2f),
+            var cabine = art.Box("Dealer booth", pos + new Vector3(0f, 1.4f, 0f), new Vector3(4.6f, 2.8f, 3.2f),
                 new Color(0.24f, 0.27f, 0.30f), true);
-            art.Sign("TUNAGEM ANTUTU", pos + new Vector3(0f, 2.45f, -1.64f), 0.14f, teal);
+            bool revestida = art.RevestirCabineDaTunagem(cabine);
+            art.Sign("TUNAGEM ANTUTU", pos + new Vector3(0f, 2.45f, revestida ? -1.584f : -1.64f),
+                revestida ? .20f : .14f, revestida ? new(.91f,.94f,.87f) : new(.22f,.68f,.62f));
             nodes.Add(new Node
             {
                 Id = "dealer_antutu", Kind = NodeKind.Dealer, Position = pos + new Vector3(0f, 0f, -2.5f),

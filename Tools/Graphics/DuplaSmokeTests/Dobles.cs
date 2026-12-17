@@ -18,7 +18,9 @@ namespace UnityEngine {
         public Rect rect=new(0,0,1,1);
         public bool orthographic,stereoEnabled;
         public object targetTexture;
-        public readonly Transform transform=new();
+        readonly Transform posicao = new();
+        public static int leiturasDoTransform;
+        public Transform transform { get { ++leiturasDoTransform; return posicao; } }
         public string tag="Untagged";
         public readonly UnityEngine.Rendering.Universal.UniversalAdditionalCameraData dados=new();
         public int GetInstanceID()=>id;
@@ -50,7 +52,11 @@ namespace UnityEngine {
         public static int Max(int a,int b)=>Math.Max(a,b);
     }
     public static class SystemInfo {
-        public static int graphicsShaderLevel=60,systemMemorySize=16384,graphicsMemorySize=4096;
+        public static int leiturasDoHardware;
+        static int sm=60, ram=16384, vram=4096;
+        public static int graphicsShaderLevel { get { ++leiturasDoHardware; return sm; } set => sm=value; }
+        public static int systemMemorySize { get { ++leiturasDoHardware; return ram; } set => ram=value; }
+        public static int graphicsMemorySize { get { ++leiturasDoHardware; return vram; } set => vram=value; }
         public static GraphicsDeviceType graphicsDeviceType=GraphicsDeviceType.Direct3D11;
         public static bool IsFormatSupported(GraphicsFormat f,GraphicsFormatUsage u)=>true;
     }

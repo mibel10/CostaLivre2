@@ -57,6 +57,41 @@ foreach (int preset in new[] { 3, 4 })
     Check(Shader.GetGlobalVector(id) == Vector4.zero, "buffer cessa ao fim da câmera");
 }
 
+// Sair de um perfil aceito deve soltar só a requisição da óptica,
+// antes de consultar geometria ou memória que não fazem falta no celular.
+CostaEntradasDaCamera.Definir(p1, CostaEntradasDaCamera.Fonte.Clima, true, false);
+Application.isMobilePlatform = true;
+Camera.leiturasDoTransform = SystemInfo.leiturasDoHardware = 0;
+for (int i = 0; i < 512; ++i)
+    optica.Atualizar(p1, true, 3 + (i & 1), 0, .8f, true, true);
+Check(Perfil(p1) == Vector4.zero && !optica.AguaAtiva && !optica.MiragemAtiva &&
+    p1.dados.requiresColorOption != CameraOverrideOption.On &&
+    p1.dados.requiresDepthOption == CameraOverrideOption.On, "celular mantém profundidade do clima, não da óptica");
+Check(Camera.leiturasDoTransform == 0 && SystemInfo.leiturasDoHardware == 0,
+    "celular não consulta câmera nem hardware da óptica de desktop");
+Application.isMobilePlatform = false;
+CostaEntradasDaCamera.Definir(p1, CostaEntradasDaCamera.Fonte.Clima, false, false);
+foreach (var (ativo, tv, sm, ram, vram, preset, pressao, elegivel) in new[] {
+    (false,false,45,6000,3000,4,0,false), (true,true,45,6000,3000,4,0,false),
+    (true,false,44,6000,3000,4,0,false), (true,false,45,4096,3000,4,0,false),
+    (true,false,45,5999,3000,4,0,false), (true,false,45,6000,2999,4,0,false),
+    (true,false,45,6000,3000,2,0,false), (true,false,45,6000,3000,4,2,false),
+    (true,false,45,6000,3000,3,1,true),  (true,false,45,6000,3000,4,0,true) })
+{
+    CostaHudLayout.Atual = tv ? CostaHudLayout.Plataforma.Xbox : CostaHudLayout.Plataforma.Padrao;
+    SystemInfo.graphicsShaderLevel = sm;
+    SystemInfo.systemMemorySize = ram;
+    SystemInfo.graphicsMemorySize = vram;
+    Camera.leiturasDoTransform = SystemInfo.leiturasDoHardware = 0;
+    optica.Atualizar(p1, ativo, preset, pressao, .8f, true, true);
+    Check(Camera.leiturasDoTransform == (elegivel ? 1 : 0), "sem posição ou distância para perfil inelegível");
+    if (ram < 6000) Check(SystemInfo.leiturasDoHardware == 1, "RAM insuficiente dispensa consulta de vídeo");
+    Check(optica.AguaAtiva == elegivel && (Perfil(p1).w == 1) == elegivel, "respeitar limites da óptica");
+}
+SystemInfo.graphicsShaderLevel = 60;
+SystemInfo.systemMemorySize = 16384;
+SystemInfo.graphicsMemorySize = 4096;
+
 foreach (bool ladoALado in new[] { false, true })
 {
     foreach (int preset in new[] { 3, 4 })

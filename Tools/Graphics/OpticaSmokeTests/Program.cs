@@ -58,14 +58,19 @@ Check(PesoDoZeniteNaNevoa(320f) < .20f && PesoDoZeniteNaNevoa(900f) is > .075f a
     "o céu não substitui a faixa baixa");
 
 var todos = Efeitos.Pocas | Efeitos.Vidros | Efeitos.Calor | Efeitos.Agua;
-Efeitos P(bool ativo=true, bool desktop=true, bool inteira=true, int sm=50, int ram=8192,
+Efeitos P(int sm=50, int ram=8192,
     int vram=4096, int preset=4, int pressao=0, bool agua=true, bool poca=true, bool vidro=true, bool calor=true)
-    => Escolher(ativo, desktop, inteira, sm, ram, vram, preset, pressao, agua, poca, vidro, calor);
+    => AceitaMemoria(ram) && AceitaVideo(sm, vram)
+        ? Escolher(preset, pressao, agua, poca, vidro, calor) : Efeitos.Nenhum;
 
 Check(P() == todos, "Ultra desktop saudável");
+Check(P(sm:45, ram:6000, vram:3000) == todos, "limites mínimos de hardware inclusive");
+Check(P(ram:5999) == Efeitos.Nenhum, "RAM abaixo do mínimo");
+Check(P(vram:0) == Efeitos.Nenhum, "VRAM indisponível");
 Check(P(preset: 3) == (Efeitos.Agua | Efeitos.Vidros), "Alto sem o novo SSR ou calor");
 Check(P(pressao: 1) == (Efeitos.Agua | Efeitos.Vidros), "Pressão leve elimina SSR e calor");
-foreach (var p in new[] { P(ativo:false), P(desktop:false), P(inteira:false), P(sm:44),
+// Modo inativo, celular, Xbox e viewport parcial usam a câmera de bancada em DuplaSmokeTests.
+foreach (var p in new[] { P(sm:44),
     P(ram:4096), P(vram:2999), P(pressao:2), P(preset:2),
     P(agua:false, poca:false, vidro:false, calor:false) })
     Check(p == Efeitos.Nenhum, "Fallback sem leitura da câmera");

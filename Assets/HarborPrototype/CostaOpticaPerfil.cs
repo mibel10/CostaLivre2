@@ -7,17 +7,18 @@ namespace CostaLivre
         [Flags]
         internal enum Efeitos { Nenhum = 0, Pocas = 1, Vidros = 2, Calor = 4, Agua = 8 }
 
-        internal static Efeitos Escolher(bool ativo, bool desktop, bool telaToda, int shaderLevel, int ram, int vram,
-            int preset, int pressao, bool agua, bool poca, bool comVidro, bool calor)
-        {
-            if (!ativo || !desktop || !telaToda || shaderLevel < 45 || ram < 6000 || vram < 3000 ||
-                preset < 3 || pressao >= 2)
-                return Efeitos.Nenhum;
+        internal static bool AceitaPerfil(int preset, int pressao) => preset >= 3 && pressao < 2;
+        internal static bool PerfilCompleto(int preset, int pressao) => preset >= 4 && pressao == 0;
+        internal static bool AceitaMemoria(int ram) => ram >= 6000;
+        internal static bool AceitaVideo(int shaderLevel, int vram) => shaderLevel >= 45 && vram >= 3000;
 
+        internal static Efeitos Escolher(int preset, int pressao, bool agua, bool poca, bool comVidro, bool calor)
+        {
+            if (!AceitaPerfil(preset, pressao)) return Efeitos.Nenhum;
             Efeitos perfil = Efeitos.Nenhum;
             if (agua) perfil |= Efeitos.Agua;
             if (comVidro) perfil |= Efeitos.Vidros;
-            if (preset >= 4 && pressao == 0)
+            if (PerfilCompleto(preset, pressao))
             {
                 if (poca) perfil |= Efeitos.Pocas;
                 if (calor) perfil |= Efeitos.Calor;

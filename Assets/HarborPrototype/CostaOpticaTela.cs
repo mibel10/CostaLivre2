@@ -19,21 +19,25 @@ namespace CostaLivre
         internal void Atualizar(Camera principal, bool jogo, int preset, int pressao,
             float umidade, bool comVidro, bool calor)
         {
-            if (!jogo || preset < 3 || pressao >= 2 || principal == null ||
-                !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset))
+            // Estes reflexos nunca eram escolhidos fora do desktop. Rejeite
+            // antes de consultar RAM/VRAM, câmera e vizinhança a cada quadro.
+            // Liberar restaura as entradas compartilhadas se o perfil mudou.
+            if (!jogo || !AceitaPerfil(preset, pressao) || Application.isMobilePlatform ||
+                CostaHudLayout.Atual != CostaHudLayout.Plataforma.Padrao || principal == null ||
+                !AceitaMemoria(SystemInfo.systemMemorySize) ||
+                !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset) ||
+                SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null ||
+                !AceitaVideo(SystemInfo.graphicsShaderLevel, SystemInfo.graphicsMemorySize) ||
+                principal.orthographic || principal.stereoEnabled || principal.targetTexture != null ||
+                !(principal.rect == new Rect(0, 0, 1, 1)))
             {
                 Liberar();
                 return;
             }
 
             Vector3 olho = principal.transform.position;
-            bool desktop = !Application.isMobilePlatform && CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao &&
-                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
-            bool telaToda = !principal.orthographic && !principal.stereoEnabled && principal.targetTexture == null &&
-                principal.rect == new Rect(0, 0, 1, 1);
-            Efeitos perfil = Escolher(jogo, desktop, telaToda, SystemInfo.graphicsShaderLevel,
-                SystemInfo.systemMemorySize, SystemInfo.graphicsMemorySize, preset, pressao,
-                CostaProxima(olho.x, olho.y, olho.z), umidade > .12f && PocaProxima(olho.x, olho.y, olho.z),
+            Efeitos perfil = Escolher(preset, pressao, CostaProxima(olho.x, olho.y, olho.z),
+                PerfilCompleto(preset, pressao) && umidade > .12f && PocaProxima(olho.x, olho.y, olho.z),
                 comVidro, calor);
             if (perfil == Efeitos.Nenhum)
             {

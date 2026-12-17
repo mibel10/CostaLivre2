@@ -29,6 +29,10 @@ namespace CostaLivre
         };
         private readonly Dictionary<(CostaVehicle.Style, bool), Piece[]> fleet = new();
 
+        // O Sedã Lite também é o carro personalizável no Android. Nunca troque
+        // a malha compartilhada da oficina pela variante exclusiva do trânsito.
+        internal Mesh[] RodasDoTrafego { get; private set; }
+
         internal Piece[] Get(CostaVehicle.Style style, bool lite)
         {
             if (fleet.TryGetValue((style, lite), out Piece[] result))
@@ -37,7 +41,12 @@ namespace CostaLivre
             var data = Resources.Load<TextAsset>(path);
             if (data != null)
             {
-                try { result = Decode(CostaLeitorDeMalhas.Fonte(data), style == CostaVehicle.Style.Executive); }
+                try
+                {
+                    var rodas = lite && style == CostaVehicle.Style.Sedan ? new Mesh[4] : null;
+                    result = Decode(CostaLeitorDeMalhas.Fonte(data), style == CostaVehicle.Style.Executive, rodas);
+                    if (rodas != null) RodasDoTrafego = rodas;
+                }
                 catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
                 {
                     Debug.LogWarning($"Modelo {path} inválido: {error.Message}. Usando modelo anterior.");
@@ -50,7 +59,7 @@ namespace CostaLivre
             return result;
         }
 
-        private static Piece[] Decode(ReadOnlySpan<byte> bytes, bool executivo)
+        private static Piece[] Decode(ReadOnlySpan<byte> bytes, bool executivo, Mesh[] rodas)
         {
             var reader = new CostaLeitorDeMalhas(bytes);
             if (reader.ReadUInt32() != 0x31564C43) throw new InvalidDataException("CLV1");
@@ -105,6 +114,13 @@ namespace CostaLivre
                     Mesh[] avarias = (k is 13 or 14) && n <= 96 && m <= 384
                         ? new Mesh[CostaAvariaVisual.Variantes + 1] : null;
                     pieces[i] = new Piece(k, p, pivot, mesh, contorno, avarias);
+                    if (rodas != null && (k == 10 || k == 11))
+                    {
+                        int j = 2 * (k - 10) + (p - 3);
+                        if (rodas[j] == null)
+                            rodas[j] = k == 10 ? CostaContornoDePneu.Criar(vertices, true) :
+                                CostaContornoDePneu.Raios(vertices, normals, uv, triangles, p == 4);
+                    }
                     mesh.vertices = vertices;
                     mesh.normals = normals;
                     mesh.uv = uv;
@@ -125,6 +141,7 @@ namespace CostaLivre
             }
             catch
             {
+                LiberarRodas(rodas);
                 DestroyPieces(pieces);
                 throw;
             }
@@ -167,8 +184,17 @@ namespace CostaLivre
             }
         }
 
+        private static void LiberarRodas(Mesh[] rodas)
+        {
+            if (rodas == null) return;
+            foreach (var malha in rodas)
+                if (malha != null) UnityEngine.Object.Destroy(malha);
+        }
+
         internal void Release()
         {
+            LiberarRodas(RodasDoTrafego);
+            RodasDoTrafego = null;
             foreach (var pieces in fleet.Values) DestroyPieces(pieces);
             fleet.Clear();
             LiberarRevestimentos();
@@ -183,7 +209,7 @@ namespace CostaLivre
         private MeshFilter frisoFrontal, frisoTraseiro;
 
         private bool BuildOrla(HarborBlockout art, Color paint, Color glass, Finish glazing,
-            bool mirrors, bool detailed)
+            bool mirrors, bool detailed, bool sedanDoTrafego)
         {
             // Fleet traffic and Android use authored lighter geometry, preserving all pivots.
             var pieces = art.Orla.Get(style, !detailed || Application.isMobilePlatform);
@@ -257,7 +283,7 @@ namespace CostaLivre
                     art.Mirrors?.Install(shell, piece.Pivot + Vector3.back * .077f,
                         new Vector3(Mathf.Sign(piece.Pivot.x) * .16f, .03f, -1), new Vector2(.173f, .067f), this);
             }
-            InstalarLodDosPneus(pieces);
+            InstalarLodDosPneus(pieces, sedanDoTrafego ? art.Orla.RodasDoTrafego : null);
             return true;
         }
     }

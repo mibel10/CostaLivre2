@@ -276,7 +276,8 @@ namespace CostaLivre
             }
             else
             {
-                BuildCar(art, paint, service, !traffic && !preview, !traffic, entregaOrla);
+                BuildCar(art, paint, service, !traffic && !preview, !traffic, entregaOrla,
+                    traffic && !preview && !service && style == Style.Sedan);
                 Vector3 scale = style == Style.Compact ? new Vector3(0.88f, 1.04f, 0.84f)
                     : style == Style.Executive ? new Vector3(1.03f, 1.04f, 1.12f) : Vector3.one;
                 shell.localScale = scale;
@@ -381,14 +382,15 @@ namespace CostaLivre
             return farois;
         }
 
-        private void BuildCar(HarborBlockout art, Color paint, bool service, bool mirrors, bool detailed, bool entregaOrla)
+        private void BuildCar(HarborBlockout art, Color paint, bool service, bool mirrors, bool detailed,
+            bool entregaOrla, bool sedanDoTrafego)
         {
             Color rubber = new(0.075f, 0.078f, 0.081f);
             Color trim = new(0.16f, 0.18f, 0.20f);
             Color window = new(0.13f, 0.22f, 0.25f);
             var vidro = detailed ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass;
             bool super = IsSportsBody;
-            if (BuildOrla(art, paint, entregaOrla ? new Color(.19f,.35f,.40f,.19f) : window, vidro, mirrors, detailed))
+            if (BuildOrla(art, paint, entregaOrla ? new Color(.19f,.35f,.40f,.19f) : window, vidro, mirrors, detailed, sedanDoTrafego))
             {
                 FinishCabin(art, service, mirrors, detailed, entregaOrla, trim, super);
                 return;

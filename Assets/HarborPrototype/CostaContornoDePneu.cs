@@ -76,12 +76,56 @@ namespace CostaLivre
             return malha;
         }
 
-        internal static Mesh Criar(Vector3[] original)
+        // A calota cheia piscava prata no corte de LOD. Preserve os cinco
+        // raios, borda e cubo frontais do CLV1, com as próprias normais e UV.
+        internal static Mesh Raios(Vector3[] pontos, Vector3[] normais, Vector2[] uv, int[] faces, bool direita)
+        {
+            if (pontos.Length > 96 || faces.Length > 96 * 3) return null;
+            var frente = new int[CostaAroDistante.TriangulosDeLiga * 3];
+            int n = 0;
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                int a = faces[i], b = faces[i+1], c = faces[i+2];
+                Vector3 u = pontos[b] - pontos[a], v = pontos[c] - pontos[a];
+                if (!CostaAroDistante.Frente(u.y, u.z, v.y, v.z, direita)) continue;
+                if (n == frente.Length) return null;
+                frente[n++] = a; frente[n++] = b; frente[n++] = c;
+            }
+            // Outro catálogo: não abra frestas nem extrapole o custo anterior.
+            if (n != frente.Length) return null;
+            var malha = new Mesh { name = "Aro · cinco raios", vertices = pontos,
+                normals = normais, uv = uv, triangles = frente };
+            malha.RecalculateTangents();
+            malha.UploadMeshData(true);
+            return malha;
+        }
+
+        internal static Mesh Criar(Vector3[] original, bool fundo = false)
         {
             var (pontos, normais, indices) = Perfil(original);
             if (pontos == null) return null;
             var uv = new Vector2[pontos.Length];
             CostaOrlaModels.UvPneu(ref pontos, ref normais, ref uv, indices, false);
+            if (fundo)
+            {
+                // Acrescente só depois da costura UV. Mapeamento plano na faixa
+                // lateral neutra, sem esticar os sulcos da banda até o centro.
+                var (miolo, faces) = CostaAroDistante.Fundo(pontos[0].x, pontos[3].x, pontos[0].z);
+                if (miolo == null) return null;
+                int inicio = pontos.Length, k = indices.Length;
+                System.Array.Resize(ref pontos, inicio + miolo.Length);
+                System.Array.Resize(ref normais, pontos.Length);
+                System.Array.Resize(ref uv, pontos.Length);
+                System.Array.Resize(ref indices, k + faces.Length);
+                for (int i = 0; i < miolo.Length; i++)
+                {
+                    var (x, y, z) = miolo[i];
+                    pontos[inicio+i] = new Vector3(x, y, z);
+                    normais[inicio+i] = new Vector3(Mathf.Sign(x), -2f*y, -2f*z).normalized;
+                    uv[inicio+i] = new Vector2(.5f + y, .05f + z * .12f);
+                }
+                foreach (int i in faces) indices[k++] = inicio + i;
+            }
             var malha = new Mesh { name = "Pneu · contorno", vertices = pontos, normals = normais,
                 uv = uv, triangles = indices };
             malha.RecalculateTangents();
@@ -92,7 +136,7 @@ namespace CostaLivre
 
     internal sealed partial class CostaVehicle
     {
-        private void InstalarLodDosPneus(CostaOrlaModels.Piece[] pecas)
+        private void InstalarLodDosPneus(CostaOrlaModels.Piece[] pecas, Mesh[] trafego)
         {
             Mesh lado0 = null, lado1 = null, liga0 = null, liga1 = null;
             foreach (var peca in pecas)
@@ -110,6 +154,12 @@ namespace CostaLivre
             }
             if (lado0 == null || lado1 == null) return;
             bool liga = liga0 != null && liga1 != null;
+            if (liga && trafego != null && trafego[0] != null && trafego[1] != null &&
+                trafego[2] != null && trafego[3] != null)
+            {
+                lado0 = trafego[0]; lado1 = trafego[1];
+                liga0 = trafego[2]; liga1 = trafego[3];
+            }
             var perto = new Renderer[liga ? 12 : 4];
             var longe = new Renderer[liga ? 8 : 4];
             for (int i = 0; i < 4; i++)

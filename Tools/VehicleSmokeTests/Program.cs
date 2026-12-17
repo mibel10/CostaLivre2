@@ -126,6 +126,24 @@ foreach (bool direita in new[] { true, false })
         VerificarAro(raio, direita ? .01f : -.01f, direita);
 Check(CostaAroDistante.Perfil(float.NaN, 0, true).Pontos == null &&
     CostaAroDistante.Perfil(.3f, float.NegativeInfinity, true).Pontos == null, "aro inválido");
+void VerificarFundo(float esquerda, float direita)
+{
+    const float interno = .197f;
+    var (p, t) = CostaAroDistante.Fundo(esquerda, direita, interno);
+    Check(t.Length / 3 + CostaAroDistante.TriangulosDeLiga == 64, "miolo dentro do orçamento do aro");
+    for (int i = 0; i < t.Length; i += 3)
+    {
+        var a = p[t[i]]; var b = p[t[i+1]]; var c = p[t[i+2]];
+        Check(b.X == c.X && b.X == (a.X < 0f ? esquerda : direita), "fundo encosta na lateral");
+        float x = b.Y*c.Z - b.Z*c.Y;
+        float dy = b.Y-c.Y, dz = b.Z-c.Z;
+        Check(a.X*x > 0f && x*x > interno*interno*(dy*dy + dz*dz), "orientação e apótema sem fresta");
+    }
+}
+VerificarFundo(-.119f, .118f);
+VerificarFundo(-.118f, .119f);
+Check(CostaAroDistante.Fundo(float.NaN, .118f, .197f).Pontos == null &&
+    CostaAroDistante.Fundo(-.119f, .118f, .35f).Pontos == null, "fora do perfil usa aro padrão");
 if (args.Length != 0)
 {
     // Aceita o caminho dos recursos originais, sem depender do editor.
@@ -148,12 +166,25 @@ if (args.Length != 0)
             {
                 bool direita = pai == 4;
                 float face = direita ? -1 : 1, r2 = 0;
+                var perfil = Path.GetFileName(arquivo) == "OrlaSedanLite.bytes" ? new (float y, float z)[v] : null;
                 for (int j = 0; j < v; j++)
                 {
                     float x = r.ReadInt16()*.001f, y = r.ReadInt16()*.001f, z = r.ReadInt16()*.001f;
                     r.BaseStream.Position += 6;
                     face = direita ? Math.Max(face, x) : Math.Min(face, x);
                     r2 = Math.Max(r2, y*y+z*z);
+                    if (perfil != null) perfil[j] = (y, z);
+                }
+                if (perfil != null)
+                {
+                    int frente = 0;
+                    for (int j = 0; j < t; j += 3)
+                    {
+                        var a = perfil[r.ReadUInt16()]; var b = perfil[r.ReadUInt16()]; var c = perfil[r.ReadUInt16()];
+                        if (CostaAroDistante.Frente(b.y-a.y, b.z-a.z, c.y-a.y, c.z-a.z, direita)) frente++;
+                    }
+                    Check(frente == CostaAroDistante.TriangulosDeLiga, "cinco raios do sedã de trânsito");
+                    t = 0; // índices já lidos
                 }
                 VerificarAro(MathF.Sqrt(r2), face, direita);
                 ligas++; depois += 64;

@@ -282,8 +282,11 @@ namespace CostaLivre
                 : espacoExtra;
             int total = PrepararCapturas(screen, amostras);
             Array.Clear(pressed, 0, pressed.Length);
-            Array.Clear(down, 0, down.Length);
             Move = Look = stickOffset = Vector2.zero;
+            // Sem contatos, PrepararCapturas já soltou os dedos e zerou down.
+            if (total == 0)
+                return;
+            Array.Clear(down, 0, down.Length);
             for (int contato = 0; contato < total; contato++)
             {
                 var (slot, id, iniciou, toqueBreve) = amostras[contato];

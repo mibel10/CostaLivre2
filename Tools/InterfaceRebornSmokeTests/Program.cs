@@ -1399,7 +1399,9 @@ static class Jornada
         for(int i=0;i<1000;i++)hud.Update(true,false,false);
         Ver(GC.GetAllocatedBytesForCurrentThread()==alocado,"sem alocações recorrentes com 70 contatos");
         Dedos(); hud.Update(true,false,false);
-        Ver(!hud.DedoOcupado(70) && !hud.Down(CostaTouch.Control.Move),"trocar a tela descarta contatos");
+        Ver(!hud.DedoOcupado(70) && !hud.Down(CostaTouch.Control.Move) &&
+            !hud.Pressed(CostaTouch.Control.Move) && hud.Move==Vector2.zero && hud.Look==Vector2.zero,
+            "quadro vazio limpa posse, acionamentos e eixos após muitos contatos");
         hud.ResetInput();
         Dedos(Novo(10,179,590)); hud.Update(true,false,false);
         Ver(hud.Down(CostaTouch.Control.Move),"manche");

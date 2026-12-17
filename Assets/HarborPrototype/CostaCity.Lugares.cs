@@ -77,9 +77,9 @@ namespace CostaLivre
             art.MarcarAbrigo(new(s.X,2.63f,s.Frente-.46f),5.8f,1.34f);
             if (arcade)
             {
-                // Apoiada na marquise, a placa continua legível de perto.
-                // A fita reaproveita o ciano da sala para marcar o vão.
-                art.BatchDecoration(new(s.X,3.05f,s.Frente-.925f),new(4.94f,.64f,.18f),Marinho);
+                // O texto é fixo e sobressai mais de um metro da fachada. Mantenha
+                // apenas seu fundo junto dele, mesmo sem o lote de detalhes e neon.
+                art.Box("Painel do fliperama", new(s.X,3.05f,s.Frente-.925f), new(4.94f,.64f,.18f), Marinho, bake:false);
                 art.Sign(loja.Nome,new(s.X,3.05f,s.Frente-1.035f),.258f,LinenSign);
                 art.NeonTrim(new(s.Sul.X,2.751f,s.Frente-1.144f),
                     new(s.LarguraPorta+.62f,.055f,.055f),NeonCyan);

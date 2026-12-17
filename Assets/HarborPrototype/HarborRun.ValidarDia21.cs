@@ -78,7 +78,26 @@ namespace CostaLivre
                         Mathf.Abs(piso.point.y - ponto.y) <= 1.15f, "base sem piso: " + NomeProfissao21(i));
                 }
 
-                Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações e uma entrega paga.");
+                foreach (var modelo in new[] { CostaVehicle.Style.Caminhao, CostaVehicle.Style.Guincho,
+                    CostaVehicle.Style.Ambulancia })
+                {
+                    int indice = CostaVehicle.IndiceServico21(modelo, false);
+                    int indiceOnline = CostaVehicle.IndiceServico21(modelo, true);
+                    Verificar21((uint)indice < (uint)soloFleet.Length && (uint)indiceOnline < (uint)networkFleet.Length,
+                        "índice de frota dedicado inválido: " + modelo);
+                    var veiculo = soloFleet[indice];
+                    Verificar21(veiculo != null && veiculo.VisualStyle == modelo &&
+                        networkFleet[indiceOnline] == veiculo && veiculo.Root.gameObject.activeInHierarchy,
+                        "veículo dedicado não registrado nas duas frotas: " + modelo);
+                    var collider = veiculo.Root.GetComponentInChildren<BoxCollider>(true);
+                    Verificar21(collider != null && collider.enabled && !collider.isTrigger &&
+                        collider.size.z >= 4.9f, "veículo dedicado sem colisão de carroceria: " + modelo);
+                    Verificar21(Physics.Raycast(veiculo.Root.position + Vector3.up * .4f, Vector3.down, out _, 1.2f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore),
+                        "veículo sem superfície na base: " + modelo);
+                }
+
+                Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos e uma entrega paga.");
                 Application.Quit(0);
             }
             catch (Exception erro)

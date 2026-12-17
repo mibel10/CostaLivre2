@@ -4,6 +4,10 @@
 // Peso por ponto da superfície, nunca por câmera (inclusive tela dividida).
 half CostaAbrigoDaGaleria(float3 p)
 {
+    // A cidade fica ao sul da boca norte (z = 786). Evitar as cinco
+    // rampas onde a primeira é zero, mantendo 0,5 m antes da transição.
+    UNITY_BRANCH if (p.z < 782.0)
+        return 0.0h;
     return (half)(smoothstep(782.5, 786.5, p.z) *
         (1.0 - smoothstep(7.3, 9.0, abs(p.x + 30.0))) *
         smoothstep(-.8, -.05, p.y) * (1.0 - smoothstep(5.8, 6.8, p.y)) *

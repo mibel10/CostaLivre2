@@ -42,6 +42,7 @@ namespace CostaLivre
             internal float SaltoAnterior = -1f;
             internal bool WasTransitioning;
             internal GUIContent Name = new();
+            internal GUIContent Identity = new();
             internal bool NameInPortuguese;
             internal float NameWidth;
             internal readonly GameObject[] WeaponModels = new GameObject[3];
@@ -587,15 +588,29 @@ namespace CostaLivre
                 {
                     model.NameInPortuguese = inPortuguese;
                     model.Name.text = state.police ? L("[POLICE] ", "[POLÍCIA] ") + state.name : state.name;
-                    if (state.visualSlot > 0) model.Name.text = $"#{state.visualSlot:00} " + model.Name.text;
+                    model.Identity.text = state.visualSlot > 0 ? $"#{state.visualSlot:00}" : "";
                     model.NameWidth = Mathf.Max(63, nameTag.CalcSize(model.Name).x + 14);
                 }
-                float width = model.NameWidth;
-                Rect rect = new(view.x * Screen.width - width / 2, (1 - view.y) * Screen.height - 12, width, 22);
+                float chipWidth = model.Identity.text.Length == 0 ? 0f : 36f;
+                float width = Mathf.Min(model.NameWidth + chipWidth, Screen.width * .78f);
+                if (width < 60f) continue;
+                float left = Mathf.Clamp(view.x * Screen.width - width * .5f, Screen.width * .04f,
+                    Screen.width * .96f - width);
+                Rect rect = new(left, (1 - view.y) * Screen.height - 12, width, 22);
                 Color before = GUI.color;
-                GUI.color = new Color(0.055f, 0.075f, 0.083f, 0.86f);
+                GUI.color = new Color(0.055f, 0.075f, 0.083f, 0.92f);
                 GUI.DrawTexture(rect, Texture2D.whiteTexture);
+                if (chipWidth > 0)
+                {
+                    Rect chip = new(rect.x + 2f, rect.y + 2f, chipWidth - 4f, rect.height - 4f);
+                    GUI.color = new Color(.85f, .91f, .94f);
+                    GUI.DrawTexture(chip, Texture2D.whiteTexture);
+                    GUI.color = before;
+                    nameTag.normal.textColor = Color.black;
+                    GUI.Label(chip, model.Identity, nameTag);
+                }
                 GUI.color = before;
+                rect.xMin += chipWidth;
                 nameTag.normal.textColor = state.police ? new Color(0.57f, 0.79f, 1f) : Color.white;
                 GUI.Label(rect, model.Name, nameTag);
             }

@@ -16,7 +16,7 @@ namespace CostaLivre
         private Gamepad secondPad, primeiroPad;
         private bool esperandoControles, miraAlternadaP2, duplaP1Teclado, filtroDoConvite;
         private float escalaAntesDosControles;
-        private GUIStyle reconectarControlesStyle, reconectarBotao;
+        private GUIStyle reconectarControlesStyle, reconectarBotao, estiloParceiroDupla;
         private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
         private Rect singleViewport;
         private float secondYaw, secondPitch, secondFall;
@@ -618,7 +618,48 @@ namespace CostaLivre
             float y = Screen.height - vista.center.y;
             // A confirmação de cada metade vem do próprio jogador.
             if (deposito == null) HarborHud.DrawCrosshair(x, y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
+            if (deposito == null && menu.HudMode != HarborHud.Mode.Minimal)
+                DesenharMarcadorDoParceiro(cameraLocal, segundo ? playerBody : secondBody, segundo ? "P1" : "P2");
             DesenharUltimoDeposito(segundo ? 1 : 0, vista);
         }
+        private void DesenharMarcadorDoParceiro(Camera cameraLocal, HarborCharacter parceiro, string rotulo)
+        {
+            if (cameraLocal == null || parceiro == null || parceiro.Root == null ||
+                !parceiro.Root.gameObject.activeInHierarchy || parceiro.Head == null)
+                return;
+            Vector3 topo = parceiro.Head.position + Vector3.up * .36f;
+            Vector3 origem = cameraLocal.transform.position;
+            float distancia = (topo - origem).sqrMagnitude;
+            if (distancia < 2.25f || distancia > 45f * 45f)
+                return;
+            Vector3 ponto = cameraLocal.WorldToViewportPoint(topo);
+            Rect area = cameraLocal.pixelRect;
+            float w = 34f, h = 20f;
+            float x = area.xMin + ponto.x * area.width;
+            float y = Screen.height - area.yMin - ponto.y * area.height;
+            if (!CabeMarcadorDupla(ponto.z, x - area.xMin, (1f - ponto.y) * area.height,
+                area.width, area.height, w, h) ||
+                Physics.Linecast(origem, topo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return;
+            estiloParceiroDupla ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip,
+                fontSize = 12, fontStyle = FontStyle.Bold
+            };
+            Rect caixa = new(x - w * .5f, y - h * .5f, w, h);
+            Color anterior = GUI.color;
+            GUI.color = new Color(.035f, .052f, .065f, .94f);
+            GUI.DrawTexture(caixa, Texture2D.whiteTexture);
+            GUI.color = new Color(.87f, .92f, .95f);
+            GUI.DrawTexture(new Rect(caixa.x + 1f, caixa.y + 1f, caixa.width - 2f, 1f), Texture2D.whiteTexture);
+            GUI.color = anterior;
+            estiloParceiroDupla.normal.textColor = Color.white;
+            GUI.Label(caixa, rotulo, estiloParceiroDupla);
+        }
+
+        private static bool CabeMarcadorDupla(float profundidade, float x, float y, float largura, float altura,
+            float w, float h) =>
+            profundidade > 0f && x >= w * .5f + 8f && x <= largura - w * .5f - 8f &&
+            y >= h * .5f + 8f && y <= altura - h * .5f - 8f;
     }
 }

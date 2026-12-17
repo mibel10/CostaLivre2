@@ -204,6 +204,13 @@ namespace CostaLivre
         public void Hide(){}
         public void Release(){}
     }
+    // A bancada só precisa dos índices legados 0 e 2 para preencher a bolsa
+    // real. Não carrega a cidade nem testa os produtos dos pontos adicionais.
+    static class CostaRobberies
+    {
+        internal readonly struct Site { internal int[] Produtos => null; }
+        internal static readonly Site[] Sites = new Site[3];
+    }
     static class CostaPreferencias
     {
         public static readonly Dictionary<string,float> Dados = new();

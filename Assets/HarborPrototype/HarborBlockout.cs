@@ -1572,15 +1572,20 @@ namespace CostaLivre
                     deadline = Time.realtimeSinceStartupAsDouble + .004;
                 }
                 processed++;
-                if (!part.activeSelf || part.transform.parent != root || part.transform.childCount != 0
-                    || !part.TryGetComponent(out MeshRenderer renderer) || renderer.HasPropertyBlock())
+                if (!part.activeSelf) continue;
+                var transform = part.transform;
+                if (transform.parent != root || transform.childCount != 0 ||
+                    !part.TryGetComponent(out MeshRenderer renderer) || renderer.HasPropertyBlock())
                     continue;
                 Material material = renderer.sharedMaterial;
                 if (material == null || material != wearMaterial && material != impressaoRua && material.renderQueue >= (int)RenderQueue.Transparent)
                     continue;
-                Add(part.transform.localPosition, material, renderer.shadowCastingMode, renderer.receiveShadows,
+                // Em cada peça da decoração, o centro e a transformação do
+                // lote precisam vir da mesma leitura da pose local.
+                transform.GetLocalPositionAndRotation(out var posicao, out var rotacao);
+                Add(posicao, material, renderer.shadowCastingMode, renderer.receiveShadows,
                     renderer.reflectionProbeUsage, renderer.lightProbeUsage, part.GetComponent<MeshFilter>().sharedMesh,
-                    Matrix4x4.TRS(part.transform.localPosition, part.transform.localRotation, part.transform.localScale), renderer);
+                    Matrix4x4.TRS(posicao, rotacao, transform.localScale), renderer);
             }
             foreach (var detail in cubeDetails)
             {

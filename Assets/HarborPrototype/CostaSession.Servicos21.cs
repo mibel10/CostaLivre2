@@ -55,7 +55,7 @@ namespace CostaLivre
                 case "prof_servico_iniciar":
                     if ((uint)msg.index > CostaServicos21.Emergencia || ledger?.Disponivel != true ||
                         agora < peer.ProximoServico21 || peer.SideJob?.Active == true || peer.Racha?.Ativa == true ||
-                        peer.Carga21 is { Ativo: true } or { Pendente: true } || ledger.TemPagamentoServico(peer.Account) || peer.Account == null ||
+                        peer.Carga21 is { Ativo: true } or { Pendente: true } || peer.Account == null || ledger.TemPagamentoServico(peer.Account) ||
                         temporadaHost.Estado(peer.ResumeKey).ativo || criadorHost.EmProva(peer.Pose.id) ||
                         !PilotoDoServico21(peer, agora, msg.index, out var inicial) ||
                         Mathf.Abs(inicial.speed) > 1.2f ||

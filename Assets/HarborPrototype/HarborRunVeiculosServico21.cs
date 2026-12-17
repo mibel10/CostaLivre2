@@ -19,7 +19,7 @@ namespace CostaLivre
             {
                 var veiculo = soloFleet[CostaVehicle.PrimeiroServicoSolo + i];
                 Vector3 pos = veiculo.Root.position;
-                if (vehicleMotion.Active || veiculo == car || veiculo.FuelBurning || veiculo.Speed > .12f ||
+                if (vehicleMotion.Active || veiculo == car || VeiculoOcupadoPelaDupla(veiculo) || veiculo.FuelBurning || veiculo.Speed > .12f ||
                     !veiculo.Wrecked && (pos - veiculo.Home).sqrMagnitude < 9f ||
                     PertoPeloOcupante21(player, pos, veiculo.Home) || PertoPeloOcupante21(secondPlayer, pos, veiculo.Home))
                 {
@@ -53,8 +53,7 @@ namespace CostaLivre
             // contrato e deixa o jogador alinhar no acostamento sem obstáculos.
             Vector3 carga = CostaCargas21.Rotas[CostaCargas21.Frete].Base - Vector3.forward * 10f;
             Vector3 guincho = CostaCargas21.Rotas[CostaCargas21.Guincho].Base + Vector3.forward * 10f;
-            Vector3 hospital = CostaServicos21.Base(CostaServicos21.Emergencia) +
-                Vector3.right * 4.4f + Vector3.back * 2f;
+            Vector3 hospital = CostaServicos21.VagaDaAmbulancia21;
             Criar(Modelo.Caminhao, carga, 0f, new(.28f,.44f,.52f));
             Criar(Modelo.Guincho, guincho, 180f, new(.91f,.56f,.17f));
             Criar(Modelo.Ambulancia, hospital, 0f, new(.87f,.92f,.92f));

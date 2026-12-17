@@ -68,7 +68,8 @@ namespace CostaLivre
                             transito ? CostaVehicle.NetworkGarageSize + 1 : rodada ? quantidade : 1;
                         var carros = new CostaVehicle[totalDeCarros];
                         for (int k = 0; k < carros.Length; k++)
-                            carros[k] = new CostaVehicle { Home = new Vector3(-35f + k * 6, 0, 39f),
+                            carros[k] = new CostaVehicle { Home = profissoes && k == CostaVehicle.IndiceServico21(global::CostaLivre.CostaVehicle.Style.Ambulancia, true)
+                                    ? CostaServicos21.VagaDaAmbulancia21 : new Vector3(-35f + k * 6, 0, 39f),
                                 VisualStyle = CostaVehicle.EstiloServico21(k, true) };
                         CostaTraffic trafego = null;
                         if (transito)

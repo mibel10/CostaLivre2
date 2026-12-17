@@ -38,6 +38,7 @@ static class Jornada
         RotulosDaMochila();
         SaldoDaPartida();
         DicasDeConducao();
+        TextoDoDeposito();
         if (perfil == "Android") { Icones(); DonoDoToqueEmJogo(); RecorteAntesDaLeitura(); Toque(); ToqueNoMapa(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
@@ -395,6 +396,82 @@ static class Jornada
             {
                 editavel.NumberFormat.PercentSymbol = simbolo;
                 Ver(hud.Nitro(false, 1f, "RB") == $"Nitro pronto ({1f:P0}) · Segure RB", "formato mutável");
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = cultura;
+            CostaText.Language(idioma);
+        }
+    }
+
+    static void TextoDoDeposito()
+    {
+        var cultura = CultureInfo.CurrentCulture;
+        bool idioma = CostaText.Portuguese;
+        CostaHudDeposito p1 = default, p2 = default;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
+            CostaText.Language(true);
+            Ver(p1.Entrada(false, "E") == "E · Começar O Último Depósito em dupla" &&
+                p1.Entrada(true, "E") == "E · Entregar o livro-caixa ao contato" &&
+                p1.Entrada(true, "X") == "X · Entregar o livro-caixa ao contato", "contato e atalho");
+            Ver(p1.Pista(0, -1, false) == "Leia a nota no saguão" && p1.Pista(0, 1, false) == "Selo do original: Sol" &&
+                p1.Pista(0, 1, true) == "Selo do original: Sol · A esquerda / B direita. Escolham juntos." &&
+                p2.Pista(1, 0, true) == "A: Lua  /  B: Sol · A esquerda / B direita. Escolham juntos.", "pistas independentes");
+            Ver(p1.Cofre(0, 1, 2, false, "E") == "←/→: Lua | Parceiro: Sol → Onda · E confirmar" &&
+                p1.Cofre(3, 1, 2, false, "E") == "←/→: Estrela | Parceiro: Sol → Onda · E confirmar" &&
+                p1.Cofre(3, 4, 2, false, "E") == "←/→: Estrela | Parceiro: Torre → Onda · E confirmar" &&
+                p1.Cofre(3, 4, 5, false, "E") == "←/→: Estrela | Parceiro: Torre → Pipa · E confirmar" &&
+                p1.Cofre(3, 4, 5, false, "Ç") == "←/→: Estrela | Parceiro: Torre → Pipa · Ç confirmar" &&
+                p1.Cofre(3, 4, 5, true, "Ç") == "←/→: Estrela | Parceiro: Torre → Pipa · Aguardando parceiro",
+                "cada alteração do cofre invalida o texto");
+            void Conferir(int tempo, float valor, string alerta, string etapa, bool saiu, string tecla)
+            {
+                string relogio = $"{tempo/60}:{tempo%60:00}";
+                string esperado = CostaText.L($"THE LAST DEPOSIT  {relogio}  |  Suspicion {valor:0}%",
+                    $"O ÚLTIMO DEPÓSITO  {relogio}  |  Suspeita {valor:0}%") + alerta + "\n" + etapa +
+                    (saiu ? "" : CostaText.L($" · {tecla} interact", $" · {tecla} interagir"));
+                Ver(p1.Painel(tempo, valor, alerta, etapa, saiu, tecla) == esperado, "tempo, aviso, jogador, idioma e suspeita");
+            }
+            foreach (float valor in new[] { 0f, -0f, .49f, .5f, 1.5f, 99.99f, 100f })
+            {
+                Conferir(60, valor, "", "Pista", false, "E");
+                Conferir(59, valor, "", "Pista", false, "E");
+                Conferir(59, valor, "", "Pista", false, "X");
+                Conferir(59, valor, "", "Aviso", false, "X");
+                Conferir(59, valor, " · ALARME", "Aviso", false, "X");
+                Conferir(59, valor, " · ALARME", "Aviso", true, "X");
+                Conferir(59, valor, " · ALARME", null, true, null);
+            }
+            foreach (float valor in new[] { 0f, -0f, .49f, .5f, 1.5f, 99.99f, 100f, 5f })
+                Conferir(1, valor, "", "!", false, "X");
+            CostaText.Language(false);
+            Conferir(1, 5, "", "!", false, "X");
+            Ver(p1.Entrada(true, "X") == "X · Deliver ledger to the contact" &&
+                p1.Cofre(3, 4, 5, true, "Ç") == "←/→: Star | Partner ring: Tower → Kite · Waiting for partner" &&
+                p2.Pista(1, 0, true) == "A: Moon  /  B: Sun · A left / B right. Agree together.", "troca só de idioma");
+            string disco = p1.Cofre(1, 2, 3, false, "Y"), pista = p2.Pista(1, 1, true);
+            string texto = p1.Painel(300, 0, "", disco, false, "Y"), outro = p2.Painel(300, 7, "", pista, false, "X");
+            long antes = GC.GetAllocatedBytesForCurrentThread();
+            for (int j=0; j<100000; ++j)
+                if (!ReferenceEquals(texto, p1.Painel(300, 0, "", p1.Cofre(1, 2, 3, false, "Y"), false, "Y")) ||
+                    !ReferenceEquals(outro, p2.Painel(300, 7, "", p2.Pista(1, 1, true), false, "X")))
+                    throw new Exception("texto estável da dupla recriado");
+            Ver(GC.GetAllocatedBytesForCurrentThread() == antes, "legendas estáveis da dupla sem alocação na bancada");
+            var editavel = (CultureInfo)cultura.Clone();
+            CultureInfo.CurrentCulture = editavel;
+            foreach (string sinal in new[] { "menos", "-" })
+            {
+                editavel.NumberFormat.NegativeSign = sinal;
+                Conferir(59, -1, "", "!", false, "E");
+            }
+            foreach (string sinal in new[] { "menos", "-" })
+            {
+                editavel.NumberFormat.NegativeSign = sinal;
+                CultureInfo.CurrentCulture = CultureInfo.ReadOnly((CultureInfo)editavel.Clone());
+                Conferir(59, -1, "", "!", false, "E");
             }
         }
         finally

@@ -28,6 +28,7 @@ namespace CostaLivre
         private string resumoDeposito;
         private float resumoDepositoAte;
         private GUIStyle painelDeposito;
+        private CostaHudDeposito[] textosDeposito;
         private static Vector3 EntradaDeposito => CostaInteriorPlan.Bancos[0].Entrance + new Vector3(0, 0, -2.6f);
         private static Vector3 EntregaDoLivro => EntradaDeposito + new Vector3(0, 0, -5.2f);
         private static Vector3 OrigemDeposito => EntradaDeposito + Vector3.up * 72f;
@@ -436,13 +437,6 @@ namespace CostaLivre
             }
         }
 
-        private static string MarcaDeposito(int valor) => valor == 0 ? L("Moon", "Lua") : L("Sun", "Sol");
-        private static string DiscoDeposito(int valor) => valor switch
-        {
-            0 => L("Moon", "Lua"), 1 => L("Sun", "Sol"), 2 => L("Wave", "Onda"),
-            3 => L("Star", "Estrela"), 4 => L("Tower", "Torre"), _ => L("Kite", "Pipa")
-        };
-
         private Vector3? DestinoDeposito(int i)
         {
             if (deposito == null)
@@ -460,27 +454,17 @@ namespace CostaLivre
         private string TeclaPainelDeposito(int i) =>
             i == 0 && primeiroPad == null ? NomeDoAtalho(3, "Use", "Usar") : "X";
 
-        private string FaseNoPainelDeposito(int i, Vector3 p, string tecla)
+        private string FaseNoPainelDeposito(int i, Vector3 p, string tecla, ref CostaHudDeposito texto)
         {
             // O aviso substitui a etapa inteira. Não formate pistas ou discos ocultos.
             if (Time.unscaledTime < avisoDepositoAte[i]) return avisoDeposito[i];
             if (deposito.Stage == FaseDeposito.Pistas)
-            {
-                int selo = deposito.SeloDaPista(i);
-                string pista = selo < 0 ? (i == 0 ? L("Read the lobby note", "Leia a nota no saguão") :
-                    L("Check the delivery board", "Confira o quadro da entrega")) :
-                    (i == 0 ? L("Original seal: ", "Selo do original: ") + MarcaDeposito(selo)
-                        : $"A: {MarcaDeposito(selo)}  /  B: {MarcaDeposito(1 - selo)}");
-                return deposito.AmbosLeram ? pista + L(" · A left / B right. Agree together.", " · A esquerda / B direita. Escolham juntos.") : pista;
-            }
+                return texto.Pista(i, deposito.SeloDaPista(i), deposito.AmbosLeram);
             if (deposito.Stage == FaseDeposito.Cofre)
             {
                 if (!PertoDeposito(p, PontoDeposito(4 + i), 2.05f))
                     return L("Reach your own resonance panel.", "Vá até seu painel de ressonância.");
-                string acao = deposito.Confirmou(i) ? L(" · Waiting for partner", " · Aguardando parceiro")
-                    : " · " + tecla + L(" confirm", " confirmar");
-                string anel = DiscoDeposito(deposito.Anel(i)), outro = DiscoDeposito(deposito.Anel(1 - i));
-                return $"←/→: {anel} | {L("Partner ring", "Parceiro")}: {outro} → {DiscoDeposito(deposito.Simbolo(i))}{acao}";
+                return texto.Cofre(deposito.Anel(i), deposito.Anel(1 - i), deposito.Simbolo(i), deposito.Confirmou(i), tecla);
             }
             if (deposito.Saiu(i)) return L("Outside · partner still in the bank", "Em segurança · parceiro ainda no banco");
             if (deposito.Stage == FaseDeposito.Carga && deposito.Carga(i) == CargaDeposito.Nenhuma)
@@ -500,22 +484,22 @@ namespace CostaLivre
                 if (!PodeIniciarDeposito) return;
                 bool contato = i == 0 && (jobs.Account.ultimoDepositoPremios & 10) == 2 && PertoDeposito(posicao, EntregaDoLivro, 2.2f);
                 if (!contato && !PertoDeposito(posicao, EntradaDeposito, 4f)) return;
-                desc = i != 0 ? L("Wait for P1 to start The Last Deposit", "Aguarde o P1 iniciar O Último Depósito") :
-                    TeclaPainelDeposito(i) + (contato ? L(" · Deliver ledger to the contact", " · Entregar o livro-caixa ao contato") :
-                        L(" · Start The Last Deposit with your partner", " · Começar O Último Depósito em dupla"));
+                textosDeposito ??= new CostaHudDeposito[2];
+                desc = i == 0 ? textosDeposito[i].Entrada(contato, TeclaPainelDeposito(i)) :
+                    L("Wait for P1 to start The Last Deposit", "Aguarde o P1 iniciar O Último Depósito");
             }
             else
             {
+                textosDeposito ??= new CostaHudDeposito[2];
+                ref var texto = ref textosDeposito[i];
                 Vector3 p = posicao - OrigemDeposito;
                 bool saiu = deposito.Saiu(i);
                 string tecla = saiu ? null : TeclaPainelDeposito(i);
-                string fase = FaseNoPainelDeposito(i, p, tecla);
+                string fase = FaseNoPainelDeposito(i, p, tecla, ref texto);
                 int setor = p.z < 7 ? 0 : p.z < 15 ? 1 : 2;
                 int segundos = Mathf.CeilToInt(deposito.SegundosRestantes);
                 string alerta = deposito.Alarme ? L(" · ALARM", " · ALARME") : deposito.AvisoFechamento ? L(" · Closing", " · Fechando") : "";
-                string acao = saiu ? "" : " · " + tecla + L(" interact", " interagir");
-                string titulo = L("THE LAST DEPOSIT", "O ÚLTIMO DEPÓSITO"), medidor = L("Suspicion", "Suspeita");
-                desc = $"{titulo}  {segundos/60}:{segundos%60:00}  |  {medidor} {deposito.Suspeita(i, setor):0}%{alerta}\n{fase}{acao}";
+                desc = texto.Painel(segundos, deposito.Suspeita(i, setor), alerta, fase, saiu, tecla);
                 const float margem = 24f;
                 Camera cam = i == 0 ? followCamera : secondCamera;
                 if (alvo.HasValue && cam != null)

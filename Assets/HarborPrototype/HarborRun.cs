@@ -7275,14 +7275,16 @@ namespace CostaLivre
             if (notice.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.InfiniteNitro)
                 notice = car.NitroActive ? L("NITRO BOOST", "NITRO ATIVO") : L("Infinite nitro", "Nitro infinito");
             else if (notice.Length == 0 && car != null && car.HasNitro)
-                notice = car.NitroActive
-                    ? L($"NITRO BOOST · {car.NitroCharge:P0}", $"NITRO ATIVO · {car.NitroCharge:P0}")
-                    : CostaUi.DicasDeToque ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold ≫", $"Nitro pronto ({car.NitroCharge:P0}) · Segure ≫")
-                    : CostaUi.DicasDeControle
-                        ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold {padBindings.Name(0)}",
-                            $"Nitro pronto ({car.NitroCharge:P0}) · Segure {padBindings.Name(0)}")
-                        : L($"Nitro ready ({car.NitroCharge:P0}) · Hold {sprint.GetBindingDisplayString(0)}",
-                            $"Nitro pronto ({car.NitroCharge:P0}) · Segure {sprint.GetBindingDisplayString(0)}");
+            {
+                bool ativo = car.NitroActive;
+                string atalho = ativo ? null : CostaUi.Entrada switch
+                {
+                    CostaUi.Origem.Toque => "≫",
+                    CostaUi.Origem.Controle => padBindings.Name(0),
+                    _ => sprint.GetBindingDisplayString(0)
+                };
+                notice = textoConducao.Nitro(ativo, car.NitroCharge, atalho);
+            }
             float clock = tutorialDaBalsaAtivo ? (treinoDaBalsa.Atrasado ? -1f : treinoDaBalsa.Restante) : rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : chamado.Ativo ? chamado.Pagar ? -1f : chamado.Segundos
                 : sideJobs?.Active == true ? sideJobs.Timer
@@ -7296,6 +7298,7 @@ namespace CostaLivre
                 duoSystem.DrawWheel(jobs?.Account?.duo);
         }
 
+        private CostaHudConducao textoConducao;
         private int quadrosHud, ultimosFps;
         private float segundosHud;
         private string textoFpsHud;
@@ -7566,7 +7569,7 @@ namespace CostaLivre
             if (car != null)
             {
                 string sair = CostaUi.DicasDeToque || controle ? use : bindings.NameByKey("Vehicle");
-                return L($"{sair} Exit", $"{sair} Sair");
+                return textoConducao.Acao(sair, L("Exit", "Sair"));
             }
             if (!session.Online && encounter.Active)
             {
@@ -7620,8 +7623,8 @@ namespace CostaLivre
                 if (!proximoCarro.RetiradoDoFluxo && (session.Online
                         ? System.Array.IndexOf(cars, proximoCarro) >= CostaVehicle.NetworkGarageSize
                         : System.Array.IndexOf(cars, proximoCarro) < 0))
-                    return L($"{vehKey} Take vehicle", $"{vehKey} Tomar veículo");
-                return L($"{vehKey} Enter vehicle", $"{vehKey} Entrar no veículo");
+                    return textoConducao.Acao(vehKey, L("Take vehicle", "Tomar veículo"));
+                return textoConducao.Acao(vehKey, L("Enter vehicle", "Entrar no veículo"));
             }
             if (!CostaUi.DicasDeToque && !controle && Cursor.lockState != CursorLockMode.Locked)
                 return L("Click to capture the mouse", "Clique para capturar o mouse");

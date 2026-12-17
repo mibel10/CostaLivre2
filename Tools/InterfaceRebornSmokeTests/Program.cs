@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.Loader;
 using CostaLivre;
 using UnityEngine;
@@ -36,6 +37,7 @@ static class Jornada
         Areas();
         RotulosDaMochila();
         SaldoDaPartida();
+        DicasDeConducao();
         if (perfil == "Android") { Icones(); DonoDoToqueEmJogo(); RecorteAntesDaLeitura(); Toque(); ToqueNoMapa(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
@@ -339,6 +341,66 @@ static class Jornada
         {
             CostaText.Language(true);
             System.Globalization.CultureInfo.CurrentCulture = cultura;
+        }
+    }
+
+    static void DicasDeConducao()
+    {
+        var cultura = CultureInfo.CurrentCulture;
+        bool idioma = CostaText.Portuguese;
+        CostaHudConducao hud = default;
+        try
+        {
+            foreach (string local in new[] { "pt-BR", "en-US", "de-DE" })
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(local);
+                foreach (bool pt in new[] { true, false })
+                {
+                    CostaText.Language(pt);
+                    foreach (string atalho in new[] { "Usar", "[Y]", "Left Shift", "≫", "", null })
+                    {
+                        foreach (string acao in new[] { "Sair", "Exit", "Entrar no veículo", "Take vehicle" })
+                            Ver(hud.Acao(atalho, acao) == $"{atalho} {acao}", "dica segue a ação e o atalho");
+                        foreach (float carga in new[] { 0f, -0f, .005f, .415f, .995f, 1f })
+                        {
+                            Ver(hud.Nitro(false, carga, atalho) == CostaText.L(
+                                $"Nitro ready ({carga:P0}) · Hold {atalho}", $"Nitro pronto ({carga:P0}) · Segure {atalho}"),
+                                "aviso do nitro mantém símbolo, acento, espaço e tecla");
+                            Ver(hud.Nitro(true, carga, null) == CostaText.L(
+                                $"NITRO BOOST · {carga:P0}", $"NITRO ATIVO · {carga:P0}"), "nitro ativo sem tecla");
+                        }
+                    }
+                }
+            }
+
+            string dica = hud.Acao("F", "Exit"), aviso = hud.Nitro(false, 1f, "LB");
+            Ver(ReferenceEquals(aviso, hud.Nitro(false, 1f, new string("LB".ToCharArray()))), "atalho equivalente");
+            long antes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i=0; i<100000; ++i)
+                if (!ReferenceEquals(dica, hud.Acao("F", "Exit")) || !ReferenceEquals(aviso, hud.Nitro(false, 1f, "LB")))
+                    throw new Exception("dica estável recriada");
+            Ver(GC.GetAllocatedBytesForCurrentThread() == antes, "dica e nitro estáveis sem alocação na bancada");
+
+            CostaText.Language(true);
+            Ver(hud.Nitro(false, 1f, "LB") == $"Nitro pronto ({1f:P0}) · Segure LB", "troca só de idioma");
+            Ver(hud.Nitro(false, 1f, "RB") == $"Nitro pronto ({1f:P0}) · Segure RB", "troca só de atalho");
+            Ver(hud.Acao("E", "Exit") == "E Exit", "remapeamento mantendo o verbo");
+            foreach (float carga in new[] { 0f, -0f, .455f, .865f, 1f })
+                Ver(hud.Nitro(false, carga, "RB") == $"Nitro pronto ({carga:P0}) · Segure RB", "troca só de carga");
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            Ver(hud.Nitro(false, 1f, "RB") == $"Nitro pronto ({1f:P0}) · Segure RB", "troca só de cultura");
+            var editavel = (CultureInfo)CultureInfo.CurrentCulture.Clone();
+            CultureInfo.CurrentCulture = editavel;
+            foreach (string simbolo in new[] { "pct", "%" })
+            {
+                editavel.NumberFormat.PercentSymbol = simbolo;
+                Ver(hud.Nitro(false, 1f, "RB") == $"Nitro pronto ({1f:P0}) · Segure RB", "formato mutável");
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = cultura;
+            CostaText.Language(idioma);
         }
     }
 

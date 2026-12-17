@@ -30,7 +30,7 @@ namespace CostaLivre
             internal Mesh MalhaPerto, MalhaLonge;
             internal Bounds Limites;
             internal ShadowCastingMode Sombras;
-            internal bool RecebeSombras, Distante;
+            internal bool RecebeSombras, Distante, FaixaValida;
             internal LODGroup Transicao;
             internal LOD[] Niveis;
             internal int AlcanceAplicado;
@@ -48,6 +48,10 @@ namespace CostaLivre
                 MalhaLonge = proxy ?? filtro.sharedMesh, Sombras = renderer.shadowCastingMode,
                 RecebeSombras = renderer.receiveShadows
             };
+            // A cidade se estende no eixo Z. Só antecipar o teste em caixas
+            // regulares, no espaço da cidade, sem substituir a distância nas bordas.
+            Vector3 e = casca.Limites.extents;
+            casca.FaixaValida = NoMapa(casca.Limites.center) && NoMapa(e) && e.x >= 0f && e.y >= 0f && e.z >= 0f;
             bool fachadasDesktop = !PlataformaLeve && !HarborGraphics.PerfilLeveDoLauncher &&
                 SystemInfo.systemMemorySize >= 6144 && fachadasComTransicao < MaxFachadasComTransicao;
             // Serras têm proxy de geometria real. Para o restante, testar só
@@ -95,11 +99,16 @@ namespace CostaLivre
             casca.AlcanceAplicado = alcance;
         }
 
+        private static bool NoMapa(Vector3 p) =>
+            Math.Abs(p.x) <= 8192f && Math.Abs(p.y) <= 8192f && Math.Abs(p.z) <= 8192f;
+
         private void AtualizarCascas(Vector3 pos, Vector3 pos2, bool dupla, float alcance, float agora)
         {
             if (agora < revisarCascasEm) return;
             revisarCascasEm = agora + .22f;
-            int faixa = 5 * Mathf.RoundToInt(Mathf.Clamp(alcance, 55f, 175f) / 5f);
+            float raio = Mathf.Clamp(alcance, 55f, 175f);
+            int faixa = 5 * Mathf.RoundToInt(raio / 5f);
+            bool usarFaixa = NoMapa(pos) && (!dupla || NoMapa(pos2));
             foreach (Casca casca in cascas)
             {
                 if (casca.Renderer == null) continue;
@@ -108,10 +117,21 @@ namespace CostaLivre
                     if (casca.AlcanceAplicado != faixa) AtualizarFaixaDaCasca(casca, faixa);
                     continue;
                 }
-                float limite = Mathf.Clamp(alcance, 55f, 175f) + (casca.Distante ? -8f : 8f);
+                float limite = raio + (casca.Distante ? -8f : 8f);
+                // Mesmo a distância em um eixo já basta para descartar um prédio
+                // de outro bairro. Um metro de folga deixa as duas fronteiras e
+                // qualquer arredondamento de AABB com o teste original da Unity.
+                if (casca.Distante && usarFaixa && casca.FaixaValida)
+                {
+                    float z = casca.Limites.center.z, margem = casca.Limites.extents.z + limite + 1f;
+                    if (Math.Abs(z - pos.z) > margem && (!dupla || Math.Abs(z - pos2.z) > margem))
+                        continue;
+                }
+                float limite2 = limite * limite;
                 float distancia = casca.Limites.SqrDistance(pos);
-                if (dupla) distancia = Mathf.Min(distancia, casca.Limites.SqrDistance(pos2));
-                bool distante = distancia > limite * limite;
+                if (dupla && !(distancia <= limite2))
+                    distancia = Mathf.Min(distancia, casca.Limites.SqrDistance(pos2));
+                bool distante = distancia > limite2;
                 if (distante == casca.Distante) continue;
                 casca.Distante = distante;
                 casca.Renderer.sharedMaterial = distante ? casca.Longe : casca.Perto;

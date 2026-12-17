@@ -26,10 +26,14 @@ namespace CostaLivre
                 tipo = tipo, fase = Mathf.Repeat(ponto.x * 1.43f + ponto.z * 1.87f, 6.283185f) });
         }
 
-        internal static float CampoDeVento(Vector3 pos, float tempo)
+        internal static float DerivaDoVento(Vector3 pos) => pos.x * .078f + pos.z * .092f;
+
+        internal static float CampoDeVento(Vector3 pos, float tempo) =>
+            CampoDeVento(DerivaDoVento(pos), tempo);
+
+        internal static float CampoDeVento(float deriva, float tempo)
         {
             // Uma frente lenta cruza vegetação e tecido, com um balanço rápido de menor amplitude.
-            float deriva = pos.x * .078f + pos.z * .092f;
             float frente = Mathf.Sin(tempo * .53f - deriva * .32f);
             float rajada = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.55f, .85f, frente));
             return (.35f + .65f * rajada) * (.61f * frente + .39f * Mathf.Sin(tempo * 1.34f - deriva));

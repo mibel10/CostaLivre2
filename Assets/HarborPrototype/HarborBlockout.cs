@@ -91,7 +91,7 @@ namespace CostaLivre
         private bool detailedSurfaces;
         private float ventoDaOrla, proximoVentoDaCidade;
         private readonly CostaRondaDoVento rondaDoVento = new();
-        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase, bool EmMovimento)> cityWind = new(180);
+        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase, float Deriva, bool EmMovimento)> cityWind = new(180);
 
         internal HarborBlockout(Transform root, Shader shader)
         {
@@ -1041,7 +1041,8 @@ namespace CostaLivre
             float phase = Mathf.Repeat(position.x * 1.27f + position.z * 2.03f, 6.283185f);
             // As folhas, bandeiras e placas são montadas em estruturas fixas.
             rondaDoVento.Inserir(position.x, position.z);
-            cityWind.Add((part, position, part.localRotation, strength, phase, false));
+            cityWind.Add((part, position, part.localRotation, strength, phase,
+                CostaAderecosVivos.DerivaDoVento(position), false));
         }
 
         private void RecolherDoVento(int indice)
@@ -1080,7 +1081,7 @@ namespace CostaLivre
                 if (item.Part == null) continue;
                 if (!item.EmMovimento) { item.EmMovimento = true; cityWind[indice] = item; }
                 float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
-                float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(p, now) +
+                float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(item.Deriva, now) +
                     .24f * Mathf.Sin(now * 3.23f + item.Phase));
                 item.Part.localRotation = item.Base * Quaternion.Euler(wind, wind * .32f, wind * .58f);
             }

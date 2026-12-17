@@ -49,3 +49,5 @@ Rodada de 23h: travessias, lanternas, testes de dupla, névoa noturna e vidro mo
 17/12 05h30 BRT: base visual registrada em PERFORMANCE.md. Teste da bancada voltou a passar separando chuva radial e alagamento; código do jogo intacto. A partir das 06h otimizar sem cortes gráficos; garagem, mapa e builds aguardam suas etapas.
 
 17/12 06h BRT: iniciada rodada de desempenho com seis auxiliares GPT-6.3 Astra Persistente. Primeira onda inclui cadência/óptica/desfoque, moradores, veículos, renderização e streaming, com QA cruzado. Resultados em MASTER_PROGRESS. Não repita essa onda. Próxima: revalidar main, separar o bug de aderência da comparação de desempenho e aceitar outros candidatos só com prova equivalente e risco baixo. Ainda sem Player, FPS, garagem, mapa ou builds.
+
+17/12 07h30 BRT: frente de HUD/áudio/modelos já integrada em bced6d8; terceira onda integra HUD da dupla, poses/Playables, vistas de rede e atividades. Para retomar, leia a fila e MASTER_PROGRESS; não reaplique nenhum lote já na main. Manter sem cortes visuais, sem builds e sem antecipar garagem/mapa. Correção do grip costeiro fora dos comparativos de desempenho, em revisão isolada.

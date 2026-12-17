@@ -64,3 +64,5 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 17/12 03h30 BRT: uma auxiliar GPT-6.3 Astra Persistente validou e entregou as duas correções de letreiro, integradas e reexecutadas pela coordenação. Retomada para verificar legibilidade noturna/céu com chuva, sem mudanças amplas. Frentes 05/06 haviam encerrado a revisão cruzada de 02h30. Não se conta execução ininterrupta.
 
 17/12 06h30 BRT: primeira onda concluída; 03/04/05/06/10 entregaram e 16 revisou, todos Astra 6.3 Persistente. Complementos estão no lote separado de visibilidade e condução. Três novos auxiliares retomaram 12 (HUD), 14 (carregamento de modelos) e 15 (áudio) para procurar trabalho redundante preservando saída e qualidade. Não contabilizar espera entre rodadas como execução.
+
+17/12 07h30 BRT: 12/14/15 concluíram suas especialidades desta rodada. 09 animação, 11 rede, 13 atividades e 16 QA cruzado participaram da terceira onda; todos Astra 6.3 Persistente. 05 retomou isoladamente o bug da aderência no cais. Atividade entre mensagens não foi contabilizada como execução contínua.

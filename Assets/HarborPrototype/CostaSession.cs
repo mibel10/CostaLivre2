@@ -534,6 +534,7 @@ namespace CostaLivre
             internal readonly float[] ReloadEnds = new float[HarborArsenal.WeaponNames.Length];
             internal readonly CostaBag Bag = new();
             internal readonly PlayerSnapshot Snapshot = new();
+            internal (ReservaDeVetor<Avatar> jogadores, ReservaDeVetor<Vehicle> carros, ReservaDeVetor<int> ids) ReservaFatia;
         }
 
         private readonly List<Peer> peers = new();
@@ -2390,6 +2391,7 @@ namespace CostaLivre
             if (peer.ResumeKey != null && campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var pendente))
                 pendente.PedidoGrupo = 0;
             peer.UltimoMembroPublicoAoCair = UltimoMembroDeEquipePublica(peer);
+            peer.ReservaFatia = default;
             peer.Wire = null;
             if (disconnected.Count >= ResumeLimit)
             {

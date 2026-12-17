@@ -11,8 +11,6 @@ namespace CostaLivre
         // na borda não deve apagar e recriar o modelo a cada atualização.
         private const float Entrada = 155f, Saida = 168f;
 
-        internal static bool Entrou(Vector3 alvo, Vector3 centro) =>
-            (alvo - centro).sqrMagnitude <= Entrada * Entrada;
         private readonly Dictionary<(int,int),int> cells = new();
         private int[] next = new int[32];
         private Vector3[] points = new Vector3[32];
@@ -49,13 +47,21 @@ namespace CostaLivre
             cells[key] = count++;
         }
 
-        internal void Query(Vector3 center,List<int> indices)
+        private void Considerar(int i, Vector3 centro, List<(int indice, bool entrou)> indices)
+        {
+            float distancia2 = (points[i] - centro).sqrMagnitude;
+            if (distancia2 <= Saida * Saida)
+                indices.Add((i, distancia2 <= Entrada * Entrada));
+        }
+
+        // Ambas as margens usam a mesma posição do índice montado pelo host.
+        internal void Query(Vector3 center, List<(int indice, bool entrou)> indices)
         {
             indices.Clear();
             if(!useHash)
             {
                 for(int i=0;i<count;i++)
-                    if((points[i]-center).sqrMagnitude<=Saida*Saida) indices.Add(i);
+                    Considerar(i, center, indices);
                 return;
             }
             var min = Key(center-new Vector3(Saida,0,Saida));
@@ -64,8 +70,7 @@ namespace CostaLivre
                 for(int x=min.x;x<=max.x;x++)
                     if(cells.TryGetValue((x,z),out int first))
                         for(int i=first;i>=0;i=next[i])
-                            if((points[i]-center).sqrMagnitude <= Saida*Saida)
-                                indices.Add(i);
+                            Considerar(i, center, indices);
         }
     }
 }

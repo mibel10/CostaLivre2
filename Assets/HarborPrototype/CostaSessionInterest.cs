@@ -127,7 +127,7 @@ namespace CostaLivre
         }
 
         private readonly CostaInterest interest = new();
-        private readonly List<int> nearby = new(32);
+        private readonly List<(int indice, bool entrou)> nearby = new(32);
         private readonly List<Avatar> relevantPlayers = new(MaxPlayers+1);
         private readonly List<Vehicle> relevantCars = new(16);
         private readonly List<int> relevantIds = new(16);
@@ -184,19 +184,19 @@ namespace CostaLivre
             if (veiculosVisiveis?.Length != hostCars.Length)
                 veiculosVisiveis = new bool[hostCars.Length];
             Array.Clear(veiculosVisiveis, 0, veiculosVisiveis.Length);
-            foreach (int index in nearby)
+            foreach (var (index, entrou) in nearby)
             {
                 if (index < active.Count)
                 {
                     Avatar jogador = active[index];
-                    if (CostaInterest.Entrou(jogador.pos, peer.Pose.pos) ||
+                    if (entrou ||
                         peer.Snapshot.players != null && Array.IndexOf(peer.Snapshot.players, jogador) >= 0)
                         relevantPlayers.Add(jogador);
                 }
                 else
                 {
                     int id = index - active.Count;
-                    if (CostaInterest.Entrou(hostCars[id].pos, peer.Pose.pos) ||
+                    if (entrou ||
                         peer.Snapshot.vehicleIds != null && Array.BinarySearch(peer.Snapshot.vehicleIds, id) >= 0)
                         IncluirVeiculo(id);
                 }
@@ -224,14 +224,45 @@ namespace CostaLivre
                 relevantIds.Add(i);
                 relevantCars.Add(hostCars[i]);
             }
-            CopiarFatia(peer.Snapshot);
+            CopiarFatia(peer);
         }
 
-        private void CopiarFatia(PlayerSnapshot destino)
+        private void CopiarFatia(Peer peer)
         {
-            Copy(relevantPlayers, ref destino.players);
-            Copy(relevantCars, ref destino.vehicles);
-            Copy(relevantIds, ref destino.vehicleIds);
+            var destino = peer.Snapshot;
+            peer.ReservaFatia.jogadores.Copiar(relevantPlayers, ref destino.players);
+            peer.ReservaFatia.carros.Copiar(relevantCars, ref destino.vehicles);
+            peer.ReservaFatia.ids.Copiar(relevantIds, ref destino.vehicleIds);
+        }
+
+        // A entrada/saída de um grupo costuma alternar três comprimentos:
+        // todos, alguns na margem e ninguém do grupo. A fila já recebeu bytes,
+        // não o vetor. Retemos no máximo dois vetores vazios por campo/peer.
+        private struct ReservaDeVetor<T>
+        {
+            private T[] recente, antiga;
+
+            internal void Copiar(List<T> origem, ref T[] destino)
+            {
+                if (destino == null || destino.Length != origem.Count)
+                    Redimensionar(origem.Count, ref destino);
+                origem.CopyTo(destino);
+            }
+
+            private void Redimensionar(int tamanho, ref T[] destino)
+            {
+                var anterior = destino;
+                if (recente?.Length == tamanho)
+                    destino = recente;
+                else
+                {
+                    destino = antiga?.Length == tamanho ? antiga :
+                        tamanho == 0 ? Array.Empty<T>() : new T[tamanho];
+                    antiga = recente;
+                }
+                if (anterior != null) Array.Clear(anterior, 0, anterior.Length);
+                recente = anterior;
+            }
         }
 
         private void EnviarFatia(Peer peer, byte[] mundo, int tamanhoComum)
@@ -248,7 +279,7 @@ namespace CostaLivre
                 if (poupado <= 0) break;
                 excesso -= poupado;
             }
-            CopiarFatia(peer.Snapshot);
+            CopiarFatia(peer);
             // Caso o núcleo obrigatório sozinho não caiba, preservar a proteção
             // do transporte. Nenhuma mensagem é truncada ou enviada parcialmente.
             peer.Wire.SendState(mundo, tamanhoComum, JsonUtility.ToJson(peer.Snapshot));

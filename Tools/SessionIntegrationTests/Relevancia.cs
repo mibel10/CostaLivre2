@@ -7,23 +7,26 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
-        private static void TestarRelevancia()
+        private static void TestarRelevancia(RedeKcp rede = null)
         {
             // Até o jogador mais distante continua no roster; cruzar a margem
             // em dois sentidos não é sair nem voltar para a sala.
-            using (var l = new Laboratorio(2))
+            using (var l = new Laboratorio(2, rede: rede))
             {
-                var observador = l.salas[0];
-                l.Posicionar(0, new Vector3(35f, 0, 2));
+                int localId = rede == null ? 0 : 1, outro = 1 - localId;
+                var observador = l.salas[localId];
+                l.Posicionar(localId, new Vector3(35f, 0, 2));
                 foreach (var (distancia, visivel) in new[] { (170, false), (160, false), (155, true),
                     (168, true), (169, false), (167, false), (154, true) })
                 {
-                    l.Posicionar(1, new Vector3(35f - distancia, 0, 2));
-                    l.Esperar(() => observador.SquadRoster.Any(a => a.id == l.Id(1) && a.position.x == 35f - distancia) &&
-                        observador.Players.Any(a => a.id == l.Id(1)) == visivel, "visibilidade a " + distancia);
+                    l.Posicionar(outro, new Vector3(35f - distancia, 0, 2));
+                    l.Esperar(() => observador.SquadRoster.Any(a => a.id == l.Id(outro) && a.position.x == 35f - distancia) &&
+                        observador.Players.Any(a => a.id == l.Id(outro)) == visivel, "visibilidade a " + distancia);
                     Verificar(observador.HumanCount == 2 && !observador.TryDequeueSaidaDaSala(out _), "presença intacta");
                 }
             }
+
+            if (rede != null) return;
 
             // Sobrecarga sintética: força hash espacial, índices > 32 e o
             // tamanho máximo do transporte sem assumir esta frota no mapa.

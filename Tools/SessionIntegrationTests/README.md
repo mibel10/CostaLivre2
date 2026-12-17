@@ -23,6 +23,15 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 
 ## Cenários
 
+- `relevancia` e `relevanciaKcp`: bordas de 155 m/168 m, presença na sala
+  e visão do anfitrião TCP ou de um convidado KCP; a primeira inclui
+  a sobrecarga isolada com 112 carros para pressionar o limite do transporte.
+- `fatias`: confere jogadores, veículos e seus índices, além do SHA-256 de
+  128 envelopes (16 destinatários, oito posições e 17 carros de rede).
+- `custoFatias` (só com filtro): mesma janela de `custoVistas`. No caso
+  estável mede o filtro dos 16 pares; no vaivém mede também a alteração das
+  posições e a montagem do índice. Ambos excluem serialização e transporte.
+
 - `provaSala` e `provaSalaKcp`: gravação de percurso, convite, largada,
   portão do espectador, troca para a temporada, retomada e saída do criador.
 - `custoProvas` (somente com filtro): 16 perfis e mesmas janelas de

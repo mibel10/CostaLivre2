@@ -10,7 +10,7 @@
 - Validar no Unity (quando houver): spawn/garagem/loja/oficina/câmera/interior/portas/luzes/som de Furia, Corvo, Falcao, Lince, Brasa, Vila, Serra, Flecha.
 - Ajustar posição de mãos/câmera/painel por modelo após teste visual.
 - Migração de 16/17/20 para 28 validada em bancada com livro em disco, saldo, posse, carro ativo, tunagem e extras. Repetir com saves reais no Player.
-- Confirmar em sessão host+cliente que slots 20–27 permanecem locais (`NetworkGarageSize=17`) e não entram no sync de frota de rede.
+- Na próxima build 52, testar compra, retirada e tuning dos 27 modelos civis em host + cliente no Unity; validar o trânsito separado (IDs 28–37). Builds no protocolo 51 não entram nessas salas.
 - Refinar geometria/material dos novos CLV1/CLM2 após inspeção in-game (meta qualidade visual AAA).
 
 ## Validação no Player (19/12)

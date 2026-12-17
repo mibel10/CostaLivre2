@@ -1,13 +1,18 @@
 # PROGRESS — Costa Livre 2
 
+## Frota online completa (complemento dos dias 18 e 19)
+- Os 27 modelos civis agora aparecem na concessionária, garagem e oficina também nas salas online. O anfitrião valida preço, posse, disponibilidade da vaga e saldo antes de gravar ou entregar.
+- Protocolo 52: garagem em 0–27 (inclui viatura fora do catálogo); trânsito compartilhado em 28–37; carro da missão da prisão continua exclusivo do solo. Cliente e anfitrião comparam a versão e a assinatura da frota no primeiro contato. Builds 51 precisam atualizar para entrar em salas 52.
+- O save mantém seus IDs, os 64 bits de tuning e a migração de 16/17/20 para 28. O estado compacto de veículos mantém a precisão e os campos dentro do limite de 32 KiB; o teste com 16 jogadores e 28 veículos na mesma região preserva a visibilidade. Bancada TCP/KCP comprou os 27 em cada transporte, conferiu débitos e recusas, entregou e tunou o último slot e verificou save e reconexão. Incompatibilidade foi testada em ambos os sentidos em TCP. Sem teste no Player ou build Unity.
+
 ## 2026-12-19 — Tuning visual e mecânico
 - A oficina usa categorias Visual, Mecânica e Detalhes, mostra as peças instaladas, oferece paleta e RGB com pintura de fábrica, e permite conferir a aparência antes de comprar. A aplicação offline só ocorre depois do débito e da gravação bem-sucedidos.
 - Envelopamento projetado na carroceria, três desenhos de rodas e neon sob chassi. As peças voltam ao original sem perder cor, dano ou outros ajustes; prévia e carros usam a mesma montagem.
 - Rodas mudam a resposta da direção; suspensão muda amortecimento, rolagem e recuperação na deriva. Turbo entrega potência em três estágios progressivos e tem som de válvula; nitro continua separado. Escapes modificam geometria e timbre.
-- Reutiliza as opções existentes: protocolo 51, os 64 bits do tuning, 27 modelos civis no modo local e o mesmo catálogo elegível no multiplayer. Compra de todas as opções principais, reabertura do livro e falha de disco foram exercitadas; a compra online foi testada em TCP e KCP com o anfitrião cobrando e replicando.
+- Reutiliza as opções existentes: protocolo 51, os 64 bits do tuning, 27 modelos civis no modo local e o catálogo anterior no multiplayer (ampliado para 27 na correção abaixo). Compra de todas as opções principais, reabertura do livro e falha de disco foram exercitadas; a compra online foi testada em TCP e KCP com o anfitrião cobrando e replicando.
 - Validação: 135/135 cenários de sessão (TCP/KCP); cinco perfis C# sem erro; 198 estágios/variantes compilados com DXC e URP 17.3; 2.418.372 verificações de chassi e 169.808 de áudio em bancada. A oficina passou 20.645 verificações de geometria/alternância e o grafismo foi avaliado em 42 malhas completas e leves. A geometria de aro distante é mais simples e o neon não adiciona luz dinâmica.
 - Banco de testes reaproveitável: `Tools/OficinaVisualSmokeTests`, `Tools/CostaCarros/validar_tuning_visual.py` e `Tools/SessionIntegrationTests -- oficinadetuning` (referências especificadas no projeto).
-- Os mesmos dados de rede continuam válidos entre versões; para ver os efeitos novos nos dois lados use a mesma revisão nos clientes. Não houve build Unity, inspeção visual ou audição no Player, nem FPS medido.
+- O tuning preservou o formato do save, inclusive após a ampliação da frota de rede. Não houve build Unity, inspeção visual ou audição no Player, nem FPS medido.
 - Próximo: 20/12, corridas de rua, arrancadas, drift, combustível e desgaste.
 
 ## 2026-12-18 (sessão atual)

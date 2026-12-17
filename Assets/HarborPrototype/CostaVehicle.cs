@@ -534,7 +534,7 @@ namespace CostaLivre
                     float outlet = style == Style.Voluta ? .21f : style == Style.Vertice ? .67f : style == Style.Corvo ? .29f : style == Style.Furia ? .53f : .60f;
                     AddExhaust(art, side * outlet, .34f, -2.23f, .12f);
                     if (super && !BespokeSuper)
-                        AddExhaust(art, side * (style == Style.Falcao ? .72f : .76f), .34f, -2.23f, style == Style.Furia or Style.Corvo ? .13f : .12f);
+                        AddExhaust(art, side * (style == Style.Falcao ? .72f : .76f), .34f, -2.23f, style is Style.Furia or Style.Corvo ? .13f : .12f);
                 }
             }
             FinishCabin(art, service, mirrors, detailed, entregaOrla, trim, super);

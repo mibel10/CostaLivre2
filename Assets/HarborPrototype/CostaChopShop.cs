@@ -67,7 +67,6 @@ namespace CostaLivre
             CostaVehicle.Style.StreetBike => L("Street Bike", "Moto Esportiva"),
             CostaVehicle.Style.Cruiser => L("Cruiser Bike", "Moto Custom"),
             CostaVehicle.Style.Kombi => L("Coastal Van", "Van / Kombi"),
-            _ => L("Sedan", "Sedã")
             CostaVehicle.Style.Brasa => L("Popular Hatch", "Hatch Popular"),
             CostaVehicle.Style.Vila => L("Popular Sedan", "Sedã Popular"),
             CostaVehicle.Style.Serra => L("Urban SUV", "SUV Urbano"),
@@ -76,6 +75,7 @@ namespace CostaLivre
             CostaVehicle.Style.Furia => L("V10 Supercar", "Supercarro V10"),
             CostaVehicle.Style.Corvo => L("V12 Hypercar", "Hipercarro V12"),
             CostaVehicle.Style.Flecha => L("Sport Bike", "Moto Esportiva"),
+            _ => L("Sedan", "Sedã")
         };
 
         internal static int FindOrderSlot(int day, int completedMask, CostaVehicle.Style style)

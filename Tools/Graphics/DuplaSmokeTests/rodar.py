@@ -30,23 +30,43 @@ def gerar():
     refinada = buscar("HarborGraphics.cs", r"HarborAtmosphereFeature\.Refined = HarborAtmosphereFeature\.Enabled[^;]+;")
     fog = buscar("HarborDaylight.cs", r"if \(RenderSettings\.fog == volumetric\)\s*RenderSettings\.fog = !volumetric;")
     sinal_de_mundo = buscar("HarborDaylight.cs", r"Shader\.SetGlobalVector\(Mist, new Vector4\(volumetric \? 1 : 0,[^;]+;")
+    origem = "HarborRunSplitScreen.cs"
     split = buscar(
-        "HarborRunSplitScreen.cs",
-        r"secondCamera\.rect = [^;]+;\s*secondCamera\.GetUniversalAdditionalCameraData\(\)\.renderPostProcessing = false;",
+        origem,
+        r"secondCamera\.GetUniversalAdditionalCameraData\(\)\.renderPostProcessing = false;\s*"
+        r"HarborAtmosphereFeature\.SplitScreenCamera = secondCamera;\s*"
+        r"singleViewport = followCamera\.rect;\s*AplicarVistaDaDupla\(\);",
     )
-    split += "\n" + buscar("HarborRunSplitScreen.cs", r"followCamera\.rect = new Rect\(0f, \.5f, 1f, \.5f\);")
+    vista = buscar(origem, r"void AplicarVistaDaDupla\(\)\s*\{[^{}]*\{[^{}]*\}\s*\}")
+    restaurar = buscar(origem, r"if \(followCamera != null\)\s*followCamera\.rect = singleViewport;")
+    sair = buscar(
+        origem,
+        r"if \(ReferenceEquals\(HarborAtmosphereFeature\.SplitScreenCamera, secondCamera\)\)\s*"
+        r"HarborAtmosphereFeature\.SplitScreenCamera = null;",
+    )
     return f"""
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
 namespace CostaLivre
 {{
+    static class HarborMenu {{ internal static bool DuplaLadoALado; }}
     static class Ligacoes
     {{
         static readonly int Mist = Shader.PropertyToID("_CostaMist");
-        internal static void Dividir(Camera followCamera, Camera secondCamera)
+        internal static Rect Dividir(Camera followCamera, Camera secondCamera, bool ladoALado)
         {{
+            HarborMenu.DuplaLadoALado = ladoALado;
+            Rect singleViewport;
             {split}
+            return singleViewport;
+
+            {vista}
+        }}
+        internal static void Sair(Camera followCamera, Camera secondCamera, Rect singleViewport)
+        {{
+            {restaurar}
+            {sair}
         }}
         internal static bool JogoOptico(Camera secondCamera)
         {{
@@ -58,7 +78,7 @@ namespace CostaLivre
         internal static void AjustarAtmosfera(Camera p1, bool desktop, bool Extreme, bool distanciaValida,
             int ResolutionPercent, int PressaoGrafica, int Preset = 4)
         {{
-            float humidity = .46f;
+            float humidity = .46f, brumaRegional = 1f;
             bool janelaModerna = true, MemoriaPressionada = false;
             int ramMiB = SystemInfo.systemMemorySize, vramMiB = SystemInfo.graphicsMemorySize;
             {perfis}

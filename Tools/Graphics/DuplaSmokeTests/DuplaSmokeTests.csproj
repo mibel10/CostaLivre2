@@ -10,6 +10,7 @@
     <Compile Include="../../../Assets/HarborPrototype/CostaOpticaTela.cs" Link="CostaOpticaTela.cs" />
     <Compile Include="../../../Assets/HarborPrototype/CostaOpticaPerfil.cs" Link="CostaOpticaPerfil.cs" />
     <Compile Include="../../../Assets/HarborPrototype/CostaEntradasDaCamera.cs" Link="CostaEntradasDaCamera.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaFaixasHud.cs" Link="CostaFaixasHud.cs" />
     <Compile Include="$(LigacoesDupla)" Link="Ligacoes.cs" Condition="'$(LigacoesDupla)' != ''" />
   </ItemGroup>
   <Target Name="VerificarLigacoesDupla" BeforeTargets="CoreCompile" Condition="'$(LigacoesDupla)' == ''">

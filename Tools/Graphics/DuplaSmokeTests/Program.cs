@@ -57,61 +57,87 @@ foreach (int preset in new[] { 3, 4 })
     Check(Shader.GetGlobalVector(id) == Vector4.zero, "buffer cessa ao fim da câmera");
 }
 
-Ligacoes.Dividir(p1,p2);
-optica.Atualizar(p1,Ligacoes.JogoOptico(p2),4,0,.8f,true,true);
-Check(!optica.AguaAtiva&&p1.dados.requiresDepthOption!=CameraOverrideOption.On&&p1.dados.requiresColorOption!=CameraOverrideOption.On,"split restaura pedidos");
-foreach(var c in new[]{p1,p2,preview}) Check(Perfil(c)==Vector4.zero,"split não vaza perfil");
-optica.Atualizar(p1,true,4,0,.8f,true,true);
-Check(!optica.AguaAtiva&&p1.dados.requiresColorOption!=CameraOverrideOption.On,"mesmo sem guarda de gameplay, viewport de meia tela desativa óptica");
-Console.WriteLine("Água de tela elegível e isolada no solo; nenhuma das duas câmeras pede captura pela óptica em split.");
-p1.rect=new Rect(0,0,1,1);
-optica.Atualizar(p1,Ligacoes.JogoOptico(null),4,0,.8f,true,true);
-Check(optica.AguaAtiva&&Perfil(p1).w==1&&Perfil(p2)==Vector4.zero,"optica volta limpo ao solo");
-optica.Liberar();
-
-Ligacoes.Dividir(p1,p2);
-HarborAtmosphereFeature original = null;
-var cameraSolo = new Camera { tag = "MainCamera" };
-foreach (int preset in new[] { 3, 4 })
+foreach (bool ladoALado in new[] { false, true })
 {
-    original = NewFeature();
-    var solo = NewFeature();
-    Ligacoes.AjustarAtmosfera(p1, true, false, true, 100, 0, preset);
-    for (int i = 1; i <= 4096; i++)
+    foreach (int preset in new[] { 3, 4 })
     {
-        var ev = .5f * MathF.Sin(i * .1f);
-        var esperado = Render(solo, cameraSolo, i, ev);
-        var a = Render(original, p1, i, ev);
-        var b = Render(original, p2, i, -ev);
-        Check(a.FogWrites == 1 && a.CompositeWrites == 1 && b.FogWrites == 0 &&
-            b.CompositeWrites == 0 && !RenderSettings.fog, "P2 sem fallback ao usar volumetria no P1");
-        Check(a.Ev == esperado.Ev && a.MeterWrites == esperado.MeterWrites, "P2 atualmente não altera EV do P1");
+        Rect inicial = Ligacoes.Dividir(p1, p2, ladoALado);
+        Check(inicial == new Rect(0,0,1,1), "solo anterior");
+        Check(p1.rect == (ladoALado ? new Rect(0,0,.5f,1) : new Rect(0,.5f,1,.5f)), "vista P1");
+        Check(p2.rect == (ladoALado ? new Rect(.5f,0,.5f,1) : new Rect(0,0,1,.5f)), "vista P2");
+        Check(!p2.dados.renderPostProcessing && HarborAtmosphereFeature.SplitScreenCamera == p2,
+            "P2 entra por registro explícito sem forçar pós ou tag");
+        optica.Atualizar(p1, Ligacoes.JogoOptico(p2), 4, 0, .8f, true, true);
+        Check(!optica.AguaAtiva && p1.dados.requiresDepthOption != CameraOverrideOption.On &&
+            p1.dados.requiresColorOption != CameraOverrideOption.On, "split restaura pedidos");
+        foreach (var c in new[] { p1, p2, preview }) Check(Perfil(c) == Vector4.zero, "split não vaza perfil");
+        optica.Atualizar(p1, true, 4, 0, .8f, true, true);
+        Check(!optica.AguaAtiva && p1.dados.requiresColorOption != CameraOverrideOption.On,
+            "mesmo sem guarda de gameplay, viewport de meia tela desativa óptica");
+        int antes = RTHandles.Ativos;
+        var dupla = NewFeature();
+        var solo1 = NewFeature();
+        var solo2 = NewFeature();
+        var ref1 = new Camera { tag = "MainCamera" };
+        var ref2 = new Camera { tag = "MainCamera" };
+        Ligacoes.AjustarAtmosfera(p1, true, false, true, 100, 0, preset);
+        Check(RTHandles.Ativos == antes + 6, "sem alocação da dupla antes de desenhar P2");
+        int diferentes = 0;
+        for (int i = 1; i <= 4096; i++)
+        {
+            float ev1 = .5f * MathF.Sin(i * .1f), ev2 = -.42f * MathF.Cos(i * .08f);
+            HarborAtmosphereFeature.MeterPaused = i is >= 901 and <= 1000;
+            Time.frameCount = i;
+            if (i == 1300) HarborAtmosphereFeature.ResetCameraHistory(ref2);
+            var esperado2 = Render(solo2, ref2, i, ev2);
+            var esperado1 = Render(solo1, ref1, i, ev1);
+            if (i == 1300) HarborAtmosphereFeature.ResetCameraHistory(p2);
+            // Alternar a ordem detecta o compartilhamento acidental de um fotômetro.
+            bool inverter = i % 2 == 0;
+            var primeiro = inverter ? Render(dupla, p2, i, ev2) : Render(dupla, p1, i, ev1);
+            var segundo = inverter ? Render(dupla, p1, i, ev1) : Render(dupla, p2, i, ev2);
+            var a = inverter ? segundo : primeiro;
+            var b = inverter ? primeiro : segundo;
+            Check(a.FogWrites == 1 && a.CompositeWrites == 1 && b.FogWrites == 1 &&
+                b.CompositeWrites == 1 && !RenderSettings.fog, "volume nos dois sem névoa linear sobreposta");
+            Check(a.Ev == esperado1.Ev && a.MeterWrites == esperado1.MeterWrites &&
+                b.Ev == esperado2.Ev && b.MeterWrites == esperado2.MeterWrites, "históricos independentes");
+            Check(a.UnsafeImports == 0 && b.UnsafeImports == 0 && RTHandles.Ativos == antes + 8,
+                "dois alvos por fotômetro, sem reter texturas extras");
+            if (a.Ev != b.Ev) diferentes++;
+        }
+        Check(diferentes > 0, "não aceitar comparação entre trajetórias idênticas");
+        Check(Render(dupla, preview, 4097, -.4f).CompositeWrites == 0, "prévia não entra");
+        var auxiliar = new Camera { tag = "MainCamera" };
+        auxiliar.dados.renderPostProcessing = false;
+        Check(Render(dupla, auxiliar, 4097, -.4f).CompositeWrites == 0, "tag sozinha não habilita uma terceira vista");
+        auxiliar.tag = "Untagged";
+        auxiliar.dados.renderPostProcessing = true;
+        Check(Render(dupla, auxiliar, 4097, -.4f).CompositeWrites == 0, "pós sozinho não passa filtro de tag");
+        foreach (var x in new[] { (false,false,100,0), (true,true,100,0), (true,false,64,0), (true,false,100,6) })
+        {
+            Ligacoes.AjustarAtmosfera(p1, x.Item1, x.Item2, true, x.Item3, x.Item4);
+            Check(RenderSettings.fog && Render(dupla, p1, 4098, .2f).FogWrites == 0 &&
+                Render(dupla, p2, 4098, -.2f).FogWrites == 0, "perfil sem volume usa névoa linear para os dois");
+        }
+        Ligacoes.Sair(p1, p2, inicial);
+        Check(HarborAtmosphereFeature.SplitScreenCamera == null && p1.rect == inicial, "fim da dupla");
+        Render(dupla, p1, 4099, .1f);
+        Check(RTHandles.Ativos == antes + 6, "libera alvos do P2 mesmo com volume desligado");
+        Ligacoes.AjustarAtmosfera(p1, true, false, true, 100, 0, preset);
+        Check(Render(dupla, p2, 4100, -.1f).CompositeWrites == 0, "P2 não entra após sair");
+        var novo = new Camera();
+        Ligacoes.Dividir(p1, novo, ladoALado);
+        var volta = Render(dupla, novo, 4101, .2f);
+        Check(volta.FogWrites == 1 && volta.Ev == (float)(Half).2f, "novo P2 começa sem histórico herdado");
+        Ligacoes.Sair(p1, novo, inicial);
+        dupla.Liberar();
+        solo1.Liberar();
+        solo2.Liberar();
+        Check(RTHandles.Ativos == antes, "descarta os históricos ao liberar o renderer");
+        Console.WriteLine($"Lado a lado: {ladoALado}, preset {preset}, 4096 quadros; exposições iguais aos respectivos controles solo. Perfis leves: névoa linear nos dois.");
+        optica.Atualizar(p1, Ligacoes.JogoOptico(null), 4, 0, .8f, true, true);
+        Check(optica.AguaAtiva && Perfil(p1).w == 1 && Perfil(p2) == Vector4.zero, "óptica volta limpa ao solo");
     }
-    Console.WriteLine($"Preset {preset}, 4096 quadros: P1 volumétrico e EV iguais ao solo; P2 sem passe e sem névoa linear.");
 }
-p2.tag="MainCamera";
-Check(Render(original,p2,4097,-.4f).CompositeWrites==0,"tag sozinha não habilita P2");
-p2.tag="Untagged";p2.dados.renderPostProcessing=true;
-Check(Render(original,p2,4097,-.4f).CompositeWrites==0,"pós sozinho não passa filtro de tag");
-
-p2.tag="MainCamera";
-var alternado=NewFeature();
-var esperadoP1=NewFeature();
-int dif=0;
-for(int i=1;i<=600;i++) {
-    var a=Render(alternado,p1,i,i<300?-.4f:.4f);
-    var b=Render(alternado,p2,i,.4f);
-    var c=Render(esperadoP1,p1,i,i<300?-.4f:.4f);
-    if(a.Ev!=c.Ev)dif++;
-    Check(b.FogWrites==1&&b.CompositeWrites==1,"câmera indevidamente aceita");
-}
-Check(dif>0,"deve perder continuidade");
-Console.WriteLine($"Admitir P2 sem estado separado: {dif}/600 quadros alteraram o EV de P1 (histórico alternando IDs).");
-
-p2.tag="Untagged";p2.dados.renderPostProcessing=false;
-foreach(var x in new[]{ (false,false,100,0), (true,true,100,0), (true,false,64,0), (true,false,100,6) }){
-    Ligacoes.AjustarAtmosfera(p1,x.Item1,x.Item2,true,x.Item3,x.Item4);
-    Check(RenderSettings.fog&&Render(original,p1,4098,.2f).FogWrites==0&&Render(original,p2,4098,-.2f).FogWrites==0,
-        "perfil sem volume usa névoa linear para os dois");
-}
-Console.WriteLine("Android/Xbox (modo não desktop), Extremo, resolução <65% e pressão ≥6: névoa linear ligada para os dois.");
+optica.Liberar();

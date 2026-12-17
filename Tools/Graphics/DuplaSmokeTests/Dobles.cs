@@ -65,10 +65,14 @@ namespace UnityEngine.Rendering {
     public enum AccessFlags{WriteAll}
     public class RTHandle {
         public RenderTexture rt = new();
-        public void Release(){ rt.Created=false; }
+        public void Release(){ rt.Created=false; RTHandles.Ativos--; }
     }
     public static class RTHandles {
-        public static RTHandle Alloc(int w,int h,GraphicsFormat colorFormat,FilterMode filterMode,string name)=>new();
+        public static int Ativos;
+        public static RTHandle Alloc(int w,int h,GraphicsFormat colorFormat,FilterMode filterMode,string name) {
+            Ativos++;
+            return new();
+        }
     }
     public class ContextContainer {
         private readonly Dictionary<Type,object> dict=new();
@@ -201,6 +205,7 @@ namespace UnityEngine.Rendering.Universal {
     public abstract class ScriptableRendererFeature {
         public abstract void Create();
         public abstract void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData data);
+        public void Liberar()=>Dispose(true);
         protected abstract void Dispose(bool disposing);
     }
     public abstract class ScriptableRenderPass {

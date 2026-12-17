@@ -227,6 +227,9 @@ namespace CostaLivre
             float peitoril = float.PositiveInfinity, topo = float.NegativeInfinity;
             for (int i = 0; i < v; i++)
             {
+                // X negativo identifica o pano automotivo; +1 é o filete,
+                // 0 continua reservado para vidro sem UV de laminação.
+                espessura[i].x = -1f;
                 if (Mathf.Abs(normais[i].x) < .18f || Mathf.Abs(pontos[i].x) < .45f) continue;
                 espessura[i].z = Mathf.Sign(pontos[i].x);
                 if (Mathf.Abs(pontos[i].z) <= .77f)

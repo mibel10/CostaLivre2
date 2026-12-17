@@ -30,3 +30,5 @@ Lote 4 `f62fd009aaf3b7cffc416306b4d707674a80e04f`: egressão solo checa portas, 
 
 ### 22h55 BRT — lanternas
 As lentes existentes respondem ao freio e à inversão de marcha do motorista local, também de dia e sem projetor adicional. Redução de clarões e avarias se aplicam. Limpa o sinal em pausa, perda de foco e troca de veículo. A/B de bancada: 4.363/6.076 → 6.076/6.076; coordenador repetiu 33.682 verificações de luz. Cinco perfis C#, 10/10 rede, sem alteração de protocolo. A resposta do pedal não é replicada remotamente; falta teste visual no Unity. Próximo: comparar reflexo e intensidade à noite em Player quando houver ambiente.
+
+23h: no para-brisa CLV1, a chuva usa a normal externa, inclusive olhando de dentro, e reduz o véu em ângulo rasante. Nos 24 modelos ensaiados a visão de fora e a seco ficou igual. Prévia sintética do Sedã: contraste da marca 0,610→0,624 no leve e 0,393→0,437 com sonda forte. DXC: +6 instruções intermediárias SPIR-V e +7 DXIL no fragmento; sem amostra, passe ou material novo. Não é medida de tempo de GPU. Vidro comum, lanchas, filete e versão opaca distante não recebem a alteração.

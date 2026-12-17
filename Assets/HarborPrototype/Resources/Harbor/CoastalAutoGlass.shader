@@ -71,7 +71,8 @@ Shader "CostaLivre/CoastalAutoGlass"
                 if (input.vao.y > 0 && input.vao.x > -.545h && input.vao.x < .651h) return 0;
                 bool interno = IS_FRONT_VFACE(face, false, true);
                 if (interno && _VidroFachada > .5h) discard;
-                half3 normal = SafeNormalize(input.normalWS) * (interno ? -1.0h : 1.0h);
+                half3 normalExterna = SafeNormalize(input.normalWS);
+                half3 normal = normalExterna * (interno ? -1.0h : 1.0h);
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1.0h - saturate(dot(normal, view));
                 half square = edge * edge;
@@ -93,7 +94,11 @@ Shader "CostaLivre/CoastalAutoGlass"
                 }
                 // Faixa quente na linha da costa e cúpula fria no contraluz.
                 // No salão/menu (w = 0) permanece a paleta original da vitrine.
-                half molhado = _CostaVidroCeu.w * saturate(.45h + .55h * normal.y);
+                // No pano CLV1 (X negativo) a chuva cai na face externa,
+                // mesmo quando a normal para refletir foi virada para a cabine.
+                // Fachadas e outros vidros não usam essa marca.
+                bool cabine = interno && input.vidro.x < -.5h;
+                half molhado = _CostaVidroCeu.w * saturate(.45h + .55h * (cabine ? normalExterna.y : normal.y));
                 half3 faixa = lerp(_CostaVidroFaixa.rgb, _CostaVidroCeu.rgb,
                     smoothstep(.02h, .68h, reflected.y));
                 half perfil = lerp(.58h, .91h, _VidroFachada) * _CostaVidroFaixa.w;
@@ -140,7 +145,10 @@ Shader "CostaLivre/CoastalAutoGlass"
                     half3 laminado = lerp(half3(.014h,.052h,.055h), reflexo, .09h + .25h * vinco);
                     return half4(MixFog(laminado, input.fog), .82h);
                 }
-                half alfa = interno ? .045h + .12h * fresnel : opacidade;
+                // A chuva dispersa o reflexo por dentro do vidro. Preserve a
+                // leitura da pista em incidência rasante, quando o véu cobre
+                // mais o fundo, mas mantenha um reflexo visível da cabine.
+                half alfa = interno ? .045h + fresnel * lerp(.12h, .050h, cabine ? molhado : 0.0h) : opacidade;
                 half3 corDoVidro = interno ? reflexo : lerp(tint, reflexo, reflectivity);
                 #if !defined(SHADER_API_MOBILE)
                     UNITY_BRANCH if (_VidroFachada < .5h && _CostaOpticaTela.y > .5h && CostaOpticaEstaCamera())

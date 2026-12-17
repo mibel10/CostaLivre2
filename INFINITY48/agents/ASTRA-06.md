@@ -25,3 +25,5 @@ Onda 2 `e31c16a7a32d8ede1fc4614789720d7ad757ccb6`: `Assets/HarborPrototype/Costa
 22h03 BRT: maré contínua (lote local original 07ff61d), prova óptica exata 40.730, 18 Python e 5 perfis Roslyn. 60 mil amostras sem alocação na bancada. Próximo: reflexo do céu em amanhecer, chuva e noite, sem mover câmeras ou adicionar passes. Sem Player.
 
 22h13 BRT: água reflete paleta variável do céu e poente em vez de azul quase fixo. A/B externo DXC+llvmpipe confirmou transição em 720 pares; 36/36 DXC, sem novas amostras de textura. No SPIR-V leve 285→304 instruções estáticas, sem medição de FPS. Próximo: comparar ondulações menos regulares com o mesmo orçamento de efeitos.
+
+23h: a bancada atual de tela dividida passou em 16.384 quadros simulados com histórico próprio de cada câmera. O polimento do horizonte se limita à noite escura em névoa linear: discrepância RGB média no modelo a 320 m 0,023683→0,019569; a 900 m 0,028503→0,024189. Preset muda até 0,178/255 em média por canal adicional na simulação; pico de temporal forçado não aumentou. Foram 85.641 verificações ópticas reexecutadas. Sem visual ou FPS medido no Player.

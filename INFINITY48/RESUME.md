@@ -29,3 +29,5 @@
 22h13 BRT: horizontes renovados nos três bairros e reflexos do mar por horário/clima. Continuar refinamento de rua, ondas e lanternas. Sem novos builds; mudar foco às 06h.
 
 22h30 BRT: após a nuvem reiniciar, retomadas três frentes Astra 6.3 Persistente em paralelo: travessias (partindo do patch intermediário), lanternas (geometria existente) e continuidade atmosférica no horizonte. Base inclui ondas contínuas sob chuva em `d28d022`. Sem builds novas; 06h é a virada para FPS/CPU/GPU/RAM, sem baixar qualidade visual.
+
+Rodada de 23h: travessias, lanternas, testes de dupla, névoa noturna e vidro molhado revistos em lotes. A opção que intensificava a troca climática foi descartada. Continuar paisagismo de Santa Luz e revisar o conjunto no mesmo ângulo quando houver Player. Sem build ou FPS medido. Às 06h mudar para desempenho preservando o visual.

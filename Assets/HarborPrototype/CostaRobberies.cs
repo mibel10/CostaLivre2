@@ -242,10 +242,16 @@ namespace CostaLivre
         internal bool Ready(int site, bool[] network = null)
         {
             if (site < 0 || site >= available.Length) return false;
+            float? tempoDoQuadro = null;
+            return Disponivel(site, network, ref tempoDoQuadro);
+        }
+
+        private bool Disponivel(int site, bool[] network, ref float? tempoDoQuadro)
+        {
             if (network != null) return site < network.Length && network[site];
             if (availableUtc[site] > 0)
                 return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= availableUtc[site];
-            return Time.time >= available[site];
+            return (tempoDoQuadro ??= Time.time) >= available[site];
         }
 
         // Restauração gravada (UTC) só é conhecida via CostaJobs: aplica na primeira coleta solo,
@@ -294,9 +300,13 @@ namespace CostaLivre
 
         internal void Refresh(bool[] network = null, bool lojasCasual = false, float hora = 0f)
         {
+            // Time.time é constante neste quadro. Só leia na primeira caixa
+            // local sem prazo UTC; a réplica continua usando apenas o servidor.
+            float? tempoDoQuadro = null;
             for (int i = 0; i < cases.Length; i++)
             {
-                bool show = (!Sites[i].Casual || lojasCasual && Sites[i].Aberta(hora)) && Ready(i, network);
+                bool show = (!Sites[i].Casual || lojasCasual && Sites[i].Aberta(hora))
+                    && Disponivel(i, network, ref tempoDoQuadro);
                 if (cases[i].activeSelf != show)
                     cases[i].SetActive(show);
             }

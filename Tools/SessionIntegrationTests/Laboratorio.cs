@@ -32,7 +32,7 @@ namespace CostaLivre
             private readonly RedeKcp rede;
 
             internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null, bool transito = false,
-                bool entradaEmLotes = false)
+                bool entradaEmLotes = false, string senha = "")
             {
                 Inicio = quadros;
                 this.rede = CostaNorayRoom.Rede = rede;
@@ -70,7 +70,7 @@ namespace CostaLivre
                         PlayerPrefs.jogador = i;
                         salas[i].Start("Local " + i, rede == null ? "127.0.0.1" : "LOCAL", i == 0 ? 7777 : Host.hostedTcpPort,
                             i == 0, relayAddress: rede == null ? null : CostaNorayRoom.Service,
-                            publicRoom: false, chaosMode: rodada ? CostaChaosMode.Rounds : CostaChaosMode.Normal);
+                            publicRoom: false, password: senha, chaosMode: rodada ? CostaChaosMode.Rounds : CostaChaosMode.Normal);
                         if (i != 0) continue;
                         Verificar(Host.listener.LocalEndpoint is IPEndPoint ip && ip.Address.Equals(IPAddress.Loopback), "host privado");
                         // Injeta somente a gravação, não a decisão de crédito nem o journal.

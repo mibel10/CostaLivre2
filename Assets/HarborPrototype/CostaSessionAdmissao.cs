@@ -17,8 +17,10 @@ namespace CostaLivre
         private bool CabeConexaoPendente()
         {
             int prontos = CountPlayers();
-            return prontos < MaxPlayers && peers.Count - prontos < MaxPendingPeers;
+            return prontos < MaxPlayers && !LimiteDeAutenticacao(prontos);
         }
+
+        private bool LimiteDeAutenticacao(int prontos) => peers.Count - prontos >= MaxPendingPeers;
 
         private EntradaDaSala ConferirEntrada(string chave)
         {

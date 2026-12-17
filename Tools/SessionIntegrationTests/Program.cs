@@ -30,6 +30,13 @@ namespace CostaLivre
             Rodar("vagasvisuais", TestarVagasVisuais);
             if (Array.IndexOf(filtro, "vagasvisuaisLotes") >= 0)
                 Rodar("vagasvisuaisLotes", () => TestarVagasVisuais(true));
+            Rodar("entradaTcpAguarda", () => TestarEntradaTcpEmEspera(ChegadaTcp.Normal));
+            Rodar("entradaTcpSenha", () => TestarEntradaTcpEmEspera(ChegadaTcp.Senha));
+            Rodar("entradaTcpCancela", () => TestarEntradaTcpEmEspera(ChegadaTcp.Cancela));
+            Rodar("entradaTcpExpira", () => TestarEntradaTcpEmEspera(ChegadaTcp.ExpiraCliente));
+            Rodar("entradaTcpRetoma", () => TestarEntradaTcpEmEspera(ChegadaTcp.Retoma));
+            Rodar("entradaTcpExpiramDesafios", () => TestarEntradaTcpEmEspera(ChegadaTcp.ExpiramDesafios));
+            Rodar("entradaTcpCheia", TestarSalaTcpRealmenteCheia);
             Rodar("leiturainsegura", TestarLeituraInseguraDaSala);
             Rodar("retomadaKcp", () => TestarRede(100, 0, 719, TestarPrimeiroEstadoAtrasado));
             Rodar("historia", TestarHistoriaColetiva);

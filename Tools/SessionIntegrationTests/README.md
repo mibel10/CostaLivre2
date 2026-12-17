@@ -23,6 +23,14 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 
 ## Cenários
 
+- `entradaTcpAguarda`, `entradaTcpSenha`, `entradaTcpCancela`,
+  `entradaTcpExpira`, `entradaTcpRetoma` e `entradaTcpExpiramDesafios`:
+  oito convidados legítimos demoram a atualizar e ficam no desafio; o
+  seguinte aguarda na mesma conexão TCP sem ser recusado antes da hora.
+  Conferem senha, cancelamento, relógio do cliente, prazo do desafio e
+  retomada da identidade. `entradaTcpCheia`: 16 jogadores de verdade e
+  um adicional recusado sem entrar. Sem alterar o limite de admissão,
+  a rede do jogo ou as regras do relay.
 - `vagasvisuais` continua iniciando os 16 perfis juntos, inclusive na suíte padrão.
   `vagasvisuaisLotes` (somente com filtro) repete as mesmas verificações de
   vitrine, identidades, retomada e recibos, mas aguarda cada grupo de quatro

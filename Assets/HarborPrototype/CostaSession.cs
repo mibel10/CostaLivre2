@@ -1758,8 +1758,15 @@ namespace CostaLivre
         {
             if (listener.Pending())
             {
-                wire = new CostaWire(listener.AcceptTcpClient());
-                return true;
+                int prontos = CountPlayers();
+                // Se ainda há vaga, deixe o TCP no backlog já limitado do SO
+                // até abrir espaço para o desafio. Não há outra fila, retentativa
+                // ou novo prazo. Com a sala realmente cheia, responda como antes.
+                if (prontos >= MaxPlayers || !LimiteDeAutenticacao(prontos))
+                {
+                    wire = new CostaWire(listener.AcceptTcpClient());
+                    return true;
+                }
             }
             wire = null;
             return norayRoom != null && norayRoom.TryAccept(out wire)

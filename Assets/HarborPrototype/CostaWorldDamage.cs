@@ -73,11 +73,15 @@ namespace CostaLivre
             }
         }
 
+        // Para sólidos já configurados pelo criador do mapa, sem acrescentar
+        // um item destrutível nem tocar no snapshot.
+        internal void MarcarSuperficie(Collider collider, Surface surface) => surfaces[collider] = surface;
+
         internal void Mark(GameObject target, Surface surface, int durability)
         {
             if (!target.TryGetComponent(out Collider collider))
                 return;
-            surfaces[collider] = surface;
+            MarcarSuperficie(collider, surface);
             if (durability <= 0)
                 return;
             indices[collider] = pieces.Count;

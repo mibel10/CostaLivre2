@@ -966,21 +966,21 @@ namespace CostaLivre
         internal GameObject Box(string name, Vector3 position, Vector3 size, Color color, bool solid = false,
             string surface = null, Vector2 tiling = default, bool bake = true, Finish finish = Finish.Standard)
         {
-            GameObject box = Part(root, PrimitiveType.Cube, name, position, size, color, solid, finish);
+            GameObject box = Part(root, PrimitiveType.Cube, name, position, size, color, solid, finish,
+                out var renderer, out var collider);
             if (cubeMesh == null)
                 cubeMesh = box.GetComponent<MeshFilter>().sharedMesh;
             if (surface != null || name is "Beiral da rua" or "Walkable roof cap")
             {
                 var acabamento = AssentarRevestimento(box, name, position, size, color, surface, tiling);
-                Renderer renderer = box.GetComponent<Renderer>();
                 if (acabamento != null) renderer.sharedMaterial = acabamento;
                 if (surface == "Asphalt" || surface == "Steel")
                     renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
             }
             if (solid && surface == "Asphalt")
-                Acoustics.AddAsphalt(box.GetComponent<Collider>());
+                Acoustics.AddAsphalt(collider);
             if (solid && (surface == "Steel" || surface == "Asphalt"))
-                Damage.Mark(box, surface == "Steel" ? CostaWorldDamage.Surface.Metal : CostaWorldDamage.Surface.Concrete, 0);
+                Damage.MarcarSuperficie(collider, surface == "Steel" ? CostaWorldDamage.Surface.Metal : CostaWorldDamage.Surface.Concrete);
             bool casca = collectingCity && solid && !VidroTransparente(finish) &&
                 (surface == "Asphalt" || size.y >= 2.4f && Mathf.Max(size.x, size.z) >= 4.5f);
             if (casca)
@@ -988,7 +988,9 @@ namespace CostaLivre
             else if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
                 decoration.Add(box);
             if (solid && bake && volumesFixos != null)
-                volumesFixos.Add(box.GetComponent<BoxCollider>());
+                // A pose continua capturada só no fim. Aqui já temos a
+                // referência do colisor configurado pelo primitivo.
+                volumesFixos.Add(collider as BoxCollider ?? box.GetComponent<BoxCollider>());
             return box;
         }
 
@@ -2069,22 +2071,26 @@ namespace CostaLivre
         }
 
         internal GameObject Part(Transform parent, PrimitiveType shape, string name, Vector3 position,
-            Vector3 scale, Color color, bool solid = false, Finish finish = Finish.Standard)
+            Vector3 scale, Color color, bool solid = false, Finish finish = Finish.Standard) =>
+            Part(parent, shape, name, position, scale, color, solid, finish, out _, out _);
+
+        private GameObject Part(Transform parent, PrimitiveType shape, string name, Vector3 position,
+            Vector3 scale, Color color, bool solid, Finish finish, out Renderer renderer, out Collider collider)
         {
-            var part = CriarPrimitivo(parent, shape, name, position, scale, solid, out var renderer);
+            var part = CriarPrimitivo(parent, shape, name, position, scale, solid, out renderer, out collider);
             AplicarAcabamento(renderer, SolidMaterial(color, finish), finish);
             return part;
         }
 
         internal void Aerofolio(Transform parent, Vector3 position, Vector3 scale, Color color)
         {
-            CriarPrimitivo(parent, PrimitiveType.Cube, "Wing blade", position, scale, false, out var renderer);
+            CriarPrimitivo(parent, PrimitiveType.Cube, "Wing blade", position, scale, false, out var renderer, out _);
             var tinta = (tintasDeAsa ??= new()).Obter(this, renderer, color);
             AplicarAcabamento(renderer, tinta, Finish.Standard);
         }
 
         private GameObject CriarPrimitivo(Transform parent, PrimitiveType shape, string name, Vector3 position,
-            Vector3 scale, bool solid, out Renderer renderer)
+            Vector3 scale, bool solid, out Renderer renderer, out Collider collider)
         {
             GameObject part = GameObject.CreatePrimitive(shape);
             part.name = name;
@@ -2098,7 +2104,7 @@ namespace CostaLivre
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;
             part.transform.localScale = scale;
-            Collider collider = part.GetComponent<Collider>();
+            collider = part.GetComponent<Collider>();
             if (collider != null)
             {
                 collider.enabled = solid;

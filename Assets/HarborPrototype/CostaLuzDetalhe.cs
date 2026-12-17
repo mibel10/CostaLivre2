@@ -4,6 +4,17 @@ namespace CostaLivre
 {
     internal static class CostaLuzDetalhe
     {
+        // A lente pode ser mais saturada que o facho na rua. As duas paletas
+        // mantêm a luminância linear da respectiva cor original (Rec. 709).
+        // A chuva e a névoa recebem a mesma luz que o asfalto, via TryCone.
+        internal static (Color Emissao, Color Facho) TomDoFarol(int nivel) => nivel switch
+        {
+            1 => (new Color(.8053f, .8053f, .8053f), new Color(.9318f, .9318f, .9318f)),
+            2 => (new Color(.665f, .8193f, 1f), new Color(.77f, .9664f, 1f)),
+            3 => (new Color(1f, .7667f, .36f), new Color(1f, .942f, .49f)),
+            _ => (new Color(.91f, .79f, .58f), new Color(1f, .923f, .795f))
+        };
+
         internal static bool FarolAlto(float velocidade, float chuva, bool jaAlto) =>
             velocidade >= (jaAlto ? 16f : 22f) && chuva < (jaAlto ? .53f : .42f);
 

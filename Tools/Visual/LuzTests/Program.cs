@@ -132,6 +132,29 @@ for (int i = 0; i <= 100; ++i)
         new Color(.62f, .42f, .28f), f, 0f);
     Testar(Cor(amostra) && amostra.r >= amostra.g && amostra.g >= amostra.b, "rebote de piso colorido linear");
 }
+// Faróis da oficina: cor muda sem alterar a luminância de referência da
+// lente ou do facho (o shader da chuva usa esses mesmos pesos em linear).
+float Linear(float v) => v <= .04045f ? v / 12.92f : MathF.Pow((v + .055f) / 1.055f, 2.4f);
+float Luminancia(Color c) => .2126f * Linear(c.r) + .7152f * Linear(c.g) + .0722f * Linear(c.b);
+var original = CostaLuzDetalhe.TomDoFarol(0);
+Testar(original.Emissao == new Color(.91f, .79f, .58f) && original.Facho == new Color(1f, .923f, .795f),
+    "preserva ótica de fábrica");
+for (int nivel = 1; nivel <= 3; nivel++)
+{
+    var (lente, facho) = CostaLuzDetalhe.TomDoFarol(nivel);
+    foreach (Color c in new[] { lente, facho })
+    {
+        Testar(Cor(c), "sem canal fora da faixa");
+        Testar(nivel switch
+        {
+            1 => c.r == c.g && c.g == c.b,
+            2 => c.r < c.g && c.g < c.b,
+            _ => c.r > c.g && c.g > c.b && c.r - c.b > .5f
+        }, "tom da lente acompanha o facho");
+    }
+    Testar(MathF.Abs(Luminancia(lente) - Luminancia(original.Emissao)) < .0002f, "luz da lente");
+    Testar(MathF.Abs(Luminancia(facho) - Luminancia(original.Facho)) < .0002f, "luz na pista e na chuva");
+}
 Testar(!CostaLuzDetalhe.FarolAlto(21, 0, false) && CostaLuzDetalhe.FarolAlto(21, 0, true), "histerese do alto");
 Testar(!CostaLuzDetalhe.FarolAlto(25, .8f, true) && !CostaLuzDetalhe.FarolAlto(-35,0,true), "chuva e ré");
 Testar(!CostaLuzDetalhe.SombraDoPoste(false, 1, 5, true), "não projeta em perfil baixo");

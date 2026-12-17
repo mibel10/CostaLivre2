@@ -1917,17 +1917,22 @@ namespace CostaLivre
 
         private void AtualizarFarois()
         {
+            Color farol = CostaLuzDetalhe.TomDoFarol(NivelDoFarol).Emissao;
             foreach (var (renderer, tras) in runningLights)
             {
-                float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
-                    tras ? ladoTraseiro : ladoFrontal, renderer.transform.localPosition.x);
-                Color color = tras
-                    ? new Color(.90f,.06f,.025f) : new Color(.91f,.79f,.58f);
                 renderer.GetPropertyBlock(lampProperties);
-                lampProperties.SetColor("_EmissionColor", color * (lampsLevel / 16f * 1.8f * emissao));
+                AplicarLuzNaLente(lampProperties, renderer.transform, tras, farol);
                 renderer.SetPropertyBlock(lampProperties);
                 lampProperties.Clear();
             }
+        }
+
+        private void AplicarLuzNaLente(MaterialPropertyBlock bloco, Transform lente, bool tras, Color farol)
+        {
+            float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
+                tras ? ladoTraseiro : ladoFrontal, lente.localPosition.x);
+            Color cor = tras ? new Color(.90f,.06f,.025f) : farol;
+            bloco.SetColor("_EmissionColor", cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao));
         }
 
         private void AtualizarLuzPainel()

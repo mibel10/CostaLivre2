@@ -23,3 +23,5 @@
 
 
 22h10 BRT: encerrada divergência visível no elenco online. Continuam os lotes de reflexos na orla, panorama da cidade e faróis/lanternas; iniciar desempenho às 06h, sem corte gráfico nem builds.
+
+22h11 BRT: faróis e névoa/chuva agora leem o mesmo tom. Lote seguinte verifica lanternas, água refletindo céu variável e silhuetas urbanas.

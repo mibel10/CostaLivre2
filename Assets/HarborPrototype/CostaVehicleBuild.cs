@@ -19,6 +19,7 @@ namespace CostaLivre
         private static readonly int Metallic = Shader.PropertyToID("_Metallic");
         private static readonly int Coat = Shader.PropertyToID("_ClearCoatMask");
         internal long Build => appliedBuild;
+        internal int NivelDoFarol => Option(appliedBuild, BuildPart.Lights);
         internal Style VisualStyle => style;
         internal Color OriginalPaint => originalPaint;
         internal bool Customizable => customizable;
@@ -116,7 +117,14 @@ namespace CostaLivre
                         break;
                     case BuildPart.Lights:
                         mesh.localScale = Vector3.Scale(target.Scale,new Vector3(1+level*.13f,1-level*.11f,1));
-                        paintBlock.SetColor(BaseColor,level == 2 ? new(.58f,.84f,1f) : level == 3 ? new(1f,.75f,.36f) : Color.white);
+                        paintBlock.SetColor(BaseColor, level switch
+                        {
+                            1 => Color.white, 2 => new(.58f,.84f,1f), 3 => new(1f,.75f,.36f),
+                            _ => target.Mesh.sharedMaterial.color
+                        });
+                        // Na prévia a hora não muda. Escreva a emissão nova no mesmo
+                        // bloco da lente antes de trocar o código de montagem.
+                        AplicarLuzNaLente(paintBlock, mesh, false, CostaLuzDetalhe.TomDoFarol(level).Emissao);
                         break;
                     case BuildPart.Mirrors: mesh.localScale = target.Scale * (1 + level*.11f); break;
                     case BuildPart.Volante:

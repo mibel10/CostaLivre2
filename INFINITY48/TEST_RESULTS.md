@@ -75,3 +75,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 
 
 22h10 BRT: vitrine e provador alinhados aos trajes da partida. 16 variações de figurino e alternância roupa/polícia/campanha exercitadas em bancada; testes de relevância, lojas e retomada em 51. Medição de tamanho C# não comprova resultado de Unity/IO ao vivo.
+
+22h11 BRT: faróis personalizados em 32.707 verificações de LuzTests (rechecagem do coordenador), 53.304 de condução, 36 DXC, 5 perfis; alcance/intensidade/abertura iguais em 13.608 condições. Sem Unity Player, sem FPS.

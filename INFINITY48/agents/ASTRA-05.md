@@ -25,3 +25,5 @@ Lote 4 `f62fd009aaf3b7cffc416306b4d707674a80e04f`: egressão solo checa portas, 
 
 05.05 `5cbb352ddea3b75778a914b59a066a60da274f34`: sentido do integrador mantido na sonda fallback após velocidade zerar. Regressão reproduzida em 48/1.213, corrigida. Sem mudança de tuning ou teste físico.
 53b7bdd178d7869180683359a5b21080560c22ca: quando CorrigirEncaixe altera a pose, o chamador recebe o sinal correto; preserva a referência para sondas e rodas. 1.661/1.661 em dublês, sem medição de PhysX.
+
+22h11 BRT: faróis da oficina deixam de mostrar uma cor na lente e outra na pista/chuva. Cores da lente e facho calibradas com a luminância anterior; material, facho, alcance e regras do perfil fraco mantidos. A/B de dublês 81.655/91.313→91.313/91.313; prévia sem mudar hora 2/6→6/6. Sem User Player. Próximo: lanternas de freio respeitando redução de movimento, e bancada de condução.

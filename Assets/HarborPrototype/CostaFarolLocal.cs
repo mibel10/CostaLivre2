@@ -8,8 +8,8 @@ namespace CostaLivre
     internal sealed class CostaFarolLocal
     {
         private static Light coneAtual;
-        private static readonly Color Cor = new(1f, .923f, .795f);
         private Light cone;
+        private int nivelDaLente = -1;
         private float mistura;
         private CostaVehicle anterior;
         private float checarPistaEm;
@@ -58,7 +58,13 @@ namespace CostaLivre
                 cone = objeto.AddComponent<Light>();
                 cone.type = LightType.Spot;
                 cone.shadows = LightShadows.None;
-                cone.color = Cor;
+                nivelDaLente = -1;
+            }
+            int nivel = veiculo.NivelDoFarol;
+            if (nivel != nivelDaLente)
+            {
+                cone.color = CostaLuzDetalhe.TomDoFarol(nivel).Facho;
+                nivelDaLente = nivel;
             }
             // Projetar para baixo, acompanhando o aclive real; a abertura de
             // núcleo menor e o menor pitch mantêm o alto mais estreito e longo.

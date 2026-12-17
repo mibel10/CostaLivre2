@@ -105,8 +105,9 @@ Shader "CostaLivre/CoastalPuddle"
                 half3 reflexo = GlossyEnvironmentReflection(direcao, input.positionWS,
                     0.17h, 1.0h, GetNormalizedScreenSpaceUV(input.positionCS));
                 #if !defined(SHADER_API_MOBILE)
+                    half aguaVisivel = mascara * _Molhado;
                     UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&
-                        mascara * _Molhado > .14h && fresnel > .035h && direcao.y > .015h)
+                        aguaVisivel > .14h && fresnel > .035h && direcao.y > .015h)
                     {
                         float distancia = length(_WorldSpaceCameraPos - input.positionWS);
                         UNITY_BRANCH if (distancia < 36)
@@ -114,7 +115,17 @@ Shader "CostaLivre/CoastalPuddle"
                             half3 corVisivel;
                             half peso;
                             CostaReflexoDeTela(input.positionWS + float3(0,.050,0), direcao, distancia, corVisivel, peso);
-                            reflexo = lerp(reflexo, corVisivel, peso * .91h);
+                            UNITY_BRANCH if (peso > 0.0h)
+                            {
+                                // O traçado só nasce na área original. A mistura
+                                // chega suavemente ao peso cheio na borda e em
+                                // ângulos rasantes, inclusive nas ondas de chuva.
+                                half margemDaOnda = (half)(.09 * nitidez * _Chuva);
+                                half transicao = smoothstep(.14h, .24h, aguaVisivel) *
+                                    smoothstep(.035h, .090h, fresnel) *
+                                    smoothstep(.015h, .065h + margemDaOnda, direcao.y);
+                                reflexo = lerp(reflexo, corVisivel, peso * .91h * transicao);
+                            }
                         }
                     }
                 #endif

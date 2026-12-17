@@ -64,8 +64,9 @@ Shader "CostaLivre/MarcasDeRua"
                     half3 agua = lerp(half3(.045,.064,.071),half3(.42,.54,.65),reflexo);
                     agua = lerp(agua,half3(.047,.069,.10),n);
                     #if !defined(SHADER_API_MOBILE)
+                        half aguaVisivel = area * chuva;
                         UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&
-                            area * chuva > .22h && reflexo > .035h)
+                            aguaVisivel > .22h && reflexo > .035h)
                         {
                             float3 olho = _WorldSpaceCameraPos - i.mundo;
                             float d = length(olho);
@@ -74,7 +75,14 @@ Shader "CostaLivre/MarcasDeRua"
                                 half3 cor;
                                 half peso;
                                 CostaReflexoDeTela(i.mundo + float3(0,.048,0), reflect(-olho / d,float3(0,1,0)),d,cor,peso);
-                                agua = lerp(agua,cor,peso * reflexo * .88h);
+                                UNITY_BRANCH if (peso > 0.0h)
+                                {
+                                    // Dissolver o reflexo de tela na tonalidade
+                                    // de ambiente antes de chegar à poça rasa.
+                                    half transicao = smoothstep(.22h, .32h, aguaVisivel) *
+                                        smoothstep(.035h, .090h, reflexo);
+                                    agua = lerp(agua,cor,peso * reflexo * .88h * transicao);
+                                }
                             }
                         }
                     #endif

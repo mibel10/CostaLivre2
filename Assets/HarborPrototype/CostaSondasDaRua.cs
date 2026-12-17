@@ -19,8 +19,10 @@ namespace CostaLivre
         private float verificar, proxima, renovar, limite, luzAtual, luzPendente;
         private bool restaurarQualidade, indisponivel;
 
+        internal static bool PedeCaptura(int preset, int pressao) => preset >= 3 && pressao < 4;
+
         internal static int Orcamento(int preset, int pressao, int maximo, bool permitido) =>
-            !permitido || maximo < 64 || preset < 3 || pressao >= 4 ? 0 :
+            !permitido || maximo < 64 || !PedeCaptura(preset, pressao) ? 0 :
             preset >= 4 && pressao < 2 && maximo >= 128 ? 128 : 64;
 
         internal static int Escolher(Vector3 olho, int anterior)

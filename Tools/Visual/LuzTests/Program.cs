@@ -30,6 +30,8 @@ for (int perfil = 0; perfil <= 4; ++perfil)
 for (int pressao = 0; pressao <= 8; ++pressao)
 foreach (int maximo in new[]{0, 32, 64, 128, 4096})
 {
+    if (maximo == 64)
+        Testar(CostaSondasDaRua.PedeCaptura(perfil, pressao) == (perfil >= 3 && pressao < 4), "consulta ao driver");
     Testar(CostaSondasDaRua.Orcamento(perfil, pressao, maximo, false) == 0, "sem suporte");
     int lado = CostaSondasDaRua.Orcamento(perfil, pressao, maximo, true);
     Testar(lado <= maximo && lado is 0 or 64 or 128, "teto da GPU");

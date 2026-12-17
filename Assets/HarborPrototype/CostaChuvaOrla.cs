@@ -18,6 +18,7 @@ namespace CostaLivre
         private readonly System.Random acasoDasGotas = new();
         private float proximaEmissao;
         private int orcamentoAnterior = -1;
+        private Vector4 parametrosPocas = new(float.NaN, float.NaN, float.NaN, float.NaN);
 
         internal CostaChuvaOrla(Transform pai)
         {
@@ -131,13 +132,18 @@ namespace CostaLivre
         {
             if (pocas != null)
             {
-                pocas.enabled = molhado > .06f;
-                if (pocas.enabled)
+                bool visivel = molhado > .06f;
+                bool mudou = pocas.enabled != visivel;
+                if (mudou) pocas.enabled = visivel;
+                if (visivel)
                 {
-                    materialPocas.SetFloat(Molhado, molhado);
-                    materialPocas.SetFloat(Chuva, chuva);
-                    materialPocas.SetFloat(Noite, noite);
-                    materialPocas.SetFloat(Detalhe, preset >= 3 && pressao == 0 ? 1 : 0);
+                    // Material exclusivo. Comparação exata por canal, inclusive nas transições lentas.
+                    float detalhe = preset >= 3 && pressao == 0 ? 1f : 0f;
+                    if (mudou || parametrosPocas.x != molhado) materialPocas.SetFloat(Molhado, molhado);
+                    if (mudou || parametrosPocas.y != chuva) materialPocas.SetFloat(Chuva, chuva);
+                    if (mudou || parametrosPocas.z != noite) materialPocas.SetFloat(Noite, noite);
+                    if (mudou || parametrosPocas.w != detalhe) materialPocas.SetFloat(Detalhe, detalhe);
+                    parametrosPocas = new Vector4(molhado, chuva, noite, detalhe);
                 }
             }
             if (gotas == null) return;

@@ -346,11 +346,13 @@ namespace CostaLivre
         private void UpdateReflections(bool mundo, float noite, Vector3 view, int preset, bool mobile, int mobileTier,
             int pressaoGrafica, Conditions clima)
         {
-            bool permitir = mundo && !mobile && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+            // Sem captura, não consultar o driver. Ainda passar lado zero para liberar a sonda anterior.
+            bool permitir = false;
+#if !UNITY_WSA
+            permitir = mundo && !mobile && CostaSondasDaRua.PedeCaptura(preset, pressaoGrafica) &&
+                CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
                 SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
                 SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
-#if UNITY_WSA
-            permitir = false;
 #endif
             int lado = CostaSondasDaRua.Orcamento(preset, pressaoGrafica,
                 permitir ? SystemInfo.maxCubemapSize : 0, permitir);

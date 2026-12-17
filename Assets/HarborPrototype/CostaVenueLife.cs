@@ -14,7 +14,8 @@ namespace CostaLivre
             internal CostaNpcReactions Reactions;
             internal float ReplaceAfter;
             internal Light Lamp;
-            internal Vector3 WorkStart, WorkEnd, Threshold;
+            internal Vector3 WorkStart, WorkEnd, Threshold, JuntoDaPorta, AlvoDaMao;
+            internal Vector3 FrenteDoTerminal, AlvoDoRaio;
             internal GameObject StreetSign, Crate;
         }
 
@@ -28,6 +29,11 @@ namespace CostaLivre
         private readonly CostaCitizenVisibility visibility = new();
         private Camera viewerCamera;
         private bool replicated;
+        // As únicas orientações da rotina são constantes. Inicializadas na
+        // montagem do mundo, não durante a atualização de cada atendente.
+        private readonly Quaternion rumoDireita = Quaternion.Euler(0, 90f, 0);
+        private readonly Quaternion rumoEsquerda = Quaternion.Euler(0, -90f, 0);
+        private readonly Quaternion rumoBalcao = Quaternion.Euler(0, 180f, 0);
 
         internal void SetReplicated(bool replica)
         {
@@ -97,7 +103,11 @@ namespace CostaLivre
             {
                 En = en, Pt = pt, Kiosk = kiosk, Plan = CostaInteriorPlan.Find(entry), Clerk = clerk, Lamp = lamp, Reactions = reactions,
                 WorkStart = clerkStart, WorkEnd = clerkStart + Vector3.right * 1.13f,
-                Threshold = limite, StreetSign = sign, Crate = crate
+                Threshold = limite, StreetSign = sign, Crate = crate,
+                JuntoDaPorta = Vector3.Lerp(clerkStart, limite, .75f),
+                AlvoDaMao = limite + Vector3.up * .62f,
+                FrenteDoTerminal = kiosk + Vector3.back * .6f,
+                AlvoDoRaio = kiosk + Vector3.up * 1.20f
             };
 
             Vector3 nook = entry + new Vector3(side * (index == 5 ? -3.7f : -5.3f), 0, depth + .65f);
@@ -218,11 +228,15 @@ namespace CostaLivre
                 {
                     float activity = plan == null || open == 0f ? 1f : CostaVenueLighting.OpeningLight(hour, plan.Opens, plan.Closes);
                     if (plan != null) afterOpen = Mathf.Repeat(hour - plan.Opens, 24f);
-                    venue.Lamp.enabled = nearby && (open > .5f || night > .26f);
-                    venue.Lamp.intensity = open > .5f ? Mathf.Lerp(.55f, Mathf.Lerp(1.4f, 2.6f, night), activity)
+                    bool abertaPerto = nearby && open > .5f;
+                    bool iluminar = nearby && (open > .5f || night > .26f);
+                    if (venue.Lamp.enabled != iluminar) venue.Lamp.enabled = iluminar;
+                    float intensidade = open > .5f ? Mathf.Lerp(.55f, Mathf.Lerp(1.4f, 2.6f, night), activity)
                         : night * .32f;
-                    venue.StreetSign.SetActive(nearby && open > .5f);
-                    venue.Crate.SetActive(nearby && open > .5f && afterOpen < .72f);
+                    if (venue.Lamp.intensity != intensidade) venue.Lamp.intensity = intensidade;
+                    if (venue.StreetSign.activeSelf != abertaPerto) venue.StreetSign.SetActive(abertaPerto);
+                    bool caixaVisivel = abertaPerto && afterOpen < .72f;
+                    if (venue.Crate.activeSelf != caixaVisivel) venue.Crate.SetActive(caixaVisivel);
                 }
                 // Atendentes de balcão ainda não fazem parte do snapshot de rua.
                 // O integrador os desliga online em TODOS os peers, preservando apenas luzes/terminais.
@@ -263,31 +277,31 @@ namespace CostaLivre
                 float beforeClose = plan == null ? 24f : Mathf.Repeat(plan.Closes - hour, 24f);
                 float turno = Mathf.Max(1f - Mathf.Clamp01(afterOpen / .48f),
                     1f - Mathf.Clamp01(beforeClose / .36f)) * open;
-                Vector3 nearDoor = Vector3.Lerp(venue.WorkStart, venue.Threshold, .75f);
-                Vector3 position = Vector3.Lerp(Vector3.Lerp(venue.WorkStart, venue.WorkEnd, walk * open), nearDoor, turno);
-                if (turno > .7f && (venue.Clerk.Root.position - position).sqrMagnitude < .51f && distSqr < 18f * 18f)
+                Vector3 position = Vector3.Lerp(Vector3.Lerp(venue.WorkStart, venue.WorkEnd, walk * open), venue.JuntoDaPorta, turno);
+                Transform raiz = venue.Clerk.Root;
+                Vector3 travel = position - raiz.position;
+                float deslocamento2 = travel.sqrMagnitude;
+                // Reach atua no esqueleto, não move a raiz do atendente.
+                if (turno > .7f && deslocamento2 < .51f && distSqr < 18f * 18f)
                     venue.Clerk.PlayGesture(HarborCharacter.Gesture.Reach, Mathf.PingPong(Time.time * .64f, 1f),
-                        venue.Threshold + Vector3.up * .62f);
-                Vector3 travel = position - venue.Clerk.Root.position;
-                if (travel.sqrMagnitude is > .000002f and < .3025f)
-                {
-                    float heading = travel.x > 0 ? 90f : -90f;
-                    venue.Clerk.Root.rotation = Quaternion.RotateTowards(venue.Clerk.Root.rotation,
-                        Quaternion.Euler(0, heading, 0), Time.unscaledDeltaTime * 230f);
+                        venue.AlvoDaMao);
+                bool caminhar = deslocamento2 is > .000002f and < .3025f;
+                Quaternion alvo = caminhar ? (travel.x > 0 ? rumoDireita : rumoEsquerda) : rumoBalcao;
+                Quaternion anterior = raiz.rotation;
+                Quaternion novo = Quaternion.RotateTowards(anterior, alvo, Time.unscaledDeltaTime * (caminhar ? 230f : 185f));
+                if (!novo.Equals(anterior)) raiz.rotation = novo;
+                if (caminhar)
                     venue.Clerk.AnimateDistance(HarborCharacter.Motion.Walk, distSqr, .62f);
-                }
                 else
-                {
-                    venue.Clerk.Root.rotation = Quaternion.RotateTowards(venue.Clerk.Root.rotation,
-                        Quaternion.Euler(0, 180, 0), Time.unscaledDeltaTime * 185f);
                     venue.Clerk.AnimateDistance(HarborCharacter.Motion.Idle, distSqr);
-                }
-                // Deslocamento curto de serviço também respeita geometria, sem forçar a pose após impacto.
-                Vector3 step = Vector3.ClampMagnitude(position - venue.Clerk.Root.position, Time.deltaTime * .65f);
+                // Amostre depois da animação. A varredura síncrona não move a
+                // raiz; use exatamente a mesma origem na validação e aplicação.
+                Vector3 origem = raiz.position;
+                Vector3 step = Vector3.ClampMagnitude(position - origem, Time.deltaTime * .65f);
                 if (step.sqrMagnitude > .000001f &&
-                    !Physics.SphereCast(venue.Clerk.Root.position + Vector3.up * .9f, .28f, step.normalized,
+                    !Physics.SphereCast(origem + Vector3.up * .9f, .28f, step.normalized,
                         out _, step.magnitude + .05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    venue.Clerk.Root.position += step;
+                    raiz.position = origem + step;
             }
         }
 
@@ -339,9 +353,9 @@ namespace CostaLivre
         {
             for (int i = 0; i < venues.Length; i++)
             {
-                Vector3 kiosk = venues[i].Kiosk;
-                if ((player - (kiosk + Vector3.back * .6f)).sqrMagnitude < 1.2f * 1.2f &&
-                    !Physics.Linecast(player + Vector3.up * 1.18f, kiosk + Vector3.up * 1.20f,
+                Venue venue = venues[i];
+                if ((player - venue.FrenteDoTerminal).sqrMagnitude < 1.2f * 1.2f &&
+                    !Physics.Linecast(player + Vector3.up * 1.18f, venue.AlvoDoRaio,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     return i;
             }

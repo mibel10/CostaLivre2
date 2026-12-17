@@ -4,6 +4,13 @@ using UnityEngine;
 namespace CostaLivre
 {
     internal static class CostaText { internal static string L(string en, string pt) => pt; }
+    // Campanha e migração exercitam a bolsa real, sem carregar os balcões da cidade.
+    // Se uma dessas rotas passar a depender de saques, falhe em vez de simular itens.
+    internal static class CostaRobberies
+    {
+        internal readonly struct Site { internal int[] Produtos => throw new NotSupportedException(); }
+        internal static Site[] Sites => throw new NotSupportedException("Balcões fora da bancada de campanha.");
+    }
     internal sealed class HarborCharacter
     {
         internal enum Motion { Idle }

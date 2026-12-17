@@ -47,3 +47,5 @@ Rodada de 23h: travessias, lanternas, testes de dupla, névoa noturna e vidro mo
 17/12 04h30 BRT: revisão de água/vidro/atmosfera concluída; nenhuma pendência de integração. Para os halos do Mirante usar a reprodução na fila, não o candidato rejeitado. Letreiros e cenas constam em TEST_RESULTS. Só resta revisar e congelar a referência visual até 05h59. Às 06h iniciar desempenho sem sacrificar os resultados visuais. Nenhuma build, garagem ou mudança do mapa.
 
 17/12 05h30 BRT: base visual registrada em PERFORMANCE.md. Teste da bancada voltou a passar separando chuva radial e alagamento; código do jogo intacto. A partir das 06h otimizar sem cortes gráficos; garagem, mapa e builds aguardam suas etapas.
+
+17/12 06h BRT: iniciada rodada de desempenho com seis auxiliares GPT-6.3 Astra Persistente. Primeira onda inclui cadência/óptica/desfoque, moradores, veículos, renderização e streaming, com QA cruzado. Resultados em MASTER_PROGRESS. Não repita essa onda. Próxima: revalidar main, separar o bug de aderência da comparação de desempenho e aceitar outros candidatos só com prova equivalente e risco baixo. Ainda sem Player, FPS, garagem, mapa ou builds.

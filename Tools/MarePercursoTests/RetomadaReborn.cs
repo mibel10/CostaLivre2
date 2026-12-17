@@ -5,11 +5,42 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+        private void TestarGuardasDoInicio()
+        {
+            Exigir(OferecerFrete && DestinoFrete.HasValue, "Na campanha, o frete está disponível");
+            float antes = proximoAutosave;
+            var livre = jobs.Account.retomadaLivre;
+            modoLivreEscolhido = true;
+            bool semPiso = Physics.SemPiso;
+            try
+            {
+                Exigir(!OferecerFrete && !DestinoFrete.HasValue, "No modo livre, o frete não indica missão");
+                // Sem piso, nenhuma das chamadas pode gravar. Só a tentativa fora do
+                // tutorial deve chegar à busca por uma posição e agendar nova tentativa.
+                Physics.SemPiso = true;
+                tutorialDaBalsaAtivo = true;
+                TentarAutosave(interrompendo: true);
+                Exigir(proximoAutosave == antes && livre == jobs.Account.retomadaLivre,
+                    "Interromper o tutorial não tenta salvar a posição da balsa");
+                tutorialDaBalsaAtivo = false;
+                TentarAutosave(interrompendo: true);
+                Exigir(proximoAutosave > antes && livre == jobs.Account.retomadaLivre,
+                    "Depois do tutorial, o autosave volta a procurar piso seguro");
+            }
+            finally
+            {
+                Physics.SemPiso = semPiso;
+                tutorialDaBalsaAtivo = modoLivreEscolhido = false;
+                proximoAutosave = antes;
+            }
+        }
+
         private void TestarRetomadaReborn(string pasta)
         {
             Iniciar(601, pasta);
             try
             {
+                TestarGuardasDoInicio();
                 numero = 5;
                 jobs.Account.campaign = new CostaCampaign.Progress { node = "cl2_05" };
                 var replay = NovoRunner(new CostaCampaign.Progress { node = "cl2_14" });

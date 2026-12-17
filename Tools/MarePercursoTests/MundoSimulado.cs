@@ -268,6 +268,9 @@ namespace CostaLivre
         private CostaCampaignRunner campaignRunner,suspendedCampaign;
         private CostaCampaign.Progress CampaignProgress => jobs.Account.campaign;
         private bool IsSinglePlayer => !session.Online && !session.Hosting;
+        // Estado das partes de HarborRun não vinculadas à bancada (Slots e TutorialDaBalsa).
+        private bool CampanhaPrincipalPausada => modoLivreEscolhido && !session.Online && suspendedCampaign == null;
+        private bool tutorialDaBalsaAtivo;
         private bool FalhaDaCampanhaAtiva => campaignRunner?.Failed==true;
         private bool CanOpenCampaign() => suspendedCampaign==null && campaignRunner?.ReadyForChoice==true &&
             CampanhaAtual.Checkpoint(CampaignProgress,player.transform.position,car!=null,null,car?.Speed??0);

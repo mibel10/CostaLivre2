@@ -4,7 +4,7 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba, Furia, Corvo, Falcao, Lince, Brasa, Vila, Serra, Flecha }
+        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba, Furia, Corvo, Falcao, Lince, Brasa, Vila, Serra, Flecha, Caminhao, Guincho, Ambulancia }
 
         internal const float BrakeAcceleration = 20f;
         internal const float NitroSpeedMultiplier = 1.32f;
@@ -14,6 +14,9 @@ namespace CostaLivre
 
         internal static (float Final, float Motor, float Direcao) MotorOriginal(Style estilo) => estilo switch
         {
+            Style.Caminhao => (22f, 6.8f, .73f),
+            Style.Guincho => (24f, 7.6f, .83f),
+            Style.Ambulancia => (28f, 9.2f, .89f),
             Style.Furia => (42, 16.8f, 1.07f),
             Style.Corvo => (46, 17.6f, 1.00f),
             Style.Falcao => (38, 14.8f, 1.10f),
@@ -74,6 +77,9 @@ namespace CostaLivre
 
         internal static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
         {
+            Style.Caminhao => new(9f, 59f, .76f, .81f, 3.6f, .83f, 1.24f, .94f, .72f, .84f, 1.10f, 1.30f, 24f),
+            Style.Guincho => new(11f, 65f, .82f, .88f, 3.8f, .94f, 1.14f, .97f, .80f, .89f, 1.13f, 1.20f, 26f),
+            Style.Ambulancia => new(14f, 73f, .90f, .97f, 4.1f, 1.04f, 1.10f, 1.05f, .88f, .93f, 1.14f, 1.09f, 28f),
             Style.Furia => new(21f, 69f, 1.24f, 1.08f, 4.7f, 1.28f, 1.02f, 1.22f, 1.04f, 1.33f, 1.20f, .60f, 26f),
             Style.Corvo => new(19f, 64f, 1.30f, 1.02f, 4.9f, 1.34f, 1.08f, 1.24f, 1.10f, 1.40f, 1.24f, .54f, 25f),
             Style.Falcao => new(20f, 76f, 1.12f, 1.02f, 4.4f, 1.15f, 1.06f, 1.16f, .96f, 1.20f, 1.14f, .74f, 28f),
@@ -137,6 +143,9 @@ namespace CostaLivre
             Style.Cruiser    => new(0f, .44f, 0f, 1.04f),
             Style.Flecha     => new(0f, .49f, 0f, .98f),
             Style.Kombi      => new(0f, .46f, .18f, .80f),
+            Style.Caminhao   => new(0f, .40f, .22f, 1.12f),
+            Style.Guincho    => new(0f, .48f, .26f, 1.02f),
+            Style.Ambulancia => new(.65f, .53f, .27f, .95f),
             Style.Voluta     => new(.28f, .55f, .39f, 1f),
             Style.Vertice    => new(0f, .47f, .58f, 1.16f),
             Style.Arraia     => new(.20f, .45f, .61f, 1.16f),

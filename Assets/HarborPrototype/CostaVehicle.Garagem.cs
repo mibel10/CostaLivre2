@@ -10,6 +10,32 @@ namespace CostaLivre
         internal const int NetworkGarageSize = GarageSize;
         private const int PreviousNetworkGarageSize = 17, PreviousLocalGarageSize = 20;
 
+        // 0–27 continuam no livro; 28–37 são fluxo online (28 no solo
+        // é o carro da prisão). Os três veículos de serviço vêm depois.
+        internal const int ModeloServicoCount = 3, PrimeiroServicoOnline = 38,
+            PrimeiroServicoSolo = GarageSize + 1, FrotaOnlineSize = PrimeiroServicoOnline + ModeloServicoCount,
+            FrotaSoloSize = PrimeiroServicoSolo + ModeloServicoCount;
+
+        internal static bool IndiceDeTransito(int id) => (uint)(id - NetworkGarageSize) <
+            PrimeiroServicoOnline - NetworkGarageSize;
+
+        internal static bool Servico21(Style modelo) => modelo is Style.Caminhao or Style.Guincho or Style.Ambulancia;
+
+        internal static int IndiceServico21(Style modelo, bool online)
+        {
+            int ordem = modelo switch { Style.Caminhao => 0, Style.Guincho => 1, Style.Ambulancia => 2, _ => -1 };
+            return ordem < 0 ? -1 : (online ? PrimeiroServicoOnline : PrimeiroServicoSolo) + ordem;
+        }
+
+        internal static bool IndiceDeServico21(int indice, bool online) =>
+            (uint)(indice - (online ? PrimeiroServicoOnline : PrimeiroServicoSolo)) < ModeloServicoCount;
+
+        internal static Style EstiloServico21(int indice, bool online) =>
+            (indice - (online ? PrimeiroServicoOnline : PrimeiroServicoSolo)) switch
+            {
+                0 => Style.Caminhao, 1 => Style.Guincho, 2 => Style.Ambulancia, _ => Style.Sedan
+            };
+
         internal static bool ValidGarageSize(int count) =>
             count is LegacyGarageSize or PreviousNetworkGarageSize or PreviousLocalGarageSize or GarageSize;
 

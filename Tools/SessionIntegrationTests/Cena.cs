@@ -101,14 +101,20 @@ namespace CostaLivre
             internal void ApplyExtras(int extras) => ExtrasMask = extras;
             internal Vector3 Home;
             internal bool IsBike { get; set; }
-            internal int SeatCount => IsBike ? 2 : 4;
+            internal int SeatCount => IsBike || Mecanica.Servico21(VisualStyle) ? 2 : 4;
             internal bool Customizable { get; set; }
             internal Color OriginalPaint => throw new NotSupportedException();
             internal Mecanica.Style VisualStyle { get; set; }
             internal bool TemAcabamentoDaOrla => throw new NotSupportedException();
             public static implicit operator Mecanica(CostaVehicle v) => throw new NotSupportedException();
             internal const int GarageSize = Mecanica.GarageSize;
-            internal const int NetworkGarageSize = Mecanica.NetworkGarageSize;
+            internal const int NetworkGarageSize = Mecanica.NetworkGarageSize,
+                FrotaOnlineSize = Mecanica.FrotaOnlineSize, PrimeiroServicoOnline = Mecanica.PrimeiroServicoOnline,
+                ModeloServicoCount = Mecanica.ModeloServicoCount;
+            internal static bool IndiceDeTransito(int idx) => Mecanica.IndiceDeTransito(idx);
+            internal static int IndiceServico21(Mecanica.Style modelo, bool online) => Mecanica.IndiceServico21(modelo, online);
+            internal static bool IndiceDeServico21(int idx, bool online) => Mecanica.IndiceDeServico21(idx, online);
+            internal static Mecanica.Style EstiloServico21(int idx, bool online) => Mecanica.EstiloServico21(idx, online);
             internal bool RetiradoDoFluxo;
             internal static float TracaoDanificada(int mascara) => Mecanica.TracaoDanificada(mascara);
             internal float LimiteDosPneus(int mascara) => System.Numerics.BitOperations.PopCount((uint)mascara) switch

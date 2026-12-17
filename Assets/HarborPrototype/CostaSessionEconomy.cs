@@ -114,7 +114,7 @@ namespace CostaLivre
         private void RepararCarroDoFluxo(Peer peer, Frame msg)
         {
             int i = msg.id;
-            if (peer?.Account == null || ledger == null || peer.Pose == null || i < CostaVehicle.NetworkGarageSize ||
+            if (peer?.Account == null || ledger == null || peer.Pose == null || !CostaVehicle.IndiceDeTransito(i) ||
                 i >= hostCars.Length || i != peer.Pose.vehicle || msg.transaction <= 0 || EmCirculacao(i)) return;
             Vehicle carro = hostCars[i];
             if (carro.driver != peer.Pose.id || carro.wrecked || carro.fuelBurning ||

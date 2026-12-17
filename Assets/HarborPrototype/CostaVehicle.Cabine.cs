@@ -104,7 +104,7 @@ namespace CostaLivre
 
         // Apenas a apresentação acompanha a suspensão. Não altere GetSeatLocalOffset:
         // ele faz parte do posicionamento autoritativo da sessão.
-        private Vector3 RaizNoBanco(int lugar) => new(lugar == 1 ? .43f : -.43f,
+        private Vector3 RaizNoBanco(int lugar) => Servico21(style) ? GetSeatLocalOffset(lugar) - Vector3.up * .84f : new(lugar == 1 ? .43f : -.43f,
             style == Style.Kombi ? .55f : style == Style.Duna || style == Style.Serra ? .30f : CabineBaixa ? .01f : .08f,
             style == Style.Kombi ? 1.19f : IsSportsBody ? .10f : .055f);
 

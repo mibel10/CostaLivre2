@@ -28,7 +28,7 @@ namespace CostaLivre
         internal bool FuelBurning { get; private set; }
         internal float FuelBurnTimer { get; private set; }
         internal bool Wrecked { get; private set; }
-        internal int SeatCount => IsBike ? 2 : 4;
+        internal int SeatCount => IsBike || Servico21(style) ? 2 : 4;
 
         internal void AvaliarIncendioPorImpacto(float velocidadeNormal)
         {
@@ -61,6 +61,9 @@ namespace CostaLivre
 
         internal Vector3 GetSeatLocalOffset(int seatIndex)
         {
+            if (Servico21(style))
+                return new Vector3(seatIndex == 1 ? .53f : -.53f, PivoServico21(style).y - .11f,
+                    PivoServico21(style).z - .43f);
             if (IsBike)
                 return seatIndex == 1 ? new Vector3(0f, 0.90f, -0.78f) : new Vector3(0f, 0.85f, -0.27f);
 

@@ -544,7 +544,7 @@ namespace CostaLivre
                 var alvo = cars[indice];
                 if (alvo == null || alvo.Wrecked || !alvo.OwnsCollider(colisor)) continue;
                 if (session.Online && (!session.CarRelevant(indice) ||
-                    indice >= CostaVehicle.NetworkGarageSize && !alvo.RetiradoDoFluxo))
+                    CostaVehicle.IndiceDeTransito(indice) && !alvo.RetiradoDoFluxo))
                     return -1;
                 return indice;
             }

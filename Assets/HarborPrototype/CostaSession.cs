@@ -877,7 +877,7 @@ namespace CostaLivre
         internal static int AllowedPolice(int players) => players < 1 ? 0 : Mathf.Max(1, Mathf.CeilToInt(players * 0.5f));
 
         private bool EmCirculacao(int indice) =>
-            traffic != null && indice >= CostaVehicle.NetworkGarageSize &&
+            traffic?.Cars != null && (uint)(indice - CostaVehicle.NetworkGarageSize) < (uint)traffic.Cars.Length &&
             !sceneVehicles[indice].RetiradoDoFluxo;
 
         private readonly string assinaturaDaFrota;
@@ -1823,7 +1823,8 @@ namespace CostaLivre
                     if (pessoa.vehicle == frame.vehicleIds[j] && pessoa.seatIndex == 1) return false;
             }
             if (frame.traffic == null || frame.traffic.Length == 0) return true;
-            if (traffic == null || frame.traffic.Length != sceneVehicles.Length - CostaVehicle.NetworkGarageSize) return false;
+            if (traffic?.Cars == null || frame.traffic.Length != traffic.Cars.Length ||
+                frame.traffic.Length > sceneVehicles.Length - CostaVehicle.NetworkGarageSize) return false;
             for (int i = 0; i < frame.traffic.Length; i++)
             {
                 var npc = frame.traffic[i];

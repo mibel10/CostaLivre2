@@ -174,7 +174,7 @@ namespace CostaLivre
         private bool IsPolice => session?.Online == true && session.Local.police;
         private System.Action closeOverlay;
         private CostaVehicle[] cars, soloFleet, networkFleet;
-        private readonly CostaSideJobs[] corridasVisiveis = new CostaSideJobs[CostaVehicle.NetworkGarageSize + CostaTraffic.SharedCars];
+        private readonly CostaSideJobs[] corridasVisiveis = new CostaSideJobs[CostaVehicle.FrotaOnlineSize];
         private CostaVehicle car;
         private readonly CostaVehicleMotion vehicleMotion = new();
         private CostaBindings bindings;
@@ -817,7 +817,7 @@ namespace CostaLivre
             if (session.Online)
             {
                 int idx = System.Array.IndexOf(cars, car);
-                if (idx >= CostaVehicle.NetworkGarageSize)
+                if (CostaVehicle.IndiceDeTransito(idx))
                     session.ChopDeliverRequest(idx);
                 return;
             }
@@ -900,7 +900,7 @@ namespace CostaLivre
             cargo = harbor.Case();
 
             yield return .75f;
-            cars = new CostaVehicle[CostaVehicle.GarageSize + 1];
+            cars = new CostaVehicle[CostaVehicle.FrotaSoloSize];
             cars[0] = new(harbor, transform, new Vector3(-30, 0, 27.5f), 0, new Color(0.34f, 0.36f, 0.39f));
             cars[1] = new(harbor, transform, new Vector3(-77, 0, 43), 3.5f, new Color(.20f, .44f, .35f));
             cars[2] = new(harbor, transform, new Vector3(18, 0, 44), 177f, new Color(.67f, .24f, .15f));
@@ -948,14 +948,17 @@ namespace CostaLivre
             cars[CostaVehicle.FlechaIndex] = new(harbor, transform, new Vector3(-35, 0, 31.5f), 0,
                 new Color(.92f, .18f, .22f), style: CostaVehicle.Style.Flecha);
             prisao = new CostaPrisonEscape(harbor, transform);
-            cars[^1] = prisao.Carro;
+            cars[CostaVehicle.GarageSize] = prisao.Carro;
+            MontarVeiculosDeServico21(cars);
             foreach (CostaVehicle carro in cars)
                 harbor.ContatoNoCarro(carro);
             soloFleet = cars;
             // Copia os 28 slots da garagem (inclui viatura); o carro da missão de fuga é só do modo local.
-            networkFleet = new CostaVehicle[CostaVehicle.NetworkGarageSize + CostaTraffic.SharedCars];
+            networkFleet = new CostaVehicle[CostaVehicle.FrotaOnlineSize];
             System.Array.Copy(soloFleet, networkFleet, CostaVehicle.NetworkGarageSize);
             System.Array.Copy(traffic.VehiclesForAudio, 0, networkFleet, CostaVehicle.NetworkGarageSize, CostaTraffic.SharedCars);
+            System.Array.Copy(soloFleet, CostaVehicle.PrimeiroServicoSolo, networkFleet, CostaVehicle.PrimeiroServicoOnline,
+                CostaVehicle.ModeloServicoCount);
             MontarUltimoFrete();
             MontarPostosCarga21();
             yield return .79f;
@@ -2210,8 +2213,7 @@ namespace CostaLivre
                 arsenal.SetLoanerPistol(false);
 
                 // Mantém a frota local até a entrada confirmada. Oculta apenas veículos de missão exclusivos do solo.
-                for (int i = CostaVehicle.NetworkGarageSize; i < soloFleet.Length; ++i)
-                    soloFleet[i].Root.gameObject.SetActive(false);
+                soloFleet[CostaVehicle.GarageSize].Root.gameObject.SetActive(false);
                 cars = networkFleet;
                 wasOnline = true;
                 // A ponte da sessão alterna Host/Replica e aplica snapshots, sem população local paralela.
@@ -2273,7 +2275,7 @@ namespace CostaLivre
             bool authorityDrives = session.Hosting && chaosRound;
             for (int i = 0; !authorityDrives && i < cars.Length; i++)
             {
-                if (i >= CostaVehicle.NetworkGarageSize && !cars[i].RetiradoDoFluxo) continue;
+                if (CostaVehicle.IndiceDeTransito(i) && !cars[i].RetiradoDoFluxo) continue;
                 bool relevant = session.CarRelevant(i);
                 bool reapareceu = !session.Hosting && relevant && !cars[i].Root.gameObject.activeSelf;
                 if (!session.Hosting && cars[i].Root.gameObject.activeSelf != relevant)
@@ -4646,7 +4648,7 @@ namespace CostaLivre
             if (session.Online)
             {
                 int indice = System.Array.IndexOf(cars, nearby);
-                session.Request(indice >= CostaVehicle.NetworkGarageSize && !nearby.RetiradoDoFluxo ? "tomar" : "enter", indice);
+                session.Request(CostaVehicle.IndiceDeTransito(indice) && !nearby.RetiradoDoFluxo ? "tomar" : "enter", indice);
                 return true;
             }
 
@@ -5034,7 +5036,7 @@ namespace CostaLivre
             float distance = 3.25f * 3.25f;
             for (int i = 0; i < cars.Length; i++)
             {
-                if (session.Online && i >= CostaVehicle.NetworkGarageSize && !cars[i].RetiradoDoFluxo)
+                if (session.Online && CostaVehicle.IndiceDeTransito(i) && !cars[i].RetiradoDoFluxo)
                 {
                     var raiz = cars[i].Root;
                     if (!raiz.gameObject.activeSelf || session.UsesChaosRounds || session.Local.police ||
@@ -7700,7 +7702,7 @@ namespace CostaLivre
             {
                 string vehKey = toque || controle ? use : bindings.NameByKey("Vehicle");
                 if (!proximoCarro.RetiradoDoFluxo && (session.Online
-                        ? System.Array.IndexOf(cars, proximoCarro) >= CostaVehicle.NetworkGarageSize
+                        ? CostaVehicle.IndiceDeTransito(System.Array.IndexOf(cars, proximoCarro))
                         : System.Array.IndexOf(cars, proximoCarro) < 0))
                     return textoConducao.Acao(vehKey, L("Take vehicle", "Tomar veículo"));
                 return textoConducao.Acao(vehKey, L("Enter vehicle", "Entrar no veículo"));

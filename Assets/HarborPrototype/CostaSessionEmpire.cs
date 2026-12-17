@@ -157,7 +157,7 @@ namespace CostaLivre
             if (peer?.Account == null || peer.Pose == null || ledger == null || traffic == null)
                 return;
             int i = msg.id;
-            if (i < CostaVehicle.NetworkGarageSize || i >= hostCars.Length || i != peer.Pose.vehicle ||
+            if (!CostaVehicle.IndiceDeTransito(i) || i >= hostCars.Length || i != peer.Pose.vehicle ||
                 msg.transaction <= 0 || EmCirculacao(i) || hostCars[i].driver != peer.Pose.id ||
                 hostCars[i].wrecked || Mathf.Abs(hostCars[i].speed) > 1.5f ||
                 !CostaChopShop.IsAtBay(hostCars[i].pos))

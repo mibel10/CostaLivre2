@@ -32,7 +32,7 @@ namespace CostaLivre
             private readonly RedeKcp rede;
 
             internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null, bool transito = false,
-                bool entradaEmLotes = false, string senha = "")
+                bool entradaEmLotes = false, string senha = "", bool profissoes = false)
             {
                 Inicio = quadros;
                 this.rede = CostaNorayRoom.Rede = rede;
@@ -63,10 +63,20 @@ namespace CostaLivre
                             }
                             ausente[i] = false;
                         }
-                        var carros = new CostaVehicle[transito ? CostaVehicle.NetworkGarageSize + 1 : rodada ? quantidade : 1];
+                        if (profissoes && !transito) throw new InvalidOperationException("Frota de serviço inclui os slots reais de tráfego.");
+                        int totalDeCarros = profissoes ? CostaVehicle.FrotaOnlineSize :
+                            transito ? CostaVehicle.NetworkGarageSize + 1 : rodada ? quantidade : 1;
+                        var carros = new CostaVehicle[totalDeCarros];
                         for (int k = 0; k < carros.Length; k++)
-                            carros[k] = new CostaVehicle { Home = new Vector3(-35f + k * 6, 0, 39f) };
-                        salas[i] = new CostaSession(carros, traffic: transito ? new CostaTraffic(carros[^1]) : null);
+                            carros[k] = new CostaVehicle { Home = new Vector3(-35f + k * 6, 0, 39f),
+                                VisualStyle = CostaVehicle.EstiloServico21(k, true) };
+                        CostaTraffic trafego = null;
+                        if (transito)
+                        {
+                            int fim = profissoes ? CostaVehicle.PrimeiroServicoOnline : totalDeCarros;
+                            trafego = new CostaTraffic(carros[CostaVehicle.NetworkGarageSize..fim]);
+                        }
+                        salas[i] = new CostaSession(carros, traffic: trafego);
                         PlayerPrefs.jogador = i;
                         salas[i].Start("Local " + i, rede == null ? "127.0.0.1" : "LOCAL", i == 0 ? 7777 : Host.hostedTcpPort,
                             i == 0, relayAddress: rede == null ? null : CostaNorayRoom.Service,

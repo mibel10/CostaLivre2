@@ -33,23 +33,32 @@ namespace CostaLivre
                 if (coletar && !Incident.interceptado) throw new InvalidOperationException("coleta antes da parada");
             }
             internal CityEvent Incident { get; set; }
-            internal Car[] Cars = { new() };
-            private readonly CostaVehicle veiculo;
-            internal CostaTraffic(CostaVehicle carro) => veiculo = carro;
+            internal readonly Car[] Cars;
+            private readonly CostaVehicle[] veiculos;
+            internal CostaTraffic(params CostaVehicle[] carros)
+            {
+                veiculos = carros;
+                Cars = new Car[carros.Length];
+                for (int i = 0; i < Cars.Length; ++i)
+                    Cars[i] = new Car { position = new Vector3(-35f - i * 6f, 0, 48f) };
+            }
             public static implicit operator CostaTraffic(global::CostaLivre.CostaTraffic original) =>
                 throw new NotSupportedException();
             public static implicit operator global::CostaLivre.CostaTraffic(CostaTraffic cena) =>
                 throw new NotSupportedException();
             internal bool Devolver(int i)
             {
-                veiculo.RetiradoDoFluxo = Cars[i].retirado = false;
+                veiculos[i].RetiradoDoFluxo = Cars[i].retirado = false;
                 return true;
             }
             internal void Simulate(float delta, float hora, Vector3? alvo, float tempo) { }
             internal void UpdateSignals(float hora) { }
             internal void AnimarRetiradas(Car[] quadro) { }
-            internal void Reset() => veiculo.RetiradoDoFluxo = false;
-            internal void Transferir(int i) => veiculo.RetiradoDoFluxo = Cars[i].retirado = true;
+            internal void Reset()
+            {
+                foreach (var veiculo in veiculos) veiculo.RetiradoDoFluxo = false;
+            }
+            internal void Transferir(int i) => veiculos[i].RetiradoDoFluxo = Cars[i].retirado = true;
             internal void CancelarTransferencia(int i)
             {
                 Cars[i].tempoRetirada = 0;
@@ -61,7 +70,9 @@ namespace CostaLivre
             internal void Testemunhar(int i) => testemunhos++;
             internal void Present(Car[] quadro, CityEvent evento, float hora)
             {
-                if (quadro != null) veiculo.RetiradoDoFluxo = quadro[0].retirado;
+                if (quadro == null) return;
+                for (int i = 0; i < Math.Min(quadro.Length, veiculos.Length); ++i)
+                    veiculos[i].RetiradoDoFluxo = quadro[i].retirado;
             }
         }
 

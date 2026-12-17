@@ -224,7 +224,7 @@ namespace CostaLivre
             return true;
         }
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser || style == Style.Flecha;
-        internal float ExitOffset => IsBike ? 0.91f : 1.64f;
+        internal float ExitOffset => IsBike ? .91f : Servico21(style) ? DimensoesServico21(style).x * .5f + .65f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
         // O ajuste de sobreposição sincroniza a pose, mas não é percurso de atropelamento.
         internal bool PercorreuNoDrive { get; private set; }
@@ -278,6 +278,11 @@ namespace CostaLivre
                 BuildBike(art, paint, !traffic);
                 collisionSize = new Vector3(0.73f, 1.20f, 2.33f);
             }
+            else if (Servico21(style))
+            {
+                collisionSize = DimensoesServico21(style);
+                MontarVeiculoServico21(art, paint, !preview);
+            }
             else
             {
                 BuildCar(art, paint, service, !traffic && !preview, !traffic, entregaOrla,
@@ -329,7 +334,7 @@ namespace CostaLivre
             frontEscalaInteira = frontPanel.localScale;
             rearEscalaInteira = rearPanel.localScale;
             rearRest = rearPanel.localPosition;
-            SetupCustomization(art, !service && !traffic && style != Style.Kombi, paint);
+            SetupCustomization(art, !service && !traffic && style != Style.Kombi && !Servico21(style), paint);
             luzDeAvaria = art.MaterialNeon(new Color(1f, .42f, .08f));
             runningLights = CatalogarPecas(preview);
             PrepararVidroDoTrafego(art, traffic);
@@ -571,7 +576,7 @@ namespace CostaLivre
                 }, super ? .92f : 1f);
         }
 
-        private Vector3 PivoDoVolante => new(-.48f,
+        private Vector3 PivoDoVolante => Servico21(style) ? PivoServico21(style) : new(-.48f,
             style == Style.Kombi ? 1.41f : style == Style.Duna || style == Style.Serra ? 1.16f : style == Style.Samba ? .845f : IsSportsBody ? .775f : 1.01f,
             style == Style.Kombi ? 1.65f : style is Style.Samba or Style.Executive or Style.Vila ? .595f : IsSportsBody ? .56f : .67f);
 
@@ -595,7 +600,7 @@ namespace CostaLivre
         private Vector3 inicioDoIndicador;
         private float cursoDoIndicador, faseLimpador;
         private float fracaoNoPainel = -1f;
-        private Vector3 EspelhoInterno => style == Style.Kombi ? new(0, 1.71f, 1.77f) :
+        private Vector3 EspelhoInterno => Servico21(style) ? PivoServico21(style) + new Vector3(.55f, .45f, .24f) : style == Style.Kombi ? new(0, 1.71f, 1.77f) :
             style == Style.Duna || style == Style.Serra ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
 
         private void MontarPainel(HarborBlockout art, bool mirrors)
@@ -632,11 +637,12 @@ namespace CostaLivre
             else if (style == Style.Samba) recuo = 1.55f;
             var vidro = new GameObject("Base do limpador").transform;
             vidro.SetParent(shell, false);
-            vidro.localPosition = style == Style.Duna || style == Style.Serra ? new(.12f, 1.086f, 1.07f) :
+            vidro.localPosition = Servico21(style) ? new(.12f, PivoServico21(style).y + .10f, FrenteServico21(style) - .12f) :
+                style == Style.Duna || style == Style.Serra ? new(.12f, 1.086f, 1.07f) :
                 style == Style.Vento ? new(.12f, .73f, 1.30f) :
                 style == Style.Samba ? new(.12f, .907f, .886f) : kombi ? new(.12f, 1.26f, 1.905f) :
                 new(.12f, IsSportsBody ? .74f : .945f, style == Style.Executive || style == Style.Vila ? .81f : IsSportsBody ? .82f : 1.02f);
-            vidro.localRotation = Quaternion.Euler(kombi ? 0 : -Mathf.Atan(recuo) * Mathf.Rad2Deg, 0, 0);
+            vidro.localRotation = Quaternion.Euler(kombi || Servico21(style) ? 0 : -Mathf.Atan(recuo) * Mathf.Rad2Deg, 0, 0);
             limpador = Part(art, vidro, PrimitiveType.Cube, "Palheta", Vector3.zero,
                 new(.54f, .017f, .014f), preto).transform;
             AtualizarPainel(0f);
@@ -1034,7 +1040,8 @@ namespace CostaLivre
             if (side != -1 && side != 1)
                 return false;
 
-            return TentarSaidaNaDirecao(position, rotation * Vector3.right * (side * ExitOffset), out exit);
+            var origem = Servico21(style) ? position + rotation * Vector3.forward * GetSeatLocalOffset(0).z : position;
+            return TentarSaidaNaDirecao(origem, rotation * Vector3.right * (side * ExitOffset), out exit);
         }
 
         internal bool TentarSaidaNaDirecao(Vector3 posicao, Vector3 deslocamento, out Vector3 saida)

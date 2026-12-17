@@ -3183,6 +3183,7 @@ namespace CostaLivre
             {
                 SummonOwnedVehicle(FindFirstOwnedVehicle());
             }
+            if (!travaDeAcaoAPe && InteragirFugaDaSala()) return;
             if (session.Online && session.Local.held > 0)
                 return;
             bool interagirLancha = !travaDeAcaoAPe && (Pressed(interact, TouchControl.Use) || vehicleKey.WasPressedThisFrame());
@@ -4234,7 +4235,7 @@ namespace CostaLivre
                 return false;
             }
             worldBeacon?.Set(session.Online
-                ? RooftopCheckpoint(session.RooftopRace) ?? ObjetivoDaSala(player.transform.position) ??
+                ? DestinoFugaDaSala ?? RooftopCheckpoint(session.RooftopRace) ?? ObjetivoDaSala(player.transform.position) ??
                     session.CargoEvent?.point ?? campaignRunner.Objective
                 // O frete tem farol próprio, inclusive para a Kombi e o guindaste.
                 : FreteAtivo ? null : DestinoBanco ?? campaignRunner.Objective);
@@ -7067,7 +7068,7 @@ namespace CostaLivre
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 minigames?.CurrentWaypoint ?? DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
-            Vector3? obrigatorio = DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
+            Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.
@@ -7077,11 +7078,13 @@ namespace CostaLivre
                 CostaRadar.Destinos(obrigatorio, cityMap.Waypoint, pontoDaMissao);
             Vector3? destination = navegacao.Principal;
             string objective = "";
+            string fugaCoop = ObjetivoFugaDaSala();
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
             string prova = StatusDaProva();
             string temporada = StatusTemporada();
-            if (tutorialDaBalsaAtivo)
+            if (fugaCoop.Length > 0) objective = fugaCoop;
+            else if (tutorialDaBalsaAtivo)
                 objective = ObjetivoTutorialDaBalsa();
             else if (AberturaAtiva)
                 objective = ObjetivoDaAbertura();
@@ -7270,6 +7273,7 @@ namespace CostaLivre
 
         private Vector3? MissionLocation()
         {
+            if (DestinoFugaDaSala.HasValue) return DestinoFugaDaSala;
             if (tutorialDaBalsaAtivo) return DestinoDaBalsaTutorial;
             if (DestinoDaLancha is Vector3 cais)
                 return cais;
@@ -7321,6 +7325,8 @@ namespace CostaLivre
             bool controle = CostaUi.DicasDeControle;
             string use = CostaUi.DicasDeToque ? L("Use", "Usar")
                 : CostaUi.DicasDeControle ? padBindings.Badge(3) : bindings.Name(3);
+            string fugaDaSala = DicaFugaDaSala(use);
+            if (fugaDaSala.Length != 0) return fugaDaSala;
             string promptChamado = PromptChamado(player.transform.position, use);
             if (promptChamado.Length > 0) return promptChamado;
             string abertura = PromptDaAbertura(player.transform.position, use);

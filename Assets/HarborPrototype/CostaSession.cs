@@ -261,6 +261,8 @@ namespace CostaLivre
             public ParkourRaceView parkourRace;
             public ChaosView chaos;
             public CostaSideJobs.View sideJob;
+            public VistaFugaCoop fugaPrisao;
+            public bool suportaFugaPrisao;
             public bool temGolpe;
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
@@ -399,6 +401,8 @@ namespace CostaLivre
             public int footballSide, footballInviteFrom, footballInvited;
             public ParkourRaceView parkourRace;
             public CostaSideJobs.View sideJob;
+            public VistaFugaCoop fugaPrisao;
+            public bool suportaFugaPrisao;
             public bool temGolpe;
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
@@ -477,6 +481,8 @@ namespace CostaLivre
             internal float NextVehicleImpact;
             internal float NextSquadPing;
             internal float HeldUntil, fimDaEjecao;
+            internal float ProximaAcaoFugaPrisao;
+            internal VistaFugaCoop VistaDaPrisao;
             internal Vector3 impulsoDaEjecao;
             internal float DoorUntil;
             internal CostaRastroPolicial Rastro;
@@ -1455,6 +1461,8 @@ namespace CostaLivre
                     receivedChaos.challenge == CostaChaosChallenge.Race)
                     ResultadoDaCorrida?.Invoke(receivedChaos);
                 SideJob = frame.sideJob;
+                SalaTemFugaPrisao = frame.suportaFugaPrisao;
+                FugaPrisao = SalaTemFugaPrisao ? frame.fugaPrisao : null;
 
                 if (!Hosting)
                     presentation = frame;
@@ -1981,6 +1989,7 @@ namespace CostaLivre
 
             if (left)
                 Rebalance();
+            AvancarFugaPrisao(now);
             TickEncontro(now);
             TickFootball(now, elapsed);
             TickParkourRaces(now);
@@ -2303,6 +2312,8 @@ namespace CostaLivre
                 WriteFootball(peer, snapshot, now);
                 WriteParkourRace(peer, snapshot, now);
                 snapshot.sideJob = peer.SideJob?.Current;
+                snapshot.suportaFugaPrisao = !HostUsesChaosRounds;
+                snapshot.fugaPrisao = VistaFugaPrisao(peer, now);
                 snapshot.golpe = VistaGolpe(peer, now);
                 snapshot.temGolpe = snapshot.golpe != null;
                 snapshot.campaignAuthority = CampaignAuthoritySnapshot(peer);
@@ -2329,6 +2340,8 @@ namespace CostaLivre
 
         private void RememberDisconnected(Peer peer, float now)
         {
+            if (fugaEmCurso is { } fuga && (fuga.Preso == peer || fuga.Parceiro == peer))
+                FecharFugaPrisao(sucesso: false, avisar: true);
             InterromperRonda(peer.ResumeKey);
             if (peer.ResumeKey != null && campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var pendente))
                 pendente.PedidoGrupo = 0;
@@ -2437,6 +2450,7 @@ namespace CostaLivre
             }
             if (HostUsesChaosRounds && msg.type is not ("chat" or "outfit"))
                 return;
+            if (ReceberFugaPrisao(peer, msg, now)) return;
             if (msg.type == "golpe_iniciar")
             {
                 IniciarGolpe(peer, msg.index, now);
@@ -4214,6 +4228,10 @@ namespace CostaLivre
                 case 84: return L("The terminal triggered the alarm.", "O terminal disparou o alarme.");
                 case 85: return L("A mission ally was hit.", "Um aliado da missão foi ferido.");
                 case 86: return L("You arrived near the room host.", "Você chegou perto do anfitrião da sala.");
+                case AvisoFugaDispensada:
+                case AvisoFugaConcluida:
+                case AvisoFugaLiberada:
+                case AvisoFugaOcupada: return AvisoDaFuga(code);
                 case 87: return L("No safe meeting spot; using the regular spawn.", "Sem ponto seguro para encontro; você entrou no ponto inicial.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
@@ -4490,6 +4508,7 @@ namespace CostaLivre
             RelayAddress = "";
             foreach (Peer peer in peers)
                 peer.Wire.Dispose();
+            FecharFugaPrisao(sucesso: false, avisar: false);
             peers.Clear();
             ResetFootball();
             ResetChaos();
@@ -4536,6 +4555,8 @@ namespace CostaLivre
             Sites = null;
             Local = null;
             SideJob = null;
+            FugaPrisao = null;
+            SalaTemFugaPrisao = false;
             Bag.Clear();
             FashionOwned = FashionHomes = 0;
             nextIdentity = 0;

@@ -59,6 +59,9 @@ namespace CostaLivre
             Rodar("comandoscurtos", TestarComandosCurtos);
             Rodar("relevancia", TestarRelevancia);
             Rodar("detencao", TestarDetencaoNaSala);
+            Rodar("fugaprisao", () => TestarFugaDaPrisaoCoop());
+            Rodar("fugaprisaoKcp", () => TestarRede(30, 0, 719, TestarFugaDaPrisaoCoop));
+            Rodar("cancelafugaprisao", TestarCancelamentoFugaPrisao);
             Rodar("viaturas", TestarViaturasDaSala);
             Rodar("temporalporto", TestarTemporalDoPorto);
             Rodar("passageiro", TestarEmbarqueDaEscolta);

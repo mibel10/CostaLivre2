@@ -52,6 +52,7 @@ internal class CostaVehicle
         Root.position+=Avanco;
         float actualDistance=Avanco.magnitude;
         if(Voltar) { Root.position=origin; """+volta+""" }
+        var posicaoFinal=Root.position;
         """+sinal+"""
     }
 """+sweep+"""

@@ -68,7 +68,6 @@ internal partial class CostaVehicle
 """ + depende + """
     private bool PercorrerComContatosInjetados(MovimentoDeChassi marcha, float before, float dt, float pitK = 0f)
     {
-        float y = Root.eulerAngles.y;
 """ + transp + """
                 float distance = Sondas.PercursoComContato(Speed, requestedDistance);
                 Vector3 desvio = Vector3.zero;

@@ -16,6 +16,8 @@ internal static partial class Sondas
         internal Vector3 Origem, Normal, Direcao;
         internal bool Sobreposicao, SemPiso, SobreposicaoNoFim;
         internal float? DistanciaAteContato;
+        internal bool? PermiteGiro;
+        internal bool RecusarAjuste;
         internal int CalculosDeSeparacao, SondasDeSeguranca;
     }
     internal static ReposicaoDaVez Reposicao;
@@ -56,7 +58,7 @@ internal static partial class Sondas
     internal static int BoxCastNonAlloc(Vector3 pos, Vector3 metade, Vector3 dir, Contato[] hits,
         Quaternion rumo, float alcance, int mascara, QueryTriggerInteraction gatilhos) => 0;
     internal static bool CheckBox(Vector3 pos, Vector3 metade, Quaternion rumo, int mascara,
-        QueryTriggerInteraction gatilhos) => false;
+        QueryTriggerInteraction gatilhos) => Reposicao.RecusarAjuste;
     internal static float PercursoComContato(float velocidade, float trecho) =>
         Reposicao.DistanciaAteContato is float contato ?
         new CostaContatoDaRua(velocidade, trecho, contato, -1f, -1f).Livre : trecho;
@@ -69,12 +71,52 @@ internal partial class CostaVehicle
     private float MaximumCurvature => 23f * 1.12f;
     private Vector3 MeiasDimensoes => new(1f, .7f, 2.2f);
     private bool TrajetoLivre(Vector3 de, Vector3 ate, Quaternion inicio, Quaternion fim) =>
-        throw new InvalidOperationException("Este ensaio de reposição tem rumo fixo.");
+        Sondas.Reposicao.PermiteGiro ?? throw new InvalidOperationException("Este ensaio de reposição tem rumo fixo.");
     private bool PercorreuNoDrive { get; set; }
-    private float giroAcumulado;
+    private float giroAcumulado, guinadaAplicada;
     private bool amostrouPiso;
     private void SpinWheels(float metros) => giroAcumulado += metros;
-    private void AnimateChassis(float dt, float turn, float acc, float? lean, bool sample) => amostrouPiso = sample;
+    private void AnimateChassis(float dt, float turn, float acc, float? lean, bool sample)
+    {
+        amostrouPiso = sample;
+        guinadaAplicada = turn;
+    }
+
+    private void TestarPoseAposCurva()
+    {
+        // A roda deve receber a projeção no rumo aplicado, não no solicitado.
+        // A carroceria lê a diferença a partir do rumo do começo do subpasso.
+        const float dt = .02f;
+        Vector3 origem = new(37f, 0f, -21f);
+        foreach (float yaw in new[] { 0f, 90f, -90f, 358f })
+        foreach (int sentido in new[] { -1, 1 })
+        foreach (float curva in new[] { -8f, 8f })
+        for (int tipo = 0; tipo < 5; tipo++)
+        {
+            StopForBoarding();
+            Quaternion rumo = Quaternion.Euler(0, yaw, 0);
+            Root.SetPositionAndRotation(origem, rumo);
+            Sondas.Reposicao = new Sondas.ReposicaoDaVez {
+                Origem = origem, PermiteGiro = tipo != 1, RecusarAjuste = tipo == 3,
+                DistanciaAteContato = tipo is 2 or 3 ? .24f : null
+            };
+            var marcha = new MovimentoDeChassi { Distancia = .42f, Sentido = sentido, Giro = curva, RumoMedio = curva * .5f };
+            speed = sentido * 21f;
+            pitImpulso = (0f, 4.5f);
+            pitDirecao = rumo * Vector3.right;
+            giroAcumulado = guinadaAplicada = 0f;
+            bool moveu = PercorrerComContatosInjetados(marcha, speed, dt, tipo == 4 ? .7f : 0f);
+            string cenario = $"tipo {tipo}, rumo {yaw}, marcha {sentido}, curva {curva}";
+            float giro = Mathf.DeltaAngle(yaw, Root.eulerAngles.y);
+            Exigir(moveu && (tipo is 1 or 3 ? giro == 0f :
+                tipo == 2 ? MathF.Abs(giro) > 0f && MathF.Abs(giro) < 8f : giro == curva),
+                "curva aceita, bloqueada ou encurtada: " + cenario);
+            Exigir(guinadaAplicada == giro / dt && amostrouPiso, "guinada real: " + cenario);
+            Exigir(giroAcumulado == Vector3.Dot(Root.position - origem, Root.forward),
+                "projeção final da roda: " + cenario);
+        }
+        Sondas.Reposicao = null;
+    }
 
     private void TestarSinalDaReposicao()
     {

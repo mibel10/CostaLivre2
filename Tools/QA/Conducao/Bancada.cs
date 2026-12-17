@@ -5,6 +5,7 @@ namespace UnityEngine
 {
     public partial struct Quaternion
     {
+        public Vector3 eulerAngles => EulerAngles;
         public static Quaternion Inverse(Quaternion q) => Euler(0, -q.EulerAngles.y, 0);
     }
 }
@@ -309,6 +310,7 @@ namespace CostaLivre
             TestarExpulsao();
             TestarSaidaComSobreposicao();
             TestarSinalDaReposicao();
+            TestarPoseAposCurva();
             Console.WriteLine($"Condução: {casos - erros}/{casos} casos .NET com contatos injetados.");
         }
 

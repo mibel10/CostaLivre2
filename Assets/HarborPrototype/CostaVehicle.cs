@@ -1389,7 +1389,6 @@ namespace CostaLivre
                 AnimateChassis(dt, 0f, (speed - before) / dt, null, false, orientarRodas: false);
                 return false;
             }
-            float y = Root.eulerAngles.y;
             AtualizarContatoDosEixos(dt);
             float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor;
             var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask),
@@ -1585,10 +1584,14 @@ namespace CostaLivre
                 if (pitK > 0f)
                 {
                     float lateralDist = Mathf.Abs(pitImpulso.Lateral) * pitK * dt;
-                    float safeLateral = SimulatedTravel(Root.position, Root.rotation, pitDirecao, lateralDist);
+                    Root.GetPositionAndRotation(out Vector3 antesDoPit, out Quaternion rumoDoPit);
+                    float safeLateral = SimulatedTravel(antesDoPit, rumoDoPit, pitDirecao, lateralDist);
                     Root.position += pitDirecao * safeLateral;
                 }
-                Vector3 movement = Root.position - origin;
+                // Releia o resultado aplicado, não o deslocamento pedido. Daqui
+                // em diante só muda a rotação, salvo a volta imediata à origem.
+                Vector3 posicaoFinal = Root.position;
+                Vector3 movement = posicaoFinal - origin;
                 float actualDistance = PlanarVehicleDistance(movement);
                 // Rodas esterçam mesmo paradas, mas só aplicar a rotação do
                 // chassi depois do avanço confirmado pela colisão.
@@ -1600,12 +1603,13 @@ namespace CostaLivre
                     else
                     {
                         Quaternion settled = initial * Quaternion.Euler(0, appliedYaw, 0);
-                        if (!Physics.CheckBox(Root.position + Vector3.up * body.center.y, halves, settled,
+                        if (!Physics.CheckBox(posicaoFinal + Vector3.up * body.center.y, halves, settled,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                             Root.rotation = settled;
                     }
                 }
-                if (actualDistance > 0f && !PodeRestaurarEm(Root.position, Root.rotation, null) &&
+                Quaternion rotacaoFinal = Root.rotation;
+                if (actualDistance > 0f && !PodeRestaurarEm(posicaoFinal, rotacaoFinal, null) &&
                     PodeRestaurarEm(origin, initial, null))
                 {
                     Root.SetPositionAndRotation(origin, initial);
@@ -1613,12 +1617,12 @@ namespace CostaLivre
                     return !origin.Equals(inicioDoPasso);
                 }
                 if (actualDistance > 0f)
-                    SpinWheels(Vector3.Dot(movement, Root.forward));
-                AnimateChassis(dt, Mathf.DeltaAngle(y, Root.eulerAngles.y) / dt,
+                    SpinWheels(Vector3.Dot(movement, rotacaoFinal * Vector3.forward));
+                AnimateChassis(dt, Mathf.DeltaAngle(initial.eulerAngles.y, rotacaoFinal.eulerAngles.y) / dt,
                     Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: actualDistance > 0f);
-                bool percorreu = actualDistance > 0f || !Root.position.Equals(origin);
+                bool percorreu = actualDistance > 0f || !posicaoFinal.Equals(origin);
                 PercorreuNoDrive |= percorreu;
-                return percorreu || !Root.position.Equals(inicioDoPasso);
+                return percorreu || !posicaoFinal.Equals(inicioDoPasso);
             }
             finally
             {

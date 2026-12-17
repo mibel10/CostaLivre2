@@ -21,6 +21,10 @@ CONTADORES = (
 )
 
 
+LEITURAS_MEMORIA_SO = "amostrasMemoriaProcesso"
+MEMORIA_SO = ("memoriaProcessoPrimeiraMiB", "memoriaProcessoUltimaMiB", "memoriaProcessoPicoMiB")
+
+
 class TrechoNaoObservado(ValueError):
     """Há uma medição válida de atraso, mas não um percurso comparável."""
 
@@ -37,6 +41,27 @@ def numero(x):
 
 def pos(ponto):
     return tuple(numero(ponto[eixo]) for eixo in "xyz")
+
+
+def memoria_so(r, campo=MEMORIA_SO[2]):
+    return r[campo] if r.get(LEITURAS_MEMORIA_SO, 0) > 0 else None
+
+
+def validar_memoria_so(r):
+    campos = (LEITURAS_MEMORIA_SO, *MEMORIA_SO)
+    presentes = sum(k in r for k in campos)
+    if not presentes:
+        return  # Coleta v2 anterior a esta métrica.
+    exigir(presentes == len(campos), "memória do processo incompleta")
+    n = r[LEITURAS_MEMORIA_SO]
+    exigir(type(n) is int and 0 <= n <= min(61, r["amostras"] + 1),
+           "número de leituras de memória do processo inválido")
+    primeira, ultima, pico = (numero(r[k]) for k in MEMORIA_SO)
+    if n == 0:
+        exigir(primeira == ultima == pico == -1, "memória do processo sem amostras")
+    else:
+        exigir(0 < primeira <= pico and 0 < ultima <= pico and
+               (n > 1 or primeira == ultima == pico), "memória do processo inconsistente")
 
 
 def validar(r):
@@ -108,6 +133,7 @@ def validar(r):
     for _, chave, n in CONTADORES:
         exigir(type(r[n]) is int and 0 <= r[n] <= r["amostras"] and
                (numero(r[chave]) >= 0 if r[n] else r[chave] == -1), f"contador inválido: {chave}")
+    validar_memoria_so(r)
 
 
 def parear(a, b):
@@ -150,6 +176,8 @@ def comparar(a, b):
                       ("Pico Unity (MiB)", "memoriaUnityPicoMiB"), ("Escala mínima (%)", "escalaMin"),
                       ("Escala máxima (%)", "escalaMax")):
         linha(rotulo, a[k], b[k])
+    for rotulo, k in zip(("Proc. 1ª leitura (MiB)", "Proc. última (MiB)", "Proc. pico (MiB)"), MEMORIA_SO):
+        linha(rotulo, memoria_so(a, k), memoria_so(b, k))
     for rotulo, k, minimo in (("1% low", "fpsPior1", 100), ("0,1% low", "fpsPior01", 1000)):
         linha(rotulo, *(r[k] if r["amostras"] >= minimo and r[k] > 0 else None for r in (a, b)))
     for rotulo, k, n in CONTADORES:
@@ -162,6 +190,7 @@ def comparar(a, b):
         x, y, z = pos(p["posicao"])
         linhas.append(f'{nome}: pico em {p["tempoMs"]/1000:.2f}s, posição ({x:.1f}, {y:.1f}, {z:.1f}); '
                       f'FSR em {r["quadrosFsr"]}/{r["amostras"]} quadros; '
+                      f'leituras de memória do processo: {r.get(LEITURAS_MEMORIA_SO, 0)}; '
                       f'build {r.get("buildGuid") or "não identificada"}.')
     linhas.append("Par comparável por amostragem. Repita antes de atribuir diferenças à alteração.")
     return "\n".join(linhas)

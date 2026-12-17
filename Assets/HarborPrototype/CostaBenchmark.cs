@@ -22,7 +22,7 @@ namespace CostaLivre
         private string retorno;
         private string resumo;
         private NumberFormatInfo formatoDoResumo;
-        private ProfilerRecorder drawCalls, gcBytes;
+        private ProfilerRecorder drawCalls, gcBytes, memoriaDoProcesso;
         private long totalDesenhos, totalGc;
         private int amostrasDesenhos, amostrasGc;
         internal string UltimoArquivo
@@ -76,6 +76,8 @@ namespace CostaLivre
             public int amostrasDrawCalls, amostrasGcBytes;
             // -1 + zero amostras significa que o contador não estava disponível.
             public double drawCallsPorQuadro = -1, gcBytesPorQuadro = -1;
+            public int amostrasMemoriaProcesso;
+            public double memoriaProcessoPrimeiraMiB = -1, memoriaProcessoUltimaMiB = -1, memoriaProcessoPicoMiB = -1;
             public double mediaMs, p95Ms, p99Ms, fpsMedio, fpsPior1, fpsPior01;
             public double memoriaUnityInicioMiB, memoriaUnityFimMiB, memoriaUnityPicoMiB, cpuMsUltimaJanela, gpuMsUltimaJanela;
         }
@@ -184,6 +186,8 @@ namespace CostaLivre
                     escalaSolicitada = graficos.ResolutionPercent, distancia = graficos.Distance,
                     desfoque = graficos.DesfoqueDoPerfilPara(alvoFps), extremo = graficos.Extreme
                 };
+                // Prepare antes do relógio medido, sem colher durante o aquecimento.
+                memoriaDoProcesso = AbrirContador(ProfilerCategory.Memory, "System Used Memory", capacidade: 0);
                 relogio.Iniciar(agora);
                 Estado = Etapa.Aquecendo;
                 return;
@@ -218,6 +222,7 @@ namespace CostaLivre
                 ultimaJanela = graficos.JanelaMedida;
                 resultado.momentoUtc = DateTime.UtcNow.ToString("O");
                 resultado.memoriaUnityInicioMiB = resultado.memoriaUnityPicoMiB = MemoriaAtual();
+                AmostrarMemoriaDoProcesso();
                 resultado.escalaInicial = resultado.escalaMin = resultado.escalaMax = graficos.ActualPercent;
                 RegistrarPosicao(alvo.position);
                 gcInicial = GC.CollectionCount(0);
@@ -279,6 +284,7 @@ namespace CostaLivre
             {
                 proximaTelemetriaMs = (Math.Floor(relogio.TempoMs / 500d) + 1) * 500d;
                 resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, MemoriaAtual());
+                AmostrarMemoriaDoProcesso();
                 RegistrarPosicao(posicao);
             }
             if (!terminou) return;
@@ -291,6 +297,7 @@ namespace CostaLivre
             resultado.fpsPior1 = m.Pior1;
             resultado.fpsPior01 = m.Pior01;
             resultado.memoriaUnityFimMiB = MemoriaAtual();
+            AmostrarMemoriaDoProcesso();
             resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, resultado.memoriaUnityFimMiB);
             resultado.gcGeracao0 = GC.CollectionCount(0) - gcInicial;
             RegistrarPosicao(posicao);
@@ -340,11 +347,13 @@ namespace CostaLivre
 #endif
         }
 
-        internal static ProfilerRecorder AbrirContador(ProfilerCategory categoria, string nome)
+        internal static ProfilerRecorder AbrirContador(ProfilerCategory categoria, string nome, int capacidade = 2)
         {
             try
             {
-                var contador = ProfilerRecorder.StartNew(categoria, nome, 2);
+                // Leitura instantânea do SO: sem histórico nem coleta por quadro.
+                var contador = capacidade == 0 ? new ProfilerRecorder(categoria, nome, 0)
+                    : ProfilerRecorder.StartNew(categoria, nome, capacidade);
                 if (contador.Valid)
                     return contador;
                 contador.Dispose();
@@ -369,7 +378,21 @@ namespace CostaLivre
         {
             drawCalls.Dispose();
             gcBytes.Dispose();
-            drawCalls = gcBytes = default;
+            memoriaDoProcesso.Dispose();
+            drawCalls = gcBytes = memoriaDoProcesso = default;
+        }
+
+        private void AmostrarMemoriaDoProcesso()
+        {
+            if (!memoriaDoProcesso.Valid) return;
+            long bytes = memoriaDoProcesso.CurrentValue;
+            // O SO pode não expor a métrica neste Player ou devolver zero.
+            if (bytes <= 0) return;
+            double mib = bytes / 1048576d;
+            if (resultado.amostrasMemoriaProcesso++ == 0)
+                resultado.memoriaProcessoPrimeiraMiB = mib;
+            resultado.memoriaProcessoUltimaMiB = mib;
+            resultado.memoriaProcessoPicoMiB = Math.Max(resultado.memoriaProcessoPicoMiB, mib);
         }
 
         private static double MemoriaAtual() => UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576d;

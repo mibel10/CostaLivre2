@@ -67,6 +67,21 @@ class Roteiro(unittest.TestCase):
             depois[1][-1]["medicao"]["p95Ms"] = 17
             self.assertEqual(laudo.relatar(depois)[0], 1)
 
+    def test_memoria_do_processo_reporta_so_pares_com_cobertura(self):
+        ca, cb = coleta(3), dict(coleta(3), ensaio="2"*32, revisao="b"*40)
+        a = (ca, [janela(i, ca) for i in range(9)])
+        b = (cb, [janela(i, cb) for i in range(9)])
+        for m, pico in ((a[1][0]["medicao"], 600), (b[1][0]["medicao"], 540), (b[1][3]["medicao"], 700)):
+            m.update(amostrasMemoriaProcesso=50, memoriaProcessoPrimeiraMiB=450,
+                     memoriaProcessoUltimaMiB=490, memoriaProcessoPicoMiB=pico)
+        codigo, texto = laudo.relatar(b)
+        self.assertEqual(codigo, 3)
+        self.assertIn("pico processo 700.0 MiB (2/3 janelas)", texto)
+        self.assertIn("pico processo N/D (0/3 janelas)", texto)
+        diferencas = laudo.diferencas(a, b)
+        self.assertIn("pico processo: -60.000 MiB (1/3 pares)", diferencas)
+        self.assertIn("pico processo: N/D (0/3 pares)", diferencas)
+
     def test_uma_volta_nao_certifica_e_arquivos_faltantes_reprovam(self):
         with tempfile.TemporaryDirectory() as d:
             pasta = Path(d)

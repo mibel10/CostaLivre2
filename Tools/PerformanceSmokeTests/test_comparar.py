@@ -62,6 +62,31 @@ class Pareamento(unittest.TestCase):
         self.assertIn("-10.00", tabela)
         self.assertNotIn("-1.00", tabela)
 
+    def test_memoria_do_processo_e_compatibilidade_v2(self):
+        antigo, b = medicao(), medicao()
+        b.update(amostrasMemoriaProcesso=11, memoriaProcessoPrimeiraMiB=500,
+                 memoriaProcessoUltimaMiB=520, memoriaProcessoPicoMiB=530.25)
+        linha = next(l for l in comparar(antigo, b).splitlines() if l.startswith("Proc. pico"))
+        self.assertEqual(linha.count("N/D"), 2)
+        self.assertIn("530.25", linha)
+        a = dict(b, memoriaProcessoPicoMiB=540.25)
+        linha = next(l for l in comparar(a, b).splitlines() if l.startswith("Proc. pico"))
+        self.assertIn("-10.00", linha)
+
+        sem_leitura = dict(b, amostrasMemoriaProcesso=0, memoriaProcessoPrimeiraMiB=-1,
+                          memoriaProcessoUltimaMiB=-1, memoriaProcessoPicoMiB=-1)
+        linha = next(l for l in comparar(antigo, sem_leitura).splitlines() if l.startswith("Proc. pico"))
+        self.assertEqual(linha.count("N/D"), 3)
+        for k, v in (("amostrasMemoriaProcesso", True), ("amostrasMemoriaProcesso", 62),
+                     ("amostrasMemoriaProcesso", 1), ("amostrasMemoriaProcesso", 0),
+                     ("memoriaProcessoPrimeiraMiB", 0), ("memoriaProcessoUltimaMiB", 531),
+                     ("memoriaProcessoPicoMiB", float("nan"))):
+            with self.subTest(campo=k), self.assertRaises(ValueError):
+                validar(dict(b, **{k: v}))
+        del b["memoriaProcessoPrimeiraMiB"]
+        with self.assertRaisesRegex(ValueError, "incompleta"):
+            validar(b)
+
     def test_perfis_e_esquema(self):
         for campo, valor in dict(formato=1, editor=True, preset=1, sessao="multiplayer",
                                  telaDividida=True, api="outra", fsrSolicitado=True,

@@ -10,7 +10,7 @@ from statistics import median
 import sys
 
 from android import CICLOS, pacote
-from comparar import CONTADORES, PERFIL, TrechoNaoObservado, exigir, numero, parear, pos, validar
+from comparar import CONTADORES, PERFIL, TrechoNaoObservado, exigir, memoria_so, numero, parear, pos, validar
 
 # (nome, X, Z, velocidade alvo m/s, hora, margem de arranque)
 ROTAS = (("Bairro", -30, 29, 4.7, 9, 6), ("Combate", 15, 265, 0, 9, 2),
@@ -211,6 +211,8 @@ def relatar(serie):
 
         picos = [m["memoriaUnityPicoMiB"] for m in ms]
         pico = f"{max(picos):.1f} MiB" if min(picos) > 0 else "N/D"
+        picos_so = [p for m in ms if (p := memoria_so(m)) is not None]
+        pico_so = f"{max(picos_so):.1f} MiB" if picos_so else "N/D"
         termica = max(r["percurso"]["termicoMaximo"] for r in grupo)
         linhas += [
             f'{nome}: FPS mediano {median(fps):.3f}, mínimo {min(fps):.3f}, '
@@ -219,7 +221,7 @@ def relatar(serie):
             f'  P95/P99 máximos {max(m["p95Ms"] for m in ms):.3f}/{max(m["p99Ms"] for m in ms):.3f} ms · '
             f'≥50 ms {sum(m["atrasos"]["acima50ms"] for m in ms)} · '
             f'maior quadro {max(m["atrasos"]["picoMs"] for m in ms):.3f} ms · '
-            f'pico Unity {pico} · '
+            f'pico Unity {pico} · pico processo {pico_so} ({len(picos_so)}/{len(ms)} janelas) · '
             f'GC0 {sum(m["gcGeracao0"] for m in ms)} · térmico máx. {termica if termica >= 0 else "N/D"} · '
             f'escala {min(m["escalaMin"] for m in ms)}–{max(m["escalaMax"] for m in ms)}%']
         vazios = sum(not t["medicao"]["amostras"] for m in ms for t in m["trechos"])
@@ -333,6 +335,10 @@ def diferencas(a, b):
         pares = [(x["medicao"], y["medicao"]) for x, y in zip(a[1][i::3], b[1][i::3])]
         valores = [f'{k}: {median(y[k]-x[k] for x, y in pares):+.3f}' for k in
                    ("fpsMedio", "p95Ms", "p99Ms", "memoriaUnityPicoMiB", "escalaMin")]
+        deltas_so = [p_b - p_a for x, y in pares if
+                     (p_a := memoria_so(x)) is not None and (p_b := memoria_so(y)) is not None]
+        delta_so = f"{median(deltas_so):+.3f} MiB" if deltas_so else "N/D"
+        valores.append(f"pico processo: {delta_so} ({len(deltas_so)}/{len(pares)} pares)")
         linhas.append(nome + ": " + ", ".join(valores))
     return "\n".join(linhas)
 

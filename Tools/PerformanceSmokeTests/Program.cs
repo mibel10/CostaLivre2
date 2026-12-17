@@ -12,6 +12,7 @@ Trajeto.Testar(Check);
 RoteiroAndroid.Testar(Check);
 PressaoMobile.Testar(Check);
 SerieAndroid.Testar(Check);
+MemoriaDoProcesso.Testar(Check);
 ControleAdaptativo.Testar(Check);
 void Check(bool valor)
 {

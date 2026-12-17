@@ -71,12 +71,27 @@ namespace Unity.Profiling
     internal enum ProfilerCategory { Render, Memory }
     internal readonly struct ProfilerRecorder
     {
+        private readonly bool aberto;
+        internal static bool MemoriaDisponivel, FalharAbertura;
+        internal static int Aberturas, Encerramentos, Leituras;
+        internal static long BytesDoProcesso;
+
+        internal ProfilerRecorder(ProfilerCategory categoria, string nome, int capacidade)
+        {
+            if (categoria != ProfilerCategory.Memory || nome != "System Used Memory" || capacidade != 0)
+                throw new ArgumentException("Esperado contador instantâneo do sistema, sem histórico.");
+            if (FalharAbertura) throw new InvalidOperationException("Simula backend sem contador.");
+            aberto = MemoriaDisponivel;
+            Aberturas++;
+        }
+
         internal static ProfilerRecorder StartNew(ProfilerCategory categoria, string nome, int capacidade) => default;
-        internal bool Valid => false;
+        internal bool Valid => aberto;
         internal int Count => 0;
         internal bool WrappedAround => false;
         internal long LastValue => 0;
-        internal void Dispose() { }
+        internal long CurrentValue { get { Leituras++; return BytesDoProcesso; } }
+        internal void Dispose() { if (aberto) Encerramentos++; }
     }
 }
 
@@ -97,13 +112,13 @@ namespace CostaLivre
         internal int Distance => 120;
         internal int DesfoqueDoPerfilPara(int fps) => 0;
         internal bool Extreme => false;
-        internal int JanelaMedida => 0;
+        internal int JanelaMedida { get; set; }
         internal int ActualPercent => 100;
         internal bool MemoriaPressionada => false;
         internal int WorldTier => 0;
         internal int PressaoGrafica => 0;
-        internal double CpuMs => 0;
-        internal double GpuMs => 0;
+        internal double CpuMs { get; set; }
+        internal double GpuMs { get; set; }
     }
 
     internal sealed class CostaVehicle { internal int VisualStyle => 0; internal float Speed => 0; }

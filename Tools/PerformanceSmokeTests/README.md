@@ -83,7 +83,23 @@ manualmente eventos, câmera, quantidade de veículos, carga térmica e versão.
 - Médias de CPU/GPU vêm de janelas disponíveis. Contadores ausentes usam -1
   e zero amostras. Lows usam a média do tempo dos piores 1% e 0,1% convertida
   em FPS; abaixo de 100 e 1.000 quadros, respectivamente, mostram N/D.
-  A memória Unity é amostrada, não RSS do processo nem VRAM do aparelho.
+  Os tempos de trabalho da CPU/GPU dependem do
+  [Frame Timing Manager](https://docs.unity3d.com/6000.3/Documentation/Manual/frame-timing-manager.html)
+  e não são porcentagens de uso. Linux/OpenGL não fornece o tempo de GPU por
+  esse caminho. No Android/OpenGL ES a própria coleta pode afetar o tempo da GPU;
+  use a mesma instrumentação nos dois lados e não extrapole para outra API.
+- A memória Unity é amostrada, não RSS do processo nem VRAM do aparelho.
+  Separadamente, quando o Player recebe do SO o contador oficial
+  [System Used Memory](https://docs.unity3d.com/6000.3/Documentation/Manual/ProfilerMemory.html),
+  o JSON registra a primeira e a última leitura válidas e o maior **ponto
+  observado**. Usa os pontos de 500 ms que já existiam e as duas extremidades
+  da janela, até 61 leituras válidas. Sem histórico ou leitura por quadro,
+  usando [CurrentValue e capacidade zero](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Unity.Profiling.ProfilerRecorder.CurrentValue.html).
+  Se o contador voltar zero, não fornecer dados ou estiver ausente no JSON antigo,
+  sai N/D. Não confunda com VRAM, capacidade física ou pico instantâneo entre amostras.
+  A/B: compare no mesmo aparelho, SO, driver, build não-development, backend
+  Mono/IL2CPP, API (ou camada Wine/Proton idêntica), v-sync e modo de tela. Esses
+  detalhes devem constar da anotação local; a medição não identifica o Wine.
 - Para atribuição de custos use outra execução de desenvolvimento com o Profiler:
   procure `Costa.City.Interior.Survey`, `Costa.City.Interior.Dress`,
   `Costa.City.Exterior.Create`, `Costa.City.Exterior.Evict` e
@@ -220,7 +236,9 @@ por par de janelas. Reutiliza o pareamento conservador do formato v2; exige
 mesmo perfil, modo de bateria em cada par, pseudônimo do aparelho e sequência,
 mas revisões e builds distintos. A redução percentual é a mediana de
 `100 × (A − B) / A` dos pares por rota, separadamente para draw calls/quadro
-e pico de memória alocada pelo Unity (não é RSS nem VRAM). Ausência de
+e pico de memória alocada pelo Unity (não é RSS nem VRAM). O pico da memória
+reportada pelo SO aparece à parte, com a contagem de janelas ou pares que
+conseguiram lê-lo, sem mudar essa meta. Ausência de
 amostras ou denominador nulo não vira ganho: o laudo marca a meta inconclusiva
 quando a cobertura não é total. Mesmo com o mesmo preset solicitado, B não
 pode apresentar escala menor, níveis de contenção maiores ou nova pressão de

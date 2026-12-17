@@ -1,4 +1,4 @@
-# Fuga cooperativa da prisão
+# Fuga da prisão multiplayer
 
 Em uma sala multiplayer normal e atualizada, quem foi preso pode apertar **Usar** na cela e chamar ajuda. Isso abre um convite de até 44 segundos por opção do jogador; o mesmo comando cancela o convite e restaura a pena comum. Sem pedir ajuda, nada muda na detenção de sete segundos.
 
@@ -9,7 +9,14 @@ Em uma sala multiplayer normal e atualizada, quem foi preso pode apertar **Usar*
 
 A fuga tem um resultado próprio, sem pagamento ou mudanças no save. Só uma dupla usa os relés por vez; policiais, partidas de Caos e anfitriões antigos não oferecem a atividade. Rotas, posição, posse dos relés, confirmação e conclusão são verificadas pelo anfitrião.
 
+## Fuga solo
+
+Na cela, o botão de **Pular** começa a fuga solo, **Usar** chama um parceiro, e não apertar nada mantém a pena comum. No solo, siga três sinais virtuais do painel com os botões mostrados. Um erro reinicia a sequência; **Rolar** desiste enquanto ainda estiver na cela. Com o painel concluído, siga a pé até o relé do pátio, use-o e alcance a saída marcada.
+
+O solo não ocupa a vaga da fuga cooperativa. Durante o painel, desistir ou perder a conexão restaura a pena original. Se a porta já foi liberada, falhar ou cair da sala não recoloca o jogador na cela. Não há pagamento, teleporte nem devolução da apreensão. Anfitriões antigos preservam a fuga cooperativa que já ofereciam, sem mostrar a opção solo.
+
 ## Validação
 - `dotnet run --project Tools/SessionIntegrationTests -p:UnityManagedDir=... -- detencao fugaprisao fugaprisaoKcp cancelafugaprisao`
-- A bancada cobre prisão normal, convite, interação longe do relé, confirmação sem parceiro, saída conjunta, ações repetidas e queda/reconexão.
+- Conceitos exercitados: prisão normal, convite e cancelamento em dupla, sinais solo, rota a pé com relé obrigatório, cancelamento, expiração e retomada sem parceiros.
+- Cenários solo: `fugasolo fugasoloKcp cancelaFugaSolo expiraFugaSolo retomaFugaSolo abandonaPatioSolo`. Justificam a lógica em bancada, não um playtest.
 - O mapa, a navegação de verdade, o controle físico e o tempo com duas pessoas ainda precisam de playtest no Unity Player.

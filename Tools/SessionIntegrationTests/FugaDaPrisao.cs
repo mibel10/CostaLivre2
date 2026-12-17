@@ -64,6 +64,119 @@ namespace CostaLivre
                 "mensagem atrasada não repete missão nem muda economias");
         }
 
+        private enum FimDoConvite { Imediato, Tardio, Expirado, Queda }
+
+        private static void TestarFugaSemAceite(FimDoConvite fim, RedeKcp rede = null)
+        {
+            // Um civil disponível não responde. O policial não participa da tentativa.
+            using var l = new Laboratorio(3, rede: rede);
+            PrenderParaFuga(l);
+            var preso = l.salas[1];
+            float pena = l.Par(1).HeldUntil, protecao = l.Par(1).ArrestAfter;
+            int saldo = preso.Cash;
+            preso.AcaoFugaPrisao(PedirFugaCoop);
+            l.Esperar(() => preso.FugaPrisao?.etapa == FugaCoopConvite, "espera do convite", 400, .01f);
+            float prazo = l.Par(1).HeldUntil;
+            Verificar(prazo > protecao && preso.FugaPrisao.preso, "convite estendeu o relógio da cela");
+            if (fim == FimDoConvite.Imediato)
+                preso.AcaoFugaPrisao(CancelarFugaCoop);
+            else
+            {
+                l.Esperar(() => l.Agora > protecao + 1, "passou a proteção original", 480);
+                Verificar(preso.Local.held > 0 && l.salas[2].FugaPrisao?.etapa == FugaCoopConvite,
+                    "convite pendente sem aceite do terceiro");
+                if (fim == FimDoConvite.Tardio)
+                    preso.AcaoFugaPrisao(CancelarFugaCoop);
+                else if (fim == FimDoConvite.Queda)
+                {
+                    l.Cair(1);
+                    l.Voltar(1);
+                }
+            }
+            l.Esperar(() => l.Host.fugaEmCurso == null && preso.FugaPrisao == null &&
+                l.salas[2].FugaPrisao == null, "convite removido das três pontas",
+                fim == FimDoConvite.Expirado ? 750 : 100);
+            Verificar(l.Par(1).HeldUntil == pena && (fim != FimDoConvite.Expirado || l.Agora >= prazo),
+                "pena original e expiração só no prazo");
+            l.Esperar(() => preso.Local.held == 0, "fim da detenção original");
+            Verificar(l.Agora >= pena && preso.Local.arrestProtected && l.Par(1).ArrestAfter >= protecao &&
+                preso.Cash == saldo && preso.Local.pos == Holding, "saída protegida sem crédito ou teleporte");
+            Vector3 destino = Holding + Vector3.forward * .26f;
+            l.Esperar(() => l.Par(1).Pose.pos == destino && preso.Local.pos == destino, "pode sair andando",
+                80, .05f, (i, pose) => { if (i == 1) pose.pos = destino; });
+        }
+
+        private static void ComecarFugaSolo(Laboratorio l)
+        {
+            PrenderParaFuga(l);
+            var preso = l.salas[1];
+            float original = l.Par(1).HeldUntil;
+            Verificar(preso.SalaTemFugaSolo, "sala anuncia suporte solo");
+            preso.AcaoFugaSolo(IniciarFugaSolo);
+            l.Esperar(() => preso.FugaSolo?.etapa == FugaSoloCela, "painel solo");
+            Verificar(preso.Local.pos == Holding && l.Par(1).HeldUntil > original &&
+                l.Host.FugaSolo == null && l.Host.fugaEmCurso == null, "a fuga é privada e não ocupa o modo em dupla");
+        }
+
+        private static void LiberarCelaSolo(Laboratorio l)
+        {
+            var preso = l.salas[1];
+            for (int passo = 0; passo < 3; passo++)
+            {
+                Verificar(preso.FugaSolo.passo == passo && preso.Local.held > 0, "preso até o terceiro sinal");
+                int entrada = preso.FugaSolo.entrada;
+                preso.AcaoFugaSolo(preso.FugaSolo.sinal);
+                l.Esperar(() => preso.FugaSolo?.entrada == entrada + 1, "host confirmou o sinal");
+            }
+            l.Esperar(() => preso.FugaSolo?.etapa == FugaSoloPatio && preso.Local.held == 0, "painel abriu a cela");
+            Verificar(preso.Local.pos == Holding, "o movimento é liberado sem transporte");
+        }
+
+        private static void TestarFugaSolo(RedeKcp rede = null)
+        {
+            using var l = new Laboratorio(2, rede: rede); // Somente o policial e o detento, sem possível parceiro.
+            ComecarFugaSolo(l);
+            var preso = l.salas[1];
+            int saldo = preso.Cash;
+            preso.AcaoFugaSolo(preso.FugaSolo.sinal == SinalSoloUsar ? SinalSoloPular : SinalSoloUsar);
+            l.Esperar(() => preso.FugaSolo?.entrada == 1 && preso.FugaSolo.passo == 0, "sinal errado não abre a cela");
+            LiberarCelaSolo(l);
+            l.Posicionar(1, EncontroFugaCoop);
+            for (int i = 0; i < 8; i++) l.Passo();
+            Verificar(preso.FugaSolo?.etapa == FugaSoloPatio, "saída só conta após o relé do pátio");
+            l.Posicionar(1, TerminalParceiroFuga);
+            preso.AcaoFugaSolo(SinalSoloUsar);
+            l.Esperar(() => preso.FugaSolo?.etapa == FugaSoloSaida, "usa o relé a pé");
+            l.Posicionar(1, EncontroFugaCoop);
+            l.Esperar(() => preso.FugaSolo == null && preso.CurrentNotice == FormatNotice(AvisoFugaSoloGanha), "fuga sem parceiro");
+            Verificar(preso.Local.held == 0 && preso.Cash == saldo, "sem novo encarceramento ou pagamento");
+        }
+
+        private static void TestarSaidaFugaSolo(int modo)
+        {
+            using var l = new Laboratorio(2);
+            ComecarFugaSolo(l);
+            var preso = l.salas[1];
+            float original = l.Par(1).FugaSolo.PenaOriginal;
+            if (modo == 0)
+                preso.AcaoFugaSolo(CancelarFugaSolo);
+            if (modo == 2)
+            {
+                l.Cair(1);
+                l.Voltar(1);
+            }
+            if (modo == 3)
+            {
+                LiberarCelaSolo(l);
+                l.Cair(1);
+                l.Voltar(1);
+            }
+            l.Esperar(() => preso.FugaSolo == null && l.Par(1).FugaSolo == null, "tentativa descartada", 500);
+            if (modo != 3) Verificar(l.Par(1).HeldUntil == original, "recoloca o prazo original em vez de reiniciar a pena");
+            l.Esperar(() => preso.Local.held == 0, "detento sai normalmente");
+            Verificar(preso.Local.arrestProtected && l.Host.fugaEmCurso == null, "proteção normal e sem tentativa fantasma");
+        }
+
         private static void TestarCancelamentoFugaPrisao()
         {
             using (var l = new Laboratorio(3))

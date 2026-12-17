@@ -62,6 +62,18 @@ namespace CostaLivre
             Rodar("fugaprisao", () => TestarFugaDaPrisaoCoop());
             Rodar("fugaprisaoKcp", () => TestarRede(30, 0, 719, TestarFugaDaPrisaoCoop));
             Rodar("cancelafugaprisao", TestarCancelamentoFugaPrisao);
+            Rodar("cancelafugaimediata", () => TestarFugaSemAceite(FimDoConvite.Imediato));
+            Rodar("cancelafugatardia", () => TestarFugaSemAceite(FimDoConvite.Tardio));
+            Rodar("expirafugaprisao", () => TestarFugaSemAceite(FimDoConvite.Expirado));
+            Rodar("quedafugatardia", () => TestarFugaSemAceite(FimDoConvite.Queda));
+            Rodar("expirafugaprisaoKcp", () => TestarRede(100, 5, 719, r => TestarFugaSemAceite(FimDoConvite.Expirado, r)));
+            Rodar("quedafugatardiaKcp", () => TestarRede(100, 5, 719, r => TestarFugaSemAceite(FimDoConvite.Queda, r)));
+            Rodar("fugasolo", () => TestarFugaSolo());
+            Rodar("fugasoloKcp", () => TestarRede(100, 5, 520, TestarFugaSolo));
+            Rodar("cancelaFugaSolo", () => TestarSaidaFugaSolo(0));
+            Rodar("expiraFugaSolo", () => TestarSaidaFugaSolo(1));
+            Rodar("retomaFugaSolo", () => TestarSaidaFugaSolo(2));
+            Rodar("abandonaPatioSolo", () => TestarSaidaFugaSolo(3));
             Rodar("viaturas", TestarViaturasDaSala);
             Rodar("temporalporto", TestarTemporalDoPorto);
             Rodar("passageiro", TestarEmbarqueDaEscolta);

@@ -262,7 +262,8 @@ namespace CostaLivre
             public ChaosView chaos;
             public CostaSideJobs.View sideJob;
             public VistaFugaCoop fugaPrisao;
-            public bool suportaFugaPrisao;
+            public bool suportaFugaPrisao, suportaFugaSolo;
+            public VistaFugaSolo fugaSolo;
             public bool temGolpe;
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
@@ -402,7 +403,8 @@ namespace CostaLivre
             public ParkourRaceView parkourRace;
             public CostaSideJobs.View sideJob;
             public VistaFugaCoop fugaPrisao;
-            public bool suportaFugaPrisao;
+            public bool suportaFugaPrisao, suportaFugaSolo;
+            public VistaFugaSolo fugaSolo;
             public bool temGolpe;
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
@@ -483,6 +485,8 @@ namespace CostaLivre
             internal float HeldUntil, fimDaEjecao;
             internal float ProximaAcaoFugaPrisao;
             internal VistaFugaCoop VistaDaPrisao;
+            internal FugaSoloEmCurso FugaSolo;
+            internal VistaFugaSolo VistaSolo;
             internal Vector3 impulsoDaEjecao;
             internal float DoorUntil;
             internal CostaRastroPolicial Rastro;
@@ -1462,7 +1466,9 @@ namespace CostaLivre
                     ResultadoDaCorrida?.Invoke(receivedChaos);
                 SideJob = frame.sideJob;
                 SalaTemFugaPrisao = frame.suportaFugaPrisao;
-                FugaPrisao = SalaTemFugaPrisao ? frame.fugaPrisao : null;
+                FugaPrisao = SalaTemFugaPrisao && FugaRecebivel(frame.fugaPrisao) ? frame.fugaPrisao : null;
+                SalaTemFugaSolo = SalaTemFugaPrisao && frame.suportaFugaSolo;
+                FugaSolo = SalaTemFugaSolo && SoloRecebivel(frame.fugaSolo) ? frame.fugaSolo : null;
 
                 if (!Hosting)
                     presentation = frame;
@@ -1990,6 +1996,8 @@ namespace CostaLivre
             if (left)
                 Rebalance();
             AvancarFugaPrisao(now);
+            foreach (Peer peer in peers)
+                if (peer.FugaSolo != null) AvancarFugaSolo(peer, now);
             TickEncontro(now);
             TickFootball(now, elapsed);
             TickParkourRaces(now);
@@ -2314,6 +2322,8 @@ namespace CostaLivre
                 snapshot.sideJob = peer.SideJob?.Current;
                 snapshot.suportaFugaPrisao = !HostUsesChaosRounds;
                 snapshot.fugaPrisao = VistaFugaPrisao(peer, now);
+                snapshot.suportaFugaSolo = snapshot.suportaFugaPrisao;
+                snapshot.fugaSolo = VistaSoloPrisao(peer, now);
                 snapshot.golpe = VistaGolpe(peer, now);
                 snapshot.temGolpe = snapshot.golpe != null;
                 snapshot.campaignAuthority = CampaignAuthoritySnapshot(peer);
@@ -2340,6 +2350,7 @@ namespace CostaLivre
 
         private void RememberDisconnected(Peer peer, float now)
         {
+            FecharFugaSolo(peer, now);
             if (fugaEmCurso is { } fuga && (fuga.Preso == peer || fuga.Parceiro == peer))
                 FecharFugaPrisao(sucesso: false, avisar: true);
             InterromperRonda(peer.ResumeKey);
@@ -2450,7 +2461,7 @@ namespace CostaLivre
             }
             if (HostUsesChaosRounds && msg.type is not ("chat" or "outfit"))
                 return;
-            if (ReceberFugaPrisao(peer, msg, now)) return;
+            if (ReceberFugaSolo(peer, msg, now) || ReceberFugaPrisao(peer, msg, now)) return;
             if (msg.type == "golpe_iniciar")
             {
                 IniciarGolpe(peer, msg.index, now);
@@ -4231,7 +4242,10 @@ namespace CostaLivre
                 case AvisoFugaDispensada:
                 case AvisoFugaConcluida:
                 case AvisoFugaLiberada:
-                case AvisoFugaOcupada: return AvisoDaFuga(code);
+                case AvisoFugaOcupada:
+                case AvisoFugaSoloGanha:
+                case AvisoFugaSoloCela:
+                case AvisoFugaSoloPatio: return AvisoDaFuga(code);
                 case 87: return L("No safe meeting spot; using the regular spawn.", "Sem ponto seguro para encontro; você entrou no ponto inicial.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
@@ -4556,7 +4570,8 @@ namespace CostaLivre
             Local = null;
             SideJob = null;
             FugaPrisao = null;
-            SalaTemFugaPrisao = false;
+            SalaTemFugaPrisao = SalaTemFugaSolo = false;
+            FugaSolo = null;
             Bag.Clear();
             FashionOwned = FashionHomes = 0;
             nextIdentity = 0;

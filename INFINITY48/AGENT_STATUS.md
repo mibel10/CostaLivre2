@@ -58,3 +58,5 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 17/12 01h BRT: três auxiliares Astra 6.3 Persistente retomados em tarefas independentes (06 poças, 14 marco de Antutu, 05 cabine/carroceria). Resultados de Arcade e rodas recebidos e integrados, não confundir esses testes com Player.
 
 17/12 02h BRT: auxiliares 06, 14 e 05 em nova rodada, respectivamente continuidade de clima/efeitos de ar, acabamento de ponto público existente e qualidade visual dos carros ao entrar ou sair. Três GPT-6.3 Astra Persistente, sem duplicar as frentes já integradas.
+
+17/12 02h30 BRT: frentes 05 e 06 retomadas para revisar interações entre entregas já integradas (câmeras/veículos e perfis/atmosfera), respectivamente. Frente 14 encerrou o abrigo; quadra separada como pendência da etapa de mapa. São revisões de bancada na base `f381a24`, sem Unity ou novas builds.

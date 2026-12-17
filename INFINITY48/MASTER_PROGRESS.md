@@ -134,3 +134,6 @@ Arcade Neon (`a800de6`): placa legível sob a marquise na prévia e duas portas 
 
 ### 17/12, 02h BRT — duas rodadas visuais concluídas
 Poças `3e4035a`: reflexão suave com limite/pico conservados no shader de bancada. Tunagem `5926903`: fachada sem alterar acesso ou preço. Console `66bf17d`: visor acessível à câmera com os mesmos dois renderizadores. Estrelas `0288b1e`: franja de baixa resolução suavizada sem alterar posição e pico. Placa da Orla `ef961e4`: leitura mais clara com passeio e missão intactos. Retrovisores `ab2a7d5`: recorte ancorado à foto anterior, cadência não mudou. Validação com DXC, C# isolado, Blender ou geometria, não Unity Player. Sem builds, FPS ou custo de GPU medido.
+
+### 17/12, 02h30 BRT — último lote da janela visual e revisão conjunta
+Dissolução das camadas do céu `3d3057b`, cobertura da Linha 02 `486aa57` e placa decorativa do Sedã da Orla `f381a24` estão na main. Revisão conjunta em `f381a24`: 102/102 compilações DXC externas (céu, poças, marcas de rua, sombra de contato e retrovisor), 34 testes Python, 16.384 quadros de exposição em dupla com dublês, 85.641 verificações ópticas, 57.343 de condução e 71.746 de câmera. Não houve Player, imagem conjunta da cena, PhysX, dispositivo ou medição de FPS.

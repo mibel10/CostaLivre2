@@ -31,7 +31,8 @@ namespace CostaLivre
 
             private readonly RedeKcp rede;
 
-            internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null, bool transito = false)
+            internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null, bool transito = false,
+                bool entradaEmLotes = false)
             {
                 Inicio = quadros;
                 this.rede = CostaNorayRoom.Rede = rede;
@@ -41,6 +42,7 @@ namespace CostaLivre
                 banco.Ler(b => b);
                 Time.realtimeSinceStartup = 1;
                 ausente = new bool[quantidade];
+                if (entradaEmLotes) Array.Fill(ausente, true);
                 agachado = new bool[quantidade];
                 retornos = new int[quantidade];
                 ids = new int[quantidade];
@@ -49,6 +51,18 @@ namespace CostaLivre
                 {
                     for (int i = 0; i < quantidade; i++)
                     {
+                        if (entradaEmLotes)
+                        {
+                            // A sala aceita no máximo oito conexões pendentes.
+                            // Só a bancada optativa aguarda a confirmação de cada grupo.
+                            if (i != 0 && i % 4 == 0)
+                            {
+                                int total = i;
+                                Esperar(() => salas.Take(total).All(s => s.Online && s.Local.playing && s.HumanCount == total),
+                                    $"entrada confirmada de {total} perfis antes do próximo lote");
+                            }
+                            ausente[i] = false;
+                        }
                         var carros = new CostaVehicle[transito ? CostaVehicle.NetworkGarageSize + 1 : rodada ? quantidade : 1];
                         for (int k = 0; k < carros.Length; k++)
                             carros[k] = new CostaVehicle { Home = new Vector3(-35f + k * 6, 0, 39f) };
@@ -120,7 +134,8 @@ namespace CostaLivre
                     Passo(delta, prepararPose);
                 }
                 throw new InvalidOperationException("Prazo: " + motivo + ". " +
-                    string.Join(" | ", salas.Select((s,i) => $"{i}: {s.Status}, {s.HumanCount} perfis, grupo {s.Local?.squad}, " +
+                    string.Join(" | ", salas.Select((s,i) => s == null ? $"{i}: aguardando próximo lote" :
+                        $"{i}: {s.Status}, {s.HumanCount} perfis, grupo {s.Local?.squad}, " +
                         $"fase {s.GolpeAtual?.plano?.fase}, rev {s.GolpeAtual?.plano?.revisao}, veículo {s.Local?.vehicle}, banco {s.Local?.seatIndex}")));
             }
 

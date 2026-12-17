@@ -5,9 +5,11 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
-        private static void TestarVagasVisuais()
+        private static void TestarVagasVisuais() => TestarVagasVisuais(false);
+
+        private static void TestarVagasVisuais(bool emLotes)
         {
-            using var l = new Laboratorio(16);
+            using var l = new Laboratorio(16, entradaEmLotes: emLotes);
             var vagas = l.salas.Select(s => s.Local.visualSlot).OrderBy(x => x).ToArray();
             Verificar(vagas.SequenceEqual(Enumerable.Range(1, 16)), "16 perfis exclusivos no estado recebido");
             var figurinos = vagas.Select(v => (CostaVagasVisuais.Traje(v - 1), CostaVagasVisuais.Corte(v - 1))).ToArray();

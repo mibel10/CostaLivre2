@@ -87,3 +87,5 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 04h30 BRT — DXC revisou 36 variantes da água, 216 do vidro e 30 da atmosfera (282/282, sem falhas finais). O pacote local de cabeçalhos estava incompleto para atmosfera; a repetição usa Blit.hlsl oficial do Core 17.3.0 e confirmou Common.hlsl idêntico ao da bancada. A falha inicial de include não é bug do jogo. Compilação externa não valida passes do Unity, driver, desempenho ou imagem na cena.
 
 Revisão de noite/chuva das placas: 6.912 combinações sintéticas por letreiro, fonte CostaCompat/FreeType, materiais e textos equivalentes com os fundos carregados. Sem regressão atribuível aos dois patches, sem ajuste de luz. Conferir subtítulo de Calado na carga fria e Linha 02 em resolução interna baixa, com as fontes legada e compatível.
+
+Verificação da coordenação no conjunto montado: 124/125 na execução completa (só vagasvisuais simultâneo falhou); oito repetições isoladas passaram em cada lado do comparativo. O cenário opcional vagasvisuaisLotes é teste, não solução da admissão. O limite existente não mudou.

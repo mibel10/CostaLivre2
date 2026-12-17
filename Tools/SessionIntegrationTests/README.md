@@ -23,6 +23,12 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 
 ## Cenários
 
+- `vagasvisuais` continua iniciando os 16 perfis juntos, inclusive na suíte padrão.
+  `vagasvisuaisLotes` (somente com filtro) repete as mesmas verificações de
+  vitrine, identidades, retomada e recibos, mas aguarda cada grupo de quatro
+  antes de começar o próximo. Distingue uma recusa por conexões pendentes
+  de uma falha após a entrada. Não substitui o teste simultâneo nem altera
+  o limite de admissão do jogo.
 - `relevancia` e `relevanciaKcp`: bordas de 155 m/168 m, presença na sala
   e visão do anfitrião TCP ou de um convidado KCP; a primeira inclui
   a sobrecarga isolada com 112 carros para pressionar o limite do transporte.

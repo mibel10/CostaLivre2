@@ -61,8 +61,7 @@ namespace CostaLivre
                     new(.009f, .065f, .007f), turquesa, finish: Acabamento.Rubber);
                 haste.transform.localRotation = Quaternion.Euler(0, 0, i * 60);
             }
-            arte.Part(shell, PrimitiveType.Cube, "Placa de identificação da orla", new(0, .61f, -2.225f),
-                new(.38f, .13f, .025f), turquesa, finish: Acabamento.Paint);
+            arte.MontarPlacaDaEquipe(shell, portasDaOrla);
         }
     }
 }

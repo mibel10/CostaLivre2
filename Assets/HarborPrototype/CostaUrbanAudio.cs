@@ -680,9 +680,11 @@ namespace CostaLivre
             wind.pitch = 1f + ventoDeRodagem * .225f;
         }
 
-        private static void MixBed(AudioSource source, float level, float blend)
+        private static void MixBed(AudioSource source, float level, float blend) =>
+            MixBed(source, source.clip, level, blend);
+
+        private static void MixBed(AudioSource source, AudioClip clip, float level, float blend)
         {
-            AudioClip clip = source.clip;
             if (clip == null || clip.loadState != AudioDataLoadState.Loaded)
                 return;
             if (!source.isPlaying)
@@ -753,17 +755,23 @@ namespace CostaLivre
 
         private void AtualizarChuva(float chuva, float abrigo, bool cabine, float presenca, float blend)
         {
-            PrepararChuva(chuva, presenca);
-            if (chuvaNaRua.clip == null) return;
+            AudioClip clip = PrepararChuva(chuva, presenca);
+            if (clip == null) return;
             float nivel = NivelDeChuva(chuva, abrigo, cabine, space.Enclosure);
             float corte = Mathf.Lerp(15200f, cabine ? 1250f : 3200f, abrigo);
             corte = Mathf.Lerp(corte, 1550f, space.Enclosure);
             bool ativo = chuvaNaRua.isPlaying || nivel * presenca > .003f;
-            if (ativo)
-                filtroDaChuva.cutoffFrequency = filtroDaChuva.enabled
-                    ? Mathf.Lerp(filtroDaChuva.cutoffFrequency, corte, blend) : corte;
-            if (filtroDaChuva.enabled != ativo) filtroDaChuva.enabled = ativo;
-            MixBed(chuvaNaRua, presenca * nivel, blend);
+            bool ligado = filtroDaChuva.enabled;
+            if (ativo && ligado)
+            {
+                float anterior = filtroDaChuva.cutoffFrequency;
+                float novo = Mathf.Lerp(anterior, corte, blend);
+                if (novo != anterior) filtroDaChuva.cutoffFrequency = novo;
+            }
+            else if (ativo)
+                filtroDaChuva.cutoffFrequency = corte;
+            if (ligado != ativo) filtroDaChuva.enabled = ativo;
+            MixBed(chuvaNaRua, clip, presenca * nivel, blend);
         }
 
         internal static float NivelDeChuva(float chuva, float abrigo, bool cabine, float dentro)
@@ -778,20 +786,23 @@ namespace CostaLivre
 
         // AudioClip pertence ao thread principal. Não entregue áudio parcial
         // ao mixer nem crie um clipe novo a cada quadro se o dispositivo falhar.
-        private void PrepararChuva(float chuva, float presenca)
+        private AudioClip PrepararChuva(float chuva, float presenca)
         {
-            if (chuvaNaRua.clip != null || Time.unscaledTime < tentarChuvaEm)
-                return;
+            // Compartilhar a leitura só neste quadro. No seguinte a fonte
+            // pode ter perdido o clipe e precisa voltar a preparar o áudio.
+            AudioClip clip = chuvaNaRua.clip;
+            if (clip != null || Time.unscaledTime < tentarChuvaEm)
+                return clip;
             if (chuvaEmPreparo == null)
             {
                 if (chuva <= .001f || presenca <= .02f)
-                    return;
+                    return null;
                 chuvaEmPreparo = AudioClip.Create("Chuva e gotas no teto", CostaSinteseChuva.Duracao,
                     1, CostaSinteseChuva.Taxa, false);
                 if (chuvaEmPreparo == null)
                 {
                     tentarChuvaEm = Time.unscaledTime + 5f;
-                    return;
+                    return null;
                 }
                 sintese = new CostaSinteseChuva();
             }
@@ -804,16 +815,18 @@ namespace CostaLivre
                     chuvaEmPreparo = null;
                     sintese = null;
                     tentarChuvaEm = Time.unscaledTime + 5f;
-                    return;
+                    return null;
                 }
-                if (!sintese.Pronta) return;
+                if (!sintese.Pronta) return null;
                 sintese = null;
             }
             if (chuva > .035f && presenca > .02f)
             {
                 chuvaNaRua.clip = chuvaEmPreparo;
                 chuvaEmPreparo = null;
+                return chuvaNaRua.clip;
             }
+            return null;
         }
 
         private float Between(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());

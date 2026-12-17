@@ -91,9 +91,11 @@ namespace CostaLivre
             {
                 int indice = peer.Pose.vehicle;
                 if (evento.Fase != 0 || evento.Lista.Count >= LimiteExposicao || peer.Account == null ||
-                    indice < 0 || indice >= hostCars.Length || indice >= CostaVehicle.NetworkGarageSize ||
-                    evento.Lista.Exists(x => x.chave == peer.ResumeKey || x.carro == indice))
+                    indice < 0 || indice >= hostCars.Length || indice >= CostaVehicle.NetworkGarageSize)
                     return true;
+                foreach (var expositor in evento.Lista)
+                    if (expositor.chave == peer.ResumeKey || expositor.carro == indice)
+                        return true;
                 Vehicle carro = hostCars[indice];
                 if (carro.driver != peer.Pose.id || carro.wrecked || Mathf.Abs(carro.speed) > .5f ||
                     (peer.Account.ownedVehicles & (1 << indice)) == 0 || peer.Account.mods[indice] != carro.tune)

@@ -97,8 +97,16 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   nova tentativa e releitura das duas cotas.
 - `entregalan` e `entregakcp`: queda da dupla enquanto o anfitrião segue na
   sala, retomada de internet aos 21 s e liberação após abandono em ambas as redes.
-- `equipe` e `recibos`: retomada antes do líder, extração de quatro integrantes,
-  saldo cheio, falhas de escrita, conciliação e plano antigo sem recibo de apoio.
+- `equipe`, `equipeKcp` e `recibos`: retomada antes do líder, identidade
+  substituída por apelido por plano, extração de quatro integrantes, saldo
+  cheio, falhas de escrita, conciliação e plano antigo sem recibo de apoio.
+- `vistasPlano`: quatro equipes com mudança de revisão, comparação com a
+  vista avulsa, destinatários e intervalo de PIT, inscrição em encontro.
+  SHA-256 dos JSONs das vistas e dos pacotes do impulso e efeito.
+- `custoPlano` (só com filtro): mesma janela de `custoVistas`, mede em
+  separado o filtro de PIT por pose, o de encontro na troca de roupa e a
+  observação e composição das vistas das quatro equipes. Não inclui
+  serialização, transporte ou gravações em disco no trecho cronometrado.
 - `sprint`, `circuito` e `tempo`: portões, desistência, reconexão depois da
   linha, pódio e próxima rodada. As posições dos carros são controladas.
 - `resultadoorla` e a variante `resultadoorlaKcp`: reconexão preserva chegada

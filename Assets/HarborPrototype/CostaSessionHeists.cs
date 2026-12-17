@@ -25,7 +25,13 @@ namespace CostaLivre
                 transaction = run.revisao, index = (int)acao, amount = valor });
         }
 
-        private Peer EncontrarMembroDoGolpe(string chave) => peers.Find(p => p.Ready && p.ResumeKey == chave && p.Wire != null && !p.Wire.Closed);
+        private Peer EncontrarMembroDoGolpe(string chave)
+        {
+            foreach (var p in peers)
+                if (p.Ready && p.ResumeKey == chave && p.Wire != null && !p.Wire.Closed)
+                    return p;
+            return null;
+        }
 
         private bool EhMotoristaEmFuga(Peer peer)
         {
@@ -299,7 +305,10 @@ namespace CostaLivre
             foreach (var candidato in golpes.Values) if (candidato.Indice(peer.ResumeKey) >= 0) { run = candidato; break; }
             if (run == null) ultimoGolpePorMembro.TryGetValue(peer.ResumeKey, out run);
             if (run == null || peer.Account == null) return null;
-            var vista = VistaDoPlano(run, peer.ResumeKey, ledger?.Recebivel(peer.ResumeKey) ?? 0, peer.Account.heists);
+            // O retrato pertence apenas a esta conexão. O plano com as
+            // chaves do livro nunca é atribuído a um campo do envelope.
+            var vista = peer.Snapshot.golpe ?? new GolpeVista();
+            PreencherVistaDoPlano(vista, run, peer.ResumeKey, ledger?.Recebivel(peer.ResumeKey) ?? 0, peer.Account.heists);
             if (vista.membro < 0) return null;
             vista.plano = run.ParaParticipantes();
             return vista;
@@ -308,18 +317,39 @@ namespace CostaLivre
         internal static GolpeVista VistaDoPlano(CostaHeistRun run, string chave, int recebivel, CostaHeistConsequences.Estado estado)
         {
             if (run == null) return null;
+            var vista = new GolpeVista();
+            PreencherVistaDoPlano(vista, run, chave, recebivel, estado);
+            vista.plano = run;
+            return vista;
+        }
+
+        private static void PreencherVistaDoPlano(GolpeVista vista, CostaHeistRun run, string chave,
+            int recebivel, CostaHeistConsequences.Estado estado)
+        {
             int membro = run.Indice(chave), objetivo = ProximoObjetivo(run, membro), feitos = 0;
             if (run.fase == Fase.Fuga) { foreach (var m in run.membros) if (m.extraido) feitos++; }
             else for (int i = 0; i < 3; i++) if ((run.objetivos & (1 << i)) != 0) feitos++;
             int votos = 0;
             for (int i = 0; i < run.membros.Length; i++)
                 if (run.membros[i].pularCena) votos |= 1 << i;
-            return new GolpeVista { tempoCena = run.TempoDaCena(AgoraDoGolpe), votosCena = votos, id = run.alvo, fase = run.fase is Fase.Planejamento or Fase.Preparacao ? 0 : run.fase == Fase.Execucao ? 1 : 2,
-                plano = run, membro = membro, recebivel = recebivel, consequencias = estado, feitos = feitos,
-                total = run.fase == Fase.Fuga ? run.membros.Length : Objetivos(run), equipe = run.membros.Length,
-                participante = membro >= 0, concluido = objetivo < 0, pausa = run.pausa,
-                segundos = (int)Math.Max(0, Math.Min(360, ((run.pausa ? run.pausaAte : run.prazo) - AgoraDoGolpe) / 1000)),
-                ponto = PontoDoPlano(run, Math.Max(0, objetivo)) };
+            vista.tempoCena = run.TempoDaCena(AgoraDoGolpe);
+            vista.votosCena = votos;
+            vista.id = run.alvo;
+            vista.fase = run.fase is Fase.Planejamento or Fase.Preparacao ? 0 : run.fase == Fase.Execucao ? 1 : 2;
+            vista.plano = null;
+            vista.membro = membro;
+            vista.recebivel = recebivel;
+            vista.consequencias = estado;
+            vista.feitos = feitos;
+            vista.total = run.fase == Fase.Fuga ? run.membros.Length : Objetivos(run);
+            vista.equipe = run.membros.Length;
+            vista.participante = membro >= 0;
+            vista.concluido = objetivo < 0;
+            vista.pausa = run.pausa;
+            vista.segundos = (int)Math.Max(0, Math.Min(360, ((run.pausa ? run.pausaAte : run.prazo) - AgoraDoGolpe) / 1000));
+            vista.ponto = PontoDoPlano(run, Math.Max(0, objetivo));
+            vista.alternativa = default;
+            vista.temAlternativa = false;
         }
 
         private void LimparPlanosDeGolpe()

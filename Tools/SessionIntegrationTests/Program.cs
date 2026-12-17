@@ -102,7 +102,10 @@ namespace CostaLivre
             Rodar("entrega", () => TestarEntrega());
             Rodar("entregalan", () => TestarEntregaComDuplaAusente());
             Rodar("entregakcp", () => TestarRede(100, 0, 719, TestarEntregaComDuplaAusente));
-            Rodar("equipe", TestarEquipe);
+            Rodar("equipe", () => TestarEquipe());
+            Rodar("equipeKcp", () => TestarRede(100, 5, 719, TestarEquipe));
+            Rodar("vistasPlano", () => TestarVistasDoPlano(false));
+            if (Array.IndexOf(filtro, "custoPlano") >= 0) Rodar("custoPlano", () => TestarVistasDoPlano(true));
             Rodar("equipeprivada", TestarRecriacaoDeEquipe);
             Rodar("liderpublico", () => TestarLiderPublicoNaRetomada());
             Rodar("liderpublicoKcp", () => TestarRede(100, 5, 719, TestarLiderPublicoNaRetomada));

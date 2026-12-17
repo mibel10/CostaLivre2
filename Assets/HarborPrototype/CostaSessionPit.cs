@@ -120,7 +120,14 @@ namespace CostaLivre
                 || !peer.Pose.police || peer.Pose.vehicle < 0 || peer.Pose.vehicle >= sceneVehicles.Length)
                 return true;
 
-            Peer alvo = peers.Find(p => p.Ready && p.Pose != null && p.Pose.playing && p.Pose.id == msg.id);
+            // Evite capturar a mensagem: até as poses passam por este filtro.
+            Peer alvo = null;
+            foreach (var p in peers)
+                if (p.Ready && p.Pose != null && p.Pose.playing && p.Pose.id == msg.id)
+                {
+                    alvo = p;
+                    break;
+                }
             if (alvo == null || alvo == peer || alvo.Pose.vehicle < 0 || alvo.Pose.vehicle >= sceneVehicles.Length)
                 return true;
 

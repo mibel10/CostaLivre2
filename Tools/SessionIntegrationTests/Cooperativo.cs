@@ -58,9 +58,9 @@ namespace CostaLivre
             Verificar(l.salas[1].GolpeAtual.plano.revisao == revisao, "voto alterou o progresso");
         }
 
-        private static void TestarEquipe()
+        private static void TestarEquipe(RedeKcp rede = null)
         {
-            using var l = new Laboratorio(3);
+            using var l = new Laboratorio(3, rede: rede);
             var plano = AbrirPlano(l, 1, 2);
             Marcar(l, 1, 0);
             var id = plano.id;
@@ -75,6 +75,15 @@ namespace CostaLivre
                 "retomada em ordem inversa");
             Marcar(l, 1, 1);
             Verificar(l.Host.ledger.Assalto(id).fase == Fase.Execucao, "retomada sem repetir objetivo");
+            l.Esperar(() => l.salas[1].GolpeAtual?.plano?.fase == Fase.Execucao &&
+                l.salas[2].GolpeAtual?.plano?.fase == Fase.Execucao, "retomada da execução nos clientes");
+            for (int i = 1; i <= 2; i++)
+            {
+                var vista = l.salas[i].GolpeAtual;
+                Verificar(vista.membro == plano.Indice(l.Par(i).ResumeKey) &&
+                    vista.plano.membros.Select(m => m.chave).SequenceEqual(new[] { "p0", "p1" }),
+                    "após retomar, a equipe vê aliases e preserva o lugar de cada membro");
+            }
             Verificar(l.Host.GolpeAtual == null, "não expor plano a outro esquadrão");
         }
 

@@ -82,10 +82,33 @@ namespace CostaLivre
         private SaqueAutorizado[] SaquesPara(Peer peer)
         {
             LimparSaquesExpirados(Time.realtimeSinceStartup);
-            var ativos = new List<SaqueAutorizado>(4);
+            if (saquesAutorizados.Count == 0) return Array.Empty<SaqueAutorizado>();
+
+            // Revalidar o dono e o prazo de cada entrada antes de reutilizar o
+            // vetor privado. A quantidade pode ser igual e a fonte já ser outra.
+            var anteriores = peer.Snapshot.cashTokens ?? Array.Empty<SaqueAutorizado>();
+            int iguais = 0;
+            List<SaqueAutorizado> alterados = null;
             foreach (var saque in saquesAutorizados.Values)
-                if (saque.dono == peer.ResumeKey && Time.realtimeSinceStartup < saque.expira) ativos.Add(saque);
-            return ativos.ToArray();
+            {
+                if (saque.dono == peer.ResumeKey && Time.realtimeSinceStartup < saque.expira)
+                {
+                    if (alterados == null && iguais < anteriores.Length && anteriores[iguais] == saque)
+                    {
+                        iguais++;
+                        continue;
+                    }
+                    if (alterados == null)
+                    {
+                        alterados = new List<SaqueAutorizado>(Math.Max(4, iguais + 1));
+                        for (int i = 0; i < iguais; i++) alterados.Add(anteriores[i]);
+                    }
+                    alterados.Add(saque);
+                }
+            }
+            if (alterados != null) return alterados.ToArray();
+            if (iguais == 0) return Array.Empty<SaqueAutorizado>();
+            return iguais == anteriores.Length ? anteriores : anteriores.AsSpan(0, iguais).ToArray();
         }
 
         private void ReceberTokenDeDinheiro(Peer peer, Frame msg, float now)

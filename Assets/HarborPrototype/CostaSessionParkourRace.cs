@@ -52,6 +52,15 @@ namespace CostaLivre
             internal float StartAt, ResultsUntil;
             internal ParkourRacePhase Phase;
 
+            // A mesma identidade de conexão, inclusive após a troca de Peer
+            // na retomada. Não capturar um predicado por pose e destinatário.
+            internal ParkourRacer CorredorDe(Peer peer)
+            {
+                foreach (var corredor in Racers)
+                    if (corredor.Peer == peer) return corredor;
+                return null;
+            }
+
             internal ParkourRace(float now, int rodada, bool revanche = false)
             {
                 Rodada = rodada;
@@ -85,7 +94,7 @@ namespace CostaLivre
             for (int i = 0; i < parkourRaces.Length; i++)
             {
                 ParkourRace joined = parkourRaces[i];
-                ParkourRacer entry = joined?.Racers.Find(racer => racer.Peer == peer);
+                ParkourRacer entry = joined?.CorredorDe(peer);
                 if (entry == null)
                     continue;
                 if (i == msg.index && (joined.Phase is ParkourRacePhase.Waiting or ParkourRacePhase.Countdown))
@@ -153,7 +162,7 @@ namespace CostaLivre
             ParkourRace corrida = parkourRaces[indice];
             if (corrida?.Phase != ParkourRacePhase.Results || corrida.Rodada != rodada || agora >= corrida.ResultsUntil)
                 return;
-            ParkourRacer corredor = corrida.Racers.Find(item => item.Peer == peer);
+            ParkourRacer corredor = corrida.CorredorDe(peer);
             if (corredor == null || corredor.Votou)
                 return;
             corredor.Votou = true;
@@ -175,10 +184,23 @@ namespace CostaLivre
             parkourRaces[indice] = revanche;
         }
 
+        private bool TodosNaLargada(ParkourRace race, CostaParkourCourses.Course course, float now)
+        {
+            foreach (var racer in race.Racers)
+                if (!ProntoNaLargada(racer.Peer, course, now)) return false;
+            return true;
+        }
+
+        // O predicado só precisa existir no instante da largada. No laço
+        // principal a captura de course e now custava até com a pista vazia.
+        private void RetirarAusentes(ParkourRace race, CostaParkourCourses.Course course, float now) =>
+            race.Racers.RemoveAll(racer => !ProntoNaLargada(racer.Peer, course, now));
+
         private void TickParkourRaces(float now)
         {
-            parkourRewards.RemoveWhere(item => item.Account == null ||
-                ledger.GrantFashion(item.Account, CostaFashion.Source.Parkour, item.City));
+            if (parkourRewards.Count != 0)
+                parkourRewards.RemoveWhere(item => item.Account == null ||
+                    ledger.GrantFashion(item.Account, CostaFashion.Source.Parkour, item.City));
             foreach (Peer peer in peers)
                 if (peer.Ready)
                     peer.Pose.parkourRace = 0;
@@ -211,10 +233,10 @@ namespace CostaLivre
                     {
                         bool largadaValida = race.Racers.Count >= 2;
                         if (race.Revanche)
-                            largadaValida &= race.Racers.TrueForAll(racer => ProntoNaLargada(racer.Peer, course, now));
+                            largadaValida &= TodosNaLargada(race, course, now);
                         else if (now >= race.StartAt)
                         {
-                            race.Racers.RemoveAll(racer => !ProntoNaLargada(racer.Peer, course, now));
+                            RetirarAusentes(race, course, now);
                             largadaValida = race.Racers.Count >= 2;
                         }
                         if (!largadaValida)
@@ -228,7 +250,7 @@ namespace CostaLivre
                         }
                     }
                     else if (race.Phase == ParkourRacePhase.Waiting && race.Racers.Count >= 2 &&
-                        (!course.NaOrla || race.Racers.TrueForAll(racer => ProntoNaLargada(racer.Peer, course, now))))
+                        (!course.NaOrla || TodosNaLargada(race, course, now)))
                     {
                         race.StartAt = now + ParkourCountdown;
                         race.Phase = ParkourRacePhase.Countdown;
@@ -279,7 +301,7 @@ namespace CostaLivre
             CostaParkourCourses.Course course = CostaParkourCourses.All[city];
             if (race?.Phase != ParkourRacePhase.Running || now >= race.StartAt + course.Tempo)
                 return;
-            ParkourRacer racer = race.Racers.Find(entry => entry.Peer == peer);
+            ParkourRacer racer = race.CorredorDe(peer);
             if (racer == null || racer.Withdrawn || racer.Finish >= 0)
                 return;
             if (!course.InCourse(peer.Pose.pos))
@@ -354,7 +376,7 @@ namespace CostaLivre
             int city = peer.Pose.parkourRace - 1;
             if (city < 0)
                 return;
-            ParkourRacer racer = parkourRaces[city]?.Racers.Find(entry => entry.Peer == peer);
+            ParkourRacer racer = parkourRaces[city]?.CorredorDe(peer);
             if (racer != null && racer.Finish < 0)
                 racer.Withdrawn = true;
             peer.Pose.parkourRace = 0;
@@ -418,11 +440,10 @@ namespace CostaLivre
 
         private void WriteParkourRace(Peer peer, PlayerSnapshot snapshot, float now)
         {
-            snapshot.parkourRace = null;
             for (int city = 0; city < parkourRaces.Length; city++)
             {
                 ParkourRace race = parkourRaces[city];
-                ParkourRacer racer = race?.Racers.Find(entry => entry.Peer == peer);
+                ParkourRacer racer = race?.CorredorDe(peer);
                 if (racer == null)
                     continue;
                 var curso = CostaParkourCourses.All[city];
@@ -456,21 +477,31 @@ namespace CostaLivre
                         break;
                     }
                 }
-                snapshot.parkourRace = new ParkourRaceView
-                {
-                    city = city, gate = racer.Gate, racers = race.Racers.Count, phase = race.Phase,
-                    rodada = race.Rodada, votou = racer.Votou, voltando = race.Revanche, aPe = racer.SaiuNaTroca,
-                    votos = race.Votos, resultados = race.Resultados,
-                    seconds = Mathf.Max(0, time), finish = racer.Finish, withdrawn = racer.Withdrawn,
-                    place = place, sharedPlace = shared,
-                    winner = race.Phase == ParkourRacePhase.Results && race.Racers[0].Finish >= 0
-                        ? race.Racers[0].Peer.Pose.name : "",
-                    tiedWinner = race.Phase == ParkourRacePhase.Results && race.Racers[0].Finish >= 0 &&
-                        race.Racers.Count > 1 && race.Racers[1].Finish >= 0 &&
-                        race.Racers[1].Finish <= race.Racers[0].Finish + ParkourTieTime
-                };
+                // JsonUtility lê o retrato por completo antes do envio. Cada
+                // Peer tem sua própria vista; reescreva inclusive os resultados.
+                var vista = snapshot.parkourRace ??= new ParkourRaceView();
+                vista.city = city;
+                vista.gate = racer.Gate;
+                vista.racers = race.Racers.Count;
+                vista.phase = race.Phase;
+                vista.rodada = race.Rodada;
+                vista.votou = racer.Votou;
+                vista.voltando = race.Revanche;
+                vista.aPe = racer.SaiuNaTroca;
+                vista.votos = race.Votos;
+                vista.resultados = race.Resultados;
+                vista.seconds = Mathf.Max(0, time);
+                vista.finish = racer.Finish;
+                vista.withdrawn = racer.Withdrawn;
+                vista.place = place;
+                vista.sharedPlace = shared;
+                bool terminou = race.Phase == ParkourRacePhase.Results && race.Racers[0].Finish >= 0;
+                vista.winner = terminou ? race.Racers[0].Peer.Pose.name : "";
+                vista.tiedWinner = terminou && race.Racers.Count > 1 && race.Racers[1].Finish >= 0 &&
+                    race.Racers[1].Finish <= race.Racers[0].Finish + ParkourTieTime;
                 return;
             }
+            snapshot.parkourRace = null;
         }
 
         private void ReadParkourRace(ParkourRaceView view) =>

@@ -23,6 +23,19 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
 
 ## Cenários
 
+- `saques` e `saquesKcp`: o host autoriza três fontes da cena para dois
+  jogadores e mantém um observador. Verifica o conteúdo e a ordem por perfil,
+  a coleta, uma desconexão com retomada e a expiração em TCP e KCP.
+- `vistas`: 16 destinatários sintéticos, encontro privado, empate na Orla,
+  revanche, trocas de fonte com a mesma contagem e encerramento. Registra
+  SHA-256 dos envelopes completos do CostaWire, com JSON da bancada.
+- `custoVistas` (somente com filtro): mesma cena e hash, mediana de nove lotes
+  de 1.024 ciclos após aquecimento. Isola o tick de parkour e a composição das
+  vistas de parkour, encontro e saques. O hash inclui a serialização, mas ela
+  e o transporte ficam **fora** das janelas de tempo e alocação. Para A/B
+  mantenha esta bancada nas duas revisões em Release, `DOTNET_TieredCompilation=0`.
+  Não mede o custo de uma partida, o heap residente nem FPS.
+
 - `custoHistoria` (somente com filtro): mede a mediana de 9 lotes de 8.192
   atualizações do host, duas execuções pessoais em `cl2_09` após aquecimento.
   Verifica o avanço do tempo nas duas, sem alteração de etapa nem gravação.

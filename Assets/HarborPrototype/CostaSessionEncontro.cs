@@ -124,7 +124,13 @@ namespace CostaLivre
             vista.fase = evento.Fase;
             vista.segundos = Mathf.Max(0, Mathf.CeilToInt(evento.Prazo - agora));
             vista.expositores = evento.Enviados;
-            vista.inscrito = evento.Lista.Exists(x => x.chave == peer.ResumeKey);
+            vista.inscrito = false;
+            foreach (var expositor in evento.Lista)
+                if (expositor.chave == peer.ResumeKey)
+                {
+                    vista.inscrito = true;
+                    break;
+                }
             vista.votou = evento.Votantes.Contains(peer.ResumeKey);
             return vista;
         }

@@ -3,6 +3,7 @@ using UnityEngine;
 using Cam = CostaLivre.CostaCampaign;
 
 HarborRun.Testar();
+CostaSideJobs.TestarCenaDoServico();
 
 namespace CostaLivre
 {

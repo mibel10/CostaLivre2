@@ -50,7 +50,8 @@ namespace UnityEngine
         public static Vector3 left => new(-1,0,0);
         public static bool operator ==(Vector3 a, Vector3 b) => (a-b).sqrMagnitude<1e-10f;
         public static bool operator !=(Vector3 a, Vector3 b) => !(a==b);
-        public override bool Equals(object other) => other is Vector3 v && x.Equals(v.x) && y.Equals(v.y) && z.Equals(v.z);
+        public bool Equals(Vector3 v) => x.Equals(v.x) && y.Equals(v.y) && z.Equals(v.z);
+        public override bool Equals(object other) => other is Vector3 v && Equals(v);
         public override int GetHashCode() => HashCode.Combine(x,y,z);
         public static Vector3 up => new(0, 1, 0);
         public static Vector3 down => new(0, -1, 0);
@@ -129,7 +130,8 @@ namespace UnityEngine
         public bool activeSelf = true;
         public bool activeInHierarchy => activeSelf && (transform.parent?.gameObject.activeInHierarchy ?? true);
         public GameObject(string name = "") { this.name = name; transform = new Transform{ gameObject = this }; }
-        public void SetActive(bool b) => activeSelf = b;
+        internal int Ativacoes;
+        public void SetActive(bool b) { Ativacoes++; activeSelf = b; }
         public T AddComponent<T>() where T : Component,new() => new(){ gameObject = this };
         public T GetComponent<T>() where T : class => null;
     }
@@ -140,7 +142,10 @@ namespace UnityEngine
     }
     public class Transform : Component
     {
-        public Vector3 position, localScale = Vector3.one, forward = Vector3.forward;
+        private Vector3 posicao;
+        internal int Escritas;
+        public Vector3 position { get => posicao; set { Escritas++; posicao = value; } }
+        public Vector3 localScale = Vector3.one, forward = Vector3.forward;
         public Quaternion rotation;
         public Vector3 eulerAngles => rotation.EulerAngles;
         public Transform parent;

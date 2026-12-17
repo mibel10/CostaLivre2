@@ -84,6 +84,7 @@ namespace CostaLivre
 
         private readonly GameObject beacon;
         private readonly HarborCharacter passageira;
+        private bool servicoEmCena, passageiraEmCena;
         internal HarborCharacter PassageiroDaHistoria => APeNaHistoria ? passageira : null;
         internal bool APeNaHistoria => Current is { job: JobType.Taxi, historia: true, boarded: false,
             paymentPending: false, transicao: <= 0f };
@@ -278,27 +279,44 @@ namespace CostaLivre
 
         private void ApresentarNaCena()
         {
-            beacon?.SetActive(Active);
-            bool visivel = Current.job == JobType.Taxi && !Current.paymentPending;
-            passageira.Root.gameObject.SetActive(visivel);
-            if (Active && beacon != null)
+            // Só este apresentador ativa as duas raízes. Guarde os estados
+            // já aplicados, não a referência à View mutável da réplica.
+            bool ativo = Active;
+            if (!ativo && !servicoEmCena && !embarque.Active) return;
+            if (ativo != servicoEmCena)
             {
-                beacon.transform.position = Current.target + Vector3.up * 1.4f;
-                beacon.transform.Rotate(Vector3.up, 90f * Time.deltaTime);
+                beacon?.SetActive(ativo);
+                servicoEmCena = ativo;
+            }
+            bool visivel = Current.job == JobType.Taxi && !Current.paymentPending;
+            if (visivel != passageiraEmCena)
+            {
+                passageira.Root.gameObject.SetActive(visivel);
+                passageiraEmCena = visivel;
+            }
+            if (ativo && beacon != null)
+            {
+                Transform marcador = beacon.transform;
+                Vector3 alvo = Current.target + Vector3.up * 1.4f;
+                if (!marcador.position.Equals(alvo)) marcador.position = alvo;
+                marcador.Rotate(Vector3.up, 90f * Time.deltaTime);
             }
             // O último quadro da porta pode cair entre dois snapshots.
-            if (embarque.Active && Current.transicao <= 0 &&
-                (visivel && embarque.Entering == Current.boarded || !visivel && !embarque.Entering))
-                embarque.Sample(passageira, Efeitos, false, 0f);
-            if (!visivel || Current.transicao <= 0 || embarque.Vehicle != taxi ||
-                embarque.Entering == Current.boarded) embarque.Clear();
+            if (embarque.Active)
+            {
+                if (Current.transicao <= 0 &&
+                    (visivel && embarque.Entering == Current.boarded || !visivel && !embarque.Entering))
+                    embarque.Sample(passageira, Efeitos, false, 0f);
+                if (!visivel || Current.transicao <= 0 || embarque.Vehicle != taxi ||
+                    embarque.Entering == Current.boarded) embarque.Clear();
+            }
             if (!visivel) return;
             if (Current.transicao > 0 && taxi != null)
             {
                 if (!embarque.Active)
                     embarque.Begin(taxi, !Current.boarded, Current.lado, Current.porta, Current.porta,
                         taxi.Root.position, taxi.Root.eulerAngles.y, Current.transicao, 1);
-                embarque.Sample(passageira, Efeitos, tempoRestante: Current.transicao);
+                embarque.Sample(passageira, Efeitos, false, Current.transicao);
             }
             else if (Current.boarded && taxi != null)
             {
@@ -307,11 +325,14 @@ namespace CostaLivre
             }
             else
             {
-                Vector3 rumo = Current.passo - Current.passageiro;
-                rumo.y = 0;
-                passageira.Root.position = Current.passageiro;
-                if (Current.andando && rumo.sqrMagnitude > .001f)
-                    passageira.Root.rotation = Quaternion.LookRotation(rumo);
+                if (Current.andando || !passageira.Root.position.Equals(Current.passageiro))
+                    passageira.Root.position = Current.passageiro;
+                if (Current.andando)
+                {
+                    Vector3 rumo = Current.passo - Current.passageiro;
+                    rumo.y = 0;
+                    if (rumo.sqrMagnitude > .001f) passageira.Root.rotation = Quaternion.LookRotation(rumo);
+                }
                 passageira.Animate(Current.andando ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
             }
         }

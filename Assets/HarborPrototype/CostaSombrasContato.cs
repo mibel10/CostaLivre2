@@ -8,7 +8,14 @@ namespace CostaLivre
     internal sealed class CostaSombrasContato
     {
         private static readonly int Alfa = Shader.PropertyToID("_CostaAlfa");
-        private readonly MeshRenderer[] renderers = new MeshRenderer[4];
+        // A pose vem do contato em cada quadro. Escala e opacidade são
+        // exclusivas de cada quad, inclusive ao trocar entre pé, moto e carro.
+        private struct Contato
+        {
+            internal MeshRenderer Desenho;
+            internal float Alfa, Largura, Comprimento;
+        }
+        private readonly Contato[] contatos = new Contato[4];
         private Material material;
         private Mesh quad;
         private MaterialPropertyBlock bloco;
@@ -19,8 +26,10 @@ namespace CostaLivre
             // No perfil econômico, a mancha única do chassi já desenhada
             // pelo cenário substitui as quatro transparências dos pneus.
             if (!permitido || (leve && carro != null)) { Ocultar(); return; }
-            for (int i = 0; i < renderers.Length; i++)
+            for (int i = 0; i < contatos.Length; i++)
             {
+                ref Contato contato = ref contatos[i];
+                MeshRenderer r = contato.Desenho;
                 Vector3 ponto = default, normal = default, frente = default;
                 float folga = 0f;
                 bool validado = carro != null
@@ -30,17 +39,17 @@ namespace CostaLivre
                 float peso = validado ? CostaLuzDetalhe.SombraDeContato(folga, alcance, carro != null) : 0f;
                 if (peso <= .005f)
                 {
-                    if (renderers[i] != null) renderers[i].enabled = false;
+                    if (r != null && r.enabled) r.enabled = false;
                     continue;
                 }
                 if (!CriarRecursos()) return;
-                MeshRenderer r = renderers[i];
                 if (r == null)
                 {
                     var go = new GameObject("Sombra de contato local");
                     go.transform.SetParent(pai, false);
                     go.AddComponent<MeshFilter>().sharedMesh = quad;
-                    r = renderers[i] = go.AddComponent<MeshRenderer>();
+                    r = go.AddComponent<MeshRenderer>();
+                    contato = new Contato { Desenho = r };
                     r.sharedMaterial = material;
                     r.shadowCastingMode = ShadowCastingMode.Off;
                     r.receiveShadows = false;
@@ -53,13 +62,25 @@ namespace CostaLivre
                     r.enabled = false;
                     continue;
                 }
-                r.transform.SetPositionAndRotation(ponto + normal * .012f, Quaternion.LookRotation(rumo, normal));
+                Transform pose = r.transform;
+                pose.SetPositionAndRotation(ponto + normal * .012f, Quaternion.LookRotation(rumo, normal));
                 float penumbra = CostaLuzDetalhe.PenumbraDeContato(folga / alcance);
-                r.transform.localScale = carro == null ? new Vector3(.30f * penumbra, 1f, .48f * penumbra)
+                Vector3 tamanho = carro == null ? new Vector3(.30f * penumbra, 1f, .48f * penumbra)
                     : new Vector3((carro.IsBike ? .28f : .37f) * penumbra, 1f, .55f * penumbra);
-                bloco.SetFloat(Alfa, peso);
-                r.SetPropertyBlock(bloco);
-                if (!r.enabled) r.enabled = true;
+                bool ativo = r.enabled;
+                if (!ativo || contato.Largura != tamanho.x || contato.Comprimento != tamanho.z)
+                {
+                    pose.localScale = tamanho;
+                    contato.Largura = tamanho.x;
+                    contato.Comprimento = tamanho.z;
+                }
+                if (!ativo || contato.Alfa != peso)
+                {
+                    bloco.SetFloat(Alfa, peso);
+                    r.SetPropertyBlock(bloco);
+                    contato.Alfa = peso;
+                }
+                if (!ativo) r.enabled = true;
             }
         }
 
@@ -81,8 +102,8 @@ namespace CostaLivre
 
         internal void Ocultar()
         {
-            foreach (MeshRenderer r in renderers)
-                if (r != null && r.enabled) r.enabled = false;
+            foreach (var contato in contatos)
+                if (contato.Desenho != null && contato.Desenho.enabled) contato.Desenho.enabled = false;
         }
 
         internal void Liberar()

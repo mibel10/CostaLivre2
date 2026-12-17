@@ -68,7 +68,7 @@ namespace CostaLivre
                     else temporadaSolo.Cancelar(PilotoSolo);
                 }
             }
-            else if (!v.terminou && !v.eliminado)
+            else if (!v.terminou && !v.eliminado && !RachaEmCurso)
             {
                 if (CostaUi.Button(new Rect(22, 192, 265, 42), L("Enter stage", "Entrar na etapa"), serviceButton))
                 {

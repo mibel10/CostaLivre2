@@ -70,6 +70,7 @@ namespace CostaLivre
             public int motelsMask;
             public int ownedVehicles;
             public int activeGarageVehicle = -1;
+            public CostaRacha.Recordes recordesRacha;
             public int territoryMask;
             public int territoryVault;
             public int fashionOwned;

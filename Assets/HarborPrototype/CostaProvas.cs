@@ -142,6 +142,8 @@ namespace CostaLivre
                 else if (id == Convidado) voltaDoConvidado = null;
             }
 
+            internal bool EmProva(int id) => ObterVolta(id) is { Completa: false, Expirou: false };
+
             private Volta ObterVolta(int id) => id == Dono ? voltaDoDono : id == Convidado ? voltaDoConvidado : null;
 
             internal Vista Para(int id, float agora, bool donoNaPista = true, bool convidadoNaPista = true)

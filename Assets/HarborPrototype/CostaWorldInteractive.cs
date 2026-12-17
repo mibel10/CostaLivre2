@@ -98,8 +98,7 @@ namespace CostaLivre
             Action onStartArcade,
             Action onStartBasketball,
             Action onStartFishing,
-            Action onStartDrift,
-            Action onStartStreetRace,
+            Action<int> onStartRacha,
             int savedRelics,
             Func<int, bool> onSecretFound,
             Action<Vector3> onSitBench,
@@ -146,31 +145,28 @@ namespace CostaLivre
             // 8. Píer de Pesca (Cais de Santa Luz)
             BuildFishingSpot(new Vector3(24.2f, 0f, 16f), onStartFishing);
 
-            // 9. Ponto de Drift & Arrancada (Calado City / Rodovia)
-            BuildRaceKiosk(new Vector3(-20f, 0f, CostaCity.Districts[0].Center - 6f),
-                "DESAFIO DE DRIFT", new Color(0.86f, 0.48f, 0.22f),
-                new Node
-                {
-                    Id = "minigame_drift", Kind = NodeKind.Minigame,
-                    Position = new Vector3(-20f, 0f, CostaCity.Districts[0].Center - 8.2f),
-                    Radius = 3.2f, OpenHour = 0, CloseHour = 24, RequiresVehicle = true,
-                    TitleEn = "Drift Challenge", TitlePt = "Desafio de Drift",
-                    ActionEn = "Start Drift Trial (in vehicle)", ActionPt = "Iniciar Drift (no veículo)",
-                    OnInteract = onStartDrift
-                });
-
-            // 10. Corrida Clandestina de Rua (Antutu City)
-            BuildRaceKiosk(new Vector3(-42f, 0f, CostaCity.Districts[1].Center - 6f),
-                "CORRIDA NOTURNA", new Color(0.28f, 0.62f, 0.88f),
-                new Node
-                {
-                    Id = "minigame_race", Kind = NodeKind.Minigame,
-                    Position = new Vector3(-42f, 0f, CostaCity.Districts[1].Center - 8.2f),
-                    Radius = 3.2f, OpenHour = 0, CloseHour = 24, RequiresVehicle = true,
-                    TitleEn = "Street Race", TitlePt = "Corrida de Rua",
-                    ActionEn = "Start Street Race (in vehicle)", ActionPt = "Iniciar Corrida de Rua (no veículo)",
-                    OnInteract = onStartStreetRace
-                }, placaDeAntutu: true);
+            for (int i = 0; i < CostaRacha.Pistas.Length; ++i)
+            {
+                int id = i;
+                var pista = CostaRacha.Pistas[id];
+                BuildRaceKiosk(pista.Quiosque + new Vector3(0f, 0f, 2.2f),
+                    id switch { 0 => "CORRIDA NOTURNA", 1 => "DESAFIO DE DRIFT", 2 => "ARRANCADA 120 M", _ => "SPRINT NEON" },
+                    pista.Modo switch
+                    {
+                        CostaRacha.Modalidade.Drift => new Color(.86f, .48f, .22f),
+                        CostaRacha.Modalidade.Arrancada => new Color(.86f, .72f, .36f),
+                        _ => new Color(.28f, .62f, .88f)
+                    },
+                    new Node
+                    {
+                        Id = $"minigame_racha_{id}", Kind = NodeKind.Minigame, Position = pista.Quiosque,
+                        Radius = 3.2f, OpenHour = pista.Noturna ? 20 : 0, CloseHour = pista.Noturna ? 5 : 24,
+                        RequiresVehicle = true, TitleEn = pista.En, TitlePt = pista.Pt,
+                        ActionEn = "Enter race (as driver)", ActionPt = "Inscrever na prova (motorista)",
+                        OnInteract = () => onStartRacha(id)
+                    }, placaDeAntutu: id == 0);
+                MarcarGridDaProva(pista);
+            }
 
             // 11. Bancos de praça interativos (para sentar e recuperar fôlego/vida devagar)
             Vector3 BancoRegional(int regiao, int lado) =>
@@ -380,6 +376,24 @@ namespace CostaLivre
                 ActionEn = "Cast fishing line", ActionPt = "Pescar no cais",
                 OnInteract = onStartFishing
             });
+        }
+
+        private void MarcarGridDaProva(CostaRacha.Pista pista)
+        {
+            var tinta = new Color(.91f, .71f, .25f);
+            Vector3 frente = Quaternion.Euler(0f, pista.Rumo, 0f) * Vector3.forward;
+            Vector3 lado = Quaternion.Euler(0f, pista.Rumo, 0f) * Vector3.right;
+            // Só pintura: a largada e a chegada não adicionam colisores na pista.
+            for (int i = 0; i < 6; i++)
+            {
+                float deslocamento = (i - 2.5f) * .55f;
+                Vector3 p = pista.Largada + lado * deslocamento + frente * .86f;
+                art.PinturaDoPorto(p.x, p.z, .43f, .25f, tinta, pista.Rumo);
+                if (pista.Modo != CostaRacha.Modalidade.Arrancada) continue;
+                Vector3 fim = pista.Portoes[0] + lado * deslocamento;
+                art.PinturaDoPorto(fim.x, fim.z, .46f, .29f, Color.white, pista.Rumo);
+                art.PinturaDoPorto(fim.x, fim.z + (i % 2 == 0 ? -.28f : .28f), .46f, .24f, tinta, pista.Rumo);
+            }
         }
 
         private void BuildRaceKiosk(Vector3 pos, string title, Color accent, Node node, bool placaDeAntutu = false)

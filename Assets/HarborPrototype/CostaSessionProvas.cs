@@ -60,7 +60,7 @@ namespace CostaLivre
             {
                 switch (msg.type)
                 {
-                    case "temporada_inscrever" when msg.index / 4 == temporadaHost.Numero && msg.index >= 4:
+                    case "temporada_inscrever" when peer.Racha?.Ativa != true && msg.index / 4 == temporadaHost.Numero && msg.index >= 4:
                         temporadaHost.Inscrever(peer.ResumeKey, peer.Pose.name, msg.index % 4);
                         if (temporadaHost.Estado(peer.ResumeKey).ativo)
                             criadorHost.Cancelar(id);
@@ -88,7 +88,7 @@ namespace CostaLivre
                 case "prova_convidar" when PerfilNaSala(msg.index):
                     criadorHost.Convidar(id, msg.index, agora);
                     break;
-                case "prova_iniciar" when msg.index == criadorHost.Dono && !temporadaHost.Estado(peer.ResumeKey).ativo:
+                case "prova_iniciar" when peer.Racha?.Ativa != true && msg.index == criadorHost.Dono && !temporadaHost.Estado(peer.ResumeKey).ativo:
                     criadorHost.Iniciar(id, agora);
                     break;
             }

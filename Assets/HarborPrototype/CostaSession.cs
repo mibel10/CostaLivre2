@@ -297,6 +297,8 @@ namespace CostaLivre
             public CostaInvestigacao.Caderno investigacao;
             public CostaProvas.Vista provaCriada;
             public CostaTemporada.Vista temporada;
+            public CostaRacha.Vista racha;
+            public bool rachaDisponivel;
         }
 
         // O receptor continua lendo Frame. Uma pose não precisa carregar todos
@@ -349,6 +351,7 @@ namespace CostaLivre
             public string type = "state";
             public int protocol = Protocol;
             public bool encontroDisponivel = true;
+            public bool rachaDisponivel = true;
             public bool chatIdentificado = true;
             public bool habilitaConvitesEsquadrao = true;
             public long quadroDaSessao;
@@ -445,12 +448,15 @@ namespace CostaLivre
             public CostaInvestigacao.Caderno investigacao;
             public CostaProvas.Vista provaCriada;
             public CostaTemporada.Vista temporada;
+            public CostaRacha.Vista racha;
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
 
         private sealed class Peer
         {
             internal float InicioContrarrelogio;
+            internal CostaRacha.Tentativa Racha;
+            internal float ProximoRacha;
             internal Vector3 LargadaContrarrelogio;
             internal CostaWire Wire;
             internal Peer ConviteEquipeDe;
@@ -1539,6 +1545,8 @@ namespace CostaLivre
                 ReadFootball(frame);
                 ProvaRecebida = frame.provaCriada;
                 TemporadaRecebida = frame.temporada;
+                RachaRecebido = frame.racha;
+                RachaDisponivel = frame.rachaDisponivel;
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
                 if (receivedChaos?.phase == CostaChaosPhase.Results &&
@@ -2102,6 +2110,7 @@ namespace CostaLivre
             TickParkourRaces(now);
             AtualizarBarco(now, delta);
             AtualizarProvas(now);
+            AtualizarRachas(now);
             AtualizarBandaHost(now);
             AtualizarMergulho(now, delta);
             AtualizarMesas(now, delta);
@@ -2445,6 +2454,7 @@ namespace CostaLivre
                 snapshot.comercio = peer.Account.comercio;
                 snapshot.investigacao = peer.Account.investigacao;
                 EscreverProvas(peer, now);
+                EscreverRacha(peer, now);
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
@@ -2495,7 +2505,7 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
-            if (ComandoDeProva(peer, msg, now))
+            if (ComandoDeRacha(peer, msg, now) || ComandoDeProva(peer, msg, now))
                 return;
             if (ComandoDeBanda(peer, msg, now))
                 return;
@@ -4596,6 +4606,8 @@ namespace CostaLivre
             ProvaRecebida = null;
             temporadaHost = new CostaTemporada();
             TemporadaRecebida = null;
+            RachaRecebido = null;
+            RachaDisponivel = false;
             BandaRecebida = null;
             bandaHost = new CostaBanda();
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);

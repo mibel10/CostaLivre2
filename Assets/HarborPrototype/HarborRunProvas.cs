@@ -65,7 +65,7 @@ namespace CostaLivre
 
         private void MostrarCheckpointDaProva()
         {
-            Vector3? checkpoint = CheckpointDaTemporada ?? CheckpointDaProva ?? PontoDaAtividadeCurta;
+            Vector3? checkpoint = PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? PontoDaAtividadeCurta;
             if (checkpoint.HasValue)
                 farolDaProva ??= new CostaWorldBeacon(transform);
             farolDaProva?.Set(checkpoint);
@@ -95,6 +95,7 @@ namespace CostaLivre
 
         private void AcaoDaProva(string acao, int opcao = 0)
         {
+            if (acao == "iniciar" && RachaEmCurso) return;
             if (session.Online)
                 session.Request("prova_" + acao, opcao);
             else

@@ -597,10 +597,10 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            Vector3? etapa = CheckpointDaTemporada ?? CheckpointDaProva ?? minigames?.CurrentWaypoint ??
+            Vector3? etapa = PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ??
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation() ??
                 (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
-            var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? DestinoChamado, cityMap.Waypoint, etapa);
+            var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? PontoDoRacha ?? DestinoChamado, cityMap.Waypoint, etapa);
             var alvo1 = DestinoDeposito(0);
             var rota1 = alvo1.HasValue || deposito != null ? (alvo1, (Vector3?)null, false) : navegacao;
             var rota2 = deposito != null ? (DestinoDeposito(1), (Vector3?)null, false) : navegacao;
@@ -635,7 +635,7 @@ namespace CostaLivre
             if (deposito == null)
             {
                 if (segundo) DesenharRouboLojaP2(vista);
-                else DesenharDicaDeSaqueLocal(vista, DicaRouboDeLojaP1());
+                else DesenharDicaDeSaqueLocal(vista, RachaEmCurso ? StatusDoRacha(compacto: true) : DicaRouboDeLojaP1());
             }
         }
         private void DesenharMarcadorDoParceiro(Camera cameraLocal, HarborCharacter parceiro, string rotulo,

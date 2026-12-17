@@ -9,11 +9,11 @@ using PlayerPrefs = CostaLivre.CostaPreferencias;
 namespace CostaLivre
 {
     /// <summary>
-    /// Interactive playable minigames: Basketball, Quay Fishing, Neon Arcade, Gym Training, and Drift/Street Races.
+    /// Interactive playable minigames: Basketball, Quay Fishing, Neon Arcade, Gym Training, and Gym Training.
     /// </summary>
     internal sealed class CostaMinigames
     {
-        internal enum Mode { None, Basketball, Fishing, Arcade, Gym, Drift, StreetRace }
+        internal enum Mode { None, Basketball, Fishing, Arcade, Gym }
 
         private static readonly Color Panel = new(0.055f, 0.075f, 0.088f, 0.96f);
         private static readonly Color Accent = new(0.92f, 0.66f, 0.39f);
@@ -23,11 +23,6 @@ namespace CostaLivre
         internal Mode Active { get; private set; }
         internal bool BlocksWorld => Active is Mode.Basketball or Mode.Fishing or Mode.Arcade or Mode.Gym;
 
-        // World-space race/drift state
-        private float raceTimer;
-        private float driftScore;
-        private int checkpointIndex;
-        private Vector3[] raceWaypoints;
         private Func<int, string, bool> onReward;
 
         // Prêmios cuja gravação falhou: nova tentativa até o ledger confirmar.
@@ -54,13 +49,6 @@ namespace CostaLivre
         private float fishWait;
         private float fishTension;
         private string statusText = "";
-        private string cachedWorldHudStatus = "";
-        private Mode cachedHudMode;
-        private int cachedHudDriftScore = int.MinValue;
-        private int cachedHudRaceTimerTenths = int.MinValue;
-        private int cachedHudCheckpoint = -1;
-        private int cachedHudWaypoints = -1;
-
         private GUIStyle titleStyle;
         private GUIStyle bodyStyle;
         private int actionFinger = -1;
@@ -69,50 +57,6 @@ namespace CostaLivre
         private string placar, dica;
         private int segundosDoPlacar, pontosDoPlacar, recordeDaDica;
         private bool dicaPesca, dicaControle, dicaPortugues;
-
-        internal Vector3? CurrentWaypoint => (Active is Mode.Drift or Mode.StreetRace) && raceWaypoints != null && checkpointIndex < raceWaypoints.Length
-            ? raceWaypoints[checkpointIndex] : null;
-
-        internal string WorldHudStatus
-        {
-            get
-            {
-                if (Active == Mode.Drift)
-                {
-                    int drift = Mathf.RoundToInt(driftScore);
-                    int timer = Mathf.CeilToInt(raceTimer);
-                    if (cachedHudMode != Mode.Drift || cachedHudDriftScore != drift || cachedHudRaceTimerTenths != timer)
-                    {
-                        cachedHudMode = Mode.Drift;
-                        cachedHudDriftScore = drift;
-                        cachedHudRaceTimerTenths = timer;
-                        cachedWorldHudStatus = L($"DRIFT · {drift:0} pts · {timer:0}s", $"DRIFT · {drift:0} pts · {timer:0}s");
-                    }
-                    return cachedWorldHudStatus;
-                }
-                if (Active == Mode.StreetRace && raceWaypoints != null)
-                {
-                    int timerTenths = Mathf.RoundToInt(raceTimer * 10f);
-                    int waypoints = raceWaypoints.Length;
-                    if (cachedHudMode != Mode.StreetRace || cachedHudCheckpoint != checkpointIndex || cachedHudWaypoints != waypoints || cachedHudRaceTimerTenths != timerTenths)
-                    {
-                        cachedHudMode = Mode.StreetRace;
-                        cachedHudCheckpoint = checkpointIndex;
-                        cachedHudWaypoints = waypoints;
-                        cachedHudRaceTimerTenths = timerTenths;
-                        cachedWorldHudStatus = L($"RACE · {checkpointIndex}/{waypoints} · {raceTimer:0.0}s",
-                            $"CORRIDA · {checkpointIndex}/{waypoints} · {raceTimer:0.0}s");
-                    }
-                    return cachedWorldHudStatus;
-                }
-                if (cachedHudMode != Mode.None)
-                {
-                    cachedHudMode = Mode.None;
-                    cachedWorldHudStatus = "";
-                }
-                return cachedWorldHudStatus;
-            }
-        }
 
         internal void StartBasketball(Func<int, string, bool> rewardCallback)
         {
@@ -150,50 +94,6 @@ namespace CostaLivre
             statusText = L("Lift when the marker hits the green zone.", "Levante o peso quando o marcador entrar na faixa verde.");
         }
 
-        internal void StartDrift(Func<int, string, bool> rewardCallback)
-        {
-            var districts = CostaCity.Districts;
-            if (districts == null || districts.Length < 1)
-            {
-                rewardCallback?.Invoke(0, L("Drift unavailable.", "Drift indisponível."));
-                return;
-            }
-            Active = Mode.Drift;
-            onReward = rewardCallback;
-            driftScore = 0f;
-            raceTimer = 45f;
-            checkpointIndex = 0;
-            float center = districts[0].Center;
-            raceWaypoints = new[]
-            {
-                new Vector3(-20f, 0f, center + 18f),
-                new Vector3(12f, 0f, center + 18f),
-                new Vector3(12f, 0f, center - 18f),
-                new Vector3(-20f, 0f, center - 8f)
-            };
-        }
-
-        internal void StartStreetRace(Func<int, string, bool> rewardCallback)
-        {
-            var districts = CostaCity.Districts;
-            if (districts == null || districts.Length < 3)
-            {
-                rewardCallback?.Invoke(0, L("Race unavailable.", "Corrida indisponível."));
-                return;
-            }
-            Active = Mode.StreetRace;
-            onReward = rewardCallback;
-            raceTimer = 0f;
-            checkpointIndex = 0;
-            raceWaypoints = new[]
-            {
-                new Vector3(-30f, 0f, districts[1].Center + 45f),
-                new Vector3(-30f, 0f, districts[2].Center - 35f),
-                new Vector3(18f, 0f, districts[2].Center),
-                new Vector3(-30f, 0f, districts[2].Center + 45f)
-            };
-        }
-
         private void BeginUi(Mode mode, string prefKey, float duration, Func<int, string, bool> rewardCallback)
         {
             Active = mode;
@@ -205,61 +105,7 @@ namespace CostaLivre
             actionFinger = -1;
         }
 
-        internal void UpdateWorldActivity(Vector3 playerPos, CostaVehicle car)
-        {
-            TentarRecompensasPendentes();
-            if (Active is not (Mode.Drift or Mode.StreetRace))
-                return;
-            if (car == null)
-            {
-                FinishWorldActivity(0, L("Drift/Race cancelled: vehicle unavailable.", "Drift/corrida cancelado: veículo indisponível."));
-                return;
-            }
-
-            float dt = Time.deltaTime;
-            if (Active == Mode.Drift)
-            {
-                raceTimer -= dt;
-                if (car.Slip > 0.25f && car.Speed > 5f)
-                    driftScore += car.Slip * car.Speed * dt * 14f;
-                if (CurrentWaypoint is Vector3 wp && (playerPos - wp).sqrMagnitude < 7f * 7f)
-                    checkpointIndex = (checkpointIndex + 1) % raceWaypoints.Length;
-
-                if (raceTimer <= 0f)
-                {
-                    int reward = Mathf.RoundToInt(Mathf.Clamp(driftScore * 0.45f, 0f, 1800f));
-                    int best = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaBest_Drift"), 0);
-                    if (driftScore > best)
-                    {
-                        PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaBest_Drift"), Mathf.RoundToInt(driftScore));
-                        PlayerPrefs.Save();
-                    }
-                    FinishWorldActivity(reward, L($"Drift finished: {driftScore:0} pts (+${reward})",
-                        $"Drift concluído: {driftScore:0} pts (+${reward})"));
-                }
-            }
-            else if (Active == Mode.StreetRace)
-            {
-                raceTimer += dt;
-                if (CurrentWaypoint is Vector3 wp && (playerPos - wp).sqrMagnitude < 8.5f * 8.5f)
-                {
-                    checkpointIndex++;
-                    if (checkpointIndex >= raceWaypoints.Length)
-                    {
-                        int reward = raceTimer < 38f ? 1400 : raceTimer < 55f ? 900 : 500;
-                        FinishWorldActivity(reward, L($"Race won in {raceTimer:0.0}s (+${reward})",
-                            $"Corrida concluída em {raceTimer:0.0}s (+${reward})"));
-                    }
-                }
-            }
-        }
-
-        private void FinishWorldActivity(int reward, string message)
-        {
-            Active = Mode.None;
-            raceWaypoints = null;
-            EntregarRecompensa(reward, message);
-        }
+        internal void AtualizarRecompensas() => TentarRecompensasPendentes();
 
         private void EntregarRecompensa(int valor, string mensagem)
         {

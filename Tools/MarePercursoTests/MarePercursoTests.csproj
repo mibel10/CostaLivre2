@@ -29,6 +29,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaLedger.cs" Link="CostaLedger.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedger.CondicaoVeicular.cs" Link="CostaLedger.CondicaoVeicular.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCondicaoVeicular.cs" Link="CostaCondicaoVeicular.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaRacha.Recordes.cs" Link="CostaRacha.Recordes.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedgerPagamentos.cs" Link="CostaLedgerPagamentos.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSlots.cs" Link="CostaSlots.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaVagaDeRetomada.cs" Link="CostaVagaDeRetomada.cs" />

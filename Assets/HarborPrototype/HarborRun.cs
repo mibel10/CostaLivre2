@@ -558,22 +558,7 @@ namespace CostaLivre
                 () => StartMinigame(() => minigames.StartBasketball(RewardWorldActivity)),
                 () => StartMinigame(() => minigames.StartFishing((cash, message) =>
                     RewardFashionActivity(cash, message, CostaFashion.Source.Fishing))),
-                () =>
-                {
-                    if (car == null) { ShowWorldNotice(L("Need a vehicle for Drift!", "Precisa de um veículo para o Drift!")); return; }
-                    minigames.StartDrift((reward, message) =>
-                    {
-                        if (reward > 0)
-                            return RewardWorldActivity(reward, message);
-                        ShowWorldNotice(message);
-                        return true;
-                    });
-                },
-                () =>
-                {
-                    if (car == null) { ShowWorldNotice(L("Need a vehicle for the Race!", "Precisa de um veículo para a Corrida!")); return; }
-                    minigames.StartStreetRace((cash, message) => RewardFashionActivity(cash, message, CostaFashion.Source.Racing));
-                },
+                IniciarRacha,
                 jobs.Account.relics,
                 idx =>
                 {
@@ -3124,6 +3109,7 @@ namespace CostaLivre
             UpdatePlayFeedback();
             if (AtualizarUltimoDeposito()) return;
             UpdateSplitScreen();
+            AtualizarRachaLocal();
             if (AtualizarUltimoFrete())
                 return;
             if (HandleChatInput())
@@ -3138,7 +3124,7 @@ namespace CostaLivre
                 livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier,
                     secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, climaDosMoradores);
                 CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
-                minigames?.UpdateWorldActivity(player.transform.position, car);
+                minigames?.AtualizarRecompensas();
                 diretorEventos.Atualizar(Time.deltaTime, inMenu || Time.timeScale <= 0f, Mathf.RoundToInt(Time.realtimeSinceStartup * 100f));
             }
             eventoCidadeAtual = session.Online ? session.EventoCidadeRecebido : diretorEventos.CapturarQuadro();
@@ -3586,6 +3572,8 @@ namespace CostaLivre
                 session.Request("crew", support);
                 interaction = false;
             }
+            if (interaction && car != null && UsarRacha())
+                interaction = false;
             if (interaction && car != null && !session.Online && TryWorldInteraction())
                 interaction = false;
             bool vehiclePressed = !travaDeAcaoAPe && vehicleKey.WasPressedThisFrame();
@@ -7184,10 +7172,10 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                minigames?.CurrentWaypoint ?? DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
+            Vector3? missionLocation = PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
+                DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                parkourCheckpoint ?? DestinoChamado);
+                PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.
             Vector3? pontoDaMissao = missionLocation ??
@@ -7214,6 +7202,8 @@ namespace CostaLivre
                 objective = StatusUltimoFrete();
             else if (prova.Length > 0)
                 objective = prova;
+            else if (RachaEmCurso)
+                objective = StatusDoRacha();
             else if (EstouNaLancha)
                 objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
@@ -7245,8 +7235,6 @@ namespace CostaLivre
                     : L("Chaos · ", "Caos · ") + CostaSession.ChaosRuleName(chaos.rule);
             else if (sideJobs != null && sideJobs.Active)
                 objective = sideJobs.HudStatus;
-            else if (minigames != null && minigames.WorldHudStatus.Length > 0)
-                objective = minigames.WorldHudStatus;
             else if (cityMap.Waypoint.HasValue)
                 objective = cityMap.WaypointTitle;
             else if (DestinoLinha02.HasValue)
@@ -7601,6 +7589,8 @@ namespace CostaLivre
                 if (evPrompt.Length > 0)
                     return evPrompt;
             }
+            string racha = PromptDeRacha(use);
+            if (racha.Length > 0) return racha;
             // O comando de serviço é consumido antes da interação genérica e da
             // saída do carro. No toque/controle ambos usam o mesmo botão.
             if (car != null && sideJobs != null && (session.Online || !chamado.Ativo))

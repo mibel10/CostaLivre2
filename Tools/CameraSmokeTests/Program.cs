@@ -33,6 +33,23 @@ Check(CostaDesfoque.Percentual(30, 2, 2, false, false, false, 0) == 0 &&
       CostaDesfoque.Percentual(30, 2, 0, true, false, false, 0) == 0 &&
       CostaDesfoque.Percentual(30, 2, 0, false, true, false, 0) == 0, "sem padrão caro sob pressão ou preset leve");
 
+// Sem alvo consultado, o automático só pode ficar zerado quando a política
+// antiga já o desativava. A preferência manual da câmera não depende dos Hz.
+foreach (int fps in new[] { -1, 0, 1, 24, 30, 33, 34, 45, 60, 90, 120 })
+foreach (int perfil in new[] { 0, 1, 2, 3, 4 })
+foreach (int pressao in new[] { 0, 1, 2, 3 })
+foreach (bool extremo in new[] { false, true })
+foreach (bool leve in new[] { false, true })
+{
+    int alvo = CostaDesfoque.AutomaticoPossivel(perfil, pressao, extremo, leve) ? fps : 0;
+    int esperado = fps is > 0 and <= 33 && perfil >= 2 && pressao < 2 && !extremo && !leve ? 14 : 0;
+    Check(CostaDesfoque.Percentual(alvo, perfil, pressao, extremo, leve, false, 0) == esperado,
+        "automático sem ler Hz quando o perfil não permite");
+    foreach (int escolha in new[] { -1, 0, 14, 25, 100, 101 })
+        Check(CostaDesfoque.Percentual(0, perfil, pressao, extremo, leve, true, escolha) == Math.Clamp(escolha, 0, 100),
+            "manter desfoque manual sem ler Hz da tela");
+}
+
 Check(CostaCameraViaria.PesoDoPortal(0f, 1f, 2f) == 1f, "portal center");
 foreach (var point in new[] { (9f, 1f, 2f), (0f, 15f, 2f), (0f, 1f, 7f), (0f, -2f, 2f), (float.NaN, 0f, 0f) })
     Check(CostaCameraViaria.PesoDoPortal(point.Item1, point.Item2, point.Item3) == 0f, "portal outside");

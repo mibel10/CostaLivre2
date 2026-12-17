@@ -992,17 +992,24 @@ namespace CostaLivre
 
         internal void UpdateMotionBlur(bool inGameplay)
         {
-            int alvo = PracticalTarget;
-            int percentual = CostaDesfoque.Percentual(alvo, Preset, PressaoGrafica, Extreme,
+            // Só o padrão automático e o vetor de objetos dependem da cadência.
+            // Mesmo desligado, limpe a força deixada pela câmera no último quadro.
+            int pressao = PressaoGrafica;
+            int alvo = inGameplay && !desfoquePersonalizado &&
+                CostaDesfoque.AutomaticoPossivel(Preset, pressao, Extreme, PerfilLeveDoLauncher)
+                ? PracticalTarget : 0;
+            int percentual = CostaDesfoque.Percentual(alvo, Preset, pressao, Extreme,
                 PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
             bool enabled = inGameplay && percentual > 0 && MotionBlurSupported &&
                 weatherVolume != null && weatherVolume.weight > 0f && corteNoQuadro != Time.frameCount;
             // Não confundir o blur barato da câmera com o efeito novo: no
             // desktop subtraímos os vetores da câmera e desfocamos objetos móveis.
             bool objetos = enabled && MotionBlurPorObjeto;
+            if (objetos && desfoquePersonalizado)
+                alvo = PracticalTarget;
             HarborAtmosphereFeature.SetObjectBlur(camera, objetos
                 ? CostaFotografia.DesfoqueObjetos(percentual, alvo, false) : 0f);
-            bool cameraApenas = enabled && !objetos && MotionBlurLeve && PressaoGrafica < 3;
+            bool cameraApenas = enabled && !objetos && MotionBlurLeve && pressao < 3;
             if (motionBlur == null)
             {
                 if (!cameraApenas)

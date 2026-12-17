@@ -58,7 +58,7 @@ namespace CostaLivre
                     ? golpe.alternativa : golpe.ponto;
 
             if (session.GuiaDoEncontro)
-                return CostaBuildTuning.CityWorkshop;
+                return CostaEncontros.Ponto;
 
             if (!mapa && !session.LevandoCaixa && (from - CostaSession.PracaDaOrla).sqrMagnitude > 55f * 55f)
                 return null;

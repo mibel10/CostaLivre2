@@ -186,10 +186,10 @@ namespace CostaLivre
                 return;
             }
             if (Button(new Rect(x + 245, y, 152, 28), session.GuiaDoEncontro ?
-                L("Clear marker", "Tirar marcação") : L("Mark workshop", "Marcar oficina"), true))
+                L("Clear marker", "Tirar marcação") : L("Mark yard", "Marcar pátio"), true))
                 session.AlternarGuiaEncontro();
             Label(new Rect(x + 8, y + 34, 390, 27),
-                L("Santa Luz workshop · Park your own car", "Oficina de Santa Luz · Estacione seu carro"), labels, Gold);
+                L("Coastal Yard · Park your own vehicle", "Pátio Costeiro · Estacione seu veículo"), labels, Gold);
             bool perto = (session.Local.pos - CostaBuildTuning.CityWorkshop).sqrMagnitude < 100f && session.Local.playing;
             var evento = session.EncontroAtual;
             if (evento == null)

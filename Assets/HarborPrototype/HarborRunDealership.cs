@@ -80,16 +80,17 @@ namespace CostaLivre
             return -1;
         }
 
-        private void SetupVehiclePreview(int vehicleIndex)
+        private void SetupVehiclePreview(int vehicleIndex, long? preparoConfirmado = null)
         {
             ReleaseWorkshop();
-            if (vehicleIndex < 0 || vehicleIndex >= cars.Length)
+            if (cars == null || (uint)vehicleIndex >= (uint)cars.Length || cars[vehicleIndex] == null)
                 return;
             previewVehicleIndex = vehicleIndex;
             CostaVehicle source = cars[vehicleIndex];
-            workshopModel = new CostaVehicle(harbor, transform, PreviewSite, 0, source.OriginalPaint, style: source.VisualStyle, preview: true);
-            long build = session.Online ? source.Build : (vehicleIndex >= 0 && vehicleIndex < jobs.Account.mods.Length ? jobs.Account.mods[vehicleIndex] : 0);
+            workshopModel = new CostaVehicle(harbor, transform, PreviewSite, 0, source.OriginalPaint, style: source.VisualStyle, preview: true, entregaOrla: source.TemAcabamentoDaOrla);
+            long build = preparoConfirmado ?? (session.Online ? source.Build : (vehicleIndex < jobs.Account.mods.Length ? jobs.Account.mods[vehicleIndex] : 0));
             workshopModel.ApplyBuild(build);
+            if (preparoConfirmado.HasValue) workshopModel.SetRunningLights(.65f);
             SetWorkshopLayer(workshopModel.Root);
 
             workshopImage = new RenderTexture(496, 280, 16) { antiAliasing = 1 };
@@ -110,14 +111,14 @@ namespace CostaLivre
             workshopCamera.allowHDR = false;
             workshopCamera.allowMSAA = false;
             previewSpin = 34f;
-            UpdateShowroomCamera();
+            UpdateShowroomCamera(animar: !preparoConfirmado.HasValue);
         }
 
-        private void UpdateShowroomCamera()
+        private void UpdateShowroomCamera(bool animar = true)
         {
             if (workshopCamera == null || workshopModel == null)
                 return;
-            previewSpin = Mathf.Repeat(previewSpin + Time.unscaledDeltaTime * 22f, 360f);
+            if (animar) previewSpin = Mathf.Repeat(previewSpin + Time.unscaledDeltaTime * 22f, 360f);
             Vector3 focus = PreviewSite + new Vector3(0, 0.78f, 0);
             Vector3 eye = focus + Quaternion.Euler(0, previewSpin, 0) * new Vector3(0, 1.48f, 5.25f);
             workshopCamera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye, Vector3.up));

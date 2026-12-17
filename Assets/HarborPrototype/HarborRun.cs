@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         [SerializeField] private Camera followCamera;
@@ -493,6 +493,7 @@ namespace CostaLivre
             MontarOrlaNoturna();
             if (slice.Exhausted) { yield return .11f; slice.BeginFrame(); }
             CostaDealership.BuildShowroomKiosk(harbor);
+            ConstruirPatioDoEncontro();
             loadingPhase = L("Building Santa Luz and the coastal highway", "Montando Santa Luz e a rodovia costeira");
             yield return 0.14f;
 
@@ -3014,7 +3015,7 @@ namespace CostaLivre
                 bool painelNavegavel = imediato || overlay is FieldOverlay.Heists or FieldOverlay.Comercio or
                     FieldOverlay.Frete or FieldOverlay.Campaign or FieldOverlay.Bank or FieldOverlay.Workshop or
                     FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
-                    FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares;
+                    FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
@@ -3079,6 +3080,7 @@ namespace CostaLivre
                 if (overlay == FieldOverlay.Provas) AtualizarCameraDaProva();
                 else if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
                 else if (overlay is FieldOverlay.Dealership or FieldOverlay.Garage) UpdateShowroomCamera();
+                else if (overlay == FieldOverlay.Encontros) AtualizarCameraDoEncontro();
                 else if (overlay == FieldOverlay.Fashion) UpdateFashionPreview();
                 // O direcional navega pelo painel. O controle fecha com B.
                 if (menuBack || overlay == FieldOverlay.Map && PainelAtalhoSemControle(mapKey, TouchControl.Map) ||
@@ -3429,6 +3431,7 @@ namespace CostaLivre
                 }
                 return;
             }
+            if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && CanOpenWorkshop())
             {
                 OpenWorkshop();
@@ -4082,7 +4085,7 @@ namespace CostaLivre
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");
             if (overlay == FieldOverlay.Provas) SairDaTransmissao();
-            if (overlay is FieldOverlay.Workshop or FieldOverlay.Dealership or FieldOverlay.Garage) ReleaseWorkshop();
+            if (overlay is FieldOverlay.Workshop or FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Encontros) ReleaseWorkshop();
             if (overlay == FieldOverlay.Fashion) ReleaseFashion();
             if (overlay != FieldOverlay.None)
                 effects.Play(Cue.PanelClose, 0.27f);
@@ -7072,6 +7075,11 @@ namespace CostaLivre
                 DrawWorkshop();
                 return;
             }
+            if (overlay == FieldOverlay.Encontros)
+            {
+                DesenharEncontroAutomotivo();
+                return;
+            }
             if (overlay == FieldOverlay.Dealership)
             {
                 DrawDealership();
@@ -7558,6 +7566,8 @@ namespace CostaLivre
             CostaVehicle proximoCarro = consultouVeiculo ? NearbyVehicle() : null;
             if (proximoCarro != null && CostaTrunkSystem.IsAtTrunk(position, proximoCarro))
                 return CostaTrunkSystem.PromptText(use, arsenal.Slot);
+            if (PodeAbrirEncontro(position))
+                return textoConducao.Acao(use, L("Car meet", "Encontro automotivo"));
             if (CanOpenWorkshop())
                 return textoConducao.Acao(use, L("Workshop", "Oficina"));
             if (CanOpenDealership())

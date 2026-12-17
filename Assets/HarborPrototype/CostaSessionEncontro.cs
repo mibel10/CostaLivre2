@@ -90,15 +90,17 @@ namespace CostaLivre
             if (msg.type == "meet_enter")
             {
                 int indice = peer.Pose.vehicle;
-                if (evento.Fase != 0 || evento.Lista.Count >= LimiteExposicao || peer.Account == null ||
-                    indice < 0 || indice >= hostCars.Length || indice >= CostaVehicle.NetworkGarageSize)
+                if (evento.Fase != 0 || evento.Lista.Count >= LimiteExposicao || peer.Pose.seatIndex != 0 ||
+                    peer.Account?.mods == null || hostCars == null || indice < 0 || indice >= hostCars.Length ||
+                    indice >= CostaVehicle.NetworkGarageSize || indice >= peer.Account.mods.Length)
                     return true;
                 foreach (var expositor in evento.Lista)
                     if (expositor.chave == peer.ResumeKey || expositor.carro == indice)
                         return true;
                 Vehicle carro = hostCars[indice];
-                if (carro.driver != peer.Pose.id || carro.wrecked || Mathf.Abs(carro.speed) > .5f ||
-                    (peer.Account.ownedVehicles & (1 << indice)) == 0 || peer.Account.mods[indice] != carro.tune)
+                if (carro == null || carro.driver != peer.Pose.id ||
+                    !CostaEncontros.Admite(indice, peer.Account.ownedVehicles, carro.speed, carro.wrecked || carro.fuelBurning) ||
+                    !Near(carro.pos, CostaBuildTuning.CityWorkshop, 10f) || peer.Account.mods[indice] != carro.tune)
                     return true;
                 evento.Lista.Add(new Expositor { id = peer.Pose.id, chave = peer.ResumeKey,
                     carro = indice, nome = peer.Pose.name, preparo = carro.tune });

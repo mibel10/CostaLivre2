@@ -9,6 +9,7 @@ namespace CostaLivre
         private CostaManobraViaria manobra;
         private int ultimoQuadroViario = -1;
         private float rumoViario, exposicaoDeReferencia, adaptacaoDoPortal;
+        private float vistaDoPortal = float.NaN;
         private Vector3 posicaoViaria;
         private float imersaoCabine, inicioDaCabine, limiteNaCalcada, fovDaRua;
         private bool reverSaida;
@@ -29,10 +30,22 @@ namespace CostaLivre
             if (inMenu || secondPlayer != null || photoActive || cinematics?.Active == true || EmCenaDoCais)
             {
                 adaptacaoDoPortal = 0f;
+                vistaDoPortal = float.NaN;
                 return atual;
             }
             float alvo = CostaCameraViaria.PesoDoPortal(observador.x - CostaCity.HighwayX,
                 CostaCity.HighwayEnd - observador.z, observador.y);
+            if (alvo > 0f && followCamera != null)
+            {
+                // Centro do fundo escuro atrás da cancela. Não levantar a
+                // rua toda quando a câmera vira para fora da entrada.
+                Transform vista = followCamera.transform;
+                Vector3 fundo = new Vector3(CostaCity.HighwayX, 3.4f, CostaCity.HighwayEnd + 4f) - vista.position;
+                float peso = CostaCameraViaria.PesoDaVistaDoPortal(Vector3.Dot(vista.forward, fundo), fundo.sqrMagnitude);
+                vistaDoPortal = CostaCameraViaria.AtenuarVistaDoPortal(vistaDoPortal, peso, Time.unscaledDeltaTime);
+                alvo *= vistaDoPortal;
+            }
+            else vistaDoPortal = float.NaN;
             adaptacaoDoPortal = CostaCameraViaria.AdaptarPortal(adaptacaoDoPortal, alvo, Time.unscaledDeltaTime);
             return atual + .24f * adaptacaoDoPortal;
         }

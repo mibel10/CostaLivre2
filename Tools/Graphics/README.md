@@ -25,6 +25,7 @@ do caso antes/depois, além do commit, preset, resolução, FSR e API da build.
 
 | Onde | O que observar e o que invalida o aceite |
 |---|---|
+| Cancela da rodovia ao norte | Aproxime-se em câmera interna e de ombro, sem atravessar a barreira. O fundo escuro conserva a adaptação quando enquadrado; o asfalto não deve ficar clareado se olhar para trás. Gire devagar e depois rápido. Repita sob chuva, com Clarões reduzidos e com duas vistas perto/longe da cancela. |
 | Saída de garagem ao meio-dia | Os objetos em sombra continuam legíveis, e ela acompanha o personagem. A exposição não pode branquear a tela, ficar oscilando ou herdar o brilho da câmera anterior em um corte. |
 | Avenida e postes à noite | Atravesse duas esquinas em baixa e alta velocidade. A sombra de contato deve permanecer no chão, a sombra distante deve trocar de resolução sem uma linha dura, e os faróis devem ter alcance diferente entre baixo e alto. |
 | Porta do interior, com entrada e saída repetidas | Confira luz fixa, luz em pessoas, persistência do interior e memória. Diferencie iluminação já calculada de luzes locais preparadas em runtime. Uma ferramenta de bake sem dados produzidos não é uma cena assada. |

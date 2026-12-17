@@ -118,6 +118,26 @@ namespace CostaLivre
                 (1f - Suave(3f, 5.5f, altura));
         }
 
+        // Peso do miolo escuro da galeria na fotografia. Aos ~32° ou menos
+        // ele continua mandando na compensação; fora dos ~63° já não a aciona.
+        // A forma quadrática evita normalizar o vetor a cada quadro.
+        internal static float PesoDaVistaDoPortal(float avancado, float distancia2)
+        {
+            if (!(avancado > 0f) || !(distancia2 > 0f) || !float.IsFinite(avancado + distancia2))
+                return 0f;
+            return Suave(.20f, .72f, avancado * avancado / distancia2);
+        }
+
+        // Atenuar só a mudança de enquadramento. Chegar de frente pelo
+        // asfalto conserva a curva de adaptação já utilizada no portal.
+        internal static float AtenuarVistaDoPortal(float anterior, float peso, float dt)
+        {
+            if (!float.IsFinite(anterior)) return peso;
+            if (!(dt > 0f) || !float.IsFinite(dt)) return anterior;
+            float passo = 1.1f * Math.Min(dt, .10f);
+            return anterior + Math.Clamp(peso - anterior, -passo, passo);
+        }
+
         internal static float AdaptarPortal(float atual, float alvo, float dt)
         {
             if (!float.IsFinite(alvo)) alvo = 0f;

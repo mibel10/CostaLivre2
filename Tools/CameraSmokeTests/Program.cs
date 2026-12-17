@@ -47,6 +47,38 @@ foreach (int hz in new[] { 24, 30, 45, 60, 90, 120, 144 })
         level = CostaCameraViaria.AdaptarPortal(level, 0f, 1f / hz);
     Check(Near(level, expectedPortal * (float)Math.Exp(-3.6f)), "daylight recovery");
 }
+// A vista atravessa a mesma faixa física, mas o céu e a rua atrás da
+// câmera já não recebem a compensação da galeria. Nenhum recorte angular duro.
+foreach (float distancia in new[] { 3f, 5.45f, 9f, 17f })
+{
+    float anterior = 1f;
+    for (int grau = 0; grau <= 1800; grau++)
+    {
+        float avanco = MathF.Cos(grau * MathF.PI / 1800f) * distancia;
+        float peso = CostaCameraViaria.PesoDaVistaDoPortal(avanco, distancia * distancia);
+        Check(peso <= anterior && anterior - peso < .011f, "transição angular contínua");
+        if (grau <= 300) Check(peso == 1f, "vista frontal conserva a abertura");
+        if (grau >= 640) Check(peso == 0f, "olhar fora da galeria não ativa a compensação");
+        anterior = peso;
+    }
+}
+Check(CostaCameraViaria.PesoDaVistaDoPortal(float.NaN, 25f) == 0f &&
+    CostaCameraViaria.PesoDaVistaDoPortal(4f, float.PositiveInfinity) == 0f &&
+    CostaCameraViaria.PesoDaVistaDoPortal(4f, 0f) == 0f, "vista inválida não altera o EV");
+Check(CostaCameraViaria.AtenuarVistaDoPortal(float.NaN, .45f, 0f) == .45f &&
+    CostaCameraViaria.AtenuarVistaDoPortal(.45f, 0f, float.NaN) == .45f &&
+    Near(CostaCameraViaria.AtenuarVistaDoPortal(.5f, 0f, 2f), .39f), "primeira amostra, pausa e quadro longo");
+foreach (int hz in new[] {15, 30, 60, 120})
+{
+    float dt = 1f / hz, olha = 1f;
+    for (int i = 0; i < hz; i++)
+    {
+        float passo = CostaCameraViaria.AtenuarVistaDoPortal(olha, 0f, dt);
+        Check(passo >= 0f && olha-passo <= 1.1001f*dt, "giro sem piscar");
+        olha = passo;
+    }
+    Check(olha == 0f, "giro assentado não carrega a abertura anterior");
+}
 Check(CostaCameraViaria.FolgaDaLente(1f, 5f) == 0f &&
       CostaCameraViaria.FolgaDaLente(5f, 5f) == 1f, "cinematic lens in a tight/open path");
 float previousLens = 0f;

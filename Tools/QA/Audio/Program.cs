@@ -71,6 +71,45 @@ foreach (var modo in Enum.GetValues<AudioClip.Falha>())
         banco.Release();
         Conferir(AudioClip.Criados == AudioClip.Liberados, "posse ou descarte incorreto dos passos");
     });
+    Testar("PCM de passos " + modo, () =>
+    {
+        var banco = new CostaFootstepBank();
+        AudioClip.Capturas = new();
+        AudioClip.FalharEm = 2;
+        banco.Warm((int)Piso.Metal);
+        banco.Warm((int)Piso.Grass);
+        Conferir(AudioClip.Capturas.Count == (sucesso ? 8 : 7), "falha parcial alterou as próximas variantes");
+        Time.unscaledTime = 4.999f;
+        banco.Warm((int)Piso.Metal);
+        Conferir(AudioClip.Tentativas == 8, "tentativa adiantada");
+        Time.unscaledTime = 5f;
+        AudioClip.Modo = AudioClip.Falha.Nenhuma;
+        banco.Warm((int)Piso.Metal);
+        Conferir(AudioClip.Capturas.Count == 8 && AudioClip.Tentativas == (sucesso ? 8 : 9),
+            "não recuperou a onda ausente sem repetir as outras");
+
+        var primeiro = AudioClip.Capturas;
+        AudioClip.Capturas = new();
+        var novo = new CostaFootstepBank();
+        novo.Warm((int)Piso.Metal);
+        novo.Warm((int)Piso.Grass);
+        foreach (AudioClip clipe in primeiro)
+        {
+            var original = AudioClip.Capturas.Find(c => c.Nome == clipe.Nome);
+            bool metal = clipe.Nome.StartsWith("Metal ");
+            Conferir(clipe.Quadros == (metal ? 7277 : 5292) && clipe.Canais == 1 && clipe.Taxa == 22050 &&
+                original != null && clipe.Pcm.AsSpan().SequenceEqual(original.Pcm),
+                "onda incompleta ou diferente após preencher uma variante nova");
+            Conferir(Array.Exists(clipe.Pcm, s => s != 0f), "onda silenciosa");
+            foreach (AudioClip outra in primeiro)
+                if (outra.Quadros == clipe.Quadros && outra != clipe)
+                    Conferir(!clipe.Pcm.AsSpan().SequenceEqual(outra.Pcm), "variantes receberam a mesma onda");
+        }
+        banco.Release();
+        novo.Release();
+        Conferir(AudioClip.Criados == AudioClip.Liberados, "clipe sintetizado não foi liberado");
+    });
+
     Testar("uma variante indisponível " + modo, () =>
     {
         AudioClip.FalharEm = 2;
@@ -105,6 +144,7 @@ foreach (var modo in Enum.GetValues<AudioClip.Falha>())
     {
         AudioClip.Modo = modo;
         AudioClip.FalharEm = 0;
+        AudioClip.Capturas = null;
         Time.unscaledTime = 0f;
         Resources.Clipe = null;
         AudioSource.Toques = AudioClip.Tentativas = AudioClip.Criados = AudioClip.Liberados = 0;

@@ -37,15 +37,31 @@ namespace UnityEngine
         public enum Falha { Nenhuma, Criar, Escrever }
         public static Falha Modo;
         public static int Tentativas, Criados, Liberados, FalharEm;
+        public static System.Collections.Generic.List<AudioClip> Capturas;
+        public string Nome;
+        public int Quadros, Canais, Taxa;
+        public float[] Pcm;
         private static bool FalhaAtiva => FalharEm == 0 || FalharEm == Tentativas;
         public static AudioClip Create(string nome, int n, int canais, int hz, bool fluxo)
         {
             Tentativas++;
             if (FalhaAtiva && Modo == Falha.Criar) return null;
             Criados++;
-            return new AudioClip();
+            return new AudioClip { Nome = nome, Quadros = n, Canais = canais, Taxa = hz };
         }
-        public bool SetData(float[] pcm, int inicio) => !FalhaAtiva || Modo != Falha.Escrever;
+        public bool SetData(float[] pcm, int inicio)
+        {
+            if (FalhaAtiva && Modo == Falha.Escrever) return false;
+            if (Capturas != null)
+            {
+                if (inicio != 0 || pcm.Length != Quadros * Canais)
+                    throw new InvalidOperationException("PCM inacabado ou com duração incorreta");
+                // A Unity copia os valores para o clipe durante SetData.
+                Pcm = (float[])pcm.Clone();
+                Capturas.Add(this);
+            }
+            return true;
+        }
     }
     class AudioSource : Object
     {

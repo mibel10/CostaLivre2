@@ -22,7 +22,8 @@ namespace CostaLivre
             bool repetirAnterior = (uint)previous < opcoes;
             int roll = choice.Next(repetirAnterior ? opcoes - 1 : opcoes);
             int index = repetirAnterior && roll >= previous ? roll + 1 : roll;
-            AudioClip clip = ClipAt(surface, index);
+            float[] amostras = null;
+            AudioClip clip = ClipAt(surface, index, ref amostras);
             if (clip == null)
             {
                 // As demais variantes já foram aquecidas. Não criar outra
@@ -52,11 +53,15 @@ namespace CostaLivre
 
         internal void Warm(int surface)
         {
+            // O upload copia a onda para o clipe antes de devolver. A bancada
+            // é local a este piso: não alocar por variante, nem reter entre
+            // quadros do carregamento ou durante a partida.
+            float[] amostras = null;
             for (int variant = 0; variant < Quantidade((Floor)surface); variant++)
-                ClipAt((Floor)surface, variant);
+                ClipAt((Floor)surface, variant, ref amostras);
         }
 
-        private AudioClip ClipAt(Floor surface, int variant)
+        private AudioClip ClipAt(Floor surface, int variant, ref float[] amostras)
         {
             int index = (int)surface;
             if (clips[index, variant] != null)
@@ -73,7 +78,7 @@ namespace CostaLivre
             };
             AudioClip gravado = recurso != null ? Resources.Load<AudioClip>("Harbor/Sfx2026/" + recurso) : null;
             owned[index, variant] = gravado == null;
-            AudioClip clip = gravado != null ? gravado : Build(surface, variant);
+            AudioClip clip = gravado != null ? gravado : Build(surface, variant, ref amostras);
             if (clip == null)
             {
                 tentarEm ??= new float[Floors, Variants];
@@ -82,14 +87,18 @@ namespace CostaLivre
             return clips[index, variant] = clip;
         }
 
-        private static AudioClip Build(Floor surface, int variant)
+        private static AudioClip Build(Floor surface, int variant, ref float[] amostras)
         {
             var random = new System.Random(971 + (int)surface * 41 + variant * 17);
             float weight = .86f + .075f * variant;
             float toeDelay = .045f + .009f * variant;
             float length = surface == Floor.Metal ? .33f : .24f;
-            var samples = new float[Mathf.RoundToInt(length * Rate)];
+            float[] samples = amostras ??= new float[Mathf.RoundToInt(length * Rate)];
             float bass = 0, texture = 0, grit = 0;
+            // Os pontos do ruído continuam nos mesmos índices, na mesma
+            // ordem do RNG; não refazer a divisão a cada amostra.
+            int proximoGrao = 0, intervaloDoGrao = 7 + 2 * variant;
+            bool envelopeDePonta = surface is not (Floor.Water or Floor.Sand);
             for (int i = 0; i < samples.Length; i++)
             {
                 float t = i / (float)Rate;
@@ -98,10 +107,13 @@ namespace CostaLivre
                 texture += (noise - texture) * .19f;
                 float edge = noise - texture;
                 float grain = texture - bass;
-                if (i % (7 + 2 * variant) == 0)
+                if (i == proximoGrao)
+                {
                     grit = (float)(random.NextDouble() * 2 - 1);
+                    proximoGrao += intervaloDoGrao;
+                }
                 float heel = Envelope(t, 37);
-                float toe = Envelope(t - toeDelay, 49);
+                float toe = envelopeDePonta ? Envelope(t - toeDelay, 49) : 0f;
                 float thump = (Bass(t, (70 + 4 * variant) * weight) * .56f + bass * 1.45f) * heel;
                 float sample = surface switch
                 {

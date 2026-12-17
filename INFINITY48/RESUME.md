@@ -20,3 +20,6 @@
 
 
 22h03 BRT: frente 06 corrigiu o degrau circular da maré. Prova em bancada 40.730 verificações, cinco perfis C# e 18 Python; o trecho diurno permanece idêntico. Próxima ação: avaliar reflexos por horário/temporal, horizonte urbano, faróis e vitrine, com patches separados e sem baixar presets. Às 06h BRT, passar para otimização sem cortes de qualidade.
+
+
+22h10 BRT: encerrada divergência visível no elenco online. Continuam os lotes de reflexos na orla, panorama da cidade e faróis/lanternas; iniciar desempenho às 06h, sem corte gráfico nem builds.

@@ -1112,9 +1112,13 @@ namespace CostaLivre
             if (!mostrarModelo)
                 return;
             menuBody.Animate(HarborCharacter.Motion.Idle);
-            bool onlineLook = menu.OnlinePage || session?.Online == true;
-            menuLook.Apply(onlineLook ? (session?.Online == true ? session.Local.outfit : onlinePanel.Outfit) : onlinePanel.Outfit, IsPolice,
-                onlineLook ? session?.Local?.fashion ?? 0 : jobs.Account.fashionEquipped);
+            if (session?.Online == true && session.Local is { } avatar)
+                menuLook.AplicarOnline(avatar.visualSlot, avatar.id, avatar.outfit, avatar.police, avatar.fashion);
+            else
+            {
+                menuLook.DefinirPerfil(0);
+                menuLook.Apply(onlinePanel.Outfit, false, menu.OnlinePage ? 0 : jobs.Account.fashionEquipped);
+            }
             int previewSlot = OwnsWeapon(menu.SelectedWeapon) ? menu.SelectedWeapon : arsenal?.Slot ?? HarborArsenal.Knife;
             if (previewSlot >= 0)
             {

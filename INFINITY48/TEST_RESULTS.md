@@ -72,3 +72,6 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 
 
 22h03 BRT: OpticaSmokeTests 40.730 e 18 Python; cinco perfis (428 fontes, 0 erros). Comparação da descontinuidade da maré e espuma na meia-noite em modelo, preservando 06–18. Sem execução do Unity Player ou build.
+
+
+22h10 BRT: vitrine e provador alinhados aos trajes da partida. 16 variações de figurino e alternância roupa/polícia/campanha exercitadas em bancada; testes de relevância, lojas e retomada em 51. Medição de tamanho C# não comprova resultado de Unity/IO ao vivo.

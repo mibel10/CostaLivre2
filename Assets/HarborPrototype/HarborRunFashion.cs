@@ -83,8 +83,8 @@ namespace CostaLivre
                 fashionNotice = string.IsNullOrEmpty(session.CurrentNotice)
                     ? L("The host did not confirm the change", "O anfitrião não confirmou a alteração") : session.CurrentNotice;
             }
-            int fashionOutfit = session.Online ? session.Local.outfit : (onlinePanel != null ? onlinePanel.Outfit : 0);
-            menuLook.Apply(fashionOutfit, false, fashionDraft);
+            // O provador mostra a roupa civil mesmo para quem está de serviço.
+            AplicarVisualDoProvador(menuLook, false, fashionDraft);
             menuBody.Animate(HarborCharacter.Motion.Idle);
             Vector3 facing = menuBody.Root.forward;
             Vector3 right = Vector3.Cross(Vector3.up, -facing);
@@ -96,12 +96,22 @@ namespace CostaLivre
             followCamera.fieldOfView = portrait ? 43f : 38f;
         }
 
+        private void AplicarVisualDoProvador(CostaLook modelo, bool policial, long roupa)
+        {
+            if (session.Online && session.Local is { } avatar)
+                modelo.AplicarOnline(avatar.visualSlot, avatar.id, avatar.outfit, policial, roupa);
+            else
+            {
+                modelo.DefinirPerfil(0);
+                modelo.Apply(onlinePanel?.Outfit ?? 0, false, roupa);
+            }
+        }
+
         private void ReleaseFashion()
         {
             menuWeaponMount.gameObject.SetActive(true);
             menuStage.gameObject.SetActive(false);
-            int fashionOutfit2 = session.Online ? session.Local.outfit : (onlinePanel != null ? onlinePanel.Outfit : 0);
-            localLook.Apply(fashionOutfit2, IsPolice, EquippedFashion);
+            AplicarVisualDoProvador(localLook, IsPolice, EquippedFashion);
             PositionCamera(false, true);
         }
 

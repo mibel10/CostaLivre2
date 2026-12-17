@@ -9,7 +9,10 @@ namespace UnityEngine
     {
         public static Vector3 up => new(0, 1, 0);
         public static Vector3 back => new(0, 0, -1);
-        public float sqrMagnitude => x*x + y*y + z*z;
+        public float sqrMagnitude
+        {
+            get { if (Mathf.Contar) ++Mathf.Distancias; return x*x + y*y + z*z; }
+        }
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x+b.x, a.y+b.y, a.z+b.z);
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x, a.y-b.y, a.z-b.z);
         public static Vector3 operator *(Vector3 a, float k) => new(a.x*k, a.y*k, a.z*k);
@@ -30,7 +33,7 @@ namespace UnityEngine
     internal static class Mathf
     {
         internal static bool Contar;
-        internal static int Passos;
+        internal static int Passos, Distancias;
         internal static float Abs(float v) => MathF.Abs(v);
         internal static float Lerp(float a, float b, float t) => a + (b-a)*Math.Clamp(t,0,1);
         internal static float SmoothStep(float a, float b, float t) => Lerp(a,b,t*t*(3-2*t));
@@ -98,8 +101,97 @@ namespace CostaLivre
             return !a.Plan.Vertical || a.Gates.SequenceEqual(b.Gates) && a.GateVisual.SequenceEqual(b.GateVisual);
         }
 
+        private static void VerificarEntradas()
+        {
+            var a = new CostaInteriors();
+            var b = new CostaInteriors();
+            int casos = 0;
+            void Verificar(Vector3 posicao, float agora, float hora)
+            {
+                a.ObservarAntes(posicao, agora, hora);
+                b.ObserveDoor(posicao, agora, hora);
+                for (int k = 0; k < a.States.Length; ++k)
+                    if (a.States[k].open != b.States[k].open || a.States[k].OpenUntil != b.States[k].OpenUntil)
+                        throw new Exception($"Abertura/prazo divergente em {posicao}, prédio {k}, hora {hora}");
+                ++casos;
+            }
+            // Compare os dois lados das fronteiras estritas (incluindo o float vizinho)
+            // em todas as plantas, com portas abertas e fechadas em horários distintos.
+            static float[] Vizinhos(float v) => new[] { MathF.BitDecrement(v), v, MathF.BitIncrement(v) };
+            foreach (var p in CostaInteriorPlan.All)
+                if (p.Entrance.z != p.Front || p.Entrance.x != p.Entry.x)
+                    throw new Exception("A porta saiu do centro da fachada: revisar pré-filtro.");
+            foreach (var p in CostaInteriorPlan.All)
+            foreach (float hora in new float[] { 2, 12, p.Opens, p.Closes })
+            foreach (bool aberta in new[] { false, true })
+            foreach (float raio in new[] { 6f, 2.45f, 2.1f, .1f })
+            foreach (int sinal in new[] { -1, 1 })
+            foreach (bool lateral in new[] { false, true })
+            foreach (float coord in Vizinhos((lateral ? p.Entry.x : p.Front) + sinal*raio))
+            {
+                foreach (var estado in a.States) estado.open = aberta;
+                foreach (var estado in b.States) estado.open = aberta;
+                Verificar(lateral ? p.Entrance with { x = coord } : p.Entrance with { z = coord }, casos, hora);
+            }
+            foreach (var p in CostaInteriorPlan.All)
+            foreach (int sinal in new[] { -1, 1 })
+            foreach (float y in Vizinhos(p.Entrance.y + sinal*.6f))
+                Verificar(p.Entrance with { y = y }, casos, 12);
+
+            // Partida simulada de 16 posições, incluindo quem cruza a entrada no
+            // mesmo passo, expiração de OpenUntil e grandes deslocamentos.
+            var planos = CostaInteriorPlan.All;
+            var posicoes = new Vector3[16];
+            for (int i = 0; i < posicoes.Length; i++)
+                posicoes[i] = i % 4 == 0 ? planos[i % planos.Length].Entrance : new Vector3(12*i, 0, 37*i);
+            int inicioPartida = casos;
+            for (int i = 0; i < 1000; i++)
+            {
+                float agora = inicioPartida + i/60f;
+                foreach (var pos in posicoes) Verificar(pos + new Vector3(0,0, i%128-12), agora, i % 24);
+                a.Step(agora,1f/60);
+                b.Step(agora,1f/60);
+            }
+
+            // Mesmo caminho estável, sem contador durante a medição de tempo.
+            double Medir(bool antes, int grupos)
+            {
+                long bytes = GC.GetAllocatedBytesForCurrentThread();
+                long inicio = Stopwatch.GetTimestamp();
+                for (int i = 0; i < grupos; ++i)
+                    foreach (var pos in posicoes)
+                        if (antes) a.ObservarAntes(pos, i, 12);
+                        else b.ObserveDoor(pos, i, 12);
+                double ms = Stopwatch.GetElapsedTime(inicio).TotalMilliseconds;
+                if (grupos == 10000 && GC.GetAllocatedBytesForCurrentThread() != bytes)
+                    throw new Exception("Alocação em ObserveDoor após aquecimento");
+                return ms;
+            }
+            Mathf.Contar = true;
+            Mathf.Distancias = 0;
+            Medir(true, 1);
+            int antes = Mathf.Distancias;
+            Mathf.Distancias = 0;
+            Medir(false, 1);
+            if (Mathf.Distancias <= 0 || Mathf.Distancias >= antes)
+                throw new Exception("A consulta deve refinar só candidatos próximos");
+            Console.WriteLine($"{casos} consultas equivalentes; distâncias 3D por 16 posições: {antes} → {Mathf.Distancias}.");
+            Mathf.Contar = false;
+            var ta = new double[7];
+            var tb = new double[7];
+            Medir(true, 1000); Medir(false, 1000);
+            for (int i = 0; i < ta.Length; ++i)
+            {
+                if (i % 2 == 0) { ta[i] = Medir(true, 10000); tb[i] = Medir(false, 10000); }
+                else { tb[i] = Medir(false, 10000); ta[i] = Medir(true, 10000); }
+            }
+            Array.Sort(ta); Array.Sort(tb);
+            Console.WriteLine($"ObserveDoor .NET com dublês: mediana de 7 × 160000: {ta[3]:F2} → {tb[3]:F2} ms, 0 B em ambos.");
+        }
+
         public static void Main()
         {
+            VerificarEntradas();
             var anterior = new CostaInteriors();
             var atual = new CostaInteriors();
             var estados = atual.States;
@@ -131,6 +223,11 @@ namespace CostaLivre
                     anterior.buildings[i].IndicatorFloor = atual.buildings[i].IndicatorFloor = -2;
                     anterior.buildings[i].Rooms[0].FloorNumber = new();
                     atual.buildings[i].Rooms[0].FloorNumber = new();
+                }
+                if (k % 67 == 0 && p.Vertical)
+                {
+                    // Corrigir deslocamento externo da cabine mesmo em repouso.
+                    anterior.buildings[i].Cab.position = atual.buildings[i].Cab.position = p.Cabin(-1);
                 }
                 if (k % 389 == 0)
                 {
@@ -185,9 +282,11 @@ namespace CostaLivre
             int repousoAntes = Mathf.Passos;
             Mathf.Passos = 0;
             atual.Present(1f/60, true, null, default);
-            if (Mathf.Passos != atual.States.Length || Mathf.Passos >= repousoAntes)
+            if (Mathf.Passos != 0 || Mathf.Passos >= repousoAntes)
                 throw new Exception("Portas estáveis ainda são percorridas");
             Console.WriteLine($"MoveTowards por quadro em repouso: {repousoAntes} → {Mathf.Passos}.");
+            atual.Present(1f/60, false, null, default);
+            if (Mathf.Passos != 0) throw new Exception("Cabines estáveis ainda interpolam");
             Mathf.Contar = false;
             var a = new double[7];
             var b = new double[7];

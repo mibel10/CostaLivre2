@@ -1,8 +1,10 @@
 """A/B local: python3 Tools/QA/Interiores/comparar.py (Git, Python 3 e .NET 8).
 
-Compara Present da árvore local com a versão anterior à otimização. Executar
-só em checkout confiável. Dublês instrumentam chamadas e poses, não o Player.
+Compara ObserveDoor e Present com a versão anterior à otimização.
+Use --historico para incluir as economias da primeira rodada de interiores.
+Executar só em checkout confiável. Dublês não medem o Unity Player.
 """
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -12,7 +14,10 @@ import tempfile
 aqui = Path(__file__).resolve().parent
 raiz = aqui.parents[2]
 pasta = Path("Assets/HarborPrototype")
-base = "670a1d3a05155fed3b6b9a226728c463699e949f"
+args = argparse.ArgumentParser(description=__doc__)
+args.add_argument("--historico", action="store_true")
+base = ("670a1d3a05155fed3b6b9a226728c463699e949f" if args.parse_args().historico
+        else "938cda14208c2510952b6b108bfcc8fcc8d2e13f")
 
 
 def ler(nome):
@@ -46,6 +51,9 @@ internal sealed partial class CostaInteriors
 {
 """ + trecho(ler("CostaInteriors.cs"), "private sealed class Building", "private sealed class Visitor") + """
 """ + trecho(estado, "internal const float LiftSpeed", "internal static bool Valid(") + """
+""" + trecho(estado, "private static bool Near3(", "private bool BeginTravel(") + """
+""" + trecho(antigo, "internal void ObserveDoor(", "internal void Step(").replace("void ObserveDoor(", "void ObservarAntes(") + """
+""" + trecho(estado, "internal void ObserveDoor(", "internal void Present(") + """
 """ + apresentacao(antigo).replace("void Present(", "void Antes(").replace("RaiseShutter(", "ErguerAntes(") + """
 """ + apresentacao(estado) + """
 }

@@ -315,14 +315,21 @@ namespace CostaLivre
 
         internal void ObserveDoor(Vector3 position, float now, float hour)
         {
+            // A entrada fica em (Entry.x, Front). Fora do quadrado do maior
+            // raio nem a porta de enrolar é alcançável. O teste 3D continua
+            // decidindo a abertura e a renovação do prazo de cada candidato.
+            const float raioMaximo = 6f;
             for (int i = 0; i < States.Length; i++)
             {
                 var p = buildings[i].Plan;
-                State state = States[i];
-                bool inside = position.z > p.Front + .10f;
-                float radius = p.Door == CostaInteriorPlan.EntranceDoor.Shutter ? 6f : 2.45f;
-                if (!Near3(position, p.Entrance, state.open && p.Door != CostaInteriorPlan.EntranceDoor.Shutter ? 2.1f : radius))
+                float frente = p.Front;
+                if (Mathf.Abs(position.z - frente) >= raioMaximo || Mathf.Abs(position.x - p.Entry.x) >= raioMaximo)
                     continue;
+                State state = States[i];
+                float radius = p.Door == CostaInteriorPlan.EntranceDoor.Shutter ? raioMaximo : state.open ? 2.1f : 2.45f;
+                if (!Near3(position, p.Entrance, radius))
+                    continue;
+                bool inside = position.z > frente + .10f;
                 bool auto = p.Door != CostaInteriorPlan.EntranceDoor.Swing;
                 if (!state.open && !inside && (!auto || !p.IsOpen(hour)))
                     continue;
@@ -357,9 +364,11 @@ namespace CostaLivre
                 var b = buildings[i];
                 var p = b.Plan;
                 State state = States[i];
-                float door = Mathf.MoveTowards(b.DoorVisual, state.open ? 1 : 0,
+                float alvoPorta = state.open ? 1f : 0f;
+                bool emRepouso = b.DoorVisual == alvoPorta && delta >= 0f;
+                float door = emRepouso ? alvoPorta : Mathf.MoveTowards(b.DoorVisual, alvoPorta,
                     delta * (state.open ? 3.35f : 2.15f));
-                if (!Mathf.Approximately(door,b.DoorVisual))
+                if (!emRepouso && !Mathf.Approximately(door,b.DoorVisual))
                 {
                     if ((b.DoorVisual == 0 || b.DoorVisual == 1) && (listener-p.Entrance).sqrMagnitude < 90)
                         effects?.PortaDeInterior(p.Entrance, state.open, p.Door == CostaInteriorPlan.EntranceDoor.Swing);
@@ -400,7 +409,8 @@ namespace CostaLivre
 
                 if (b.Cab == null)
                     continue;
-                float height = exact || Mathf.Abs(state.height-b.CabVisual) > 2*CostaInteriorPlan.Rise
+                float height = exact || (state.height == b.CabVisual && delta >= 0f)
+                    || Mathf.Abs(state.height-b.CabVisual) > 2*CostaInteriorPlan.Rise
                     ? state.height : Mathf.MoveTowards(b.CabVisual, state.height, delta*LiftSpeed*1.65f);
                 if (b.Cab.position.y != height)
                 {

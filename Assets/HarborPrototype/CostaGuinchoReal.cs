@@ -10,9 +10,8 @@ namespace CostaLivre
         internal const float AlcanceDeAutorizacao = 7.5f;
 
         // Slots de serviço ficam depois da frota local ou dos dez lugares de tráfego.
-        internal static int SlotGuincho(bool online) => online
-            ? CostaVehicle.NetworkGarageSize + CostaTraffic.SharedCars + 1 : CostaVehicle.GarageSize + 2;
-        internal static int SlotCaminhao(bool online) => SlotGuincho(online) - 1;
+        internal static int SlotGuincho(bool online) => CostaVehicle.IndiceServico21(CostaVehicle.Style.Guincho, online);
+        internal static int SlotCaminhao(bool online) => CostaVehicle.IndiceServico21(CostaVehicle.Style.Caminhao, online);
         internal static bool EhGuincho(int id, bool online) => id == SlotGuincho(online);
 
         internal static bool Civil(int id) => id is >= 0 and < CostaVehicle.GarageSize && id != 3 &&
@@ -26,10 +25,11 @@ namespace CostaLivre
                 !float.IsFinite(rumo) || !float.IsFinite(rumoAlvo) || !(tamanhoGuincho > 0f && tamanhoAlvo > 0f) ||
                 Mathf.Abs(Mathf.DeltaAngle(rumo, rumoAlvo)) > 16f)
                 return false;
-            var giro = Quaternion.Euler(0f, rumo, 0f);
+            float angulo = Mathf.DeltaAngle(0f, rumo) * Mathf.Deg2Rad;
+            float seno = MathF.Sin(angulo), cosseno = MathF.Cos(angulo);
             var delta = alvo - guincho;
-            float recuo = -Vector3.Dot(delta, giro * Vector3.forward);
-            float lateral = Vector3.Dot(delta, giro * Vector3.right);
+            float recuo = -(delta.x * seno + delta.z * cosseno);
+            float lateral = delta.x * cosseno - delta.z * seno;
             float minimo = (tamanhoGuincho + tamanhoAlvo) * .5f + .43f;
             if (recuo < minimo || recuo > minimo + 1.10f || Mathf.Abs(lateral) > .58f || Mathf.Abs(delta.y) > .25f)
                 return false;
@@ -40,7 +40,10 @@ namespace CostaLivre
         internal static bool Posicao(Vector3 guincho, float rumo, Vector3 encaixe, Vector3 anterior,
             out Vector3 proximo)
         {
-            proximo = guincho + Quaternion.Euler(0f, rumo, 0f) * encaixe;
+            float angulo = Mathf.DeltaAngle(0f, rumo) * Mathf.Deg2Rad;
+            float seno = MathF.Sin(angulo), cosseno = MathF.Cos(angulo);
+            proximo = guincho + new Vector3(encaixe.x * cosseno + encaixe.z * seno,
+                encaixe.y, -encaixe.x * seno + encaixe.z * cosseno);
             // Um salto do cavalo ou correção abrupta desengata. Não teleporta
             // o segundo carro a partir do pacote de movimento do primeiro.
             return float.IsFinite(proximo.sqrMagnitude) && Mathf.Abs(proximo.y - anterior.y) < .37f &&

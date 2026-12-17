@@ -137,7 +137,7 @@ foreach (var estilo in frota)
     Exigir(re.Yaw < 0f && re.V < 0f && re.V >= (re.Parametros.Moto ? -3f : -7f),
         "giro e limite da marcha ré");
 }
-Console.WriteLine($"Diferença velocidade/teto: {piorAcel:F8} m/s. Desvio máximo vs 120 Hz em percurso de 6 s, 14 modelos × 5 superfícies: {piorTrajeto:F5} m, {piorGiro:F5}°.");
+Console.WriteLine($"Diferença velocidade/teto: {piorAcel:F8} m/s. Desvio máximo vs 120 Hz em percurso de 6 s, {frota.Length} modelos × 5 superfícies: {piorTrajeto:F5} m, {piorGiro:F5}°.");
 Exigir(piorTrajeto < .5f && piorGiro < .6f, "curva e frenagem em diferentes FPS");
 
 float Saida(Style tipo, PisoDosEixos asfalto)

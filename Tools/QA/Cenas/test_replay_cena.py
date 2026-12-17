@@ -18,8 +18,14 @@ class CenaDuranteReplay(unittest.TestCase):
         # atravessar a área do desfile. A cena deve ficar na fila principal.
         metodo = componente("HarborRun", "private bool ApresentarHistoria()", "private void MontarCrachaDaCorrida(")
         sem_comentarios = re.sub(r"//[^\n]*", "", metodo)
-        self.assertRegex(sem_comentarios, r"^\s*\{\s*if\s*\(suspendedCampaign != null\)\s*return false;")
-        self.assertLess(metodo.index("return false;"), metodo.index("cenaPendente = null;"))
+        inicio = re.match(
+            r"^\s*\{\s*if\s*\(([^()]+)\)\s*return false;",
+            sem_comentarios,
+        )
+        self.assertIsNotNone(inicio, "o primeiro guarda deve manter a cena na fila")
+        condicoes = {termo.strip() for termo in inicio[1].split("||")}
+        self.assertEqual(condicoes, {"CampanhaPrincipalPausada", "suspendedCampaign != null"})
+        self.assertLess(inicio.end(), sem_comentarios.index("cenaPendente = null;"))
         self.assertIn("CostaCampaign.TryPoint(\"calado\"", metodo)
         self.assertIn("return EncenaContato(", metodo)
 

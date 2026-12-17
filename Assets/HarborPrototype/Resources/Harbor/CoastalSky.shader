@@ -63,11 +63,18 @@ Shader "CostaLivre/CoastalSky"
                 float3 h = frac(celula.xyx * float3(.1031, .11369, .13787));
                 h += dot(h, h.yzx + 19.19);
                 h = frac((h.xxy + h.yzz) * h.zyx);
-                float2 r = frac(mapa) - lerp(float2(.23,.23), float2(.77,.77), h.xy);
+                float2 local = frac(mapa);
+                float2 r = local - lerp(float2(.23,.23), float2(.77,.77), h.xy);
                 float pixel = clamp(max(fwidth(mapa.x),fwidth(mapa.y)), .04, .50);
                 float raio = .056 + .55 * pixel;
-                float perfil = 1.0 - smoothstep(0.0, raio * raio, dot(r,r));
-                return perfil * smoothstep(.928, 1.0, h.z) * (.0031 / (raio * raio));
+                float raio2 = raio * raio;
+                // O pé do filtro pode ultrapassar a célula na resolução baixa.
+                // Zerar suavemente só essa franja, sem mover ou clarear a estrela.
+                float2 doMeio = abs(local - .5);
+                float folga = .5 - max(doMeio.x, doMeio.y);
+                float distancia2 = max(dot(r,r), raio2 - 1.6 * folga);
+                float perfil = 1.0 - smoothstep(0.0, raio2, distancia2);
+                return perfil * smoothstep(.928, 1.0, h.z) * (.0031 / raio2);
             }
 
             float4 Fragment(Varyings input) : SV_Target

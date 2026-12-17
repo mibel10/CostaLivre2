@@ -1,0 +1,98 @@
+#if UNITY_STANDALONE_LINUX
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        // Só num Player Linux em batch, com opt-in explícito e perfil de
+        // teste isolado. O jogo normal não executa nem aceita este cenário.
+        private void AtivarTesteDoDia21()
+        {
+            if (Application.isEditor || !Application.isBatchMode ||
+                Environment.GetEnvironmentVariable("COSTA_VALIDAR_DIA21") != "1" ||
+                Array.IndexOf(Environment.GetCommandLineArgs(), "-costa-validar-dia21") < 0) return;
+            string raiz = Environment.GetEnvironmentVariable("COSTA_PERFIL_TESTE_DIA21");
+            if (string.IsNullOrWhiteSpace(raiz) || !System.IO.Path.IsPathFullyQualified(raiz))
+            {
+                Debug.LogError("COSTA_DIA21_RUNTIME_FAIL: perfil de teste não informado.");
+                Application.Quit(1);
+                return;
+            }
+            string prefixo = System.IO.Path.GetFullPath(raiz).TrimEnd(System.IO.Path.DirectorySeparatorChar) +
+                System.IO.Path.DirectorySeparatorChar;
+            if (prefixo.Length < 10 || !System.IO.Path.GetFullPath(Application.persistentDataPath)
+                    .StartsWith(prefixo, StringComparison.Ordinal))
+            {
+                Debug.LogError("COSTA_DIA21_RUNTIME_FAIL: armazenamento fora do perfil isolado.");
+                Application.Quit(1);
+                return;
+            }
+            StartCoroutine(ValidarDia21NoPlayer());
+        }
+
+        private IEnumerator ValidarDia21NoPlayer()
+        {
+            yield return null;
+            WithWorld(EntrarNoModoLivre);
+            float prazo = Time.realtimeSinceStartup + 185f;
+            while (!worldReady && !worldLoadFailed && Time.realtimeSinceStartup < prazo)
+                yield return null;
+            // Um quadro é necessário para os novos colliders estarem disponíveis.
+            yield return null;
+            try
+            {
+                Verificar21(worldReady && !worldLoadFailed && CampanhaPrincipalPausada &&
+                    !inMenu && player != null, "cena HarborRun não entrou no Modo Livre");
+                Verificar21(jobs.Ledger.Disponivel, "perfil isolado sem livro de contas");
+                Verificar21(player.GetComponent<CharacterController>() == player && player.enabled,
+                    "jogador sem controle de colisão");
+                Verificar21(TemPisoDeRetomada(CostaSideJobs.DeliveryHub + Vector3.up * .28f, out var posto),
+                    "central de entregas sem piso");
+                Verificar21(CostaSideJobs.AtStand(posto.point) == CostaSideJobs.JobType.Delivery,
+                    "local físico da central fora da interação");
+                Verificar21(TemPisoDeRetomada(CostaSideJobs.TaxiStand + Vector3.up * .28f, out var pontoTaxi) &&
+                    CostaSideJobs.AtStand(pontoTaxi.point) == CostaSideJobs.JobType.Taxi &&
+                    TemPisoDeRetomada(CostaSideJobs.PrivateStand + Vector3.up * .28f, out var pontoParticular) &&
+                    CostaSideJobs.AtStand(pontoParticular.point) == CostaSideJobs.JobType.PrivateDriver,
+                    "pontos de passageiros não correspondem às interações");
+
+                int saldoAntes = jobs.Account.cash;
+                var entrega = new CostaSideJobs();
+                Verificar21(entrega.TryStart(posto.point, false) == CostaSideJobs.Notice.DeliveryStarted,
+                    "central não entregou encomenda");
+                Verificar21(entrega.Destination is Vector3, "entrega sem destino");
+                var alvo = entrega.Destination.Value;
+                for (int i = 0; i < 12 && jobs.Account.cash == saldoAntes; ++i)
+                    entrega.Update(.06f, alvo, false, false, 0f, jobs.Ledger, jobs.Account);
+                Verificar21(jobs.Account.cash > saldoAntes && entrega.Current.streak == 1, "entrega não gravou um único prêmio");
+
+                // Pontos das profissões precisam existir no chão físico da cena,
+                // e não apenas como coordenadas no mapa ou no arquivo de regras.
+                for (int i = 3; i < 7; ++i)
+                {
+                    var ponto = BaseProfissao21(i);
+                    Verificar21(TemPisoDeRetomada(ponto + Vector3.up * .28f, out var piso) &&
+                        Mathf.Abs(piso.point.y - ponto.y) <= 1.15f, "base sem piso: " + NomeProfissao21(i));
+                }
+
+                Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações e uma entrega paga.");
+                Application.Quit(0);
+            }
+            catch (Exception erro)
+            {
+                Debug.LogError("COSTA_DIA21_RUNTIME_FAIL: " + erro);
+                Application.Quit(1);
+            }
+        }
+
+        private static void Verificar21(bool ok, string mensagem)
+        {
+            if (!ok) throw new InvalidOperationException(mensagem);
+        }
+
+    }
+}
+#endif

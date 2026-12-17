@@ -3,6 +3,11 @@ name: Build Costa Livre 2
 on:
   workflow_dispatch:
     inputs:
+      validar_profissoes:
+        description: Rodar teste do Dia 21 no Player Linux
+        type: boolean
+        required: false
+        default: false
       platform:
         description: Plataforma para compilar
         type: choice
@@ -287,6 +292,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+      - name: Testar profissões no Player Linux
+        if: matrix.platform == 'Linux' && inputs.validar_profissoes
+        shell: bash
+        timeout-minutes: 6
+        run: bash "Tools/QA/Profissoes21/validar-player-linux.sh"
+
+      - name: Guardar log do teste no Player Linux
+        if: always() && matrix.platform == 'Linux' && inputs.validar_profissoes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Teste-Profissoes21-Player-Linux
+          path: Library/CostaCI/Profissoes21-Player.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Coletar evidências da falha
         if: failure() && !cancelled()

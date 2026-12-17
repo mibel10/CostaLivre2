@@ -430,6 +430,9 @@ namespace CostaLivre
             bootReady = true;
             if (onlinePanel.LerConviteDoLauncher())
                 menu.ShowOnline();
+#if UNITY_STANDALONE_LINUX
+            AtivarTesteDoDia21();
+#endif
         }
 
         private bool ValidateSceneBindings()

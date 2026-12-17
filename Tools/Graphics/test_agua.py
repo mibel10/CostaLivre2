@@ -17,6 +17,44 @@ def curva(a, b, valor):
 
 
 class Agua(unittest.TestCase):
+    def test_ceu_do_mundo_e_retorno_ao_menu(self):
+        dia = (PASTA.parents[1] / 'HarborDaylight.cs').read_text(encoding='utf-8-sig')
+        for nome in ('MarHorizonte', 'MarZenite'):
+            self.assertIn(f'Shader.PropertyToID("_Costa{nome}")', dia)
+            self.assertIn(f'Shader.SetGlobalVector({nome}, new Vector4(', dia)
+            self.assertIn(f'Shader.SetGlobalVector({nome}, Vector4.zero);', dia.split('private void Restore()')[1])
+        for propriedade, cor in (('SkyGround', 'ceuNoHorizonte'), ('SkyTint', 'zenith')):
+            self.assertIn(f'SetColor({propriedade}, {cor});', dia)
+            self.assertIn(f'(coresLineares ? {cor}.linear : {cor}) * exposicao', dia)
+        self.assertIn('SetFloat(Exposure, exposicao);', dia)
+        self.assertIn('sunset * (1f - cobertura) * (1f - weather.Rain)', dia)
+        self.assertIn('CeuNaAgua((half3)refletido, luz)', MAR)
+        ceu = MAR.split('half3 CeuNaAgua(')[1].split('struct Attributes')[0]
+        self.assertNotRegex(ceu, r'Sample|Texture|GetMainLight|pow\(')
+        self.assertIn('return lerp(_Sky.rgb * luz, ceu, _CostaMarHorizonte.w);', ceu)
+        self.assertIn('dot(raio, _CostaVidroSol.xyz)', ceu.split('#if !defined(SHADER_API_MOBILE)')[1].split('#endif')[0])
+        self.assertEqual(MAR.count('reflect(-view, normal)'), 1)
+        self.assertEqual(MAR.count('HLSLPROGRAM'), 1)
+
+    def test_reflexo_sem_degrau_e_sem_dupla_exposicao(self):
+        inclinacao = float(re.search(r'1.0h - ([0-9.]+)h \* raio.y', MAR)[1])
+        # Altitude negativa: a normal da onda aponta abaixo do horizonte.
+        # Nessa faixa conserva-se a cor do horizonte, sem extrapolar a paleta.
+        ultimo = 1.
+        for passo in range(-1000, 1001):
+            peso = min(1., max(0., 1. - inclinacao * passo / 1000.)) ** 2
+            self.assertTrue(0. <= ultimo - peso < .004)
+            if passo <= 0:
+                self.assertEqual(peso, 1.)
+            ultimo = peso
+        self.assertEqual(ultimo, 0.)
+        for ganho, base, ceu, fresnel, brilho in product((.14, .24, .42, 1.), (0., .3, 1.),
+                                                        (0., .1, .67), (.04, .53, .91), (0., .4)):
+            f = fresnel * .82
+            antigo = (base * (1 - f) + ceu * f + brilho) * ganho
+            fallback = base * ganho * (1 - f) + ceu * ganho * f + brilho * ganho
+            self.assertAlmostEqual(fallback, antigo)
+
     def test_corte_na_praia(self):
         corte = float(re.search(r'bool praia = abs\(d\) < ([0-9.]+)', MAR)[1])
         # Limites globais para seno em [-1,1], chuva e rise em [0,1].

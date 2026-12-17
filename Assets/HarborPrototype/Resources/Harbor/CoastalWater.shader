@@ -38,6 +38,29 @@ Shader "CostaLivre/CoastalWater"
                 float4 _Coast;
             CBUFFER_END
 
+            // Paleta por clima; o ângulo de reflexão pertence a cada câmera.
+            half4 _CostaMarHorizonte, _CostaMarZenite, _CostaVidroSol;
+
+            half3 CeuNaAgua(half3 raio, half3 luz)
+            {
+                // Perfil angular contínuo, sem uma segunda avaliação de nuvens.
+                half faixaCeu = (half)saturate(1.0h - 1.55h * raio.y);
+                half3 ceu = lerp(_CostaMarZenite.rgb, _CostaMarHorizonte.rgb, faixaCeu * faixaCeu);
+                #if !defined(SHADER_API_MOBILE)
+                    // A luz direcional gira ao trocar o sol pela lua. O halo do
+                    // poente segue o disco do céu, não essa rotação das sombras.
+                    half c = dot(raio, _CostaVidroSol.xyz);
+                    half sol = saturate(c);
+                    half s2 = sol * sol, s4 = s2 * s2, halo = s4 * s4;
+                    half s16 = halo * halo, s32 = s16 * s16, s64 = s32 * s32;
+                    half ocaso = _CostaMarZenite.w;
+                    ceu *= lerp(half3(1,1,1), half3(.68h,.95h,1.07h), ocaso * saturate(-c));
+                    ceu += _CostaMarHorizonte.rgb * (ocaso * (.25h * halo + 1.25h * s64 * s64));
+                #endif
+                // Sem a cúpula do mundo, inclusive após voltar ao menu, peso zero.
+                return lerp(_Sky.rgb * luz, ceu, _CostaMarHorizonte.w);
+            }
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -95,7 +118,8 @@ Shader "CostaLivre/CoastalWater"
                 float3 normal = normalize(input.normalWS + float3(slope.x, 0, slope.y));
                 half fresnel = 0.04h + 0.87h * pow(1.0h - saturate(dot(normal, view)), 4.0h);
                 Light sun = GetMainLight();
-                half alignment = saturate(dot(reflect(-view, normal), sun.direction));
+                float3 refletido = reflect(-view, normal);
+                half alignment = (half)saturate(dot(refletido, sun.direction));
                 half sparkle = 0.32h * pow(alignment, 32.0h) + 0.52h * pow(alignment, 110.0h);
                 half tint = 0.92h + 0.10h * sin(dot(waterPosition, float2(0.44, -0.23)) + time * 0.35);
                 float z = waterPosition.y;
@@ -164,9 +188,11 @@ Shader "CostaLivre/CoastalWater"
                     espuma = (half)lerp(espuma, borda * (.40 + .60 * detalhe), perfilCosteiro);
                 }
                 #endif
-                half3 color = lerp(waterBase, _Sky.rgb, fresnel * 0.82h) + sun.color * sparkle
-                    + half3(0.86h, 0.94h, 0.95h) * (espuma * (0.29h + _Coast.y * 0.46h));
-                color *= lerp(half3(0.14h, 0.24h, 0.42h), half3(1, 1, 1), _Daylight);
+                half3 luz = lerp(half3(0.14h, 0.24h, 0.42h), half3(1, 1, 1), _Daylight);
+                // O céu já inclui a exposição noturna. Não atenuá-lo duas vezes.
+                half3 espumaDoMar = half3(0.86h, 0.94h, 0.95h) * (half)(espuma * (0.29h + _Coast.y * 0.46h));
+                half3 color = lerp(waterBase * luz, CeuNaAgua((half3)refletido, luz), fresnel * 0.82h)
+                    + (sun.color * sparkle + espumaDoMar) * luz;
                 color += half3(0.30h, 0.16h, 0.055h) * (orla * faixa * _Coast.w *
                     (0.28h + fresnel * 0.62h) * (1.0h - _Coast.y * 0.40h));
                 #if defined(COSTA_AGUA_PROFUNDIDADE)

@@ -17,3 +17,5 @@ Onda 2 `f705f795c552feeadc3ac6ac5d452bdd824eb04b`: UV lateral segue 11 dobras, 1
 
 14.3 0ff82285e0b5cb263a19ab56570e53da3e1b7c1a: casco aberto e três travessas sustentam o baú na posição original. 312→272 tris, 45/45 catálogos regenerados, verificação arquitetural e três vistas no Blender 4.3.2. Sem render Unity.
 d53268033e8f614b5a3c5ffdf2fefc6783be36c9: letra autorada da Corrida Noturna tem chapa marinha chanfada presa a poste. +60 tri, sem colisor, A/B Blender e verificação em escala.
+
+22h13 BRT: Calado, Antutu e Vice agora têm 11 alturas distintas na primeira fila do horizonte (antes 2), com recuos variados e coroamentos próprios. 2.016→1.178 triângulos detalhado; 1.044→794 leve, em malhas de bancada. Mesmos lotes, materiais e colisões; janelas com ocupação diferente e área emissiva frontal mantida a até 5,6%. Prévia externa Blender A/B e 7.955 verificações reexecutadas. Próximo: desgaste não repetitivo das faixas.

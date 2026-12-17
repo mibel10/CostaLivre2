@@ -27,9 +27,12 @@ namespace CostaLivre
         private static readonly int VidroCeu = Shader.PropertyToID("_CostaVidroCeu");
         private static readonly int VidroFaixa = Shader.PropertyToID("_CostaVidroFaixa");
         private static readonly int VidroSol = Shader.PropertyToID("_CostaVidroSol");
+        private static readonly int MarHorizonte = Shader.PropertyToID("_CostaMarHorizonte");
+        private static readonly int MarZenite = Shader.PropertyToID("_CostaMarZenite");
         private static readonly int JanelaNoite = Shader.PropertyToID("_CostaJanelaNoite");
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
+        private readonly bool coresLineares = QualitySettings.activeColorSpace == ColorSpace.Linear;
         private readonly Light sun;
         private readonly UniversalAdditionalLightData dadosDoSol;
         private readonly SoftShadowQuality filtroOriginal;
@@ -305,19 +308,33 @@ namespace CostaLivre
                 Color sunsetZenith = new Color(0.54f, 0.34f, 0.58f);
                 Color zenith = Color.Lerp(new Color(0.08f, 0.14f, 0.30f),
                     Color.Lerp(tropicalZenith, sunsetZenith, sunset * (1 - weather.Clouds)), skyLight) * regionSky;
-                SetColor(SkyTint, Color.Lerp(zenith, new Color(.075f, .25f, .34f), azul * .76f));
+                zenith = Color.Lerp(zenith, new Color(.075f, .25f, .34f), azul * .76f);
+                SetColor(SkyTint, zenith);
                 Color tropicalHorizon = Color.Lerp(new Color(0.68f, 0.86f, 0.92f), new Color(0.48f, 0.56f, 0.64f), weather.Clouds);
                 Color sunsetHorizon = new Color(0.98f, 0.58f, 0.38f);
                 Color ceuNoHorizonte = Color.Lerp(new Color(0.08f, 0.12f, 0.22f),
                     Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, poente, fresta);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, faixaDaCidade, halo * .74f);
-                SetColor(SkyGround, Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f));
+                ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f);
+                SetColor(SkyGround, ceuNoHorizonte);
                 SetColor(SunRadiance, solDaRua * CostaLuzDaRua.Radiancia(height, weather.Clouds, weather.Rain));
+                float cobertura = Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight));
+                float exposicao = Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds);
                 if (skybox.HasProperty(CamadasDoCeu))
+                {
                     skybox.SetVector(CamadasDoCeu, new Vector4(moonlight, sunset, weather.Rain, detalhe));
-                SetFloat(CloudCover, Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight)));
-                SetFloat(Exposure, Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds));
+                    // Mesma paleta da cúpula, na cadência do clima. SetGlobalVector
+                    // não faz a conversão de cor das propriedades Color do material.
+                    Color baixa = (coresLineares ? ceuNoHorizonte.linear : ceuNoHorizonte) * exposicao;
+                    Color alta = (coresLineares ? zenith.linear : zenith) * exposicao;
+                    float peso = Mathf.Lerp(.72f, .86f, cobertura);
+                    float faixaSolar = sunset * (1f - cobertura) * (1f - weather.Rain);
+                    Shader.SetGlobalVector(MarHorizonte, new Vector4(baixa.r, baixa.g, baixa.b, peso));
+                    Shader.SetGlobalVector(MarZenite, new Vector4(alta.r, alta.g, alta.b, faixaSolar));
+                }
+                SetFloat(CloudCover, cobertura);
+                SetFloat(Exposure, exposicao);
                 SetFloat(SunSize, Mathf.Lerp(0.016f, 0.044f, skyLight));
             }
         }
@@ -356,6 +373,8 @@ namespace CostaLivre
             Shader.SetGlobalVector(VidroCeu, Vector4.zero);
             Shader.SetGlobalVector(VidroFaixa, Vector4.zero);
             Shader.SetGlobalVector(VidroSol, Vector4.zero);
+            Shader.SetGlobalVector(MarHorizonte, Vector4.zero);
+            Shader.SetGlobalVector(MarZenite, Vector4.zero);
             Shader.SetGlobalVector(OcasoPorAltitude, Vector4.zero);
             RenderSettings.fog = originalFogEnabled;
             RenderSettings.fogColor = originalFog;

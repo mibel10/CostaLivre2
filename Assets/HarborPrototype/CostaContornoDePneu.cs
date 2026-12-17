@@ -78,7 +78,7 @@ namespace CostaLivre
 
         // A calota cheia piscava prata no corte de LOD. Preserve os cinco
         // raios, borda e cubo frontais do CLV1, com as próprias normais e UV.
-        internal static Mesh Raios(Vector3[] pontos, Vector3[] normais, Vector2[] uv, int[] faces, bool direita)
+        internal static Mesh Raios(Vector3[] pontos, Vector3[] normais, Vector2[] uv, ushort[] faces, bool direita)
         {
             if (pontos.Length > 96 || faces.Length > 96 * 3) return null;
             var frente = new int[CostaAroDistante.TriangulosDeLiga * 3];

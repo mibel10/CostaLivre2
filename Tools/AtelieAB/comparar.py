@@ -1,4 +1,4 @@
-"""Compara o preparo CLM2 de duas revisões até Mesh (dublê), sem executar a Unity.
+"""Compara o preparo CLM2 e CLV1 de duas revisões até Mesh (dublê), sem executar a Unity.
 Uso: python3 Tools/AtelieAB/comparar.py --managed /caminho/para/Managed [--antes <commit>]
 """
 import argparse
@@ -24,7 +24,11 @@ def extrair(classe, sha=None):
     bloco = arquivo("HarborBlockout.Atelie")
     figuras = arquivo("CostaFigurasReborn")
     pneu = arquivo("CostaOrlaModels.Superficies")
-    fim_pneu = pneu.index("\n        }", pneu.index("        internal static void UvPneu")) + 10
+    frota = arquivo("CostaOrlaModels")
+    contorno = arquivo("CostaContornoDePneu")
+    liberar = frota[frota.index('        private static Piece[] Decode'):frota.index('        internal void Release')]
+    liberar = liberar.replace('UnityEngine.Object.Destroy(', 'Mesh.Destroy(')
+    fim_pneu = pneu.index("\n        }", pneu.index("        internal static Vector4[] Laminar")) + 10
     fim_figura = figuras.index("\n        }", figuras.index("        private Mesh CosturarFigura")) + 10
     acabamentos = next(l for l in arquivo("HarborBlockout").splitlines() if 'internal enum Finish' in l)
     return f"""using UnityEngine;
@@ -43,12 +47,32 @@ internal sealed class {classe}
 {acabamentos}
 {bloco[bloco.index('        internal readonly struct PecaDoAtelie'):bloco.index('        internal Transform InstalarPeca')]}
 {figuras[figuras.index('        internal static BoneWeight PesoDeCostura'):fim_figura]}
+{contorno[contorno.index("    internal static class CostaContornoDePneu"):contorno.index("    internal sealed partial class CostaVehicle")]}
     private static class CostaOrlaModels
     {{
-{pneu[pneu.index('        internal static void UvPneu'):fim_pneu]}
+{pneu[pneu.index('        internal static Vector2 UvTerra'):fim_pneu]}
+{frota[frota.index('        internal readonly struct Piece'):frota.index('        private readonly Dictionary')]}
+{liberar}
+        internal static List<Mesh> Frota(string album, byte[] bytes)
+        {{
+            var rodas = album == "OrlaSedanLite" ? new Mesh[4] : null;
+            var partes = Decode(bytes, album is "OrlaExecutive" or "OrlaExecutiveLite", rodas);
+            var todas = new List<Mesh>(64);
+            foreach (var p in partes)
+            {{
+                todas.Add(p.Mesh);
+                if (p.Contorno != null) todas.Add(p.Contorno);
+                if (p.Avarias == null) continue;
+                if (p.Avarias[0] != p.Mesh) throw new Exception("Avaria sem perfil original.");
+                for (int i = 1; i < p.Avarias.Length; i++) todas.Add(p.Avarias[i]);
+            }}
+            if (rodas != null) todas.AddRange(rodas);
+            return todas;
+        }}
     }}
     internal static List<Mesh> Preparar(string album, byte[] bytes, bool figura)
     {{
+        if (album.StartsWith("Orla", StringComparison.Ordinal)) return CostaOrlaModels.Frota(album, bytes);
         var cena = new {classe}();
         if (figura)
         {{
@@ -82,6 +106,8 @@ def main():
             (p / (classe + ".cs")).write_text(extrair(classe, revisao), encoding="utf-8")
         leitor = (ROOT / FONTES / "CostaLeitorDeMalhas.cs").read_text(encoding="utf-8")
         (p / "Leitor.cs").write_text(leitor.replace("UnityEngine.TextAsset", "Duble.Arquivo"), encoding="utf-8")
+        for fonte in ("CostaAvariaVisual.cs", "CostaAroDistante.cs"):
+            shutil.copyfile(ROOT / FONTES / fonte, p / fonte)
         shutil.copyfile(TOOL / "Programa.cs", p / "Programa.cs")
         shutil.copyfile(args.managed / "UnityEngine.CoreModule.dll", p / "UnityEngine.CoreModule.dll")
         (p / "NuGet.Config").write_text("<configuration><packageSources><clear/></packageSources></configuration>")

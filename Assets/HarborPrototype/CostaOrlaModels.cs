@@ -87,7 +87,6 @@ namespace CostaLivre
                     var vertices = new Vector3[n];
                     var normals = new Vector3[n];
                     var uv = new Vector2[n];
-                    var triangles = new int[m];
                     for (int j = 0; j < n; j++)
                     {
                         var v = new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) * .001f;
@@ -99,10 +98,16 @@ namespace CostaLivre
                         uv[j] = k is 0 or 2 or 8 or 13 or 14 ? UvTerra(v + pivot, k, executivo)
                             : new Vector2(v.x + .61f * v.z, v.y + .37f * v.z);
                     }
+                    // Só a laminação dos vidros e a costura dos pneus reescrevem
+                    // os índices. O restante já vem em UInt16, com até 18 mil vértices.
+                    int[] triangles = k is 1 or 10 ? new int[m] : null;
+                    ushort[] fixos = triangles == null ? new ushort[m] : null;
                     for (int j = 0; j < m; j++)
                     {
-                        triangles[j] = reader.ReadUInt16();
-                        if (triangles[j] >= n) throw new InvalidDataException("índice");
+                        ushort indice = reader.ReadUInt16();
+                        if (indice >= n) throw new InvalidDataException("índice");
+                        if (fixos != null) fixos[j] = indice;
+                        else triangles[j] = indice;
                     }
                     if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
                     Vector4[] borda = k == 1 ? Laminar(ref vertices, ref normals, ref uv, ref triangles) : null;
@@ -119,19 +124,20 @@ namespace CostaLivre
                         int j = 2 * (k - 10) + (p - 3);
                         if (rodas[j] == null)
                             rodas[j] = k == 10 ? CostaContornoDePneu.Criar(vertices, true) :
-                                CostaContornoDePneu.Raios(vertices, normals, uv, triangles, p == 4);
+                                CostaContornoDePneu.Raios(vertices, normals, uv, fixos, p == 4);
                     }
                     mesh.vertices = vertices;
                     mesh.normals = normals;
                     mesh.uv = uv;
                     if (borda != null) mesh.SetUVs(1, borda);
-                    mesh.triangles = triangles;
+                    if (fixos != null) mesh.SetTriangles(fixos, 0);
+                    else mesh.triangles = triangles;
                     mesh.RecalculateTangents();
                     mesh.UploadMeshData(true);
                     if (avarias != null)
                     {
                         avarias[0] = mesh;
-                        PrepararAvarias(avarias, k == 13, vertices, uv, triangles);
+                        PrepararAvarias(avarias, k == 13, vertices, uv, fixos);
                     }
                 }
                 const int required = 1023 | (1 << 10) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 23) | (1 << 24);
@@ -149,7 +155,7 @@ namespace CostaLivre
 
         // Uma vez ao decodificar o estilo. Compartilhar os seis perfis na frota
         // evita clonar Mesh e recalcular tangentes durante colisões em jogo.
-        private static void PrepararAvarias(Mesh[] perfis, bool frente, Vector3[] original, Vector2[] uv, int[] indices)
+        private static void PrepararAvarias(Mesh[] perfis, bool frente, Vector3[] original, Vector2[] uv, ushort[] indices)
         {
             var pontos = new Vector3[original.Length];
             for (int i = 1; i < perfis.Length; i++)
@@ -164,7 +170,7 @@ namespace CostaLivre
                 malha.name = perfis[0].name;
                 malha.vertices = pontos;
                 malha.uv = uv;
-                malha.triangles = indices;
+                malha.SetTriangles(indices, 0);
                 malha.RecalculateNormals();
                 malha.RecalculateTangents();
                 malha.UploadMeshData(true);

@@ -35,6 +35,11 @@ void Comparar(string album, byte[] bytes, bool figura)
             pecas++;
         }
     }
+    ConferirMalhas(album, bytes, figura);
+}
+
+void ConferirMalhas(string album, byte[] bytes, bool figura)
+{
     var a = Antes.Preparar(album, bytes, figura);
     var b = Depois.Preparar(album, bytes, figura);
     Exigir(a.Count == b.Count && a.Count > 0, album);
@@ -45,6 +50,7 @@ void Comparar(string album, byte[] bytes, bool figura)
         Exigir(x.name == y.name && Iguais(x.vertices, y.vertices) && Iguais(x.normals, y.normals)
             && Iguais(x.uv, y.uv) && Iguais(x.colors32, y.colors32) && Iguais(x.bindposes, y.bindposes)
             && Iguais(x.boneWeights, y.boneWeights) && x.tangentes == y.tangentes && x.upload == y.upload
+            && x.refezNormais == y.refezNormais && Iguais(x.borda, y.borda)
             && x.dados.Length == y.dados.Length && y.dados.Length % 3 == 0, album + "/" + i);
         for (int j = 0; j < x.dados.Length; j++)
             Exigir(x.Indice(j) == y.Indice(j) && (uint)y.Indice(j) < y.vertices.Length, album);
@@ -64,8 +70,11 @@ void Rejeitar(string album, byte[] bytes, bool figura)
         { return e.GetType().Name + ": " + e.Message; }
         return null;
     }
+    Malha.Vivas = 0;
     string a = Erro(() => Antes.Preparar(album, bytes, figura));
+    if (album.StartsWith("Orla")) Exigir(Malha.Vivas == 0, "Vazamento A: " + album);
     string b = Erro(() => Depois.Preparar(album, bytes, figura));
+    if (album.StartsWith("Orla")) Exigir(Malha.Vivas == 0, "Vazamento B: " + album);
     Exigir(a != null && a == b, album + ": " + a + " / " + b);
     invalidos++;
 }
@@ -113,36 +122,83 @@ Rejeitar("Limite", Amostra(16001), true);
 Rejeitar("Eixo", Amostra(3, 5), true);
 Console.WriteLine($"Limites OK; {invalidos} entradas inválidas rejeitadas da mesma forma.");
 
-long Alocar(Func<string, byte[], bool, List<Malha>> rotina, long[] porAlbum)
+void Medir((string album, byte[] bytes, bool figura)[] albuns)
 {
-    long inicio = GC.GetAllocatedBytesForCurrentThread();
-    for (int i = 0; i < albuns.Length; i++)
+    long Alocar(Func<string, byte[], bool, List<Malha>> rotina, long[] porAlbum)
     {
-        var (album, bytes, figura) = albuns[i];
-        long parcial = GC.GetAllocatedBytesForCurrentThread();
-        GC.KeepAlive(rotina(album, bytes, figura));
-        porAlbum[i] = GC.GetAllocatedBytesForCurrentThread() - parcial;
+        long inicio = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < albuns.Length; i++)
+        {
+            var (album, bytes, figura) = albuns[i];
+            long parcial = GC.GetAllocatedBytesForCurrentThread();
+            GC.KeepAlive(rotina(album, bytes, figura));
+            porAlbum[i] = GC.GetAllocatedBytesForCurrentThread() - parcial;
+        }
+        return GC.GetAllocatedBytesForCurrentThread() - inicio;
     }
-    return GC.GetAllocatedBytesForCurrentThread() - inicio;
+
+    var porAlbumA = new long[albuns.Length];
+    var porAlbumB = new long[albuns.Length];
+    var antes = new long[15];
+    var depois = new long[15];
+    for (int i = -3; i < antes.Length; i++)
+    {
+        int j = Math.Max(0, i);
+        if (i % 2 == 0) antes[j] = Alocar(Antes.Preparar, porAlbumA);
+        depois[j] = Alocar(Depois.Preparar, porAlbumB);
+        if (i % 2 != 0) antes[j] = Alocar(Antes.Preparar, porAlbumA);
+    }
+    for (int i = 0; i < albuns.Length; i++)
+        Exigir(porAlbumA[i] > porAlbumB[i], "Sem redução em " + albuns[i].album);
+    Array.Sort(antes);
+    Array.Sort(depois);
+    Console.WriteLine($"Alocação .NET / varredura, sem GPU (mediana 15 pares): {antes[7]} → {depois[7]} B.");
+    Exigir(depois[7] < antes[7], "Sem redução na alocação.");
 }
 
-var porAlbumA = new long[albuns.Length];
-var porAlbumB = new long[albuns.Length];
-var antes = new long[15];
-var depois = new long[15];
-for (int i = -3; i < antes.Length; i++)
+Medir(albuns);
+malhas = indices = pneus = invalidos = 0;
+var frota = Directory.GetFiles(args[0], "Orla*.bytes").Order().Select(caminho =>
+    (album: Path.GetFileNameWithoutExtension(caminho), bytes: File.ReadAllBytes(caminho), figura: false)).ToArray();
+foreach (var (album, bytes, _) in frota)
 {
-    int j = Math.Max(0, i);
-    if (i % 2 == 0) antes[j] = Alocar(Antes.Preparar, porAlbumA);
-    depois[j] = Alocar(Depois.Preparar, porAlbumB);
-    if (i % 2 != 0) antes[j] = Alocar(Antes.Preparar, porAlbumA);
+    Malha.Capturar = true; // registrar cada dobra antes de reutilizarem o vetor de avarias
+    ConferirMalhas(album, bytes, false);
+    Malha.Capturar = false;
+    Rejeitar(album, bytes[..^1], false);
+    Rejeitar(album, [..bytes, 0], false);
+    int partes = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(4));
+    for (int i = 0, p = 6; i < partes; i++)
+    {
+        int n = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(p + 14));
+        int m = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(p + 16));
+        p += 20 + 12 * n + 2 * m;
+        var anterior = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(p - 2));
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(p - 2), (ushort)n);
+        Rejeitar(album, bytes, false);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(p - 2), anterior);
+    }
 }
-for (int i = 0; i < albuns.Length; i++)
-    Exigir(porAlbumA[i] > porAlbumB[i], "Sem redução em " + albuns[i].album);
-Array.Sort(antes);
-Array.Sort(depois);
-Console.WriteLine($"Alocação .NET / varredura, sem GPU (mediana 15 pares): {antes[7]} → {depois[7]} B.");
-Exigir(depois[7] < antes[7], "Sem redução na alocação.");
+Exigir(pneus > 0 && malhas > pneus, "Frota sem rodas ou carrocerias.");
+Console.WriteLine($"{frota.Length} CLV1: {malhas} malhas com avarias, rodas e LOD, {indices} índices iguais; {invalidos} rejeições sem malhas retidas.");
+// Quantidade de índices pode superar 65.535, mesmo com cada valor em UInt16.
+var carro = frota.First(a => a.bytes[6] == 0).bytes;
+int vertices = BinaryPrimitives.ReadUInt16LittleEndian(carro.AsSpan(20));
+int faces = BinaryPrimitives.ReadInt32LittleEndian(carro.AsSpan(22));
+int fim = 26 + 12 * vertices + 2 * faces;
+using (var extremo = new MemoryStream())
+{
+    using var w = new BinaryWriter(extremo);
+    w.Write(carro, 0, 20); w.Write((ushort)18000); w.Write(90000);
+    for (int i = 0; i < 18000; i++) w.Write(carro, 26 + 12 * (i % vertices), 12);
+    for (int i = 0; i < 90000; i++) w.Write((ushort)(i % 18000));
+    w.Write(carro, fim, carro.Length - fim);
+    ConferirMalhas("OrlaLimite", extremo.ToArray(), false);
+    BinaryPrimitives.WriteUInt16LittleEndian(extremo.GetBuffer().AsSpan(26 + 12 * 18000), ushort.MaxValue);
+    Rejeitar("OrlaLimite", extremo.ToArray(), false);
+    Console.WriteLine("Limite CLV1 de 18.000 vértices / 90.000 índices OK; valor 65.535 rejeitado.");
+}
+Medir(frota);
 
 namespace Duble
 {
@@ -150,7 +206,21 @@ namespace Duble
     sealed class Malha
     {
         public string name;
-        public Vector3[] vertices, normals;
+        public static bool Capturar;
+        public static int Vivas;
+        public Malha() => Vivas++;
+        public static void Destroy(Malha m)
+        {
+            if (m.destruida) throw new Exception("Descarte repetido.");
+            m.destruida = true;
+            Vivas--;
+        }
+        public Vector3[] pontos, normals;
+        public Vector3[] vertices { get => pontos; set => pontos = Capturar ? (Vector3[])value.Clone() : value; }
+        public Vector4[] borda;
+        public void SetUVs(int canal, Vector4[] dados) => borda = canal == 1 ? dados : throw new ArgumentException();
+        public bool refezNormais, destruida;
+        public void RecalculateNormals() => refezNormais = true;
         public Vector2[] uv;
         public BoneWeight[] boneWeights;
         public Color32[] colors32;

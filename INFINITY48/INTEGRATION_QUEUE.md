@@ -59,3 +59,5 @@ Orla 09+10 integrados juntos (`7d55683`, `75b9d58`) sobre as alterações conclu
 22h55 BRT: lentes de freio prontas, reutilizando malhas e luzes preexistentes. Travessias e névoa baixa ainda em provas. Build Linux #74 compilou, mas a pasta Builds não permitiu gravar o pacote; acompanhamento separado encerrado, sem retry.
 
 17/12, 00h30 BRT: sombra aprovada e integrada em `a6c6a89`. A primeira versão da fachada Arcade não entra: a marquise ainda esconde parte do letreiro à noite, quando vista perto da porta. Revisar rodada corrigida e exigir testes de circulação e iluminação. Rodas LOD ainda sem aprovação; não alterar oficina, física ou perfil de qualidade para esconder o salto.
+
+17/12 01h BRT: aprovado Arcade v3 (`a800de6`), cujo letreiro não fica atrás da marquise, e rodas LOD (`3aa2c64`) exclusivas do sedã de trânsito. Não há patches aprovados pendentes. Nova rodada em diagnóstico/prova, sem builds.

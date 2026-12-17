@@ -128,3 +128,6 @@ A virada da meia-noite não desloca abruptamente a água: no modelo a 60 amostra
 ### 17/12, 00h30 BRT — acabamento visual
 A main já trazia as correções de névoa noturna (`22b7497`), para-brisa na chuva (`7804e67`), canteiros de Santa Luz (`0153f15`), exposição no túnel (`97e730d`), leitura do velocímetro esportivo (`50b7611`) e fachada Áurea (`3baa4b8`). As provas foram de bancada; nenhuma build de Unity ou medição de FPS nesta rodada.
 Em `a6c6a89`, sombras locais passaram a escurecer por multiplicação, não por sobreposição de azul. No alvo HDR32, o passe anterior clareava 6.320/21.504 amostras com uma camada; agora zero. Penumbra e alfa do destino preservados na bancada. 26 testes Python, 12 variantes DXC em linear/gama (DXIL/SPIR-V/Mobile), 85.641 verificações ópticas de bancada. Nenhum teste em Unity Player, GPU física ou dispositivo.
+
+### 17/12, 01h BRT — revisão integrada
+Arcade Neon (`a800de6`): placa legível sob a marquise na prévia e duas portas preservadas. Sedã do trânsito (`3aa2c64`): cinco raios no LOD distante com a mesma contagem de triângulos; há custo estimado de 17,5 KiB de dados de quatro malhas compartilhadas. Cintilação ainda pendente no Player. Na main, reexecutados 16.384 quadros simulados em dupla, 11.968 verificações Orla–Porto, 173.577 de quadras e 71.746 de câmera; sem Unity/FPS.

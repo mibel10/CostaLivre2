@@ -1,5 +1,14 @@
 # PROGRESS — Costa Livre 2
 
+## 2026-12-21: Profissões no Modo Livre
+- Sete opções em Pausa → Profissões, com orientação até os pontos de início e filtro Serviços no mapa. O guia não inicia trabalhos de longe; é preciso chegar e interagir. Há opção de encerrar o turno sem sair do jogo.
+- Táxi tem embarque com prazo. Entregador retira encomenda e precisa parar no destino. Motorista particular transporta passageiros em rotas maiores e recebe bônus pela condução suave.
+- Caminhoneiro (carga leve) e guincho usam Duna ou Serra. Retirada, alinhamento, parada, checkpoints e integridade afetam a remuneração. O carro rebocado é uma representação local do serviço, não um veículo de outro jogador transferido na sessão.
+- Mecânico precisa de veículo próprio com desgaste, faz diagnóstico e percurso de teste; revisão e dinheiro são gravados juntos. O plantão de emergência usa carro civil de quatro rodas para atender e levar o paciente ao hospital. Não adiciona caminhão pesado nem ambulância dirigível.
+- No online, o anfitrião valida motorista, local, etapa e pagamento. Novos contratos não podem começar sobre outro turno ativo. TCP/KCP de bancada cobre confirmação, reconexão e gravação sem duplicidade. O protocolo passou de 53 para 54: builds anteriores não entram em salas novas.
+- Validação conjunta: 153/153 cenários, 397 conexões iniciais, 112 retomadas e 41.061 passos TCP/KCP; 128 pacotes de sala densa dentro do envelope; cinco perfis C# sem erros (457 fontes). Regressões de interface, HUD, mapa e campanha passaram.
+- Sem build Unity ou teste jogando neste lote. Pontos, animações e aparência prática devem ser conferidos no Player.
+
 ## Garagem: apresentação e retirada regional
 - A garagem usa os cartões, botões, contraste e seleção do menu de pausa, mostra o total da coleção, a prévia 3D e separa retirada da entrada na oficina. Reutiliza o foco do teclado/controle e o toque do painel seguro.
 - Os guichês de Calado, Antutu e Vice entregam o carro próprio nas vagas externas R1/R2 sinalizadas; a bomba não é usada para retirada. A oficina mantém as vagas cobertas. Solo e anfitrião tentam a segunda vaga quando a primeira está ocupada ou não comporta o modelo; se nenhuma servir, não movem o carro. Outros locais existentes preservam a busca local.

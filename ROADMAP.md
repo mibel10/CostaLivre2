@@ -6,7 +6,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 18/12: 8 novos veículos jogáveis (2 supercarros, 2 esportivos, 2 populares, 1 SUV, 1 moto) + interiores/sons/luzes/garagem/oficina/catalogados. Catálogo de 27 civis integrado ao online no protocolo 52. (na main; validação no Player pendente)
 - [x] 19/12: Tuning visual e mecânico na oficina: pintura, rodas, suspensão, turbo, escapes, neon e envelopamento. Validação em bancada concluída; Play no Unity pendente.
 - [x] 20/12: Corridas clandestinas, arrancada, drift, encontro de carros, combustível, manutenção e desgaste. Implementação e testes em bancada; validação no Player pendente.
-- [ ] 21/12: Profissões (mototáxi, entregador, guincho, mecânico, policial).
+- [x] 21/12: Taxista, entregador, motorista particular, caminhoneiro (carga leve), guincho, mecânico e serviços de emergência. Guia no Modo Livre, presença online e pagamentos validados em bancada (protocolo 54); pendente teste no Player.
 - [ ] 22/12: Esportes (basquete, skate, bike, academia).
 - [ ] 23/12: Editor de missões, diretor, foto livre, câmera livre, criador de corridas.
 - [ ] 24/12: Segredos, veículos raros, colecionáveis, persistência e testes.

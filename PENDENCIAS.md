@@ -27,5 +27,11 @@
 ## Validação da garagem no Player
 - Testar tela e foco com teclado, toque e controle. Em Calado, Antutu e Vice, retirar cada categoria em R1/R2, testar ambas ocupadas, e repetir com host + cliente e com a dupla local próxima. A oficina permanece nas vagas cobertas e o abastecimento na primeira vaga externa.
 
+## Validação no Player (21/12)
+- Abrir Pausa → Profissões com teclado, controle e toque e testar os sete ciclos no Modo Livre, inclusive recusa fora do local e abandono do turno.
+- Testar o embarque de táxi/particular e a encomenda a pé e de moto. Conferir vãos, acostamentos e alinhamento em frete e guincho com Duna e Serra; confirmar que a apresentação do carro rebocado não afeta veículos remotos.
+- Validar entrada, percurso e desgaste no plantão mecânico; conferir paciente, embarque e entrega no hospital com um carro civil. Repetir em sala normal com dois clientes de protocolo 54, incluindo reconexão durante e depois do pagamento. As profissões locais foram feitas para P1, sem turno independente para P2.
+- Nenhuma build foi disparada. Windows #75 e Xbox #76 são protocolo 53 e não incluem o Dia 21.
+
 ## Seguir roadmap
-- 21/12: profissões e serviços de emergência.
+- 22/12: esportes e lazer.

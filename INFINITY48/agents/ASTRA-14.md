@@ -22,3 +22,5 @@ d53268033e8f614b5a3c5ffdf2fefc6783be36c9: letra autorada da Corrida Noturna tem 
 
 ### Rodada noturna — travessias
 Variou o desgaste de 330 traços sem alterar contorno, normal geométrica, lógica ou colisão. Prévia Blender mantém 9/9 barras distintas no seco e no molhado. Em bancada: 430 lotes de rodovia equivalentes e 516.000 decisões de visibilidade iguais; 11.968 verificações da Orla e 1.156 trechos repetidos pelo coordenador. Troca aceitável a verificar no Player: 6→22 moldes pequenos; 692→712 leituras por propriedade no carregamento da rodovia. Sem novos materiais, texturas ou FPS medido.
+
+23h18 BRT: cinco canteiros da Linha 02 ganharam copas e bromélias variadas. 1.683 checagens de planta e 11.968 da Orla reexecutadas, recortes externos em três ângulos. Sem novos objetos ou materiais, Mirante intacto. Sem Player/FPS.

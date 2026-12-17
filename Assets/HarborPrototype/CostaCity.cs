@@ -1490,7 +1490,8 @@ namespace CostaLivre
             art.TreeDetail(tree, crown.GetComponent<Renderer>(), offset.GetComponent<Renderer>());
         }
 
-        private void Palm(Vector3 point, bool litoral = false)
+        private void Palm(Vector3 point, bool litoral = false, float giroDaCopa = 0f,
+            float porteDaCopa = 1f, float inclinacaoDaCopa = 0f)
         {
             int hash = BlockHash(point);
             float height = 4.6f + (hash % 3) * 0.75f;
@@ -1525,7 +1526,7 @@ namespace CostaLivre
                 frond.transform.localRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(12f, 0f, 0f);
                 fronds[i] = frond.GetComponent<Renderer>();
             }
-            art.PalmDetail(palm, fronds, top + Vector3.up * 0.15f);
+            art.PalmDetail(palm, fronds, top + Vector3.up * 0.15f, giroDaCopa, porteDaCopa, inclinacaoDaCopa);
         }
 
         private void Fountain(Vector3 point, Color accent)

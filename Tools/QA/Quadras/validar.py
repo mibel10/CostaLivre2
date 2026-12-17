@@ -38,7 +38,8 @@ internal sealed partial class CostaCity
 ''' + recorte('CostaCity', 'internal static readonly Vector3 Hotel', 'internal static readonly District[] Districts') +
         recorte('CostaCity', 'internal static readonly District[] Districts', '        };') + '        };\n' +
         recorte('CostaCity', 'private static bool PontoNoRetangulo', 'private void Mark(') +
-        recorte('CostaCity.Orla', 'private static bool PintarTravessa', 'private void PlantarJuntoAoMercado') +
+        recorte('CostaCity.Orla', 'private static bool PintarTravessa', 'private void PlantarNoParque') +
+        recorte('CostaCity.Orla', 'private static readonly float[] SombraDoMercado', 'private static readonly float[] ArvoresOeste') +
         '}\n', encoding='utf-8')
     shutil.copyfile(qa / 'Coletor.cs', base / 'Coletor.cs')
     (base / 'Quadras.csproj').write_text('''<Project Sdk="Microsoft.NET.Sdk">

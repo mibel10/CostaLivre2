@@ -340,7 +340,10 @@ namespace CostaLivre
             return mesh;
         }
 
-        internal void Restinga(Vector3 position, int variant)
+        internal void Restinga(Vector3 position, int variant) =>
+            Restinga(position, variant, variant * 19f, Vector3.one * (.75f + .16f * (variant % 4)));
+
+        internal void Restinga(Vector3 position, int variant, float giro, Vector3 porte)
         {
             if (vegetacaoDeRestinga == null)
                 vegetacaoDeRestinga = MalhaDoAtelie("CidadeFlora", "Bromelia");
@@ -366,8 +369,8 @@ namespace CostaLivre
 
             var plant = new GameObject("Restinga");
             plant.transform.SetParent(root, false);
-            plant.transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0f, variant * 19f, 0f));
-            plant.transform.localScale = Vector3.one * (.75f + .16f * (variant % 4));
+            plant.transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0f, giro, 0f));
+            plant.transform.localScale = porte;
             plant.AddComponent<MeshFilter>().sharedMesh = vegetacaoDeRestinga;
             var renderer = plant.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = SolidMaterial(variant % 2 == 0 ? new Color(.34f, .46f, .23f)
@@ -376,7 +379,8 @@ namespace CostaLivre
             decoration.Add(plant);
         }
 
-        internal void PalmDetail(Transform tree, Renderer[] fronds, Vector3 center)
+        internal void PalmDetail(Transform tree, Renderer[] fronds, Vector3 center, float giroDaCopa, float porteDaCopa,
+            float inclinacaoDaCopa)
         {
             if (distantPalm == null)
             {
@@ -412,6 +416,7 @@ namespace CostaLivre
             proxy.AddComponent<MeshFilter>().sharedMesh = distantPalm;
             Renderer simple = proxy.AddComponent<MeshRenderer>();
             simple.sharedMaterials = new[] { fronds[0].sharedMaterial, fronds[1].sharedMaterial };
+            Transform contornoFixo = null;
             // Uma silhueta fixa no atlas de sombras. Não misturar os recortes
             // estreitos que balançam ao vento nem duplicar sombra na transição.
             if (fronds[0].shadowCastingMode != ShadowCastingMode.Off)
@@ -426,6 +431,23 @@ namespace CostaLivre
                 r.receiveShadows = false;
                 r.lightProbeUsage = LightProbeUsage.Off;
                 r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                contornoFixo = contorno.transform;
+            }
+            if (giroDaCopa != 0f || porteDaCopa != 1f || inclinacaoDaCopa != 0f)
+            {
+                // O cache acima sempre guarda a copa neutra. Aplicar a mesma
+                // transformação na copa próxima, no LOD e no contorno de sombra.
+                var giro = Quaternion.Euler(inclinacaoDaCopa,giroDaCopa,0f);
+                Ajustar(proxy.transform);
+                if (contornoFixo != null) Ajustar(contornoFixo);
+                foreach (var folha in fronds) Ajustar(folha.transform);
+
+                void Ajustar(Transform t)
+                {
+                    var posicao = center + giro * ((t.localPosition - center) * porteDaCopa);
+                    t.SetLocalPositionAndRotation(posicao,giro*t.localRotation);
+                    t.localScale *= porteDaCopa;
+                }
             }
             simple.shadowCastingMode = ShadowCastingMode.Off;
             ConfigurarLodArvore(tree, fronds, new[] { simple });

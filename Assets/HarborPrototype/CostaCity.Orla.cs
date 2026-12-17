@@ -551,7 +551,41 @@ namespace CostaLivre
         // faixa contínua para pedestre entre a guia e a terra. O hash visual
         // varia copa e inclinação, não a distância à pista.
         private static readonly float[] SombraDoMercado = { -146,-139,-132,-115,-109,-105,-97,-91,-86 };
-        private static readonly float[] CanteirosDaOrla = { 38.5f,44f,53f,60.6f,67.1f };
+        private readonly struct Roseta
+        {
+            internal readonly Vector2 Pe;
+            internal readonly float Giro;
+            internal readonly Vector3 Porte;
+
+            internal Roseta(Vector2 pe, float giro, Vector3 porte) => (Pe,Giro,Porte) = (pe,giro,porte);
+        }
+        private readonly struct CanteiroCosteiro
+        {
+            internal readonly float Z, GiroDaCopa, PorteDaCopa, InclinacaoDaCopa;
+            internal readonly Roseta Frente, Fundo;
+
+            internal CanteiroCosteiro(float z, float giro, float porte, float inclinacao, Roseta frente, Roseta fundo) =>
+                (Z,GiroDaCopa,PorteDaCopa,InclinacaoDaCopa,Frente,Fundo) = (z,giro,porte,inclinacao,frente,fundo);
+        }
+        private static readonly CanteiroCosteiro[] CanteirosDaOrla =
+        {
+            // Alternar coroas fechadas e abertas na chegada da Linha 02.
+            new(38.5f, -16f, .90f, -8f,
+                new(new(.09f,-.49f),23f,new(.81f,1.18f,.77f)),
+                new(new(-.13f,.52f),192f,new(.63f,.78f,.71f))),
+            new(44f, 23f, 1.12f, 8.5f,
+                new(new(.048f,-.54f),118f,new(.98f,.83f,1.09f)),
+                new(new(.12f,.56f),42f,new(.82f,1.08f,.76f))),
+            new(53f, 45f, .96f, -5f,
+                new(new(.14f,-.51f),254f,new(.76f,1.23f,.83f)),
+                new(new(-.12f,.55f),339f,new(.71f,.89f,.79f))),
+            new(60.6f, -25f, 1.07f, 7f,
+                new(new(-.05f,-.51f),162f,new(.96f,.87f,1.15f)),
+                new(new(.09f,.60f),286f,new(.75f,.95f,.80f))),
+            new(67.1f, 18f, .935f, -7.5f,
+                new(new(.06f,-.56f),312f,new(.84f,1.13f,.92f)),
+                new(new(-.125f,.52f),71f,new(.74f,.79f,.86f))),
+        };
         private static readonly float[] ArvoresOeste = { 95.2f,108.7f,114.1f,128.6f };
         private static readonly float[] ArvoresLeste = { 95.8f,117.6f,129f,133.3f,138.1f };
 
@@ -577,13 +611,20 @@ namespace CostaLivre
             }
             for(int i=0;i<CanteirosDaOrla.Length;i++)
             {
-                Vector3 p = new(24.45f,.10f,CanteirosDaOrla[i]);
+                var canteiro = CanteirosDaOrla[i];
+                Vector3 p = new(24.45f,.10f,canteiro.Z);
+                const float meioDaTerra = .085f, espessuraDaTerra = .025f;
                 art.BatchDecoration(p+Vector3.up*.037f,new(.91f,.088f,2.04f),Stone);
-                art.BatchDecoration(p+Vector3.up*.085f,new(.763f,.025f,1.878f),Musgo);
-                Palm(p + Vector3.up*.083f,litoral:true);
-                art.Restinga(p+new Vector3(0,.082f,-.57f),i);
+                art.BatchDecoration(p+Vector3.up*meioDaTerra,new(.763f,espessuraDaTerra,1.878f),Musgo);
+                Palm(p + Vector3.up*.083f,litoral:true,
+                    canteiro.GiroDaCopa,canteiro.PorteDaCopa,canteiro.InclinacaoDaCopa);
+                Plantar(canteiro.Frente,i);
                 if (!RuaLeve)
-                    art.Restinga(p+new Vector3(0,.082f,.63f),i+1);
+                    Plantar(canteiro.Fundo,i+1);
+
+                void Plantar(Roseta roseta, int variante) =>
+                    art.Restinga(p+new Vector3(roseta.Pe.x,meioDaTerra+espessuraDaTerra*.5f,roseta.Pe.y),
+                        variante,roseta.Giro,roseta.Porte);
             }
         }
 

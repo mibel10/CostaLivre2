@@ -91,13 +91,20 @@ namespace CostaLivre
             return v;
         }
         public void BancoDaPraca(Vector3 p,Color c)=>Box("Banco",p+Vector3.up*.36f,new(3,.72f,1),c,true);
-        public void BatchDecoration(Vector3 p,Vector3 t,Color c)=>decoracao++;
+        internal readonly List<(Vector3 p,Vector3 t)> bordasDeCanteiro = new();
+        public void BatchDecoration(Vector3 p,Vector3 t,Color c)
+        {
+            decoracao++;
+            if (p.x == 24.45f) bordasDeCanteiro.Add((p,t));
+        }
         public void MosaicoUrbano(Vector3 p,float w,float d,Color c,float g=0)=>decoracao++;
         public void FaixaDePedestres(float x,float z,float w,float d,Color c,int ordem)=>riscos++;
         public void PinturaDoPorto(float x,float z,float w,float d,Color c)=>riscos++;
         public void Sign(string l,Vector3 p,float h,Color c) {}
         public void LetrasDoCais(string t,Vector3 p,float h,Color c,bool leve=false) {}
+        internal readonly List<(Vector3 p,int i,float giro,Vector3 porte)> rosetas = new();
         public void Restinga(Vector3 p,int i) {}
+        public void Restinga(Vector3 p,int i,float giro,Vector3 porte) => rosetas.Add((p,i,giro,porte));
         public void MarkFootFloor(Volume v,CostaAcousticScene.Floor p) {}
         public void AddNavigationBox(Vector3 p,Quaternion q,Vector3 dim)=>navegacao.Add((p,q,dim));
         public void MarcarAbrigo(Vector3 p,float w,float d)=>abrigos++;
@@ -225,6 +232,49 @@ namespace CostaLivre
             }
             Console.WriteLine($"leve={leve}: {passeio.Length} passeios, {pisos.Length} lajes, {art.riscos} pinturas, {art.abrigos} abrigos, {art.decoracao} detalhes registrados.");
         }
+        private readonly List<Vector3> arvores = new();
+        private readonly List<(Vector3 Raiz, float Giro, float Porte, float Inclinacao)> palmas = new();
+        private void Tree(Vector3 p) => arvores.Add(p);
+        private void Palm(Vector3 p,bool litoral,float giroDaCopa = 0f,float porteDaCopa = 1f,float inclinacaoDaCopa = 0f)
+        {
+            Exigir(litoral,"o mesmo tronco litorâneo deve permanecer");
+            palmas.Add((p,giroDaCopa,porteDaCopa,inclinacaoDaCopa));
+        }
+
+        private void TestarCanteirosDaOrla(bool leve)
+        {
+            RuaLeve = leve;
+            PlantarJuntoAoMercado();
+            float[] centros = { 38.5f,44f,53f,60.6f,67.1f };
+            Exigir(arvores.Count==9 && palmas.Count==5 && art.decoracao==28 && art.pecas.Count==0 &&
+                art.bordasDeCanteiro.Count==10 && art.rosetas.Count==(leve?5:10),"custo ou colisão de canteiros");
+            Exigir(palmas.DistinctBy(x=>x.Giro).Count()==5 && palmas.DistinctBy(x=>x.Porte).Count()==5 &&
+                palmas.All(x=>x.Porte is >= .9f and <=1.12f && MathF.Abs(x.Inclinacao)<=8.5f) &&
+                palmas.Sum(x=>x.Porte*x.Porte)<5.02f,"porte ou repetição de copas");
+            for (int i = 0; i < centros.Length; i++)
+            {
+                float z = centros[i];
+                var raiz = palmas[i].Raiz;
+                Exigir(raiz == new Vector3(24.45f,.10f+.083f,z), "mudou tronco/colisor");
+                var (borda,lado) = art.bordasDeCanteiro[i*2];
+                var (terra,dims) = art.bordasDeCanteiro[i*2+1];
+                Exigir(borda == new Vector3(24.45f,.10f+.037f,z) && lado == new Vector3(.91f,.088f,2.04f) &&
+                    terra == new Vector3(24.45f,.10f+.085f,z) && dims == new Vector3(.763f,.025f,1.878f),"alterou a caixa existente");
+                for(int j=0;j<(leve?1:2);j++)
+                {
+                    var (p,semente,rotacao,medidas)=art.rosetas[(leve?i:i*2)+j];
+                    Exigir(semente==i+j && (int)MathF.Floor(p.x/24)==(int)MathF.Floor(terra.x/24) &&
+                        (int)MathF.Floor(p.z/24)==(int)MathF.Floor(terra.z/24),"mudou material ou célula");
+                    Exigir(MathF.Abs(p.y-(terra.y+dims.y*.5f))<.00001f &&
+                        MathF.Abs(p.x-terra.x)<dims.x*.5f-.2f && MathF.Abs(p.z-terra.z)<dims.z*.5f-.30f &&
+                        MathF.Abs(p.z-terra.z)>.46f,"raiz flutuando, fora da terra ou sobre o tronco");
+                    Exigir(medidas.x is > 0 and <=1f && medidas.y is > 0 and <=1.24f &&
+                        medidas.z is > 0 and <=1.15f && rotacao is >= 0 and < 360,"porte das rosetas");
+                }
+            }
+            Console.WriteLine($"Orla leve={leve}: 5 troncos intactos, 10 peças dos canteiros, {art.rosetas.Count} rosetas sobre a terra dos canteiros.");
+        }
+
         public static void Main()
         {
             CostaCity fraco=new(), completo=new();
@@ -232,6 +282,13 @@ namespace CostaLivre
             completo.Construir(false);
             Exigir(fraco.art.pecas.SequenceEqual(completo.art.pecas),"colisores divergentes");
             Exigir(fraco.art.decoracao<completo.art.decoracao,"sem ajuste de detalhes");
+            var canteirosLeves = new CostaCity();
+            var canteirosCompletos = new CostaCity();
+            canteirosLeves.TestarCanteirosDaOrla(true);
+            canteirosCompletos.TestarCanteirosDaOrla(false);
+            Exigir(canteirosLeves.palmas.SequenceEqual(canteirosCompletos.palmas),"perfis mudaram as palmeiras");
+            Exigir(canteirosLeves.art.rosetas.SequenceEqual(canteirosCompletos.art.rosetas.Where((_,i)=>i%2==0)),
+                "perfil leve alterou o pé principal dos canteiros");
             Console.WriteLine($"Santa Luz: {checagens} verificações de planta. Sem Unity/PhysX.");
         }
     }

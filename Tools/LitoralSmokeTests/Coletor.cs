@@ -7,6 +7,7 @@ namespace UnityEngine
     {
         public static Vector3 up => new(0,1,0);
         public static Vector3 zero => new();
+        public static Vector3 one => new(1,1,1);
         public static Vector3 forward => new(0,0,1);
         public static Vector3 back => new(0,0,-1);
         public static Vector3 right => new(1,0,0);
@@ -48,18 +49,19 @@ namespace UnityEngine
         public Transform transform = new();
         public T AddComponent<T>() where T:new() => new();
     }
-    internal struct Quaternion
+    internal readonly record struct Quaternion(float Yaw)
     {
         public static Quaternion identity => new();
+        public static Quaternion Euler(float x,float y,float z) => new(y);
         public static Quaternion LookRotation(Vector3 d, Vector3 cima)
         {
             if (!float.IsFinite(d.magnitude) || d.magnitude<.0001f) throw new Exception("Eixo degenerado");
             return new();
         }
     }
-    internal readonly record struct Matrix4x4(Vector3 P, Vector3 S)
+    internal readonly record struct Matrix4x4(Vector3 P, Vector3 S, float Yaw)
     {
-        public static Matrix4x4 TRS(Vector3 p,Quaternion giro,Vector3 s) => new(p,s);
+        public static Matrix4x4 TRS(Vector3 p,Quaternion giro,Vector3 s) => new(p,s,giro.Yaw);
     }
     internal sealed class Mesh
     {
@@ -68,6 +70,7 @@ namespace UnityEngine
         public Vector2[] uv;
         public int[] triangles;
         public void RecalculateNormals() { }
+        public void RecalculateBounds() { }
     }
     internal sealed class MeshFilter { public Mesh sharedMesh; }
     internal static class Application { public static bool isMobilePlatform; }

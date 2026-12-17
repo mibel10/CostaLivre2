@@ -655,7 +655,7 @@ namespace CostaLivre
             for (int lado = -1; lado <= 1; lado += 2)
                 art.Box("Suporte do letreiro de Calado", new(47.44f, 1.15f, 282.5f + lado * 3.4f),
                     new(.24f, 2.3f, .24f), madeira, solid: true);
-            PlacaDeCalado("ORLA DE CALADO", LetreiroDeCalado, 7.38f, 90);
+            PlacaDaOrlaDeCalado();
             // Plantações baixas no lado de terra, fora do passeio e do acesso ao cais.
             for (int i = 0; i < 13; i++)
                 art.Restinga(new Vector3(42.3f - (i % 3) * .24f, .02f, 271.5f + 1.67f * i), i);
@@ -1343,6 +1343,21 @@ namespace CostaLivre
         };
         private static readonly Color AzulCalado = new(.052f, .22f, .27f);
         private static readonly Color EsmalteCalado = new(.23f, .71f, .67f);
+
+        private void PlacaDaOrlaDeCalado()
+        {
+            // O marco olha para o lado de terra. As peças continuam presas à
+            // mesma moldura sólida; não avançam sobre a faixa do passeio.
+            Vector3 face = LetreiroDeCalado;
+            art.BatchDecoration(face + Vector3.right * .072f, new(.15f, 1.04f, 7.38f), EsmalteCalado);
+            art.BatchDecoration(face, new(.042f, .88f, 7.07f), AzulCalado);
+            for (int lado = -1; lado <= 1; lado += 2)
+                art.FrisoDeEsmalteDaOrla(face + new Vector3(-.029f, .03f, lado * 2.99f), EsmalteCalado);
+            art.Sign("ORLA DE CALADO", face + new Vector3(-.042f, .085f, 0),
+                .294f, LinenSign, 90, raised: true);
+            art.Sign("CALADO · LITORAL", face + new Vector3(-.044f, -.245f, 0),
+                .088f, Color.Lerp(EsmalteCalado, LinenSign, .31f), 90);
+        }
 
         private void PlacaDeCalado(string titulo, Vector3 frente, float largura, float yaw)
         {

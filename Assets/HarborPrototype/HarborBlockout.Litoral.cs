@@ -46,6 +46,46 @@ namespace CostaLivre
             return forma;
         }
 
+        private Mesh esmalteDaOrla;
+
+        // Um mesmo par de linhas recortadas para os dois frisos. Conserva
+        // a célula e o material dos antigos traços verticais da placa.
+        internal void FrisoDeEsmalteDaOrla(Vector3 centro, Color cor)
+        {
+            if (esmalteDaOrla == null)
+            {
+                esmalteDaOrla = DesenharEsmalteDaOrla();
+                models.Add(esmalteDaOrla);
+            }
+            modulosUrbanos.Add((centro, esmalteDaOrla,
+                Matrix4x4.TRS(centro, Quaternion.Euler(0,90,0), Vector3.one),
+                SolidMaterial(cor, Finish.Standard)));
+        }
+
+        private static Mesh DesenharEsmalteDaOrla()
+        {
+            const int segmentos = 8, linha = (segmentos + 1) * 2;
+            var pontos = new Vector3[2 * linha];
+            var indices = new int[2 * segmentos * 6];
+            for (int onda = 0; onda < 2; onda++)
+                for (int i = 0; i <= segmentos; i++)
+                {
+                    float u = (float)i / segmentos;
+                    float x = (u - .5f) * .88f, y = Mathf.Sin(u * 2 * Mathf.PI) * .065f + (onda - .5f) * .145f;
+                    int a = onda * linha + i * 2;
+                    pontos[a] = new(x, y - .024f, 0);
+                    pontos[a + 1] = new(x, y + .024f, 0);
+                    if (i == segmentos) continue;
+                    int b = (onda * segmentos + i) * 6;
+                    indices[b] = a; indices[b+1] = a+1; indices[b+2] = a+2;
+                    indices[b+3] = a+2; indices[b+4] = a+1; indices[b+5] = a+3;
+                }
+            var malha = new Mesh { name = "Orla de Calado · esmalte ondulado", vertices = pontos, triangles = indices };
+            malha.RecalculateNormals();
+            malha.RecalculateBounds();
+            return malha;
+        }
+
         // Construção anterior a FinishDecoration: mesmo lote por célula e
         // descarte da cidade. Nenhum GameObject de decoração por gomo ou ripa.
         internal void FusteLitoral(Vector3 baseDoPilar, float raio, float altura, Color cor,

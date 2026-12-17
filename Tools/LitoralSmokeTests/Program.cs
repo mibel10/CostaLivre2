@@ -21,6 +21,23 @@ soLeito.LeitoDeAreia(new(0,0,0), new(10,0,0), Vector3.back, new(.7f,.6f,.4f));
 CostaHudLayout.Atual = CostaHudLayout.Plataforma.Padrao;
 if (soLeito.models.Count!=0 || soLeito.colisoes.Count!=0)
     throw new Exception("Alocação visual de leito no mobile ou Xbox");
+var letreiro = new HarborBlockout();
+var esmalte = new Color(.23f, .71f, .67f);
+letreiro.FrisoDeEsmalteDaOrla(new(47.271f,2.86f,279.51f), esmalte);
+letreiro.FrisoDeEsmalteDaOrla(new(47.271f,2.86f,285.49f), esmalte);
+var ondas = letreiro.models.Single();
+if (letreiro.modulosUrbanos.Count != 2 || letreiro.colisoes.Count != 0 ||
+    ondas.vertices.Length != 36 || ondas.triangles.Length != 96 ||
+    letreiro.modulosUrbanos.Any(o => o.forma != ondas || o.cor != esmalte || o.mundo.Yaw != 90))
+    throw new Exception("O marco deve ter dois frisos no mesmo molde visual de esmalte.");
+for (int i = 0; i < ondas.triangles.Length; i += 3)
+{
+    Vector3 a = ondas.vertices[ondas.triangles[i]];
+    Vector3 ab = ondas.vertices[ondas.triangles[i+1]] - a, ac = ondas.vertices[ondas.triangles[i+2]] - a;
+    if (ab.x*ac.y - ab.y*ac.x >= 0 || a.z != 0 || ab.z != 0 || ac.z != 0)
+        throw new Exception("Onda degenerada, fora da face ou com normal virada para o mar.");
+}
+Console.WriteLine("Orla de Calado: 2 frisos, 32 triângulos por friso, uma malha partilhada e nenhum colisor.");
 Console.WriteLine("Passagens, áreas de destino, pintura viária, faces, orçamento visual e paridade física OK (geometria sem Unity)");
 
 namespace CostaLivre

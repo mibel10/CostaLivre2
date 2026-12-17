@@ -159,7 +159,9 @@ namespace CostaLivre
                     art.MarcarAbrigo(volume.transform.position,p.L,p.P);
                 }
             }
-            art.BatchDecoration(new(29f,2.52f,35.81f),new(6.39f,.42f,.12f),Brisa);
+            // Os dois textos são fixos e desenham o verso. Mantenha o anteparo com eles,
+            // sem fixar no cenário o lote de azulejos da mesma cor e célula.
+            art.Box("Fundo da placa · Linha 02", new(29f,2.52f,35.81f), new(6.39f,.42f,.12f), Brisa, bake:false);
             art.Sign("02    <  PORTO     ·     ORLA  >",new(29f,2.52f,35.74f),.123f,LinenSign);
             art.Sign("02    <  ORLA     ·     PORTO  >",new(29f,2.52f,35.88f),.123f,LinenSign,180);
             art.NeonTrim(new(29f,2.821f,35.714f),new(6.40f,.061f,.053f),NeonGold);

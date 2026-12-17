@@ -63,6 +63,30 @@ exige("if (localPopulation && signal == CostaVidaDaOrla.IndiceSinal)" in trafego
 exige("semaforoOrla.SetActive(localPopulation)" in trafego, "estado visual do sinal")
 ordem(trafego, "private static Vector3[][] BuildLocalRoutes()", "foreach (CostaCity.District district",
       "var laco = CostaVidaDaOrla.Volta", "return routes;")
+
+# A placa separa dois TextMesh com Cull Off. Se o anteparo entrar no lote de
+# detalhes, o descarte desse lote deixa o verso espelhado em cima da frente.
+passagem = ler("CostaCity.Passagem")
+parada = "".join(passagem.split("private void ConstruirParada()")[1].split("private void CalcadaDaOrla")[0].split())
+fundo = re.search(r'art\.Box\("[^"]+",new\(([^)]+)\),new\(([^)]+)\),Brisa,bake:false\);', parada)
+exige(fundo is not None, "anteparo fixo e sem colisão na Linha 02")
+
+
+def vetor(grupo):
+    return tuple(float(v.rstrip("f")) for v in grupo.split(","))
+
+
+x, y, z = vetor(fundo[1])
+largura, altura, espessura = vetor(fundo[2])
+exige(min(largura, altura, espessura) > 0 and y - altura / 2 > 2.25, "passagem sob a placa")
+faces = re.findall(r'art\.Sign\("02<([^"]+)>",new\(([^)]+)\),[\d.]+f,LinenSign(?:,(\d+))?\);', parada)
+exige(len(faces) == 2 and {t: int(g or 0) for t, _, g in faces} == {"PORTO·ORLA": 0, "ORLA·PORTO": 180},
+      "sentido da leitura nas duas calçadas")
+for texto, centro, giro in faces:
+    tx, ty, tz = vetor(centro)
+    folga = (tz - z) * (1 if giro == "180" else -1) - espessura / 2
+    exige((tx, ty) == (x, y) and .005 < folga < .02, "texto fora do anteparo: " + texto)
+
 for nome in ("CostaOrlaPorto", "CostaCity.Passagem", "CostaVidaDaOrla", "CostaLinha02", "HarborRunLinha02", "CostaMarcaLinha02",
              "CostaPercursoOrlaQA", "HarborRunOrlaQA"):
     meta = (root / f"{nome}.cs.meta").read_text(encoding="utf-8-sig")

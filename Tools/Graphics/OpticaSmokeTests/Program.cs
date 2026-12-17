@@ -152,12 +152,61 @@ float saltoNovo = MathF.Abs(MareDaOrla(24f - passoNoturno,0f) - MareDaOrla(0f,0f
 Check(saltoAnterior > .074f && saltoNovo < .000072f, "travessia em um passo noturno de 60 Hz");
 Console.WriteLine($"Passo na meia-noite: altura {saltoAnterior*1000:F4} → {saltoNovo*1000:F4} mm; "
     + $"espuma {saltoAnterior*4000:F4} → {saltoNovo*4000:F4} mm (antes do envio ao material).");
+// Fase circular: 0,999 → 0,001 é um avanço de 0,002, não um recuo de 0,998.
+static float DeltaCiclo(float a, float b) => MathF.Abs((a - b) - MathF.Round(a - b));
+float picoAntigo = 0f, picoNovo = 0f;
+foreach (int hz in new[]{ 15, 30, 60, 120 })
+foreach (int partida in new[]{ 0, 600, 1200, 3600, 21600 })
+{
+    float ultimaChuva = 0f, ultimoTempo = partida;
+    var relogio = new RelogioDaEspuma(default, CenaDaAgua.Solo, partida, 0f);
+    for (int i = 1; i <= 16 * hz; ++i)
+    {
+        float tempo = partida + i / (float)hz;
+        float chuva = 1f - MathF.Abs(1f - i / (8f * hz));
+        float passo = (tempo - ultimoTempo) * relogio.Ritmo;
+        float antesDaTroca = relogio.FaseEm(tempo);
+        float anterior = relogio.FaseEm(ultimoTempo);
+        if (MathF.Abs(ultimaChuva - chuva) >= .002f)
+        {
+            picoAntigo = MathF.Max(picoAntigo, DeltaCiclo(tempo * (.25f + ultimaChuva * .17f),
+                tempo * (.25f + chuva * .17f)));
+            relogio = new RelogioDaEspuma(relogio, CenaDaAgua.Solo, tempo, chuva);
+            ultimaChuva = chuva;
+        }
+        float atual = relogio.FaseEm(tempo);
+        picoNovo = MathF.Max(picoNovo, DeltaCiclo(antesDaTroca, atual));
+        Check(DeltaCiclo(atual, anterior + passo) < .0011f, "chuva não reposiciona a crista");
+        Check(MathF.Abs(relogio.Ritmo - (.25f + ultimaChuva * .17f)) < .000001f, "velocidade de chuva");
+        ultimoTempo = tempo;
+    }
+}
+Check(picoAntigo > .40f && picoNovo == 0f, "trocas de velocidade sem salto instantâneo");
+Console.WriteLine($"Pico de salto ao trocar chuva, em ciclos: {picoAntigo:F6} → {picoNovo:F6}.");
+Check(CenaDoMar(true,false,true,false) == CenaDaAgua.Capa &&
+    CenaDoMar(true,true,false,false) == CenaDaAgua.Solo &&
+    CenaDoMar(false,false,true,false) == CenaDaAgua.Rede &&
+    CenaDoMar(true,true,false,true) == CenaDaAgua.Replay, "a pausa não inicia outra cena");
+foreach (var cena in new[]{CenaDaAgua.Solo, CenaDaAgua.Replay, CenaDaAgua.Rede, CenaDaAgua.Capa})
+{
+    var espuma = new RelogioDaEspuma(default, cena, 0f, .5f);
+    var chuva = new RelogioDaEspuma(espuma, cena, 7f, 1f);
+    var pausa = new RelogioDaEspuma(chuva, cena, 7f, 0f);
+    Check(pausa.Fase == chuva.Fase && pausa.Fase > 0f, "troca de chuva com relógio pausado");
+    var retorno = new RelogioDaEspuma(pausa, cena, 1f, .5f);
+    Check(retorno.Inicio == 0f && retorno.Fase == 0f, "relógio da cena reiniciado");
+    var destino = cena == CenaDaAgua.Solo ? CenaDaAgua.Replay : CenaDaAgua.Solo;
+    var corte = new RelogioDaEspuma(chuva, destino, 35f, 0f);
+    Check(corte.Inicio == 0f && corte.Fase == 0f && corte.FaseEm(35f) == .75f, "sem fase herdada");
+}
 float acumulado = 0f;
+RelogioDaEspuma testeDaOnda = default;
 long antes = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 60000; i++)
 {
     float d = (i % 1200) * .1f;
-    acumulado += PesoDaBruma(d*d, (i & 1) == 0) + PesoDoAsfalto(d, 0f, 1f) +
+    testeDaOnda = new RelogioDaEspuma(testeDaOnda, CenaDaAgua.Solo, i / 60f, d / 120f);
+    acumulado += testeDaOnda.Fase + PesoDaBruma(d*d, (i & 1) == 0) + PesoDoAsfalto(d, 0f, 1f) +
         PesoDoEscape(d*d, -d, 2f) + FaixaDaNevoa(900f, d / 120f, false).Fim + MareDaOrla(d / 5f, d / 120f);
 }
 long alocados = GC.GetAllocatedBytesForCurrentThread() - antes;

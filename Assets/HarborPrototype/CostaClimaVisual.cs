@@ -30,6 +30,44 @@ namespace CostaLivre
             return MathF.Sin(h * (MathF.PI / 6.2f)) * .19f + Unidade(chuva) * .08f;
         }
 
+        internal enum CenaDaAgua : byte { Capa, Solo, Rede, Replay }
+
+        internal static CenaDaAgua CenaDoMar(bool menu, bool pausa, bool rede, bool replay) =>
+            menu && !pausa ? CenaDaAgua.Capa : rede ? CenaDaAgua.Rede :
+            replay ? CenaDaAgua.Replay : CenaDaAgua.Solo;
+
+        // A chuva controla ciclos por segundo, não a distância percorrida
+        // desde o início do jogo. Trocar a velocidade no instante da onda
+        // preserva a posição da crista, inclusive nas sessões longas.
+        internal readonly struct RelogioDaEspuma
+        {
+            internal readonly CenaDaAgua Cena;
+            internal readonly float Inicio, Fase, Ritmo;
+
+            internal RelogioDaEspuma(RelogioDaEspuma anterior, CenaDaAgua cena, float tempo, float chuva)
+            {
+                Cena = cena;
+                Ritmo = .25f + Unidade(chuva) * .17f;
+                if (anterior.Ritmo > 0f && cena == anterior.Cena &&
+                    float.IsFinite(tempo) && tempo >= anterior.Inicio)
+                {
+                    Inicio = tempo;
+                    Fase = anterior.FaseEm(tempo);
+                }
+                else
+                {
+                    // Na capa, partida ou replay novo, não herdar a chuva da cena anterior.
+                    Inicio = Fase = 0f;
+                }
+            }
+
+            internal float FaseEm(float tempo)
+            {
+                float acumulada = (tempo - Inicio) * Ritmo + Fase;
+                return acumulada - MathF.Floor(acumulada);
+            }
+        }
+
         // Chuva do porto: mesmo centro e mesma faixa para o asfalto e os
         // pneus. O segundo jogador local pode estar do outro lado da cidade.
         internal static float TemporalNaOrla(float intensidade, float x, float z)

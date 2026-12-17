@@ -7,6 +7,7 @@ Shader "CostaLivre/CoastalWater"
         _Sky ("Sky reflection", Color) = (0.30, 0.71, 0.86, 1)
         _Daylight ("Daylight", Range(0, 1)) = 1
         _Coast ("Maré, chuva, detalhe e hora azul", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _CostaEspuma ("Tempo, fase, ciclos por segundo", Vector) = (0, 0, .25, 0)
     }
 
     SubShader
@@ -36,6 +37,7 @@ Shader "CostaLivre/CoastalWater"
                 half4 _Sky;
                 half _Daylight;
                 float4 _Coast;
+                float4 _CostaEspuma;
             CBUFFER_END
 
             // Paleta por clima; o ângulo de reflexão pertence a cada câmera.
@@ -72,7 +74,7 @@ Shader "CostaLivre/CoastalWater"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
-                half fog : TEXCOORD2;
+                half2 fogECiclo : TEXCOORD2;
             };
 
             Varyings Vertex(Attributes input)
@@ -83,7 +85,10 @@ Shader "CostaLivre/CoastalWater"
                 output.positionCS = TransformWorldToHClip(world);
                 output.positionWS = world;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                output.fog = ComputeFogFactor(output.positionCS.z);
+                // O relógio é comum à malha inteira. Reduzir a [0,1) em float
+                // antes de empacotar junto à névoa; não calcular por pixel.
+                float ciclo = (_Time.y - _CostaEspuma.x) * _CostaEspuma.z + _CostaEspuma.y;
+                output.fogECiclo = half2(ComputeFogFactor(output.positionCS.z), (half)frac(ciclo));
                 return output;
             }
 
@@ -157,7 +162,7 @@ Shader "CostaLivre/CoastalWater"
                             * smoothstep(-0.42, 0.70, trace);
                         if (_Coast.z > 0.0)
                         {
-                            float rise = frac(time * (0.25 + _Coast.y * 0.17) + z * 0.042 + 0.08 * pulse);
+                            float rise = frac(input.fogECiclo.y + z * 0.042 + 0.08 * pulse);
                             float linhaDaOnda = 2.65 - rise * 1.90 + pulse * 0.47;
                             float wake = 1.0 - smoothstep(0.09, 0.44 + rise * 0.25, abs(d - linhaDaOnda));
                             espuma += wake * smoothstep(0.04, 0.37, rise) * (1.0 - smoothstep(0.73, 1.0, rise))
@@ -210,7 +215,7 @@ Shader "CostaLivre/CoastalWater"
                         _Shallow.rgb * (1 - transmitida) * (_Daylight * .50 + .09), visibilidade);
                 }
                 #endif
-                return half4(MixFog(color, input.fog), 1.0h);
+                return half4(MixFog(color, input.fogECiclo.x), 1.0h);
             }
             ENDHLSL
         }

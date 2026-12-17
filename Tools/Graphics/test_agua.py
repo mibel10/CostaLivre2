@@ -55,6 +55,21 @@ class Agua(unittest.TestCase):
             fallback = base * ganho * (1 - f) + ceu * ganho * f + brilho * ganho
             self.assertAlmostEqual(fallback, antigo)
 
+    def test_ritmo_da_espuma_so_muda_na_publicacao_do_clima(self):
+        jogo = PASTA.parents[1]
+        bloco = (jogo / 'HarborBlockout.cs').read_text(encoding='utf-8-sig')
+        partida = (jogo / 'HarborRun.cs').read_text(encoding='utf-8-sig')
+        self.assertIn('CenaDoMar(inMenu, pauseMenu, rede, suspendedCampaign != null)', partida)
+        self.assertIn('if (novaCena || rain != lastCoast.y)', bloco)
+        self.assertIn('RelogioDaEspuma(espuma, cena, Time.time, rain)', bloco)
+        self.assertIn('new Vector4(espuma.Inicio, espuma.Fase, espuma.Ritmo, 0f)', bloco)
+        vertice, pixel = MAR.split('half4 Fragment(', 1)
+        self.assertIn('(_Time.y - _CostaEspuma.x) * _CostaEspuma.z + _CostaEspuma.y', vertice)
+        self.assertIn('(half)frac(ciclo)', vertice)
+        self.assertNotIn('_CostaEspuma', pixel)
+        self.assertIn('frac(input.fogECiclo.y + z * 0.042 + 0.08 * pulse)', pixel)
+        self.assertIn('MixFog(color, input.fogECiclo.x)', pixel)
+
     def test_corte_na_praia(self):
         corte = float(re.search(r'bool praia = abs\(d\) < ([0-9.]+)', MAR)[1])
         # Limites globais para seno em [-1,1], chuva e rise em [0,1].

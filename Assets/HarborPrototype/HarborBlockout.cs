@@ -61,6 +61,8 @@ namespace CostaLivre
         // Consultar coordenadas do mapa na autoridade não deve inicializar shaders.
         private readonly int CoastWater = Shader.PropertyToID("_Coast");
         private readonly int CoastDaylight = Shader.PropertyToID("_Daylight");
+        private readonly int faseDaOnda = Shader.PropertyToID("_CostaEspuma");
+        private CostaClimaVisual.RelogioDaEspuma espuma;
         private float waterDaylight = float.NaN;
         private Vector4 lastCoast;
         private bool waterInitialized, waterOptica;
@@ -1857,7 +1859,7 @@ namespace CostaLivre
             SetSurfaceWetness(wetness);
         }
 
-        internal void SetWaterDaylight(float hour, float rain, int preset)
+        internal void SetWaterDaylight(float hour, float rain, int preset, CostaClimaVisual.CenaDaAgua cena)
         {
             ventoDaOrla = Mathf.Clamp01(rain);
             if (water == null)
@@ -1867,10 +1869,17 @@ namespace CostaLivre
             float detail = preset > 1 ? 1f : 0f;
             float azul = HarborDaylight.HoraAzul(hour);
             // Compare against the last value sent, so tiny frame deltas still accumulate.
-            if (!waterInitialized || Mathf.Abs(lastCoast.x - tide) >= .002f ||
+            bool novaCena = !waterInitialized || cena != espuma.Cena;
+            if (novaCena || Mathf.Abs(lastCoast.x - tide) >= .002f ||
                 Mathf.Abs(lastCoast.y - rain) >= .002f || lastCoast.z != detail ||
                 Mathf.Abs(lastCoast.w - azul) >= .005f)
             {
+                if (novaCena || rain != lastCoast.y)
+                {
+                    // _Time.y da URP em Play usa o mesmo relógio escalado de Time.time.
+                    espuma = new CostaClimaVisual.RelogioDaEspuma(espuma, cena, Time.time, rain);
+                    water.SetVector(faseDaOnda, new Vector4(espuma.Inicio, espuma.Fase, espuma.Ritmo, 0f));
+                }
                 lastCoast = new Vector4(tide, rain, detail, azul);
                 water.SetVector(CoastWater, lastCoast);
                 waterInitialized = true;

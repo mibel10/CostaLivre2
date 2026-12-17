@@ -429,17 +429,19 @@ namespace CostaLivre
 
             // Depois que a mistura termina, só a trilha ativa tem peso. A
             // avaliação do grafo, o relógio do clipe e a pose não são pulados.
-            // A transição (inclusive snap) ainda escreve todos os pesos uma
-            // vez ao chegar em 1; ReporRigDoOcupante também publica os pesos iniciais.
+            // A primeira publicação é completa. Nas transições, um canal que
+            // começou em zero e não é o destino permanece em zero; não há
+            // tolerância aqui, pois até um peso residual precisa chegar ao fim.
             int fim = atualizarPesos ? tracks.Length : requested + 1;
             for (int i = atualizarPesos ? 0 : requested; i < fim; i++)
             {
-                if (!tracks[i].IsValid())
-                    continue;
-
                 bool selected = i == requested;
+                // Em regime estável só entra a trilha já validada na chamada.
+                // Na troca (incluindo a montagem do rolamento), revalidar.
                 if (atualizarPesos)
                 {
+                    if (!selected && blendFrom[i] == 0f && pesosPublicados) continue;
+                    if (!tracks[i].IsValid()) continue;
                     float weight = Mathf.Lerp(blendFrom[i], selected ? 1 : 0, eased);
                     mixer.SetInputWeight(i, weight);
                     if (!selected && weight <= 0)

@@ -27,7 +27,8 @@ internal sealed class Trilha
     internal bool Valida = true;
     internal double Tempo;
     internal int Tempos;
-    internal bool IsValid() => Valida;
+    internal long Consultas;
+    internal bool IsValid() { Consultas++; return Valida; }
     internal void SetTime(double t) { Tempo = t; Tempos++; }
 }
 internal sealed class Mixer
@@ -61,11 +62,18 @@ internal abstract class Estado
     protected float Clock => phases[(int)activeMotion];
     internal long Escritas => mixer.Escritas;
     internal long Leituras => clips.Sum(c=>c.Leituras);
+    internal long Consultas => tracks.Sum(t=>t.Consultas);
     internal void Configurar(bool reborn, bool marcha, float fase)
     { passadasReborn = reborn; marchando = marcha; cicloDeApoio = fase; }
     internal void Validar(bool salto) => tracks[(int)Motion.Jump].Valida=salto;
     protected static bool IsGait(Motion m) => m is Motion.Walk or Motion.Run;
-    protected void PrepareRollTrack() => rollMixer.Valido = true;
+    protected void PrepareRollTrack()
+    {
+        rollMixer.Valido = true;
+#if TRILHAS
+        if (falhaMontagem) tracks[(int)Motion.Roll].Valida = false;
+#endif
+    }
     protected void ClearFootContacts() {}
     internal abstract void Animar(Motion motion,float cycleSpeed,float progress,bool snap,float tempoAmostrado);
 
@@ -84,6 +92,10 @@ internal abstract class Estado
 
     internal bool Igual(Estado b)
     {
+#if TRILHAS
+        if (pesosPublicados != b.pesosPublicados || misturandoPassadasLivres != b.misturandoPassadasLivres ||
+            !blendFrom.AsSpan().SequenceEqual(b.blendFrom)) return false;
+#endif
         if (activeMotion != b.activeMotion || blend!=b.blend || gaitSpeed!=b.gaitSpeed ||
             rollMixer.Valido!=b.rollMixer.Valido ||
             rollAfterBadKey.Tempo!=b.rollAfterBadKey.Tempo || rollAfterBadKey.Tempos!=b.rollAfterBadKey.Tempos)
@@ -298,6 +310,37 @@ internal abstract class Estado
             preciso.Avancar(true, -1f, .01f, out _, out _) == -1f, "pose final duplicada por arredondamento");
     }
 
+#if TRILHAS
+    private bool falhaMontagem;
+
+    private static void ConferirTrilhas()
+    {
+        // Uma contribuição ínfima ainda aparece no relógio que guia o pé.
+        Estado a = new Antes(), b = new Depois();
+        foreach (Estado ator in new[] { a, b })
+        {
+            ator.Reiniciar();
+            long iniciais = ator.Escritas;
+            ator.Animar(Motion.Idle, 1f, -1f, false, 1f / 60f);
+            Exigir(ator.Escritas - iniciais == ator.tracks.Length, "Primeira publicação incompleta");
+            ator.mixer.SetInputWeight(1, 1e-7f);
+        }
+        for (int i = 0; i < 26; i++)
+        {
+            a.Animar(Motion.Run, 1f, -1f, false, 1f / 60f);
+            b.Animar(Motion.Run, 1f, -1f, false, 1f / 60f);
+            Exigir(a.Igual(b), "Descartou peso residual no quadro " + i);
+            if (i == 0) Exigir(b.mixer.Pesos[1] > 0 && b.tracks[1].Tempos == 1, "Sem resíduo inicial");
+        }
+        Exigir(b.mixer.Pesos[1] == 0f, "Não concluiu a mistura");
+        a.falhaMontagem = b.falhaMontagem = true;
+        a.Animar(Motion.Roll, 1f, .42f, true, 1f / 60f);
+        b.Animar(Motion.Roll, 1f, .42f, true, 1f / 60f);
+        Exigir(a.Igual(b) && b.tracks[4].Tempos == 0, "Trilha invalidada durante a montagem");
+        Console.WriteLine("Peso de 1e-7 mantido até o fim; revalidação após remontar a cambalhota.");
+    }
+#endif
+
     internal static void Main()
     {
         ConferirPassadas();
@@ -306,6 +349,10 @@ internal abstract class Estado
 #if !SO_TROCAS
         int verificadas=0;
         long antes=0,depois=0, leiturasAntes=0, leiturasDepois=0;
+#if TRILHAS
+        ConferirTrilhas();
+        long consultasA=0, consultasB=0;
+#endif
         for (int seed=0;seed<12;seed++)
         {
             var rng=new Random(881+seed);
@@ -324,15 +371,20 @@ internal abstract class Estado
                 b.Configurar(seed%3==0,f%31>7,fase);
                 float speed=.5f+(f%27)/21f;
                 float progress=m>=Motion.Jump ? fase : f%3==0 ? -1 : fase;
+#if !TRILHAS
                 // Na prova histórica de equivalência do cache, só compare
                 // marchas com relógio prescrito. O relógio livre mudou de
                 // propósito e é validado acima com as duas famílias de clipes.
                 if (IsGait(m) && !a.marchando) progress = fase;
+#endif
                 a.Animar(m,speed,progress,snap,dt);
                 b.Animar(m,speed,progress,snap,dt);
                 Exigir(a.Igual(b),$"Mistura, fase ou avaliação divergente: caso {seed}, quadro {f}.");
                 verificadas++;
             }
+#if TRILHAS
+            consultasA+=a.Consultas; consultasB+=b.Consultas;
+#endif
             antes+=a.Escritas; depois+=b.Escritas;
             leiturasAntes+=a.Leituras; leiturasDepois+=b.Leituras;
         }
@@ -341,15 +393,24 @@ internal abstract class Estado
         x.Animar(Motion.Idle,1,-1,false,1f/60);
         y.Animar(Motion.Idle,1,-1,false,1f/60);
         long x0=x.Escritas,y0=y.Escritas;
+#if TRILHAS
+        long c0=x.Consultas,c1=y.Consultas;
+#endif
         for (int i=0;i<6000;i++)
         {
             x.Animar(Motion.Idle,1,-1,false,1f/60);
             y.Animar(Motion.Idle,1,-1,false,1f/60);
         }
         Exigir(x.Igual(y),"Relógio de repouso divergiu.");
-        Exigir(x.Escritas-x0==30000 && y.Escritas-y0==0,"Chamadas redundantes no estado estável.");
         Exigir(depois<antes,"A nova mistura não reduziu escritas.");
+#if TRILHAS
+        Exigir(x.Escritas==x0 && y.Escritas==y0 && leiturasAntes==0 && leiturasDepois==0,"Regressão no cache.");
+        Exigir(x.Consultas-c0==12000 && y.Consultas-c1==6000 && consultasB<consultasA,"Validação duplicada ou ausente.");
+        Console.WriteLine($"Trilhas: {consultasA:N0} → {consultasB:N0} consultas de validade; repouso estável 12.000 → 6.000.");
+#else
+        Exigir(x.Escritas-x0==30000 && y.Escritas-y0==0,"Chamadas redundantes no estado estável.");
         Exigir(leiturasAntes>0 && leiturasDepois==0,"A duração é lida uma vez por asset, fora da amostra.");
+#endif
         Console.WriteLine($"Durações: {leiturasAntes:N0} → {leiturasDepois:N0} leituras na amostra.");
         Console.WriteLine($"Mistura: {verificadas} quadros iguais; {antes:N0} → {depois:N0} chamadas de escrita de peso.");
         Console.WriteLine($"Repouso: {x.Escritas-x0:N0} → {y.Escritas-y0:N0} escritas em 6.000 quadros; fases/tempos iguais.");

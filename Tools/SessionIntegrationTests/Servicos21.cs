@@ -84,6 +84,31 @@ namespace CostaLivre
                 l.Par(1).Servico21.Veiculo == id, "plantão aceita a ambulância de serviço");
             Verificar(peer.Account.cash == saldo && peer.Account.ownedVehicles == posse &&
                 !CostaPostosVeiculares.Civil(id), "empréstimo sem cobrança, compra nem alteração da frota civil");
+
+            for (int i = 0; i < 3; ++i)
+            {
+                // A física fornece estas poses ao host em Player; o fixture
+                // fixa apenas esse estado para percorrer o fluxo real de Use.
+                int etapa = i;
+                Vector3 ponto = CostaServicos21.Alvo(CostaServicos21.Emergencia, peer.Servico21.Rota, etapa);
+                ambulancia.pos = peer.Pose.pos = ponto;
+                ambulancia.speed = 0f;
+                l.Host.sceneVehicles[id].SetAuthoritativePose(ponto, ambulancia.yaw);
+                peer.Pose.revision++;
+                l.Esperar(() => cliente.Servico21Recebido is { a: 1 } vista && vista.e == etapa &&
+                    cliente.CarRelevant(id), "ambulância recebe a etapa " + etapa, prepararPose: ManterHost);
+                cliente.Request("prof_servico_usar", etapa);
+                l.Esperar(() => cliente.Servico21Recebido.e > etapa, "host confirma a etapa " + etapa,
+                    prepararPose: ManterHost);
+            }
+            l.Esperar(() => cliente.Servico21Recebido.f == (int)FaseServico21.Concluida,
+                "ambulância conclui a entrega hospitalar", prepararPose: ManterHost);
+            var reaberta = new CostaLedger(l.caminho).Get(peer.Account.key);
+            Verificar(reaberta.cash == saldo + CostaServicos21.PremioEmergencia && reaberta.ownedVehicles == posse &&
+                ambulancia.driver == cliente.Local.id, "pagamento do plantão sem compra ou reassento");
+
+            static void ManterHost(int i, Avatar pose) { if (i == 1) pose.revision = -1; }
+
         }
 
         private static void TestarServico21NaSala(RedeKcp rede)

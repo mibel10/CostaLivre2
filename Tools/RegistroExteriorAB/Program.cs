@@ -11,6 +11,7 @@ foreach (bool leve in new[] { true, false })
 {
     var cidade = new Banco.CostaCity(leve);
     foreach (float _ in cidade.MontarPistas(new())) { }
+    if (cidade.art.Pocas != 4) throw new Exception("Faltou uma das quatro depressões no final da rodovia");
     var lotes = cidade.art.Agrupar(raiz);
     int n = lotes.Sum(d => d.Fontes.Length);
     lotesRodovia += lotes.Count;

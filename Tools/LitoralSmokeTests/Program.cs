@@ -5,6 +5,11 @@ var completo = new CostaCity().Validar(true);
 var leve = new CostaCity { RuaLeve=true }.Validar(false);
 if (!completo.colisoes.SequenceEqual(leve.colisoes) || !completo.pisos.SequenceEqual(leve.pisos))
     throw new Exception("Perfil visual alterou o mundo físico");
+if (!completo.marcas.SequenceEqual(leve.marcas) || completo.marcas.Any(m => m.l <= 0 || m.f <= 0 ||
+    !float.IsFinite(m.p.x + m.p.y + m.p.z + m.giro)) ||
+    completo.marcas.Count(m => m.tipo == HarborBlockout.Marca.Poca) != 4 ||
+    completo.marcas.Count(m => m.tipo == HarborBlockout.Marca.Contato) != 6)
+    throw new Exception("Marcas da rodovia ou dos bancos dos parques");
 if (completo.modulosUrbanos.Count<=leve.modulosUrbanos.Count || completo.detalhes<=leve.detalhes)
     throw new Exception("Sem redução visual no perfil leve");
 var soLeito = new HarborBlockout();

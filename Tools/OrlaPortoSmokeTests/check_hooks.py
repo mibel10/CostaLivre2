@@ -30,7 +30,9 @@ def ordem(fonte, *itens):
 
 
 hud = jogo[jogo.index("Vector3? missionLocation = CheckpointDaTemporada"):]
-ordem(hud, "DestinoDaAbertura ??", "cityMap.Waypoint ?? missionLocation", "if (AberturaAtiva)",
+ordem(hud, "DestinoDaAbertura ??", "pontoDaMissao = missionLocation ??",
+      "CostaRadar.Destinos(obrigatorio, cityMap.Waypoint, pontoDaMissao)", "destination = navegacao.Principal;",
+      "if (AberturaAtiva)",
       "else if (chamado.Ativo)", "else if (FreteAtivo)", "objective = sideJobs.HudStatus;",
       "objective = cityMap.WaypointTitle;", "else if (DestinoLinha02.HasValue)", "objective = ObjetivoLinha02();")
 ordem(jogo, "private Vector3? MissionLocation()", "if (DestinoFrete is Vector3", "if (AlvoInvestigacao is Vector3",

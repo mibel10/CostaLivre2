@@ -35,7 +35,8 @@ using UnityEngine;
 namespace CostaLivre;
 internal sealed partial class CostaCity
 {
-''' + recorte('CostaCity', 'internal static readonly Vector3 Hotel', 'internal const int RegiaoCalado') +
+''' + recorte('CostaCity', 'internal static readonly Vector3 Hotel', 'internal static readonly District[] Districts') +
+        recorte('CostaCity', 'internal static readonly District[] Districts', '        };') + '        };\n' +
         recorte('CostaCity', 'private static bool PontoNoRetangulo', 'private void Mark(') +
         recorte('CostaCity.Orla', 'private static bool PintarTravessa', 'private void PlantarJuntoAoMercado') +
         '}\n', encoding='utf-8')

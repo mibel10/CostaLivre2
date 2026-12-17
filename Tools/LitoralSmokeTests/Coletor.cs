@@ -106,6 +106,9 @@ namespace CostaLivre
         internal readonly List<(float x,float z,float largura,float fundo)> tinta = new();
         internal readonly List<(string nome,CostaAcousticScene.Floor piso)> pisos = new();
         internal readonly List<(string texto,Vector3 p)> placas = new();
+        internal enum Marca { Contato, Poca }
+        internal readonly List<(Marca tipo, Vector3 p, float l, float f, float giro)> marcas = new();
+        public void ImprimirRua(Marca marca, Vector3 p, float l, float f, float giro=0) => marcas.Add((marca,p,l,f,giro));
         internal int detalhes;
         public GameObject Box(string nome, Vector3 p,Vector3 s,Color cor,bool solid=false,string surface=null,Vector2 tiling=default)
         {

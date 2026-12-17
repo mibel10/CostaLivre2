@@ -32,8 +32,18 @@ namespace Banco
             return true;
         }
     }
+    internal static class HarborBlockout { internal enum Marca { Poca } }
     internal sealed class Arte
     {
+        // Impressões são GameObjects, não os quads de modulosUrbanos.
+        // Contar separadamente, sem adulterar o grupo de fontes do ensaio.
+        internal int Pocas { get; private set; }
+        internal void ImprimirRua(HarborBlockout.Marca marca, Vector3 p, float l, float f, float giro)
+        {
+            if (marca != HarborBlockout.Marca.Poca || l <= 0 || f <= 0 || !float.IsFinite(p.x + p.y + p.z + giro))
+                throw new InvalidOperationException("Marca da rodovia inválida");
+            Pocas++;
+        }
         private readonly Dictionary<(int, int, int), Malha> modelos = new();
         private readonly Dictionary<(Color, string), Tinta> cores = new();
         private readonly Malha cubo = new(24, new Bounds(Vector3.zero, Vector3.one), 36);

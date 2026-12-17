@@ -61,7 +61,8 @@ def rodovia():
     }
     definicoes = "\n".join(re.search(r"^ *[^\n;]+\b" + nome + r" = [^\n;]+;",
                                      fonte, re.M).group(0) for nome, fonte in campos.items())
-    distritos = trecho(cidade, "        internal sealed class District", "        internal const int RegiaoCalado")
+    # Só a classe e os dados; referências de cena após o vetor não pertencem ao coletor.
+    distritos = trecho(cidade, "        internal sealed class District", "        };") + "        };"
     vias = (GAME / "CostaCity.Rodovia.cs").read_text(encoding="utf-8").replace(
         "namespace CostaLivre", "namespace Banco").replace(
         "private IEnumerable<float> MontarPistas", "internal IEnumerable<float> MontarPistas")

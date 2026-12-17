@@ -21,7 +21,7 @@ namespace CostaLivre
             0 => L("Taxi driver", "Taxista"),
             1 => L("Courier", "Entregador"),
             2 => L("Private driver", "Motorista particular"),
-            3 => L("Freight driver", "Caminhoneiro · Carga leve"),
+            3 => L("Freight driver", "Caminhoneiro"),
             4 => L("Tow operator", "Guincho"),
             5 => L("Mechanic", "Mecânico"),
             _ => L("Emergency response", "Serviços de emergência")
@@ -32,8 +32,8 @@ namespace CostaLivre
             0 => L("Stop for a fare and take the passenger to the destination.", "Pare para pegar um passageiro e leve-o ao destino."),
             1 => L("Pick up packages and reach their addresses on time.", "Pegue as encomendas e chegue aos endereços a tempo."),
             2 => L("Pick up a client and prioritize a smooth ride.", "Busque o cliente e priorize uma direção suave."),
-            3 => L("Load cargo at the depot and deliver it in a utility vehicle.", "Carregue no pátio e faça o frete com um utilitário."),
-            4 => L("Recover a vehicle and take it to the service yard.", "Recolha um veículo e leve-o ao pátio de serviço."),
+            3 => L("Load at the depot and deliver in the truck or a utility vehicle.", "Carregue no pátio e entregue com o caminhão ou um utilitário."),
+            4 => L("Take recovery jobs or tow an owned car with permission.", "Faça resgates ou use o guincho para mover um carro autorizado."),
             5 => L("Take on a roadside repair assignment.", "Aceite um chamado de reparo na rua."),
             _ => L("Borrow the ambulance and bring the patient to the hospital.", "Pegue a ambulância e leve o paciente ao hospital.")
         };

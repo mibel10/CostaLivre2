@@ -213,6 +213,8 @@ namespace CostaLivre
             internal void ResetCombat() { }
             internal void SetDamage(Vector2 v) { }
             internal bool PodeRestaurarEm(Vector3 p, Quaternion r, Collider jogador) => true;
+            internal bool TravarTrajetoGuincho;
+            internal bool TrajetoLivre(Vector3 de, Vector3 ate, Quaternion inicio, Quaternion fim) => !TravarTrajetoGuincho;
             internal bool CorrigirEncaixe(Vector3 p, Quaternion r, out Vector3 destino)
             {
                 destino = p;

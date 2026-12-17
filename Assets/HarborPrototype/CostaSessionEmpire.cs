@@ -256,7 +256,7 @@ namespace CostaLivre
                     SetNotice(peer, 37);
                     return;
                 }
-                if (hostCars[arg].driver != 0 || OcupadoPorPessoa(arg))
+                if (hostCars[arg].driver != 0 || OcupadoPorPessoa(arg) || EstaRebocado21(arg))
                 {
                     SetNotice(peer, 37);
                     return;

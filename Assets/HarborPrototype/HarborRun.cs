@@ -3102,6 +3102,7 @@ namespace CostaLivre
                     if (Servico21Ativo) CancelarServico21();
                 }
                 AtualizarAcessoriosCarga21(null);
+                if (RebocadoGuinchoRealSolo != null) SoltarGuinchoRealSolo();
                 ApresentarServico21(null);
                 deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerBody, yaw, pitch, car != null, menu.ReduzirMovimento);
                 if (deathScreen.PulsarBatimento()) effects.Play(Cue.Batimento, .38f);
@@ -3126,6 +3127,7 @@ namespace CostaLivre
             UpdateSplitScreen();
             AtualizarRachaLocal();
             AtualizarCarga21();
+            AtualizarGuinchoReal();
             AtualizarServico21();
             if (AtualizarUltimoFrete())
                 return;
@@ -3595,7 +3597,7 @@ namespace CostaLivre
                 session.Request("crew", support);
                 interaction = false;
             }
-            if (interaction && car != null && (UsarCarga21() || UsarRacha()))
+            if (interaction && (UsarGuinchoReal() || car != null && (UsarCarga21() || UsarRacha())))
                 interaction = false;
             if (interaction && car != null && !session.Online && TryWorldInteraction())
                 interaction = false;
@@ -4020,7 +4022,7 @@ namespace CostaLivre
             {
                 bool extra = indice >= cars.Length;
                 var vehicle = extra ? fluxo[indice - cars.Length] : cars[indice];
-                if (extra && !vehicle.RetiradoDoFluxo || vehicle == car)
+                if (extra && !vehicle.RetiradoDoFluxo || vehicle == car || vehicle == RebocadoGuinchoRealSolo)
                     continue;
                 float speed = vehicle.Speed;
                 if (speed <= .05f && !(acrobacias && vehicle.AcrobaciaPendente))
@@ -5045,7 +5047,7 @@ namespace CostaLivre
                 }
                 else if (session.Online && !session.CarRelevant(i))
                     continue;
-                if (cars[i].Wrecked)
+                if (cars[i].Wrecked || cars[i] == RebocadoGuinchoRealSolo || session.GuinchoRealRecebido is {f: 2} reboque && reboque.t == i)
                     continue;
                 if (!session.Online && encounter.Active && encounter.ReservesVehicle(i))
                     continue;
@@ -7622,6 +7624,8 @@ namespace CostaLivre
                 if (evPrompt.Length > 0)
                     return evPrompt;
             }
+            string reboque21 = PromptGuinchoReal(use);
+            if (reboque21.Length > 0) return reboque21;
             string carga21 = PromptCarga21(use);
             if (carga21.Length > 0) return carga21;
             string servico21 = PromptServico21(use);

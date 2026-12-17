@@ -353,6 +353,11 @@ namespace CostaLivre
             }
             nextGarageSummonAt = Time.unscaledTime + 4f;
             CostaVehicle vehicle = cars[vehicleIndex];
+            if (vehicle == RebocadoGuinchoRealSolo)
+            {
+                dealerMessage = L("Release the tow before recalling this vehicle.", "Solte o engate antes de chamar este carro.");
+                return;
+            }
             if (enterAfter && (!vehicle.Customizable || vehicle.Wrecked))
             {
                 dealerMessage = L("This vehicle cannot enter the workshop.", "Este veículo não pode entrar na oficina.");

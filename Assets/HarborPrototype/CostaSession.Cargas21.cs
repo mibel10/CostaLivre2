@@ -12,7 +12,7 @@ namespace CostaLivre
             veiculo = null;
             if (!PodeUsarProvas(peer, agora) || !peer.Pose.playing || peer.Pose.police ||
                 peer.Pose.seatIndex != 0 || peer.Pose.ejetado || peer.Pose.doorCar >= 0 ||
-                !CostaCargas21.Utilitario(peer.Pose.vehicle) || hostCars == null ||
+                !CostaCargas21.VeiculoDeCarga(peer.Pose.vehicle, true) || hostCars == null ||
                 (uint)peer.Pose.vehicle >= (uint)hostCars.Length || peer.SideJob?.Active == true ||
                 peer.Racha?.Ativa == true || temporadaHost.Estado(peer.ResumeKey).ativo ||
                 criadorHost.EmProva(peer.Pose.id) || peer.Football != null)
@@ -37,7 +37,7 @@ namespace CostaLivre
             if (msg.type == "c21_entrar")
             {
                 if (CostaCargas21.Valida(msg.index) && peer.Servico21?.Ocupado != true && !ledger.TemPagamentoServico(peer.Account))
-                    (peer.Carga21 ??= new CostaCargas21.Contrato()).Iniciar(msg.index, peer.Pose.vehicle, carro.pos, carro.speed, agora);
+                    (peer.Carga21 ??= new CostaCargas21.Contrato()).Iniciar(msg.index, peer.Pose.vehicle, carro.pos, carro.speed, agora, online: true);
             }
             else if (peer.Carga21 is { } contrato && contrato.Id == msg.index && (int)contrato.Estado == msg.amount)
                 contrato.Usar(peer.Pose.vehicle, carro.pos, carro.yaw, carro.speed, agora);

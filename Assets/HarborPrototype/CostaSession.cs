@@ -299,9 +299,10 @@ namespace CostaLivre
             public CostaTemporada.Vista temporada;
             public CostaRacha.Vista racha;
             public CostaCargas21.Vista c21;
+            public CostaGuinchoReal.Vista gr21;
             public CostaServicos21.Vista servico21;
             public bool rachaDisponivel;
-            public bool ac21;
+            public bool ac21, agr21;
         }
 
         // O receptor continua lendo Frame. Uma pose não precisa carregar todos
@@ -355,7 +356,7 @@ namespace CostaLivre
             public int protocol = Protocol;
             public bool encontroDisponivel = true;
             public bool rachaDisponivel = true;
-            public bool ac21;
+            public bool ac21, agr21;
             public bool chatIdentificado = true;
             public bool habilitaConvitesEsquadrao = true;
             public long quadroDaSessao;
@@ -454,6 +455,7 @@ namespace CostaLivre
             public CostaTemporada.Vista temporada;
             public CostaRacha.Vista racha;
             public CostaCargas21.Vista c21;
+            public CostaGuinchoReal.Vista gr21;
             public CostaServicos21.Vista servico21;
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -466,7 +468,7 @@ namespace CostaLivre
             internal float ProximoServico21;
             internal float ProximoRacha;
             internal CostaCargas21.Contrato Carga21;
-            internal float ProximoComandoCarga21, ProximoDepositoCarga21;
+            internal float ProximoComandoCarga21, ProximoDepositoCarga21, ProximoComandoReboque21;
             internal Vector3 LargadaContrarrelogio;
             internal CostaWire Wire;
             internal Peer ConviteEquipeDe;
@@ -1560,6 +1562,8 @@ namespace CostaLivre
                 RachaDisponivel = frame.rachaDisponivel;
                 Carga21Disponivel = frame.ac21;
                 Carga21Recebida = frame.c21;
+                GuinchoRealDisponivel = frame.agr21;
+                GuinchoRealRecebido = frame.gr21;
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
                 if (receivedChaos?.phase == CostaChaosPhase.Results &&
@@ -2131,6 +2135,7 @@ namespace CostaLivre
             AtualizarRachas(now);
             AtualizarCargas21(now);
             AtualizarServicos21(now);
+            AtualizarGuinchos21(now);
             AtualizarBandaHost(now);
             AtualizarMergulho(now, delta);
             AtualizarMesas(now, delta);
@@ -2192,7 +2197,7 @@ namespace CostaLivre
                     if (exploded)
                         DesembarcarAposIncendio(i, now);
                 }
-                if (vehicle.driver != 0 || Mathf.Abs(vehicle.speed) < 0.05f)
+                if (vehicle.driver != 0 || Mathf.Abs(vehicle.speed) < 0.05f || EstaRebocado21(i))
                     continue;
 
                 Quaternion rotation = Quaternion.Euler(0, vehicle.yaw, 0);
@@ -2410,6 +2415,7 @@ namespace CostaLivre
             world.humans = CountPlayers();
             world.policeCount = CountPolice();
             world.ac21 = !HostUsesChaosRounds;
+            world.agr21 = world.ac21 && hostCars.Length > CostaGuinchoReal.SlotGuincho(true);
             string estadoComum = JsonUtility.ToJson(world);
             int limiteUtf8 = Encoding.UTF8.GetMaxByteCount(estadoComum.Length);
             if (limiteUtf8 > bufferDoMundo.Length)
@@ -2477,6 +2483,7 @@ namespace CostaLivre
                 EscreverProvas(peer, now);
                 EscreverRacha(peer, now);
                 EscreverCarga21(peer, now);
+                EscreverGuinchoReal21(peer, now);
                 EscreverServico21(peer, now);
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
@@ -2493,6 +2500,7 @@ namespace CostaLivre
         {
             FecharFugaSolo(peer, now);
             peer.Carga21?.Cancelar();
+            RemoverGuinchos21(peer);
             if (fugaEmCurso is { } fuga && (fuga.Preso == peer || fuga.Parceiro == peer))
                 FecharFugaPrisao(sucesso: false, avisar: true);
             InterromperRonda(peer.ResumeKey);
@@ -2529,7 +2537,7 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
-            if (ComandoCarga21(peer, msg, now) || ComandoServico21(peer, msg, now) ||
+            if (ComandoGuinchoReal21(peer, msg, now) || ComandoCarga21(peer, msg, now) || ComandoServico21(peer, msg, now) ||
                 ComandoDeRacha(peer, msg, now) || ComandoDeProva(peer, msg, now))
                 return;
             if (ComandoDeBanda(peer, msg, now))
@@ -2836,7 +2844,7 @@ namespace CostaLivre
                 case "enter":
                 case "garagem_carona":
                     peer.BancoAoCair = default; // Uma entrada manual substitui a retomada pendente.
-                    if (avatar.vehicle < 0 && msg.index >= 0 && msg.index < hostCars.Length)
+                    if (avatar.vehicle < 0 && msg.index >= 0 && msg.index < hostCars.Length && !EstaRebocado21(msg.index))
                     {
                         Vehicle car = hostCars[msg.index];
                         CostaVehicle vehicle = sceneVehicles[msg.index];
@@ -4636,6 +4644,9 @@ namespace CostaLivre
             RachaDisponivel = false;
             Carga21Disponivel = false;
             Carga21Recebida = null;
+            GuinchoRealRecebido = null;
+            GuinchoRealDisponivel = false;
+            reboques21.Clear();
             BandaRecebida = null;
             bandaHost = new CostaBanda();
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);

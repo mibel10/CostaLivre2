@@ -40,14 +40,16 @@ namespace CostaLivre
                 return false;
             id = session.Online ? session.Local?.vehicle ?? -1 :
                 car == cars[CostaVehicle.DunaIndex] ? CostaVehicle.DunaIndex :
-                car == cars[CostaVehicle.SerraIndex] ? CostaVehicle.SerraIndex : -1;
-            return CostaCargas21.Utilitario(id);
+                car == cars[CostaVehicle.SerraIndex] ? CostaVehicle.SerraIndex :
+                System.Array.IndexOf(cars, car);
+            return CostaCargas21.VeiculoDeCarga(id, session.Online);
         }
 
         // Também usada pelo catálogo profissional: se não estiver no guichê,
         // somente orientar pelo mapa, sem iniciar ou teleportar o jogador.
         private bool OfertaCarga21(int contrato) => CostaCargas21.Valida(contrato) && !Carga21Ativa &&
-            VistaCarga21?.p != 1 && !Servico21Ativo && PilotoCarga21(out _) && Mathf.Abs(car.SignedSpeed) <= .85f &&
+            VistaCarga21?.p != 1 && !Servico21Ativo && PilotoCarga21(out int id) &&
+            CostaCargas21.VeiculoDoContrato(contrato, id, session.Online) && Mathf.Abs(car.SignedSpeed) <= .85f &&
             CostaCargas21.Perto(car.Root.position, PontoEntradaCarga21(contrato), CostaCargas21.RaioDaBase);
 
         private bool InicioCarga21(int contrato)
@@ -110,8 +112,8 @@ namespace CostaLivre
             int perto = BaseDeCarga21(car.Root.position);
             if (perto < 0 || VistaCarga21?.p == 1) return false;
             if (!InicioCarga21(perto))
-                ShowWorldNotice(L("Stop a Duna or Serra here without another active job.",
-                    "Pare uma Duna ou Serra aqui, sem outro serviço ativo."));
+                ShowWorldNotice(L("Stop in a work vehicle or utility SUV, without another active job.",
+                    "Pare no veículo de serviço ou num utilitário, sem outro serviço ativo."));
             return true;
         }
 
@@ -165,8 +167,8 @@ namespace CostaLivre
             {
                 if (carga21Solo.Ativo)
                 {
-                    bool valido = contaCarga21 == jobs.Account && PilotoCarga21(out _);
-                    int id = valido ? car == cars[CostaVehicle.DunaIndex] ? CostaVehicle.DunaIndex : CostaVehicle.SerraIndex : -1;
+                    int id = -1;
+                    bool valido = contaCarga21 == jobs.Account && PilotoCarga21(out id);
                     var dano = valido ? car.Damage : default;
                     carga21Solo.Amostrar(id, valido, valido ? car.Root.position : default,
                         valido ? car.Root.eulerAngles.y : 0f, valido ? car.SignedSpeed : 0f, dano.x + dano.y, Time.time);

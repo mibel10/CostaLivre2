@@ -39,6 +39,11 @@ namespace CostaLivre
 
         internal static bool Valida(int id) => (uint)id < (uint)Rotas.Length;
         internal static bool Utilitario(int id) => id is CostaVehicle.DunaIndex or CostaVehicle.SerraIndex;
+        internal static bool VeiculoDeCarga(int id, bool online) => Utilitario(id) ||
+            id == CostaGuinchoReal.SlotCaminhao(online) || CostaGuinchoReal.EhGuincho(id, online);
+        internal static bool VeiculoDoContrato(int contrato, int id, bool online) => Utilitario(id) ||
+            (contrato == Guincho ? CostaGuinchoReal.EhGuincho(id, online) :
+                contrato == Frete && id == CostaGuinchoReal.SlotCaminhao(online));
         internal static string Nome(int id) => id == Guincho ? L("Tow service", "Guincho") : L("Light freight", "Caminhoneiro · carga leve");
         internal static bool Perto(Vector3 a, Vector3 b, float alcance) =>
             Mathf.Abs(a.y - b.y) <= 1.15f && new Vector2(a.x - b.x, a.z - b.z).sqrMagnitude <= alcance * alcance;
@@ -79,9 +84,9 @@ namespace CostaLivre
             private float fim, estacaoAte, amostraEm, dano, distancia;
             private Vector3 anterior;
 
-            internal bool Iniciar(int id, int veiculo, Vector3 pos, float velocidade, float agora)
+            internal bool Iniciar(int id, int veiculo, Vector3 pos, float velocidade, float agora, bool online = false)
             {
-                if (Ativo || Pendente || !Valida(id) || !Utilitario(veiculo) || !float.IsFinite(agora) ||
+                if (Ativo || Pendente || !Valida(id) || !VeiculoDoContrato(id, veiculo, online) || !float.IsFinite(agora) ||
                     !Perto(pos, Rotas[id].Base, RaioDaBase) || !(Mathf.Abs(velocidade) <= .85f))
                     return false;
                 Id = id; Veiculo = veiculo; Estado = Fase.Coleta; Motivo = Falha.Nenhuma;

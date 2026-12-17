@@ -339,7 +339,7 @@ namespace CostaLivre
             var piloto = peer.Pose;
             bool oficina = msg.amount == 1;
             if (msg.transaction <= 0 || (msg.amount != 0 && !oficina) || piloto.vehicle >= 0 || hostCars == null ||
-                idx < 0 || idx >= CostaVehicle.NetworkGarageSize || idx >= hostCars.Length
+                idx < 0 || idx >= CostaVehicle.NetworkGarageSize || idx >= hostCars.Length || EstaRebocado21(idx)
                 || peer.Account.mods == null || idx >= peer.Account.mods.Length
                 || (peer.Account.ownedVehicles & (1 << idx)) == 0
                 || hostCars[idx] == null || hostCars[idx].driver != 0 || sceneVehicles == null || idx >= sceneVehicles.Length

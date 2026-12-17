@@ -156,6 +156,9 @@ namespace CostaLivre
             Rodar("condicaoVeicular20", TestarCondicaoVeicular20);
             Rodar("racha20", TestarRachas20);
             Rodar("carga21", TestarCarga21Solo);
+            Rodar("guinchoReal21", TestarGuinchoReal21);
+            Rodar("guinchoReal21Tcp", () => TestarGuinchoRealNaSala(null));
+            Rodar("guinchoReal21Kcp", () => TestarRede(60, 2, 7234, TestarGuinchoRealNaSala));
             Rodar("carga21Tcp", () => TestarCarga21NaSala(CostaCargas21.Frete));
             Rodar("guincho21Kcp", () => TestarRede(60, 2, 2021, rede => TestarCarga21NaSala(CostaCargas21.Guincho, rede)));
             Rodar("racha20Tcp", () => TestarRacha20NaSala());

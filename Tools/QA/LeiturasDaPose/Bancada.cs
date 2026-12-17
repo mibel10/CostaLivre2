@@ -13,7 +13,7 @@ static class Time
     internal static float unscaledDeltaTime;
 }
 
-readonly record struct Quaternion(Q Valor)
+readonly partial record struct Quaternion(Q Valor)
 {
     static V V3(Vector3 v) => new(v.x, v.y, v.z);
     internal static Quaternion Inversa(Quaternion q) => new(Q.Inverse(q.Valor));
@@ -40,7 +40,7 @@ readonly record struct Quaternion(Q Valor)
     }
 }
 
-sealed class Transform
+sealed partial class Transform
 {
     internal static int leituras, escritas;
     internal int escritasOsso;
@@ -171,16 +171,21 @@ abstract class Ator
 
 static class Programa
 {
-    static (long tempo, long bytes) Medir(Ator ator)
+    static void Exercitar(Ator ator)
     {
-        long inicio = Stopwatch.GetTimestamp();
-        long alocado = GC.GetAllocatedBytesForCurrentThread();
         for (int grupo = 0; grupo < 4; grupo++)
         for (int i = 0; i < 3000; i++)
         {
             ator.Caso(grupo, i, 60);
             ator.Amostrar(grupo);
         }
+    }
+
+    static (long tempo, long bytes) Medir(Action teste)
+    {
+        long inicio = Stopwatch.GetTimestamp();
+        long alocado = GC.GetAllocatedBytesForCurrentThread();
+        teste();
         return (Stopwatch.GetTimestamp() - inicio, GC.GetAllocatedBytesForCurrentThread() - alocado);
     }
 
@@ -219,7 +224,13 @@ static class Programa
             if (escritas <= casos || depois >= antes) throw new Exception("Sem cobertura/redução.");
             Console.WriteLine($"{grupos[grupo]}: {casos} poses iguais, {escritas} escritas, leituras {antes} -> {depois}");
         }
+        Rua.Comparar();
         Ator x = new Antes(), y = new Depois();
+        MedirPares("12 mil operações de juntas", () => Exercitar(x), () => Exercitar(y));
+    }
+
+    internal static void MedirPares(string nome, Action x, Action y)
+    {
         Medir(x); Medir(y);
         long[] A = new long[12], B = new long[12];
         for (int par = 0; par < A.Length; par++)
@@ -233,7 +244,7 @@ static class Programa
         }
         Array.Sort(A); Array.Sort(B);
         double Mediana(long[] t) => (t[5] + t[6]) * 500d / Stopwatch.Frequency;
-        Console.WriteLine($"12 pares AB/BA de 12 mil operações com preparo dos casos; 0 B gerenciados. " +
+        Console.WriteLine($"12 pares AB/BA de {nome} com preparo dos casos; 0 B gerenciados. " +
             $"Medianas .NET {Mediana(A):F3} -> {Mediana(B):F3} ms; não é tempo de CPU no Player.");
     }
 }

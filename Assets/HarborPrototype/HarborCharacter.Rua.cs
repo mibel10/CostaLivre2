@@ -171,10 +171,14 @@ namespace CostaLivre
             float balanco = Mathf.Sin(t * 1.34f);
             float inclinar = noturno ? 5f : doca ? 3.2f : perfil < 4 ? -2.2f : .5f;
             float folga = doca ? 7f : noturno ? 3f : 1.5f;
-            Chest.rotation = Quaternion.AngleAxis(inclinar, Root.right) *
-                Quaternion.AngleAxis((andando ? .9f : 2.8f) * balanco, Root.forward) * Chest.rotation;
-            rightShoulder.rotation = Quaternion.AngleAxis(folga, Root.forward) * rightShoulder.rotation;
-            leftShoulder.rotation = Quaternion.AngleAxis(-folga, Root.forward) * leftShoulder.rotation;
+            // Só os filhos da raiz giram durante a pose. Reaproveite os eixos
+            // deste gesto, sem guardar a orientação para a próxima amostra.
+            Quaternion rumo = Root.rotation;
+            Vector3 direita = rumo * Vector3.right, frente = rumo * Vector3.forward;
+            Chest.rotation = Quaternion.AngleAxis(inclinar, direita) *
+                Quaternion.AngleAxis((andando ? .9f : 2.8f) * balanco, frente) * Chest.rotation;
+            rightShoulder.rotation = Quaternion.AngleAxis(folga, frente) * rightShoulder.rotation;
+            leftShoulder.rotation = Quaternion.AngleAxis(-folga, frente) * leftShoulder.rotation;
 
             if (contexto != Interacao.Rotina)
             {
@@ -183,11 +187,11 @@ namespace CostaLivre
                 {
                     float vez = Mathf.Repeat(relogio + (id % 2) * 1.55f, 3.1f);
                     float resposta = Mathf.Sin(Mathf.Min(1f, vez / 1.28f) * Mathf.PI);
-                    Head.rotation = Quaternion.AngleAxis(resposta * 5f, Root.right) * Head.rotation;
+                    Head.rotation = Quaternion.AngleAxis(resposta * 5f, direita) * Head.rotation;
                     if (vez < 1.28f)
                         PlayGesture(Gesture.Reach, vez / 1.28f, ponto.Value, .19f + .06f * (perfil % 3));
                 }
-                else Chest.rotation = Quaternion.AngleAxis(-5f, Root.right) * Chest.rotation;
+                else Chest.rotation = Quaternion.AngleAxis(-5f, direita) * Chest.rotation;
                 return;
             }
 
@@ -207,11 +211,12 @@ namespace CostaLivre
 
             if (telefone)
             {
-                Vector3 alvo = chamada ? Head.position + Root.right * .124f + Root.forward * .033f :
+                Vector3 alvo = chamada ? Head.position + direita * .124f + frente * .033f :
                     Root.TransformPoint(new Vector3(.14f, 1.282f + balanco * .024f, .374f));
-                Vector3 dedos = chamada ? Root.up : Root.up * .76f + Root.forward * .64f;
-                Vector3 palma = Agarrar(true, alvo, dedos, chamada ? Root.forward : -Root.right, .42f);
-                Quaternion giro = Root.rotation * (chamada ? Quaternion.Euler(-7f, 90f, 12f) :
+                Vector3 cima = rumo * Vector3.up;
+                Vector3 dedos = chamada ? cima : cima * .76f + frente * .64f;
+                Vector3 palma = Agarrar(true, alvo, dedos, chamada ? frente : -direita, .42f);
+                Quaternion giro = rumo * (chamada ? Quaternion.Euler(-7f, 90f, 12f) :
                     Quaternion.Euler(40f, 13f, -6f + balanco * 3f));
                 telefoneDaRua.SetPositionAndRotation(palma - giro * Vector3.forward * .013f, giro);
                 if (!chamada && !leve)
@@ -223,39 +228,40 @@ namespace CostaLivre
                         float toquePeso = Mathf.Sin(toque * Mathf.PI / .78f);
                         Vector3 origem = leftHand.position;
                         AlignArm(leftShoulder, leftElbow, leftHand,
-                            Vector3.Lerp(origem, dedo - Root.right * .11f, toquePeso), -Root.right);
+                            Vector3.Lerp(origem, dedo - direita * .11f, toquePeso), -direita);
                     }
                 }
-                OlharPara(chamada ? Head.position + Root.forward + Root.up * (-.16f + balanco * .09f) : palma, 1f);
+                OlharPara(chamada ? Head.position + frente + cima * (-.16f + balanco * .09f) : palma, 1f);
                 return;
             }
 
             if (bolsa)
             {
                 float pendulo = Mathf.Sin(cicloDeApoio * 2f * Mathf.PI);
-                Chest.rotation = Quaternion.AngleAxis(-2.4f, Root.forward) * Chest.rotation;
+                Chest.rotation = Quaternion.AngleAxis(-2.4f, frente) * Chest.rotation;
                 Vector3 pega = Root.TransformPoint(new Vector3(-.333f, .844f + .014f * Mathf.Abs(pendulo), .052f + pendulo * .091f));
-                Vector3 contato = Agarrar(false, pega, -Root.up, Root.forward, .93f);
-                pastaDaRua.SetPositionAndRotation(contato, Root.rotation * Quaternion.Euler(pendulo * 7f, 0f, -3f));
+                Vector3 contato = Agarrar(false, pega, -(rumo * Vector3.up), frente, .93f);
+                pastaDaRua.SetPositionAndRotation(contato, rumo * Quaternion.Euler(pendulo * 7f, 0f, -3f));
             }
 
             if (tarefa is CostaCitizenActivity.WaitingTraffic or CostaCitizenActivity.Yielding)
             {
                 // Olha os dois sentidos da rua e recua o ombro.
                 float sentido = Mathf.Sin(t * 2.14f);
-                OlharPara(Head.position + Root.forward * .72f + Root.right * sentido, .96f);
-                Chest.rotation = Quaternion.AngleAxis(-3f, Root.right) * Chest.rotation;
+                OlharPara(Head.position + frente * .72f + direita * sentido, .96f);
+                Chest.rotation = Quaternion.AngleAxis(-3f, direita) * Chest.rotation;
             }
             else if (tarefa is CostaCitizenActivity.SeekingShelter or CostaCitizenActivity.Sheltered)
             {
-                Chest.rotation = Quaternion.AngleAxis(8f, Root.right) * Chest.rotation;
-                AlignArm(rightShoulder, rightElbow, rightHand, Head.position + Root.up * .105f +
-                    Root.right * .102f + Root.forward * .172f, Root.right);
-                OlharPara(Head.position + Root.forward + Root.up * .21f, .76f);
+                Vector3 cima = rumo * Vector3.up;
+                Chest.rotation = Quaternion.AngleAxis(8f, direita) * Chest.rotation;
+                AlignArm(rightShoulder, rightElbow, rightHand, Head.position + cima * .105f +
+                    direita * .102f + frente * .172f, direita);
+                OlharPara(Head.position + frente + cima * .21f, .76f);
             }
             else if (andando)
             {
-                OlharPara(Head.position + Root.forward + Root.right * (balanco * .46f), tarefa == CostaCitizenActivity.Fleeing ? .12f : .53f);
+                OlharPara(Head.position + frente + direita * (balanco * .46f), tarefa == CostaCitizenActivity.Fleeing ? .12f : .53f);
             }
             else if (tarefa == CostaCitizenActivity.Working)
             {
@@ -277,10 +283,10 @@ namespace CostaLivre
                     2 => new(.084f, 1.684f, .182f),
                     _ => new(.035f, 1.24f, .31f)
                 };
-                Vector3 pontoMao = Root.TransformPoint(local);
+                Vector3 pontoMao = peso > .001f || gesto == 3 ? Root.TransformPoint(local) : default;
                 if (peso > .001f) AlignArm(rightShoulder, rightElbow, rightHand,
-                    Vector3.Lerp(rightHand.position, pontoMao, peso), Root.right);
-                OlharPara(gesto == 3 ? pontoMao : Head.position + Root.forward + Root.right * balanco,
+                    Vector3.Lerp(rightHand.position, pontoMao, peso), direita);
+                OlharPara(gesto == 3 ? pontoMao : Head.position + frente + direita * balanco,
                     gesto == 3 ? peso : .57f);
             }
         }

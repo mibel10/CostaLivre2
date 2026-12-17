@@ -43,6 +43,23 @@ sealed class {classe} : Ator {{
 }}"""
 
 
+def rua(classe, base):
+    s = fonte("HarborCharacter.Rua", base)
+    metodos = s[s.index("internal void GuardarObjetos()"):s.rindex("\n    }")]
+    return f"""using UnityEngine;
+sealed class {classe}Rua : Rua {{
+    {metodos.replace("internal void Morador(", "internal override void Morador(")}
+}}"""
+
+
+def tipos_da_rua():
+    s = fonte("CostaCitizenRules")
+    atividades = s[s.index("internal enum CostaCitizenActivity"):s.index("internal enum CostaCitizenVital")]
+    s = fonte("HarborBlockout.Moradores")
+    perfil = s[s.index("internal static int SilhuetaPorPerfil"):s.index("private static string TrajePorPerfil")]
+    return atividades + "\nsealed partial class HarborBlockout {\n" + perfil + "\n}"
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--base", default="f0eaa2545870fe424be2d11f132ec2df08c37483")
@@ -58,6 +75,9 @@ def main():
         destino = Path(tmp)
         for classe, base in (("Antes", args.base), ("Depois", None)):
             (destino / (classe + ".cs")).write_text(ator(classe, base), encoding="utf-8")
+            (destino / (classe + "Rua.cs")).write_text(rua(classe, base), encoding="utf-8")
+        (destino / "Perfil.cs").write_text(tipos_da_rua(), encoding="utf-8")
+        shutil.copyfile(AQUI / "Moradores.cs", destino / "Moradores.cs")
         (destino / "CostaPoloDaMao.cs").write_text(polo, encoding="utf-8")
         shutil.copyfile(AQUI / "Bancada.cs", destino / "Bancada.cs")
         shutil.copyfile(dll, destino / dll.name)

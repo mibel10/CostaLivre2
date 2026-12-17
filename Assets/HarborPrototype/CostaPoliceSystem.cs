@@ -131,6 +131,9 @@ namespace CostaLivre
         private ResourceRequest sirenRequest;
         private AudioClip sirenClip;
         private bool sirenesSuspensas;
+        // As vozes pedidas ocupam sempre o início do pool, inclusive quando
+        // uma pausa do SO faz isPlaying retornar false antes da notificação.
+        private int sirenesSolicitadas;
 
         internal Vector3 LastKnownPosition => rastro.Ponto;
         internal FaseProcura Fase => rastro.Fase(Time.time);
@@ -1155,7 +1158,7 @@ namespace CostaLivre
             return menorSq < float.MaxValue ? Mathf.Sqrt(menorSq) : float.MaxValue;
         }
 
-        internal bool TemSireneAtiva { get; private set; }
+        internal bool TemSireneAtiva => sirenesSolicitadas != 0;
 
         internal bool DefinirSirenesSuspensas(bool suspender)
         {
@@ -1169,9 +1172,9 @@ namespace CostaLivre
 
         private void PararSirenes()
         {
-            TemSireneAtiva = false;
-            for (int i = 0; i < sirenes.Length; i++)
+            for (int i = 0; i < sirenesSolicitadas; i++)
                 sirenes[i]?.Stop();
+            sirenesSolicitadas = 0;
         }
 
         private void AtualizarSirenes(int nivel, FaseProcura fase, float dt)
@@ -1220,10 +1223,17 @@ namespace CostaLivre
                 }
             }
 
-            TemSireneAtiva = encontrados != 0;
+            if (encontrados == 0)
+            {
+                PararSirenes();
+                return;
+            }
+            // Só a redução de vozes exige Stop; uma vaga vazia já está muda.
+            int atualizar = Mathf.Max(encontrados, sirenesSolicitadas);
+            sirenesSolicitadas = encontrados;
             float ganho = GanhoSirene * Mathf.Lerp(0.75f, 1f, Mathf.InverseLerp(1f, 5f, nivel));
             float blend = 1f - Mathf.Exp(-6f * Mathf.Min(.1f, dt));
-            for (int v = 0; v < sirenes.Length; v++)
+            for (int v = 0; v < atualizar; v++)
             {
                 CostaSpatialAudio.Voice voz = sirenes[v];
                 if (voz == null)

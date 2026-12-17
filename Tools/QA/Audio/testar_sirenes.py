@@ -152,6 +152,37 @@ class HarborRun
                 "não revalidou as viaturas ou duplicou o som");
             Console.WriteLine($"Verificado {motivo}/{(mobile ? "mobile" : "desktop")}");
         }
+        foreach (bool mobile in new[] { false, true })
+        {
+            Application.isMobilePlatform = mobile;
+            var p = new CostaPoliceSystem();
+            var a = p.Vozes[0];
+            var b = p.Vozes[1];
+            for (int i = 0; i < 600; ++i) p.Atualizar(0);
+            if (a.Paradas != 0 || b.Paradas != 0) throw new Exception("Stop sem perseguição");
+            p.Atualizar(5);
+            b.PausarApi();
+            p.Audiveis(1);
+            for (int i = 0; i < 600; ++i) p.Atualizar(5);
+            b.RetomarApi();
+            if (a.Paradas != 0 || !a.Playing || b.Paradas != 1 || b.Playing || !p.TemSireneAtiva)
+                throw new Exception("2→1 deve parar uma única vez a voz dispensada, mesmo pausada");
+            p.Audiveis(0);
+            for (int i = 0; i < 600; ++i) p.Atualizar(5);
+            if (a.Paradas != 1 || b.Paradas != 1 || a.Playing || b.Playing || p.TemSireneAtiva)
+                throw new Exception("1→0 sem viatura audível");
+            p.Audiveis(2);
+            p.Atualizar(5);
+            if (!a.Playing || !b.Playing || a.Inicios != 2 || b.Inicios != 2 || !p.TemSireneAtiva)
+                throw new Exception("0→2 não rearmou as duas vozes");
+            a.PausarApi();
+            p.Atualizar(0);
+            p.Atualizar(0);
+            a.RetomarApi();
+            if (a.Playing || b.Playing || a.Paradas != 2 || b.Paradas != 2 || p.TemSireneAtiva)
+                throw new Exception("2→0 deixou uma voz ou repetiu a parada");
+            Console.WriteLine($"Verificado 0→2→1→0→2→0, {(mobile ? "mobile" : "desktop")}: 4 paradas");
+        }
         foreach (bool menuPausa in new[] { true, false })
         {
             var h = new HarborRun();
@@ -227,6 +258,11 @@ class CostaPoliceSystem
     }
     class RootTransform { public Vector3 position; public RootTransform(Vector3 p) => position = p; }
     public CostaSpatialAudio.Voice[] Vozes => sirenes;
+    public void Audiveis(int n)
+    {
+        for (int i = 0; i < patrolCars.Length; ++i)
+            patrolCars[i].Active = i == 2 && n >= 1 || i == 1 && n >= 2;
+    }
     public CostaPoliceSystem()
     {
         for (int i = 0; i < sirenes.Length; i++) sirenes[i] = new();
@@ -253,7 +289,7 @@ class CostaSpatialAudio
     public class Voice
     {
         public bool Playing, Pausada;
-        public int Inicios;
+        public int Inicios, Paradas;
         public float Posicao, Ganho, Tom;
         public Vector3 Position => new(Posicao);
         public void Play(AudioClip clip, Vector3 ponto, float ganho, float near, float max, int pr, float tom, bool loop, CostaSpatialAudio a, CostaAudioMix.Canal c)
@@ -267,7 +303,7 @@ class CostaSpatialAudio
             Inicios++;
         }
         public void Move(Vector3 v, float ganho, float tom) { Posicao = v.X; Ganho = ganho; Tom = tom; }
-        public void Stop() => Playing = Pausada = false;
+        public void Stop() { Paradas++; Playing = Pausada = false; }
         public void PausarApi() { Pausada = Playing; Playing = false; }
         public void RetomarApi() { Playing |= Pausada; Pausada = false; }
         public void AtenuarPeloAr(float a) {}
@@ -289,6 +325,7 @@ readonly struct Vector3 {
 }
 static class Mathf
 {
+    public static int Max(int a, int b) => Math.Max(a,b);
     public static float Min(float a, float b) => MathF.Min(a,b);
     public static int Clamp(int v, int a, int b) => Math.Clamp(v,a,b);
     public static float Exp(float f) => MathF.Exp(f);

@@ -17,21 +17,28 @@ void Check(bool valor)
     if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");
     total++;
 }
-// No temporal a pista do cais muda; uma via fora do evento mantém o clima global.
-foreach (float baseDaPista in new[] { 0f, .3f, .7f, 1f })
+// Isole a frente circular abaixo do limiar de alagamento (0,55).
+// Com alagamento ativo, o cais perde aderência adicional e não é radial.
+const float pancadaSemAlagar = .54f;
+foreach (float baseDaPista in new[] { 0f, .3f, .5f, .55f })
 {
     float aderenciaAnterior = 0f;
     for (int raio = 0; raio <= 160; ++raio)
     {
-        float grip = CostaClimaVisual.Aderencia(baseDaPista, .88f, 58f + raio, 56f);
+        float grip = CostaClimaVisual.Aderencia(baseDaPista, pancadaSemAlagar, 58f + raio, 56f);
         Check(grip >= aderenciaAnterior && grip >= .6399f && grip <= 1f);
-        Check(grip == CostaClimaVisual.Aderencia(baseDaPista, .88f, 58f, 56f - raio));
+        Check(grip == CostaClimaVisual.Aderencia(baseDaPista, pancadaSemAlagar, 58f, 56f - raio));
         if (raio >= 130) Check(grip == CostaClimaVisual.Aderencia(baseDaPista, 0f, 0f, 0f));
-        if (raio <= 38) Check(grip == CostaClimaVisual.Aderencia(baseDaPista, .88f, 58f, 56f));
+        if (raio <= 38) Check(grip == CostaClimaVisual.Aderencia(baseDaPista, pancadaSemAlagar, 58f, 56f));
         aderenciaAnterior = grip;
     }
 }
-Check(CostaClimaVisual.Aderencia(.8f, float.NaN, 58,56) == CostaClimaVisual.Aderencia(.8f,0,0,0));
+// Compare dois pontos equidistantes e igualmente molhados, só um no cais.
+float ruaMolhada = CostaClimaVisual.Aderencia(1f, .88f, 16f, 56f);
+float caisAlagado = CostaClimaVisual.Aderencia(1f, .88f, 100f, 56f);
+Check(Math.Abs(ruaMolhada - .64f) < .00001f);
+Check(Math.Abs(ruaMolhada - caisAlagado - .14f) < .00001f);
+Check(CostaClimaVisual.Aderencia(.8f, float.NaN, 58,56) == CostaClimaVisual.Aderencia(.8f,0,58,56));
 // Chuva local: sinal da vegetação, teto de partículas e queda de orçamento.
 // A frente desloca a origem da cortina em 0,6 s, sem alterar aderência ou relógio.
 foreach (bool movel in new[]{true,false})

@@ -20,3 +20,23 @@ Meta: 60 FPS sustentados no Android em aparelho compatível, orçamento de 16,67
 - Novo fundo da Corrida Noturna: +60 triângulos em um lote no mundo e +2.207 B no catálogo CLM2; comparação de visibilidade em Blender, não FPS. Parada e retomada das sirenes mantêm limite de 2 fontes desktop/mobile e as outras camadas.
 - Comparativo Android exige telemetria suficiente de escala e contenção de recursos, sem redirecionar se faltar evidência. Isso não comprova equivalência de imagens nem substitui teste em aparelho.
 - Em 5.260 caixas artificiais (+64 fontes anteriores), a última capacidade na preparação NavMesh caiu 8.192→5.324; aferição .NET 1.575.128→1.299.800 B (275.328 B a menos). Em 8.373 caixas, 3.150.088→2.390.712 B no ensaio do coordenador. Sem equivalência a pico real de RAM/tempo Unity. Tentativa de recalcular menos distâncias no worker piorou de 6,345 para 6,572 ms/144 planos no ensaio alternado; rejeitada, sem diff.
+
+### Referência após a revisão visual de 17/12 (05h30 BRT)
+
+Base de produção verificada na main: `d8cfa9721e2b35abbd8dcc933a5055f02714f102`.
+Árvores para repetir o comparativo: Assets `0e5c30f3d75dbdd02fb1103a56adeea390570ad5`,
+Packages `03f045bcb2dee4cd3e877c0a56a9ea7d98264b82` e ProjectSettings
+`d28c77885ddbd2defdcafdab16fc2bfede9b1008`.
+Sem Unity Player, GPU física ou dispositivo nesta rodada; FPS, CPU/GPU por quadro
+e pico de RAM/VRAM continuam sem baseline em jogo. O ensaio existente passa
+25 testes Python e 278.836 verificações .NET em Release e Debug após isolar chuva
+radial de alagamento costeiro na própria bancada. Nenhuma mudança em produção.
+
+A partir de 06h: aceitar primeiro mudanças com mesma saída e carga comparável.
+Usar estado de gameplay, visibilidade, pixels quando disponíveis e orçamento
+visual fixos; não reduzir resolução, distância, densidade, texturas, sombras ou
+efeitos. Rodar antes/depois e depois/antes aquecidos, separar alocações dos tempos
+e publicar apenas a métrica realmente observada. Para os ensaios em aparelho,
+começar pelas rotas de bairro, chuva e hospital de Tools/PerformanceSmokeTests.
+Pendências visuais: halos do Mirante, letreiros em movimento, fontes no Wine,
+câmeras em dupla e exibição conjunta dos efeitos no Player.

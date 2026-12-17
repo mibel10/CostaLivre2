@@ -45,3 +45,5 @@ Rodada de 23h: travessias, lanternas, testes de dupla, névoa noturna e vidro mo
 17/12 03h30 BRT: Linha 02 e Arcade integrados; regressões estruturais e de bancada em ASTRA-14. Não repetir os lotes. Seguir com revisão visual até 05h59; só avançar ajuste fino quando houver benefício reproduzido e risco baixo. Às 06h começar desempenho, preservando o visual e sem adiantar garagem/builds/mapa.
 
 17/12 04h30 BRT: revisão de água/vidro/atmosfera concluída; nenhuma pendência de integração. Para os halos do Mirante usar a reprodução na fila, não o candidato rejeitado. Letreiros e cenas constam em TEST_RESULTS. Só resta revisar e congelar a referência visual até 05h59. Às 06h iniciar desempenho sem sacrificar os resultados visuais. Nenhuma build, garagem ou mudança do mapa.
+
+17/12 05h30 BRT: base visual registrada em PERFORMANCE.md. Teste da bancada voltou a passar separando chuva radial e alagamento; código do jogo intacto. A partir das 06h otimizar sem cortes gráficos; garagem, mapa e builds aguardam suas etapas.

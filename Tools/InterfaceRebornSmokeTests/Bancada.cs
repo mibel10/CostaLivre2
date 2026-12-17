@@ -19,8 +19,10 @@ namespace UnityEngine
     }
     static class Screen
     {
-        public static int width = 1280, height = 720;
-        public static Rect safeArea = new(0, 0, width, height);
+        public static int width = 1280, LeiturasDeAltura;
+        private static int altura = 720;
+        public static int height { get { LeiturasDeAltura++; return altura; } set => altura = value; }
+        public static Rect safeArea = new(0, 0, width, altura);
     }
     static class Time { public static int frameCount; public static float unscaledTime, unscaledDeltaTime = .016f; }
     public record struct Vector2(float x, float y)

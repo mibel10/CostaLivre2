@@ -131,6 +131,9 @@ namespace CostaLivre
         private Vector2 stickOffset;
         private Rect layoutArea, areaDosControles;
         private (Rect Area, Rect Controles) recorteDaCaptura;
+        private (Rect Area, int Largura, int Altura, float Escala) entradaDoRecorte;
+        private bool recorteCalculado;
+        private int AlturaDoRecorte => Android ? entradaDoRecorte.Altura : Screen.height;
         private GUIStyle editorTitleStyle;
         private GUIStyle editorButtonStyle, editorDetalhe;
         private float ultimoTamanho = -1f, ultimaOpacidade = -1f;
@@ -168,7 +171,16 @@ namespace CostaLivre
         {
             if (Android)
             {
-                var layout = CostaHudLayout.Current;
+                // Guarde a geometria, não a duração do quadro: orientação, notch
+                // ou escala podem mudar entre o desenho e a leitura do toque.
+                var entrada = (Area: Screen.safeArea, Largura: Screen.width, Altura: Screen.height,
+                    Escala: CostaTvSettings.EscalaHud);
+                if (recorteCalculado && entrada == entradaDoRecorte)
+                    return;
+                entradaDoRecorte = entrada;
+                recorteCalculado = true;
+                var layout = new CostaHudLayout(CostaHudLayout.Plataforma.Android, entrada.Area,
+                    entrada.Largura, entrada.Altura, entrada.Escala, 0);
                 layoutArea = layout.Safe.Area;
                 areaDosControles = layout.AreaDosControles;
             }
@@ -280,7 +292,7 @@ namespace CostaLivre
                 if (iniciou)
                 {
                     Vector2 inicio = finger.startPosition.ReadValue();
-                    Vector2 origem = ScreenPoint(inicio);
+                    Vector2 origem = PontoDoRecorte(inicio);
                     bool sobreBotao = false;
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
@@ -313,7 +325,7 @@ namespace CostaLivre
                     down[button] = true;
                     if (button == (int)Control.Move)
                     {
-                        Vector2 p = ScreenPoint(finger.position.ReadValue());
+                        Vector2 p = PontoDoRecorte(finger.position.ReadValue());
                         Rect area = Bounds(button, driving && !navegando && !retry);
                         float travel = area.width * .32f;
                         var eixo = CostaControlesHud.Analogo(p.x - area.center.x, area.center.y - p.y,
@@ -357,7 +369,7 @@ namespace CostaLivre
         private Rect Bounds(int i, Disposicao disposicao)
         {
             Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
-            return CostaHudLayout.BotaoDeToque(safe, areaDosControles, disposicao.Centros[i], disposicao.Tamanhos[i], Screen.height);
+            return CostaHudLayout.BotaoDeToque(safe, areaDosControles, disposicao.Centros[i], disposicao.Tamanhos[i], AlturaDoRecorte);
         }
 
         private bool VisivelNoEditor(int i) => Visible(i, editorDrivingPreview, false, reinicioMissao: true, passageiro: editorPassageiro);
@@ -401,6 +413,7 @@ namespace CostaLivre
         }
 
         internal static Vector2 ScreenPoint(Vector2 p) => new(p.x, Screen.height - p.y);
+        private Vector2 PontoDoRecorte(Vector2 p) => new(p.x, AlturaDoRecorte - p.y);
         private static string Title(int i, bool dirigindo) => !dirigindo ? L(English[i], PortugueseNames[i]) : (Control)i switch
         {
             Control.Move => L("Steer / Accelerate", "Dirigir / Acelerar"),
@@ -562,11 +575,11 @@ namespace CostaLivre
                 foreach (var finger in tela.touches)
                 {
                     int id = finger.touchId.ReadValue();
-                    Vector2 p = ScreenPoint(finger.position.ReadValue());
+                    Vector2 p = PontoDoRecorte(finger.position.ReadValue());
                     if (draggingIndex < 0 && CostaUi.DedoDoEditor(id) && finger.press.wasPressedThisFrame &&
                         finger.phase.ReadValue() != UnityEngine.InputSystem.TouchPhase.Canceled)
                     {
-                        Vector2 inicio = ScreenPoint(finger.startPosition.ReadValue());
+                        Vector2 inicio = PontoDoRecorte(finger.startPosition.ReadValue());
                         if (scaledToolbar.Contains(inicio))
                             continue;
                         for (int i = fingers.Length - 1; i >= 0; i--)
@@ -639,7 +652,7 @@ namespace CostaLivre
         {
             Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
             float nx = Mathf.Clamp((screenCenter.x - safe.x) / Mathf.Max(1f, safe.width), 0.05f, 0.95f);
-            float ny = Mathf.Clamp((screenCenter.y - (Screen.height - safe.yMax)) / Mathf.Max(1f, safe.height), 0.08f, 0.93f);
+            float ny = Mathf.Clamp((screenCenter.y - (AlturaDoRecorte - safe.yMax)) / Mathf.Max(1f, safe.height), 0.08f, 0.93f);
             DisposicaoAtual(editorDrivingPreview).Centros[index] = new Vector2(nx, ny);
         }
 
@@ -671,7 +684,7 @@ namespace CostaLivre
             if (carro != null)
                 edicaoAnteriorCarro ??= new Disposicao(carro);
 
-            Vector2 origem = new(layoutArea.xMin, Screen.height - layoutArea.yMax);
+            Vector2 origem = new(layoutArea.xMin, AlturaDoRecorte - layoutArea.yMax);
             var folha = new CostaInterfaceNativa.Editor(layoutArea.width, layoutArea.height,
                 Android ? layoutArea.height - areaDosControles.height : layoutArea.height, editorToolbarBottom);
             float x = folha.X + 14, y = folha.Y + 8;

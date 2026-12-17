@@ -1174,10 +1174,25 @@ static class Jornada
         {
             Quadro(Novo(8,179,590));
             var ativo = Novo(8,240,590,false);
+            Screen.LeiturasDeAltura = 0;
+            Dedos(ativo);
+            hud.Update(true,false,false);
+            Ver(Screen.LeiturasDeAltura == 1 && hud.Move.x > .95f,
+                "captura do manche reaproveita a altura amostrada com o recorte");
             Event.current.type = EventType.Repaint;
+            Screen.LeiturasDeAltura = 0;
             hud.Draw(false,false);
+            Ver(Screen.LeiturasDeAltura == 1, "os botões compartilham a altura da mesma geometria no desenho");
             Quadro(ativo);
             Ver(hud.DedoOcupado(8) && hud.Move.x>.95f, "desenho sem alteração não solta o manche");
+
+            // A altura pode mudar sem mexer no retângulo seguro. Atualize o
+            // eixo Y no mesmo quadro sem cancelar o dedo dono do manche.
+            Screen.height = 768;
+            Quadro(Novo(8,240,638,false));
+            Ver(hud.DedoOcupado(8) && hud.Move.x>.95f && MathF.Abs(hud.Move.y)<.01f,
+                "nova altura com área útil igual realinha o manche sem perder a captura");
+            Screen.height = 720;
 
             Screen.safeArea = new(40,24,1200,680);
             hud.Draw(false,false);

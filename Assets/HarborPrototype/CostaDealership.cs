@@ -114,19 +114,22 @@ namespace CostaLivre
         }
 
         internal static bool TryFindDeliverySpot(Vector3 near, float playerYaw, out Vector3 spot, out float heading,
-            System.Func<Vector3, Vector3, float, bool> ocupada = null)
+            System.Func<Vector3, Vector3, float, bool> ocupada = null, bool oficina = true,
+            System.Func<Vector3, float, bool> cabeVeiculo = null)
         {
             ocupada ??= VagaOcupada;
             var patio = PatioRegional(near);
             if (patio != null)
             {
-                // A mesma escolha no anfitrião e no solo: não aceitar posição
-                // do cliente, nem empurrar carros para a parede se as vagas lotarem.
-                heading = 0f;
-                foreach (var vaga in patio.Cobertas)
+                // Retirada nas duas vagas externas sinalizadas, sem ocupar a bomba
+                // nem o corredor principal; a oficina continua nas duas cobertas.
+                var vagas = oficina ? patio.Cobertas : patio.Externas;
+                heading = oficina ? 0f : 90f;
+                Vector3 metade = oficina ? new(1.29f,1.08f,2.66f) : new(1.36f,1.08f,2.78f);
+                for (int i = oficina ? 0 : 1; i < vagas.Length; i++)
                 {
-                    spot = new Vector3(vaga.X,0,vaga.Z);
-                    if (!ocupada(spot+Vector3.up*1.18f,new(1.29f,1.08f,2.66f), 0f))
+                    spot = new Vector3(vagas[i].X,0,vagas[i].Z);
+                    if (!ocupada(spot+Vector3.up*1.18f,metade,heading) && (cabeVeiculo?.Invoke(spot,heading) ?? true))
                         return true;
                 }
                 spot = default;
@@ -148,7 +151,8 @@ namespace CostaLivre
             {
                 Vector3 candidate = near + offsets[i];
                 candidate.y = 0f;
-                if (!ocupada(candidate + Vector3.up * 1.05f, halfExtents, playerYaw + 90f))
+                if (!ocupada(candidate + Vector3.up * 1.05f, halfExtents, playerYaw + 90f) &&
+                    (cabeVeiculo?.Invoke(candidate,playerYaw + 90f) ?? true))
                 {
                     spot = candidate;
                     heading = playerYaw + 90f;

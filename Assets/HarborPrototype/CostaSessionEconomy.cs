@@ -366,9 +366,11 @@ namespace CostaLivre
                 ResponderGaragem(peer, msg, false);
                 return;
             }
-            if (!CostaDealership.TryFindDeliverySpot(piloto.pos, piloto.yaw, out Vector3 spot, out float heading, VagaOcupadaNaSessao) ||
-                oficina && !CostaBuildTuning.AtWorkshop(spot) ||
-                !sceneVehicles[idx].PodeRestaurarEm(spot, Quaternion.Euler(0, heading, 0), null))
+            var veiculoDaGaragem = sceneVehicles[idx];
+            if (!CostaDealership.TryFindDeliverySpot(piloto.pos, piloto.yaw, out Vector3 spot, out float heading,
+                VagaOcupadaNaSessao, oficina, (destino, rumo) =>
+                    (!oficina || CostaBuildTuning.AtWorkshop(destino)) &&
+                    veiculoDaGaragem.PodeRestaurarEm(destino, Quaternion.Euler(0, rumo, 0), null)))
             {
                 ResponderGaragem(peer, msg, false);
                 return;

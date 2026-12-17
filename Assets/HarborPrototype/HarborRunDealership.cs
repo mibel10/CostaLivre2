@@ -328,7 +328,8 @@ namespace CostaLivre
 
         private void SummonOwnedVehicle(int vehicleIndex, bool enterAfter = false)
         {
-            if (vehicleIndex < 0 || vehicleIndex >= cars.Length)
+            if (vehicleIndex < 0 || vehicleIndex >= cars.Length || !CanOpenGarage() ||
+                !CostaDealership.FindListing(vehicleIndex, out _) || (CurrentOwnedVehicles & (1 << vehicleIndex)) == 0)
             {
                 ShowWorldNotice(L("Buy a vehicle at Costa Motors first!", "Compre um veículo na Concessionária primeiro!"));
                 return;
@@ -352,14 +353,16 @@ namespace CostaLivre
             }
             nextGarageSummonAt = Time.unscaledTime + 4f;
             CostaVehicle vehicle = cars[vehicleIndex];
-            if (CostaDealership.TryFindDeliverySpot(player.transform.position, yaw, out Vector3 spot, out float heading))
+            if (enterAfter && (!vehicle.Customizable || vehicle.Wrecked))
             {
-                if (enterAfter && (!CostaBuildTuning.AtWorkshop(spot) || !vehicle.Customizable || vehicle.Wrecked))
-                {
-                    dealerMessage = L("Use the city workshop or an available covered bay.",
-                        "Use a oficina da cidade ou uma vaga coberta disponível.");
-                    return;
-                }
+                dealerMessage = L("This vehicle cannot enter the workshop.", "Este veículo não pode entrar na oficina.");
+                return;
+            }
+            if (CostaDealership.TryFindDeliverySpot(player.transform.position, yaw, out Vector3 spot, out float heading,
+                oficina: enterAfter, cabeVeiculo: (destino, rumo) =>
+                    (!enterAfter || CostaBuildTuning.AtWorkshop(destino)) &&
+                    vehicle.PodeRestaurarEm(destino, Quaternion.Euler(0, rumo, 0), null)))
+            {
                 vehicle.ApplyBuild(jobs.Account.mods[vehicleIndex]);
                 vehicle.ApplyNetwork(spot, heading, 0f, true);
                 Physics.SyncTransforms();
@@ -379,7 +382,7 @@ namespace CostaLivre
             }
             else
             {
-                dealerMessage = L("No clear road space nearby.", "Sem espaço livre na rua por perto.");
+                dealerMessage = L("No clear pickup bay nearby.", "Não há uma vaga de retirada livre por perto.");
                 ShowWorldNotice(dealerMessage);
             }
         }

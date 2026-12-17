@@ -223,6 +223,13 @@ namespace CostaLivre
                 art.BatchDecoration(new(v.X,.022f,v.Z-largura*.5f),new(comprimento,.029f,.12f),LinenSign);
                 art.BatchDecoration(new(v.X-comprimento*.5f-.01f,.022f,v.Z),new(.14f,.029f,largura+.14f),Brass);
             }
+            for (int i = 1; i < patio.Externas.Length; ++i)
+            {
+                var vaga = patio.Externas[i];
+                var placa = new Vector3(vaga.X-comprimento*.5f-.28f, .51f, vaga.Z);
+                art.BatchDecoration(placa, new(.13f, 1.02f, .74f), Marinho);
+                art.Sign(i == 1 ? "R1" : "R2", placa + new Vector3(.072f, .24f, 0), .118f, LinenSign, 90f);
+            }
             // Nenhum poste no corredor que liga o acesso da rua às vagas.
             var totem = new Vector3(-102.1f,1.40f,centro.z+21f);
             art.Box("Totem do estacionamento",totem,new(.29f,2.8f,.26f),Marinho,true);

@@ -26,6 +26,20 @@ namespace CostaLivre
                 }
                 foreach (var vaga in CostaEnderecos.Postos[i].Externas)
                     Verificar(!CostaBuildTuning.AtWorkshop(new Vector3(vaga.X, 0, vaga.Z)), "vaga externa não é oficina");
+                var vagas = CostaEnderecos.Postos[i].Externas;
+                bool viuBomba = false;
+                int consultadas = 0;
+                Verificar(CostaDealership.TryFindDeliverySpot(ponto, 292f, out Vector3 retirada, out float rumo,
+                    (centro, _, angulo) =>
+                    {
+                        viuBomba |= Mathf.Abs(centro.z - vagas[0].Z) < .01f;
+                        Verificar(angulo == 90f, "retirada segue a demarcação, não o rumo do jogador");
+                        ++consultadas;
+                        return Mathf.Abs(centro.z - vagas[1].Z) < .01f;
+                    }, oficina: false) && !viuBomba && consultadas == 2 && rumo == 90f &&
+                    retirada == new Vector3(vagas[2].X, 0f, vagas[2].Z), "usa R2 quando R1 bloqueada, nunca a bomba");
+                Verificar(!CostaDealership.TryFindDeliverySpot(ponto, 0f, out _, out _, (_, _, _) => false,
+                    oficina: false, cabeVeiculo: (_, _) => false), "recusa se o modelo não couber, sem improvisar na rua");
                 conta.territoryVault = 61;
                 l.Posicionar(1,ponto+Vector3.forward*5);
                 cliente.CollectVaultRequest();
@@ -85,6 +99,21 @@ namespace CostaLivre
             l.Esperar(() => segundo.ResultadoDaOficina(indice, ocupado) == -1, "pedido recusado para veículo ocupado");
             Verificar(segundo.Local.vehicle < 0 && l.Host.hostCars[indice].driver == cliente.Local.id,
                 "segunda entrega não interfere no motorista atual");
+
+            const int outroCarro = 2;
+            var posto = CostaEnderecos.Postos[0];
+            var vagaR1 = new Vector3(posto.Externas[1].X, 0f, posto.Externas[1].Z);
+            using var normal = new Laboratorio(2, transito: true);
+            var motorista = normal.salas[1];
+            normal.Par(1).Account.ownedVehicles |= 1 << outroCarro;
+            normal.Posicionar(1, guiche);
+            motorista.GarageSummonRequest(outroCarro);
+            normal.Esperar(() => (normal.Host.hostCars[outroCarro].pos - vagaR1).sqrMagnitude < .01f &&
+                motorista.CarRelevant(outroCarro) && (motorista.Cars[outroCarro].pos - vagaR1).sqrMagnitude < .01f,
+                "retirada comum replica na vaga R1");
+            Verificar(motorista.Local.vehicle == -1 && normal.Host.hostCars[outroCarro].driver == 0 &&
+                (normal.Par(1).Account.ownedVehicles & (1 << outroCarro)) != 0, "retirada sem teleporte nem mudança de posse");
+
         }
     }
 }

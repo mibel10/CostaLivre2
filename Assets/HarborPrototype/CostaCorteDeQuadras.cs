@@ -34,7 +34,15 @@ namespace CostaLivre
         private const int MaxSetoresLivres = 8, MaxQuadrasLivres = 32;
         private readonly Stack<Setor> setoresLivres = new(MaxSetoresLivres);
         private readonly Stack<Quadra> quadrasLivres = new(MaxQuadrasLivres);
-        private readonly Plane[] ultimaA = new Plane[6], ultimaB = new Plane[6];
+
+        // Mantenha a equação e os módulos juntos. A normal muda com a
+        // câmera, não com cada caixa sobre a qual se projeta o teste.
+        private struct PlanoDeCorte
+        {
+            internal Vector3 Normal, Absoluta;
+            internal float Distancia;
+        }
+        private readonly PlanoDeCorte[] ultimaA = new PlanoDeCorte[6], ultimaB = new PlanoDeCorte[6];
         private bool corteValido, ultimaDupla;
         private readonly Action<T, bool> ocultar;
         internal int Total { get; private set; }
@@ -145,39 +153,52 @@ namespace CostaLivre
         private static bool Finito(Vector3 v) =>
             float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
 
-        private static bool Validos(Plane[] planos)
+        private static bool Preparar(Plane[] planos, PlanoDeCorte[] destino)
         {
             if (planos == null || planos.Length != 6) return false;
-            foreach (var p in planos)
-                if (!Finito(p.normal) || !float.IsFinite(p.distance) ||
-                    Math.Abs(p.normal.sqrMagnitude - 1f) > .01f) return false;
+            for (int i = 0; i < planos.Length; i++)
+            {
+                Plane plano = planos[i];
+                var n = plano.normal;
+                float d = plano.distance;
+                // A soma dos quadrados também é não finita quando qualquer
+                // componente da normal é NaN ou infinita.
+                float modulo2 = n.sqrMagnitude;
+                if (!float.IsFinite(d) || !float.IsFinite(modulo2) || Math.Abs(modulo2 - 1f) > .01f)
+                    return false;
+                ref PlanoDeCorte copia = ref destino[i];
+                copia.Normal = n;
+                copia.Distancia = d;
+                copia.Absoluta = new Vector3(Math.Abs(n.x), Math.Abs(n.y), Math.Abs(n.z));
+            }
             return true;
         }
 
         // As duas câmeras reutilizam os mesmos arrays. Não compare as referências
         // nem use a igualdade aproximada de Vector3 nas bordas do campo de visão.
-        private static bool MesmaVista(Plane[] atual, Plane[] anterior)
+        private static bool MesmaVista(Plane[] atual, PlanoDeCorte[] anterior)
         {
             if (atual == null || atual.Length != 6) return false;
             for (int i = 0; i < 6; i++)
             {
                 var a = atual[i].normal;
-                var b = anterior[i].normal;
-                if (a.x != b.x || a.y != b.y || a.z != b.z || atual[i].distance != anterior[i].distance)
+                var b = anterior[i].Normal;
+                if (a.x != b.x || a.y != b.y || a.z != b.z || atual[i].distance != anterior[i].Distancia)
                     return false;
             }
             return true;
         }
 
-        private static bool Fora(in Bounds b, Plane[] planos, float margem)
+        private static bool Fora(in Bounds b, PlanoDeCorte[] planos, float margem)
         {
             var c = b.center;
             var e = b.extents;
-            foreach (var plano in planos)
+            for (int i = 0; i < planos.Length; ++i)
             {
-                Vector3 n = plano.normal;
-                float r = Math.Abs(n.x) * e.x + Math.Abs(n.y) * e.y + Math.Abs(n.z) * e.z;
-                if (Vector3.Dot(n, c) + plano.distance + r < -margem) return true;
+                ref readonly PlanoDeCorte plano = ref planos[i];
+                Vector3 n = plano.Absoluta;
+                float r = n.x * e.x + n.y * e.y + n.z * e.z;
+                if (Vector3.Dot(plano.Normal, c) + plano.Distancia + r < -margem) return true;
             }
             return false;
         }
@@ -187,7 +208,10 @@ namespace CostaLivre
             TestesDeQuadra = 0;
             if (corteValido && ultimaDupla == (b != null) && MesmaVista(a, ultimaA) &&
                 (b == null || MesmaVista(b, ultimaB))) return;
-            if (Total < Minimo || !Validos(a) || b != null && !Validos(b))
+            // Preparar escreve na própria cópia. Só a publique quando o corte
+            // inteiro terminar, inclusive se a segunda câmera for inválida.
+            corteValido = false;
+            if (Total < Minimo || !Preparar(a, ultimaA) || b != null && !Preparar(b, ultimaB))
             {
                 Revelar();
                 return;
@@ -195,21 +219,28 @@ namespace CostaLivre
             foreach (var setor in setores.Values)
             {
                 if (setor.Total == 0) continue;
-                bool fora = Fora(setor.Caixa, a, Retencao) && (b == null || Fora(setor.Caixa, b, Retencao));
+                bool fora = Fora(setor.Caixa, ultimaA, Retencao) &&
+                    (b == null || Fora(setor.Caixa, ultimaB, Retencao));
                 if (fora && setor.Rejeitado) continue;
                 setor.Rejeitado = fora;
                 foreach (var quadra in setor.Quadras.Values)
                 {
                     if (quadra.Itens.Count == 0) continue;
-                    if (!fora) TestesDeQuadra++;
+                    if (!fora)
+                    {
+                        TestesDeQuadra++;
+                        // Uma quadra visível usa a mesma margem do setor.
+                        // Uma remoção pode ter deixado a caixa do pai maior:
+                        // exija igualdade exata, não a aproximação de ==.
+                        if (!quadra.Oculta && quadra.Itens.Count == setor.Total &&
+                            quadra.Caixa.Equals(setor.Caixa)) continue;
+                    }
                     float margem = quadra.Oculta ? Borda : Retencao;
-                    Mudar(quadra, fora || Fora(quadra.Caixa, a, margem) &&
-                        (b == null || Fora(quadra.Caixa, b, margem)));
+                    Mudar(quadra, fora || Fora(quadra.Caixa, ultimaA, margem) &&
+                        (b == null || Fora(quadra.Caixa, ultimaB, margem)));
                 }
             }
-            Array.Copy(a, ultimaA, 6);
             ultimaDupla = b != null;
-            if (ultimaDupla) Array.Copy(b, ultimaB, 6);
             corteValido = true;
         }
     }

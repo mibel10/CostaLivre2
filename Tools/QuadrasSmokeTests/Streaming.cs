@@ -40,6 +40,40 @@ internal static class Streaming
         exigir(grade.Ocultos == 0, "planos inválidos não preservam visibilidade anterior");
         grade.Atualizar(p1);
         exigir(pecas[21].Oculta, "restaurar após planos inválidos");
+        // A última normal da segunda câmera pode invalidar a atualização
+        // quando a cópia da primeira já foi preenchida. A próxima passagem
+        // com as mesmas posições deve reavaliar as duas, sem herdar esse corte.
+        var fim = p2[5];
+        foreach (float invalido in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, float.MaxValue })
+        {
+            Array.Copy(Vista(216f), p1, 6);
+            p2[5].normal = new Vector3(0f, invalido, -1f);
+            grade.Atualizar(p1, p2);
+            exigir(grade.Ocultos == 0, "normal inválida em P2 deve revelar até a recuperação");
+            p2[5] = fim;
+            grade.Atualizar(p1, p2);
+            exigir(pecas[0].Oculta && !pecas[9].Oculta && !pecas[21].Oculta, "reavaliar a visibilidade nas duas câmeras");
+            p2[5].distance = float.NaN;
+            grade.Atualizar(p1, p2);
+            exigir(grade.Ocultos == 0, "distância inválida na última face");
+            p2[5] = fim;
+            Array.Copy(Vista(0f), p1, 6);
+            grade.Atualizar(p1, p2);
+            exigir(!pecas[0].Oculta && pecas[9].Oculta && !pecas[21].Oculta, "recuperar projeções válidas");
+        }
+        // Só uma quadra sobrou, mas o setor conserva a caixa maior. Não
+        // reutilize o resultado do pai quando o último vizinho é removido.
+        var direita = new Peca();
+        var esquerda = new Peca();
+        direita.Quadra = grade.Incluir(direita, new Bounds(new Vector3(-100, 0, 0), Vector3.one));
+        esquerda.Quadra = grade.Incluir(esquerda, new Bounds(new Vector3(-191, 0, 0), Vector3.one));
+        grade.Atualizar(Vista(-191f));
+        exigir(!esquerda.Oculta && direita.Oculta, "quadras do mesmo setor em lados opostos");
+        grade.Retirar(direita, direita.Quadra);
+        grade.Atualizar(Vista(-100f));
+        exigir(esquerda.Oculta, "a caixa conservadora do setor não representa a última quadra");
+        grade.Retirar(esquerda, esquerda.Quadra);
+        grade.Atualizar(p1);
         // Uma peça nova pode invalidar o AABB mesmo com as duas câmeras paradas.
         Peca outro = new();
         outro.Quadra = grade.Incluir(outro, pecas[21].Caixa);

@@ -23,7 +23,7 @@ def recorte(nome, de, ate):
 with tempfile.TemporaryDirectory(prefix='quadras-') as pasta:
     base = Path(pasta)
     for nome in ('CostaCity.RebornUrbano', 'CostaDailyRoutines', 'CostaOrlaPorto',
-                 'CostaVidaDaOrla', 'CostaCitizenRules', 'HarborBlockout.Casario'):
+                 'CostaVidaDaOrla', 'CostaCitizenRules', 'HarborBlockout.Casario', 'CostaInteriorPlan'):
         shutil.copyfile(jogo / (nome + '.cs'), base / (nome + '.cs'))
     # Só as chamadas de objetos Unity são coletadas. Vias, alturas, lotes e
     # horários vêm dos dados em uso no jogo, não de uma segunda planta de teste.

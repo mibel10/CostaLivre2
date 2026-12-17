@@ -206,18 +206,46 @@ namespace CostaLivre
                     art.MosaicoUrbano(new(x,.047f,z),.75f,.31f,i%2==0 ? Brisa : Brass,30*lado);
                 }
 
-            // As vitrines e letreiros continuam sendo os das lojas que
-            // realmente abrem. Aletas de cobre e treliça nas empenas.
-            foreach (Vector3 entrada in new[] { Jeweler, Electronics })
+            RelevoDaAurea(CostaInteriorPlan.Find(Jeweler));
+            // A loja de informática conserva as aletas verticais.
+            for (int s=-1; s<=1; s+=2)
             {
-                float n = entrada == Jeweler ? 6.13f : 9.48f;
-                for (int s=-1; s<=1; s+=2)
-                {
-                    var p = new Vector3(entrada.x + s*7.76f, n, entrada.z-2.17f);
-                    art.BatchDecoration(p,new(1.19f,.96f,.29f),Marinho);
-                    for (int j=-1; j<=1; j++)
-                        art.BatchDecoration(p + new Vector3(j*.32f,0,-.176f),new(.11f,.78f,.095f),Brass);
-                }
+                var p = new Vector3(Electronics.x + s*7.76f, 9.48f, Electronics.z-2.17f);
+                art.BatchDecoration(p,new(1.19f,.96f,.29f),Marinho);
+                for (int j=-1; j<=1; j++)
+                    art.BatchDecoration(p + new Vector3(j*.32f,0,-.176f),new(.11f,.78f,.095f),Brass);
+            }
+        }
+
+        private void MoldurarVitrineDaAurea(Vector3 vitrine, float vao, Color cor)
+        {
+            // O terceiro montante vira o travessão; o centro da mostra fica
+            // aberto à altura dos olhos, sem alterar o vidro ou a persiana.
+            const float espessura = .065f;
+            float lado = vao*.23f;
+            for (int s=-1; s<=1; s++)
+            {
+                if (s == 0)
+                    art.BatchDecoration(vitrine + Vector3.up*.47f,new(2f*lado+espessura,espessura,.048f),cor);
+                else
+                    art.BatchDecoration(vitrine + Vector3.right*(s*lado),new(espessura,1.45f,.048f),cor);
+            }
+        }
+
+        private void RelevoDaAurea(CostaInteriorPlan planta)
+        {
+            if (planta == null || !planta.Vertical) return;
+            // Quatro módulos por lado como antes. A chapa apoia na verga do
+            // segundo andar; os frisos em degraus já não repetem a informática.
+            float segundoAndar = planta.Y(1);
+            for (int lado=-1; lado<=1; lado+=2)
+            {
+                var p = new Vector3(planta.Entry.x+lado*(planta.Width*.5f-1.24f),
+                    segundoAndar+2.73f,planta.Front-.08f);
+                art.BatchDecoration(p,new(1.62f,.81f,.18f),Marinho);
+                for (int ordem=0; ordem<3; ordem++)
+                    art.BatchDecoration(p + new Vector3(0,-.22f+ordem*.22f,-.106f),
+                        new(1.32f-ordem*.31f,.075f,.063f),Brass);
             }
         }
 

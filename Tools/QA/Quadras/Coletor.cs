@@ -9,6 +9,7 @@ namespace UnityEngine
     {
         public static Vector3 up => new(0,1,0);
         public static Vector3 right => new(1,0,0);
+        public static Vector3 back => new(0,0,-1);
         public static Vector3 forward => new(0,0,1);
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
         public static Vector3 operator *(Vector3 a, float n) => new(a.x*n,a.y*n,a.z*n);
@@ -32,6 +33,7 @@ namespace UnityEngine
     {
         public const float PI=MathF.PI,Rad2Deg=180f/PI;
         public static float Sqrt(float x) => MathF.Sqrt(x);
+        public static float Abs(float x) => MathF.Abs(x);
         public static float Atan2(float a,float b) => MathF.Atan2(a,b);
         public static float Sin(float x)=>MathF.Sin(x);
         public static float Min(float a,float b)=>MathF.Min(a,b);
@@ -53,7 +55,6 @@ namespace CostaLivre
 {
     internal sealed class CostaNpcReactions {}
     internal static class CostaAcousticScene { internal enum Floor { Stone } }
-    internal static class CostaInteriorPlan { public static readonly Vector3 Cafe = new(-113,0,67); }
     internal sealed class CostaWorldBuildSlice { public bool Exhausted => true; public void BeginFrame() {} }
     internal static class CostaMesh
     {
@@ -92,10 +93,12 @@ namespace CostaLivre
         }
         public void BancoDaPraca(Vector3 p,Color c)=>Box("Banco",p+Vector3.up*.36f,new(3,.72f,1),c,true);
         internal readonly List<(Vector3 p,Vector3 t)> bordasDeCanteiro = new();
+        internal readonly List<(Vector3 p,Vector3 t,Color cor)> adornosDaAurea = new();
         public void BatchDecoration(Vector3 p,Vector3 t,Color c)
         {
             decoracao++;
             if (p.x == 24.45f) bordasDeCanteiro.Add((p,t));
+            if (p.z is > 53.6f and < 54f && p.x is > -17 and < 1) adornosDaAurea.Add((p,t,c));
         }
         public void MosaicoUrbano(Vector3 p,float w,float d,Color c,float g=0)=>decoracao++;
         public void FaixaDePedestres(float x,float z,float w,float d,Color c,int ordem)=>riscos++;
@@ -275,6 +278,51 @@ namespace CostaLivre
             Console.WriteLine($"Orla leve={leve}: 5 troncos intactos, 10 peças dos canteiros, {art.rosetas.Count} rosetas sobre a terra dos canteiros.");
         }
 
+        private void TestarAurea()
+        {
+            var planta = CostaInteriorPlan.Find(Jeweler);
+            Exigir(planta != null && planta.Vertical,"planta da Áurea");
+            float frente = planta.Front, asa = (planta.Width-planta.DoorSpan)*.5f;
+            Color cor = new(.2f,.3f,.4f);
+            for (int s=-1; s<=1; s+=2)
+            {
+                var vitrine = new Vector3(planta.Entry.x+s*(planta.DoorSpan+asa)*.5f,1.67f,frente-.273f);
+                MoldurarVitrineDaAurea(vitrine,asa,cor);
+            }
+            RelevoDaAurea(planta);
+            var peças = art.adornosDaAurea.ToArray();
+            Exigir(peças.Length == 14 && art.decoracao==14 && art.pecas.Count==0 &&
+                art.navegacao.Count==0 && art.models.Count==0,"o relevo só redistribui 14 peças visuais");
+            for (int i=0; i<2; i++)
+            {
+                var (a,ta,ca)=peças[i*3];
+                var (b,tb,cb)=peças[i*3+2];
+                var (c,tc,cc)=peças[i*3+1];
+                Exigir(ca==cor && cb==cor && cc==cor && ta==tb &&
+                    MathF.Abs(tc.x - (b.x-a.x+ta.x)) < .00001f,
+                    "travessão desconectado ou material desigual");
+                Exigir(c.y-tc.y*.5f>1.97f && b.x-a.x>3.48f &&
+                    a.y==b.y && a.z==b.z && b.z==c.z,"campo do mostruário estreito");
+            }
+            for (int i=0; i<2; i++)
+            {
+                var (p,t,_)=peças[6+i*4];
+                float vergaMin=planta.Y(1)+2.79f-.51f, vergaMax=planta.Y(1)+2.79f+.51f;
+                Exigir(p.y-t.y*.5f>=vergaMin && p.y+t.y*.5f<=vergaMax &&
+                    p.z+t.z*.5f>=frente && p.x-t.x*.5f>=planta.Left &&
+                    p.x+t.x*.5f<=planta.Right,"placa sem apoio na fachada");
+                float anterior=float.PositiveInfinity;
+                for(int j=1;j<=3;j++)
+                {
+                    var (fio,dim,_) = peças[6+i*4+j];
+                    Exigir(fio.y-dim.y*.5f>=p.y-t.y*.5f && fio.y+dim.y*.5f<=p.y+t.y*.5f &&
+                        fio.z+dim.z*.5f>=p.z-t.z*.5f && dim.x<t.x && dim.x<anterior,"friso fora do relevo");
+                    anterior=dim.x;
+                }
+            }
+            Console.WriteLine("Áurea: 6 molduras + 8 peças altas, mostruário aberto, chapa e frisos apoiados.");
+        }
+
         public static void Main()
         {
             CostaCity fraco=new(), completo=new();
@@ -289,6 +337,7 @@ namespace CostaLivre
             Exigir(canteirosLeves.palmas.SequenceEqual(canteirosCompletos.palmas),"perfis mudaram as palmeiras");
             Exigir(canteirosLeves.art.rosetas.SequenceEqual(canteirosCompletos.art.rosetas.Where((_,i)=>i%2==0)),
                 "perfil leve alterou o pé principal dos canteiros");
+            new CostaCity().TestarAurea();
             Console.WriteLine($"Santa Luz: {checagens} verificações de planta. Sem Unity/PhysX.");
         }
     }

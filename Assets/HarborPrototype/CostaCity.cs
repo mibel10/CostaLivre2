@@ -988,9 +988,12 @@ namespace CostaLivre
                     new Vector3(0.18f, 3.16f, 0.18f), trim, solid: true, finish: HarborBlockout.Finish.Metal);
                 float bay = wallX;
                 Color frame = Color.Lerp(Glass, trim, 0.33f);
-                for (int mullion = -1; mullion <= 1; mullion++)
-                    art.BatchDecoration(new Vector3(bay + mullion * wing * 0.23f, 1.67f, front - 0.273f),
-                        new Vector3(0.065f, 1.45f, 0.048f), frame);
+                if (entry == Jeweler)
+                    MoldurarVitrineDaAurea(new(bay,1.67f,front-.273f),wing,frame);
+                else
+                    for (int mullion = -1; mullion <= 1; mullion++)
+                        art.BatchDecoration(new Vector3(bay + mullion * wing * 0.23f, 1.67f, front - 0.273f),
+                            new Vector3(0.065f, 1.45f, 0.048f), frame);
                 art.BatchDecoration(new Vector3(bay, 0.91f, front - 0.29f),
                     new Vector3(wing * 0.78f, 0.08f, 0.16f), trim);
 

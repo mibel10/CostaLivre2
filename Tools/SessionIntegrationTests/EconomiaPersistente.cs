@@ -221,6 +221,45 @@ namespace CostaLivre
             public Account[] accounts;
         }
 
+        private static void TestarGaragemLegada()
+        {
+            var pasta = Directory.CreateTempSubdirectory("cl2-garagem-legada-");
+            try
+            {
+                foreach (int tamanho in new[] { 16, 17, 20, 28 })
+                {
+                    string caminho = Path.Combine(pasta.FullName, tamanho + ".json");
+                    var perfil = new Account
+                    {
+                        key = "garagem", cash = 15432, personal = 46001,
+                        mods = new long[tamanho], vehicleExtras = new int[tamanho],
+                        activeGarageVehicle = tamanho - 1, ownedVehicles = 1 << (tamanho - 1)
+                    };
+                    perfil.mods[^1] = 42;
+                    perfil.vehicleExtras[^1] = 1;
+                    var arquivo = new CostaArquivoTransacional(caminho);
+                    arquivo.Ler(bytes => bytes);
+                    var json = JsonUtility.ToJson(new LivroDoInventarioAntigo { accounts = new[] { perfil } });
+                    Verificar(arquivo.Gravar(System.Text.Encoding.UTF8.GetBytes(json)), "grava livro legado");
+                    var livro = new CostaLedger(caminho);
+                    var conta = livro.Get(perfil.key);
+                    Verificar(!livro.LeituraInsegura && conta.cash == perfil.cash && conta.personal == perfil.personal &&
+                        conta.ownedVehicles == perfil.ownedVehicles && conta.activeGarageVehicle == perfil.activeGarageVehicle,
+                        $"preserva conta e saldo da garagem com {tamanho} slots");
+                    Verificar(conta.mods.Length == CostaVehicle.GarageSize && conta.mods[tamanho - 1] == 42 &&
+                        conta.mods.Skip(tamanho).All(build => build == 0) &&
+                        conta.vehicleExtras.Length == CostaVehicle.GarageSize && conta.vehicleExtras[tamanho - 1] == 1,
+                        $"preserva tunagem, extras e vagas novas após migrar {tamanho} slots");
+                    Verificar(livro.Apply(conta, Operation.Reward, 2), "livro migrado pode gravar");
+                    var reaberto = new CostaLedger(caminho).Get(perfil.key);
+                    Verificar(reaberto.cash == perfil.cash + 2 && reaberto.mods[tamanho - 1] == 42 &&
+                        reaberto.ownedVehicles == perfil.ownedVehicles && reaberto.activeGarageVehicle == perfil.activeGarageVehicle,
+                        "saldo e garagem sobrevivem à reabertura");
+                }
+            }
+            finally { pasta.Delete(true); }
+        }
+
         private static void TestarInventarioLegado()
         {
             var pasta = Directory.CreateTempSubdirectory("cl2-inventario-");

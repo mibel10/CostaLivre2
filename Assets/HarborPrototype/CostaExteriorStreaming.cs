@@ -481,7 +481,11 @@ namespace CostaLivre
                 revisarEm = agora; // Replaneje mesmo se o worker anterior levar mais um quadro para sair.
             }
             Receber();
-            if (!calculando && agora >= revisarEm)
+            bool revisar = !calculando && agora >= revisarEm;
+            // O plano pode chegar ou ser invalidado a cada quadro. Só pule a
+            // leitura de farClipPlane depois desses dois passos e sem fila útil.
+            if (!revisar && (!planoValido || atual.Entradas == 0 && atual.Saidas == 0)) return;
+            if (revisar)
             {
                 olhar = mediu ? Prever(pos, anterior, agora - anteriorEm) : pos;
                 olhar2 = dupla && mediu2 ? Prever(pos2, anterior2, agora - anteriorEm) : pos2;
@@ -491,17 +495,21 @@ namespace CostaLivre
                 anterior = pos;
                 anterior2 = pos2;
                 revisarEm = agora + Intervalo;
-                var novaJanela = Visao();
+            }
+            // A mesma fotografia serve para o worker e para as filas neste
+            // quadro. Nunca reutilize a posição ou o alcance do quadro anterior.
+            var janela = Visao();
+            if (revisar)
+            {
                 long saldo = orcamento - bytesResidentes;
-                if (!planoValido || !atual.Reaproveitar(grade, novaJanela, agora, saldo, memoria))
+                if (!planoValido || !atual.Reaproveitar(grade, janela, agora, saldo, memoria))
                 {
-                    proximo.Iniciar(grade, novaJanela, agora, saldo, limiteEstrito: memoria);
+                    proximo.Iniciar(grade, janela, agora, saldo, limiteEstrito: memoria);
                     calculando = true;
                     Receber();
                 }
             }
             if (!planoValido) return;
-            var janela = Visao();
             // Sempre revalidar na posição corrente. Na troca de câmera, a fila antiga
             // não pode desmontar o segundo jogador nem criar lote que ficou para trás.
             int limiteSaidas = excedeuOrcamento ? 12 : 2;

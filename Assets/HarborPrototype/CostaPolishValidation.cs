@@ -305,6 +305,26 @@ namespace CostaLivre
                 UnityEngine.Object.DestroyImmediate(temporaria);
                 exterior.Atualizar(a, null, 11.4f);
                 Require(exterior.BytesResidentesEstimados == 0, "a região removida não conserva malha órfã");
+
+                // P1 está em Z=400; só P2 alcança estes lotes. Pressão 2
+                // monta um por quadro e deixa uma fila entre as revisões.
+                exterior.Liberar();
+                b.transform.position = Vector3.zero;
+                for (int i = 0; i < 3; i++)
+                    exterior.Registrar(raiz.transform, new Vector3(0f, 0f, 80f + 10f * i), null, false,
+                        ReflectionProbeUsage.Off, LightProbeUsage.Off, fontes, 0f);
+                exterior.Atualizar(a, b, 12f, 2);
+                Require(Contar() == 1, "apenas o primeiro lote de P2 entra na revisão");
+                exterior.Atualizar(a, b, 12.02f, 2);
+                Require(Contar() == 2, "fila sem saídas continua montando antes da próxima revisão");
+                b.farClipPlane = 32f;
+                exterior.Atualizar(a, b, 12.04f, 2);
+                Require(Contar() == 2, "novo alcance de P2 rejeita o último lote da fila antiga");
+                b.farClipPlane = 80f;
+                exterior.Atualizar(a, b, 12.08f, 2);
+                Require(Contar() == 2, "fila vazia aguarda a revisão");
+                exterior.Atualizar(a, b, 12.2f, 2);
+                Require(Contar() == 3, "novo plano considera o alcance restaurado de P2");
             }
             finally
             {

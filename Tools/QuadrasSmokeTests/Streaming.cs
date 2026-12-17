@@ -131,5 +131,21 @@ internal static class Streaming
         foreach (Peca p in pecas) grade.Retirar(p, p.Quadra);
         exigir(grade.Total == 0 && grade.Ocultos == 0, "descarregar todas as quadras sem reter ocultação");
         grade.Limpar();
+
+        // Duas ruas separadas por um passo de float de cada lado de 24 m.
+        // Após remover a segunda, o setor ainda cruza o limite de retenção
+        // x=25. A quadra à esquerda não cruza, mesmo que o == da Unity diga
+        // que ambas as caixas têm o mesmo tamanho e centro.
+        var caixaNaBorda = new Bounds(new Vector3(MathF.BitDecrement(24f), 0, 0), Vector3.one * 2f);
+        for (int i = 0; i < Corte.Minimo; ++i)
+            grade.Incluir(new Peca(), caixaNaBorda);
+        var vizinha = new Peca();
+        var outraCaixa = new Bounds(new Vector3(MathF.BitIncrement(24f), 0, 0), Vector3.one * 2f);
+        vizinha.Quadra = grade.Incluir(vizinha, outraCaixa);
+        grade.Retirar(vizinha, vizinha.Quadra);
+        grade.Atualizar(Vista(45f));
+        exigir(grade.Ocultos == Corte.Minimo && grade.TestesDeQuadra == 1,
+            "a caixa do setor não substitui a quadra a um ULP da retenção");
+        grade.Limpar();
     }
 }

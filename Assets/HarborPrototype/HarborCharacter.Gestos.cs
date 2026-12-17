@@ -93,13 +93,22 @@ namespace CostaLivre
             anguloDoOlhar = Vector2.Lerp(anguloDoOlhar, angulo, 1f - Mathf.Exp(-12f * dt));
             // Amortecer a saída também depois da filtragem. Antes o último
             // ângulo persistia até o corte de fala, causando um salto na cabeça.
-            Head.rotation = Quaternion.AngleAxis(anguloDoOlhar.x * .78f * foco, Root.up) *
-                Quaternion.AngleAxis(anguloDoOlhar.y * .76f * foco, Root.right) * Head.rotation;
+            Quaternion raiz = Root.rotation;
+            Vector3 cima = raiz * Vector3.up, direita = raiz * Vector3.right;
+            Head.rotation = Quaternion.AngleAxis(anguloDoOlhar.x * .78f * foco, cima) *
+                Quaternion.AngleAxis(anguloDoOlhar.y * .76f * foco, direita) * Head.rotation;
             float yaw = Mathf.Clamp(angulo.x - anguloDoOlhar.x * .78f, -13f, 13f) * foco;
             float pitch = Mathf.Clamp(angulo.y - anguloDoOlhar.y * .76f, -9f, 9f) * foco;
-            Quaternion olhos = Quaternion.AngleAxis(yaw, Root.up) * Quaternion.AngleAxis(pitch, Root.right);
-            if (leftEye != null && leftEye.parent != null) leftEye.rotation = olhos * leftEye.parent.rotation * leftEyeRest;
-            if (rightEye != null && rightEye.parent != null) rightEye.rotation = olhos * rightEye.parent.rotation * rightEyeRest;
+            Quaternion olhos = Quaternion.AngleAxis(yaw, cima) * Quaternion.AngleAxis(pitch, direita);
+            OrientarOlho(leftEye, olhos, leftEyeRest);
+            OrientarOlho(rightEye, olhos, rightEyeRest);
+        }
+
+        private static void OrientarOlho(Transform olho, Quaternion giro, Quaternion repouso)
+        {
+            if (olho == null) return;
+            Transform pai = olho.parent;
+            if (pai != null) olho.rotation = giro * pai.rotation * repouso;
         }
 
         // Não presuma a orientação dos eixos locais do FBX: medimos o eixo da
@@ -154,8 +163,9 @@ namespace CostaLivre
                 {
                     if (i == 4) curva = Quaternion.AngleAxis(angulo * 57f, eixo);
                     Transform falange = falanges[i];
-                    if (falange != null && falange.parent != null)
-                        falange.rotation = curva * falange.parent.rotation * repouso[i];
+                    if (falange == null) continue;
+                    Transform pai = falange.parent;
+                    if (pai != null) falange.rotation = curva * pai.rotation * repouso[i];
                 }
             }
 

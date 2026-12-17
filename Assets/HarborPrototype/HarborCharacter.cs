@@ -1271,40 +1271,54 @@ namespace CostaLivre
 
         private void AlignArm(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 outward)
         {
-            if (shoulder == null || elbow == null || hand == null ||
-                !CostaPoloDaMao.Finito(target) || !CostaPoloDaMao.Finito(shoulder.position) ||
-                !CostaPoloDaMao.Finito(elbow.position) || !CostaPoloDaMao.Finito(hand.position)) return;
+            if (shoulder == null || elbow == null || hand == null || !CostaPoloDaMao.Finito(target)) return;
+            shoulder.GetPositionAndRotation(out Vector3 origem, out Quaternion orientacao);
+            if (!CostaPoloDaMao.Finito(origem)) return;
+            Vector3 meio = elbow.position;
+            if (!CostaPoloDaMao.Finito(meio)) return;
+            Vector3 ponta = hand.position;
+            if (!CostaPoloDaMao.Finito(ponta)) return;
 
             ref var memoria = ref (hand == rightHand ? ref poloDireito : ref poloEsquerdo);
-            var eixo = Root.InverseTransformDirection(target - shoulder.position);
+            var eixo = Root.InverseTransformDirection(target - origem);
             var fora = Root.InverseTransformDirection(outward) * .6f - Vector3.up;
-            var antes = Root.InverseTransformDirection(elbow.position - shoulder.position);
+            var antes = Root.InverseTransformDirection(meio - origem);
             Vector3 dobra = memoria.Amostrar(eixo, fora, antes, Time.timeAsDouble, AmostraVisual);
             if (dobra.sqrMagnitude > .5f)
-                AlignLimb(shoulder, elbow, hand, target, Root.TransformDirection(dobra));
+                ResolverMembro(shoulder, elbow, hand, target, Root.TransformDirection(dobra), origem, orientacao, meio, ponta);
         }
 
         private static void AlignLimb(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 bendDirection)
         {
-            Vector3 shoulderToTarget = target - shoulder.position;
-            float upper = Vector3.Distance(shoulder.position, elbow.position);
-            float lower = Vector3.Distance(elbow.position, hand.position);
+            shoulder.GetPositionAndRotation(out Vector3 origem, out Quaternion orientacao);
+            ResolverMembro(shoulder, elbow, hand, target, bendDirection, origem, orientacao, elbow.position, hand.position);
+        }
+
+        // A leitura vale só até a primeira rotação desta cadeia. Não reutilizar
+        // a pose entre chamadas: dois gestos podem acontecer na mesma amostra.
+        private static void ResolverMembro(Transform shoulder, Transform elbow, Transform hand,
+            Vector3 target, Vector3 bendDirection, Vector3 origem, Quaternion orientacao, Vector3 meio, Vector3 ponta)
+        {
+            Vector3 shoulderToTarget = target - origem;
+            float upper = Vector3.Distance(origem, meio);
+            float lower = Vector3.Distance(meio, ponta);
             if (upper < 0.015f || lower < 0.015f || shoulderToTarget.sqrMagnitude < 0.00001f)
                 return;
             float distance = Mathf.Clamp(shoulderToTarget.magnitude, Mathf.Abs(upper - lower) + 0.005f, upper + lower - 0.005f);
             Vector3 axis = shoulderToTarget.normalized;
             Vector3 flex = Vector3.ProjectOnPlane(bendDirection, axis);
             if (flex.sqrMagnitude < 0.0001f)
-                flex = Vector3.ProjectOnPlane(elbow.position - shoulder.position, axis);
+                flex = Vector3.ProjectOnPlane(meio - origem, axis);
             if (flex.sqrMagnitude > 0f) flex.Normalize();
             float along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
             float bend = Mathf.Sqrt(Mathf.Max(0, upper * upper - along * along));
-            Vector3 elbowPosition = shoulder.position + axis * along + flex * bend;
-            shoulder.rotation = Quaternion.FromToRotation(elbow.position - shoulder.position, elbowPosition - shoulder.position)
-                * shoulder.rotation;
+            Vector3 elbowPosition = origem + axis * along + flex * bend;
+            shoulder.rotation = Quaternion.FromToRotation(meio - origem, elbowPosition - origem) * orientacao;
+
+            // Reler os descendentes: girar o ombro/coxa já moveu cotovelo e mão (ou joelho e pé).
             Vector3 extendedHand = shoulder.position + axis * distance;
-            elbow.rotation = Quaternion.FromToRotation(hand.position - elbow.position, extendedHand - elbow.position)
-                * elbow.rotation;
+            elbow.GetPositionAndRotation(out Vector3 articulacao, out Quaternion giro);
+            elbow.rotation = Quaternion.FromToRotation(hand.position - articulacao, extendedHand - articulacao) * giro;
         }
     }
 }

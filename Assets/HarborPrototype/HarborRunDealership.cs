@@ -25,7 +25,7 @@ namespace CostaLivre
 
         private int CurrentOwnedVehicles => session.Online ? session.OwnedVehicles : jobs.Account.ownedVehicles;
 
-        private int AvailableListings => session.Online ? CostaDealership.NetworkListings : CostaDealership.Catalog.Length;
+        private static int AvailableListings => CostaDealership.Catalog.Length;
 
         private void SelectDealerListing(int index)
         {

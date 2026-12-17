@@ -144,6 +144,9 @@ namespace CostaLivre
             Rodar("garagemlegada", TestarGaragemLegada);
             Rodar("catalogogaragem", TestarCatalogoDeGaragem);
             Rodar("oficinadetuning", TestarOficinaDeTuning);
+            Rodar("catálogo-online-tcp", () => TestarCatalogoOnline(null));
+            Rodar("catálogo-online-kcp", TestarCatalogoOnlineKcp);
+            Rodar("catálogo-online-versões", TestarFrotaIncompativel);
             Rodar("vicesystems", TestarSistemasViceNaSala);
             Rodar("leonida", TestarSistemasLeonidaNaSala);
             Rodar("apresentacao", TestarApresentacao);

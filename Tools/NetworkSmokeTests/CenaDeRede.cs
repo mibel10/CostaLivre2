@@ -99,7 +99,7 @@ namespace CostaLivre
 
     internal sealed class CostaVehicle
     {
-        internal const int NetworkGarageSize = 17;
+        internal const int NetworkGarageSize = 28;
         internal readonly Transform Root = new();
         internal Vector3 Home => default;
         internal bool IsBike => false;

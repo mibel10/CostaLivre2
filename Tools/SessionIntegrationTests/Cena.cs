@@ -104,7 +104,7 @@ namespace CostaLivre
             internal int SeatCount => IsBike ? 2 : 4;
             internal bool Customizable { get; set; }
             internal Color OriginalPaint => throw new NotSupportedException();
-            internal Mecanica.Style VisualStyle => throw new NotSupportedException();
+            internal Mecanica.Style VisualStyle { get; set; }
             internal bool TemAcabamentoDaOrla => throw new NotSupportedException();
             public static implicit operator Mecanica(CostaVehicle v) => throw new NotSupportedException();
             internal const int GarageSize = Mecanica.GarageSize;

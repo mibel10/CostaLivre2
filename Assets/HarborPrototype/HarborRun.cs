@@ -963,6 +963,7 @@ namespace CostaLivre
             foreach (CostaVehicle carro in cars)
                 harbor.ContatoNoCarro(carro);
             soloFleet = cars;
+            // Copia os 28 slots da garagem (inclui viatura); o carro da missão de fuga é só do modo local.
             networkFleet = new CostaVehicle[CostaVehicle.NetworkGarageSize + CostaTraffic.SharedCars];
             System.Array.Copy(soloFleet, networkFleet, CostaVehicle.NetworkGarageSize);
             System.Array.Copy(traffic.VehiclesForAudio, 0, networkFleet, CostaVehicle.NetworkGarageSize, CostaTraffic.SharedCars);
@@ -2216,7 +2217,7 @@ namespace CostaLivre
                 hostages?.SetOnline(true);
                 arsenal.SetLoanerPistol(false);
 
-                // Switch only after successful join. Existing disconnect path reactivates the solo roster.
+                // Mantém a frota local até a entrada confirmada. Oculta apenas veículos de missão exclusivos do solo.
                 for (int i = CostaVehicle.NetworkGarageSize; i < soloFleet.Length; ++i)
                     soloFleet[i].Root.gameObject.SetActive(false);
                 cars = networkFleet;

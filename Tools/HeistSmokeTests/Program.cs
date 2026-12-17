@@ -28,7 +28,7 @@ invalido.membros[0] = null;
 Check(!invalido.Agir("a", 0, Acao.Pronto, 0, 1), "membro nulo não causa exceção");
 invalido.membros = null;
 Check(!invalido.Agir("a", 0, Acao.Pronto, 0, 1), "lista nula não causa exceção");
-foreach (int tamanho in new[] { CostaVehicle.LegacyGarageSize, CostaVehicle.NetworkGarageSize, CostaVehicle.GarageSize })
+foreach (int tamanho in new[] { CostaVehicle.LegacyGarageSize, 17, 20, CostaVehicle.GarageSize })
 {
     var mods = new long[tamanho];
     mods[tamanho - 1] = 42;

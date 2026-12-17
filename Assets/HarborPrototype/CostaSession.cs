@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 51; // Reborn + Leonida GTA 6 (15 sistemas).
+        internal const int Protocol = 52; // A garagem completa ocupa 0–27; o trânsito começa em 28.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -125,28 +125,41 @@ namespace CostaLivre
         [Serializable]
         internal sealed class Vehicle
         {
+            // DTO da frota no protocolo 52: JsonUtility serializa os campos,
+            // não as propriedades. Mantém precisão e estado integral com chaves
+            // curtas, para os carros adicionais caberem no mesmo quadro de 32 KiB.
             public Vector3 pos;
-            public float yaw;
-            public float speed;
-            public int driver;
-            public CostaSideJobs.View corrida;
+            public float y, s, l, a, c, g, df, dr;
+            public int d, pm, vm, ex;
+            public long t;
+            public bool f, w, na;
+            public float nc = 1f;
+            public CostaSideJobs.View j;
+
+            internal float yaw { get => y; set => y = value; }
+            internal float speed { get => s; set => s = value; }
+            internal int driver { get => d; set => d = value; }
+            internal CostaSideJobs.View corrida { get => j; set => j = value; }
+            internal long tune { get => t; set => t = value; }
+            internal float lean { get => l; set => l = value; }
+            internal float arfagem { get => a; set => a = value; }
+            internal float capotamento { get => c; set => c = value; }
+            internal float grau { get => g; set => g = value; }
+            internal float frontDamage { get => df; set => df = value; }
+            internal float rearDamage { get => dr; set => dr = value; }
+            internal int tireMask { get => pm; set => pm = value; }
+            internal int glassMask { get => vm; set => vm = value; }
+            internal bool fuelBurning { get => f; set => f = value; }
+            internal bool wrecked { get => w; set => w = value; }
+            internal float nitroCharge { get => nc; set => nc = value; }
+            internal bool nitroActive { get => na; set => na = value; }
+            internal int extrasMask { get => ex; set => ex = value; }
+
             [NonSerialized] internal int GeracaoDeUso;
             [NonSerialized] internal float abandonadoDesde, proximoImpacto, verificarEncaixe;
-            public long tune;
-            public float lean;
-            public float arfagem, capotamento, grau;
             [NonSerialized] internal CostaRampas.Voo voo;
             [NonSerialized] internal float sentidoTombo, tempoCapotado, impactoEjecao;
             [NonSerialized] internal bool pediuGrau;
-            public float frontDamage;
-            public float rearDamage;
-            public int tireMask;
-            public int glassMask;
-            public bool fuelBurning;
-            public bool wrecked;
-            public float nitroCharge = 1f;
-            public bool nitroActive;
-            public int extrasMask;
             [NonSerialized] internal float chaosVerticalSpeed, chaosNextHop;
             [NonSerialized] internal bool chaosRebounded, chaosBraking;
             [NonSerialized] internal bool TuneChosen;
@@ -168,6 +181,7 @@ namespace CostaLivre
         {
             public string type;
             public int protocol;
+            public string frota;
             public int index;
             public int pong;
             public int staminaRefill;
@@ -846,12 +860,50 @@ namespace CostaLivre
             traffic != null && indice >= CostaVehicle.NetworkGarageSize &&
             !sceneVehicles[indice].RetiradoDoFluxo;
 
+        private readonly string assinaturaDaFrota;
+
+        private static string AssinarFrota(CostaVehicle[] veiculos, bool comTransito)
+        {
+            // A assinatura descreve a ordem efetiva dos slots, sem depender
+            // de idioma, fase da sessão ou da posição atual dos veículos.
+            using var dados = new MemoryStream();
+            using (var escritor = new BinaryWriter(dados, Encoding.UTF8, leaveOpen: true))
+            {
+                escritor.Write(CostaVehicle.NetworkGarageSize);
+                escritor.Write(comTransito);
+                escritor.Write(veiculos.Length);
+                for (int i = 0; i < veiculos.Length; ++i)
+                {
+                    var carro = veiculos[i];
+                    escritor.Write(carro == null ? -1 : (int)carro.VisualStyle);
+                    escritor.Write(carro?.IsBike ?? false);
+                    if (i < CostaVehicle.NetworkGarageSize && CostaDealership.FindListing(i, out var item))
+                    {
+                        escritor.Write(item.En);
+                        escritor.Write(item.Price);
+                    }
+                    else
+                    {
+                        escritor.Write("");
+                        escritor.Write(0);
+                    }
+                }
+            }
+            using var sha = SHA256.Create();
+            dados.Position = 0;
+            return Convert.ToBase64String(sha.ComputeHash(dados));
+        }
+
+        private bool FrotaCompativel(Frame frame) =>
+            string.Equals(frame.frota, assinaturaDaFrota, StringComparison.Ordinal);
+
         internal CostaSession(CostaVehicle[] vehicles, CostaWorldDamage scenery = null, CostaTraffic traffic = null, CostaInteriors interiors = null)
         {
             this.traffic = traffic;
             this.interiors = interiors;
             this.scenery = scenery;
             sceneVehicles = vehicles ?? Array.Empty<CostaVehicle>();
+            assinaturaDaFrota = AssinarFrota(sceneVehicles, traffic != null);
             initialHomes = new int[sceneVehicles.Length];
             for (int i = 0; i < sceneVehicles.Length; i++)
                 initialHomes[i] = sceneVehicles[i] != null ? Mathf.RoundToInt(sceneVehicles[i].Root.eulerAngles.y) : 0;
@@ -1280,7 +1332,9 @@ namespace CostaLivre
             {
                 TrackNetwork(bytesRecebidos,now);
                 Frame frame = Parse(text);
-                if (Local == null && frame?.type == "challenge" && frame.protocol != Protocol)
+                if (Local == null && frame != null &&
+                    (frame.type == "challenge" && (frame.protocol != Protocol || !FrotaCompativel(frame)) ||
+                     frame.type == "incompatible" || frame.type == "full" && frame.protocol != Protocol))
                 {
                     Dispose();
                     status = L("Update the game to match the host's version.", "Use a mesma versão do jogo que o anfitrião.");
@@ -1852,7 +1906,7 @@ namespace CostaLivre
                     peer.Wire.Send(JsonUtility.ToJson(new Frame
                     {
                         type = "challenge", protocol = Protocol, challenge = Convert.ToBase64String(challenge),
-                        instanciaDaSala = idInstancia
+                        instanciaDaSala = idInstancia, frota = assinaturaDaFrota
                     }));
                 }
             }
@@ -1878,6 +1932,12 @@ namespace CostaLivre
                         peer.CommandCount++;
                     }
                     Frame message = Parse(text);
+                    if (!peer.Ready && message?.type == "hello" &&
+                        (message.protocol != Protocol || !FrotaCompativel(message)))
+                    {
+                        RecusarEntrada(index, "incompatible");
+                        break;
+                    }
                     if (message == null || message.protocol != Protocol ||
                         string.IsNullOrEmpty(message.type) || message.type.Length > 48)
                     {
@@ -4348,7 +4408,8 @@ namespace CostaLivre
                 RSAParameters identityKey = clientIdentity.ExportParameters(false);
                 Send(new Frame
                 {
-                    type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true, rondasUrbanas = true, temLojasExtras = true,
+                    type = "hello", protocol = Protocol, frota = assinaturaDaFrota, name = playerName, password = clientPassword,
+                    atividadesDaSala = true, rondasUrbanas = true, temLojasExtras = true,
                     encontroDoConvite = this.encontroDoConvite && !retomandoConexao,
                     id = retomandoConexao && !string.IsNullOrEmpty(idInstancia) ? perfilRetomada : 0,
                     instanciaDaSala = retomandoConexao ? idInstancia : null,

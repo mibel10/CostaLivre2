@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         private static void TestarSistemasLeonidaNaSala()
         {
-            Verificar(Protocol == 51, "Protocolo deve ser 51.");
+            Verificar(Protocol == 52, "Protocolo deve ser 52.");
             using var l = new Laboratorio(2);
             var cliente = l.salas[1];
             var conta = l.Par(1).Account;

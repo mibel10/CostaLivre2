@@ -56,10 +56,6 @@ namespace CostaLivre
             new(CostaVehicle.FlechaIndex, "Flecha Moto", "Flecha Moto", 7400)
         };
 
-        // IDs 17–27 are local until a future network handshake negotiates the larger roster.
-        internal static readonly int NetworkListings = System.Array.FindIndex(Catalog,
-            item => item.VehicleIndex >= CostaVehicle.NetworkGarageSize);
-
         internal static bool FindListing(int vehicleIndex, out Listing result)
         {
             for (int i = 0; i < Catalog.Length; i++)

@@ -268,9 +268,9 @@ namespace CostaLivre
                 "todos os modelos civis aparecem uma vez");
             Verificar(catalogo.All(item => item.VehicleIndex >= 0 && item.VehicleIndex < CostaVehicle.GarageSize &&
                 item.VehicleIndex != 3 && item.Price > 0), "a viatura e o carro da prisão não estão à venda");
-            Verificar(catalogo.Take(CostaDealership.NetworkListings).All(item => item.VehicleIndex < CostaVehicle.NetworkGarageSize) &&
-                catalogo.Skip(CostaDealership.NetworkListings).All(item => item.VehicleIndex >= CostaVehicle.NetworkGarageSize),
-                "os modelos locais não trocam o deslocamento dos carros do trânsito na rede");
+            Verificar(catalogo.All(item => item.VehicleIndex < CostaVehicle.NetworkGarageSize) &&
+                CostaVehicle.NetworkGarageSize == CostaVehicle.GarageSize,
+                "todo o catálogo civil cabe antes do início do trânsito na rede");
             var pasta = Directory.CreateTempSubdirectory("cl2-compra-catalogo-");
             try
             {

@@ -7413,9 +7413,9 @@ namespace CostaLivre
 
         private string InteractionPrompt(Vector3 position, Vector3 target)
         {
-            bool controle = CostaUi.DicasDeControle;
-            string use = CostaUi.DicasDeToque ? L("Use", "Usar")
-                : CostaUi.DicasDeControle ? padBindings.Badge(3) : bindings.Name(3);
+            var origem = CostaUi.Entrada;
+            bool toque = origem == CostaUi.Origem.Toque, controle = origem == CostaUi.Origem.Controle;
+            string use = toque ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.Name(3);
             string fugaDaSala = DicaFugaDaSala(use);
             if (fugaDaSala.Length != 0) return fugaDaSala;
             string promptChamado = PromptChamado(position, use);
@@ -7428,15 +7428,15 @@ namespace CostaLivre
                     return campaignRunner.Prompt(position, use);
                 // O botão de ação abre o diário antes do palco, da loja ou da oficina.
                 if (!session.Online && !CampanhaPrincipalPausada && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao) && CanOpenCampaign())
-                    return L($"{use} Campaign", $"{use} Campanha");
+                    return textoConducao.Acao(use, L("Campaign", "Campanha"));
             }
             int contrato = ContratoProximo();
-            if (contrato >= 0) return $"{use} {CostaSession.NomeGolpe(contrato)}";
+            if (contrato >= 0) return textoConducao.Acao(use, CostaSession.NomeGolpe(contrato));
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;
             if (car == null && OferecerFrete && !FreteEmReplay && CostaComercio.Perto(position) == 0)
-                return L($"{use} Snack bar / Last Delivery", $"{use} Lanchonete / Último Frete");
+                return textoConducao.Acao(use, L("Snack bar / Last Delivery", "Lanchonete / Último Frete"));
             string frete = PromptUltimoFrete(use);
             if (frete.Length > 0)
                 return frete;
@@ -7445,28 +7445,28 @@ namespace CostaLivre
                 return banco;
             int sede = TelaDaSede(position);
             if (sede == 1)
-                return L($"{use} Clubhouse", $"{use} Sede do clube");
+                return textoConducao.Acao(use, L("Clubhouse", "Sede do clube"));
             if (sede > 1 && (session.Online ? (session.FashionHomes & 1) != 0 : jobs.Owned(0)))
-                return sede == 2 ? L($"{use} Decorate home", $"{use} Decorar casa") : L($"{use} Decorate garage", $"{use} Decorar garagem");
+                return textoConducao.Acao(use, sede == 2 ? L("Decorate home", "Decorar casa") : L("Decorate garage", "Decorar garagem"));
             if (car == null && CostaSede.Perto(position, CostaSede.Boteco))
-                return L($"{use} Neighborhood games", $"{use} Jogos de bairro");
+                return textoConducao.Acao(use, L("Neighborhood games", "Jogos de bairro"));
             int comercio = car == null && !session.UsesChaosRounds ? CostaComercio.Perto(position) : -1;
             if (comercio >= 0)
-                return $"{use} {CostaComercio.Nome(comercio)}";
+                return textoConducao.Acao(use, CostaComercio.Nome(comercio));
             if (PertoDaInvestigacao())
                 return CostaSede.Perto(position, CostaInvestigacao.Arquivo)
-                    ? L($"{use} Waterfront archive", $"{use} Arquivo da Orla")
-                    : L($"{use} Investigate", $"{use} Investigar");
+                    ? textoConducao.Acao(use, L("Waterfront archive", "Arquivo da Orla"))
+                    : textoConducao.Acao(use, L("Investigate", "Investigar"));
             if (PertoDoShow())
             {
                 int palco = CostaBanda.Perto(position);
-                    return $"{use} {CostaBanda.Local(palco)}";
+                return textoConducao.Acao(use, CostaBanda.Local(palco));
             }
             string lancha = AvisoDaLancha(use, position);
             if (lancha.Length > 0)
                 return lancha;
             if (PodeAbrirInicioDoPorto())
-                return L($"{use} Begin Dock Shift", $"{use} Iniciar Turno do Cais");
+                return textoConducao.Acao(use, L("Begin Dock Shift", "Iniciar Turno do Cais"));
             string entrega = PromptEntregaOrla(use, position);
             if (entrega.Length > 0)
                 return entrega;
@@ -7474,7 +7474,7 @@ namespace CostaLivre
             if (promptDaSala.Length > 0)
                 return promptDaSala;
             if (session.Online && session.Local.held > 0)
-                return L($"Detained · {session.Local.held}s", $"Detido · {session.Local.held}s");
+                return $"{L("Detained", "Detido")} · {session.Local.held}s";
             if (vehicleMotion.Active)
                 return vehicleMotion.Entering ? L("Getting in", "Entrando no veículo") : L("Getting out", "Saindo do veículo");
             if (car != null && Time.unscaledTime < blockedExitUntil)
@@ -7487,15 +7487,15 @@ namespace CostaLivre
                 foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
                 {
                     if (npc != null && npc.CanExecute && (npc.transform.position - position).sqrMagnitude < 4f)
-                        return L($"{use} Execute", $"{use} Executar");
+                        return textoConducao.Acao(use, L("Execute", "Executar"));
                 }
             }
             if (session.CrewInteraction(position, car != null) >= 0)
             {
                 if (session.CrewTask?.getaway == true)
-                    return L($"{use} Hand loot to driver", $"{use} Entregar saque ao motorista");
-                return car != null ? L($"{use} Join as driver", $"{use} Entrar como motorista")
-                    : L($"{use} Join as lookout", $"{use} Entrar como vigia");
+                    return textoConducao.Acao(use, L("Hand loot to driver", "Entregar saque ao motorista"));
+                return textoConducao.Acao(use, car != null ? L("Join as driver", "Entrar como motorista")
+                    : L("Join as lookout", "Entrar como vigia"));
             }
 
             int robbery = CanReachRobbery() && !UsingContractObjective()
@@ -7513,21 +7513,21 @@ namespace CostaLivre
                 if (soloLootSite == robbery && !session.Online)
                     return L("Collecting loot…", "Coletando saque…");
                 string title = CostaRobberies.Sites[robbery].Name;
-                return L($"{use} Start robbery · {title}", $"{use} Iniciar roubo · {title}");
+                return use + L(" Start robbery · ", " Iniciar roubo · ") + title;
             }
 
             if (CanOpenCampaign())
-                return L($"{use} Campaign",$"{use} Campanha");
+                return textoConducao.Acao(use, L("Campaign", "Campanha"));
             if (PodeRepararFluxo())
-                return L($"{use} Repair · ${CostaSession.PrecoReparoFluxo}", $"{use} Reparar · ${CostaSession.PrecoReparoFluxo}");
+                return $"{use} {L("Repair", "Reparar")} · ${CostaSession.PrecoReparoFluxo}";
             if (!session.Online && car == null && policeSystem != null &&
                 policeSystem.PodeRenderSe(position, wantedLevel, true))
-                return L($"Hold {bindings.NameByKey("Holster")} Surrender (${wantedLevel * 200})",
-                    $"Segure {bindings.NameByKey("Holster")} Render-se (${wantedLevel * 200})");
+                return Portuguese ? $"Segure {bindings.NameByKey("Holster")} Render-se (${wantedLevel * 200})" :
+                    $"Hold {bindings.NameByKey("Holster")} Surrender (${wantedLevel * 200})";
             if (CanDeliverChopShop())
-                return L($"{use} Deliver to Chop Shop", $"{use} Entregar no Desmanche");
+                return textoConducao.Acao(use, L("Deliver to Chop Shop", "Entregar no Desmanche"));
             if (!session.Online && car == null && CostaMotels.FindNearby(position) >= 0)
-                return L($"{use} Motel Rest (${CostaMotels.StayPrice})", $"{use} Descansar no Motel (${CostaMotels.StayPrice})");
+                return $"{use} {L("Motel Rest", "Descansar no Motel")} (${CostaMotels.StayPrice})";
             // Só neste desenho: a consulta do porta-malas já percorreu a frota e
             // o trânsito, mesmo se não encontrou nada. A interação real consulta de novo.
             bool consultouVeiculo = !session.Online && car == null;
@@ -7535,22 +7535,22 @@ namespace CostaLivre
             if (proximoCarro != null && CostaTrunkSystem.IsAtTrunk(position, proximoCarro))
                 return CostaTrunkSystem.PromptText(use, arsenal.Slot);
             if (CanOpenWorkshop())
-                return L($"{use} Workshop",$"{use} Oficina");
+                return textoConducao.Acao(use, L("Workshop", "Oficina"));
             if (CanOpenDealership())
-                return L($"{use} Costa Motors Dealership", $"{use} Concessionária Costa Motors");
+                return textoConducao.Acao(use, L("Costa Motors Dealership", "Concessionária Costa Motors"));
             if (CanOpenGarage())
-                return L($"{use} Personal Garage", $"{use} Garagem Própria");
+                return textoConducao.Acao(use, L("Personal Garage", "Garagem Própria"));
             if (FashionAvailable(position, out int clothesShop))
-                return clothesShop >= 0 ? L($"{use} Fitting room", $"{use} Provador")
-                    : L($"{use} Wardrobe", $"{use} Guarda-roupa");
+                return textoConducao.Acao(use, clothesShop >= 0 ? L("Fitting room", "Provador")
+                    : L("Wardrobe", "Guarda-roupa"));
             int largada = NearbyParkourStart();
             if (largada >= 0)
             {
                 if (session.Online)
                     return session.RooftopRace?.city == largada
-                        ? L($"{use} Leave the lineup", $"{use} Sair da fila")
-                        : $"{use} {CostaParkourCourses.All[largada].Name}";
-                return L($"{use} Start rooftop route", $"{use} Iniciar percurso pelos telhados");
+                        ? textoConducao.Acao(use, L("Leave the lineup", "Sair da fila"))
+                        : textoConducao.Acao(use, CostaParkourCourses.All[largada].Name);
+                return textoConducao.Acao(use, L("Start rooftop route", "Iniciar percurso pelos telhados"));
             }
             if (!session.Online && car == null && livingWorld != null)
             {
@@ -7576,7 +7576,7 @@ namespace CostaLivre
             }
             if (car != null)
             {
-                string sair = CostaUi.DicasDeToque || controle ? use : bindings.NameByKey("Vehicle");
+                string sair = toque || controle ? use : bindings.NameByKey("Vehicle");
                 return textoConducao.Acao(sair, L("Exit", "Sair"));
             }
             if (!session.Online && encounter.Active)
@@ -7592,33 +7592,33 @@ namespace CostaLivre
                     return campaignPrompt;
             }
             if (IsPolice && remotes.ArrestCandidate(position) != null)
-                return L($"{use} Arrest", $"{use} Prender");
+                return textoConducao.Acao(use, L("Arrest", "Prender"));
             if (!IsPolice && CostaSession.AtVendor(position))
-                return L($"{use} Sell loot", $"{use} Vender saque");
+                return textoConducao.Acao(use, L("Sell loot", "Vender saque"));
             if (!IsPolice && IsNear(CostaCity.GunCounter, 2f))
-                return L($"{use} Open gun shop", $"{use} Abrir armaria");
+                return textoConducao.Acao(use, L("Open gun shop", "Abrir armaria"));
             if (harborJob && state == RunState.FindCargo && IsNear(target, InteractionRadius))
-                return L($"{use} Take the case", $"{use} Pegar a maleta");
+                return textoConducao.Acao(use, L("Take the case", "Pegar a maleta"));
             if (!session.Online && jobs.InProgress && !encounter.Active && IsNear(target, jobs.Current.Radius))
             {
                 if (jobs.Current.Mode == CostaJobs.Action.Drive)
                     return L("Cross this checkpoint in a car", "Passe por este ponto em um carro");
                 if (jobs.Current.Mode != CostaJobs.Action.Checkpoint)
-                    return $"{use} {jobs.Current.Title}";
+                    return textoConducao.Acao(use, jobs.Current.Title);
             }
 
             if (CostaSession.AtBank(position))
-                return L($"{use} Bank ATM",$"{use} Caixa eletrônico");
+                return textoConducao.Acao(use, L("Bank ATM", "Caixa eletrônico"));
             city.Interiors.FindAction(position, CurrentSeat, CurrentLift, InteriorHour, out string interior, out _);
             if (interior.Length > 0)
-                return CurrentLift >= 0 ? interior : $"{use} {interior}";
+                return CurrentLift >= 0 ? interior : textoConducao.Acao(use, interior);
 
             if (!session.Online && stealthHeist != null && stealthHeist.Prompt.Length > 0)
                 return stealthHeist.Prompt;
             int property = session.Online ? -1 : jobs.NearbyProperty(position);
             if (property >= 0 && !jobs.Owned(property))
-                return L($"{use} Buy Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}",
-                    $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}");
+                return Portuguese ? $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}" :
+                    $"{use} Buy Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}";
             if (sideJobs != null)
             {
                 string sidePrompt = sideJobs.Prompt(position, false, use);
@@ -7629,14 +7629,14 @@ namespace CostaLivre
                 proximoCarro = NearbyVehicle();
             if (proximoCarro != null)
             {
-                string vehKey = CostaUi.DicasDeToque || controle ? use : bindings.NameByKey("Vehicle");
+                string vehKey = toque || controle ? use : bindings.NameByKey("Vehicle");
                 if (!proximoCarro.RetiradoDoFluxo && (session.Online
                         ? System.Array.IndexOf(cars, proximoCarro) >= CostaVehicle.NetworkGarageSize
                         : System.Array.IndexOf(cars, proximoCarro) < 0))
                     return textoConducao.Acao(vehKey, L("Take vehicle", "Tomar veículo"));
                 return textoConducao.Acao(vehKey, L("Enter vehicle", "Entrar no veículo"));
             }
-            if (!CostaUi.DicasDeToque && !controle && Cursor.lockState != CursorLockMode.Locked)
+            if (!toque && !controle && Cursor.lockState != CursorLockMode.Locked)
                 return L("Click to capture the mouse", "Clique para capturar o mouse");
             return "";
         }

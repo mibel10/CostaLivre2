@@ -52,7 +52,24 @@ internal static class PressaoMobile
         long bytes = GC.GetAllocatedBytesForCurrentThread() - antes;
         verificar(atual == 0 && bytes == 0 && Screen.Leituras - inicio == 30000);
 
+        // A tela só muda no quadro seguinte; o limite pode mudar já neste.
+        // O corte em 60,05 Hz precisa da taxa exata, não da taxa arredondada.
+        inicio = Screen.Leituras;
+        Time.frameCount = int.MaxValue;
+        foreach (double hz in new[] { 60d, 60.049d, 60.051d, 60.051d, 90d, 120d, 59.94d,
+            0d, double.NaN, double.NaN, double.NegativeInfinity, 144d })
+        {
+            Time.frameCount = unchecked(Time.frameCount + 1);
+            Screen.Hz = hz;
+            verificar(CostaPressaoDeQuadro.AlvoAndroid(60) == CostaCadenciaMobile.Efetiva(60, hz));
+            Screen.Hz = 240;
+            foreach (int pedido in new[] { 60, 30, 0, -1, 45, 90, 120, 60 })
+                verificar(CostaPressaoDeQuadro.AlvoAndroid(pedido) == CostaCadenciaMobile.Efetiva(pedido, hz));
+        }
+        verificar(Screen.Leituras - inicio == 12);
+
         Application.platform = RuntimePlatform.WindowsPlayer;
+        Screen.Hz = 90;
         Application.targetFrameRate = -1;
         verificar(CostaPressaoDeQuadro.Atualizar(0, dt, dt) > 0);
         QualitySettings.vSyncCount = 2;

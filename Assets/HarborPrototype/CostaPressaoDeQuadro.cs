@@ -18,10 +18,17 @@ namespace CostaLivre
             int quadro = Time.frameCount;
             if (quadro != quadroAndroid || alvoAndroid == 0)
             {
-                hzAndroid = Screen.currentResolution.refreshRateRatio.value;
+                double hz = Screen.currentResolution.refreshRateRatio.value;
                 quadroAndroid = quadro;
+                // O SO pode trocar de modo em qualquer quadro, mas o divisor
+                // só depende da frequência exata e do limite solicitado.
+                if (hz != hzAndroid)
+                {
+                    hzAndroid = hz;
+                    alvoAndroid = 0;
+                }
             }
-            else if (pedido == pedidoAndroid)
+            if (alvoAndroid != 0 && pedido == pedidoAndroid)
                 return alvoAndroid;
             pedidoAndroid = pedido;
             alvoAndroid = CostaCadenciaMobile.Efetiva(pedido, hzAndroid);

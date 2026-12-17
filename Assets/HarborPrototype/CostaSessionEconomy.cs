@@ -191,48 +191,61 @@ namespace CostaLivre
         private bool Reward(Peer peer, int amount) =>
             amount > 0 && peer?.Account != null && ledger != null && ledger.Apply(peer.Account, CostaLedger.Operation.Reward, amount);
 
-        private void StartSideJob(Peer peer)
+        private void StartSideJob(Peer peer, float agora)
         {
-            if (peer?.Account == null || peer.Pose == null || !peer.Ready || peer.Wire == null)
+            if (peer?.Account == null || ledger == null || !PodeTrabalharNoTransporte(peer, agora))
                 return;
             if (ledger.TemPagamentoServico(peer.Account))
             {
                 SendSideJobNotice(peer, CostaSideJobs.Notice.SaveFailed, 0);
                 return;
             }
-            var (point, _, taxiDriver, _) = SideJobPosition(peer);
-            if (CostaSideJobs.AtStand(point) == CostaSideJobs.JobType.None)
+            var (point, inCar, taxiDriver, dirigindo, speed) = SideJobPosition(peer);
+            if (CostaSideJobs.AtStand(point) == CostaSideJobs.JobType.None || !inCar && !Supported(point))
                 return;
             peer.SideJob ??= new CostaSideJobs();
-            SendSideJobNotice(peer, peer.SideJob.TryStart(point, taxiDriver), 0);
+            SendSideJobNotice(peer, peer.SideJob.TryStart(point, taxiDriver, inCar, speed,
+                motoristaDaEntrega: dirigindo), 0);
         }
 
-        private void TickSideJobs(float elapsed)
+        private void TickSideJobs(float elapsed, float agora = -1f)
         {
+            if (agora < 0f) agora = Time.realtimeSinceStartup;
             foreach (var carro in hostCars) carro.corrida = null;
             foreach (Peer peer in peers)
             {
-                if (peer?.Account == null || !peer.Ready || peer.Pose == null || !peer.Pose.playing
-                    || peer.SideJob?.Active != true || peer.Football != null)
+                if (peer?.Account == null || peer.SideJob?.Active != true) continue;
+                if (!PodeTrabalharNoTransporte(peer, agora))
+                {
+                    peer.SideJob.Cancel();
                     continue;
-                var (point, inCar, taxiDriver, speed) = SideJobPosition(peer);
+                }
+                var (point, inCar, taxiDriver, dirigindo, speed) = SideJobPosition(peer);
                 var (notice, pay) = peer.SideJob.Update(elapsed, point, inCar, taxiDriver, speed, ledger, peer.Account,
-                    taxiDriver ? sceneVehicles[peer.Pose.vehicle] : null);
-                if (taxiDriver && peer.SideJob.Current.job == CostaSideJobs.JobType.Taxi)
+                    taxiDriver ? sceneVehicles[peer.Pose.vehicle] : null,
+                    podeEntregar: dirigindo || !inCar && Supported(point));
+                if (taxiDriver && peer.SideJob.PassageiroAtivo)
                     hostCars[peer.Pose.vehicle].corrida = peer.SideJob.Current;
                 SendSideJobNotice(peer, notice, pay);
             }
         }
 
-        private (Vector3 point, bool inCar, bool taxiDriver, float speed) SideJobPosition(Peer peer)
+        private bool PodeTrabalharNoTransporte(Peer peer, float agora) =>
+            !HostUsesChaosRounds && peer?.Ready == true && peer.Wire != null && peer.Football == null &&
+            peer.Pose is {seat: < 0, lift: < 0, ejetado: false, mergulhando: false} avatar &&
+            PodeCompetir(peer, agora) && !barcoHost.ABordo(avatar.id);
+
+        private (Vector3 point, bool inCar, bool taxiDriver, bool dirigindo, float speed) SideJobPosition(Peer peer)
         {
             Avatar avatar = peer.Pose;
             if (avatar.vehicle < 0)
-                return (avatar.pos, false, false, 0f);
-            Vehicle vehicle = hostCars[avatar.vehicle];
-            bool taxiDriver = vehicle.driver == avatar.id && !vehicle.wrecked && !sceneVehicles[avatar.vehicle].IsBike &&
-                (peer.SideJob?.Current.job == CostaSideJobs.JobType.Taxi || !SeatOccupied(avatar.vehicle, 1));
-            return (vehicle.pos, true, taxiDriver, Mathf.Abs(vehicle.speed));
+                return (avatar.pos, false, false, false, 0f);
+            if (hostCars == null || (uint)avatar.vehicle >= hostCars.Length || hostCars[avatar.vehicle] is not { } vehicle)
+                return (avatar.pos, true, false, false, float.PositiveInfinity);
+            bool dirigindo = vehicle.driver == avatar.id && avatar.seatIndex == 0 && !vehicle.wrecked && !vehicle.fuelBurning;
+            bool taxiDriver = dirigindo && !sceneVehicles[avatar.vehicle].IsBike &&
+                (peer.SideJob?.PassageiroAtivo == true || !SeatOccupied(avatar.vehicle, 1));
+            return (vehicle.pos, true, taxiDriver, dirigindo, Mathf.Abs(vehicle.speed));
         }
 
         private static void SendSideJobNotice(Peer peer, CostaSideJobs.Notice notice, int pay)

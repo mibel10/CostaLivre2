@@ -95,6 +95,11 @@ namespace CostaLivre
                 Verificar(corrida.Current.boarded && corrida.Timer > 0 && corrida.Current.target != origem, "embarque e prazo");
             }
 
+            Verificar(corrida.TryStart(CostaSideJobs.TaxiStand, true, true, 2f) == Aviso.None,
+                "não aceita táxi em movimento");
+            Verificar(corrida.TryStart(CostaSideJobs.TaxiStand, true) == Aviso.TaxiStarted &&
+                Passo(corrida.Timer + .01f, corrida.Current.target + Vector3.right * 12f).notice == Aviso.TimedOut &&
+                !corrida.Active && conta.cash == saldo, "passageiro não espera indefinidamente");
             Embarcar();
             Verificar(Passo(corrida.Timer + .01f, corrida.Current.target).notice == Aviso.TimedOut &&
                 !corrida.Active && conta.cash == saldo, "chegada atrasada não pode abrir a porta nem pagar");
@@ -115,7 +120,7 @@ namespace CostaLivre
                 "último quadro antes do prazo conta como chegada");
             var fim = Passo(CostaVehicleMotion.ExitTime + .01f, ponto);
             Verificar(fim.notice == Aviso.Paid && fim.pay > 0 && conta.cash == saldo + fim.pay &&
-                corrida.Current.streak == 1 && !corrida.Current.boarded && corrida.Timer < 0,
+                corrida.Current.streak == 1 && !corrida.Current.boarded && corrida.Timer is > 0f and <= 50f,
                 "não desconta a animação obrigatória nem repete o pagamento");
             Verificar(Passo(.1f, ponto).notice == Aviso.None && conta.cash == saldo + fim.pay,
                 "parado no destino anterior não duplica prêmio");

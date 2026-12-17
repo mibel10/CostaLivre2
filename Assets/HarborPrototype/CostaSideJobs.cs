@@ -48,8 +48,8 @@ namespace CostaLivre
 
     internal sealed partial class CostaSideJobs
     {
-        internal enum JobType { None, Taxi, Delivery }
-        internal enum Notice { None, TaxiStarted, DeliveryStarted, Boarded, LeftTaxi, TimedOut, Paid, SaveFailed }
+        internal enum JobType { None, Taxi, Delivery, PrivateDriver }
+        internal enum Notice { None, TaxiStarted, DeliveryStarted, Boarded, LeftTaxi, TimedOut, Paid, SaveFailed, PrivateStarted, PassengerCancelled }
 
         [Serializable]
         internal sealed class View
@@ -62,7 +62,7 @@ namespace CostaLivre
             public bool andando;
             public Vector3 target;
             public float seconds = -1f;
-            public int streak;
+            public int streak, conforto;
         }
 
         private static readonly Vector3[] CityStops =
@@ -76,11 +76,21 @@ namespace CostaLivre
             new(-30f, 0f, CostaCity.Districts[1].Center),
             new(-30f, 0f, CostaCity.Districts[2].Center),
             new(24f, 0f, 22f),
-            new(-110f, 0f, 64f)
+            new(-123f, 0f, 64f)
         };
 
         internal static readonly Vector3 TaxiStand = new(-24f, 0f, 44f);
-        internal static readonly Vector3 DeliveryHub = new(-48f, 0f, 56f);
+        // Lado de fora do Grand Hotel: o ponto anterior ficava atrás da fachada.
+        internal static readonly Vector3 DeliveryHub = new(-48f, 0f, 51.5f);
+        internal static readonly Vector3 PrivateStand = new(-24f, 0f, 65f);
+
+        internal static bool IsPassengerJob(JobType job) => job is JobType.Taxi or JobType.PrivateDriver;
+        internal bool PassageiroAtivo => IsPassengerJob(Current.job);
+        internal bool LevandoEncomenda => Current.job == JobType.Delivery && !Current.paymentPending;
+        internal static bool PodeIniciar(JobType job, bool motorista, bool emVeiculo, float velocidade = 0f) =>
+            float.IsFinite(velocidade) && Mathf.Abs(velocidade) <= .65f &&
+            (IsPassengerJob(job) ? motorista : job == JobType.Delivery && (!emVeiculo || motorista));
+
 
         private readonly GameObject beacon;
         private readonly HarborCharacter passageira;
@@ -94,6 +104,8 @@ namespace CostaLivre
         private readonly View idle = new();
         private float totalTime;
         private int basePay;
+        private float confortoExato, velocidadeAnterior, esperaDeEntrega;
+        private bool mediuVelocidade;
         private int ultimoDestino = -1, penultimoDestino = -1;
         private readonly int[] candidatosDeRota = new int[CityStops.Length];
         private CostaLedger.PagamentoServico pagamento;
@@ -102,7 +114,7 @@ namespace CostaLivre
         private JobType cachedHudJob;
         private bool cachedHudBoarded;
         private bool cachedHudPortuguese;
-        private int cachedHudStreak;
+        private int cachedHudStreak, cachedHudConforto;
         private string cachedPromptKey, cachedPromptSuffix, cachedPrompt;
 
         internal View Current { get; private set; }
@@ -118,29 +130,37 @@ namespace CostaLivre
                 // quadro nem adivinhe pelo movimento local se a porta está liberada.
                 if (Current.paymentPending)
                     return AvisoPagamentoPendente(pagamento);
-                if (Current.job == JobType.Taxi)
+                if (PassageiroAtivo)
                 {
                     if (Current.transicao > 0f)
-                        return Current.boarded ? L("Taxi · Wait for drop-off", "Táxi · Aguarde o desembarque")
-                            : L("Taxi · Wait for boarding", "Táxi · Aguarde o embarque");
+                        return Current.job == JobType.Taxi
+                            ? Current.boarded ? L("Taxi · Wait for drop-off", "Táxi · Aguarde o desembarque") :
+                                L("Taxi · Wait for boarding", "Táxi · Aguarde o embarque")
+                            : Current.boarded ? L("Private driver · Wait for drop-off", "Motorista particular · Aguarde o desembarque") :
+                                L("Private driver · Wait for boarding", "Motorista particular · Aguarde o embarque");
                     if (Current.andando)
-                        return L("Taxi · Stay put for pickup", "Táxi · Aguarde o passageiro");
+                        return Current.job == JobType.Taxi ? L("Taxi · Stay put for pickup", "Táxi · Aguarde o passageiro") :
+                            L("Private driver · Stay put for pickup", "Motorista particular · Aguarde o passageiro");
                 }
                 bool pt = CostaText.Portuguese;
                 if (cachedHudJob == Current.job && cachedHudBoarded == Current.boarded &&
-                    cachedHudStreak == Current.streak && cachedHudPortuguese == pt)
+                    cachedHudStreak == Current.streak && cachedHudConforto == Current.conforto && cachedHudPortuguese == pt)
                     return cachedHud;
                 cachedHudJob = Current.job;
                 cachedHudBoarded = Current.boarded;
                 cachedHudStreak = Current.streak;
+                cachedHudConforto = Current.conforto;
                 cachedHudPortuguese = pt;
                 cachedHud = Current.job switch
                 {
                     JobType.Taxi when Current.boarded =>
                         L($"Taxi · Drop off passenger (x{Current.streak + 1})", $"Táxi · Leve o passageiro (x{Current.streak + 1})"),
                     JobType.Taxi => L("Taxi · Stop by the passenger", "Táxi · Pare junto ao passageiro"),
+                    JobType.PrivateDriver when Current.boarded =>
+                        L($"Private driver · Drive smoothly · {Current.conforto}%", $"Motorista particular · Dirija com suavidade · {Current.conforto}%"),
+                    JobType.PrivateDriver => L("Private driver · Pick up your client", "Motorista particular · Busque o cliente"),
                     JobType.Delivery =>
-                        L($"Delivery · Drop package (x{Current.streak + 1})", $"Entrega · Entregue a encomenda (x{Current.streak + 1})"),
+                        L($"Delivery · Stop for handoff (x{Current.streak + 1})", $"Entrega · Pare para entregar (x{Current.streak + 1})"),
                     _ => ""
                 };
                 return cachedHud;
@@ -170,12 +190,15 @@ namespace CostaLivre
                 return JobType.Taxi;
             if ((point - DeliveryHub).sqrMagnitude < 4.5f * 4.5f)
                 return JobType.Delivery;
+            if ((point - PrivateStand).sqrMagnitude < 4.5f * 4.5f)
+                return JobType.PrivateDriver;
             return JobType.None;
         }
 
-        internal string Prompt(Vector3 point, bool taxiDriver, string useKey, bool emVeiculo = false)
+        internal string Prompt(Vector3 point, bool taxiDriver, string useKey, bool emVeiculo = false,
+            bool motoristaDaEntrega = true, float velocidade = 0f)
         {
-            if (Active)
+            if (Active || !float.IsFinite(velocidade) || Mathf.Abs(velocidade) > .65f)
                 return "";
             return AtStand(point) switch
             {
@@ -183,7 +206,12 @@ namespace CostaLivre
                     DicaComTecla(useKey, L(" Start taxi ride", " Iniciar corrida de táxi")),
                 JobType.Taxi when emVeiculo => "",
                 JobType.Taxi => L("Drive a car to start a taxi ride", "Dirija um carro para iniciar uma corrida"),
-                JobType.Delivery => DicaComTecla(useKey, L(" Start Fast Delivery", " Iniciar Entrega Rápida")),
+                JobType.PrivateDriver when taxiDriver =>
+                    DicaComTecla(useKey, L(" Start private shift", " Iniciar serviço particular")),
+                JobType.PrivateDriver when emVeiculo => "",
+                JobType.PrivateDriver => L("Bring a car for private driving", "Traga um carro para o serviço particular"),
+                JobType.Delivery when !emVeiculo || motoristaDaEntrega =>
+                    DicaComTecla(useKey, L(" Start Fast Delivery", " Iniciar Entrega Rápida")),
                 _ => ""
             };
         }
@@ -200,23 +228,36 @@ namespace CostaLivre
             return cachedPrompt;
         }
 
-        internal Notice TryStart(Vector3 point, bool taxiDriver)
+        internal Notice TryStart(Vector3 point, bool taxiDriver, bool inCar = false, float speed = 0f,
+            bool motoristaDaEntrega = true)
         {
-            if (Active)
+            var tipo = AtStand(point);
+            if (Active || !PodeIniciar(tipo, tipo == JobType.Delivery ? motoristaDaEntrega : taxiDriver, inCar, speed))
                 return Notice.None;
-            switch (AtStand(point))
+            esperaDeEntrega = 0f;
+            if (IsPassengerJob(tipo))
             {
-                case JobType.Taxi when taxiDriver:
-                    Current = new View { job = JobType.Taxi, target = PickStop(point, 28f, 80f) };
-                    Current.passageiro = Current.target;
-                return Notice.TaxiStarted;
-                case JobType.Delivery:
-                    Current = new View { job = JobType.Delivery };
-                    SetTimedStop(point);
-                    return Notice.DeliveryStarted;
-                default:
-                    return Notice.None;
+                Current = new View { job = tipo };
+                PrepararEmbarque(point, primeiro: true);
+                return tipo == JobType.Taxi ? Notice.TaxiStarted : Notice.PrivateStarted;
             }
+            Current = new View { job = tipo };
+            SetTimedStop(point);
+            return Notice.DeliveryStarted;
+        }
+
+        private void PrepararEmbarque(Vector3 point, bool primeiro = false)
+        {
+            bool particular = Current.job == JobType.PrivateDriver;
+            Current.boarded = false;
+            InterromperPasso();
+            Current.target = particular ? PickStop(point, 58f, 185f)
+                : primeiro ? PickStop(point, 28f, 80f) : PickStop(point, 35f, 95f);
+            Current.passageiro = Current.target;
+            Current.seconds = particular ? 64f : 50f;
+            confortoExato = particular ? 100f : 0f;
+            Current.conforto = (int)confortoExato;
+            mediuVelocidade = false;
         }
 
         private Vector3 destinoHistoria;
@@ -288,7 +329,7 @@ namespace CostaLivre
                 beacon?.SetActive(ativo);
                 servicoEmCena = ativo;
             }
-            bool visivel = Current.job == JobType.Taxi && !Current.paymentPending;
+            bool visivel = PassageiroAtivo && !Current.paymentPending;
             if (visivel != passageiraEmCena)
             {
                 passageira.Root.gameObject.SetActive(visivel);
@@ -369,12 +410,13 @@ namespace CostaLivre
         }
 
         internal (Notice notice, int pay) Update(float dt, Vector3 point, bool inCar, bool taxiDriver, float speed,
-            CostaLedger ledger, CostaLedger.Account account, ICostaAcessoAoCarro veiculo = null)
+            CostaLedger ledger, CostaLedger.Account account, ICostaAcessoAoCarro veiculo = null,
+            bool podeEntregar = true)
         {
             if (!Active || !float.IsFinite(dt) || dt <= 0f)
                 return default;
             float distancia2 = (point - Current.target).sqrMagnitude;
-            if (Current.job == JobType.Taxi && !Current.paymentPending &&
+            if (PassageiroAtivo && !Current.paymentPending &&
                 (!float.IsFinite(distancia2) || !taxiDriver || !inCar || veiculo == null || !veiculo.Disponivel ||
                 !float.IsFinite(speed) || acesso != null && acesso != veiculo))
             {
@@ -387,8 +429,17 @@ namespace CostaLivre
             if (pagamento != null)
                 return ConferirPagamento(float.IsFinite(distancia2) ? point : Current.target);
 
-            if (Current.job == JobType.Taxi && !Current.boarded)
+            if (PassageiroAtivo && !Current.boarded)
             {
+                if (!Current.historia)
+                {
+                    Current.seconds = Mathf.Max(0f, Current.seconds - dt);
+                    if (Current.seconds <= 0f)
+                    {
+                        Cancel();
+                        return (Notice.TimedOut, 0);
+                    }
+                }
                 bool afastou = aproximando && (point - referenciaVeiculo).sqrMagnitude > .4f * .4f;
                 if (afastou || distancia2 > 4.2f * 4.2f || speed >= .45f ||
                     !CaminhoAtePorta(point, out int lado, out Vector3 porta, out Vector3 passo))
@@ -425,6 +476,11 @@ namespace CostaLivre
             }
 
             bool parado = speed < .45f && distancia2 <= 4.5f * 4.5f;
+            if (Current.job == JobType.PrivateDriver && !AjustarConforto(dt, speed))
+            {
+                Cancel();
+                return (Notice.PassengerCancelled, 0);
+            }
             if (Current.boarded && Current.transicao > 0)
             {
                 // Chegar no prazo basta: o jogador não controla a duração da animação.
@@ -466,16 +522,41 @@ namespace CostaLivre
                 return default;
             }
 
-            // Testes positivos também rejeitam NaN sem pausar o prazo da entrega.
-            if (distancia2 <= 4.5f * 4.5f && (!inCar || speed < 4.5f))
-                return PagarServico(ledger, account, point);
+            // A encomenda só sai da mochila após uma parada real de entrega;
+            // tocar o marcador em movimento ou como passageiro não conclui.
+            if (podeEntregar && distancia2 <= 4.5f * 4.5f && (!inCar || speed < .45f))
+            {
+                esperaDeEntrega += Mathf.Min(dt, .2f);
+                if (esperaDeEntrega >= .55f)
+                    return PagarServico(ledger, account, point);
+            }
+            else esperaDeEntrega = 0f;
             return default;
+        }
+
+        private bool AjustarConforto(float dt, float speed)
+        {
+            // Ler velocidade da física validada, não de comandos enviados pelo
+            // cliente. O tempo corrido continua inteiro; só a amostra do
+            // conforto é limitada contra travadas grandes de um quadro.
+            float passo = Mathf.Min(dt, .20f);
+            float aceleracao = mediuVelocidade ?
+                Mathf.Abs(speed - velocidadeAnterior) / Mathf.Max(.08f, passo) : 0f;
+            mediuVelocidade = true;
+            velocidadeAnterior = speed;
+            confortoExato = Mathf.Max(0f, confortoExato
+                - Mathf.Max(0f, speed - 20f) * .57f * passo
+                - Mathf.Min(10f, Mathf.Max(0f, aceleracao - 7.5f)) * .95f * passo);
+            Current.conforto = Mathf.Clamp(Mathf.CeilToInt(confortoExato * .2f) * 5, 0, 100);
+            return confortoExato > 0f;
         }
 
         private (Notice notice, int pay) PagarServico(CostaLedger ledger, CostaLedger.Account account, Vector3 point)
         {
-            int speedBonus = Mathf.RoundToInt(Current.seconds / totalTime * 220f);
-            int valor = basePay + speedBonus + Mathf.Min(Current.streak, 5) * 90;
+            int bonus = Current.job == JobType.PrivateDriver
+                ? Mathf.RoundToInt(confortoExato * 3.8f)
+                : Mathf.RoundToInt(Current.seconds / totalTime * 220f);
+            int valor = basePay + bonus + Mathf.Min(Current.streak, 5) * 90;
             pagamento = ledger.RegistrarServico(account, valor, Time.unscaledTime);
             if (pagamento == null)
                 return (Notice.SaveFailed, 0);
@@ -498,30 +579,27 @@ namespace CostaLivre
             falhaAvisada = false;
             Current.paymentPending = false;
             Current.streak++;
-            if (Current.job == JobType.Taxi)
-            {
-                Current.boarded = false;
-                InterromperPasso();
-                Current.target = PickStop(point, 35f, 95f);
-                Current.passageiro = Current.target;
-                Current.seconds = -1f;
-            }
+            if (PassageiroAtivo)
+                PrepararEmbarque(point);
             else
-            {
                 SetTimedStop(point);
-            }
             return (Notice.Paid, pay);
         }
 
         private void SetTimedStop(Vector3 point)
         {
+            bool particular = Current.job == JobType.PrivateDriver;
             bool taxi = Current.job == JobType.Taxi;
-            Current.target = taxi ? PickStop(point, 85f, 260f) : PickStop(point, 70f, 220f);
+            Current.target = particular ? PickStop(point, 130f, 380f)
+                : taxi ? PickStop(point, 85f, 260f) : PickStop(point, 70f, 220f);
             float distance = Vector3.Distance(point, Current.target);
-            totalTime = taxi ? Mathf.Clamp(distance * 0.40f + 20f, 32f, 95f)
-                : Mathf.Clamp(distance * 0.42f + 18f, 30f, 85f);
-            basePay = taxi ? Mathf.RoundToInt(Mathf.Clamp(450f + distance * 2.4f, 450f, 980f))
-                : Mathf.RoundToInt(Mathf.Clamp(350f + distance * 2.2f, 350f, 750f));
+            totalTime = particular ? Mathf.Clamp(distance * .47f + 29f, 57f, 160f)
+                : taxi ? Mathf.Clamp(distance * .40f + 20f, 32f, 95f)
+                    : Mathf.Clamp(distance * .42f + 18f, 30f, 85f);
+            basePay = particular ? Mathf.RoundToInt(Mathf.Clamp(620f + distance * 2.7f, 620f, 1320f))
+                : taxi ? Mathf.RoundToInt(Mathf.Clamp(450f + distance * 2.4f, 450f, 980f))
+                    : Mathf.RoundToInt(Mathf.Clamp(350f + distance * 2.2f, 350f, 750f));
+            esperaDeEntrega = 0f;
             Current.seconds = totalTime;
         }
 
@@ -559,10 +637,14 @@ namespace CostaLivre
         internal static string FormatNotice(Notice notice, int pay = 0, int streak = 0) => notice switch
         {
             Notice.TaxiStarted => L("Taxi ride started! Pick up the passenger.", "Corrida iniciada! Busque o passageiro."),
-            Notice.DeliveryStarted => L("Fast Delivery! Reach the marker before time runs out.",
-                "Entrega Rápida! Chegue ao ponto antes do tempo acabar."),
+            Notice.DeliveryStarted => L("Package collected! Stop at the marker before time runs out.",
+                "Encomenda coletada! Pare no ponto antes do tempo acabar."),
+            Notice.PrivateStarted => L("Private shift started! Pick up the client and drive smoothly.",
+                "Serviço particular iniciado! Busque o cliente e dirija com suavidade."),
+            Notice.PassengerCancelled => L("The client ended the ride: not comfortable enough.",
+                "O cliente encerrou a corrida: condução desconfortável."),
             Notice.Boarded => L("Passenger aboard! Drive to the destination.", "Passageiro embarcou! Siga para o destino."),
-            Notice.LeftTaxi => L("Left the car — Taxi ride cancelled.", "Saiu do carro — corrida de táxi cancelada."),
+            Notice.LeftTaxi => L("Left the car. Ride cancelled.", "Saiu do carro. Corrida cancelada."),
             Notice.TimedOut => L("Time's up! Job failed.", "Tempo esgotado! Serviço cancelado."),
             Notice.Paid => L($"Completed! +${pay} (combo x{streak})", $"Concluído! +${pay} (combo x{streak})"),
             Notice.SaveFailed => L("Payment not confirmed.", "Pagamento não confirmado."),

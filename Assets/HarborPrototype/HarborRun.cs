@@ -2316,7 +2316,8 @@ namespace CostaLivre
             for (int i = 0; i < corridasVisiveis.Length; i++)
             {
                 var veiculo = session.CarRelevant(i) ? session.Cars[i] : null;
-                if (veiculo?.corrida?.job != CostaSideJobs.JobType.Taxi || !veiculo.corrida.historia && veiculo.driver == avatar.id)
+                if (veiculo?.corrida == null || !CostaSideJobs.IsPassengerJob(veiculo.corrida.job) ||
+                    !veiculo.corrida.historia && veiculo.driver == avatar.id)
                 {
                     if (corridasVisiveis[i]?.Active == true) corridasVisiveis[i].Cancel();
                     continue;
@@ -3511,16 +3512,20 @@ namespace CostaLivre
             if (InterromperPorDanoSolo(pendingVehicleSync))
                 return;
             bool mochila = (car == null || car.IsBike) && (CurrentBag.Count > 0 || state == RunState.Escape
-                || !session.Online && encounter.CarryingLoot || session.Online && session.LevandoCaixa);
+                || !session.Online && encounter.CarryingLoot || session.Online && session.LevandoCaixa ||
+                sideJobs?.LevandoEncomenda == true);
             if (cargoPack.activeSelf != mochila) cargoPack.SetActive(mochila);
             cityMap.CheckWaypoint(player.transform.position);
-            bool taxiDriver = CanUseDrivingControls && !car.IsBike;
+            bool taxiDriver = CanUseDrivingControls && !car.IsBike && !car.Wrecked && !car.FuelBurning;
+            bool aptoParaServico = !EstouNaLancha && !Mergulhando && CurrentSeat < 0 &&
+                CurrentLift < 0 && !vehicleMotion.Active && (car == null ? grounded && !ParkourActive : CanUseDrivingControls);
             Vector3 jobPosition = player.transform.position;
             if (session.Online)
             {
                 var stand = CostaSideJobs.AtStand(jobPosition);
-                if (interaction && !sideJobs.Active && (stand == CostaSideJobs.JobType.Delivery ||
-                    stand == CostaSideJobs.JobType.Taxi && taxiDriver))
+                if (interaction && aptoParaServico && !sideJobs.Active &&
+                    CostaSideJobs.PodeIniciar(stand, stand == CostaSideJobs.JobType.Delivery
+                        ? CanUseDrivingControls : taxiDriver, car != null, car?.Speed ?? 0f))
                 {
                     session.Request("side_job_start");
                     interaction = false;
@@ -3529,7 +3534,7 @@ namespace CostaLivre
             else
             {
                 var (jobNotice, pay) = sideJobs.Update(Time.deltaTime, jobPosition, car != null, taxiDriver,
-                    car?.Speed ?? 0f, jobs.Ledger, jobs.Account, car);
+                    car?.Speed ?? 0f, jobs.Ledger, jobs.Account, car, podeEntregar: aptoParaServico);
                 if (jobNotice == CostaSideJobs.Notice.Paid)
                 {
                     progression.Award(120);
@@ -3537,8 +3542,9 @@ namespace CostaLivre
                 }
                 if (jobNotice != CostaSideJobs.Notice.None)
                     ShowWorldNotice(sideJobs.AvisoNoSolo(jobNotice, pay));
-                if (interaction && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
-                    sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
+                if (interaction && aptoParaServico && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
+                    sideJobs.TryStart(jobPosition, taxiDriver, car != null, car?.Speed ?? 0f,
+                        motoristaDaEntrega: CanUseDrivingControls) is var started && started != CostaSideJobs.Notice.None)
                 {
                     ShowWorldNotice(CostaSideJobs.FormatNotice(started));
                     interaction = false;
@@ -7593,10 +7599,10 @@ namespace CostaLivre
             if (racha.Length > 0) return racha;
             // O comando de serviço é consumido antes da interação genérica e da
             // saída do carro. No toque/controle ambos usam o mesmo botão.
-            if (car != null && sideJobs != null && (session.Online || !chamado.Ativo))
+            if (car != null && sideJobs != null && (session.Online || !chamado.Ativo) && !vehicleMotion.Active)
             {
-                string servico = sideJobs.Prompt(position, CanUseDrivingControls && !car.IsBike,
-                    use, emVeiculo: true);
+                string servico = sideJobs.Prompt(position, CanUseDrivingControls && !car.IsBike && !car.Wrecked && !car.FuelBurning,
+                    use, emVeiculo: true, motoristaDaEntrega: CanUseDrivingControls, velocidade: car.Speed);
                 if (servico.Length > 0)
                     return servico;
             }
@@ -7652,7 +7658,8 @@ namespace CostaLivre
             if (property >= 0 && !jobs.Owned(property))
                 return Portuguese ? $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}" :
                     $"{use} Buy Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}";
-            if (sideJobs != null)
+            if (sideJobs != null && !EstouNaLancha && !Mergulhando && CurrentLift < 0 && CurrentSeat < 0 &&
+                grounded && !ParkourActive && (session.Online || !chamado.Ativo))
             {
                 string sidePrompt = sideJobs.Prompt(position, false, use);
                 if (sidePrompt.Length > 0)

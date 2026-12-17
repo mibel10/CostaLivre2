@@ -803,6 +803,22 @@ namespace CostaLivre
                 art.Sign(name, point + Vector3.back * .046f, .092f, LinenSign);
                 art.Sign(name, point + Vector3.forward * .046f, .092f, LinenSign, 180);
             }
+            MontarPlacaDeServico(CostaSideJobs.TaxiStand + new Vector3(1.4f, 0f, 2.3f),
+                "TÁXI", new Color(.50f,.32f,.11f));
+            MontarPlacaDeServico(CostaSideJobs.DeliveryHub + new Vector3(.8f,0f,-2.1f),
+                "ENTREGAS", new Color(.09f,.33f,.26f));
+            MontarPlacaDeServico(CostaSideJobs.PrivateStand + new Vector3(1.4f,0f,0f),
+                "MOTORISTA PARTICULAR", new Color(.15f,.25f,.42f));
+        }
+
+        private void MontarPlacaDeServico(Vector3 posicao, string nome, Color esmalte)
+        {
+            var placa = posicao + Vector3.up * 2.13f;
+            art.BatchDecoration(placa + Vector3.down * 1.06f, new(.07f,2.12f,.07f), Marinho);
+            art.BatchDecoration(placa, new(2.65f,.35f,.084f), esmalte);
+            float tamanho = nome.Length > 11 ? .077f : .108f;
+            art.Sign(nome, placa + Vector3.back * .046f, tamanho, LinenSign);
+            art.Sign(nome, placa + Vector3.forward * .046f, tamanho, LinenSign, 180);
         }
 
         private IEnumerable<float> DressBoulevard(CostaWorldBuildSlice fatia)

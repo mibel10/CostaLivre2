@@ -118,7 +118,7 @@ namespace CostaLivre
             foreach (Peer p in peers)
                 if (p.Ready && p.Pose.vehicle == vehicleIndex &&
                     (p.Pose.seatIndex == seatIndex || seatIndex == 1 && p.Pose.seatIndex == 0 &&
-                        p.SideJob?.Current.job == CostaSideJobs.JobType.Taxi))
+                        p.SideJob?.PassageiroAtivo == true))
                     return true;
             return false;
         }

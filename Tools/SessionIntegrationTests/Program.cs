@@ -95,6 +95,9 @@ namespace CostaLivre
             Rodar("passageiro", TestarEmbarqueDaEscolta);
             Rodar("taxi", TestarPrazoDoTaxi);
             Rodar("encomenda", TestarEntregaRapida);
+            Rodar("passageirosDia21", TestarProfissoesPassageiros21);
+            Rodar("particularDia21Tcp", () => TestarMotoristaParticularNaSala21());
+            Rodar("particularDia21Kcp", () => TestarRede(60, 2, 2121, rede => TestarMotoristaParticularNaSala21(rede)));
             Rodar("servicoSala", TestarServicoNaSala);
             Rodar("interrupcao", TestarInterrupcaoNoFluxo);
             Rodar("reparo", TestarReparoNoFluxo);

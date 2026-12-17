@@ -1789,7 +1789,8 @@ namespace CostaLivre
         private static bool PassageiroValido(CostaSideJobs.View v)
         {
             if (v == null || v.job == CostaSideJobs.JobType.None) return true;
-            return v.job is CostaSideJobs.JobType.Delivery or CostaSideJobs.JobType.Taxi &&
+            return (v.job == CostaSideJobs.JobType.Delivery || CostaSideJobs.IsPassengerJob(v.job)) &&
+                (uint)v.conforto <= 100 && (v.job == CostaSideJobs.JobType.PrivateDriver || v.conforto == 0) &&
                 PosicaoFinita(v.passageiro) && PosicaoFinita(v.porta) && PosicaoFinita(v.passo) &&
                 PosicaoFinita(v.target) && Finite(v.seconds) && v.seconds >= -1f && Finite(v.transicao) &&
                 v.transicao >= 0f && v.transicao <= (v.boarded ? CostaVehicleMotion.ExitTime : CostaVehicleMotion.EnterTime) &&
@@ -1804,7 +1805,7 @@ namespace CostaLivre
                 var carro = frame.vehicles[j];
                 if (!PassageiroValido(carro.corrida) || (uint)carro.tireMask > 15 || (uint)carro.glassMask > 15)
                     return false;
-                if (carro.corrida?.job != CostaSideJobs.JobType.Taxi) continue;
+                if (carro.corrida == null || !CostaSideJobs.IsPassengerJob(carro.corrida.job)) continue;
                 foreach (var pessoa in frame.players)
                     if (pessoa.vehicle == frame.vehicleIds[j] && pessoa.seatIndex == 1) return false;
             }
@@ -2136,7 +2137,7 @@ namespace CostaLivre
             }
             TickInteriors(now, delta);
             TickPayroll(now);
-            TickSideJobs(elapsed);
+            TickSideJobs(elapsed, now);
             GravarFrotaDaSala(now);
             TickCampaignAuthorityHost(delta);
             ReatarEquipesDeRoubo(now);
@@ -2714,7 +2715,7 @@ namespace CostaLivre
                     ReceberTokenDeDinheiro(peer, msg, now);
                     break;
                 case "side_job_start":
-                    StartSideJob(peer);
+                    StartSideJob(peer, now);
                     break;
                 case "bank":
                     ReceiveBank(peer,msg);
@@ -4204,7 +4205,7 @@ namespace CostaLivre
                 }
             if (anfitriao?.Pose is not { playing: true, standing: true, moving: false, police: false, wantedLevel: 0,
                     vehicle: < 0, seat: < 0, lift: < 0, parkourRace: 0, mergulhando: false, ejetado: false, sliding: false,
-                    health: > 0 } a || anfitriao.SideJob != null || anfitriao.Football != null ||
+                    health: > 0 } a || anfitriao.SideJob?.Active == true || anfitriao.Football != null ||
                 TemGolpeAtivo(anfitriao.ResumeKey) || GetCampaignAuthority(anfitriao) != null ||
                 !Finite(a.pos.x) || !Finite(a.pos.y) || !Finite(a.pos.z) || !Finite(a.yaw))
                 return false;

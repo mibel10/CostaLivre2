@@ -549,13 +549,15 @@ namespace CostaLivre
                 }, super ? .92f : 1f);
         }
 
+        private Vector3 PivoDoVolante => new(-.48f,
+            style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : style == Style.Samba ? .845f : IsSportsBody ? .775f : 1.01f,
+            style == Style.Kombi ? 1.65f : style is Style.Samba or Style.Executive ? .595f : IsSportsBody ? .56f : .67f);
+
         private void MontarVolante(HarborBlockout art, Color finish)
         {
             steeringPivot = new GameObject("Volante").transform;
             steeringPivot.SetParent(shell, false);
-            steeringPivot.localPosition = new Vector3(-.48f,
-                style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : style == Style.Samba ? .845f : IsSportsBody ? .775f : 1.01f,
-                style == Style.Kombi ? 1.65f : style is Style.Samba or Style.Executive ? .595f : IsSportsBody ? .56f : .67f);
+            steeringPivot.localPosition = PivoDoVolante;
             GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
                 Vector3.zero, Vector3.one, finish);
             string variante = ModeloDoPainel;
@@ -631,7 +633,10 @@ namespace CostaLivre
 
         internal Pose OlhoDaCabine()
         {
-            Vector3 olho = steeringPivot.localPosition + (CabineBaixa
+            // O carro do trânsito continua sem volante detalhado ao ser assumido.
+            // Preserve o ponto de vista do modelo sem criar uma cabine em jogo.
+            Vector3 pivo = steeringPivot != null ? steeringPivot.localPosition : PivoDoVolante;
+            Vector3 olho = pivo + (CabineBaixa
                 ? new Vector3(.12f, .19f, -.39f) : new Vector3(.10f, .23f, -.48f));
             return new Pose(shell.TransformPoint(olho), shell.rotation * Quaternion.Euler(6, 0, 0));
         }

@@ -61,7 +61,7 @@ internal static class Program
         Emissores a = Emissores.Criar(true, celular), b = Emissores.Criar(false, celular);
         Exigir(a.Raiz.filhos.Count == capacidade + 3, "Capacidade original");
         uint seed = celular ? 0x6809u : 0x4210u;
-        long leiturasA = 0, leiturasB = 0, marcasA = 0, marcasB = 0, total = 0;
+        long leiturasA = 0, leiturasB = 0, marcasA = 0, marcasB = 0, tintaA = 0, tintaB = 0, total = 0;
         Transform ator = new GameObject("avatar").transform;
         var dinamico = new GameObject("veiculo").AddComponent<Collider>();
         dinamico.attachedRigidbody = new UnityEngine.Object();
@@ -125,8 +125,10 @@ internal static class Program
             }
             long ativos = GameObject.leiturasAtivo, transformacoes = GameObject.leiturasTransform;
             long raycast = Physics.consultas, ativacoes = GameObject.ativacoes;
+            long tinta = Color32.conversoes;
             Random.estado = seed;
             Quadro(a);
+            tintaA += Color32.conversoes - tinta;
             uint depois = Random.estado;
             leiturasA += GameObject.leiturasAtivo - ativos;
             marcasA += GameObject.leiturasTransform - transformacoes;
@@ -138,8 +140,10 @@ internal static class Program
             transformacoes = GameObject.leiturasTransform;
             raycast = Physics.consultas;
             ativacoes = GameObject.ativacoes;
+            tinta = Color32.conversoes;
             Random.estado = seed;
             Quadro(b);
+            tintaB += Color32.conversoes - tinta;
             Exigir(Random.estado == depois && Physics.consultas - raycast == consultasA &&
                 GameObject.ativacoes - ativacoes == ativaA, "RNG, raio ou ativação divergente.");
             Exigir(primeira.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(ParticleSystem.emissoes)),
@@ -152,6 +156,7 @@ internal static class Program
             seed = depois;
         }
         Exigir(leiturasB < leiturasA / 2 && marcasB < marcasA, "As consultas Unity não caíram.");
+        Exigir(tintaA == total && tintaB < tintaA, "Conversão de cor repetida na rajada.");
         long inicioA = UnityEngine.Object.remocoes;
         a.Sair();
         long fimA = UnityEngine.Object.remocoes;
@@ -160,7 +165,8 @@ internal static class Program
             "Retirada dos objetos/material/mesh");
         Comparar(a.Raiz, b.Raiz, "Encerrar sessão");
         Console.WriteLine($"{capacidade} vagas, 48.000 quadros: {total:N0} emissões idênticas; activeSelf " +
-            $"{leiturasA:N0} → {leiturasB:N0}; transform {marcasA:N0} → {marcasB:N0}.");
+            $"{leiturasA:N0} → {leiturasB:N0}; transform {marcasA:N0} → {marcasB:N0}; " +
+            $"Color→Color32 {tintaA:N0} → {tintaB:N0}.");
     }
 
     private static void PrazoExato(bool celular)
@@ -232,13 +238,57 @@ internal static class Program
             $"{Mediana(medA):F3} → {Mediana(medB):F3} ms ({menores}/{pares} pares menores), bancada .NET.");
     }
 
+    private static void CronometroEmissao(bool celular)
+    {
+        Physics.validar = ParticleSystem.capturar = false;
+        var a = Emissores.Criar(true, celular); var b = Emissores.Criar(false, celular);
+        const int pares = 12, iteracoes = 60000;
+        (long ticks, long bytes, long quantas) Rodar(Emissores fx)
+        {
+            long p0 = ParticleSystem.emitidas;
+            var posicao = new Vector3(3f,.54f,7f);
+            var normal = new Vector3(.14f,.953f,.269f);
+            long m = GC.GetAllocatedBytesForCurrentThread(), t = Stopwatch.GetTimestamp();
+            for (int i = 0; i < iteracoes; i++)
+            {
+                fx.Impacto((Surface)(i % 5), posicao, normal, i % 4 == 0, celular);
+                if (i % 7 == 0) fx.Explosao(posicao, celular, i % 3 == 0);
+                if (i % 11 == 0) fx.Poeira(posicao, normal, i % 31 / 31f, celular);
+                fx.Passo((Floor)(i % 9), posicao, normal, celular);
+            }
+            return (Stopwatch.GetTimestamp()-t, GC.GetAllocatedBytesForCurrentThread()-m, ParticleSystem.emitidas-p0);
+        }
+        Rodar(a); Rodar(b);
+        var medA = new long[pares]; var medB = new long[pares]; int menores = 0;
+        long quantidade = 0;
+        for (int i = 0; i < pares; i++)
+        {
+            bool ab = i % 2 == 0;
+            var um = Rodar(ab ? a : b);
+            var dois = Rodar(ab ? b : a);
+            Exigir(um.bytes == 0 && dois.bytes == 0 && um.quantas == dois.quantas, "Rajada cronometrada divergente.");
+            quantidade = um.quantas;
+            medA[i] = ab ? um.ticks : dois.ticks;
+            medB[i] = ab ? dois.ticks : um.ticks;
+            if (medB[i] < medA[i]) menores++;
+        }
+        Array.Sort(medA); Array.Sort(medB);
+        double escala = 500.0 / Stopwatch.Frequency;
+        Console.WriteLine($"AB/BA emissão {(celular ? "mobile" : "PC")}: {pares}×{quantidade:N0} partículas, 0 B, " +
+            $"{(medA[5] + medA[6]) * escala:F3} → {(medB[5] + medB[6]) * escala:F3} ms, {menores}/{pares} pares menores.");
+    }
+
     internal static void Main(string[] args)
     {
         foreach (bool celular in new[] { false, true })
         {
             SemRegressao(celular);
             PrazoExato(celular);
-            if (args.Contains("--medir")) Cronometro(celular);
+            if (args.Contains("--medir"))
+            {
+                Cronometro(celular);
+                CronometroEmissao(celular);
+            }
         }
     }
 }

@@ -18,7 +18,12 @@ encerramento da sessão, shader ausente e superfícies que não aceitam marcas.
 
 As duas capacidades somaram 893.788 emissões iguais. As consultas a
 `activeSelf` passaram de 1.366.316 a 3.789 com 24 vagas e de 665.024 a 1.857
-com 12 vagas. São contagens do teste, não medições do custo nativo.
+com 12 vagas. Preparar a cor uma vez por rajada reduziu as conversões
+`Color→Color32` de 531.678 a 65.684 e de 362.110 a 56.658, respectivamente.
+O teste verifica também a direção, a velocidade, a rotação, o tamanho, a
+duração e a posição individual. São contagens do teste, não medições do
+custo nativo.
 A opção `--medir` alterna AB/BA após aquecimento, com marcas esparsas e em
-rajada, incluindo alocações gerenciadas. Não mede o renderizador, a
+rajada, e mede separadamente o preparo dos parâmetros das emissões. Registra
+as alocações gerenciadas do teste. Não mede o renderizador, a
 simulação física das partículas, o custo da GPU ou o FPS no Unity Player.

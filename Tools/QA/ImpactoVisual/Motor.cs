@@ -185,7 +185,7 @@ namespace UnityEngine
             internal int maxCollisionShapes;
             internal float radiusScale, bounce, dampen, lifetimeLoss;
         }
-        internal record struct EmitParams(Vector3 position, Vector3 velocity, Color startColor,
+        internal record struct EmitParams(Vector3 position, Vector3 velocity, Color32 startColor,
             float startSize, float startLifetime, float rotation);
         internal readonly record struct MinMaxGradient(Gradient Gradiente);
         internal readonly record struct MinMaxCurve(float Escala, AnimationCurve Curva);
@@ -202,7 +202,16 @@ namespace UnityEngine
     {
         internal static Color white => new(1,1,1,1);
     }
-    internal readonly record struct Color32(byte r,byte g,byte b,byte a);
+    internal readonly record struct Color32(byte r,byte g,byte b,byte a)
+    {
+        internal static long conversoes;
+        public static implicit operator Color32(Color c)
+        {
+            conversoes++;
+            static byte Componente(float a) => (byte)MathF.Round(Math.Clamp(a,0f,1f) * 255f);
+            return new(Componente(c.r), Componente(c.g), Componente(c.b), Componente(c.a));
+        }
+    }
     internal readonly record struct Vector2(float x,float y);
     internal readonly record struct Vector3(float x,float y,float z)
     {

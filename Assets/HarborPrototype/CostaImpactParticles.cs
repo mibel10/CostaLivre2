@@ -294,19 +294,23 @@ namespace CostaLivre
         private void Emit(ParticleSystem system, int count, Vector3 point, Vector3 normal, Color color,
             float speed, float size, float life, int style)
         {
+            // Emit recebe uma cópia: posição, cor e seus sinalizadores valem
+            // para a rajada inteira, mas cada partícula tem a mesma ordem de sorteios.
+            var particle = new ParticleSystem.EmitParams
+            {
+                position = point + normal * .035f,
+                startColor = color
+            };
+            Vector3 eixo = normal * .78f;
+            Vector3 impulso = Vector3.up * (style == 1 ? .37f : 0);
             for (int i = 0; i < count; i++)
             {
                 Vector3 spread = new Vector3(Random01() * 2 - 1, Random01() * 2 - 1, Random01() * 2 - 1);
-                Vector3 direction = (normal * .78f + spread).normalized;
-                var particle = new ParticleSystem.EmitParams
-                {
-                    position = point + normal * .035f,
-                    velocity = direction * (speed * (.31f + .69f * Random01())) + Vector3.up * (style == 1 ? .37f : 0),
-                    startColor = color,
-                    startSize = size * (.38f + .62f * Random01()),
-                    startLifetime = life * (.51f + .49f * Random01()),
-                    rotation = Random01() * 360
-                };
+                Vector3 direction = (eixo + spread).normalized;
+                particle.velocity = direction * (speed * (.31f + .69f * Random01())) + impulso;
+                particle.startSize = size * (.38f + .62f * Random01());
+                particle.startLifetime = life * (.51f + .49f * Random01());
+                particle.rotation = Random01() * 360;
                 system.Emit(particle, 1);
             }
         }

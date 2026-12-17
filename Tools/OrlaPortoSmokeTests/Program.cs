@@ -89,8 +89,46 @@ internal static partial class Program
         }
     }
 
+    private static void TestarPintura()
+    {
+        var moldes = new HashSet<(float, float, float)>();
+        foreach (var (l, p, n) in new[] {
+            (.43f,2.65f,11), (2.65f,.43f,11), (.47f,1.70f,9), (1.70f,.47f,9),
+            (1.90f,.48f,9), (.50f,1.68f,9)
+        })
+        for (int baseDaEsquina = -12; baseDaEsquina < 12; baseDaEsquina++)
+        {
+            var marcas = new HashSet<(float, float)>();
+            var anterior = new Dictionary<(float, float, float), int>();
+            var lugares = new HashSet<int>();
+            for (int passo = 0; passo < n; passo++)
+            {
+                var (i, ordem) = TracoDaFaixa(passo, n / 2, baseDaEsquina);
+                Confere(Math.Abs(i) <= n / 2 && lugares.Add(i), "traço ausente, duplicado ou fora da rua");
+                var m = Carimbo(l, p, ordem);
+                Confere(m == Carimbo(l, p, ordem + 12), "fase mudou na segunda montagem");
+                Confere(m.Giro is 0 or 90 or 180 or 270 && m.Fase is >= 0 and < 1, "fase ou eixo inválido");
+                Confere(marcas.Add((m.Giro, m.Fase)), "traço clonado na mesma travessia");
+                bool gira = m.Giro == 90 || m.Giro == 270;
+                Confere((gira ? m.P : m.L) == l && (gira ? m.L : m.P) == p, "escala física do traço");
+                var outra = Carimbo(p, l, ordem);
+                Confere(m.L == outra.L && m.P == outra.P && m.Fase == outra.Fase,
+                    "não compartilhou o molde com o eixo oposto");
+                var molde = (m.L, m.P, m.Fase);
+                bool repetido = anterior.TryGetValue(molde, out int ultimo);
+                Confere(repetido == (passo % 2 == 1), "quebrou o par da malha no lote");
+                Confere(!repetido || i - ultimo >= 5,
+                    "desgaste idêntico em traços vizinhos, mesmo com giro de 180°");
+                anterior[molde] = i;
+                moldes.Add(molde);
+            }
+        }
+        Confere(moldes.Count == 24, "mais de seis moldes por dimensão de tinta");
+    }
+
     public static void Main()
     {
+        TestarPintura();
         TestarPlanta();
         TestarVida();
         TestarTurnos();

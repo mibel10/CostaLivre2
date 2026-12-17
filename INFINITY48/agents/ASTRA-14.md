@@ -19,3 +19,6 @@ Onda 2 `f705f795c552feeadc3ac6ac5d452bdd824eb04b`: UV lateral segue 11 dobras, 1
 d53268033e8f614b5a3c5ffdf2fefc6783be36c9: letra autorada da Corrida Noturna tem chapa marinha chanfada presa a poste. +60 tri, sem colisor, A/B Blender e verificação em escala.
 
 22h13 BRT: Calado, Antutu e Vice agora têm 11 alturas distintas na primeira fila do horizonte (antes 2), com recuos variados e coroamentos próprios. 2.016→1.178 triângulos detalhado; 1.044→794 leve, em malhas de bancada. Mesmos lotes, materiais e colisões; janelas com ocupação diferente e área emissiva frontal mantida a até 5,6%. Prévia externa Blender A/B e 7.955 verificações reexecutadas. Próximo: desgaste não repetitivo das faixas.
+
+### Rodada noturna — travessias
+Variou o desgaste de 330 traços sem alterar contorno, normal geométrica, lógica ou colisão. Prévia Blender mantém 9/9 barras distintas no seco e no molhado. Em bancada: 430 lotes de rodovia equivalentes e 516.000 decisões de visibilidade iguais; 11.968 verificações da Orla e 1.156 trechos repetidos pelo coordenador. Troca aceitável a verificar no Player: 6→22 moldes pequenos; 692→712 leituras por propriedade no carregamento da rodovia. Sem novos materiais, texturas ou FPS medido.

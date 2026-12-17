@@ -50,6 +50,11 @@ namespace Banco
         private readonly List<(Vector3 pos, Fonte fonte, Tinta tinta, bool fino)> modulos = new(), cubos = new();
         internal void PinturaDoPorto(float x, float z, float largura, float fundo, Color cor, float giro = 0) =>
             Revestir(x, z, largura, fundo, giro, 0, cor, "TintaViaria");
+        internal void FaixaDePedestres(float x, float z, float largura, float fundo, Color cor, int ordem)
+        {
+            var tinta = CostaLivre.CostaOrlaPorto.Carimbo(largura, fundo, ordem);
+            Revestir(x, z, tinta.L, tinta.P, tinta.Giro, tinta.Fase, cor, "TintaViaria");
+        }
         internal void PisoDaRodovia(float x, float z, float largura, float fundo, Color cor, bool passeio) =>
             Revestir(x, z, largura, fundo, 0, Mathf.Repeat(z - fundo * .5f, passeio ? 1.6f : 8f), cor, passeio ? "ExposedPaving" : "Acostamento");
         internal void Box(string _, Vector3 a, Vector3 b, Color c, bool d) { } // marco sólido, fora só dos lotes visuais

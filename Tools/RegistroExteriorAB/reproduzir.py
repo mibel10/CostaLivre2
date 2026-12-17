@@ -66,7 +66,7 @@ def rodovia():
     vias = (GAME / "CostaCity.Rodovia.cs").read_text(encoding="utf-8").replace(
         "namespace CostaLivre", "namespace Banco").replace(
         "private IEnumerable<float> MontarPistas", "internal IEnumerable<float> MontarPistas")
-    return vias + f"""
+    return "using CostaLivre;\n" + vias + f"""
 namespace Banco
 {{
     internal sealed partial class CostaCity(bool leve)
@@ -108,6 +108,7 @@ def main():
         (temporario / "Antes.cs").write_text(registro(base, "Antes"), encoding="utf-8")
         (temporario / "Depois.cs").write_text(registro(atual, "Depois"), encoding="utf-8")
         (temporario / "Rodovia.cs").write_text(rodovia(), encoding="utf-8")
+        shutil.copyfile(GAME / "CostaOrlaPorto.cs", temporario / "CostaOrlaPorto.cs")
         for arquivo in ("Program.cs", "Bancada.cs", "RegistroExteriorAB.csproj", "NuGet.Config"):
             shutil.copyfile(TOOL / arquivo, temporario / arquivo)
         subprocess.run([cfg.dotnet, "run", "--project", str(temporario / "RegistroExteriorAB.csproj"),

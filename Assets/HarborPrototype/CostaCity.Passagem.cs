@@ -175,10 +175,11 @@ namespace CostaLivre
             PisoExterno(60.63f,53.87f,3.14f,31.28f);
             // A pintura antiga acabava no meio da pista. Agora ambas as
             // travessias ligam passeios e estão alinhadas ao sinal da esquina.
-            for (int i = -4; i <= 4; i++)
+            for (int passo = 0; passo < 9; passo++)
             {
-                art.PinturaDoPorto(CostaOrlaPorto.FaixaPortoX,29f + i*.98f,1.90f,.48f,LinenSign);
-                art.PinturaDoPorto(18f + i*1.04f,CostaOrlaPorto.FaixaLesteZ,.5f,1.68f,LinenSign);
+                var (i, ordem) = CostaOrlaPorto.TracoDaFaixa(passo, 4, 0);
+                art.FaixaDePedestres(CostaOrlaPorto.FaixaPortoX,29f + i*.98f,1.90f,.48f,LinenSign,ordem);
+                art.FaixaDePedestres(18f + i*1.04f,CostaOrlaPorto.FaixaLesteZ,.5f,1.68f,LinenSign,ordem);
             }
             for (int j = 0; j < 3; j++)
             {

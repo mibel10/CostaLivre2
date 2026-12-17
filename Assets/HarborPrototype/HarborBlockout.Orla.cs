@@ -126,6 +126,13 @@ namespace CostaLivre
         internal void PinturaDoPorto(float x, float z, float largura, float fundo, Color cor, float giro = 0) =>
             RevestirVia(x, z, largura, fundo, giro, 0, Surface("TintaViaria", cor, Vector2.one));
 
+        // Só nas travessias. Eixos contínuos e setas mantêm a orientação original.
+        internal void FaixaDePedestres(float x, float z, float largura, float fundo, Color cor, int ordem)
+        {
+            var tinta = CostaOrlaPorto.Carimbo(largura, fundo, ordem);
+            RevestirVia(x, z, tinta.L, tinta.P, tinta.Giro, tinta.Fase, Surface("TintaViaria", cor, Vector2.one));
+        }
+
         internal void PisoDaRodovia(float x, float z, float largura, float fundo, Color cor, bool passeio)
         {
             string piso = passeio ? "ExposedPaving" : "Acostamento";

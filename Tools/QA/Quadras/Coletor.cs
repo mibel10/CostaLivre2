@@ -93,6 +93,7 @@ namespace CostaLivre
         public void BancoDaPraca(Vector3 p,Color c)=>Box("Banco",p+Vector3.up*.36f,new(3,.72f,1),c,true);
         public void BatchDecoration(Vector3 p,Vector3 t,Color c)=>decoracao++;
         public void MosaicoUrbano(Vector3 p,float w,float d,Color c,float g=0)=>decoracao++;
+        public void FaixaDePedestres(float x,float z,float w,float d,Color c,int ordem)=>riscos++;
         public void PinturaDoPorto(float x,float z,float w,float d,Color c)=>riscos++;
         public void Sign(string l,Vector3 p,float h,Color c) {}
         public void LetrasDoCais(string t,Vector3 p,float h,Color c,bool leve=false) {}

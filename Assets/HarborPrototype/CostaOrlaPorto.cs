@@ -90,6 +90,27 @@ namespace CostaLivre
         };
 
         internal const float FaixaPortoX = 10.85f, FaixaLesteZ = 34.6f, PasseioZ = 36.67f;
+
+        // São 9 ou 11 traços por travessia. Intercale as metades ao montar
+        // para registrar duas vezes seguidas a mesma malha no streaming,
+        // mas com as manchas afastadas pelo menos cinco posições na rua.
+        internal static (int Posicao, int Ordem) TracoDaFaixa(int passo, int meia, int esquina)
+            => (passo / 2 + ((passo & 1) == 0 ? -meia : 1), esquina * 2 + passo);
+
+        // Doze carimbos para o zebrado mais longo (onze traços). Cada par
+        // usa a mesma malha em sentidos opostos; os dois eixos da esquina
+        // também a compartilham. A fase em V vale para a tinta inteira
+        // (cor, relevo e resposta), ladrilhável a cada metro, não para atlas.
+        internal static (float L, float P, float Giro, float Fase) Carimbo(float largura, float fundo, int ordem)
+        {
+            int i = ordem % 12;
+            if (i < 0) i += 12;
+            int quartos = (largura > fundo ? 1 : 0) + (i & 1) * 2 + (i / 2) % 2;
+            float giro = (quartos % 4) * 90f;
+            if ((quartos & 1) != 0) (largura, fundo) = (fundo, largura);
+            return (largura, fundo, giro, (i / 4) * .33f);
+        }
+
         internal static readonly Ponto BalcaoFrio = new(6.27f, 8.62f);
         internal static readonly Ponto Mural = new(35.95f, 44.02f);
         internal static readonly Ponto Abrigo = new(29f, PasseioZ);

@@ -163,12 +163,13 @@ namespace CostaLivre
                     bool sinal = (x == -30 && z == 76) || (z == 123 && (x == 18 || x == -79));
                     int sentido = z == 123 ? -1 : 1;
                     for (int l = -1; l <= 1; l += 2)
-                        for (int i = -4; i <= 4; i++)
+                        for (int passo = 0; passo < 9; passo++)
                         {
+                            var (i, ordem) = CostaOrlaPorto.TracoDaFaixa(passo, 4, (int)(x + z) + l);
                             if ((sinal || l == sentido) && z + l*7.15f < FimDaAvenida(x))
-                                art.PinturaDoPorto(x + i*.98f,z + l*7.15f,.47f,1.7f,LinenSign);
+                                art.FaixaDePedestres(x + i*.98f,z + l*7.15f,.47f,1.7f,LinenSign,ordem);
                             if (sinal && PintarTravessa(x + l*8,z))
-                                art.PinturaDoPorto(x + l*7.15f,z + i*.98f,1.7f,.47f,LinenSign);
+                                art.FaixaDePedestres(x + l*7.15f,z + i*.98f,1.7f,.47f,LinenSign,ordem);
                         }
                 }
         }

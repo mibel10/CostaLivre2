@@ -83,10 +83,11 @@ namespace CostaLivre
             {
                 float x = HighwayX+lado*2.25f, z = distrito.Center;
                 // As saídas são bilaterais. Livre a caixa de conflito de 9 x 9 m.
-                for (int faixa=-5;faixa<=5;faixa++)
+                for (int passo = 0; passo < 11; passo++)
                 {
-                    art.PinturaDoPorto(HighwayX+faixa*.84f,z-lado*7.45f,.43f,2.65f,LinenSign);
-                    art.PinturaDoPorto(HighwayX+lado*7.45f,z+faixa*.84f,2.65f,.43f,LinenSign);
+                    var (faixa, ordem) = CostaOrlaPorto.TracoDaFaixa(passo, 5, (int)z + lado);
+                    art.FaixaDePedestres(HighwayX+faixa*.84f,z-lado*7.45f,.43f,2.65f,LinenSign,ordem);
+                    art.FaixaDePedestres(HighwayX+lado*7.45f,z+faixa*.84f,2.65f,.43f,LinenSign,ordem);
                 }
                 art.PinturaDoPorto(x,z-lado*9.46f,4.15f,.43f,LinenSign);
                 art.PinturaDoPorto(HighwayX-lado*9.46f,z-lado*2.25f,.43f,4.15f,LinenSign);

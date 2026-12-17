@@ -10,7 +10,12 @@ namespace CostaLivre
 {
     internal sealed class CostaMap
     {
-        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia, Golpe }
+        // Não reordenar: o número da categoria faz parte do histórico de visitas.
+        private enum Kind
+        {
+            Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia, Golpe,
+            Corrida, Manutencao, Encontro
+        }
         private enum Filtro { Todos, Servicos, Provas, Travessias }
         private const string ChaveFiltro = "CostaMapaFiltro";
         private Filtro filtro = (Filtro)Mathf.Clamp(PlayerPrefs.GetInt(ChaveFiltro, 0), 0, (int)Filtro.Travessias);
@@ -79,6 +84,11 @@ namespace CostaLivre
         private static readonly Color Accent = new(0.92f, 0.66f, 0.39f);
         private static readonly Color Route = new(0.40f, 0.86f, 0.86f);
         private static readonly Vector2 Overview = new(-37f, 361f);
+
+        private static Pin ProvaAutomotiva(Vector3 ponto, string ingles, string portugues,
+            Vector3? marcoAntigo = null) => new(ponto, Kind.Corrida, ingles, portugues,
+                marcoAntigo is Vector3 legado ? IdDeVisita(Kind.Landmark, legado) : null);
+
         private static readonly Pin[] Points =
         {
             new(CostaRobberies.Sites[0].Point, Kind.Robbery, "Grand Hotel", "Grand Hotel"),
@@ -116,6 +126,10 @@ namespace CostaLivre
             new(CostaEnderecos.Guiche(0), Kind.Shop, "Calado garage", "Garagem Calado"),
             new(CostaEnderecos.Guiche(1), Kind.Shop, "Antutu garage", "Garagem Antutu"),
             new(CostaEnderecos.Guiche(2), Kind.Shop, "Vice garage", "Garagem Vice"),
+            new(CostaPostosVeiculares.Ponto(0, false), Kind.Manutencao, "Calado fuel and service", "Combustível e manutenção · Calado"),
+            new(CostaPostosVeiculares.Ponto(1, false), Kind.Manutencao, "Antutu fuel and service", "Combustível e manutenção · Antutu"),
+            new(CostaPostosVeiculares.Ponto(2, false), Kind.Manutencao, "Vice fuel and service", "Combustível e manutenção · Vice"),
+            new(CostaEncontros.Ponto, Kind.Encontro, "Coastal Car Meet", "Encontro de carros · Pátio Costeiro"),
             new(new Vector3(CostaCity.HighwayX, 0, CostaCity.Districts[0].Center), Kind.Landmark, "Calado City", "Calado City"),
             new(new Vector3(CostaCity.HighwayX, 0, CostaCity.Districts[1].Center), Kind.Landmark, "Antutu City", "Antutu City"),
             new(new Vector3(CostaCity.HighwayX, 0, CostaCity.Districts[2].Center), Kind.Landmark, "Vice City", "Vice City"),
@@ -124,8 +138,12 @@ namespace CostaLivre
             new(new Vector3(31f, 0f, 102f), Kind.Landmark, "Iron & Sea Gym", "Academia Ferro & Mar"),
             new(new Vector3(60f, 0f, 108f), Kind.Landmark, "Basketball Court", "Quadra de Basquete"),
             new(new Vector3(24.2f, 0f, 16f), Kind.Landmark, "Quay Fishing", "Pesca no Cais"),
-            new(new Vector3(-20f, 0f, CostaCity.Districts[0].Center - 8.2f), Kind.Landmark, "Drift Trial", "Desafio de Drift"),
-            new(new Vector3(-42f, 0f, CostaCity.Districts[1].Center - 8.2f), Kind.Landmark, "Street Race", "Corrida de Rua"),
+            ProvaAutomotiva(CostaRacha.Pistas[1].Quiosque, "Calado Drift", "Drift de Calado",
+                new Vector3(-20f, 0f, CostaCity.Districts[0].Center - 8.2f)),
+            ProvaAutomotiva(CostaRacha.Pistas[0].Quiosque, "Antutu Night Run", "Corrida Noturna de Antutu",
+                new Vector3(-42f, 0f, CostaCity.Districts[1].Center - 8.2f)),
+            ProvaAutomotiva(CostaRacha.Pistas[2].Quiosque, "Coastal Drag Strip", "Arrancada da Rodovia Costeira"),
+            ProvaAutomotiva(CostaRacha.Pistas[3].Quiosque, "Vice Sprint", "Sprint de Vice"),
             new(new Vector3(18f, 0f, CostaCity.Districts[1].Center + 13f), Kind.Shop, "Antutu Tuners", "Tunagem Antutu"),
             new(CostaBuildTuning.CityWorkshop, Kind.Shop, "Coastal Workshop", "Oficina Costeira"),
             new(CostaSideJobs.TaxiStand, Kind.Landmark, "Taxi / App Stand", "Ponto de Táxi / App"),
@@ -237,8 +255,10 @@ namespace CostaLivre
             }
         }
 
-        private static string IdDeVisita(Pin pin) => $"{(int)pin.Type}:{Mathf.RoundToInt(pin.Position.x * 10f)}:" +
-            $"{Mathf.RoundToInt(pin.Position.y * 10f)}:{Mathf.RoundToInt(pin.Position.z * 10f)}";
+        private static string IdDeVisita(Pin pin) => IdDeVisita(pin.Type, pin.Position);
+
+        private static string IdDeVisita(Kind tipo, Vector3 ponto) => $"{(int)tipo}:{Mathf.RoundToInt(ponto.x * 10f)}:" +
+            $"{Mathf.RoundToInt(ponto.y * 10f)}:{Mathf.RoundToInt(ponto.z * 10f)}";
 
         private void VisitarPontos(Vector3 local)
         {
@@ -1021,19 +1041,29 @@ namespace CostaLivre
         {
             float x = legend.x + 15f, y = legend.y + 12f;
             Label(new Rect(x, y, 222, 25), L("✓ Visited   ◇ New", "✓ Visitado   ◇ Novo"), small, Text);
-            DrawLegend(x, y + 35, ColorFor(Kind.Shop), L("Shop / Workshop", "Loja / Oficina"), Kind.Shop);
-            DrawLegend(x, y + 57, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"), Kind.Robbery);
-            DrawLegend(x, y + 79, ColorFor(Kind.Home), L("Property", "Imóvel"), Kind.Home);
-            DrawLegend(x, y + 101, ColorFor(Kind.Landmark), L("Landmark / Jobs", "Ponto / Serviços"), Kind.Landmark);
-            DrawLegend(x, y + 123, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"), Kind.Safehouse);
-            DrawLegend(x, y + 145, Route, L("Route / waypoint", "Rota / marcador"));
-            DrawLegend(x, y + 167, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"), Kind.Vendor);
-            DrawLegend(x, y + 189, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
-            DrawLegend(x, y + 211, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"), Kind.Parkour);
-            DrawLegend(x, y + 233, CostaArquipelago.Azul, L("Boat crossing", "Travessia de lancha"), Kind.Travessia);
+            int linha = 0;
+            // Mantém a legenda completa no modo de base (540 de altura),
+            // inclusive com as quatro facções visíveis.
+            float passo = Mathf.Min(22f, (legend.height - 56f) / (Territories != null ? 16f : 12f));
+            void Item(Kind tipo, string ingles, string portugues) =>
+                DrawLegend(x, y + 30f + linha++ * passo, ColorFor(tipo), L(ingles, portugues), tipo);
+            Item(Kind.Shop, "Shop / Workshop", "Loja / Oficina");
+            Item(Kind.Robbery, "Robbery location", "Local de roubo");
+            Item(Kind.Home, "Property", "Imóvel");
+            Item(Kind.Landmark, "Landmark / Jobs", "Ponto / Serviços");
+            Item(Kind.Safehouse, "Safehouse", "Esconderijo");
+            DrawLegend(x, y + 30f + linha++ * passo, Route, L("Route / waypoint", "Rota / marcador"));
+            Item(Kind.Vendor, "Loot exchange", "Posto de venda");
+            DrawLegend(x, y + 30f + linha++ * passo, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
+            Item(Kind.Parkour, "Rooftop route", "Percurso de parkour");
+            Item(Kind.Travessia, "Boat crossing", "Travessia de lancha");
+            Item(Kind.Corrida, "Street race / Driving trials", "Corrida / Provas de direção");
+            Item(Kind.Manutencao, "Fuel and maintenance", "Combustível e manutenção");
+            Item(Kind.Encontro, "Car meet", "Encontro de carros");
             if (Territories != null)
                 for (int i = 0; i < 4; i++)
-                    DrawLegend(x, y + 256 + i * 19, CostaTerritorySystem.FactionSolidColor(i), CostaTerritorySystem.FactionName(i));
+                    DrawLegend(x, y + 30f + linha++ * passo, CostaTerritorySystem.FactionSolidColor(i),
+                        CostaTerritorySystem.FactionName(i));
         }
 
         private static string Rumo(Vector3 delta)
@@ -1167,6 +1197,9 @@ namespace CostaLivre
                 case Kind.Police: return new Color(0.38f, 0.62f, 1f);
                 case Kind.Travessia: return CostaArquipelago.Azul;
                 case Kind.Golpe: return new Color(.98f, .76f, .45f);
+                case Kind.Corrida: return new Color(1f, .64f, .25f);
+                case Kind.Manutencao: return new Color(.71f, .94f, .44f);
+                case Kind.Encontro: return new Color(.99f, .57f, .83f);
                 default: return new Color(0.78f, 0.81f, 0.72f);
             }
         }
@@ -1394,6 +1427,26 @@ namespace CostaLivre
                     Box(p - new Vector2(.16f, -.02f), new Vector2(.055f, .23f), .025f))));
             icons[(int)Kind.Police] = BuildShape("police", p => Mathf.Max(
                 Mathf.Abs(p.x) - (.34f - .9f * Mathf.Max(0f, -.05f - p.y)), Mathf.Abs(p.y) - .4f));
+            icons[(int)Kind.Corrida] = BuildShape("finish flag", p => Mathf.Min(
+                Box(p - new Vector2(-.26f, 0f), new Vector2(.053f, .39f), .025f),
+                Mathf.Min(Box(p - new Vector2(-.09f, .26f), new Vector2(.11f, .11f), .02f),
+                    Mathf.Min(Box(p - new Vector2(.12f, .06f), new Vector2(.12f, .11f), .02f),
+                        Box(p - new Vector2(.31f, .26f), new Vector2(.10f, .11f), .02f)))));
+            icons[(int)Kind.Manutencao] = BuildShape("fuel pump", p => Mathf.Min(
+                Mathf.Max(Box(p - new Vector2(-.09f, -.02f), new Vector2(.26f, .35f), .055f),
+                    -Box(p - new Vector2(-.09f, .12f), new Vector2(.14f, .10f), .03f)),
+                Mathf.Min(Box(p - new Vector2(.29f, -.11f), new Vector2(.06f, .19f), .035f),
+                    Box(p - new Vector2(.32f, .09f), new Vector2(.10f, .054f), .025f))));
+            icons[(int)Kind.Encontro] = BuildShape("two parked cars", p =>
+            {
+                var a = p - new Vector2(-.11f, .15f);
+                var b = p - new Vector2(.10f, -.18f);
+                return Mathf.Min(
+                    Mathf.Min(Box(a, new Vector2(.29f, .095f), .046f),
+                        Box(a - new Vector2(-.025f, .107f), new Vector2(.16f, .067f), .028f)),
+                    Mathf.Min(Box(b, new Vector2(.29f, .095f), .046f),
+                        Box(b - new Vector2(.025f, .107f), new Vector2(.16f, .067f), .028f)));
+            });
             return icons;
         }
 
@@ -1585,8 +1638,8 @@ namespace CostaLivre
 
         private bool VisivelNoFiltro(Kind tipo) => filtro switch
         {
-            Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse,
-            Filtro.Provas => tipo is Kind.Parkour or Kind.Golpe,
+            Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse or Kind.Manutencao,
+            Filtro.Provas => tipo is Kind.Parkour or Kind.Golpe or Kind.Corrida or Kind.Encontro,
             Filtro.Travessias => tipo == Kind.Travessia,
             _ => true
         };

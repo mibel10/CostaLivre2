@@ -228,6 +228,32 @@ namespace CostaLivre
             art.Box("Totem do estacionamento",totem,new(.29f,2.8f,.26f),Marinho,true);
             art.BatchDecoration(totem+Vector3.up*.86f,new(1.34f,1.30f,.21f),cor);
             art.Sign("E",totem+new Vector3(0,.86f,.15f),.40f,LinenSign,180f);
+            MontarSinalizacaoVeicular(regiao, frente);
+        }
+
+        private void MontarSinalizacaoVeicular(int regiao, float frente)
+        {
+            Vector3 abastecimento = CostaPostosVeiculares.Ponto(regiao, false);
+            Vector3 manutencao = CostaPostosVeiculares.Ponto(regiao, true);
+            var jade = new Color(.53f, .76f, .38f);
+            // Tudo fica no lote existente. A bomba não invade o envelope da
+            // vaga e a arte não cria colisores/obstáculos no corredor central.
+            float limite = CostaLugares.Posto.ComprimentoVagaExterna * .5f;
+            var ilha = abastecimento + Vector3.left * (limite + .72f);
+            art.BatchDecoration(ilha + Vector3.up * .078f, new(.96f, .154f, 1.68f), Brass);
+            art.BatchDecoration(ilha + Vector3.up * .79f, new(.77f, 1.31f, 1.08f), Marinho, HarborBlockout.Finish.Metal);
+            art.BatchDecoration(ilha + Vector3.up * 1.43f, new(.89f, .24f, 1.17f), jade);
+            art.BatchDecoration(ilha + new Vector3(.397f, 1.06f, 0f), new(.026f, .35f, .68f), Glass);
+            art.NeonTrim(ilha + new Vector3(.415f, .955f, 0f), new(.025f, .031f, .52f), jade);
+            art.BatchDecoration(ilha + new Vector3(.25f, .83f, .626f), new(.088f, .72f, .086f), Marinho);
+            art.BatchDecoration(ilha + new Vector3(.25f, .47f, .57f), new(.092f, .088f, .18f), Marinho);
+            art.Sign("COSTA", ilha + new Vector3(.454f, 1.43f, 0f), .105f, Marinho, 270f);
+            art.Sign("ABASTECER", ilha + new Vector3(.422f, 1.10f, 0f), .054f, LinenSign, 270f);
+            art.BatchDecoration(abastecimento + new Vector3(-limite + .22f, .039f, 0f),
+                new(.12f, .017f, 2.56f), jade);
+            art.BatchDecoration(new(manutencao.x, 2.91f, frente + .09f), new(2.72f, .39f, .13f), Marinho);
+            art.Sign("MANUTENÇÃO", new(manutencao.x, 2.91f, frente + .168f), .100f, LinenSign, 180f);
+            art.NeonTrim(new(manutencao.x, 3.12f, frente + .145f), new(2.65f, .04f, .05f), jade);
         }
 
         private void MontarPosto(int regiao, float altura)

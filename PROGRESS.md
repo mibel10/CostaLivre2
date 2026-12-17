@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## Garagem: apresentação e retirada regional
+- A garagem usa os cartões, botões, contraste e seleção do menu de pausa, mostra o total da coleção, a prévia 3D e separa retirada da entrada na oficina. Reutiliza o foco do teclado/controle e o toque do painel seguro.
+- Os guichês de Calado, Antutu e Vice entregam o carro próprio nas vagas externas R1/R2 sinalizadas; a bomba não é usada para retirada. A oficina mantém as vagas cobertas. Solo e anfitrião tentam a segunda vaga quando a primeira está ocupada ou não comporta o modelo; se nenhuma servir, não movem o carro. Outros locais existentes preservam a busca local.
+- Catálogo dos 27 civis, saves e protocolo 53 preservados. A bancada verifica posse, recusa de carro ocupado, entrega comum sem mover o jogador, redirecionamento de vaga e entrada exclusiva na oficina. A aparência e as colisões reais continuam para Player.
+
 ## 2026-12-20: Atividades automotivas
 - Antutu e Vice ganham corridas noturnas em seis portões. Calado tem drift com zona, pontuação e combo; a Rodovia Costeira tem arrancada de 120 m com alinhamento, espera pelo verde e queima de largada. Provas têm HUD, checkpoints, prêmio gravado com o recorde e validação pelo anfitrião nas sessões online.
 - O Encontro do Pátio Costeiro, junto à Oficina Costeira de Santa Luz, tem vitrine 3D e julgamento solo em três temas com recordes por slot. Online, usa as fases de inscrição, voto e resultado dos encontros públicos/privados validadas pelo anfitrião.

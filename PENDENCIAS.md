@@ -24,5 +24,8 @@
 - Em duas máquinas com protocolo 53, conferir pilotagem com desgaste, eventos do Pátio, início e término de prova, reconexão e recusa rápida de versões antigas. Provas na sala têm tempo/pontuação individual; não são uma competição simultânea administrada pelo anfitrião. Não há prova independente para o P2 da tela dividida.
 - Nenhuma build, Play no Unity ou medição de FPS foi feita neste lote.
 
+## Validação da garagem no Player
+- Testar tela e foco com teclado, toque e controle. Em Calado, Antutu e Vice, retirar cada categoria em R1/R2, testar ambas ocupadas, e repetir com host + cliente e com a dupla local próxima. A oficina permanece nas vagas cobertas e o abastecimento na primeira vaga externa.
+
 ## Seguir roadmap
 - 21/12: profissões e serviços de emergência.

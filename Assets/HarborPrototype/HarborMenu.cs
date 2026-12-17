@@ -2453,6 +2453,25 @@ namespace CostaLivre
             !MenuSimplificado && !CostaUi.NavigatingWithPad && !CostaUi.TouchPointer &&
             area.Contains(Event.current.mousePosition);
 
+        internal void GaragemCartao(Rect area, bool painelPrincipal = false) =>
+            Cartao(area, painelPrincipal ? Enseada : Marinho, painelPrincipal ? 14f : 8f);
+
+        internal void GaragemTexto(Rect area, string texto, bool destaque = false)
+        {
+            if (headline == null) CreateStyles();
+            var estilo = destaque ? subhead : label;
+            Text(area, AjustarLinha(texto, estilo, area.width), estilo, destaque ? Paper : Grey);
+        }
+
+        internal bool GaragemBotao(Rect area, string texto, int foco, bool destaque = false, bool centralizar = false)
+        {
+            if (headline == null) CreateStyles();
+            bool anterior = folhaAtiva;
+            folhaAtiva = true;
+            try { return MenuButton(area, texto, destaque, centralizar, foco); }
+            finally { folhaAtiva = anterior; }
+        }
+
         private bool MenuButton(Rect bounds, string name, bool selected, bool centered = false, int? foco = null)
         {
             bool hover = GUI.enabled && PonteiroDoMenu(bounds);

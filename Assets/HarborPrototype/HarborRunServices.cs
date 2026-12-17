@@ -16,7 +16,7 @@ namespace CostaLivre
         private readonly GUIContent nomeServico = new();
 
         private Rect DrawServiceFrame(string title, float frameHeight, Action fechar = null, bool rodape = false,
-            bool voltarPagina = false)
+            bool voltarPagina = false, bool temaPausa = false)
         {
             Rect visivel = SafeAreaFitter.AreaDaTela;
             bool celular = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
@@ -51,8 +51,9 @@ namespace CostaLivre
                 Color original = GUI.color;
                 GUI.color = Color.white;
                 float raio = celular ? 16f : tv ? 4f : 8f;
-                GUI.DrawTexture(new Rect(0, 0, frame.width, frame.height + painel.Rodape),
-                    Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, fundo, 0, raio);
+                Rect moldura = new(0, 0, frame.width, frame.height + painel.Rodape);
+                if (temaPausa) menu.GaragemCartao(moldura, painelPrincipal: true);
+                else GUI.DrawTexture(moldura, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, fundo, 0, raio);
                 GUI.color = marca;
                 if (celular)
                     GUI.DrawTexture(new Rect(278, 4, 60, 3), Texture2D.whiteTexture);
@@ -98,7 +99,9 @@ namespace CostaLivre
             }
             CostaUi.EstiloDeServico = serviceButton;
             GUI.BeginGroup(frame);
-            if (CostaUi.Button(new Rect(475, 4, 131, 38), voltar, serviceButton, focusId: 0x3D0000))
+            Rect retorno = new(475, 4, 131, 38);
+            if (temaPausa ? menu.GaragemBotao(retorno, voltar, 0x3D0000, centralizar: true) :
+                CostaUi.Button(retorno, voltar, serviceButton, focusId: 0x3D0000))
                 (fechar ?? VoltarPainel)();
             return frame;
         }

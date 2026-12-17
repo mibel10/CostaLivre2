@@ -226,7 +226,7 @@ namespace CostaLivre
 
         private void DrawGarage()
         {
-            DrawServiceFrame(L("PERSONAL GARAGE", "GARAGEM PRÓPRIA"), 468);
+            DrawServiceFrame(L("PERSONAL GARAGE", "GARAGEM PRÓPRIA"), 468, rodape: true, temaPausa: true);
             if (overlay != FieldOverlay.Garage) { EndServiceFrame(); return; }
 
             int ownedMask = CurrentOwnedVehicles;
@@ -251,6 +251,9 @@ namespace CostaLivre
             int lastPage = Mathf.Max(0, (count - 1) / GaragePageSize);
             garagePage = Mathf.Clamp(garagePage, 0, lastPage);
             int page = garagePage;
+            menu.GaragemCartao(new Rect(12, 51, 194, 313));
+            menu.GaragemCartao(new Rect(214, 51, 390, 313), painelPrincipal: true);
+            menu.GaragemTexto(new Rect(24, 54, 172, 28), L($"COLLECTION  {count}/{AvailableListings}", $"COLEÇÃO  {count}/{AvailableListings}"));
             int ordinal = 0;
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && pendingWorkshopVehicle < 0;
@@ -260,9 +263,9 @@ namespace CostaLivre
                 if ((ownedMask & (1 << item.VehicleIndex)) == 0) continue;
                 int slot = ordinal++ - page * GaragePageSize;
                 if (slot < 0 || slot >= GaragePageSize) continue;
-                string rotulo = item.VehicleIndex == garageSelection ? "✓ " + item.Name : item.Name;
-                if (CostaUi.Button(new Rect(14, 55 + 44 * slot, 190, 40), rotulo, serviceButton,
-                    focusId: 0x3D0100 + item.VehicleIndex) && garageSelection != item.VehicleIndex)
+                bool selecionado = item.VehicleIndex == garageSelection;
+                if (menu.GaragemBotao(new Rect(18, 83 + 40 * slot, 182, 37), item.Name,
+                    0x3D0100 + item.VehicleIndex, selecionado) && !selecionado)
                 {
                     garageSelection = item.VehicleIndex;
                     dealerMessage = "";
@@ -274,34 +277,37 @@ namespace CostaLivre
             if (lastPage > 0)
             {
                 GUI.enabled = enabled && pendingWorkshopVehicle < 0 && page > 0;
-                if (CostaUi.Button(new Rect(14, 322, 60, 36), "‹", serviceButton, focusId: 0x3D0201))
+                if (menu.GaragemBotao(new Rect(18, 326, 64, 34), "‹", 0x3D0201, centralizar: true))
                     garagePage--;
                 GUI.enabled = enabled && pendingWorkshopVehicle < 0 && page < lastPage;
-                if (CostaUi.Button(new Rect(144, 322, 60, 36), "›", serviceButton, focusId: 0x3D0202))
+                if (menu.GaragemBotao(new Rect(136, 326, 64, 34), "›", 0x3D0202, centralizar: true))
                     garagePage++;
-                GUI.Label(new Rect(78, 322, 62, 36), $"{page + 1}/{lastPage + 1}", serviceButton);
+                GUI.Label(new Rect(82, 326, 54, 34), $"{page + 1}/{lastPage + 1}", serviceButton);
             }
             GUI.enabled = enabled;
 
             if (count == 0)
             {
-                GUI.Label(new Rect(220, 120, 360, 60),
-                    L("No owned vehicles yet.\nVisit Costa Motors Dealership in Santa Luz or Antutu!",
-                      "Você ainda não comprou veículos.\nVisite a Concessionária Costa Motors em Santa Luz ou Antutu!"));
+                menu.GaragemTexto(new Rect(230, 122, 350, 40),
+                    L("Your garage is empty.", "Sua garagem está vazia."), destaque: true);
+                menu.GaragemTexto(new Rect(230, 165, 350, 28),
+                    L("Buy vehicles at Costa Motors.", "Compre veículos na Costa Motors."));
+                menu.GaragemTexto(new Rect(230, 195, 350, 28), L("Santa Luz or Antutu", "Santa Luz ou Antutu"));
             }
             else
             {
                 if (workshopImage != null)
-                    GUI.DrawTexture(new Rect(218, 52, 384, 218), workshopImage, ScaleMode.ScaleToFit);
-                string name = CostaDealership.FindListing(garageSelection, out var found) ? found.Name : "Vehicle";
-                GUI.Label(new Rect(220, 278, 380, 26), $"{name}  ·  {L("Saved & tuned", "Salvo e tunado")}");
+                    GUI.DrawTexture(new Rect(220, 58, 378, 209), workshopImage, ScaleMode.ScaleToFit);
+                string name = CostaDealership.FindListing(garageSelection, out var found) ? found.Name : L("Vehicle", "Veículo");
+                menu.GaragemTexto(new Rect(225, 270, 367, 30), name, destaque: true);
+                menu.GaragemTexto(new Rect(225, 299, 367, 23), L("Owned vehicle", "Veículo próprio"));
 
                 GUI.enabled = enabled && pendingWorkshopVehicle < 0 && garageSelection >= 0;
-                if (CostaUi.Button(new Rect(220, 314, 185, 36), L("Deliver outside", "Retirar na rua"), serviceButton))
+                if (menu.GaragemBotao(new Rect(220, 325, 185, 35), L("Collect vehicle", "Retirar veículo"), 0x3D0203, destaque: true, centralizar: true))
                 {
                     SummonOwnedVehicle(garageSelection);
                 }
-                if (CostaUi.Button(new Rect(414, 314, 185, 36), L("Open Workshop", "Abrir Oficina"), serviceButton))
+                if (menu.GaragemBotao(new Rect(414, 325, 185, 35), L("Open Workshop", "Abrir Oficina"), 0x3D0204, centralizar: true))
                     SummonOwnedVehicle(garageSelection, enterAfter: true);
                 GUI.enabled = enabled;
             }
@@ -309,12 +315,12 @@ namespace CostaLivre
             int vault = session.Online ? session.TerritoryVault : jobs.Account.territoryVault;
             if (vault > 0)
             {
-                if (CostaUi.Button(new Rect(14, 382, 586, 34),
-                    L($"Collect Territory Vault (+${vault:N0})", $"Coletar Cofre dos Territórios (+${vault:N0})"), serviceButton))
+                if (menu.GaragemBotao(new Rect(14, 380, 586, 38),
+                    L($"Collect Territory Vault (+${vault:N0})", $"Coletar Cofre dos Territórios (+${vault:N0})"), 0x3D0205))
                     CollectTerritoryVault();
             }
 
-            GUI.Label(new Rect(16, 426, 584, 24), pendingWorkshopVehicle >= 0
+            menu.GaragemTexto(new Rect(16, 426, 584, 26), pendingWorkshopVehicle >= 0
                 ? L("Waiting for the host to confirm delivery…", "Aguardando o anfitrião confirmar a entrega…")
                 : session.Online && string.IsNullOrEmpty(dealerMessage) ? session.CurrentNotice : dealerMessage);
             EndServiceFrame();

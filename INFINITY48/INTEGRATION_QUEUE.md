@@ -61,3 +61,5 @@ Orla 09+10 integrados juntos (`7d55683`, `75b9d58`) sobre as alterações conclu
 17/12, 00h30 BRT: sombra aprovada e integrada em `a6c6a89`. A primeira versão da fachada Arcade não entra: a marquise ainda esconde parte do letreiro à noite, quando vista perto da porta. Revisar rodada corrigida e exigir testes de circulação e iluminação. Rodas LOD ainda sem aprovação; não alterar oficina, física ou perfil de qualidade para esconder o salto.
 
 17/12 01h BRT: aprovado Arcade v3 (`a800de6`), cujo letreiro não fica atrás da marquise, e rodas LOD (`3aa2c64`) exclusivas do sedã de trânsito. Não há patches aprovados pendentes. Nova rodada em diagnóstico/prova, sem builds.
+
+17/12 02h BRT: poças, Tunagem, console, estrelas, placa da Orla e retrovisores integrados; hashes e limitações no progresso e nas notas individuais 05/06/14. Não há patch validado pendente. Manter plano de teste em Player para chuva, baixa resolução, dupla e visadas reais.

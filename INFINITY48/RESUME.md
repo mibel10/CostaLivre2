@@ -35,3 +35,5 @@ Rodada de 23h: travessias, lanternas, testes de dupla, névoa noturna e vidro mo
 17/12, rodada 00h30 BRT: sombra multiplicativa com prova validada e publicada em `a6c6a89`. Próxima ação: recuperar provas revistas de fachada e rodas, confirmar a main atual e fechar o que passar. Manter a madrugada exclusivamente visual até 05h59; às 06h priorizar FPS/frame time, CPU/GPU/RAM sem perdas gráficas. Sem novas builds neste ciclo.
 
 17/12 01h BRT: Arcade Neon `a800de6` e rodas dos sedãs `3aa2c64` já integrados. Três frentes reativadas: poças/reflexos, marco existente de Antutu, e acabamento de carro do jogador. Não repetir as três correções de 00h30; revisar provas A/B de novas mudanças e preservar qualidade e colisões. Nenhuma build; virada para desempenho às 06h BRT.
+
+17/12 02h BRT: encerradas as seis entregas de 01h e 01h30 (poças, Tunagem Antutu, console esportivo, estrelas, placa de Calado, retrovisores). Não repetir. Conferir patch e evidências da rodada 02h para clima/efeitos de ar, um ponto existente de Santa Luz e uma transição visual dos carros. Às 06h mudar para desempenho sem cortar qualidade. Sem antecipar garagem, mapa ou builds.

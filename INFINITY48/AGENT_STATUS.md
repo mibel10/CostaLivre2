@@ -56,3 +56,5 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 17/12, 00h30 BRT: três Astra 6.3 Persistente retomaram 06 (sombra local), 14 (fachada Arcade Neon) e 05 (rodas de Sedan do trânsito). Sombra integrada; 14 repetindo leitura noturna a curta distância; 05 medindo paridade de geometria e custo. A nuvem reciclou temporários; guardar patches validados antes da próxima retomada.
 
 17/12 01h BRT: três auxiliares Astra 6.3 Persistente retomados em tarefas independentes (06 poças, 14 marco de Antutu, 05 cabine/carroceria). Resultados de Arcade e rodas recebidos e integrados, não confundir esses testes com Player.
+
+17/12 02h BRT: auxiliares 06, 14 e 05 em nova rodada, respectivamente continuidade de clima/efeitos de ar, acabamento de ponto público existente e qualidade visual dos carros ao entrar ou sair. Três GPT-6.3 Astra Persistente, sem duplicar as frentes já integradas.

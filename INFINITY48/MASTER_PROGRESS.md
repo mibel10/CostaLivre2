@@ -131,3 +131,6 @@ Em `a6c6a89`, sombras locais passaram a escurecer por multiplicação, não por 
 
 ### 17/12, 01h BRT — revisão integrada
 Arcade Neon (`a800de6`): placa legível sob a marquise na prévia e duas portas preservadas. Sedã do trânsito (`3aa2c64`): cinco raios no LOD distante com a mesma contagem de triângulos; há custo estimado de 17,5 KiB de dados de quatro malhas compartilhadas. Cintilação ainda pendente no Player. Na main, reexecutados 16.384 quadros simulados em dupla, 11.968 verificações Orla–Porto, 173.577 de quadras e 71.746 de câmera; sem Unity/FPS.
+
+### 17/12, 02h BRT — duas rodadas visuais concluídas
+Poças `3e4035a`: reflexão suave com limite/pico conservados no shader de bancada. Tunagem `5926903`: fachada sem alterar acesso ou preço. Console `66bf17d`: visor acessível à câmera com os mesmos dois renderizadores. Estrelas `0288b1e`: franja de baixa resolução suavizada sem alterar posição e pico. Placa da Orla `ef961e4`: leitura mais clara com passeio e missão intactos. Retrovisores `ab2a7d5`: recorte ancorado à foto anterior, cadência não mudou. Validação com DXC, C# isolado, Blender ou geometria, não Unity Player. Sem builds, FPS ou custo de GPU medido.

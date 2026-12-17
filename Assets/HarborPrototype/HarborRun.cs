@@ -954,6 +954,7 @@ namespace CostaLivre
             System.Array.Copy(soloFleet, networkFleet, CostaVehicle.NetworkGarageSize);
             System.Array.Copy(traffic.VehiclesForAudio, 0, networkFleet, CostaVehicle.NetworkGarageSize, CostaTraffic.SharedCars);
             MontarUltimoFrete();
+            MontarPostosCarga21();
             yield return .79f;
 
             AplicarBuildsDaGaragem();
@@ -1771,6 +1772,7 @@ namespace CostaLivre
             campaignRunner?.Dispose();
             worldBeacon?.Dispose();
             farolDaProva?.Dispose();
+            LiberarCarga21();
             opticaDaCena.Liberar();
             motofreteDaOrla?.Liberar();
             atmosphere?.Release();
@@ -3089,6 +3091,8 @@ namespace CostaLivre
             if (deathScreen.BlocksGameplay)
             {
                 if (chamado.Ativo) CancelarChamado();
+                if (Carga21Ativa && !session.Online) CancelarCarga21();
+                AtualizarAcessoriosCarga21(null);
                 deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerBody, yaw, pitch, car != null, menu.ReduzirMovimento);
                 if (deathScreen.PulsarBatimento()) effects.Play(Cue.Batimento, .38f);
                 if (!session.Online)
@@ -3111,6 +3115,7 @@ namespace CostaLivre
             if (AtualizarUltimoDeposito()) return;
             UpdateSplitScreen();
             AtualizarRachaLocal();
+            AtualizarCarga21();
             if (AtualizarUltimoFrete())
                 return;
             if (HandleChatInput())
@@ -3578,7 +3583,7 @@ namespace CostaLivre
                 session.Request("crew", support);
                 interaction = false;
             }
-            if (interaction && car != null && UsarRacha())
+            if (interaction && car != null && (UsarCarga21() || UsarRacha()))
                 interaction = false;
             if (interaction && car != null && !session.Online && TryWorldInteraction())
                 interaction = false;
@@ -7178,10 +7183,10 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
+            Vector3? missionLocation = ObjetivoCarga21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
+                ObjetivoCarga21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.
             Vector3? pontoDaMissao = missionLocation ??
@@ -7210,6 +7215,8 @@ namespace CostaLivre
                 objective = prova;
             else if (RachaEmCurso)
                 objective = StatusDoRacha();
+            else if (Carga21Ativa)
+                objective = StatusCarga21();
             else if (EstouNaLancha)
                 objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
@@ -7595,6 +7602,8 @@ namespace CostaLivre
                 if (evPrompt.Length > 0)
                     return evPrompt;
             }
+            string carga21 = PromptCarga21(use);
+            if (carga21.Length > 0) return carga21;
             string racha = PromptDeRacha(use);
             if (racha.Length > 0) return racha;
             // O comando de serviço é consumido antes da interação genérica e da

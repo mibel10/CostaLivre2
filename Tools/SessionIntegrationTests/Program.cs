@@ -150,6 +150,9 @@ namespace CostaLivre
             Rodar("encontros-dia20", TestarEncontrosDia20);
             Rodar("condicaoVeicular20", TestarCondicaoVeicular20);
             Rodar("racha20", TestarRachas20);
+            Rodar("carga21", TestarCarga21Solo);
+            Rodar("carga21Tcp", () => TestarCarga21NaSala(CostaCargas21.Frete));
+            Rodar("guincho21Kcp", () => TestarRede(60, 2, 2021, rede => TestarCarga21NaSala(CostaCargas21.Guincho, rede)));
             Rodar("racha20Tcp", () => TestarRacha20NaSala());
             Rodar("racha20Kcp", () => TestarRede(60, 2, 2020, TestarRacha20NaSala));
             Rodar("catálogo-online-tcp", () => TestarCatalogoOnline(null));

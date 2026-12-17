@@ -298,7 +298,9 @@ namespace CostaLivre
             public CostaProvas.Vista provaCriada;
             public CostaTemporada.Vista temporada;
             public CostaRacha.Vista racha;
+            public CostaCargas21.Vista c21;
             public bool rachaDisponivel;
+            public bool ac21;
         }
 
         // O receptor continua lendo Frame. Uma pose não precisa carregar todos
@@ -352,6 +354,7 @@ namespace CostaLivre
             public int protocol = Protocol;
             public bool encontroDisponivel = true;
             public bool rachaDisponivel = true;
+            public bool ac21;
             public bool chatIdentificado = true;
             public bool habilitaConvitesEsquadrao = true;
             public long quadroDaSessao;
@@ -449,6 +452,7 @@ namespace CostaLivre
             public CostaProvas.Vista provaCriada;
             public CostaTemporada.Vista temporada;
             public CostaRacha.Vista racha;
+            public CostaCargas21.Vista c21;
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
 
@@ -457,6 +461,8 @@ namespace CostaLivre
             internal float InicioContrarrelogio;
             internal CostaRacha.Tentativa Racha;
             internal float ProximoRacha;
+            internal CostaCargas21.Contrato Carga21;
+            internal float ProximoComandoCarga21, ProximoDepositoCarga21;
             internal Vector3 LargadaContrarrelogio;
             internal CostaWire Wire;
             internal Peer ConviteEquipeDe;
@@ -1547,6 +1553,8 @@ namespace CostaLivre
                 TemporadaRecebida = frame.temporada;
                 RachaRecebido = frame.racha;
                 RachaDisponivel = frame.rachaDisponivel;
+                Carga21Disponivel = frame.ac21;
+                Carga21Recebida = frame.c21;
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
                 if (receivedChaos?.phase == CostaChaosPhase.Results &&
@@ -2024,6 +2032,7 @@ namespace CostaLivre
                         {
                             disconnected.Remove(peer.ResumeKey);
                             Peer saved = resume.State;
+                            peer.Carga21 = saved.Carga21;
                             peer.Pose = saved.Pose;
                             peer.Pose.visualSlot = ReservarVisual(peer, peer.Pose.visualSlot);
                             peer.Pose.name = SafeName(message.name);
@@ -2112,6 +2121,7 @@ namespace CostaLivre
             AtualizarBarco(now, delta);
             AtualizarProvas(now);
             AtualizarRachas(now);
+            AtualizarCargas21(now);
             AtualizarBandaHost(now);
             AtualizarMergulho(now, delta);
             AtualizarMesas(now, delta);
@@ -2390,6 +2400,7 @@ namespace CostaLivre
             UpdateRoster();
             world.humans = CountPlayers();
             world.policeCount = CountPolice();
+            world.ac21 = !HostUsesChaosRounds;
             string estadoComum = JsonUtility.ToJson(world);
             int limiteUtf8 = Encoding.UTF8.GetMaxByteCount(estadoComum.Length);
             if (limiteUtf8 > bufferDoMundo.Length)
@@ -2456,6 +2467,7 @@ namespace CostaLivre
                 snapshot.investigacao = peer.Account.investigacao;
                 EscreverProvas(peer, now);
                 EscreverRacha(peer, now);
+                EscreverCarga21(peer, now);
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
@@ -2470,6 +2482,7 @@ namespace CostaLivre
         private void RememberDisconnected(Peer peer, float now)
         {
             FecharFugaSolo(peer, now);
+            peer.Carga21?.Cancelar();
             if (fugaEmCurso is { } fuga && (fuga.Preso == peer || fuga.Parceiro == peer))
                 FecharFugaPrisao(sucesso: false, avisar: true);
             InterromperRonda(peer.ResumeKey);
@@ -2506,7 +2519,7 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
-            if (ComandoDeRacha(peer, msg, now) || ComandoDeProva(peer, msg, now))
+            if (ComandoCarga21(peer, msg, now) || ComandoDeRacha(peer, msg, now) || ComandoDeProva(peer, msg, now))
                 return;
             if (ComandoDeBanda(peer, msg, now))
                 return;
@@ -4609,6 +4622,8 @@ namespace CostaLivre
             TemporadaRecebida = null;
             RachaRecebido = null;
             RachaDisponivel = false;
+            Carga21Disponivel = false;
+            Carga21Recebida = null;
             BandaRecebida = null;
             bandaHost = new CostaBanda();
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);

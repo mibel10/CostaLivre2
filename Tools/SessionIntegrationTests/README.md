@@ -52,6 +52,13 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   mantenha esta bancada nas duas revisões em Release, `DOTNET_TieredCompilation=0`.
   Não mede o custo de uma partida, o heap residente nem FPS.
 
+- `retratoHistoria` e `retratoHistoriaKcp`: duas execuções privadas de
+  `cl2_03`; guardas e retomada sem alterar a cópia que o cliente conservou.
+  `projecaoHistoria` compara os JSONs de 16 perfis com cópias independentes,
+  inclusive depois de falha, retentativa, troca de etapa e gravação.
+- `custoRetrato` (só com filtro): mesma janela de `custoVistas` para a
+  composição individual no host com zero e três guardas. Não inclui o tick de
+  campanha, a serialização, a gravação nem o transporte.
 - `custoHistoria` (somente com filtro): mede a mediana de 9 lotes de 8.192
   atualizações do host, duas execuções pessoais em `cl2_09` após aquecimento.
   Verifica o avanço do tempo nas duas, sem alteração de etapa nem gravação.

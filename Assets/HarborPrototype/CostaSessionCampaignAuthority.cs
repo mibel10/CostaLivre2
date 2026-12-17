@@ -545,7 +545,45 @@ namespace CostaLivre
         {
             if (peer?.ResumeKey == null || !campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var run) ||
                 Campaign?.Current(peer.Account?.campaign)?.id != run.Execution.Data.node) return null;
-            var state = run.Execution.Data.Copy();
+            // Somente o retrato da própria conexão pode ser reescrito. Os
+            // clientes, o livro e a execução continuam com cópias independentes.
+            var origem = run.Execution.Data;
+            var state = peer.Snapshot.campaignAuthority;
+            if (state == null || state.runId != origem.runId || origem.guards?.Length != state.guards.Length)
+                state = origem.Copy();
+            else
+            {
+                state.version = origem.version;
+                state.edicao = origem.edicao;
+                state.node = origem.node;
+                state.runId = origem.runId;
+                state.revision = origem.revision;
+                state.stage = origem.stage;
+                state.targetVehicle = origem.targetVehicle;
+                state.outcome = origem.outcome;
+                state.elapsed = origem.elapsed;
+                state.deadlineUtc = origem.deadlineUtc;
+                state.escapeStarted = origem.escapeStarted;
+                state.sawWanted = origem.sawWanted;
+                state.temTestemunha = origem.temTestemunha;
+                state.testemunha = origem.testemunha;
+                state.tempoLongeDoCombate = origem.tempoLongeDoCombate;
+                for (int i = 0; i < state.guards.Length; ++i)
+                {
+                    var guarda = origem.guards[i];
+                    if (guarda == null)
+                    {
+                        state.guards[i] = null;
+                        continue;
+                    }
+                    var copia = state.guards[i] ??= new CostaCampaignExecution.GuardState();
+                    copia.id = guarda.id;
+                    copia.health = guarda.health;
+                    copia.position = guarda.position;
+                    copia.yaw = guarda.yaw;
+                    copia.boss = guarda.boss;
+                }
+            }
             state.savePending = run.Execution.Dirty;
             state.aliadoEmCena = run.MesmoContato ? run.Aliado : Vector3.zero;
             return state;

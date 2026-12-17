@@ -166,6 +166,21 @@ namespace CostaLivre
             Unidade(noite) * (.08f + .26f * Unidade(nuvens) + .18f * Unidade(pisoMolhado)) *
                 (1f - Unidade(relampago));
 
+        // A faixa diurna troca de matiz e de exposição nos temporais.
+        // Aproximar só a névoa noturna: depois da hora azul, antes da aurora.
+        // Mesma força em ambos os alcances para não piscar ao trocar de preset.
+        internal static float AjusteDaNevoa(float alturaSolar, float alcance) =>
+            float.IsFinite(alcance) && alcance > 0f
+                ? .125f * Suave((-alturaSolar - .46f) / .32f)
+                : 0f;
+
+        // A cor linear é única para todas as câmeras. A meia-altura do
+        // casario (~16 m) ocupa mais céu no corte curto de 320 m do que a
+        // 900 m. Aproxima 1 - exp2(-6,35 * 16 / alcance) de CoastalSky,
+        // com uma divisão a cada mudança da paleta e sem ler a câmera.
+        internal static float PesoDoZeniteNaNevoa(float alcance) =>
+            float.IsFinite(alcance) && alcance > 0f ? 70.42f / (Math.Max(320f, alcance) + 35.21f) : 0f;
+
         internal static (float Inicio, float Fim) FaixaDaNevoa(float distancia, float umidade, bool volumetrica)
         {
             umidade = Unidade(umidade);

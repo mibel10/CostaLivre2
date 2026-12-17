@@ -32,8 +32,11 @@ renderização com o driver da Unity.
   tempo seco, chuva e neblina de manhã. Avance com a câmera de foto para
   cruzar o plano distante com uma silhueta no centro e outra na margem.
   O início da névoa não muda e o objeto distante deve chegar à cor da
-  névoa antes de ser recortado. A cor da névoa é fixa: compare também o
-  contraste com o céu contra o sol e na direção oposta. Repita no Android
+  névoa antes de ser recortado. Compare o contraste contra o céu no meio
+  do dia e à noite, em especial no topo das torres de Antutu a 320 e 900 m.
+  De dia e durante a hora azul, a paleta anterior deve ficar intacta.
+  Alterne os presets e provoque a entrada de um temporal no mesmo local.
+  Virar uma câmera não pode mudar a cor da outra. Repita no Android
   e na tela dividida do Xbox, e confira no Frame Debugger que não há passe
   novo nem mudança no alcance de desenho.
 - Salve capturas do mesmo local/hora/câmera e tempos de quadro no mesmo hardware.

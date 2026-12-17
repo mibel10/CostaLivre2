@@ -280,7 +280,7 @@ namespace CostaLivre
             Shader.SetGlobalVector(VidroFaixa, new Vector4(faixa.r, faixa.g, faixa.b, 1f));
             float disco = SmoothRange(.01f, .17f, height) * (1f - weather.Clouds) * (1f - weather.Rain);
             Shader.SetGlobalVector(VidroSol, new Vector4(direcao.x, direcao.y, direcao.z, disco));
-            RenderSettings.fogColor = haze;
+            Color corDaNevoa = haze;
             // O horizonte converge para a névoa antes do corte da câmera;
             // não aumentar o far clip nos perfis leves.
             float humidity = Mathf.Clamp01((weather.Mist * .83f + weather.Rain * .46f) * brumaRegional);
@@ -328,6 +328,17 @@ namespace CostaLivre
                     // não faz a conversão de cor das propriedades Color do material.
                     Color baixa = (coresLineares ? ceuNoHorizonte.linear : ceuNoHorizonte) * exposicao;
                     Color alta = (coresLineares ? zenith.linear : zenith) * exposicao;
+                    // No corte, a névoa linear é a última cor da fachada. Use a
+                    // faixa difusa exposta do céu, não o sol de uma câmera só.
+                    // A volumetria e os efeitos locais conservam a cor do ar.
+                    float ajuste = volumetric ? 0f : CostaClimaVisual.AjusteDaNevoa(height, viewDistance);
+                    if (ajuste > 0f)
+                    {
+                        float pesoAlto = CostaClimaVisual.PesoDoZeniteNaNevoa(viewDistance);
+                        Color fundo = Color.Lerp(baixa, alta, pesoAlto);
+                        corDaNevoa = Color.Lerp(haze, coresLineares ? fundo.gamma : fundo, ajuste);
+                        corDaNevoa.a = 1f;
+                    }
                     float peso = Mathf.Lerp(.72f, .86f, cobertura);
                     float faixaSolar = sunset * (1f - cobertura) * (1f - weather.Rain);
                     Shader.SetGlobalVector(MarHorizonte, new Vector4(baixa.r, baixa.g, baixa.b, peso));
@@ -337,6 +348,7 @@ namespace CostaLivre
                 SetFloat(Exposure, exposicao);
                 SetFloat(SunSize, Mathf.Lerp(0.016f, 0.044f, skyLight));
             }
+            RenderSettings.fogColor = corDaNevoa;
         }
 
         private void BeginWorld()

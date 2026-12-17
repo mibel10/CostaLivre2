@@ -21,6 +21,42 @@ Check(QuedaVerticalDaNevoa(.85f) < QuedaVerticalDaNevoa(1.18f), "bruma costeira 
 Check(QuedaVerticalDaNevoa(float.NaN) == .028f && QuedaVerticalDaNevoa(3f) <= .04f,
     "queda vertical confinada aos perfis conhecidos");
 
+// O céu difuso é compartilhado entre os jogadores, sem incorporar o disco solar
+// ou depender do sentido de observação da câmera que desenhou por último.
+foreach (float valor in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, 0f, -320f })
+    Check(PesoDoZeniteNaNevoa(valor) == 0f && AjusteDaNevoa(-1f, valor) == 0f,
+        "alcance inválido conserva a cor original");
+Check(AjusteDaNevoa(float.NaN, 900f) == 0f && AjusteDaNevoa(float.PositiveInfinity, 900f) == 0f,
+    "altura inválida não altera a cor");
+foreach (int alcance in new[] {320, 480, 640, 900})
+{
+    float anterior = 0f;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        float altura = i / 1000f;
+        float mistura = AjusteDaNevoa(-altura, alcance);
+        Check(mistura >= anterior && mistura - anterior < .0006f && mistura <= .125f &&
+            mistura == AjusteDaNevoa(-altura, 900f), "mistura noturna contínua e estável entre presets");
+        Check(AjusteDaNevoa(altura, alcance) == 0f && (altura > .46f || mistura == 0f),
+            "preservar luz diurna, contraluz e hora azul");
+        anterior = mistura;
+    }
+}
+Check(AjusteDaNevoa(-1f, 320f) == .125f && AjusteDaNevoa(-1f, 900f) == .125f,
+    "na noite escura, limitar a contribuição aos dois alcances");
+float anteriorZenite = PesoDoZeniteNaNevoa(320f);
+for (int d = 320; d <= 1200; d++)
+{
+    float peso = PesoDoZeniteNaNevoa(d);
+    float y = 16f / MathF.Sqrt(d * d + 16f * 16f);
+    float real = 1f - MathF.Pow(2f, -6.35f * y);
+    Check(peso > 0f && peso <= anteriorZenite && anteriorZenite - peso < .001f &&
+        MathF.Abs(real - peso) < .0011f, "cor do corte acompanha o ângulo do casario");
+    anteriorZenite = peso;
+}
+Check(PesoDoZeniteNaNevoa(320f) < .20f && PesoDoZeniteNaNevoa(900f) is > .075f and < .076f,
+    "o céu não substitui a faixa baixa");
+
 var todos = Efeitos.Pocas | Efeitos.Vidros | Efeitos.Calor | Efeitos.Agua;
 Efeitos P(bool ativo=true, bool desktop=true, bool inteira=true, int sm=50, int ram=8192,
     int vram=4096, int preset=4, int pressao=0, bool agua=true, bool poca=true, bool vidro=true, bool calor=true)
@@ -206,7 +242,8 @@ for (int i = 0; i < 60000; i++)
 {
     float d = (i % 1200) * .1f;
     testeDaOnda = new RelogioDaEspuma(testeDaOnda, CenaDaAgua.Solo, i / 60f, d / 120f);
-    acumulado += testeDaOnda.Fase + PesoDaBruma(d*d, (i & 1) == 0) + PesoDoAsfalto(d, 0f, 1f) +
+    acumulado += AjusteDaNevoa(-d / 120f, 320f + d) + PesoDoZeniteNaNevoa(320f + d) +
+        testeDaOnda.Fase + PesoDaBruma(d*d, (i & 1) == 0) + PesoDoAsfalto(d, 0f, 1f) +
         PesoDoEscape(d*d, -d, 2f) + FaixaDaNevoa(900f, d / 120f, false).Fim + MareDaOrla(d / 5f, d / 120f);
 }
 long alocados = GC.GetAllocatedBytesForCurrentThread() - antes;

@@ -21,3 +21,5 @@ Onda 2 `e31c16a7a32d8ede1fc4614789720d7ad757ccb6`: `Assets/HarborPrototype/Costa
 
 9230a5c2590ced0e44988942eb22cccc31b907d8: leitura de histórico inválido bloqueada e exposição remede/recria; textura neutra na falha. 196.147 checagens e dublês de RenderGraph; falta Windows/Linux Unity Player e causa de tela branca não confirmada.
 23995727ec5ad376293d5d123dc382fa1a0a2faa: teste reproduzível de 2P; P2 não recebe passes/névoa em desktop elegível e a água analítica permanece. Desenho por câmera e roteiro Player; nenhum efeito reativado sem teste real.
+
+22h03 BRT: maré contínua (lote local original 07ff61d), prova óptica exata 40.730, 18 Python e 5 perfis Roslyn. 60 mil amostras sem alocação na bancada. Próximo: reflexo do céu em amanhecer, chuva e noite, sem mover câmeras ou adicionar passes. Sem Player.

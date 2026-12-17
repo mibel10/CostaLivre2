@@ -50,3 +50,6 @@ Fila anterior concluída: `8dab6a4` áudio, `c7f2978` assentos, `dbe293d` fixtur
 GPS `0d2cf3f` e áudio `bc382e3` + `d662c16` integrados. Corrida/revanche ainda não integrada: recuperação do diff e canários descritos; falta execução C#/TCP/KCP com cliente legítimo na base nova e segunda revisão.
 
 Orla 09+10 integrados juntos (`7d55683`, `75b9d58`) sobre as alterações concluídas pelo usuário em `9c2457f`. Encerrar pendência de reconexão da revanche.
+
+
+22h03 BRT: maré contínua aprovada. Paleta de reflexo, horizonte e faróis aguardam patch. Vitrine aguarda envelopes de rede com o catálogo de lojas atual; não aceitar um quadro próximo ao teto sem prova.

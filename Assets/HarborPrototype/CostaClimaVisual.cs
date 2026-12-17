@@ -17,6 +17,19 @@ namespace CostaLivre
             return hora < 0f ? hora + 24f : hora;
         }
 
+        // Duas marés de 12,4 h não cabem no relógio de 24 h. Distribuir os
+        // 48 min restantes pela noite mantém a altura e a velocidade contínuas
+        // às 0 h sem mover a maré diurna (6–18) nem depender do tempo de sessão.
+        internal static float MareDaOrla(float hora, float chuva)
+        {
+            float h = hora >= 0f && hora < 24f ? hora : Hora(hora, 0f);
+            if (h < 6f)
+                h -= .8f * Suave((6f - h) / 12f);
+            else if (h > 18f)
+                h += .8f * Suave((h - 18f) / 12f);
+            return MathF.Sin(h * (MathF.PI / 6.2f)) * .19f + Unidade(chuva) * .08f;
+        }
+
         // Chuva do porto: mesmo centro e mesma faixa para o asfalto e os
         // pneus. O segundo jogador local pode estar do outro lado da cidade.
         internal static float TemporalNaOrla(float intensidade, float x, float z)

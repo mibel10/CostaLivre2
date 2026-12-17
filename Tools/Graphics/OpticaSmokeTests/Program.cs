@@ -118,16 +118,50 @@ foreach (var caso in new[]{ ("seco", 0f), ("chuva", .46f), ("névoa forte", .83f
     Console.WriteLine($"Névoa {caso.Item1}: início {nova.Inicio:F2} m, fim {anterior.Fim:F2} → {nova.Fim:F2} m; "
         + $"cor própria no corte {CorDoObjeto(899.82f, anterior):F6} → {CorDoObjeto(899.82f, nova):F6}.");
 }
+// A coordenada da espuma amplifica a altura da maré por quatro. O deslocamento
+// bruto abaixo é anterior ao limiar de envio do material (2 mm no eixo vertical).
+static float MareAnterior(float h) => MathF.Sin(h * (MathF.PI / 6.2f)) * .19f;
+foreach (float chuva in new[]{ 0f, .5f, 1f })
+{
+    const float dt = .001f;
+    foreach (float h in new[]{ 0f, 6f, 18f, 24f })
+    {
+        float antesDaHora = MareDaOrla(h - dt, chuva);
+        float naHora = MareDaOrla(h, chuva);
+        float depoisDaHora = MareDaOrla(h + dt, chuva);
+        Check(MathF.Abs(naHora - antesDaHora) < .00011f && MathF.Abs(depoisDaHora - naHora) < .00011f,
+            "maré não salta na virada");
+        Check(MathF.Abs((naHora - antesDaHora) - (depoisDaHora - naHora)) < .000001f,
+            "velocidade contínua da maré");
+    }
+    for (int i = 0; i <= 24 * 60; ++i)
+    {
+        float h = i / 60f;
+        float nivel = MareDaOrla(h, chuva);
+        Check(nivel >= -.19f && nivel <= .27f, "mantém limites do leito e píeres");
+        Check(MathF.Abs(nivel - MareDaOrla(h - 24f, chuva)) < .000001f, "mesma água em relógios equivalentes");
+        Check(MathF.Abs(nivel - MareDaOrla(h, 0f) - .08f * chuva) < .000001f, "chuva preserva a elevação");
+        if (h >= 6f && h <= 18f)
+            Check(nivel == MareAnterior(h) + chuva * .08f, "sem deslocar a maré diurna");
+    }
+}
+Check(float.IsFinite(MareDaOrla(float.NaN,float.PositiveInfinity)), "estado de água inválido");
+const float passoNoturno = 1f / (25f * 60f);
+float saltoAnterior = MathF.Abs(MareAnterior(24f - passoNoturno) - MareAnterior(0f));
+float saltoNovo = MathF.Abs(MareDaOrla(24f - passoNoturno,0f) - MareDaOrla(0f,0f));
+Check(saltoAnterior > .074f && saltoNovo < .000072f, "travessia em um passo noturno de 60 Hz");
+Console.WriteLine($"Passo na meia-noite: altura {saltoAnterior*1000:F4} → {saltoNovo*1000:F4} mm; "
+    + $"espuma {saltoAnterior*4000:F4} → {saltoNovo*4000:F4} mm (antes do envio ao material).");
 float acumulado = 0f;
 long antes = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 60000; i++)
 {
     float d = (i % 1200) * .1f;
     acumulado += PesoDaBruma(d*d, (i & 1) == 0) + PesoDoAsfalto(d, 0f, 1f) +
-        PesoDoEscape(d*d, -d, 2f) + FaixaDaNevoa(900f, d / 120f, false).Fim;
+        PesoDoEscape(d*d, -d, 2f) + FaixaDaNevoa(900f, d / 120f, false).Fim + MareDaOrla(d / 5f, d / 120f);
 }
 long alocados = GC.GetAllocatedBytesForCurrentThread() - antes;
 Check(alocados == 0 && acumulado > 0f, "pesos ópticos sem alocação gerenciada");
-Console.WriteLine($"Óptica costeira: 60000 amostras ópticas e de faixa de névoa; {alocados} B alocados.");
+Console.WriteLine($"Óptica costeira: 60000 amostras de óptica, névoa e maré; {alocados} B alocados.");
 Console.WriteLine($"{testes} verificações do perfil óptico. Renderização no Unity não foi exercitada.");
 static bool amostra(int n) => n is 1 or 2 or 4 or 8 or 12;

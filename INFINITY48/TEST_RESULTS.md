@@ -69,3 +69,6 @@ Nenhum teste desta operação concluído na abertura. A confirmação das builds
 - 20h45 BRT: `DanoDoMundo` passou 1.000 ciclos de superfície transitória preservando as 320 peças persistentes, além dos canários de dano/efeitos e 1.000 consultas de retorno em câmera dupla. Compilação de referência em Windows/Linux/Android/Xbox UWP e GameCore passou. Na revisão da base, Última Balsa 560 verificações e Último Depósito 512 sementes/36 verificações de rota. Não equivale a Player, PhysX ou FPS.
 
 - QA16 20h55: 6/6 cenários de isolamento de saves sintéticos, 18 verificações estruturais, banco 5/5 casos da transição de protagonista, tutorial 2.888 checks em bancada, interface 42.274 (Xbox) / 52.069 (Android) / 42.268 (padrão). Sem UI renderizada, sem dispositivos.
+
+
+22h03 BRT: OpticaSmokeTests 40.730 e 18 Python; cinco perfis (428 fontes, 0 erros). Comparação da descontinuidade da maré e espuma na meia-noite em modelo, preservando 06–18. Sem execução do Unity Player ou build.

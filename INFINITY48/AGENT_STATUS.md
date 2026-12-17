@@ -47,3 +47,6 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 16h20 BRT: 02, 15 e 16 entregaram correção/revisão de GPS e áudio; 11 recuperou contexto da revanche, mas não concluiu a bancada na nova base. Todos retomados no mesmo esforço. Tempo efetivo não equivale às horas de relógio.
 
 16h44 BRT: especialista 11 transferiu mbox e canários; auxiliar de execução no mesmo Astra Persistente recuperou, testou e entregou; QA16 aprovou o par na base de bancada anterior, e toda a suíte repetida na revisão final passou. Coordenação conferiu árvores e integrou.
+
+
+22h BRT: revisão gráfica com quatro frentes. 06 água; 14 horizonte e rua; 05 iluminação dos veículos; 16 resolve divergência da vitrine com as vagas online. Recuperação de temporários após reinício da nuvem; sem novas builds.

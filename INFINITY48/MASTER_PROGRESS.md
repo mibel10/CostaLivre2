@@ -117,3 +117,7 @@ O limite de prévia interrompeu os agentes durante a madrugada; o trabalho foi r
 
 ### 16h44 BRT — 106 commits da Infinity na main
 O usuário sinalizou que concluiu as mudanças feitas em paralelo. Após conferência, publicamos o par da revanche da Orla (`7d55683`, `75b9d58`) sobre `9c2457f`: preserva a chegada e reconsidera o voto somente quando os dois voltam aptos antes da expiração. Os cinco arquivos alterados pelo usuário permanecem byte a byte intactos. Nenhuma build disparada.
+
+
+### 22h03 BRT — maré contínua
+A virada da meia-noite não desloca abruptamente a água: no modelo a 60 amostras/s, o salto baixou de 74,9867 mm para 0,0692 mm na altura e de 299,9467 mm para 0,2766 mm na faixa de espuma. A janela diurna não mudou. É matemática de bancada; sem Player, render idêntico de cena ou FPS medido.

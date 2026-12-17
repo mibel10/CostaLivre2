@@ -1863,7 +1863,7 @@ namespace CostaLivre
             if (water == null)
                 return;
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.25f, 0.40f, HarborDaylight.SolarHeight(hour)));
-            float tide = Mathf.Sin(hour * (Mathf.PI / 6.2f)) * .19f + rain * .08f;
+            float tide = CostaClimaVisual.MareDaOrla(hour, rain);
             float detail = preset > 1 ? 1f : 0f;
             float azul = HarborDaylight.HoraAzul(hour);
             // Compare against the last value sent, so tiny frame deltas still accumulate.

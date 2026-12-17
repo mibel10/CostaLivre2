@@ -153,7 +153,11 @@ namespace CostaLivre
                 bool banco = p.Uso == Tipo.Banco;
                 var volume = art.Box("Linha 02 · " + p.Uso, new(p.X,p.Y,p.Z), new(p.L,p.A,p.P),
                     banco ? Argila : Marinho, true, banco ? "CaisMadeira" : null, Vector2.one);
-                if (p.Uso == Tipo.Teto) art.MarcarAbrigo(volume.transform.position,p.L,p.P);
+                if (p.Uso == Tipo.Teto)
+                {
+                    art.DobrarCoberturaDaLinha02(volume);
+                    art.MarcarAbrigo(volume.transform.position,p.L,p.P);
+                }
             }
             art.BatchDecoration(new(29f,2.52f,35.81f),new(6.39f,.42f,.12f),Brisa);
             art.Sign("02    <  PORTO     ·     ORLA  >",new(29f,2.52f,35.74f),.123f,LinenSign);

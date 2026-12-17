@@ -44,3 +44,11 @@ Bancada: 18.818 chamadas por variante na busca de interação, 17.424 amostras d
 A placa “Orla de Calado” ganhou nome maior, borda de esmalte e ondas no lugar dos dois frisos retos, sem trocar postes, passagem, pé de palmeiras, deck ou letreiro da Trilha da Maré. Mantém os dois grupos de material/célula dos adornos, dois textos e nenhuma luz. Uma malha de 36 vértices reutilizada nos dois frisos, +40 triângulos no marco, sem estimativa de FPS ou draw calls reais.
 
 Validação: 8.496 amostras de circulação a pé/de carro em ambos os sentidos, 17.640 raios ao letreiro sem oclusão própria e 1.050 visadas da Trilha iguais ao original, na bancada. A/B Blender de dia e noite, em dois tamanhos de tela; testes Litoral (9.884 amostras por perfil e compartilhamento dos frisos), Lugares 225, Orla–Porto 11.968 e Quadras 1.697; cinco perfis C# sem erro. Falta observar contorno, fontes e legibilidade no Player e em dispositivo.
+
+### 17/12 02h08 BRT · Abrigo Linha 02, Santa Luz
+
+A cobertura plana deu lugar a uma chapa dobrada com três canais e bordas chanfradas. A malha mantém o mesmo envelope e os apoios na placa e nos pilares já existentes; o banco e o letreiro não mudaram. Mesmos volumes de colisão e de chuva, pintura, cobertura, oito operações de montagem e grupos de material/célula. Sem novos objetos, texturas, luzes ou lógica por quadro; uma malha de 232 vértices e 116 triângulos substitui o desenho do cubo (+104 triângulos uma vez).
+
+Bancada: 174 arestas recíprocas e 802 pontos de apoio/interseção com a placa, os dois pilares e a fita de neon. Prévia A/B Blender em cinco ângulos e duas resoluções: dobra mais visível a pé e vista do banco; discreta à distância do carro. Roslyn cinco perfis sem erro; Orla–Porto 11.968 verificações e 1.156 trechos, Lugares 225, Quadras 1.697 e Linha 02 71. Sem teste no Player, PhysX, FPS ou contadores de render.
+
+Pendência separada para a reformulação do mapa: a calçada oeste do eixo X=67 passa 3 cm acima do piso da Quadra do Mirante em X=60–62,4 e Z=100,5–115,5. A quadra e suas marcas não foram alteradas nesta rodada.

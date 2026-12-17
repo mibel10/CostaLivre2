@@ -89,6 +89,7 @@ Shader "CostaLivre/CoastalSky"
                 float ocaso = _CostaCamadasDoCeu.y;
                 float chuva = _CostaCamadasDoCeu.z;
                 float detalhe = _CostaCamadasDoCeu.w;
+                float camada = min(1.0, detalhe);
                 float limpo = 1.0 - _CloudCover;
                 float3 faixa = _GroundColor.rgb;
                 float3 zenite = _SkyTint.rgb;
@@ -103,8 +104,8 @@ Shader "CostaLivre/CoastalSky"
                     float lua = smoothstep(.99898, .99930, -cosSol);
                     float brilho = exp2(-37.0 * (1.0 + cosSol));
                     float estrelas = 0.0;
-                    UNITY_BRANCH if (detalhe > .5)
-                        estrelas = Estrelas(ray) * smoothstep(.07,.42, altitude) * limpo;
+                    UNITY_BRANCH if (camada > 0)
+                        estrelas = Estrelas(ray) * smoothstep(.07,.42, altitude) * limpo * camada;
                     ceu += float3(.59,.79,1.0) * luar * (lua * .75 + brilho * .061 + estrelas) *
                         (1.0 - .9 * _CloudCover);
                 }
@@ -123,22 +124,23 @@ Shader "CostaLivre/CoastalSky"
                     float3 alto = lerp(zenite, faixa, .53) * _Exposure;
                     float3 luz = _SunRadiance.rgb * (.245 + .43 * a8) + float3(.03,.039,.06) * luar;
                     float relevo = 0.0;
-                    UNITY_BRANCH if (detalhe > .5)
+                    UNITY_BRANCH if (camada > 0)
                     {
                         // Véu de cirros, por trás do banco mais baixo.
                         float2 u = plano * float2(.38,1.57) + vento * .38 + 6.8;
                         float veus = smoothstep(.51, .81, Noise(u + massa * .22));
-                        ceu = lerp(ceu, alto + luz, veus * limpo * smoothstep(.04,.32,altitude) * .34);
-                        corpo += (Noise(dobra * 2.31 + massa) - .5) * .161;
+                        ceu = lerp(ceu, alto + luz, veus * limpo * smoothstep(.04,.32,altitude) * .34 * camada);
+                        corpo += (Noise(dobra * 2.31 + massa) - .5) * .161 * camada;
                     }
                     #if !defined(SHADER_API_MOBILE)
-                    UNITY_BRANCH if (detalhe > 1.5)
+                    UNITY_BRANCH if (detalhe > 1.0)
                     {
+                        float peso = detalhe - 1.0;
                         // Diferença finita na direção da luz: borda acesa,
                         // base em sombra. Não exige raymarch ou cubo adicional.
                         float2 eixo = _SunDirection.xz * lerp(1.0,-1.0,luar);
-                        relevo = clamp((massa - Noise(p + eixo * .18)) * 3.4, -.44, .49);
-                        corpo += (Noise(dobra * 4.96 + corpo * 1.6) - .5) * .091;
+                        relevo = clamp((massa - Noise(p + eixo * .18)) * 3.4, -.44, .49) * peso;
+                        corpo += (Noise(dobra * 4.96 + corpo * 1.6) - .5) * .091 * peso;
                     }
                     #endif
                     float densidade = smoothstep(limite - .052, limite + .19, corpo);

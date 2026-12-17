@@ -59,6 +59,10 @@ namespace CostaLivre
         private readonly float originalNormalBias;
         private Material skybox;
         private bool worldActive;
+        private bool temCamadasDoCeu;
+        private Vector4 camadasDoCeuAtuais;
+        private int detalheDoCeuAlvo;
+        private float detalheDoCeuAtual;
         private LightShadows filtroDaRua = LightShadows.Hard;
         private bool sombraDaLua;
 
@@ -191,7 +195,21 @@ namespace CostaLivre
             }
         }
 
-        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance, int detalhe)
+        internal void AvancarCamadasDoCeu(float delta)
+        {
+            if (!temCamadasDoCeu || detalheDoCeuAtual == detalheDoCeuAlvo || skybox == null ||
+                !(delta > 0f) || !float.IsFinite(delta)) return;
+            // A foto pode congelar o relógio; avançar pelo tempo real.
+            detalheDoCeuAtual = Mathf.MoveTowards(detalheDoCeuAtual, detalheDoCeuAlvo, 5f * Mathf.Min(delta, .08f));
+            float nivel = detalheDoCeuAtual > 1f ? 1f : 0f;
+            float peso = nivel + Mathf.SmoothStep(0f, 1f, detalheDoCeuAtual - nivel);
+            if (camadasDoCeuAtuais.w == peso) return;
+            camadasDoCeuAtuais.w = peso;
+            skybox.SetVector(CamadasDoCeu, camadasDoCeuAtuais);
+        }
+
+        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance,
+            int detalhe, bool cortarDetalhe)
         {
             if (!hour.HasValue)
             {
@@ -323,7 +341,14 @@ namespace CostaLivre
                 float exposicao = Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds);
                 if (skybox.HasProperty(CamadasDoCeu))
                 {
-                    skybox.SetVector(CamadasDoCeu, new Vector4(moonlight, sunset, weather.Rain, detalhe));
+                    // Reentrada começa no perfil selecionado. Se o orçamento
+                    // caiu, só a remoção urgente corta sem dissolver.
+                    if (!temCamadasDoCeu || cortarDetalhe && detalhe < detalheDoCeuAtual)
+                        detalheDoCeuAtual = camadasDoCeuAtuais.w = detalhe;
+                    temCamadasDoCeu = true;
+                    detalheDoCeuAlvo = detalhe;
+                    camadasDoCeuAtuais = new Vector4(moonlight, sunset, weather.Rain, camadasDoCeuAtuais.w);
+                    skybox.SetVector(CamadasDoCeu, camadasDoCeuAtuais);
                     // Mesma paleta da cúpula, na cadência do clima. SetGlobalVector
                     // não faz a conversão de cor das propriedades Color do material.
                     Color baixa = (coresLineares ? ceuNoHorizonte.linear : ceuNoHorizonte) * exposicao;
@@ -344,6 +369,7 @@ namespace CostaLivre
                     Shader.SetGlobalVector(MarHorizonte, new Vector4(baixa.r, baixa.g, baixa.b, peso));
                     Shader.SetGlobalVector(MarZenite, new Vector4(alta.r, alta.g, alta.b, faixaSolar));
                 }
+                else temCamadasDoCeu = false;
                 SetFloat(CloudCover, cobertura);
                 SetFloat(Exposure, exposicao);
                 SetFloat(SunSize, Mathf.Lerp(0.016f, 0.044f, skyLight));
@@ -377,6 +403,7 @@ namespace CostaLivre
         private void Restore()
         {
             worldActive = false;
+            temCamadasDoCeu = false;
             horaDaDirecao = float.NaN;
             RenderSettings.sun = originalSun;
             RenderSettings.skybox = originalSkybox;

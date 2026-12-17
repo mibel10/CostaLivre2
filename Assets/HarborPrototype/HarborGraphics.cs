@@ -730,13 +730,18 @@ namespace CostaLivre
                 (weather.Flash == 0f) == (conditions.Flash == 0f) &&
                 Mathf.Abs(weather.Flash - conditions.Flash) < .015f)
             {
-                if (hour.HasValue) daylight.MoverSol(hour.Value);
+                if (hour.HasValue)
+                {
+                    daylight.MoverSol(hour.Value);
+                    daylight.AvancarCamadasDoCeu(Time.unscaledDeltaTime);
+                }
                 return;
             }
             worldHour = hour;
             weather = conditions;
             ultimoClimaEm = agora;
             UpdateDaylight(hour);
+            if (hour.HasValue) daylight.AvancarCamadasDoCeu(Time.unscaledDeltaTime);
             ApplyWeatherVolume(hour);
         }
 
@@ -754,7 +759,8 @@ namespace CostaLivre
                 Preset >= 3 && !MemoriaPressionada && PressaoGrafica < 2 && ramMiB >= 8192 && vramMiB >= 2048;
             int detalhe = CostaLuzDaRua.DetalheDoCeu(Extreme ? 0 : Preset, PressaoGrafica,
                 Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
-            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane, detalhe);
+            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane, detalhe,
+                cortarDetalhe: Extreme || PressaoGrafica > 0);
         }
 
         private void ApplyWeatherVolume(float? hour)

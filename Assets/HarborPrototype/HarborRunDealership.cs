@@ -10,6 +10,7 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private int dealerSelection;
+        private const int DealerPageSize = 7;
         private int garageSelection = -1;
         private int garagePage;
         private const int GaragePageSize = 6;
@@ -26,11 +27,13 @@ namespace CostaLivre
 
         private int AvailableListings => session.Online ? CostaDealership.NetworkListings : CostaDealership.Catalog.Length;
 
-        private Rect ModelButton(int index)
+        private void SelectDealerListing(int index)
         {
-            int rows = (AvailableListings + 1) / 2;
-            int pitch = Mathf.Min(38, 328 / rows);
-            return new Rect(12 + (index / rows) * 100, 52 + (index % rows) * pitch, 96, pitch - 2);
+            if (index == dealerSelection) return;
+            CancelarConfirmacaoCompra();
+            dealerSelection = index;
+            dealerMessage = "";
+            SetupVehiclePreview(CostaDealership.Catalog[index].VehicleIndex);
         }
 
         private bool CanOpenDealership() => car == null && CostaDealership.AtDealership(player.transform.position);
@@ -126,31 +129,46 @@ namespace CostaLivre
             DrawServiceFrame(L("COSTA MOTORS · DEALERSHIP", "COSTA MOTORS · CONCESSIONÁRIA"), 468);
             if (overlay != FieldOverlay.Dealership) { EndServiceFrame(); return; }
 
+            int disponiveis = AvailableListings;
+            if (disponiveis <= 0 || cars == null) { EndServiceFrame(); return; }
+            dealerSelection = Mathf.Clamp(dealerSelection, 0, disponiveis - 1);
             int ownedMask = CurrentOwnedVehicles;
-            var listing = CostaDealership.Catalog[dealerSelection];
-            bool owned = (ownedMask & (1 << listing.VehicleIndex)) != 0;
-            if (listing.VehicleIndex < 0 || listing.VehicleIndex >= cars.Length) { EndServiceFrame(); return; }
-            CostaVehicle vehicle = cars[listing.VehicleIndex];
+            int pagina = dealerSelection / DealerPageSize;
+            int inicio = pagina * DealerPageSize;
+            int paginas = (disponiveis + DealerPageSize - 1) / DealerPageSize;
+            for (int i = inicio; i < Mathf.Min(inicio + DealerPageSize, disponiveis); i++)
+            {
+                var item = CostaDealership.Catalog[i];
+                string selo = i == dealerSelection ? "› " : "";
+                if ((ownedMask & (1 << item.VehicleIndex)) != 0) selo += "✓ ";
+                if (CostaUi.Button(new Rect(14, 52 + 39 * (i - inicio), 190, 36), selo + item.Name,
+                    serviceButton, focusId: 0x3D1000 + item.VehicleIndex))
+                    SelectDealerListing(i);
+            }
 
+            if (paginas > 1)
+            {
+                bool habilitado = GUI.enabled;
+                GUI.enabled = habilitado && pagina > 0;
+                if (CostaUi.Button(new Rect(14, 329, 60, 36), "‹", serviceButton, focusId: 0x3D1101))
+                    SelectDealerListing(inicio - DealerPageSize);
+                GUI.enabled = habilitado && pagina + 1 < paginas;
+                if (CostaUi.Button(new Rect(144, 329, 60, 36), "›", serviceButton, focusId: 0x3D1102))
+                    SelectDealerListing(inicio + DealerPageSize);
+                GUI.enabled = habilitado;
+                GUI.Label(new Rect(78, 329, 62, 36), $"{pagina + 1}/{paginas}", serviceButton);
+            }
+
+            var listing = CostaDealership.Catalog[dealerSelection];
+            if ((uint)listing.VehicleIndex >= (uint)cars.Length ||
+                cars[listing.VehicleIndex] == null) { EndServiceFrame(); return; }
+            CostaVehicle vehicle = cars[listing.VehicleIndex];
+            bool owned = (ownedMask & (1 << listing.VehicleIndex)) != 0;
             if (workshopImage != null)
                 GUI.DrawTexture(new Rect(218, 52, 384, 218), workshopImage, ScaleMode.ScaleToFit);
 
-            for (int i = 0; i < AvailableListings; i++)
-            {
-                var item = CostaDealership.Catalog[i];
-                bool has = (ownedMask & (1 << item.VehicleIndex)) != 0;
-                Rect row = ModelButton(i);
-                string tag = has ? "✓ " + item.Name : item.Name;
-                if (CostaUi.Button(row, tag, serviceButton))
-                {
-                    CancelarConfirmacaoCompra();
-                    dealerSelection = i;
-                    dealerMessage = "";
-                    SetupVehiclePreview(item.VehicleIndex);
-                }
-            }
-
-            int cotacao = CotarNaCidade(listing.Price, 2);
+            // O host cobra o preço do catálogo; só a compra local usa a cotação regional.
+            int cotacao = session.Online ? listing.Price : CotarNaCidade(listing.Price, 2);
             GUI.Label(new Rect(220, 276, 380, 26), $"{listing.Name}  ·  ${cotacao:N0}");
             GUI.Label(new Rect(220, 304, 380, 22),
                 $"{L("Top speed", "Vel. Máx")}: {vehicle.TopSpeed * 3.6f:0} km/h     " +
@@ -162,7 +180,7 @@ namespace CostaLivre
                         : L("Owned · Summon it from your Garage", "Comprado · Chame pela Garagem")
                     : L("Saved permanently to your Garage with tuning", "Salvo permanentemente na sua Garagem com tunagem"));
 
-            if (CostaUi.Button(new Rect(14, 386, 155, 34), dealerBank ? L("Bank account", "Conta bancária") : L("Cash", "Dinheiro"), serviceButton))
+            if (CostaUi.Button(new Rect(14, 386, 155, 34), dealerBank ? L("Bank account", "Conta bancária") : L("Cash", "Dinheiro"), serviceButton, focusId: 0x3D1103))
             {
                 dealerBank = !dealerBank;
                 CancelarConfirmacaoCompra();
@@ -172,12 +190,12 @@ namespace CostaLivre
             GUI.enabled = !owned;
             if (CostaUi.Button(new Rect(178, 386, 200, 34),
                 owned ? L("Already owned", "Já adquirido") : (confirmar ? L("Confirm", "Confirmar") : L("Buy vehicle", "Comprar"))
-                    + $"  ${cotacao:N0}", serviceButton)
+                    + $"  ${cotacao:N0}", serviceButton, focusId: 0x3D1104)
                 && ConfirmarCompraImportante(CompraImportante.Veiculo, listing.VehicleIndex, 0, dealerBank, cotacao))
                 BuyDealershipVehicle(listing, cotacao);
             GUI.enabled = true;
 
-            if (owned && CostaUi.Button(new Rect(386, 386, 214, 34), L("Deliver outside", "Entregar na rua"), serviceButton))
+            if (owned && CostaUi.Button(new Rect(386, 386, 214, 34), L("Deliver outside", "Entregar na rua"), serviceButton, focusId: 0x3D1105))
             {
                 SummonOwnedVehicle(listing.VehicleIndex);
                 CloseOverlay();

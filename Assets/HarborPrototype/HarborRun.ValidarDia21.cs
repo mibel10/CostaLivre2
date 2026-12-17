@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace CostaLivre
 {
@@ -97,7 +98,23 @@ namespace CostaLivre
                         "veículo sem superfície na base: " + modelo);
                 }
 
-                Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos e uma entrega paga.");
+                var padTeste = InputSystem.AddDevice<Gamepad>();
+                try
+                {
+                    secondPad = padTeste;
+                    IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
+                    Verificar21(secondPlayer != null && secondPlayer != player &&
+                        secondCamera != null && secondCamera != followCamera,
+                        "P2 sem jogador próprio ou segunda câmera");
+                }
+                finally
+                {
+                    if (secondPlayer != null) StopSplitScreen();
+                    InputSystem.RemoveDevice(padTeste);
+                }
+                Verificar21(secondPlayer == null && secondCamera == null, "desmontagem da tela dividida incompleta");
+
+                Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
                 Application.Quit(0);
             }
             catch (Exception erro)

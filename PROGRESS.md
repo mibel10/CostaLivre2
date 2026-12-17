@@ -19,3 +19,8 @@
 ## Próximo
 - 19/12: ajustes visuais/mecânicos finos por veículo (modelos, câmera, cabine, suspensão/torque por feedback em Play).
 - 20/12: corridas de rua, drift, combustível e desgaste.
+
+## Revisão posterior dos commits do OpenCode
+- Corrigidos dois erros de compilação no escapamento e nos rótulos dos novos modelos. A concessionária passou a mostrar até sete modelos por página, com seleção visível, foco estável e preço exibido igual ao cobrado pelo host no online. O jogo mantém os IDs e preços-base existentes.
+- Corrigida a migração do livro de contas: saves de 20 vagas não eram aceitos depois da expansão para 28. A bancada reproduziu a falha antes e conferiu saldo, posse, carro ativo, tunagem e extras após carregar e reabrir arquivos de 16, 17, 20 e 28 vagas.
+- Os oito veículos e os refinamentos de Compact/Samba foram preservados. Validadores dos 38 packs de carro e dos kits/encaixes (incluindo Flecha) passaram; chassi 2.203.728 verificações e áudio 169.458. A falha antiga de áudio não se reproduziu nesta revisão. Sem Unity Player, build ou FPS medido, sem expandir o catálogo online ou alterar o protocolo.

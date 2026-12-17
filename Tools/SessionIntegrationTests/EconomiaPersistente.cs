@@ -260,6 +260,39 @@ namespace CostaLivre
             finally { pasta.Delete(true); }
         }
 
+        private static void TestarCatalogoDeGaragem()
+        {
+            var catalogo = CostaDealership.Catalog;
+            Verificar(catalogo.Length == CostaVehicle.GarageSize - 1 &&
+                catalogo.Select(item => item.VehicleIndex).Distinct().Count() == catalogo.Length,
+                "todos os modelos civis aparecem uma vez");
+            Verificar(catalogo.All(item => item.VehicleIndex >= 0 && item.VehicleIndex < CostaVehicle.GarageSize &&
+                item.VehicleIndex != 3 && item.Price > 0), "a viatura e o carro da prisão não estão à venda");
+            Verificar(catalogo.Take(CostaDealership.NetworkListings).All(item => item.VehicleIndex < CostaVehicle.NetworkGarageSize) &&
+                catalogo.Skip(CostaDealership.NetworkListings).All(item => item.VehicleIndex >= CostaVehicle.NetworkGarageSize),
+                "os modelos locais não trocam o deslocamento dos carros do trânsito na rede");
+            var pasta = Directory.CreateTempSubdirectory("cl2-compra-catalogo-");
+            try
+            {
+                string caminho = Path.Combine(pasta.FullName, "catalogo.json");
+                var livro = new CostaLedger(caminho);
+                var conta = livro.Get("comprador", catalogo.Sum(item => item.Price) + 1000);
+                foreach (var item in catalogo)
+                {
+                    int anterior = conta.cash;
+                    Verificar(livro.BuyVehicle(conta, item.VehicleIndex, item.Price) &&
+                        conta.cash == anterior - item.Price && conta.activeGarageVehicle == item.VehicleIndex,
+                        "compra, débito e seleção do catálogo");
+                    Verificar(!livro.BuyVehicle(conta, item.VehicleIndex, item.Price) &&
+                        conta.cash == anterior - item.Price, "nenhum débito em compra repetida");
+                }
+                var reaberta = new CostaLedger(caminho).Get(conta.key);
+                Verificar(reaberta.cash == 1000 && reaberta.ownedVehicles == catalogo.Aggregate(0,
+                    (mascara, item) => mascara | (1 << item.VehicleIndex)), "posse e saldo dos 27 modelos sobrevivem à reabertura");
+            }
+            finally { pasta.Delete(true); }
+        }
+
         private static void TestarInventarioLegado()
         {
             var pasta = Directory.CreateTempSubdirectory("cl2-inventario-");

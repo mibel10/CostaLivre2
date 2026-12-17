@@ -142,6 +142,7 @@ namespace CostaLivre
             Rodar("transferencias", TestarTransferenciasPersistentes);
             Rodar("inventario", TestarInventarioLegado);
             Rodar("garagemlegada", TestarGaragemLegada);
+            Rodar("catalogogaragem", TestarCatalogoDeGaragem);
             Rodar("vicesystems", TestarSistemasViceNaSala);
             Rodar("leonida", TestarSistemasLeonidaNaSala);
             Rodar("apresentacao", TestarApresentacao);

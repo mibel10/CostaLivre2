@@ -567,22 +567,31 @@ namespace CostaLivre
                 else
                     alvoDoGancho = alvo.Root.TransformPoint(encaixeDoGancho);
             }
-            Vector3 cabo = alvoDoGancho - (pes + Vector3.up * CostaGrapple.Altura);
-            Vector3 rumo = gancho ? cabo.normalized : parkourDirection;
-            if (gancho && (soltarGancho || cabo.sqrMagnitude < 2.25f || cabo.sqrMagnitude > 30f * 30f))
+            Vector3 rumo = parkourDirection;
+            if (gancho)
             {
-                FinishParkour();
-                verticalSpeed = 3.2f;
-                groundVelocity = CostaParkour.Planar(rumo) * 7f;
-                return true;
+                Vector3 cabo = alvoDoGancho - (pes + Vector3.up * CostaGrapple.Altura);
+                rumo = cabo.normalized;
+                float distancia2 = cabo.sqrMagnitude;
+                if (soltarGancho || distancia2 < 2.25f || distancia2 > 30f * 30f)
+                {
+                    FinishParkour();
+                    verticalSpeed = 3.2f;
+                    groundVelocity = CostaParkour.Planar(rumo) * 7f;
+                    return true;
+                }
             }
-            Vector3 passo = rumo * CostaParkour.Velocidade(movimento) * restante;
+            float velocidade = CostaParkour.Velocidade(movimento);
+            Vector3 passo = rumo * velocidade * restante;
             if (mergulho)
                 passo.y = Mathf.Lerp(2.6f, -4.8f, parkourProgress) * restante;
             CollisionFlags contato = player.Move(session.LimitRacerMotion(pes, passo));
-            groundVelocity = CostaParkour.Planar(rumo) * CostaParkour.Velocidade(movimento);
+            // A projeção horizontal é a mesma para o movimento e o modelo.
+            // No mergulho o modelo continua seguindo a câmera, não o impulso.
+            Vector3 horizontal = CostaParkour.Planar(rumo);
+            groundVelocity = horizontal * velocidade;
             airbornePeak = Mathf.Max(airbornePeak, player.transform.position.y);
-            Vector3 frente = mergulho ? CostaParkour.Planar(followCamera.transform.forward) : CostaParkour.Planar(rumo);
+            Vector3 frente = mergulho ? CostaParkour.Planar(followCamera.transform.forward) : horizontal;
             if (frente != Vector3.zero)
                 playerModel.rotation = Quaternion.LookRotation(frente) *
                     Quaternion.Euler(mergulho ? 58f * Mathf.Sin(Mathf.PI * parkourProgress) : 0f, 0f, 0f);

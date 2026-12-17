@@ -6,8 +6,13 @@ namespace CostaLivre
     {
         internal sealed class Voice
         {
+            private readonly Transform emissor;
             private readonly AudioSource source;
             private readonly AudioLowPassFilter filter;
+            // Só esta voz configura o filtro e o pitch deste host. Não guardar
+            // position ou isPlaying: o pai pode mover e a reprodução pode parar.
+            private bool filtroAtivo;
+            private float tomAplicado = float.NaN;
             private float obstruction;
             private float targetObstruction;
             private float volume;
@@ -25,7 +30,8 @@ namespace CostaLivre
             internal Voice(Transform root, string name)
             {
                 var host = new GameObject(name);
-                host.transform.SetParent(root, false);
+                emissor = host.transform;
+                emissor.SetParent(root, false);
                 source = host.AddComponent<AudioSource>();
                 source.playOnAwake = false;
                 source.spatialBlend = 1;
@@ -40,7 +46,7 @@ namespace CostaLivre
 
             internal bool Playing => source.isPlaying;
             internal int Priority => source.priority;
-            internal Vector3 Position => source.transform.position;
+            internal Vector3 Position => emissor.position;
             internal float Relevancia(Vector3 listener) => CostaSpatialAudio.Relevancia(volume, Position, listener,
                 source.minDistance, source.maxDistance);
             internal void Stop() => source.Stop();
@@ -49,10 +55,10 @@ namespace CostaLivre
                 float pitch, bool loop, CostaSpatialAudio audio, CostaAudioMix.Canal canal)
             {
                 source.Stop();
-                source.transform.position = point;
+                emissor.position = point;
                 source.clip = clip;
                 source.loop = loop;
-                source.pitch = pitch;
+                source.pitch = tomAplicado = pitch;
                 source.priority = priority;
                 source.reverbZoneMix = envioAplicado = canal is CostaAudioMix.Canal.Dialogo or CostaAudioMix.Canal.Interface
                     ? 0f : priority <= 98 || loop ? .18f : .42f;
@@ -101,9 +107,10 @@ namespace CostaLivre
 
             internal void Move(Vector3 point, float gain, float pitch)
             {
-                source.transform.position = point;
+                emissor.position = point;
                 volume = gain;
-                source.pitch = pitch;
+                if (pitch != tomAplicado)
+                    source.pitch = tomAplicado = pitch;
             }
 
             internal void Update(CostaSpatialAudio audio, float blend, float interval)
@@ -138,8 +145,8 @@ namespace CostaLivre
                     appliedVolume = targetVolume;
                 }
                 bool obstructed = perda > .015f || absorcaoDoAr > .025f;
-                if (filter.enabled != obstructed)
-                    filter.enabled = obstructed;
+                if (filtroAtivo != obstructed)
+                    filter.enabled = filtroAtivo = obstructed;
                 if (obstructed)
                 {
                     float cutoff = Mathf.Min(Mathf.Lerp(18000, 790, Mathf.Sqrt(perda)),

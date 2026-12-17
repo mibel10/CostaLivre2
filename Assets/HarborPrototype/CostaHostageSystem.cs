@@ -45,7 +45,7 @@ namespace CostaLivre
 
         internal CostaHostageSystem(HarborBlockout art, Transform parent)
         {
-            int count = CostaRobberies.Sites.Length;
+            int count = CostaRobberies.LegacySites;
             pool = new Hostage[count, NpcsPerSite];
             siteAlerted = new bool[count];
             siteCalmAt = new float[count];
@@ -256,7 +256,7 @@ namespace CostaLivre
                 return;
             float bestDistSq = ActiveRadius * ActiveRadius;
             int nearest = -1;
-            for (int s = 0; s < CostaRobberies.Sites.Length; s++)
+            for (int s = 0; s < CostaRobberies.LegacySites; s++)
             {
                 float dSq = (CostaRobberies.Sites[s].Point - playerPos).sqrMagnitude;
                 if (dSq < bestDistSq)

@@ -5,19 +5,34 @@ namespace CostaLivre
 {
     internal sealed class CostaRobberies
     {
+        internal const int LegacySites = 9;
         internal readonly struct Site
         {
             internal readonly Vector3 Point;
+            internal readonly int[] Produtos;
+            internal readonly int SegundosDeColeta, Reposicao, Abre, Fecha, Comercio;
+            internal bool Casual => Produtos != null;
+            internal bool Aberta(float hora) => !Casual ||
+                hora >= 0f && hora < 24f && (hora >= Abre && hora < Fecha);
+            internal bool DoJogador(CostaComercio.Conta conta) =>
+                Casual && Comercio >= 0 && (conta.lojas & (1 << Comercio)) != 0;
             private readonly string english;
             private readonly string portuguese;
 
             internal string Name => L(english, portuguese);
 
-            internal Site(Vector3 point, string en, string pt)
+            internal Site(Vector3 point, string en, string pt, int duracao = 8, int reposicao = 90,
+                int abre = 0, int fecha = 24, int comercio = -1, int[] produtos = null)
             {
                 Point = point;
                 english = en;
                 portuguese = pt;
+                SegundosDeColeta = duracao;
+                Reposicao = reposicao;
+                Abre = abre;
+                Fecha = fecha;
+                Comercio = comercio;
+                Produtos = produtos;
             }
         }
 
@@ -31,15 +46,56 @@ namespace CostaLivre
             new(new Vector3(-13f, 0, 198f), "North Coast Gas Station", "Posto Costa Norte"),
             new(new Vector3(-69f, 0, 72f), "Central Pharmacy", "Farmácia Central"),
             new(new Vector3(-61f, 0, CostaCity.Districts[0].Center + 12f), "Calado Lottery", "Lotérica Calado"),
-            new(new Vector3(-58f, 0, CostaCity.Districts[2].Center + 14f), "Vice Restaurant", "Restaurante Vice")
+            new(new Vector3(-58f, 0, CostaCity.Districts[2].Center + 14f), "Vice Restaurant", "Restaurante Vice"),
+
+            // Novos pontos usam balcões já jogáveis, não criam prédios em cima da cidade.
+            new(CostaCity.GunCounter, "Santa Luz armory", "Armaria Santa Luz", 8, 105, 7, 23, produtos: new[] { 7, 8 }),
+            new(CostaFashion.ShopPoint(0), "Santa Luz apparel", "Vestuário de Santa Luz", 5, 70, 7, 23, produtos: new[] { 9 }),
+            new(CostaFashion.ShopPoint(1), "Calado apparel", "Vestuário de Calado", 5, 70, 7, 23, produtos: new[] { 9, 1 }),
+            new(CostaFashion.ShopPoint(2), "Antutu apparel", "Vestuário de Antutu", 6, 70, 7, 23, produtos: new[] { 0 }),
+            new(CostaFashion.ShopPoint(3), "Vice apparel", "Vestuário Vice", 6, 80, 7, 23, produtos: new[] { 9, 9, 10 }),
+
+            new(CostaCity.Vendors[0], "Boardwalk vendor", "Vendedor do Calçadão", 5, 80, 0, 24, produtos: new[] { 1, 10 }),
+            new(CostaCity.Vendors[1], "Market vendor", "Vendedor do Mercado", 5, 80, 0, 24, produtos: new[] { 1, 9 }),
+            new(CostaDealership.SantaLuzShowroom, "Santa Luz dealership", "Concessionária Santa Luz", 8, 110, 7, 23, produtos: new[] { 8, 10 }),
+            new(CostaDealership.AntutuShowroom, "Antutu dealership", "Concessionária Antutu", 9, 110, 7, 23, produtos: new[] { 6, 10 }),
+            new(CostaBuildTuning.CityWorkshop + Vector3.back * 2.4f, "City workshop", "Oficina Santa Luz", 7, 95, 6, 23, produtos: new[] { 7, 7 }),
+            new(CostaComercio.Pontos[0], "Waterfront snack bar", "Lanchonete da Orla", 5, 75, 6, 23, 0, new[] { 10 }),
+            new(CostaComercio.Pontos[1], "Lookout market", "Mercado do Mirante", 5, 75, 6, 23, 1, new[] { 9, 10 }),
+            new(CostaComercio.Pontos[2], "Heron Island stall", "Banca das Garças", 5, 75, 6, 23, 2, new[] { 1, 10 }),
+            ComercioDeRua(CostaEnderecos.Emporio, "Santa Luz Market", "Empório Santa Luz", 5, 70, new[] { 10, 9 }),
+            ComercioDeRua(CostaEnderecos.Restaurante, "Calado Diner", "Restaurante Calado", 6, 80, new[] { 1, 9 }),
+            ComercioDeRua(CostaEnderecos.Fliperama, "Neon Arcade", "Arcade Neon", 7, 95, new[] { 7, 10 }),
+            new(CostaEnderecos.Guiche(0), "Calado service counter", "Guichê automotivo de Calado", 7, 100, 6, 23, produtos: new[] { 7, 10 }),
+            new(CostaEnderecos.Guiche(1), "Antutu service counter", "Guichê automotivo de Antutu", 7, 100, 6, 23, produtos: new[] { 7, 8 }),
+            new(CostaEnderecos.Guiche(2), "Vice service counter", "Guichê automotivo de Vice", 7, 100, 6, 23, produtos: new[] { 0, 10 })
         };
 
-        private const float Cooldown = 90f;
+        private static Site ComercioDeRua(CostaLugares.Comercio c, string en, string pt,
+            int coleta, int reposicao, int[] produtos) =>
+            new(CostaEnderecos.Balcao(c), en, pt, coleta, reposicao, c.Abre, c.Fecha, produtos: produtos);
+
+        internal static int PertoDoBalcao(Vector3 posicao, bool incluirLegados)
+        {
+            int local = -1;
+            float menor = 2.05f * 2.05f;
+            for (int i = incluirLegados ? 0 : LegacySites; i < Sites.Length; i++)
+            {
+                float distancia = (posicao - Sites[i].Point).sqrMagnitude;
+                if (distancia <= menor)
+                {
+                    menor = distancia;
+                    local = i;
+                }
+            }
+            return local;
+        }
+
         internal static Vector3 PickupTarget(int site) => Sites[site].Point + Vector3.up * 0.81f;
         private readonly GameObject[] cases = new GameObject[Sites.Length];
         private readonly float[] available = new float[Sites.Length];
         private readonly long[] availableUtc = new long[Sites.Length];
-        private bool saqueAplicado;
+        private CostaLedger.Account saqueAplicado;
         private float messageUntil;
         private string noticeEn = "";
         private string noticePt = "";
@@ -51,6 +107,21 @@ namespace CostaLivre
             for (int i = 0; i < Sites.Length; i++)
             {
                 Vector3 point = Sites[i].Point;
+                if (Sites[i].Casual)
+                {
+                    // Visual leve, nenhum colisor e nenhum NPC extra no caminho da compra.
+                    Transform caixa = art.Box("Caixa do comércio", point + new Vector3(.65f, .14f, .35f),
+                        new(.46f, .28f, .34f), new(.26f, .32f, .36f), bake: false).transform;
+                    caixa.localScale = Vector3.one;
+                    caixa.GetComponent<Renderer>().enabled = false;
+                    art.Part(caixa, PrimitiveType.Cube, "Caixa de estoque", Vector3.zero,
+                        new(.46f,.28f,.34f), new(.28f,.37f,.40f));
+                    art.Part(caixa, PrimitiveType.Cube, "Selo do comércio", new(0,.145f,.075f),
+                        new(.23f,.019f,.12f), HarborBlockout.Amber);
+                    cases[i] = caixa.gameObject;
+                    caixa.gameObject.SetActive(false);
+                    continue;
+                }
                 if (i >= 5)
                     BuildStorefront(art, point, i);
                 art.Box("Display pedestal", point + Vector3.up * 0.38f, new Vector3(0.78f, 0.76f, 0.69f),
@@ -162,7 +233,7 @@ namespace CostaLivre
 
         internal int Nearby(Vector3 position)
         {
-            for (int i = 0; i < Sites.Length; i++)
+            for (int i = 0; i < LegacySites; i++)
                 if ((position - Sites[i].Point).sqrMagnitude <= 2.05f * 2.05f)
                     return i;
             return -1;
@@ -171,7 +242,7 @@ namespace CostaLivre
         internal bool Ready(int site, bool[] network = null)
         {
             if (site < 0 || site >= available.Length) return false;
-            if (network != null && site < network.Length) return network[site];
+            if (network != null) return site < network.Length && network[site];
             if (availableUtc[site] > 0)
                 return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= availableUtc[site];
             return Time.time >= available[site];
@@ -179,11 +250,13 @@ namespace CostaLivre
 
         // Restauração gravada (UTC) só é conhecida via CostaJobs: aplica na primeira coleta solo,
         // antes de conceder o saque; expirado/nunca saqueado mantém o comportamento anterior.
-        private void AplicarSaquePersistido(CostaJobs jobs)
+        internal void AplicarSaquePersistido(CostaJobs jobs)
         {
-            if (saqueAplicado || jobs?.Account == null)
+            if (jobs?.Account == null || saqueAplicado == jobs.Account)
                 return;
-            saqueAplicado = true;
+            saqueAplicado = jobs.Account;
+            System.Array.Clear(available, 0, available.Length);
+            System.Array.Clear(availableUtc, 0, availableUtc.Length);
             var salvos = jobs.Account.assaltoRestauraEmUtc;
             if (salvos == null)
                 return;
@@ -205,7 +278,7 @@ namespace CostaLivre
             AplicarSaquePersistido(account);
             if (!Ready(site))
                 return false;
-            long restauraEmUtc = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)Cooldown;
+            long restauraEmUtc = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + Sites[site].Reposicao;
             if (!account.AddLoot(site, site, restauraEmUtc))
             {
                 Message("Not enough space in your backpack.", "Espaço insuficiente na mochila.");
@@ -213,17 +286,17 @@ namespace CostaLivre
             }
 
             availableUtc[site] = restauraEmUtc;
-            available[site] = Time.time + Cooldown;
+            available[site] = Time.time + Sites[site].Reposicao;
             cases[site].SetActive(false);
             Message("Loot in your backpack. Find an exchange.", "Saque na mochila. Procure um posto de venda.");
             return true;
         }
 
-        internal void Refresh(bool[] network = null)
+        internal void Refresh(bool[] network = null, bool lojasCasual = false, float hora = 0f)
         {
             for (int i = 0; i < cases.Length; i++)
             {
-                bool show = Ready(i, network);
+                bool show = (!Sites[i].Casual || lojasCasual && Sites[i].Aberta(hora)) && Ready(i, network);
                 if (cases[i].activeSelf != show)
                     cases[i].SetActive(show);
             }

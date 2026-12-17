@@ -2405,7 +2405,7 @@ namespace CostaLivre
             }
             localLook.AplicarOnline(avatar.visualSlot, avatar.id, avatar.outfit, avatar.police, avatar.fashion);
             remotes.Refresh(session, cars, followCamera);
-            robberies.Refresh(session.Sites);
+            robberies.Refresh(session.Sites, LojasNoModoLivre, InteriorHour);
         }
 
         private bool Pressed(InputAction action, TouchControl control) => action.WasPressedThisFrame() || touch.Pressed(control);
@@ -3411,7 +3411,8 @@ namespace CostaLivre
             bool pendingVehicleSync = false;
             if (!session.Online)
             {
-                robberies.Refresh();
+                robberies.AplicarSaquePersistido(jobs);
+                robberies.Refresh(lojasCasual: LojasNoModoLivre, hora: InteriorHour);
                 pendingVehicleSync = CoastIdleVehicles(defer: car != null && !interaction, checkPedestrians: true);
                 // A garagem solo não contém os veículos tomados do trânsito.
                 // A frota da sessão já os inclui: nunca avance o relógio duas vezes.
@@ -3767,10 +3768,13 @@ namespace CostaLivre
                 arsenal.Armed && !recapturing && !deathScreen.BlocksGameplay && Time.deltaTime > 0f,
                 transicaoDeAcao, arsenal.KnifeEquipped && crouching,
                 normalCobertura != Vector3.zero, espiada != Vector3.zero);
+            bool toqueDeRecarga = Pressed(reload, TouchControl.Reload);
+            bool tentouLoja = !transicaoDeAcao && !aiming && !solicitouAcao && !deathScreen.BlocksGameplay &&
+                TentarRouboDeLojaP1(toqueDeRecarga);
             var comando = janelaDeAcao.Resolver(ref attackBufferedUntil, Time.unscaledTime, restricao,
                 solicitouAcao, Held(shoot, TouchControl.Fire), trocouEquipamento, arsenal.Reloading,
                 arsenal.HasFirearm && arsenal.Loaded < arsenal.Capacity,
-                !ParkourActive && Pressed(reload, TouchControl.Reload), !ParkourActive && arsenal.Loaded == 0);
+                !ParkourActive && toqueDeRecarga && !tentouLoja, !ParkourActive && arsenal.Loaded == 0);
             if (comando.Recusado != CostaJanelaDeAcao.Restricao.Livre)
                 arsenal.MostrarRecusa(comando.Recusado);
             if (ParkourActive && parkourMove != CostaParkour.Move.Dive || deathScreen.BlocksGameplay)
@@ -3834,7 +3838,10 @@ namespace CostaLivre
                 return;
             if (!session.Online && soloLootSite >= 0)
             {
-                if (car != null || travaDeAcaoAPe || robberies.Nearby(player.transform.position) != soloLootSite ||
+                bool casual = CostaRobberies.Sites[soloLootSite].Casual;
+                if (car != null || travaDeAcaoAPe || soloLootSite == lojaP2 ||
+                    (casual ? !PodeTentarLojaP1 || !NaFrenteDoSaque(player.transform.position, soloLootSite) :
+                        robberies.Nearby(player.transform.position) != soloLootSite) ||
                     !robberies.Ready(soloLootSite))
                 {
                     soloLootSite = -1;
@@ -3843,7 +3850,8 @@ namespace CostaLivre
                 else
                 {
                     float mult = hostages != null ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f;
-                    soloLootProgress += (Time.deltaTime / 4.2f) * mult;
+                    float tempoColeta = casual ? CostaRobberies.Sites[soloLootSite].SegundosDeColeta : 4.2f;
+                    soloLootProgress += (Mathf.Min(Time.deltaTime, .10f) / tempoColeta) * mult;
                     if (soloLootProgress >= 1f)
                     {
                         int completed = soloLootSite;
@@ -4420,6 +4428,7 @@ namespace CostaLivre
             int site = robberies.Nearby(player.transform.position);
             if (site < 0)
                 return false;
+            if (site == lojaP2) return true;
             if (!robberies.Ready(site, session.Online ? session.Sites : null) || !CurrentBag.CanLoot(site))
                 return true;
 
@@ -5973,7 +5982,7 @@ namespace CostaLivre
             return false;
         }
 
-        private void StartPursuit(float delay, bool combat = false, int nivelDaMissao = 0)
+        private void StartPursuit(float delay, bool combat = false, int nivelDaMissao = 0, Vector3? origemDoCrime = null)
         {
             if (session.Online || state == RunState.Delivered || state == RunState.Caught)
                 return;
@@ -5982,7 +5991,7 @@ namespace CostaLivre
             int anterior = wantedLevel;
             wantedLevel = Mathf.Min(PerfilProcurado.MaxSolo, nivelDaMissao > 0
                 ? Mathf.Max(wantedLevel, nivelDaMissao) : Mathf.Max(combat ? 2 : 1, wantedLevel + 1));
-            if (wantedLevel >= 2 && car != null && !car.RetiradoDoFluxo && car != prisao?.Carro)
+            if (!origemDoCrime.HasValue && wantedLevel >= 2 && car != null && !car.RetiradoDoFluxo && car != prisao?.Carro)
             {
                 int carIdx = System.Array.IndexOf(cars, car);
                 if (carIdx >= 0 && carIdx < CostaVehicle.GarageSize && car.PlateHeat < CostaBuildExtras.MaxPlateHeat)
@@ -5992,8 +6001,9 @@ namespace CostaLivre
                     jobs.Ledger.ApplyExtraWorkshop(jobs.Account, carIdx, nextExtras, 0);
                 }
             }
-            policeSystem?.RegistrarOcorrencia(player.transform.position, wantedLevel, delay, car);
-            witnessPhone.OnCrimeCommitted(player.transform.position);
+            Vector3 localDoCrime = origemDoCrime ?? player.transform.position;
+            policeSystem?.RegistrarOcorrencia(localDoCrime, wantedLevel, delay, origemDoCrime.HasValue ? null : car);
+            witnessPhone.OnCrimeCommitted(localDoCrime);
             nextCrime = Time.time + 6f;
             if (wantedLevel > anterior)
                 effects.Play(Cue.Alert, pursuit ? .31f : .42f);
@@ -6219,6 +6229,7 @@ namespace CostaLivre
                 cityMap.PoliceSearchCenter = null;
             soloLootSite = -1;
             soloLootProgress = 0f;
+            EncerrarRouboLojaP2();
             soloParkourCity = -1;
             deathScreen.Cancel();
             sideJobs?.Cancel();
@@ -6848,7 +6859,11 @@ namespace CostaLivre
             Vector3 camPos = followCamera.transform.position;
             for (int i = 0; i < CostaRobberies.Sites.Length; i++)
             {
-                Vector3 point = CostaRobberies.Sites[i].Point + Vector3.up * 0.8f;
+                var local = CostaRobberies.Sites[i];
+                if (local.Casual && (!LojasNoModoLivre || !local.Aberta(InteriorHour) ||
+                    local.DoJogador(session.Online ? session.ComercioRecebido : jobs.Account.comercio))) continue;
+                if (!robberies.Ready(i, session.Online ? session.Sites : null)) continue;
+                Vector3 point = local.Point + Vector3.up * 0.8f;
                 float sqrDistance = (camPos - point).sqrMagnitude;
                 if (sqrDistance > 400f)
                     continue;
@@ -7167,6 +7182,9 @@ namespace CostaLivre
             Vector3 position = player.transform.position;
             Vector3 target = destination ?? position;
             string prompt = tutorialDaBalsaAtivo ? L("Pause · Skip tutorial", "Pausa · Pular tutorial") : InteractionPrompt(missionLocation ?? position);
+            string dicaLoja = DicaRouboDeLojaP1();
+            if (dicaLoja.Length > 0)
+                prompt = prompt.Length == 0 || soloLootSite >= CostaRobberies.LegacySites ? dicaLoja : $"{prompt} · {dicaLoja}";
             if (prompt.Length == 0 && car == null)
                 prompt = ServicoPorto(false);
             if (prompt.Length == 0 && car == null && normalCobertura != Vector3.zero)

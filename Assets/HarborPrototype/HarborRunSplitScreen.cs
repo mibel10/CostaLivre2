@@ -301,6 +301,7 @@ namespace CostaLivre
             if (secondPlayer == null)
                 return;
 
+            EncerrarRouboLojaP2();
             FecharDeposito(restaurar: true, apurar: true);
             RestaurarRelogioLocal();
             if (followCamera != null)
@@ -540,7 +541,12 @@ namespace CostaLivre
             if (compressao > 0f)
                 secondBody.BraceLanding(compressao, !secondArsenal.HasFirearm && !secondArsenal.KnifeEquipped);
             PositionSecondCamera(aiming, reapareceu);
-            if (secondPad.buttonWest.wasPressedThisFrame)
+            bool acaoLojaP2 = secondPad.buttonWest.wasPressedThisFrame;
+            // Depois do Move: o apoio atual exclui salto, queda e reaparecimento.
+            // O P2 nunca dirige; mira, disparo/golpe e a atividade do banco prevalecem.
+            bool disponivelLojaP2 = deposito == null && apoiado && salto < 0f &&
+                !aiming && !secondPad.rightTrigger.isPressed && !secondPad.rightTrigger.wasPressedThisFrame;
+            if (!AtualizarRouboLojaP2(acaoLojaP2, disponivelLojaP2) && acaoLojaP2)
                 secondArsenal.Reload();
             if (secondPad.buttonNorth.wasPressedThisFrame)
                 secondArsenal.Select(secondArsenal.KnifeEquipped && secondArsenal.Owned(0) ? 0 : HarborArsenal.Knife);
@@ -621,6 +627,11 @@ namespace CostaLivre
             if (deposito == null && menu.HudMode != HarborHud.Mode.Minimal)
                 DesenharMarcadorDoParceiro(cameraLocal, segundo ? playerBody : secondBody, segundo ? "P1" : "P2");
             DesenharUltimoDeposito(segundo ? 1 : 0, vista);
+            if (deposito == null)
+            {
+                if (segundo) DesenharRouboLojaP2(vista);
+                else DesenharDicaDeSaqueLocal(vista, DicaRouboDeLojaP1());
+            }
         }
         private void DesenharMarcadorDoParceiro(Camera cameraLocal, HarborCharacter parceiro, string rotulo)
         {

@@ -111,6 +111,8 @@ namespace CostaLivre
             Rodar("sinaldeequipeKcp", () => TestarRede(100, 5, 719, TestarTrocaDeSinal));
             Rodar("recibos", TestarRecibos);
             Rodar("venda", TestarVendaPersistente);
+            Rodar("lojascasual", TestarLojasCasual);
+            Rodar("catalogolojas", TestarCatalogoLojas);
             Rodar("transferencias", TestarTransferenciasPersistentes);
             Rodar("inventario", TestarInventarioLegado);
             Rodar("vicesystems", TestarSistemasViceNaSala);

@@ -51,10 +51,10 @@ namespace CostaLivre
                     nextOpportunity = now + 45;
                 else if (now >= nextOpportunity)
                 {
-                    int first = UnityEngine.Random.Range(0, robbers.Length);
-                    for (int offset = 0; offset < robbers.Length; offset++)
+                    int first = UnityEngine.Random.Range(0, CostaRobberies.LegacySites);
+                    for (int offset = 0; offset < CostaRobberies.LegacySites; offset++)
                     {
-                        int site = (first + offset) % robbers.Length;
+                        int site = (first + offset) % CostaRobberies.LegacySites;
                         if (robbers[site] != null || !nextFalseAlarm && now < restock[site])
                             continue;
                         opportunity = new CityOpportunity { active = true, site = site, falseAlarm = nextFalseAlarm };
@@ -200,7 +200,7 @@ namespace CostaLivre
 
         private void UseCrew(Peer peer, int site, float now)
         {
-            if (site < 0 || site >= crews.Length || crews[site] is not Crew crew || crew.PauseSince > 0f || !CrewAvailable(peer, now)
+            if (site < 0 || site >= crews.Length || site >= CostaRobberies.LegacySites && !peer.TemLojasExtras || crews[site] is not Crew crew || crew.PauseSince > 0f || !CrewAvailable(peer, now)
                 || now < peer.DoorUntil)
                 return;
             if (crew.Carrier != null)
@@ -222,7 +222,7 @@ namespace CostaLivre
             }
             if (CrewIndex(peer) >= 0 || TemGolpeAtivo(peer.ResumeKey))
                 return;
-            if (peer.Pose.vehicle >= 0 && crew.Driver == null && Near(peer.Pose.pos, DriverSpot(site), 7))
+            if (site < CostaRobberies.LegacySites && peer.Pose.vehicle >= 0 && crew.Driver == null && Near(peer.Pose.pos, DriverSpot(site), 7))
             {
                 crew.Driver = peer;
                 crew.DriverKey = peer.ResumeKey;
@@ -397,7 +397,8 @@ namespace CostaLivre
         internal Dispatch PoliceDispatch { get; private set; }
         internal int Evidence { get; private set; }
 
-        internal static Vector3 Entrance(int site) => (site switch
+        internal static Vector3 Entrance(int site) => site >= CostaRobberies.LegacySites && site < CostaRobberies.Sites.Length
+            ? CostaRobberies.Sites[site].Point : (site switch
         {
             0 => CostaCity.Hotel,
             1 => CostaCity.Museum,
@@ -418,7 +419,7 @@ namespace CostaLivre
             }
             if (dispatch == null && now >= nextDispatch && CountPolice() > 0)
             {
-                dispatch = new Dispatch { active = true, site = UnityEngine.Random.Range(0, robbers.Length), guard = UnityEngine.Random.value < .5f };
+                dispatch = new Dispatch { active = true, site = UnityEngine.Random.Range(0, CostaRobberies.LegacySites), guard = UnityEngine.Random.value < .5f };
                 PoliceDispatch = dispatch;
                 dispatchEnds = now + 90;
             }

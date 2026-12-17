@@ -16,6 +16,86 @@ namespace CostaLivre
             l.Esperar(() => cliente.EquipAcknowledged == proximo, "fila de comandos processada");
         }
 
+        private static void TestarCatalogoLojas()
+        {
+            using var l = new Laboratorio(1);
+            var sites = CostaRobberies.Sites;
+            Verificar(sites.Length == 28 && sites.Select(x => x.Point).Distinct().Count() == sites.Length,
+                "28 locais nomeados e balcões sem índices duplicados");
+            Verificar(CostaBag.Catalog.Length == 11, "mochila e protocolo preservam 11 tipos de item");
+            var saldo = l.Host.ledger.Get("teste-lojas-solo", 100);
+            l.Host.ledger.MigrateSolo(saldo, 0, 0, 0, new int[CostaBag.Catalog.Length]);
+            long agoraUtc = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            for (int site = 0; site < sites.Length; site++)
+            {
+                var loja = sites[site];
+                bool casual = site >= CostaRobberies.LegacySites;
+                Verificar(loja.Casual == casual && loja.Name.Length > 0 && loja.Aberta(loja.Abre) &&
+                    (!casual || !loja.Aberta(loja.Fecha) && !loja.Aberta(float.NaN)),
+                    "janela e nome válidos " + site);
+                Verificar(!casual || CostaRobberies.PertoDoBalcao(loja.Point, true) == site &&
+                    loja.SegundosDeColeta > 0 && loja.Reposicao > loja.SegundosDeColeta,
+                    "balcão e duração pesquisáveis " + site);
+                var mochila = new CostaBag();
+                var outra = new CostaBag();
+                long reposicao = agoraUtc + loja.Reposicao;
+                Verificar(mochila.AddLoot(site) && mochila.Value > 0 && mochila.Count <= CostaBag.Capacity &&
+                    mochila.TransferLoot(site, outra) && mochila.Count == 0 && outra.Value > 0,
+                    "saque e transferência existentes funcionam " + site);
+                if (loja.Comercio >= 0)
+                    Verificar(loja.DoJogador(new CostaComercio.Conta { lojas = 1 << loja.Comercio }) &&
+                        !loja.DoJogador(default), "propriedade barra a coleta " + site);
+                Verificar(l.Host.ledger.SalvarSaqueDeAssalto(saldo, outra.Amounts, site, reposicao),
+                    "grava reposição e mochila juntas " + site);
+            }
+            var reaberta = new CostaLedger(l.caminho).Get(saldo.key);
+            Verificar(reaberta.assaltoRestauraEmUtc.Length == sites.Length &&
+                reaberta.assaltoRestauraEmUtc.Count(t => t > agoraUtc) == sites.Length &&
+                reaberta.soloBag.Sum() > 0 && reaberta.cash == 100,
+                "save recarrega cooldown dos 28 pontos sem creditar dinheiro extra");
+        }
+
+        private static void TestarLojasCasual()
+        {
+            using var l = new Laboratorio(3);
+            var host = l.Host;
+            var cliente = l.salas[1];
+            var vigia = l.salas[2];
+            int site = CostaRobberies.LegacySites;
+            var loja = CostaRobberies.Sites[site];
+            Verificar(cliente.Sites.Length == CostaRobberies.Sites.Length && host.world.sites.Length == site,
+                "receptor novo mescla as lojas, sem aumentar o campo legado");
+            bool[] buffer = null;
+            Verificar(JuntarLojas(host.world.sites, null, ref buffer) == host.world.sites && buffer == null,
+                "anfitrião antigo só anuncia os locais originais");
+            int escolha(bool aberto) => Enumerable.Range(0,24).First(h => loja.Aberta(h) == aberto);
+            void Hora(int hora) => host.worldStart = l.Agora -
+                (HarborDaylight.CycleSecondsFromHour(hora) - HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour));
+            l.Posicionar(1, loja.Point);
+            Hora(escolha(false));
+            cliente.Request("loot", site);
+            EsperarFilaEconomica(l, cliente);
+            Verificar(host.robbers[site] == null && cliente.Bag.Count == 0, "loja fechada não inicia coleta");
+            Hora(escolha(true));
+            l.Par(1).TemLojasExtras = false;
+            cliente.Request("loot", site);
+            EsperarFilaEconomica(l, cliente);
+            Verificar(host.robbers[site] == null, "cliente sem suporte não entra por engano");
+            l.Par(1).TemLojasExtras = true;
+            l.Posicionar(2, loja.Point);
+            cliente.Request("loot", site);
+            l.Esperar(() => host.robbers[site] == l.Par(1), "coleta começa em loja aberta");
+            vigia.Request("crew", site);
+            l.Esperar(() => vigia.CrewTask?.site == site && vigia.CrewTask.role == 2, "vigia recebe tarefa expandida");
+            l.Esperar(() => cliente.Bag.Count > 0 && !cliente.Sites[site], "saque concluído e reposição em curso", 500);
+            var qtd = cliente.Bag.Count;
+            cliente.Request("loot", site);
+            EsperarFilaEconomica(l, cliente);
+            Verificar(cliente.Bag.Count == qtd && host.robbers[site] == null && host.restock[site] > l.Agora,
+                "não paga duas vezes durante reposição");
+            Verificar(new CostaLedger(l.caminho).Get(l.Par(1).Account.key).networkBag.Sum() == qtd, "mochila persistida");
+        }
+
         private static void TestarVendaPersistente()
         {
             using var l = new Laboratorio(2);

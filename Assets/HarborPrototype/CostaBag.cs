@@ -42,14 +42,17 @@ namespace CostaLivre
         internal int Count { get; private set; }
         internal int Value { get; private set; }
 
-        internal bool CanLoot(int site) => site >= 0 && site < SiteContents.Length && Count + SiteContents[site].Length <= Capacity;
+        private static int[] Conteudo(int site) => site < 0 || site >= CostaRobberies.Sites.Length ? null :
+            site < SiteContents.Length ? SiteContents[site] : CostaRobberies.Sites[site].Produtos;
+
+        internal bool CanLoot(int site) => Conteudo(site) is { } conteudo && Count + conteudo.Length <= Capacity;
 
         internal bool AddLoot(int site)
         {
             if (!CanLoot(site))
                 return false;
 
-            foreach (int id in SiteContents[site])
+            foreach (int id in Conteudo(site))
             {
                 Amounts[id]++;
                 Count++;
@@ -58,13 +61,13 @@ namespace CostaLivre
             return true;
         }
 
-        internal static bool FromSite(int site, int item) => site >= 0 && site < SiteContents.Length && (item == -1 || Array.IndexOf(SiteContents[site], item) >= 0);
+        internal static bool FromSite(int site, int item) => Conteudo(site) is { } conteudo && (item == -1 || Array.IndexOf(conteudo, item) >= 0);
 
         internal bool TransferLoot(int site, CostaBag recipient)
         {
             if (recipient == null || !recipient.CanLoot(site))
                 return false;
-            int[] contents = SiteContents[site];
+            int[] contents = Conteudo(site);
             for (int i = 0; i < contents.Length; i++)
             {
                 int required = 1;

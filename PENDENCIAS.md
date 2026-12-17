@@ -13,5 +13,10 @@
 - Confirmar em sessão host+cliente que slots 20–27 permanecem locais (`NetworkGarageSize=17`) e não entram no sync de frota de rede.
 - Refinar geometria/material dos novos CLV1/CLM2 após inspeção in-game (meta qualidade visual AAA).
 
+## Validação no Player (19/12)
+- Na garagem, abrir oficina com um sedã, um supercarro e as duas motos. Aplicar e remover cada vinil, roda e neon; conferir em movimento, à noite, com chuva, portas abertas e transições de detalhe. Incluir Vulkan Android, DX11 no Windows e os renderizadores efetivamente usados em Linux e Xbox.
+- Conferir foco/legibilidade na interface real com toque, teclado e controle; comparar condução e ouvir escape/turbo no jogo, inclusive após trocar de carro. Repetir compra e reconexão com host + cliente no Player, além da bancada.
+- Validar com uma build da fase. Nenhum resultado de FPS, áudio reproduzido ou compatibilidade de Player foi medido.
+
 ## Seguir roadmap
-- 19/12 ajustes visuais/mecânicos; 20/12 corridas/drift/combustível/desgaste; etc.
+- 20/12: corridas, arrancadas, drift, encontros, combustível, manutenção e desgaste.

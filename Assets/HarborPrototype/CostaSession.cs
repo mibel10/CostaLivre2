@@ -2162,6 +2162,7 @@ namespace CostaLivre
             TickInteriors(now, delta);
             TickPayroll(now);
             TickSideJobs(elapsed, now);
+            RecuperarFrotaDeServico21(now);
             GravarFrotaDaSala(now);
             TickCampaignAuthorityHost(delta);
             ReatarEquipesDeRoubo(now);
@@ -4722,6 +4723,7 @@ namespace CostaLivre
             trafficTarget = null;
             cityEventTarget = null;
             world.traffic = null;
+            proximoRetornoDaFrota21 = 0f;
             world.cityEvent = null;
             world.territoryOwners = null;
             world.territoryContested = -1;

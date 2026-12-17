@@ -79,6 +79,8 @@ namespace CostaLivre
             Rodar("relevancia", () => TestarRelevancia());
             Rodar("relevanciaKcp", () => TestarRede(100, 5, 719, TestarRelevancia));
             Rodar("fatias", () => TestarVaivemDaFatia(false));
+            Rodar("fatiasProfissoes", () => TestarVaivemDaFatia(false, profissoes: true));
+            Rodar("frotaServico21", TestarFrotaServico21);
             if (Array.IndexOf(filtro, "custoFatias") >= 0) Rodar("custoFatias", () => TestarVaivemDaFatia(true));
             Rodar("detencao", TestarDetencaoNaSala);
             Rodar("fugaprisao", () => TestarFugaDaPrisaoCoop());

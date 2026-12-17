@@ -10,10 +10,16 @@ namespace CostaLivre
     {
         // Duas turmas, uma em cada lado da margem de entrada/saída.
         // Usamos a frota contratada pela rede, não a sobrecarga de 112 carros.
-        private static void TestarVaivemDaFatia(bool medir)
+        private static void TestarVaivemDaFatia(bool medir, bool profissoes = false)
         {
-            var modelos = Enumerable.Range(0, CostaVehicle.NetworkGarageSize).Select(_ => new CostaVehicle()).ToArray();
-            using var sala = new CostaSession(modelos) { hostCars = modelos.Select(_ => new Vehicle()).ToArray() };
+            var modelos = Enumerable.Range(0, profissoes ? CostaVehicle.FrotaOnlineSize : CostaVehicle.NetworkGarageSize)
+                .Select(i => new CostaVehicle { VisualStyle = CostaVehicle.EstiloServico21(i, true) }).ToArray();
+            var trafego = profissoes ?
+                new CostaTraffic(modelos[CostaVehicle.NetworkGarageSize..CostaVehicle.PrimeiroServicoOnline]) : null;
+            var modelosDaFatia = Enumerable.Range(0, modelos.Length)
+                .Where(i => !profissoes || !CostaVehicle.IndiceDeTransito(i)).ToArray();
+            using var sala = new CostaSession(modelos, traffic: trafego) { hostCars = modelos.Select(_ => new Vehicle()).ToArray() };
+            sala.world.traffic = trafego?.Cars;
             int metade = MaxPlayers / 2;
             for (int i = 0; i < MaxPlayers; ++i)
             {
@@ -51,9 +57,19 @@ namespace CostaLivre
                     bool MesmoLado(int i) => entrou || (i < metade) == (p.Pose.id <= metade);
                     Verificar(f.players.Select(a => a.id).OrderBy(id => id).SequenceEqual(
                         sala.active.Where(a => MesmoLado(a.id - 1)).Select(a => a.id)), "jogadores da margem");
-                    Verificar(f.vehicleIds.SequenceEqual(Enumerable.Range(0, modelos.Length).Where(MesmoLado)) &&
-                        f.vehicles.Zip(f.vehicleIds).All(item => item.First.pos == sala.hostCars[item.Second].pos),
-                        "veículos e índices da margem");
+                    if (!profissoes)
+                        Verificar(f.vehicleIds.SequenceEqual(modelosDaFatia.Where(MesmoLado)) &&
+                            f.vehicles.Zip(f.vehicleIds).All(item => item.First.pos == sala.hostCars[item.Second].pos),
+                            "veículos e índices da margem");
+                    else
+                    {
+                        var regionais = modelosDaFatia.Where(MesmoLado).ToArray();
+                        var ids = f.vehicleIds;
+                        Verificar(pacote.Length <= 32 * 1024 + 4 && ids.Length >= 8 &&
+                            ids.All(regionais.Contains) && f.traffic.Length == 10 &&
+                            f.vehicles.Zip(ids).All(item => item.First.pos == sala.hostCars[item.Second].pos),
+                            "fatia limita largura sem confundir serviço e dez carros do tráfego");
+                    }
                     digest.AppendData(pacote);
                     ++total;
                     bytes += pacote.Length;

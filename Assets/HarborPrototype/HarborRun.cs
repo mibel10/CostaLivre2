@@ -3129,6 +3129,7 @@ namespace CostaLivre
             AtualizarCarga21();
             AtualizarGuinchoReal();
             AtualizarServico21();
+            RecuperarFrotaDeServicoSolo21();
             if (AtualizarUltimoFrete())
                 return;
             if (HandleChatInput())

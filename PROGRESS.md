@@ -1,5 +1,14 @@
 # PROGRESS — Costa Livre 2
 
+## Fechamento do Dia 21: frota, guincho real e dupla local
+- Caminhão, guincho e ambulância dedicados têm carroceria, cabine, portas, rodas e colisão próprias. Nascem nos pátios de serviço e no Hospital de Santa Luz; não entram no catálogo nem mudam a posse ou índices dos 27 civis. Reposição segura de veículo abandonado respeita jogadores nas proximidades.
+- O guincho real move o próprio carro no solo ou, na sala, um carro vazio com consentimento explícito do único proprietário conectado. O anfitrião verifica engate, área livre e soltura; não permite entrar, chamar na garagem ou tomar posse do veículo enquanto estiver preso.
+- O plantão permite dirigir a ambulância emprestada, visível na vaga do hospital. O serviço civil continua possível. O paciente passa do local da ocorrência ao banco e ao ponto de entrega, sem ocupar visualmente um banco humano.
+- O P2 local dirige e tem seu próprio turno, guia, HUD, destino e estado dos sete trabalhos. O pagamento vai para o mesmo save do Modo Livre local, sem criar outra conta. O mesmo carro não pode ser dirigido pelos dois.
+- Protocolo 55: builds 54 e anteriores não entram em salas 55. Garagem/slots 0–27 preservados; frota de serviço da sala em 38–40.
+- Bancada final: 160/160 cenários de sessão, 407 conexões, 112 retomadas e 41.678 passos. 128 quadros de sala densa com 16 jogadores/41 carros dentro de 32 KiB por quadro. Cinco perfis C#; chassi, áudio, menu e radar também passaram.
+- O teste opcional do Player Linux usa perfil temporário, carrega HarborRun, entra no Modo Livre, confere bases e frota, conclui uma entrega e abre/desmonta a segunda câmera. Não mede FPS nem substitui teste humano em hardware real.
+
 ## 2026-12-21: Profissões no Modo Livre
 - Sete opções em Pausa → Profissões, com orientação até os pontos de início e filtro Serviços no mapa. O guia não inicia trabalhos de longe; é preciso chegar e interagir. Há opção de encerrar o turno sem sair do jogo.
 - Táxi tem embarque com prazo. Entregador retira encomenda e precisa parar no destino. Motorista particular transporta passageiros em rotas maiores e recebe bônus pela condução suave.

@@ -30,8 +30,13 @@
 ## Validação no Player (21/12)
 - Abrir Pausa → Profissões com teclado, controle e toque e testar os sete ciclos no Modo Livre, inclusive recusa fora do local e abandono do turno.
 - Testar o embarque de táxi/particular e a encomenda a pé e de moto. Conferir vãos, acostamentos e alinhamento em frete e guincho com Duna e Serra; confirmar que a apresentação do carro rebocado não afeta veículos remotos.
-- Validar entrada, percurso e desgaste no plantão mecânico; conferir paciente, embarque e entrega no hospital com um carro civil. Repetir em sala normal com dois clientes de protocolo 54, incluindo reconexão durante e depois do pagamento. As profissões locais foram feitas para P1, sem turno independente para P2.
+- Validar entrada, percurso e desgaste no plantão mecânico; conferir paciente, embarque e entrega no hospital com um carro civil. Repetir em sala normal com dois clientes de protocolo 54, incluindo reconexão durante e depois do pagamento. A versão inicial era exclusiva de P1; a rodada final abaixo estende os turnos a P2.
 - Nenhuma build foi disparada. Windows #75 e Xbox #76 são protocolo 53 e não incluem o Dia 21.
+
+## Rodada final de validação das profissões
+- Usar dois clientes de protocolo 55. Negar engate sem autorização, engatar com consentimento do proprietário a pé e testar bloqueio de assentos e de retirada pela garagem, obstáculos, soltura e desconexão. O reboque livre local não roda durante tela dividida.
+- Testar caminhão/guincho na Rodovia Costeira e ambulância perto do hospital. Em tela dividida, dois jogadores fazem turnos separados no mesmo save: P2 com X para entrar/sair/interagir, RT/LT para direção dos pedais, LB para frear; direcional ↑ abre o guia. Manter dois veículos distintos, testar saída da dupla e voltar ao Modo Livre.
+- Conferir aparência, colisão e fluxo com controles reais no Windows/Xbox. A validação opcional Linux não substitui um teste jogado em console.
 
 ## Seguir roadmap
 - 22/12: esportes e lazer.

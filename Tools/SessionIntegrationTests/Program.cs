@@ -144,6 +144,11 @@ namespace CostaLivre
             Rodar("garagemlegada", TestarGaragemLegada);
             Rodar("catalogogaragem", TestarCatalogoDeGaragem);
             Rodar("oficinadetuning", TestarOficinaDeTuning);
+            Rodar("encontros-dia20", TestarEncontrosDia20);
+            Rodar("condicaoVeicular20", TestarCondicaoVeicular20);
+            Rodar("racha20", TestarRachas20);
+            Rodar("racha20Tcp", () => TestarRacha20NaSala());
+            Rodar("racha20Kcp", () => TestarRede(60, 2, 2020, TestarRacha20NaSala));
             Rodar("catálogo-online-tcp", () => TestarCatalogoOnline(null));
             Rodar("catálogo-online-kcp", TestarCatalogoOnlineKcp);
             Rodar("catálogo-online-versões", TestarFrotaIncompativel);

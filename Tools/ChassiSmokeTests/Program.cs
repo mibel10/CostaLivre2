@@ -13,7 +13,12 @@ var pisos = new[] { seco, new PisoDosEixos(.68f, .68f, 0f), new PisoDosEixos(.68
     new PisoDosEixos(1f, .68f, 0f), new PisoDosEixos(.8f, .8f, -.4f) };
 int[] taxas = { 10, 15, 30, 45, 60, 90, 120, 144 };
 var frota = Enum.GetValues<Style>();
-Exigir(frota.Length == 22, "catálogo de dirigibilidade");
+Exigir((int)Style.Flecha == 21 && (int)Style.Caminhao == 22 && (int)Style.Guincho == 23 &&
+    (int)Style.Ambulancia == 24 && frota.Length >= 25, "catálogo de dirigibilidade sem renumerar estilos legados");
+Exigir(MotorOriginal(Style.Caminhao).Final < MotorOriginal(Style.Guincho).Final &&
+    MotorOriginal(Style.Guincho).Final < MotorOriginal(Style.Ambulancia).Final &&
+    CategoryHandling(Style.Caminhao).WheelAngle < CategoryHandling(Style.Ambulancia).WheelAngle,
+    "frota dedicada tem velocidade e esterçamento distintos");
 
 float Parar(Style estilo, int hz, float inicial, PisoDosEixos atrito, float pedal = 0f)
 {

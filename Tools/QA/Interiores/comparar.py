@@ -40,7 +40,7 @@ internal static class CostaCity
 {
     internal record District(string Name, float Center, Color Accent);
 """ + trecho(cidade, "internal static readonly Vector3 Hotel ", "internal static readonly Vector3[] Vendors") + """
-""" + trecho(cidade, "internal static readonly District[] Districts", "internal const int RegiaoCalado") + """
+""" + trecho(cidade, "internal static readonly District[] Districts", "};") + """};
 }
 internal sealed partial class CostaInteriors
 {

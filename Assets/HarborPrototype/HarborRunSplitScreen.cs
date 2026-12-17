@@ -302,6 +302,7 @@ namespace CostaLivre
                 return;
 
             EncerrarRouboLojaP2();
+            ReiniciarProfissoesP2(liberar: true);
             FecharDeposito(restaurar: true, apurar: true);
             RestaurarRelogioLocal();
             if (followCamera != null)
@@ -439,6 +440,7 @@ namespace CostaLivre
 
         private void UpdateSplitScreen()
         {
+            PagarProfissaoP2();
             if (secondPlayer == null)
                 return;
             if (inMenu || pausedForFocus || overlay != FieldOverlay.None || deathScreen.BlocksGameplay)
@@ -455,6 +457,11 @@ namespace CostaLivre
                 cameraAPeP2 = default;
             }
             quadroAnteriorP2 = Time.frameCount;
+            if (carroP2 != null)
+            {
+                DirigirCarroP2(delta);
+                return;
+            }
             if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
                 miraAlternadaP2 = !miraAlternadaP2;
             bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
@@ -499,6 +506,7 @@ namespace CostaLivre
             {
                 travessiaP2 = default;
                 saltoP2 = default;
+                ReiniciarProfissoesP2();
                 secondPlayer.enabled = false;
                 secondPlayer.transform.position = HarborBlockout.Spawn;
                 anterior = secondPlayer.transform.position;
@@ -543,11 +551,18 @@ namespace CostaLivre
             PositionSecondCamera(aiming, reapareceu);
             bool acaoLojaP2 = secondPad.buttonWest.wasPressedThisFrame;
             // Depois do Move: o apoio atual exclui salto, queda e reaparecimento.
-            // O P2 nunca dirige; mira, disparo/golpe e a atividade do banco prevalecem.
+            // Mira, disparo/golpe e a atividade do banco têm precedência.
             bool disponivelLojaP2 = deposito == null && apoiado && salto < 0f &&
                 !aiming && !secondPad.rightTrigger.isPressed && !secondPad.rightTrigger.wasPressedThisFrame;
-            if (!AtualizarRouboLojaP2(acaoLojaP2, disponivelLojaP2) && acaoLojaP2)
+            bool trabalho = AtualizarProfissaoP2(delta, acaoLojaP2 && disponivelLojaP2,
+                apoiado && salto < 0f);
+            if (!AtualizarRouboLojaP2(acaoLojaP2 && !trabalho, disponivelLojaP2 && turnoP2?.Ativo != true) &&
+                !trabalho && acaoLojaP2)
+            {
+                if (disponivelLojaP2 && ProfissoesDaDuplaDisponiveis && lojaP2 < 0 &&
+                    TentarEntrarCarroP2(secondPlayer.transform.position)) return;
                 secondArsenal.Reload();
+            }
             if (secondPad.buttonNorth.wasPressedThisFrame)
                 secondArsenal.Select(secondArsenal.KnifeEquipped && secondArsenal.Owned(0) ? 0 : HarborArsenal.Knife);
             // A seleção do P2 já ocorreu nesta amostra. Só a apresentação muda.
@@ -597,13 +612,16 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            Vector3? etapa = PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ??
+            Vector3? etapa = ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ??
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation() ??
                 (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
-            var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? PontoDoRacha ?? DestinoChamado, cityMap.Waypoint, etapa);
+            var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? ObjetivoCarga21 ?? PontoServico21 ??
+                PontoDoRacha ?? DestinoChamado, cityMap.Waypoint, etapa);
             var alvo1 = DestinoDeposito(0);
             var rota1 = alvo1.HasValue || deposito != null ? (alvo1, (Vector3?)null, false) : navegacao;
-            var rota2 = deposito != null ? (DestinoDeposito(1), (Vector3?)null, false) : navegacao;
+            var rota2 = deposito != null ? (DestinoDeposito(1), (Vector3?)null, false) :
+                turnoP2?.Ativo == true || apontamentoP2.HasValue
+                    ? CostaRadar.Destinos(turnoP2?.Destino(Time.time), apontamentoP2, null) : navegacao;
             // Só este Repaint: radar, marcador e painel leem o mesmo par de posições.
             Vector3 p1 = player.transform.position, p2 = secondPlayer.transform.position;
             int alturaTela = Screen.height;
@@ -620,22 +638,30 @@ namespace CostaLivre
             Camera cameraLocal = segundo ? secondCamera : followCamera;
             float olhar = cameraLocal != null ? CostaMarcadorJogador.Angulo(cameraLocal.transform.forward, rumo) : rumo;
             hud.DesenharMetade(segundo, health, maximo, nome, cash, local, parceiro,
-                rumo, olhar, !segundo && (car != null || EstouNaLancha), segundo ? 0 : wantedLevel,
+                rumo, olhar, segundo ? carroP2 != null : car != null || EstouNaLancha, segundo ? 0 : wantedLevel,
                 navegacao, menu.HudMode, menu.ReduzirMovimento);
             var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
             if (deposito == null)
             {
                 var centro = vista.center;
                 // A confirmação de cada metade vem do próprio jogador.
-                HarborHud.DrawCrosshair(centro.x, alturaTela - centro.y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
+                if (!segundo || carroP2 == null)
+                    HarborHud.DrawCrosshair(centro.x, alturaTela - centro.y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
                 if (menu.HudMode != HarborHud.Mode.Minimal)
                     DesenharMarcadorDoParceiro(cameraLocal, segundo ? playerBody : secondBody, segundo ? "P1" : "P2", vista, alturaTela);
             }
             DesenharUltimoDeposito(segundo ? 1 : 0, vista, local, navegacao.Principal, alturaTela);
             if (deposito == null)
             {
-                if (segundo) DesenharRouboLojaP2(vista);
-                else DesenharDicaDeSaqueLocal(vista, RachaEmCurso ? StatusDoRacha(compacto: true) : DicaRouboDeLojaP1());
+                if (segundo)
+                {
+                    int loja = carroP2 == null ? CostaRobberies.PertoDoBalcao(local, incluirLegados: true) : -1;
+                    if (turnoP2?.Ativo != true && (lojaP2 >= 0 || NaFrenteDoSaque(local, loja) ||
+                        Time.unscaledTime < avisoDaLojaP2Ate)) DesenharRouboLojaP2(vista);
+                    else DesenharProfissaoP2(vista);
+                }
+                else DesenharDicaDeSaqueLocal(vista, Carga21Ativa ? StatusCarga21() : Servico21Ativo ? StatusServico21() :
+                    sideJobs?.Active == true ? sideJobs.HudStatus : RachaEmCurso ? StatusDoRacha(compacto: true) : DicaRouboDeLojaP1());
             }
         }
         private void DesenharMarcadorDoParceiro(Camera cameraLocal, HarborCharacter parceiro, string rotulo,

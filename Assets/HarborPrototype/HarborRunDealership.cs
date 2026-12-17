@@ -358,6 +358,11 @@ namespace CostaLivre
                 dealerMessage = L("Release the tow before recalling this vehicle.", "Solte o engate antes de chamar este carro.");
                 return;
             }
+            if (VeiculoOcupadoPelaDupla(vehicle))
+            {
+                dealerMessage = L("Player 2 is driving this vehicle.", "O jogador 2 está dirigindo este veículo.");
+                return;
+            }
             if (enterAfter && (!vehicle.Customizable || vehicle.Wrecked))
             {
                 dealerMessage = L("This vehicle cannot enter the workshop.", "Este veículo não pode entrar na oficina.");

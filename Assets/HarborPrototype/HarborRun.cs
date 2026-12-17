@@ -4022,7 +4022,8 @@ namespace CostaLivre
             {
                 bool extra = indice >= cars.Length;
                 var vehicle = extra ? fluxo[indice - cars.Length] : cars[indice];
-                if (extra && !vehicle.RetiradoDoFluxo || vehicle == car || vehicle == RebocadoGuinchoRealSolo)
+                if (extra && !vehicle.RetiradoDoFluxo || vehicle == car || vehicle == RebocadoGuinchoRealSolo ||
+                    VeiculoOcupadoPelaDupla(vehicle))
                     continue;
                 float speed = vehicle.Speed;
                 if (speed <= .05f && !(acrobacias && vehicle.AcrobaciaPendente))
@@ -4752,6 +4753,7 @@ namespace CostaLivre
 
         private bool BeginSoloBoarding(CostaVehicle vehicle, bool portaAberta = false)
         {
+            if (VeiculoOcupadoPelaDupla(vehicle)) return false;
             Vector3 start = player.transform.position;
             if (!vehicle.TryBoard(start, vehicle.Root.position, vehicle.Root.rotation, out int side, out Vector3 step))
                 return false;
@@ -5038,6 +5040,7 @@ namespace CostaLivre
             float distance = 3.25f * 3.25f;
             for (int i = 0; i < cars.Length; i++)
             {
+                if (VeiculoOcupadoPelaDupla(cars[i]) || cars[i] == RebocadoGuinchoRealSolo) continue;
                 if (session.Online && CostaVehicle.IndiceDeTransito(i) && !cars[i].RetiradoDoFluxo)
                 {
                     var raiz = cars[i].Root;
@@ -6327,6 +6330,7 @@ namespace CostaLivre
             soloLootSite = -1;
             soloLootProgress = 0f;
             EncerrarRouboLojaP2();
+            ReiniciarProfissoesP2();
             soloParkourCity = -1;
             deathScreen.Cancel();
             sideJobs?.Cancel();

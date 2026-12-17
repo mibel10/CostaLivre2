@@ -60,3 +60,5 @@ Rodada 01h54–02h00: 06, 10, 11 e 01 entregaram; 16 certificou o diagnóstico d
 17/12 02h BRT: auxiliares 06, 14 e 05 em nova rodada, respectivamente continuidade de clima/efeitos de ar, acabamento de ponto público existente e qualidade visual dos carros ao entrar ou sair. Três GPT-6.3 Astra Persistente, sem duplicar as frentes já integradas.
 
 17/12 02h30 BRT: frentes 05 e 06 retomadas para revisar interações entre entregas já integradas (câmeras/veículos e perfis/atmosfera), respectivamente. Frente 14 encerrou o abrigo; quadra separada como pendência da etapa de mapa. São revisões de bancada na base `f381a24`, sem Unity ou novas builds.
+
+17/12 03h30 BRT: uma auxiliar GPT-6.3 Astra Persistente validou e entregou as duas correções de letreiro, integradas e reexecutadas pela coordenação. Retomada para verificar legibilidade noturna/céu com chuva, sem mudanças amplas. Frentes 05/06 haviam encerrado a revisão cruzada de 02h30. Não se conta execução ininterrupta.

@@ -65,3 +65,5 @@ Orla 09+10 integrados juntos (`7d55683`, `75b9d58`) sobre as alterações conclu
 17/12 02h BRT: poças, Tunagem, console, estrelas, placa da Orla e retrovisores integrados; hashes e limitações no progresso e nas notas individuais 05/06/14. Não há patch validado pendente. Manter plano de teste em Player para chuva, baixa resolução, dupla e visadas reais.
 
 17/12 02h30 BRT: novos commits visuais da rodada anterior verificados na main; nenhum patch aguardando integração. Validação futura no Player: mesmo percurso Orla → túnel → cidade sob chuva, em Econômico e Alto, com câmera externa, interna e dupla nas duas divisões, comparando exposição/névoa, poças/sombra e encaixe do reflexo. Halos e quadra seguem como questões distintas, não corrigidas por este lote.
+
+17/12 03h30 BRT: nenhum patch de produção aprovado esperando integração. Pendências de Player incluem leitura de placas por trás, fontes reais de Wine, halos de postes e eventual fresta dos canteiros (hipótese; não tratar como bug confirmado). A sobreposição da calçada da quadra continua para World Overhaul.

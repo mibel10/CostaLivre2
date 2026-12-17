@@ -41,3 +41,5 @@ Rodada de 23h: travessias, lanternas, testes de dupla, névoa noturna e vidro mo
 17/12 02h30 BRT: céu, Linha 02 e detalhe do Sedã integrados. Consulte o progresso para os testes conjuntos e a fila para o percurso de validação. Após 02h53, apenas revisão visual, ajustes finos fundamentados e integração até 05h59. Às 06h, comece pela mesma carga antes/depois para FPS, frame time, CPU/GPU/RAM; preserve resolução, sombras, texturas, densidade e efeitos. Garagem, mapa e builds não devem ser antecipados.
 
 17/12 02h40 BRT: revisão de dupla encerrada sem patch. Corrigida a câmera em primeira pessoa no tráfego em `9329fd4`; preserva o enquadramento da cabine detalhada e reutiliza o mesmo ponto quando não há pivô visual. Revisão de Unity no roteiro já registrado e em TEST_RESULTS. Sem builds, sem antecipar fases.
+
+17/12 03h30 BRT: Linha 02 e Arcade integrados; regressões estruturais e de bancada em ASTRA-14. Não repetir os lotes. Seguir com revisão visual até 05h59; só avançar ajuste fino quando houver benefício reproduzido e risco baixo. Às 06h começar desempenho, preservando o visual e sem adiantar garagem/builds/mapa.

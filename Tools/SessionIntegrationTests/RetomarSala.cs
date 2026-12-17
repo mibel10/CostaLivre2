@@ -10,6 +10,12 @@ namespace CostaLivre
             using var l = new Laboratorio(16);
             var vagas = l.salas.Select(s => s.Local.visualSlot).OrderBy(x => x).ToArray();
             Verificar(vagas.SequenceEqual(Enumerable.Range(1, 16)), "16 perfis exclusivos no estado recebido");
+            var figurinos = vagas.Select(v => (CostaVagasVisuais.Traje(v - 1), CostaVagasVisuais.Corte(v - 1))).ToArray();
+            Verificar(figurinos.Distinct().Count() == 16 && figurinos.All(x => x.Item1 != null && x.Item2 != null),
+                "as 16 vagas têm pares distintos de corte e traje");
+            Verificar(!figurinos.Any(x => x.Item1 == CostaVagasVisuais.Traje(CostaVagasVisuais.ParceiroLocal)) &&
+                CostaVagasVisuais.Corte(-1) == null && CostaVagasVisuais.Traje(99) == null,
+                "o traje local é exclusivo e vagas inválidas não acessam o catálogo");
             var ultimo = l.salas[15];
             int antiga = ultimo.Local.visualSlot, id = ultimo.Local.id;
             ultimo.SuspenderConexao(true);

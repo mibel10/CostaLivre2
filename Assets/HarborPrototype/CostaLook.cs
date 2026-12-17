@@ -27,6 +27,8 @@ namespace CostaLivre
         private bool isPolice;
         private int lastTexture = -1;
         private int perfil = -1;
+        private int kitAtual = -1;
+        private readonly Dictionary<int, List<GameObject>> pecasDoElenco = new();
 
         internal CostaLook(HarborBlockout art, HarborCharacter body)
         {
@@ -83,9 +85,8 @@ namespace CostaLivre
         {
             DefinirPerfil(1);
             long roupa = PecasDaDupla(2, 3, 1, 2, 1);
-            roupa = CostaFashion.Choose(roupa, CostaFashion.Slot.Accessory,
-                CostaFashion.ForCity(1, CostaFashion.Slot.Accessory).Id, 0);
-            Apply(11, false, roupa);
+            // A bolsa agora faz parte do anoraque, sem acessórios soltos no peito.
+            Apply(11, false, roupa, CostaVagasVisuais.ParceiroLocal);
         }
 
         internal void AplicarOnline(int slot, int id, int outfit, bool policeRole, long fashion)
@@ -93,23 +94,28 @@ namespace CostaLivre
             int i = slot - 1;
             bool vaga = (uint)i < uniformesDaSala.Length;
             DefinirPerfil(vaga ? i : id - 1);
-            if (vaga && !policeRole && outfit == 0 && fashion == 0)
+            bool trajeDaSala = vaga && !policeRole && outfit == 0 && fashion == 0;
+            if (trajeDaSala)
             {
                 outfit = 1 + i;
                 fashion = uniformesDaSala[i];
             }
-            Apply(outfit, policeRole, fashion);
+            Apply(outfit, policeRole, fashion, trajeDaSala ? i : -1);
         }
 
-        internal void Apply(int outfit, bool policeRole, long fashion = 0)
+        internal void Apply(int outfit, bool policeRole, long fashion = 0, int kitElenco = -1)
         {
             outfit = Mathf.Clamp(outfit, 0, 242);
             if (policeRole || !CostaFashion.Valid(fashion))
+            {
                 fashion = 0;
-            if (current == outfit && isPolice == policeRole && currentFashion == fashion)
+                kitElenco = -1;
+            }
+            if (current == outfit && isPolice == policeRole && currentFashion == fashion && kitAtual == kitElenco)
                 return;
             current = outfit;
             currentFashion = fashion;
+            kitAtual = kitElenco;
             isPolice = policeRole;
             bool modeloCalado = body.VisualCalado(!policeRole && outfit == 0 && fashion == 0);
             int textureIndex = policeRole ? 4 : outfit % 27;
@@ -166,6 +172,14 @@ namespace CostaLivre
                 if (slot == CostaFashion.Slot.Hair && wearingHat ||
                     !CostaFashion.TryGet(CostaFashion.PieceId(code), out CostaFashion.Piece piece))
                     continue;
+                List<GameObject> autoral = ModeloDoElenco(kitElenco, slot);
+                if (autoral != null)
+                {
+                    foreach (var parte in autoral)
+                        parte.SetActive(true);
+                    equipped[i] = autoral;
+                    continue;
+                }
                 if (!pieces.TryGetValue(piece.Id, out List<GameObject> model))
                     pieces.Add(piece.Id, model = BuildPiece(piece));
                 Color color = CostaFashion.Tint(piece, CostaFashion.Variant(code));
@@ -181,6 +195,46 @@ namespace CostaLivre
                 equipped[i] = model;
             }
         }
+
+        private List<GameObject> ModeloDoElenco(int kit, CostaFashion.Slot categoria)
+        {
+            if (kit < 0 || kit > CostaVagasVisuais.ParceiroLocal ||
+                categoria != CostaFashion.Slot.Top && categoria != CostaFashion.Slot.Hair)
+                return null;
+            bool local = kit == CostaVagasVisuais.ParceiroLocal;
+            bool cabeca = categoria == CostaFashion.Slot.Hair;
+            // Quatro cortes e quatro peças de torso compartilhados pelas 16 vagas.
+            int variante = local ? 4 : cabeca ? kit & 3 : kit >> 2;
+            int chave = variante + (cabeca ? 5 : 0);
+            if (pecasDoElenco.TryGetValue(chave, out var pronto)) return pronto;
+            string nome = cabeca ? CostaVagasVisuais.Corte(kit) : CostaVagasVisuais.Traje(kit);
+            string album = cabeca ? "Moradores" : Application.isMobilePlatform ? "ElencoJogavelLeve" : "ElencoJogavel";
+            var pecas = art.ConsultarAtelie(album, nome);
+            if (pecas == null)
+            {
+                pecasDoElenco.Add(chave, null);
+                return null; // Preserva as peças do guarda-roupa caso o catálogo não esteja disponível.
+            }
+            Color cor = cabeca ? CoresDeCabelo[variante] : CoresDeRoupa[variante];
+            Transform parte = art.FixarTraje(body, cabeca ? body.Head : body.Chest, nome, pecas, cor,
+                cabeca ? new Vector3(0, 1.70f, -.018f) : Vector3.zero);
+            var lista = new List<GameObject>(cabeca ? 2 : 1) { parte.gameObject };
+            if (cabeca && art.ConsultarAtelie("RostosJogaveis", nome) is { } detalhe)
+                lista.Add(art.FixarTraje(body, body.Head, "Detalhe facial do elenco", detalhe, cor).gameObject);
+            pecasDoElenco.Add(chave, lista);
+            return lista;
+        }
+
+        private static readonly Color[] CoresDeRoupa =
+        {
+            new(.20f,.44f,.42f), new(.45f,.18f,.28f), new(.63f,.57f,.38f),
+            new(.23f,.28f,.43f), new(.72f,.30f,.19f)
+        };
+        private static readonly Color[] CoresDeCabelo =
+        {
+            new(.10f,.08f,.069f), new(.24f,.15f,.089f), new(.13f,.073f,.055f),
+            new(.069f,.064f,.081f), new(.23f,.127f,.075f)
+        };
 
         private void TintPiece(GameObject model, Color color)
         {

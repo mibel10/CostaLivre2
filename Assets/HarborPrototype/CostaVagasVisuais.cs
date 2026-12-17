@@ -3,6 +3,17 @@ namespace CostaLivre
     internal static class CostaVagasVisuais
     {
         internal const int Total = 16;
+        internal const int ParceiroLocal = Total;
+
+        private static readonly string[] Cortes = { "RiscaPraia", "Cachos", "Coque", "Trancas" };
+        private static readonly string[] Trajes = { "Farol", "Viaduto", "Mare", "Noite" };
+
+        internal static string Corte(int indice) =>
+            indice == ParceiroLocal ? "Trilha" : (uint)indice < Total ? Cortes[indice & 3] : null;
+
+        internal static string Traje(int indice) =>
+            indice == ParceiroLocal ? "Rota" : (uint)indice < Total ? Trajes[indice >> 2] : null;
+
 
         internal static int Proxima(int ocupados, int reservas, int anterior)
         {

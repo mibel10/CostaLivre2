@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         // O ateliê exporta em metros, +Z à frente, na pose de repouso de Walker.
         // O encaixe vem da pose original, mesmo em vagas já animadas nos interiores.
-        private Transform FixarTraje(HarborCharacter corpo, Transform osso, string nome,
+        internal Transform FixarTraje(HarborCharacter corpo, Transform osso, string nome,
             PecaDoAtelie[] pecas, Color cor, Vector3 origem = default)
         {
             var suporte = new GameObject(nome).transform;

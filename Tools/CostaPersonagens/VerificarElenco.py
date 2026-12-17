@@ -27,13 +27,13 @@ def tris(partes):
 
 albuns = {}
 amostras = []
-for grupo, quantidade in [('TrajesRua',6),('Ronda',4),('Bastidores',8)]:
+for grupo, quantidade in [('TrajesRua',6),('Ronda',4),('Bastidores',8),('ElencoJogavel',5)]:
     normal, leve = ler(grupo), ler(grupo+'Leve')
     assert normal.keys() == leve.keys() and len(normal)==quantidade
     for nome in normal:
         assert 0 < tris(leve[nome]) < tris(normal[nome])
         for movel,pecas in enumerate((normal[nome],leve[nome])):
-            if grupo=='TrajesRua': assert len(pecas)==2-movel
+            if grupo in ('TrajesRua','ElencoJogavel'): assert len(pecas)==2-movel
             assert all(p[1]==0 and p[4]==(0.,0.,0.) for p in pecas)
             vers = [local(v) for p in pecas for v in p[-2]]
             assert all(abs(v.x) < .27 and abs(v.y) < .32 for v in vers)
@@ -87,7 +87,7 @@ def material(cor, arquivo=None):
         arvore.links.new(tex.outputs[0],cor_base)
     return mat
 
-def prova(pasta):
+def prova(pasta, jogavel=False):
     pasta.mkdir(exist_ok=True,parents=True)
     atual = pose('idle',int(funcoes['idle'].frame_range[0]))
     mesh = next(o for o in bpy.data.objects if o.type=='MESH')
@@ -97,18 +97,18 @@ def prova(pasta):
     for face in fixo.polygons: face.material_index=0
     mesh.hide_render=True
     cena.render.engine='CYCLES'
-    cena.cycles.samples=9
+    cena.cycles.samples=42 if jogavel else 9
     cena.cycles.use_denoising=False
     cena.render.resolution_percentage=100
     cena.render.resolution_x=1280
-    cena.render.resolution_y=480
+    cena.render.resolution_y=560 if jogavel else 480
     cena.world=bpy.data.worlds.new('Luz suave')
     cena.world.color=(.18,.22,.29)
-    bpy.ops.object.camera_add(location=(0,-5,1.45))
+    bpy.ops.object.camera_add(location=(0,-5,1.02 if jogavel else 1.45))
     camera=cena.camera=bpy.context.object
     camera.rotation_euler=(math.pi/2,0,0)
     camera.data.type='ORTHO'
-    camera.data.ortho_scale=3.28
+    camera.data.ortho_scale=4.68 if jogavel else 3.28
     for pos,pot in [((-2,-2,4),170),((2,-2,2.3),70),((0,2,3),95)]:
         bpy.ops.object.light_add(type='AREA',location=pos)
         luz=bpy.context.object
@@ -116,7 +116,12 @@ def prova(pasta):
         luz.data.energy=pot
         luz.data.size=3
     cabelos=ler('Moradores')
-    for i,grupo in enumerate([
+    rostos=ler('RostosJogaveis') if jogavel else {}
+    for nome, pecas in rostos.items():
+        assert len(pecas) == 1 and nome in cabelos
+        assert all(1.53 < local(v).z < 1.69 and abs(local(v).x) < .11
+                   for p in pecas for v in p[-2])
+    mostruario = [
         [('TrajesRua','TurnoDoCais','Ondas','d69125'),('TrajesRua','Feira','Coque','358078'),
          ('TrajesRua','CineRua','RiscaPraia','9d5230'),('TrajesRua','Brisa','Pescaria','ac442c')],
         [('Ronda','RondaLocal','Quepe','284362'),('Ronda','RondaEspecial','Casco','1b2b36'),
@@ -124,11 +129,16 @@ def prova(pasta):
         [('Bastidores','Arquivo','Coque','1f8371'),('Bastidores','Faroleiro','Ondas','74291a'),
          ('Bastidores','Estafeta','QuebraMar','e9ad36'),('Bastidores','Passeio','Trancas','cc7956')],
         [('TrajesRuaLeve','Amanhecer','Bossa','d69125'),('TrajesRuaLeve','Estudio','Cachos','358078'),
-         ('RondaLeve','RondaLocal','Quepe','284362'),('BastidoresLeve','Faroleiro','Ondas','ac442c')]]):
+         ('RondaLeve','RondaLocal','Quepe','284362'),('BastidoresLeve','Faroleiro','Ondas','ac442c')]]
+    if jogavel:
+        mostruario = [[('ElencoJogavel','Farol','RiscaPraia','33706b'),('ElencoJogavel','Viaduto','Cachos','732e47'),
+                       ('ElencoJogavel','Rota','Trilha','b84d30'),('ElencoJogavel','Mare','Coque','a19261'),
+                       ('ElencoJogavel','Noite','Trancas','3b476e')]]
+    for i,grupo in enumerate(mostruario):
         objetos=[]
         for j,(album,nome,topo,tinta) in enumerate(grupo):
             angulo = -2.54 if nome=='Estafeta' else (-.34 if j%2==0 else .31)
-            offset=Matrix.Translation((.802*(j-1.5),0,0)) @ Matrix.Rotation(angulo,4,'Z')
+            offset=Matrix.Translation((.802*(j-(len(grupo)-1)*.5),0,0)) @ Matrix.Rotation(angulo,4,'Z')
             def expor(dados,m):
                 obj=bpy.data.objects.new(nome,dados)
                 cena.collection.objects.link(obj)
@@ -139,6 +149,8 @@ def prova(pasta):
             cabelo = albuns[album][topo] if album.startswith('Ronda') else cabelos[topo]
             kit = [(albuns[album][nome],atual['chest'],tinta),
                    (cabelo,atual['head'] @ base_topo,tinta if topo in ('QuebraMar','Jangada','Pescaria') else '36261d')]
+            if topo in rostos:
+                kit.append((rostos[topo],atual['head'],tinta))
             if nome in ('Diretoria','Arquivo'):
                 kit.append((albuns[album]['OculosSolar' if nome=='Diretoria' else 'OculosLeitura'],atual['head'],tinta))
             for partes,matriz,cor in kit:
@@ -152,4 +164,4 @@ def prova(pasta):
         for obj in objetos: bpy.data.objects.remove(obj,do_unlink=True)
 
 if '--' in sys.argv:
-    prova(Path(sys.argv[sys.argv.index('--')+1]).resolve())
+    prova(Path(sys.argv[sys.argv.index('--')+1]).resolve(), 'jogavel' in sys.argv[sys.argv.index('--')+2:])

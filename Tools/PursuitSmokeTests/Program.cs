@@ -214,3 +214,27 @@ long alocado = GC.GetAllocatedBytesForCurrentThread() - antes;
 Check(alocado == 0, "alocação gerenciada no laço puro de manobra");
 
 Console.WriteLine($"{checks} checks OK");
+
+var hud29 = new CostaHudProcura();
+foreach (var (fase, pt, en) in new[]
+{
+    (FaseProcura.Nenhuma, "PROCURADO 5", "WANTED 6"),
+    (FaseProcura.Aviso, "5 · A CAMINHO", "6 · RESPONDING"),
+    (FaseProcura.Contato, "5 · EM CONTATO", "6 · IN CONTACT"),
+    (FaseProcura.Busca, "5 · EM BUSCA", "6 · SEARCHING"),
+    (FaseProcura.Refugio, "5 · REFÚGIO", "6 · REFUGE"),
+})
+{
+    Check(hud29.Rotulo(0, 5, fase, true) == "", "sem nível, sem aviso residual");
+    Check(hud29.Rotulo(7, 5, fase, true) == pt, "limite e leitura do modo solo");
+    Check(hud29.Rotulo(7, 6, fase, false) == en, "capacidade da sala e troca de idioma");
+}
+string rotulo29 = hud29.Rotulo(3, 5, FaseProcura.Busca, true);
+long antes29 = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 50000; i++)
+    Check(ReferenceEquals(rotulo29, hud29.Rotulo(3, 5, FaseProcura.Busca, true)), "reuso no HUD");
+Check(antes29 == GC.GetAllocatedBytesForCurrentThread(), "HUD estável sem alocar");
+Check(!CostaHudProcura.BuscaSemPrazo(false, true).Contains("mochila") &&
+    CostaHudProcura.BuscaSemPrazo(true, true).Contains("mochila") &&
+    !CostaHudProcura.BuscaSemPrazo(false, false).Contains("bag"), "saque só quando confirmado");
+Console.WriteLine($"Perseguição e HUD: {checks} verificações.");

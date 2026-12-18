@@ -37,8 +37,7 @@ namespace CostaLivre
         private readonly GUIContent measure = new();
         private readonly string[] slotLabels = new string[3];
         private (int Heavy, bool HeavyOwned, bool PistolOwned, bool Portuguese, bool Keys)? slotState;
-        private (int Level, bool Portuguese) wantedState;
-        private string wantedText;
+        private CostaHudProcura procuraHud, procuraDuplaHud;
         private (int Weapon, int Loaded, int Capacity, bool Reloading, bool Portuguese)? ammoState;
         private string weaponTitle, ammoText;
         private CostaHudSaldo saldo;
@@ -218,7 +217,7 @@ namespace CostaLivre
         private LeituraLocal jogadorUm, jogadorDois;
 
         internal void DesenharMetade(bool segundo, int vida, int maximo, string equipamento, int saldo,
-            Vector3 local, Vector3 parceiro, float rumo, float olhar, bool veiculo, int busca,
+            Vector3 local, Vector3 parceiro, float rumo, float olhar, bool veiculo, int busca, FaseProcura faseDaBusca,
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, Mode modo, bool reduzirMovimento)
         {
             var safe = CostaHudLayout.Current.Safe;
@@ -245,6 +244,9 @@ namespace CostaLivre
                 Label(new Rect(150f, 8f, 120f, 32f), equipamento, centered, Muted);
                 Box(new Rect(direita - 166f, 8f, 166f, 32f), Panel);
                 Label(new Rect(direita - 165f, 8f, 164f, 32f), leitura.TextoSaldo, centered, Paper);
+                if (!segundo && busca > 0)
+                    DesenharProcura(12f, 43f, 142f, 19f, busca, PerfilProcurado.MaxSolo,
+                        faseDaBusca, 0f, ref procuraDuplaHud);
                 // O parceiro é um destino útil mesmo sem GPS. O modo mínimo
                 // só exibe o mapa quando ele foi explicitamente fixado.
                 if (modo != Mode.Minimal || CostaHudContexto.Fixado(HudFixo.Mapa))
@@ -257,12 +259,26 @@ namespace CostaLivre
             finally { GUI.matrix = antiga; }
         }
 
+        private void DesenharProcura(float x, float y, float largura, float altura, int nivel, int teto,
+            FaseProcura fase, float flash, ref CostaHudProcura rotulo)
+        {
+            Color cor = fase is FaseProcura.Aviso or FaseProcura.Busca or FaseProcura.Refugio
+                ? HarborBlockout.Amber : Danger;
+            cor = Color.Lerp(cor, Color.white, flash * .65f);
+            Box(new Rect(x, y, largura, altura), Panel);
+            Label(new Rect(x + 4, y, largura - 8, altura - 5), rotulo.Rotulo(nivel, teto, fase, Portuguese), centered, cor);
+            float passo = (largura - 12f) / teto;
+            for (int i = 0; i < teto; i++)
+                Box(new Rect(x + 7 + passo * i, y + altura - 5, passo - 2, 3), i < nivel ? cor : Edge);
+        }
+
         internal void DrawRun(Camera view, Vector3 player, float heading,
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
             (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f,
-            bool reduzirMovimento = false, int dirtyCash = 0)
+            bool reduzirMovimento = false, int dirtyCash = 0, bool procuraOnline = false,
+            FaseProcura faseDaBusca = FaseProcura.Nenhuma)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -341,26 +357,16 @@ namespace CostaLivre
             }
             if (wantedLevel > 0)
             {
-                if (wantedLevel != lastWantedLevel)
-                {
-                    lastWantedLevel = wantedLevel;
+                if (wantedLevel > lastWantedLevel)
                     wantedFlashAt = Time.unscaledTime;
-                }
-                var state = (wantedLevel, Portuguese);
-                if (wantedState != state)
-                {
-                    wantedState = state;
-                    wantedText = L("WANTED  ", "PROCURADO  ") + wantedLevel;
-                }
+                else if (wantedLevel < lastWantedLevel)
+                    wantedFlashAt = float.NegativeInfinity;
+                lastWantedLevel = wantedLevel;
                 float flash = CostaTvSettings.ReduzirClaroes || reduzirMovimento ? 0 : Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
-                Color corProcurado = Color.Lerp(Danger, Color.white, flash * .65f);
                 float h = layout.Xbox ? 33f : 26f;
-                Box(new Rect(statusX, statusY, statusMaxW, h), Panel);
-                Label(new Rect(statusX + 4, statusY, statusMaxW - 8, h - 5), wantedText, centered, corProcurado);
-                float passo = (statusMaxW - 12f) / CostaSession.MaxWanted;
-                for (int i = 0; i < CostaSession.MaxWanted; i++)
-                    Box(new Rect(statusX + 7 + passo * i, statusY + h - 6, passo - 2, 3),
-                        i < wantedLevel ? corProcurado : Edge);
+                DesenharProcura(statusX, statusY, statusMaxW, h, wantedLevel,
+                    procuraOnline ? PerfilProcurado.MaxSala : PerfilProcurado.MaxSolo,
+                    faseDaBusca, flash, ref procuraHud);
                 statusY += h + 5f;
             }
             else

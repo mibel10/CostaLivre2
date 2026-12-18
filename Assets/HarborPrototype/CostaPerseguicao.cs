@@ -2,6 +2,40 @@ using System;
 
 namespace CostaLivre
 {
+    internal enum FaseProcura { Nenhuma, Aviso, Contato, Busca, Refugio }
+
+    internal struct CostaHudProcura
+    {
+        private int nivelAnterior;
+        private FaseProcura faseAnterior;
+        private bool ptAnterior;
+        private string texto;
+
+        internal string Rotulo(int nivel, int teto, FaseProcura fase, bool pt)
+        {
+            nivel = Math.Clamp(nivel, 0, Math.Max(0, teto));
+            if (nivel == 0) return string.Empty;
+            if (nivel == nivelAnterior && fase == faseAnterior && pt == ptAnterior)
+                return texto;
+            (nivelAnterior, faseAnterior, ptAnterior) = (nivel, fase, pt);
+            string estado = fase switch
+            {
+                FaseProcura.Aviso => pt ? "A CAMINHO" : "RESPONDING",
+                FaseProcura.Contato => pt ? "EM CONTATO" : "IN CONTACT",
+                FaseProcura.Busca => pt ? "EM BUSCA" : "SEARCHING",
+                FaseProcura.Refugio => pt ? "REFÚGIO" : "REFUGE",
+                _ => null
+            };
+            texto = estado == null ? (pt ? "PROCURADO " : "WANTED ") + nivel :
+                $"{nivel} · {estado}";
+            return texto;
+        }
+
+        internal static string BuscaSemPrazo(bool comSaque, bool pt) => comSaque
+            ? (pt ? "BUSCA · Saque na mochila" : "SEARCH · Loot in your bag")
+            : (pt ? "BUSCA EM ANDAMENTO" : "SEARCH IN PROGRESS");
+    }
+
     internal readonly struct PitImpulso
     {
         internal readonly float Lateral, Giro, Duracao, Dano;

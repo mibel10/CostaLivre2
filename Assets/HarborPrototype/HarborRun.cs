@@ -7444,7 +7444,8 @@ namespace CostaLivre
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
-                menu.ReduzirMovimento, CurrentDirtyCash);
+                menu.ReduzirMovimento, CurrentDirtyCash, session.Online,
+                session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma);
             if (!duoSystem.WheelOpen)
             {
                 Rect segura = SafeAreaFitter.AreaDaTela;
@@ -7489,24 +7490,27 @@ namespace CostaLivre
 
         private FaseProcura ultimaFaseDeBusca;
         private int segundosDeBusca = -1;
-        private bool idiomaDaBusca;
+        private bool idiomaDaBusca, saqueNoAvisoDaBusca;
         private string avisoDaBusca = "";
 
         private string AvisoDaProcuraOnline()
         {
             var fase = session.Local.procuraFase;
             int segundos = session.Local.procuraSegundos;
-            if (fase == ultimaFaseDeBusca && segundos == segundosDeBusca && idiomaDaBusca == Portuguese)
+            bool comSaque = session.Bag.Count > 0;
+            if (fase == ultimaFaseDeBusca && segundos == segundosDeBusca && idiomaDaBusca == Portuguese &&
+                saqueNoAvisoDaBusca == comSaque)
                 return avisoDaBusca;
             ultimaFaseDeBusca = fase;
             segundosDeBusca = segundos;
             idiomaDaBusca = Portuguese;
+            saqueNoAvisoDaBusca = comSaque;
             avisoDaBusca = fase switch
             {
                 FaseProcura.Aviso => L($"PATROL RESPONDING · {segundos}s", $"PATRULHA A CAMINHO · {segundos}s"),
                 FaseProcura.Contato => L("PATROL IN CONTACT", "PATRULHA EM CONTATO"),
                 FaseProcura.Busca => segundos > 0 ? L($"SEARCH · {segundos}s", $"BUSCA · {segundos}s")
-                    : L("SEARCH · Loot in your bag", "BUSCA · Saque na mochila"),
+                    : CostaHudProcura.BuscaSemPrazo(comSaque, Portuguese),
                 FaseProcura.Refugio => L("REFUGE · Hold your position", "REFÚGIO · Permaneça no ponto"),
                 _ => ""
             };

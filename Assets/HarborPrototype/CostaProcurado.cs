@@ -2,8 +2,6 @@ using UnityEngine;
 
 namespace CostaLivre
 {
-    internal enum FaseProcura { Nenhuma, Aviso, Contato, Busca, Refugio }
-
     internal readonly struct PerfilProcurado
     {
         private static readonly PerfilProcurado[] perfis =

@@ -639,6 +639,7 @@ namespace CostaLivre
             float olhar = cameraLocal != null ? CostaMarcadorJogador.Angulo(cameraLocal.transform.forward, rumo) : rumo;
             hud.DesenharMetade(segundo, health, maximo, nome, cash, local, parceiro,
                 rumo, olhar, segundo ? carroP2 != null : car != null || EstouNaLancha, segundo ? 0 : wantedLevel,
+                segundo ? FaseProcura.Nenhuma : policeSystem?.Fase ?? FaseProcura.Nenhuma,
                 navegacao, menu.HudMode, menu.ReduzirMovimento);
             var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
             if (deposito == null && cameraLocal != null)

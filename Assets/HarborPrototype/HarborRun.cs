@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros, Profissoes, Criadores23, Missoes23, Corridas23, Achados24 }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros, Profissoes, Criadores23, Missoes23, Corridas23, Achados24, Especiais }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         [SerializeField] private Camera followCamera;
@@ -1750,6 +1750,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            LiberarEspecial();
             CancelarAtividadesCriadas23();
             LiberarCorridasCriadas23();
             LiberarMissaoCriada23();
@@ -2756,10 +2757,12 @@ namespace CostaLivre
 
         // O empréstimo e a sala elevada usam posições temporárias. Não as grave
         // em perfis nem deixe eventos da rua avançarem nessas duas cenas.
-        private bool CenaLocalIsolada => tutorialDaBalsaAtivo || deposito != null;
+        private bool CenaLocalIsolada => tutorialDaBalsaAtivo || deposito != null || overlay == FieldOverlay.Especiais;
 
         private void Update()
         {
+            if (overlay != FieldOverlay.Especiais && palcoEspecial != null)
+                LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
             arsenal?.AtualizarEfeitosDeDisparo(agoraDosEfeitos);
             secondArsenal?.AtualizarEfeitosDeDisparo(agoraDosEfeitos);
@@ -3061,7 +3064,7 @@ namespace CostaLivre
                     FieldOverlay.Frete or FieldOverlay.Campaign or FieldOverlay.Bank or FieldOverlay.Workshop or
                     FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
                     FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros or FieldOverlay.Profissoes or
-                    FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23 or FieldOverlay.Achados24;
+                    FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23 or FieldOverlay.Achados24 or FieldOverlay.Especiais;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
@@ -3124,6 +3127,12 @@ namespace CostaLivre
             AtualizarSinucaSolo22();
             if (overlay != FieldOverlay.None)
             {
+                if (overlay == FieldOverlay.Especiais)
+                {
+                    if (menuBack) VoltarPainel();
+                    else AtualizarEspecial();
+                    return;
+                }
                 if (overlay == FieldOverlay.Provas) AtualizarCameraDaProva();
                 else if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
                 else if (overlay is FieldOverlay.Dealership or FieldOverlay.Garage) UpdateShowroomCamera();
@@ -4159,6 +4168,7 @@ namespace CostaLivre
 
         private void FecharPainelAtual()
         {
+            if (overlay == FieldOverlay.Especiais) LiberarEspecial();
             if (overlay == FieldOverlay.Campaign) diario.Abrir(CostaInterfaceNativa.PaginaDiario.Inicio);
             if (overlay == FieldOverlay.Frete) vozFrete?.Parar();
             if (overlay == FieldOverlay.Garage) pendingWorkshopVehicle = -1;
@@ -7173,6 +7183,11 @@ namespace CostaLivre
                     CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas),
                     tituloObjetivo: tituloCriativo, priorizarObjetivo: prioridadeCriativa,
                     achados: PodeConsultarAchados24 ? AbrirCadernoDosAchados24 : null);
+                return;
+            }
+            if (overlay == FieldOverlay.Especiais)
+            {
+                DesenharEspecial();
                 return;
             }
             if (overlay == FieldOverlay.Frete)

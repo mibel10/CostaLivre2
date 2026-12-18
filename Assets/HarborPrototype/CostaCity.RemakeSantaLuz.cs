@@ -107,6 +107,7 @@ namespace CostaLivre
             }
             art.BatchDecoration(new Vector3(-96f, 3.18f, 4f), new Vector3(6.47f, .61f, .36f), FerroDoMorro);
             art.Sign("MORRO DA MARÉ", new Vector3(-96f, 3.18f, 4.19f), .245f, TintaDaQuadra, 180f);
+            art.Sign("CIRCUITO A PÉ", new Vector3(-96f, 2.87f, 4.19f), .122f, TintaDaQuadra, 180f);
         }
 
         private void PisoDoTerraco(float esquerda, float direita, float frente, float fundo, float altura)

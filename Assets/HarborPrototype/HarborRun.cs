@@ -2749,6 +2749,7 @@ namespace CostaLivre
             secondArsenal?.AtualizarEfeitosDeDisparo(agoraDosEfeitos);
             if ((MissaoCriada23Ativa || CorridaCriada23Ativa) && !ContextoCriativo23)
                 CancelarAtividadesCriadas23();
+            AtualizarCircuito31();
             harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
             CostaAudioMix.Aplicar();
@@ -3476,6 +3477,7 @@ namespace CostaLivre
             if (AbrirSaltoDoCeu22(interaction)) return;
             if (interaction && IniciarFutebolDaPraia22()) return;
             if (interaction && TentarBoliche22()) return;
+            if (interaction && UsarCircuito31()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && CanOpenWorkshop())
@@ -7290,7 +7292,7 @@ namespace CostaLivre
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
+                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
@@ -7327,6 +7329,7 @@ namespace CostaLivre
                 objective = StatusCarga21();
             else if (MissaoCriada23Ativa) objective = StatusMissaoCriada23;
             else if (CorridaCriada23Ativa) objective = StatusCorridaCriada23;
+            else if (circuitoDoMorro31.Ativo) objective = StatusCircuito31();
             else if (usandoJet)
                 objective = StatusDoJet;
             else if (EstouNaLancha)
@@ -7601,6 +7604,8 @@ namespace CostaLivre
                 return textoConducao.Acao(use, L("Beach football", "Futebol de areia"));
             string boliche = DicaBoliche22(position, use);
             if (boliche.Length > 0) return boliche;
+            string circuito31 = DicaCircuito31(position, use);
+            if (circuito31.Length > 0) return circuito31;
             string achado24 = DicaDoAchado24(position, use);
             if (achado24.Length != 0) return achado24;
             string naufragio = AlvoNaufragio(use);

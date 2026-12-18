@@ -38,7 +38,9 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 11/01: Assaltos cooperativos. Coordenação de papéis, prazo e saída corrigidos; teste no Player pendente.
 - [x] 12/01: Prisão, fugas e perseguições cooperativas. Busca compartilhada e reencontro confirmados em bancada; Player pendente.
 - [x] 13/01: Split-screen Windows/Linux. Dispositivos fixos por jogador e retomada com controle neutro; Player pendente.
-- [ ] 14/01: Segurança, reconexão e estabilidade.
+- [x] 14/01: Segurança defensiva, reconexão e estabilidade. Retomada da mesma instância em LAN/Noray/MPS, testes de bancada e compilação de referência.
+
+**Validação final da Fase 4:** falta gerar a build de validação e jogar a matriz de teste em aparelhos reais; ver PENDENCIAS.md.
 
 ## Fases seguintes (ver cronograma no Notion)
 - Fase 5 (15–21/01): Revolução gráfica AAA.

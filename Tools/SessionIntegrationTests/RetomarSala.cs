@@ -83,6 +83,53 @@ namespace CostaLivre
                 ProximaTentativa(1, 20, 4) == 7 && ProximaTentativa(10, 15, 4) == 12 &&
                 ProximaTentativa(14, 15, 4) == 14, "recuo crescente reserva tempo para o handshake");
 
+            Verificar(PermiteRetomadaAutomatica(null) && PermiteRetomadaAutomatica(CostaNorayRoom.Service) &&
+                PermiteRetomadaAutomatica(CostaMpsRooms.Service) && !PermiteRetomadaAutomatica("https://relay.local"),
+                "rota MPS preserva o host original e eleição fica no relay legado");
+            Verificar(!InstanciaDaRetomadaValida(null, 1) &&
+                !InstanciaDaRetomadaValida(Guid.Empty.ToString("N"), 1) &&
+                !InstanciaDaRetomadaValida(Guid.NewGuid().ToString("N"), 0),
+                "retomar exige perfil e identidade de instância, nunca entrada nova");
+            using (var l = new Laboratorio(2))
+            {
+                var s = l.salas[1];
+                s.SuspenderConexao(true);
+                s.SuspenderConexao(false);
+                float limite = s.janelaRetomada;
+                Time.realtimeSinceStartup += .4f;
+                s.SuspenderConexao(true);
+                s.SuspenderConexao(false);
+                Verificar(s.janelaRetomada == limite, "perder foco novamente não alonga uma janela aberta");
+                s.GuardarAvisoVisual(0);
+                for (int i = 1; i <= MaxAvisosLevesPendentes + 5; i++)
+                    s.GuardarAvisoVisual(1500 + i);
+                s.GuardarAvisoVisual(SideJobPaidNotice);
+                Verificar(s.noticeEvents.Count == MaxAvisosLevesPendentes + 1 &&
+                    s.avisosLevesPendentes == MaxAvisosLevesPendentes,
+                    "limite dos efeitos visuais sem descartar confirmação de pagamento");
+                for (int i = 1; i <= MaxAvisosLevesPendentes; i++)
+                    Verificar(s.NoticeEvent == 1500 + i, "preserva a ordem dos efeitos aceitos");
+                Verificar(s.NoticeEvent == SideJobPaidNotice && s.NoticeEvent == 0 &&
+                    s.avisosLevesPendentes == 0, "a confirmação chega e a fila volta ao repouso");
+            }
+
+            using (var l = new Laboratorio(2))
+            {
+                var s = l.salas[1];
+                string original = s.idInstancia;
+                var rota = s.destinoRetomada.Value;
+                // Exercita a seleção MPS sem fazer login ou solicitar sessão no serviço real.
+                rota.Relay = CostaMpsRooms.Service;
+                s.destinoRetomada = rota;
+                s.idInstancia = "";
+                s.PrepararRetomadaDeConexao(l.Agora);
+                Verificar(s.janelaRetomada == 0f, "sem identidade, não planeja nova entrada MPS");
+                s.idInstancia = original;
+                s.PrepararRetomadaDeConexao(l.Agora);
+                Verificar(s.janelaRetomada == l.Agora + JanelaDeRetomada(internet: true) && !s.EmRetomada,
+                    "MPS reserva a janela de internet para a mesma instância");
+            }
+
             static void Interromper(Laboratorio l)
             {
                 var s = l.salas[1];

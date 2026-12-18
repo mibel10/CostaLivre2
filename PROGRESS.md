@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 14/01 — Segurança defensiva, reconexão e estabilidade
+- Queda sem suspensão agora tenta voltar também pelo serviço MPS. LAN e Noray preservam a retomada; o relay legado mantém sua eleição separada. A retomada exige identidade da sala e vaga do perfil anterior, sem entrar como perfil novo. Repetir suspensão não estende o prazo aberto.
+- Fila local de feedback limita avisos cosméticos durante pausas, sem descartar os que acionam progresso, conquistas ou derrota. Protocolo 56 e formato do save preservados.
+- 30 cenários de reconexão, salas, coop e réplicas (92 conexões, 34 retomadas), mais 96.465 checagens de rede e cinco compilações de referência. MPS real e validação da build não foram executados.
+
 ## 13/01 — Tela dividida no Windows e Linux
 - O jogo respeita o dispositivo ativo de P1 (teclado/mouse ou controle) quando há mais de um controle conectado. Dispositivos atribuídos a um jogador não alimentam o outro.
 - Na reconexão, a partida continua pausada até os controles estarem neutros; aceitar com A ou manter gatilhos/analógicos segurados não dispara uma ação ao voltar. Modos vertical/horizontal e entrada com dois controles no Xbox preservados.

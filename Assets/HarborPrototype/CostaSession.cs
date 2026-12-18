@@ -644,7 +644,26 @@ namespace CostaLivre
         private bool hasWorldHour;
         private float temporalDaOrlaHost;
         internal float TemporalDaOrla { get; private set; }
-        private readonly Queue<int> noticeEvents = new();
+        // Limita a fila de efeitos de apresentação em pausa/carregamento,
+        // sem perder avisos que disparam progressão ou a tela de derrota.
+        private const int MaxAvisosLevesPendentes = 32;
+        private readonly Queue<int> noticeEvents = new(MaxAvisosLevesPendentes);
+        private int avisosLevesPendentes;
+
+        private static bool AvisoComEfeitoDeJogo(int codigo) =>
+            codigo is 5 or 11 or 39 or VehiclePurchasedNotice or EscapedHeatNotice or SurvivedSiegeNotice or SideJobPaidNotice;
+
+        private void GuardarAvisoVisual(int codigo)
+        {
+            if (codigo <= 0) return;
+            if (!AvisoComEfeitoDeJogo(codigo))
+            {
+                if (avisosLevesPendentes >= MaxAvisosLevesPendentes) return;
+                avisosLevesPendentes++;
+            }
+            noticeEvents.Enqueue(codigo);
+        }
+
         private bool requestedHost;
         private float noticeUntil;
         internal readonly struct ChatMessage
@@ -721,29 +740,37 @@ namespace CostaLivre
         internal bool ReconectandoPorSuspensao => retomandoConexao;
         internal bool ConfirmouRetomada { get; private set; }
 
+        private static bool InstanciaDaRetomadaValida(string instancia, int perfil) =>
+            perfil > 0 && Guid.TryParseExact(instancia, "N", out var id) && id != Guid.Empty;
+
+        internal static bool PermiteRetomadaAutomatica(string rota) =>
+            rota == null || rota == CostaNorayRoom.Service || rota == CostaMpsRooms.Service;
+
         internal void SuspenderConexao(bool suspenso)
         {
             if (suspenso)
             {
-                suspendeuConectado = Local != null && !explicitLeave;
+                if (suspendeuConectado || retomandoConexao) return;
+                suspendeuConectado = !explicitLeave && !Hosting && destinoRetomada.HasValue &&
+                    InstanciaDaRetomadaValida(idInstancia, Local?.id ?? 0);
                 if (suspendeuConectado)
                     InicioDaAusencia = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             }
             else if (suspendeuConectado)
             {
                 suspendeuConectado = false;
-                janelaRetomada = Time.realtimeSinceStartup + JanelaDeRetomada(destinoRetomada?.Relay != null);
+                if (janelaRetomada <= 0f && !explicitLeave && !Hosting)
+                    janelaRetomada = Time.realtimeSinceStartup + JanelaDeRetomada(destinoRetomada?.Relay != null);
             }
         }
 
         private void PrepararRetomadaDeConexao(float now)
         {
-            // A retomada direta só procura o anfitrião original. Ele comprova a
-            // identidade, restaura a equipe e decide se o golpe ainda pode continuar.
-            // Não transferir a operação a outro anfitrião durante uma eleição.
-            if (janelaRetomada > 0 || explicitLeave || Hosting || Local == null ||
-                destinoRetomada is not { } destino ||
-                (destino.Relay != null && destino.Relay != CostaNorayRoom.Service))
+            // LAN, Noray e sala MPS procuram a mesma instância. O relay
+            // legado mantém o fluxo próprio de eleição do novo anfitrião.
+            if (janelaRetomada > 0f || explicitLeave || Hosting ||
+                !InstanciaDaRetomadaValida(idInstancia, Local?.id ?? 0) ||
+                destinoRetomada is not { } destino || !PermiteRetomadaAutomatica(destino.Relay))
                 return;
             janelaRetomada = now + JanelaDeRetomada(destino.Relay != null);
             InicioDaAusencia = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -759,7 +786,7 @@ namespace CostaLivre
             long ausencia = InicioDaAusencia;
             string instancia = idInstancia;
             int perfil = Local?.id ?? perfilRetomada;
-            if (perfil <= 0) return false;
+            if (!InstanciaDaRetomadaValida(instancia, perfil)) return false;
             // Dispose limpa dados da sessão. Carregar a preferência de chat só
             // durante a retomada da mesma instância, não em uma nova partida.
             int[] silenciados = null;
@@ -871,7 +898,15 @@ namespace CostaLivre
         private int lastBlockMarker;
         internal bool BlockMarkerPending { get; set; }
 
-        internal int NoticeEvent => noticeEvents.TryDequeue(out int code) ? code : 0;
+        internal int NoticeEvent
+        {
+            get
+            {
+                if (!noticeEvents.TryDequeue(out int code)) return 0;
+                if (!AvisoComEfeitoDeJogo(code)) avisosLevesPendentes--;
+                return code;
+            }
+        }
         internal string CurrentNotice => Time.realtimeSinceStartup < noticeUntil ? Notice : "";
         internal int PoliceCount => networkPolice;
         internal int HumanCount => networkHumans;
@@ -1428,7 +1463,7 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "notice")
                 {
-                    noticeEvents.Enqueue(frame.notice);
+                    GuardarAvisoVisual(frame.notice);
                     bool golpe = frame.notice is GolpePago or GolpeEncerrado or GolpeEmEspera;
                     Notice = golpe ? ResumoGolpe(frame) : FormatNotice(frame.notice);
                     if (golpe)
@@ -1439,7 +1474,7 @@ namespace CostaLivre
                 if (frame != null && frame.protocol == Protocol && frame.type == "side_job_notice")
                 {
                     if ((CostaSideJobs.Notice)frame.index == CostaSideJobs.Notice.Paid)
-                        noticeEvents.Enqueue(SideJobPaidNotice);
+                        GuardarAvisoVisual(SideJobPaidNotice);
                     Notice = CostaSideJobs.FormatNotice((CostaSideJobs.Notice)frame.index, frame.amount, frame.notice);
                     noticeUntil = now + 4.2f;
                     continue;
@@ -4470,7 +4505,8 @@ namespace CostaLivre
 
         private bool SendIdentity(string challenge)
         {
-            if (identitySent || clientIdentity == null || challenge == null || challenge.Length != 44)
+            if (identitySent || clientIdentity == null || challenge == null || challenge.Length != 44 ||
+                retomandoConexao && !InstanciaDaRetomadaValida(idInstancia, perfilRetomada))
                 return false;
             try
             {
@@ -4484,7 +4520,7 @@ namespace CostaLivre
                     type = "hello", protocol = Protocol, frota = assinaturaDaFrota, name = playerName, password = clientPassword,
                     atividadesDaSala = true, rondasUrbanas = true, temLojasExtras = true,
                     encontroDoConvite = this.encontroDoConvite && !retomandoConexao,
-                    id = retomandoConexao && !string.IsNullOrEmpty(idInstancia) ? perfilRetomada : 0,
+                    id = retomandoConexao ? perfilRetomada : 0,
                     instanciaDaSala = retomandoConexao ? idInstancia : null,
                     publicKey = Convert.ToBase64String(identityKey.Modulus),
                     signature = Convert.ToBase64String(clientIdentity.SignData(nonce, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
@@ -4802,6 +4838,7 @@ namespace CostaLivre
             TerritoryOwners = null;
             TerritoryContested = -1;
             noticeEvents.Clear();
+            avisosLevesPendentes = 0;
             noticeUntil = 0;
             status = "";
         }

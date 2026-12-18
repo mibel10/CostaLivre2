@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação de fechamento da Fase 4 (14/01)
+- Gerar a build a partir da revisão final nas Actions autorizadas, depois de conferir a cota, ou em uma instalação licenciada do Unity. O ambiente de bancada não tem Unity Editor; nenhuma Action ou publicação foi disparada.
+- Em dois aparelhos/contas reais, testar retorno à mesma sala MPS após perda de Wi-Fi e após suspensão, com e sem senha. Repetir em LAN e Noray e conferir que sair manualmente ou expirar encerra a tentativa. Verificar equipe, vaga, progresso, chat silenciado e ausência de pagamento duplicado.
+- Rodar o restante da matriz da fase nesta build: jogadores, veículos e NPCs sincronizados; amigos e convites; assaltos, fuga e perseguição cooperativas; split-screen Windows/Linux com periféricos físicos. Não marcar a Fase 4 como validada só com a bancada.
+
 ## Multiplayer 2.0 no Player (12–13/01)
 - Testar fuga cooperativa com host e convidados: desistir antes da abertura, perder a patrulha com os dois, confirmar encontro, refazer a detenção e comparar com a fuga solo.
 - Windows e Linux nativos: teclado/mouse + um controle, teclado/mouse + dois controles conectados, e dois controles em uso. Alternar vertical/horizontal, desconectar, reconectar segurando botão/gatilho, perder foco e conferir controle de cada câmera e veículo. Xbox em Dev Mode: conferir dois controles, sem mudanças no caminho de entrada da plataforma.

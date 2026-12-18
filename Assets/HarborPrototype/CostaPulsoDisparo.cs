@@ -2,6 +2,13 @@ using System;
 
 namespace CostaLivre
 {
+    // Fração visual do rastro, independente do relógio de jogabilidade.
+    internal static class CostaRastroDeDisparo
+    {
+        internal static float Fase(float ate, float agora, float duracao) =>
+            ate > agora && duracao > 0f ? Math.Min(1f, (ate - agora) / duracao) : 0f;
+    }
+
     // State is updated only when a shot is accepted, never by each pellet.
     internal struct CostaPulsoDisparo
     {

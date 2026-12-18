@@ -2744,6 +2744,9 @@ namespace CostaLivre
 
         private void Update()
         {
+            float agoraDosEfeitos = Time.unscaledTime;
+            arsenal?.AtualizarEfeitosDeDisparo(agoraDosEfeitos);
+            secondArsenal?.AtualizarEfeitosDeDisparo(agoraDosEfeitos);
             if ((MissaoCriada23Ativa || CorridaCriada23Ativa) && !ContextoCriativo23)
                 CancelarAtividadesCriadas23();
             harbor?.ObservarAtores(followCamera, secondCamera);

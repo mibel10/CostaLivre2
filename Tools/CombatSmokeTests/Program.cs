@@ -58,3 +58,24 @@ for (int estado = 0; estado < 32; estado++)
         "only grounded crouched firearm aim with a discrete side gets geometry validation");
 }
 Console.WriteLine($"{checks-antesDaEspiada} verificações de intenção de cobertura passaram.");
+
+int antesDoRastro = checks;
+foreach (float hz in new[] { 10f, 15f, 30f, 60f, 120f, 240f })
+foreach (float duracao in new[] { .065f, .10f, .15f })
+{
+    const float inicio = 10f;
+    float ate = inicio + duracao;
+    float anterior = 1f;
+    for (int i = 0; i <= hz; i++)
+    {
+        float agora = inicio + i / hz;
+        float fase = CostaRastroDeDisparo.Fase(ate, agora, duracao);
+        Check(fase >= 0f && fase <= anterior, "rastro encolhe mesmo fora do modo de mira");
+        Check((agora >= ate) == (fase == 0f), "rastro expira mesmo pulando a janela inteira");
+        anterior = fase;
+    }
+}
+Check(CostaRastroDeDisparo.Fase(1f, 1f, .065f) == 0f, "prazo exato");
+Check(CostaRastroDeDisparo.Fase(1f, .5f, 0f) == 0f, "efeito sem duração");
+Check(CostaRastroDeDisparo.Fase(1f, .5f, .065f) == 1f, "fase limitada na retomada do relógio");
+Console.WriteLine($"{checks-antesDoRastro} verificações do desligamento do rastro passaram.");

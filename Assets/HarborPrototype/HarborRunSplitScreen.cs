@@ -465,7 +465,7 @@ namespace CostaLivre
             if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
                 miraAlternadaP2 = !miraAlternadaP2;
             bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
-                && secondArsenal.HasFirearm;
+                && secondArsenal.HasFirearm && !secondArsenal.Reloading;
             Vector2 lookInput = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera), menu.GanhoCamera);
             Vector2 giro = new(lookInput.x * 150f * delta, lookInput.y * 108f * delta);
             if (aiming)

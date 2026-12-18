@@ -287,6 +287,7 @@ namespace CostaLivre
                 heavy = index;
             slot = index;
             reloadMotion.Attach(index >= 0 && index < Knife ? weapons[index].Model : null, index);
+            pulsoDisparo = default;
             knifeSwingUntil = 0;
             recuoVisual = default;
             recuoCamera = default;
@@ -393,21 +394,6 @@ namespace CostaLivre
                 mount.SetPositionAndRotation(body.WeaponHand + recuoModelo,
                     postura * Quaternion.Euler(impulso.x * 13f, impulso.z * 10f, -impulso.z * 6f));
             }
-            float visivel = flashUntil - Time.unscaledTime;
-            if ((tracer.enabled || flash.gameObject.activeSelf) && visivel <= 0f)
-                HideEffects();
-            else if (tracer.enabled)
-            {
-                float fase = Mathf.Clamp01(visivel / showTracerFor);
-                tracer.startWidth = widthOnShot * (.15f + .85f * fase);
-                tracer.endWidth = tracer.startWidth * .22f;
-                if (flash.gameObject.activeSelf && fase < .52f)
-                {
-                    flash.gameObject.SetActive(false);
-                    muzzleLight.enabled = false;
-                }
-            }
-
             Weapon weapon = Current;
             if (!(weapon.Automatic ? triggerHeld : triggerPressed) || Reloading || Time.time < nextShot)
                 return false;
@@ -540,8 +526,31 @@ namespace CostaLivre
             ecoDeAcao.Registrar(restricao == CostaJanelaDeAcao.Restricao.EmCobertura
                 ? CostaEcoDeAcao.Marca.Cobertura : CostaEcoDeAcao.Marca.Aguarde, Time.unscaledTime);
 
+        // A apresentação continua mesmo quando o jogador larga a mira no carro,
+        // abre um menu ou sai do fluxo de disparo. Não consome entrada nem munição.
+        internal void AtualizarEfeitosDeDisparo(float agora)
+        {
+            if (flashUntil <= 0f)
+                return;
+            float fase = CostaRastroDeDisparo.Fase(flashUntil, agora, showTracerFor);
+            if (fase <= 0f)
+            {
+                HideEffects();
+                return;
+            }
+
+            tracer.startWidth = widthOnShot * (.15f + .85f * fase);
+            tracer.endWidth = tracer.startWidth * .22f;
+            if (flash.gameObject.activeSelf && (fase < .52f || CostaTvSettings.ReduzirClaroes))
+            {
+                flash.gameObject.SetActive(false);
+                muzzleLight.enabled = false;
+            }
+        }
+
         internal void HideEffects()
         {
+            flashUntil = 0f;
             flash.gameObject.SetActive(false);
             if (muzzleLight != null) muzzleLight.enabled = false;
             tracer.enabled = false;

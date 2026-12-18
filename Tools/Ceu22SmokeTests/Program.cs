@@ -1,0 +1,26 @@
+using System;
+using CostaLivre;
+int ok=0;
+void Check(bool c) { if (!c) throw new Exception("Failed check "+ok); ok++; }
+var p=new CostaCeu22();
+Check(!p.Ativo && p.Pousar()==CostaCeu22.Fim.Nenhum && !p.Abrir());
+p.Iniciar(); Check(p.Ativo && p.Fase==CostaCeu22.Estado.Queda);
+for(int i=0;i<40;i++)p.Passo(.1f);
+Check(p.VelocidadeVertical==-16); Check(p.Pousar()==CostaCeu22.Fim.Falhou); Check(p.Pousar()==CostaCeu22.Fim.Nenhum);
+p.Iniciar(); p.Passo(.2f); Check(p.Abrir() && !p.Abrir());
+for(int i=0;i<50;i++)p.Passo(.1f);
+Check(Math.Abs(p.VelocidadeVertical+3.8f)<.001); Check(p.Pousar()==CostaCeu22.Fim.Aterrissou);
+p.Iniciar();p.Cancelar();Check(!p.Ativo && p.Passo(.1f)==0f);
+var c=new CostaAcrobacia22();
+Check(c.Passo(false,true,false,0,0,0,.1f)==CostaAcrobacia22.Resultado.Nenhum);
+Check(c.Passo(true,false,false,0,0,0,.1f)==CostaAcrobacia22.Resultado.Nenhum);
+Check(c.Passo(false,true,false,2,0,0,.1f)==CostaAcrobacia22.Resultado.Nenhum);
+Check(c.Passo(false,false,false,6,0,0,.1f)==CostaAcrobacia22.Resultado.Pouso);
+Check(c.Passo(false,false,false,6,0,0,.1f)==CostaAcrobacia22.Resultado.Nenhum);
+c.Passo(true,false,false,0,0,0,.1f); c.Passo(false,true,false,4,0,0,.1f);
+Check(c.Passo(false,false,false,6,0,.1f,.1f)==CostaAcrobacia22.Resultado.Impacto);
+c.Passo(true,false,false,0,0,0,.1f);c.Passo(false,true,true,6,0,0,.1f);
+Check(c.Passo(false,false,false,6,0,0,.1f)==CostaAcrobacia22.Resultado.Nenhum);
+c.Passo(true,false,false,0,0,0,.1f);c.Passo(false,true,false,4,0,0,.1f);
+Check(c.Passo(false,false,false,float.NaN,0,0,.1f)==CostaAcrobacia22.Resultado.Nenhum);
+Console.WriteLine($"{ok}/{ok} verificações paraquedismo e acrobacias.");

@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (Dia 28)
+- Obter `COSTA_DIA28_COBERTURA_RUNTIME_OK` no smoke Linux com perfil isolado. Testar na build espiada pelos lados e por cima, retorno à cobertura e bloqueio com passagem ocupada; repetir com host e cliente.
+- Em gameplay, confirmar clarão e rastro ao soltar a mira no carro, abrir pausa e trocar de contexto, recarga do P2 e quedas seguidas de novos impactos. Conferir o detalhe das juntas com a câmera alternando distâncias. Sem Player, build ou medição de FPS neste lote.
+
 ## Validação no Player (Dia 27)
 - Obter `COSTA_DIA27_RUNTIME_OK` na bancada Linux com perfil isolado. Na build com interface, comparar corrida→caminhada, paradas e inversões com teclado e controle, mira/agachamento, salto e aterrissagem com P1/P2, bancos estreitos, teto baixo e tentativa com host + cliente.
 - O ajuste da travessia em banco é local; a dupla conserva a movimentação e o salto já existentes no P2, sem ganho de escalada/gancho. Não houve avaliação visual, controle real ou medição de FPS neste lote.

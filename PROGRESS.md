@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## Dia 28: combate, armas, cobertura e ragdoll
+- Rastro, clarão e luz do disparo são atualizados mesmo fora da mira, em veículo ou durante menus. Trocar de arma limpa a dispersão acumulada; o P2 não aplica assistência de mira durante a recarga.
+- A cobertura verifica a origem e a passagem da espiada em consultas sem alocações, do lado do jogador e do anfitrião. Uma origem obstruída cancela a abertura. Camadas e gatilhos ignorados continuam os mesmos.
+- Um novo impacto restaura as juntas antes de substituir a pose de queda. A distância de detalhe usa uma margem para reduzir trocas perto do limite, também nas réplicas, sem mudar colisores nem autoridade de rede.
+- Validação em bancada: combate e cobertura, rig .NET/FBX e rede TCP/KCP com dois jogadores (inclusive confirmação de disparo e recarga). Cinco perfis C# de referência; protocolo 56 preservado. O smoke Linux inclui cobertura física e foi compilado, mas ainda não foi executado no Player.
+
 ## Dia 27: movimentação, animações e parkour
 - No movimento local do P1, soltar a corrida reduz a velocidade gradualmente sem aumentar a velocidade existente. Mira, agachamento e regras do anfitrião mantêm os limites rígidos.
 - A árvore de caminhada e corrida Reborn mantém a última direção durante a parada, suaviza a inversão e continua na mesma fase do passo. A mudança é visual e acompanha a árvore compartilhada, sem mandar novos dados pela rede.

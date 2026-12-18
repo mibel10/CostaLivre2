@@ -15,7 +15,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 25/12: Física veicular e suspensão. Código integrado e bancadas aprovadas; Player pendente.
 - [x] 26/12: Colisões e danos veiculares. Código integrado e bancadas aprovadas; Player pendente.
 - [x] 27/12: Movimentação, animações e parkour. Código integrado e bancadas aprovadas; Player pendente.
-- [ ] 28/12: Combate, armas, cobertura e ragdoll.
+- [x] 28/12: Combate, armas, cobertura e ragdoll. Código integrado e bancadas aprovadas; Player pendente.
 - [ ] 29/12: Polícia, perseguições e níveis de procurado.
 - [ ] 30/12: Economia, propriedades e personalização.
 - [ ] 31/12: Eventos aleatórios e atividades no Modo Livre.

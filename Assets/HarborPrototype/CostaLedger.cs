@@ -322,14 +322,31 @@ namespace CostaLivre
             }
         }
 
+        private static bool MochilaSoloValida(int[] itens)
+        {
+            if (itens == null || (itens.Length != CostaBag.Catalog.Length && itens.Length != CostaBag.LegacyCatalogSize))
+                return false;
+            int espaco = CostaBag.Capacity;
+            foreach (int item in itens)
+            {
+                if (item < 0 || item > espaco)
+                    return false;
+                espaco -= item;
+            }
+            return true;
+        }
+
         internal bool SaveSolo(Account account, int cashDelta = 0, int property = 0,
             int completed = 0, int[] bag = null)
         {
             lock (gate)
             {
+                if (!available || bankWrite != null || !ContainsAccount(account) || !account.soloMigrated ||
+                    (bag != null && !MochilaSoloValida(bag)) ||
+                    (account.properties & property) != 0 || (account.completedJobs & completed) != 0)
+                    return false;
                 long cash = (long)account.cash + cashDelta;
-                if (!available || bankWrite != null || !account.soloMigrated || cash is < 0 or > Limit
-                    || (account.properties & property) != 0 || (account.completedJobs & completed) != 0)
+                if (cash is < 0 or > Limit)
                     return false;
                 var previous = (account.cash, account.properties, account.completedJobs, account.soloBag, account.history);
                 account.cash = (int)cash;
@@ -390,7 +407,7 @@ namespace CostaLivre
             lock (gate)
             {
                 if (!available || bankWrite != null || !ContainsAccount(conta) || !conta.soloMigrated ||
-                    mochila == null || local < 0 || restauraEmUtc < 0)
+                    !MochilaSoloValida(mochila) || local < 0 || restauraEmUtc < 0)
                     return false;
                 var anterior = (conta.soloBag, conta.assaltoRestauraEmUtc);
                 var restauras = new long[Math.Max(conta.assaltoRestauraEmUtc?.Length ?? 0, local + 1)];

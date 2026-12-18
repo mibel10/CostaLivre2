@@ -241,6 +241,31 @@ namespace CostaLivre
             return false;
         }
 
+        internal bool VenderSaqueSolo(Account conta, int item, int[] mochilaExibida, out int recebido)
+        {
+            lock (gate)
+            {
+                recebido = 0;
+                if (!available || bankWrite != null || !ContainsAccount(conta) || !conta.soloMigrated ||
+                    mochilaExibida?.Length != CostaBag.Catalog.Length)
+                    return false;
+
+                var mochila = new CostaBag();
+                // Normaliza os saves legados exatamente como a leitura da
+                // mochila no modo solo, sem publicar nenhuma mutação ainda.
+                mochila.Replace(conta.soloBag);
+                for (int i = 0; i < mochila.Amounts.Length; i++)
+                    if (mochila.Amounts[i] != mochilaExibida[i])
+                        return false;
+
+                int valor = CostaHeistConsequences.ValorDeVenda(conta.heists, mochila.Sell(item));
+                if (valor <= 0 || !SaveSolo(conta, valor, bag: mochila.Amounts))
+                    return false;
+                recebido = valor;
+                return true;
+            }
+        }
+
         internal bool VenderSaque(Account conta, int item, int serial, bool emEquipe, CostaHeistReceipt[] bonus)
         {
             lock (gate)

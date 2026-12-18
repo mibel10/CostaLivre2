@@ -209,7 +209,17 @@ namespace CostaLivre
             CostaLedger.Operation.Workshop => L("Workshop","Oficina"),
             CostaLedger.Operation.Dealer => L("Dealership","Concessionária"),
             CostaLedger.Operation.TerritoryIncome => L("Territory income","Renda de território"),
-            _ => L("Purchase","Compra")
+            CostaLedger.Operation.DirtyGain => L("Illicit proceeds","Dinheiro sujo"),
+            CostaLedger.Operation.EnterpriseBuy => L("Business acquisition","Compra de empresa"),
+            CostaLedger.Operation.EnterpriseUpgrade => L("Business upgrade","Melhoria de empresa"),
+            CostaLedger.Operation.Launder => L("Cash conversion","Conversão de dinheiro"),
+            CostaLedger.Operation.PhoneService => L("Phone service","Serviço pelo celular"),
+            CostaLedger.Operation.CrewAction => L("Crew activity","Atividade da equipe"),
+            CostaLedger.Operation.MotelStay => L("Motel stay","Diária do motel"),
+            CostaLedger.Operation.ArmoredLoot => L("Armored truck loot","Saque do carro-forte"),
+            CostaLedger.Operation.ViralBounty => L("Viral bounty","Recompensa viral"),
+            CostaLedger.Operation.Purchase => L("Purchase","Compra"),
+            _ => L("Transaction","Transação")
         };
 
         private void BankAction(CostaLedger.Operation op,int recipient = 0)

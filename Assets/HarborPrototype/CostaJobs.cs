@@ -422,11 +422,13 @@ namespace CostaLivre
         {
             if (Bag.PriceOfSale(item) <= 0)
                 return;
-            int amount = CostaHeistConsequences.ValorDeVenda(Account.heists, Bag.Sell(item));
-            if (Ledger.SaveSolo(Account, amount, bag: Bag.Amounts))
-                return;
+            bool vendido = Ledger.VenderSaqueSolo(Account, item, Bag.Amounts, out int valor);
             Bag.Replace(Account.soloBag);
-            Message("Sale failed. Your loot is still in the backpack.", "A venda falhou. O saque continua na mochila.");
+            if (vendido)
+                Message($"Sale saved: +${valor:N0}", $"Venda salva: +${valor:N0}");
+            else
+                Message("Sale not completed. Check your backpack and available cash.",
+                    "Venda não concluída. Confira a mochila e o saldo disponível.");
         }
 
         // The contract board has fewer than 31 entries. Keep the legacy port tutorial in its own bit.

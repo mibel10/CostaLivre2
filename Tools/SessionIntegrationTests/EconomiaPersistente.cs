@@ -96,6 +96,61 @@ namespace CostaLivre
             Verificar(new CostaLedger(l.caminho).Get(l.Par(1).Account.key).networkBag.Sum() == qtd, "mochila persistida");
         }
 
+        private static void TestarVendaSoloDia30()
+        {
+            using var l = new Laboratorio(1);
+            var livro = l.Host.ledger;
+            var conta = livro.Get("teste-venda-solo30", 200);
+            var legado = new int[CostaBag.LegacyCatalogSize];
+            legado[0] = 1;
+            legado[1] = 2;
+            livro.MigrateSolo(conta, 0, 0, 0, legado);
+            Verificar(livro.SaveSolo(conta), "persiste save de mochila legado");
+            var exibida = new CostaBag();
+            exibida.Replace(conta.soloBag);
+            conta.heists = CostaHeistConsequences.Aplicar(conta.heists, 4);
+            int ComBonus(int bruto) => bruto + bruto / 10 + bruto / 20;
+            int unidade = ComBonus(exibida.PriceOfSale(1));
+            var mascaraAntiga = conta.soloBag;
+            var extratoAntigo = conta.history;
+
+            l.gravacoesRestantes = 0;
+            Verificar(!livro.VenderSaqueSolo(conta, 1, exibida.Amounts, out int valor) && valor == 0 &&
+                conta.cash == 200 && exibida.Count == 3 && ReferenceEquals(conta.history, extratoAntigo) &&
+                ReferenceEquals(conta.soloBag, mascaraAntiga), "falha de disco não publica retirada, crédito ou extrato");
+            var reaberto = new CostaLedger(l.caminho).Get(conta.key);
+            Verificar(reaberto.cash == 200 && reaberto.soloBag.SequenceEqual(legado), "falha conserva a gravação anterior");
+
+            l.gravacoesRestantes = int.MaxValue;
+            Verificar(livro.VenderSaqueSolo(conta, 1, exibida.Amounts, out valor) && valor == unidade &&
+                conta.cash == 200 + unidade && conta.history[^1].amount == unidade && conta.soloBag[1] == 1 &&
+                exibida.Amounts[1] == 2, "uma unidade vendida, extrato e mochila mudam no mesmo commit");
+            Verificar(!livro.VenderSaqueSolo(conta, 1, exibida.Amounts, out _) && conta.soloBag[1] == 1,
+                "mochila desatualizada não vende a segunda unidade igual");
+            var estrangeiro = new CostaLedger(l.caminho).Get(conta.key);
+            Verificar(!livro.SaveSolo(estrangeiro, 5) && estrangeiro.cash == conta.cash,
+                "conta de outro livro não recebe confirmação falsa");
+            int[] invalida = new int[CostaBag.Catalog.Length];
+            invalida[0] = CostaBag.Capacity;
+            invalida[1] = 1;
+            Verificar(!livro.SaveSolo(conta, bag: invalida) && conta.soloBag[1] == 1,
+                "não grava mochila acima da capacidade");
+
+            exibida.Replace(conta.soloBag);
+            int restante = ComBonus(exibida.Value);
+            Verificar(livro.VenderSaqueSolo(conta, -1, exibida.Amounts, out valor) && valor == restante &&
+                !conta.soloBag.Any(x => x != 0), "vender tudo usa o restante do save");
+            reaberto = new CostaLedger(l.caminho).Get(conta.key);
+            Verificar(reaberto.cash == 200 + unidade + restante && reaberto.history.Length == 2 &&
+                !reaberto.soloBag.Any(x => x != 0), "nenhuma perda ou duplicação ao reabrir");
+            var cheia = livro.Get("teste-carteira-cheia30", Limit - 10);
+            livro.MigrateSolo(cheia, 0, 0, 0, legado);
+            exibida.Replace(cheia.soloBag);
+            Verificar(!livro.VenderSaqueSolo(cheia, -1, exibida.Amounts, out valor) &&
+                valor == 0 && cheia.cash == Limit - 10 && cheia.soloBag.SequenceEqual(legado) && cheia.history.Length == 0,
+                "limite da carteira não queima o saque");
+        }
+
         private static void TestarVendaPersistente()
         {
             using var l = new Laboratorio(2);

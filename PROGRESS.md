@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 03/01 — Perseguições cinematográficas
+- Fuga de Táxi, travessia costeira, Apagão, Comboio Fantasma, divisa e transporte das provas ganharam indicações próprias. As fugas distinguem patrulha a caminho, contato, busca e refúgio. A faixa usa espaço livre no HUD, sem tomar o lugar de uma interação.
+- A câmera externa reage ao ritmo da perseguição e relaxa na busca, respeitando o ajuste de lente e Reduzir Movimento. Não toma a câmera nem usa câmera lenta. A trilha de sinais é pontual, respeita diálogos e não repete no mesmo trecho ou ao reconectar.
+- Nos percursos com alternativa, a orientação só muda com vantagem real e o segundo portão aparece também para clientes na sessão. No Comboio Fantasma, a instrução avisa quando descer para pegar o manifesto e a coleta solo usa a posição real da escolta, como no host.
+
 ## 02/01 — Protagonistas e antagonistas
 - Diário → Contatos → Elenco da história reúne 12 fichas possíveis, com papel na trama e desdobramentos das escolhas. Rafa e Duda abrem a lista; aliados, antagonistas e contatos de desvios aparecem conforme a história confirma os encontros. Não é preciso criar outro save.
 - Em Amigo ou Inimigo, o objetivo não entrega mais o nome do infiltrado. Lia confirma a descoberta ao receber as provas; a sala exibe a informação após a etapa confirmada pelo anfitrião. O diário não altera condições dos objetivos, pagamentos, vozes gravadas, saves nem protocolo de rede.

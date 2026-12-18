@@ -278,7 +278,8 @@ namespace CostaLivre
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
             (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f,
             bool reduzirMovimento = false, int dirtyCash = 0, bool procuraOnline = false,
-            FaseProcura faseDaBusca = FaseProcura.Nenhuma)
+            FaseProcura faseDaBusca = FaseProcura.Nenhuma,
+            CostaPerseguicaoCinema.Tom beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -435,6 +436,22 @@ namespace CostaLivre
             {
                 DrawChip(canal.Centro - relogio * .5f, topo, relogio, timerChipText, corTempo, 28f);
                 fimObjetivo = topo + 28f;
+            }
+
+            // Uma faixa curta, sem ocupar a área de toque nem roubar a
+            // mensagem de interação. Não muda câmera nem trava a direção.
+            if (mode != Mode.Minimal && !aiming && beatDaCampanha != CostaPerseguicaoCinema.Tom.Nenhum &&
+                fimObjetivo > 0f && CostaFaixasHud.CabeCurva(fimObjetivo + 5f,
+                    layout.Android ? faixaToque : 140f, 0f, prompt.Length > 0, !string.IsNullOrEmpty(notice)))
+            {
+                var titulo = CostaPerseguicaoCinema.Titulo(beatDaCampanha);
+                string texto = L(titulo.En, titulo.Pt);
+                float w = TextWidth(texto, canal.Largura);
+                Rect local = new(canal.Centro - w * .5f, fimObjetivo + 5f, w, 24f);
+                bool foraDeVista = beatDaCampanha is CostaPerseguicaoCinema.Tom.Busca or CostaPerseguicaoCinema.Tom.Refugio;
+                Box(local, Panel);
+                Label(local, texto, centered, foraDeVista ? Foam : HarborBlockout.Amber);
+                fimObjetivo = local.yMax;
             }
 
             if (cash >= 0)

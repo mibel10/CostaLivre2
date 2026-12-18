@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (03/01)
+- Testar Fuga de Táxi, Apagão, Comboio Fantasma, divisa e transporte das provas ao volante em builds reais. Conferir as duas rotas liberadas, eventual parada da escolta longe do marcador original, saída do carro para coletar o manifesto e retomada no checkpoint.
+- No mesmo trecho, alternar cabine/externa, virar a câmera manualmente, reduzir movimento, pausar e reconectar em sessão host + cliente. Confirmar faixa sem cobrir ação nem margem de toque e sinais sonoros abaixo do diálogo. Nenhuma build de validação foi disparada para este dia.
+
 ## Validação no Player (02/01)
 - Conferir Diário → Contatos → Elenco com controle, teclado e toque, textos PT/EN e retorno ao diário. Reabrir um save anterior à conversa com Lia; conferir antes/depois da revelação no solo e numa sessão host + cliente, inclusive após reconectar.
 - Visitar os desvios opcionais e as duas rotas de resgate para conferir as fichas, sem mudar a escolha gravada. Bancadas do grafo e de sessão passam, mas ainda não houve teste de renderização ou nova build para este dia.

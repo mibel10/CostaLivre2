@@ -23,7 +23,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 ## Fase 3 — Campanha cinematográfica (01–07/01/2027)
 - [x] 01/01: Introdução e tutorial. Código e bancadas concluídos; builds solicitadas separadamente, gameplay pendente.
 - [x] 02/01: Protagonistas e antagonistas. Elenco no diário e revelação guiada pela história; teste no Player pendente.
-- [ ] 03/01: Perseguições cinematográficas.
+- [x] 03/01: Perseguições cinematográficas. Câmera, transições, GPS e Comboio Fantasma; teste no Player pendente.
 - [ ] 04/01: Infiltração e furtividade.
 - [ ] 05/01: Grandes assaltos em múltiplas etapas.
 - [ ] 06/01: Missões especiais, JoJo e Golden Wind.

@@ -1,6 +1,7 @@
+using TomCinema = CostaLivre.CostaPerseguicaoCinema.Tom;
 // Fora do Player; requer só .NET 8. A partir da raiz do repositório (shell POSIX):
 // d=$(mktemp -d); dotnet new console -f net8.0 -o "$d" --no-restore
-// cp Tools/CameraSmokeTests/Program.cs Assets/HarborPrototype/Costa{CameraViaria,Desfoque}.cs "$d/"
+// cp Tools/CameraSmokeTests/Program.cs Assets/HarborPrototype/Costa{CameraViaria,Desfoque,PerseguicaoCinema}.cs "$d/"
 // dotnet run -c Release --project "$d"
 using System;
 using CostaLivre;
@@ -296,4 +297,45 @@ foreach (int hz in new[] { 24, 30, 45, 60, 90, 120, 144 })
     var reduzida = Drive(hz, 24f, 0f, 12f, -13f, 0f, .25f);
     Check(Near(reduzida.Curva, deriva.Curva * .25f), "balanço governado pelo ajuste existente");
 }
+// O editor de perseguições é apresentação, não uma segunda máquina de autoridade.
+var rotaCinema = new CostaPerseguicaoCinema.Rota();
+Check(!rotaCinema.Escolher(100, 104), "começa pelo destino mais próximo");
+Check(!rotaCinema.Escolher(104, 100), "oscilação não troca a saída");
+Check(rotaCinema.Escolher(225, 64), "mudar só quando há vantagem clara");
+Check(rotaCinema.Escolher(100, 104), "margem simétrica");
+Check(!rotaCinema.Escolher(64, 225), "retoma portão principal ao cruzar a margem");
+Check(!rotaCinema.Escolher(float.NaN, 99), "posição inválida limpa a orientação");
+Check(rotaCinema.Escolher(101, 100), "depois de limpar o recorte não herda a orientação antiga");
+
+var beat = new CostaPerseguicaoCinema.Beat();
+Check(!beat.Observar("save", TomCinema.Comboio, 1f) && beat.Visivel == TomCinema.Comboio,
+    "retomada apresenta assunto sem repetir o som");
+Check(beat.Observar("save", TomCinema.EscoltaParada, 2f) && beat.Visivel == TomCinema.EscoltaParada,
+    "uma batida sonora quando a escolta para de fato");
+Check(!beat.Observar("save", TomCinema.EscoltaParada, 2.1f), "sem som a cada frame");
+Check(!beat.Observar("save", TomCinema.EscoltaParada, 5.3f) && beat.Visivel == TomCinema.Nenhum,
+    "faixa some no tempo certo");
+Check(beat.Observar("save", TomCinema.Contato, 6f) && beat.Observar("save", TomCinema.Busca, 7f),
+    "mudança real de fase tem feedback");
+Check(!beat.Observar("save", TomCinema.Contato, 8f), "instabilidade do contato não repete o som");
+Check(!beat.Observar("reconectado", TomCinema.Busca, 9f), "reconectar não reapresenta o áudio");
+Check(!beat.Observar(null, TomCinema.Busca, 10f) && beat.Visivel == TomCinema.Nenhum,
+    "sem placa ou áudio fora da execução confirmada");
+
+foreach (TomCinema tom in Enum.GetValues<TomCinema>())
+{
+    float anteriorCinema = 0f;
+    for (int k = 0; k <= 80; k++)
+    {
+        float lente = CostaPerseguicaoCinema.AlvoDaLente(k, .7f, true, tom);
+        Check(lente >= anteriorCinema && lente <= .7f, "lente contínua, respeita o teto configurado");
+        anteriorCinema = lente;
+    }
+    Check(CostaPerseguicaoCinema.AlvoDaLente(40f, 0f, true, tom) == 0f &&
+        CostaPerseguicaoCinema.AlvoDaLente(float.PositiveInfinity, .9f, true, tom) == 0f,
+        "desativado ou amostra inválida não movimenta a lente");
+}
+Check(CostaPerseguicaoCinema.AlvoDaLente(15f, 1f, true, TomCinema.Busca) <
+    CostaPerseguicaoCinema.AlvoDaLente(15f, 1f, true, TomCinema.Contato), "busca solta a pressão da lente");
+
 Console.WriteLine($"Câmera: {checks} verificações ao todo, sem renderização.");

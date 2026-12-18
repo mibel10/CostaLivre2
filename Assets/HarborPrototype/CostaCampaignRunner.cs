@@ -294,6 +294,32 @@ namespace CostaLivre
         // Não confundir a etapa zero com um pedido de espera ou reconexão.
         private bool AguardandoExecucao(CostaCampaign.Node no) => IsReplica &&
             (replicaRun == null || nodeId != no?.id || ReplicaState?.Invoke()?.runId != replicaRun);
+        internal string ExecucaoParaCinema => IsReplica ? replicaRun : soloRun;
+        internal CostaCampaign.Stage EtapaParaCinema
+        {
+            get
+            {
+                var no = Current;
+                return Active && no?.id == nodeId && no.stages is { } etapas &&
+                    (uint)stageIndex < (uint)etapas.Length && !AguardandoExecucao(no)
+                    ? etapas[stageIndex] : null;
+            }
+        }
+
+        private CostaPerseguicaoCinema.Rota rotaEmExibicao;
+        private (string No, string Execucao, int Etapa, int Veiculo) chavesDaRota;
+        private Vector3 PortaoComMargem(CostaCampaign.Node no, int idx, int veiculo, Vector3 posicao, Vector3 normal, Vector3 alternativa)
+        {
+            var chave = (no.id, ExecucaoParaCinema, idx, veiculo);
+            if (chavesDaRota != chave)
+            {
+                rotaEmExibicao = default;
+                chavesDaRota = chave;
+            }
+            return rotaEmExibicao.Escolher((normal - posicao).sqrMagnitude,
+                (alternativa - posicao).sqrMagnitude) ? alternativa : normal;
+        }
+
         private Vector3 posicaoDaEscolha;
         internal Vector3? Objective
         {
@@ -334,15 +360,18 @@ namespace CostaLivre
                     {
                         Vector3 veiculo = fleet[etapa.vehicleId].Root.position;
                         if (CurrentVehicle?.Invoke() != etapa.vehicleId)
+                        {
+                            rotaEmExibicao = default;
                             return veiculo;
+                        }
                         if (etapa.type == CostaCampaign.StageType.VehicleDelivery && CostaCampaign.EmbarqueDaHistoria(node.id, out var partida))
                         {
                             var vista = IsReplica ? CorridaDaSala?.Invoke(etapa.vehicleId) : escoltaSolo?.Current;
                             if (vista?.historia != true || !vista.boarded) return partida;
                         }
-                        if (etapa.type == CostaCampaign.StageType.DriveGate && DesvioLiberado(etapa) is Vector3 alternativo &&
-                            (alternativo - veiculo).sqrMagnitude < (anchor - veiculo).sqrMagnitude)
-                            return alternativo;
+                        if (etapa.type == CostaCampaign.StageType.DriveGate && DesvioLiberado(etapa) is Vector3 alternativo)
+                            return PortaoComMargem(node, idx, etapa.vehicleId, veiculo, anchor, alternativo);
+                        rotaEmExibicao = default;
                     }
                 }
                 if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null && stages[idx].type == CostaCampaign.StageType.CombatEliminate)
@@ -420,6 +449,9 @@ namespace CostaLivre
                 return comboio.interceptado ? L("Stop beside the escort", "Pare ao lado da escolta") :
                     comboio.escolta.z > 330f ? L("The van is empty. Follow its escort", "A van está vazia. Siga a escolta") :
                     L("Follow the van across the bridge", "Siga a van pela ponte");
+            if (node.id == "cl2_10" && !complete && clampedStage == 1 && CurrentVehicle?.Invoke() >= 0)
+                return L("Get out beside the escort and collect the manifest",
+                    "Desça junto à escolta e recolha o manifesto");
             int segundos = !complete && currentStage?.timeLimit > 0f
                 ? Mathf.CeilToInt(Mathf.Max(0f, currentStage.timeLimit - elapsed)) : -1;
             if (cachedStatus != null && segundos == segundosExibidos && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
@@ -590,9 +622,11 @@ namespace CostaLivre
                     (uint)state.stage < (uint)etapas.Length)
                 {
                     var etapa = etapas[state.stage];
-                    if (etapa.alertaPortaoPrincipal > 0 && DesvioLiberado(etapa) is Vector3 desvio &&
+                    if (etapa.type == CostaCampaign.StageType.DriveGate && etapa.vehicleId >= 0 &&
+                        CurrentVehicle?.Invoke() == etapa.vehicleId && DesvioLiberado(etapa) is Vector3 desvio &&
                         CostaCampaign.TryPoint(etapa.anchor, out var principal))
                         MostrarSegundoPortao(principal, desvio);
+                    else segundoPortaoMare?.Set(null);
                     if (etapa.anchor == "cais_calado") ApresentarMensageiro(player);
                     if (state.node == CostaCampaignDefinition.MareDeTinta &&
                         CostaCampaign.StagePoint(Current, etapa, out var pista))
@@ -754,8 +788,15 @@ namespace CostaLivre
                 var trafego = CostaTraffic.Current;
                 if (stageIndex == 1 || driving && CurrentVehicle?.Invoke() == stage.vehicleId)
                     trafego?.AcompanharComboio(stageIndex == 1);
-                near = trafego?.Incident?.interceptado == true &&
-                    CostaJobs.Near(player, trafego.Incident.escolta, stageIndex == 0 ? 9f : 4.5f);
+                var comboio = trafego?.Incident;
+                near = comboio?.interceptado == true;
+                if (near)
+                {
+                    // O host já usa o ponto real da escolta. A altura para
+                    // validar a coleta solo precisa usar o mesmo alvo do GPS.
+                    anchor = comboio.escolta;
+                    near = CostaJobs.Near(player, anchor, stageIndex == 0 ? 9f : 4.5f);
+                }
             }
             if (stage.anchor == "cais_calado")
             {
@@ -1680,6 +1721,8 @@ namespace CostaLivre
 
         private void ClearScene(bool manterContato = false)
         {
+            rotaEmExibicao = default;
+            chavesDaRota = default;
             testemunha?.Release();
             testemunha = null;
             caixaDaTestemunha = null;

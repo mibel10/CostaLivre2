@@ -77,6 +77,36 @@ static class Program
                 Elenco.Bit(Pessoa.Bento)) != 0, "No pós-jogo, só herdar o elenco com final confirmado");
     }
 
+    static void TestarPerseguicoesCinematicas(Campaign curso)
+    {
+        CostaPerseguicaoCinema.Tom Ler(int capitulo, int i, bool calor = false, bool contato = false,
+            bool busca = false, bool refugio = false, bool parado = false)
+        {
+            var no = curso.Current(new Campaign.Progress { node = $"cl2_{capitulo:00}" });
+            var etapa = no.stages[i];
+            return CostaPerseguicaoCinema.DaEtapa(no.id, i, etapa.type == Campaign.StageType.DriveGate,
+                etapa.type == Campaign.StageType.VehicleDelivery, etapa.type == Campaign.StageType.EscapePolice,
+                etapa.wantedStars, calor ? 3 : 0, contato, busca, refugio, parado);
+        }
+        Check(Ler(1, 0) == CostaPerseguicaoCinema.Tom.Nenhum, "Entrega normal de passageira não vira perseguição");
+        Check(Ler(1, 1) == CostaPerseguicaoCinema.Tom.Saida, "Bifurcação do táxi recebe indicação cinematográfica");
+        Check(Ler(4, 2) == CostaPerseguicaoCinema.Tom.Travessia, "Travessia costeira");
+        Check(Ler(8, 0) == CostaPerseguicaoCinema.Tom.Nenhum, "Apagão não antecipa condução antes do relé");
+        Check(Ler(8, 1) == CostaPerseguicaoCinema.Tom.Apagao && Ler(8, 2) == CostaPerseguicaoCinema.Tom.Apagao,
+            "Duas vias e entrega do cofre têm mesma sequência");
+        Check(Ler(10, 0) == CostaPerseguicaoCinema.Tom.Comboio &&
+            Ler(10, 0, parado: true) == CostaPerseguicaoCinema.Tom.EscoltaParada &&
+            Ler(10, 1) == CostaPerseguicaoCinema.Tom.EscoltaParada,
+            "Aviso do comboio acompanha a escolta real, sem repetir ao passar de etapa");
+        Check(Ler(13, 7) == CostaPerseguicaoCinema.Tom.Divisa && Ler(15, 4) == CostaPerseguicaoCinema.Tom.Provas,
+            "Divisa e fuga com provas têm identidades distintas");
+        Check(Ler(2, 2, calor: true) == CostaPerseguicaoCinema.Tom.Patrulha &&
+            Ler(2, 2, calor: true, contato: true) == CostaPerseguicaoCinema.Tom.Contato &&
+            Ler(2, 2, calor: true, busca: true) == CostaPerseguicaoCinema.Tom.Busca &&
+            Ler(2, 2, calor: true, refugio: true) == CostaPerseguicaoCinema.Tom.Refugio,
+            "Leitura das fases de perseguição existentes");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -87,6 +117,7 @@ static class Program
             "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         TestarElenco(liberdade);
+        TestarPerseguicoesCinematicas(liberdade);
         var caminhos = liberdade.AuditarEscolhas();
         Check(caminhos.bloqueio == null && caminhos.finais >= 3, "Escolhas da campanha atual");
         for (int numero = 1; numero <= 16; numero++)

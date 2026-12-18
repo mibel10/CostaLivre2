@@ -4939,6 +4939,8 @@ namespace CostaLivre
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
             if (AberturaAtiva) AtualizarSomDaAbertura(!quiet);
             bool fala = closeShot || overlay == FieldOverlay.Campaign || AudioDePrimeiroPlano;
+            AtualizarPerseguicaoDaHistoria(!quiet && !closeShot && !aplicativoSuspenso &&
+                football == null && minigames?.BlocksWorld != true && !session.UsesChaosRounds, heat, fala);
             ganhoDeFundo = CostaAudioMix.PriorizarFala(fala, Time.unscaledDeltaTime);
             bool gameplay = !quiet && !aplicativoSuspenso;
             score.Update(CostaAudioMix.GanhoLocalDaMusica,
@@ -5300,10 +5302,11 @@ namespace CostaLivre
             vehicleFrameSpeed = snap || !driving ? velocidade : Mathf.Lerp(vehicleFrameSpeed, velocidade, 1f - Mathf.Exp(-dt * 3.8f));
             float abertura = driving ? AberturaDoVeiculo(vehicleFrameSpeed, car.TopSpeed) : 0f;
             int nivelDaBusca = session.Online ? session.Local?.wantedLevel ?? 0 : wantedLevel;
-            float cinema = !cameraLivre && driving && car.SignedSpeed > 0f && secondPlayer == null
-                ? menu.LenteDePerseguicao * Mathf.InverseLerp(5f, 23f, velocidade) *
-                    (nivelDaBusca > 0 ? 1f : .38f) : 0f;
-            aberturaDePerseguicao = snap || !driving || cameraLivre || menu.LenteDePerseguicao <= 0f ? 0f :
+            bool emprestarLente = driving && !cameraLivre && CanUseDrivingControls && !cabine &&
+                !CabineEmUso && car.SignedSpeed > 0f && secondPlayer == null && !photoActive;
+            float cinema = emprestarLente ? CostaPerseguicaoCinema.AlvoDaLente(velocidade, menu.LenteDePerseguicao,
+                nivelDaBusca > 0, tomDaPerseguicao) : 0f;
+            aberturaDePerseguicao = snap || !emprestarLente || menu.LenteDePerseguicao <= 0f ? 0f :
                 Mathf.Lerp(aberturaDePerseguicao, cinema, 1f - Mathf.Exp(-dt * (cinema > aberturaDePerseguicao ? 3f : 7f)));
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             var assinatura = AssinaturaDaCamera(cameraVehicle);
@@ -7473,7 +7476,8 @@ namespace CostaLivre
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
                 menu.ReduzirMovimento, CurrentDirtyCash, session.Online,
-                session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma);
+                session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma,
+                overlay == FieldOverlay.None && !inMenu && !pausedForFocus && !photoActive ? batidaDaHistoria.Visivel : default);
             if (!duoSystem.WheelOpen)
             {
                 Rect segura = SafeAreaFitter.AreaDaTela;

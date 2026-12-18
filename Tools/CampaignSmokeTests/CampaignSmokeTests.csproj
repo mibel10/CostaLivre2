@@ -13,5 +13,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignDefinition.cs" Link="CostaCampaignDefinition.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignExecution.cs" Link="CostaCampaignExecution.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignConsequences.cs" Link="CostaCampaignConsequences.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPerseguicaoCinema.cs" Link="CostaPerseguicaoCinema.cs" />
   </ItemGroup>
 </Project>

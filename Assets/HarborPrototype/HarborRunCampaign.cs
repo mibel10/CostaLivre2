@@ -224,6 +224,40 @@ namespace CostaLivre
                 }
         }
 
+        private CostaPerseguicaoCinema.Beat batidaDaHistoria;
+        private CostaPerseguicaoCinema.Tom tomDaPerseguicao;
+
+        private void AtualizarPerseguicaoDaHistoria(bool mostrar, int calor, bool dialogo)
+        {
+            var etapa = mostrar && !CampanhaPrincipalPausada && !tutorialDaBalsaAtivo &&
+                !harborJob && !photoActive && !CenaLocalIsolada && Application.isFocused
+                ? campaignRunner?.EtapaParaCinema : null;
+            if (etapa == null || session.Online && session.Local?.playing != true)
+            {
+                batidaDaHistoria = default;
+                tomDaPerseguicao = default;
+                return;
+            }
+            // A versão online só usa uma etapa recebida do anfitrião. Nunca
+            // avança a missão para combinar com um efeito de câmera.
+            if (session.Online && session.CampaignAuthorityView is not
+                { outcome: CostaCampaignExecution.Outcome.Active, savePending: false })
+            {
+                batidaDaHistoria = default;
+                tomDaPerseguicao = default;
+                return;
+            }
+            var fase = session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma;
+            tomDaPerseguicao = CostaPerseguicaoCinema.DaEtapa(campaignRunner.NoEmExecucao,
+                campaignRunner.EtapaEmExecucao, etapa.type == CostaCampaign.StageType.DriveGate,
+                etapa.type == CostaCampaign.StageType.VehicleDelivery, etapa.type == CostaCampaign.StageType.EscapePolice,
+                etapa.wantedStars, calor, fase == FaseProcura.Contato, fase == FaseProcura.Busca,
+                fase == FaseProcura.Refugio, traffic?.Incident?.interceptado == true);
+            bool sinal = batidaDaHistoria.Observar(campaignRunner.ExecucaoParaCinema, tomDaPerseguicao, Time.unscaledTime);
+            if (sinal && !dialogo && !menu.ReduzirMovimento && secondPlayer == null)
+                effects?.Play(CostaEffects.Cue.Lock, .18f);
+        }
+
         private float LuzDaRuaDuranteApagao(float noite, Vector3 observador)
         {
             if (inMenu || session?.Online != false || campaignRunner?.ApagaoAtivo != true ||

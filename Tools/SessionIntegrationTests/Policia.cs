@@ -75,6 +75,35 @@ namespace CostaLivre
             Verificar(lab.Par(0).Evidence == provas + itens, "provas não duplicadas por novos quadros");
         }
 
+        private static void TestarNiveisDeProcura29(RedeKcp rede = null)
+        {
+            using var lab = new Laboratorio(2, rede: rede);
+            // Um policial participante e distante deixa o cenário sem
+            // contato confirmado (a patrulha NPC não entra nesse modo).
+            lab.Host.Request("police");
+            lab.Esperar(() => lab.Host.Local.police, "patrulha humana ativa");
+            lab.Posicionar(0, new Vector3(-120f, 0f, -70f));
+            lab.Posicionar(1, new Vector3(-4f, 0f, -20f));
+            var cliente = lab.salas[1];
+            var procurado = lab.Par(1);
+            // Injeta ocorrências como as registradas no host por sistemas do
+            // jogo; as fases e estrelas continuam viajando pela sessão normal.
+            for (int nivel = 1; nivel <= MaxWanted; nivel++)
+            {
+                RaiseHeat(procurado, lab.Agora, false);
+                lab.Esperar(() => cliente.Local.wantedLevel == nivel, "nível de procurado replicado: " + nivel);
+            }
+            RaiseHeat(procurado, lab.Agora, false);
+            Verificar(procurado.Pose.wantedLevel == MaxWanted, "teto de procurado da sala");
+            Verificar(cliente.Local.procuraFase == FaseProcura.Aviso, "aviso antes da busca");
+            lab.Esperar(() => cliente.Local.procuraFase == FaseProcura.Busca &&
+                cliente.Local.procuraSegundos > 0, "busca e contador enviados", delta: .25f);
+            for (int nivel = MaxWanted - 1; nivel >= 0; nivel--)
+                lab.Esperar(() => cliente.Local.wantedLevel == nivel, "busca decai um nível por vez: " + nivel, delta: .25f);
+            Verificar(!procurado.Rastro.Ativo && cliente.Local.procuraFase == FaseProcura.Nenhuma &&
+                cliente.Local.procuraSegundos == 0, "fim de busca limpa o aviso replicado");
+        }
+
         private static void TestarViaturasDaSala()
         {
             using var lab = new Laboratorio(3);
@@ -155,6 +184,9 @@ namespace CostaLivre
             b.Rastro.Observar(b.Pose.pos, 5, agora + 2f);
             Verificar(host.SelecionarProcurado(agora + 2f, anterior: b.Pose.id) == b,
                 "contato empatado não interrompe o alvo da patrulha");
+            host.ultimoAlvoDasViaturas = b.Pose.id;
+            Verificar(host.AlvoDaPatrulha(agora + 2f, out pose) == b,
+                "viatura mantém o alvo de contato empatado");
             b.HeldUntil = agora + 5f;
             Verificar(host.SelecionarProcurado(agora + 2f, anterior: b.Pose.id) == a,
                 "jogador detido não é alvo da patrulha");

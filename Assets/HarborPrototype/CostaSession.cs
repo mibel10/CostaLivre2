@@ -2227,7 +2227,7 @@ namespace CostaLivre
             TickOpportunity(now);
             TickDispatch(now);
 
-            Vector3? chase = SelecionarProcurado(now, minimo: 2)?.Rastro.Ponto;
+            Vector3? chase = SelecionarProcurado(now, minimo: 2, anterior: ultimoAlvoDasViaturas)?.Rastro.Ponto;
             TickCitizensHost(now, delta);
             TickPoliceHost(now, delta);
             TickEventosHost(now, delta);

@@ -6,7 +6,7 @@ namespace CostaLivre
     {
         private CostaPoliceSystem policiaDaSessao;
         private readonly CostaCooldownPit pitCooldownOnline = new CostaCooldownPit();
-        private int sequenciaPolicia;
+        private int sequenciaPolicia, ultimoAlvoDasViaturas;
         private CostaPoliceFrame quadroPoliciaRecebido, quadroPoliciaHost;
         private bool temPitRecebido, temPitFxRecebido;
         private Vector3 pitDirecaoRecebida, pitFxPonto;
@@ -20,7 +20,7 @@ namespace CostaLivre
 
         private void ResetPoliceBridge()
         {
-            sequenciaPolicia = 0;
+            sequenciaPolicia = ultimoAlvoDasViaturas = 0;
             quadroPoliciaRecebido = quadroPoliciaHost = null;
             pitCooldownOnline.Limpar();
             temPitRecebido = false;
@@ -69,7 +69,7 @@ namespace CostaLivre
         private Peer AlvoDaPatrulha(float now, out AlvoViatura veiculo)
         {
             veiculo = default;
-            Peer alvo = SelecionarProcurado(now);
+            Peer alvo = SelecionarProcurado(now, anterior: ultimoAlvoDasViaturas);
             if (alvo == null || alvo.Rastro.Fase(now) != FaseProcura.Contato) return alvo;
             int indice = alvo.Pose.vehicle;
             if (indice >= 0 && indice < hostCars.Length && hostCars[indice] is { wrecked: false } carro)
@@ -86,6 +86,7 @@ namespace CostaLivre
                 return;
 
             Peer alvo = AlvoDaPatrulha(now, out AlvoViatura targetCar);
+            ultimoAlvoDasViaturas = alvo?.Pose.id ?? 0;
             if (alvo == null)
             {
                 policiaDaSessao.TickOnlineHost(delta, now, Vector3.zero, default, 0, 0, default,

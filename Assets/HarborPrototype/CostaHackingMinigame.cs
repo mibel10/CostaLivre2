@@ -9,9 +9,18 @@ namespace CostaLivre
         private readonly int esperado;
         private readonly float inicio = Time.unscaledTime;
         private int digitado, entradas;
+        private string[] sinal;
+        private bool foraDeSintonia;
+        private GUIStyle radioTitulo, radioTexto, radioBotao;
         internal int Resultado { get; private set; }
+        internal bool Radio { get; }
 
-        internal CostaHackingMinigame(string capitulo, int etapa) => esperado = Codigo(capitulo, etapa);
+        internal CostaHackingMinigame(string capitulo, int etapa, string execucao = null)
+        {
+            Radio = CostaCampaignExecution.RadioDoGrandeGolpe(capitulo, etapa);
+            esperado = Radio ? CostaCampaignExecution.SequenciaDoRadio(execucao) : Codigo(capitulo, etapa);
+            if (Radio) sinal = new[] { "▲", "●", "◆", "■" };
+        }
 
         internal static int Codigo(string capitulo, int etapa)
         {
@@ -24,7 +33,7 @@ namespace CostaLivre
 
         internal void Atualizar()
         {
-            if (Resultado == 0 && Time.unscaledTime - inicio >= 12f) Resultado = -1;
+            if (!Radio && Resultado == 0 && Time.unscaledTime - inicio >= 12f) Resultado = -1;
             var teclado = Keyboard.current;
             var controle = CostaUi.MenuPad;
             if (teclado?.digit1Key.wasPressedThisFrame == true || controle?.dpad.up.wasPressedThisFrame == true) Digitar(1);
@@ -35,13 +44,24 @@ namespace CostaLivre
 
         private void Digitar(int no)
         {
-            if (Resultado != 0 || Time.unscaledTime < inicio + 2f) return;
+            if (Resultado != 0 || !Radio && Time.unscaledTime < inicio + 2f) return;
+            if (Radio)
+            {
+                int divisor = entradas switch { 0 => 1000, 1 => 100, 2 => 10, _ => 1 };
+                foraDeSintonia = (esperado / divisor) % 10 != no;
+                if (foraDeSintonia)
+                {
+                    entradas = digitado = 0;
+                    return;
+                }
+            }
             digitado = digitado * 10 + no;
             if (++entradas == 4) Resultado = digitado;
         }
 
         internal void Desenhar()
         {
+            if (Radio) { DesenharRadio(); return; }
             float idade = Time.unscaledTime - inicio;
             float largura = Mathf.Min(400f, Screen.width - 24f);
             Rect painel = new((Screen.width - largura) * .5f, (Screen.height - 178f) * .5f, largura, 178f);
@@ -57,6 +77,52 @@ namespace CostaLivre
             }
             GUI.Label(new Rect(painel.x + 18f, painel.y + 125f, largura - 36f, 24f),
                 $"{entradas}/4  ·  {Mathf.Max(0f, 12f - idade):0.0}s");
+        }
+        private void DesenharRadio()
+        {
+            Rect segura = SafeAreaFitter.AreaDaTela;
+            const float largura = 486f, altura = 234f;
+            float escala = Mathf.Min(1.65f, Mathf.Min((segura.width - 16f) / largura, (segura.height - 16f) / altura));
+            if (escala <= 0f) return;
+            Matrix4x4 anterior = GUI.matrix;
+            Color cor = GUI.color;
+            GUI.matrix = Matrix4x4.TRS(new Vector3(segura.center.x - largura * escala * .5f,
+                Screen.height - segura.center.y - altura * escala * .5f, 0), Quaternion.identity, new(escala, escala, 1f));
+            if (radioTitulo == null)
+            {
+                radioTitulo = new GUIStyle(GUI.skin.label) { fontSize = 23, fontStyle = FontStyle.Bold };
+                radioTitulo.normal.textColor = Color.white;
+                radioTexto = new GUIStyle(radioTitulo) { fontSize = 16, fontStyle = FontStyle.Normal };
+                radioBotao = new GUIStyle(GUI.skin.button) { fontSize = 16, fontStyle = FontStyle.Bold };
+            }
+            if (Event.current.type == EventType.Repaint)
+            {
+                GUI.color = new(.035f, .094f, .125f, .99f);
+                GUI.DrawTexture(new Rect(0, 0, largura, altura), Texture2D.whiteTexture);
+                GUI.color = new(.34f, .91f, .78f);
+                GUI.DrawTexture(new Rect(0, 0, largura, 3), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(17, 13, 452, 36), L("BIG SCORE · CREW RADIO", "GRANDE GOLPE · RÁDIO DA EQUIPE"), radioTitulo);
+                GUI.Label(new Rect(17, 50, 452, 30), L("Match Duda’s four signals.", "Combine os quatro sinais de Duda."), radioTexto);
+                for (int i = 0; i < 4; i++)
+                {
+                    int divisor = i switch { 0 => 1000, 1 => 100, 2 => 10, _ => 1 };
+                    int digito = (esperado / divisor) % 10;
+                    GUI.color = i < entradas ? new(.36f, .94f, .80f) : Color.white;
+                    GUI.Label(new Rect(20f + i * 68f, 84, 65, 34), $"{digito} · {sinal[digito - 1]}", radioTitulo);
+                }
+            }
+            GUI.color = Color.white;
+            for (int i = 1; i <= 4; i++)
+                if (CostaUi.Button(new Rect(17 + (i - 1) * 115f, 123, 106, 48),
+                    $"{i} · {sinal[i - 1]}", radioBotao, focusId: 0x5A5200 + i)) Digitar(i);
+            string status = foraDeSintonia ? L("Not in sync. Try the sequence again.", "Fora de sintonia. Tente a sequência de novo.")
+                : L($"{entradas}/4 · 1–4 or ↑ → ↓ ←", $"{entradas}/4 · 1–4 ou ↑ → ↓ ←");
+            GUI.Label(new Rect(17, 183, 304, 39), status, radioTexto);
+            if (CostaUi.Button(new Rect(333, 183, 128, 39), L("Back", "Voltar"), radioBotao, focusId: 0x5A5210))
+                Resultado = -2;
+            GUI.color = cor;
+            GUI.matrix = anterior;
         }
     }
 
@@ -74,10 +140,11 @@ namespace CostaLivre
             capitulo = no?.id;
             etapa = session.Online ? autoridade?.stage ?? -1 : campaignRunner?.EtapaEmExecucao ?? -1;
             execucao = session.Online ? autoridade?.runId : campaignRunner?.ExecucaoSolo;
-            return !inMenu && !FalhaDaCampanhaAtiva && car == null && CurrentSeat < 0 && CurrentLift < 0 &&
+            return !inMenu && overlay == FieldOverlay.None && !pausedForFocus && Application.isFocused &&
+                !FalhaDaCampanhaAtiva && car == null && CurrentSeat < 0 && CurrentLift < 0 &&
                 !string.IsNullOrEmpty(execucao) && (session.Online
                     ? autoridade.node == capitulo && autoridade.outcome == CostaCampaignExecution.Outcome.Active &&
-                        session.GrupoHistoria >= 0 && session.CenaHistoria == 0
+                        !autoridade.savePending && session.GrupoHistoria >= 0 && session.CenaHistoria == 0
                     : campaignRunner.NoEmExecucao == capitulo) &&
                 CostaCampaignExecution.TerminalAoAlcance(no, etapa, player.transform.position, abrindo);
         }
@@ -85,11 +152,20 @@ namespace CostaLivre
         private bool TentarHackDaCampanha()
         {
             if (!TerminalDisponivel(true, out capituloDoHack, out etapaDoHack, out execucaoDoHack)) return false;
+            if (CostaCampaignExecution.RadioDoGrandeGolpe(capituloDoHack, etapaDoHack) && !PodeOperarRadioDoGolpe())
+            {
+                ShowWorldNotice(L("The crew’s radio operator handles this stage.",
+                    "Quem está no rádio da equipe faz esta etapa."));
+                return true;
+            }
             hackOnline = session.Online;
-            hackDaCampanha = new CostaHackingMinigame(capituloDoHack, etapaDoHack);
+            hackDaCampanha = new CostaHackingMinigame(capituloDoHack, etapaDoHack, execucaoDoHack);
             SetCursor(false);
             return true;
         }
+
+        private bool PodeOperarRadioDoGolpe() => !session.Online || session.GrupoHistoria < 2 ||
+            (session.ResponsavelHistoria > 0 && session.Local?.id == session.ResponsavelHistoria);
 
         private bool AtualizarHackDaCampanha()
         {
@@ -99,18 +175,27 @@ namespace CostaLivre
             if (session.Online != hackOnline ||
                 !TerminalDisponivel(false, out var capitulo, out var etapa, out var execucao) ||
                 execucao != execucaoDoHack || capitulo != capituloDoHack || etapa != etapaDoHack ||
+                (hackDaCampanha.Radio && !PodeOperarRadioDoGolpe()) ||
                 Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true)
             {
                 CancelarHackDaCampanha();
                 return true;
             }
+            bool radio = hackDaCampanha.Radio;
+            if (radio) CostaUi.Update(false, confirmTouchOnRelease: true, scope: 15005, permitirTeclado: true);
             hackDaCampanha.Atualizar();
             int codigo = hackDaCampanha.Resultado;
             if (codigo == 0) return true;
             CancelarHackDaCampanha();
+            if (codigo == -2) return true;
             if (session.Online)
                 session.CampaignAuthorityUse(session.CampaignAuthorityView, codigo);
+            else if (radio)
+            {
+                if (campaignRunner.ResolverRadioDoGrandeGolpe(player.transform.position, execucaoDoHack, codigo))
+                    TrySaveStage(fronteira: true);
+            }
             else
             {
                 bool sucesso = codigo == CostaHackingMinigame.Codigo(capituloDoHack, etapaDoHack);

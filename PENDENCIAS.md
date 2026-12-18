@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (05/01)
+- No Grande Golpe, acertar e errar o rádio no solo e em grupo. Validar teclado, controle e toque no menu, sair e reabrir, observar os símbolos no Android e confirmar que o checkpoint retoma no estágio certo.
+- Jogar até a entrega do livro-caixa e a fuga, com duas pessoas na mesma build. Desconectar quem ficou com o rádio antes de concluir e verificar a retomada. As bancadas não substituem a interface e movimentação no Unity Player.
+
 ## Validação no Player (04/01)
 - Em build nova, atravessar o Hotel Atlântico a pé por combate e pela rota discreta. Conferir o patamar do 2º e do 6º andar no mapa, presença e visibilidade dos guardas, resposta ao agachar, tentativa vista e retomada de checkpoint. Validar a circulação física pelas escadas e pelo elevador.
 - Repetir em host e cliente com a mesma versão, testando avanço compartilhado e reconexão. As bancadas usam posições/oclusão simuladas; elas não confirmam piso, colisões ou câmera renderizada.

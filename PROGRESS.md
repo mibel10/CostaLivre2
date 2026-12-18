@@ -1,5 +1,9 @@
 # PROGRESS — Costa Livre 2
 
+## 05/01 — Grandes golpes em múltiplas etapas
+- O Grande Golpe ganhou uma sintonização de quatro símbolos no lugar de só confirmar o contato com Duda. É um quebra-cabeça fictício sem cronômetro, com resposta visual, nova tentativa imediata e entrada por teclado, controle ou toque. O painel **Etapas da operação** no diário mostra as sete etapas, o progresso confirmado e se a equipe está aguardando reconexão.
+- No solo, o rádio avança pelo checkpoint normal; no grupo, continua com quem recebeu esse papel e só avança após confirmação e gravação do anfitrião. Chaves, píer, livro-caixa, carro marcado, entrega na marina e fuga ainda são necessários; formato do save, numeração, prêmios e protocolo foram preservados.
+
 ## 04/01 — Infiltração e furtividade
 - No Hotel Atlântico, copiar a lista agora confere o andar, a postura e o alerta pelas mesmas regras no solo e na sala. O HUD diferencia chegar ao marcador, agachar, esperar passar o alerta e ser visto pelos guardas do jogo.
 - Duas passagens discretas nos patamares do 2º e 6º andares permitem atravessar os bloqueios do saguão e do 5º andar sem eliminar os guardas. O caminho direto continua disponível. No multiplayer, o anfitrião valida a interação e grava a etapa antes de replicar o avanço ao grupo.

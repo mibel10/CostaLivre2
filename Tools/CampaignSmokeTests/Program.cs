@@ -168,6 +168,10 @@ static class Program
         TestarElenco(liberdade);
         TestarFurtividadeDoHotel(liberdade);
         TestarPerseguicoesCinematicas(liberdade);
+        var sinais = Enumerable.Range(0, 128).Select(i => Execution.SequenciaDoRadio(i.ToString("D32"))).ToArray();
+        Check(sinais.All(c => c.ToString().Length == 4 && c.ToString().All(d => d is >= '1' and <= '4')) &&
+            sinais.Distinct().Count() > 32, "Sinais válidos e variados por execução");
+        Check(Execution.SequenciaDoRadio(null) == 0, "Execução ausente não tem sinal válido");
         var caminhos = liberdade.AuditarEscolhas();
         Check(caminhos.bloqueio == null && caminhos.finais >= 3, "Escolhas da campanha atual");
         for (int numero = 1; numero <= 16; numero++)
@@ -200,6 +204,19 @@ static class Program
                     jogador = Actor(alternativa);
                 }
                 Tick(partida, progresso, jogador, true);
+                if (Execution.RadioDoGrandeGolpe(capitulo.id, anterior))
+                {
+                    Check(partida.Data.stage == anterior, "O rádio não avança por aproximação nem interação genérica");
+                    int sinal = Execution.SequenciaDoRadio(partida.Data.runId);
+                    Check(!partida.ConfirmarRadio(jogador, sinal + 1) && partida.Data.stage == anterior,
+                        "Sinal errôneo não avança nem encerra a operação");
+                    Check(!partida.ConfirmarRadio(Actor(ponto + Vector3.up * 3.3f), sinal) &&
+                        !partida.ConfirmarRadio(Actor(ponto, vehicle: 4), sinal), "Rádio exige alcance a pé");
+                    partida = new Execution(capitulo, partida.Data);
+                    Check(Execution.SequenciaDoRadio(partida.Data.runId) == sinal &&
+                        partida.ConfirmarRadio(jogador, sinal) && !partida.ConfirmarRadio(jogador, sinal),
+                        "Retomar sintoniza a mesma sequência, avança uma vez, sem pular a etapa seguinte");
+                }
                 if (numero == 5 && etapa.anchor == "cais_calado")
                 {
                     Check(partida.Data.stage == anterior, "O destino vazio não substitui o mensageiro");

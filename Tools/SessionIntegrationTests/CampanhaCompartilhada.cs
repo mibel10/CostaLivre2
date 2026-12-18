@@ -287,7 +287,33 @@ namespace CostaLivre
                             if (chave == "cl2_07" && final == 1) CostaCampaign.TryPoint(etapa.transfer, out ponto);
                             l.Posicionar(i, ponto, etapa.anchor == "lista_hotel");
                             l.Esperar(() => MesmaEtapa(n), "objetivo recebido: " + onde);
-                            if (etapa.terminal)
+                            if (CostaCampaignExecution.RadioDoGrandeGolpe(chave, n))
+                            {
+                                int sinal = CostaCampaignExecution.SequenciaDoRadio(run.Execution.Data.runId);
+                                if (final == 0)
+                                {
+                                    l.salas[i].noticeEvents.Clear();
+                                    l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView, sinal + 1);
+                                    l.Esperar(() => l.salas[i].noticeEvents.Contains(37), "sinal incorreto recusado");
+                                    Verificar(run.Execution.Data.stage == n && run.Execution.Data.outcome ==
+                                        CostaCampaignExecution.Outcome.Active, "rádio não reseta a missão com sinal errado");
+
+                                    int papelAntes = l.Id(i);
+                                    l.Cair(1);
+                                    l.Esperar(() => host.GrupoHistoria == -2, "sala pausa durante a etapa do rádio");
+                                    l.Voltar(1);
+                                    l.Esperar(() => MesmaEtapa(n) && host.ResponsavelHistoria == papelAntes &&
+                                        host.GrupoHistoria == 2, "rádio volta à mesma pessoa e etapa");
+                                    l.Posicionar(i, ponto);
+                                    Verificar(CostaCampaignExecution.SequenciaDoRadio(run.Execution.Data.runId) == sinal,
+                                        "o rádio mantém a sequência após reconexão do operador");
+                                }
+                                l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView, sinal);
+                                l.Esperar(() => MesmaEtapa(n + 1), "rádio confirmado nos dois perfis");
+                                Verificar(contas.All(c => c.campaign.execution?.stage == n + 1),
+                                    "progresso da operação salvo nos dois perfis");
+                            }
+                            else if (etapa.terminal)
                                 l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView, CostaHackingMinigame.Codigo(chave, n));
                             else
                                 l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView);

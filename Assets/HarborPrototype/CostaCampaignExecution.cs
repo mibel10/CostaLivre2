@@ -255,6 +255,30 @@ namespace CostaLivre
                 (posicao - terminal).sqrMagnitude <= raio * raio;
         }
 
+        internal static bool RadioDoGrandeGolpe(string no, int etapa) => no == "cl2_15" && etapa == 1;
+
+        internal static int SequenciaDoRadio(string execucao)
+        {
+            if (string.IsNullOrEmpty(execucao)) return 0;
+            uint semente = 2166136261u;
+            foreach (char c in execucao)
+                semente = unchecked((semente ^ c) * 16777619u);
+            return 1111 + (int)(semente & 3) * 1000 + (int)((semente >> 7) & 3) * 100 +
+                (int)((semente >> 14) & 3) * 10 + (int)((semente >> 21) & 3);
+        }
+
+        // Sequência de símbolos fictícia. Uma observação por si só não
+        // conclui o rádio; ambas as versões passam pela confirmação explícita.
+        internal bool ConfirmarRadio(Observation ator, int codigo)
+        {
+            if (Data.outcome != Outcome.Active || !RadioDoGrandeGolpe(node.id, Data.stage) ||
+                !ator.CanAct || ator.Health <= 0 || ator.Vehicle >= 0 || codigo == 0 ||
+                codigo != SequenciaDoRadio(Data.runId) || !TerminalAoAlcance(node, Data.stage, ator.Position))
+                return false;
+            FinishStage();
+            return true;
+        }
+
         internal static bool Habilitada(CostaCampaign.Node node, CostaCampaign.Stage etapa, CostaCampaign.Progress p)
         {
             int precisa = etapa.requiresAnyFlag;
@@ -560,6 +584,7 @@ namespace CostaLivre
                     break;
                 case CostaCampaign.StageType.LootCollect:
                 case CostaCampaign.StageType.WorldContact:
+                    if (RadioDoGrandeGolpe(node.id, Data.stage)) break;
                     if (near && actor.Vehicle < 0 && use)
                     {
                         if (PericiaDaPraia(node, stage))

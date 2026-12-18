@@ -941,7 +941,7 @@ namespace CostaLivre
 
         private string ObjetivoDaCampanha()
         {
-            string atual = campaignRunner.Status;
+            string atual = campaignRunner?.Status ?? "";
             if (!session.Online) return atual;
             if (session.GrupoHistoria < 0) return L("Waiting for the crew", "Aguardando a equipe");
             if (session.ResponsavelHistoria <= 0) return atual;
@@ -991,6 +991,46 @@ namespace CostaLivre
                 session.VotarNaHistoria();
         }
 
+        private void DesenharPlanoDoGrandeGolpe(CostaCampaign.Node no, CostaCampaign.Progress progresso)
+        {
+            if (no.id != "cl2_15" || no.stages == null)
+            {
+                VoltarPaginaDoDiario();
+                return;
+            }
+            if (menu.GaragemBotao(new Rect(18, 53, 174, 37), L("Back", "Voltar"), 0xCA0500, centralizar: true))
+            {
+                VoltarPaginaDoDiario();
+                return;
+            }
+            var estado = session.Online ? session.CampaignAuthorityView : null;
+            bool aguardandoRede = session.Online && (estado?.node != no.id || estado.savePending);
+            int feitas = Mathf.Clamp(session.Online
+                ? aguardandoRede ? progresso?.stage ?? 0 : estado.stage
+                : campaignRunner?.NoEmExecucao == no.id ? campaignRunner.CompletedStages : progresso?.stage ?? 0,
+                0, no.stages.Length);
+            menu.GaragemTexto(new Rect(211, 54, 380, 33),
+                L($"{feitas}/{no.stages.Length} stages confirmed", $"{feitas}/{no.stages.Length} etapas confirmadas"), destaque: true);
+            bool ativa = session.Online
+                ? !aguardandoRede && estado?.outcome == CostaCampaignExecution.Outcome.Active
+                : campaignRunner?.Failed != true;
+            for (int i = 0; i < no.stages.Length; i++)
+            {
+                float y = 96 + i * 40;
+                bool atual = i == feitas && ativa;
+                menu.GaragemCartao(new Rect(18, y, 575, 37), painelPrincipal: atual);
+                menu.GaragemTexto(new Rect(27, y, 62, 37), (i < feitas ? "✓  " : atual ? "›  " : "    ") + (i + 1));
+                menu.GaragemTexto(new Rect(79, y, 504, 37), no.stages[i].Title, destaque: atual);
+            }
+            string recado = aguardandoRede ? L("Waiting for the host to confirm the stage.", "Aguardando o anfitrião confirmar a etapa.")
+                : session.Online && session.GrupoHistoria < 0
+                    ? L("Crew disconnected. The last confirmed stage is kept.", "Equipe desconectada. A última etapa confirmada foi mantida.")
+                : feitas == no.stages.Length
+                    ? L("Meet at the last marker to close the job.", "Vá ao último marcador para encerrar o golpe.")
+                : ObjetivoDaCampanha();
+            menu.GaragemTexto(new Rect(19, 382, 572, 35), recado ?? "");
+        }
+
         private void DrawCampaign()
         {
             var campaign = CampanhaAtual;
@@ -1002,6 +1042,12 @@ namespace CostaLivre
                 voltarPagina: diario.TemVolta(suspendedCampaign != null));
             if (overlay != FieldOverlay.Campaign || diario.Pagina != pagina)
             {
+                EndServiceFrame();
+                return;
+            }
+            if (suspendedCampaign == null && pagina == PaginaDiario.PlanoGrandeGolpe)
+            {
+                DesenharPlanoDoGrandeGolpe(node, progress);
                 EndServiceFrame();
                 return;
             }
@@ -1109,6 +1155,13 @@ namespace CostaLivre
                     CostaElencoDaCampanha.LigacaoConfirmada(node, EtapaParaOElenco(node, progress)))
                     status = CostaText.L("The dispatcher Bento called Varela.", "Bento, o despachante, ligou pro Varela.");
                 GUI.Label(new Rect(18, 148, 570, 21), status);
+            }
+            if (node.id == "cl2_15" && menu.GaragemBotao(new Rect(18, 306, 577, 35),
+                L("Operation stages", "Etapas da operação"), 0xCA0501, centralizar: true))
+            {
+                diario.Abrir(PaginaDiario.PlanoGrandeGolpe);
+                EndServiceFrame();
+                return;
             }
             if (session.Online)
             {

@@ -59,6 +59,13 @@ namespace CostaLivre
                 etapa.requiresAnyFlag = precisa;
                 return etapa;
             }
+            CostaCampaign.Stage RadioDoGolpe()
+            {
+                var etapa = Reunir("porto_radio", "Duda", "Tune Duda's radio for the team",
+                    "Sintonize o rádio de Duda para a equipe");
+                etapa.terminal = true; // Mesmo estágio, posição e contato dos checkpoints existentes.
+                return etapa;
+            }
             CostaCampaign.Stage EntradaDaMarina() => Inserida(new CostaCampaign.Stage
             {
                 type = CostaCampaign.StageType.ReachLocation, anchor = "porto_grade", transfer = "praia",
@@ -281,7 +288,7 @@ namespace CostaLivre
                 Capitulo(15, "praia", "The Big Score", "O Grande Golpe", "Duda",
                     "Get the keys. Our driver takes the evidence while I draw the patrols.", "Pegue as chaves. O motorista leva as provas enquanto distraio a polícia.",
                     Loot("workshop", "Get the spare keys", "Pegue as chaves reserva"),
-                    Reunir("porto_radio", "Duda", "Assign Duda to the radio and confirm your driver", "Ponha Duda no rádio e confirme o motorista"),
+                    RadioDoGolpe(),
                     Combat("porto", 6, "Secure the pier", "Proteja o píer"),
                     Loot("cais", "Retrieve the ledger", "Recupere o livro-caixa"),
                     Via(4, "curva_pier", 4, "Drive the evidence through the waterfront checkpoint", "Passe com as provas pelo portão da orla"),

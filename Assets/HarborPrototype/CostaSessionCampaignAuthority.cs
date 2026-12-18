@@ -469,7 +469,15 @@ namespace CostaLivre
                         if (!observador.CanAct || observador.Vehicle >= 0 || msg.id == 0 ||
                             !CostaCampaignExecution.TerminalAoAlcance(node, candidate.Data.stage, observador.Position))
                             return;
-                        if (msg.id != CostaHackingMinigame.Codigo(node.id, candidate.Data.stage))
+                        if (CostaCampaignExecution.RadioDoGrandeGolpe(node.id, candidate.Data.stage))
+                        {
+                            if (!candidate.ConfirmarRadio(observador, msg.id))
+                            {
+                                SetNotice(peer, 37);
+                                return;
+                            }
+                        }
+                        else if (msg.id != CostaHackingMinigame.Codigo(node.id, candidate.Data.stage))
                         {
                             alarmeDoTerminal = true;
                             candidate.Fail();

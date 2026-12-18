@@ -275,10 +275,25 @@ namespace CostaLivre
         {
             var node = Current;
             if (IsReplica || !Active || node == null || node.id != nodeId ||
-                !CostaCampaignExecution.TerminalAoAlcance(node, stageIndex, posicao))
+                !CostaCampaignExecution.TerminalAoAlcance(node, stageIndex, posicao) ||
+                CostaCampaignExecution.RadioDoGrandeGolpe(node.id, stageIndex))
                 return false;
             if (sucesso) CompleteStage();
             else Fail(L("The terminal raised the alarm.", "O terminal disparou o alarme."));
+            return true;
+        }
+
+        internal bool ResolverRadioDoGrandeGolpe(Vector3 posicao, string execucao, int codigo)
+        {
+            var no = Current;
+            if (IsReplica || !Active || no == null || no.id != nodeId || execucao != soloRun ||
+                codigo == 0 || codigo != CostaCampaignExecution.SequenciaDoRadio(soloRun) ||
+                !CostaCampaignExecution.RadioDoGrandeGolpe(no.id, stageIndex) ||
+                !CostaCampaignExecution.TerminalAoAlcance(no, stageIndex, posicao))
+                return false;
+            CompleteStage();
+            notice?.Invoke(L("Duda: Signal locked. See you at the pier.",
+                "Duda: Rádio sintonizado. Te vejo no píer."));
             return true;
         }
 
@@ -633,6 +648,8 @@ namespace CostaLivre
                 return PromptDaCaixa(player, anchor, use);
             return stage.type switch
             {
+                CostaCampaign.StageType.WorldContact when CostaCampaignExecution.RadioDoGrandeGolpe(node.id, idx)
+                    => L($"{use} Tune the radio", $"{use} Sintonizar o rádio"),
                 CostaCampaign.StageType.WorldContact => L($"{use} Talk to {ContatoDaEtapa(stage)}", $"{use} Falar com {ContatoDaEtapa(stage)}"),
                 CostaCampaign.StageType.CombatEliminate when node.id == CostaCampaignDefinition.MareBaixa && !IsReplica &&
                     kills == 0 && guards.Count > 0 => L($"{use} Slip past from cover, out of sight",
@@ -1059,6 +1076,7 @@ namespace CostaLivre
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.WorldContact:
+                    if (stage.terminal) break;
                     if (near && !driving && use)
                     {
                         string resposta = UsaContatoAlternativo(stage)

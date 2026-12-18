@@ -251,6 +251,7 @@ namespace CostaLivre
         private bool marcadorDaEtapaSolo;
         internal void Marcar(Vector3 ponto, string titulo = null, bool etapaSolo = false)
         {
+            marcacaoEvento31.LimparMarcacao();
             selected = System.Array.FindIndex(Points, pin => (pin.Position - ponto).sqrMagnitude < .25f);
             InvalidarCaminho();
             Waypoint = ponto;
@@ -263,7 +264,7 @@ namespace CostaLivre
             if (marcadorDaEtapaSolo) ClearWaypoint();
         }
 
-        internal string WaypointTitle => tituloDoMarcador ??
+        internal string WaypointTitle => marcacaoEvento31.Marcado ? EventoTitulo31 : tituloDoMarcador ??
             (selected >= 0 ? Points[selected].Title : Waypoint is Vector3 ponto ? CostaCity.RegionName(ponto) : "");
         internal void MarcarBoteco() => Marcar(CostaSede.Boteco);
 
@@ -375,6 +376,25 @@ namespace CostaLivre
         internal bool[] Alarms { get; set; }
         internal Vector3? EventPoint { get; set; }
         internal string EventTitle { get; set; }
+        private CostaMarcacaoEvento31 marcacaoEvento31;
+        private Vector3? EventoPonto31 => marcacaoEvento31.Atual is { } e ? new Vector3(e.X, e.Y, e.Z) : null;
+        private string EventoTitulo31 => marcacaoEvento31.Atual is { } e
+            ? CostaEventosMundo.TituloDoEvento((TipoEventoCidade)e.Tipo) : "";
+
+        internal void AtualizarEventoGps31(CostaEventoCidadeFrame quadro, bool sala)
+        {
+            if (marcacaoEvento31.Atualizar(quadro, sala))
+                ClearWaypoint();
+        }
+
+        private void MarcarEvento31()
+        {
+            if (EventoPonto31 is not Vector3 destino)
+                return;
+            Marcar(destino);
+            marcacaoEvento31.Marcar();
+        }
+
         internal Vector3? PoliceSearchCenter { get; set; }
         internal Vector3? EmpireRaidPoint { get; set; }
         internal Vector3? ArmoredTruckPoint { get; set; }
@@ -419,6 +439,8 @@ namespace CostaLivre
                 TrackCompassPoint(yaw, halfFov, observer, pin.Position, ColorFor(pin.Type), false, distances, positions, inks);
             if (EventPoint is Vector3 eventPoint)
                 TrackCompassPoint(yaw, halfFov, observer, eventPoint, EventColor, false, distances, positions, inks);
+            if (EventoPonto31 is Vector3 urbano)
+                TrackCompassPoint(yaw, halfFov, observer, urbano, EventColor, false, distances, positions, inks);
             if (objective is Vector3 target)
                 TrackCompassPoint(yaw, halfFov, observer, target, gps ? Route : Accent, true, distances, positions, inks);
 
@@ -567,6 +589,11 @@ namespace CostaLivre
                 {
                     Vector2 e = Limitar(projection.Point(evento), centro, size, 10f);
                     if (ReserveMiniIcon(e, 14f, slots, ref ocupados)) PinDot(e, EventColor, 11);
+                }
+                if (EventoPonto31 is Vector3 urbano)
+                {
+                    Vector2 e = Limitar(projection.Point(urbano), centro, size, 10f);
+                    if (ReserveMiniIcon(e, 14f, slots, ref ocupados)) PinDot(e, EventColor, 11, ring: true);
                 }
                 DesenharPontosProximos(projection, centro, size, slots, ref ocupados);
                 if (goal.HasValue)
@@ -853,7 +880,11 @@ namespace CostaLivre
             }
             else
                 faixaDestino = L("No destination marked", "Sem destino marcado");
-            Label(new Rect(27, 91, width - 230, 33), faixaDestino, small, Text);
+            bool temEvento31 = EventoPonto31.HasValue;
+            Label(new Rect(27, 91, width - (temEvento31 ? 397 : 230), 33), faixaDestino, small, Text);
+            if (temEvento31 && Button(new Rect(width - 357, 90, 156, 34),
+                L("Track city event", "Marcar evento"), marcacaoEvento31.Marcado))
+                MarcarEvento31();
             if (Button(new Rect(width - 183, 90, 156, 34), legendaAberta ?
                 L("Hide legend", "Recolher legenda") : L("Show legend", "Abrir legenda"), false))
                 legendaAberta = !legendaAberta;
@@ -964,6 +995,17 @@ namespace CostaLivre
                 {
                     PinDot(mark, EventColor, 10);
                     Label(new Rect(mark.x + 9, mark.y - 20, 180, 16), EventTitle, markerText, EventColor);
+                }
+            }
+            if (EventoPonto31 is Vector3 urbano)
+            {
+                Vector2 marca = projection.Point(urbano);
+                if (Inside(marca, size, 9))
+                {
+                    PinDot(marca, EventColor, 15, ring: true);
+                    PinDot(marca, EventColor, 5);
+                    float x = marca.x + 12f + 156f <= size.x ? marca.x + 12f : Mathf.Max(2f, marca.x - 166f);
+                    Label(new Rect(x, Mathf.Max(2f, marca.y - 19f), 156f, 16f), EventoTitulo31, markerText, EventColor);
                 }
             }
             for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
@@ -1407,6 +1449,16 @@ namespace CostaLivre
                 }
             }
 
+            if (EventoPonto31 is Vector3 urbano)
+            {
+                Vector2 marca = projection.Point(urbano);
+                if (Inside(marca, size, 9) && (marca - mouse).sqrMagnitude < closest)
+                {
+                    MarcarEvento31();
+                    return;
+                }
+            }
+
             if (pinIndex >= 0)
             {
                 // Sem título: WaypointTitle relê Points[selected].Title, sempre no idioma atual.
@@ -1749,6 +1801,7 @@ namespace CostaLivre
         {
             InvalidarCaminho();
             Waypoint = null;
+            marcacaoEvento31.LimparMarcacao();
             tituloDoMarcador = null;
             marcadorDaEtapaSolo = false;
             selected = -1;

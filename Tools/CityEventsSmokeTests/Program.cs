@@ -285,3 +285,27 @@ foreach (float velocidade in new[] { 3f, 7f, 12f })
 }
 
 Console.WriteLine($"{checks} checks OK");
+
+var marcador31 = new CostaMarcacaoEvento31();
+var evento31 = new CostaEventoCidadeFrame {
+    sequence = 31, tipo = (int)TipoEventoCidade.CarnavalOrla,
+    restante = 40f, x = 12f, y = 0f, z = 20f, recompensa = 220
+};
+Check(!marcador31.Atualizar(evento31, false) && marcador31.Atual.HasValue &&
+    !marcador31.Marcado, "evento aparece sem substituir GPS pessoal");
+Check(marcador31.Marcar(), "evento pode ser marcado explicitamente");
+evento31.restante = 11f;
+Check(!marcador31.Atualizar(evento31, false) && marcador31.Marcado, "contador não derruba rota do evento");
+Check(marcador31.Atualizar(evento31, true) && !marcador31.Marcado, "não carrega GPS do solo para sala");
+Check(marcador31.Marcar(), "evento da sala permite GPS");
+evento31.restante = 0f;
+Check(marcador31.Atualizar(evento31, true) && marcador31.Atual == null && !marcador31.Marcado, "evento encerrado tira apenas o GPS dele");
+evento31.restante = 25f;
+marcador31.Atualizar(evento31, true);
+Check(marcador31.Marcar(), "evento ativo pode ser marcado");
+marcador31.LimparMarcacao();
+evento31.sequence++;
+Check(!marcador31.Atualizar(evento31, true), "trocar evento não limpa destino escolhido depois dele");
+evento31.x = float.NaN;
+Check(!marcador31.Atualizar(evento31, true) && !marcador31.Marcar(), "coordenada inválida não instala destino");
+Console.WriteLine($"Eventos e GPS: {checks} verificações.");

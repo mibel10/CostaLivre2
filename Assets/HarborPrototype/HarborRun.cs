@@ -3177,7 +3177,8 @@ namespace CostaLivre
             eventoCidadeAtual = session.Online ? session.EventoCidadeRecebido : diretorEventos.CapturarQuadro();
             if (eventosMundo != null && player != null)
             {
-                eventosMundo.Atualizar(eventoCidadeAtual, player.transform.position, car, wantedLevel, Time.deltaTime,
+                eventosMundo.Atualizar(eventoCidadeAtual, player.transform.position, car,
+                    session.Online ? session.Local.wantedLevel : wantedLevel, Time.deltaTime,
                     out bool disparouBlitz, out bool concluiuObjetivo, session.Online ? session.SinalEventoRecebido : -1,
                     !session.Online && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando &&
                     !deathScreen.BlocksGameplay && (car != null || (grounded && soloSeat < 0 && soloLift < 0)));
@@ -6692,6 +6693,9 @@ namespace CostaLivre
             if (cityMap != null)
             {
                 cityMap.Alarms = session?.Alarms;
+                bool sala = session?.Online == true;
+                cityMap.AtualizarEventoGps31(enteredRun && !CenaLocalIsolada && !TransicaoDaSala &&
+                    session?.UsesChaosRounds == false && (sala || IsSinglePlayer) ? eventoCidadeAtual : null, sala);
                 Vector3? agenda = session == null ? null : ObjetivoDaSala(player != null ? player.transform.position : Vector3.zero, mapa: true);
                 if (session?.RooftopRace is { } prova && RooftopCheckpoint(prova) is Vector3 portao)
                 {

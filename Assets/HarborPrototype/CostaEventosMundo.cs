@@ -403,7 +403,7 @@ namespace CostaLivre
                 Object.Destroy(raiz);
         }
 
-        private static string TituloDoEvento(TipoEventoCidade tipo)
+        internal static string TituloDoEvento(TipoEventoCidade tipo)
         {
             switch (tipo)
             {

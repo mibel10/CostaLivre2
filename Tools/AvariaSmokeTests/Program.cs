@@ -117,3 +117,76 @@ foreach (float tamanho in new[] { 1.15f, 1.86f, 2.2f, 2.48f })
 Check(CostaContatoDaRua.Amostras(float.NaN, 1f) == 0 &&
     new CostaContatoDaRua(float.PositiveInfinity, 1f, 2f, 0f, 1f).Saida == 0f, "entradas inválidas");
 Console.WriteLine($"{n - deMalha} verificações de contato e quina de 10 a 144 Hz, sem consultas à cena.");
+
+int deContato = n;
+Check(new CostaContatoDaRua(30f, .4f, .2f, -.10f, -.10f).Normal == 3f &&
+    new CostaContatoDaRua(13f, .18f, .11f, -1f, -1f)
+        .PredominaSobre(new CostaContatoDaRua(30f, .4f, .2f, -.10f, -.10f)),
+    "freada na parede após raspão mais veloz deve ser o impacto dominante");
+
+foreach (float velocidade in new[] { 0f, .4f, 5f, 20f, 40f, 70f })
+foreach (float alinhamento in new[] { -1f, -.75f, -.25f, -.01f, 0f, .25f })
+foreach (float alvo in new[] { -192f, -72f, -25f, -10f, 0f, .1f, 12f, 35f, 100f, 190f })
+{
+    // A projeção do alvo separa a intensidade da batida da geometria da
+    // varredura: objeto que foge não causa dano fictício nem libera passagem.
+    var contato = new CostaContatoDaRua(velocidade, .2f, .11f, alinhamento, alinhamento, alvo);
+    var semAlvo = new CostaContatoDaRua(velocidade, .2f, .11f, alinhamento, alinhamento);
+    float esperado = Math.Clamp(-velocidade * alinhamento + alvo, 0f, 180f);
+    Check(Math.Abs(contato.Normal - esperado) <= .00001f, "velocidade relativa por normal");
+    Check(contato.Livre == semAlvo.Livre && contato.Saida == semAlvo.Saida && contato.Desvio == semAlvo.Desvio,
+        "alvo móvel não altera o percurso permitido");
+}
+Check(new CostaContatoDaRua(15f, .3f, .15f, -1f, -1f, -15f).Normal == 0f &&
+    new CostaContatoDaRua(15f, .3f, .15f, -1f, -1f, 15f).Normal == 30f,
+    "comboio não gera carga e encontro frontal soma as duas velocidades");
+Check(new CostaContatoDaRua(15f, .3f, .15f, -1f, -1f, float.NaN).Normal == 15f,
+    "projeção inválida usa fallback estático");
+
+foreach (float blindagem in new[] { .3f, .55f, .8f, 1f })
+{
+    float anterior = -1f;
+    for (int i = 0; i <= 600; i++)
+    {
+        float impacto = i * .1f;
+        float atual = CostaDanoVeicular.Incremento(impacto, blindagem);
+        Check(float.IsFinite(atual) && atual >= anterior && atual >= 0f && atual <= .66f * blindagem + .00001f,
+            "curva de dano monótona, finita e limitada pela blindagem");
+        if (impacto <= 3.5f) Check(atual == 0f, "raspão abaixo do limiar");
+        anterior = atual;
+    }
+    Check(Math.Abs(anterior - .66f * blindagem) <= .00001f, "saturação para colisão forte");
+}
+Check(CostaDanoVeicular.Incremento(8f, 1f) < CostaDanoVeicular.Incremento(18f, 1f) &&
+    CostaDanoVeicular.Incremento(18f, .55f) < CostaDanoVeicular.Incremento(18f, 1f),
+    "força e blindagem distinguem o dano");
+Check(CostaDanoVeicular.Incremento(float.NaN, 1f) == 0f &&
+    CostaDanoVeicular.Incremento(18f, float.PositiveInfinity) == 0f,
+    "dano ignora argumentos inválidos");
+foreach (int lado in new[] { -1, 1 })
+{
+    Check(CostaDanoVeicular.LadoDaAvaria(0, lado, 0f, .05f) == lado, "primeiro amassado localizado");
+    Check(CostaDanoVeicular.LadoDaAvaria(lado, 0, .50f, .01f) == lado,
+        "contato mais fraco no centro preserva o lado");
+    Check(CostaDanoVeicular.LadoDaAvaria(lado, -lado, .50f, .01f) == lado,
+        "contato menor no outro lado não teleporta o amassado");
+    Check(CostaDanoVeicular.LadoDaAvaria(lado, -lado, .05f, .42f) == -lado,
+        "nova colisão dominante passa a localizar o amassado");
+}
+for (int blindagem = 0; blindagem <= 3; blindagem++)
+{
+    float extrema = 28f + 5f * blindagem, grave = 18f + 2f * blindagem;
+    Check(!CostaDanoVeicular.Incendeia(extrema - .01f, 0f, 0f, blindagem) &&
+        CostaDanoVeicular.Incendeia(extrema, 0f, 0f, blindagem),
+        "batida extrema pode incendiar mesmo lataria intacta");
+    Check(!CostaDanoVeicular.Incendeia(grave - .01f, 1f, 1f, blindagem) &&
+        !CostaDanoVeicular.Incendeia(grave, .819f, .819f, blindagem),
+        "batida grave precisa atingir os dois limiares");
+    Check(CostaDanoVeicular.Incendeia(grave, .82f, .1f, blindagem) &&
+        CostaDanoVeicular.Incendeia(grave, .1f, .82f, blindagem),
+        "lataria danificada na frente ou atrás conta igualmente");
+}
+Check(!CostaDanoVeicular.Incendeia(float.PositiveInfinity, 1f, 1f, 0) &&
+    !CostaDanoVeicular.Incendeia(30f, .9f, float.NaN, 0),
+    "fogo ignora impacto ou dano inválido");
+Console.WriteLine($"{n - deContato} verificações Dia 26: impacto relativo, dominância, dano, blindagem e zona de avaria.");

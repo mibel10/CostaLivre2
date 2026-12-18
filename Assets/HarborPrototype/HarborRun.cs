@@ -3728,8 +3728,7 @@ namespace CostaLivre
                     float speedLoss = previousSpeed - car.Speed;
                     if (!session.Online && car.DriveObstacle != null)
                     {
-                        float normal = Mathf.Max(0f, -Vector3.Dot(car.ImpactDirection, car.ImpactNormal));
-                        float velocidade = car.ImpactSpeed * normal;
+                        float velocidade = car.ImpactNormalSpeed;
                         car.AvaliarIncendioPorImpacto(velocidade);
                         if (car.IsBike && velocidade >= 15f && EjetarDaMoto(car, velocidade))
                             return;
@@ -3761,12 +3760,13 @@ namespace CostaLivre
                         }
                     }
                     var assinatura = AssinaturaDaCamera(car);
-                    if (menu.VibracaoColisao && car.DriveObstacle != null && speedLoss > 2.5f)
-                        haptics.Colisao(car.ImpactSpeed, speedLoss, assinatura.Impacto * menu.GanhoVibracaoChoque);
-                    if (car.DriveObstacle != null && speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
+                    float impactoDoContato = car.ImpactNormalSpeed;
+                    if (menu.VibracaoColisao && car.DriveObstacle != null && impactoDoContato > 2.5f)
+                        haptics.Colisao(impactoDoContato, impactoDoContato, assinatura.Impacto * menu.GanhoVibracaoChoque);
+                    if (car.DriveObstacle != null && impactoDoContato > 2.6f)
                     {
-                        effects.VehicleContact(car, speedLoss);
-                        manobra.Colisao(speedLoss, Vector3.Dot(followCamera.transform.right, car.ImpactNormal),
+                        effects.VehicleContact(car, impactoDoContato);
+                        manobra.Colisao(impactoDoContato, Vector3.Dot(followCamera.transform.right, car.ImpactNormal),
                             assinatura.Impacto);
                     }
                     if (session.Online && session.Local.police && car.DriveObstacle != null && session.Players != null)

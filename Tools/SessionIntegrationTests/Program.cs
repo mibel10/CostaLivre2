@@ -70,6 +70,9 @@ namespace CostaLivre
             Rodar("segredos24", TestarSegredosDia24);
             Rodar("acrobacias", TestarAcrobaciasNaSala);
             Rodar("ejecao", TestarEjecaoEmCorredor);
+            Rodar("avaria26", () => TestarAvariaVeicular26());
+            Rodar("avaria26kcp", () => TestarRede(60, 2, 2617, TestarAvariaVeicular26));
+            Rodar("avariaImpacto", TestarAvariaAposImpacto);
             Rodar("incendioHost", () => TestarIncendioNoHost());
             Rodar("incendioKcp", () => TestarRede(100, 5, 719, TestarIncendioNoHost));
             Rodar("incendioRetorno", TestarRetornoNoIncendio);

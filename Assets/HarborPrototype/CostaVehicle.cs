@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using TipoDeAcerto = CostaLivre.CostaBuildTuning.Part;
 
@@ -233,6 +234,9 @@ namespace CostaLivre
         internal Vector3 ImpactPoint { get; private set; }
         internal Vector3 ImpactNormal { get; private set; }
         internal float ImpactSpeed { get; private set; }
+        internal float ImpactNormalSpeed { get; private set; }
+        // A associação não segura veículos já descartados ao trocar de mundo.
+        private static readonly ConditionalWeakTable<Collider, CostaVehicle> donosDosColisores = new();
 
         internal static float StepNitro(float charge, bool boosting, float delta) =>
             Mathf.Clamp01(charge + (boosting ? -.32f : .14f) * delta);
@@ -345,6 +349,7 @@ namespace CostaLivre
             var collision = new GameObject("Vehicle collision").transform;
             collision.SetParent(Root, false);
             body = collision.gameObject.AddComponent<BoxCollider>();
+            if (!preview) donosDosColisores.Add(body, this);
             if (!preview) art.Damage.Mark(collision.gameObject, CostaWorldDamage.Surface.Metal, 0);
             body.center = Vector3.up * (collisionSize.y / 2 + 0.01f);
             body.size = collisionSize;
@@ -1194,7 +1199,7 @@ namespace CostaLivre
             StopForBoarding();
             DriveObstacle = null;
             ImpactPoint = ImpactNormal = ImpactDirection = Vector3.zero;
-            ImpactSpeed = 0f;
+            ImpactSpeed = ImpactNormalSpeed = 0f;
             pitRestante = 0f;
             pitDuracao = 0f;
             pitDirecao = Vector3.zero;
@@ -1360,7 +1365,8 @@ namespace CostaLivre
         {
             PercorreuNoDrive = false;
             DriveObstacle = null;
-            ImpactSpeed = 0f;
+            ImpactDirection = ImpactPoint = ImpactNormal = Vector3.zero;
+            ImpactSpeed = ImpactNormalSpeed = 0f;
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
             if (!(dt > 0) || !float.IsFinite(dt) || !float.IsFinite(input.x) || !float.IsFinite(input.y))
                 return false;
@@ -1370,11 +1376,11 @@ namespace CostaLivre
             bool moveu = false;
             Collider obstaculo = null;
             Vector3 rumo = default, ponto = default, normal = default;
-            float impacto = 0f;
+            float velocidadeDaBatida = 0f, impacto = 0f;
             for (int passo = 0; passo < passos; passo++)
             {
                 DriveObstacle = null;
-                ImpactSpeed = 0f;
+                ImpactSpeed = ImpactNormalSpeed = 0f;
                 float fatia = dt / passos;
                 bool plano = PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier,
                     acrobacias, predicaoDeRede, condicao, out float turno, out float aceleracao, out bool orientar, out bool amostrarPlano);
@@ -1384,21 +1390,20 @@ namespace CostaLivre
                 // Um único avanço da mola por subpasso, já na altura final da
                 // rampa/pouso. O relógio mantém o limite de sondagens anterior.
                 AnimateChassis(fatia, turno, aceleracao, null, sample: amostrarPlano || vertical, orientarRodas: orientar);
-                if (DriveObstacle == null || obstaculo != null && ImpactSpeed <= impacto) continue;
+                if (DriveObstacle == null || obstaculo != null && ImpactNormalSpeed <= impacto) continue;
                 obstaculo = DriveObstacle;
-                impacto = ImpactSpeed;
+                velocidadeDaBatida = ImpactSpeed;
+                impacto = ImpactNormalSpeed;
                 rumo = ImpactDirection;
                 ponto = ImpactPoint;
                 normal = ImpactNormal;
             }
             DriveObstacle = obstaculo;
-            ImpactSpeed = impacto;
-            if (obstaculo != null)
-            {
-                ImpactDirection = rumo;
-                ImpactPoint = ponto;
-                ImpactNormal = normal;
-            }
+            ImpactSpeed = velocidadeDaBatida;
+            ImpactNormalSpeed = impacto;
+            ImpactDirection = rumo;
+            ImpactPoint = ponto;
+            ImpactNormal = normal;
             return moveu;
         }
 
@@ -1555,6 +1560,7 @@ namespace CostaLivre
                         ImpactPoint = hit.point;
                         ImpactNormal = hit.normal;
                         ImpactSpeed = Speed;
+                        ImpactNormalSpeed = intensidade;
                         Vector3 rumoFinal = tangent;
                         if (primeiro.Desvio > .0001f && tangent.sqrMagnitude > .001f)
                         {
@@ -1576,7 +1582,7 @@ namespace CostaLivre
                                     ImpactPoint = segundo.point;
                                     ImpactNormal = segundo.normal;
                                     ImpactSpeed = primeiro.Saida;
-                                    intensidade = colisao.Normal;
+                                    ImpactNormalSpeed = intensidade = colisao.Normal;
                                     centroNaBatida = quina + tangent * segundo.distance;
                                 }
                             }
@@ -1595,7 +1601,7 @@ namespace CostaLivre
                         if (hit.distance <= .00001f && hit.point.sqrMagnitude < .000001f && intensidade <= 0f)
                         {
                             DriveObstacle = null;
-                            ImpactSpeed = 0f;
+                            ImpactSpeed = ImpactNormalSpeed = 0f;
                         }
                         if (intensidade > 4f)
                         {
@@ -1693,8 +1699,18 @@ namespace CostaLivre
             normal.y = 0f;
             float projecao = normal.sqrMagnitude < .0001f ? -1f : Vector3.Dot(rumo, normal.normalized);
             tangente = Vector3.ProjectOnPlane(rumo, normal).normalized;
+            var colisor = contato.collider;
+            Vector3 velocidadeDoAlvo = Vector3.zero;
+            if (colisor != null && donosDosColisores.TryGetValue(colisor, out var veiculo))
+            {
+                // O tráfego e os outros carros são cinemáticos e não possuem Rigidbody.
+                Vector3 orientacao = Quaternion.Euler(0f, veiculo.slip, 0f) * veiculo.Root.forward;
+                velocidadeDoAlvo = orientacao * veiculo.SignedSpeed;
+            }
+            else if (contato.rigidbody is { } rigido)
+                velocidadeDoAlvo = rigido.GetPointVelocity(contato.point);
             return new CostaContatoDaRua(velocidade, trecho, contato.distance, projecao,
-                Vector3.Dot(rumo, contato.normal));
+                Vector3.Dot(rumo, contato.normal), Vector3.Dot(velocidadeDoAlvo, contato.normal));
         }
 
         private void VarrerContatoComAtores(Vector3 centro, Vector3 metade, Quaternion rumo,
@@ -1938,17 +1954,15 @@ namespace CostaLivre
 
         internal void RegisterDamage(bool front, float impact, int lado = 0)
         {
-            if (!float.IsFinite(impact) || impact <= 3.5f) return;
-            Vector2 amount = Damage;
-            float increase = Mathf.InverseLerp(3.5f, 27, impact) * .66f * CostaBuildExtras.DamageMultiplier(ExtrasMask);
-            if (front) amount.x += increase; else amount.y += increase;
-            // Uma raspada não leva a dobra de uma colisão forte para o outro lado.
-            if (increase >= (front ? frontDamage : rearDamage) * .42f)
-            {
-                if (front) ladoFrontal = lado;
-                else ladoTraseiro = lado;
-            }
-            AplicarAvaria(Vector2.Min(Vector2.one, amount));
+            float aumento = CostaDanoVeicular.Incremento(impact, CostaBuildExtras.DamageMultiplier(ExtrasMask));
+            if (aumento <= 0f) return;
+            float anterior = front ? frontDamage : rearDamage;
+            float dano = Mathf.Min(1f, anterior + aumento);
+            ref int ladoAtual = ref (front ? ref ladoFrontal : ref ladoTraseiro);
+            int novoLado = CostaDanoVeicular.LadoDaAvaria(ladoAtual, lado, anterior, aumento);
+            if (dano.Equals(anterior) && ladoAtual == novoLado) return;
+            ladoAtual = novoLado;
+            AplicarAvaria(front ? new Vector2(dano, rearDamage) : new Vector2(frontDamage, dano));
         }
 
         internal void SetDamage(Vector2 amount)

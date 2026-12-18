@@ -60,7 +60,7 @@ namespace CostaLivre
         + trecho("CostaVehicle.Suspensao", "private static float CursoDoCubo("), encoding="utf-8")
     shutil.copyfile(aqui / "Corredor.cs", pasta / "Corredor.cs")
     shutil.copyfile(aqui / "Reposicao.cs", pasta / "Reposicao.cs")
-    for dependencia in ("CostaVehicle.Dinamica.cs", "CostaConducao.cs", "CostaContatoDaRua.cs"):
+    for dependencia in ("CostaVehicle.Dinamica.cs", "CostaConducao.cs", "CostaContatoDaRua.cs", "CostaDanoVeicular.cs"):
         shutil.copyfile(assets / dependencia, pasta / dependencia)
     inicioPasso = "            bool bodyWasEnabled = body.enabled;\n            body.enabled = false;\n            try\n"
     fontePasso = trecho("CostaVehicle", "private bool PassoDeConducao(", "private static CostaContatoDaRua ResolverContato(")

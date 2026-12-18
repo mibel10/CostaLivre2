@@ -3580,7 +3580,10 @@ namespace CostaLivre
             DamageCar(carro, Vector3.Dot(ponto - carro.pos, frente) >= 0 ? intensidade : -intensidade);
             if (!EmCirculacao(indice) && !carro.wrecked)
             {
-                sceneVehicles[indice].AvaliarIncendioPorImpacto(intensidade);
+                // Mostre a chama com base no dano recém-confirmado pelo host,
+                // não na avaria que o último quadro desenhou no modelo.
+                sceneVehicles[indice].AvaliarIncendioPorImpacto(intensidade, carro.frontDamage,
+                    carro.rearDamage, CostaBuildExtras.GetArmor(carro.extrasMask));
                 carro.fuelBurning = sceneVehicles[indice].FuelBurning;
             }
             if (EmCirculacao(indice))
@@ -3610,7 +3613,9 @@ namespace CostaLivre
 
         private static void DamageCar(Vehicle car, float speed)
         {
-            float amount = Mathf.InverseLerp(3.5f, 27f, Mathf.Abs(speed)) * .66f;
+            float amount = CostaDanoVeicular.Incremento(Mathf.Abs(speed),
+                CostaBuildExtras.DamageMultiplier(car.extrasMask));
+            if (amount <= 0f) return;
             if (speed > 0)
                 car.frontDamage = Mathf.Min(1, car.frontDamage + amount);
             else

@@ -104,7 +104,7 @@ namespace CostaLivre
         private Style style;
         private static bool Servico21(Style _) => false;
         private Vector3 GetSeatLocalOffset(int _) => Vector3.zero;
-        private float speed, slip, steeringInput, chassisPitch, chassisRoll, wheelVisualAngle, ImpactSpeed;
+        private float speed, slip, steeringInput, chassisPitch, chassisRoll, wheelVisualAngle, ImpactSpeed, ImpactNormalSpeed;
         private float grau, GrauVisual, pitRestante, pitDuracao, NitroCharge;
         private bool Drifting, RiscandoAoFrear, NitroActive, IsBike, Wrecked;
         private float Speed => MathF.Abs(speed);

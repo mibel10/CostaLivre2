@@ -6,6 +6,32 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarAvariaAposImpacto()
+        {
+            using var l = new Laboratorio(1, transito: true);
+            var host = l.Host;
+            var carro = host.hostCars[0];
+            carro.yaw = 0f;
+            carro.frontDamage = .75f;
+            var antes = carro.frontDamage;
+            var ponto = carro.pos + Vector3.forward * 2f;
+
+            // Um modelo defasado ainda não vê a nova avaria. A decisão
+            // deve acessar a avaria do host já atualizada pelo impacto.
+            host.AvariarFrota(0, ponto, 21f, 100f, false);
+            Verificar(carro.frontDamage > .82f && carro.fuelBurning && carro.rearDamage == 0f,
+                "batida dianteira atualiza dano antes de avaliar incêndio");
+
+            var protegido = host.hostCars[1];
+            protegido.yaw = 0f;
+            protegido.rearDamage = antes;
+            protegido.extrasMask = CostaBuildExtras.SetArmor(0, 3);
+            host.AvariarFrota(1, protegido.pos + Vector3.back * 2f, 21f, 100f, false);
+            Verificar(protegido.frontDamage == 0f && protegido.rearDamage > antes &&
+                protegido.rearDamage < carro.frontDamage && !protegido.fuelBurning,
+                "blindagem do host reduz a avaria traseira e impede incêndio leve");
+        }
+
         private static void TestarIncendioNoHost(RedeKcp rede = null) => VerificarSaidaDoIncendio(rede, corredor: true);
         private static void TestarRetornoNoIncendio() => VerificarSaidaDoIncendio(null, corredor: false);
 

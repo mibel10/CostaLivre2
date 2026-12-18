@@ -642,25 +642,25 @@ namespace CostaLivre
 
         private float nextVehicleContact;
 
-        internal void VehicleContact(CostaVehicle vehicle, float speedLoss)
+        internal void VehicleContact(CostaVehicle vehicle, float intensidade)
         {
-            if (vehicle == null || vehicle.Wrecked || !float.IsFinite(speedLoss)) return;
+            if (vehicle == null || vehicle.Wrecked || !float.IsFinite(intensidade)) return;
             SelecionarRodas(vehicle);
             float now = Time.unscaledTime;
-            if (now < nextVehicleContact || speedLoss < 2.5f || vehicle.DriveObstacle == null)
+            if (now < nextVehicleContact || intensidade < 2.5f || vehicle.DriveObstacle == null)
                 return;
             nextVehicleContact = now + .30f;
             Vector3 point = vehicle.ImpactPoint, normal = vehicle.ImpactNormal;
             var surface = surfaces.Resolve(vehicle.DriveObstacle);
             float incidencia = Mathf.Abs(Vector3.Dot(normal, vehicle.ImpactDirection));
-            var batida = CostaSomDeConducao.Batida(speedLoss, incidencia, motorEmUso == vehicle ? somDaVia.Cabine : 0f);
+            var batida = CostaSomDeConducao.Batida(intensidade, incidencia, motorEmUso == vehicle ? somDaVia.Cabine : 0f);
             Cue contato = (Cue)((int)Cue.Concrete + (int)surface);
             float ganho = batida.Ganho * (contato == Cue.Glass ? .60f : 1f);
             float tom = batida.Tom * variation.Next(ref ganho);
             spatialAudio.Play(Get(contato), point, ganho, 3f, 34f, 97, tom, CostaAudioMix.Canal.Veiculos);
             // A perda brusca por colisão não é uma segunda freada.
             nextBrake = Mathf.Max(nextBrake, Time.time + .18f);
-            if (speedLoss >= 7.5f)
+            if (intensidade >= 7.5f)
             {
                 // One existing pooled burst. Avoid a second metal burst on dirt/wood etc.
                 particles.Burst(surface, point, normal, false, Application.isMobilePlatform);
@@ -670,7 +670,7 @@ namespace CostaLivre
                 Vector3 tangential = Vector3.ProjectOnPlane(vehicle.ImpactDirection, normal);
                 if (tangential.sqrMagnitude > .03f)
                     particles.SlideDust(point, tangential.normalized,
-                        Mathf.Lerp(.17f, .37f, Mathf.InverseLerp(2.5f, 7.5f, speedLoss)), Application.isMobilePlatform);
+                        Mathf.Lerp(.17f, .37f, Mathf.InverseLerp(2.5f, 7.5f, intensidade)), Application.isMobilePlatform);
             }
         }
 

@@ -324,16 +324,18 @@ namespace CostaLivre
 
         private void ApplyChaosContact(Peer driver, CostaVehicle actor, float now, float delta)
         {
-            if (actor.DriveObstacle != null && actor.ImpactSpeed > 2.2f)
+            // Um raspão a alta velocidade não equivale a um choque frontal.
+            float impacto = actor.ImpactNormalSpeed;
+            if (actor.DriveObstacle != null && impacto > 2.2f)
             {
                 foreach (Peer other in peers)
                 {
                     if (other == driver || other.ChaosCar < 0 ||
                         !sceneVehicles[other.ChaosCar].OwnsCollider(actor.DriveObstacle))
                         continue;
-                    float strength = Mathf.Clamp(actor.ImpactSpeed * .72f, 2.2f, 13f);
+                    float strength = Mathf.Clamp(impacto * .72f, 2.2f, 13f);
                     other.ChaosPush = Vector3.ClampMagnitude(other.ChaosPush + actor.ImpactDirection * strength, 15f);
-                    if (ChaosFlag && hostChaos.flagOwner == other.Pose.id && actor.ImpactSpeed >= 4f &&
+                    if (ChaosFlag && hostChaos.flagOwner == other.Pose.id && impacto >= 4f &&
                         driver.ChaosScore.team != other.ChaosScore.team)
                         DropChaosFlag(hostCars[other.ChaosCar].pos, now);
                     break;

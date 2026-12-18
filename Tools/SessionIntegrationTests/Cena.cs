@@ -139,7 +139,9 @@ namespace CostaLivre
                 throw new NotSupportedException();
             internal bool SweepsPedestrian(Vector3 a,Vector3 b,Quaternion rot,Vector3 p,float h,float r) =>
                 throw new NotSupportedException();
-            internal void AvaliarIncendioPorImpacto(float velocidade) => FuelBurning |= velocidade >= 28f;
+            internal void AvaliarIncendioPorImpacto(float velocidade) => AvaliarIncendioPorImpacto(velocidade, 0f, 0f, 0);
+            internal void AvaliarIncendioPorImpacto(float velocidade, float frente, float tras, int blindagem) =>
+                FuelBurning |= !Wrecked && CostaDanoVeicular.Incendeia(velocidade, frente, tras, blindagem);
             internal static int DanoDaEjecao(float velocidade) => Mecanica.DanoDaEjecao(velocidade);
             internal bool TryBestExit(Vector3 p, Quaternion q, int lado, out int ladoReal, out Vector3 saida)
             {
@@ -177,7 +179,7 @@ namespace CostaLivre
             internal float NitroCharge => 1;
             internal Vector2 Damage => default;
             internal Collider DriveObstacle => null;
-            internal float ImpactSpeed => 0;
+            internal float ImpactNormalSpeed => 0;
             internal Vector3 ImpactDirection => default;
             internal bool FuelBurning { get; private set; }
             internal bool Wrecked { get; private set; }

@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## Dia 26: colisões e avarias dos veículos
+- Colisões distinguem raspão de impacto direto e usam a aproximação na direção da batida, inclusive contra um veículo em movimento. Entre contatos no mesmo quadro, o evento selecionado é o de maior intensidade nessa direção. As varreduras e o espaço ocupado pelo carro permanecem conservadores.
+- Toques leves acumulam menos avaria; pancadas fortes preservam o limite anterior. A blindagem influencia as batidas no solo e na sala normal, sem alterar o protocolo ou o formato do save.
+- O anfitrião continua calculando cada contato e confirmando suas avarias. O critério de incêndio usa o dano recém-confirmado, em vez de esperar a réplica visual.
+- Validação: bancadas de avaria, condução e sessão; compile de referência para Windows, Linux, Android e dois perfis de Xbox. O smoke opcional do Player Linux agora inclui batidas de frente e de ré, pressão contra parede e reparo; não executado neste lote.
+
 ## Fechamento do Dia 21: frota, guincho real e dupla local
 - Caminhão, guincho e ambulância dedicados têm carroceria, cabine, portas, rodas e colisão próprias. Nascem nos pátios de serviço e no Hospital de Santa Luz; não entram no catálogo nem mudam a posse ou índices dos 27 civis. Reposição segura de veículo abandonado respeita jogadores nas proximidades.
 - O guincho real move o próprio carro no solo ou, na sala, um carro vazio com consentimento explícito do único proprietário conectado. O anfitrião verifica engate, área livre e soltura; não permite entrar, chamar na garagem ou tomar posse do veículo enquanto estiver preso.

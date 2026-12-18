@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (Dia 26)
+- Rodar o smoke Linux com perfil isolado e obter `COSTA_DIA26_RUNTIME_OK`. Testar jogando raspões, quinas, batidas de frente e de ré, colisões entre carros a velocidades diferentes, blindagem, incêndio e reparo.
+- Conferir os mesmos contatos com P1/P2 e em uma sala real com host e cliente; comparar avarias, posição, câmera, áudio e vibração. Bancadas não substituem gameplay em Unity nem medição de FPS.
+
 ## Bloqueios/limites desta sessão
 - Sem Unity Editor/Player disponível para validação visual/jogável (Play, câmera, cabine, colisão, física, LOD, iluminação em cena). Mudanças de veículos foram validadas por geradores/validadores Python e smoke tests .NET, não por runtime Unity.
 - Sem build Unity (regra do projeto/ambiente). Nenhum benchmark de FPS/VRAM medido.

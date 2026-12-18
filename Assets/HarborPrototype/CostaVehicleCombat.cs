@@ -30,11 +30,12 @@ namespace CostaLivre
         internal bool Wrecked { get; private set; }
         internal int SeatCount => IsBike || Servico21(style) ? 2 : 4;
 
-        internal void AvaliarIncendioPorImpacto(float velocidadeNormal)
+        internal void AvaliarIncendioPorImpacto(float velocidadeNormal) =>
+            AvaliarIncendioPorImpacto(velocidadeNormal, frontDamage, rearDamage, ArmorLevel);
+
+        internal void AvaliarIncendioPorImpacto(float velocidadeNormal, float frente, float tras, int blindagem)
         {
-            float limite = ArmorLevel > 0 ? 28f + ArmorLevel * 5f : 28f;
-            if (FuelBurning || Wrecked || velocidadeNormal < limite &&
-                (velocidadeNormal < 18f + ArmorLevel * 2f || Mathf.Max(frontDamage, rearDamage) < .82f))
+            if (FuelBurning || Wrecked || !CostaDanoVeicular.Incendeia(velocidadeNormal, frente, tras, blindagem))
                 return;
             FuelBurning = true;
             FuelBurnTimer = 2.5f;

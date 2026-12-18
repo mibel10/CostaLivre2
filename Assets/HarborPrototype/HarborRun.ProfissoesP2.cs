@@ -195,7 +195,6 @@ namespace CostaLivre
             bool civil = CostaPostosVeiculares.Civil(indiceCarroP2);
             var condicao = civil ? CostaLedger.EstadoDaFrota(jobs.Account, indiceCarroP2) : default;
             Vector3 anterior = veiculo.Root.position;
-            float velocidadeAnterior = veiculo.Speed;
             veiculo.AjustarAtritoDePiso(effects, Time.unscaledTime, delta);
             if (veiculo.Drive(comando, frear, elapsed: delta, acrobacias: true, condicao: condicao))
                 Physics.SyncTransforms();
@@ -214,10 +213,9 @@ namespace CostaLivre
             }
             if (veiculo.DriveObstacle != null)
             {
-                float impacto = veiculo.ImpactSpeed * Mathf.Max(0f, -Vector3.Dot(veiculo.ImpactDirection, veiculo.ImpactNormal));
+                float impacto = veiculo.ImpactNormalSpeed;
                 veiculo.AvaliarIncendioPorImpacto(impacto);
-                float perda = velocidadeAnterior - veiculo.Speed;
-                if (perda > 2.6f) effects.VehicleContact(veiculo, perda);
+                if (impacto > 2.6f) effects.VehicleContact(veiculo, impacto);
             }
             livingWorld?.ReagirAVeiculo(veiculo);
             VistaCarroP2(veiculo);

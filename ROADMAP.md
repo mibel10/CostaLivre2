@@ -11,13 +11,21 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [ ] 23/12: Editor de missões, diretor, foto livre, câmera livre, criador de corridas.
 - [ ] 24/12: Segredos, veículos raros, colecionáveis, persistência e testes.
 
-## Fases 2–8 (resumo)
-- Fase 2 (25–31/12): Mundo, clima, otimização, ambientação.
-- Fase 3 (01–07/01): Sistema criminal, polícia, assaltos.
-- Fase 4 (08–14/01): História e missões.
-- Fase 5 (15–21/01): Multiplayer e social.
-- Fase 6 (22–28/01): Economia, propriedades, progressão.
-- Fase 7 (29/01–04/02): Polimento, UI/UX, acessibilidade.
-- Fase 8 (05–10/02): QA final, builds multiplataforma, lançamento.
+## Fase 2 — Revolução da jogabilidade (25–31/12/2026)
+- [x] 25/12: Física veicular e suspensão. Código integrado e bancadas aprovadas; Player pendente.
+- [x] 26/12: Colisões e danos veiculares. Código integrado e bancadas aprovadas; Player pendente.
+- [ ] 27/12: Movimentação, animações e parkour.
+- [ ] 28/12: Combate, armas, cobertura e ragdoll.
+- [ ] 29/12: Polícia, perseguições e níveis de procurado.
+- [ ] 30/12: Economia, propriedades e personalização.
+- [ ] 31/12: Eventos aleatórios e atividades no Modo Livre.
+
+## Fases seguintes (ver cronograma no Notion)
+- Fase 3 (01–07/01): Campanha cinematográfica.
+- Fase 4 (08–14/01): Multiplayer 2.0.
+- Fase 5 (15–21/01): Revolução gráfica AAA.
+- Fase 6 (22–28/01): Operação FPS extremo.
+- Fase 7 (29/01–04/02): Polimento profissional.
+- Fase 8 (05–10/02): Operação Final.
 
 Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, gerar build de validação no fim da fase, preservar estabilidade/performance e trabalho validado na main.

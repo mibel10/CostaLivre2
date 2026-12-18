@@ -9,7 +9,7 @@ namespace CostaLivre
         private bool abaloAplicado;
         private Quaternion toraxSemAbalo, cabecaSemAbalo;
 
-        private bool quedaAplicada, poseDeReplica, replicaDetalhada;
+        private bool quedaAplicada, poseDeReplica, quedaDetalhada;
         private Quaternion giroDaReplica;
         private Quaternion alinhamento;
         private Vector3 origemVisual;
@@ -42,19 +42,22 @@ namespace CostaLivre
         internal void AplicarQueda(Vector3 eixo, in CostaQueda queda, bool detalhar = true) =>
             PosarQueda(eixo, queda.Inclinacao, queda.Juntas, queda.Peso, false, detalhar);
 
+        internal void ApresentarQuedaLocal(Vector3 eixo, in CostaQueda queda, float distancia2, bool leve) =>
+            AplicarQueda(eixo, queda, CostaRespostaFisica.DetalharQueda(
+                distancia2, leve, quedaAplicada && !poseDeReplica, quedaDetalhada));
+
         internal void ApresentarQuedaRemota(float distancia2, bool leve)
         {
-            float limite = leve ? 18f : 35f;
-            bool detalhar = distancia2 <= limite * limite;
+            bool detalhar = CostaRespostaFisica.DetalharQueda(
+                distancia2, leve, quedaAplicada && poseDeReplica, quedaDetalhada);
             // A posição é local: se apenas a origem se deslocar, os mesmos
             // offsets continuam válidos. Animate/reciclagem invalidam o passe.
-            if (quedaAplicada && poseDeReplica && replicaDetalhada == detalhar &&
+            if (quedaAplicada && poseDeReplica && quedaDetalhada == detalhar &&
                 Mathf.Abs(Quaternion.Dot(giroDaReplica, Root.rotation)) > .999999f) return;
             Vector3 eixo = Vector3.Cross(Vector3.up, Root.up);
             float graus = Vector3.Angle(Vector3.up, Root.up);
             PosarQueda(eixo, graus, CostaJuntas.Replicar(graus), 1f, true, detalhar);
             giroDaReplica = Root.rotation;
-            replicaDetalhada = detalhar;
         }
 
         private void PosarQueda(Vector3 eixo, float graus, in CostaJuntas juntas, float peso,
@@ -68,6 +71,7 @@ namespace CostaLivre
             origemVisual = visual.localPosition;
             quedaAplicada = true;
             poseDeReplica = replica;
+            quedaDetalhada = detalhar;
             Quaternion giro = replica ? Quaternion.identity : Quaternion.AngleAxis(graus, eixo);
             if (!replica) visual.rotation = giro * visual.rotation;
             if (detalhar || graus > 46f) Articular(eixo, giro, juntas, peso, graus, detalhar);
@@ -177,6 +181,9 @@ namespace CostaLivre
 
         internal void ReagirAoImpacto(Vector3 empurrao, float fase, float intensidade)
         {
+            // Novo abalo substitui a queda; não grave juntas já inclinadas
+            // como pose de repouso quando a recuperação termina entre amostras.
+            RetirarQueda();
             RetirarAbalo();
             float impulso = CostaRespostaFisica.Abalo(fase, intensidade);
             if (Mathf.Abs(impulso) < .001f || !CostaCitizenNavigation.Finite(empurrao)) return;

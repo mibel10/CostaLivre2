@@ -12,6 +12,15 @@ namespace CostaLivre
             return t * t * (3f - 2f * t);
         }
 
+        // Uma margem impede alternância de articulações quando o observador
+        // oscila em torno da distância de troca. Não muda colisão nem a rede.
+        internal static bool DetalharQueda(float distancia2, bool leve, bool mesmaQueda, bool detalhada)
+        {
+            float limite = leve ? 18f : 35f;
+            if (mesmaQueda) limite *= detalhada ? 1.10f : .90f;
+            return distancia2 >= 0f && distancia2 <= limite * limite;
+        }
+
         internal static float Abalo(float fase, float intensidade)
         {
             if (!(fase > 0f && fase < 1f) || float.IsNaN(intensidade) || float.IsInfinity(intensidade)) return 0f;

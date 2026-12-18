@@ -111,7 +111,7 @@ namespace CostaLivre
 
         internal static void Verificar(string caminho)
         {
-            int amostras = 0;
+            int amostras = 0, transicoes = 0, trocasDeLOD = 0;
             float peito = 0f, distante = 0f;
             string ponto = "";
             float pior = float.MaxValue, maiorDeriva = 0f;
@@ -153,7 +153,38 @@ namespace CostaLivre
                             }
                             amostras++;
                         }
+                        // Recuperação e novo abalo podem ocorrer entre avaliações da animação.
+                        ator.ReagirAoImpacto(empurrao,.2f,.9f);
+                        if ((cabeca - ator.Head.position).magnitude > .0001f)
+                            throw new Exception("abalo herdou pose da queda encerrada");
+                        ator.RetirarQueda();
+                        ator.RetirarAbalo();
+                        for (int i=0;i<antes.Length;i++)
+                            if ((ator.pontos[i].position - antes[i]).magnitude > .0001f)
+                                throw new Exception("devolução acumulou articulações da queda");
+                        transicoes++;
+                        bool leve = rumo % 90 == 0; // perfis alternados entre as direções
+                        float limite = leve ? 18f : 35f;
+                        float dentro = limite * limite * .72f, fora = limite * limite * 1.25f;
+                        void ConferirLOD(Action<float> apresentar)
+                        {
+                            apresentar(dentro);
+                            if (!ator.quedaDetalhada) throw new Exception("aproximação não refinou juntas");
+                            apresentar(limite * limite * 1.04f);
+                            if (!ator.quedaDetalhada) throw new Exception("oscilação tirou detalhes");
+                            apresentar(fora);
+                            if (ator.quedaDetalhada) throw new Exception("afastamento não simplificou juntas");
+                            apresentar(limite * limite * .96f);
+                            if (ator.quedaDetalhada) throw new Exception("oscilação trouxe detalhes");
+                            apresentar(dentro);
+                            if (!ator.quedaDetalhada) throw new Exception("aproximação não recuperou detalhes");
+                            trocasDeLOD += 5;
+                        }
+                        ConferirLOD(d => ator.ApresentarQuedaLocal(eixo, queda, d, leve));
+                        ator.RetirarQueda();
                         ator.Root.rotation = Quaternion.AngleAxis(queda.Inclinacao,eixo);
+                        ConferirLOD(d => ator.ApresentarQuedaRemota(d, leve));
+                        ator.RetirarQueda();
                         ator.ApresentarQuedaRemota(1f,false);
                         var remota = ator.Head.position;
                         ator.ApresentarQuedaRemota(1f,false);
@@ -167,6 +198,7 @@ namespace CostaLivre
             }
             Console.WriteLine($"Posição Y máxima do peito em repouso: {peito:F3} m ({ponto}), LOD {distante:F3} m");
             Console.WriteLine($"Rig .NET/FBX: {amostras} poses; menor Y de junta em repouso {pior:F4} m; deriva após reset {maiorDeriva:G4} m.");
+            Console.WriteLine($"Ciclo de queda: {transicoes} transições para abalo e {trocasDeLOD} verificações de LOD (local e réplica).");
             if (amostras == 0 || !(pior >= -.001f && maiorDeriva < .0001f && peito < .35f && distante < .35f)) throw new Exception("apoio ou reset");
         }
     }

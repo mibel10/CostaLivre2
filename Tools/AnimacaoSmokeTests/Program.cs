@@ -29,6 +29,34 @@ for (int concluidas = 0; concluidas <= 8; concluidas++)
 Exigir(CostaPlanos.BriefingAindaPertenceAoCapitulo("novo", "novo", "antigo", 7, 0, false),
     "Etapas do capítulo anterior não contam");
 Console.WriteLine($"Abertura: {total - antesDaAbertura} verificações de âncora e briefing.");
+int antesDaVoz = total;
+foreach (int frequencia in new[] { 8000, 22050, 44100, 48000, 96000 })
+{
+    int quadros = 4 * frequencia;
+    Exigir(CostaPlanos.AmostraDaFala(0, frequencia, quadros) == 0 &&
+        CostaPlanos.AmostraDaFala(2.5f, frequencia, quadros) == 5 * frequencia / 2,
+        "Retomar o WAV no quadro onde a legenda/host já estão");
+    for (int i = 1; i < 400; ++i)
+    {
+        float tempo = i * .01f;
+        int amostra = CostaPlanos.AmostraDaFala(tempo, frequencia, quadros);
+        Exigir(amostra >= 0 && amostra < quadros &&
+            Math.Abs(amostra / (double)frequencia - tempo) < 1d / frequencia,
+            "Erro de busca dentro de uma amostra PCM");
+    }
+    Exigir(CostaPlanos.AmostraDaFala(MathF.BitDecrement(4f), frequencia, quadros) == quadros - 1 &&
+        CostaPlanos.AmostraDaFala(4f, frequencia, quadros) == -1 &&
+        CostaPlanos.AmostraDaFala(18f, frequencia, quadros) == -1, "Não tocar voz já encerrada");
+}
+Exigir(CostaPlanos.AmostraDaFala(-.01f, 44100, 10) == -1 &&
+    CostaPlanos.AmostraDaFala(float.NaN, 44100, 10) == -1 &&
+    CostaPlanos.AmostraDaFala(float.PositiveInfinity, 44100, 10) == -1 &&
+    CostaPlanos.AmostraDaFala(0f, 0, 10) == -1 && CostaPlanos.AmostraDaFala(0f, 44100, 0) == -1,
+    "Não entregar um índice inválido ao AudioSource");
+Exigir(CostaPlanos.PassoDaCena(8f, true) == .05f && CostaPlanos.PassoDaCena(8f, false) == 8f &&
+    CostaPlanos.PassoDaCena(.012f, true) == .012f && CostaPlanos.PassoDaCena(float.NaN, true) == 0f &&
+    CostaPlanos.PassoDaCena(-1f, false) == 0f, "Somente a retomada limita delta válido para não pular falas");
+Console.WriteLine($"{total - antesDaVoz} verificações de retomada e sincronização de voz.");
 foreach (double invalido in new[] { -1d, double.NaN, double.NegativeInfinity, double.PositiveInfinity })
     Exigir(CostaPlanos.Terminou(invalido, 5) && CostaPlanos.Terminou(0, invalido),
         "Relógio inválido devolve o controle");

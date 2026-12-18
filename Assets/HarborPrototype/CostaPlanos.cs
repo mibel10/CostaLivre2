@@ -16,6 +16,17 @@ namespace CostaLivre
         internal static bool Terminou(double relogio, double fim) =>
             !double.IsFinite(relogio) || !double.IsFinite(fim) || relogio < 0d || relogio >= fim;
 
+        internal static float PassoDaCena(float delta, bool retomando) =>
+            !float.IsFinite(delta) || delta < 0f ? 0f : retomando ? Math.Min(.05f, delta) : delta;
+
+        internal static int AmostraDaFala(float segundos, int frequencia, int quadros)
+        {
+            if (!float.IsFinite(segundos) || segundos < 0f || frequencia <= 0 || quadros <= 0)
+                return -1;
+            double quadro = (double)segundos * frequencia;
+            return quadro >= quadros ? -1 : (int)quadro;
+        }
+
         // A segunda roda interpola os oito pontos tradicionais sem mudar as
         // âncoras dos demais capítulos. A distância ao interlocutor fica igual.
         internal static float RumoDoContato(int tentativa) =>

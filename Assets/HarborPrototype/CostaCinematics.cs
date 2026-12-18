@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -16,7 +17,7 @@ namespace CostaLivre
         private readonly CinemachineBrain brain;
         private readonly AudioSource voice;
         private readonly CostaDialogueLevel dialogueLevels = new();
-        private int nextDialogueSample;
+        private readonly Queue<AudioClip> vozesPorNivelar = new();
         private readonly float[] samples = new float[128];
         private CinemachineCamera[] cameras;
         private TimelineClip[] clips;
@@ -38,6 +39,7 @@ namespace CostaLivre
         private HarborCharacter.SaidaDeFala saidaDoAtor, saidaDaResposta;
         private float skipFromFov;
         private float elapsed, mouth;
+        private bool retomadaDeFoco;
         private int activeLine = -1;
         private string subtitle;
         private CostaPlanos.Legenda[] legendas;
@@ -142,9 +144,10 @@ namespace CostaLivre
         private void MontarPlanos(CostaCinematic asset)
         {
             elapsed = mouth = 0;
+            retomadaDeFoco = false;
             skipElapsed = -1f;
             activeLine = -1;
-            nextDialogueSample = 0;
+            vozesPorNivelar.Clear();
             larguraMedida = -1f;
             fimLegenda = 0f;
             temFoco = false;
@@ -158,8 +161,11 @@ namespace CostaLivre
             for (int i = 0; i < legendas.Length; i++)
             {
                 var line = asset.lines[i];
-                if (!asset.dialogoSemGravacao)
+                if (!asset.dialogoSemGravacao && line.voice != null)
+                {
                     dialogueLevels.Prepare(line.voice);
+                    vozesPorNivelar.Enqueue(line.voice);
+                }
                 legendas[i] = new CostaPlanos.Legenda(L(line.english, line.portuguese),
                     L(line.portuguese, line.english), line.seconds, apresentar, Portuguese);
                 if (!string.IsNullOrWhiteSpace(legendas[i].Primeira))
@@ -274,7 +280,10 @@ namespace CostaLivre
                 return;
             }
 
-            elapsed += Time.unscaledDeltaTime;
+            // Alguns Players entregam todo o tempo em segundo plano no
+            // primeiro delta. A abertura coletiva já recebe o tempo do host.
+            elapsed += CostaPlanos.PassoDaCena(Time.unscaledDeltaTime, retomadaDeFoco);
+            retomadaDeFoco = false;
             // O último plano de saída fecha o tempo autoral. Uma duração
             // infinita/indefinida do Playable não pode reter os comandos.
             if (CostaPlanos.Terminou(elapsed, clips[^1].end))
@@ -326,10 +335,14 @@ namespace CostaLivre
 
         private void Sample(float time)
         {
-            // No máximo uma medição de áudio por quadro.
-            if (!sequence.dialogoSemGravacao && sequence.lines != null && nextDialogueSample < sequence.lines.Length &&
-                dialogueLevels.Measure(sequence.lines[nextDialogueSample].voice))
-                nextDialogueSample++;
+            // No máximo um candidato à medição por quadro. Um clipe ainda
+            // carregando volta ao fim da fila sem bloquear as demais falas.
+            if (vozesPorNivelar.Count != 0)
+            {
+                var candidato = vozesPorNivelar.Dequeue();
+                if (!dialogueLevels.Measure(candidato))
+                    vozesPorNivelar.Enqueue(candidato);
+            }
 
             bool suave = reduzirMovimento();
             int anterior = -1, atual = -1;
@@ -451,7 +464,16 @@ namespace CostaLivre
             vozPendente = false;
             voice.clip = audio;
             voice.volume = .61f * dialogueLevels.For(audio);
-            voice.time = local;
+            // Um seek em segundos pode arredondar para um pacote comprimido
+            // inteiro. Buscar o quadro em PCM preserva o ponto da legenda.
+            if (audio.loadType == AudioClipLoadType.DecompressOnLoad)
+            {
+                int amostra = CostaPlanos.AmostraDaFala(local, audio.frequency, audio.samples);
+                if (amostra < 0) { voice.clip = null; return; }
+                voice.timeSamples = amostra;
+            }
+            else
+                voice.time = local;
             voice.Play();
         }
 
@@ -582,12 +604,18 @@ namespace CostaLivre
 
         internal void SetFocused(bool focused)
         {
-            if (!Active || voice == null)
+            if (!Active || voice == null || focused)
                 return;
-            if (focused)
-                voice.UnPause();
-            else
-                voice.Pause();
+
+            // Nunca retome um buffer velho no retorno do foco: o host pode
+            // ter pulado para outra fala. O próximo Sample reaplica a posição
+            // da voz só depois de escolher a legenda do relógio atual.
+            voice.Stop();
+            voice.clip = null;
+            vozPendente = false;
+            retomadaDeFoco = true;
+            if (activeLine >= 0) activeLine = -2;
+            mouth = 0f;
         }
 
         // Uma medição por largura/tamanho de fonte, sem encolher a caixa
@@ -722,6 +750,7 @@ namespace CostaLivre
             if (interlocutor?.Root != null) interlocutor.ClearExpression();
             interlocutor = null;
             ended = null;
+            vozesPorNivelar.Clear();
             if (voice != null)
             {
                 voice.Stop();

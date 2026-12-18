@@ -8,6 +8,8 @@ void Check(bool ok, string label)
     checks++;
 }
 
+TestesRitmoDaPatrulha.Rodar(Check);
+
 Check(R.Viaturas(0, false) == 0 && R.Viaturas(1, false) == 0 && R.Viaturas(2, false) == 1 && R.Viaturas(4, false) == 4 && R.Viaturas(6, false) == 6, "viaturas por nivel");
 Check(R.Viaturas(6, true) == 4 && R.Viaturas(9, false) == 6, "teto mobile e clamp");
 Check(R.VelocidadePerseguicao(0, 30f) == 0f, "sem nivel parado");

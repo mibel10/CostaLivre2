@@ -19,6 +19,8 @@ namespace CostaLivre
             // Fonte única de vida: a reação. Sem componente, vale a cópia local.
             // Lançado (morte só na aterrissagem) ainda conta como em voo: não revive.
             internal bool Vivo => Reaction != null ? Reaction.Alive : Health > 0;
+            internal bool PodeVigiar => Vivo && Reaction?.IsLaunched != true &&
+                Agent.isActiveAndEnabled && Agent.isOnNavMesh;
             internal int Ammo;
             internal int MagSize;
             internal float FireCooldown;
@@ -157,7 +159,6 @@ namespace CostaLivre
         }
 
         private const float ArrestDistance = 1.85f;
-        private const float ArrestSeconds = 1.35f;
 
         internal CostaPoliceSystem(HarborBlockout art, Transform parent, CostaEffects effects, Vector3[] posts)
         {
@@ -339,7 +340,7 @@ namespace CostaLivre
             veiculoDescrito = null;
             descricaoBusca = "";
             ArrestProgress = 0f;
-            proximaVistoria = 0f;
+            proximaVistoria = proximaPlacaEm = 0f;
             ronda = default;
             turnoDeRotas = default;
             agenteDaVistoria = null;
@@ -561,7 +562,20 @@ namespace CostaLivre
             }
 
             bool refugio = veiculo == null && !protegido && CostaRefugios.Dentro(posicao);
+            bool tinhaBusca = rastro.Ativo;
             rastro.Atualizar(ref nivel, 0, agora, refugio);
+            if (tinhaBusca && nivel == 0)
+            {
+                // Uma placa não pode reiniciar o alerta no quadro do fim da
+                // busca, antes de a cena registrar a fuga e sua recompensa.
+                proximaPlacaEm = CostaRitmoDaPatrulha.AdiarPlacaAposFuga(proximaPlacaEm, agora);
+                ResetPerseguicao();
+                contatoAereoEm = 0f;
+                veiculoDescrito = null;
+                descricaoBusca = "";
+                nextAiTick = agora + .18f;
+                tick = true;
+            }
             fase = rastro.Fase(agora);
             if (tick)
             {
@@ -579,7 +593,7 @@ namespace CostaLivre
                     continue;
                 if (agente.Flash.activeSelf && agora >= agente.FlashUntil)
                     agente.Flash.SetActive(false);
-                if (agente.Reaction != null && (agente.Reaction.IsLaunched || !agente.Reaction.Alive))
+                if (!agente.Vivo || agente.Reaction?.IsLaunched == true)
                     continue;
                 // CreateOfficer instala o NavMeshAgent na raiz já mantida pelo personagem.
                 Transform corpo = agente.Character.Root;
@@ -594,7 +608,7 @@ namespace CostaLivre
                         essencial: fase == FaseProcura.Contato && agente.EmServico && agente.Viu);
                 }
 
-                if (fase != FaseProcura.Contato || !agente.EmServico || !agente.Viu)
+                if (fase != FaseProcura.Contato || !agente.EmServico || !agente.Viu || !agente.PodeVigiar)
                     continue;
                 Vector3 frente = Vector3.ProjectOnPlane(posicao - ponto, Vector3.up);
                 if (frente.sqrMagnitude > .05f && distancia < 28f * 28f)
@@ -617,8 +631,7 @@ namespace CostaLivre
             AtualizarSwat(nivel, fase, posicao, veiculo != null, camera, dt, agora);
             UpdatePatrolCars(alvo, nivel, fase, dt, tick, agora);
             UpdateHelicopter(dt);
-            ArrestProgress = nivel == 0 ? 0f : Mathf.Clamp01(ArrestProgress + dt *
-                (aoAlcance ? 1f / ArrestSeconds : -.95f));
+            ArrestProgress = CostaRitmoDaPatrulha.ProgressoDaPrisao(ArrestProgress, nivel, aoAlcance, dt);
             preso = ArrestProgress >= 1f;
             AtualizarAviso(fase, rastro.Segundos(agora, nivel, 0));
             return nivel > 0;
@@ -627,11 +640,13 @@ namespace CostaLivre
         private float proximaPlacaEm;
         internal bool AlgumPolicialVendo()
         {
+            float agora = Time.time;
+            if (rastro.Fase(agora) != FaseProcura.Contato) return false;
             foreach (Officer agente in officers)
-                if (agente.EmServico && agente.Viu) return true;
+                if (agente.EmServico && agente.Viu && agente.PodeVigiar) return true;
             foreach (PatrolCar carro in patrolCars)
-                if (carro.Active && carro.EmApoio && carro.ConfirmarEm > 0f && Time.time >= carro.ConfirmarEm) return true;
-            return false;
+                if (carro.Active && carro.EmApoio && carro.ConfirmarEm > 0f && agora >= carro.ConfirmarEm) return true;
+            return helicopter.gameObject.activeInHierarchy && contatoAereoEm > 0f && agora >= contatoAereoEm;
         }
 
         internal bool VerificarPlacaProcurada(CostaVehicle veiculo, Vector3 posicao, bool agachado, ref int nivel, out string aviso)
@@ -641,12 +656,12 @@ namespace CostaLivre
                 return false;
             float agora = Time.time;
             if (agora < proximaPlacaEm) return false;
-            proximaPlacaEm = agora + 1.2f;
+            proximaPlacaEm = agora + CostaRitmoDaPatrulha.IntervaloDaPlaca;
             float alcance = 16f + veiculo.PlateHeat * 3.5f;
             Vector3 olho = posicao + Vector3.up * (agachado ? .92f : 1.45f);
             foreach (Officer agente in officers)
             {
-                if (!agente.Agent.gameObject.activeSelf) continue;
+                if (!agente.PodeVigiar) continue;
                 if (SinalVisivel(agente.Character.Root, 1.45f, olho, alcance, false, veiculo))
                 {
                     nivel = Mathf.Max(1, Mathf.Min(2, (veiculo.PlateHeat + 1) / 2));
@@ -664,7 +679,7 @@ namespace CostaLivre
             if (modoRede != ModoPoliciaRede.Solo || !aPe || nivel is < 1 or > 2)
                 return false;
             foreach (Officer agente in officers)
-                if (agente.EmServico && agente.Vivo &&
+                if (agente.EmServico && agente.PodeVigiar &&
                     (agente.Agent.transform.position - posicao).sqrMagnitude <= 14f * 14f)
                     return true;
             return false;
@@ -687,17 +702,11 @@ namespace CostaLivre
             float reacao = PerfilProcurado.Para(nivel).Reacao;
             foreach (Officer agente in officers)
             {
-                bool sinal = agente.EmServico && agente.Agent.gameObject.activeSelf && agente.Agent.isOnNavMesh
-                    && SinalVisivel(agente.Character.Root, 1.45f, olho, alcance, contato, veiculo);
-                if (sinal && agente.ConfirmarEm == 0f)
-                    agente.ConfirmarEm = agora + reacao;
-                if (!sinal)
-                {
-                    agente.ConfirmarEm = 0f;
-                    if (agente.Viu)
-                        agente.FireCooldown = agora + reacao;
-                }
-                bool confirmou = sinal && agora >= agente.ConfirmarEm;
+                bool sinal = agente.EmServico && agente.PodeVigiar &&
+                    SinalVisivel(agente.Character.Root, 1.45f, olho, alcance, contato, veiculo);
+                bool confirmou = CostaRitmoDaPatrulha.ConfirmarSinal(ref agente.ConfirmarEm, sinal, agora, reacao);
+                if (!sinal && agente.Viu)
+                    agente.FireCooldown = agora + reacao;
                 if (confirmou && !agente.Viu)
                     agente.FireCooldown = Mathf.Max(agente.FireCooldown, agora + reacao);
                 agente.Viu = confirmou;
@@ -708,11 +717,7 @@ namespace CostaLivre
             {
                 bool sinal = carro.Active && carro.EmApoio &&
                     SinalVisivel(carro.Root, 1.64f, olho, 20f, contato, veiculo);
-                if (sinal && carro.ConfirmarEm == 0f)
-                    carro.ConfirmarEm = agora + reacao;
-                if (!sinal)
-                    carro.ConfirmarEm = 0f;
-                viu |= sinal && agora >= carro.ConfirmarEm;
+                viu |= CostaRitmoDaPatrulha.ConfirmarSinal(ref carro.ConfirmarEm, sinal, agora, reacao);
             }
 
             bool sobLuz = false;
@@ -725,8 +730,8 @@ namespace CostaLivre
                 sobLuz = distanciaSq > .001f && distanciaSq <= heliSpotRangeSq &&
                     Vector3.Dot(holofote.forward, feixe.normalized) >= heliSpotCos && LinhaLivre(luz, olho, veiculo);
             }
-            contatoAereoEm = !sobLuz ? 0f : contatoAereoEm == 0f ? agora + reacao : contatoAereoEm;
-            if (viu || sobLuz && agora >= contatoAereoEm)
+            bool viuDoHelicoptero = CostaRitmoDaPatrulha.ConfirmarSinal(ref contatoAereoEm, sobLuz, agora, reacao);
+            if (viu || viuDoHelicoptero)
             {
                 rastro.Observar(posicao, nivel, agora);
                 if (novoAspecto)
@@ -807,7 +812,8 @@ namespace CostaLivre
                 }
                 if (!agente.EmServico)
                     continue;
-                if (vagas > 0 && agente.Vivo && agente.Agent.gameObject.activeSelf &&
+                if (vagas > 0 && (!agente.Elite || nivelDoApoio >= 5 && SwatAtiva) &&
+                    agente.Vivo && agente.Agent.gameObject.activeSelf &&
                     (centro - agente.Agent.transform.position).sqrMagnitude < 95f * 95f)
                 {
                     vagas--;
@@ -825,8 +831,8 @@ namespace CostaLivre
                 for (int i = 0; i < officers.Length; i++)
                 {
                     Officer agente = officers[i];
-                    if (agente.EmServico || !agente.Vivo || agente.Reaction?.IsLaunched == true ||
-                        !agente.Agent.isActiveAndEnabled || !agente.Agent.isOnNavMesh)
+                    // O reforço comum nunca usa a reserva do blindado.
+                    if (agente.Elite || agente.EmServico || !agente.PodeVigiar)
                         continue;
                     float d = (agente.Agent.transform.position - centro).sqrMagnitude;
                     if (d < melhor)
@@ -842,7 +848,8 @@ namespace CostaLivre
                     proximoReforco = agora + .45f;
                     foreach (Officer agente in officers)
                     {
-                        if (agente.EmServico || !agente.Vivo || (agente.Reaction != null && agente.Reaction.IsLaunched) || agente.Agent.gameObject.activeSelf &&
+                        if (agente.Elite || agente.EmServico || !agente.Vivo || agente.Reaction?.IsLaunched == true ||
+                            agente.Agent.gameObject.activeSelf &&
                             !ForaDaVista(agente.Agent.transform.position, jogador, camera, 20f))
                             continue;
                         if (BuscarEntrada(centro, jogador, camera, out Vector3 ponto))

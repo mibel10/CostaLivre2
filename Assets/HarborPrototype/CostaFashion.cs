@@ -102,6 +102,27 @@ namespace CostaLivre
         internal static int Variant(int code) => code & 3;
         internal static int Bit(int id) => 1 << (id - 1);
 
+        // Rascunhos nunca equipam nem dão posse. O livro revalida ao confirmar.
+        internal static bool LerVisualSalvo(string registro, int possuidas, out long visual)
+        {
+            if (!string.IsNullOrEmpty(registro) && registro.Length <= 13 &&
+                long.TryParse(registro, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out visual) &&
+                OwnsLook(possuidas, visual))
+                return true;
+            visual = 0;
+            return false;
+        }
+
+        internal static (int cidade, int variante) SelecaoDaPeca(long visual, Slot categoria, int loja)
+        {
+            int codigo = Code(visual, categoria);
+            if (TryGet(PieceId(codigo), out Piece peca) && peca.Category == categoria &&
+                (loja < 0 || peca.City == loja) && Variant(codigo) < Colors)
+                return (peca.City, Variant(codigo));
+            return (loja < 0 ? 0 : loja, 0);
+        }
+
         internal static int Rewards(Source source, int city = -1)
         {
             int mask = 0;

@@ -64,6 +64,7 @@ namespace CostaLivre
             Rodar("curvas", TestarCurvasDasReplicas);
             Rodar("replicas", () => TestarReplicaNaSala(null));
             Rodar("replicasKcp", () => TestarRede(100, 5, 719, TestarReplicaNaSala));
+            Rodar("guardaroupa30", TestarGuardaRoupa30);
             Rodar("combate28", () => TestarDisparoERecarga28());
             Rodar("combate28kcp", () => TestarRede(60, 2, 2819, TestarDisparoERecarga28));
             Rodar("locomocao", () => TestarDeslocamentoAPe(null));

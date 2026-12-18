@@ -10,6 +10,11 @@ namespace CostaLivre
         private CostaFashion.Slot fashionSlot;
         private long fashionDraft;
         private int fashionColor;
+        private int visualFavorito30;
+        private readonly string[] registrosDeVisual30 = new string[3];
+        private bool PodeUsarFavoritos30 => fashionShop < 0 && IsSinglePlayer &&
+            !CostaSlots.SelecaoInsegura && !CostaPreferencias.SomenteNestaSessao;
+        private static string ChaveVisual30(int indice) => CostaSlots.ChaveProgresso("VisualFavorito-v1-" + indice);
         private int pendingFashionPurchase;
         private bool pendingFashionEquip;
         private float fashionReplyUntil;
@@ -51,10 +56,15 @@ namespace CostaLivre
         private void OpenFashion(int shop)
         {
             fashionShop = shop;
-            fashionCity = Mathf.Max(0, shop);
             fashionSlot = CostaFashion.Slot.Top;
             fashionDraft = EquippedFashion;
-            fashionColor = 0;
+            (fashionCity, fashionColor) = CostaFashion.SelecaoDaPeca(fashionDraft, fashionSlot, fashionShop);
+            if (PodeUsarFavoritos30)
+            {
+                visualFavorito30 = 0;
+                for (int i = 0; i < registrosDeVisual30.Length; i++)
+                    registrosDeVisual30[i] = CostaPreferencias.GetString(ChaveVisual30(i));
+            }
             fashionNotice = "";
             pendingFashionEquip = false;
             pendingFashionPurchase = 0;
@@ -121,11 +131,28 @@ namespace CostaLivre
         private void DrawFashion()
         {
             Rect safe = Screen.safeArea;
-            bool portrait = Screen.height > Screen.width;
-            float width = Mathf.Min(354f, safe.width - 16f);
-            float height = Mathf.Min(327f, safe.height - 16f);
-            float x = portrait ? safe.center.x - width * .5f : safe.xMax - width - 8;
-            float y = portrait ? Screen.height - safe.yMin - height - 8 : Screen.height - safe.center.y - height * .5f;
+            bool portrait = safe.height > safe.width;
+            bool favoritos = PodeUsarFavoritos30;
+            const float width = 354f;
+            float height = favoritos ? 361f : 327f;
+            float escala = Mathf.Min(1f, Mathf.Min((safe.width - 16f) / width, (safe.height - 16f) / height));
+            if (escala <= 0f) return;
+            float x = portrait ? safe.center.x - width * escala * .5f : safe.xMax - width * escala - 8f;
+            float y = portrait ? Screen.height - safe.yMin - height * escala - 8f :
+                Screen.height - safe.center.y - height * escala * .5f;
+            var matriz = GUI.matrix;
+            try
+            {
+                GUI.matrix = matriz * Matrix4x4.TRS(new Vector3(x, y, 0), Quaternion.identity,
+                    new Vector3(escala, escala, 1f));
+                DesenharProvador30(width, height, favoritos);
+            }
+            finally { GUI.matrix = matriz; }
+        }
+
+        private void DesenharProvador30(float width, float height, bool favoritos)
+        {
+            const float x = 0f, y = 0f;
             GUI.Box(new Rect(x, y, width, height), GUIContent.none);
             fashionHeading ??= new GUIStyle(GUI.skin.label)
                 { alignment = TextAnchor.MiddleCenter, fontSize = 17, fontStyle = FontStyle.Bold };
@@ -138,13 +165,14 @@ namespace CostaLivre
             DrawFashionSelector(inset, y + 36f, inner, CostaFashion.CityName(fashionCity), fashionShop < 0, delta =>
             {
                 fashionCity = (fashionCity + delta + CostaFashion.Cities) % CostaFashion.Cities;
-                fashionColor = 0;
+                var escolha = CostaFashion.SelecaoDaPeca(fashionDraft, fashionSlot, fashionCity);
+                fashionColor = escolha.variante;
                 fashionNotice = "";
             });
             DrawFashionSelector(inset, y + 71f, inner, CostaFashion.SlotName(fashionSlot), true, delta =>
             {
                 fashionSlot = (CostaFashion.Slot)(((int)fashionSlot + delta + CostaFashion.Slots) % CostaFashion.Slots);
-                fashionColor = 0;
+                (fashionCity, fashionColor) = CostaFashion.SelecaoDaPeca(fashionDraft, fashionSlot, fashionShop);
                 fashionNotice = "";
             });
             CostaFashion.Piece piece = CostaFashion.ForCity(fashionCity, fashionSlot);
@@ -171,7 +199,12 @@ namespace CostaLivre
             if (CostaUi.Button(new Rect(inset, y + 204f, button, 28f), L("Try", "Experimentar"), GUI.skin.button))
                 SetFashionPiece(piece);
             if (CostaUi.Button(new Rect(inset + button + 10f, y + 204f, button, 28f), L("Original", "Original"), GUI.skin.button))
+            {
                 fashionDraft = CostaFashion.Choose(fashionDraft, fashionSlot, 0, 0);
+                fashionColor = 0;
+            }
+            if (favoritos)
+                DesenharFavoritos30(inset, inner, button);
             if (canBuy && CostaUi.Button(new Rect(inset, y + 238f, inner, 27f),
                 L($"Buy · ${piece.Price}", $"Comprar · ${piece.Price}"), GUI.skin.button))
                 BuyFashion(piece.Id);
@@ -182,6 +215,47 @@ namespace CostaLivre
                 ConfirmFashion();
             }
             GUI.enabled = wasEnabled;
+        }
+
+        private void DesenharFavoritos30(float x, float largura, float botao)
+        {
+            int possuidas = OwnedFashion;
+            for (int i = 0; i < registrosDeVisual30.Length; i++)
+            {
+                bool salvo = CostaFashion.LerVisualSalvo(registrosDeVisual30[i], possuidas, out _);
+                string rotulo = (i == visualFavorito30 ? "› " : "") + $"Look {i + 1}" + (salvo ? " ✓" : "");
+                if (CostaUi.Button(new Rect(x + i * largura / 3f, 238f, largura / 3f - 4f, 28f), rotulo, GUI.skin.button,
+                    focusId: 30300 + i))
+                {
+                    visualFavorito30 = i;
+                    fashionNotice = "";
+                }
+            }
+
+            if (CostaUi.Button(new Rect(x, 273f, botao, 28f), L("Save preset", "Guardar look"), GUI.skin.button))
+            {
+                if (!CostaFashion.OwnsLook(possuidas, fashionDraft))
+                    fashionNotice = L("Own the items first", "Adquira as peças primeiro");
+                else if (PodeUsarFavoritos30)
+                {
+                    string valor = fashionDraft.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    registrosDeVisual30[visualFavorito30] = valor;
+                    CostaPreferencias.SetString(ChaveVisual30(visualFavorito30), valor);
+                    CostaPreferencias.Save();
+                    fashionNotice = L("Preset saved for this profile", "Look guardado neste perfil");
+                }
+            }
+            if (CostaUi.Button(new Rect(x + botao + 10f, 273f, botao, 28f), L("Try saved look", "Experimentar salvo"), GUI.skin.button))
+            {
+                if (!CostaFashion.LerVisualSalvo(registrosDeVisual30[visualFavorito30], possuidas, out long salvo))
+                    fashionNotice = L("No available preset here", "Nenhum look disponível aqui");
+                else
+                {
+                    fashionDraft = salvo;
+                    (fashionCity, fashionColor) = CostaFashion.SelecaoDaPeca(fashionDraft, fashionSlot, fashionShop);
+                    fashionNotice = L("Preview · confirm to equip", "Prévia · confirme para equipar");
+                }
+            }
         }
 
         private void BuyFashion(int id)

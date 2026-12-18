@@ -43,7 +43,7 @@ namespace CostaLivre
                 Linha(L("Aim", "Mirar"), controle ? segundo ? lt : padBindings.Name(6) : bindings.NameByKey("Aim"), Controle.Aim);
                 Linha(L("Fire", "Atirar"), controle ? segundo ? rt : padBindings.Name(5) : bindings.NameByKey("Shoot"), Controle.Fire);
                 if (!arma.Reloading && (!tocando || !noVeiculo))
-                    Linha(segundo ? L("Reload / use", "Recarregar / usar") : L("Reload", "Recarregar"),
+                    Linha(segundo ? L("Reload / use", "Recarregar/usar") : L("Reload", "Recarregar"),
                         controle ? segundo ? usar : padBindings.Name(4) : bindings.Name(4), Controle.Reload);
             }
             else if (!noVeiculo)
@@ -56,8 +56,8 @@ namespace CostaLivre
                 Linha(L("Exit vehicle", "Sair do veículo"), sair, Controle.Use);
 
             float escala = Mathf.Clamp(Mathf.Min(area.width / 850f, area.height / 480f), .70f, 1.30f);
-            float largura = (tocando ? 172f : 219f) * escala;
-            float altura = (23f + linhas * 19f) * escala;
+            float largura = (tocando ? 142f : 184f) * escala;
+            float altura = (8f + linhas * 16f) * escala;
             float x = area.xMax - largura - 17f * escala;
             float y = area.yMax - altura - (secondPlayer != null ? 40f : 67f) * escala;
             if (tocando)
@@ -77,28 +77,25 @@ namespace CostaLivre
                 padding = new RectOffset(0, 0, 0, 0)
             };
             teclaGuiaControle ??= new GUIStyle(rotuloGuiaControle) { alignment = TextAnchor.MiddleRight };
-            rotuloGuiaControle.fontSize = teclaGuiaControle.fontSize = Mathf.RoundToInt(13f * escala);
+            rotuloGuiaControle.fontSize = teclaGuiaControle.fontSize = Mathf.RoundToInt(12f * escala);
             Color anterior = GUI.color;
             GUI.color = Color.white;
             var cartao = new Rect(x, y, largura, altura);
             GUI.DrawTexture(cartao, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0,
-                new Color(.025f, .068f, .105f, .91f), 0, 8f * escala);
-            GUI.color = new Color(.53f, .96f, .83f);
-            GUI.Label(new Rect(x + 10f * escala, y, largura - 20f * escala, 22f * escala),
-                L("CONTROLS", "CONTROLES"), rotuloGuiaControle);
+                new Color(.025f, .068f, .105f, .80f), 0, 6f * escala);
             for (int i = 0; i < linhas; ++i)
             {
-                float yy = y + (21f + 19f * i) * escala;
+                float yy = y + (4f + 16f * i) * escala;
                 GUI.color = Color.white;
-                GUI.Label(new Rect(x + 10f * escala, yy, largura - (tocando ? 35f : 93f) * escala, 18f * escala),
+                GUI.Label(new Rect(x + 8f * escala, yy, largura - (tocando ? 31f : 86f) * escala, 16f * escala),
                     acoesGuiaControle[i], rotuloGuiaControle);
                 if (tocando)
-                    GUI.DrawTexture(new Rect(cartao.xMax - 27f * escala, yy + escala, 17f * escala, 17f * escala),
+                    GUI.DrawTexture(new Rect(cartao.xMax - 22f * escala, yy + escala, 14f * escala, 14f * escala),
                         touch.IconeDaGuia(iconesGuiaControle[i]), ScaleMode.ScaleToFit, true);
                 else
                 {
                     GUI.color = new Color(.70f, .95f, .89f);
-                    GUI.Label(new Rect(cartao.xMax - 93f * escala, yy, 83f * escala, 18f * escala),
+                    GUI.Label(new Rect(cartao.xMax - 75f * escala, yy, 67f * escala, 16f * escala),
                         teclasGuiaControle[i], teclaGuiaControle);
                 }
             }

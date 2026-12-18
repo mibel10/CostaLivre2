@@ -1,5 +1,16 @@
 # PROGRESS — Costa Livre 2
 
+## 11/01 — Assaltos cooperativos
+- O quadro mostra quem confirmou saída e quem ainda falta. Se alguém sai da zona antes do fim, o host retira apenas aquela confirmação; o jogador pode voltar e confirmar de novo. O fim do golpe continua exigindo toda a equipe original e o crédito continua sendo registrado uma vez.
+- A janela de coordenação usada pelo host é a mesma mostrada no quadro, incluindo os 25 segundos com operador. Iniciar só fica disponível para o líder quando todo mundo está pronto e os papéis são válidos.
+- Nenhuma alteração de protocolo ou schema de save. Bancada valida a saída e o retorno, a publicação de estado e os recibos de recompensa em TCP e KCP.
+
+## 10/01 — Amigos, convites e sessões
+- Jogo e launcher passaram a usar o mesmo controle de convites. O jogador vê quando já enviou um convite e pode retirar o envio no painel **Amigos**. Retirar é um aviso ao destinatário, não revogação do código da sala.
+- Não substituir a sala ou uma entrada em andamento por um convite. Quando um convite expira ou é retirado enquanto a tela de senha está aberta, ela é fechada e não reutiliza aquela senha.
+- A lista de convites e o estado local de envio não são carregados para outro titular de conta. Salas cheias não aparecem como convidáveis.
+- Bancadas integradas: 16/16 cenários, 48 conexões, 19 retomadas e 4.009 passos de rede; 96.465 checagens de rede; cinco compilações de referência. Sem tráfego ao Friends real ou build jogada.
+
 ## 09/01 — Sincronização online
 - Jogadores remotos param de animar a passada após uma interrupção de quadros. Veículos mostram a posição mais recente depois de uma troca de motorista ou reposicionamento; se a conexão atrasa, a velocidade visual não fica presa no último valor.
 - NPCs remotos se reposicionam em saltos grandes em vez de deslizar pelo mapa; são réplicas dos NPCs do host. Nenhuma dessas regras altera a física, recompensa, posse ou protocolo 56.

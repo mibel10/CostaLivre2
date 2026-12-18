@@ -181,7 +181,7 @@ namespace CostaLivre
                     (veiculoValidado < 0 || veiculoValidado >= (solo ? CostaVehicle.GarageSize : CostaVehicle.NetworkGarageSize)))
                     return false;
                 if (fase == Fase.Execucao && objetivos != 0 && agora > coordenacaoAte) return false;
-                if (fase == Fase.Execucao && objetivos == 0) coordenacaoAte = agora + (solo ? Duracao : JanelaCoordenada);
+                if (fase == Fase.Execucao && objetivos == 0) coordenacaoAte = agora + (solo ? Duracao : JanelaDaEquipe);
                 if (fase == Fase.Preparacao && valor == 1) veiculo = transporte == 1 ? veiculoValidado : -1;
                 objetivos |= 1 << valor; atores[valor] = ator; membros[ator].participou = true;
                 if (objetivos == (1 << total) - 1)
@@ -203,6 +203,25 @@ namespace CostaLivre
                 return true;
             }
             return false;
+        }
+
+        internal long JanelaDaEquipe => CostaHeistCoopRegras.JanelaCoordenadaMs(
+            Array.Exists(membros, m => m.papel == Papel.Operador));
+
+        // A marca é um compromisso de presença, não uma extração pessoal definitiva.
+        // O host remove apenas marcas inválidas, numa revisão atômica do plano.
+        internal bool RemoverMarcasDeExtracao(int mascara)
+        {
+            if (solo || pausa || fase != Fase.Fuga || TrechoDeFuga || revisao == int.MaxValue) return false;
+            bool alterou = false;
+            for (int i = 0; i < membros.Length; i++)
+                if ((mascara & (1 << i)) != 0 && membros[i].extraido)
+                {
+                    membros[i].extraido = false;
+                    alterou = true;
+                }
+            if (alterou) revisao++;
+            return alterou;
         }
 
         private enum MudancaObservada { Nada, SemAutoridade, Falha, Expirou, Retomou, Pausou, TempoEsgotado, JanelaEsgotada }

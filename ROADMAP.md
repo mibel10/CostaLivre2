@@ -34,8 +34,8 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 ## Fase 4 — Multiplayer 2.0 (08–14/01/2027)
 - [x] 08/01: Arquitetura de rede e servidor autoritativo. Entrada do anfitrião em rodízio, protocolo preservado e testes de sala concluídos; Player pendente.
 - [x] 09/01: Sincronização visual de jogadores, veículos e NPCs. Bancadas concluídas; Player pendente.
-- [ ] 10/01: Amigos, convites e sessões.
-- [ ] 11/01: Assaltos cooperativos.
+- [x] 10/01: Amigos, convites e sessões. Envio e retirada unificados, retomada sem trocar de sala e bancadas concluídas; Friends/Player pendentes.
+- [x] 11/01: Assaltos cooperativos. Coordenação de papéis, prazo e saída corrigidos; teste no Player pendente.
 - [ ] 12/01: Prisão, fugas e perseguições cooperativas.
 - [ ] 13/01: Split-screen Windows/Linux.
 - [ ] 14/01: Segurança, reconexão e estabilidade.

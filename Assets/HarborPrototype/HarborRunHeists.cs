@@ -214,9 +214,15 @@ namespace CostaLivre
                     : L("Cross the waterfront and confirm the route", "Cruze a orla e confirme o trajeto");
                 return desafio + (run.transporte == 1 ? L(" in the reserved vehicle.", " no veículo reservado.") : L(" on foot.", " a pé."));
             }
-            if (run.fase == Fase.Fuga) return run.transporte == 1
-                ? L("All original members: reach extraction in the reserved vehicle, stop and lose the police.", "Todos os membros originais: cheguem no veículo reservado, parem e despistem a polícia.")
-                : L("All original members: reach the selected exit on foot and lose the police.", "Todos os membros originais: cheguem a pé à saída escolhida e despistem a polícia.");
+            if (run.fase == Fase.Fuga)
+            {
+                string contagem = L($"{vista.feitos}/{vista.equipe} confirmed. ", $"{vista.feitos}/{vista.equipe} confirmados. ");
+                if (vista.membro >= 0 && vista.membro < run.membros.Length && run.membros[vista.membro].extraido)
+                    return contagem + L("Stay here until the crew confirms.", "Fique aqui até a equipe confirmar.");
+                return contagem + (run.transporte == 1
+                    ? L("Stop in the reserved vehicle, lose the police and confirm.", "Pare no veículo reservado, despiste a polícia e confirme.")
+                    : L("Reach the exit on foot without a wanted level and confirm.", "Chegue a pé e sem nível de procurado à saída e confirme."));
+            }
             int objetivo = CostaSession.ProximoObjetivo(run, vista.membro);
             if (objetivo < 0) return L("Hold position while the other roles act.", "Aguarde a ação dos outros papéis.");
             if (run.fase == Fase.Preparacao && objetivo == 0 && run.alvo >= 2)
@@ -226,17 +232,19 @@ namespace CostaLivre
                 ? L("Scout the marked access and secure the access codes.", "Reconheça o acesso marcado e obtenha os códigos.")
                 : run.transporte == 1 ? L("Bring a vehicle to the staging point and stop to reserve it.", "Leve um veículo ao ponto de preparação e pare para reservá-lo.")
                 : L("Secure the pedestrian escape route.", "Prepare a rota de fuga a pé.");
+            long segundos = run.JanelaDaEquipe / 1000;
+            string janela = run.solo ? "" : L($" · coordinate in {segundos}s", $" · coordenem em {segundos}s");
             if (run.alvo is 2 or 3)
             {
                 string tarefa = objetivo == 2 ? L("Confirm support", "Confirme o apoio") :
                     run.alvo == 2 ? (objetivo == 0 ? L("Enter the casino", "Entre no cassino") : L("Recover the fortune", "Recupere a fortuna")) :
                     (objetivo == 0 ? L("Check the night shipment", "Confira a remessa noturna") : L("Retrieve the cargo", "Recupere a carga"));
                 return tarefa + (run.abordagem == Abordagem.Furtiva ? L(" · crouch, no wanted level", " · agache, sem procurado") :
-                    L(" · rapid approach", " · abordagem acelerada")) + (run.solo ? "" : L(" · coordinate in 20s", " · coordenem em 20s"));
+                    L(" · rapid approach", " · abordagem acelerada")) + janela;
             }
             return run.abordagem == Abordagem.Furtiva
-                ? L("Crouch at your assigned control; coordinate distinct actors within 20s. No wanted level.", "Agache no controle do seu papel; atores distintos coordenam em até 20s. Sem procurado.")
-                : L("Breach and collect at the assigned points; distinct actors within 20s.", "Force o acesso e recolha nos pontos atribuídos; atores distintos em até 20s.");
+                ? L("Crouch at the assigned point without a wanted level", "Agache no ponto do seu papel e fique sem nível de procurado") + janela
+                : L("Complete the action at your assigned point", "Conclua a ação no ponto do seu papel") + janela;
         }
 
         private void DesenharEntradaDoPlanejador()
@@ -366,7 +374,14 @@ namespace CostaLivre
                     y += 42;
                 }
                 foreach (var membro in run.membros)
-                { GUI.Label(new Rect(0, y, 550, 25), $"{membro.nome} · {NomeDoPapel(membro.papel)} · {(membro.pronto ? L("ready", "pronto") : L("not ready", "não pronto"))}"); y += 27; }
+                {
+                    string estado = editavel ? (membro.pronto ? L("ready", "pronto") : L("not ready", "não pronto"))
+                        : run.fase == Fase.Fuga && !run.TrechoDeFuga
+                            ? (membro.extraido ? L("exit confirmed", "saída confirmada") : L("exit pending", "saída pendente")) : "";
+                    GUI.Label(new Rect(0, y, 550, 25), $"{membro.nome} · {NomeDoPapel(membro.papel)}" +
+                        (estado.Length == 0 ? "" : " · " + estado));
+                    y += 27;
+                }
                 if (editavel && vista.membro >= 0)
                 {
                     var proprio = run.membros[vista.membro];
@@ -374,8 +389,14 @@ namespace CostaLivre
                         ComandoDoPlanejador(Acao.Papel, ((int)proprio.papel + 1) % 4);
                     if (CostaUi.Button(new Rect(280, y, 270, 34), proprio.pronto ? L("Not ready", "Não pronto") : L("Ready", "Pronto"), GUI.skin.button)) ComandoDoPlanejador(Acao.Pronto);
                     y += 42;
+                    bool habilitado = GUI.enabled;
+                    GUI.enabled = habilitado && lider && !run.pausa && PapeisValidos(run) && Array.TrueForAll(run.membros, m => m.pronto);
                     if (lider && CostaUi.Button(new Rect(0, y, 550, 36), L("Launch the agreed plan", "Iniciar o plano combinado"), GUI.skin.button))
-                    { ComandoDoPlanejador(Acao.Iniciar); CloseOverlay(); }
+                    {
+                        ComandoDoPlanejador(Acao.Iniciar);
+                        if (!session.Online && planoSolo?.fase == Fase.Preparacao) CloseOverlay();
+                    }
+                    GUI.enabled = habilitado;
                     y += 44;
                 }
                 GUI.Label(new Rect(0, y, 550, 100), InstrucaoDoPlano(vista), prosaDoPlano); y += 105;

@@ -101,7 +101,18 @@ namespace CostaLivre
             Verificar(plano.fase == Fase.Fuga, "objetivos da equipe não concluíram a etapa");
             for (int i = 0; i < 4; i++) l.Posicionar(i, PontoDoPlano(plano, 0) + Vector3.right * (i - 1.5f));
             l.Esperar(() => l.salas.All(s => s.Local.wantedLevel == 0), "fim da procura", 300, .2f);
-            for (int i = 0; i < 3; i++) AcaoConfirmada(l,i,Acao.Extrair);
+            // Sair depois de confirmar desfaz só aquela marca, sem desautorizar
+            // o colega. A volta permite nova confirmação antes do crédito.
+            AcaoConfirmada(l, 0, Acao.Extrair);
+            AcaoConfirmada(l, 1, Acao.Extrair);
+            l.Posicionar(0, PontoDoPlano(plano, 0) + Vector3.right * 7f);
+            l.Esperar(() => l.salas[1].GolpeAtual is { feitos: 1 }, "marca de quem saiu revogada");
+            var revogado = h.ledger.Assalto(inicio.id);
+            Verificar(!revogado.membros[0].extraido && revogado.membros[1].extraido &&
+                revogado.fase == Fase.Fuga, "revogação durável e isolada");
+            l.Posicionar(0, PontoDoPlano(plano, 0) - Vector3.right * 1.5f);
+            AcaoConfirmada(l, 0, Acao.Extrair);
+            AcaoConfirmada(l, 2, Acao.Extrair);
             l.Par(0).Account.cash = CostaLedger.Limit;
             var chaves = Enumerable.Range(0,4).Select(i => l.Par(i).ResumeKey).ToArray();
             var saldos = Enumerable.Range(0,4).Select(i => l.Par(i).Credits).ToArray();

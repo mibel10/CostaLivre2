@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Multiplayer 2.0 no Player (10–11/01)
+- Em duas contas reais vinculadas ao Unity Friends, enviar e retirar convite no jogo e no launcher; testar sala com senha, convite expirado na digitação, sala cheia e troca de conta. O botão Retirar não invalida códigos já copiados.
+- Em uma build com host e convidados, conferir prazo do operador, prontidão e atualização de saída no HUD. Sair e voltar antes da última confirmação, cair e retomar no meio do golpe e comparar recibo/saldo de cada participante. Nenhuma sessão pública ou build foi executada aqui.
+
 ## Multiplayer 2.0 no Player (08–09/01)
 - Na build da fase, usar host e convidados em aparelhos diferentes. Conferir duas pessoas tentando tomar o mesmo banco e a entrada após uma saída, sem mudar de motorista no cliente antes da confirmação.
 - Testar transição a pé/carro, troca de motorista, retorno à área e perda de pacotes. Conferir jogador sem passada residual, carro sem retroceder e NPC sem deslizar entre pontos distantes. A bancada usa loopback e KCP simulado; não mede animações, física nem FPS em aparelhos reais.

@@ -8,6 +8,10 @@
     <Compile Include="../../Assets/HarborPrototype/CostaHeistPlan.cs" Link="CostaHeistPlan.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaHeistRun.cs" Link="CostaHeistRun.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaVehicle.Garagem.cs" Link="CostaVehicle.Garagem.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaVehicle.Dinamica.cs" Link="CostaVehicle.Dinamica.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaConducao.cs" Link="CostaConducao.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaHeistConsequences.cs" Link="CostaHeistConsequences.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistCoopRegras.cs" Link="CostaHeistCoopRegras.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPerseguicao.cs" Link="CostaPerseguicao.cs" />
   </ItemGroup>
 </Project>

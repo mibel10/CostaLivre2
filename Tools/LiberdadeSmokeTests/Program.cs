@@ -321,7 +321,7 @@ try
                 {
                     var atrasado = plano.Copiar();
                     int antes = atrasado.membros[0].contribuicao;
-                    Check(atrasado.Observar(agora + JanelaCoordenada + 1, true, false) && atrasado.objetivos == 0 &&
+                    Check(atrasado.Observar(agora + atrasado.JanelaDaEquipe + 1, true, false) && atrasado.objetivos == 0 &&
                         atrasado.membros[0].contribuicao == antes, "tentativa vencida não rende cotas extras");
                 }
             }

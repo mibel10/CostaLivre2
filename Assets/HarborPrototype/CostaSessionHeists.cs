@@ -184,6 +184,33 @@ namespace CostaLivre
             return veiculo < 0 && (run.fase != Fase.Execucao || run.abordagem != Abordagem.Furtiva || agachado && procurado == 0);
         }
 
+        private static bool AptoAoGolpe(Peer peer, float now) =>
+            peer != null && CanCarryCargo(peer, now) && peer.Football == null &&
+            peer.Pose.seat < 0 && peer.Pose.lift < 0 && now >= peer.DoorUntil &&
+            !peer.Pose.sliding && peer.Pose.rollPose < 0 && !peer.Pose.ejetado;
+
+        private bool PodePermanecerNaExtracao(CostaHeistRun run, int indice, Peer peer, float now)
+        {
+            if (!AptoAoGolpe(peer, now)) return false;
+            var pose = peer.Pose;
+            Vehicle carro = pose.vehicle >= 0 && hostCars != null && pose.vehicle < hostCars.Length
+                ? hostCars[pose.vehicle] : null;
+            if (pose.vehicle >= 0 && (carro == null || carro.wrecked)) return false;
+            return ValidarAcaoNoMundo(run, indice, Acao.Extrair, 0, pose.pos, true, false,
+                pose.vehicle, carro?.speed ?? 0f, pose.wantedLevel, pose.crouched);
+        }
+
+        private int MarcasForaDaExtracao(CostaHeistRun run, float now)
+        {
+            if (run.pausa || run.fase != Fase.Fuga || run.TrechoDeFuga) return 0;
+            int mascara = 0;
+            for (int i = 0; i < run.membros.Length; i++)
+                if (run.membros[i].extraido && !PodePermanecerNaExtracao(run, i,
+                    EncontrarMembroDoGolpe(run.membros[i].chave), now))
+                    mascara |= 1 << i;
+            return mascara;
+        }
+
         private void ReceberAcaoDeGolpe(Peer peer, Frame msg, float now)
         {
             if (peer?.Pose == null || msg.index < 0 || msg.index > (int)Acao.PularCena ||
@@ -206,19 +233,11 @@ namespace CostaLivre
             bool dirigindo = valido && hostCars[veiculo].driver == peer.Pose.id && !hostCars[veiculo].wrecked;
             if (acao == Acao.Objetivo && atual.fase == Fase.Preparacao && objetivo == 1 && atual.transporte == 1 &&
                 (!valido || sceneVehicles[veiculo].SeatCount < atual.membros.Length)) return;
-            bool apto = CanCarryCargo(peer, now) && peer.Football == null && peer.Pose.seat < 0 && peer.Pose.lift < 0 &&
-                now >= peer.DoorUntil && !peer.Pose.sliding && peer.Pose.rollPose < 0;
+            bool apto = AptoAoGolpe(peer, now);
             if (!ValidarAcaoNoMundo(atual, membro, acao, objetivo, peer.Pose.pos, apto, dirigindo, veiculo,
                 velocidade, peer.Pose.wantedLevel, peer.Pose.crouched)) return;
-            if (acao == Acao.Extrair)
-                foreach (var m in atual.membros)
-                {
-                    if (!m.extraido) continue;
-                    var outro = EncontrarMembroDoGolpe(m.chave);
-                    if (outro == null || !ValidarAcaoNoMundo(atual, atual.Indice(m.chave), Acao.Extrair, 0,
-                        outro.Pose.pos, CanCarryCargo(outro, now), false, outro.Pose.vehicle,
-                        outro.Pose.vehicle >= 0 ? hostCars[outro.Pose.vehicle].speed : 0, outro.Pose.wantedLevel, outro.Pose.crouched)) return;
-                }
+            if (acao == Acao.Extrair && (!PodePermanecerNaExtracao(atual, membro, peer, now) ||
+                MarcasForaDaExtracao(atual, now) != 0)) return;
             var proximo = atual.Copiar();
             int valor = acao == Acao.Objetivo ? objetivo : msg.amount;
             if (!proximo.Agir(peer.ResumeKey, msg.transaction, acao, valor, AgoraDoGolpe, dirigindo ? veiculo : -1) ||
@@ -277,6 +296,15 @@ namespace CostaLivre
                 if (atual.veiculo >= 0 && atual.transporte == 1 &&
                     (hostCars == null || atual.veiculo >= hostCars.Length || hostCars[atual.veiculo] == null || hostCars[atual.veiculo].wrecked)) falha = true;
                 var proximo = atual.PrepararObservacao(agora, presentes, falha);
+                if (proximo == null && presentes && !falha)
+                {
+                    int vencidas = MarcasForaDaExtracao(atual, now);
+                    if (vencidas != 0)
+                    {
+                        var revisado = atual.Copiar();
+                        if (revisado.RemoverMarcasDeExtracao(vencidas)) proximo = revisado;
+                    }
+                }
                 if (proximo != null)
                 {
                     if (!ledger.SalvarAssalto(proximo, atual.revisao)) continue;

@@ -40,6 +40,41 @@ namespace CostaLivre
                 "controle não retornou após a pena");
         }
 
+        private static void TestarRegistroDaDetencao29(RedeKcp rede = null)
+        {
+            using var lab = new Laboratorio(2, rede: rede);
+            var host = lab.Host;
+            var cliente = lab.salas[1];
+            host.Request("police");
+            lab.Esperar(() => host.Local.police, "assumir a patrulha");
+            lab.Posicionar(0, new Vector3(-4, 0, -20));
+            lab.Posicionar(1, new Vector3(-3, 0, -20));
+            var preso = lab.Par(1);
+            Verificar(host.ledger.RecolherSaque(preso.Account, 0), "preparar mochila em disco");
+            preso.Bag.Replace(preso.Account.networkBag);
+            RaiseHeat(preso, lab.Agora, false);
+            lab.Esperar(() => cliente.Local.wantedLevel == 1, "aviso de procurado confirmado");
+            int revisao = preso.Pose.revision;
+            int itens = preso.Bag.Count;
+            int provas = lab.Par(0).Evidence;
+            lab.gravacoesRestantes = 0;
+            host.Request("arrest", lab.Id(1));
+            lab.Esperar(() => lab.errosDeDisco > 0, "tentativa de gravar o confisco");
+            for (int i = 0; i < 10; ++i) lab.Passo();
+            Verificar(cliente.Local.arrestThreat == 1f && host.Local.arrestProgress == 1f,
+                "aviso de detenção permanece durante gravação bloqueada");
+            Verificar(preso.Pose.revision == revisao && cliente.Local.held == 0 &&
+                cliente.Local.wantedLevel == 1 && preso.Bag.Count == itens &&
+                lab.Par(0).Evidence == provas, "sem prisão ou confisco antes do disco");
+            lab.gravacoesRestantes = int.MaxValue;
+            lab.Esperar(() => cliente.Local.held > 0, "prisão após o confisco confirmado");
+            Verificar(cliente.Local.wantedLevel == 0 && cliente.Local.arrestThreat == 0 &&
+                preso.Pose.revision == revisao + 1 && preso.Bag.Count == 0 &&
+                lab.Par(0).Evidence == provas + itens, "prisão e provas publicadas uma vez");
+            for (int i = 0; i < 10; ++i) lab.Passo();
+            Verificar(lab.Par(0).Evidence == provas + itens, "provas não duplicadas por novos quadros");
+        }
+
         private static void TestarViaturasDaSala()
         {
             using var lab = new Laboratorio(3);
@@ -113,6 +148,17 @@ namespace CostaLivre
                 "a busca não recebe pose atual");
             Verificar(host.AlvoDaPatrulha(agora + 2f, out pose) == b && !pose.Ativo,
                 "troca de alvo quando acaba o aviso");
+            a.Pose.wantedLevel = 5;
+            a.Rastro.Observar(a.Pose.pos, 5, agora + 2f);
+            Verificar(host.AlvoDaPatrulha(agora + 2f, out pose) == a && pose.Ativo,
+                "contato confirmado tem prioridade sobre busca com as mesmas estrelas");
+            b.Rastro.Observar(b.Pose.pos, 5, agora + 2f);
+            Verificar(host.SelecionarProcurado(agora + 2f, anterior: b.Pose.id) == b,
+                "contato empatado não interrompe o alvo da patrulha");
+            b.HeldUntil = agora + 5f;
+            Verificar(host.SelecionarProcurado(agora + 2f, anterior: b.Pose.id) == a,
+                "jogador detido não é alvo da patrulha");
+            b.HeldUntil = 0f;
             b.Pose.playing = false;
             Verificar(host.AlvoDaPatrulha(agora + 2f, out pose) == a, "retorno ao alvo na partida");
             a.Pose.wantedLevel = 0;

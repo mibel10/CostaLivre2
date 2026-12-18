@@ -2227,15 +2227,7 @@ namespace CostaLivre
             TickOpportunity(now);
             TickDispatch(now);
 
-            Vector3? chase = null;
-            int strongest = 0;
-            foreach (Peer peer in peers)
-                if (peer.Ready && peer.Pose.playing && peer.Pose.wantedLevel >= 2 && peer.Pose.wantedLevel > strongest &&
-                    (peer.Rastro.Fase(now) is FaseProcura.Contato or FaseProcura.Busca or FaseProcura.Refugio))
-                {
-                    strongest = peer.Pose.wantedLevel;
-                    chase = peer.Rastro.Ponto;
-                }
+            Vector3? chase = SelecionarProcurado(now, minimo: 2)?.Rastro.Ponto;
             TickCitizensHost(now, delta);
             TickPoliceHost(now, delta);
             TickEventosHost(now, delta);
@@ -4172,14 +4164,11 @@ namespace CostaLivre
 
             float elapsed = now - officer.ArrestStarted;
             officer.Pose.arrestProgress = Mathf.Clamp01(elapsed / ArrestTime);
-            if (elapsed < ArrestTime)
-            {
-                target.Pose.arrestThreat = Mathf.Max(target.Pose.arrestThreat, officer.Pose.arrestProgress);
+            // Manter o aviso enquanto a apreensão espera o banco. A prisão
+            // e o confisco só aparecem depois da confirmação da gravação.
+            target.Pose.arrestThreat = Mathf.Max(target.Pose.arrestThreat, officer.Pose.arrestProgress);
+            if (elapsed < ArrestTime || !ledger.ApreenderMochila(target.Account))
                 return;
-            }
-
-            // A apreensão da mochila deve persistir antes de publicar a prisão.
-            if (!ledger.ApreenderMochila(target.Account)) return;
             officer.ArrestTarget = 0;
             officer.Pose.arrestProgress = 0;
             FailCampaignAuthority(target);

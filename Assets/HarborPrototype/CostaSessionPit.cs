@@ -32,25 +32,44 @@ namespace CostaLivre
             proximoPedidoPitLocal = 0f;
         }
 
+        private Peer SelecionarProcurado(float agora, int minimo = 1, int anterior = 0)
+        {
+            Peer alvo = null;
+            int nivel = minimo - 1;
+            bool emContato = false;
+            foreach (Peer peer in peers)
+            {
+                var pose = peer.Pose;
+                if (!peer.Ready || pose == null || !pose.playing || pose.police ||
+                    agora < peer.HeldUntil || pose.wantedLevel < minimo || pose.wantedLevel < nivel)
+                    continue;
+
+                var fase = peer.Rastro.Fase(agora);
+                if (fase is FaseProcura.Nenhuma or FaseProcura.Aviso)
+                    continue;
+                bool contato = fase == FaseProcura.Contato;
+                if (alvo != null && pose.wantedLevel == nivel)
+                {
+                    // No empate de estrelas, contato confirmado vale mais que busca.
+                    // Depois, manter a patrulha no alvo ou desempatar pelo ID da sala.
+                    if (emContato && !contato) continue;
+                    if (emContato == contato && pose.id != anterior &&
+                        (alvo.Pose.id == anterior || pose.id >= alvo.Pose.id)) continue;
+                }
+
+                alvo = peer;
+                nivel = pose.wantedLevel;
+                emContato = contato;
+            }
+            return alvo;
+        }
+
         // A malha visual de um carro remoto pode nem estar carregada no host.
         // O quadro autoritativo é lido uma vez e só durante contato.
         private Peer AlvoDaPatrulha(float now, out AlvoViatura veiculo)
         {
             veiculo = default;
-            Peer alvo = null;
-            int maiorNivel = 0;
-            foreach (Peer peer in peers)
-            {
-                if (!peer.Ready || peer.Pose == null || !peer.Pose.playing || peer.Pose.wantedLevel <= 0 ||
-                    !peer.Rastro.Ativo || peer.Rastro.Fase(now) == FaseProcura.Aviso)
-                    continue;
-                if (peer.Pose.wantedLevel > maiorNivel)
-                {
-                    maiorNivel = peer.Pose.wantedLevel;
-                    alvo = peer;
-                }
-            }
-
+            Peer alvo = SelecionarProcurado(now);
             if (alvo == null || alvo.Rastro.Fase(now) != FaseProcura.Contato) return alvo;
             int indice = alvo.Pose.vehicle;
             if (indice >= 0 && indice < hostCars.Length && hostCars[indice] is { wrecked: false } carro)

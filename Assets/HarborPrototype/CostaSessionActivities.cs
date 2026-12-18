@@ -512,7 +512,6 @@ namespace CostaLivre
 
         private void TickPatrol(float now, float delta)
         {
-            Peer suspect = null;
             int playing = 0;
             bool humanOfficer = false;
             foreach (Peer peer in peers)
@@ -521,11 +520,6 @@ namespace CostaLivre
                     continue;
                 playing++;
                 humanOfficer |= peer.Pose.police;
-                // Human officers can respond to the alarm during collection. The NPC pursues wanted players.
-                if (!peer.Pose.police && now >= peer.HeldUntil && peer.Pose.wantedLevel > 0 && peer.Rastro.Ativo &&
-                    peer.Rastro.Fase(now) != FaseProcura.Aviso
-                    && (suspect == null || peer.Pose.wantedLevel > suspect.Pose.wantedLevel))
-                    suspect = peer;
             }
             if (humanOfficer || playing == 0)
             {
@@ -537,6 +531,7 @@ namespace CostaLivre
                 return;
             }
 
+            Peer suspect = SelecionarProcurado(now, anterior: patrulhaSuspeito);
             Vector3 rastro = suspect == null ? PoliceSpawn : suspect.Rastro.Ponto;
             int site = -1;
             if (suspect != null)
@@ -571,7 +566,7 @@ namespace CostaLivre
             if (patrulhaSuspeito != identidade)
             {
                 patrulhaSuspeito = identidade;
-                patrulhaConfirmarEm = 0f;
+                patrulhaConfirmarEm = patrulhaObservarEm = 0f;
                 patrulhaVigia = default;
                 patrulhaDesvio = Vector3.zero;
                 if (suspect != null && site >= 0 && (avatar.pos - response).sqrMagnitude > 40f * 40f)

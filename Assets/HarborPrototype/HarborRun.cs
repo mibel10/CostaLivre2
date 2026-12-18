@@ -7081,7 +7081,8 @@ namespace CostaLivre
                         !CenaLocalIsolada && CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null,
                         ProgressoDaPausa(), tutorialDaBalsaAtivo ? PularTutorialDaBalsa : null,
                         PodeConsultarProfissoes ? AbrirGuiaDeProfissoes : null,
-                        ContextoCriativo23 && CanResume() ? AbrirEstudioCriativo23 : null);
+                        ContextoCriativo23 && CanResume() ? AbrirEstudioCriativo23 : null,
+                        tutorialDaBalsaAtivo ? ObjetivoTutorialDaBalsa() : null, tutorialDaBalsaAvulso);
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)

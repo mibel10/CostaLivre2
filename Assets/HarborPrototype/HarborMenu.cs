@@ -450,7 +450,8 @@ namespace CostaLivre
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
             Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao, Action planejarGolpe,
-            CostaCampaign historia, CostaCampaign.Progress progresso, Action pularTutorial = null, Action profissoes = null, Action estudioCriativo = null)
+            CostaCampaign historia, CostaCampaign.Progress progresso, Action pularTutorial = null, Action profissoes = null, Action estudioCriativo = null,
+            string objetivoTutorial = null, bool tutorialAvulso = false)
         {
             if (editTouch)
             {
@@ -486,10 +487,14 @@ namespace CostaLivre
                 float tx = (frame.Width - 410f) * .5f, ty = (frame.Height - 272f) * .5f;
                 Cartao(new Rect(tx, ty, 410, 272), Enseada, 14);
                 Text(new Rect(tx + 22, ty + 16, 366, 40), L("Last ferry", "Última balsa"), subhead, Paper);
-                Text(new Rect(tx + 22, ty + 60, 366, 32), L("Learn at your own pace.", "Aprenda no seu ritmo."), label, Grey);
+                textoHistoria ??= Style(MenuXbox ? 18 : 16, FontStyle.Normal, true);
+                Text(new Rect(tx + 22, ty + 57, 366, 42),
+                    objetivoTutorial ?? L("Learn at your own pace.", "Aprenda no seu ritmo."), textoHistoria, Grey);
                 if (MenuButton(new Rect(tx + 22, ty + 105, 366, 48), L("Resume", "Continuar"), true, true, 2484))
                     continueRun();
-                if (MenuButton(new Rect(tx + 22, ty + 161, 366, 44), L("Skip tutorial", "Pular tutorial"), false, true, 2485))
+                string sairDoTreino = tutorialAvulso ? L("End practice", "Encerrar treino") :
+                    L("Skip to the campaign", "Pular para a campanha");
+                if (MenuButton(new Rect(tx + 22, ty + 161, 366, 44), sairDoTreino, false, true, 2485))
                     pularTutorial();
                 if (MenuButton(new Rect(tx + 22, ty + 214, 172, 39), L("Options", "Opções"), false, true, 2486))
                     OpenPage(ScreenPage.Options);

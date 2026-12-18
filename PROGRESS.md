@@ -1,5 +1,9 @@
 # PROGRESS — Costa Livre 2
 
+## 02/01 — Protagonistas e antagonistas
+- Diário → Contatos → Elenco da história reúne 12 fichas possíveis, com papel na trama e desdobramentos das escolhas. Rafa e Duda abrem a lista; aliados, antagonistas e contatos de desvios aparecem conforme a história confirma os encontros. Não é preciso criar outro save.
+- Em Amigo ou Inimigo, o objetivo não entrega mais o nome do infiltrado. Lia confirma a descoberta ao receber as provas; a sala exibe a informação após a etapa confirmada pelo anfitrião. O diário não altera condições dos objetivos, pagamentos, vozes gravadas, saves nem protocolo de rede.
+
 ## Garagem e HUD de toque
 - As abas Comprar e Meus carros usam o mesmo visual da pausa. O catálogo pode ser percorrido por arrasto, botões ou roda; compra, retirada, oficina e cofre continuam usando as validações existentes. A troca de aba não libera compra nem retirada fora do guichê correspondente.
 - No Android, o centro livre aceita arrasto de câmera, inclusive acima dos controles. Manche, câmera e pedais têm dedos independentes. O motorista ganha acelerador e ré sem perder o freio ou o manche; passageiros não recebem os pedais. O HUD adaptativo oculta ações de combate fora de contexto e o editor de toque permanece compatível com o modo canhoto.

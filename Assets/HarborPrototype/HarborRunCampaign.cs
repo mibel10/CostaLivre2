@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
+using Pessoa = CostaLivre.CostaElencoDaCampanha.Pessoa;
 using PaginaDiario = CostaLivre.CostaInterfaceNativa.PaginaDiario;
 
 namespace CostaLivre
@@ -140,11 +141,72 @@ namespace CostaLivre
             CloseOverlay();
         }
 
-        private void DesenharContatosDaCampanha(CostaCampaign.Progress progress)
+        private Pessoa elencoSelecionado;
+
+        private int EtapaParaOElenco(CostaCampaign.Node no, CostaCampaign.Progress progresso)
+        {
+            if (!session.Online && campaignRunner?.NoEmExecucao == no.id)
+                return campaignRunner.EtapaEmExecucao;
+            var estado = session.Online ? session.CampaignAuthorityView : progresso?.execution;
+            if (estado == null || estado.node != no.id || estado.savePending ||
+                estado.outcome is CostaCampaignExecution.Outcome.Abandoned)
+                return 0;
+            estado = session.Online ? estado : CostaCampaignExecution.AtualizarEtapas(estado, no);
+            return CostaCampaignExecution.Valid(estado, no) ? estado.stage : 0;
+        }
+
+        private void DesenharElencoDaCampanha(CostaCampaign.Node no, CostaCampaign.Progress progresso)
+        {
+            if (menu.GaragemBotao(new Rect(18, 54, 216, 36), L("Back to contacts", "Voltar a contatos"),
+                0xCA0202, centralizar: true))
+            {
+                VoltarPaginaDoDiario();
+                return;
+            }
+            menu.GaragemTexto(new Rect(254, 54, 343, 36),
+                L("Find out more as the story unfolds.", "Novas fichas aparecem ao avançar na história."));
+            int vistos = CostaElencoDaCampanha.Conhecidos(no, progresso, EtapaParaOElenco(no, progresso));
+            if (vistos == 0)
+            {
+                menu.GaragemTexto(new Rect(18, 110, 575, 28),
+                    L("No entries for this story.", "Não há fichas para esta história."));
+                return;
+            }
+            if ((vistos & CostaElencoDaCampanha.Bit(elencoSelecionado)) == 0) elencoSelecionado = Pessoa.Rafa;
+            int ordem = 0;
+            for (int i = 0; i < CostaElencoDaCampanha.Total; i++)
+            {
+                var pessoa = (Pessoa)i;
+                if ((vistos & CostaElencoDaCampanha.Bit(pessoa)) == 0) continue;
+                Rect cartao = new(18 + ordem % 2 * 292f, 100 + ordem / 2 * 39f, 282, 36);
+                ordem++;
+                if (menu.GaragemBotao(cartao, CostaElencoDaCampanha.Nome(pessoa), 0xCA0210 + i,
+                    destaque: pessoa == elencoSelecionado))
+                    elencoSelecionado = pessoa;
+            }
+            menu.GaragemCartao(new Rect(18, 337, 574, 93), painelPrincipal: true);
+            menu.GaragemTexto(new Rect(28, 340, 550, 26),
+                CostaElencoDaCampanha.Nome(elencoSelecionado) + " · " + CostaElencoDaCampanha.Papel(elencoSelecionado),
+                destaque: true);
+            campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
+            campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
+            GUI.Label(new Rect(29, 366, 551, 61), CostaElencoDaCampanha.Ficha(elencoSelecionado, progresso), campaignProse);
+        }
+
+        private void DesenharContatosDaCampanha(CostaCampaign.Node no, CostaCampaign.Progress progress)
         {
             if (CostaUi.Button(new Rect(18, 54, 205, 36), L("Back to journal", "Voltar ao diário"), serviceButton))
             {
                 VoltarPaginaDoDiario();
+                return;
+            }
+            int etapa = EtapaParaOElenco(no, progress);
+            if (CostaElencoDaCampanha.Conhecidos(no, progress, etapa) != 0 &&
+                menu.GaragemBotao(new Rect(374, 54, 224, 36), L("Story cast", "Elenco da história"),
+                    0xCA0201, destaque: true, centralizar: true))
+            {
+                elencoSelecionado = Pessoa.Rafa;
+                diario.Abrir(PaginaDiario.Elenco);
                 return;
             }
             GUI.Label(new Rect(18, 110, 560, 24), L("Relationships from campaign decisions", "Relações construídas pelas decisões da campanha"));
@@ -917,7 +979,13 @@ namespace CostaLivre
             }
             if (suspendedCampaign == null && pagina == PaginaDiario.Contatos)
             {
-                DesenharContatosDaCampanha(progress);
+                DesenharContatosDaCampanha(node, progress);
+                EndServiceFrame();
+                return;
+            }
+            if (suspendedCampaign == null && pagina == PaginaDiario.Elenco)
+            {
+                DesenharElencoDaCampanha(node, progress);
                 EndServiceFrame();
                 return;
             }
@@ -1003,6 +1071,9 @@ namespace CostaLivre
                 string status = progressoOcupado ? L("Wait until the current save finishes.", "Aguarde o salvamento atual terminar.") :
                     session.Online && session.CampaignAuthorityView?.savePending == true
                         ? L("Host save pending · decision not committed", "Save do anfitrião pendente · decisão não confirmada") : ObjetivoDaCampanha();
+                if (session.Online && node.id == "cl2_09" &&
+                    CostaElencoDaCampanha.LigacaoConfirmada(node, EtapaParaOElenco(node, progress)))
+                    status = CostaText.L("The dispatcher Bento called Varela.", "Bento, o despachante, ligou pro Varela.");
                 GUI.Label(new Rect(18, 148, 570, 21), status);
             }
             if (session.Online)

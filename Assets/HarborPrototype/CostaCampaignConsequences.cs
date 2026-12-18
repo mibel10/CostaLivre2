@@ -183,3 +183,150 @@ namespace CostaLivre
         }
     }
 }
+
+namespace CostaLivre
+{
+    // Fichas são uma projeção do save/host. Nenhuma flag, payout ou DTO adicional.
+    internal static class CostaElencoDaCampanha
+    {
+        internal enum Pessoa { Rafa, Duda, Rui, Nando, Varela, Lia, Celia, Bento, Nelio, Iris, Tome, Gaspar }
+        internal const int Total = 12;
+        internal const string LigacaoEn = "Lia: The number is Bento's, the dispatcher. He's the one who called Varela.";
+        internal const string LigacaoPt = "Lia: O número é do Bento, o despachante. Foi ele quem ligou pro Varela.";
+
+        internal static int Conhecidos(CostaCampaign.Node no, CostaCampaign.Progress progresso, int etapa)
+        {
+            string id = no?.id;
+            int capitulo = CapituloPrincipal(id);
+            // No pós-jogo, só herdar o elenco quando existe um final da rota
+            // principal no histórico. Uma campanha anterior também visita o cais.
+            if (capitulo == 0 && id != null &&
+                (id.StartsWith("calado_epilogo_", StringComparison.Ordinal) || id.StartsWith("porto_", StringComparison.Ordinal)) &&
+                (CostaCampaignConsequences.Decided(progresso, "cl2_publicar") ||
+                 CostaCampaignConsequences.Decided(progresso, "cl2_assumir") ||
+                 CostaCampaignConsequences.Decided(progresso, "cl2_perder")))
+                capitulo = 17;
+            if (capitulo == 0) return 0;
+            int mascara = Bit(Pessoa.Rafa) | Bit(Pessoa.Duda);
+            if (capitulo >= 2 || FezContato(no, etapa, CostaCampaign.StageType.KeyChoice, "Rui")) mascara |= Bit(Pessoa.Rui);
+            if (capitulo >= 3) mascara |= Bit(Pessoa.Nando);
+            if (capitulo >= 4) mascara |= Bit(Pessoa.Varela);
+            if (capitulo >= 5) mascara |= Bit(Pessoa.Lia);
+            if (capitulo >= 8 || FezContato(no, etapa, CostaCampaign.StageType.CombatEliminate, "Célia")) mascara |= Bit(Pessoa.Celia);
+            if (capitulo >= 10 || LigacaoConfirmada(no, etapa)) mascara |= Bit(Pessoa.Bento);
+            if (id == CostaCampaignDefinition.MareDeTinta ||
+                CostaCampaignConsequences.Decided(progresso, "cl2_tinta_sigilo") ||
+                CostaCampaignConsequences.Decided(progresso, "cl2_tinta_assinar"))
+            {
+                mascara |= Bit(Pessoa.Nelio);
+                if (id != CostaCampaignDefinition.MareDeTinta ||
+                    FezContato(no, etapa, CostaCampaign.StageType.WorldContact, "Íris")) mascara |= Bit(Pessoa.Iris);
+            }
+            if (id == CostaCampaignDefinition.OndaCurta || CostaCampaignConsequences.Decided(progresso, "cl2_onda_curta_fim"))
+            {
+                mascara |= Bit(Pessoa.Tome);
+                if (id != CostaCampaignDefinition.OndaCurta ||
+                    FezContato(no, etapa, CostaCampaign.StageType.WorldContact, "Gaspar")) mascara |= Bit(Pessoa.Gaspar);
+            }
+            return mascara;
+        }
+
+        internal static bool LigacaoConfirmada(CostaCampaign.Node no, int etapa) =>
+            no?.id == "cl2_09" && FezContato(no, etapa, CostaCampaign.StageType.WorldContact, "Lia");
+
+        private static bool FezContato(CostaCampaign.Node no, int etapa, CostaCampaign.StageType tipo, string nome)
+        {
+            if (no?.stages == null || etapa <= 0 || etapa > no.stages.Length) return false;
+            for (int i = 0; i < etapa; i++)
+            {
+                var alvo = no.stages[i];
+                if (alvo != null && alvo.type == tipo && (alvo.speaker == nome || alvo.protegido == nome)) return true;
+            }
+            return false;
+        }
+
+        private static int CapituloPrincipal(string id)
+        {
+            if (id == CostaCampaignDefinition.MareDeTinta) return 2;
+            if (id == CostaCampaignDefinition.OndaCurta) return 6;
+            if (id is "cl2_liberdade" or "cl2_imperio" or "cl2_queda") return 17;
+            if (id?.Length != 6 || !id.StartsWith("cl2_", StringComparison.Ordinal) ||
+                id[4] is < '0' or > '9' || id[5] is < '0' or > '9') return 0;
+            int capitulo = (id[4] - '0') * 10 + id[5] - '0';
+            return capitulo is >= 1 and <= 16 ? capitulo : 0;
+        }
+
+        internal static int Bit(Pessoa pessoa) => 1 << (int)pessoa;
+        internal static string Nome(Pessoa pessoa) => pessoa switch
+        {
+            Pessoa.Celia => "Célia", Pessoa.Nelio => "Nélio", Pessoa.Iris => "Íris", Pessoa.Tome => "Tomé",
+            _ => pessoa.ToString()
+        };
+
+        internal static string Papel(Pessoa pessoa) => pessoa switch
+        {
+            Pessoa.Rafa => L("Protagonist · Driver", "Protagonista · Motorista"),
+            Pessoa.Duda => L("Lookout", "Olheira"),
+            Pessoa.Rui => L("Mechanic", "Mecânico"),
+            Pessoa.Nando => L("Witness", "Testemunha"),
+            Pessoa.Varela => L("Antagonist · Linked to the receipts", "Antagonista · Ligado aos recibos"),
+            Pessoa.Lia => L("Investigative contact", "Contato da investigação"),
+            Pessoa.Celia => L("Crew member", "Parte da tripulação"),
+            Pessoa.Bento => L("Dispatcher", "Despachante"),
+            Pessoa.Iris => L("Museum restorer", "Restauradora do museu"),
+            _ => L("Port contact", "Contato do cais")
+        };
+
+        internal static string Ficha(Pessoa pessoa, CostaCampaign.Progress progresso) => pessoa switch
+        {
+            Pessoa.Rafa => L("Took one last fare as cover. A port pass and the sedan behind it turn a shift into an investigation.",
+                "Pegou uma última corrida de disfarce. Um crachá do porto e o sedã na cola transformam o turno em investigação."),
+            Pessoa.Duda => L("She watches the sedan while Rafa drives, reads the street and plans the crew's next move.",
+                "Enquanto Rafa dirige, ela vigia o sedã, lê a rua e prepara o próximo passo da equipe."),
+            Pessoa.Rui when CostaCampaignConsequences.Decided(progresso, "cl2_12_negocio") =>
+                L("You got Rui out and secured a driver for the crew.", "Você tirou Rui do bloqueio e garantiu um piloto para a equipe."),
+            Pessoa.Rui when CostaCampaignConsequences.Decided(progresso, "cl2_12_equipe") =>
+                L("You picked Lia at the blockade; Rui isn't on hand to drive.", "Você escolheu Lia no bloqueio; Rui não está disponível para pilotar."),
+            Pessoa.Rui => L("He recognized the port seal. The pass and the cargo are clues he can read.",
+                "Reconheceu o lacre do porto. O crachá e a carga são pistas que ele sabe ler."),
+            Pessoa.Nando when CostaCampaignConsequences.Decided(progresso, "cl2_03_equipe") =>
+                L("You hid Nando. He can testify about the receipts he signed.", "Você escondeu Nando. Ele pode depor sobre os recibos que assinou."),
+            Pessoa.Nando when CostaCampaignConsequences.Decided(progresso, "cl2_03_negocio") =>
+                L("You sold Nando's route instead of hiding him.", "Você vendeu a rota de Nando em vez de escondê-lo."),
+            Pessoa.Nando => L("He signed the receipts and wants somewhere to disappear.", "Assinou os recibos e quer um lugar pra sumir."),
+            Pessoa.Varela => L("Toll receipts link Varela to Calado. The route turns the cash into evidence.",
+                "Os recibos de pedágio ligam Varela a Calado. O trajeto transforma o malote em prova."),
+            Pessoa.Lia when CostaCampaignConsequences.Decided(progresso, "cl2_12_equipe") &&
+                CostaCampaignConsequences.Decided(progresso, "cl2_09_equipe") =>
+                L("You shared the wiretap and got Lia out. That gave her the evidence to take on the case.",
+                  "Você mostrou a escuta e tirou Lia do bloqueio. Foi assim que ela conseguiu provas para tocar o caso."),
+            Pessoa.Lia when CostaCampaignConsequences.Decided(progresso, "cl2_12_equipe") =>
+                L("You got Lia out, but didn't share the wiretap. She isn't available for the final crew.",
+                  "Você tirou Lia do bloqueio, mas não mostrou a escuta. Ela não está disponível para a equipe final."),
+            Pessoa.Lia when CostaCampaignConsequences.Decided(progresso, "cl2_12_negocio") =>
+                L("You chose Rui at the blockade; Lia isn't available to handle the files.",
+                  "Você escolheu Rui no bloqueio; Lia não está disponível para cuidar dos arquivos."),
+            Pessoa.Lia => L("She tracks the courier under cover of the parade and follows evidence back to the newsroom.",
+                "Ela rastreia o mensageiro sob a fachada do desfile e leva a investigação até a redação."),
+            Pessoa.Celia when CostaCampaignConsequences.Decided(progresso, "cl2_07_equipe") =>
+                L("You evacuated the crew. They can answer the next call.",
+                  "Você evacuou a tripulação. Ela pode atender ao próximo chamado."),
+            Pessoa.Celia when CostaCampaignConsequences.Decided(progresso, "cl2_07_negocio") =>
+                L("You kept the cargo instead of securing the crew's support.",
+                  "Você ficou com a carga em vez de garantir o apoio da tripulação."),
+            Pessoa.Celia => L("Stranded on the pier. The crew has one boat left.",
+                "Ficou presa no píer. Sobrou um barco para a tripulação."),
+            Pessoa.Bento => L("Lia matched the call log with the recording: Bento called Varela after the detour.",
+                "Lia cruzou o registro de chamadas com a gravação: Bento ligou pro Varela após o desvio."),
+            Pessoa.Nelio => L("Two crates washed ashore with the same seal. Nélio says he loaded only one.",
+                "Duas caixas deram na praia com o mesmo lacre. Nélio diz que só embarcou uma."),
+            Pessoa.Iris => L("She prints the seals and knows where to find the carbon copy.",
+                "Ela imprime os lacres e sabe onde achar a cópia em carbono."),
+            Pessoa.Tome => L("He heard a distress call underneath the recording's engine noise.",
+                "Ele ouviu um pedido de socorro por baixo do barulho do motor na gravação."),
+            Pessoa.Gaspar => L("He provides the receiver for the same car that captured the recording.",
+                "Ele fornece o receptor para o mesmo carro que captou a gravação."),
+            _ => ""
+        };
+    }
+}

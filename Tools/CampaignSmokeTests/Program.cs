@@ -2,6 +2,8 @@ using CostaLivre;
 using UnityEngine;
 using Execution = CostaLivre.CostaCampaignExecution;
 using Campaign = CostaLivre.CostaCampaign;
+using Elenco = CostaLivre.CostaElencoDaCampanha;
+using Pessoa = CostaLivre.CostaElencoDaCampanha.Pessoa;
 
 static class Program
 {
@@ -22,6 +24,59 @@ static class Program
     static Campaign.Stage Stage(Campaign.StageType type, string anchor = "cais", int count = 1) =>
         new() { type = type, anchor = anchor, targetCount = count };
 
+    static void TestarElenco(Campaign campanha)
+    {
+        Campaign.Node No(string id) => campanha.Current(new Campaign.Progress { node = id });
+        bool Visto(string id, Pessoa pessoa, int etapa = 0, Campaign.Progress progresso = null) =>
+            (Elenco.Conhecidos(No(id), progresso, etapa) & Elenco.Bit(pessoa)) != 0;
+        var inicio = No("cl2_01");
+        Check(Elenco.Conhecidos(inicio, null, 0) == (Elenco.Bit(Pessoa.Rafa) | Elenco.Bit(Pessoa.Duda)), "Só Rafa e Duda no início");
+        Check(!Visto("cl2_01", Pessoa.Rui, inicio.stages.Length - 1) &&
+            Visto("cl2_01", Pessoa.Rui, inicio.stages.Length) && Visto("cl2_02", Pessoa.Rui), "Entrega do crachá apresenta Rui");
+        Check(!Visto("cl2_02", Pessoa.Nando) && Visto("cl2_03", Pessoa.Nando), "Ficha de Nando no capítulo correto");
+        Check(!Visto("cl2_03", Pessoa.Varela) && Visto("cl2_04", Pessoa.Varela), "O malote liga Varela a Calado");
+        Check(!Visto("cl2_04", Pessoa.Lia) && Visto("cl2_05", Pessoa.Lia), "Lia no desfile");
+        var mare = No("cl2_07");
+        Check(!Visto(mare.id, Pessoa.Celia) && Visto(mare.id, Pessoa.Celia, 2) && Visto("cl2_08", Pessoa.Celia),
+            "Conhecer Célia após alcançar a tripulação");
+        var ligacao = No("cl2_09");
+        int conversa = Array.FindIndex(ligacao.stages, s => s.type == Campaign.StageType.WorldContact && s.speaker == "Lia");
+        Check(conversa >= 0 && !ligacao.stages[conversa].en.Contains("Bento") && !ligacao.stages[conversa].pt.Contains("Bento"),
+            "Objetivos do diário não antecipam o nome de Bento");
+        Check(ligacao.stages[conversa].responseEn.Contains("Bento") && ligacao.stages[conversa].responsePt.Contains("Bento"),
+            "O contato confirma a descoberta nos dois idiomas");
+        for (int i = 0; i < conversa + 1; i++)
+            Check(!Elenco.LigacaoConfirmada(ligacao, i) && !Visto(ligacao.id, Pessoa.Bento, i), "Sem spoiler antes de falar com Lia");
+        Check(Elenco.LigacaoConfirmada(ligacao, conversa + 1) && Visto(ligacao.id, Pessoa.Bento, conversa + 1) &&
+            Visto("cl2_10", Pessoa.Bento), "Fala registrada na ficha e descoberta persiste no capítulo seguinte");
+        Check(!Elenco.LigacaoConfirmada(ligacao, int.MaxValue), "Estágio inválido não expõe revelação");
+        Check(Elenco.Conhecidos(new Campaign.Node { id = "m1_mare_baixa" }, null, 99) == 0, "Campanha legada não ganha elenco errado");
+        var antes = CostaCampaignDefinition.MareDeTinta;
+        Check(!Visto("cl2_02", Pessoa.Nelio) && Visto(antes, Pessoa.Nelio) &&
+            !Visto(antes, Pessoa.Iris) && Visto(antes, Pessoa.Iris, 1), "Desvio de tinta libera ficha depois da apresentação");
+        Check(!Visto("cl2_06", Pessoa.Tome) && Visto(CostaCampaignDefinition.OndaCurta, Pessoa.Tome) &&
+            Visto(CostaCampaignDefinition.OndaCurta, Pessoa.Gaspar, 1), "Onda Curta não aparece na rota principal");
+        Check(!Visto("cl2_16", Pessoa.Iris) && Visto("cl2_16", Pessoa.Iris, 0,
+            new Campaign.Progress { decisions = new[] { "cl2_tinta_sigilo" } }), "Jornal conserva só o desvio efetivamente concluído");
+        var equipe = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_12_equipe", "cl2_09_equipe" } };
+        var negocio = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_12_negocio", "cl2_09_equipe" } };
+        var liaSemEscuta = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_12_equipe" } };
+        Check(Elenco.Ficha(Pessoa.Lia, equipe).Contains("mostrou a escuta") &&
+            Elenco.Ficha(Pessoa.Rui, equipe).Contains("escolheu Lia"), "Ficha segue o resgate de Lia");
+        Check(Elenco.Ficha(Pessoa.Rui, negocio).Contains("tirou Rui") &&
+            Elenco.Ficha(Pessoa.Lia, negocio).Contains("escolheu Rui"), "Ficha segue o resgate de Rui");
+        Check(Elenco.Ficha(Pessoa.Lia, liaSemEscuta).Contains("não mostrou a escuta"), "Sem apoio de Lia sem a escuta");
+        equipe.node = "cl2_queda";
+        Check(Elenco.Ficha(Pessoa.Lia, equipe).Contains("mostrou a escuta") &&
+            CostaCampaignConsequences.Equipe(equipe).Contains("dissolvida"), "O fim não reescreve a decisão");
+        Check(Elenco.Conhecidos(No("cl2_queda"), equipe, 0) != 0 && equipe.decisions.Length == 2 && equipe.flags == 0,
+            "Consultar o diário não edita escolhas nem save");
+        var epilogo = new Campaign.Node { id = "calado_epilogo_cais" };
+        Check(Elenco.Conhecidos(epilogo, null, 0) == 0 &&
+            (Elenco.Conhecidos(epilogo, new Campaign.Progress { decisions = new[] { "cl2_publicar" } }, 0) &
+                Elenco.Bit(Pessoa.Bento)) != 0, "No pós-jogo, só herdar o elenco com final confirmado");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -31,6 +86,7 @@ static class Program
         Check(Campaign.Available(rotaSolo, null, online: true),
             "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
+        TestarElenco(liberdade);
         var caminhos = liberdade.AuditarEscolhas();
         Check(caminhos.bloqueio == null && caminhos.finais >= 3, "Escolhas da campanha atual");
         for (int numero = 1; numero <= 16; numero++)

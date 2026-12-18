@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (02/01)
+- Conferir Diário → Contatos → Elenco com controle, teclado e toque, textos PT/EN e retorno ao diário. Reabrir um save anterior à conversa com Lia; conferir antes/depois da revelação no solo e numa sessão host + cliente, inclusive após reconectar.
+- Visitar os desvios opcionais e as duas rotas de resgate para conferir as fichas, sem mudar a escolha gravada. Bancadas do grafo e de sessão passam, mas ainda não houve teste de renderização ou nova build para este dia.
+
 ## Validação no Player (garagem e HUD de toque)
 - Em Android real, verificar rótulos/contraste, arrastar o catálogo sem selecionar uma linha, comprar/confirmar com saldo, entrar em Meus carros, retirar com vaga livre/ocupada e voltar ao jogo sem toque residual. Repetir a compra e a retirada em uma sala com dois aparelhos.
 - Testar movimento mais câmera a pé, três dedos ao dirigir, passageiros, telas com recorte/notch, escala do HUD, perfil canhoto e personalização herdada. A bancada .NET não renderiza o jogo nem substitui esse teste.

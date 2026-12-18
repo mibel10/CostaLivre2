@@ -180,6 +180,14 @@ static class Jornada
 
     static void DiarioDaCampanha(string perfil)
     {
+        var elenco = new CostaInterfaceNativa.Diario();
+        elenco.Abrir(PaginaDiario.Contatos);
+        int escopoContatos = elenco.Escopo(false);
+        elenco.Abrir(PaginaDiario.Elenco);
+        Ver(elenco.TemVolta(false) && elenco.Escopo(false) != escopoContatos &&
+            !elenco.Voltar(true) && elenco.Voltar(false) && elenco.Pagina == PaginaDiario.Contatos,
+            "Elenco isola foco e volta aos contatos, inclusive com controle");
+
         var diario = new CostaInterfaceNativa.Diario();
         var escopos = new HashSet<int>() { diario.Escopo(false), diario.Escopo(true) };
         foreach (var pagina in new[] { PaginaDiario.Contatos, PaginaDiario.Resumo, PaginaDiario.Filtros })

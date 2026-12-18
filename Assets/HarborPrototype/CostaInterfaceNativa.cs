@@ -75,7 +75,7 @@ namespace CostaLivre
         internal static string RotuloVoltar(bool temAnterior) =>
             temAnterior ? CostaText.L("Back", "Voltar") : CostaText.L("Close", "Fechar");
 
-        internal enum PaginaDiario { Inicio, Filtros, Contatos, Resumo, Repeticoes, ReplayAtivo }
+        internal enum PaginaDiario { Inicio, Filtros, Contatos, Resumo, Repeticoes, ReplayAtivo, Elenco }
 
         internal struct Diario
         {
@@ -102,7 +102,12 @@ namespace CostaLivre
             internal bool Voltar(bool emReplay)
             {
                 if (!TemVolta(emReplay)) return false;
-                Pagina = Pagina == PaginaDiario.Repeticoes ? origemDasRepeticoes : PaginaDiario.Inicio;
+                Pagina = Pagina switch
+                {
+                    PaginaDiario.Repeticoes => origemDasRepeticoes,
+                    PaginaDiario.Elenco => PaginaDiario.Contatos,
+                    _ => PaginaDiario.Inicio
+                };
                 return true;
             }
 

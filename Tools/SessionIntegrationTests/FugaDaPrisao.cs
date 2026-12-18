@@ -51,10 +51,19 @@ namespace CostaLivre
             l.Esperar(() => preso.Local.held == 0 && preso.FugaPrisao?.etapa == FugaCoopSaida, "host liberou o movimento");
             Verificar(preso.Local.pos == Holding && preso.Local.arrestProtected && preso.Cash == saldo,
                 "sem teleporte, sem pagamento e com proteção de soltura");
+            l.Esperar(() => preso.Local.wantedLevel == 1 && parceiro.Local.wantedLevel == 1 &&
+                preso.FugaPrisao?.confirmou == true && parceiro.FugaPrisao?.confirmou == true,
+                "perseguição única confirmada pelo anfitrião para a dupla");
             l.Posicionar(1, EncontroFugaCoop);
             for (int i = 0; i < 16; ++i) l.Passo(.05f);
             Verificar(l.Host.fugaEmCurso?.Etapa == FugaCoopSaida, "um jogador não encerra a fuga");
             l.Posicionar(2, EncontroFugaCoop + Vector3.right);
+            for (int i = 0; i < 18; ++i) l.Passo(.05f);
+            Verificar(l.Host.fugaEmCurso is { Etapa: FugaCoopSaida, JuntosDesde: < 0f },
+                "estar na saída enquanto procurados não começa o reencontro");
+            l.Esperar(() => preso.Local.wantedLevel == 0 && parceiro.Local.wantedLevel == 0 &&
+                preso.FugaPrisao?.confirmou == false && parceiro.FugaPrisao?.confirmou == false,
+                "o relógio da patrulha libera o reencontro dos dois", 350, .10f);
             string concluida = FormatNotice(AvisoFugaConcluida);
             l.Esperar(() => preso.FugaPrisao == null && parceiro.FugaPrisao == null &&
                 preso.CurrentNotice == concluida && parceiro.CurrentNotice == concluida, "reencontro da dupla");
@@ -197,6 +206,23 @@ namespace CostaLivre
                 l.Esperar(() => preso.Local.held == 0, "pena normal conclui");
                 Verificar(parceiro.FugaPrisao == null && l.Host.fugaEmCurso == null, "queda não recria sessão antiga");
             }
+            using (var l = new Laboratorio(3))
+            {
+                PrenderParaFuga(l);
+                var preso = l.salas[1];
+                var parceiro = l.salas[2];
+                float original = l.Par(1).HeldUntil;
+                preso.AcaoFugaPrisao(PedirFugaCoop);
+                l.Esperar(() => parceiro.FugaPrisao?.etapa == FugaCoopConvite, "convite aceito no pátio");
+                l.Posicionar(2, TerminalParceiroFuga);
+                parceiro.AcaoFugaPrisao(AjudarFugaCoop);
+                l.Esperar(() => parceiro.FugaPrisao?.etapa == FugaCoopReles, "parceiro pode desistir antes de abrir");
+                parceiro.AcaoFugaPrisao(CancelarFugaCoop);
+                l.Esperar(() => l.Host.fugaEmCurso == null && preso.FugaPrisao == null &&
+                    parceiro.FugaPrisao == null, "desistência durante os relés confirmada para ambos");
+                Verificar(l.Par(1).HeldUntil == original && parceiro.Local.wantedLevel == 0,
+                    "desistência não alonga a pena nem cria perseguição");
+            }
             using (var l = new Laboratorio(2))
             {
                 PrenderParaFuga(l);
@@ -209,6 +235,19 @@ namespace CostaLivre
                 Verificar(l.Par(1).HeldUntil == original && preso.FugaPrisao == null,
                     "retomada do preso não conserva extensão do convite");
                 l.Esperar(() => preso.Local.held == 0, "volta ao regime normal");
+            }
+            using (var l = new Laboratorio(2))
+            {
+                PrenderParaFuga(l);
+                var preso = l.salas[1];
+                preso.AcaoFugaPrisao(PedirFugaCoop);
+                l.Esperar(() => preso.FugaPrisao?.etapa == FugaCoopConvite, "prazo da tentativa confirmado");
+                float novoPrazo = l.Agora + 7f;
+                // Uma nova sentença vem da autoridade de detenção, não do convite anterior.
+                l.Par(1).HeldUntil = novoPrazo;
+                l.Esperar(() => l.Host.fugaEmCurso == null && preso.FugaPrisao == null, "prazo do convite perde a autoridade");
+                Verificar(l.Par(1).HeldUntil == novoPrazo && preso.Local.held > 0,
+                    "cancelar a tentativa antiga não substitui uma nova detenção");
             }
         }
     }

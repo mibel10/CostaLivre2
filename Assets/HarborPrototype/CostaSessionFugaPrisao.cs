@@ -178,14 +178,18 @@ namespace CostaLivre
         private static bool MesmoGrupoFuga(Peer preso, Peer ajudante) =>
             preso != ajudante && (preso.Pose.squad <= 0 || preso.Pose.squad == ajudante.Pose.squad);
 
+        private static bool PodeCancelarFuga(FugaEmCurso f, Peer peer) =>
+            (f.Etapa is FugaCoopConvite or FugaCoopReles && f.Preso == peer) ||
+            (f.Etapa == FugaCoopReles && f.Parceiro == peer);
+
         private bool ReceberFugaPrisao(Peer peer, Frame msg, float now)
         {
             if (msg.type != "fuga_prisao") return false;
-            // O primeiro toque em Cancelar já pode chegar antes do fim do intervalo de Pedir.
-            // Só o próprio preso, no convite atual, tem direito a essa transição única.
-            bool cancelaConvite = msg.index == CancelarFugaCoop && fugaEmCurso is { Etapa: FugaCoopConvite } convite &&
-                convite.Preso == peer && convite.Rodada == msg.amount;
-            if (HostUsesChaosRounds || peer.FugaSolo != null || !AptoFuga(peer) || (now < peer.ProximaAcaoFugaPrisao && !cancelaConvite) ||
+            // A dupla pode desistir antes da abertura. O pedido pertence
+            // à rodada atual e não espera o cooldown de aceitar/confirmar.
+            bool cancelaAgora = msg.index == CancelarFugaCoop && fugaEmCurso is { } ativa &&
+                ativa.Rodada == msg.amount && PodeCancelarFuga(ativa, peer);
+            if (HostUsesChaosRounds || peer.FugaSolo != null || !AptoFuga(peer) || (now < peer.ProximaAcaoFugaPrisao && !cancelaAgora) ||
                 (uint)msg.index > CancelarFugaCoop) return true;
             peer.ProximaAcaoFugaPrisao = now + .28f;
             AvancarFugaPrisao(now);
@@ -207,14 +211,15 @@ namespace CostaLivre
             if (f == null || f.Rodada != msg.amount) return true;
             if (msg.index == CancelarFugaCoop)
             {
-                if (f.Etapa == FugaCoopConvite && f.Preso == peer)
+                if (PodeCancelarFuga(f, peer))
                     FecharFugaPrisao(sucesso: false, avisar: true);
                 return true;
             }
             if (msg.index == AjudarFugaCoop)
             {
                 if (f.Etapa != FugaCoopConvite || now < peer.HeldUntil || now < peer.DoorUntil ||
-                    !MesmoGrupoFuga(f.Preso, peer) || !Near(peer.Pose.pos, TerminalParceiroFuga, 2.1f)) return true;
+                    !MesmoGrupoFuga(f.Preso, peer) || peer.Bag.Count > 0 || peer.Pose.wantedLevel > 0 ||
+                    !Near(peer.Pose.pos, TerminalParceiroFuga, 2.1f)) return true;
                 f.Parceiro = peer;
                 f.Etapa = FugaCoopReles;
                 f.Prazo = now + 12f;
@@ -235,6 +240,10 @@ namespace CostaLivre
             f.Preso.ArrestAfter = Mathf.Max(f.Preso.ArrestAfter, now + 6f);
             f.Etapa = FugaCoopSaida;
             f.Prazo = now + 40f;
+            // Ocorrência do jogo, com as mesmas regras de alerta, busca e
+            // perda de procura usadas no resto da sala. Não empilha estrelas.
+            if (f.Preso.Pose.wantedLevel == 0) RaiseHeat(f.Preso, now, combat: false);
+            if (f.Parceiro.Pose.wantedLevel == 0) RaiseHeat(f.Parceiro, now, combat: false);
             SetNotice(f.Preso, AvisoFugaLiberada);
             SetNotice(f.Parceiro, AvisoFugaLiberada);
             return true;
@@ -246,16 +255,20 @@ namespace CostaLivre
             if (f == null) return;
             bool aPe = f.Etapa != FugaCoopSaida;
             if (HostUsesChaosRounds || now >= f.Prazo || !AptoFuga(f.Preso, aPe) ||
-                f.Etapa == FugaCoopSaida && now < f.Preso.HeldUntil ||
+                (aPe ? f.Preso.HeldUntil != f.Prazo || !Near(f.Preso.Pose.pos, Holding, 1.4f)
+                    : now < f.Preso.HeldUntil) ||
                 f.Parceiro != null && (!AptoFuga(f.Parceiro, aPe) || now < f.Parceiro.HeldUntil ||
                     !MesmoGrupoFuga(f.Preso, f.Parceiro)) ||
-                f.Etapa == FugaCoopReles && !Near(f.Parceiro.Pose.pos, TerminalParceiroFuga, 3.2f))
+                f.Etapa == FugaCoopReles && (f.Parceiro.Bag.Count > 0 || f.Parceiro.Pose.wantedLevel > 0 ||
+                    !Near(f.Parceiro.Pose.pos, TerminalParceiroFuga, 3.2f)))
             {
                 FecharFugaPrisao(sucesso: false, avisar: true);
                 return;
             }
             if (f.Etapa != FugaCoopSaida) return;
-            if (!Near(f.Preso.Pose.pos, EncontroFugaCoop, 3.4f) ||
+            // A saída autoritativa exige que a dupla fique junta e livre de
+            // procura durante toda a janela. Reaparecer na busca zera só a janela.
+            if (AindaProcuradosNaFuga(f) || !Near(f.Preso.Pose.pos, EncontroFugaCoop, 3.4f) ||
                 !Near(f.Parceiro.Pose.pos, EncontroFugaCoop, 3.4f))
             {
                 f.JuntosDesde = -1f;
@@ -265,12 +278,15 @@ namespace CostaLivre
             if (now - f.JuntosDesde >= .65f) FecharFugaPrisao(sucesso: true, avisar: true);
         }
 
+        private static bool AindaProcuradosNaFuga(FugaEmCurso fuga) =>
+            fuga.Preso.Pose.wantedLevel > 0 || fuga.Parceiro.Pose.wantedLevel > 0;
+
         private void FecharFugaPrisao(bool sucesso, bool avisar)
         {
             var f = fugaEmCurso;
             if (f == null) return;
             fugaEmCurso = null;
-            if (f.Etapa != FugaCoopSaida)
+            if (f.Etapa != FugaCoopSaida && f.Preso.HeldUntil == f.Prazo)
             {
                 f.Preso.HeldUntil = f.PenaOriginal;
                 // Se o convite durou mais que a pena, a proteção inicial pode ter acabado
@@ -295,7 +311,10 @@ namespace CostaLivre
             vista.etapa = f.Etapa;
             vista.preso = preso;
             vista.segundos = Mathf.Clamp(Mathf.CeilToInt(f.Prazo - now), 0, 44);
-            vista.confirmou = f.Etapa == FugaCoopReles && (preso ? f.PresoConfirmou : f.ParceiroConfirmou);
+            // Neste estágio a flag existente é o bloqueio do encontro;
+            // clientes anteriores só a consultavam em FugaCoopReles.
+            vista.confirmou = f.Etapa == FugaCoopSaida ? AindaProcuradosNaFuga(f) :
+                f.Etapa == FugaCoopReles && (preso ? f.PresoConfirmou : f.ParceiroConfirmou);
             return vista;
         }
 
@@ -306,7 +325,7 @@ namespace CostaLivre
         {
             AvisoFugaDispensada => L("Jailbreak attempt ended. No extra detention.", "Tentativa de fuga encerrada, sem detenção extra."),
             AvisoFugaConcluida => L("Jailbreak complete. Both players reached the meeting point.", "Fuga concluída. A dupla chegou ao ponto de encontro."),
-            AvisoFugaLiberada => L("Lock released. Meet outside the yard.", "Trava liberada. Encontrem-se fora do pátio."),
+            AvisoFugaLiberada => L("Lock released. Lose the patrol, then meet outside.", "Trava liberada. Despistem a patrulha e encontrem-se fora."),
             AvisoFugaSoloGanha => L("Solo jailbreak complete.", "Fuga solo concluída."),
             AvisoFugaSoloCela => L("Cell open. Head to the yard relay.", "Cela liberada. Vá até o relé do pátio."),
             AvisoFugaSoloPatio => L("Relay active. Reach the exit on foot.", "Relé ativo. Vá a pé até a saída."),
@@ -348,7 +367,11 @@ namespace CostaLivre
                 CostaSession.FugaCoopReles => f.confirmou ?
                     L($"Jailbreak · Other player’s turn ({f.segundos}s)", $"Fuga · Falta o outro jogador ({f.segundos}s)") :
                     L($"Jailbreak · Sync your relay ({f.segundos}s)", $"Fuga · Sincronize seu relé ({f.segundos}s)"),
-                _ => L($"Jailbreak · Meet outside ({f.segundos}s)", $"Fuga · Encontrem-se fora ({f.segundos}s)")
+                _ => f.confirmou
+                    ? session.Local.wantedLevel > 0
+                        ? L($"Jailbreak · Lose the patrol ({f.segundos}s)", $"Fuga · Despiste a patrulha ({f.segundos}s)")
+                        : L($"Jailbreak · Partner still wanted ({f.segundos}s)", $"Fuga · Parceiro ainda procurado ({f.segundos}s)")
+                    : L($"Jailbreak · Meet outside ({f.segundos}s)", $"Fuga · Encontrem-se fora ({f.segundos}s)")
             };
         }
 
@@ -360,7 +383,8 @@ namespace CostaLivre
             if (f == null) return session.PodePedirFugaPrisao ? CostaSession.PedirFugaCoop : -1;
             bool pertoDoRele = PertoReleFuga();
             if (f.etapa == CostaSession.FugaCoopConvite)
-                return f.preso ? CostaSession.CancelarFugaCoop : pertoDoRele ? CostaSession.AjudarFugaCoop : -1;
+                return f.preso ? CostaSession.CancelarFugaCoop :
+                    pertoDoRele && session.Local.wantedLevel == 0 && session.Bag.Count == 0 ? CostaSession.AjudarFugaCoop : -1;
             if (f.etapa == CostaSession.FugaCoopReles && !f.confirmou && (f.preso || pertoDoRele))
                 return CostaSession.ConfirmarFugaCoop;
             return -1;
@@ -383,12 +407,23 @@ namespace CostaLivre
                 return solo.etapa == CostaSession.FugaSoloPatio && PertoReleFuga()
                     ? L($"{usar} Activate relay", $"{usar} Ativar relé") : "";
             }
+            if (session.FugaPrisao is { etapa: CostaSession.FugaCoopReles } reles)
+            {
+                string cancelar = NomeDoAtalho(2, "Roll", "Rolar");
+                string sair = L($"{cancelar} Cancel attempt", $"{cancelar} Cancelar tentativa");
+                return reles.confirmou || ComandoFugaDaSala() != CostaSession.ConfirmarFugaCoop ? sair :
+                    L($"{usar} Sync relay · ", $"{usar} Sincronizar relé · ") + sair;
+            }
+            if (session.FugaPrisao is { etapa: CostaSession.FugaCoopConvite, preso: false } &&
+                PertoReleFuga() && (session.Local.wantedLevel > 0 || session.Bag.Count > 0))
+                return L("Lose the wanted level and leave the loot before joining.",
+                    "Fique sem nível de procurado e deixe o saque antes de ajudar.");
             return ComandoFugaDaSala() switch
             {
                 CostaSession.PedirFugaCoop => session.SalaTemFugaSolo
                     ? L($"{pular} Escape solo · {usar} Call help", $"{pular} Fugir solo · {usar} Chamar ajuda")
                     : L($"{usar} Request jailbreak help", $"{usar} Pedir ajuda pra fugir"),
-                CostaSession.AjudarFugaCoop => L($"{usar} Help with the jailbreak", $"{usar} Ajudar na fuga"),
+                CostaSession.AjudarFugaCoop => L($"{usar} Help and face a pursuit", $"{usar} Ajudar e encarar uma perseguição"),
                 CostaSession.ConfirmarFugaCoop => L($"{usar} Sync relay", $"{usar} Sincronizar relé"),
                 CostaSession.CancelarFugaCoop => L($"{usar} Cancel and serve time", $"{usar} Cancelar e cumprir a pena"),
                 _ => ""
@@ -417,6 +452,12 @@ namespace CostaLivre
                 Pressed(jump, CostaTouch.Control.Jump))
             {
                 session.AcaoFugaSolo(CostaSession.IniciarFugaSolo);
+                return true;
+            }
+            if (session.FugaPrisao is { etapa: CostaSession.FugaCoopReles } &&
+                Pressed(roll, CostaTouch.Control.Roll))
+            {
+                session.AcaoFugaPrisao(CostaSession.CancelarFugaCoop);
                 return true;
             }
             int acao = ComandoFugaDaSala();

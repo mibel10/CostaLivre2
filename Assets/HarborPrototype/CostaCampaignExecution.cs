@@ -408,6 +408,20 @@ namespace CostaLivre
             return true;
         }
 
+        // Slots legados podem desserializar a execução ausente como um objeto vazio.
+        private static bool MarcoSemExecucao(State execucao) =>
+            execucao == null || string.IsNullOrEmpty(execucao.node) && string.IsNullOrEmpty(execucao.runId) &&
+                execucao.version <= Version && execucao.edicao <= 1 && execucao.stage == 0 &&
+                execucao.outcome == Outcome.Active && (execucao.guards?.Length ?? 0) == 0;
+
+        internal static int EtapaDoMarco(CostaCampaign.Node node, State estado)
+        {
+            if (node == null) return -1;
+            if (MarcoSemExecucao(estado)) return 0;
+            var salvo = AtualizarEtapas(estado, node);
+            return Valid(salvo, node) ? salvo.stage : -1;
+        }
+
         // Não importa o prazo do host nem reproduz uma tela de falha ao abrir um
         // slot. Recomece só a etapa interrompida, sem alterar o registro original.
         internal static State RetomadaSolo(CostaCampaign.Node node, State gravado)

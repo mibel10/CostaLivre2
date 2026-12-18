@@ -27,7 +27,9 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 04/01: Infiltração e furtividade. Rotas discretas do Hotel Atlântico no solo e na sala; teste no Player pendente.
 - [x] 05/01: Grandes assaltos em múltiplas etapas. Grande Golpe com painel e rádio jogável; teste no Player pendente.
 - [x] 06/01: Ensaio solo do Palco da Orla. Teste no Player pendente.
-- [ ] 07/01: Cutscenes, diálogos, checkpoints e finais.
+- [x] 07/01: Cenas e diálogos sincronizados; confirmação de checkpoint, replay do final registrado e epílogo solo em três paradas. Código e bancadas concluídos.
+
+**Validação final da Fase 3:** build no Unity e roteiro de Play registrados em PENDENCIAS.md; ainda não realizados.
 
 ## Fases seguintes (ver cronograma no Notion)
 - Fase 4 (08–14/01): Multiplayer 2.0.

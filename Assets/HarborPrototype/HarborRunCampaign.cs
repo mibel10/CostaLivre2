@@ -1048,6 +1048,22 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
+            campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
+            campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
+            if (suspendedCampaign == null && pagina == PaginaDiario.Retomada)
+            {
+                if (IsSinglePlayer) DesenharConfirmacaoDaRetomada(node);
+                else VoltarPaginaDoDiario();
+                EndServiceFrame();
+                return;
+            }
+            var finalRegistrado = campaign.DesfechoRegistrado(progress);
+            if (suspendedCampaign == null && pagina == PaginaDiario.Desfecho)
+            {
+                DesenharDesfechoRegistrado(finalRegistrado, progress);
+                EndServiceFrame();
+                return;
+            }
             if (suspendedCampaign == null && pagina == PaginaDiario.PlanoGrandeGolpe)
             {
                 DesenharPlanoDoGrandeGolpe(node, progress);
@@ -1132,7 +1148,10 @@ namespace CostaLivre
             }
             if (!session.Online && CostaUi.Button(new Rect(18, 401, 221, 28), L("Replays & extras", "Replays e extras"), serviceButton))
                 diario.Abrir(PaginaDiario.Repeticoes);
-            if (!session.Online && CostaUi.Button(new Rect(250, 401, 195, 28),
+            if (finalRegistrado != null && CostaUi.Button(new Rect(250, 401, 145, 28),
+                L("Your ending", "Seu final"), serviceButton))
+                diario.Abrir(PaginaDiario.Desfecho);
+            else if (finalRegistrado == null && !session.Online && CostaUi.Button(new Rect(250, 401, 195, 28),
                 L("Chapter recap", "Resumo do capítulo"), serviceButton))
                 diario.Abrir(PaginaDiario.Resumo);
             if (CostaUi.Button(new Rect(442, 45, 153, 35), L("Contacts", "Contatos"), serviceButton))
@@ -1279,7 +1298,11 @@ namespace CostaLivre
                                         transitions.Begin(L("Mission complete", "Missão concluída"), 4.2f, .19f,
                                             L($"{node.Title}\n{etapas} stages  ·  +{saldo}", $"{node.Title}\n{etapas} etapas  ·  +{saldo}"));
                                 }
-                                cenaPendente = campaign.Current(CampaignProgress);
+                                var destino = campaign.Current(CampaignProgress);
+                                // O epílogo já é o fecho da história. A cena do final
+                                // fica no diário, sem tocar de novo automaticamente.
+                                cenaPendente = destino.ending != 0 && node.id.StartsWith("calado_epilogo_", System.StringComparison.Ordinal)
+                                    ? null : destino;
                             }
                             else
                                 ShowWorldNotice(L("Campaign could not be saved.", "Não foi possível salvar a campanha."));
@@ -1288,17 +1311,9 @@ namespace CostaLivre
                     GUI.enabled = true;
                 }
             }
-            if (!session.Online && !jobs.InProgress && jobs.Account.checkpoint?.node == node.id &&
+            if (IsSinglePlayer && !jobs.InProgress && jobs.Account.checkpoint?.node == node.id &&
                 CostaUi.Button(new Rect(456, 401, 139, 28), L("Reload save", "Recarregar save"), serviceButton))
-            {
-                // Primeiro valide a posição salva. Se estiver ocupada, a etapa e
-                // os objetivos atuais continuam intactos, inclusive na tela.
-                if (!progressoOcupado && RestoreCheckpoint())
-                    CloseOverlay();
-                else
-                    ShowWorldNotice(L("Could not reload the checkpoint. Your progress was kept.",
-                        "Não foi possível recarregar o checkpoint. Seu progresso foi mantido."));
-            }
+                AbrirConfirmacaoDaRetomada(node);
             EndServiceFrame();
         }
     }

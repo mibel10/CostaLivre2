@@ -1,5 +1,12 @@
 # PROGRESS — Costa Livre 2
 
+## 07/01 — Fechamento da campanha
+- Ao voltar de segundo plano, a cutscene reposiciona a dublagem no relógio da legenda e só então reproduz; em salas segue o relógio do anfitrião. Um WAV que ainda carrega não segura o ajuste de volume das outras falas.
+- **Diário → Seu final** resume o desfecho registrado e deixa rever sua cena em solo a pé, em segurança, sem outra decisão ou prêmio. Liberdade, Império e Queda preservam suas consequências no pós-jogo.
+- **Uma Última Volta** volta a estar acessível no catálogo principal: cais, praça e mirante. O epílogo solo conserva o final em cada carregamento, inclusive de saves antigos, e não paga nem toca a cena final de novo ao terminar.
+- **Recarregar save** mostra o número de etapas gravadas e exige confirmação. Proteções rejeitam marco de outro capítulo, versão incompatível e retomada durante gravação ou em situação insegura. Não há mudança de formato do save nem no protocolo.
+- Bancadas: 610 verificações de campanha, 57.440 de animação e legendas, oito cenários de rede, cinco compilações de referência. Catálogo dos finais: seis WAVs e legendas PT/EN. Sem build nova ou teste em Player.
+
 ## 06/01 — Missões especiais
 - Em Diário → Replays e extras, o Palco da Orla ganhou ensaio solo de 24 batidas, com percussão, baixo ou teclas, usando as notas do palco existente. O show multiplayer continua separado, com seu placar original.
 - O ensaio pausa o mundo sem avançar a história. O áudio local é liberado ao sair. O protagonista padrão usa a malha Calado; nenhuma etapa da campanha, carteira ou protocolo mudou.

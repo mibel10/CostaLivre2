@@ -188,7 +188,7 @@ namespace CostaLivre
                 return capitulo;
             }
 
-            return new CostaCampaign(InicioLiberdade, new[]
+            return new CostaCampaign(InicioLiberdade, ComEpilogo(new[]
             {
                 Capitulo(1, "beco", "Last Fare", "Última Corrida", "Duda",
                     "Rafa, take one last fare as cover. I'll watch the sedan. Rui knows whose pass that is.",
@@ -299,7 +299,7 @@ namespace CostaLivre
                 Ending("cl2_liberdade", 2, "Freedom", "Liberdade", "Duda", "The files went public. Your last fare is paid.", "Os arquivos vieram a público. Sua última corrida está paga."),
                 Ending("cl2_imperio", 1, "Empire", "Império", "Duda", "The harbor answers to you now.", "Agora é você quem manda no porto."),
                 Ending("cl2_queda", 3, "Downfall", "Queda", "Duda", "Nobody answered the last call. The crew is gone.", "Ninguém atendeu à última chamada. A equipe acabou.")
-            });
+            }));
         }
 
         internal const string MareDeTinta = "cl2_mare_de_tinta";
@@ -784,6 +784,20 @@ namespace CostaLivre
             mirante.alternateSpeaker = "Duda";
             mirante.alternateEn = "Duda: No one's expecting you down there. Stay a minute, then go where you want.";
             mirante.alternatePt = "Duda: Ninguém tá te esperando lá embaixo. Fica mais um minuto e depois vai pra onde quiser.";
+            if (rei == "cl2_imperio")
+            {
+                // O jogador pode ter chegado sem Rui ou Lia. Só atribuir
+                // falas a contatos que o desfecho não contradiz.
+                cais.speaker = "Estivador";
+                cais.responseEn = "Dockworker: The shifts are back. Who keeps the books now?";
+                cais.responsePt = "Estivador: Os turnos voltaram. Mas quem fica com os livros agora?";
+                cais.alternateSpeaker = "Estivador";
+                cais.alternateEn = "Dockworker: First shift with the books open. Anyone can read them now.";
+                cais.alternatePt = "Estivador: Primeiro turno com as contas abertas. Agora qualquer um pode ler.";
+                mirante.speaker = "Duda";
+                mirante.responseEn = "Duda: Look at those lights. Tomorrow, someone has to answer for what's happening down there.";
+                mirante.responsePt = "Duda: Olha essas luzes. Amanhã alguém vai ter que responder pelo que acontece lá embaixo.";
+            }
             const string segunda = "calado_epilogo_praca", ultima = "calado_epilogo_mirante";
             var epilogo = new[]
             {

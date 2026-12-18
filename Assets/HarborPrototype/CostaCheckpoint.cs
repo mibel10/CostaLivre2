@@ -382,15 +382,8 @@ namespace CostaLivre
                 return false;
             // Nunca descarte silenciosamente uma etapa inválida para regressar ao
             // começo do capítulo, nem tente interpretar uma edição futura.
-            if (!livre && saved.execution is { } execucao)
-            {
-                // JsonUtility pode preencher uma referência ausente nos slots antigos.
-                bool vazia = string.IsNullOrEmpty(execucao.node) && string.IsNullOrEmpty(execucao.runId) &&
-                    execucao.version <= CostaCampaignExecution.Version && execucao.edicao <= 1 && execucao.stage == 0 &&
-                    execucao.outcome == CostaCampaignExecution.Outcome.Active && (execucao.guards?.Length ?? 0) == 0;
-                if (!vazia && CostaCampaignExecution.RetomadaSolo(CampanhaAtual.Current(jobs.Account.campaign), execucao) == null)
-                    return false;
-            }
+            if (!livre && CostaCampaignExecution.EtapaDoMarco(CampanhaAtual.Current(jobs.Account.campaign), saved.execution) < 0)
+                return false;
 
             Physics.SyncTransforms();
             bool pontoMudou = false;

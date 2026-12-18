@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação da Fase 3 no Player (07/01)
+- Gerar uma build da revisão final quando solicitado. Em três perfis, chegar a Liberdade, Império e Queda, rever cada cena no diário e concluir cais, praça e mirante. Reabrir o jogo entre as paradas e conferir o final, preços e saldo.
+- Recarregar um checkpoint com mouse, toque e controle: cancelar, confirmar em segurança e tentar com a posição obstruída. Conferir que não há progresso perdido ao cancelar ou rejeitar o marco. Testar cenas com Alt+Tab, perda de foco no celular, pulo e reconexão em host + cliente.
+- O inventário confirma os seis WAVs dos finais e PT/EN. Há oito pontos de recado anteriores sem dublagem vinculada (sete no tutorial da balsa, um no rádio do Grande Golpe). Os novos contatos do epílogo têm texto PT/EN; não foram adicionados WAVs. Não foi possível verificar a mixagem ou renderização em Unity.
+
 ## Validação no Player (06/01)
 - Abrir o Ensaio do Palco da Orla em uma build. Conferir áudio, três instrumentos, recorde e controles de teclado, toque e gamepad; fechar no meio e conferir a volta ao diário.
 - Conferir a malha Calado na campanha e no modo livre, incluindo troca de figurino. As bancadas não renderizam nem tocam o áudio da Unity.

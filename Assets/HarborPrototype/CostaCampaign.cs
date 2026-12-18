@@ -110,7 +110,6 @@ namespace CostaLivre
         internal const int RotaCooperativa = 1 << 20;
         internal const int RotaOficina = 1 << 21;
         internal const string InicioEpilogo = "calado_epilogo_cais";
-        private const string EpilogoMirante = "calado_epilogo_mirante";
         internal const int EpilogoRei = 1 << 24;
         internal const int EpilogoCostaLimpa = 1 << 25;
         internal const int EpilogoFantasma = 1 << 26;
@@ -478,33 +477,38 @@ namespace CostaLivre
                 mechanic += escolha.mechanic;
                 inspector += escolha.inspector;
             }
+            int flagsAnteriores = progress.flags;
             progress.flags = flags;
             progress.journalist = Math.Clamp(journalist, 0, tetoJournalist);
             progress.mechanic = Math.Clamp(mechanic, 0, tetoMechanic);
             progress.inspector = Math.Clamp(inspector, 0, tetoInspector);
 
-            if (node.id == EpilogoMirante && (flags & (EpilogoRei | EpilogoCostaLimpa | EpilogoFantasma)) == 0)
+            if (node.id.StartsWith("calado_epilogo_", StringComparison.Ordinal))
             {
-                // Sem a flag sintética de IniciarEpilogo nenhuma escolha do mirante abre;
-                // o final de origem se recupera da decisão que levou ao nó final.
-                int desfecho = 0;
-                foreach (string id in decisoes)
-                    if (nodes.TryGetValue(escolhas[id].next, out Node destino) && destino.ending is >= 1 and <= 3)
-                    {
-                        desfecho = destino.ending switch
+                string final = CostaCampaignConsequences.FinalConfirmado(progress, legado: flagsAnteriores);
+                int desfecho = final switch
+                {
+                    "cl2_imperio" => EpilogoRei,
+                    "cl2_liberdade" => EpilogoCostaLimpa,
+                    "cl2_queda" => EpilogoFantasma,
+                    _ => 0
+                };
+                if (desfecho == 0)
+                {
+                    // Catálogos legados ainda podem usar outros IDs de final.
+                    foreach (string id in decisoes)
+                        if (nodes.TryGetValue(escolhas[id].next, out Node destino) && destino.ending is >= 1 and <= 3)
                         {
-                            1 => EpilogoRei,
-                            2 => EpilogoCostaLimpa,
-                            _ => EpilogoFantasma
-                        };
-                        break;
-                    }
+                            desfecho = destino.ending switch { 1 => EpilogoRei, 2 => EpilogoCostaLimpa, _ => EpilogoFantasma };
+                            break;
+                        }
+                }
                 if (desfecho == 0)
                 {
                     Reiniciar(progress);
                     return progress;
                 }
-                progress.flags |= desfecho;
+                progress.flags = flags & ~(EpilogoRei | EpilogoCostaLimpa | EpilogoFantasma) | desfecho;
             }
 
             var adaptada = CostaCampaignExecution.AtualizarEtapas(progress.execution, node);
@@ -578,6 +582,12 @@ namespace CostaLivre
         internal Node Current(Progress progress)
         {
             return progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
+        }
+
+        internal Node DesfechoRegistrado(Progress progress)
+        {
+            string id = CostaCampaignConsequences.FinalConfirmado(progress);
+            return id != null && nodes.TryGetValue(id, out Node final) && final.ending != 0 ? final : null;
         }
 
         internal bool PodeIniciarPorto(Progress progress)

@@ -43,11 +43,45 @@ namespace CostaLivre
             (capitulo switch { 3 => Nando, 7 => Tripulacao, 9 => Escuta, 12 => Lia, 14 => Testemunhas, _ => 0 }) *
                 (equipe ? 1 : 2);
 
+        internal static string FinalConfirmado(CostaCampaign.Progress p, int? legado = null)
+        {
+            string atual = p?.node;
+            if (atual is "cl2_liberdade" or "cl2_imperio" or "cl2_queda") return atual;
+            if (atual == null || (!atual.StartsWith("calado_epilogo_", StringComparison.Ordinal) &&
+                !atual.StartsWith("porto_", StringComparison.Ordinal))) return null;
+            string final = null;
+            // Histórico antigo ainda basta. Flags de aliança em capítulos ativos
+            // não são resultado, e escolhas contraditórias não liberam outro final.
+            foreach (string id in p.decisions ?? Array.Empty<string>())
+            {
+                string destino = id switch
+                {
+                    "cl2_publicar" => "cl2_liberdade",
+                    "cl2_assumir" => "cl2_imperio",
+                    "cl2_perder" => "cl2_queda",
+                    _ => null
+                };
+                if (destino == null) continue;
+                if (final != null && final != destino) return null;
+                final = destino;
+            }
+            if (final != null || !atual.StartsWith("calado_epilogo_", StringComparison.Ordinal)) return final;
+            // Marco antigo gravado ao iniciar o epílogo sem a lista de escolhas.
+            int marca = (legado ?? p.flags) & (CostaCampaign.EpilogoRei | CostaCampaign.EpilogoCostaLimpa | CostaCampaign.EpilogoFantasma);
+            return marca switch
+            {
+                CostaCampaign.EpilogoRei => "cl2_imperio",
+                CostaCampaign.EpilogoCostaLimpa => "cl2_liberdade",
+                CostaCampaign.EpilogoFantasma => "cl2_queda",
+                _ => null
+            };
+        }
+
         internal static bool LiaDisponivel(CostaCampaign.Progress p) =>
-            p?.node != "cl2_queda" && Decided(p, "cl2_12_equipe") && Decided(p, "cl2_09_equipe");
+            FinalConfirmado(p) != "cl2_queda" && Decided(p, "cl2_12_equipe") && Decided(p, "cl2_09_equipe");
 
         internal static bool RuiDisponivel(CostaCampaign.Progress p) =>
-            p?.node != "cl2_queda" && Decided(p, "cl2_12_negocio");
+            FinalConfirmado(p) != "cl2_queda" && Decided(p, "cl2_12_negocio");
 
         internal static bool? Desfecho(string id, CostaCampaign.Progress p)
         {
@@ -62,7 +96,7 @@ namespace CostaLivre
 
         internal static string Equipe(CostaCampaign.Progress p)
         {
-            if (p?.node == "cl2_queda") return L("Crew disbanded", "Equipe dissolvida");
+            if (FinalConfirmado(p) == "cl2_queda") return L("Crew disbanded", "Equipe dissolvida");
             string nomes = "Duda";
             if (Decided(p, "cl2_03_equipe")) nomes += " · Nando";
             if (Decided(p, "cl2_07_equipe")) nomes += " · Célia";
@@ -72,7 +106,7 @@ namespace CostaLivre
             return nomes;
         }
 
-        internal static string ConsequenciaFinal(CostaCampaign.Progress p) => p?.node switch
+        internal static string ConsequenciaFinal(CostaCampaign.Progress p) => FinalConfirmado(p) switch
         {
             "cl2_liberdade" => L("Witnesses reopen the docks. Local prices fall.", "As testemunhas reabrem o cais. Os preços locais caem."),
             "cl2_imperio" => L("The docks are yours. Outlying districts charge more.", "O cais é seu. Os outros bairros cobram mais."),
@@ -109,7 +143,7 @@ namespace CostaLivre
 
         // Reputação projetada a partir de escolhas já gravadas. Saves antigos recuperam
         // o mesmo valor do histórico, sem criar uma segunda fonte que possa duplicar bônus.
-        internal static int ReputacaoRegional(CostaCampaign.Progress progress, int regiao) => progress?.node switch
+        internal static int ReputacaoRegional(CostaCampaign.Progress progress, int regiao) => FinalConfirmado(progress) switch
         {
             "cl2_liberdade" => regiao == 0 ? 3 : 2,
             "cl2_imperio" => regiao == 0 ? 2 : -1,

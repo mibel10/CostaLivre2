@@ -156,6 +156,85 @@ static class Program
             progresso.decisions.Length == 0 && progresso.flags == 0, "Rota discreta ainda exige a etapa do terminal e não cria prêmio");
     }
 
+    static void TestarFechamento(Campaign campanha)
+    {
+        foreach (var (decisao, destino, precoCentro, precoLonge) in new[]
+        {
+            ("cl2_publicar", "cl2_liberdade", -.045f, -.03f),
+            ("cl2_assumir", "cl2_imperio", -.03f, .015f),
+            ("cl2_perder", "cl2_queda", .03f, .03f)
+        })
+        {
+            var novo = new Campaign.Progress { node = "cl2_16", decisions = new[] { decisao } };
+            Check(campanha.DesfechoRegistrado(novo) == null, "Escolha não antecipa cena durante o capítulo");
+            novo.node = destino;
+            var final = campanha.DesfechoRegistrado(novo);
+            Check(final?.id == destino && final.ending != 0, "Desfecho confirmado");
+            Check(campanha.DesfechoRegistrado(new Campaign.Progress { node = destino }) == final,
+                "Save antigo sem histórico ainda reconhece final atual");
+            var ledger = new CostaLedger();
+            var conta = new CostaLedger.Account { campaign = novo };
+            var marco = new CostaCheckpoint { node = destino };
+            Check(campanha.IniciarEpilogo(ledger, conta, marco) && conta.cash == 4500 && ledger.Writes == 1,
+                "Epílogo muda o nó sem repagar o final");
+            foreach (string no in new[] { conta.campaign.node, "calado_epilogo_mirante", Campaign.InicioPorto, "porto_final_coop" })
+            {
+                var pos = conta.campaign.Copy();
+                pos.node = no;
+                Check(campanha.DesfechoRegistrado(pos) == final, "Apenas o final confirmado continua acessível no pós-jogo");
+                Check(MathF.Abs(CostaCampaignConsequences.FatorDeReputacao(pos, 0) - (1 + precoCentro)) < .00001f &&
+                    MathF.Abs(CostaCampaignConsequences.FatorDeReputacao(pos, 2) - (1 + precoLonge)) < .00001f,
+                    "Preços não perdem a consequência ao sair do nó final");
+                Check(CostaCampaignConsequences.ConsequenciaFinal(pos) == CostaCampaignConsequences.ConsequenciaFinal(novo) &&
+                    pos.decisions.Length == 1, "Rever não edita roteiro nem histórico");
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                conta.campaign = campanha.PrepararProgresso(conta.campaign);
+                var ep = campanha.Current(conta.campaign);
+                Check(ep.soloOnly && ep.stages.Length == 1 && campanha.DesfechoRegistrado(conta.campaign) == final,
+                    "Epílogo retoma o mesmo desfecho a cada carregamento");
+                Check(Campaign.StagePoint(ep, ep.stages[0], out var local), "Contato tem destino no mapa");
+                var jornada = new Execution(ep);
+                Tick(jornada, conta.campaign, Actor(local), use: true);
+                Tick(jornada, conta.campaign, Actor(local));
+                jornada.Saved();
+                int[] opcoes = Enumerable.Range(0, ep.choices.Length)
+                    .Where(n => Campaign.Available(ep.choices[n], conta.campaign)).ToArray();
+                Check(jornada.Ready && opcoes.Length == 1, "Só há uma saída válida, inclusive no mirante");
+                Check(campanha.TryAdvance(ledger, conta, opcoes[0], ep.id, 0, local, false, new CostaBag(),
+                    snapshot: new CostaCheckpoint { node = ep.id }, proof: jornada.Proof(conta.campaign)),
+                    "Contato confirmado e etapa gravada");
+            }
+            conta.campaign = campanha.PrepararProgresso(conta.campaign);
+            Check(conta.campaign.node == destino && conta.cash == 4500 && ledger.Writes == 4 &&
+                !campanha.PodeIniciarEpilogo(conta.campaign), "Fim correto sem segundo prêmio nem ciclo");
+
+        }
+
+        Check(campanha.DesfechoRegistrado(new Campaign.Progress { node = Campaign.InicioEpilogo,
+            decisions = new[] { "cl2_publicar", "cl2_perder" } }) == null, "Histórico contraditório não abre outra cena");
+        Check(campanha.DesfechoRegistrado(new Campaign.Progress { node = Campaign.InicioPorto }) == null,
+            "Rota antiga não inventa final novo");
+        var noAtual = campanha.Current(new Campaign.Progress { node = "cl2_15" });
+        var atual = new Execution(noAtual).Data;
+        Check(Execution.EtapaDoMarco(noAtual, null) == 0 &&
+            Execution.EtapaDoMarco(noAtual, new Execution.State()) == 0, "Checkpoint legado sem execução retoma início");
+        Check(Execution.EtapaDoMarco(noAtual, atual) == 0, "Checkpoint atual válido");
+        var outraEtapa = atual.Copy();
+        outraEtapa.stage = 1;
+        Check(Execution.EtapaDoMarco(noAtual, outraEtapa) == 1 && outraEtapa.stage == 1,
+            "Confirmar mostra a etapa certa sem mudar o registro");
+        outraEtapa.node = "cl2_11";
+        Check(Execution.EtapaDoMarco(noAtual, outraEtapa) == -1, "Checkpoint de outro capítulo não substitui o atual");
+        outraEtapa.node = noAtual.id;
+        outraEtapa.stage = noAtual.stages.Length + 1;
+        Check(Execution.EtapaDoMarco(noAtual, outraEtapa) == -1, "Etapa impossível não é apresentada nem restaurada");
+        outraEtapa.stage = 1;
+        outraEtapa.version = Execution.Version + 1;
+        Check(Execution.EtapaDoMarco(noAtual, outraEtapa) == -1, "Formato futuro rejeitado");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -166,6 +245,7 @@ static class Program
             "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         TestarElenco(liberdade);
+        TestarFechamento(liberdade);
         TestarFurtividadeDoHotel(liberdade);
         TestarPerseguicoesCinematicas(liberdade);
         var sinais = Enumerable.Range(0, 128).Select(i => Execution.SequenciaDoRadio(i.ToString("D32"))).ToArray();

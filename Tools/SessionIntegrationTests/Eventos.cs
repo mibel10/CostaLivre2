@@ -4,6 +4,36 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarVisitaBlitz31(RedeKcp rede = null)
+        {
+            using var lab = new Laboratorio(2, rede: rede);
+            var host = lab.Host;
+            var visitante = lab.salas[1];
+            var participante = lab.Par(1);
+            var diretor = host.diretorEventosHost;
+            int saldo = visitante.Cash;
+            diretor.Forcar(TipoEventoCidade.BlitzPolicial, 4f);
+            var centro = new Vector3(diretor.X, diretor.Y, diretor.Z);
+            var fora = centro + Vector3.right * 33f;
+            lab.Posicionar(0, centro + Vector3.left * 33f);
+            lab.Posicionar(1, fora);
+            lab.Esperar(() => visitante.EventoCidadeRecebido?.sequence == diretor.Sequencia, "ocorrência recebida");
+            Verificar(!host.ConfirmarObjetivoDoEvento(participante) && visitante.Cash == saldo,
+                "ficar longe não completa a ocorrência");
+            lab.Posicionar(1, centro);
+            lab.Esperar(() => host.visitantesDaBlitz.Contains(participante.ResumeKey), "presença gravada pelo anfitrião");
+            Verificar(!host.ConfirmarObjetivoDoEvento(participante), "presença sozinha não termina a ocorrência");
+            lab.Posicionar(1, fora);
+            visitante.PedirRecompensaEvento(diretor.Sequencia);
+            lab.Esperar(() => visitante.Cash == saldo + CostaEventosCidadeRegras.BonusBlitz, "visita e saída pagas");
+            Verificar(host.ConfirmarObjetivoDoEvento(participante) &&
+                participante.Account.cash == saldo + CostaEventosCidadeRegras.BonusBlitz,
+                "prêmio não se repete");
+            diretor.Forcar(TipoEventoCidade.BlitzPolicial, 4f);
+            lab.Esperar(() => visitante.EventoCidadeRecebido?.sequence == diretor.Sequencia, "ocorrência seguinte recebida");
+            Verificar(!host.ConfirmarObjetivoDoEvento(participante), "a visita não vaza entre eventos");
+        }
+
         // Transporte, comandos, snapshots e ledger reais. Os pontos são
         // precondições da cena do laboratório, não simulação de caminhada.
         private static void TestarRondas(RedeKcp rede = null)

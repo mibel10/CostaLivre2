@@ -124,6 +124,7 @@ namespace CostaLivre
             verificar(host.perseguicoes == 1);
             Receber(jogador, pedido); // Pedido atrasado do evento anterior.
             verificar(a.saldo == CostaEventosCidadeRegras.BonusCarnaval);
+            jogador.Pose.wantedLevel = 0; // Busca já encerrada.
             Receber(jogador, Pedir(diretor.Sequencia));
             verificar(a.saldo == CostaEventosCidadeRegras.BonusCarnaval + CostaEventosCidadeRegras.BonusBlitz);
             host.ResetEventosBridge();

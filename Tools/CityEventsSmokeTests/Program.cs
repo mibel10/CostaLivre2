@@ -59,13 +59,26 @@ for (int seed = 0; seed <= 20; seed++)
     }
 }
 
+var premio = new CostaPremioEventoSolo();
+Check(!premio.Atualizar(1, false, 10f) && premio.Atualizar(1, true, 11f), "só paga após cumprir");
+premio.Confirmar(false, 11f);
+Check(!premio.Pago && !premio.Atualizar(1, true, 12.99f) && premio.Atualizar(1, false, 13f),
+    "falha de gravação retenta após dois segundos, inclusive fora da chegada");
+premio.Confirmar(true, 13f);
+Check(premio.Pago && !premio.Atualizar(1, true, 80f), "confirma prêmio uma só vez");
+Check(!premio.Atualizar(2, false, 81f) && !premio.Pago, "nova ocorrência não herda confirmação");
+Check(premio.Atualizar(2, true, 82f) && !premio.Atualizar(0, true, 83f) && !premio.Atualizar(3, false, 84f),
+    "prêmio pendente não vaza para evento novo");
+
 var abordagem = new CostaPassagemBlitz();
 Check(!abordagem.Atualizar(1, 10, 0, 14, 70, out bool disparou) && disparou, "disparo não conclui a blitz");
 Check(!abordagem.Atualizar(1, 15, 0, 14, 69, out disparou) && !disparou, "pose atrasada sem confirmação");
 Check(!abordagem.Atualizar(1, 30, 1, 14, 68, out disparou) && !disparou, "host confirmou a perseguição");
 Check(abordagem.Atualizar(1, 50, 0, 0, 15, out disparou) && !disparou, "fuga só após o fim da perseguição");
 Check(!abordagem.Atualizar(2, R.RaioBlitz, 0, 0, 4, out _), "outra blitz não herda a abordagem");
-Check(abordagem.Atualizar(2, R.RaioBlitz + .1f, 0, 0, 4, out _), "fim da blitz fora do raio");
+Check(abordagem.Atualizar(2, R.RaioBlitz + .1f, 0, 0, 4, out _), "quem visitou pode concluir fora do raio");
+Check(!abordagem.Atualizar(3, R.RaioBlitz + .1f, 0, 0, 4, out _), "espectador distante não ganha");
+Check(!abordagem.Atualizar(2, R.RaioBlitz + .1f, 1, 0, 4, out _), "fora da área ainda procurado não ganha");
 Check(!abordagem.Atualizar(0, 60, 0, 0, 0, out disparou) && !disparou, "sem sequência ativa");
 abordagem = default;
 Check(!abordagem.Atualizar(1, 20, 0, 0, 30, out _), "reset sem memória da sala antiga");
@@ -91,8 +104,8 @@ Check(Math.Abs(R.MultiplicadorAtrito(TipoEventoCidade.TemporalOrla, 2.5f) - 0.72
 var diretor = new CostaDiretorEventos(7);
 Check(
     diretor.Tipo == TipoEventoCidade.Nenhum &&
-    diretor.ProximoEm >= R.IntervaloMin &&
-    diretor.ProximoEm <= R.IntervaloMax,
+    diretor.ProximoEm >= R.PrimeiroMin &&
+    diretor.ProximoEm <= R.PrimeiroMax,
     "estado inicial do diretor");
 Check(diretor.CapturarQuadro() == null, "quadro nulo quando nenhum evento ativo");
 
@@ -141,8 +154,8 @@ diretor.Reset();
 Check(
     diretor.Tipo == TipoEventoCidade.Nenhum &&
     diretor.Sequencia == 0 &&
-    diretor.ProximoEm >= R.IntervaloMin &&
-    diretor.ProximoEm <= R.IntervaloMax,
+    diretor.ProximoEm >= R.PrimeiroMin &&
+    diretor.ProximoEm <= R.PrimeiroMax,
     "Reset volta ao estado inicial");
 
 foreach (int seed in new[] { int.MinValue, -45, 0, 1, 9784, int.MaxValue })

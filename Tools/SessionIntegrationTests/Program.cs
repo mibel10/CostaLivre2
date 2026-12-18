@@ -186,6 +186,8 @@ namespace CostaLivre
             Rodar("vicesystems", TestarSistemasViceNaSala);
             Rodar("leonida", TestarSistemasLeonidaNaSala);
             Rodar("apresentacao", TestarApresentacao);
+            Rodar("visitablitz31", () => TestarVisitaBlitz31());
+            Rodar("visitablitz31kcp", () => TestarRede(60, 2, 3107, TestarVisitaBlitz31));
             Rodar("rondas", () => TestarRondas());
             Rodar("rondasKcp", () => TestarRede(100, 5, 719, TestarRondas));
             Rodar("sprint", () => TestarChegada(CostaModosDeCorrida.Sprint));

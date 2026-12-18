@@ -18,7 +18,7 @@ namespace CostaLivre
         private CostaRondaUrbana rotaSolo;
         private int seqRota, sinalRota, etapaVisivel = -1;
         private int distancia, distanciaHud = -1, faseHud = -1;
-        private float rumo, renovarDistanciaEm, retentarEm;
+        private float rumo, renovarDistanciaEm;
 
         private float proximoTrovao = 9f;
         private float tempoPisca;
@@ -27,6 +27,8 @@ namespace CostaLivre
         private int faseBlitz = -1;
         private Transform ancoraVisivel;
         private CostaPassagemBlitz passagemBlitz;
+        private CostaPremioEventoSolo premioSolo;
+        private bool? soloAnterior;
         private int ultimaSeqObjetivo;
         private Texture2D fundoHud;
         private GUIStyle estiloHud;
@@ -97,6 +99,11 @@ namespace CostaLivre
         {
             disparouBlitz = false;
             concluiuObjetivo = false;
+            bool solo = sinalHost < 0;
+            // As sequências começam em 1 tanto no solo quanto na sala.
+            // Um ingresso/saída de sala não herda recibos nem carimbos.
+            if (soloAnterior.HasValue && soloAnterior.Value != solo) Reset();
+            soloAnterior = solo;
 
             TipoEventoCidade tipo = estado != null && estado.restante > 0f
                 ? (TipoEventoCidade)estado.tipo
@@ -122,45 +129,48 @@ namespace CostaLivre
                 proximoTrovao = 4f;
             }
 
+            float agora = Time.unscaledTime;
+            if (solo)
+                premioSolo.Atualizar(tipo == TipoEventoCidade.Nenhum ? 0 : estado.sequence, false, agora);
+
             if (CostaRondaUrbana.Suporta(tipo))
             {
-                concluiuObjetivo = AtualizarRota(estado, tipo, jogadorPos, car, dt, sinalHost, livre);
+                bool completou = AtualizarRota(estado, tipo, jogadorPos, car, dt, sinalHost, livre);
+                concluiuObjetivo = solo && premioSolo.Atualizar(estado.sequence, completou, agora);
                 return;
             }
             if (seqRota != 0) LimparRota();
             if (tipo == TipoEventoCidade.Nenhum || estado == null)
                 return;
 
+            bool objetivo = false;
             switch (tipo)
             {
                 case TipoEventoCidade.BlitzPolicial:
-                    float dist = Vector3.Distance(jogadorPos, new Vector3(estado.x, estado.y, estado.z));
-                    float vel = car != null ? car.Speed : 0f;
-                    bool evadiu = passagemBlitz.Atualizar(estado.sequence, dist, nivelProcurado, vel,
-                        estado.restante, out disparouBlitz);
-                    if (ultimaSeqObjetivo != estado.sequence && evadiu)
+                    if (!solo || livre)
                     {
-                        ultimaSeqObjetivo = estado.sequence;
-                        concluiuObjetivo = true;
+                        float dist = Vector3.Distance(jogadorPos, new Vector3(estado.x, estado.y, estado.z));
+                        float vel = car != null ? car.Speed : 0f;
+                        objetivo = passagemBlitz.Atualizar(estado.sequence, dist, nivelProcurado, vel,
+                            estado.restante, out disparouBlitz);
                     }
                     break;
 
                 case TipoEventoCidade.TemporalOrla:
-                    if (ultimaSeqObjetivo != estado.sequence && estado.restante <= 5f)
-                    {
-                        ultimaSeqObjetivo = estado.sequence;
-                        concluiuObjetivo = true;
-                    }
+                    objetivo = estado.restante <= 5f;
                     break;
 
                 case TipoEventoCidade.CarnavalOrla:
-                    if (ultimaSeqObjetivo != estado.sequence &&
-                        Vector3.Distance(jogadorPos, new Vector3(estado.x, estado.y, estado.z)) <= CostaEventosCidadeRegras.RaioCarnaval)
-                    {
-                        ultimaSeqObjetivo = estado.sequence;
-                        concluiuObjetivo = true;
-                    }
+                    objetivo = Vector3.Distance(jogadorPos, new Vector3(estado.x, estado.y, estado.z)) <=
+                        CostaEventosCidadeRegras.RaioCarnaval;
                     break;
+            }
+            if (solo)
+                concluiuObjetivo = premioSolo.Atualizar(estado.sequence, livre && objetivo, agora);
+            else if (ultimaSeqObjetivo != estado.sequence && objetivo)
+            {
+                ultimaSeqObjetivo = estado.sequence;
+                concluiuObjetivo = true;
             }
         }
 
@@ -209,7 +219,7 @@ namespace CostaLivre
             rotaSolo = default;
             seqRota = sinalRota = 0;
             etapaVisivel = faseHud = distanciaHud = -1;
-            retentarEm = renovarDistanciaEm = 0f;
+            renovarDistanciaEm = 0f;
         }
 
         // Só o solo calcula progresso local. Na sala até a seta segue o
@@ -227,7 +237,7 @@ namespace CostaLivre
             {
                 rotaSolo.Avancar(tipo, dt, ponto.x, ponto.y, ponto.z, livre && car == null,
                     livre && car != null && !car.Wrecked, car != null ? car.SignedSpeed : 0f);
-                sinalRota = ultimaSeqObjetivo == seqRota ? CostaRondaUrbana.Recebido : rotaSolo.Sinal(tipo);
+                sinalRota = premioSolo.Pago ? CostaRondaUrbana.Recebido : rotaSolo.Sinal(tipo);
             }
             else sinalRota = sinalHost;
 
@@ -237,7 +247,7 @@ namespace CostaLivre
                 etapaVisivel = -1;
                 // A sala já emite o crédito ao validar a chegada. No solo,
                 // só uma gravação confirma a entrega.
-                return sinalHost < 0 && sinalRota == CostaRondaUrbana.Entregue && Time.unscaledTime >= retentarEm;
+                return sinalHost < 0 && sinalRota == CostaRondaUrbana.Entregue;
             }
 
             int etapa = sinalRota / 100;
@@ -258,14 +268,9 @@ namespace CostaLivre
 
         internal void ResultadoDoPremioSolo(bool gravou)
         {
-            if (seqRota == 0 || sinalRota != CostaRondaUrbana.Entregue) return;
-            if (!gravou)
-            {
-                retentarEm = Time.unscaledTime + 2f;
-                return;
-            }
-            ultimaSeqObjetivo = seqRota;
-            sinalRota = CostaRondaUrbana.Recebido;
+            premioSolo.Confirmar(gravou, Time.unscaledTime);
+            if (gravou && seqRota != 0 && sinalRota == CostaRondaUrbana.Entregue)
+                sinalRota = CostaRondaUrbana.Recebido;
         }
 
         private string Instrucao(TipoEventoCidade tipo, int etapa)
@@ -379,6 +384,8 @@ namespace CostaLivre
             IntensidadeTemporal = 0f;
             LimparRota();
             passagemBlitz = default;
+            premioSolo = default;
+            soloAnterior = null;
             ultimaSeqObjetivo = 0;
             proximoTrovao = 9f;
             tempoPisca = 0f;

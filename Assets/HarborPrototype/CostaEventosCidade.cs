@@ -28,17 +28,47 @@ namespace CostaLivre
     // primeira amostra ainda pode chegar zerada, principalmente pela rede.
     internal struct CostaPassagemBlitz
     {
-        private int abordagem, perseguicao;
+        private int visita, abordagem, perseguicao;
 
         internal bool Atualizar(int sequencia, float distancia, int nivel, float velocidade,
             float restante, out bool disparou)
         {
+            if (sequencia > 0 && distancia <= CostaEventosCidadeRegras.RaioBlitz) visita = sequencia;
             disparou = sequencia > 0 && abordagem != sequencia &&
                 CostaEventosCidadeRegras.BlitzDisparaPerseguicao(distancia, nivel, velocidade);
             if (disparou) abordagem = sequencia;
             if (sequencia <= 0) return false;
             if (abordagem == sequencia && nivel > 0) perseguicao = sequencia;
-            return CostaEventosCidadeRegras.BlitzConcluida(distancia, restante, nivel, perseguicao == sequencia);
+            return CostaEventosCidadeRegras.BlitzConcluida(distancia, restante, nivel, visita == sequencia, perseguicao == sequencia);
+        }
+    }
+
+    // A conclusão é local; a recompensa só aparece após confirmação do
+    // livro. Falha transitória não consome a ocorrência nem tenta a cada quadro.
+    internal struct CostaPremioEventoSolo
+    {
+        private int sequencia;
+        private bool concluiu, pago;
+        private float retentarEm;
+        internal bool Pago => pago;
+
+        internal bool Atualizar(int atual, bool concluiuAgora, float agora)
+        {
+            if (sequencia != atual)
+            {
+                this = default;
+                sequencia = atual;
+            }
+            if (atual <= 0 || pago || !float.IsFinite(agora)) return false;
+            concluiu |= concluiuAgora;
+            return concluiu && agora >= retentarEm;
+        }
+
+        internal void Confirmar(bool gravou, float agora)
+        {
+            if (!concluiu || pago) return;
+            if (gravou) pago = true;
+            else retentarEm = agora + 2f;
         }
     }
 
@@ -156,8 +186,8 @@ namespace CostaLivre
         internal const int Tipos = (int)TipoEventoCidade.RitmoDaLinha;
         internal const int Todos = (1 << Tipos) - 1;
         internal const int BonusCorreio = 340, BonusDaLinha = 420;
-        internal const float IntervaloMin = 240f;
-        internal const float IntervaloMax = 360f;
+        internal const float PrimeiroMin = 75f, PrimeiroMax = 105f;
+        internal const float IntervaloMin = 135f, IntervaloMax = 225f;
         internal const float DuracaoEvento = 90f;
         internal const float RaioBlitz = 26f;
         internal const float RaioCarnaval = 42f;
@@ -216,8 +246,8 @@ namespace CostaLivre
             return dist <= RaioBlitz && (nivel >= 1 || vel >= VelocidadeFurarBlitz);
         }
 
-        internal static bool BlitzConcluida(float distancia, float restante, int nivel, bool houvePerseguicao) =>
-            (restante <= 5f && distancia > RaioBlitz) || (houvePerseguicao && nivel == 0);
+        internal static bool BlitzConcluida(float distancia, float restante, int nivel, bool visitou, bool houvePerseguicao) =>
+            visitou && nivel == 0 && ((restante <= 5f && distancia > RaioBlitz) || houvePerseguicao);
 
         internal static int BonusPorEvento(TipoEventoCidade tipo)
         {
@@ -346,7 +376,7 @@ namespace CostaLivre
             Z = 0f;
             IniciouAgora = false;
             TerminouAgora = false;
-            ProximoEm = CalcularIntervalo(seed);
+            ProximoEm = CalcularIntervalo(seed, primeiro: true);
         }
 
         internal CostaEventoCidadeFrame CapturarQuadro()
@@ -411,12 +441,13 @@ namespace CostaLivre
             }
         }
 
-        private static float CalcularIntervalo(int seed)
+        private static float CalcularIntervalo(int seed, bool primeiro = false)
         {
             uint hash = unchecked((uint)seed * 1664525u + 1013904223u);
             float frac = (hash & 0xFFFFu) / 65535f;
-            return CostaEventosCidadeRegras.IntervaloMin +
-                   (CostaEventosCidadeRegras.IntervaloMax - CostaEventosCidadeRegras.IntervaloMin) * frac;
+            float min = primeiro ? CostaEventosCidadeRegras.PrimeiroMin : CostaEventosCidadeRegras.IntervaloMin;
+            float max = primeiro ? CostaEventosCidadeRegras.PrimeiroMax : CostaEventosCidadeRegras.IntervaloMax;
+            return min + (max - min) * frac;
         }
     }
 }

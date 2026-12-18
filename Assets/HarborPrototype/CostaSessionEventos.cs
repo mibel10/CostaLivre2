@@ -14,6 +14,7 @@ namespace CostaLivre
         // Recibos do evento ativo sobrevivem à troca de Peer e à expiração da retomada.
         private readonly HashSet<string> recibosDoEvento = new();
         private readonly HashSet<string> abordadosNaBlitz = new();
+        private readonly HashSet<string> visitantesDaBlitz = new();
         private int sequenciaDosRecibos;
         internal int SinalEventoRecebido { get; private set; }
         // Carimbos expiram no fim da atividade e podem acompanhar uma retomada.
@@ -82,6 +83,7 @@ namespace CostaLivre
             sequenciaDosRecibos = sequencia;
             recibosDoEvento.Clear();
             abordadosNaBlitz.Clear();
+            visitantesDaBlitz.Clear();
             carimbos.Clear();
             foreach (Peer peer in peers)
                 peer.PedidoEventoAte = 0f;
@@ -128,10 +130,14 @@ namespace CostaLivre
                 }
                 if (peer.PedidoEventoAte > 0f && (now >= peer.PedidoEventoAte || ConfirmarObjetivoDoEvento(peer)))
                     peer.PedidoEventoAte = 0f;
-                if (!blitz || abordadosNaBlitz.Contains(peer.ResumeKey))
+                if (!blitz || peer.Pose.health <= 0 || now < peer.HeldUntil)
                     continue;
 
                 float dist = Vector3.Distance(peer.Pose.pos, centro);
+                if (dist <= CostaEventosCidadeRegras.RaioBlitz)
+                    visitantesDaBlitz.Add(peer.ResumeKey);
+                if (abordadosNaBlitz.Contains(peer.ResumeKey))
+                    continue;
                 float vel = peer.Pose.vehicle >= 0 && peer.Pose.vehicle < hostCars.Length
                     ? Mathf.Abs(hostCars[peer.Pose.vehicle].speed)
                     : 0f;
@@ -225,7 +231,8 @@ namespace CostaLivre
                 {
                     Vector3 centro = new Vector3(diretorEventosHost.X, diretorEventosHost.Y, diretorEventosHost.Z);
                     valido = CostaEventosCidadeRegras.BlitzConcluida(Vector3.Distance(peer.Pose.pos, centro),
-                        diretorEventosHost.Restante, peer.Pose.wantedLevel, abordadosNaBlitz.Contains(peer.ResumeKey));
+                        diretorEventosHost.Restante, peer.Pose.wantedLevel, visitantesDaBlitz.Contains(peer.ResumeKey),
+                        abordadosNaBlitz.Contains(peer.ResumeKey));
                     break;
                 }
                 default:

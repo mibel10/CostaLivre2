@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (01/01)
+- Em slot novo, iniciar a campanha, conferir primeira câmera, legendas, instrução do táxi e controles pt/en. Repetir pulando a cena, sem perder foco ou o objetivo.
+- Completar a Última Balsa em teclado/controle/toque; parar de verdade, tentar sair em local bloqueado, repor o carro e voltar ao trajeto. Testar o treino avulso e o skip no menu de pausa. Usar saves existentes para conferir se não foram reiniciados.
+- Conferir os três workflows separados. Um artefato compilado não implica teste jogado nem medição de FPS no aparelho.
+
 ## Validação no Player (Dia 31 e Fase 2)
 - No workflow Build Costa Livre 2, Linux com validar_profissoes ativa a validação automática no Player, incluindo cobertura do Dia 28 e o piso/recibo do Circuito do Morro. Não equivale a uma sessão jogada nem mede FPS.
 - Em gameplay, seguir toda a rota a pé, conferir apresentação do HUD e GPS dos eventos, prazo de expiração no mapa, prêmio só após participação e ausência de objetivos obrigatórios. Repetir eventos em uma sala com anfitrião e cliente; testar input em teclado, toque e controle.

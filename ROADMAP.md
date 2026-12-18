@@ -20,8 +20,16 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 30/12: Economia, propriedades e personalização. Código integrado e bancadas aprovadas; Player pendente.
 - [x] 31/12: Eventos aleatórios e atividades no Modo Livre. Código integrado e bancadas aprovadas; validação no Player registrada nas pendências.
 
+## Fase 3 — Campanha cinematográfica (01–07/01/2027)
+- [x] 01/01: Introdução e tutorial. Código e bancadas concluídos; builds solicitadas separadamente, gameplay pendente.
+- [ ] 02/01: Protagonistas e antagonistas.
+- [ ] 03/01: Perseguições cinematográficas.
+- [ ] 04/01: Infiltração e furtividade.
+- [ ] 05/01: Grandes assaltos em múltiplas etapas.
+- [ ] 06/01: Missões especiais, JoJo e Golden Wind.
+- [ ] 07/01: Cutscenes, diálogos, checkpoints e finais.
+
 ## Fases seguintes (ver cronograma no Notion)
-- Fase 3 (01–07/01): Campanha cinematográfica.
 - Fase 4 (08–14/01): Multiplayer 2.0.
 - Fase 5 (15–21/01): Revolução gráfica AAA.
 - Fase 6 (22–28/01): Operação FPS extremo.

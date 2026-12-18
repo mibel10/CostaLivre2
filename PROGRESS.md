@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 01/01 — Introdução e tutorial da campanha
+- O briefing do primeiro capítulo espera o fim de manobras, preserva os diálogos e tenta mais enquadramentos. Ao fim da cena, ao pular ou no fallback, o cartão de Última Corrida indica o táxi marcado.
+- Na Última Balsa, a parada precisa acontecer de verdade antes da conversa a pé. Se o carro voltar ao início do percurso, as etapas de direção são limpas sem zerar o relógio. A tentativa de saída bloqueada recebe instrução. O menu de pausa mostra a instrução atual e distingue encerrar o treino avulso de pular para a campanha.
+- Saves e progresso da campanha coletiva foram preservados. Bancadas de tutorial, introdução, HUD e sessão e cinco perfis C# de referência. Builds de Windows, Android e Xbox seguem separadas, sem publicação de release oficial.
+
 ## Dia 31: eventos e atividades no Modo Livre
 - Eventos da cidade aparecem mais cedo: primeiro intervalo de 75–105 segundos, seguintes de 135–225 segundos, sem repetir o mesmo evento em sequência. O mapa mostra o ponto ativo e permite marcar o GPS sem interferir na campanha. O destino temporário é limpo quando o evento termina ou muda.
 - A recompensa da blitz exige participação realmente observada (pelo anfitrião na sala). No solo, uma falha temporária ao salvar não consome a recompensa nem altera o saldo antes da confirmação.

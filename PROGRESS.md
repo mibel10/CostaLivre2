@@ -1,5 +1,15 @@
 # PROGRESS — Costa Livre 2
 
+## 09/01 — Sincronização online
+- Jogadores remotos param de animar a passada após uma interrupção de quadros. Veículos mostram a posição mais recente depois de uma troca de motorista ou reposicionamento; se a conexão atrasa, a velocidade visual não fica presa no último valor.
+- NPCs remotos se reposicionam em saltos grandes em vez de deslizar pelo mapa; são réplicas dos NPCs do host. Nenhuma dessas regras altera a física, recompensa, posse ou protocolo 56.
+- 96.461 checagens de rede, 21 cenários de integração TCP/KCP, e cinco compilações de referência. Sem medição no Player.
+
+## 08/01 — Arquitetura do servidor da sala
+- O host agora lê os canais em rodízio, sem dar a primeira vez fixa ao jogador que entrou por último. Cada conexão tem o mesmo teto de leitura, e saída/recusa não desloca os canais restantes.
+- Separadas as etapas de leitura de pedidos, simulação autoritativa e publicação. Continuidade de poses e comandos, senha, lotação, retomada e prêmios continuam no anfitrião. O relay só transporta; não foi criado servidor dedicado separado.
+- Teste novo com quatro conexões, saída e retomada: cada participante inicia o giro uma vez; o estado confirmado pelo host chega a todos.
+
 ## 07/01 — Fechamento da campanha
 - Ao voltar de segundo plano, a cutscene reposiciona a dublagem no relógio da legenda e só então reproduz; em salas segue o relógio do anfitrião. Um WAV que ainda carrega não segura o ajuste de volume das outras falas.
 - **Diário → Seu final** resume o desfecho registrado e deixa rever sua cena em solo a pé, em segurança, sem outra decisão ou prêmio. Liberdade, Império e Queda preservam suas consequências no pós-jogo.

@@ -95,6 +95,7 @@ namespace CostaLivre
         internal enum JobType { None, Taxi }
         internal sealed class View { internal bool historia; internal JobType job; }
         internal readonly View Current = new();
+        internal bool PassageiroAtivo => Current.job == JobType.Taxi;
     }
 
     internal sealed class CostaVehicle
@@ -122,6 +123,7 @@ namespace CostaLivre
         internal Vector2 Damage => default;
         internal object DriveObstacle => null;
         internal float ImpactSpeed => 0;
+        internal float ImpactNormalSpeed => 0;
         internal Vector3 ImpactDirection => default;
         internal void Reset() => Root.position = Home;
         internal void Drive(Vector2 input, bool freio, bool nitro, bool infinito, float delta) { } // posição injetada

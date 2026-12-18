@@ -49,6 +49,7 @@ namespace CostaLivre
             internal HarborBlockout.SilhuetaDeRua Visual;
             internal int ReplicaId, Generation;
             internal CitizenSnapshot Target;
+            internal double RecebidoEm;
         }
 
         [Serializable]
@@ -1017,6 +1018,7 @@ namespace CostaLivre
 
         private bool ApresentarLote(CitizenSnapshot[] states, int quantidade)
         {
+            double recebidoEm = Time.unscaledTimeAsDouble;
             foreach (BodySlot slot in bodies)
             {
                 if (slot == null || slot.ReplicaId == 0) continue;
@@ -1034,6 +1036,8 @@ namespace CostaLivre
                 if (slot == null)
                     for (int i = 0; i < bodies.Length; i++)
                         if (bodies[i] == null || bodies[i].ReplicaId == 0) { slot = EnsureBody(i); break; }
+                bool reposicao = !spawn && CostaContinuidadeVisual.CortarMorador(recebidoEm - slot.RecebidoEm,
+                    (state.position - slot.Target.position).sqrMagnitude, slot.Target.speed, state.speed);
                 slot.Reactions.SetReplica(true);
                 slot.Reactions.OnCashDropped = null;
                 slot.Reactions.OnPoliceCalled = null;
@@ -1042,6 +1046,7 @@ namespace CostaLivre
                 slot.ReplicaId = state.id;
                 slot.Generation = state.generation;
                 slot.Target = state;
+                slot.RecebidoEm = recebidoEm;
                 generations[state.id] = state.generation;
                 if (spawn)
                 {
@@ -1052,7 +1057,11 @@ namespace CostaLivre
                     slot.Body.ReporRigDoOcupante();
                     slot.Body.WearTexture(wardrobe[(state.id - 1) % wardrobe.Length]);
                     art.VestirMorador(slot.Visual, state.id);
+                }
+                if (spawn || reposicao)
+                {
                     slot.Body.Root.SetPositionAndRotation(state.position, Quaternion.Euler(state.pitch, state.yaw, state.roll));
+                    slot.Body.ClearFootContacts();
                 }
                 slot.Body.Root.gameObject.SetActive(true);
             }
@@ -1133,6 +1142,7 @@ namespace CostaLivre
             float blend = 1 - Mathf.Exp(-15 * Mathf.Min(delta, .1f));
             if (soloCamera == null) soloCamera = Camera.main;
             Vector3 olho = soloCamera != null ? soloCamera.transform.position : Vector3.zero;
+            double agora = Time.unscaledTimeAsDouble;
             foreach (BodySlot slot in bodies)
             {
                 if (slot == null || slot.ReplicaId == 0) continue;
@@ -1153,7 +1163,8 @@ namespace CostaLivre
                 var tarefa = state.reaction is 1 or 2 ? CostaCitizenActivity.Surrendered :
                     state.health <= 0f || state.vital == (int)CostaCitizenVital.Launched ? CostaCitizenActivity.Dead :
                     (CostaCitizenActivity)state.activity;
-                slot.Body.Morador(art, state.id, tarefa, state.speed, (olho - state.position).sqrMagnitude,
+                float velocidade = CostaContinuidadeVisual.MovimentoObsoleto(agora - slot.RecebidoEm) ? 0f : state.speed;
+                slot.Body.Morador(art, state.id, tarefa, velocidade, (olho - state.position).sqrMagnitude,
                     Time.time, constrained);
             }
         }

@@ -77,6 +77,24 @@ namespace CostaLivre
                 trilha.Apresentar(4.36, .12f).Travessia == CostaParkour.Move.None,
                 "soltura do gancho precisa respeitar o relógio de exibição");
 
+            trilha.Limpar();
+            var correndoA = Andando(20f);
+            var correndoB = Andando(21f);
+            correndoA.running = correndoB.running = true;
+            trilha.Receber(null, correndoA, 41d);
+            trilha.Receber(correndoA, correndoB, 41.1d);
+            var aindaAndando = trilha.Apresentar(41.41d, .12f);
+            var semPacote = trilha.Apresentar(41.44d, .12f);
+            Verificar(aindaAndando.Andando && aindaAndando.Correndo && !semPacote.Andando && !semPacote.Correndo
+                && semPacote.Pos == aindaAndando.Pos, "perda de pacote para a passada sem reposicionar o pedestre");
+            var voltou = Andando(22f);
+            Verificar(trilha.Receber(correndoB, voltou, 41.48d) &&
+                trilha.Apresentar(41.61d, .12f).Andando, "nova pose confirmada retoma a passada");
+            Verificar(!CostaContinuidadeVisual.CortarMorador(.085d, .1764f, 4f, 4f) &&
+                CostaContinuidadeVisual.CortarMorador(.085d, 576f, 4f, 4f) &&
+                CostaContinuidadeVisual.CortarMorador(.61d, .16f, 0f, 2f),
+                "réplica do morador separa passos confirmados de reposições");
+
             var curva = new CostaCurvaDaFrota();
             curva.Receber(new(0, 1, 0, 0, 0, 359, 5, .2f));
             Verificar(curva.Apresentar(0, .24f, out _, out bool corte) && corte, "primeiro carro sem corte");

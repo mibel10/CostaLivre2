@@ -41,6 +41,28 @@ foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
     frota.Receber(new(5.3, 3, -90.4f, 0, 0, 5, 8, 0));
     Check(!frota.Ler(5.31, .13f, out p));
 }
+// Simulação de chegada de rajadas e pausa do relógio de apresentação;
+// sem substituir a pose aceita nem escrever atividade da autoridade.
+{
+    var carro = new CostaCurvaDaFrota();
+    carro.Receber(new(1, 1, 2, 0, 0, 359, 10, 0));
+    Check(carro.Apresentar(1, .12f, out var pose, out bool corte) && corte && pose.X == 2);
+    carro.Receber(new(1.2, 2, 5, 0, 0, 1, 10, 0));
+    carro.Receber(new(1.24, 2, 5.4f, 0, 0, 1, 10, 0));
+    carro.Receber(new(1.28, 2, 5.8f, 0, 0, 1, 10, 0));
+    Check(carro.Apresentar(1.28, .24f, out pose, out corte) && corte && pose.X == 5.8f && pose.Condutor == 2);
+    Check(carro.Apresentar(1.29, .24f, out pose, out corte) && !corte && pose.X == 5.8f);
+    Check(carro.Apresentar(1.81, .12f, out pose, out corte) && !corte && pose.X == 5.8f && pose.Velocidade == 0f);
+    carro.Receber(new(1.9, 2, 11f, 0, 0, 1, 10, 0));
+    Check(carro.Apresentar(1.9, .12f, out pose, out corte) && corte && pose.X == 11f && pose.Velocidade == 10f);
+
+    Check(!CostaContinuidadeVisual.MovimentoObsoleto(.31) && CostaContinuidadeVisual.MovimentoObsoleto(.33));
+    Check(!CostaContinuidadeVisual.CortarMorador(.083, .5f*.5f, 4f, 5f));
+    Check(!CostaContinuidadeVisual.CortarMorador(.083, 3f*3f, 20f, 25f));
+    Check(CostaContinuidadeVisual.CortarMorador(.083, 30f*30f, 4f, 5f));
+    Check(CostaContinuidadeVisual.CortarMorador(.61, .5f*.5f, 4f, 5f));
+    Check(CostaContinuidadeVisual.CortarMorador(double.NaN, 1f, 1f, 1f));
+}
 // Salas sobrepostas e cancelamentos não trocam autoridade nem deixam listagem órfã.
 {
     var primeiro = new Uri("wss://sala-a.example/");

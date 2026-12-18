@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Multiplayer 2.0 no Player (08–09/01)
+- Na build da fase, usar host e convidados em aparelhos diferentes. Conferir duas pessoas tentando tomar o mesmo banco e a entrada após uma saída, sem mudar de motorista no cliente antes da confirmação.
+- Testar transição a pé/carro, troca de motorista, retorno à área e perda de pacotes. Conferir jogador sem passada residual, carro sem retroceder e NPC sem deslizar entre pontos distantes. A bancada usa loopback e KCP simulado; não mede animações, física nem FPS em aparelhos reais.
+- Nenhum servidor dedicado separado foi criado: a sala continua rodando no Unity do anfitrião; o relay existente só transporta dados.
+
 ## Validação da Fase 3 no Player (07/01)
 - Gerar uma build da revisão final quando solicitado. Em três perfis, chegar a Liberdade, Império e Queda, rever cada cena no diário e concluir cais, praça e mirante. Reabrir o jogo entre as paradas e conferir o final, preços e saldo.
 - Recarregar um checkpoint com mouse, toque e controle: cancelar, confirmar em segurança e tentar com a posição obstruída. Conferir que não há progresso perdido ao cancelar ou rejeitar o marco. Testar cenas com Alt+Tab, perda de foco no celular, pulo e reconexão em host + cliente.

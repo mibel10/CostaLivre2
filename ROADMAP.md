@@ -31,8 +31,16 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 
 **Validação final da Fase 3:** build no Unity e roteiro de Play registrados em PENDENCIAS.md; ainda não realizados.
 
+## Fase 4 — Multiplayer 2.0 (08–14/01/2027)
+- [x] 08/01: Arquitetura de rede e servidor autoritativo. Entrada do anfitrião em rodízio, protocolo preservado e testes de sala concluídos; Player pendente.
+- [x] 09/01: Sincronização visual de jogadores, veículos e NPCs. Bancadas concluídas; Player pendente.
+- [ ] 10/01: Amigos, convites e sessões.
+- [ ] 11/01: Assaltos cooperativos.
+- [ ] 12/01: Prisão, fugas e perseguições cooperativas.
+- [ ] 13/01: Split-screen Windows/Linux.
+- [ ] 14/01: Segurança, reconexão e estabilidade.
+
 ## Fases seguintes (ver cronograma no Notion)
-- Fase 4 (08–14/01): Multiplayer 2.0.
 - Fase 5 (15–21/01): Revolução gráfica AAA.
 - Fase 6 (22–28/01): Operação FPS extremo.
 - Fase 7 (29/01–04/02): Polimento profissional.

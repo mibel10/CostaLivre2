@@ -17,6 +17,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaOrlaPorto.cs" Link="CostaOrlaPorto.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaEventosCidade.cs" Link="CostaEventosCidade.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSessionEventos.cs" Link="CostaSessionEventos.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaContinuidadeVisual.cs" Link="CostaContinuidadeVisual.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCurvaDaFrota.cs" Link="CostaCurvaDaFrota.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPosseDaSala.cs" Link="CostaPosseDaSala.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaQuadrosDaSessao.cs" Link="CostaQuadrosDaSessao.cs" />

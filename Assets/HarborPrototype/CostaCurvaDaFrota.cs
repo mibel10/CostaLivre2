@@ -74,13 +74,26 @@ namespace CostaLivre
         internal bool Apresentar(double agora, float atrasoRemoto, out Amostra pose, out bool cortar)
         {
             cortar = false;
-            bool comCurva = Ler(agora, atrasoRemoto, out pose);
-            if (!reposicaoPendente) return comCurva;
-            if (!double.IsFinite(agora) || !float.IsFinite(atrasoRemoto) || agora < atual.Hora) return false;
-            reposicaoPendente = false;
-            cortar = true;
-            if (!comCurva) ultimoInstante = atual.Hora;
-            return true;
+            pose = atual;
+            if (quantidade == 0 || !double.IsFinite(agora) || !float.IsFinite(atrasoRemoto) || agora < atual.Hora)
+                return false;
+            if (reposicaoPendente)
+            {
+                // Se vários pacotes chegaram após o reset, já apresente o
+                // mais recente e não percorra a curva anterior na próxima imagem.
+                ultimoInstante = atual.Hora;
+                reposicaoPendente = false;
+                cortar = true;
+            }
+            if (CostaContinuidadeVisual.MovimentoObsoleto(agora - atual.Hora))
+            {
+                // Posição confirmada permanece, mas não mantenha a velocidade
+                // visual de um carro que está sem atualização.
+                pose = new Amostra(atual.Hora, atual.Condutor, atual.X, atual.Y, atual.Z, atual.Rumo, 0f, atual.Inclinacao);
+                ultimoInstante = atual.Hora;
+                return true;
+            }
+            return cortar || Ler(agora, atrasoRemoto, out pose);
         }
 
         internal bool Ler(double agora, float atrasoRemoto, out Amostra pose)

@@ -77,6 +77,7 @@ namespace CostaLivre
             if (cursor >= fim.Hora)
             {
                 float idade = (float)(cursor - fim.Hora);
+                bool obsoleto = CostaContinuidadeVisual.MovimentoObsoleto(agora - fim.Hora);
                 if (fim.Deslize >= 0f)
                     fim.Deslize = Mathf.Min(1f, fim.Deslize + idade / CostaSlide.Duration);
                 // Uma falta breve de pacote só admite projeção de uma passada
@@ -92,6 +93,7 @@ namespace CostaLivre
                     fim.Pos += Vector3.ClampMagnitude(passo / dt, 10f) * extra;
                     fim.Rumo += Mathf.Clamp(Mathf.DeltaAngle(a.Rumo, fim.Rumo) / dt, -450f, 450f) * extra;
                 }
+                if (obsoleto) fim.Andando = fim.Correndo = false;
                 return fim;
             }
 

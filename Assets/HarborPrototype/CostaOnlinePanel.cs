@@ -867,7 +867,8 @@ namespace CostaLivre
             }
 
             Label(new Rect(x + 8, top + 86, 390, 20),
-                inputError.Length > 0 ? inputError : CostaLauncherSocial.LinkStatus.Length > 0
+                inputError.Length > 0 ? inputError : CostaFriends.RoomInviteStatus.Length > 0
+                    ? CostaFriends.RoomInviteStatus : CostaLauncherSocial.LinkStatus.Length > 0
                     ? CostaLauncherSocial.LinkStatus : accountLinkUnavailable
                         ? L("Unity account linking is not configured in this build.", "Vínculo da conta Unity não configurado nesta versão.")
                         : CostaFriends.Status,
@@ -935,19 +936,35 @@ namespace CostaLivre
                 friendsListPage = Mathf.Clamp(friendsListPage, 0, pages - 1);
                 int start = friendsListPage * rowsPerPage;
                 int end = Mathf.Min(lista.Count, start + rowsPerPage);
-                bool canInvite = connected && session != null
-                    && CostaMpsRooms.TryCode(session.RoomInvite, out _);
+                bool canInvite = connected && LauncherRoom(out _, out _);
+                long agoraUtc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 for (int i = start; i < end; i++)
                 {
                     CostaFriends.Person person = lista[i];
                     float yy = listY + (i - start) * 37;
                     Fill(new Rect(x + 8, yy, 390, 34), RowBg);
-                    float largura = canInvite ? 205 : 292;
+                    string enviado = CostaFriends.OutgoingId(person.Id, agoraUtc);
+                    bool podeRetirar = enviado.Length > 0;
+                    float largura = canInvite || podeRetirar ? 205 : 292;
                     Label(new Rect(x + 16, yy, largura, 17), person.Name, labels, Text);
-                    Label(new Rect(x + 16, yy + 16, largura, 17), person.Availability, labels, person.Online ? Turquoise : Muted);
-                    if (canInvite && Button(new Rect(x + 226, yy + 3, 82, 28), L("Invite", "Convidar"),
-                        !CostaFriends.Busy, HashCode.Combine(person.Id, "invite")))
-                        CostaFriends.SendRoomInvite(person.Id, session.RoomInvite, session.RoomName);
+                    Label(new Rect(x + 16, yy + 16, largura, 17), podeRetirar
+                        ? L("Invite pending", "Convite pendente") : person.Availability,
+                        labels, podeRetirar || person.Online ? Turquoise : Muted);
+                    if (podeRetirar && Button(new Rect(x + 226, yy + 3, 82, 28), L("Withdraw", "Retirar"),
+                        !CostaFriends.Busy && !connecting, HashCode.Combine(person.Id, enviado, "withdraw")))
+                    {
+                        inputError = "";
+                        CostaFriends.CancelRoomInvite(person.Id, enviado);
+                    }
+                    else if (!podeRetirar && canInvite &&
+                        Button(new Rect(x + 226, yy + 3, 82, 28), L("Invite", "Convidar"),
+                            !CostaFriends.Busy && CostaFriends.CanSendRoomInvite(person.Id, agoraUtc),
+                            HashCode.Combine(person.Id, "invite")) &&
+                        LauncherRoom(out string codigoAtual, out string tituloAtual))
+                    {
+                        inputError = "";
+                        CostaFriends.SendRoomInvite(person.Id, codigoAtual, tituloAtual);
+                    }
                     if (Button(new Rect(x + 314, yy + 3, 78, 28), L("Remove", "Remover"),
                         !CostaFriends.Busy, HashCode.Combine(person.Id, "remove")))
                         CostaFriends.RemoveFriend(person.Id);
@@ -964,7 +981,9 @@ namespace CostaLivre
                 DrawFriendsPageNav(x, listY + rowsPerPage * 37, lista.Count, rowsPerPage);
                 if (connected && !canInvite)
                     Label(new Rect(x + 8, listY + rowsPerPage * 37 + 25, 390, 20),
-                        L("Room invites require an MPS room code.", "Convites exigem uma sala MPS."),
+                        session?.HumanCount >= CostaSession.MaxPlayers
+                            ? L("This room is full.", "Essa sala está cheia.")
+                            : L("Room invites require an available MPS room.", "Convites precisam de uma sala MPS disponível."),
                         labels, Muted);
             }
             else if (friendsTab == FriendsTab.Requests)
@@ -1015,7 +1034,7 @@ namespace CostaLivre
                     Fill(new Rect(x + 8, yy, 390, 34), RowBg);
                     Label(new Rect(x + 16, yy + 1, 220, 31),
                         roomInvite.SenderName + " · " + roomInvite.RoomName, labels, Text);
-                    bool canJoin = !connected && !connecting;
+                    bool canJoin = !connected && !connecting && CanJoinFromLauncher;
                     if (Button(new Rect(x + 240, yy + 3, 84, 28), L("Join", "Entrar"), canJoin,
                         HashCode.Combine(roomInvite.SenderId, roomInvite.EventId, "join")))
                     {
@@ -1166,6 +1185,13 @@ namespace CostaLivre
             }
 
             float listY = y + 36;
+            if (passwordRetryInvite != null && !CostaFriends.CurrentInvite(passwordRetryInvite))
+            {
+                pendingLockedRoom = null;
+                passwordRetryInvite = null;
+                joinPassword = "";
+                inputError = L("This room invite expired or was withdrawn.", "O convite expirou ou foi retirado.");
+            }
             if (pendingLockedRoom != null)
             {
                 Fill(new Rect(x + 8, listY, 390, 152), RowBg);
@@ -1178,7 +1204,9 @@ namespace CostaLivre
                     pendingLockedRoom = null;
                     var retry = passwordRetryInvite;
                     passwordRetryInvite = null;
-                    JoinDiscoveredRoom(target, joinPassword, retry);
+                    string senha = joinPassword;
+                    joinPassword = "";
+                    JoinDiscoveredRoom(target, senha, retry);
                 }
                 if (Button(new Rect(x + 210, listY + 96, 178, 34), L("Back", "Voltar"), true))
                 {
@@ -1365,14 +1393,17 @@ namespace CostaLivre
             }
         }
 
-        internal bool CanJoinFromLauncher => hasChosenName && !TextEntryOpen && session != null &&
-            !session.Online && !session.Connecting && !session.EmRetomada &&
-            !entrarPeloLauncher && pendingLockedRoom == null && !verVitrine && !showSquad;
+        private static bool PodeAceitarConvite(bool perfil, bool salaOcupada, bool menuOcupado) =>
+            perfil && !salaOcupada && !menuOcupado;
+
+        internal bool CanJoinFromLauncher => session != null && PodeAceitarConvite(hasChosenName,
+            session.Online || session.Connecting || session.EmRetomada,
+            TextEntryOpen || entrarPeloLauncher || pendingLockedRoom != null || verVitrine || showSquad);
 
         internal bool LauncherRoom(out string code, out string title)
         {
             code = title = "";
-            if (session == null || !session.Online || session.ReconectandoPorSuspensao ||
+            if (session == null || !session.Online || session.EmRetomada ||
                 session.HumanCount >= CostaSession.MaxPlayers || !CodigoDeLauncherValido(session.RoomInvite))
                 return false;
             title = session.RoomName;
@@ -1382,6 +1413,13 @@ namespace CostaLivre
 
         internal bool JoinFriendRoom(CostaFriends.RoomInvite roomInvite)
         {
+            if (!CanJoinFromLauncher) return false;
+            if (!CostaFriends.CurrentInvite(roomInvite))
+            {
+                inputError = L("This room invite expired or was withdrawn.", "O convite expirou ou foi retirado.");
+                proximaLeituraAmigos = 0;
+                return false;
+            }
             var inviteEntry = new CostaRoomBrowser.RoomEntry
             {
                 Key = "friend:" + roomInvite.SenderId,

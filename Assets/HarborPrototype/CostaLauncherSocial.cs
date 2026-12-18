@@ -417,7 +417,7 @@ namespace CostaLivre
                 string sentId = CostaFriends.OutgoingId(friend.Id, now);
                 if ((verb == "cancel") != (sentId.Length != 0)) continue;
                 if (Target(friend.Id, code, sentId) == target)
-                    return CostaFriends.SendFromLauncher(friend.Id, code, title, sentId);
+                    return CostaFriends.OperateRoomInvite(friend.Id, code, title, sentId);
             }
             return Task.FromResult("expired");
         }

@@ -28,6 +28,12 @@ namespace CostaLivre
 
         internal static void TestarLinksDoLauncher()
         {
+            for (int mascara = 0; mascara < 8; mascara++)
+            {
+                bool perfil = (mascara & 1) != 0, sala = (mascara & 2) != 0, menu = (mascara & 4) != 0;
+                if (PodeAceitarConvite(perfil, sala, menu) != (mascara == 1))
+                    throw new InvalidOperationException("Convite não pode substituir uma sala ou entrada em andamento.");
+            }
             const long agora = 1800000000;
             const string codigo = "CL2M-BR4567";
             const string link = "costalivre2://join/" + codigo;

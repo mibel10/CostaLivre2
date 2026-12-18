@@ -123,6 +123,15 @@ foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
     fila.Cancel("a", "evento");
     Check(fila.Active("a", 16_000) == "novo");
     Check(fila.Active("a", 315_110) == "" && fila.CanSend("a", 315_110));
+    fila.Record("a", "conta-anterior", 315_111);
+    fila.Clear();
+    Check(fila.Active("a", 315_112) == "" && fila.CanSend("a", 315_112));
+    for (int vez = 0; vez < 512; vez++)
+        fila.Record("contato-" + vez, "id-" + vez, 500_000);
+    Check(!fila.CanSend("mais-um", 500_001) && fila.Active("contato-511", 500_001) == "id-511");
+    Check(fila.CanSend("mais-um", 800_000));
+    fila.Record("mais-um", "rastreavel", 800_001);
+    Check(fila.Active("mais-um", 800_002) == "rastreavel");
 }
 for (int modo = 0; modo < 3; modo++)
 {

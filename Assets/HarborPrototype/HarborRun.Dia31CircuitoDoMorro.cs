@@ -89,6 +89,28 @@ namespace CostaLivre
                 ? textoConducao.Acao(usar, L("Stamp stop", "Carimbar parada")) : "";
         }
 
+#if UNITY_STANDALONE_LINUX
+        private void ValidarCircuito31NoPlayer()
+        {
+            var passeio = new Circuito();
+            int saldo = jobs.Account.cash;
+            for (int i = 0; i <= Circuito.Total; i++)
+            {
+                Vector3 marco = MarcoDoCircuito31(i);
+                Verificar21(TemPisoDeRetomada(marco + Vector3.up * .36f, out var piso) &&
+                    PertoMarcoCircuito31(i, piso.point), "Dia31: parada sem piso de interação: " + i);
+                var resp = passeio.Usar(piso.point.x, piso.point.y, piso.point.z, GuardarCircuito31);
+                Verificar21(resp == (i == 0 ? Circuito.Resultado.Iniciou :
+                    i == Circuito.Total ? Circuito.Resultado.Concluiu : Circuito.Resultado.Carimbou),
+                    "Dia31: parada fora de sequência ou não gravada: " + i);
+            }
+
+            Verificar21(!passeio.Ativo && jobs.Account.cash - saldo == Circuito.Recompensa,
+                "Dia31: percurso não creditou exatamente uma recompensa");
+            Debug.Log("COSTA_DIA31_RUNTIME_OK: piso das quatro paradas e crédito do Circuito do Morro.");
+        }
+#endif
+
         private string StatusCircuito31()
         {
             int etapa = circuitoDoMorro31.Proximo;

@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## Dia 31: eventos e atividades no Modo Livre
+- Eventos da cidade aparecem mais cedo: primeiro intervalo de 75–105 segundos, seguintes de 135–225 segundos, sem repetir o mesmo evento em sequência. O mapa mostra o ponto ativo e permite marcar o GPS sem interferir na campanha. O destino temporário é limpo quando o evento termina ou muda.
+- A recompensa da blitz exige participação realmente observada (pelo anfitrião na sala). No solo, uma falha temporária ao salvar não consome a recompensa nem altera o saldo antes da confirmação.
+- Circuito do Morro: passeio opcional a pé no solo, com três carimbos na praça, quadra e patamar do Morro da Maré. Paga $135 após gravação e permite repetir a confirmação se ela falhar; o GPS manual continua prioritário.
+- Bancadas de eventos, Circuito e regressões dos dias anteriores. Cinco perfis C# de referência. O smoke opcional da build Linux checa também o piso das quatro interações do Circuito e o crédito no save isolado.
+
 ## Dia 30: economia, imóveis e personalização
 - A venda de saque no solo confirma saldo, mochila e extrato na mesma gravação. Falhas de disco ou carteira cheia preservam os itens. O extrato distingue operações que antes apareciam como compra genérica.
 - As três vilas podem ser compradas em salas normais. O anfitrião valida a posição, o preço e o saldo; posse e débito persistem juntos. O armário externo dá acesso ao figurino sem mudar portas ou colisores compartilhados.

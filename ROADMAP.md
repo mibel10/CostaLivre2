@@ -18,7 +18,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 28/12: Combate, armas, cobertura e ragdoll. Código integrado e bancadas aprovadas; Player pendente.
 - [x] 29/12: Polícia, perseguições e níveis de procurado. Código integrado e bancadas aprovadas; Player pendente.
 - [x] 30/12: Economia, propriedades e personalização. Código integrado e bancadas aprovadas; Player pendente.
-- [ ] 31/12: Eventos aleatórios e atividades no Modo Livre.
+- [x] 31/12: Eventos aleatórios e atividades no Modo Livre. Código integrado e bancadas aprovadas; validação no Player registrada nas pendências.
 
 ## Fases seguintes (ver cronograma no Notion)
 - Fase 3 (01–07/01): Campanha cinematográfica.

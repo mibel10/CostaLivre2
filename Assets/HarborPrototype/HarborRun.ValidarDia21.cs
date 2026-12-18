@@ -168,6 +168,7 @@ namespace CostaLivre
             ValidarDia26NoPlayer();
             ValidarDia27NoPlayer();
             ValidarDia28CoberturaNoPlayer();
+            ValidarCircuito31NoPlayer();
 
             Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
             Application.Quit(0);

@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (Dia 31 e Fase 2)
+- No workflow Build Costa Livre 2, Linux com validar_profissoes ativa a validação automática no Player, incluindo cobertura do Dia 28 e o piso/recibo do Circuito do Morro. Não equivale a uma sessão jogada nem mede FPS.
+- Em gameplay, seguir toda a rota a pé, conferir apresentação do HUD e GPS dos eventos, prazo de expiração no mapa, prêmio só após participação e ausência de objetivos obrigatórios. Repetir eventos em uma sala com anfitrião e cliente; testar input em teclado, toque e controle.
+- A build de validação não é uma publicação oficial. Conferir o status do workflow e testar o mesmo artefato antes de dar a fase como 100% validada.
+
 ## Validação no Player (Dia 30)
 - Comprar as três vilas com host e cliente reais: conferir os pontos de interação, a ida ao armário externo e a aparência da casa e da garagem. Portas compartilhadas das vilas permanecem fechadas nas salas.
 - Testar venda falha e bem-sucedida no vendedor, conferir saldo/mochila/extrato e recarregar o perfil. No guarda-roupa solo, comparar três looks em dois perfis e conferir tamanho e foco com teclado, controle, toque e tela de TV.

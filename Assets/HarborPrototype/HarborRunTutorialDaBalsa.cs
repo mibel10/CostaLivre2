@@ -110,6 +110,8 @@ namespace CostaLivre
             }
             worldBeacon?.Set(null);
             engineThrottle = 0;
+            vehicleBraking = false;
+            blockedExitUntil = 0f;
             if (restaurar)
             {
                 // A câmera salva na pausa pertence ao treino, não à campanha.
@@ -193,23 +195,32 @@ namespace CostaLivre
                 effects.Brake(car, previa, car.Speed);
                 effects.Skid(car, car.Slip, car.Speed);
                 player.transform.position = car.Root.position;
-                if ((car.Wrecked || car.Root.position.y < -3f) && carroDaBalsa != null)
+                if (EmprestadoDaBalsaSemUso())
                 {
-                    car = null;
-                    carroDaBalsa.Reset();
-                    RecolocarNoTutorial(peInicialDaBalsa);
-                    ApplyVehiclePresentation();
-                    ShowWorldNotice(L("Duda: The loaner is back at the start.", "Duda: O emprestado tá de volta no começo."));
+                    ReporVeiculoDaBalsa(L("Duda: The loaner is back at the start.", "Duda: O emprestado tá de volta no começo."));
                     return true;
                 }
                 AcompanharVeiculo(false);
                 MostrarOcupante(0);
                 encontro = usar && PodeChamarDudaDaBalsa;
-                if (!encontro && !tocouNaConversa && embarque) TryUseVehicle();
+                if (!encontro && !tocouNaConversa && embarque)
+                {
+                    // Validar a parada antes de TryUseVehicle trocar a posição
+                    // do jogador e zerar o contexto do carro neste quadro.
+                    Vector3 posicao = car.Root.position;
+                    treinoDaBalsa.AmostrarEstacionamento(posicao.x, posicao.z, car.Speed);
+                    TryUseVehicle();
+                }
             }
             else
             {
                 engineThrottle = 0f;
+                vehicleBraking = false;
+                if (EmprestadoDaBalsaSemUso())
+                {
+                    ReporVeiculoDaBalsa(L("Duda: The loaner is back at the start.", "Duda: O emprestado tá de volta no começo."));
+                    return true;
+                }
                 if (player.transform.position.y < -.85f)
                     RecolocarNoTutorial(peInicialDaBalsa);
                 MovePlayer(false);
@@ -228,11 +239,8 @@ namespace CostaLivre
                 CostaJobs.Near(p, carroDaBalsa.Root.position, 3.25f), encontrou: encontro);
             if (CostaJobs.Near(p, VagaDaBalsa, 165f) == false)
             {
-                if (car == carroDaBalsa) car = null;
-                carroDaBalsa.Reset();
-                RecolocarNoTutorial(peInicialDaBalsa);
-                ApplyVehiclePresentation();
-                ShowWorldNotice(L("Duda: Back to the start of the route. No penalty.", "Duda: De volta ao começo do trajeto. Sem penalidade."));
+                ReporVeiculoDaBalsa(L("Duda: Back to the start of the route. No penalty.", "Duda: De volta ao começo do trajeto. Sem penalidade."));
+                return true;
             }
             if (treinoDaBalsa.Etapa == FaseBalsa.Concluido)
             {
@@ -253,6 +261,25 @@ namespace CostaLivre
             worldBeacon?.Set(DestinoDaBalsaTutorial);
             worldBeacon?.Update(Time.unscaledTime);
             return true;
+        }
+
+        private bool EmprestadoDaBalsaSemUso() =>
+            carroDaBalsa != null && (carroDaBalsa.Wrecked || carroDaBalsa.Root.position.y < -3f);
+
+        private void ReporVeiculoDaBalsa(string aviso)
+        {
+            if (vehicleMotion.Active) vehicleMotion.Clear();
+            if (car == carroDaBalsa) car = null;
+            carroDaBalsa.Reset();
+            treinoDaBalsa.ReposicaoDoCarro();
+            engineThrottle = 0f;
+            vehicleBraking = false;
+            blockedExitUntil = 0f;
+            ClearFootInput();
+            RecolocarNoTutorial(peInicialDaBalsa);
+            ApplyVehiclePresentation();
+            worldBeacon?.Set(DestinoDaBalsaTutorial);
+            ShowWorldNotice(aviso);
         }
 
         private Vector3? DestinoDaBalsaTutorial => !tutorialDaBalsaAtivo ? null : treinoDaBalsa.Etapa switch
@@ -284,11 +311,13 @@ namespace CostaLivre
             string dirigir = CostaUi.DicasDeToque ? L("Driving stick", "Analógico de direção") : CostaUi.DicasDeControle ?
                 L("RT/LT and left stick", "RT/LT e analógico esquerdo") : mover;
             string frear = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? NomeDoAtalho(1, "Brake", "Frear") : jump.GetBindingDisplayString(0);
+            if (car == carroDaBalsa && Time.unscaledTime < blockedExitUntil)
+                return L("No room to get out · Move the car a little", "Sem espaço pra sair · Mova um pouco o carro");
             return treinoDaBalsa.Etapa switch
             {
                 FaseBalsa.Caminhar => L($"{mover} · Walk to the loaner car", $"{mover} · Vá a pé até o carro emprestado"),
                 FaseBalsa.Entrar => L($"{entrar} · Get in the loaner car", $"{entrar} · Entre no carro emprestado"),
-                FaseBalsa.Dirigir => L($"{dirigir} · Follow the GPS to Duda", $"{dirigir} · Siga o GPS até a Duda"),
+                FaseBalsa.Dirigir => L($"{dirigir} · Follow the marker", $"{dirigir} · Siga o marcador"),
                 FaseBalsa.Parar => L($"{frear} · Slow down and stop at the marker", $"{frear} · Freie e pare na marca"),
                 _ => L($"{mover} · Walk up to Duda", $"{mover} · Chegue perto da Duda")
             };

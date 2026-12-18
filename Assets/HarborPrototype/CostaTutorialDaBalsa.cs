@@ -15,6 +15,17 @@ namespace CostaLivre
         internal float Restante => Math.Max(0, Limite - Tempo);
         internal int Marco { get; private set; }
         private float distancia;
+        private bool estacionou;
+
+        // O reinício do carro invalida as referências ao trajeto anterior,
+        // mas não volta a exigir a mesma lição de caminhar nem reinicia o relógio.
+        internal void ReposicaoDoCarro()
+        {
+            if (Etapa == Fase.Concluido) return;
+            Marco = 0;
+            estacionou = false;
+            if (Etapa != Fase.Caminhar) Etapa = Fase.Entrar;
+        }
         internal float ProximoX => Marco == 0 ? -15f : Marco == 1 ? 13f : DestinoX;
 
         private static bool AoAlcance(float x, float z, float raio)
@@ -31,7 +42,14 @@ namespace CostaLivre
         // botão de conversa também serve para sair do carro fora dela.
         internal bool PodeChamar(float x, float z, float velocidade, bool noEmprestado) =>
             noEmprestado ? (Etapa is Fase.Parar or Fase.Encontrar) && NaMarca(x, z, velocidade)
-                : (Etapa is Fase.Entrar or Fase.Encontrar) && Marco >= 2 && AoAlcance(x, z, 4f);
+                : Etapa == Fase.Encontrar && estacionou && AoAlcance(x, z, 4f);
+
+        internal void AmostrarEstacionamento(float x, float z, float velocidade)
+        {
+            if (Etapa is not (Fase.Parar or Fase.Encontrar)) return;
+            estacionou = NaMarca(x, z, velocidade);
+            Etapa = estacionou ? Fase.Encontrar : Fase.Parar;
+        }
 
         internal void Avancar(float dt, float x, float z, float metros, float velocidade,
             bool noEmprestado, bool pertoDoCarro, bool encontrou)
@@ -42,12 +60,11 @@ namespace CostaLivre
             if (Etapa == Fase.Caminhar)
             {
                 if (!noEmprestado) distancia += Math.Clamp(metros, 0, 2);
-                if (distancia >= .7f || pertoDoCarro) Etapa = Fase.Entrar;
+                if (distancia >= .7f || pertoDoCarro || noEmprestado) Etapa = Fase.Entrar;
             }
             if (Etapa == Fase.Entrar)
             {
                 if (noEmprestado) Etapa = Marco >= 2 ? Fase.Parar : Fase.Dirigir;
-                else if (encontrou && PodeChamar(x, z, velocidade, false)) Etapa = Fase.Concluido;
             }
             float zDist = Math.Abs(z - RuaZ);
             if (Etapa == Fase.Dirigir)
@@ -62,16 +79,14 @@ namespace CostaLivre
                 }
                 if (Marco == 2) Etapa = Fase.Parar;
             }
-            if (Etapa == Fase.Parar)
+            if (Etapa == Fase.Parar && !noEmprestado)
             {
-                if (!noEmprestado) { Etapa = Fase.Entrar; return; }
-                if (NaMarca(x, z, velocidade)) Etapa = Fase.Encontrar;
+                Etapa = Fase.Entrar;
+                return;
             }
-            if (Etapa == Fase.Encontrar)
-            {
-                if (noEmprestado && !NaMarca(x, z, velocidade)) Etapa = Fase.Parar;
-                else if (encontrou && PodeChamar(x, z, velocidade, noEmprestado)) Etapa = Fase.Concluido;
-            }
+            if (noEmprestado) AmostrarEstacionamento(x, z, velocidade);
+            if (encontrou && PodeChamar(x, z, velocidade, noEmprestado))
+                Etapa = Fase.Concluido;
         }
     }
 }

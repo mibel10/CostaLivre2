@@ -75,4 +75,35 @@ Check(entrada.Etapa == F.Encontrar && !entrada.PodeChamar(35, 262, 0, false), "f
 Check(entrada.PodeChamar(36, 258, 0, false), "ao lado da Duda a pé");
 entrada.Avancar(.05f, 36, 258, 0, 0, false, false, true);
 Check(entrada.Etapa == F.Concluido, "aproximação a pé continua válida");
+// Aproximar a pé antes do estacionamento não aceita a fala nem
+// confunde ter passado pela esquina com ter aprendido a parar na marca.
+T ComecouAPilotar()
+{
+    var t = new T();
+    t.Avancar(.05f, -38, 262, 0, 0, true, false, false);
+    Check(t.Etapa == F.Dirigir, "embarque já confirmado não depende de distância a pé");
+    t.Avancar(.05f, 12, 262, 0, 5, true, false, false);
+    Check(t.Etapa == F.Parar, "chegou à etapa de frear");
+    return t;
+}
+var abandonou = ComecouAPilotar();
+abandonou.Avancar(.05f, 36, 258, 0, 0, false, false, true);
+Check(abandonou.Etapa == F.Entrar && !abandonou.PodeChamar(36, 258, 0, false), "sair antes da parada não completa no susto");
+abandonou.Avancar(.05f, 35, 262, 0, 0, true, false, false);
+Check(abandonou.Etapa == F.Encontrar, "reembarcar e parar resolve");
+var aceleraAntesDeDescer = abandonou;
+aceleraAntesDeDescer.AmostrarEstacionamento(35, 262, 2);
+aceleraAntesDeDescer.Avancar(.05f, 36, 258, 0, 0, false, false, true);
+Check(aceleraAntesDeDescer.Etapa == F.Entrar, "descer após voltar a acelerar invalida a parada antiga");
+var desceNoMesmoQuadro = ComecouAPilotar();
+desceNoMesmoQuadro.AmostrarEstacionamento(35, 262, 0);
+desceNoMesmoQuadro.Avancar(.05f, 36, 258, 0, 0, false, false, true);
+Check(desceNoMesmoQuadro.Etapa == F.Concluido, "F no instante em que para aceita contato depois a pé");
+float tempoDaPane = abandonou.Tempo;
+abandonou.ReposicaoDoCarro();
+Check(abandonou.Marco == 0 && abandonou.Etapa == F.Entrar && abandonou.Tempo == tempoDaPane &&
+    !abandonou.PodeChamar(36, 258, 0, false), "pane volta ao começo da rota sem apagar o relógio");
+abandonou.Avancar(.05f, -38, 262, 0, 0, true, true, false);
+Check(abandonou.Etapa == F.Dirigir && abandonou.ProximoX == -15, "novo embarque aponta ao primeiro marco");
+
 Console.WriteLine($"{checks} verificações da Última Balsa (sete taxas de quadro).");

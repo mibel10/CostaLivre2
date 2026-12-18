@@ -4,9 +4,9 @@ from pathlib import Path
 import sys
 d=Path(__file__).resolve().parents[3]
 r=Path(sys.argv[1]) if len(sys.argv)>1 else d
-world=(d/"Assets/HarborPrototype/CostaWorldInteractive.cs").read_text()
-city=(d/"Assets/HarborPrototype/CostaCity.RemakeSantaLuz.cs").read_text()
-mini=(d/"Assets/HarborPrototype/CostaMinigames.cs").read_text()
+world=(r/"Assets/HarborPrototype/CostaWorldInteractive.cs").read_text()
+city=(r/"Assets/HarborPrototype/CostaCity.RemakeSantaLuz.cs").read_text()
+mini=(r/"Assets/HarborPrototype/CostaMinigames.cs").read_text()
 game=(r/"Assets/HarborPrototype/HarborRun.cs").read_text()
 checks={
  "nó único do Morro":world.count('Id = "minigame_basket_mare"')==1,
@@ -17,7 +17,8 @@ checks={
  "pesca antiga preservada": "BuildFishingSpot(new Vector3(24.2f, 0f, 16f), onStartFishing);" in world,
  "academia preservada": "BuildGym(new Vector3(31f, 0f, 102f), onStartGym);" in world,
  "quadra possui dois aros": "CestaDoMorro(c + Vector3.right * (lado * 14.6f), lado);" in city and "for (int lado = -1; lado <= 1; lado += 2)" in city,
- "aros não são bola simulada": "não simula uma bola física" in city,
+ "duas cestas montadas com suporte": "CestaDoMorro(" in city and "private void CestaDoMorro" in city,
+ "bola 3D ligada à quadra ativa": "minigames.StartBasketball(RewardWorldActivity, followCamera, player.transform.position)" in game and "PrimitiveType.Sphere" in mini,
  "salida por teclado controle e toque": "touchExit || Keyboard.current?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true" in mini,
  "entradas em interação offline": "if (interaction && !session.Online)" in game and "else if (TryWorldInteraction())" in game,
  "tempo retomado ao sair": "if (!minigames.BlocksWorld)" in game and "Time.timeScale = 1f;" in game,

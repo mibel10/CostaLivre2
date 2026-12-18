@@ -9,7 +9,7 @@ using PlayerPrefs = CostaLivre.CostaPreferencias;
 namespace CostaLivre
 {
     /// <summary>
-    /// Interactive playable minigames: Basketball, Quay Fishing, Neon Arcade, Gym Training, and Gym Training.
+    /// Interactive playable minigames: Basketball, Quay Fishing, Neon Arcade, and Gym Training.
     /// </summary>
     internal sealed class CostaMinigames
     {
@@ -58,13 +58,121 @@ namespace CostaLivre
         private int segundosDoPlacar, pontosDoPlacar, recordeDaDica;
         private bool dicaPesca, dicaControle, dicaPortugues;
 
-        internal void StartBasketball(Func<int, string, bool> rewardCallback)
+        internal void StartBasketball(Func<int, string, bool> rewardCallback, Camera camera, Vector3 jogador)
         {
             BeginUi(Mode.Basketball, "CostaBest_Basket", 40f, rewardCallback);
+            PrepararVisualBasquete(camera, jogador);
             cursor = 0.1f;
             targetCenter = 0.52f;
             targetWidth = 0.18f;
             statusText = L("Shoot when the marker hits the green zone.", "Arremesse quando o marcador entrar na faixa verde.");
+        }
+
+        // Visual local: mundo pausado e animação com tempo não escalado.
+        private Camera cameraBasquete;
+        private Vector3 posicaoCameraBasquete, bolaOrigem, bolaDestino, aroBasquete;
+        private Quaternion rotacaoCameraBasquete;
+        private float fovCameraBasquete, tempoArremesso, alturaArremesso;
+        private GameObject bolaBasquete;
+        private Material materialBolaBasquete;
+        private bool arremessoEmVoo, cestaPendente;
+        private const float DuracaoArremesso = 1.25f;
+
+        private void PrepararVisualBasquete(Camera camera, Vector3 jogador)
+        {
+            CancelarVisualBasquete();
+            cameraBasquete = camera;
+            if (cameraBasquete == null) return;
+            Transform vista = cameraBasquete.transform;
+            posicaoCameraBasquete = vista.position;
+            rotacaoCameraBasquete = vista.rotation;
+            fovCameraBasquete = cameraBasquete.fieldOfView;
+            bool mare = (jogador - CostaCity.QuadraDoMorroDaMare).sqrMagnitude <
+                (jogador - new Vector3(60f, 0f, 108f)).sqrMagnitude;
+            // Aros correspondem à geometria das quadras existentes.
+            aroBasquete = mare ? new Vector3(-81.84f, 3.082f, -22.5f) : new Vector3(60f, 2.85f, 113.95f);
+            bolaOrigem = mare ? new Vector3(-87.5f, 1.45f, -22.5f) : new Vector3(60f, 1.45f, 109.6f);
+            Vector3 posicaoVista = mare ? new Vector3(-91.5f, 3.8f, -16.8f) : new Vector3(55.8f, 3.8f, 104.2f);
+            Vector3 foco = Vector3.Lerp(bolaOrigem, aroBasquete, .62f) + Vector3.up * .5f;
+            vista.SetPositionAndRotation(posicaoVista, Quaternion.LookRotation(foco - posicaoVista));
+            cameraBasquete.fieldOfView = 54f;
+            bolaBasquete = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bolaBasquete.name = "Bola de basquete - desafio local";
+            bolaBasquete.transform.position = bolaOrigem;
+            bolaBasquete.transform.localScale = Vector3.one * .36f;
+            Collider colisao = bolaBasquete.GetComponent<Collider>();
+            if (colisao != null) colisao.enabled = false;
+            Renderer aparencia = bolaBasquete.GetComponent<Renderer>();
+            if (aparencia != null)
+            {
+                materialBolaBasquete = aparencia.material;
+                materialBolaBasquete.color = new Color(.91f, .34f, .075f);
+            }
+        }
+
+        private void IniciarArremessoBasquete(bool cesta)
+        {
+            cestaPendente = cesta;
+            tempoArremesso = 0f;
+            arremessoEmVoo = true;
+            Vector3 alvo = aroBasquete;
+            if (!cesta)
+            {
+                Vector3 lateral = Vector3.Cross(Vector3.up, (aroBasquete - bolaOrigem).normalized);
+                alvo += lateral * (cursor < targetCenter ? -.76f : .76f);
+            }
+            bolaDestino = bolaOrigem + (alvo - bolaOrigem) / .75f;
+            bolaDestino.y = 1.15f;
+            alturaArremesso = (aroBasquete.y - Mathf.Lerp(bolaOrigem.y, bolaDestino.y, .75f)) / .75f;
+            statusText = L("Ball in the air...", "Bola no ar...");
+        }
+
+        private void AtualizarVisualBasquete(float dt)
+        {
+            if (!arremessoEmVoo) return;
+            tempoArremesso += Mathf.Max(0f, dt);
+            float t = Mathf.Clamp01(tempoArremesso / DuracaoArremesso);
+            if (bolaBasquete != null)
+            {
+                bolaBasquete.transform.position = Vector3.Lerp(bolaOrigem, bolaDestino, t)
+                    + Vector3.up * (4f * alturaArremesso * t * (1f - t));
+                bolaBasquete.transform.Rotate(Vector3.right, dt * 420f, Space.Self);
+            }
+            if (t < 1f) return;
+            arremessoEmVoo = false;
+            if (cestaPendente)
+            {
+                score += 2;
+                targetCenter = UnityEngine.Random.Range(.18f, .82f);
+                statusText = L("SWISH! +2 pts", "CESTA! +2 pts");
+            }
+            else statusText = L("Missed timing!", "Errou o tempo!");
+            if (bolaBasquete != null) bolaBasquete.transform.position = bolaOrigem;
+        }
+
+        internal bool CancelarSessaoVisual()
+        {
+            if (!BlocksWorld) return false;
+            CancelarVisualBasquete();
+            Active = Mode.None;
+            onReward = null;
+            actionFinger = -1;
+            return true;
+        }
+
+        private void CancelarVisualBasquete()
+        {
+            arremessoEmVoo = false;
+            if (cameraBasquete != null)
+            {
+                cameraBasquete.transform.SetPositionAndRotation(posicaoCameraBasquete, rotacaoCameraBasquete);
+                cameraBasquete.fieldOfView = fovCameraBasquete;
+                cameraBasquete = null;
+            }
+            if (bolaBasquete != null) UnityEngine.Object.Destroy(bolaBasquete);
+            if (materialBolaBasquete != null) UnityEngine.Object.Destroy(materialBolaBasquete);
+            bolaBasquete = null;
+            materialBolaBasquete = null;
         }
 
         internal void StartFishing(Func<int, string, bool> rewardCallback)
@@ -96,6 +204,7 @@ namespace CostaLivre
 
         private void BeginUi(Mode mode, string prefKey, float duration, Func<int, string, bool> rewardCallback)
         {
+            if (Active == Mode.Basketball) CancelarVisualBasquete();
             Active = mode;
             onReward = rewardCallback;
             sessionTimer = duration;
@@ -155,8 +264,7 @@ namespace CostaLivre
             var pad = CostaUi.MenuPad;
             if (touchExit || Keyboard.current?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true)
             {
-                Active = Mode.None;
-                onReward = null;
+                CancelarSessaoVisual();
                 return;
             }
 
@@ -165,6 +273,8 @@ namespace CostaLivre
             bool actionHeld = touchHeld || Keyboard.current?.spaceKey.isPressed == true
                 || pad?.buttonSouth.isPressed == true;
 
+            if (Active == Mode.Basketball) AtualizarVisualBasquete(dt);
+
             if (Active is Mode.Basketball or Mode.Arcade or Mode.Gym)
             {
                 float speed = Active == Mode.Arcade ? 1.55f : Active == Mode.Basketball ? 1.25f : 1.05f;
@@ -172,22 +282,22 @@ namespace CostaLivre
                 if (cursor >= 1f) { cursor = 1f; cursorDir = -1f; }
                 if (cursor <= 0f) { cursor = 0f; cursorDir = 1f; }
 
-                if (actionPressed)
+                if (actionPressed && (Active != Mode.Basketball || !arremessoEmVoo && sessionTimer > 0f))
                 {
                     float dist = Mathf.Abs(cursor - targetCenter);
-                    if (dist <= targetWidth * 0.5f)
+                    if (Active == Mode.Basketball)
+                    {
+                        IniciarArremessoBasquete(dist <= targetWidth * 0.5f);
+                    }
+                    else if (dist <= targetWidth * 0.5f)
                     {
                         score += Active == Mode.Arcade ? 150 : 2;
                         targetCenter = UnityEngine.Random.Range(0.18f, 0.82f);
-                        statusText = Active == Mode.Basketball
-                            ? L("SWISH! +2 pts", "CESTA! +2 pts")
-                            : Active == Mode.Arcade ? L("TARGET HIT! +150", "ALVO ATINGIDO! +150")
+                        statusText = Active == Mode.Arcade
+                            ? L("TARGET HIT! +150", "ALVO ATINGIDO! +150")
                             : L("GOOD LIFT! +2 reps", "BOA SÉRIE! +2 reps");
                     }
-                    else
-                    {
-                        statusText = L("Missed timing!", "Errou o tempo!");
-                    }
+                    else statusText = L("Missed timing!", "Errou o tempo!");
                 }
             }
             else if (Active == Mode.Fishing)
@@ -221,7 +331,7 @@ namespace CostaLivre
                 }
             }
 
-            if (sessionTimer <= 0f)
+            if (sessionTimer <= 0f && (Active != Mode.Basketball || !arremessoEmVoo))
                 FinishUi();
         }
 
@@ -230,6 +340,7 @@ namespace CostaLivre
             Mode finished = Active;
             if (finished is not (Mode.Basketball or Mode.Fishing or Mode.Arcade or Mode.Gym))
                 return;
+            if (finished == Mode.Basketball) CancelarVisualBasquete();
             Active = Mode.None;
             string prefKey = finished switch
             {
@@ -251,11 +362,16 @@ namespace CostaLivre
                 $"Atividade concluída · Pontuação {score} (+${cash})"));
         }
 
-        private static Rect PanelBounds()
+        private Rect PanelBounds()
         {
             Rect safe = Screen.safeArea;
             float w = Mathf.Min(safe.width * .96f, Mathf.Max(360f, safe.width * .50f));
             float h = Mathf.Min(safe.height * .92f, Mathf.Max(230f, safe.height * .42f));
+            if (Active == Mode.Basketball)
+            {
+                h = Mathf.Min(176f, safe.height * .41f);
+                return new Rect(safe.center.x - w * .5f, Screen.height - safe.y - h, w, h);
+            }
             return new Rect(safe.center.x - w * .5f, Screen.height - safe.center.y - h * .5f, w, h);
         }
 
@@ -318,18 +434,20 @@ namespace CostaLivre
                 Mode.Arcade => L("NEON ARCADE", "ARCADE NEON"),
                 _ => L("IRON & SEA GYM", "ACADEMIA FERRO & MAR")
             };
-            Label(new Rect(box.x + 20, box.y + 14, box.width - 125, 30), heading, titleStyle, Paper);
-            int segundos = Mathf.CeilToInt(sessionTimer);
+            bool compacto = Active == Mode.Basketball;
+            float escalaUI = compacto ? box.height / 176f : 1f;
+            Label(new Rect(box.x + 20, box.y + 8 * escalaUI, box.width - 125, 26), heading, titleStyle, Paper);
+            int segundos = Mathf.Max(0, Mathf.CeilToInt(sessionTimer));
             if (placar == null || segundosDoPlacar != segundos || pontosDoPlacar != score)
             {
                 segundosDoPlacar = segundos;
                 pontosDoPlacar = score;
                 placar = $"{segundos}s · {score} pts";
             }
-            Label(new Rect(box.xMax - 105, box.y + 18, 100, 24), placar, bodyStyle, Accent);
-            Label(new Rect(box.x + 20, box.y + 52, box.width - 40, 24), statusText, bodyStyle, Mint);
+            Label(new Rect(box.xMax - 105, box.y + 10 * escalaUI, 100, 24), placar, bodyStyle, Accent);
+            Label(new Rect(box.x + 20, box.y + 42 * escalaUI, box.width - 40, 24), statusText, bodyStyle, Mint);
 
-            Rect bar = new(box.x + 24, box.y + 98, box.width - 48, 28);
+            Rect bar = new(box.x + 24, box.y + 86 * escalaUI, box.width - 48, Mathf.Max(6, 24 * escalaUI));
             Box(bar, new Color(0.14f, 0.17f, 0.20f));
             if (Active == Mode.Fishing)
             {

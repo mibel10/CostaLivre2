@@ -561,7 +561,7 @@ namespace CostaLivre
                     if (!TrySpendSolo(20)) return;
                     StartMinigame(() => minigames.StartArcade(RewardWorldActivity));
                 },
-                () => StartMinigame(() => minigames.StartBasketball(RewardWorldActivity)),
+                () => StartMinigame(() => minigames.StartBasketball(RewardWorldActivity, followCamera, player.transform.position)),
                 () => StartMinigame(() => minigames.StartFishing((cash, message) =>
                     RewardFashionActivity(cash, message, CostaFashion.Source.Fishing))),
                 IniciarRacha,
@@ -1702,6 +1702,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             EncerrarBoliche22();
+            if (minigames?.CancelarSessaoVisual() == true) Time.timeScale = 1f;
             if (ceu22.Ativo && player != null) VoltarDaAtividadeCeu22();
             CancelarCeu22();
             EncerrarTutorialDaBalsa(concluiu: false, seguir: false, restaurar: false);
@@ -1738,6 +1739,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             EncerrarBoliche22();
+            if (minigames?.CancelarSessaoVisual() == true) Time.timeScale = 1f;
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             sombrasContato.Liberar();
             cicloDaCena.Dispose();
@@ -3099,16 +3101,7 @@ namespace CostaLivre
             }
 
             if (AtualizarBoliche22()) return;
-            if (minigames != null && minigames.BlocksWorld)
-            {
-                minigames.UpdateUiActivity();
-                if (!minigames.BlocksWorld)
-                {
-                    Time.timeScale = 1f;
-                    SetCursor(true);
-                }
-                return;
-            }
+            if (AtualizarMinigameDoMundo()) return;
             if (deathScreen.BlocksGameplay)
             {
                 if (ceu22.Ativo) CancelarCeu22();
@@ -6604,6 +6597,18 @@ namespace CostaLivre
         {
             footballRewarded = false;
             football.Restart();
+        }
+
+        private bool AtualizarMinigameDoMundo()
+        {
+            if (minigames?.BlocksWorld != true) return false;
+            minigames.UpdateUiActivity();
+            if (!minigames.BlocksWorld)
+            {
+                Time.timeScale = 1f;
+                SetCursor(true);
+            }
+            return true;
         }
 
         private void StartMinigame(System.Action startAction)

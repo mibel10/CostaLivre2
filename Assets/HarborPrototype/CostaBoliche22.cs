@@ -32,7 +32,7 @@ namespace CostaLivre
             Mira=0; Forca=.15f; direcao=1; tempo=0;
             Estado=Fase.Mira;
         }
-        internal void Cancelar() { Estado=Fase.Inativo; }
+        internal void Cancelar() { Estado=Fase.Inativo; DestruirVisual(); }
         internal void Acionar()
         {
             if (Estado==Fase.Mira) { Estado=Fase.Forca; Forca=.15f; direcao=1; return; }
@@ -80,6 +80,7 @@ namespace CostaLivre
             // externos: assim um strike é possível sem ressuscitar pinos.
             if (Mathf.Abs(bolaFim) <= .08f && bolaForca >= .80f)
                 pinos=0;
+            RegistrarImpactoVisual(antes, pinos);
             DerrubadosUltima=Contar((ushort)(antes & ~pinos));
             Total+=DerrubadosUltima;
             if (pinos==0 || Jogada==2)
@@ -94,5 +95,7 @@ namespace CostaLivre
         {
             int n=0; while(bits!=0){n+=bits&1;bits>>=1;} return n;
         }
+        partial void DestruirVisual();
+        partial void RegistrarImpactoVisual(ushort antes, ushort depois);
     }
 }

@@ -28,7 +28,7 @@ namespace CostaLivre
             if (!Boliche22Perto(player.transform.position)) return false;
             escalaAntesDoBoliche22 = Time.timeScale;
             ClearFootInput();
-            boliche22.Iniciar();
+            boliche22.Iniciar(followCamera);
             SetCursor(false);
             Time.timeScale = 0f;
             return true;

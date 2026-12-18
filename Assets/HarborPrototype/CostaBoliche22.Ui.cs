@@ -28,12 +28,14 @@ namespace CostaLivre
                 else if (Botao(Painel()).Contains(p)) acao=true;
             }
             if (sair){Cancelar();return;}
-            if (acao) Acionar();
+            if (acao && impactoRestante <= 0f) Acionar();
             Passo(Time.unscaledDeltaTime);
+            AtualizarVisual(Time.unscaledDeltaTime);
         }
-        private static Rect Painel()
+        private Rect Painel()
         {
             Rect s=Screen.safeArea;
+            if (cameraBoliche != null) { float cw=Mathf.Min(s.width*.48f,340f), ch=Mathf.Min(s.height*.40f,190f); return new Rect(s.xMax-cw-8,Screen.height-s.yMax+8,cw,ch); }
             float w=Mathf.Min(s.width*.94f,660f), h=Mathf.Min(s.height*.88f,440f);
             return new(s.center.x-w*.5f, Screen.height-s.center.y-h*.5f,w,h);
         }
@@ -48,9 +50,36 @@ namespace CostaLivre
             var st=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=FontStyle.Bold,alignment=align,clipping=TextClipping.Clip};
             st.normal.textColor=cor;GUI.Label(r,s,st);
         }
+        private void DesenharCompacto()
+        {
+            Rect p=Painel();
+            Color claro=new(.92f,.94f,.90f), acento=new(.45f,.85f,.68f);
+            Box(p,new Color(.025f,.055f,.07f,.88f));
+            int fs=Mathf.Clamp(Mathf.RoundToInt(p.width/27f),11,16);
+            Txt(new Rect(p.x+10,p.y+4,p.width-20,23),L("COASTAL BOWLING","BOLICHE DA COSTA"),fs+1,claro);
+            string placar=Estado==Fase.Resultado ? L($"Final · {Total} pins",$"Final · {Total} pinos") :
+                L($"Frame {Rodada}/5 · Ball {Jogada}/2 · {Total} pins",$"Rodada {Rodada}/5 · Bola {Jogada}/2 · {Total} pinos");
+            Txt(new Rect(p.x+10,p.y+28,p.width-20,22),placar,fs,acento);
+            string dica=Estado switch {
+                Fase.Mira=>L("Choose direction","Escolha a direção"),
+                Fase.Forca=>L($"Power · {Mathf.RoundToInt(Forca*100)}%",$"Força · {Mathf.RoundToInt(Forca*100)}%"),
+                Fase.Bola=>L("Ball rolling...","Bola rolando..."),
+                _=>L("Play again or exit","Jogar de novo ou sair") };
+            Txt(new Rect(p.x+10,p.y+52,p.width-20,22),dica,fs,claro);
+            float v=Estado==Fase.Forca ? Forca : Mathf.InverseLerp(-.72f,.72f,Mira);
+            Rect barra=new(p.x+10,p.y+78,p.width-20,7);
+            Box(barra,new Color(.16f,.23f,.22f));
+            Box(new Rect(barra.x,barra.y,barra.width*Mathf.Clamp01(v),barra.height),acento);
+            var sair=Sair(p);var botao=Botao(p);
+            Box(sair,new Color(.17f,.22f,.25f)); Box(botao,new Color(.17f,.42f,.35f));
+            Txt(sair,L("B / Esc","B / Esc"),fs,claro,TextAnchor.MiddleCenter);
+            Txt(botao,Estado==Fase.Resultado?L("A / Space: Again","A / Espaço: Repetir"):
+                L("A / Space: Confirm","A / Espaço: Confirmar"),fs,claro,TextAnchor.MiddleCenter);
+        }
         internal void Desenhar()
         {
             if(!Ativo)return;
+            if (cameraBoliche != null) { DesenharCompacto(); return; }
             var p=Painel();Color claro=new(.92f,.94f,.90f), acento=new(.45f,.85f,.68f);
             Box(p,new Color(.025f,.055f,.07f,.97f));
             float esc=Mathf.Clamp(p.width/660f,.65f,1f);

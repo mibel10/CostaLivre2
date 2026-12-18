@@ -39,6 +39,10 @@ namespace CostaLivre
                 Vector3 point = CostaFashion.HomePoint(home);
                 harbor.Part(transform, PrimitiveType.Cube, "Wardrobe", point + new Vector3(-.42f, .86f, .77f),
                     new Vector3(1.20f, 1.72f, .40f), new Color(.40f, .27f, .18f));
+                Vector3 armario = CostaFashion.PontoDoArmarioDaSala(home);
+                harbor.Part(transform, PrimitiveType.Cube, "Armário da varanda", armario + new Vector3(0, .76f, .56f),
+                    new Vector3(1.08f, 1.52f, .35f), new Color(.22f, .40f, .41f));
+                harbor.Sign("FIGURINO", armario + new Vector3(0, 1.41f, .37f), .082f, HarborBlockout.Mint);
             }
         }
 
@@ -50,7 +54,8 @@ namespace CostaLivre
                 return false;
             shop = CostaFashion.NearbyShop(position);
             int ownedHomes = session.Online ? session.FashionHomes : jobs.Account.properties;
-            return shop >= 0 || CostaFashion.AtWardrobe(position, ownedHomes);
+            return shop >= 0 || CostaFashion.AtWardrobe(position, ownedHomes) ||
+                session.Online && CostaFashion.NoArmarioDaSala(position, ownedHomes);
         }
 
         private void OpenFashion(int shop)

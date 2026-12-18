@@ -3395,6 +3395,8 @@ namespace CostaLivre
                 return;
             if (interaction && UsarEntregaOrla())
                 interaction = false;
+            if (interaction && TentarComprarImovelDaSala())
+                return;
             if (interaction && UsarSede())
                 return;
             if (interaction && UsarBoteco())
@@ -7608,6 +7610,10 @@ namespace CostaLivre
             string banco = AvisoBanco(use);
             if (banco.Length > 0)
                 return banco;
+            int imovelDaSala = ImovelDaSalaDisponivel(position);
+            if (imovelDaSala >= 0)
+                return textoConducao.Acao(use, L($"Buy Vila {imovelDaSala + 1:00}", $"Comprar Vila {imovelDaSala + 1:00}") +
+                    "  ·  " + Money(CostaJobs.Prices[imovelDaSala]));
             int sede = TelaDaSede(position);
             if (sede == 1)
                 return textoConducao.Acao(use, L("Clubhouse", "Sede do clube"));

@@ -10,6 +10,66 @@ namespace CostaLivre
         private CostaSede sedeDaOrla;
         private readonly CostaSede.Configuracao clubeSolo = new();
         private bool editarGaragem;
+        private int imovelDaSalaPendente = -1;
+        private float esperarImovelDaSalaAte;
+
+        private int ImovelDaSalaDisponivel(Vector3 ponto)
+        {
+            var local = session.Local;
+            if (!session.Online || session.UsesChaosRounds || local == null || !local.playing ||
+                local.wantedLevel > 0 || local.held > 0 || IsPolice || car != null ||
+                EstouNaLancha || Mergulhando || CurrentSeat >= 0 || CurrentLift >= 0 ||
+                vehicleMotion.Active || !grounded || Sliding || rollClock > 0f || ParkourActive)
+                return -1;
+            for (int imovel = 0; imovel < CostaCity.Estate.Length; imovel++)
+                if ((session.FashionHomes & (1 << imovel)) == 0 && CostaSede.PertoDoImovel(ponto, imovel))
+                    return imovel;
+            return -1;
+        }
+
+        private bool TentarComprarImovelDaSala()
+        {
+            int imovel = ImovelDaSalaDisponivel(player.transform.position);
+            if (imovel < 0) return false;
+            if (imovelDaSalaPendente >= 0 && Time.unscaledTime < esperarImovelDaSalaAte) return true;
+            int preco = CostaJobs.Prices[imovel];
+            if (CurrentCash < preco)
+                ShowWorldNotice(L("Insufficient cash", "Saldo insuficiente"));
+            else if (!ConfirmarCompraImportante(CompraImportante.Imovel, imovel, 0, false, preco))
+                ShowWorldNotice(L($"Vila {imovel + 1:00} · interact again to confirm ${preco:N0}.",
+                    $"Vila {imovel + 1:00} · interaja de novo para confirmar ${preco:N0}."));
+            else
+            {
+                imovelDaSalaPendente = imovel;
+                esperarImovelDaSalaAte = Time.unscaledTime + 5f;
+                session.Request("comprar_imovel", imovel);
+                ShowWorldNotice(L("Waiting for the host to save the purchase…", "Aguardando o anfitrião salvar a compra…"));
+            }
+            return true;
+        }
+
+        private void ConfirmarImovelDaSala()
+        {
+            int imovel = imovelDaSalaPendente;
+            if (imovel < 0) return;
+            if (!session.Online)
+            {
+                imovelDaSalaPendente = -1;
+                return;
+            }
+            if ((session.FashionHomes & (1 << imovel)) != 0)
+            {
+                imovelDaSalaPendente = -1;
+                effects.Play(CostaEffects.Cue.Purchase);
+                ShowWorldNotice(L($"Vila {imovel + 1:00} purchased", $"Vila {imovel + 1:00} comprada"));
+            }
+            else if (Time.unscaledTime >= esperarImovelDaSalaAte)
+            {
+                imovelDaSalaPendente = -1;
+                ShowWorldNotice(L("The host did not confirm the purchase.", "O anfitrião não confirmou a compra."));
+            }
+        }
+
         private int TelaDaSede(Vector3 pe)
         {
             if (car != null || EstouNaLancha || Mergulhando || session.UsesChaosRounds)
@@ -38,6 +98,7 @@ namespace CostaLivre
 
         private void AtualizarSede()
         {
+            ConfirmarImovelDaSala();
             sedeDaOrla?.Apresentar(ClubeAtual,
                 session.Online ? session.EstiloCasa : jobs.Account.estiloCasa,
                 session.Online ? session.EstiloGaragem : jobs.Account.estiloGaragem);

@@ -53,6 +53,8 @@ namespace CostaLivre
             Rodar("imperio", () => TestarTodaHistoriaEmEquipe(1));
             Rodar("queda", () => TestarTodaHistoriaEmEquipe(2));
             Rodar("garagens", TestarGaragensRegionais);
+            Rodar("imoveis30", () => TestarImoveisDaSala30());
+            Rodar("imoveis30kcp", () => TestarRede(60, 2, 3030, TestarImoveisDaSala30));
             Rodar("servicos21", TestarServicos21);
             Rodar("profissoesExclusivas21", TestarExclusividadeProfissoes21);
             Rodar("profissoesDupla21", TestarProfissoesDaDupla21);

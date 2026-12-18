@@ -10,6 +10,18 @@ namespace CostaLivre
 
         private bool ComandoSede(Peer peer, Frame pedido, float agora)
         {
+            if (pedido.type == "comprar_imovel")
+            {
+                int imovel = pedido.index;
+                var jogador = peer.Pose;
+                if (!HostUsesChaosRounds && CanRunParkour(peer, agora) && peer.Account != null &&
+                    !jogador.police && jogador.wantedLevel == 0 && !jogador.mergulhando &&
+                    !jogador.ejetado && !jogador.sliding && jogador.rollPose < 0f &&
+                    jogador.parkour == CostaParkour.Move.None && !barcoHost.ABordo(jogador.id) &&
+                    CostaSede.PertoDoImovel(jogador.pos, imovel) && Supported(jogador.pos))
+                    ledger.ComprarImovelDaSala(peer.Account, imovel);
+                return true;
+            }
             if (pedido.type is not ("sede_config" or "decorar_casa" or "decorar_garagem"))
                 return false;
             if (HostUsesChaosRounds || !PodeCompetir(peer, agora) || peer.Pose.vehicle >= 0 || peer.Account == null)

@@ -39,6 +39,12 @@ namespace CostaLivre
 
         internal static bool Perto(Vector3 pe, Vector3 marco) => (pe - marco).sqrMagnitude <= 3f * 3f;
 
+        internal static Vector3 EntradaDoImovel(int indice) => CostaCity.Estate[indice] + Vector3.back * 3.1f;
+
+        internal static bool PertoDoImovel(Vector3 posicao, int indice) =>
+            (uint)indice < (uint)CostaCity.Estate.Length &&
+            (posicao - EntradaDoImovel(indice)).sqrMagnitude <= 2.45f * 2.45f;
+
         private readonly AudioSource vizinhanca, conversaDoBar, ventoDaVila;
         private const float NivelDoVento = .20f;
         private float proximaVizinhanca, proximaDoBar, ganhoDoVento;

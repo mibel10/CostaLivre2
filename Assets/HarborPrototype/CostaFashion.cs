@@ -146,6 +146,19 @@ namespace CostaLivre
             return CostaCity.Estate[home] + new Vector3(-4.3f, 0, 2.65f);
         }
 
+        // A porta da vila continua igual para todos na sessão; o armário
+        // exterior dá acesso ao figurino do proprietário sem mudar a colisão.
+        internal static Vector3 PontoDoArmarioDaSala(int imovel) =>
+            CostaCity.Estate[imovel] + new Vector3(-5f, 0f, -4.8f);
+
+        internal static bool NoArmarioDaSala(Vector3 pe, int imoveis)
+        {
+            for (int i = 0; i < CostaCity.Estate.Length; i++)
+                if ((imoveis & (1 << i)) != 0 && (pe - PontoDoArmarioDaSala(i)).sqrMagnitude < 2.35f * 2.35f)
+                    return true;
+            return false;
+        }
+
         internal static int NearbyShop(Vector3 position)
         {
             for (int city = 0; city < Cities; city++)

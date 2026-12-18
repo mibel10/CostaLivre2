@@ -2467,8 +2467,14 @@ namespace CostaLivre
             !MenuSimplificado && !CostaUi.NavigatingWithPad && !CostaUi.TouchPointer &&
             area.Contains(Event.current.mousePosition);
 
-        internal void GaragemCartao(Rect area, bool painelPrincipal = false) =>
-            Cartao(area, painelPrincipal ? Enseada : Marinho, painelPrincipal ? 14f : 8f);
+        internal void GaragemCartao(Rect area, bool painelPrincipal = false)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color cor = painelPrincipal ? Enseada : Marinho;
+            if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android)
+                Fill(area, cor);
+            else Cartao(area, cor, painelPrincipal ? 14f : 8f);
+        }
 
         internal void GaragemTexto(Rect area, string texto, bool destaque = false)
         {
@@ -2501,7 +2507,12 @@ namespace CostaLivre
             {
                 Color tint = selected ? (hover ? new Color(.60f, 1f, .88f) : Espuma)
                     : hover ? new Color(.11f, .25f, .32f) : Marinho;
-                Cartao(bounds, pressionado ? Color.Lerp(tint, Color.black, .17f) : tint);
+                Color cor = pressionado ? Color.Lerp(tint, Color.black, .17f) : tint;
+                // A placa simples usa a mesma rota de cor do HUD, sem a
+                // variante de bordas arredondadas que pode saturar no Android.
+                if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android)
+                    Fill(bounds, cor);
+                else Cartao(bounds, cor);
                 if (hover && !selected)
                     Fill(new Rect(bounds.x + 2, bounds.y + 6, 2, bounds.height - 12), Espuma);
             }

@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.InputSystem;
 
 namespace CostaLivre
@@ -66,6 +67,7 @@ namespace CostaLivre
         {
             Verificar21(worldReady && !worldLoadFailed && CampanhaPrincipalPausada &&
                 !inMenu && player != null, "cena HarborRun não entrou no Modo Livre");
+            ValidarRemakeDoMapaNoPlayer();
             Verificar21(jobs.Ledger.Disponivel, "perfil isolado sem livro de contas");
             Verificar21(player.GetComponent<CharacterController>() == player && player.enabled,
                 "jogador sem controle de colisão");
@@ -159,6 +161,35 @@ namespace CostaLivre
 
             Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
             Application.Quit(0);
+        }
+
+        private static void ValidarRemakeDoMapaNoPlayer()
+        {
+            var caminho = new NavMeshPath();
+            ExisteRota("Santa Luz · chegada e quadra", CostaCity.EntradaMorroDaMare, CostaCity.QuadraDoMorroDaMare);
+            ExisteRota("Calado · pátio e entreposto", CostaCity.EntradaTerminalCalado, CostaCity.PassagemTerminalCalado);
+            ExisteRota("Antutu · galeria norte–sul", CostaCity.MarcoDoEixoCorporativoAntutu,
+                CostaAntutuRemake.PortaSul(CostaCity.Districts[1].Center));
+            Vector2 conexao = CostaCity.ConexaoParqueResortVice.center;
+            ExisteRota("Vice · resort e saída para o parque", CostaCity.EntradaResortVice,
+                new Vector3(conexao.x, 0f, conexao.y));
+            for (int cidade = 1; cidade <= CostaCity.Districts.Length; cidade++)
+                for (int lado = -1; lado <= 1; lado += 2)
+                {
+                    var acesso = CostaCity.AcessoPasseioRemake(cidade, lado);
+                    ExisteRota($"rodovia · entrada {cidade}, lado {lado}", acesso,
+                        new Vector3(CostaCity.EixoPasseioRemake(lado), 0f, acesso.z - 17f));
+                }
+            Debug.Log("COSTA_WORLD_REMAKE_RUNTIME_OK: quatro áreas e seis acessos ligados ao NavMesh.");
+
+            void ExisteRota(string nome, Vector3 origem, Vector3 destino)
+            {
+                if (!NavMesh.SamplePosition(origem, out var inicio, 1.18f, NavMesh.AllAreas) ||
+                    !NavMesh.SamplePosition(destino, out var chegada, 1.18f, NavMesh.AllAreas) ||
+                    !NavMesh.CalculatePath(inicio.position, chegada.position, NavMesh.AllAreas, caminho) ||
+                    caminho.status != NavMeshPathStatus.PathComplete)
+                    throw new InvalidOperationException("nova rota inacessível: " + nome);
+            }
         }
 
         private static void Verificar21(bool ok, string mensagem)

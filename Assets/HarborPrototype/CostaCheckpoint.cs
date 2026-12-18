@@ -320,6 +320,58 @@ namespace CostaLivre
             return false;
         }
 
+        // Somente a continuação livre usa este desvio. Se uma obra ocupa
+        // a posição antiga, primeiro preservamos o carro e os dados e
+        // procuramos solo desocupado a poucos metros, no mesmo distrito.
+        private bool EncontrarVagaLivreNoRemake(CostaCheckpoint salvo, out Vector3 destino)
+        {
+            destino = default;
+            if (salvo.vehicle < -1 || salvo.vehicle >= cars.Length) return false;
+            CostaVehicle veiculo = salvo.vehicle >= 0 ? cars[salvo.vehicle] : null;
+            if (salvo.vehicle >= 0 && (veiculo == null || veiculo.Root == null)) return false;
+            Vector3 origem = veiculo == null ? salvo.position : salvo.vehiclePosition;
+            Vector2 plano = new(origem.x, origem.z);
+            float calado = CostaCity.Districts[0].Center, antutu = CostaCity.Districts[1].Center;
+            bool emSantaLuz = CostaCity.AreaMorroDaMare.Contains(plano);
+            bool naObra = emSantaLuz || CostaCity.AreaResortVice.Contains(plano) ||
+                new Rect(2.8f, calado + 8.5f, 43f, 55f).Contains(plano) ||
+                new Rect(-10f, antutu - 60f, 44f, 39f).Contains(plano);
+            if (!naObra) return false;
+
+            int distrito = CostaCity.RegionAt(origem);
+            if (!emSantaLuz && (uint)distrito >= (uint)CostaCity.Districts.Length) return false;
+            var giro = Quaternion.Euler(0f, salvo.vehicleYaw, 0f);
+            // A encosta ocupa três terraços largos; procure até o chão
+            // baixo dos lados. Nas outras cidades a modificação é localizada.
+            int maximoAneis = emSantaLuz ? 12 : 5;
+            for (int anel = 1; anel <= maximoAneis; anel++)
+            {
+                float raio = 3f * anel;
+                for (int lado = 0; lado < 16; lado++)
+                {
+                    float a = lado * Mathf.PI * .125f;
+                    Vector3 candidato = new(origem.x + Mathf.Cos(a) * raio, .23f, origem.z + Mathf.Sin(a) * raio);
+                    if (CostaCity.RegionAt(candidato) != distrito ||
+                        (emSantaLuz
+                            ? candidato.x <= -149f || candidato.x >= -47f || candidato.z <= -61f || candidato.z >= 20f
+                            : !CostaCity.Districts[distrito].Area.Contains(new Vector2(candidato.x, candidato.z))) ||
+                        !TemPisoDeRetomada(candidato, out RaycastHit piso) || piso.collider.attachedRigidbody != null ||
+                        AcertouVeiculoDaRetomada(piso.collider, cars) ||
+                        AcertouVeiculoDaRetomada(piso.collider, traffic?.VehiclesForAudio))
+                        continue;
+                    Vector3 local = piso.point;
+                    // Não apoiar o carro em rampa muito inclinada ou em cobertura.
+                    if (Mathf.Abs(local.y) > .25f || piso.normal.y < .92f ||
+                        !CabeDepoisDoReset(local, veiculo, salvo.vehicleYaw) ||
+                        (veiculo == null ? !TemEspacoDeRetomada(local) : !veiculo.PodeRestaurarEm(local, giro, player)))
+                        continue;
+                    destino = local;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private bool RestoreCheckpoint(bool notify = true, bool livre = false, bool capturarCursor = true)
         {
             if (session.Online || session.Hosting || session.Connecting || suspendedCampaign != null || jobs.InProgress)
@@ -341,8 +393,12 @@ namespace CostaLivre
             }
 
             Physics.SyncTransforms();
+            bool pontoMudou = false;
             if (!EncontrarVagaSalva(saved, out Vector3 restaurada))
-                return false;
+            {
+                if (!livre || !EncontrarVagaLivreNoRemake(saved, out restaurada)) return false;
+                pontoMudou = true;
+            }
 
             ResetRun(capturarCursor: capturarCursor);
             StopPursuit();
@@ -383,7 +439,9 @@ namespace CostaLivre
             PositionCamera(false, true);
             ApplyWorldHour();
             if (notify)
-                transitions.Begin(livre ? L("Free roam restored", "Modo livre restaurado") : L("Stage restored", "Etapa restaurada"), 1.35f, .83f);
+                transitions.Begin(pontoMudou
+                    ? L("The area changed · resumed nearby", "O bairro mudou · retomada em um ponto próximo")
+                    : livre ? L("Free roam restored", "Modo livre restaurado") : L("Stage restored", "Etapa restaurada"), 1.35f, .83f);
             return true;
         }
     }

@@ -355,9 +355,22 @@ namespace CostaLivre
             if (fatia.Exhausted) { yield return .8345f; fatia.BeginFrame(); }
             MontarLoja(CostaEnderecos.Fliperama,NeonPink);
             MontarEncostaDeCalado();
+            // Novas áreas são construídas antes do atlas, da combinação de
+            // detalhes e do NavMesh. As âncoras legadas permanecem intactas.
+            fatia.BeginFrame();
+            foreach (float parte in MontarRemakeSantaLuz(fatia))
+                yield return Mathf.Lerp(.8345f, .8350f, parte);
+            foreach (float parte in MontarRemakeCalado(fatia))
+                yield return Mathf.Lerp(.8350f, .8355f, parte);
+            foreach (float parte in MontarRemakeAntutu(fatia))
+                yield return Mathf.Lerp(.8355f, .8360f, parte);
+            foreach (float parte in MontarRemakeVice(fatia))
+                yield return Mathf.Lerp(.8360f, .8365f, parte);
+            foreach (float parte in MontarRemakeLigacoes(fatia))
+                yield return Mathf.Lerp(.8365f, .8370f, parte);
             IdentidadeDaCalcada();
             foreach (float detalhe in CenografiaDaOrla())
-                yield return Mathf.Lerp(.835f,.845f,detalhe);
+                yield return Mathf.Lerp(.837f,.845f,detalhe);
             foreach (float detalhe in DecorarSantaLuz())
                 yield return Mathf.Lerp(.845f,.859f,detalhe);
             foreach (float part in Interiors.BuildStructure())
@@ -566,7 +579,9 @@ namespace CostaLivre
                             Stone, CostaInteriorPlan.Garage.Accent);
                     else if (row == 1 && ((index == 0 && block == 3) || (index == 2 && block == 4)))
                         MontarAgencia(index == 0 ? 0 : 1);
-                    else if (row < 0 || block >= 2)
+                    else if ((row < 0 || block >= 2) && !(index == 1 && row < 0 && block >= 3))
+                        // As três fachadas genéricas do sul de Antutu dão lugar às
+                        // torres do novo eixo, dentro das pegadas originais.
                         Block(new Vector3(x, 0, z + row * 37), 11, depth, height, index);
                     Vector3 arvore = new(x + 5, 0, z + row * 13);
                     // Raízes não atravessam restaurante, oficina, boate ou máquinas.

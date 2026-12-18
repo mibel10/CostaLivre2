@@ -89,6 +89,12 @@ namespace CostaLivre
             Vector3? marcoAntigo = null) => new(ponto, Kind.Corrida, ingles, portugues,
                 marcoAntigo is Vector3 legado ? IdDeVisita(Kind.Landmark, legado) : null);
 
+        private static Pin MarcoDoPasseio(int indice)
+        {
+            var marco = CostaCity.MarcosRemakeLigacoes[indice];
+            return new Pin(marco.Ponto, Kind.Landmark, marco.Ingles, marco.Nome);
+        }
+
         private static readonly Pin[] Points =
         {
             new(CostaRobberies.Sites[0].Point, Kind.Robbery, "Grand Hotel", "Grand Hotel"),
@@ -106,6 +112,12 @@ namespace CostaLivre
             new(CostaCity.EntradaDoParque(1), Kind.Landmark, "Breeze Grove", "Bosque da Brisa"),
             new(CostaCity.EntradaDoParque(2), Kind.Landmark, "Ribbon Park", "Parque das Fitas"),
             new(CostaCity.VisitaFarol, Kind.Landmark, "Copper Lighthouse", "Farol do Cobre"),
+            new(CostaCity.EntradaMorroDaMare, Kind.Landmark, "Maré hill community", "Morro da Maré"),
+            new(CostaCity.QuadraDoMorroDaMare, Kind.Landmark, "Maré hill court", "Quadra da Maré"),
+            new(CostaCity.EntradaTerminalCalado, Kind.Landmark, "Calado freight terminal", "Entreposto Calado"),
+            new(CostaCity.MarcoDoEixoCorporativoAntutu, Kind.Landmark, "Antutu business district", "Eixo Corporativo Antutu"),
+            new(CostaCity.EntradaResortVice, Kind.Landmark, "Vice coastal resort", "Resort de Vice"),
+            MarcoDoPasseio(0), MarcoDoPasseio(2), MarcoDoPasseio(4), MarcoDoPasseio(6), MarcoDoPasseio(8),
             new(CostaCity.VisitaDaAlameda(1), Kind.Landmark, "Salt Astrolabe", "Astrolábio do Sal"),
             new(CostaCity.VisitaDaAlameda(2), Kind.Landmark, "Sunset Sails", "Velas do Poente"),
             new(CostaCity.ParkGate, Kind.Landmark, "Mirante Park", "Parque Mirante"),
@@ -1175,6 +1187,24 @@ namespace CostaLivre
                 CostaCity.MeiaPista * 2, CostaCity.HighwayEnd - CostaCity.HighwayStart), Street);
             foreach (Rect areia in CostaCity.Areais)
                 paint(areia, new Color(.47f, .39f, .28f));
+
+            // O atlas e a paisagem usam a mesma planta dos novos acessos.
+            var espacoPublico = new Color(.26f, .40f, .37f);
+            paint(CostaCity.AreaMorroDaMare, new Color(.23f, .31f, .24f));
+            paint(CostaCity.AreaDaQuadraDoMorro, new Color(.18f, .40f, .37f));
+            paint(CostaCity.AcessoOesteTerminalCalado, espacoPublico);
+            paint(CostaCity.AcessoLesteTerminalCalado, espacoPublico);
+            paint(CostaCity.PatioTerminalCalado, espacoPublico);
+            paint(CostaCity.FaixaTerminalCalado, espacoPublico);
+            float antutu = CostaCity.Districts[1].Center;
+            paint(new Rect(1.92f, antutu - 52f, 4.16f, 30.2f), espacoPublico);
+            paint(new Rect(-8f, antutu - 58.9f, 40f, 10.8f), espacoPublico);
+            paint(CostaCity.AreaResortVice, new Color(.23f, .34f, .37f));
+            paint(CostaCity.ConexaoParqueResortVice, espacoPublico);
+            for (int lado = -1; lado <= 1; lado += 2)
+                paint(new Rect(CostaCity.EixoPasseioRemake(lado) - CostaCity.MeiaLarguraPasseioRemake,
+                    CostaCity.InicioPasseioRemake, 2 * CostaCity.MeiaLarguraPasseioRemake,
+                    CostaCity.FimPasseioRemake - CostaCity.InicioPasseioRemake), espacoPublico);
 
             foreach (Rect building in buildings)
                 paint(building, Buildings);

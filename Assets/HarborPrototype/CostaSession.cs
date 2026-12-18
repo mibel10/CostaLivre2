@@ -3749,6 +3749,7 @@ namespace CostaLivre
             peer.Pose.reloadProgress = -1f;
         }
 
+        private readonly Collider[] contatosDaEspiada = new Collider[12];
         private readonly RaycastHit[] trajetoriaDaEspiada = new RaycastHit[12];
 
         private void Fire(Peer shooter, int weapon, Vector3 direction, float now, long lado)
@@ -3776,7 +3777,7 @@ namespace CostaLivre
                     !CostaEspiada.Sondar(shooter.Pose.pos + Vector3.up * .75f, frente, out Vector3 normal) ||
                     Vector3.Dot(frente, -normal) <= .1f ||
                     !CostaEspiada.Tentar(shooter.Pose.pos + Vector3.up * .90f, normal, (int)lado,
-                        trajetoriaDaEspiada, null, out deslocamento))
+                        trajetoriaDaEspiada, contatosDaEspiada, null, out deslocamento))
                     return;
             }
             if (melee)

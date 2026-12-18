@@ -4,6 +4,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+        private readonly Collider[] contatosDaEspiada = new Collider[12];
         private Vector3 normalCobertura;
         private Vector3 normalSuaveDaCobertura;
         private Vector3 espiada;
@@ -97,10 +98,11 @@ namespace CostaLivre
                 Vector3.Dot(playerModel.forward, -normal) > .10f)
             {
                 Vector3 origem = player.transform.position + Vector3.up * .90f;
-                for (int i = 0; i < 3; i++)
+                bool origemLivre = CostaEspiada.OrigemLivre(origem, contatosDaEspiada, player);
+                for (int i = 0; origemLivre && i < 3; i++)
                 {
                     int lado = preferenciaDaEspiada.Candidato(i, shoulderSide, Time.time);
-                    if (!CostaEspiada.Tentar(origem, normal, lado, cameraHits, player, out espiada))
+                    if (!CostaEspiada.TentarDaOrigemLivre(origem, normal, lado, cameraHits, player, out espiada))
                         continue;
                     preferenciaDaEspiada.Confirmar(lado, shoulderSide, Time.time);
                     ladoDeEspiada = lado;
@@ -121,7 +123,7 @@ namespace CostaLivre
             CostaEspiada.Sondar(inicio, direcao, out normal);
 
         private bool TemEspacoDaCobertura(Vector3 origem, Vector3 deslocamento) =>
-            CostaEspiada.CaminhoLivre(origem, deslocamento, cameraHits, player);
+            CostaEspiada.CaminhoLivre(origem, deslocamento, cameraHits, contatosDaEspiada, player);
 
         private Vector3 EspiadaDaCamera(Vector3 origem)
         {

@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## Dia 30: economia, imóveis e personalização
+- A venda de saque no solo confirma saldo, mochila e extrato na mesma gravação. Falhas de disco ou carteira cheia preservam os itens. O extrato distingue operações que antes apareciam como compra genérica.
+- As três vilas podem ser compradas em salas normais. O anfitrião valida a posição, o preço e o saldo; posse e débito persistem juntos. O armário externo dá acesso ao figurino sem mudar portas ou colisores compartilhados.
+- O guarda-roupa solo guarda três combinações por perfil, com prévia antes de equipar. Peças não compradas ou registros inválidos são recusados. O provador acompanha a variação equipada e ajusta o painel à área segura da tela.
+- Verificação em bancada: venda, posse, reabertura, retomada, guarda-roupa e sala TCP/KCP. Cinco perfis C# de referência; protocolo e formato dos saves existentes preservados. Sem build ou teste jogado no Unity.
+
 ## Dia 29: polícia, perseguições e níveis de procurado
 - No solo, patrulheiros incapacitados ou fora da navegação deixam de manter o contato. A fuga natural é concluída antes de nova leitura de placa, o progresso da prisão não pula em quadros longos e a tropa especial não entra como reforço comum.
 - Na sala, o anfitrião prioriza as estrelas e, entre níveis iguais, o contato confirmado. Patrulha e viaturas preservam o alvo em empate. A prisão e o confisco não são publicados enquanto a gravação da apreensão não for confirmada.

@@ -1,5 +1,11 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (Dia 30)
+- Comprar as três vilas com host e cliente reais: conferir os pontos de interação, a ida ao armário externo e a aparência da casa e da garagem. Portas compartilhadas das vilas permanecem fechadas nas salas.
+- Testar venda falha e bem-sucedida no vendedor, conferir saldo/mochila/extrato e recarregar o perfil. No guarda-roupa solo, comparar três looks em dois perfis e conferir tamanho e foco com teclado, controle, toque e tela de TV.
+- Nenhuma build ou inspeção visual em Unity foi executada neste lote.
+- As bancadas antigas Liberdade e Maré Percurso continuam com simuladores desatualizados de veículo/checkpoint, também no commit anterior. As verificações do Dia 30 rodaram na suíte de integração de sessão.
+
 ## Validação no Player (Dia 29)
 - Conferir o painel da busca no solo, no P1 da dupla e na sala. Revisar legibilidade nos perfis Android/Xbox e mudança entre aviso, contato e busca, inclusive com menus/notificações de missão.
 - Em gameplay, confirmar fim da fuga antes de uma nova leitura de placa, perda de contato com NPC incapacitado, escalada da patrulha e prisão após recuperar a gravação. Repetir a troca de alvo com host e cliente reais. Bancadas não substituem a cena Unity, IA/NavMesh e apresentação em jogo.

@@ -140,7 +140,9 @@ namespace CostaLivre
             { hit = default; return false; }
             internal static bool Linecast(Vector3 a, Vector3 b, out RaycastHit hit, int mascara, QueryTriggerInteraction q)
             { hit = default; return false; }
-            internal static bool Linecast(Vector3 a, Vector3 b, int mascara, QueryTriggerInteraction q) => false;
+            internal static bool LajeFurtivaDoEnsaio;
+            internal static bool Linecast(Vector3 a, Vector3 b, int mascara, QueryTriggerInteraction q) =>
+                LajeFurtivaDoEnsaio && Mathf.Abs(a.y - b.y) > 2.05f;
         }
     }
 }

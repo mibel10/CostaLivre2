@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 04/01 — Infiltração e furtividade
+- No Hotel Atlântico, copiar a lista agora confere o andar, a postura e o alerta pelas mesmas regras no solo e na sala. O HUD diferencia chegar ao marcador, agachar, esperar passar o alerta e ser visto pelos guardas do jogo.
+- Duas passagens discretas nos patamares do 2º e 6º andares permitem atravessar os bloqueios do saguão e do 5º andar sem eliminar os guardas. O caminho direto continua disponível. No multiplayer, o anfitrião valida a interação e grava a etapa antes de replicar o avanço ao grupo.
+- A rota alternativa não muda a numeração das etapas, o formato do save, o protocolo ou os pagamentos. O terminal da suíte e o restante da missão continuam necessários.
+
 ## 03/01 — Perseguições cinematográficas
 - Fuga de Táxi, travessia costeira, Apagão, Comboio Fantasma, divisa e transporte das provas ganharam indicações próprias. As fugas distinguem patrulha a caminho, contato, busca e refúgio. A faixa usa espaço livre no HUD, sem tomar o lugar de uma interação.
 - A câmera externa reage ao ritmo da perseguição e relaxa na busca, respeitando o ajuste de lente e Reduzir Movimento. Não toma a câmera nem usa câmera lenta. A trilha de sinais é pontual, respeita diálogos e não repete no mesmo trecho ou ao reconectar.

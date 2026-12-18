@@ -320,6 +320,34 @@ namespace CostaLivre
                 (alternativa - posicao).sqrMagnitude) ? alternativa : normal;
         }
 
+        private bool agachadoNaCampanha, aPeNaCampanha;
+        private int alertaNaCampanha;
+        private static readonly Func<Vector3, Vector3, bool> VisaoDoPatamar =
+            static (de, ate) => !Physics.Linecast(de, ate, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        private CostaCampaignExecution.EstadoFurtivo EstadoDoPatamar(Vector3 ator, Vector3 marco,
+            bool aPe, bool agachado, int alerta)
+        {
+            var condicao = CostaCampaignExecution.EntradaDiscreta(ator, marco, aPe, agachado, alerta,
+                guards.Count > 0, false);
+            if (condicao != CostaCampaignExecution.EstadoFurtivo.Pronto) return condicao;
+            foreach (Guard guarda in guards)
+                if (guarda.Health > 0 && (guarda.Character?.Root == null ||
+                    CostaCampaignExecution.GuardaVePassagem(guarda.Character.Root.position, ator, VisaoDoPatamar)))
+                    return CostaCampaignExecution.EstadoFurtivo.Avistado;
+            return condicao;
+        }
+
+        private static string DicaDoPatamar(CostaCampaignExecution.EstadoFurtivo estado, string usar) => estado switch
+        {
+            CostaCampaignExecution.EstadoFurtivo.PrecisaAgachar => L("Crouch to take the quiet route", "Agache para usar a rota discreta"),
+            CostaCampaignExecution.EstadoFurtivo.EmAlerta => L("Quiet route unavailable during an alert", "Rota discreta indisponível durante um alerta"),
+            CostaCampaignExecution.EstadoFurtivo.SemCobertura => L("Wait for the scene to load", "Aguarde a cena carregar"),
+            CostaCampaignExecution.EstadoFurtivo.Avistado => L("In sight · quiet route blocked", "À vista · rota discreta bloqueada"),
+            CostaCampaignExecution.EstadoFurtivo.Pronto => L($"{usar} Continue unnoticed", $"{usar} Passe despercebido"),
+            _ => ""
+        };
+
         private Vector3 posicaoDaEscolha;
         internal Vector3? Objective
         {
@@ -348,6 +376,9 @@ namespace CostaLivre
                     if (node.id == "cl2_10" && idx <= 1 && CostaTraffic.Current?.Incident is { } fluxo &&
                         fluxo.escolta.z > 0) anchor = fluxo.escolta;
                     var etapa = stages[idx];
+                    if (aPeNaCampanha && agachadoNaCampanha && alertaNaCampanha == 0 &&
+                        CostaCampaignExecution.PatamarDiscreto(node, etapa, out var patamar))
+                        return patamar;
                     if (etapa.anchor == "cais_calado") return CostaCampaignExecution.Mensageiro(elapsed);
                     if (node.id == "cl2_07" && CostaCampaign.TryPoint(etapa.transfer, out var saida) &&
                         (posicaoDaEscolha - saida).sqrMagnitude < (posicaoDaEscolha - anchor).sqrMagnitude)
@@ -444,6 +475,19 @@ namespace CostaLivre
                     return cachedStatus;
                 }
             }
+            if (!complete && nodeId == node.id && CostaCampaignExecution.PatamarDiscreto(node, currentStage, out _))
+            {
+                bool primeiro = currentStage.transfer == "patamar_hotel_2";
+                if (alertaNaCampanha > 0)
+                    return L("Under alert · fight or regain the quiet route", "Em alerta · enfrente os guardas ou recupere a rota discreta");
+                if (agachadoNaCampanha && aPeNaCampanha)
+                    return primeiro ? L("Quiet route · 2F landing", "Rota discreta · patamar do 2º andar")
+                        : L("Quiet route · 6F landing", "Rota discreta · patamar do 6º andar");
+                return primeiro ? L("Lobby · fight or crouch for the quiet route",
+                    "Saguão · enfrente os guardas ou agache para ver a rota discreta")
+                    : L("5F corridor · fight or crouch for the quiet route",
+                    "Corredor do 5º · enfrente os guardas ou agache para ver a rota discreta");
+            }
             if (node.id == "cl2_10" && !complete && clampedStage == 0 &&
                 CurrentVehicle?.Invoke() == currentStage.vehicleId && CostaTraffic.Current?.Incident is { } comboio)
                 return comboio.interceptado ? L("Stop beside the escort", "Pare ao lado da escolta") :
@@ -529,6 +573,9 @@ namespace CostaLivre
             if (!Active || no?.id != nodeId || etapas == null || stageIndex < 0 || stageIndex >= etapas.Length)
                 return false;
             CostaCampaign.Stage etapa = etapas[stageIndex];
+            if (CostaCampaignExecution.PatamarDiscreto(no, etapa, out var patamar))
+                return CostaCampaignExecution.EntradaDiscreta(jogador, patamar, true, true, 0, true, false)
+                    == CostaCampaignExecution.EstadoFurtivo.Pronto;
             if (etapa?.type == CostaCampaign.StageType.LootCollect && no.id.StartsWith("cl2_", StringComparison.Ordinal))
                 return !string.IsNullOrEmpty(Prompt(jogador, ""));
             // UsarUltimoFrete tem ações e raio próprios. Não ocultar seu texto com o
@@ -556,6 +603,15 @@ namespace CostaLivre
             CostaCampaign.Stage stage = stages[idx];
             if (stage != null && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
+            if (CostaCampaignExecution.PatamarDiscreto(node, stage, out var patamar))
+                return DicaDoPatamar(EstadoDoPatamar(player, patamar, aPeNaCampanha, agachadoNaCampanha, alertaNaCampanha), use);
+            if (node.id == "cl2_11" && stage?.anchor == "lista_hotel")
+            {
+                var estado = CostaCampaignExecution.EntradaDiscreta(player, anchor, aPeNaCampanha, agachadoNaCampanha,
+                    alertaNaCampanha, true, false, 2.2f);
+                return estado == CostaCampaignExecution.EstadoFurtivo.Pronto
+                    ? L($"{use} Copy the guest list", $"{use} Copiar a lista de hóspedes") : DicaDoPatamar(estado, use);
+            }
             if (node.id == nodeId)
                 anchor = PontoDeUsoMare(anchor);
             if (node.id == "cl2_10" && idx <= 1 && CostaTraffic.Current?.Incident is { } fluxo)
@@ -603,6 +659,9 @@ namespace CostaLivre
             float delta, bool inCover = false, Vector3 peek = default, int? vidaSolo = null, bool agachado = false)
         {
             posicaoDaEscolha = player;
+            agachadoNaCampanha = agachado;
+            aPeNaCampanha = !driving;
+            alertaNaCampanha = wanted;
             protegidoNaCobertura = inCover;
             alturaEspiada = peek;
             DamageTaken = 0;
@@ -626,6 +685,9 @@ namespace CostaLivre
                         CurrentVehicle?.Invoke() == etapa.vehicleId && DesvioLiberado(etapa) is Vector3 desvio &&
                         CostaCampaign.TryPoint(etapa.anchor, out var principal))
                         MostrarSegundoPortao(principal, desvio);
+                    else if (CostaCampaignExecution.PatamarDiscreto(Current, etapa, out var patamar) &&
+                        CostaCampaign.TryPoint(etapa.anchor, out var combate))
+                        MostrarSegundoPortao(combate, patamar);
                     else segundoPortaoMare?.Set(null);
                     if (etapa.anchor == "cais_calado") ApresentarMensageiro(player);
                     if (state.node == CostaCampaignDefinition.MareDeTinta &&
@@ -634,10 +696,24 @@ namespace CostaLivre
                     if (!string.IsNullOrEmpty(etapa.protegido) && etapa.type != CostaCampaign.StageType.KeyChoice &&
                         CostaCampaign.StagePoint(Current, etapa, out var local) && state.aliadoEmCena != Vector3.zero)
                         ApresentarContato(etapa, local, player);
+                    if (use && !driving && CostaCampaignExecution.PatamarDiscreto(Current, etapa, out var rotaFurtiva) &&
+                        CostaCampaignExecution.EntradaDiscreta(player, rotaFurtiva, true, true, 0, true, false) ==
+                            CostaCampaignExecution.EstadoFurtivo.Pronto)
+                    {
+                        var condicao = EstadoDoPatamar(player, rotaFurtiva, true, agachado, wanted);
+                        if (condicao == CostaCampaignExecution.EstadoFurtivo.Pronto)
+                            RequestUse?.Invoke(state);
+                        else notice?.Invoke(DicaDoPatamar(condicao, ""));
+                        return true;
+                    }
                     if (use && !driving && !etapa.terminal && etapa.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact &&
                         !string.IsNullOrEmpty(Prompt(player, "")))
                     {
-                        RequestUse?.Invoke(state);
+                        if (Current.id == "cl2_11" && etapa.anchor == "lista_hotel" &&
+                            CostaCampaign.TryPoint(etapa.anchor, out var lista) &&
+                            !CostaCampaignExecution.PodeCopiarLista(player, lista, true, agachado, wanted))
+                            notice?.Invoke(Prompt(player, ""));
+                        else RequestUse?.Invoke(state);
                         return true;
                     }
                 }
@@ -808,10 +884,15 @@ namespace CostaLivre
             bool liberdade = node.id.StartsWith("cl2_", StringComparison.Ordinal);
             if (liberdade) near &= Mathf.Abs(player.y - anchor.y) <= 1.5f;
             if (stage.anchor == "fundos_hotel") near &= player.z > CostaCity.Hotel.z + 14.1f;
-            if (stage.anchor == "lista_hotel" && (!agachado || wanted != 0))
+            if (node.id == "cl2_11" && stage.anchor == "lista_hotel")
             {
-                if (near && use) notice?.Invoke(stage.Title);
-                return near && use;
+                var acao = CostaCampaignExecution.EntradaDiscreta(player, anchor, !driving, agachado, wanted, true, false, 2.2f);
+                near = acao == CostaCampaignExecution.EstadoFurtivo.Pronto;
+                if (use && !near && acao != CostaCampaignExecution.EstadoFurtivo.Longe)
+                {
+                    notice?.Invoke(DicaDoPatamar(acao, ""));
+                    return true;
+                }
             }
             if (mare && ResolverEtapaMare(stage, player, anchor, near, driving, speed, use, wanted, delta) is bool usou)
                 return usou;
@@ -878,6 +959,22 @@ namespace CostaLivre
                                     notice?.Invoke(L("The area is blocked. Move away and return to retry.",
                                         "A área está bloqueada. Afaste-se e volte para tentar de novo."));
                             }
+                        }
+                    }
+                    if (CostaCampaignExecution.PatamarDiscreto(node, stage, out var saidaFurtiva))
+                    {
+                        MostrarSegundoPortao(anchor, saidaFurtiva);
+                        if (use && CostaCampaignExecution.EntradaDiscreta(player, saidaFurtiva, true, true, 0, true, false) ==
+                            CostaCampaignExecution.EstadoFurtivo.Pronto)
+                        {
+                            var condicao = EstadoDoPatamar(player, saidaFurtiva, !driving, agachado, wanted);
+                            if (!failed && condicao == CostaCampaignExecution.EstadoFurtivo.Pronto)
+                            {
+                                CompleteStage();
+                                notice?.Invoke(L("Quiet route cleared", "Rota discreta concluída"));
+                            }
+                            else if (!failed) notice?.Invoke(DicaDoPatamar(condicao, ""));
+                            return true;
                         }
                     }
                     TickGuards(player, invulnerable, delta, vidaSolo);

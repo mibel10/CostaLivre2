@@ -807,6 +807,9 @@ namespace CostaLivre
                 "desvio_leste" => new(CostaCity.HighwayX + 16f,0,265f),
                 "terminal_hotel" => CostaCity.Hotel + new Vector3(.9f, 19.835f, 7.76f),
                 "corredor_hotel" => CostaCity.Hotel + new Vector3(0f, 13.235f, 3.8f),
+                // Laje contínua além do vão da escada, antes dos móveis dos quartos.
+                "patamar_hotel_2" => CostaCity.Hotel + new Vector3(-8.15f, 3.335f, 8.05f),
+                "patamar_hotel_6" => CostaCity.Hotel + new Vector3(-8.15f, 16.535f, 8.05f),
                 "entrada_hotel" => CostaCity.Hotel + Vector3.back * 4f,
                 "terminal_escritorio_2" => new(-72.1f, 3.335f, CostaCity.Districts[1].Center + 17.37f),
                 "terminal_escritorio_5" => new(-72.1f, 13.235f, CostaCity.Districts[1].Center + 17.37f),

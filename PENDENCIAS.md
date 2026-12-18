@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (04/01)
+- Em build nova, atravessar o Hotel Atlântico a pé por combate e pela rota discreta. Conferir o patamar do 2º e do 6º andar no mapa, presença e visibilidade dos guardas, resposta ao agachar, tentativa vista e retomada de checkpoint. Validar a circulação física pelas escadas e pelo elevador.
+- Repetir em host e cliente com a mesma versão, testando avanço compartilhado e reconexão. As bancadas usam posições/oclusão simuladas; elas não confirmam piso, colisões ou câmera renderizada.
+
 ## Validação no Player (03/01)
 - Testar Fuga de Táxi, Apagão, Comboio Fantasma, divisa e transporte das provas ao volante em builds reais. Conferir as duas rotas liberadas, eventual parada da escolta longe do marcador original, saída do carro para coletar o manifesto e retomada no checkpoint.
 - No mesmo trecho, alternar cabine/externa, virar a câmera manualmente, reduzir movimento, pausar e reconectar em sessão host + cliente. Confirmar faixa sem cobrir ação nem margem de toque e sinais sonoros abaixo do diálogo. Nenhuma build de validação foi disparada para este dia.

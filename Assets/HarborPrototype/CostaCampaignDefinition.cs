@@ -40,6 +40,13 @@ namespace CostaLivre
                 etapa.inserida = true;
                 return etapa;
             }
+            CostaCampaign.Stage VigiaDoHotel(string marco, string rota, string en, string pt)
+            {
+                var etapa = Combat(marco, 3, en, pt);
+                etapa.transfer = rota; // mesmo índice e fallback de combate para saves antigos
+                return etapa;
+            }
+
             CostaCampaign.Stage Via(int carro, string marco, int estrelas, string en, string pt, string desvio = null) =>
                 Inserida(new CostaCampaign.Stage
                 {
@@ -242,8 +249,8 @@ namespace CostaLivre
                     "Your name is on the guest list. Leave through the kitchen.", "Seu nome está na lista. Saia pela cozinha.",
                     Reach("entrada_hotel", "Enter the Atlantic Hotel", "Entre no Hotel Atlântico"),
                     Loot("lista_hotel", "Crouch inside the hotel and copy the list unnoticed", "Agache dentro do hotel e copie a lista sem chamar a polícia"),
-                    Combat("entrada_hotel", 3, "Clear the lobby guards", "Elimine os seguranças do saguão"),
-                    Inserida(Combat("corredor_hotel", 3, "Clear the corridor on floor 5", "Libere o corredor do quinto andar")),
+                    VigiaDoHotel("entrada_hotel", "patamar_hotel_2", "Get past the lobby guards", "Passe pelos seguranças do saguão"),
+                    Inserida(VigiaDoHotel("corredor_hotel", "patamar_hotel_6", "Get past the guards on floor 5", "Passe pelos seguranças do quinto andar")),
                     Terminal("terminal_hotel", "Hack the VIP terminal on floor 7", "Hackeie o terminal da suíte VIP no sétimo andar"),
                     Inserida(Reach("fundos_hotel", "Leave through the service door", "Saia pela porta de serviço do hotel")),
                     Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),

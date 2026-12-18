@@ -453,11 +453,17 @@ namespace CostaLivre
                 if (node == null || run.Execution.Data.stage < 0 || run.Execution.Data.stage >= (node.stages?.Length ?? 0))
                 { SetNotice(peer, 37); return; }
                 var stage = node.stages[run.Execution.Data.stage];
-                if (stage.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact)
+                if ((stage.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact) ||
+                    CostaCampaignExecution.PatamarDiscreto(node, stage, out _))
                 {
                     var candidate = run.Execution.CopyForIntent();
                     int revision = candidate.Data.revision;
                     var observador = CampaignObservation(peer);
+                    if (CostaCampaignExecution.PatamarDiscreto(node, stage, out var patamar) &&
+                        CostaCampaignExecution.EntradaDiscreta(observador.Position, patamar, observador.Vehicle < 0,
+                            observador.Agachado, observador.Wanted, run.Execution.Data.guards.Length > 0, false)
+                            != CostaCampaignExecution.EstadoFurtivo.Pronto)
+                        return;
                     if (stage.terminal)
                     {
                         if (!observador.CanAct || observador.Vehicle >= 0 || msg.id == 0 ||

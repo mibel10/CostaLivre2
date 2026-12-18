@@ -263,6 +263,36 @@ namespace CostaLivre
             return node.id == "cl2_14" ? tem == precisa : tem != 0;
         }
 
+        internal enum EstadoFurtivo { Longe, SemCobertura, PrecisaAgachar, EmAlerta, Avistado, Pronto }
+
+        internal static bool PatamarDiscreto(CostaCampaign.Node no, CostaCampaign.Stage etapa, out Vector3 ponto)
+        {
+            ponto = default;
+            return no?.id == "cl2_11" && etapa?.type == CostaCampaign.StageType.CombatEliminate &&
+                etapa.transfer is ("patamar_hotel_2" or "patamar_hotel_6") && CostaCampaign.TryPoint(etapa.transfer, out ponto);
+        }
+
+        internal static EstadoFurtivo EntradaDiscreta(Vector3 ator, Vector3 ponto, bool aPe, bool agachado,
+            int procurado, bool capangasAtivos, bool avistado, float alcance = 1.40f)
+        {
+            if (!Point(ator) || !Point(ponto) || !CostaJobs.Near(ator, ponto, alcance) || Math.Abs(ator.y - ponto.y) > .65f)
+                return EstadoFurtivo.Longe;
+            if (!aPe || !agachado) return EstadoFurtivo.PrecisaAgachar;
+            if (procurado != 0) return EstadoFurtivo.EmAlerta;
+            if (!capangasAtivos) return EstadoFurtivo.SemCobertura;
+            return avistado ? EstadoFurtivo.Avistado : EstadoFurtivo.Pronto;
+        }
+
+        internal static bool GuardaVePassagem(Vector3 guarda, Vector3 jogador, Func<Vector3, Vector3, bool> visao)
+        {
+            if (!Point(guarda) || !Point(jogador)) return true;
+            return (guarda - jogador).sqrMagnitude < 24f * 24f &&
+                (visao == null || visao(guarda + Vector3.up * 1.3f, jogador + Vector3.up * .75f));
+        }
+
+        internal static bool PodeCopiarLista(Vector3 ator, Vector3 ponto, bool aPe, bool agachado, int procurado) =>
+            EntradaDiscreta(ator, ponto, aPe, agachado, procurado, true, false, 2.2f) == EstadoFurtivo.Pronto;
+
         internal static bool PericiaDaPraia(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
             no?.id == CostaCampaignDefinition.MareDeTinta && etapa?.anchor == "praia" &&
             etapa.type == CostaCampaign.StageType.LootCollect;
@@ -503,7 +533,8 @@ namespace CostaLivre
             if (node.id.StartsWith("cl2_", StringComparison.Ordinal))
             {
                 near &= Math.Abs(actor.Position.y - anchor.y) <= 1.5f;
-                if (stage.anchor == "lista_hotel" && (!actor.Agachado || actor.Wanted != 0)) return;
+                if (node.id == "cl2_11" && stage.anchor == "lista_hotel")
+                    near = PodeCopiarLista(actor.Position, anchor, actor.Vehicle < 0, actor.Agachado, actor.Wanted);
                 if (stage.anchor == "fundos_hotel") near &= actor.Position.z > CostaCity.Hotel.z + 14.1f;
             }
             if (stage.escoltarTestemunha)
@@ -588,6 +619,17 @@ namespace CostaLivre
                             ? Data.tempoLongeDoCombate + dt : 0f;
                         if (Data.tempoLongeDoCombate >= 5f && !Array.TrueForAll(Data.guards, guard => guard.health == 0))
                         { Fail(); break; }
+                    }
+                    if (use && PatamarDiscreto(node, stage, out Vector3 patamar) &&
+                        EntradaDiscreta(actor.Position, patamar, actor.Vehicle < 0, actor.Agachado, actor.Wanted,
+                            Data.guards.Length > 0, false) == EstadoFurtivo.Pronto)
+                    {
+                        bool avistado = false;
+                        foreach (var guarda in Data.guards)
+                            if (guarda.health > 0 && GuardaVePassagem(guarda.position, actor.Position, visible))
+                            { avistado = true; break; }
+                        if (!avistado) FinishStage();
+                        break;
                     }
                     TickGuards(actor, dt, visible);
                     if (Data.guards.Length > 0 && Array.TrueForAll(Data.guards, guard => guard.health == 0)) FinishStage();

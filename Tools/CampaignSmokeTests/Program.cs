@@ -107,6 +107,55 @@ static class Program
             "Leitura das fases de perseguição existentes");
     }
 
+    static void TestarFurtividadeDoHotel(Campaign campanha)
+    {
+        var progresso = new Campaign.Progress { node = "cl2_11" };
+        var no = campanha.Current(progresso);
+        var rota = new Execution(no);
+        Check(Campaign.TryPoint("entrada_hotel", out var entrada) && Campaign.TryPoint("lista_hotel", out _),
+            "Entrada e lista continuam com os marcos da missão anterior");
+        Campaign.TryPoint("lista_hotel", out var lista);
+        Tick(rota, progresso, Actor(entrada));
+        Execution.Observation APe(Vector3 ponto, bool agachado, int procurado = 0) =>
+            new(ponto, -1, 0, 100, procurado, true, false, agachado);
+        Tick(rota, progresso, APe(lista, false), true);
+        Tick(rota, progresso, APe(lista + Vector3.up * 3.3f, true), true);
+        Tick(rota, progresso, APe(lista, true, 1), true);
+        Check(rota.Data.stage == 1, "Não copia lista de pé, de outro andar ou em alerta");
+        Tick(rota, progresso, APe(lista, true), true);
+        Check(rota.Data.stage == 2, "Lista copiada no saguão em condições válidas");
+
+        for (int etapa = 2; etapa <= 3; etapa++)
+        {
+            Check(Execution.PatamarDiscreto(no, no.stages[etapa], out var pausa), "Rota discreta definida no grafo");
+            Check(Campaign.StagePoint(no, no.stages[etapa], out var combate), "Rota de combate preservada");
+            Check(Math.Abs(pausa.y - (etapa == 2 ? 3.335f : 16.535f)) < .001f && pausa.x < CostaCity.Hotel.x - 7f,
+                "Marcador na laje do patamar autorado, não no mesmo andar dos guardas");
+            // Iniciar a cena como no jogo e simular oclusão. A simulação não
+            // altera inimigos, inventário ou recompensa para concluir a rota.
+            rota.Step(APe(combate, true), progresso, .1f, false, p => p, (_, _) => true, null);
+            Check(rota.Data.guards.Length > 0, "Sem criar progresso antes da cena");
+            var guardas = rota.Data.guards;
+            int vida = Array.Find(guardas, g => g.health > 0).health;
+            void Usar(Vector3 ponto, bool agacha, bool avistado, int alerta = 0) =>
+                rota.Step(APe(ponto, agacha, alerta), progresso, 0, true, p => p, (_, _) => avistado, null);
+            Usar(pausa, false, false);
+            Usar(pausa, true, false, 1);
+            Usar(pausa + Vector3.up * 3.3f, true, false);
+            Usar(pausa, true, true);
+            Check(rota.Data.stage == etapa, "Postura, alerta, andar e visão são todos verificados");
+            Tick(rota, progresso, APe(pausa, true), false, 0);
+            Check(rota.Data.stage == etapa, "Não avança só por pisar no marcador");
+            Usar(pausa, true, false);
+            Check(rota.Data.stage == etapa + 1 && guardas[0].health == vida && rota.Data.guards.Length == 0,
+                "Rota válida avança uma única etapa, sem eliminar capangas");
+            rota = new Execution(no, rota.Data); // checkpoint normal já conhece a etapa avançada
+            Check(rota.Data.stage == etapa + 1, "Checkpoint restaura a rota sem repetir o salto");
+        }
+        Check(no.stages[rota.Data.stage].terminal && rota.Data.stage == 4 &&
+            progresso.decisions.Length == 0 && progresso.flags == 0, "Rota discreta ainda exige a etapa do terminal e não cria prêmio");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -117,6 +166,7 @@ static class Program
             "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         TestarElenco(liberdade);
+        TestarFurtividadeDoHotel(liberdade);
         TestarPerseguicoesCinematicas(liberdade);
         var caminhos = liberdade.AuditarEscolhas();
         Check(caminhos.bloqueio == null && caminhos.finais >= 3, "Escolhas da campanha atual");

@@ -305,13 +305,28 @@ namespace CostaLivre
                             {
                             l.Posicionar(i, ponto);
                             l.Esperar(() => run.Execution.Data.guards.Length > 0, "guarda conjunto: " + onde);
+                            if (final == 0 && CostaCampaignExecution.PatamarDiscreto(no, etapa, out var patamar))
+                            {
+                                // Só a geometria é simulada. O cliente usa a
+                                // interação normal, que o host confirma e grava.
+                                Physics.PisoDoEnsaio = patamar.y;
+                                Physics.LajeFurtivaDoEnsaio = true;
+                                l.Posicionar(i, patamar, agachar: true);
+                                l.Esperar(() => MesmaEtapa(n), "chegou ao patamar: " + onde);
+                                l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView);
+                                l.Esperar(() => run.Execution.Data.stage == n + 1 && MesmaEtapa(n + 1),
+                                    "rota discreta confirmada para a dupla: " + onde);
+                                Verificar(contas.All(c => c.campaign.node == chave &&
+                                    c.campaign.execution?.stage == n + 1), "ambos persistiram a mesma etapa do patamar");
+                                break;
+                            }
                             // O combate real depende do motor. Simule a baixa na fronteira
                             // interna do host, nunca por um comando "matei o guarda".
                             foreach (var guarda in run.Execution.Data.guards)
                                 Verificar(run.Execution.Hit(guarda.id, guarda.health, out var caiu) && caiu, "estado do guarda");
                             host.TickCampaignAuthorityHost(.05f);
                             }
-                            finally { Physics.PisoDoEnsaio = 0f; }
+                            finally { Physics.PisoDoEnsaio = 0f; Physics.LajeFurtivaDoEnsaio = false; }
                             break;
                         case CostaCampaign.StageType.VehicleDelivery:
                         case CostaCampaign.StageType.DriveGate:

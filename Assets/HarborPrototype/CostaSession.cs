@@ -1912,10 +1912,10 @@ namespace CostaLivre
             return left;
         }
 
-        private void RecusarEntrada(int indice, string motivo)
+        private void RecusarEntrada(Peer peer, string motivo)
         {
-            CostaWire canal = peers[indice].Wire;
-            peers.RemoveAt(indice);
+            CostaWire canal = peer.Wire;
+            peers.Remove(peer);
             _ = canal.Reject(JsonUtility.ToJson(new Frame { type = motivo, protocol = Protocol }));
         }
 
@@ -1943,184 +1943,13 @@ namespace CostaLivre
                 }
             }
 
-            for (int index = peers.Count - 1; index >= 0; index--)
+            var leitura = PrepararLeituraDoHost();
+            try
             {
-                Peer peer = peers[index];
-                if (peer.Ready && peer.Pose.rollPose >= 0f && !CostaRoll.AuthorizedWindow(now, peer.RollUntil))
-                    peer.Pose.rollPose = -1f;
-                Frame pendingPose = null;
-                for (int n = 0; n < 12 && peer.Wire.Receive(out string text); n++)
-                {
-                    // Limita custo de desserialização, não apenas a execução de comandos.
-                    if (peer.Ready)
-                    {
-                        if (now - peer.CommandWindowStart >= CommandWindowSeconds)
-                        {
-                            peer.CommandWindowStart = now;
-                            peer.CommandCount = 0;
-                        }
-                        if (peer.CommandCount >= MaxCommandsPerWindow)
-                            continue;
-                        peer.CommandCount++;
-                    }
-                    Frame message = Parse(text);
-                    if (!peer.Ready && message?.type == "hello" &&
-                        (message.protocol != Protocol || !FrotaCompativel(message)))
-                    {
-                        RecusarEntrada(index, "incompatible");
-                        break;
-                    }
-                    if (message == null || message.protocol != Protocol ||
-                        string.IsNullOrEmpty(message.type) || message.type.Length > 48)
-                    {
-                        peer.Wire.Dispose();
-                        break;
-                    }
-                    peer.LastPacket = now;
-                    if (!peer.Ready)
-                    {
-                        if (!VerifyIdentity(peer.Challenge, message, out string resumeKey))
-                        {
-                            peer.Wire.Dispose();
-                            break;
-                        }
-                        // Vários desafios em andamento podem disputar a última vaga.
-                        // Esta decisão ocorre na mesma thread que atribui Ready.
-                        var entrada = ConferirEntrada(resumeKey);
-                        if (entrada != EntradaDaSala.Livre)
-                        {
-                            if (entrada == EntradaDaSala.Cheia) RecusarEntrada(index, "full");
-                            else peer.Wire.Dispose();
-                            break;
-                        }
-                        LimparLimitesDaSessao(now);
-                        // Orçamento global de falhas: após 10 erros/min, novos hellos são
-                        // recusados sem testar a senha, até a janela esvaziar. Sucessos não contam.
-                        if (hostedPassword.Length > 0 && falhasSenhaSala.Count >= MaxFalhasSenhaSala)
-                        {
-                            RecusarEntrada(index, "wrong_password");
-                            break;
-                        }
-                        if (hostedPassword.Length > 0
-                            && !string.Equals(message.password ?? "", hostedPassword, StringComparison.Ordinal))
-                        {
-                            falhasSenhaSala.Add(now);
-                            RecusarEntrada(index, "wrong_password");
-                            break;
-                        }
-                        // Um pedido de retomada nunca abre uma nova conta ou
-                        // consome uma vaga nova se o estado do perfil expirou.
-                        if (message.id != 0 && (message.instanciaDaSala != idInstancia ||
-                            !disconnected.TryGetValue(resumeKey, out var anterior) || anterior.State.Pose.id != message.id))
-                        {
-                            RecusarEntrada(index, "resume_expired");
-                            break;
-                        }
-                        peer.ResumeKey = resumeKey;
-                        peer.AtividadesDaSala = message.atividadesDaSala;
-                        peer.RondasUrbanas = message.rondasUrbanas;
-                        peer.TemLojasExtras = message.temLojasExtras;
-                        // Contas já existentes no ledger não contam como criação; teto generoso
-                        // (30/min) só barra rajadas de identidades novas.
-                        if (!contasVistasNaSessao.Contains(resumeKey) && !ledger.ContaExiste(resumeKey))
-                        {
-                            if (criacoesContaSala.Count >= MaxNovasContasSala)
-                            {
-                                RecusarEntrada(index, "full");
-                                break;
-                            }
-                            contasVistasNaSessao.Add(resumeKey);
-                            criacoesContaSala.Add(now);
-                        }
-                        peer.Account = ledger.Get(resumeKey);
-                        if (Campaign != null)
-                            peer.Account.campaign = Campaign.PrepararProgresso(peer.Account.campaign);
-                        peer.Bag.Replace(peer.Account.networkBag);
-                        peer.Weapons = peer.Account.weapons;
-                        peer.Challenge = null;
-                        if (disconnected.TryGetValue(peer.ResumeKey, out var resume))
-                        {
-                            disconnected.Remove(peer.ResumeKey);
-                            Peer saved = resume.State;
-                            peer.Carga21 = saved.Carga21;
-                            peer.Pose = saved.Pose;
-                            peer.Pose.visualSlot = ReservarVisual(peer, peer.Pose.visualSlot);
-                            peer.Pose.name = SafeName(message.name);
-                            peer.Pose.fashion = peer.Account.fashionEquipped;
-                            peer.Pose.playing = false;
-                            peer.Pose.revision++;
-                            RestaurarEquipeDepoisDaQueda(peer, saved.UltimoMembroPublicoAoCair);
-                            RestaurarConviteDepoisDaQueda(peer, saved, now);
-                            RestaurarChegadaDoParkour(peer, saved, now);
-                            ResetMotion(peer);
-                            peer.BancoAoCair = saved.BancoAoCair;
-                            peer.NextRoll = saved.NextRoll;
-                            peer.Servico21 = saved.Servico21;
-                            peer.ProximoServico21 = saved.ProximoServico21;
-                            peer.ProximoConviteEquipe = saved.ProximoConviteEquipe;
-                            peer.NextSquadPing = saved.NextSquadPing;
-                            peer.NextChat = saved.NextChat;
-                            peer.Travessia.ParkourReady = saved.Travessia.ParkourReady;
-                            peer.RecoverAfter = saved.RecoverAfter;
-                            peer.Stamina = saved.Stamina;
-                            peer.SprintExhausted = saved.SprintExhausted;
-                            peer.NextVehicleImpact = saved.NextVehicleImpact;
-                            peer.Evidence = saved.Evidence;
-                            peer.Weapons = saved.Weapons;
-                            // A mochila já veio do livro do host: o espelho da conexão antiga
-                            // pode ser anterior à última venda, entrega ou apreensão confirmada.
-                            peer.HeldUntil = saved.HeldUntil;
-                            peer.ArrestAfter = saved.ArrestAfter;
-                            peer.NextShot = saved.NextShot;
-                            peer.Rastro = saved.Rastro;
-                            peer.PursuitPeak = saved.PursuitPeak;
-                            peer.SiegeStarted = saved.SiegeStarted;
-                            peer.NextCrime = saved.NextCrime;
-                            peer.NextCashPickup = saved.NextCashPickup;
-                            peer.DoorUntil = 0;
-                            peer.NextTreatment = saved.NextTreatment;
-                            peer.NextPayroll = saved.NextPayroll;
-                            peer.Pose.arrestProgress = 0;
-                            peer.RespawnProtection = saved.RespawnProtection;
-                            Array.Copy(saved.UsedRounds, peer.UsedRounds, peer.UsedRounds.Length);
-                            Array.Copy(saved.ReloadEnds, peer.ReloadEnds, peer.ReloadEnds.Length);
-                            peer.Ready = true;
-                            peer.LastPose = now;
-                            if (peer.Pose.police && CountPolice() > AllowedPolice(CountPlayers()))
-                                SetRole(peer, false);
-                            continue;
-                        }
-
-                        peer.Ready = true;
-                        var id = ++nextIdentity;
-                        Vector3 pontoDoConvite = default;
-                        bool pediuEncontro = message.encontroDoConvite && mpsSession != null && !HostUsesChaosRounds;
-                        bool encontrou = pediuEncontro && TentarEncontroComAnfitriao(out pontoDoConvite);
-                        Vector3 position = encontrou ? pontoDoConvite : FindCriminalSpawn();
-                        peer.Pose = new Avatar { id = id, visualSlot = ReservarVisual(peer, 0), name = SafeName(message.name), pos = position, yaw = 350,
-                            revision = 1, fashion = peer.Account.fashionEquipped };
-                        peer.LastPose = now;
-                        if (pediuEncontro) SetNotice(peer, encontrou ? 86 : 87);
-                    }
-                    else
-                    {
-                        if (message.type == "pose")
-                        {
-                            if (message.pose != null && message.pose.revision == peer.Pose.revision)
-                                pendingPose = message;
-                            continue;
-                        }
-                        if (pendingPose != null)
-                        {
-                            Handle(peer, pendingPose, now);
-                            pendingPose = null;
-                        }
-                        Handle(peer, message, now);
-                    }
-                }
-                if (pendingPose != null && !peer.Wire.Closed)
-                    Handle(peer, pendingPose, now);
+                for (int vez = 0; vez < leitura.total; vez++)
+                    LerEntradasDoPar(paresDesteQuadro[IndiceDaVez(leitura.primeiro, vez, leitura.total)], now);
             }
+            finally { EncerrarLeituraDoHost(leitura.total); }
 
             if (left)
                 Rebalance();
@@ -2487,6 +2316,186 @@ namespace CostaLivre
                 }
                 EnviarFatia(peer, bufferDoMundo, tamanhoComum);
             }
+        }
+
+        // Só o host converte pedidos em ações. Uma pose pode substituir
+        // outra na fila, mas nunca cruza um comando discreto já recebido.
+        private void LerEntradasDoPar(Peer peer, float now)
+        {
+            if (peer.Ready && peer.Pose.rollPose >= 0f && !CostaRoll.AuthorizedWindow(now, peer.RollUntil))
+                peer.Pose.rollPose = -1f;
+            Frame pendingPose = null;
+            for (int n = 0; n < 12 && peer.Wire.Receive(out string text); n++)
+            {
+                // Limita custo de desserialização, não apenas a execução de comandos.
+                if (peer.Ready)
+                {
+                    if (now - peer.CommandWindowStart >= CommandWindowSeconds)
+                    {
+                        peer.CommandWindowStart = now;
+                        peer.CommandCount = 0;
+                    }
+                    if (peer.CommandCount >= MaxCommandsPerWindow)
+                        continue;
+                    peer.CommandCount++;
+                }
+                Frame message = Parse(text);
+                if (!peer.Ready && message?.type == "hello" &&
+                    (message.protocol != Protocol || !FrotaCompativel(message)))
+                {
+                    RecusarEntrada(peer, "incompatible");
+                    break;
+                }
+                if (message == null || message.protocol != Protocol ||
+                    string.IsNullOrEmpty(message.type) || message.type.Length > 48)
+                {
+                    peer.Wire.Dispose();
+                    break;
+                }
+                peer.LastPacket = now;
+                if (!peer.Ready)
+                {
+                    if (!VerifyIdentity(peer.Challenge, message, out string resumeKey))
+                    {
+                        peer.Wire.Dispose();
+                        break;
+                    }
+                    // Vários desafios em andamento podem disputar a última vaga.
+                    // Esta decisão ocorre na mesma thread que atribui Ready.
+                    var entrada = ConferirEntrada(resumeKey);
+                    if (entrada != EntradaDaSala.Livre)
+                    {
+                        if (entrada == EntradaDaSala.Cheia) RecusarEntrada(peer, "full");
+                        else peer.Wire.Dispose();
+                        break;
+                    }
+                    LimparLimitesDaSessao(now);
+                    // Orçamento global de falhas: após 10 erros/min, novos hellos são
+                    // recusados sem testar a senha, até a janela esvaziar. Sucessos não contam.
+                    if (hostedPassword.Length > 0 && falhasSenhaSala.Count >= MaxFalhasSenhaSala)
+                    {
+                        RecusarEntrada(peer, "wrong_password");
+                        break;
+                    }
+                    if (hostedPassword.Length > 0
+                        && !string.Equals(message.password ?? "", hostedPassword, StringComparison.Ordinal))
+                    {
+                        falhasSenhaSala.Add(now);
+                        RecusarEntrada(peer, "wrong_password");
+                        break;
+                    }
+                    // Um pedido de retomada nunca abre uma nova conta ou
+                    // consome uma vaga nova se o estado do perfil expirou.
+                    if (message.id != 0 && (message.instanciaDaSala != idInstancia ||
+                        !disconnected.TryGetValue(resumeKey, out var anterior) || anterior.State.Pose.id != message.id))
+                    {
+                        RecusarEntrada(peer, "resume_expired");
+                        break;
+                    }
+                    peer.ResumeKey = resumeKey;
+                    peer.AtividadesDaSala = message.atividadesDaSala;
+                    peer.RondasUrbanas = message.rondasUrbanas;
+                    peer.TemLojasExtras = message.temLojasExtras;
+                    // Contas já existentes no ledger não contam como criação; teto generoso
+                    // (30/min) só barra rajadas de identidades novas.
+                    if (!contasVistasNaSessao.Contains(resumeKey) && !ledger.ContaExiste(resumeKey))
+                    {
+                        if (criacoesContaSala.Count >= MaxNovasContasSala)
+                        {
+                            RecusarEntrada(peer, "full");
+                            break;
+                        }
+                        contasVistasNaSessao.Add(resumeKey);
+                        criacoesContaSala.Add(now);
+                    }
+                    peer.Account = ledger.Get(resumeKey);
+                    if (Campaign != null)
+                        peer.Account.campaign = Campaign.PrepararProgresso(peer.Account.campaign);
+                    peer.Bag.Replace(peer.Account.networkBag);
+                    peer.Weapons = peer.Account.weapons;
+                    peer.Challenge = null;
+                    if (disconnected.TryGetValue(peer.ResumeKey, out var resume))
+                    {
+                        disconnected.Remove(peer.ResumeKey);
+                        Peer saved = resume.State;
+                        peer.Carga21 = saved.Carga21;
+                        peer.Pose = saved.Pose;
+                        peer.Pose.visualSlot = ReservarVisual(peer, peer.Pose.visualSlot);
+                        peer.Pose.name = SafeName(message.name);
+                        peer.Pose.fashion = peer.Account.fashionEquipped;
+                        peer.Pose.playing = false;
+                        peer.Pose.revision++;
+                        RestaurarEquipeDepoisDaQueda(peer, saved.UltimoMembroPublicoAoCair);
+                        RestaurarConviteDepoisDaQueda(peer, saved, now);
+                        RestaurarChegadaDoParkour(peer, saved, now);
+                        ResetMotion(peer);
+                        peer.BancoAoCair = saved.BancoAoCair;
+                        peer.NextRoll = saved.NextRoll;
+                        peer.Servico21 = saved.Servico21;
+                        peer.ProximoServico21 = saved.ProximoServico21;
+                        peer.ProximoConviteEquipe = saved.ProximoConviteEquipe;
+                        peer.NextSquadPing = saved.NextSquadPing;
+                        peer.NextChat = saved.NextChat;
+                        peer.Travessia.ParkourReady = saved.Travessia.ParkourReady;
+                        peer.RecoverAfter = saved.RecoverAfter;
+                        peer.Stamina = saved.Stamina;
+                        peer.SprintExhausted = saved.SprintExhausted;
+                        peer.NextVehicleImpact = saved.NextVehicleImpact;
+                        peer.Evidence = saved.Evidence;
+                        peer.Weapons = saved.Weapons;
+                        // A mochila já veio do livro do host: o espelho da conexão antiga
+                        // pode ser anterior à última venda, entrega ou apreensão confirmada.
+                        peer.HeldUntil = saved.HeldUntil;
+                        peer.ArrestAfter = saved.ArrestAfter;
+                        peer.NextShot = saved.NextShot;
+                        peer.Rastro = saved.Rastro;
+                        peer.PursuitPeak = saved.PursuitPeak;
+                        peer.SiegeStarted = saved.SiegeStarted;
+                        peer.NextCrime = saved.NextCrime;
+                        peer.NextCashPickup = saved.NextCashPickup;
+                        peer.DoorUntil = 0;
+                        peer.NextTreatment = saved.NextTreatment;
+                        peer.NextPayroll = saved.NextPayroll;
+                        peer.Pose.arrestProgress = 0;
+                        peer.RespawnProtection = saved.RespawnProtection;
+                        Array.Copy(saved.UsedRounds, peer.UsedRounds, peer.UsedRounds.Length);
+                        Array.Copy(saved.ReloadEnds, peer.ReloadEnds, peer.ReloadEnds.Length);
+                        peer.Ready = true;
+                        peer.LastPose = now;
+                        if (peer.Pose.police && CountPolice() > AllowedPolice(CountPlayers()))
+                            SetRole(peer, false);
+                        continue;
+                    }
+
+                    peer.Ready = true;
+                    var id = ++nextIdentity;
+                    Vector3 pontoDoConvite = default;
+                    bool pediuEncontro = message.encontroDoConvite && mpsSession != null && !HostUsesChaosRounds;
+                    bool encontrou = pediuEncontro && TentarEncontroComAnfitriao(out pontoDoConvite);
+                    Vector3 position = encontrou ? pontoDoConvite : FindCriminalSpawn();
+                    peer.Pose = new Avatar { id = id, visualSlot = ReservarVisual(peer, 0), name = SafeName(message.name), pos = position, yaw = 350,
+                        revision = 1, fashion = peer.Account.fashionEquipped };
+                    peer.LastPose = now;
+                    if (pediuEncontro) SetNotice(peer, encontrou ? 86 : 87);
+                }
+                else
+                {
+                    if (message.type == "pose")
+                    {
+                        if (message.pose != null && message.pose.revision == peer.Pose.revision)
+                            pendingPose = message;
+                        continue;
+                    }
+                    if (pendingPose != null)
+                    {
+                        Handle(peer, pendingPose, now);
+                        pendingPose = null;
+                    }
+                    Handle(peer, message, now);
+                }
+            }
+            if (pendingPose != null && !peer.Wire.Closed)
+                Handle(peer, pendingPose, now);
         }
 
         private void RememberDisconnected(Peer peer, float now)
@@ -4709,6 +4718,7 @@ namespace CostaLivre
                 peer.Wire.Dispose();
             FecharFugaPrisao(sucesso: false, avisar: false);
             peers.Clear();
+            primeiroParNoProximoQuadro = 0;
             ResetFootball();
             ResetChaos();
             active.Clear();

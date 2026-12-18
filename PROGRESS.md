@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## Dia 29: polícia, perseguições e níveis de procurado
+- No solo, patrulheiros incapacitados ou fora da navegação deixam de manter o contato. A fuga natural é concluída antes de nova leitura de placa, o progresso da prisão não pula em quadros longos e a tropa especial não entra como reforço comum.
+- Na sala, o anfitrião prioriza as estrelas e, entre níveis iguais, o contato confirmado. Patrulha e viaturas preservam o alvo em empate. A prisão e o confisco não são publicados enquanto a gravação da apreensão não for confirmada.
+- O HUD distingue patrulha a caminho, contato, busca e refúgio; mostra cinco níveis no solo, inclusive no P1 da tela dividida, e seis na sala. O aviso de busca sem prazo só menciona saque quando ele está na mochila.
+- Bancadas da perseguição/HUD, integração TCP/KCP e cinco perfis C# de referência. Protocolo 56 preservado. Sem build ou teste jogado no Unity.
+
 ## Dia 28: combate, armas, cobertura e ragdoll
 - Rastro, clarão e luz do disparo são atualizados mesmo fora da mira, em veículo ou durante menus. Trocar de arma limpa a dispersão acumulada; o P2 não aplica assistência de mira durante a recarga.
 - A cobertura verifica a origem e a passagem da espiada em consultas sem alocações, do lado do jogador e do anfitrião. Uma origem obstruída cancela a abertura. Camadas e gatilhos ignorados continuam os mesmos.

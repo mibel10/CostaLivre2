@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (Dia 29)
+- Conferir o painel da busca no solo, no P1 da dupla e na sala. Revisar legibilidade nos perfis Android/Xbox e mudança entre aviso, contato e busca, inclusive com menus/notificações de missão.
+- Em gameplay, confirmar fim da fuga antes de uma nova leitura de placa, perda de contato com NPC incapacitado, escalada da patrulha e prisão após recuperar a gravação. Repetir a troca de alvo com host e cliente reais. Bancadas não substituem a cena Unity, IA/NavMesh e apresentação em jogo.
+
 ## Validação no Player (Dia 28)
 - Obter `COSTA_DIA28_COBERTURA_RUNTIME_OK` no smoke Linux com perfil isolado. Testar na build espiada pelos lados e por cima, retorno à cobertura e bloqueio com passagem ocupada; repetir com host e cliente.
 - Em gameplay, confirmar clarão e rastro ao soltar a mira no carro, abrir pausa e trocar de contexto, recarga do P2 e quedas seguidas de novos impactos. Conferir o detalhe das juntas com a câmera alternando distâncias. Sem Player, build ou medição de FPS neste lote.

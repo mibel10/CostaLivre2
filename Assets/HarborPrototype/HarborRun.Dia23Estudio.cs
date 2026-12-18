@@ -19,6 +19,8 @@ namespace CostaLivre
             !CheckpointDaProva.HasValue && !CheckpointDaTemporada.HasValue && encounter?.Active != true &&
             state is not (RunState.Delivered or RunState.Caught);
 
+        private Vector3? AlvoCriativo23 => PontoMissaoCriada23 ?? PontoCorridaCriada23;
+
         private void AbrirEstudioCriativo23()
         {
             if (!ContextoCriativo23 || !inMenu || !pauseMenu) return;
@@ -32,6 +34,25 @@ namespace CostaLivre
             try
             {
                 if (overlay != FieldOverlay.Criadores23) return;
+                if (MissaoCriada23Ativa || CorridaCriada23Ativa)
+                {
+                    menu.GaragemTexto(new Rect(18, 52, 579, 35), MissaoCriada23Ativa
+                        ? StatusMissaoCriada23 : StatusCorridaCriada23, destaque: true);
+                    menu.GaragemTexto(new Rect(18, 96, 579, 26),
+                        L("The timer is paused. Your saved draft stays intact.",
+                          "O relógio está pausado. Seu rascunho salvo continua intacto."));
+                    if (menu.GaragemBotao(new Rect(18, 143, 580, 46),
+                        L("Resume test", "Continuar teste"), 23434, destaque: true, centralizar: true))
+                        CloseOverlay();
+                    else if (menu.GaragemBotao(new Rect(18, 201, 580, 46),
+                        L("Cancel current test", "Cancelar teste atual"), 23435, centralizar: true))
+                    {
+                        CancelarAtividadesCriadas23();
+                        CloseOverlay();
+                        ShowWorldNotice(L("Test cancelled. Draft kept.", "Teste cancelado. Rascunho mantido."));
+                    }
+                    return;
+                }
                 menu.GaragemTexto(new Rect(18, 52, 580, 29),
                     L("Create and play in solo Free Roam.", "Crie e jogue no Modo Livre solo."), destaque: true);
                 Acao(100, L("Mission editor", "Editor de missões"),
@@ -43,7 +64,6 @@ namespace CostaLivre
                     L("Frame an image or record and play a camera path.", "Enquadre uma foto ou grave e reproduza um movimento de câmera."),
                     23433, () =>
                     {
-                        if (MissaoCriada23Ativa || CorridaCriada23Ativa) return;
                         CloseOverlay();
                         if (!TentarAbrirDiretor23()) OpenOverlay(FieldOverlay.Criadores23);
                     });

@@ -49,7 +49,7 @@ namespace CostaLivre
         {
             roteiroDiretor23.Limpar();
             diretor23 = cursorDiretor23 = false;
-            dedoMover23 = dedoOlhar23 = -1;
+            LiberarToqueFoto23();
             duracaoDiretor23 = 3f;
             lenteDiretor23 = 1;
         }
@@ -99,6 +99,7 @@ namespace CostaLivre
             }
             else if (roteiroDiretor23.Iniciar())
             {
+                LiberarToqueFoto23();
                 photoOrbit = false;
                 AplicarMarcaDiretor23(marcasDiretor23[0]);
             }
@@ -190,9 +191,19 @@ namespace CostaLivre
             return new Rect(area.x + 12f, Screen.height - area.yMax + 12f, w, h);
         }
 
+        private void LiberarToqueFoto23()
+        {
+            dedoMover23 = dedoOlhar23 = -1;
+            inicioMover23 = default;
+        }
+
         private void ControlesToqueFoto23(ref Vector2 direcao, ref Vector2 olhar, ref float altura)
         {
-            if (!CostaTouch.Available || Touchscreen.current == null) return;
+            if (!CostaTouch.Available || Touchscreen.current == null)
+            {
+                LiberarToqueFoto23();
+                return;
+            }
             Rect area = Screen.safeArea;
             Rect painel = PainelDiretor23(area);
             bool moveVivo = false, olhaVivo = false;

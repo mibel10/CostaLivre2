@@ -48,3 +48,12 @@ dotnet run --project Tools/Diretor23Tests
 dotnet run --project Tools/FotografiaSmokeTests
 python3 Tools/QA/Dia23/validar-integracao.py .
 ```
+
+### Polimento posterior à build #83
+
+No meio de um teste, abra o mapa grande: ele deve destacar o próximo ponto do teste sem apagar o pino de viagem que você marcou. Em **Pausa → Estúdio**, retome ou cancele sem reabrir o editor; cancelar descarta o teste em curso, não o rascunho nem a pista salva. No diretor, alternar de janela não deve disparar captura, fechar a câmera nem continuar um arrasto interrompido. Volte a esta janela para usar os atalhos.
+
+```sh
+python3 Tools/QA/Dia23/validar-polimento.py .
+python3 Tools/QA/FotoFoco23/verificar.py .
+```

@@ -36,13 +36,26 @@ namespace CostaLivre
                 if (photoActive) EndPhotoMode();
                 return false;
             }
+            // A validação de sessão continua rodando sem foco, mas teclas,
+            // captura e câmera não podem reagir a entrada acumulada no fundo.
+            if (photoActive && !IsSinglePlayer)
+            {
+                EndPhotoMode();
+                return true;
+            }
+            if (photoActive && !Application.isFocused)
+            {
+                LiberarToqueFoto23();
+                return true;
+            }
+
             Keyboard keys = Keyboard.current;
             Gamepad pad = CostaUi.MenuPad;
             bool toggle = keys?.f7Key.wasPressedThisFrame == true && (photoActive || !bindings.EmUso("<Keyboard>/f7"));
             bool padEnter = pad != null && pad.leftStickButton.isPressed && pad.rightStickButton.isPressed &&
                 (pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame);
 
-            if (photoActive && (!IsSinglePlayer || toggle || pad?.selectButton.wasPressedThisFrame == true ||
+            if (photoActive && (toggle || pad?.selectButton.wasPressedThisFrame == true ||
                 keys?.escapeKey.wasPressedThisFrame == true))
             {
                 EndPhotoMode();
@@ -75,9 +88,6 @@ namespace CostaLivre
                 BeginPhotoMode();
                 return true;
             }
-            if (!Application.isFocused)
-                return true;
-
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
             if (AtualizarDiretor23(keys, pad, dt)) return true;
             bool padTilt = pad != null && pad.leftShoulder.isPressed && pad.rightShoulder.isPressed;

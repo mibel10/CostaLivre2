@@ -1840,8 +1840,10 @@ namespace CostaLivre
             }
             if (photoActive)
             {
-                Cursor.lockState = focused ? CursorLockMode.Locked : CursorLockMode.None;
-                Cursor.visible = !focused;
+                if (!focused) LiberarToqueFoto23();
+                bool travar = focused && !cursorDiretor23;
+                Cursor.lockState = travar ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !travar;
                 return;
             }
             cinematics?.SetFocused(focused);
@@ -1878,6 +1880,7 @@ namespace CostaLivre
 
         private void OnApplicationPause(bool paused)
         {
+            if (paused && photoActive) LiberarToqueFoto23();
             if (paused) EncerrarBoliche22();
             if (paused)
             {
@@ -7121,9 +7124,14 @@ namespace CostaLivre
             }
             if (overlay == FieldOverlay.Map)
             {
-                cityMap.DrawFull(player.transform.position, MapHeading, MissionLocation(), closeOverlay,
+                bool prioridadeCriativa = AlvoCriativo23.HasValue;
+                string tituloCriativo = !prioridadeCriativa ? null : MissaoCriada23Ativa
+                    ? L("Created mission · next objective", "Missão criada · próximo objetivo")
+                    : L("Custom race · next gate", "Corrida criada · próximo ponto");
+                cityMap.DrawFull(player.transform.position, MapHeading, AlvoCriativo23 ?? MissionLocation(), closeOverlay,
                     !CenaLocalIsolada && CampanhaAtual != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
-                    CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas));
+                    CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas),
+                    tituloObjetivo: tituloCriativo, priorizarObjetivo: prioridadeCriativa);
                 return;
             }
             if (overlay == FieldOverlay.Frete)
@@ -7264,10 +7272,10 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = PontoMissaoCriada23 ?? PontoCorridaCriada23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
+            Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                PontoMissaoCriada23 ?? PontoCorridaCriada23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
+                AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.
             Vector3? pontoDaMissao = missionLocation ??

@@ -800,7 +800,8 @@ namespace CostaLivre
         }
 
         internal void DrawFull(Vector3 player, float heading, Vector3? objective, System.Action close,
-            System.Action journal = null, System.Action provas = null)
+            System.Action journal = null, System.Action provas = null, string tituloObjetivo = null,
+            bool priorizarObjetivo = false)
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
@@ -829,8 +830,9 @@ namespace CostaLivre
             Rect legend = new(board.xMax + 17, 127, 254, board.height);
             if (legendaAberta)
                 Fill(legend, Frame);
-            Vector3? destino = Waypoint ?? objective;
-            string tituloDestino = Waypoint.HasValue ? WaypointTitle : L("Current objective", "Objetivo atual");
+            var navegacao = CostaRadar.Destinos(priorizarObjetivo ? objective : null, Waypoint, objective);
+            Vector3? destino = navegacao.Principal;
+            string tituloDestino = navegacao.Gps ? WaypointTitle : tituloObjetivo ?? L("Current objective", "Objetivo atual");
             string faixaDestino;
             if (destino is Vector3 alvo)
             {
@@ -922,7 +924,7 @@ namespace CostaLivre
             DesenharTravessia(projection, size);
             DrawTerritories(projection, size);
             if (destino is Vector3 pinned)
-                DrawRoute(player, pinned, projection, Waypoint.HasValue ? Route : Accent, size, ocupadoP1);
+                DrawRoute(player, pinned, projection, navegacao.Gps ? Route : Accent, size, ocupadoP1);
             for (int i = 0; i < Points.Length; i++)
             {
                 Pin pin = Points[i];

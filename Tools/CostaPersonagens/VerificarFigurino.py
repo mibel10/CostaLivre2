@@ -33,7 +33,7 @@ def unidade(m): return Vector((-m.x,m.z,-m.y))
 def transformar(p, escala, centro): return Vector(tuple(c + a*b for a,b,c in zip(p,escala,centro)))
 
 altura=[]
-for skin in ('ProtagonistaCalado','ProtagonistaDio','Walker'):
+for skin in ('ProtagonistaCalado','Walker'):
     rig,topo=carregar(skin, skin=='Walker')
     nomes={b.name for b in rig.data.bones}
     assert {'head','spine','hand_R','hand_L','foot_R','foot_L'} <= nomes

@@ -9,7 +9,7 @@ namespace CostaLivre
         // Verificar a deformação importada, sem depender de câmera ou de áudio.
         private static void TestarRostoReborn(HarborCharacter corpo, CostaNpcReactions reacao)
         {
-            foreach (var caminho in new[] { "Harbor/Walker", CostaProtagonista.Recurso, CostaProtagonista.RecursoDio })
+            foreach (var caminho in new[] { "Harbor/Walker", CostaProtagonista.Recurso })
             {
                 var origem = Resources.Load<GameObject>(caminho);
                 Require(origem != null, "modelo facial: " + caminho);

@@ -24,22 +24,6 @@ namespace CostaLivre
             internal CostaRigReborn.Molde MoldeDoCorpo;
             private GameObject protagonista;
             private bool consultouProtagonista;
-            private GameObject dio;
-            private Material materialDio;
-            private bool consultouDio;
-
-            internal GameObject CarregarDio(out Material material)
-            {
-                if (!consultouDio)
-                {
-                    consultouDio = true;
-                    materialDio = Resources.Load<Material>(CostaProtagonista.RecursoMaterialDio);
-                    if (materialDio != null && materialDio.shader != null && materialDio.shader.isSupported)
-                        dio = Resources.Load<GameObject>(CostaProtagonista.RecursoDio);
-                }
-                material = materialDio;
-                return dio;
-            }
             internal GameObject Protagonista
             {
                 get
@@ -289,11 +273,7 @@ namespace CostaLivre
             coluna = Rig["spine"];
             escalaOriginal = mesh.transform.localScale;
             if (usarProtagonista)
-            {
-                var visualDio = art.CarregarDio(out Material materialDio);
-                protagonista = CostaProtagonista.Montar(visualDio, mesh.transform, Rig, materialDio)
-                    ?? CostaProtagonista.Montar(art.Protagonista, mesh.transform, Rig);
-            }
+                protagonista = CostaProtagonista.Montar(art.Protagonista, mesh.transform, Rig);
             rostoBase = new CanaisFaciais(skinRenderers.Length == 1 ? skinRenderers[0] : null);
             rostoAlternativo = new CanaisFaciais(protagonista);
         }

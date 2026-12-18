@@ -10,7 +10,7 @@ base = Path(__file__).resolve().parents[2] / 'Assets/HarborPrototype/Resources/H
 nomes = ('chest', 'head', 'upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R',
          'forearm_R', 'hand_R', 'thigh_L', 'calf_L', 'foot_L', 'thigh_R', 'calf_R', 'foot_R')
 matrizes = []
-for nome in ('ProtagonistaCalado', 'ProtagonistaDio', 'Walker'):
+for nome in ('ProtagonistaCalado', 'Walker'):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(base / (nome+'.fbx')), use_anim=nome=='Walker')
     rig = next(x for x in bpy.data.objects if x.type=='ARMATURE')

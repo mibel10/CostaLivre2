@@ -1,9 +1,8 @@
 # PROGRESS — Costa Livre 2
 
 ## 06/01 — Missões especiais
-- Em Diário → Replays e extras, o Duelo do Dio: Golden Wind agora abre uma arena 3D solo. Três rodadas, quatro pulsos, faixas de esquiva, contra-ataque e ritmo assistido, com recorde do perfil. Usa o modelo de fã já no projeto e efeitos existentes. Nenhuma música de terceiros foi adicionada.
-- O Palco da Orla ganhou ensaio solo de 24 batidas, com percussão, baixo ou teclas, usando as notas do palco existente. O show multiplayer continua separado, com seu placar original.
-- Os extras pausam o mundo em vez de avançar a história. A prévia tem câmera própria e é liberada ao sair; nenhuma etapa da campanha, carteira ou protocolo mudou.
+- Em Diário → Replays e extras, o Palco da Orla ganhou ensaio solo de 24 batidas, com percussão, baixo ou teclas, usando as notas do palco existente. O show multiplayer continua separado, com seu placar original.
+- O ensaio pausa o mundo sem avançar a história. O áudio local é liberado ao sair. O protagonista padrão usa a malha Calado; nenhuma etapa da campanha, carteira ou protocolo mudou.
 
 ## 05/01 — Grandes golpes em múltiplas etapas
 - O Grande Golpe ganhou uma sintonização de quatro símbolos no lugar de só confirmar o contato com Duda. É um quebra-cabeça fictício sem cronômetro, com resposta visual, nova tentativa imediata e entrada por teclado, controle ou toque. O painel **Etapas da operação** no diário mostra as sete etapas, o progresso confirmado e se a equipe está aguardando reconexão.

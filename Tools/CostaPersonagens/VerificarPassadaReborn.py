@@ -106,8 +106,8 @@ for nome,(vx,vy,janela) in ciclos.items():
                 maior=max(maior,(ponto-inicio+Vector((vx*fase,vy*fase,0))).length)
     print(nome,'erro máx. de apoio',round(maior*1000,3),'mm; dedo mín.',round(menor*1000,2),'mm')
     assert menor > .012 and maior < .025
-for arquivo in ['ProtagonistaCalado.fbx','ProtagonistaDio.fbx']:
+for arquivo in ['ProtagonistaCalado.fbx']:
     _,outro=rig(arquivo)
     assert esperado<=set(outro)
-print('3 rigs,',len(esperado),'ossos por clipe,',total,'chaves,',apoios,'amostras de apoio; sem curvas de root motion.')
+print('2 rigs,',len(esperado),'ossos por clipe,',total,'chaves,',apoios,'amostras de apoio; sem curvas de root motion.')
 if exportar: Path(args[1]).write_text('\n'.join(amostras_ik)+'\n')

@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: ProtagonistaDioAnime
+  m_Name: PaletaAtelie
   m_Shader: {fileID: 4800000, guid: 73140f1679534374821adcfcfca23c2b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0

@@ -10,7 +10,7 @@ from sys import argv
 destino = Path(argv[argv.index('--') + 1])
 destino.mkdir(parents=True, exist_ok=True)
 arte = Path(__file__).resolve().parents[2] / 'Assets/HarborPrototype/Resources/Harbor'
-for nome in ('Walker', 'ProtagonistaCalado', 'ProtagonistaDio'):
+for nome in ('Walker', 'ProtagonistaCalado'):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(arte / (nome + '.fbx')), use_anim=False)
     rig, = [o for o in bpy.context.scene.objects if o.type == 'ARMATURE']

@@ -32,7 +32,7 @@ def catalogos(nome):
 def verificar(albuns):
     ossos = ('chest','spine','head','upperarm_L','upperarm_R')
     matrizes={}
-    for nome in ('ProtagonistaCalado','ProtagonistaDio','Walker'):
+    for nome in ('ProtagonistaCalado','Walker'):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.fbx(filepath=str(OUT / (nome+'.fbx')),use_anim=nome=='Walker')
         rig=next(x for x in bpy.data.objects if x.type=='ARMATURE')

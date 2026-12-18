@@ -15,7 +15,6 @@ namespace CostaLivre.Editor
             {
                 case Pasta + "Walker.fbx": perfil = CostaFormaFacial.Perfil.Walker; break;
                 case Pasta + "ProtagonistaCalado.fbx": perfil = CostaFormaFacial.Perfil.Calado; break;
-                case Pasta + "ProtagonistaDio.fbx": perfil = CostaFormaFacial.Perfil.Dio; break;
                 default: return;
             }
             var pele = modelo.GetComponentInChildren<SkinnedMeshRenderer>(true);

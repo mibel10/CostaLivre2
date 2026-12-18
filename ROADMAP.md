@@ -26,7 +26,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 03/01: Perseguições cinematográficas. Câmera, transições, GPS e Comboio Fantasma; teste no Player pendente.
 - [x] 04/01: Infiltração e furtividade. Rotas discretas do Hotel Atlântico no solo e na sala; teste no Player pendente.
 - [x] 05/01: Grandes assaltos em múltiplas etapas. Grande Golpe com painel e rádio jogável; teste no Player pendente.
-- [x] 06/01: Missões especiais, JoJo e Golden Wind. Duelo e ensaio integrados; teste no Player pendente.
+- [x] 06/01: Ensaio solo do Palco da Orla. Teste no Player pendente.
 - [ ] 07/01: Cutscenes, diálogos, checkpoints e finais.
 
 ## Fases seguintes (ver cronograma no Notion)

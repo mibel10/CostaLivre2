@@ -29,7 +29,7 @@ namespace CostaLivre
         internal const float BadPoseEnd = .50f;
         internal const float GroundGrace = .065f;
 
-        // From the Walker and DIO skins sampled at each authored roll key.
+        // From the authored character poses sampled at each authored roll key.
         // Cosmetic vertical offset only: never move the capsule or network position.
         private static readonly float[] Lift =
         {

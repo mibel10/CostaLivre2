@@ -2761,7 +2761,7 @@ namespace CostaLivre
 
         private void Update()
         {
-            if (overlay != FieldOverlay.Especiais && palcoEspecial != null)
+            if (overlay != FieldOverlay.Especiais && audioEspecial != null)
                 LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
             arsenal?.AtualizarEfeitosDeDisparo(agoraDosEfeitos);

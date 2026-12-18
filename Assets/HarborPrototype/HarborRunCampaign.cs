@@ -785,12 +785,9 @@ namespace CostaLivre
             else if (index > (replayPage + 1) * pageSize &&
                 CostaUi.Button(new Rect(474, 324, 120, 27), L("Next", "Próxima"), serviceButton))
                 diario.PaginaDeRepeticoes++;
-            if (menu.GaragemBotao(new Rect(18, 363, 281, 46),
-                L("Golden Wind · Dio Duel", "Golden Wind · Duelo do Dio"), 0x6E5103, destaque: true))
-                AbrirEspecial(Especial.Duelo);
-            else if (menu.GaragemBotao(new Rect(309, 363, 286, 46),
-                L("Waterfront stage · Solo rehearsal", "Palco da Orla · Ensaio solo"), 0x6E5104))
-                AbrirEspecial(Especial.Ensaio);
+            if (menu.GaragemBotao(new Rect(18, 363, 577, 46),
+                L("Waterfront stage · Solo rehearsal", "Palco da Orla · Ensaio solo"), 0x6E5104, destaque: true))
+                AbrirEspecial();
         }
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
 

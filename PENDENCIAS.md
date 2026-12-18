@@ -1,8 +1,8 @@
 # PENDENCIAS — Costa Livre 2
 
 ## Validação no Player (06/01)
-- Abrir Golden Wind e Ensaio em uma build. Conferir modelo de Dio e fallback, câmera da arena, contraste das faixas, áudio, instruções, vitória/derrota, ritmo assistido, recorde e controles de teclado, toque e gamepad.
-- Sair no meio dos dois extras e retornar ao diário; checar que personagem, progresso, som do mundo e câmera principal permanecem corretos. As bancadas não renderizam a arena nem tocam o áudio da Unity.
+- Abrir o Ensaio do Palco da Orla em uma build. Conferir áudio, três instrumentos, recorde e controles de teclado, toque e gamepad; fechar no meio e conferir a volta ao diário.
+- Conferir a malha Calado na campanha e no modo livre, incluindo troca de figurino. As bancadas não renderizam nem tocam o áudio da Unity.
 
 ## Validação no Player (05/01)
 - No Grande Golpe, acertar e errar o rádio no solo e em grupo. Validar teclado, controle e toque no menu, sair e reabrir, observar os símbolos no Android e confirmar que o checkpoint retoma no estágio certo.

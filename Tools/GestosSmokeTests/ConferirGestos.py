@@ -18,7 +18,7 @@ amostra, ler = dados["amostra"], dados["ler"]
 local = dados["local"]
 walker, _ = dados["rig"]("Walker.fbx")
 mundo = {b.name: (walker.matrix_world @ b.matrix_local).translation for b in walker.data.bones}
-for arquivo in ('ProtagonistaCalado.fbx', 'ProtagonistaDio.fbx'):
+for arquivo in ('ProtagonistaCalado.fbx',):
     modelo, _ = dados["rig"](arquivo)
     for b in modelo.data.bones:
         transform = modelo.matrix_world @ b.matrix_local

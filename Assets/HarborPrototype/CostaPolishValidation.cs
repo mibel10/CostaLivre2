@@ -94,18 +94,16 @@ namespace CostaLivre
                 var rig = corpo.Rig;
                 var animador = corpo.Root.GetComponentInChildren<Animator>(true);
                 Require(animador != null && !animador.applyRootMotion, "a simulação controla a raiz");
-                foreach (var arquivo in new[] { CostaProtagonista.Recurso, CostaProtagonista.RecursoDio })
-                {
-                    var modelo = Resources.Load<GameObject>(arquivo);
-                    var pele = modelo.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                    var origem = pele.bones;
-                    Require(rig.Retarget(modelo.transform, pele.rootBone, origem, out var topo, out var alvos)
-                        && topo.IsChildOf(corpo.Root) && alvos.Length == pele.sharedMesh.bindposeCount,
-                        $"pele vinculada ao próprio rig: {arquivo}");
-                    for (int i = 0; i < origem.Length; i++)
-                        Require(alvos[i].name == origem[i].name && alvos[i].IsChildOf(corpo.Root),
-                            $"osso {i} da pele: {arquivo}");
-                }
+                const string arquivo = CostaProtagonista.Recurso;
+                var modelo = Resources.Load<GameObject>(arquivo);
+                var pele = modelo.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                var origem = pele.bones;
+                Require(rig.Retarget(modelo.transform, pele.rootBone, origem, out var topo, out var alvos)
+                    && topo.IsChildOf(corpo.Root) && alvos.Length == pele.sharedMesh.bindposeCount,
+                    $"pele vinculada ao próprio rig: {arquivo}");
+                for (int i = 0; i < origem.Length; i++)
+                    Require(alvos[i].name == origem[i].name && alvos[i].IsChildOf(corpo.Root),
+                        $"osso {i} da pele: {arquivo}");
                 var inicio = corpo.Root.position;
                 var peito = corpo.Chest.rotation;
                 var inicioPe = corpo.LeftFoot.position;

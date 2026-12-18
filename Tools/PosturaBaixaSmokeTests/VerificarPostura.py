@@ -21,10 +21,10 @@ def girar(angulo):
     return Matrix.Rotation(math.radians(angulo), 3, 'X')
 
 
-# Envelope aproximado da porção superior das três malhas em bind pose,
+# Envelope aproximado da porção superior das duas malhas em bind pose,
 # não uma certificação de colisão de cada acessório e tipo de penteado.
 topo = 0.
-for nome in ('ProtagonistaCalado', 'ProtagonistaDio', 'Walker'):
+for nome in ('ProtagonistaCalado', 'Walker'):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(raiz / (nome + '.fbx')), use_anim=nome == 'Walker')
     rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')

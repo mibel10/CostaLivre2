@@ -37,7 +37,7 @@ efeito foi visto em um Player da Unity ou que o desempenho foi medido.
 | 36 | Foco por perfil no modo foto e nas cenas compatíveis, restaurado ao sair. | Bokeh alto desktop; opção de foco leve onde suportado. |
 | 38 | TAA em condições estáveis a 100%; SMAA/FXAA quando necessário. | TAA não compete com FSR ou tela dividida. |
 | 39 | Nitidez do FSR 1 por escala, sem passar o HUD pelo filtro. | Continua sendo o mesmo toggle de FSR 1; não introduz outro upscaler. |
-| 41 | Sinal de transmissão sutil só nos contornos finos da pele do Dio. | Parcial: não cobre todos os personagens e depende da importação do FBX. |
+| 41 | Transmissão localizada de pele. | Removida junto com o modelo ao qual se aplicava. |
 | 47 | Transições graduais em copas, fachadas elegíveis, serras e outros detalhes. | Não há duplicação de fachadas no Android. |
 | 49 | F7 → F9 alterna perfil cinematográfico temporário no modo foto solo. | Parcial: não há modo de gravação de vídeo; configurações da gameplay voltam ao sair. |
 | 50 | Costa Mobile preserva a aparência básica, limita partículas e corta espelhos ao vivo. | 60 FPS é a meta, não um resultado medido. |

@@ -73,7 +73,7 @@ Os 16 capítulos, as escolhas e os finais estão definidos. Conferir cada missã
 
 - [ ] Fazer as decisões permanentes de 3, 7, 9, 12 e 14 mudarem os aliados disponíveis e o acesso a Liberdade, Império e Queda. Conferir cenas e consequências próprias de cada final.
 - [ ] Completar checkpoints após etapas importantes, reinício após falha, funções solo e cooperativas e sincronização de objetivos pelo anfitrião. Revisar contratos e atividades repetitivas.
-- [ ] Auditar referências residuais a KATSEYE e JoJo no mundo, menus, recursos e saves após a remoção dos desafios. Preservar sistemas compartilhados.
+- [ ] Confirmar na próxima build que o extra removido não aparece, inclusive ao abrir um save antigo; o ensaio autoral continua disponível. Auditar separadamente referências de KATSEYE.
 
 ### Golpes secundários
 

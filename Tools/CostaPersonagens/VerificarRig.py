@@ -12,7 +12,7 @@ caminhos = {s.strip()[6:] for s in (arte/'DirectionalGait.controller').read_text
             if s.strip().startswith('path: skeleton')}
 assert len(caminhos) == 56
 rest = {}
-for nome in ('ProtagonistaCalado', 'ProtagonistaDio', 'Walker'):
+for nome in ('ProtagonistaCalado', 'Walker'):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(arte/(nome+'.fbx')), use_anim=nome == 'Walker')
     rig, = [o for o in bpy.data.objects if o.type == 'ARMATURE']

@@ -65,7 +65,7 @@ namespace CostaLivre
             string molde = inicial ? (corpo.TemModeloDePartida ? "MareAlta" : null) : ContatoDoFigurino(nome);
             if (molde == null) return;
             if (paletaDasFiguras == null)
-                paletaDasFiguras = Resources.Load<Material>(CostaProtagonista.RecursoMaterialDio);
+                paletaDasFiguras = Resources.Load<Material>("Harbor/PaletaAtelie");
             if (paletaDasFiguras == null || paletaDasFiguras.shader == null || !paletaDasFiguras.shader.isSupported)
                 return;
 

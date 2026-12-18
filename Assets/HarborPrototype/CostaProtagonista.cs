@@ -5,8 +5,6 @@ namespace CostaLivre
     internal static class CostaProtagonista
     {
         internal const string Recurso = "Harbor/ProtagonistaCalado";
-        internal const string RecursoDio = "Harbor/ProtagonistaDio";
-        internal const string RecursoMaterialDio = "Harbor/ProtagonistaDioAnime";
         private static readonly int Liso = Shader.PropertyToID("_Smoothness");
         private static readonly int LisoLegado = Shader.PropertyToID("_Glossiness");
         private static readonly int Metal = Shader.PropertyToID("_Metallic");
@@ -14,7 +12,7 @@ namespace CostaLivre
 
         // O FBX visual foi exportado no bind pose do Walker. Só a malha é usada;
         // ossos, grafo, mãos, câmera, mochila e volumes continuam os do jogo.
-        internal static SkinnedMeshRenderer Montar(GameObject prefab, Transform rig, CostaRigReborn esqueleto, Material materialVisual = null)
+        internal static SkinnedMeshRenderer Montar(GameObject prefab, Transform rig, CostaRigReborn esqueleto)
         {
             if (prefab == null)
                 return null;
@@ -33,26 +31,14 @@ namespace CostaLivre
             if (Mathf.Abs(escala.x) < 1e-6f || Mathf.Abs(escala.y) < 1e-6f || Mathf.Abs(escala.z) < 1e-6f)
                 return null;
 
-            Material[] materiais;
-            if (materialVisual != null)
-            {
-                // Uma malha/slot com paleta por vértice: sem texturas e sem duplicar materiais por roupa.
-                if (origem.sharedMesh.subMeshCount != 1 ||
-                    !origem.sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color))
+            Material[] materiais = origem.sharedMaterials;
+            if (materiais.Length != origem.sharedMesh.subMeshCount)
+                return null;
+            foreach (Material material in materiais)
+                if (material == null)
                     return null;
-                materiais = new[] { materialVisual };
-            }
-            else
-            {
-                materiais = origem.sharedMaterials;
-                if (materiais.Length != origem.sharedMesh.subMeshCount)
-                    return null;
-                foreach (Material material in materiais)
-                    if (material == null)
-                        return null;
-            }
 
-            var visual = new GameObject(materialVisual != null ? "Protagonista Dio" : "Protagonista Calado");
+            var visual = new GameObject("Protagonista Calado");
             visual.layer = rig.gameObject.layer;
             visual.transform.SetParent(rig, false);
             visual.transform.localPosition = prefab.transform.InverseTransformPoint(origem.transform.position);
@@ -66,8 +52,7 @@ namespace CostaLivre
             renderer.bones = alvos;
             renderer.rootBone = raiz;
             renderer.localBounds = origem.localBounds;
-            if (materialVisual == null)
-                AplicarRespostaDoRosto(renderer, materiais);
+            AplicarRespostaDoRosto(renderer, materiais);
             return renderer;
         }
 

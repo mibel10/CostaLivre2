@@ -1,7 +1,4 @@
 using System;
-using System.Globalization;
-using System.IO;
-using System.Linq;
 using CostaLivre;
 
 int verificacoes = 0;
@@ -58,30 +55,4 @@ for (int tamanho = 1; tamanho < 100; tamanho++)
         ultima = h;
     }
 }
-Exigir(CostaEspessuraDaPele.Mascara(.073f, .045f, .03f, .59f, .119f, .042f) > .9f, "Orelha calibrada");
-Exigir(CostaEspessuraDaPele.Mascara(-.073f, .045f, -.03f, .59f, .119f, .042f) > .9f, "Outro lado");
-Exigir(CostaEspessuraDaPele.Mascara(0f, .038f, .116f, .59f, .119f, .042f) > .60f, "Narina calibrada");
-Exigir(CostaEspessuraDaPele.Mascara(.073f, .045f, .03f, .60f, .193f, .009f) == 0f, "Cabelo dourado");
-Exigir(CostaEspessuraDaPele.Mascara(.073f, .045f, .03f, .78f, .191f, .0097f) == 0f, "Roupa dourada");
-Exigir(CostaEspessuraDaPele.Mascara(0f, -.54f, .12f, .59f, .119f, .042f) == 0f, "Pele fora da face");
-Exigir(CostaEspessuraDaPele.Mascara(float.NaN, 0f, .12f, .59f, .119f, .042f) == 0f, "Valor inválido");
-
-if (args.Length != 0)
-{
-    int ativos = 0, total = 0;
-    foreach (string linha in File.ReadLines(args[0]))
-    {
-        var v = linha.Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
-        float a = CostaEspessuraDaPele.Mascara(v[0], v[1], v[2], v[3], v[4], v[5]);
-        Exigir(a is >= 0f and <= 1f, "Máscara finita do FBX real");
-        if (a > 0f)
-        {
-            Exigir(v[1] is > .004f and < .083f && Math.Abs(v[0]) < .088f, "Apenas o volume da cabeça");
-            ativos++;
-        }
-        total++;
-    }
-    Exigir(total > 10000 && ativos > 100 && ativos < total / 12, "Máscara pequena com cobertura visível");
-    Console.WriteLine($"FBX Dio: {ativos}/{total} cantos de vértice com máscara (via Blender).");
-}
-Console.WriteLine($"Perfis, transições e máscara de pele: {verificacoes} verificações.");
+Console.WriteLine($"Perfis e transições: {verificacoes} verificações.");

@@ -277,6 +277,7 @@ namespace CostaLivre
                 for (int z = -1; z <= 1; z += 2)
                     TracoDaQuadra(c + new Vector3(lado * 11.4f, 0, z * 3.35f), 3.8f, 0);
                 GolDoMorro(c + Vector3.right * (lado * 13.4f), lado, leve);
+                CestaDoMorro(c + Vector3.right * (lado * 14.6f), lado);
                 if (fatia.Exhausted) { yield return lado < 0 ? .12f : .14f; fatia.BeginFrame(); }
             }
             TracoDaQuadra(c, 14.6f, 90f);
@@ -308,6 +309,25 @@ namespace CostaLivre
                         art.BatchDecoration(new Vector3(x, .88f, c.z - 8.65f + i * .48f),
                             new Vector3(.025f, 1.26f, .024f), Zinco, fine: true);
                 if (fatia.Exhausted) { yield return lado < 0 ? .18f : .19f; fatia.BeginFrame(); }
+            }
+        }
+
+        // Tabelas e aros são decoração sem colisores novos: o desafio usa
+        // o minijogo de lances livres, não simula uma bola física.
+        private void CestaDoMorro(Vector3 suporte, int lado)
+        {
+            Color branco = new(.93f, .91f, .84f), laranja = new(.90f, .36f, .12f);
+            art.BatchDecoration(suporte + Vector3.up * 2.08f,
+                new Vector3(.16f, 4.16f, .16f), FerroDoMorro);
+            art.BatchDecoration(suporte + new Vector3(0, 3.45f, 0),
+                new Vector3(.12f, 1.05f, 1.75f), branco);
+            Vector3 centro = suporte + new Vector3(-lado * .44f, 3.05f, 0);
+            const int partes = 12;
+            for (int i = 0; i < partes; i++)
+            {
+                float a = i * 2f * Mathf.PI / partes;
+                art.BatchDecoration(centro + new Vector3(Mathf.Cos(a) * .24f, 0, Mathf.Sin(a) * .24f),
+                    new Vector3(.075f, .07f, .075f), laranja, fine: true);
             }
         }
 

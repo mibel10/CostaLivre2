@@ -142,6 +142,18 @@ namespace CostaLivre
             // 7. Quadra de Basquete Pública (Parque Mirante)
             BuildBasketballCourt(new Vector3(60f, 0f, 108f), onStartBasketball);
 
+            // O Morro usa o mesmo desafio de lances livres e a mesma carteira,
+            // sem reconstruir a quadra nem criar outro pagamento.
+            nodes.Add(new Node
+            {
+                Id = "minigame_basket_mare", Kind = NodeKind.Minigame,
+                Position = CostaCity.QuadraDoMorroDaMare, Radius = 3f,
+                OpenHour = 0, CloseHour = 24,
+                TitleEn = "Maré Court", TitlePt = "Quadra da Maré",
+                ActionEn = "Play Free Throw Challenge", ActionPt = "Jogar Desafio de Basquete",
+                OnInteract = onStartBasketball
+            });
+
             // 8. Píer de Pesca (Cais de Santa Luz)
             BuildFishingSpot(new Vector3(24.2f, 0f, 16f), onStartFishing);
 

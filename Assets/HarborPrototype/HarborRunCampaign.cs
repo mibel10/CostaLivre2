@@ -351,7 +351,8 @@ namespace CostaLivre
             StopPursuit();
             vehicleMotion.Clear();
             if (EstouNaLancha)
-                CostaArquipelago.Liberar(barcoSolo, MeuAssento);
+                CostaArquipelago.Liberar(Lancha, MeuAssento);
+                if (usandoJet) EncerrarJet();
             mergulhoSolo = false;
             soloSeat = soloLift = -1;
             crouching = aimingPose = walking = runningPose = false;

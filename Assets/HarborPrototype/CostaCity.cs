@@ -368,6 +368,7 @@ namespace CostaLivre
                 yield return Mathf.Lerp(.8360f, .8365f, parte);
             foreach (float parte in MontarRemakeLigacoes(fatia))
                 yield return Mathf.Lerp(.8365f, .8370f, parte);
+            MontarBoliche22();
             IdentidadeDaCalcada();
             foreach (float detalhe in CenografiaDaOrla())
                 yield return Mathf.Lerp(.837f,.845f,detalhe);

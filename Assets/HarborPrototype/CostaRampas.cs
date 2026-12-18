@@ -15,6 +15,8 @@ namespace CostaLivre
             (new(-88f, 0f, 73f), Vector3.right)
         };
 
+        internal static Vector3 PrimeiraRampa => locais[0].inicio;
+
         private readonly GameObject[] objetos;
         private bool visivel = true;
         private CostaRampas(GameObject[] objetos) => this.objetos = objetos;

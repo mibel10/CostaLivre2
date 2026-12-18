@@ -501,11 +501,14 @@ namespace CostaLivre
             yield return 0.14f;
 
             city = new CostaCity(harbor, transform);
+            MontarEntradaFutebol22();
+            MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
             slice.BeginFrame();
             loadingPhase = L("Dressing the coast and storefronts", "Preparando a orla e as fachadas");
             modeloDaLancha = CostaArquipelago.Construir(harbor, transform, aderecosVivos);
+            ConstruirJetSki();
             caixaDoNaufragio = CostaNaufragio.Montar(harbor);
             donaLuzia = harbor.Person("Dona Luzia", transform,
                 CostaNaufragio.Morador + new Vector3(.25f, 0, 1.95f), HarborBlockout.Mint);
@@ -1193,6 +1196,8 @@ namespace CostaLivre
 
         private void ReturnToMainMenu()
         {
+            EncerrarBoliche22();
+            CancelarCeu22();
             EncerrarProfissoes21();
             enteredRun = false;
             skipCheckpointOnStart = true;
@@ -1696,6 +1701,9 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarBoliche22();
+            if (ceu22.Ativo && player != null) VoltarDaAtividadeCeu22();
+            CancelarCeu22();
             EncerrarTutorialDaBalsa(concluiu: false, seguir: false, restaurar: false);
             FecharDeposito(restaurar: false, apurar: false);
             FecharConviteLocal();
@@ -1729,6 +1737,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarBoliche22();
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             sombrasContato.Liberar();
             cicloDaCena.Dispose();
@@ -1805,6 +1814,7 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (!focused) EncerrarBoliche22();
             if (!focused)
             {
                 if (!photoActive) SuspenderLanterna();
@@ -1861,6 +1871,7 @@ namespace CostaLivre
 
         private void OnApplicationPause(bool paused)
         {
+            if (paused) EncerrarBoliche22();
             if (paused)
             {
                 farolLocal.Suspender();
@@ -2193,9 +2204,12 @@ namespace CostaLivre
                 soloResumable = CanResume();
                 soloHarborJob = harborJob;
                 soloState = state;
-                soloPosition = mergulhoSolo ? CostaNaufragio.Cais :
-                    barcoSolo.ABordo(1) ? CostaArquipelago.CaisMaisProximo(barcoSolo.pos) : player.transform.position;
+                soloPosition = ceu22.Ativo ? partidaCeu22 : mergulhoSolo ? CostaNaufragio.Cais :
+                    (usandoJet ? jetSolo : barcoSolo).ABordo(1)
+                        ? CostaArquipelago.CaisMaisProximo((usandoJet ? jetSolo : barcoSolo).pos) : player.transform.position;
                 mergulhoSolo = false;
+                CancelarCeu22();
+                EncerrarJet();
                 barcoSolo = new CostaArquipelago.Barco();
                 soloYaw = yaw;
                 soloPitch = pitch;
@@ -3069,6 +3083,7 @@ namespace CostaLivre
                 return;
             }
 
+            AtualizarSinucaSolo22();
             if (overlay != FieldOverlay.None)
             {
                 if (overlay == FieldOverlay.Provas) AtualizarCameraDaProva();
@@ -3083,6 +3098,7 @@ namespace CostaLivre
                 return;
             }
 
+            if (AtualizarBoliche22()) return;
             if (minigames != null && minigames.BlocksWorld)
             {
                 minigames.UpdateUiActivity();
@@ -3095,6 +3111,7 @@ namespace CostaLivre
             }
             if (deathScreen.BlocksGameplay)
             {
+                if (ceu22.Ativo) CancelarCeu22();
                 if (chamado.Ativo) CancelarChamado();
                 if (!session.Online)
                 {
@@ -3279,6 +3296,8 @@ namespace CostaLivre
                     AtualizarNavegacao();
                 return;
             }
+            if (interagirLancha && UsarJet())
+                return;
             if (interagirLancha && UsarLancha())
                 return;
 
@@ -3328,6 +3347,7 @@ namespace CostaLivre
             AtualizarPorto();
             city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes);
             city.UpdateHouseDoors(jobs, session.Online);
+            if (AtualizarCeu22()) return;
             bool interaction = !travaDeAcaoAPe && Pressed(interact, TouchControl.Use);
             if (!session.Online && AtualizarFugaDaPrisao(interaction)) interaction = false;
             if (deathScreen.BlocksGameplay)
@@ -3440,6 +3460,9 @@ namespace CostaLivre
                 }
                 return;
             }
+            if (AbrirSaltoDoCeu22(interaction)) return;
+            if (interaction && IniciarFutebolDaPraia22()) return;
+            if (interaction && TentarBoliche22()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && CanOpenWorkshop())
             {
@@ -3627,6 +3650,8 @@ namespace CostaLivre
             if (vehicleMotion.Active)
                 return;
 
+            if (car == null && carroDaManobra22 != null)
+                ObservarManobra22(null, 0f);
             if (car != null)
             {
                 sprintToggled = crouchToggled = false;
@@ -3684,6 +3709,7 @@ namespace CostaLivre
                             acrobacias: !session.Online && !session.Hosting, condicao: condicaoDoCarro) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     if (cobraRodagem) RegistrarRodagemSolo(condicaoDoCarro, inicioDaRodagem);
+                    ObservarManobra22(car, Time.deltaTime);
                     // A predição recalcula o chassi e as rodas depois do snapshot.
                     // Reaplicar os ângulos da sala antes de posar piloto e câmera.
                     if (session.Online && !session.UsesChaosRounds && session.Local is { vehicle: >= 0 } piloto)
@@ -6313,6 +6339,10 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarBoliche22();
+            CancelarCeu22();
+            manobra22.Reset();
+            carroDaManobra22 = null;
             EncerrarTutorialDaBalsa(concluiu: false, seguir: false, restaurar: false);
             FecharDeposito(restaurar: true, apurar: false);
             prisao?.Encerrar();
@@ -6323,6 +6353,7 @@ namespace CostaLivre
             orlaGram.ReiniciarNoticias(traffic?.DesvioNaOrla(out _) == true);
             radio?.LimparAviso();
             mergulhoSolo = false;
+            EncerrarJet();
             if (!session.Online)
                 barcoSolo = new CostaArquipelago.Barco();
             LimparCobertura();
@@ -7145,6 +7176,11 @@ namespace CostaLivre
                 bagPanel.Draw(CurrentBag, CurrentCash, overlay == FieldOverlay.Vendor, SellLoot, closeOverlay);
                 return;
             }
+            if (boliche22.Ativo)
+            {
+                boliche22.Desenhar();
+                return;
+            }
             if (minigames != null && minigames.BlocksWorld)
             {
                 minigames.DrawUi();
@@ -7244,6 +7280,8 @@ namespace CostaLivre
                 objective = StatusDoRacha();
             else if (Carga21Ativa)
                 objective = StatusCarga21();
+            else if (usandoJet)
+                objective = StatusDoJet;
             else if (EstouNaLancha)
                 objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
@@ -7504,6 +7542,14 @@ namespace CostaLivre
             }
             int contrato = ContratoProximo();
             if (contrato >= 0) return textoConducao.Acao(use, CostaSession.NomeGolpe(contrato));
+            string ceu = DicaDoCeu22(position, use);
+            if (ceu.Length > 0) return ceu;
+            string jet = AvisoDoJet(use, position);
+            if (jet.Length > 0) return jet;
+            if (PodeJogarFutebolDaPraia22(position))
+                return textoConducao.Acao(use, L("Beach football", "Futebol de areia"));
+            string boliche = DicaBoliche22(position, use);
+            if (boliche.Length > 0) return boliche;
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;

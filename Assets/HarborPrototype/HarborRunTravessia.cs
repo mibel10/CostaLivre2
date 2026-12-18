@@ -10,13 +10,15 @@ namespace CostaLivre
         private CostaArquipelago.Barco barcoSolo = new();
         private Transform modeloDaLancha;
         private float proximoComandoBarco;
-        private CostaArquipelago.Barco Lancha => session?.Online == true ? session.BarcoDaSessao : barcoSolo;
+        private CostaArquipelago.Barco Lancha => usandoJet ? jetSolo : session?.Online == true ? session.BarcoDaSessao : barcoSolo;
         private int MeuAssento => session?.Online == true ? session.Local.id : 1;
         private bool EstouNaLancha => Lancha?.ABordo(MeuAssento) == true;
 
         private void MostrarLancha(bool direto = false)
         {
-            var lancha = Lancha;
+            // Atualize o barco normal mesmo quando o jet é o veículo ativo.
+            MostrarJet();
+            var lancha = session?.Online == true ? session.BarcoDaSessao : barcoSolo;
             if (lancha == null || modeloDaLancha == null)
                 return;
             float blend = direto || session?.Online != true ||
@@ -32,6 +34,8 @@ namespace CostaLivre
 
         private string AvisoDaLancha(string usar, Vector3 pos)
         {
+            string avisoJet = AvisoDoJet(usar, pos);
+            if (avisoJet.Length > 0) return avisoJet;
             var barco = Lancha;
             if (barco == null || secondPlayer != null || session?.UsesChaosRounds == true)
                 return "";
@@ -53,6 +57,7 @@ namespace CostaLivre
 
         private bool UsarLancha()
         {
+            if (RecolherJetAoConectar()) return true;
             if (secondPlayer != null || car != null || vehicleMotion.Active || session.UsesChaosRounds)
                 return false;
             var barco = Lancha;
@@ -67,6 +72,7 @@ namespace CostaLivre
                 else
                 {
                     CostaArquipelago.Liberar(barco, MeuAssento);
+                    if (usandoJet) EncerrarJet();
                     MoverAoCais(cais);
                 }
                 return true;
@@ -99,6 +105,7 @@ namespace CostaLivre
 
         private void AtualizarNavegacao()
         {
+            if (RecolherJetAoConectar()) return;
             var barco = Lancha;
             int id = MeuAssento;
             if (barco.piloto == id)
@@ -121,13 +128,15 @@ namespace CostaLivre
                 }
             }
             MostrarLancha();
+            AtualizarProvaJet();
             player.enabled = false;
             player.transform.position = barco.Assento(id);
             playerModel.rotation = Quaternion.Euler(0, barco.rumo, 0);
             playerBody.Animate(HarborCharacter.Motion.Idle);
             arsenal.SetVisible(false);
-            Vector3 foco = modeloDaLancha.position + Vector3.up * 1.1f;
-            Vector3 alvo = foco - modeloDaLancha.forward * 6.8f + Vector3.up * 2.5f;
+            Transform modeloAtual = usandoJet ? modeloDoJet : modeloDaLancha;
+            Vector3 foco = modeloAtual.position + Vector3.up * 1.1f;
+            Vector3 alvo = foco - modeloAtual.forward * 6.8f + Vector3.up * 2.5f;
             float passo = 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime);
             followCamera.transform.position = Vector3.Lerp(followCamera.transform.position, alvo, passo);
             followCamera.transform.rotation = Quaternion.Slerp(followCamera.transform.rotation,

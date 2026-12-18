@@ -35,19 +35,28 @@ namespace CostaLivre
         {
             if (car != null || !CostaSede.Perto(player.transform.position, CostaSede.Boteco) || session.UsesChaosRounds)
                 return false;
+            sinucaSolo22 = null;
             OpenOverlay(FieldOverlay.JogosBairro);
             return true;
         }
 
         private void DesenharJogosBairro()
         {
-            CostaJogosDeBairro.Vista vista = session.Online ? session.JogoDoBairro : null;
+            CostaJogosDeBairro.Vista vista = session.Online ? session.JogoDoBairro :
+                sinucaSolo22?.Para(0, sinucaTempo22, L("Practice", "Treino"));
             DrawServiceFrame(vista == null ? L("WATERFRONT BAR", "BOTECO DA ORLA") : CostaJogosDeBairro.Nome(vista.jogo), 398);
             if (vista == null)
             {
                 GUI.Label(new Rect(22, 56, 570, 26), session.Online
                     ? L("Choose the same table as your friend.", "Escolha a mesma mesa que seu amigo.")
-                    : L("Join an online room to play with a friend.", "Entre numa sala online para jogar com um amigo."));
+                    : PodeIniciarSinucaSolo22
+                        ? L("Solo practice · no entry fee or cash prize.", "Treino solo · sem aposta ou prêmio em dinheiro.")
+                        : L("Available solo in Free Roam with no active activity.", "Disponível sozinho no Modo Livre, sem atividade em andamento."));
+                if (PodeIniciarSinucaSolo22)
+                {
+                    if (CostaUi.Button(new Rect(23, 102, 220, 42), L("Practice pool", "Treinar sinuca"), serviceButton))
+                        IniciarSinucaSolo22();
+                }
                 if (session.Online)
                     for (int i = 0; i < 3; i++)
                         if (CostaUi.Button(new Rect(23 + i * 187, 102, 170, 42), CostaJogosDeBairro.Nome((Jogo)i), serviceButton)
@@ -72,6 +81,14 @@ namespace CostaLivre
                 string resultado = vista.vencedor < 0 ? L("Draw", "Empate") : vista.vencedor == vista.lado
                     ? L("You won", "Você venceu") : L("Your opponent won", "Seu adversário venceu");
                 GUI.Label(new Rect(22, 92, 570, 24), $"{resultado}  ·  {vista.a} × {vista.b}");
+                if (sinucaSolo22 != null && !session.Online)
+                {
+                    if (CostaUi.Button(new Rect(22, 134, 240, 42), L("Play again", "Jogar novamente"), serviceButton))
+                        IniciarSinucaSolo22();
+                    GUI.Label(new Rect(22, 182, 570, 24), L("Practice against the house", "Treino contra a casa"));
+                    EndServiceFrame();
+                    return;
+                }
                 bool habilitado = GUI.enabled;
                 GUI.enabled = habilitado && !vista.votou && !string.IsNullOrEmpty(vista.adversario);
                 if (CostaUi.Button(new Rect(22, 134, 240, 42), L("Request rematch", "Pedir revanche"), serviceButton))
@@ -128,7 +145,12 @@ namespace CostaLivre
             if (CostaUi.Button(new Rect(211, 327, 160, 38), $"{L("Power", "Força")} {potenciaTacada}/4", serviceButton))
                 potenciaTacada = potenciaTacada % 4 + 1;
             if (CostaUi.Button(new Rect(378, 327, 200, 38), L("Shoot", "Dar tacada"), serviceButton))
-                session.EnviarJogada(vista, anguloTacada, potenciaTacada);
+            {
+                if (!session.Online && sinucaSolo22 != null)
+                    sinucaSolo22.Jogar(0, anguloTacada, potenciaTacada, sinucaTempo22);
+                else
+                    session.EnviarJogada(vista, anguloTacada, potenciaTacada);
+            }
             GUI.enabled = habilitado;
             Vector2 Ponto(Vector2 p) => mesa.center + p * 215f;
         }

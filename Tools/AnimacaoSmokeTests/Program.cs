@@ -5,6 +5,30 @@ void Exigir(bool ok, string teste)
     total++;
     if (!ok) throw new InvalidOperationException(teste);
 }
+int antesDaAbertura = total;
+var direcoes = new HashSet<float>();
+for (int i = 0; i < 16; i++)
+{
+    float rumo = CostaPlanos.RumoDoContato(i);
+    Exigir(rumo >= 0f && rumo < 360f && direcoes.Add(rumo), "Sonda de fala inédita e finita");
+    Exigir(i >= 8 || rumo == i * 45f, "Oito âncoras antigas mantidas");
+}
+for (int i = 0; i < 16; i++)
+    Exigir(direcoes.Contains(i * 22.5f), "Cobrir todas as direções intermediárias");
+foreach (int etapa in new[] { 0, 1 })
+for (int concluidas = 0; concluidas <= 8; concluidas++)
+{
+    Exigir(CostaPlanos.BriefingAindaPertenceAoCapitulo("id", "id", "id", concluidas, etapa, false) ==
+        (concluidas <= etapa), "Não tocar briefing depois daquele objetivo");
+    Exigir(CostaPlanos.BriefingAindaPertenceAoCapitulo("id", "id", "id", concluidas, etapa, true),
+        "Desfecho não tem etapa jogável para invalidar o briefing");
+    Exigir(!CostaPlanos.BriefingAindaPertenceAoCapitulo("id", "novo", "id", concluidas, etapa, false) &&
+        !CostaPlanos.BriefingAindaPertenceAoCapitulo("id", null, "id", concluidas, etapa, false),
+        "Descartar briefing de capítulo antigo ou ausente");
+}
+Exigir(CostaPlanos.BriefingAindaPertenceAoCapitulo("novo", "novo", "antigo", 7, 0, false),
+    "Etapas do capítulo anterior não contam");
+Console.WriteLine($"Abertura: {total - antesDaAbertura} verificações de âncora e briefing.");
 foreach (double invalido in new[] { -1d, double.NaN, double.NegativeInfinity, double.PositiveInfinity })
     Exigir(CostaPlanos.Terminou(invalido, 5) && CostaPlanos.Terminou(0, invalido),
         "Relógio inválido devolve o controle");

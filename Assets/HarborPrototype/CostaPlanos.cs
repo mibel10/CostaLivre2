@@ -16,6 +16,17 @@ namespace CostaLivre
         internal static bool Terminou(double relogio, double fim) =>
             !double.IsFinite(relogio) || !double.IsFinite(fim) || relogio < 0d || relogio >= fim;
 
+        // A segunda roda interpola os oito pontos tradicionais sem mudar as
+        // âncoras dos demais capítulos. A distância ao interlocutor fica igual.
+        internal static float RumoDoContato(int tentativa) =>
+            (tentativa % 8) * 45f + (tentativa >= 8 ? 22.5f : 0f);
+
+        internal static bool BriefingAindaPertenceAoCapitulo(string pendente, string atual,
+            string emExecucao, int etapasConcluidas, int etapaDoBriefing, bool final) =>
+            !string.IsNullOrEmpty(pendente) && string.Equals(pendente, atual, StringComparison.Ordinal) &&
+            (final || !string.Equals(pendente, emExecucao, StringComparison.Ordinal) ||
+                etapasConcluidas <= etapaDoBriefing);
+
         internal static bool FalaValida(float inicio, float duracao, float expressao) =>
             inicio is >= 0f and <= 86400f && duracao is > 0f and <= 86400f && float.IsFinite(expressao);
 

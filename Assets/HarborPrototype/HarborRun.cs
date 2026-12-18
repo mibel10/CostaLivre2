@@ -1345,36 +1345,44 @@ namespace CostaLivre
             if (CampanhaPrincipalPausada || suspendedCampaign != null) return false;
             var no = cenaPendente;
             if (no == null) return false;
-            if (!IsSinglePlayer || session.Hosting || session.Connecting || secondPlayer != null ||
-                no.id != CampanhaAtual?.Current(CampaignProgress).id)
-            {
-                cenaPendente = null;
-                return false;
-            }
-            // Uma conversa não toma o volante. Entregue a fala no primeiro momento seguro
-            // do capítulo; se o jogador já avançou, não o interrompa com o briefing antigo.
-            if (no.ending == 0 && campaignRunner?.NoEmExecucao == no.id &&
-                campaignRunner.CompletedStages > (no.id == "cl2_05" ? 1 : 0))
+            // Uma conversa não toma o volante nem interrompe um salto. Se
+            // o capítulo mudou, descarte o briefing anterior sem tocar no save.
+            if (!IsSinglePlayer || secondPlayer != null || !CostaPlanos.BriefingAindaPertenceAoCapitulo(
+                no.id, CampanhaAtual?.Current(CampaignProgress)?.id, campaignRunner?.NoEmExecucao,
+                campaignRunner?.CompletedStages ?? 0, no.id == "cl2_05" ? 1 : 0, no.ending != 0))
             {
                 cenaPendente = null;
                 return false;
             }
             if (car != null || vehicleMotion.Active || pursuit || wantedLevel > 0 || encounter.Active ||
-                deathScreen.BlocksGameplay || UsandoPlanoSolo || !grounded || overlay != FieldOverlay.None)
+                deathScreen.BlocksGameplay || UsandoPlanoSolo || !grounded || ParkourActive ||
+                Sliding || rollClock > 0f || overlay != FieldOverlay.None)
                 return false;
             if (no.id == "cl2_05" && CostaCampaign.TryPoint("calado", out var chegada) &&
                 !CostaJobs.Near(player.transform.position, chegada, 70f)) return false;
             cenaPendente = null;
             var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + no.id);
+            bool inicio = no.id == CostaCampaignDefinition.InicioLiberdade;
+            string objetivo = inicio ? L("Enter the marked cab and pick up the passenger.",
+                "Entre no táxi marcado e busque a passageira.") :
+                no.ending != 0 ? CostaCampaignConsequences.ConsequenciaFinal(CampaignProgress) :
+                no.stages is { Length: > 0 } ? L(no.stages[0].en, no.stages[0].pt) : "";
+            string titulo = inicio ? L("Chapter 1 · Last Fare", "Capítulo 1 · Última Corrida") : no.Title;
+            string fala = CostaCampaign.Dialogue(no, CampaignProgress);
             if (cena?.lines == null || cena.lines.Length == 0)
             {
-                ShowWorldNotice(CostaCampaign.Dialogue(no, CampaignProgress));
+                ShowWorldNotice(fala);
+                if (inicio) CartaoDaPrimeiraCorrida(titulo, objetivo);
                 return false;
             }
 
-            return EncenaContato(cena, no.speaker, no.Title, CostaCampaign.Dialogue(no, CampaignProgress),
-                no.ending != 0 ? CostaCampaignConsequences.ConsequenciaFinal(CampaignProgress) : L(no.stages[0].en, no.stages[0].pt));
+            bool iniciou = EncenaContato(cena, no.speaker, titulo, fala, objetivo);
+            if (!iniciou && inicio) CartaoDaPrimeiraCorrida(titulo, objetivo);
+            return iniciou;
         }
+
+        private void CartaoDaPrimeiraCorrida(string titulo, string objetivo) =>
+            transitions.Begin(titulo, 3.6f, 0f, objetivo);
 
         // Close do terceiro plano. A peça acompanha a respiração pelo osso,
         // sem colisores e sem sobrar na rua quando a abertura é pulada.
@@ -1431,9 +1439,10 @@ namespace CostaLivre
         {
             if (cena.name == "cl2_02" && pessoa == "Rui") campaignRunner?.RetirarRuiDaCorrida();
             Vector3 origem = playerBody.Root.position;
-            for (int i = 0; i < 8; i++)
+            bool primeiraCorridaSolo = !session.Online && cena.name == CostaCampaignDefinition.InicioLiberdade;
+            for (int i = 0; i < (primeiraCorridaSolo ? 16 : 8); i++)
             {
-                Vector3 frente = Quaternion.Euler(0, yaw + 45 * i, 0) * Vector3.forward;
+                Vector3 frente = Quaternion.Euler(0, yaw + CostaPlanos.RumoDoContato(i), 0) * Vector3.forward;
                 Vector3 ponto = origem + frente * 1.95f;
                 if (!Physics.Raycast(ponto + Vector3.up, Vector3.down, out var chao, 1.45f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || chao.normal.y < .75f ||
@@ -1466,8 +1475,9 @@ namespace CostaLivre
                     playerBody.Root.rotation = anterior;
                     LiberarContatoDaHistoria();
                     touch?.ResetInput();
-                    SetCursor(true);
-                    transitions.Begin(titulo, 2.6f, .15f, objetivo);
+                    SetCursor(Application.isFocused && !inMenu && !pausedForFocus && !aplicativoSuspenso);
+                    if (primeiraCorridaSolo) CartaoDaPrimeiraCorrida(titulo, objetivo);
+                    else transitions.Begin(titulo, 2.6f, .15f, objetivo);
                 }, resposta: playerBody))
                 {
                     SetCursor(false);

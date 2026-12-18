@@ -198,7 +198,7 @@ namespace CostaLivre
 
         private void TentarAutosave(bool interrompendo = false)
         {
-            if (boliche22.Ativo || ceu22.Ativo || tutorialDaBalsaAtivo || !worldReady || !enteredRun || !IsSinglePlayer ||
+            if (MissaoCriada23Ativa || CorridaCriada23Ativa || boliche22.Ativo || ceu22.Ativo || tutorialDaBalsaAtivo || !worldReady || !enteredRun || !IsSinglePlayer ||
                 !modoLivreEscolhido && CostaSlots.GuardaEtapa(jobs.Account.checkpoint) ||
                 harborJob || FreteAtivo || jobs.InProgress || suspendedCampaign != null || segundaFrentePorto ||
                 jobs.Account.checkpoint?.operacaoSalva == true || state != RunState.FindCargo ||

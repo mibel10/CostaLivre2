@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros, Profissoes }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros, Profissoes, Criadores23, Missoes23, Corridas23 }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         [SerializeField] private Camera followCamera;
@@ -1155,6 +1155,7 @@ namespace CostaLivre
 
         private void ShowMenu(bool pause = false)
         {
+            if (!pause) CancelarAtividadesCriadas23();
             duoSystem.Close();
             InterromperPtt();
             FinalizarRolamentoParaMenuOnline();
@@ -1701,6 +1702,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            CancelarAtividadesCriadas23();
             EncerrarBoliche22();
             if (minigames?.CancelarSessaoVisual() == true) Time.timeScale = 1f;
             if (ceu22.Ativo && player != null) VoltarDaAtividadeCeu22();
@@ -1738,6 +1740,9 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            CancelarAtividadesCriadas23();
+            LiberarCorridasCriadas23();
+            LiberarMissaoCriada23();
             EncerrarBoliche22();
             if (minigames?.CancelarSessaoVisual() == true) Time.timeScale = 1f;
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
@@ -2736,6 +2741,8 @@ namespace CostaLivre
 
         private void Update()
         {
+            if ((MissaoCriada23Ativa || CorridaCriada23Ativa) && !ContextoCriativo23)
+                CancelarAtividadesCriadas23();
             harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
             CostaAudioMix.Aplicar();
@@ -2845,6 +2852,8 @@ namespace CostaLivre
                 AtualizarSede();
                 AnimarComercio();
                 AtualizarProvaLocal();
+                AtualizarCorridaCriada23();
+                AtualizarMissaoCriada23();
                 AtualizarTemporadaSolo();
                 MostrarCheckpointDaProva();
                 AtualizarPalcos();
@@ -3025,7 +3034,8 @@ namespace CostaLivre
                 bool painelNavegavel = imediato || overlay is FieldOverlay.Heists or FieldOverlay.Comercio or
                     FieldOverlay.Frete or FieldOverlay.Campaign or FieldOverlay.Bank or FieldOverlay.Workshop or
                     FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
-                    FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros or FieldOverlay.Profissoes;
+                    FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros or FieldOverlay.Profissoes or
+                    FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
@@ -6332,6 +6342,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            CancelarAtividadesCriadas23();
             EncerrarBoliche22();
             CancelarCeu22();
             manobra22.Reset();
@@ -7028,6 +7039,9 @@ namespace CostaLivre
                 DesenharPlanejadorDeGolpe();
                 return;
             }
+            if (overlay == FieldOverlay.Criadores23) { DesenharEstudioCriativo23(); return; }
+            if (overlay == FieldOverlay.Missoes23) { DesenharEditorMissoes23(); return; }
+            if (overlay == FieldOverlay.Corridas23) { DesenharCriadorDeCorridas23(); return; }
             if (overlay == FieldOverlay.Profissoes)
             {
                 DesenharGuiaDeProfissoes();
@@ -7045,7 +7059,8 @@ namespace CostaLivre
                         CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null,
                         !CenaLocalIsolada && CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null,
                         ProgressoDaPausa(), tutorialDaBalsaAtivo ? PularTutorialDaBalsa : null,
-                        PodeConsultarProfissoes ? AbrirGuiaDeProfissoes : null);
+                        PodeConsultarProfissoes ? AbrirGuiaDeProfissoes : null,
+                        ContextoCriativo23 && CanResume() ? AbrirEstudioCriativo23 : null);
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)
@@ -7249,10 +7264,10 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
+            Vector3? missionLocation = PontoMissaoCriada23 ?? PontoCorridaCriada23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
+                PontoMissaoCriada23 ?? PontoCorridaCriada23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.
             Vector3? pontoDaMissao = missionLocation ??
@@ -7285,6 +7300,8 @@ namespace CostaLivre
                 objective = StatusDoRacha();
             else if (Carga21Ativa)
                 objective = StatusCarga21();
+            else if (MissaoCriada23Ativa) objective = StatusMissaoCriada23;
+            else if (CorridaCriada23Ativa) objective = StatusCorridaCriada23;
             else if (usandoJet)
                 objective = StatusDoJet;
             else if (EstouNaLancha)

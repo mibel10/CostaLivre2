@@ -29,7 +29,7 @@ namespace CostaLivre
         {
             primeiro = segundo = null;
             if (tutorialDaBalsaAtivo || !worldReady || session?.Online == true || session?.Hosting == true || session?.Connecting == true ||
-                boliche22.Ativo || ceu22.Ativo || FreteAtivo || RebocadoGuinchoRealSolo != null || EstouNaLancha || football != null || photoActive) return false;
+                MissaoCriada23Ativa || CorridaCriada23Ativa || boliche22.Ativo || ceu22.Ativo || FreteAtivo || RebocadoGuinchoRealSolo != null || EstouNaLancha || football != null || photoActive) return false;
             // Dois controles sempre funcionam. No PC, um controle também é
             // suficiente se o primeiro jogador estiver usando teclado e mouse.
             if (CostaUi.DuplaLocal(out primeiro, out segundo)) return true;
@@ -105,7 +105,7 @@ namespace CostaLivre
             CostaUi.Entrada == CostaUi.Origem.TecladoMouse;
         private GUIStyle dicaConviteLocal;
 
-        private bool AceitaConviteLocal => !boliche22.Ativo && !ceu22.Ativo && !tutorialDaBalsaAtivo && secondPlayer == null && worldReady && session != null && enteredRun &&
+        private bool AceitaConviteLocal => !MissaoCriada23Ativa && !CorridaCriada23Ativa && !boliche22.Ativo && !ceu22.Ativo && !tutorialDaBalsaAtivo && secondPlayer == null && worldReady && session != null && enteredRun &&
             !inMenu && overlay == FieldOverlay.None && CampanhaPrincipalPausada &&
             !session.Online && !session.Hosting && !session.Connecting && !session.EmRetomada &&
             !pausedForFocus && !aplicativoSuspenso && !trocandoSlot && Application.isFocused &&

@@ -7,6 +7,7 @@ namespace CostaLivre
     {
         // P1, mundo livre, sem atividade que possua câmera, relógio ou save.
         private bool Lazer22Livre => worldReady && enteredRun && IsSinglePlayer &&
+            !MissaoCriada23Ativa && !CorridaCriada23Ativa &&
             session != null && !session.Online && !session.Hosting && !session.Connecting &&
             CampanhaPrincipalPausada && !CenaLocalIsolada && !tutorialDaBalsaAtivo &&
             !inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay &&

@@ -31,7 +31,11 @@ namespace CostaLivre
 
         private bool UpdatePhotoMode()
         {
-            if (deposito != null || tutorialDaBalsaAtivo) return false;
+            if (deposito != null || tutorialDaBalsaAtivo)
+            {
+                if (photoActive) EndPhotoMode();
+                return false;
+            }
             Keyboard keys = Keyboard.current;
             Gamepad pad = CostaUi.MenuPad;
             bool toggle = keys?.f7Key.wasPressedThisFrame == true && (photoActive || !bindings.EmUso("<Keyboard>/f7"));
@@ -47,7 +51,7 @@ namespace CostaLivre
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
             if (capturandoComparacao)
                 return true;
-            if (photoActive && !photoCapturePending && keys?.f8Key.wasPressedThisFrame == true)
+            if (photoActive && !photoCapturePending && !roteiroDiretor23.Rodando && keys?.f8Key.wasPressedThisFrame == true)
             {
                 if (FotoCinematica)
                     AvisarCaptura(L("Turn off cinematic quality before comparing presets.",
@@ -65,10 +69,7 @@ namespace CostaLivre
 #endif
             if (!photoActive)
             {
-                if ((!toggle && !padEnter) || !Application.isFocused || !IsSinglePlayer || !worldReady || worldLoading || inMenu ||
-                    overlay != FieldOverlay.None || cinematics?.Active == true || football != null ||
-                    minigames?.BlocksWorld == true || deathScreen.BlocksGameplay || vehicleMotion.Active ||
-                    pausedForFocus || ParkourActive || state is RunState.Delivered or RunState.Caught)
+                if ((!toggle && !padEnter) || !EntradaFotoSegura23)
                     return false;
                 gamepad = padEnter;
                 BeginPhotoMode();
@@ -78,6 +79,7 @@ namespace CostaLivre
                 return true;
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            if (AtualizarDiretor23(keys, pad, dt)) return true;
             bool padTilt = pad != null && pad.leftShoulder.isPressed && pad.rightShoulder.isPressed;
             if (FotoCinematica && menu?.PerfilCinematicoDisponivel != true)
                 RestaurarQualidadeDaFoto();
@@ -92,6 +94,9 @@ namespace CostaLivre
                 pad.rightStick.ReadValue().sqrMagnitude > .01f || pad.buttonSouth.wasPressedThisFrame || padTilt))
                 gamepad = true;
             cameraInput *= .16f;
+            Vector2 tocarMovimento = Vector2.zero;
+            float alturaToque = 0f;
+            ControlesToqueFoto23(ref tocarMovimento, ref cameraInput, ref alturaToque);
             if (pad != null)
                 cameraInput += pad.rightStick.ReadValue() * (145f * dt);
             photoYaw = Mathf.Repeat(photoYaw + cameraInput.x, 360f);
@@ -113,8 +118,8 @@ namespace CostaLivre
                 speedChange--;
             photoSpeed = Mathf.Clamp(photoSpeed * Mathf.Pow(1.25f, speedChange), .5f, 36f);
 
-            Vector2 input = pad?.leftStick.ReadValue() ?? Vector2.zero;
-            float rise = 0f;
+            Vector2 input = (pad?.leftStick.ReadValue() ?? Vector2.zero) + tocarMovimento;
+            float rise = alturaToque;
             if (keys != null)
             {
                 input.x += PhotoAxis(keys.dKey.isPressed, keys.aKey.isPressed);
@@ -177,12 +182,7 @@ namespace CostaLivre
             if (keys?.gKey.wasPressedThisFrame == true || (pad?.leftStickButton.wasPressedThisFrame == true &&
                 !pad.rightStickButton.isPressed))
                 photoGrid = !photoGrid;
-            if (!photoCapturePending && (keys?.pKey.wasPressedThisFrame == true ||
-                pad?.buttonWest.wasPressedThisFrame == true))
-            {
-                photoCapturePending = photoFramePending = true;
-                StartCoroutine(CapturePhotoFrame());
-            }
+            TentarCapturaDiretor23(keys, pad);
             return true;
         }
 
@@ -226,6 +226,7 @@ namespace CostaLivre
             photoHelp = true;
             photoCaptureMessage = null;
             photoActive = true;
+            ReiniciarDiretor23();
             photoDepthOfField = false;
             if (secondPlayer != null)
             {
@@ -245,6 +246,7 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
+            ReiniciarDiretor23();
 #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
             // Desativar o GameObject também encerra uma corrotina à espera do
             // fim do quadro. Não depender de ela voltar para devolver os controles.
@@ -268,8 +270,11 @@ namespace CostaLivre
                 if (secondCamera != null)
                     secondCamera.enabled = true;
             }
-            followCamera.transform.SetPositionAndRotation(photoRestorePose.position, photoRestorePose.rotation);
-            followCamera.fieldOfView = photoRestoreFov;
+            if (followCamera != null)
+            {
+                followCamera.transform.SetPositionAndRotation(photoRestorePose.position, photoRestorePose.rotation);
+                followCamera.fieldOfView = photoRestoreFov;
+            }
             Time.timeScale = photoRestoreTimeScale;
             Cursor.lockState = photoRestoreCursor;
             Cursor.visible = photoRestoreCursorVisible;
@@ -540,7 +545,8 @@ namespace CostaLivre
 
         private void DrawPhotoMode()
         {
-            if (Event.current.type != EventType.Repaint)
+            DesenharDiretor23();
+            if (Event.current.type != EventType.Repaint || !photoActive)
                 return;
 #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
             if (referenciaDoHud != null) hud?.ReferenciaDeNitidez(referenciaDoHud);
@@ -553,7 +559,7 @@ namespace CostaLivre
             if (photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil)
                 GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - 47,
                     Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
-            if (!photoHelp)
+            if (!photoHelp || diretor23)
                 return;
             if (!photoOrbit)
                 DrawPhotoTargetReticle(followCamera.pixelRect);
@@ -574,6 +580,7 @@ namespace CostaLivre
             if (menu?.PerfilCinematicoDisponivel == true || FotoCinematica)
                 instructions += pad ? L("\nLB + RB + ↓: cinematic quality", "\nLB + RB + ↓: qualidade cinematográfica") :
                     L("\nF9: cinematic quality", "\nF9: qualidade cinematográfica");
+            instructions += L("\nF6 / LB+RB + X: director", "\nF6 / LB+RB + X: modo diretor");
             string titulo = FotoCinematica ? L("Photo mode · cinematic", "Modo foto · cinematográfico") :
                 L("Photo mode", "Modo foto");
             GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 142),

@@ -166,6 +166,7 @@ namespace CostaLivre
             var suspensao = ValidarDia25NoPlayer();
             while (suspensao.MoveNext()) yield return suspensao.Current;
             ValidarDia26NoPlayer();
+            ValidarDia27NoPlayer();
 
             Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
             Application.Quit(0);

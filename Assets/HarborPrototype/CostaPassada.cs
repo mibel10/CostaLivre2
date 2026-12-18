@@ -58,6 +58,44 @@ namespace CostaLivre
                 : Suave((velocidade - 1.65f) / 2.5f);
         }
 
+        // O eixo 2D do Reborn precisa de uma direção unitária: normalizar
+        // ruído perto de zero (parada/inversão) faria a pose saltar para frente.
+        internal struct DirecaoVisual
+        {
+            private float angulo, lateral, frente;
+            private bool ativa;
+
+            internal (float lateral, float frente) Eixo => ativa ? (lateral, frente) : (0f, 1f);
+
+            internal void Avancar(float x, float z, float dt)
+            {
+                if (!float.IsFinite(x) || !float.IsFinite(z) || x * x + z * z < .0016f) return;
+                // Evita trigonometria no trecho reto, inclusive no mobile.
+                if (ativa && x * frente - z * lateral is >= -.0001f and <= .0001f &&
+                    x * lateral + z * frente > 0f) return;
+                float alvo = MathF.Atan2(x, z);
+                if (ativa)
+                {
+                    if (!(dt > 0f) || !float.IsFinite(dt)) return;
+                    const float volta = 2f * MathF.PI;
+                    float delta = alvo - angulo;
+                    if (delta > MathF.PI) delta -= volta;
+                    else if (delta <= -MathF.PI) delta += volta;
+                    float limite = 22f * Math.Min(dt, .10f);
+                    angulo += Math.Clamp(delta, -limite, limite);
+                    if (angulo > MathF.PI) angulo -= volta;
+                    else if (angulo < -MathF.PI) angulo += volta;
+                }
+                else
+                {
+                    ativa = true;
+                    angulo = alvo;
+                }
+                lateral = MathF.Sin(angulo);
+                frente = MathF.Cos(angulo);
+            }
+        }
+
         // Os cinco filhos do Blend Tree legado recebem um único Stride. Não troque
         // abruptamente o ponto de contato em 21,1% do ciclo ao mudar a marcha.
         // O filho reverso inverte o trecho apoiado [0,065; 0,555] da caminhada.

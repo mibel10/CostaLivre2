@@ -304,4 +304,38 @@ foreach (float ciclo in new[] { 0f, .041f, .141f, .419f, .541f, .641f, .919f })
         arvoreNova.Peso(0) == CostaPassada.ApoioNaJanela(amostra, 0, .25f), "janela da direção amostrada, independente do próximo comando");
     Exigir(Ciclico(legadoSemPasso.Ciclo, amostra) < .000001f, "fallback sem relógio espacial usa a fase do controlador");
 }
+int antesDirecao = total;
+foreach (int hz in new[] { 15, 30, 60, 90, 120, 144 })
+{
+    var direcao = new CostaPassada.DirecaoVisual();
+    float dt = 1f / hz;
+    Exigir(direcao.Eixo == (0f, 1f), "sem leitura, eixo inicial para frente");
+    direcao.Avancar(-1f, 0f, dt);
+    var parada = direcao.Eixo;
+    for (int i = 0; i < hz; i++)
+    {
+        direcao.Avancar(i % 2 == 0 ? .008f : -.008f, .006f, dt);
+        Exigir(direcao.Eixo == parada, "depois de andar de lado, parada não vira para frente");
+    }
+    direcao.Avancar(float.NaN, .5f, dt);
+    Exigir(direcao.Eixo == parada, "entrada inválida não contamina pose");
+    float minimoDoGiro = MathF.Cos(22f * dt) - .0001f;
+    for (int i = 0; i < hz; i++)
+    {
+        var (anteriorX, anteriorZ) = direcao.Eixo;
+        direcao.Avancar(1f, 0f, dt);
+        var (x, z) = direcao.Eixo;
+        Exigir(x * anteriorX + z * anteriorZ >= minimoDoGiro, "a inversão limita o giro visual por quadro");
+        Exigir(MathF.Abs(x * x + z * z - 1f) < .00001f, "sem encurtar a mistura na inversão");
+    }
+    Exigir(direcao.Eixo.lateral > .999f, "direção oposta concluída");
+    direcao = default;
+    direcao.Avancar(.02f, -1f, dt);
+    var acimaDaEmenda = direcao.Eixo;
+    direcao.Avancar(-.02f, -1f, dt);
+    var abaixoDaEmenda = direcao.Eixo;
+    Exigir(acimaDaEmenda.lateral > 0 && abaixoDaEmenda.lateral < 0 && abaixoDaEmenda.frente < -.99f,
+        "travessia do ângulo ±180° segue diretamente, sem passar pela frente");
+}
+Console.WriteLine($"Direção visual na parada, inversão e retorno: {total - antesDirecao} verificações.");
 Console.WriteLine($"{total} verificações de legendas, cadência, passadas, porta e parkour passaram.");

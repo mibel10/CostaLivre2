@@ -162,6 +162,7 @@ namespace CostaLivre
         private float gaitSpeed = 1;
         private float turnLean;
         private Vector2 travelBlend;
+        private CostaPassada.DirecaoVisual direcaoDaPassada;
         private float pivotTime, pivotAngle, pivotLength;
         private int peDePivo;
         private struct ContatoVisualDoPe
@@ -501,7 +502,11 @@ namespace CostaLivre
                             marchaVisual = snap || directionalBlend <= dt * 9f ? alvo :
                                 Mathf.MoveTowards(marchaVisual, alvo, dt * 9f);
                         }
-                        sentido = sentido.sqrMagnitude > .0001f ? sentido.normalized : Vector2.up;
+                        // Durante o fade para a pose parada, preserve a última
+                        // direção em vez de misturar um passo para frente no fim.
+                        if (gait) direcaoDaPassada.Avancar(sentido.x, sentido.y, dt);
+                        var (lateral, frente) = direcaoDaPassada.Eixo;
+                        sentido = new Vector2(lateral, frente);
                         locomotion.SetFloat(Marcha, marchaVisual);
                     }
                     else
@@ -847,6 +852,7 @@ namespace CostaLivre
             proximaAmostraDeSetor = setorEsq = setorDir = setorTeto = 0f;
             poseDeSetor = default;
             travelBlend = Vector2.zero;
+            direcaoDaPassada = default;
             velocidadeVisual = marchaVisual = 0f;
             apoioAmostrado = default;
             aceleracaoDaPose = Vector3.zero;

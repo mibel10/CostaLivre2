@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## Dia 27: movimentação, animações e parkour
+- No movimento local do P1, soltar a corrida reduz a velocidade gradualmente sem aumentar a velocidade existente. Mira, agachamento e regras do anfitrião mantêm os limites rígidos.
+- A árvore de caminhada e corrida Reborn mantém a última direção durante a parada, suaviza a inversão e continua na mesma fase do passo. A mudança é visual e acompanha a árvore compartilhada, sem mandar novos dados pela rede.
+- No parkour local, a detecção de bancos baixos consulta a face a uma altura menor e só usa o topo da própria peça. Um topo mais fundo bloqueado não impede testar o próximo; ambos precisam de espaço real para a cápsula. Na sala, permanece a sonda padrão.
+- Bancadas de locomoção, animação, apoio e sessão foram executadas. O smoke Linux opcional agora verifica banco estreito, teto bloqueado e o retorno da cápsula ao chão; não executado neste lote.
+
 ## Dia 26: colisões e avarias dos veículos
 - Colisões distinguem raspão de impacto direto e usam a aproximação na direção da batida, inclusive contra um veículo em movimento. Entre contatos no mesmo quadro, o evento selecionado é o de maior intensidade nessa direção. As varreduras e o espaço ocupado pelo carro permanecem conservadores.
 - Toques leves acumulam menos avaria; pancadas fortes preservam o limite anterior. A blindagem influencia as batidas no solo e na sala normal, sem alterar o protocolo ou o formato do save.

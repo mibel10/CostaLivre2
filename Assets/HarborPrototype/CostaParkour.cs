@@ -22,7 +22,7 @@ namespace CostaLivre
             direction = Planar(direction);
             if (direction == Vector3.zero || !Physics.Raycast(feet + Vector3.up * .90f, direction,
                     out RaycastHit hit, .82f, Layers, Triggers) || Mathf.Abs(hit.normal.y) > .20f ||
-                hit.collider.attachedRigidbody != null || Vector3.Dot(hit.normal, direction) > -.72f)
+                !Fixo(hit.collider) || Vector3.Dot(hit.normal, direction) > -.72f)
                 return false;
             normal = Planar(hit.normal);
             return true;
@@ -62,32 +62,53 @@ namespace CostaLivre
         {
             ledge = default;
             direction = Planar(direction);
-            if (direction == Vector3.zero || !Physics.Raycast(feet + Vector3.up * .45f, direction, out RaycastHit face,
-                assisted ? .66f : .96f, Layers, Triggers) || Mathf.Abs(face.normal.y) > .22f ||
-                Vector3.Dot(face.normal, direction) > -.62f || !Fixo(face.collider))
-                return false;
+            if (direction == Vector3.zero) return false;
 
-            float limit = assisted ? .92f : 2.28f;
-            Vector3 inward = -Planar(face.normal);
-            Vector3 probe = face.point + inward * .56f;
-            probe.y = feet.y + limit + .13f;
-            if (!SondarTopo(probe, feet, limit, out RaycastHit top))
+            float alcance = assisted ? .66f : .96f;
+            float limite = assisted ? .92f : 2.28f;
+            if (SondarFace(feet, direction, .45f, alcance, out RaycastHit face))
             {
-                if (!bancoEstreito) return false;
-                probe -= inward * .22f;
-                probe.y = feet.y + 1.05f;
-                if (!SondarTopo(probe, feet, .92f, out top)) return false;
+                if (TestarTopo(feet, face, .56f, limite, false, out ledge)) return true;
+                // Um topo mais fundo pode existir, mas estar obstruído. Nesse
+                // caso ainda vale testar apoio perto da borda, sem encurtar
+                // a trajetória nem a checagem de espaço da cápsula.
+                if (bancoEstreito && TestarTopo(feet, face, .34f, .92f, false, out ledge)) return true;
             }
+            // A sonda de .45 m passa acima de um banco baixo. Só tenta esse
+            // caminho no solo local, que já dispõe da travessia assistida.
+            // O anfitrião e avatares online conservam a mesma sonda canônica.
+            return bancoEstreito && SondarFace(feet, direction, .22f, alcance, out face) &&
+                (TestarTopo(feet, face, .56f, .92f, true, out ledge) ||
+                 TestarTopo(feet, face, .34f, .92f, true, out ledge));
+        }
+
+        private static bool SondarFace(Vector3 feet, Vector3 direction, float altura, float alcance, out RaycastHit face) =>
+            Physics.Raycast(feet + Vector3.up * altura, direction, out face, alcance, Layers, Triggers) &&
+            Mathf.Abs(face.normal.y) <= .22f && Vector3.Dot(face.normal, direction) <= -.62f && Fixo(face.collider);
+
+        private static bool TestarTopo(Vector3 feet, RaycastHit face, float profundidade, float limite,
+            bool baixo, out Ledge ledge)
+        {
+            ledge = default;
+            Vector3 inward = -Planar(face.normal);
+            Vector3 probe = face.point + inward * profundidade;
+            probe.y = feet.y + limite + .13f;
+            if (!SondarTopo(probe, feet, limite, baixo, out RaycastHit top) ||
+                (baixo && top.collider != face.collider))
+                return false;
             Vector3 end = top.point + Vector3.up * .055f;
-            ledge = new Ledge(feet, end, inward);
-            return Fits(end) && Sweep(feet, ledge.Lift) && Sweep(ledge.Lift, end);
+            var candidato = new Ledge(feet, end, inward);
+            if (!Fits(end) || !Sweep(feet, candidato.Lift) || !Sweep(candidato.Lift, end))
+                return false;
+            ledge = candidato;
+            return true;
         }
 
         internal static float DistanciaBorda(Vector3 feet, in Ledge ledge) =>
             Vector3.Dot(ledge.End - feet, ledge.Direction);
 
-        private static bool SondarTopo(Vector3 probe, Vector3 feet, float limite, out RaycastHit top) =>
-            Physics.Raycast(probe, Vector3.down, out top, limite - .18f, Layers, Triggers) &&
+        private static bool SondarTopo(Vector3 probe, Vector3 feet, float limite, bool baixo, out RaycastHit top) =>
+            Physics.Raycast(probe, Vector3.down, out top, limite - (baixo ? .09f : .18f), Layers, Triggers) &&
             top.normal.y >= .82f && top.point.y - feet.y <= limite && Fixo(top.collider);
 
         // For a low, thin obstacle, verify both the farther standing spot

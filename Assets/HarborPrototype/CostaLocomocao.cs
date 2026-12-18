@@ -42,6 +42,16 @@ namespace CostaLivre
             return new Passo(alvoX * dt - dx * porPercorrer, alvoZ * dt - dz * porPercorrer, vx, vz);
         }
 
+        // No solo, soltar a corrida não deve transformar todo o excesso de
+        // velocidade em um tranco no mesmo quadro. O teto nunca concede
+        // velocidade adicional: só deixa o integrador consumir a que já havia.
+        internal static float TetoDaTransicao(float ritmo, float corrida, float atual, bool permitirInercia)
+        {
+            if (!permitirInercia || !float.IsFinite(corrida) || !float.IsFinite(atual))
+                return ritmo;
+            return Math.Max(ritmo, Math.Min(corrida, atual));
+        }
+
         private static void Limitar(ref float x, ref float z, float teto)
         {
             float quadrado = x * x + z * z;

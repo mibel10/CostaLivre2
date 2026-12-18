@@ -14,7 +14,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 ## Fase 2 — Revolução da jogabilidade (25–31/12/2026)
 - [x] 25/12: Física veicular e suspensão. Código integrado e bancadas aprovadas; Player pendente.
 - [x] 26/12: Colisões e danos veiculares. Código integrado e bancadas aprovadas; Player pendente.
-- [ ] 27/12: Movimentação, animações e parkour.
+- [x] 27/12: Movimentação, animações e parkour. Código integrado e bancadas aprovadas; Player pendente.
 - [ ] 28/12: Combate, armas, cobertura e ragdoll.
 - [ ] 29/12: Polícia, perseguições e níveis de procurado.
 - [ ] 30/12: Economia, propriedades e personalização.

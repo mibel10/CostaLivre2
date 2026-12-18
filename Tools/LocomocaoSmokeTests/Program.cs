@@ -113,6 +113,30 @@ foreach (int hz in new[] { 10, 15, 24, 30, 45, 60, 90, 120, 144, 240 })
     Confere(braco > 3.63f, "braço se recupera");
 }
 Confere(maior - menor < .0001f, "distância de arranque por taxa de quadros");
+Confere(TetoDaTransicao(4.4f, 7.3f, 7.3f, false) == 4.4f, "host, mira e agachado mantêm teto rígido");
+Confere(TetoDaTransicao(4.4f, 7.3f, 18f, true) == 7.3f, "impulso residual não excede corrida");
+Confere(TetoDaTransicao(4.4f, 7.3f, 2f, true) == 4.4f, "não limita retomada da caminhada");
+Confere(TetoDaTransicao(4.4f, 7.3f, float.NaN, true) == 4.4f, "velocidade inválida não amplia teto");
+float transicaoMenor = float.MaxValue, transicaoMaior = 0f;
+foreach (int hz in new[] { 10, 15, 30, 60, 120, 240 })
+{
+    const float corrida = 7.3f, caminhada = 4.4f;
+    float vx = corrida, x = 0, dt = 1f / hz;
+    for (int i = 0; i < hz; i++)
+    {
+        float teto = TetoDaTransicao(caminhada, corrida, vx, true);
+        var p = Integrar(vx, 0f, caminhada, 0f, teto, 35f, dt, true, true, false);
+        Confere(p.Vx <= vx && p.Vx >= caminhada && p.X <= teto * dt, "soltar corrida desacelera sem criar impulso");
+        if (i == 0) Confere(p.X > caminhada * dt, "soltar corrida preserva a suavidade do primeiro passo");
+        vx = p.Vx;
+        x += p.X;
+    }
+    Confere(vx - caminhada < .001f && x - caminhada < .25f, "caminhada retomada sem deslize longo");
+    transicaoMenor = Math.Min(transicaoMenor, x);
+    transicaoMaior = Math.Max(transicaoMaior, x);
+}
+Confere(transicaoMaior - transicaoMenor < .001f, "transição de corrida independe da taxa de quadros");
+
 
 var gerador = new Random(184);
 for (int i = 0; i < 25000; i++)

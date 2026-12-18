@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (Dia 27)
+- Obter `COSTA_DIA27_RUNTIME_OK` na bancada Linux com perfil isolado. Na build com interface, comparar corrida→caminhada, paradas e inversões com teclado e controle, mira/agachamento, salto e aterrissagem com P1/P2, bancos estreitos, teto baixo e tentativa com host + cliente.
+- O ajuste da travessia em banco é local; a dupla conserva a movimentação e o salto já existentes no P2, sem ganho de escalada/gancho. Não houve avaliação visual, controle real ou medição de FPS neste lote.
+
 ## Validação no Player (Dia 26)
 - Rodar o smoke Linux com perfil isolado e obter `COSTA_DIA26_RUNTIME_OK`. Testar jogando raspões, quinas, batidas de frente e de ré, colisões entre carros a velocidades diferentes, blindagem, incêndio e reparo.
 - Conferir os mesmos contatos com P1/P2 e em uma sala real com host e cliente; comparar avarias, posição, câmera, áudio e vibração. Bancadas não substituem gameplay em Unity nem medição de FPS.

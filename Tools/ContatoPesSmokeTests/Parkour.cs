@@ -23,6 +23,7 @@ namespace UnityEngine
         internal static int resolucoes, consultas, corpos;
         internal static readonly Queue<RaycastHit> raios = new();
         internal static RaycastHit[] pisos;
+        internal static readonly Queue<bool> capsulasBloqueadas = new();
 
         private static void Contar(int camadas, QueryTriggerInteraction gatilhos)
         {
@@ -48,7 +49,7 @@ namespace UnityEngine
         internal static bool CheckCapsule(Vector3 a, Vector3 b, float r, int l, QueryTriggerInteraction t)
         {
             Contar(l, t);
-            return false;
+            return capsulasBloqueadas.TryDequeue(out bool bloqueada) && bloqueada;
         }
 
         internal static bool CapsuleCast(Vector3 a, Vector3 b, float r, Vector3 d, out RaycastHit hit, float limite, int l, QueryTriggerInteraction t)
@@ -108,5 +109,47 @@ internal static class ProvaParkour
         if (Physics.raios.Count != 0 || Physics.consultas != casos + 16) throw new Exception("consultas inesperadas");
         // O código anterior fazia 1.131 resoluções e 157 leituras de corpo neste mesmo conjunto.
         if (Physics.resolucoes > 434 || Physics.corpos > 73) throw new Exception("resolução redundante do contato");
+        foreach (var alvo in new Collider[] { estatico, movel, outro })
+        {
+            Physics.raios.Enqueue(new(alvo, Vector3.back, .45f));
+            if (CostaParkour.TryWallClimb(default, Vector3.forward, out var parede) != (alvo == estatico) ||
+                (alvo == estatico && parede != Vector3.back))
+                throw new Exception("escalada frontal não deve apoiar em personagem ou corpo móvel");
+        }
+        ConferirBancos(estatico);
+    }
+
+    private static void ConferirBancos(Collider obstaculo)
+    {
+        var face = new RaycastHit(obstaculo, Vector3.back, .46f, Vector3.forward * .46f);
+        var perto = new Vector3(0f, .50f, .80f);
+        var longe = new Vector3(0f, .50f, 1.02f);
+        Physics.raios.Enqueue(face);
+        Physics.raios.Enqueue(new(obstaculo, Vector3.up, .55f, longe));
+        Physics.raios.Enqueue(new(obstaculo, Vector3.up, .55f, perto));
+        Physics.capsulasBloqueadas.Enqueue(true);
+        if (!CostaParkour.TryLedge(default, Vector3.forward, true, out var borda, bancoEstreito: true) ||
+            borda.End != perto + Vector3.up * .055f)
+            throw new Exception("o topo mais próximo livre precisa substituir o fundo bloqueado");
+
+        var baixo = new Vector3(0f, .28f, .80f);
+        var outraPeca = new Collider();
+        foreach (bool mesmaPeca in new[] { true, false })
+        {
+            Physics.raios.Enqueue(default); // Sonda canônica passa por cima.
+            Physics.raios.Enqueue(face);
+            Physics.raios.Enqueue(default); // Sonda funda passa do banco.
+            Physics.raios.Enqueue(new(mesmaPeca ? obstaculo : outraPeca, Vector3.up, .77f, baixo));
+            if (CostaParkour.TryLedge(default, Vector3.forward, true, out borda, bancoEstreito: true) != mesmaPeca ||
+                (mesmaPeca && borda.End != baixo + Vector3.up * .055f))
+                throw new Exception("o banco baixo só pode usar o próprio topo");
+        }
+
+        Physics.raios.Enqueue(default);
+        if (CostaParkour.TryLedge(default, Vector3.forward, true, out _) || Physics.raios.Count != 0 ||
+            Physics.capsulasBloqueadas.Count != 0)
+            throw new Exception("o modo canônico não deve fazer sondas extras");
+        Console.WriteLine("Parkour Dia 27: topo próximo livre, banco baixo, peça alheia e modo canônico aprovados.");
+
     }
 }

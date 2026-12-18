@@ -5579,7 +5579,8 @@ namespace CostaLivre
             float sprintSpeed = HarborArsenal.SprintSpeed(arsenal.Slot);
             float speed = crouching ? 2f : sprintando ? sprintSpeed :
                 running ? Mathf.Lerp(caminhada, sprintSpeed, .56f * Mathf.InverseLerp(.90f, 1f, input.magnitude)) : caminhada;
-            if (!aiming && !crouching) speed *= RitmoDoAliadoPorto;
+            float ritmoDoAliado = !aiming && !crouching ? RitmoDoAliadoPorto : 1f;
+            speed *= ritmoDoAliado;
             float landingRecovery = landing > 0 ? landingSeverity * (landing / landingDuration) : 0;
             Vector3 desired = direction * (speed * Mathf.Lerp(1f, 0.69f, landingRecovery));
             Vector3 previousVelocity = groundVelocity;
@@ -5600,8 +5601,11 @@ namespace CostaLivre
             }
             else
             {
-                // The server uses this same stance speed as a hard travel ceiling.
-                groundVelocity = Vector3.ClampMagnitude(groundVelocity, speed);
+                // O anfitrião valida um teto rígido de postura. Apenas no
+                // solo a desaceleração pode carregar parte da corrida anterior.
+                float tetoMarcha = CostaLocomocao.TetoDaTransicao(speed, sprintSpeed * ritmoDoAliado,
+                    groundVelocity.magnitude, !session.Online && !aiming && !crouching && knockbackTimer <= 0f);
+                groundVelocity = Vector3.ClampMagnitude(groundVelocity, tetoMarcha);
                 float alignment = Vector3.Dot(groundVelocity.normalized, desired.normalized);
                 bool braking = desired.sqrMagnitude < groundVelocity.sqrMagnitude
                     || groundVelocity.sqrMagnitude > 0.04f && alignment < 0.40f;
@@ -5609,7 +5613,7 @@ namespace CostaLivre
                 brakeWeight = Mathf.Clamp01(velocityRatio * (braking ? 1.15f - .32f * alignment : 0));
                 float acceleration = GroundAcceleration(grounded, braking, aiming, crouching, velocityRatio);
                 var passo = CostaLocomocao.Integrar(groundVelocity.x, groundVelocity.z, desired.x, desired.z,
-                    speed, acceleration, step, grounded, braking, aiming);
+                    tetoMarcha, acceleration, step, grounded, braking, aiming);
                 velocity = new Vector3(passo.X, 0f, passo.Z) / step;
                 velocidadeFinal = new Vector3(passo.Vx, 0f, passo.Vz);
                 float turnRate = aiming ? 1350f : running ? HarborCharacter.SprintTurnRate : HarborCharacter.WalkTurnRate;

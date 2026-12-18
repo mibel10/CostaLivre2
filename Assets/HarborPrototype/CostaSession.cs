@@ -3823,18 +3823,26 @@ namespace CostaLivre
         private void DamageAlongRay(Peer shooter, Vector3 origin, Vector3 direction, float range, int damage, float now,
             bool melee, ref (bool surface, bool bloqueio, bool acerto, bool baixa) retorno)
         {
-            float closest = Physics.Raycast(origin, direction, out RaycastHit cover, range,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? cover.distance : range;
+            bool atingiuCenario = Physics.Raycast(origin, direction, out RaycastHit cover, range,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float closest = atingiuCenario ? cover.distance : range;
+            Collider colisor = atingiuCenario ? cover.collider : null;
             // O corpo sólido do próprio cidadão não é cobertura contra a cápsula
             // autoritativa. Ainda respeitar toda a geometria atrás/à frente dele.
-            if (ColisorDeCidadaoDaSessao(cover.collider))
+            if (colisor != null && ColisorDeCidadaoDaSessao(colisor))
             {
                 closest = range;
-                cover = default;
+                colisor = null;
                 foreach (var hit in Physics.RaycastAll(origin, direction, range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    if (hit.distance < closest && !ColisorDeCidadaoDaSessao(hit.collider))
-                    { closest = hit.distance; cover = hit; }
+                {
+                    if (hit.distance >= closest) continue;
+                    var candidato = hit.collider;
+                    if (ColisorDeCidadaoDaSessao(candidato)) continue;
+                    closest = hit.distance;
+                    cover = hit;
+                    colisor = candidato;
+                }
             }
             Peer victim = null;
             foreach (Peer candidate in peers)
@@ -3875,11 +3883,11 @@ namespace CostaLivre
             if (victim == null)
             {
                 bool acertouVeiculo = false;
-                if (cover.collider != null && sceneVehicles != null)
+                if (colisor != null && sceneVehicles != null)
                 {
                     for (int v = 0; v < sceneVehicles.Length; v++)
                     {
-                        if (EmCirculacao(v) || !sceneVehicles[v].OwnsCollider(cover.collider))
+                        if (EmCirculacao(v) || !sceneVehicles[v].OwnsCollider(colisor))
                             continue;
                         if (sceneVehicles[v].TryHitLocalized(cover.point, damage, null, out _))
                         {
@@ -3893,17 +3901,17 @@ namespace CostaLivre
                     }
                 }
                 bool rompeu = false;
-                if (scenery != null && cover.collider != null)
+                if (scenery != null && colisor != null)
                 {
-                    int force = scenery.Resolve(cover.collider) == CostaWorldDamage.Surface.Glass ? int.MaxValue : damage;
-                    rompeu = scenery.Hit(cover.collider, force);
+                    int force = scenery.Resolve(colisor) == CostaWorldDamage.Surface.Glass ? int.MaxValue : damage;
+                    rompeu = scenery.Hit(colisor, force);
                     if (!retorno.surface || rompeu)
                     {
                         BroadcastImpact(cover, rompeu);
                         retorno.surface = true;
                     }
                 }
-                retorno.bloqueio |= cover.collider != null && !rompeu && !acertouVeiculo;
+                retorno.bloqueio |= colisor != null && !rompeu && !acertouVeiculo;
                 return;
             }
             if (victim.Pose.parkour == CostaParkour.Move.Dash && now < victim.EsquivaAte)

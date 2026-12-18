@@ -100,6 +100,7 @@ namespace CostaLivre
         private GUIStyle tagStyle;
 
         internal bool BlocksMovement => lockpicking;
+        internal bool ContextoDeEntrada => activeHouse >= 0;
         internal Func<bool> CanInteract;
         internal string Prompt { get; private set; } = "";
 

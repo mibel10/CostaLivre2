@@ -14,26 +14,26 @@ namespace CostaLivre
     {
         internal enum Control
         {
-            Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster
+            Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster, Accelerate, Reverse
         }
 
 
         private static readonly string[] English =
         {
             "Move", "Run", "Crouch", "Jump", "Roll", "Use / Car", "Aim", "Fire", "Reload",
-            "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder", "Threaten", "Holster"
+            "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder", "Threaten", "Holster", "Accelerate", "Reverse"
         };
         private static readonly string[] PortugueseNames =
         {
             "Mover", "Correr", "Agachar", "Pular", "Rolar", "Usar / Carro", "Mirar", "Atirar", "Recarregar",
-            "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro", "Ameaçar", "Guardar"
+            "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro", "Ameaçar", "Guardar", "Acelerar", "Ré"
         };
         private static readonly Vector2[] DefaultCenters =
         {
             new(.13f,.76f), new(.24f,.57f), new(.66f,.88f), new(.89f,.77f), new(.77f,.80f),
             new(.91f,.56f), new(.80f,.61f), new(.92f,.39f), new(.72f,.70f), new(.58f,.87f),
             new(.76f,.13f), new(.85f,.13f), new(.94f,.13f), new(.50f,.77f), new(.65f,.13f),
-            new(.64f,.56f), new(.52f,.87f)
+            new(.64f,.56f), new(.52f,.87f), new(.94f,.88f), new(.65f,.88f)
         };
 
         private static readonly Vector2[] CentrosAndroid =
@@ -41,7 +41,7 @@ namespace CostaLivre
             new(.14f,.82f), new(.26f,.56f), new(.55f,.90f), new(.94f,.90f), new(.81f,.90f),
             new(.94f,.62f), new(.81f,.62f), new(.94f,.76f), new(.81f,.76f), new(.68f,.76f),
             new(.68f,.48f), new(.81f,.48f), new(.94f,.48f), new(.15f,.48f), new(.55f,.48f),
-            new(.68f,.62f), new(.68f,.90f)
+            new(.68f,.62f), new(.68f,.90f), new(.94f,.88f), new(.65f,.88f)
         };
         private static bool Android => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static Vector2 CentroPadrao(int i, bool dirigindo)
@@ -52,15 +52,29 @@ namespace CostaLivre
                 return CentrosAndroid[i];
             return (Control)i switch
             {
-                Control.Jump => new(.90f, .84f),
-                Control.Sprint => new(.77f, .84f),
-                Control.Roll => new(.64f, .84f),
-                Control.Use => new(.93f, .62f),
-                Control.Fire => new(.81f, .62f),
-                Control.Aim => new(.69f, .62f),
+                Control.Jump => new(.80f, .88f),
+                Control.Sprint => new(.80f, .70f),
+                Control.Roll => new(.65f, .70f),
+                Control.Use => new(.94f, .70f),
+                Control.Fire => new(.94f, .56f),
+                Control.Aim => new(.81f, .55f),
+                Control.Map => new(.68f, .42f),
+                Control.Bag => new(.54f, .42f),
+                Control.Menu => new(.56f, .59f),
                 _ => CentrosAndroid[i]
             };
         }
+
+        private static Vector2 CentroDeCarroAnterior(int i) => (Control)i switch
+        {
+            Control.Jump => new(.90f, .84f),
+            Control.Sprint => new(.77f, .84f),
+            Control.Roll => new(.64f, .84f),
+            Control.Use => new(.93f, .62f),
+            Control.Fire => new(.81f, .62f),
+            Control.Aim => new(.69f, .62f),
+            _ => CentrosAndroid[i]
+        };
 
         private sealed class Disposicao
         {
@@ -80,14 +94,28 @@ namespace CostaLivre
             internal Disposicao(bool dirigindo)
             {
                 string prefixo = dirigindo ? "CostaTouchCarro" : "CostaTouch";
+                bool espelharPedaisNovos = Android && dirigindo &&
+                    PlayerPrefs.GetFloat($"{prefixo}PosX{(int)Control.Move}", .14f) > .5f;
                 for (int i = 0; i < Centros.Length; i++)
                 {
                     Vector2 padrao = CentroPadrao(i, dirigindo);
+                    if (espelharPedaisNovos && (Control)i is Control.Accelerate or Control.Reverse)
+                        padrao.x = 1f - padrao.x;
                     var salvo = new Vector2(
                         Mathf.Clamp(PlayerPrefs.GetFloat($"{prefixo}PosX{i}", padrao.x), .05f, .95f),
                         Mathf.Clamp(PlayerPrefs.GetFloat($"{prefixo}PosY{i}", padrao.y), .08f, .93f));
                     bool presetAntigo = Android && !dirigindo && salvo == DefaultCenters[i];
-                    Centros[i] = presetAntigo ? padrao : salvo;
+                    if (presetAntigo) salvo = padrao;
+                    if (Android && dirigindo && (Control)i is not (Control.Accelerate or Control.Reverse))
+                    {
+                        Vector2 anterior = CentroDeCarroAnterior(i);
+                        static bool MesmoCentro(Vector2 a, Vector2 b) =>
+                            Mathf.Abs(a.x - b.x) < .0001f && Mathf.Abs(a.y - b.y) < .0001f;
+                        if (MesmoCentro(salvo, anterior)) salvo = padrao;
+                        else if (MesmoCentro(salvo, new Vector2(1f - anterior.x, anterior.y)))
+                            salvo = new(1f - padrao.x, padrao.y);
+                    }
+                    Centros[i] = salvo;
                     Tamanhos[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"{prefixo}Size{i}", DefaultSize(i)), .065f, i == 0 ? .34f : .20f);
                     if (presetAntigo && Mathf.Approximately(Tamanhos[i], i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f))
                         Tamanhos[i] = DefaultSize(i);
@@ -198,6 +226,10 @@ namespace CostaLivre
 
         internal bool Down(Control control) => down[(int)control];
         internal bool Pressed(Control control) => pressed[(int)control];
+        internal bool PedalAtivo => Down(Control.Accelerate) || Down(Control.Reverse);
+        internal float EixoDosPedais => ResolverPedais(Down(Control.Accelerate), Down(Control.Reverse), Down(Control.Jump));
+        internal static float ResolverPedais(bool acelerar, bool re, bool frear) =>
+            frear || acelerar == re ? 0f : acelerar ? 1f : -1f;
 
         internal void ResetInput()
         {
@@ -210,11 +242,13 @@ namespace CostaLivre
         }
 
         // Mesma visibilidade na captura e no desenho. As posições salvas nunca mudam com o contexto.
-        private bool ocultarArmaGuardada;
-        private bool DisponivelNoContexto(int indice) => VisivelComArmaGuardada((Control)indice, ocultarArmaGuardada);
+        private bool ocultarArmaGuardada, ocultarRecarga;
+        private bool DisponivelNoContexto(int indice) =>
+            VisivelComArmaGuardada((Control)indice, ocultarArmaGuardada) &&
+            (!ocultarRecarga || (Control)indice != Control.Reload);
 
         internal static bool VisivelComArmaGuardada(Control controle, bool ocultar) =>
-            !ocultar || controle is not (Control.Aim or Control.Fire or Control.Holster);
+            !ocultar || controle is not (Control.Aim or Control.Fire or Control.Holster or Control.Shoulder);
 
         // Dispositivos fora do padrão podem anunciar dezenas de slots. Reusar
         // só o espaço numérico: não guardar referências ao dispositivo nem
@@ -252,9 +286,10 @@ namespace CostaLivre
             return total;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false, bool recargaNecessaria = true)
         {
-            ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
+            ocultarArmaGuardada = Android && armaGuardada && (!driving || !disparoNoVeiculo) && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
+            ocultarRecarga = Android && !recargaNecessaria && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             var screen = Touchscreen.current;
             if (!Available || !gameplay || !Application.isFocused || screen is not { added: true, enabled: true })
             {
@@ -297,29 +332,39 @@ namespace CostaLivre
                     Vector2 inicio = finger.startPosition.ReadValue();
                     Vector2 origem = PontoDoRecorte(inicio);
                     bool sobreBotao = false;
+                    float melhor = float.PositiveInfinity;
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
                         if (!DisponivelNoContexto(i) || !Visible(i, driving, retry, nitro, hop, navegando,
-                                reinicioMissao, passageiro, disparoNoVeiculo) ||
-                            !Bounds(i, driving && !navegando && !retry).Contains(origem)) continue;
+                                reinicioMissao, passageiro, disparoNoVeiculo)) continue;
+                        Rect alvo = Bounds(i, driving && !navegando && !retry);
+                        if (!alvo.Contains(origem)) continue;
+                        float distancia = (alvo.center - origem).sqrMagnitude / Mathf.Max(1f, alvo.width * alvo.width);
+                        // As quinas transparentes não roubam a câmera. O manche
+                        // mantém sua área quadrada para facilitar encontrá-lo pelo tato.
+                        if (Android && i != (int)Control.Move && distancia > .25f) continue;
                         sobreBotao = true;
                         // Alguns layouts antigos preservam sobreposições:
                         // outro botão visível e livre ainda pode receber o toque.
-                        if (fingers[i] >= 0) continue;
-                        if (toqueBreve && (Control)i == Control.Move) break;
+                        if (fingers[i] >= 0 || distancia >= melhor ||
+                            toqueBreve && (Control)i is Control.Move or Control.Accelerate or Control.Reverse) continue;
                         button = i;
-                        fingers[i] = id;
-                        pressed[i] = true;
-                        break;
+                        melhor = distancia;
+                        if (!Android) break;
+                    }
+                    if (button >= 0)
+                    {
+                        fingers[button] = id;
+                        pressed[button] = true;
                     }
                     // Um dedo iniciado sobre um botão sem vaga não se torna
                     // uma entrada de câmera, nem ao sair arrastando do botão.
                     if (!toqueBreve && !sobreBotao && lookFinger < 0 && !retry)
                     {
                         bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
-                        float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);
-                        if ((moverNaDireita ? origem.x < limiarDeCamera : origem.x > limiarDeCamera) &&
-                            (!Android || areaDosControles.Contains(inicio)))
+                        float x = (inicio.x - layoutArea.xMin) / Mathf.Max(1f, layoutArea.width);
+                        if (Android ? AreaLivreDaCamera(layoutArea, areaDosControles, inicio, moverNaDireita) :
+                            moverNaDireita ? x < .67f : x > .33f)
                             lookFinger = id;
                     }
                 }
@@ -347,6 +392,21 @@ namespace CostaLivre
                     fingers[i] = -1;
         }
 
+        internal static bool AreaLivreDaCamera(Rect segura, Rect faixaDosBotoes, Vector2 inicio, bool canhoto)
+        {
+            if (!segura.Contains(inicio) || !(segura.width > 0f && segura.height > 0f)) return false;
+            float x = (inicio.x - segura.xMin) / segura.width;
+            float y = (segura.yMax - inicio.y) / segura.height;
+            // Centro superior livre para olhar. Manter as colunas do mapa
+            // e dos indicadores intocadas e excluir a faixa de gestos do SO.
+            if (!faixaDosBotoes.Contains(inicio))
+                return y >= .11f && x >= .33f && x <= .67f;
+            // A coluna de chat/PTT fica ao lado do manche (x=.286 ou .714).
+            if (y >= .60f && y <= .93f &&
+                Mathf.Abs(x - (canhoto ? .714f : .286f)) <= .045f) return false;
+            return y <= .98f && (canhoto ? x <= .75f : x >= .25f);
+        }
+
         internal static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
         {
             Control control = (Control)index;
@@ -356,6 +416,8 @@ namespace CostaLivre
                 return control is Control.Move or Control.Jump or Control.Use or Control.Map or Control.Bag or Control.Menu;
             if (control == Control.Retry)
                 return reinicioMissao;
+            if (control is Control.Accelerate or Control.Reverse)
+                return Android && driving && !passageiro;
             if (!driving)
                 return true;
             return control is Control.Use or Control.Menu or Control.Map or Control.Bag
@@ -447,7 +509,7 @@ namespace CostaLivre
             // A guia mantém folga inclusive para comandos ocultos que podem
             // aparecer imediatamente após uma interação ou troca de equipamento.
             for (int i = 0; i < DefaultCenters.Length; ++i)
-                if (Visible(i, dirigindo, false, navegando: lancha) &&
+                if (DisponivelNoContexto(i) && Visible(i, dirigindo, false, navegando: lancha) &&
                     candidato.Overlaps(Bounds(i, dirigindo && !lancha))) return false;
             return true;
         }
@@ -457,15 +519,17 @@ namespace CostaLivre
             Rect area = Bounds(i, driving);
             float opacity = DisposicaoAtual(driving).Opacidades[i];
             float a = editorMode ? Mathf.Max(0.45f, opacity) : opacity;
+            // Ícone legível, mas fundo discreto quando o polegar não está nele.
+            bool discreto = Android && !editorMode && !highlighted;
             Color tint = CostaTouchIcons.CategoryTint(i);
             Color previous = GUI.color;
             GUI.color = highlighted
                 ? new Color(tint.r * 0.45f, tint.g * 0.45f, tint.b * 0.45f, Mathf.Min(1f, a + 0.12f))
-                : new Color(0.05f, 0.08f, 0.11f, 0.65f * a);
+                : new Color(0.05f, 0.08f, 0.11f, (discreto ? .39f : .65f) * a);
             GUI.DrawTexture(area, icons.Round);
             GUI.color = highlighted
                 ? new Color(1f, 0.85f, 0.35f, 0.98f)
-                : new Color(tint.r, tint.g, tint.b, 0.78f * a);
+                : new Color(tint.r, tint.g, tint.b, (discreto ? .53f : .78f) * a);
             GUI.DrawTexture(area, icons.Rim);
 
             if (i == (int)Control.Move)
@@ -541,8 +605,12 @@ namespace CostaLivre
                 centers[(int)Control.Fire] = new Vector2(.10f, .48f);
                 sizes[(int)Control.Fire] = .14f;
                 centers[(int)Control.Retry] = new Vector2(.40f, .48f);
-                centers[(int)Control.Bag] = centers[(int)Control.Aim];
-                centers[(int)Control.Aim] = new Vector2(.81f, .48f);
+                if (!editorDrivingPreview)
+                {
+                    centers[(int)Control.Bag] = centers[(int)Control.Aim];
+                    centers[(int)Control.Aim] = new Vector2(.81f, .48f);
+                }
+                else centers[(int)Control.Aim] = new Vector2(.81f, .55f);
                 sizes[(int)Control.Aim] = .125f;
             }
             else if (preset == 1)

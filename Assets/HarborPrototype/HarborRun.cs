@@ -2471,7 +2471,13 @@ namespace CostaLivre
             car != null && !CanUseDrivingControls;
         private bool DisparoNoHudTouch => CostaHudLayout.Atual != CostaHudLayout.Plataforma.Android ||
             car == null || (arsenal != null && (arsenal.Owned(0) || arsenal.Owned(2)));
-        private Vector2 MovementInput() => touch.Down(TouchControl.Move) ? touch.Move : move.ReadValue<Vector2>();
+        private Vector2 MovementInput()
+        {
+            Vector2 entrada = touch.Down(TouchControl.Move) ? touch.Move : move.ReadValue<Vector2>();
+            if (CanUseDrivingControls && touch.PedalAtivo)
+                entrada.y = touch.EixoDosPedais;
+            return entrada;
+        }
 
         private Vector2 MoldarCaminhadaDoControle(Vector2 input)
         {
@@ -2481,7 +2487,7 @@ namespace CostaLivre
 
         private void AplicarDirecaoControle(ref Vector2 entrada)
         {
-            if (touch.Down(TouchControl.Move) || move.activeControl?.device is Keyboard)
+            if (touch.Down(TouchControl.Move) || touch.PedalAtivo || move.activeControl?.device is Keyboard)
                 return;
             var stick = move.activeControl as UnityEngine.InputSystem.Controls.StickControl;
             if (stick == null && entrada == Vector2.zero && gamepad)
@@ -3023,7 +3029,9 @@ namespace CostaLivre
                 car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                 TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
                 passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch,
-                armaGuardada: CostaHudContexto.Adaptativo(menu.HudMode) && arsenal?.Armed == false);
+                armaGuardada: CostaHudContexto.Adaptativo(menu.HudMode) && arsenal?.Armed == false,
+                recargaNecessaria: !CostaHudContexto.Adaptativo(menu.HudMode) || arsenal?.HasFirearm == true ||
+                    (!session.Online && stealthHeist?.ContextoDeEntrada == true));
             bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
             bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));

@@ -7,7 +7,7 @@ namespace CostaLivre
     /// </summary>
     internal sealed class CostaTouchIcons
     {
-        internal const int PedalFreio = (int)CostaTouch.Control.Holster + 1;
+        internal const int PedalFreio = (int)CostaTouch.Control.Reverse + 1;
         internal const int SairDoVeiculo = PedalFreio + 1;
         internal const int Conversar = SairDoVeiculo + 1;
         private readonly Texture2D[] icons = new Texture2D[Conversar + 1];
@@ -139,6 +139,12 @@ namespace CostaLivre
                         Segment(p, -1.8f, -0.5f, 1.8f, -2.2f),
                         Segment(p, 1.8f, -2.2f, 1.8f, -4.8f),
                         Segment(p, -5.0f, -5.0f, 5.0f, -5.0f, 0.55f));
+                case CostaTouch.Control.Reverse:
+                    return Min(
+                        Segment(p, 0f, 5.2f, 0f, -5.2f),
+                        Segment(p, -4f, -1.4f, 0f, -5.4f),
+                        Segment(p, 4f, -1.4f, 0f, -5.4f));
+                case CostaTouch.Control.Accelerate:
                 case CostaTouch.Control.Jump:
                     return Min(
                         Segment(p, 0f, -5.2f, 0f, 5.2f),

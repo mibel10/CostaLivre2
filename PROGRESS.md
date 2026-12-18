@@ -1,5 +1,9 @@
 # PROGRESS — Costa Livre 2
 
+## Garagem e HUD de toque
+- As abas Comprar e Meus carros usam o mesmo visual da pausa. O catálogo pode ser percorrido por arrasto, botões ou roda; compra, retirada, oficina e cofre continuam usando as validações existentes. A troca de aba não libera compra nem retirada fora do guichê correspondente.
+- No Android, o centro livre aceita arrasto de câmera, inclusive acima dos controles. Manche, câmera e pedais têm dedos independentes. O motorista ganha acelerador e ré sem perder o freio ou o manche; passageiros não recebem os pedais. O HUD adaptativo oculta ações de combate fora de contexto e o editor de toque permanece compatível com o modo canhoto.
+
 ## 01/01 — Introdução e tutorial da campanha
 - O briefing do primeiro capítulo espera o fim de manobras, preserva os diálogos e tenta mais enquadramentos. Ao fim da cena, ao pular ou no fallback, o cartão de Última Corrida indica o táxi marcado.
 - Na Última Balsa, a parada precisa acontecer de verdade antes da conversa a pé. Se o carro voltar ao início do percurso, as etapas de direção são limpas sem zerar o relógio. A tentativa de saída bloqueada recebe instrução. O menu de pausa mostra a instrução atual e distingue encerrar o treino avulso de pular para a campanha.

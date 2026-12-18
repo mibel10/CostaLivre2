@@ -39,7 +39,7 @@ static class Jornada
         SaldoDaPartida();
         DicasDeConducao();
         TextoDoDeposito();
-        if (perfil == "Android") { Icones(); DonoDoToqueEmJogo(); RecorteAntesDaLeitura(); Toque(); ToqueNoMapa(); }
+        if (perfil == "Android") { Icones(); CameraEPedaisMobile(); DonoDoToqueEmJogo(); RecorteAntesDaLeitura(); Toque(); ToqueNoMapa(); }
         else if (perfil == "Xbox") Controle();
         else Desktop();
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
@@ -1239,6 +1239,65 @@ static class Jornada
             hud.Release();
             Dedos();
         }
+    }
+
+    static void CameraEPedaisMobile()
+    {
+        var tela = Screen.safeArea;
+        var faixa = CostaHudLayout.Current.AreaDosControles;
+        for (int i = 0; i < 8; i++)
+        {
+            float esperado = (i & 4) != 0 || (i & 1) == ((i >> 1) & 1) ? 0f : (i & 1) != 0 ? 1f : -1f;
+            Ver(CostaTouch.ResolverPedais((i & 1) != 0, (i & 2) != 0, (i & 4) != 0) == esperado,
+                "acelerador, ré e freio nunca entram em conflito");
+        }
+        Vector2 Ponto(float x, float y) => new(tela.xMin + tela.width * x, tela.yMax - tela.height * y);
+        foreach (bool canhoto in new[] { false, true })
+        {
+            Ver(CostaTouch.AreaLivreDaCamera(tela, faixa, Ponto(.50f, .24f), canhoto), "arrasto na parte alta livre");
+            Ver(!CostaTouch.AreaLivreDaCamera(tela, faixa, Ponto(.10f, .24f), canhoto), "não captura o minimapa");
+            Ver(!CostaTouch.AreaLivreDaCamera(tela, faixa, Ponto(.50f, .02f), canhoto), "não captura gesto do sistema");
+            Ver(!CostaTouch.AreaLivreDaCamera(tela, faixa, Ponto(canhoto ? .714f : .286f, .77f), canhoto),
+                "a câmera não rouba a coluna do chat");
+        }
+
+        var hud = new CostaTouch();
+        void Dirigir(bool passageiro, params Finger[] dedos)
+        {
+            Dedos(dedos);
+            hud.Update(true, true, false, passageiro: passageiro);
+        }
+        Finger Pegar(int id, float x, float y, bool novo = true)
+        {
+            var p = Ponto(x, y);
+            return Novo(id, p.x, Screen.height - p.y, novo);
+        }
+        Dirigir(false, Pegar(81,.14f,.82f), Pegar(82,.94f,.88f), Pegar(83,.50f,.24f));
+        var camera = Pegar(83,.60f,.24f,false);
+        camera.delta.value = new(18, 3);
+        Dirigir(false, camera, Pegar(82,.94f,.88f,false), Pegar(81,.20f,.82f,false));
+        Ver(hud.Move.x > .5f && hud.Look == new Vector2(18, 3) && hud.EixoDosPedais == 1f,
+            "três dedos: volante, acelerador e câmera ao mesmo tempo e em outra ordem");
+        Dirigir(false, Pegar(84,.65f,.88f), Pegar(81,.20f,.82f,false), camera);
+        Ver(hud.Look.x == 18f && hud.EixoDosPedais == -1f, "soltar aceleração e tocar ré não interrompe a câmera");
+        Dirigir(false, Pegar(85,.80f,.88f), Pegar(84,.65f,.88f,false));
+        Ver(hud.EixoDosPedais == 0f && hud.Down(CostaTouch.Control.Jump), "freio vence a ré");
+        Dirigir(true, Pegar(86,.94f,.88f));
+        Ver(!hud.PedalAtivo && !hud.Down(CostaTouch.Control.Move), "passageiro não pilota");
+        var preferencias = CostaPreferencias.Dados;
+        preferencias["CostaTouchCarroPosX3"] = .90f; // Freio de fábrica antigo
+        preferencias["CostaTouchCarroPosY3"] = .84f;
+        preferencias["CostaTouchCarroPosX5"] = .48f; // Saída personalizada
+        preferencias["CostaTouchCarroPosY5"] = .75f;
+        hud = new CostaTouch();
+        Dirigir(false, Pegar(87,.80f,.88f), Pegar(88,.94f,.88f), Pegar(89,.48f,.75f));
+        Ver(hud.Down(CostaTouch.Control.Jump) && hud.Down(CostaTouch.Control.Accelerate) &&
+            hud.Down(CostaTouch.Control.Use), "freio antigo migra; o controle de saída personalizado não muda");
+        preferencias.Remove("CostaTouchCarroPosX3");
+        preferencias.Remove("CostaTouchCarroPosY3");
+        preferencias.Remove("CostaTouchCarroPosX5");
+        preferencias.Remove("CostaTouchCarroPosY5");
+        Dedos();
     }
 
     static void DonoDoToqueEmJogo()

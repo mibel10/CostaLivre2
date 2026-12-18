@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação no Player (garagem e HUD de toque)
+- Em Android real, verificar rótulos/contraste, arrastar o catálogo sem selecionar uma linha, comprar/confirmar com saldo, entrar em Meus carros, retirar com vaga livre/ocupada e voltar ao jogo sem toque residual. Repetir a compra e a retirada em uma sala com dois aparelhos.
+- Testar movimento mais câmera a pé, três dedos ao dirigir, passageiros, telas com recorte/notch, escala do HUD, perfil canhoto e personalização herdada. A bancada .NET não renderiza o jogo nem substitui esse teste.
+
 ## Validação no Player (01/01)
 - Em slot novo, iniciar a campanha, conferir primeira câmera, legendas, instrução do táxi e controles pt/en. Repetir pulando a cena, sem perder foco ou o objetivo.
 - Completar a Última Balsa em teclado/controle/toque; parar de verdade, tentar sair em local bloqueado, repor o carro e voltar ao trajeto. Testar o treino avulso e o skip no menu de pausa. Usar saves existentes para conferir se não foram reiniciados.

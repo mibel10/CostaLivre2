@@ -1666,6 +1666,21 @@ namespace CostaLivre
         {
             if (!Application.isFocused)
                 return;
+            if (P1VinculadoLocal && DuplaDeDesktop)
+            {
+                // No 2P, mexer o mouse sobre o menu não muda o dispositivo
+                // de gameplay, a navegação por controle nem o P1 da retomada.
+                if (VinculoLocalUsaTeclado)
+                {
+                    CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
+                    if (gamepad) haptics.Stop();
+                    gamepad = false;
+                }
+                else if (ControleVinculadoLocal is { } dono && CostaUi.PadValido(dono) &&
+                    (!gamepad || promptGamepad != dono || !CostaUi.DicasDeControle))
+                    SelecionarControleParaDicas(dono);
+                return;
+            }
             var mouse = Mouse.current;
             if (CostaTouch.Available && Touchscreen.current is { } tela &&
                 (tela.primaryTouch.press.wasPressedThisFrame ||
@@ -2488,18 +2503,20 @@ namespace CostaLivre
 
         private void AplicarDirecaoControle(ref Vector2 entrada)
         {
-            if (touch.Down(TouchControl.Move) || touch.PedalAtivo || move.activeControl?.device is Keyboard)
+            if (touch.Down(TouchControl.Move) || touch.PedalAtivo || move.activeControl?.device is Keyboard ||
+                P1VinculadoLocal && VinculoLocalUsaTeclado)
                 return;
             var stick = move.activeControl as UnityEngine.InputSystem.Controls.StickControl;
             if (stick == null && entrada == Vector2.zero && gamepad)
-                stick = promptGamepad?.leftStick ?? Gamepad.current?.leftStick;
+                stick = P1VinculadoLocal ? ControleVinculadoLocal?.leftStick :
+                    promptGamepad?.leftStick ?? Gamepad.current?.leftStick;
             if (stick != null)
             {
                 float eixo = stick.ReadUnprocessedValue().x;
                 entrada.x = Mathf.Sign(eixo) * Mathf.Clamp01(
                     Mathf.InverseLerp(menu.ZonaDirecao, .98f, Mathf.Abs(eixo)) * menu.GanhoDirecao);
             }
-            if (Gamepad.current != null)
+            if (P1VinculadoLocal ? CostaUi.PadValido(ControleVinculadoLocal) : Gamepad.current != null)
                 entrada.y = accelerate.ReadValue<float>() - reverse.ReadValue<float>();
         }
 

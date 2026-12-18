@@ -56,6 +56,21 @@ Verificar(escolhaControle.Ler(1, 42, 0, 0) == Escolha.Nenhuma &&
     escolhaControle.Ler(1, 42, Botao.Entrar, Botao.Entrar) == Escolha.EntrarComoP2,
     "com P1 no controle o P2 não pode assumir o P1; A continua funcionando");
 
+Verificar(CostaControlesHud.EscolherDupla(true, 0, 41, 42) == (tecladoP1, 41),
+    "teclado permanece P1 mesmo com dois controles conectados");
+Verificar(CostaControlesHud.EscolherDupla(true, 0, 41, 0) == (tecladoP1, 41), "teclado e um controle");
+Verificar(CostaControlesHud.EscolherDupla(true, 0, 0, 0) == default, "teclado sozinho não inicia P2");
+Verificar(CostaControlesHud.EscolherDupla(false, 42, 41, 42) == (42, 41), "controle ativo permanece P1");
+Verificar(CostaControlesHud.EscolherDupla(false, 56, 41, 42) == (56, 41), "controle ativo de terceiro slot não troca dono");
+Verificar(CostaControlesHud.EscolherDupla(false, 0, 41, 42) == (41, 42), "fallback de dois controles");
+Verificar(CostaControlesHud.EscolherDupla(false, 41, 41, 0) == default, "um controle não compartilha P1 e P2");
+Verificar(!CostaControlesHud.ControleNeutro(true, false, 0f, 0f), "A de reconexão não pula");
+Verificar(!CostaControlesHud.ControleNeutro(false, true, 0f, 0f), "gatilho segurado não dirige ou dispara na retomada");
+Verificar(!CostaControlesHud.ControleNeutro(false, false, .10f, 0f) &&
+    !CostaControlesHud.ControleNeutro(false, false, 0f, .2f), "espera soltar os dois analógicos");
+Verificar(CostaControlesHud.ControleNeutro(false, false, 0f, 0f) &&
+    !CostaControlesHud.ControleNeutro(false, false, float.NaN, 0f), "neutro real libera a retomada");
+
 var gesto = new CostaControlesHud.ArrastoDoMapa();
 gesto.Iniciar(4, 43, 30);
 Verificar(gesto.Mover(44, 31, false, true, true).Marcar && !gesto.EmCurso, "toque breve");

@@ -33,6 +33,18 @@ namespace CostaLivre
             }
         }
 
+        internal static (int P1, int P2) EscolherDupla(bool teclado, int preferido, int primeiro, int segundo)
+        {
+            if (teclado)
+                return primeiro > 0 ? (EntradaDeDupla.Teclado, primeiro) : default;
+            int dono = preferido > 0 ? preferido : primeiro;
+            int outro = primeiro != dono ? primeiro : segundo;
+            return dono > 0 && outro > 0 && dono != outro ? (dono, outro) : default;
+        }
+
+        internal static bool ControleNeutro(bool botoes, bool gatilhos, float caminhada2, float camera2) =>
+            !botoes && !gatilhos && caminhada2 is >= 0f and <= .0001f && camera2 is >= 0f and <= .0001f;
+
         [Flags]
         internal enum BotoesConvite { Nenhum = 0, Entrar = 1, Assumir = 2, Cancelar = 4 }
         internal enum EscolhaConvite { Nenhuma, EntrarComoP2, UsarNoP1, Cancelar }

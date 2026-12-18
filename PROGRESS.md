@@ -1,5 +1,15 @@
 # PROGRESS — Costa Livre 2
 
+## 13/01 — Tela dividida no Windows e Linux
+- O jogo respeita o dispositivo ativo de P1 (teclado/mouse ou controle) quando há mais de um controle conectado. Dispositivos atribuídos a um jogador não alimentam o outro.
+- Na reconexão, a partida continua pausada até os controles estarem neutros; aceitar com A ou manter gatilhos/analógicos segurados não dispara uma ação ao voltar. Modos vertical/horizontal e entrada com dois controles no Xbox preservados.
+- Compilações de referência e bancadas verificam a lógica. Teste com periféricos reais no Player ainda pendente.
+
+## 12/01 — Fuga e perseguição cooperativas
+- O host libera a saída após os dois confirmarem e inicia uma perseguição de uma estrela por participante. A fuga só termina no ponto de encontro depois que ambos deixam de ser procurados.
+- Antes da abertura, preso ou parceiro pode desistir. A tentativa só restaura a pena anterior se ainda for dona da extensão do prazo; não substitui uma detenção mais recente. Fuga solo no multiplayer preservada, sem teleporte ou crédito novo.
+- 21 cenários de fuga, detenção e procura passaram em TCP/KCP, com 59 conexões, sete retomadas e 7.583 passos de rede. Sem Unity Player.
+
 ## 11/01 — Assaltos cooperativos
 - O quadro mostra quem confirmou saída e quem ainda falta. Se alguém sai da zona antes do fim, o host retira apenas aquela confirmação; o jogador pode voltar e confirmar de novo. O fim do golpe continua exigindo toda a equipe original e o crédito continua sendo registrado uma vez.
 - A janela de coordenação usada pelo host é a mesma mostrada no quadro, incluindo os 25 segundos com operador. Iniciar só fica disponível para o líder quando todo mundo está pronto e os papéis são válidos.

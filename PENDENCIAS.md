@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Multiplayer 2.0 no Player (12–13/01)
+- Testar fuga cooperativa com host e convidados: desistir antes da abertura, perder a patrulha com os dois, confirmar encontro, refazer a detenção e comparar com a fuga solo.
+- Windows e Linux nativos: teclado/mouse + um controle, teclado/mouse + dois controles conectados, e dois controles em uso. Alternar vertical/horizontal, desconectar, reconectar segurando botão/gatilho, perder foco e conferir controle de cada câmera e veículo. Xbox em Dev Mode: conferir dois controles, sem mudanças no caminho de entrada da plataforma.
+- Não houve build nova, teste em periférico físico ou medição de FPS nesta etapa.
+
 ## Multiplayer 2.0 no Player (10–11/01)
 - Em duas contas reais vinculadas ao Unity Friends, enviar e retirar convite no jogo e no launcher; testar sala com senha, convite expirado na digitação, sala cheia e troca de conta. O botão Retirar não invalida códigos já copiados.
 - Em uma build com host e convidados, conferir prazo do operador, prontidão e atualização de saída no HUD. Sair e voltar antes da última confirmação, cair e retomar no meio do golpe e comparar recibo/saldo de cada participante. Nenhuma sessão pública ou build foi executada aqui.

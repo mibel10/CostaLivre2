@@ -300,7 +300,13 @@ namespace CostaLivre
                     GUI.DrawTexture(new Rect(220, 58, 378, 209), workshopImage, ScaleMode.ScaleToFit);
                 string name = CostaDealership.FindListing(garageSelection, out var found) ? found.Name : L("Vehicle", "Veículo");
                 menu.GaragemTexto(new Rect(225, 270, 367, 30), name, destaque: true);
-                menu.GaragemTexto(new Rect(225, 299, 367, 23), L("Owned vehicle", "Veículo próprio"));
+                // Discoveries are local account state, never infer provenance
+                // from ownership alone or display another player's private data.
+                bool temAchado = !session.Online && jobs?.Account != null &&
+                    CostaAchadosVeiculares24.DescobertaAssociada(jobs.Account.segredos24, garageSelection);
+                menu.GaragemTexto(new Rect(225, 299, 367, 23), temAchado
+                    ? L("Owned · Special discovery found", "Próprio · Achado especial descoberto")
+                    : L("Owned vehicle", "Veículo próprio"));
 
                 GUI.enabled = enabled && pendingWorkshopVehicle < 0 && garageSelection >= 0;
                 if (menu.GaragemBotao(new Rect(220, 325, 185, 35), L("Collect vehicle", "Retirar veículo"), 0x3D0203, destaque: true, centralizar: true))

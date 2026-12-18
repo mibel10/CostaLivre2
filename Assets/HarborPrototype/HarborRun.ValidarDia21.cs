@@ -162,6 +162,8 @@ namespace CostaLivre
             var lazer = ValidarDia22NoPlayer();
             while (lazer.MoveNext()) yield return lazer.Current;
 
+            ValidarDia24NoPlayer();
+
             Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
             Application.Quit(0);
         }

@@ -801,7 +801,7 @@ namespace CostaLivre
 
         internal void DrawFull(Vector3 player, float heading, Vector3? objective, System.Action close,
             System.Action journal = null, System.Action provas = null, string tituloObjetivo = null,
-            bool priorizarObjetivo = false)
+            bool priorizarObjetivo = false, System.Action achados = null)
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
@@ -814,7 +814,7 @@ namespace CostaLivre
             GUI.matrix = Matrix4x4.TRS(new Vector3(safe.x, Screen.height - safe.yMax, 0), Quaternion.identity, new Vector3(scale, scale, 1));
             Fill(new Rect(0, 0, width, height), new Color(0.035f, 0.054f, 0.061f, 0.98f));
             Fill(new Rect(0, 0, width, 3), Accent);
-            Label(new Rect(28, 13, 490, 36), L("Coastal Region  /  Map", "Região Costeira  /  Mapa"), title, Text);
+            Label(new Rect(28, 13, achados == null ? 490 : Mathf.Min(490, width - 520), 36), L("Coastal Region  /  Map", "Região Costeira  /  Mapa"), title, Text);
             if (Button(new Rect(width - 132, 18, 105, 29), L("Close", "Fechar"), false))
                 close();
 
@@ -822,7 +822,8 @@ namespace CostaLivre
                 journal();
             if (provas != null && Button(new Rect(width - 368, 18, 105, 29), L("Courses", "Provas"), false))
                 provas();
-
+            if (achados != null && Button(new Rect(width - 486, 18, 105, 29), L("Discoveries", "Achados"), false))
+                achados();
             DesenharFiltros(width);
             bool toque = CostaUi.DicasDeToque;
             float footer = height - 52f;

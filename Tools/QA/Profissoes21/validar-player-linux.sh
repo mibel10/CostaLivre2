@@ -24,3 +24,4 @@ HOME="$isolado/home" XDG_CONFIG_HOME="$isolado/config" XDG_DATA_HOME="$isolado/d
 grep -F 'COSTA_DIA21_RUNTIME_OK:' -- "$log"
 if grep -Fq 'COSTA_DIA21_RUNTIME_FAIL:' -- "$log"; then exit 1; fi
 grep -F 'COSTA_DIA22_RUNTIME_OK:' -- "$log"
+grep -F 'COSTA_DIA24_RUNTIME_OK:' -- "$log"

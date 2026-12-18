@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros, Profissoes, Criadores23, Missoes23, Corridas23 }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists, Encontros, Profissoes, Criadores23, Missoes23, Corridas23, Achados24 }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         [SerializeField] private Camera followCamera;
@@ -2857,6 +2857,7 @@ namespace CostaLivre
                 AtualizarProvaLocal();
                 AtualizarCorridaCriada23();
                 AtualizarMissaoCriada23();
+                AtualizarVisuaisDosAchados24();
                 AtualizarTemporadaSolo();
                 MostrarCheckpointDaProva();
                 AtualizarPalcos();
@@ -3038,7 +3039,7 @@ namespace CostaLivre
                     FieldOverlay.Frete or FieldOverlay.Campaign or FieldOverlay.Bank or FieldOverlay.Workshop or
                     FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
                     FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros or FieldOverlay.Profissoes or
-                    FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23;
+                    FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23 or FieldOverlay.Achados24;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
@@ -3469,6 +3470,7 @@ namespace CostaLivre
             if (AbrirSaltoDoCeu22(interaction)) return;
             if (interaction && IniciarFutebolDaPraia22()) return;
             if (interaction && TentarBoliche22()) return;
+            if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && CanOpenWorkshop())
             {
@@ -7045,6 +7047,7 @@ namespace CostaLivre
             if (overlay == FieldOverlay.Criadores23) { DesenharEstudioCriativo23(); return; }
             if (overlay == FieldOverlay.Missoes23) { DesenharEditorMissoes23(); return; }
             if (overlay == FieldOverlay.Corridas23) { DesenharCriadorDeCorridas23(); return; }
+            if (overlay == FieldOverlay.Achados24) { DesenharCadernoDosAchados24(); return; }
             if (overlay == FieldOverlay.Profissoes)
             {
                 DesenharGuiaDeProfissoes();
@@ -7131,7 +7134,8 @@ namespace CostaLivre
                 cityMap.DrawFull(player.transform.position, MapHeading, AlvoCriativo23 ?? MissionLocation(), closeOverlay,
                     !CenaLocalIsolada && CampanhaAtual != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
                     CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas),
-                    tituloObjetivo: tituloCriativo, priorizarObjetivo: prioridadeCriativa);
+                    tituloObjetivo: tituloCriativo, priorizarObjetivo: prioridadeCriativa,
+                    achados: PodeConsultarAchados24 ? AbrirCadernoDosAchados24 : null);
                 return;
             }
             if (overlay == FieldOverlay.Frete)
@@ -7580,6 +7584,8 @@ namespace CostaLivre
                 return textoConducao.Acao(use, L("Beach football", "Futebol de areia"));
             string boliche = DicaBoliche22(position, use);
             if (boliche.Length > 0) return boliche;
+            string achado24 = DicaDoAchado24(position, use);
+            if (achado24.Length != 0) return achado24;
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;

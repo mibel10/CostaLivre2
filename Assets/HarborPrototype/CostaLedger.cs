@@ -49,6 +49,8 @@ namespace CostaLivre
             public int[] soloBag;
             public bool soloMigrated;
             public int relics;
+            // Day 24: separate bits preserve all 12 legacy relic IDs.
+            public int segredos24;
             public Entry[] history = Array.Empty<Entry>();
             public int versaoNarrativa;
             public string narrativaAnterior;
@@ -193,7 +195,7 @@ namespace CostaLivre
                             || entry.utc < 0 || entry.utc > 253402300799L || !Enum.IsDefined(typeof(Operation), entry.operation))
                         || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
                         return null;
-                    if (a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
+                    if (a.territoryVault is < 0 or > Limit || (a.segredos24 & ~CostaLedger.MascaraSegredos24) != 0 || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
                         return null;
                     if (a.versaoNarrativa == 0)
                 {

@@ -16,6 +16,19 @@ def trecho(nome, inicio, fim=None):
     return texto[i:texto.index(fim, i) if fim else None]
 
 
+# Contratos de ligação: a bancada abaixo executa trechos da condução, mas
+# não recria o relógio/loop do Drive nem PhysX. Estes testes são estruturais.
+drive = trecho("CostaVehicle", "internal bool Drive(", "private bool PassoDeConducao(")
+passo = trecho("CostaVehicle", "private bool PassoDeConducao(", "private static CostaContatoDaRua ResolverContato(")
+apoio = trecho("CostaVehicle", "private void AnimateChassis(", "float lateral =")
+assert drive.index("PassoDeConducao(") < drive.index("SimularAcrobacias(") < drive.index("AnimateChassis(")
+assert drive.count("AnimateChassis(") == 1 and "sample: amostrarPlano || vertical" in drive
+assert "amostrarPlano = actualDistance > 0f" in passo
+assert "h >= -.095f && hit.point.y > pisoMaisAlto" in apoio
+assert "consulta == 1 && !CostaRampas.EhRampa(colisor)" in apoio
+print("Condução Dia 25: 5 contratos estruturais; sem executar Unity/PhysX.")
+
+
 with tempfile.TemporaryDirectory(prefix="costa-conducao-") as temp:
     pasta = Path(temp)
     shutil.copyfile(aqui.parents[1] / "MarePercursoTests" / "MotorSimulado.cs", pasta / "MotorSimulado.cs")
@@ -53,6 +66,12 @@ namespace CostaLivre
     fontePasso = trecho("CostaVehicle", "private bool PassoDeConducao(", "private static CostaContatoDaRua ResolverContato(")
     transp = fontePasso[fontePasso.index(inicioPasso):fontePasso.index("                float distance = requestedDistance;")]
     fimPasso = fontePasso[fontePasso.index("                Root.position += direction * distance + desvio;"):]
+    # A animação saiu do trecho de colisão e passou para o Drive. Execute a
+    # mesma apresentação ao final desta bancada, sem simular o passo vertical.
+    fimPasso = fimPasso.replace(
+        "return percorreu || !posicaoFinal.Equals(inicioDoPasso);",
+        "AnimateChassis(dt, turnoVisual, aceleracaoVisual, null, amostrarPlano);\n"
+        "                return percorreu || !posicaoFinal.Equals(inicioDoPasso);")
     depende = trecho("CostaVehicle", "internal bool CorrigirEncaixe(", "internal bool IsBike")
     depende += trecho("CostaVehicle", "internal bool PodeRestaurarEm(Vector3 posicao,",
         "internal float SimulatedTravel(").replace("internal bool PodeRestaurarEm(", "private bool CabeNaPoseReal(")
@@ -68,6 +87,8 @@ internal partial class CostaVehicle
 """ + depende + """
     private bool PercorrerComContatosInjetados(MovimentoDeChassi marcha, float before, float dt, float pitK = 0f)
     {
+        float turnoVisual = 0f, aceleracaoVisual = 0f;
+        bool amostrarPlano = false;
 """ + transp + """
                 float distance = Sondas.PercursoComContato(Speed, requestedDistance);
                 Vector3 desvio = Vector3.zero;

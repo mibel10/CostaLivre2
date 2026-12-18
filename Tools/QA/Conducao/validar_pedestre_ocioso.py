@@ -66,6 +66,8 @@ internal sealed class HarborRun
     readonly Estado session=new();
     readonly Jogador player=new();
     CostaVehicle car;
+    CostaVehicle RebocadoGuinchoRealSolo;
+    bool VeiculoOcupadoPelaDupla(CostaVehicle _) => false;
     CostaVehicle[] cars,soloFleet;
     float knockbackTimer;
     int dano;

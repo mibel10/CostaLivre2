@@ -35,7 +35,8 @@ namespace CostaLivre
 
     internal static class CostaMolaNumerica
     {
-        internal static void Avancar(ref float curso, ref float velocidade, float alvo, float passo, float mola, float amortecedor)
+        internal static void Avancar(ref float curso, ref float velocidade, float alvo, float passo, float mola, float amortecedor,
+            bool progressiva = false)
         {
             if (!(passo > 0f)) return;
             // Ponto médio implícito: menos dissipação artificial em 15/30 Hz
@@ -43,9 +44,20 @@ namespace CostaLivre
             passo = Math.Min(passo, .12f);
             int n = Math.Max(1, (int)MathF.Ceiling(passo * 60f - .0001f));
             float dt = passo / n;
-            float ganho = 1f / (1f + .5f * amortecedor * dt + .25f * mola * dt * dt);
+            float ganhoPadrao = 1f / (1f + .5f * amortecedor * dt + .25f * mola * dt * dt);
             for (int i = 0; i < n; i++)
             {
+                float ganho = ganhoPadrao;
+                if (progressiva)
+                {
+                    // Retorno contido e amortecimento progressivo perto dos
+                    // batentes, sem adicionar energia nem mover o colisor.
+                    // O ajuste da oficina e o perfil de cada carro continuam
+                    // governando mola e amortecedor originais.
+                    float fim = Math.Clamp((Math.Abs(curso) - .12f) / .10f, 0f, 1f);
+                    float amortecimento = amortecedor * (velocidade < 0f ? 1.16f : 1f) * (1f + .65f * fim);
+                    ganho = 1f / (1f + .5f * amortecimento * dt + .25f * mola * dt * dt);
+                }
                 float media = (velocidade + .5f * dt * mola * (alvo - curso)) * ganho;
                 velocidade = 2f * media - velocidade;
                 curso += media * dt;

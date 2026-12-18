@@ -38,6 +38,8 @@ internal partial class CostaVehicle
         internal int Dano => encounter.Dano;
         internal CostaVehicle[] cars, soloFleet;
         internal CostaVehicle car;
+        private CostaVehicle RebocadoGuinchoRealSolo;
+        private bool VeiculoOcupadoPelaDupla(CostaVehicle _) => false;
         internal Trafego traffic;
         internal (bool Online, bool Hosting) session;
         internal bool harborJob;

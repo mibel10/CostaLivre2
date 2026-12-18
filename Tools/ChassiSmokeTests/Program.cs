@@ -59,6 +59,31 @@ contatoUnico.Somar(true, 0f, .71f);
 Exigir(contatoUnico.Resultado.Tras == .71f && contatoUnico.Resultado.Assimetria == 0f,
     "não criar apoio falso no eixo vazio");
 Exigir(new Apoios().Resultado.Medio == 1f, "sem sondagem inicial");
+// Três apoios reais: somente o eixo que perdeu uma roda deve perder 8%.
+foreach (bool faltaNaFrente in new[] { false, true })
+foreach (int ladoFaltante in new[] { -1, 1 })
+{
+    var apoios = new Apoios();
+    foreach (bool frente in new[] { false, true })
+    foreach (int lado in new[] { -1, 1 })
+        if (frente != faltaNaFrente || lado != ladoFaltante)
+            apoios.Somar(frente, lado, frente ? .8f : .6f);
+    var referencia = apoios.Resultado;
+    var parcial = apoios.NoTerreno(Distribuicao(Style.Sedan));
+    Exigir(Math.Abs(parcial.Frente - referencia.Frente * (faltaNaFrente ? .92f : 1f)) < .00001f &&
+        Math.Abs(parcial.Tras - referencia.Tras * (faltaNaFrente ? 1f : .92f)) < .00001f &&
+        parcial.Assimetria == referencia.Assimetria,
+        "contato parcial reduz somente o eixo descarregado, em ambos os lados");
+}
+foreach (int quantidade in new[] { 0, 1, 2, 4 })
+{
+    var apoios = new Apoios();
+    for (int i = 0; i < quantidade; i++) apoios.Somar(i < 2, i % 2 == 0 ? -1 : 1, .8f);
+    var referencia = apoios.Resultado;
+    var terreno = apoios.NoTerreno(Distribuicao(Style.Sedan));
+    Exigir(terreno.Frente == referencia.Frente && terreno.Tras == referencia.Tras,
+        "fallback com menos apoios e quatro rodas planas sem perda artificial");
+}
 foreach (var hz in taxas)
 {
     var piso = PisoDosEixos.Seco;
@@ -384,6 +409,32 @@ Exigir(forjada.volante > original.volante && forjada.giro > original.giro, "aro 
 Exigir(Math.Abs(pistaFirme.deriva) < Math.Abs(original.deriva) &&
     AmortecimentoDoAcerto(3) > AmortecimentoDoAcerto(2) && RolagemDoAcerto(3) < RolagemDoAcerto(2),
     "suspensão recupera a deriva e reduz rolagem");
+
+// Dia 25: a mola progressiva continua limitada e se estabiliza em 3 s,
+// inclusive sob taxas baixas; a opção padrão preserva o comportamento legado.
+foreach (int hz in new[] { 15, 30, 60, 120 })
+foreach (float sentido in new[] { -1f, 1f })
+{
+    float curso = 0f, velocidadeMola = 0f;
+    for (int i = 0; i < hz; i++)
+    {
+        CostaMolaNumerica.Avancar(ref curso, ref velocidadeMola, .10f * sentido, 1f / hz, 115f, 15f, true);
+        Exigir(float.IsFinite(curso) && float.IsFinite(velocidadeMola) && Math.Abs(curso) < .25f,
+            "mola progressiva: compressão finita e limitada");
+    }
+    Exigir(Math.Abs(curso - .10f * sentido) < .001f, "mola progressiva acomoda degrau");
+    for (int i = 0; i < 3 * hz; i++)
+    {
+        CostaMolaNumerica.Avancar(ref curso, ref velocidadeMola, 0f, 1f / hz, 115f, 15f, true);
+        Exigir(float.IsFinite(curso) && float.IsFinite(velocidadeMola) && Math.Abs(curso) < .25f,
+            "mola progressiva: retorno finito e limitado");
+    }
+    Exigir(Math.Abs(curso) < .001f, "mola progressiva retorna ao repouso");
+    float antigo = .08f, va = -1.2f, explicito = antigo, ve = va;
+    CostaMolaNumerica.Avancar(ref antigo, ref va, .03f, 1f / hz, 115f, 15f);
+    CostaMolaNumerica.Avancar(ref explicito, ref ve, .03f, 1f / hz, 115f, 15f, false);
+    Exigir(antigo == explicito && va == ve, "padrão mantém mola legada");
+}
 
 var bancada = new Carro(Style.Vento, 0f);
 long inicio = GC.GetAllocatedBytesForCurrentThread();

@@ -99,6 +99,11 @@ namespace CostaLivre
         private (Quaternion RumoDaPorta, int LadoDaPorta) vehicleMotion;
         private object DriveObstacle;
         private CostaRampas.Voo vooDaRampa;
+        // A bancada cobre frota comum; veículos de serviço têm testes próprios.
+        private Turbina turbina;
+        private Style style;
+        private static bool Servico21(Style _) => false;
+        private Vector3 GetSeatLocalOffset(int _) => Vector3.zero;
         private float speed, slip, steeringInput, chassisPitch, chassisRoll, wheelVisualAngle, ImpactSpeed;
         private float grau, GrauVisual, pitRestante, pitDuracao, NitroCharge;
         private bool Drifting, RiscandoAoFrear, NitroActive, IsBike, Wrecked;
@@ -111,6 +116,8 @@ namespace CostaLivre
         private sealed class Trafego { internal CostaVehicle[] VehiclesForAudio; }
         private Trafego traffic;
         private CostaVehicle car;
+        private CostaVehicle RebocadoGuinchoRealSolo;
+        private bool VeiculoOcupadoPelaDupla(CostaVehicle _) => false;
         private CostaVehicle[] cars, soloFleet;
         private bool RetiradoDoFluxo;
         private (bool Online, bool Hosting) session;

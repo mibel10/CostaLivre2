@@ -25,3 +25,4 @@ grep -F 'COSTA_DIA21_RUNTIME_OK:' -- "$log"
 if grep -Fq 'COSTA_DIA21_RUNTIME_FAIL:' -- "$log"; then exit 1; fi
 grep -F 'COSTA_DIA22_RUNTIME_OK:' -- "$log"
 grep -F 'COSTA_DIA24_RUNTIME_OK:' -- "$log"
+grep -F 'COSTA_DIA25_RUNTIME_OK:' -- "$log"

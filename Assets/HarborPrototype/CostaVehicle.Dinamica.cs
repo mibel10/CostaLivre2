@@ -177,6 +177,15 @@ namespace CostaLivre
             internal PisoDosEixos NoTerreno(in Balanco balanco)
             {
                 var piso = Resultado;
+                // Só ajuste quando três rodas confirmam contato: o eixo com
+                // uma roda descarregada perde uma pequena parte da aderência.
+                // Nenhuma amostra ou apenas dois apoios pode ser uma leitura
+                // incompleta (ou moto); preserve então o fallback existente.
+                if (nf + nt == 3 && ne + nd == 3)
+                {
+                    if (nf == 1 && nt == 2) piso.Frente *= .92f;
+                    else if (nt == 1 && nf == 2) piso.Tras *= .92f;
+                }
                 if (nf == 2 && nt == 2 && ne == 2 && nd == 2)
                 {
                     float perda = Math.Clamp((Math.Abs(torcao) - .025f) * balanco.Barra, 0f, .12f);

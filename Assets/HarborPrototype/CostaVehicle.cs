@@ -1376,9 +1376,14 @@ namespace CostaLivre
                 DriveObstacle = null;
                 ImpactSpeed = 0f;
                 float fatia = dt / passos;
-                moveu |= PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier, acrobacias, predicaoDeRede, condicao);
-                if (acrobacias && SimularAcrobacias(input.x, fatia))
-                    PercorreuNoDrive = moveu = true;
+                bool plano = PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier,
+                    acrobacias, predicaoDeRede, condicao, out float turno, out float aceleracao, out bool orientar, out bool amostrarPlano);
+                moveu |= plano;
+                bool vertical = acrobacias && SimularAcrobacias(input.x, fatia);
+                if (vertical) PercorreuNoDrive = moveu = true;
+                // Um único avanço da mola por subpasso, já na altura final da
+                // rampa/pouso. O relógio mantém o limite de sondagens anterior.
+                AnimateChassis(fatia, turno, aceleracao, null, sample: amostrarPlano || vertical, orientarRodas: orientar);
                 if (DriveObstacle == null || obstaculo != null && ImpactSpeed <= impacto) continue;
                 obstaculo = DriveObstacle;
                 impacto = ImpactSpeed;
@@ -1398,8 +1403,12 @@ namespace CostaLivre
         }
 
         private bool PassoDeConducao(Vector2 input, bool braking, bool nitro, bool infiniteNitro,
-            float dt, float nitroMultiplier, bool acrobacias, bool predicaoDeRede, CostaCondicaoVeicular.Estado condicao)
+            float dt, float nitroMultiplier, bool acrobacias, bool predicaoDeRede, CostaCondicaoVeicular.Estado condicao,
+            out float turnoVisual, out float aceleracaoVisual, out bool orientarRodas, out bool amostrarPlano)
         {
+            turnoVisual = aceleracaoVisual = 0f;
+            orientarRodas = true;
+            amostrarPlano = false;
             if (acrobacias && capotadoHa > 0f)
             {
                 input *= .16f;
@@ -1421,7 +1430,8 @@ namespace CostaLivre
                 turbina = default;
                 speed = Mathf.MoveTowards(speed, 0f, BrakeAcceleration * dt);
                 slip = 0f;
-                AnimateChassis(dt, 0f, (speed - before) / dt, null, false, orientarRodas: false);
+                aceleracaoVisual = (speed - before) / dt;
+                orientarRodas = false;
                 return false;
             }
             AtualizarContatoDosEixos(dt);
@@ -1442,7 +1452,7 @@ namespace CostaLivre
                 Mathf.Lerp(1f, .38f, Mathf.InverseLerp(2.5f, Mathf.Max(8f, effectiveTop), Speed));
             if (marcha.Distancia < .00001f)
             {
-                AnimateChassis(dt, 0, (speed - before) / dt, null, false);
+                aceleracaoVisual = (speed - before) / dt;
                 return false;
             }
 
@@ -1658,8 +1668,9 @@ namespace CostaLivre
                 }
                 if (actualDistance > 0f)
                     SpinWheels(Vector3.Dot(movement, rotacaoFinal * Vector3.forward));
-                AnimateChassis(dt, Mathf.DeltaAngle(initial.eulerAngles.y, rotacaoFinal.eulerAngles.y) / dt,
-                    Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: actualDistance > 0f);
+                amostrarPlano = actualDistance > 0f;
+                turnoVisual = Mathf.DeltaAngle(initial.eulerAngles.y, rotacaoFinal.eulerAngles.y) / dt;
+                aceleracaoVisual = Mathf.Clamp((speed - before) / dt, -34, 16);
                 bool percorreu = actualDistance > 0f || !posicaoFinal.Equals(origin);
                 PercorreuNoDrive |= percorreu;
                 return percorreu || !posicaoFinal.Equals(inicioDoPasso);
@@ -1825,30 +1836,41 @@ namespace CostaLivre
                 {
                     // Root não oscila junto com a carroceria; a escala é aplicada uma só vez.
                     Vector3 wheel = Root.TransformPoint(Vector3.Scale(wheelRest[i], escala));
-                    int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     float offset = -.095f;
                     decliveDoPiso[i] = Vector3.zero;
                     contatoDeRoda[i] = null;
-                    for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
+                    // As rampas do jogo ficam em Ignore Raycast para não
+                    // bloquear os varrimentos do carro. Só sondamos essa layer
+                    // perto delas e aceitamos exclusivamente seu colisor ativo.
+                    int consultas = CostaRampas.Altura(wheel, out _) ? 2 : 1;
+                    for (int consulta = 0; consulta < consultas; consulta++)
                     {
-                        RaycastHit hit = contacts[j];
-                        Collider colisor = hit.collider;
-                        if (OwnsCollider(colisor) || hit.normal.y < .65f)
-                            continue;
-                        float h = hit.point.y - altura;
-                        if (h >= offset)
+                        int mascara = consulta == 0 ? Physics.DefaultRaycastLayers : 1 << 2;
+                        int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
+                            mascara, QueryTriggerInteraction.Ignore);
+                        for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
                         {
-                            offset = h;
-                            contatoDeRoda[i] = colisor;
-                            pontoDoPiso[i] = hit.point;
-                            decliveDoPiso[i] = hit.normal / hit.normal.y;
-                        }
-                        if (hit.point.y > pisoMaisAlto)
-                        {
-                            apoioDePneu = colisor;
-                            pontoDePneu = hit.point;
-                            pisoMaisAlto = hit.point.y;
+                            RaycastHit hit = contacts[j];
+                            Collider colisor = hit.collider;
+                            if (OwnsCollider(colisor) || hit.normal.y < .65f ||
+                                consulta == 1 && !CostaRampas.EhRampa(colisor))
+                                continue;
+                            float h = hit.point.y - altura;
+                            if (h >= offset)
+                            {
+                                offset = h;
+                                contatoDeRoda[i] = colisor;
+                                pontoDoPiso[i] = hit.point;
+                                decliveDoPiso[i] = hit.normal / hit.normal.y;
+                            }
+                            // Um piso abaixo do alcance da roda não sustenta o
+                            // carro, mesmo dentro do raio de consulta.
+                            if (h >= -.095f && hit.point.y > pisoMaisAlto)
+                            {
+                                apoioDePneu = colisor;
+                                pontoDePneu = hit.point;
+                                pisoMaisAlto = hit.point.y;
+                            }
                         }
                     }
                     suspensao[i].Piso = Mathf.Clamp(offset, -.095f, .17f);
@@ -1885,7 +1907,7 @@ namespace CostaLivre
                 float suporteDoEixo = (IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f)
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
                 CostaMolaNumerica.Avancar(ref mola.Curso, ref mola.Velocidade, target, dt,
-                    springRate * suporteDoEixo, damping);
+                    springRate * suporteDoEixo, damping, progressiva: true);
                 mean += mola.Curso;
                 if (rest.z > 0) front += mola.Curso; else rear += mola.Curso;
                 if (rest.x > 0) right += mola.Curso; else left += mola.Curso;

@@ -4248,7 +4248,7 @@ namespace CostaLivre
             interiors.Stream(player.transform.position,hour,running || pauseMenu || titleCheckpointVisible,
                 menu.GraphicsPreset <= 1 || menu.AdaptiveWorldTier >= 2,
                 running && overlay == FieldOverlay.None ? AudioDePrimeiroPlano ? .22f : 1f : 0f,
-                menu.MemoriaPressionada, secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null);
+                worldWeather, menu.MemoriaPressionada, secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null);
         }
 
         private bool TryInteriorInteraction()

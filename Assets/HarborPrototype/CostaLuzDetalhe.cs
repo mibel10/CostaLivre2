@@ -62,6 +62,19 @@ namespace CostaLivre
         internal static float ReboteDoPiso(float borda, float intensidade) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, 1.6f, borda)) * Mathf.Clamp(intensidade * .22f, 0f, .95f);
 
+        // Luz difusa da fachada, sem depender de uma lâmpada nem de um
+        // relâmpago. Um único fator serve às duas zonas do mesmo andar.
+        internal static float EntradaDiurna(float alturaSolar, float nuvens, float chuva) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.035f, .55f, alturaSolar)) *
+            (1f - .54f * Mathf.Clamp01(nuvens)) * (1f - .34f * Mathf.Clamp01(chuva));
+
+        internal static bool PisoIluminado(bool ativo, float entrada, bool lampadaA, bool lampadaB) =>
+            ativo && (entrada > .005f || lampadaA || lampadaB);
+
+        internal static Color CorDaFachada(float alturaSolar, float nuvens) =>
+            Color.Lerp(new Color(1f, .78f, .59f), new Color(.84f, .93f, 1f),
+                Mathf.Max(Mathf.Clamp01(nuvens), Mathf.InverseLerp(.04f, .46f, alturaSolar)));
+
         internal static Color MisturaDeRebote(Color ceu, Color horizonte, Color sol, Color piso,
             float energia, float ocaso)
         {

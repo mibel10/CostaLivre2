@@ -204,5 +204,25 @@ for (int i = 0; i < 50000; ++i)
 }
 long alocados = GC.GetAllocatedBytesForCurrentThread() - inicio;
 Testar(somar > 0 && alocados <= 128, "alocação da regra de gradação");
+// A abertura responde ao mesmo relógio e clima da rua, sem flashes.
+for (int h = -100; h <= 100; h++)
+for (int n = 0; n <= 20; n++)
+for (int r = 0; r <= 20; r++)
+{
+    float altura = h * .01f, nuvens = n * .05f, chuva = r * .05f;
+    float f = CostaLuzDetalhe.EntradaDiurna(altura, nuvens, chuva);
+    Testar(f is >= 0f and <= 1f && (h >= -3 || f == 0f), "entrada difusa não fica acesa à noite");
+    Testar(f <= CostaLuzDetalhe.EntradaDiurna(altura + .01f, nuvens, chuva) &&
+        f >= CostaLuzDetalhe.EntradaDiurna(altura, nuvens + .05f, chuva) &&
+        f >= CostaLuzDetalhe.EntradaDiurna(altura, nuvens, chuva + .05f), "transição gradual com céu e chuva");
+    Testar(Cor(CostaLuzDetalhe.CorDaFachada(altura, nuvens)), "faixa útil de cor");
+}
+foreach (bool visivel in new[] { false, true })
+foreach (bool a in new[] { false, true })
+foreach (bool b in new[] { false, true })
+{
+    Testar(CostaLuzDetalhe.PisoIluminado(visivel, 0f, a, b) == (visivel && (a || b)), "à noite segue os interruptores");
+    Testar(CostaLuzDetalhe.PisoIluminado(visivel, .1f, a, b) == visivel, "luz natural independente do interruptor");
+}
 Console.WriteLine($"Fotografia: 50000 cálculos isolados, {alocados} B gerenciados.");
 Console.WriteLine($"Luz: {total} verificações de regras, sem renderização.");

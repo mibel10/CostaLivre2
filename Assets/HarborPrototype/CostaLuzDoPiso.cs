@@ -10,6 +10,8 @@ namespace CostaLivre
         private static readonly int LampadaB = Shader.PropertyToID("_LampadaB");
         private static readonly int CorA = Shader.PropertyToID("_CorA");
         private static readonly int CorB = Shader.PropertyToID("_CorB");
+        private static readonly int Fachada = Shader.PropertyToID("_Fachada");
+        private static readonly int CorDaFachada = Shader.PropertyToID("_CorDaFachada");
         private readonly MaterialPropertyBlock bloco = new();
         private Material material;
         private bool carregou;
@@ -64,12 +66,19 @@ namespace CostaLivre
             return renderer;
         }
 
-        internal void Aplicar(MeshRenderer r, Light[] luzes, bool ativo)
+        internal void Aplicar(MeshRenderer r, Light[] luzes, bool ativo, CostaInteriorPlan planta,
+            float entradaDiurna, Color corDaFachada)
         {
             if (r == null) return;
-            bool visivel = ativo && (luzes[0].enabled || luzes[1].enabled);
-            r.enabled = visivel;
+            float entrada = entradaDiurna * planta.AberturaDaFachada;
+            bool visivel = CostaLuzDetalhe.PisoIluminado(ativo, entrada,
+                ativo && luzes[0].enabled, ativo && luzes[1].enabled);
+            if (r.enabled != visivel) r.enabled = visivel;
             if (!visivel) return;
+            // Mesma malha e mesma passagem; o termo da fachada continua
+            // visível de dia mesmo com os dois interruptores desligados.
+            bloco.SetVector(Fachada, new Vector4(planta.Entry.x, planta.Front, 2f / planta.Width, 2.8f / planta.Depth));
+            bloco.SetVector(CorDaFachada, corDaFachada.linear * (entrada * .09f));
             for (int i = 0; i < 2; ++i)
             {
                 Light luz = luzes[i];

@@ -49,7 +49,11 @@ namespace CostaLivre
             Color luzDeRua = new Color(.117f, .133f, .166f) * ganhoNoite;
             Color ambar = new Color(.28f, .167f, .077f) * noite * (.12f + .32f * halo);
             Color solo = Color.Lerp(luzDeRua, calcada, dia) + ambar;
-            Color parede = Color.Lerp(horizonte, solo, .13f + .09f * ocaso * aberto);
+            // A faixa lateral recebe um pouco mais da cor dos pisos de cada
+            // região sob o sol; na chuva e à noite prevalece o horizonte.
+            float paredeRefletida = .13f + .09f * ocaso * aberto +
+                .095f * dia * aberto * (1f - .72f * molhado);
+            Color parede = Color.Lerp(horizonte, solo, paredeRefletida);
             // Teto baixo devolve parte da luz urbana, sem clarear o dia ou
             // produzir um segundo relâmpago quando o flash já terminou.
             Color zenite = ceu + ambar * (.30f * nuvens);

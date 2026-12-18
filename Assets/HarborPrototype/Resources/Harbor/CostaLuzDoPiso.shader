@@ -18,7 +18,8 @@ Shader "CostaLivre/LuzDoPiso"
             SAMPLER(sampler_Resposta);
             CBUFFER_START(UnityPerMaterial)
                 float4 _LampadaA, _LampadaB;
-                half4 _CorA, _CorB;
+                half4 _CorA, _CorB, _CorDaFachada;
+                float4 _Fachada;
             CBUFFER_END
             struct Entrada { float4 pos : POSITION; };
             struct Saida { float4 pos : SV_POSITION; float2 xz : TEXCOORD0; };
@@ -37,7 +38,11 @@ Shader "CostaLivre/LuzDoPiso"
             }
             half4 Frag(Saida i) : SV_Target
             {
-                return half4(Resposta(i.xz, _LampadaA) * _CorA.rgb + Resposta(i.xz, _LampadaB) * _CorB.rgb, 0);
+                float2 distancia = (i.xz - _Fachada.xy) * _Fachada.zw;
+                half profundidade = saturate(1 - distancia.y);
+                half lateral = 1 - .48h * saturate(abs(distancia.x));
+                half3 dia = _CorDaFachada.rgb * (profundidade * profundidade * lateral);
+                return half4(Resposta(i.xz, _LampadaA) * _CorA.rgb + Resposta(i.xz, _LampadaB) * _CorB.rgb + dia, 0);
             }
             ENDHLSL
         }

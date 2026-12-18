@@ -76,7 +76,8 @@ namespace CostaLivre
             }
         }
 
-        internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume, bool pressaoMemoria = false,
+        internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume, HarborWeather.Conditions clima,
+            bool pressaoMemoria = false,
             Vector3? segundo = null)
         {
             LimitarReserva(low, pressaoMemoria);
@@ -155,6 +156,9 @@ namespace CostaLivre
                 nextNpc = now + .28f;
             bool luzEconomica = rethink && (low || Application.isMobilePlatform);
             float noite = rethink ? HarborDaylight.CityNight(hour) : 0f;
+            float altura = rethink ? HarborDaylight.SolarHeight(hour) : 0f;
+            float entradaDiurna = rethink ? CostaLuzDetalhe.EntradaDiurna(altura, clima.Clouds, clima.Rain) : 0f;
+            Color corDaFachada = rethink ? CostaLuzDetalhe.CorDaFachada(altura, clima.Clouds) : default;
             bool reboteAtivo = running && !low && !pressaoMemoria && !Application.isMobilePlatform &&
                 CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox;
             bool reposicionarRebote = rethink && reboteAtivo;
@@ -187,14 +191,15 @@ namespace CostaLivre
                 {
                     State state = b < States.Length ? States[b] : null;
                     AtualizarLuzes(room, building.Plan, ((state?.lights ?? 3) >> (level * 2)) & 3,
-                        maisProximo, active, luzEconomica, hour, noite, level);
+                        maisProximo, active, luzEconomica, hour, noite, level, entradaDiurna, corDaFachada);
                     bool assadaAtiva = active && !luzEconomica && !pressaoMemoria && level > 0 && room.Visuals != null;
                     if (assadaAtiva && !room.TentouLuzAssada)
                     {
                         room.TentouLuzAssada = true;
                         room.LuzAssada = luzDoPiso.Montar(room.Visuals, building.Plan, level);
                     }
-                    luzDoPiso.Aplicar(room.LuzAssada, room.Lights, assadaAtiva);
+                    luzDoPiso.Aplicar(room.LuzAssada, room.Lights, assadaAtiva, building.Plan,
+                        entradaDiurna, corDaFachada);
                     if (reposicionarRebote && active && room.Lights != null && building.Plan.Contains(viewer) &&
                         Mathf.Abs(viewer.y - building.Plan.Y(level)) <= 1.45f)
                     {
@@ -244,7 +249,7 @@ namespace CostaLivre
             };
 
         private static void AtualizarLuzes(RoomSet room, CostaInteriorPlan plan, int switches, Vector3 viewer,
-            bool active, bool economico, float hour, float noite, int level)
+            bool active, bool economico, float hour, float noite, int level, float entradaDiurna, Color corDaFachada)
         {
             if (economico && Mathf.Abs(viewer.y - plan.Y(level) - .05f) > CostaInteriorPlan.Rise * .5f)
                 active = false;
@@ -278,6 +283,7 @@ namespace CostaLivre
                 CostaInteriorPlan.Use.Office or CostaInteriorPlan.Use.Hospital => new Color(.81f, .91f, 1f),
                 _ => Color.Lerp(perfil.Cor, plan.Accent, .22f)
             };
+            float luzDaFrente = entradaDiurna * plan.AberturaDaFachada;
             for (int zone = 0; zone < room.Lights.Length; zone++)
             {
                 Light lamp = room.Lights[zone];
@@ -286,7 +292,10 @@ namespace CostaLivre
                 if (!ligada)
                     continue;
                 Color baseZone = Color.Lerp(branca, noturna, noite * (zone == 0 ? .7f : 1f));
-                lamp.color = zone == 0 ? baseZone : Color.Lerp(baseZone, preenchimento, Mathf.Lerp(.18f, .46f, noite));
+                Color cor = zone == 0 ? baseZone : Color.Lerp(baseZone, preenchimento, Mathf.Lerp(.18f, .46f, noite));
+                // Reusar a iluminação direta que já existe, inclusive no
+                // perfil leve. Não ligar uma luminária que o jogador apagou.
+                lamp.color = Color.Lerp(cor, corDaFachada, luzDaFrente * (zone == 0 ? .26f : .07f));
                 lamp.intensity = intensidade * (economico || zone == 0 ? 1f : .67f);
             }
         }

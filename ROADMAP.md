@@ -40,10 +40,18 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 13/01: Split-screen Windows/Linux. Dispositivos fixos por jogador e retomada com controle neutro; Player pendente.
 - [x] 14/01: Segurança defensiva, reconexão e estabilidade. Retomada da mesma instância em LAN/Noray/MPS, testes de bancada e compilação de referência.
 
-**Validação final da Fase 4:** falta gerar a build de validação e jogar a matriz de teste em aparelhos reais; ver PENDENCIAS.md.
+**Validação final da Fase 4:** Windows #91, Android #92 e Xbox #93 geraram pacotes; falta jogar a matriz de teste em aparelhos reais.
+
+## Fase 5 — Revolução gráfica AAA (15–21/01/2027)
+- [x] 15/01: Luz indireta nas fachadas e entrada difusa nos interiores; código e bancada concluídos, pendentes inspeção visual e FPS no Player.
+- [ ] 16/01: Reflexos em carros, vidros e superfícies.
+- [ ] 17/01: Clima dinâmico, chuva e superfícies molhadas.
+- [ ] 18/01: Céu, nuvens e ciclo dia/noite.
+- [ ] 19/01: Materiais PBR, texturas e modelos.
+- [ ] 20/01: Partículas, efeitos cinematográficos e pós-processamento.
+- [ ] 21/01: Presets gráficos e modo cinematográfico.
 
 ## Fases seguintes (ver cronograma no Notion)
-- Fase 5 (15–21/01): Revolução gráfica AAA.
 - Fase 6 (22–28/01): Operação FPS extremo.
 - Fase 7 (29/01–04/02): Polimento profissional.
 - Fase 8 (05–10/02): Operação Final.

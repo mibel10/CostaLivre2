@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 15/01 — Iluminação global e interiores
+- A iluminação ambiente das fachadas absorve um pouco mais do rebote do piso regional sob céu aberto; nuvens, água e noite atenuam o termo. É uma aproximação difusa, não GI em tempo real.
+- Cada tipo de prédio tem abertura própria à luz do dia. A frente recebe um tom mais próximo da fachada, sem reativar interruptores. Nos andares superiores com laje e em presets compatíveis, a luz natural decai a partir da fachada no shader de piso existente e pode aparecer com as lâmpadas apagadas.
+- Sem novos componentes Light, texturas, sombras ou capturas. Android e perfis leves não ganham a passagem de piso. Nos perfis compatíveis, o piso natural pode manter o desenho existente ativo de dia mesmo com as lâmpadas apagadas.
+- Cinco compilações C# de referência, 299.666 verificações na bancada de luz e quatro compilações isoladas DXIL/SPIR-V do piso. Sem renderização no Unity, medição de FPS ou build nesta etapa.
+
 ## 14/01 — Segurança defensiva, reconexão e estabilidade
 - Queda sem suspensão agora tenta voltar também pelo serviço MPS. LAN e Noray preservam a retomada; o relay legado mantém sua eleição separada. A retomada exige identidade da sala e vaga do perfil anterior, sem entrar como perfil novo. Repetir suspensão não estende o prazo aberto.
 - Fila local de feedback limita avisos cosméticos durante pausas, sem descartar os que acionam progresso, conquistas ou derrota. Protocolo 56 e formato do save preservados.

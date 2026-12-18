@@ -20,6 +20,13 @@ namespace CostaLivre
         internal float Back => Front + Depth;
         internal float Left => Entry.x - Width / 2;
         internal float Right => Entry.x + Width / 2;
+        internal float AberturaDaFachada => Purpose switch
+        {
+            Use.Office or Use.Hotel => 1f,
+            Use.Restaurant or Use.Apartment => .84f,
+            Use.Hospital or Use.Shop => .72f,
+            _ => .42f
+        };
         internal bool Vertical => Levels > 1;
         internal float Height => Base + Levels * Rise;
         internal float StairX => Left + 1.62f;

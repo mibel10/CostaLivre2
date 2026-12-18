@@ -1,7 +1,11 @@
 # PENDENCIAS — Costa Livre 2
 
+## Iluminação no Player (15/01)
+- Comparar rua, hotel, hospital, garagem e apartamento ao meio-dia, ocaso, noite e chuva; acionar os dois interruptores, subir/descer de andar e entrar/sair da porta nas duas câmeras.
+- Conferir baixo/alto, Android real e multiplayer host+cliente. Medir tempos de CPU/GPU e draw calls na rua e nos andares com lâmpadas apagadas. Bancada não comprova aparência, desempenho nem importação pelo Unity.
+
 ## Validação de fechamento da Fase 4 (14/01)
-- Gerar a build a partir da revisão final nas Actions autorizadas, depois de conferir a cota, ou em uma instalação licenciada do Unity. O ambiente de bancada não tem Unity Editor; nenhuma Action ou publicação foi disparada.
+- Builds Windows #91, Android #92 e Xbox #93 passaram na revisão 2e364de. A validação de gameplay em aparelhos reais continua pendente.
 - Em dois aparelhos/contas reais, testar retorno à mesma sala MPS após perda de Wi-Fi e após suspensão, com e sem senha. Repetir em LAN e Noray e conferir que sair manualmente ou expirar encerra a tentativa. Verificar equipe, vaga, progresso, chat silenciado e ausência de pagamento duplicado.
 - Rodar o restante da matriz da fase nesta build: jogadores, veículos e NPCs sincronizados; amigos e convites; assaltos, fuga e perseguição cooperativas; split-screen Windows/Linux com periféricos físicos. Não marcar a Fase 4 como validada só com a bancada.
 

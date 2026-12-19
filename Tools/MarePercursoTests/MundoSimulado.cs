@@ -22,8 +22,9 @@ namespace CostaLivre
         public readonly GameObject PortaoDoPier=new("portão");
         public GameObject Box(string nome,Vector3 ponto,Vector3 tamanho,Color cor,bool solid=false,string surface=null,bool bake=true)
         { var g=new GameObject(nome); g.transform.position=ponto; g.transform.localScale=tamanho; return g; }
-        public GameObject Part(Transform parent,PrimitiveType type,string nome,Vector3 p,Vector3 size,Color cor) =>
-            Box(nome,p,size,cor);
+        public enum Finish { Standard, Metal }
+        public GameObject Part(Transform parent,PrimitiveType type,string nome,Vector3 p,Vector3 size,Color cor,
+            Finish finish=Finish.Standard) => Box(nome,p,size,cor);
         public void Sign(string nome,Vector3 p,float size,Color c,float yaw=0) { }
         public void NeonTrim(Vector3 p,Vector3 size,Color c) { }
         public object MaterialNeon(Color c) => null;
@@ -82,9 +83,21 @@ namespace CostaLivre
     internal static class CostaBuildTuning { internal static Vector3 CityWorkshop=new(-40,0,51); }
     internal static class CostaCity
     {
-        internal readonly record struct District(string Name,float Center);
+        internal readonly record struct District(string Name,float Center)
+        {
+            internal Rect Area => new(-104f, Center - 65f, 154f, 130f);
+        }
         internal static District[] Districts={new("Calado",265),new("Antutu",495),new("Vice",721)};
         internal const float HighwayX=-30;
+        // Retângulos de recuperação usados pelo checkpoint; sem o mundo Unity.
+        internal static Rect AreaMorroDaMare => new(-141f, -60f, 89f, 67f);
+        internal static Rect AreaResortVice => new(-13.8f, Districts[2].Center + 48.35f, 48.1f, 14.05f);
+        internal static int RegionAt(Vector3 p)
+        {
+            for (int i = 0; i < Districts.Length; i++)
+                if (Districts[i].Area.Contains(new Vector2(p.x, p.z))) return i;
+            return p.z >= 168f ? Districts.Length : Districts.Length + 1;
+        }
         internal static Vector3 Electronics=new(-10,0,98), GunShop=new(7,0,57), Jeweler=new(-8,0,56);
         internal static Vector3 Museum=new(-99,0,98), Hotel=new(-55,0,56), Station=new(-54,0,99);
         internal static Vector3[] Vendors={new(-23,0,45),new(-83,0,132)};
@@ -94,7 +107,7 @@ namespace CostaLivre
     internal class CostaBag
     {
         internal static readonly int[] Catalog=new int[16];
-        internal const int LegacyCatalogSize=10;
+        internal const int LegacyCatalogSize=10, Capacity=10;
         internal int[] Amounts=Array.Empty<int>();
         internal int Count => Amounts.Sum();
     }
@@ -110,7 +123,7 @@ namespace CostaLivre
     }
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Kombi, Compact }
+        internal enum Style { Kombi, Compact, Sedan, Caminhao, Guincho, Ambulancia }
         internal static bool ViaBloqueada;
         internal static Vector3? VagaOcupada;
         internal static CostaVehicle CompactoEmCena;
@@ -213,7 +226,10 @@ namespace CostaLivre
 
     public sealed partial class HarborRun
     {
-        private readonly Componente prisao = new();
+        private readonly Componente prisao = new(), boliche22 = new(), ceu22 = new();
+        // As atividades paralelas não entram no percurso de campanha isolado.
+        private bool MissaoCriada23Ativa => false;
+        private bool CorridaCriada23Ativa => false;
 
         // Representação mínima do restante do HarborRun.
         private enum FieldOverlay { None,Frete }
@@ -326,7 +342,7 @@ namespace CostaLivre
 
 namespace UnityEngine
 {
-    public enum PrimitiveType { Cylinder }
+    public enum PrimitiveType { Cylinder, Cube }
     public static class Random
     {
         static readonly System.Random rng=new(173);

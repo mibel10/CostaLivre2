@@ -11,6 +11,11 @@ namespace CostaLivre
         internal readonly struct Site { internal int[] Produtos => throw new NotSupportedException(); }
         internal static Site[] Sites => throw new NotSupportedException("Balcões fora da bancada de campanha.");
     }
+    // Só o tipo de modelo exigido pelo contrato da garagem; sem física.
+    internal sealed partial class CostaVehicle
+    {
+        internal enum Style { Sedan, Caminhao, Guincho, Ambulancia }
+    }
     internal sealed class HarborCharacter
     {
         internal enum Motion { Idle }
@@ -19,6 +24,9 @@ namespace CostaLivre
     }
     internal sealed class HarborBlockout
     {
+        internal enum Finish { Standard, Metal }
+        internal GameObject Part(Transform parent, PrimitiveType tipo, string nome, Vector3 p, Vector3 size, Color cor,
+            Finish finish = Finish.Standard) => throw new NotSupportedException("Arte fora da bancada.");
         internal static readonly Color Mint = default, Amber = default;
         internal void Sign(string s, Vector3 p, float f, Color c) => throw new NotSupportedException();
         internal void Box(string s, Vector3 p, Vector3 v, Color c, bool bake) => throw new NotSupportedException();
@@ -60,3 +68,5 @@ namespace CostaLivre
         internal CostaCheckpoint CopiarParaGravacao() => (CostaCheckpoint)MemberwiseClone();
     }
 }
+
+namespace UnityEngine { public enum PrimitiveType { Cube } }

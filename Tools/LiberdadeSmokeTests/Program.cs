@@ -86,14 +86,19 @@ try
     MareDeTintaTests.Run(campanha, dir);
     var auditoria = campanha.AuditarEscolhas();
     Check(auditoria.bloqueio == null, auditoria.bloqueio);
-    int passos = 0, migrados = 0, gravados = 0, fugas = 0, terminais = 0;
+    int passos = 0, migrados = 0, gravados = 0, fugas = 0, terminais = 0, radios = 0;
     var resultados = new Dictionary<string, int>();
     for (int numero = 1; numero <= 16; numero++)
     {
         var node = campanha.Current(new C.Progress { node = $"cl2_{numero:00}" });
         Check(node.avancoAutomatico == (node.choices.Length == 1) && node.stages[^1].type == C.StageType.KeyChoice, "encontro e política de escolha: " + node.id);
         fugas += node.stages.Count(e => e.type == C.StageType.EscapePolice);
-        terminais += node.stages.Count(e => e.terminal);
+        for (int i = 0; i < node.stages.Length; i++)
+            if (node.stages[i].terminal)
+            {
+                if (Exec.RadioDoGrandeGolpe(node.id, i)) radios++;
+                else terminais++;
+            }
         bool reformulado = numero is 1 or 6 or 11 or 13;
         var antigas = node.stages.Where(e => !e.inserida).ToArray();
         for (int i = 0; i <= antigas.Length; i++)
@@ -129,7 +134,8 @@ try
         Check(Exec.Valid(atual, no) && no.stages[atual.stage].anchor == ancora &&
             anterior.stage == indice && anterior.edicao == edicao, $"integração: {id} edição {edicao}");
     }
-    Check(fugas == 11 && terminais == 5, "fugas da Reborn e cinco terminais em quatro prédios");
+    Check(fugas == 11 && terminais == 5 && radios == 1,
+        $"fugas da Reborn, cinco terminais e rádio separado ({fugas}, {terminais}, {radios})");
     for (int rota = 0; rota < 2; rota++)
     {
         string slot = Path.Combine(dir, "rota-" + rota);
@@ -186,6 +192,17 @@ try
                     Check(exec.Data.stage == i, "jogador sem a testemunha não conclui a extração");
                     for (int trecho = 0; trecho < 60 && exec.Data.stage == i; trecho++)
                         Atualizar(ponto);
+                }
+                else if (Exec.RadioDoGrandeGolpe(proximo.id, i))
+                {
+                    Atualizar(ponto, usar: true);
+                    var certo = Exec.SequenciaDoRadio(exec.Data.runId);
+                    var aPe = new Exec.Observation(ponto, -1, 0, 100, 0, true, false, false);
+                    var deCarro = new Exec.Observation(ponto, 0, 0, 100, 0, true, false, false);
+                    Check(exec.Data.stage == i && !exec.ConfirmarRadio(aPe, 0) &&
+                        !exec.ConfirmarRadio(deCarro, certo), "rádio exige sequência correta e jogador a pé");
+                    Check(exec.ConfirmarRadio(aPe, certo) && !exec.ConfirmarRadio(aPe, certo),
+                        "rádio avança apenas uma vez");
                 }
                 else if (etapa.anchor == "cais_calado")
                 {

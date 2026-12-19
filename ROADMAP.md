@@ -68,7 +68,12 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 01/02: Áudio ambiente, motores e efeitos. Identidade por região e tipo de veículo e mix de fala validados em bancada; audição no Player pendente.
 - [x] 02/02: Acessibilidade, controles e configurações. Conforto reversível e remapeamento validados em bancada; teste no Player pendente.
 
-## Fases seguintes (ver cronograma no Notion)
-- Fase 8 (05–10/02): Operação Final.
+## Fase 8 — Operação Final (05–10/02/2027)
+- [x] 05/02: auditoria de código e correções em bancada. [Relatório e limites](docs/auditoria-dia-05.md).
+- [ ] 06/02: testar missões e atividades.
+- [ ] 07/02: testar multiplayer e tela dividida.
+- [ ] 08/02: builds finais e compatibilidade.
+- [ ] 09/02: bugs críticos e congelamento de funcionalidades.
+- [ ] 10/02: Release Candidate, trailer e relatório final.
 
 Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, gerar build de validação no fim da fase, preservar estabilidade/performance e trabalho validado na main.

@@ -104,9 +104,14 @@ namespace CostaLivre
 
         private static void TestarCenasDaHistoria()
         {
-            var raiz = new DirectoryInfo(AppContext.BaseDirectory);
             const string rota = "Assets/HarborPrototype/Resources/Harbor/Cinematics";
-            while (raiz != null && !Directory.Exists(Path.Combine(raiz.FullName, rota))) raiz = raiz.Parent;
+            static DirectoryInfo LocalizarRaiz(string pasta)
+            {
+                var raiz = new DirectoryInfo(pasta);
+                while (raiz != null && !Directory.Exists(Path.Combine(raiz.FullName, rota))) raiz = raiz.Parent;
+                return raiz;
+            }
+            var raiz = LocalizarRaiz(Directory.GetCurrentDirectory()) ?? LocalizarRaiz(AppContext.BaseDirectory);
             Verificar(raiz != null, "diretório das aberturas");
             float duracao = 0;
             for (int i = 1; i <= 16; i++)

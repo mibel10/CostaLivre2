@@ -148,7 +148,11 @@ if (args.Length != 0)
 {
     // Aceita o caminho dos recursos originais, sem depender do editor.
     var arquivos = Directory.GetFiles(args[0], "Orla*.bytes");
-    Check(arquivos.Length == 24, "12 carrocerias em duas resoluções");
+    var nomes = new HashSet<string>(arquivos.Select(Path.GetFileNameWithoutExtension), StringComparer.Ordinal);
+    Check(nomes.Count >= 38 && nomes.Count % 2 == 0, "catálogo com pelo menos 19 carrocerias completas");
+    foreach (string nome in nomes)
+        Check(nomes.Contains(nome.EndsWith("Lite", StringComparison.Ordinal) ? nome[..^4] : nome + "Lite"),
+            "carroceria tem versão pareada: " + nome);
     int antes = 0, depois = 0;
     foreach (string arquivo in arquivos)
     {

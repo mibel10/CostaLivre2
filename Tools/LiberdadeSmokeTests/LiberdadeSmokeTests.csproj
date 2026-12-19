@@ -9,6 +9,8 @@
     <Compile Include="../MarePercursoTests/MotorSimulado.cs" Link="MotorSimulado.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaBag.cs" Link="CostaBag.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedger.cs" Link="CostaLedger.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLedger.Segredos24.cs" Link="CostaLedger.Segredos24.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSegredos24.cs" Link="CostaSegredos24.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedger.CondicaoVeicular.cs" Link="CostaLedger.CondicaoVeicular.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCondicaoVeicular.cs" Link="CostaCondicaoVeicular.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaRacha.Recordes.cs" Link="CostaRacha.Recordes.cs" />

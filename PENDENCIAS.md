@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação real da auditoria final (05/02)
+- A comparação histórica de fontes da navegação ficou sem a revisão `bd105d0`; repetir `Tools/ColisoesNavMeshAB/reproduzir.py` em clone com esse histórico.
+- Com o Player atual, reabrir um perfil legado que use Enter, Esc, F6 ou F7. Tentar trocar por tecla ocupada, depois remapear pra tecla livre. Reiniciar e confirmar que o atalho novo persistiu e o outro comando permaneceu intacto.
+- Executar as provas de missão, atividades, Física/PhysX, áudio, FPS e multiplayer em hardware, nas fases 06/02 a 08/02. Não usar os resultados simulados como prova de compatibilidade dos pacotes.
+
 ## Acessibilidade e controle em aparelho (02/02)
 - Em teclado, controle e toque, ativar Conforto visual no menu e na pausa; verificar sem tremor/desfoque e com redução de clarões nas cenas compatíveis. Mudar aba, reiniciar e desativar: valores manuais anteriores devem voltar. Conferir prévia em PT/EN, vários tamanhos e legibilidade da legenda no jogo.
 - Testar conflitos consecutivos, confirmar/trocar e cancelar com B/Esc, bem como remapear um perfil de controle legado com botão duplicado. Reconectar segurando A durante tela dividida e conferir que a partida só retoma com controle neutro.

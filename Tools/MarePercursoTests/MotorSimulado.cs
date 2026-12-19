@@ -155,7 +155,7 @@ namespace UnityEngine
         public void SetParent(Transform p,bool keep) => parent=p;
         public void SetPositionAndRotation(Vector3 p,Quaternion q) { position=p; rotation=q; }
     }
-    public class Renderer : Component { public object sharedMaterial; }
+    public class Renderer : Component { public object sharedMaterial; public Rendering.ShadowCastingMode shadowCastingMode; }
     public class Collider : Component
     {
         public bool enabled=true, isTrigger;
@@ -294,3 +294,5 @@ namespace UnityEngine.AI
         public static bool Raycast(Vector3 a,Vector3 b,out NavMeshHit p,int m) { p=default; return false; }
     }
 }
+
+namespace UnityEngine.Rendering { public enum ShadowCastingMode { Off } }

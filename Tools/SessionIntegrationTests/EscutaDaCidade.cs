@@ -141,9 +141,12 @@ namespace CostaLivre
                 CostaAcousticScene.EntradaSuave(1f, 1f) == 1f, "parede cega, porta aberta, vidro e profundidade");
             Verificar(CostaUrbanAudio.PerfilDeMotor(Estilo.Vento) == 9 &&
                 CostaUrbanAudio.PerfilDeMotor(Estilo.Arraia) == 9 &&
-                CostaUrbanAudio.PerfilDeMotor(Estilo.Kombi) == 8 &&
+                CostaUrbanAudio.PerfilDeMotor(Estilo.Compact) == 8 &&
+                CostaUrbanAudio.PerfilDeMotor(Estilo.Kombi) == 2 &&
+                CostaUrbanAudio.PerfilDeMotor(Estilo.Caminhao) == 2 &&
+                CostaUrbanAudio.PerfilDeMotor(Estilo.Flecha) == 3 &&
                 CostaUrbanAudio.PerfilDeMotor(Estilo.StreetBike) == 3 &&
-                CostaUrbanAudio.PerfilDeMotor(Estilo.Cruiser) == 3, "esportivos, populares e motos");
+                CostaUrbanAudio.PerfilDeMotor(Estilo.Cruiser) == 3, "esportivos, populares, pesados e motos");
             Verificar(CostaUrbanAudio.EfeitoDePassagem(7f, 2f, 0f) == 1f &&
                 CostaUrbanAudio.EfeitoDePassagem(-1f, 2f, .03f) == 1f &&
                 CostaUrbanAudio.EfeitoDePassagem(5f, 50f, .03f) == 1f &&

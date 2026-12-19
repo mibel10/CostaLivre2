@@ -243,10 +243,18 @@ namespace CostaLivre
                 foreach (CostaAudioMix.Canal canal in Enum.GetValues<CostaAudioMix.Canal>())
                 {
                     float resultado = CostaAudioMix.ComFoco(canal,.5f,ganho);
-                    bool musica = canal is CostaAudioMix.Canal.Musica or CostaAudioMix.Canal.Radio;
-                    float esperado = musica ? .14f : canal == CostaAudioMix.Canal.Ambiente ? .212f : .5f;
+                    float esperado = canal switch
+                    {
+                        CostaAudioMix.Canal.Musica or CostaAudioMix.Canal.Radio => .14f,
+                        CostaAudioMix.Canal.Ambiente => .212f,
+                        CostaAudioMix.Canal.Veiculos => .3308f,
+                        CostaAudioMix.Canal.Efeitos => .4172f,
+                        _ => .5f
+                    };
                     Verificar(Math.Abs(esperado - resultado) < .00001f &&
-                        CostaAudioMix.ComFoco(canal,0,ganho) == 0, "controle independente de " + canal);
+                        CostaAudioMix.ComFoco(canal,0,ganho) == 0 &&
+                        Math.Abs(CostaAudioMix.ComFoco(canal,.5f,1f) - .5f) < .00001f,
+                        "ganho da fala, volume zero e retorno de " + canal);
                 }
                 for (int i=0; i<fps*3; i++)
                 {

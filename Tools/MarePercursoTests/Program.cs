@@ -304,6 +304,19 @@ namespace CostaLivre
                         Exigir(!campaignRunner.ResolverTerminal(alvo + Vector3.forward * 2f, true), "Terminal só aceita interação próxima");
                         Exigir(!campaignRunner.ResolverTerminal(alvo + Vector3.up * 3.3f, true) &&
                             !campaignRunner.ResolverTerminal(new Vector3(float.NaN, 0, 0), true), "Sem atalho por outro andar ou posição inválida");
+                        if (CostaCampaignExecution.RadioDoGrandeGolpe(campaignRunner.Current.id, antes))
+                        {
+                            string execucao = campaignRunner.ExecucaoSolo;
+                            int sinais = CostaCampaignExecution.SequenciaDoRadio(execucao);
+                            Exigir(!campaignRunner.ResolverTerminal(alvo, true) && !campaignRunner.Failed &&
+                                !campaignRunner.ResolverRadioDoGrandeGolpe(alvo, execucao, 0) &&
+                                !campaignRunner.ResolverRadioDoGrandeGolpe(alvo, "outra-execucao", sinais) &&
+                                !campaignRunner.ResolverRadioDoGrandeGolpe(alvo + Vector3.forward * 4f, execucao, sinais),
+                                "o rádio só aceita os sinais da execução atual ao alcance");
+                            Exigir(campaignRunner.ResolverRadioDoGrandeGolpe(alvo, execucao, sinais),
+                                "os sinais corretos liberam o próximo passo");
+                            break;
+                        }
                         Exigir(campaignRunner.ResolverTerminal(alvo, false) && campaignRunner.Failed &&
                             !campaignRunner.ResolverTerminal(alvo, true), "Alarme bloqueia resultados após falha");
                         campaignRunner.Retry();

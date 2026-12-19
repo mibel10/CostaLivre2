@@ -18,6 +18,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.Mare.cs" Link="CostaCampaignRunner.Mare.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.Tinta.cs" Link="CostaCampaignRunner.Tinta.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.Perseguicao.cs" Link="CostaCampaignRunner.Perseguicao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPerseguicaoCinema.cs" Link="CostaPerseguicaoCinema.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignExecution.cs" Link="CostaCampaignExecution.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignConsequences.cs" Link="CostaCampaignConsequences.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaMareDeVirada.cs" Link="CostaMareDeVirada.cs" />
@@ -27,6 +28,8 @@
     <Compile Include="../../Assets/HarborPrototype/CostaDialogueLevel.cs" Link="CostaDialogueLevel.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCheckpoint.cs" Link="CostaCheckpoint.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedger.cs" Link="CostaLedger.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLedger.Segredos24.cs" Link="CostaLedger.Segredos24.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSegredos24.cs" Link="CostaSegredos24.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaLedger.CondicaoVeicular.cs" Link="CostaLedger.CondicaoVeicular.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCondicaoVeicular.cs" Link="CostaCondicaoVeicular.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaRacha.Recordes.cs" Link="CostaRacha.Recordes.cs" />

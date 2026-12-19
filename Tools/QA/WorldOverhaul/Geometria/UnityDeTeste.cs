@@ -104,7 +104,7 @@ namespace CostaLivre {
         internal readonly Transform root = new();
         internal Material SolidMaterial(Color c,Finish f) => new();
         internal GameObject Box(string name,Vector3 position,Vector3 size,Color color,bool solid=false,
-            string surface=null,Vector2 tiling=default,bool bake=true,Finish finish=Finish.Standard) {
+            string surface=null,Vector2 tiling=default,bool bake=true,Finish finish=Finish.Standard,bool macico=false) {
             var o = new GameObject(name);o.transform.position=position;
             Blocos.Add(new(o,size,solid,bake));
             if (solid && bake) volumesFixos.Add(new() { Owner=o,size=size });

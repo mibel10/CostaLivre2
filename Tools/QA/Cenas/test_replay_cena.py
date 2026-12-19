@@ -27,7 +27,8 @@ class CenaDuranteReplay(unittest.TestCase):
         self.assertEqual(condicoes, {"CampanhaPrincipalPausada", "suspendedCampaign != null"})
         self.assertLess(inicio.end(), sem_comentarios.index("cenaPendente = null;"))
         self.assertIn("CostaCampaign.TryPoint(\"calado\"", metodo)
-        self.assertIn("return EncenaContato(", metodo)
+        self.assertIn("bool iniciou = EncenaContato(cena, no.speaker, titulo, fala, objetivo);", metodo)
+        self.assertIn("return iniciou;", metodo)
 
     def test_replay_tem_as_proprias_cenas_e_retorna_ao_capitulo(self):
         passo = componente("HarborRun", "private bool StepCampaign(bool use)", "private void UpdateCityJobs(")

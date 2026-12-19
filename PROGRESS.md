@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 05/02 — Auditoria de código da Operação Final
+- Bug reproduzido e corrigido em `2ffbf64`: um atalho reservado de perfil antigo não é mais transferido ao trocar duas teclas.
+- Bancadas atualizadas e reexecutadas para campanha/rádio, apresentação, som, garagem, modelos e geometria. Cinco perfis C#, 2.070 verificações de controles, 123 testes Python e 177/177 cenários de sessão aprovados.
+- Inventário e resultados: [auditoria do Dia 05](docs/auditoria-dia-05.md). Comparação histórica sem a referência anterior e validações de Player ainda pendentes; nenhuma build da Unity foi iniciada.
+
+
 ## 02/02 — Acessibilidade, controles e configurações
 - **Opções → Acessibilidade → Conforto visual** reduz clarões e movimento e desliga balanço, tremor e desfoque. O perfil tem preferência própria e não sobrescreve os ajustes individuais. Desligar restaura os valores anteriores. A mesma tela oferece uma amostra do tamanho da legenda.
 - Esc ganha de outra tecla no mesmo quadro de captura. B/Esc cancela a troca conflitante sem sair da aba. Cada conflito abre com foco inicial seguro; controle com botão antigo compartilhado não transfere a colisão para outro comando, mas ainda pode escolher um botão livre.

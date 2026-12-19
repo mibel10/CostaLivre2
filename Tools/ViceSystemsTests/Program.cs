@@ -24,18 +24,22 @@ internal static class Program
 
     private static void TestarAlinhamentoFrotaEMods()
     {
-        // Simula o cenário exato do bug: 21 veículos em cena (20 garagem + 1 prisao.Carro) vs 20 mods.
-        long[] mods = new long[CostaVehicle.GarageSize];
-        int[] extras = new int[CostaVehicle.GarageSize];
-        int totalCars = CostaVehicle.GarageSize + 1;
-        int limite = Math.Min(totalCars, Math.Min(CostaVehicle.GarageSize, mods.Length));
-        Assert(limite == 20, "Limite seguro deve ser 20 para não estourar mods[20].");
-        for (int i = 0; i < limite; i++)
+        // O carro da prisão fica fora do livro, tanto com 20 vagas legadas como no catálogo atual.
+        foreach (int vagas in new[] { 20, CostaVehicle.GarageSize })
         {
-            mods[i] = i + 1;
-            extras[i] = CostaBuildExtras.SetArmor(0, 1);
+            long[] mods = new long[vagas];
+            int[] extras = new int[vagas];
+            int totalCars = CostaVehicle.GarageSize + 1;
+            int limite = Math.Min(totalCars, Math.Min(CostaVehicle.GarageSize, mods.Length));
+            Assert(limite == vagas && totalCars > limite, "Veículo sem vaga não recebe tunagem.");
+            for (int i = 0; i < limite; i++)
+            {
+                mods[i] = i + 1;
+                extras[i] = CostaBuildExtras.SetArmor(0, 1);
+            }
+            Assert(mods[vagas - 1] == vagas && extras[vagas - 1] != 0,
+                "Último carro da garagem configurado corretamente.");
         }
-        Assert(mods[19] == 20 && extras[19] != 0, "Último carro da garagem configurado corretamente.");
     }
 
     private static void TestarBuildExtras()

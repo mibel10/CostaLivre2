@@ -736,7 +736,12 @@ namespace CostaLivre
                 navegacao, menu.HudMode, menu.ReduzirMovimento, segundo ? menu.EscalaHudP2 : CostaTvSettings.EscalaHud);
             var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
             if (deposito == null && cameraLocal != null)
-                MostrarGuiaDeControles(new Rect(vista.x, alturaTela - vista.yMax, vista.width, vista.height), segundo);
+            {
+                Rect segura = SafeAreaFitter.AreaDaTela;
+                MostrarGuiaDeControles(Rect.MinMaxRect(Mathf.Max(vista.xMin, segura.xMin),
+                    alturaTela - Mathf.Min(vista.yMax, segura.yMax), Mathf.Min(vista.xMax, segura.xMax),
+                    alturaTela - Mathf.Max(vista.yMin, segura.yMin)), segundo);
+            }
             if (deposito == null)
             {
                 var centro = vista.center;

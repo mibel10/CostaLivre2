@@ -143,6 +143,11 @@ namespace CostaLivre
                     "veículo sem superfície na base: " + modelo);
             }
 
+            foreach (var posto in new[] { CostaDuplaMapa.Central, CostaDuplaMapa.RadioA, CostaDuplaMapa.RadioB,
+                CostaDuplaMapa.Comando, CostaDuplaMapa.Despedida, CostaDuplaMapa.InicioVolta, CostaDuplaMapa.InicioEntregas })
+                Verificar21(TemPisoDeRetomada(posto + Vector3.up * .28f, out _),
+                    "Costa em Dupla: posto sem piso navegável " + posto);
+
             var dupla = ValidarTelaDividida07NoPlayer();
             while (dupla.MoveNext()) yield return dupla.Current;
 

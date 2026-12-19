@@ -56,6 +56,7 @@ namespace CostaLivre
                 Linha(L("Exit vehicle", "Sair do veículo"), sair, Controle.Use);
 
             float escala = Mathf.Clamp(Mathf.Min(area.width / 850f, area.height / 480f), .70f, 1.30f);
+            if (secondPlayer != null) escala *= segundo ? menu.EscalaHudP2 : CostaTvSettings.EscalaHud;
             float largura = (tocando ? 142f : 184f) * escala;
             float altura = (8f + linhas * 16f) * escala;
             float x = area.xMax - largura - 17f * escala;

@@ -98,6 +98,8 @@ namespace CostaLivre
         private SplitToning tonsDaCosta;
         private bool ultimoReduzirClaroes;
         private Vignette weatherVignette;
+        private float haloDoClima, vinhetaDoClima, pesoDaLente;
+        private bool divididoNaLente;
         private MotionBlur motionBlur;
         private readonly bool janelaModerna;
         private bool quadroObservado;
@@ -759,6 +761,7 @@ namespace CostaLivre
                 return;
             if (!hour.HasValue)
             {
+                pesoDaLente = 0f;
                 if (weatherVolume != null)
                     weatherVolume.weight = 0f;
                 return;
@@ -792,7 +795,8 @@ namespace CostaLivre
             bool hdrDeSaida = cameraData.allowHDROutput && HDROutputSettings.main.active;
             weatherTonemap.mode.Override(CostaFotografia.CurvaFilmica(janelaModerna, Preset, Extreme, hdrDeSaida)
                 ? TonemappingMode.ACES : TonemappingMode.Neutral);
-            weatherBloom.intensity.Override(cor.Halo);
+            haloDoClima = cor.Halo;
+            vinhetaDoClima = cor.Vinheta;
             // Limite no espaço gamma da URP: branco difuso LDR até 1 não
             // participa. Faróis e sinais com emissão HDR atravessam o limiar.
             weatherBloom.threshold.Override(CostaFotografia.LimiarDoHalo(cor.Limiar, noite));
@@ -815,9 +819,26 @@ namespace CostaLivre
             faixasDeLuz.shadowsEnd.Override(.29f);
             faixasDeLuz.highlightsStart.Override(.62f);
             faixasDeLuz.highlightsEnd.Override(1f);
-            weatherVignette.intensity.Override(cor.Vinheta);
-            weatherVignette.smoothness.Override(.51f);
+            AtualizarLenteDoPlano(contextoAnterior, divididoNaLente, 0f, true);
             if (Extreme) weatherColor.postExposure.Override(0f);
+        }
+
+        private void AtualizarLenteDoPlano(int contexto, bool telaDividida, float dt, bool forcar = false)
+        {
+            if (weatherVolume == null || weatherVolume.weight <= 0f)
+                return;
+            bool podeUsar = CostaFotografia.LenteDeCenaDisponivel(janelaModerna &&
+                !Application.isMobilePlatform && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox,
+                Extreme || MemoriaPressionada || !cameraData.renderPostProcessing,
+                CostaTvSettings.ReduzirClaroes, telaDividida, Preset, PressaoGrafica, contexto);
+            float proximo = CostaFotografia.PesoDaLente(pesoDaLente, podeUsar, contexto == 1, dt);
+            if (!forcar && proximo == pesoDaLente)
+                return;
+            pesoDaLente = proximo;
+            var lente = CostaFotografia.Lente(haloDoClima, vinhetaDoClima, pesoDaLente);
+            weatherBloom.intensity.Override(lente.Halo);
+            weatherVignette.intensity.Override(lente.Vinheta);
+            weatherVignette.smoothness.Override(lente.Borda);
         }
 
         internal void AdaptarExposicao(float exposure, bool cena)
@@ -854,6 +875,8 @@ namespace CostaLivre
                 HarborAtmosphereFeature.ResetCameraHistory(camera);
             }
             contextoAnterior = contexto;
+            divididoNaLente = telaDividida;
+            AtualizarLenteDoPlano(contexto, telaDividida, dt);
             quadroObservado = true;
             ultimoQuadro = quadro;
             vistaAnterior = posicao;

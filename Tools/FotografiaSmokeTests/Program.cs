@@ -41,6 +41,48 @@ for (int t = 1; t <= 100; t++)
 Confere(CostaFotografia.LimiarDoHalo(2f, .01f) == 2f, "Preservar um limiar autoral mais restritivo.");
 Confere(CostaFotografia.LimiarDoHalo(float.NaN, float.NaN) > 1f, "Entrada inválida não produz clarão.");
 
+foreach (bool desktop in valores)
+foreach (bool limite in valores)
+foreach (bool reduzir in valores)
+foreach (bool dupla in valores)
+for (int preset = 0; preset < 5; preset++)
+for (int carga = 0; carga < 7; carga++)
+for (int contexto = -1; contexto < 5; contexto++)
+{
+    bool pode = CostaFotografia.LenteDeCenaDisponivel(desktop, limite, reduzir, dupla, preset, carga, contexto);
+    Confere(pode == (desktop && !limite && !reduzir && !dupla && preset >= 3 && carga == 0 &&
+        contexto is 0 or 1), "Lente só em desktop elegível: jogo ou cena, nunca menu/foto/dividida.");
+    float peso = CostaFotografia.PesoDaLente(.75f, pode, contexto == 1, .025f);
+    Confere(pode ? (contexto == 1 ? peso > .75f : peso < .75f) : peso == 0f, "Transição ou corte imediato.");
+}
+foreach (int fps in new[] { 30, 60, 120, 144 })
+{
+    float peso = 0, dt = 1f / fps;
+    for (int frame = 0; frame < fps; frame++)
+    {
+        float seguinte = CostaFotografia.PesoDaLente(peso, true, true, dt);
+        Confere(seguinte >= peso && seguinte <= 1f, "Entrada sem overshoot.");
+        peso = seguinte;
+        var lente = CostaFotografia.Lente(.15f, .09f, peso);
+        Confere(lente.Halo >= .15f && lente.Halo <= .19f && lente.Vinheta >= .09f &&
+            lente.Vinheta <= .116f && lente.Borda <= .631f, "Pós-processo limitado.");
+    }
+    Confere(peso == 1f, "Lente estabiliza.");
+    for (int frame = 0; frame < fps; frame++)
+    {
+        float seguinte = CostaFotografia.PesoDaLente(peso, true, false, dt);
+        Confere(seguinte <= peso && seguinte >= 0f, "Saída sem pulso.");
+        peso = seguinte;
+    }
+    Confere(peso == 0f && CostaFotografia.Lente(.15f, .09f, peso) == (.15f, .09f, .51f),
+        "Após a cena volta a curva do clima intocada.");
+}
+Confere(CostaFotografia.PesoDaLente(.8f, true, true, .25f) == 0f &&
+    CostaFotografia.PesoDaLente(.8f, true, true, float.NaN) == 0f, "Sem salto após travar ou suspender.");
+Confere(CostaFotografia.Lente(0f, 0f, 1f).Halo == 0f && CostaFotografia.Lente(0f, 0f, 1f).Vinheta == 0f,
+    "Pós desabilitado não ressuscita.");
+Confere(CostaFotografia.Lente(.17f, .08f, float.NaN) == (.17f, .08f, .51f), "Peso inválido é neutro.");
+
 foreach (bool escritorio in valores)
 foreach (bool pleno in valores)
 foreach (bool dividido in valores)

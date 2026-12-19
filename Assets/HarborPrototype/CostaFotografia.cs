@@ -26,6 +26,29 @@ namespace CostaLivre
             return Math.Max(float.IsFinite(padrao) ? padrao : 1f, 1.48f - .22f * tempo);
         }
 
+        // Usa só Bloom/Vignette do volume já instalado. Sem LUT, câmera ou blit novo.
+        internal static bool LenteDeCenaDisponivel(bool escritorio, bool limitado, bool claroes,
+            bool dividido, int perfil, int pressao, int contexto) =>
+            escritorio && !limitado && !claroes && !dividido && perfil >= 3 &&
+            pressao == 0 && (contexto == 0 || contexto == 1);
+
+        internal static float PesoDaLente(float atual, bool disponivel, bool cena, float delta)
+        {
+            if (!disponivel || !float.IsFinite(delta) || delta < 0f || delta > .14f)
+                return 0f;
+            atual = float.IsFinite(atual) ? Math.Clamp(atual, 0f, 1f) : 0f;
+            return Math.Clamp(atual + delta * (cena ? 4f : -3f), 0f, 1f);
+        }
+
+        internal static (float Halo, float Vinheta, float Borda) Lente(float halo, float vinheta, float peso)
+        {
+            peso = float.IsFinite(peso) ? Math.Clamp(peso, 0f, 1f) : 0f;
+            // Zero do preset/acessibilidade é absoluto, não reativa nada.
+            if (halo > 0f) halo *= 1f + .26f * peso;
+            if (vinheta > 0f) vinheta += .025f * peso;
+            return (halo, vinheta, .51f + .12f * peso);
+        }
+
         internal static Borda Antisserrilhado(bool escritorioModerno, bool pleno, bool telaDividida,
             bool dataCameraCompativel, int perfil, int pressao, int escala)
         {

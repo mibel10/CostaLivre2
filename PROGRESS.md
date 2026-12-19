@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 20/01 — Partículas e pós-processamento cinematográfico
+- Poeira de contorno macio, fragmentos facetados e faíscas com cauda mais fina, usando os três emissores existentes. O fade agora muda a transparência sem trocar a forma. As marcas de chão continuam com o desenho anterior. Nenhuma textura, luz, sistema ou passe extra; limites e sequência de emissão preservados para os níveis válidos.
+- Planos cinematográficos em desktop moderno, no Alto/Ultra sem pressão, ganham aumento gradual e limitado do halo e um contorno de lente suave. O jogo devolve o peso ao clima ao sair da cena. Foto, pausa, tela dividida, Android, Xbox, perfil extremo, pressão ou Reduzir Clarões não ativam esse reforço. Mesmo volume, limiar de realce e exposição.
+- 44 testes Python, 203.940 verificações de fotografia, 893.788 emissões de referência comparadas em bancada, seis compilações HLSL e cinco perfis C# de referência. Sem build, imagens do Player ou FPS medido.
+
 ## 19/01 — Materiais PBR, texturas e modelos
 - Tijolo aparente próprio para fachadas selecionadas do porto, da oficina de Calado e do Morro da Maré. A textura antiga de calçada não é mais usada como tijolo. Módulo de 96 × 32 cm com 16 peças desencontradas, juntas, cor e relevo próprios.
 - Três mapas originais de 128 × 128, 74.518 bytes no repositório: albedo sRGB, normal tangente e máscara linear R=metal (zero para barro), G=oclusão, A=brilho. Android, perfil leve do launcher e máquinas com até 4 GiB não carregam a máscara nova. Cor e relevo continuam; o material usa brilho médio. Sem sobrepor o detalhe genérico de concreto no Ultra.

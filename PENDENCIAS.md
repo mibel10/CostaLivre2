@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Efeitos no Player (20/01)
+- Conferir faíscas esticadas, poeira, fragmentos e marcas no jogo e em duas câmeras. Comparar a luz de uma cena no Alto/Ultra e a volta ao gameplay, inclusive após pausa e com Reduzir Clarões.
+- Medir GPU/overdraw no Android e na HD 4400. O shader compilado fora do Unity e a contagem de emissões não medem o custo em frame real.
+
 ## Fachadas no Player (19/01)
 - Conferir o tijolo de perto e a transição para a fachada distante no Morro, na oficina de Calado e no porto. Verificar juntas nos cantos, direção do relevo, contraste do reboco e leitura de dia/noite.
 - Comparar captura e memória das texturas Android com preset reduzido e de PC no Ultra; conferir a importação das três texturas no Unity e o custo real no Android/HD 4400. Geometria e navegação foram verificadas em bancada, não no Player.

@@ -128,6 +128,7 @@ namespace CostaLivre
         private const int JobsPerPage = 6;
 
         internal void SaveGraphicsIfDue() => graphics.SaveIfDue();
+        internal void VincularVistaSecundaria(Camera vista) => graphics?.VincularVistaSecundaria(vista);
         internal bool MemoriaPressionada => graphics?.MemoriaPressionada == true;
         internal int AdaptiveWorldTier => graphics.WorldTier;
         internal int PressaoGrafica => graphics.PressaoGrafica;
@@ -144,9 +145,9 @@ namespace CostaLivre
             float chuva, float noite, int procurado, CostaVehicle veiculo, CostaInteriors interiores, bool telaDividida)
         {
             int anterior = graphics.JanelaMedida;
-            graphics.UpdateAdaptiveResolution(inGameplay);
             bool medindo = benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando;
             bool coletar = CostaDiagnosticoHud.DeveColetar(mostrarDiagnostico, medirGameplay, medindo);
+            graphics.UpdateAdaptiveResolution(inGameplay, coletar || medindo);
             bool amostrar = coletar && graphics.JanelaMedida != anterior;
             // O benchmark acompanha a conexão por quadro; o HUD só a usa na virada de janela.
             bool online = (medindo || amostrar) && sessao?.Online == true;

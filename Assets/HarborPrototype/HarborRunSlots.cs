@@ -46,7 +46,8 @@ namespace CostaLivre
                 return false;
             int anterior = CostaSlots.Atual;
             bool relerSelecao = CostaSlots.SelecaoInsegura;
-            if (relerSelecao && slot != anterior)
+            bool recuperarSelecao = CostaSlots.SelecaoCorrompida;
+            if (relerSelecao && !recuperarSelecao && slot != anterior)
             {
                 // Se a recarga falhar, não restaure uma seleção provisória
                 // sobre a escolha real. Primeiro confirme a leitura na nova cena.
@@ -77,9 +78,24 @@ namespace CostaLivre
                 return false;
             }
             CostaPreferencias.Encerrar();
-            var resultado = slot == anterior
-                ? (cicloDaCena.Recarregar(IniciarRecarga) ? CostaCicloDeCena.Troca.Aceita : CostaCicloDeCena.Troca.Recusada)
-                : cicloDaCena.TrocarSlot(anterior, slot, CostaSlots.Selecionar, IniciarRecarga);
+            CostaCicloDeCena.Troca resultado;
+            if (recuperarSelecao)
+            {
+                if (!CostaSlots.RecuperarSelecao(slot))
+                {
+                    menu.AvisarNoInicio(L("Could not save the selection. Restart to recheck.",
+                        "Não foi possível gravar a seleção. Reinicie para reler."));
+                    return false;
+                }
+                // Não restaure o Espaço 01 provisório quando a cena não reiniciar:
+                // somente a escolha explícita do jogador pode substituir o seletor inválido.
+                resultado = cicloDaCena.Recarregar(IniciarRecarga)
+                    ? CostaCicloDeCena.Troca.Aceita : CostaCicloDeCena.Troca.RestauracaoPendente;
+            }
+            else
+                resultado = slot == anterior
+                    ? (cicloDaCena.Recarregar(IniciarRecarga) ? CostaCicloDeCena.Troca.Aceita : CostaCicloDeCena.Troca.Recusada)
+                    : cicloDaCena.TrocarSlot(anterior, slot, CostaSlots.Selecionar, IniciarRecarga);
             if (resultado != CostaCicloDeCena.Troca.Aceita)
             {
                 // Não reler a seleção aqui: o livro aberto, as preferências e
@@ -182,6 +198,11 @@ namespace CostaLivre
         private bool PodeAbrirSlot()
         {
             if (!IsSinglePlayer || navigationBuild != null) return false;
+            if (CostaSlots.SelecaoInsegura)
+            {
+                menu.AvisarNoInicio(L("Confirm a slot in Saved Games before playing.", "Confirme um espaço em Partidas salvas antes de jogar."));
+                return false;
+            }
             if (jobs.PodeAbrirSlot) return true;
             menu.AvisarNoInicio(L("Save kept. Reopen it in Saved Games or select another slot.",
                 "Save preservado. Reabra em Partidas salvas ou escolha outro espaço."));

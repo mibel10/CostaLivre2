@@ -41,7 +41,8 @@ namespace CostaLivre
         private float nextCapture;
         private int resolution;
         private bool bloqueado;
-        private readonly bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
+        private readonly bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
+            HarborGraphics.PerfilLeveDoLauncher ||
             SystemInfo.systemMemorySize is > 0 and <= 4096;
         internal int Captures { get; private set; }
 

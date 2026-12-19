@@ -80,8 +80,20 @@ namespace CostaLivre
 
         private readonly Transform root;
         private readonly CostaClimaOptico optica;
-        private ParticleSystem rain;
-        private Material rainMaterial;
+        // Camadas de câmera reservadas à chuva local; nenhuma colisão usa estes emissores como alvo.
+        internal const int CamadaChuvaP1 = 9, CamadaChuvaP2 = 10;
+        private const float RainRange = 27f;
+        private sealed class CortinaDaVista
+        {
+            internal ParticleSystem Rain;
+            internal Material Material;
+            internal int Preset = -1, Tier = -1, Level = -1, Cap = -1;
+            internal float Fracao = -1f, ProximaSonda, Cobertura, Abrigo;
+            internal Vector3 CentroAnterior, SondaAnterior;
+        }
+        private readonly CortinaDaVista cortinaP1 = new(), cortinaP2 = new();
+        private float chuvaP2;
+        internal float IntensidadeNaLenteP2 => chuvaP2 * (1f - cortinaP2.Abrigo);
         private readonly CostaSondasDaRua reflexosDeRua = new();
         private readonly CostaReflexosLocais ambientesLeves = new();
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
@@ -93,53 +105,45 @@ namespace CostaLivre
         private static readonly int AguaRegional = Shader.PropertyToID("_CostaAguaRegional");
         private static readonly int Temporal = Shader.PropertyToID("_CostaTemporal");
         private bool semShaderDeChuva;
-        private int rainPreset = -1;
-        private int rainMobileTier = -1;
-        private int rainLevel = -1;
-        private Vector3 priorCenter;
-        private float rainRange;
         private Texture2D lensDrop;
         private bool lightning;
         private float thunderAt = float.PositiveInfinity;
-        private float proximaSondagemAbrigo;
-        private Vector3 ultimaSondagemAbrigo;
-        private float coberturaDoSolo;
         private CostaChuvaOrla chuvaDaOrla;
         private static readonly int SegundoAbrigo = Shader.PropertyToID("_CostaAbrigoB");
         private static readonly int TerceiroAbrigo = Shader.PropertyToID("_CostaAbrigoC");
         private static readonly int TetoShader = Shader.PropertyToID("_CostaAlturas");
         private static readonly int AbrigoShader = Shader.PropertyToID("_CostaAbrigoChuva");
-        internal float AbrigoDaChuva { get; private set; }
+        internal float AbrigoDaChuva => cortinaP1.Abrigo;
 
-        private void AtualizarAbrigo(HarborBlockout art, Vector3 observador, Vector3 olho, CostaVehicle carro, bool ativo)
+        private void AtualizarAbrigo(CortinaDaVista cortina, HarborBlockout art, Vector3 observador, Vector3 olho, CostaVehicle carro, bool ativo)
         {
-            if (!ativo && AbrigoDaChuva <= 0f)
+            if (!ativo && cortina.Abrigo <= 0f)
                 return;
-            if (ativo && (Time.unscaledTime >= proximaSondagemAbrigo ||
-                (observador - ultimaSondagemAbrigo).sqrMagnitude > 1.44f))
+            if (ativo && (Time.unscaledTime >= cortina.ProximaSonda ||
+                (observador - cortina.SondaAnterior).sqrMagnitude > 1.44f))
             {
-                ultimaSondagemAbrigo = observador;
-                proximaSondagemAbrigo = Time.unscaledTime + .14f;
+                cortina.SondaAnterior = observador;
+                cortina.ProximaSonda = Time.unscaledTime + .14f;
                 Vector3 cabeca = observador + Vector3.up * 1.37f;
                 bool abriga = art.AbrigosDaRua(cabeca, olho, out Bounds rua, out Bounds outro);
                 Bounds teto = default;
                 if (Physics.Raycast(cabeca, Vector3.up, out RaycastHit hit, 7f, Physics.DefaultRaycastLayers,
                         QueryTriggerInteraction.Ignore) && (carro == null || !carro.OwnsCollider(hit.collider)))
                     teto = hit.collider.bounds;
-                coberturaDoSolo = abriga || CostaEntregaOrla.AbrigoDaColeta.Contains(cabeca) ||
+                cortina.Cobertura = abriga || CostaEntregaOrla.AbrigoDaColeta.Contains(cabeca) ||
                     teto.size.x > 0f ? .85f : 0f;
-                if (rainMaterial != null)
+                if (cortina.Material != null)
                 {
-                    rainMaterial.SetVector(AbrigoShader, HarborBlockout.Planta(teto));
-                    rainMaterial.SetVector(SegundoAbrigo, HarborBlockout.Planta(rua));
-                    rainMaterial.SetVector(TerceiroAbrigo, HarborBlockout.Planta(outro));
-                    rainMaterial.SetVector(TetoShader, new Vector4(teto.max.y, rua.max.y, outro.max.y, 0));
+                    cortina.Material.SetVector(AbrigoShader, HarborBlockout.Planta(teto));
+                    cortina.Material.SetVector(SegundoAbrigo, HarborBlockout.Planta(rua));
+                    cortina.Material.SetVector(TerceiroAbrigo, HarborBlockout.Planta(outro));
+                    cortina.Material.SetVector(TetoShader, new Vector4(teto.max.y, rua.max.y, outro.max.y, 0));
                 }
             }
             float cabine = carro != null && !carro.IsBike ? (carro.GlassMask == 0 ? 1f : .55f) : 0f;
-            float alvo = ativo ? Mathf.Max(cabine, coberturaDoSolo) : 0f;
-            AbrigoDaChuva = Mathf.MoveTowards(AbrigoDaChuva, alvo, Time.unscaledDeltaTime * 4.8f);
-            if (rainMaterial != null) CostaVehicle.AbrigarCabine(rainMaterial, carro);
+            float alvo = ativo ? Mathf.Max(cabine, cortina.Cobertura) : 0f;
+            cortina.Abrigo = Mathf.MoveTowards(cortina.Abrigo, alvo, Time.unscaledDeltaTime * 4.8f);
+            if (cortina.Material != null) CostaVehicle.AbrigarCabine(cortina.Material, carro);
         }
 
         internal void TickThunder(float? hour, Conditions conditions, CostaEffects effects, CostaHaptics haptics)
@@ -164,7 +168,7 @@ namespace CostaLivre
             haptics.Play(CostaHaptics.Cue.Thunder, .64f);
         }
 
-        internal void DrawLens(float intensity, int preset)
+        internal void DrawLens(float intensity, int preset, Rect? vista = null)
         {
             if (Event.current.type != EventType.Repaint || intensity < .62f || preset == 0)
                 return;
@@ -188,8 +192,10 @@ namespace CostaLivre
             Color previous = GUI.color;
             int count = Application.isMobilePlatform || preset < 3 ? 5 : 12;
             float now = Time.unscaledTime;
-            int largura = Screen.width, altura = Screen.height;
+            var area = vista ?? new Rect(0f, 0f, Screen.width, Screen.height);
+            float largura = area.width, altura = area.height;
             float scale = Mathf.Min(largura, altura) * .055f;
+            if (vista.HasValue) GUI.BeginGroup(area);
             float intensidadeDaLente = Mathf.InverseLerp(.62f, 1f, intensity);
             for (int i = 0; i < count; i++)
             {
@@ -202,6 +208,7 @@ namespace CostaLivre
                 GUI.color = new Color(1f, 1f, 1f, alpha);
                 GUI.DrawTexture(new Rect(x * largura, y * altura, scale, scale * (1f + age)), lensDrop);
             }
+            if (vista.HasValue) GUI.EndGroup();
             GUI.color = previous;
         }
 
@@ -232,7 +239,8 @@ namespace CostaLivre
         }
 
         internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
-            Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo, int pressaoGrafica)
+            Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo, int pressaoGrafica,
+            Camera segunda = null, Vector3? jogadorP2 = null)
         {
             // A frente local não escurece a cidade inteira quando a câmera
             // cruza a Orla. O filme base usa só o clima comum.
@@ -259,78 +267,107 @@ namespace CostaLivre
                 lastWet = wet;
                 art.SetSurfaceWetness(wet);
             }
-            bool chovendo = hour.HasValue && chuvaApresentada > .015f;
-            if (chovendo && rain == null && !semShaderDeChuva)
-                CreateRain();
             bool mobile = Application.isMobilePlatform;
             int tierDeChuva = mobile ? mobileTier : Mathf.Min(4, pressaoGrafica / 2);
-            float campo = chovendo ? CostaAderecosVivos.CampoDeVento(observador, emJogo ? Time.time : Time.unscaledTime) : 0f;
-            var cortina = CostaClimaVisual.Cortina(chovendo ? chuvaApresentada : 0f, campo, mobile, preset, tierDeChuva);
             float noite = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f;
-            // Uma leitura por aplicação, não por quadro: a câmera local pode mudar na tela dividida.
-            Transform vista = camera.transform;
-            Vector3 center = vista.position;
-            AtualizarAbrigo(art, observador, center, carro, emJogo && weather.Rain > .015f);
-            if (rain != null)
+            bool dupla = segunda != null && segunda.isActiveAndEnabled && mundo;
+            Vector3 center = camera.transform.position;
+            Vector3? centro2 = dupla ? jogadorP2 ?? segunda.transform.position : (Vector3?)null;
+            float chuvaAlvoP2 = !dupla ? 0f : Mathf.Max(weather.ChuvaGlobal,
+                CostaClimaVisual.TemporalNaOrla(weather.FrenteDaOrla, centro2.Value.x, centro2.Value.z));
+            chuvaP2 = dupla ? CostaClimaVisual.ChuvaNaCortina(chuvaP2, chuvaAlvoP2, dt, repor) : 0f;
+            bool molha1 = hour.HasValue && chuvaApresentada > .015f;
+            bool molha2 = dupla && chuvaP2 > .015f;
+            float fracao = molha1 && molha2 ? .5f : 1f;
+            // Mantém a mesma soma de partículas e de emissão de uma vista.
+            // Uma região seca não tira metade do orçamento da vista chuvosa.
+            float tempo = emJogo ? Time.time : Time.unscaledTime;
+            float vento1 = molha1 ? CostaAderecosVivos.CampoDeVento(observador, tempo) : 0f;
+            float vento2 = molha2 ? CostaAderecosVivos.CampoDeVento(centro2.Value, tempo) : 0f;
+            var local1 = CostaClimaVisual.Cortina(molha1 ? chuvaApresentada : 0f, vento1, mobile, preset, tierDeChuva);
+            var local2 = CostaClimaVisual.Cortina(molha2 ? chuvaP2 : 0f, vento2, mobile, preset, tierDeChuva);
+            AtualizarCortina(cortinaP1, camera, art, observador, carro, local1, noite, weather.Mist,
+                chuvaApresentada, emJogo && weather.Rain > .015f, hour.HasValue, preset, tierDeChuva, fracao, CamadaChuvaP1);
+            if (dupla)
+                AtualizarCortina(cortinaP2, segunda, art, centro2.Value, null, local2, noite, weather.Mist,
+                    chuvaP2, molha2, true, preset, tierDeChuva, fracao, CamadaChuvaP2);
+            else if (cortinaP2.Rain != null && (cortinaP2.Rain.isPlaying || cortinaP2.Rain.particleCount != 0))
             {
-                int level = cortina.Nivel;
-                var emission = rain.emission;
-                if (rainPreset != preset || rainMobileTier != tierDeChuva)
-                {
-                    rainPreset = preset;
-                    rainMobileTier = tierDeChuva;
-                    rainLevel = -1;
-                    var main = rain.main;
-                    main.maxParticles = cortina.Maximo;
-                    var collision = rain.collision;
-                    // O recorte analítico de tetos e cabines continua em todos os perfis.
-                    collision.enabled = cortina.Colisao;
-                    collision.quality = ParticleSystemCollisionQuality.Low;
-                }
-                if (rainLevel != level)
-                {
-                    rainLevel = level;
-                    emission.rateOverTime = cortina.PorSegundo * level / 48f;
-                    emission.enabled = level > 0;
-                }
-                if (level > 0)
-                {
-                    if ((center - priorCenter).sqrMagnitude > rainRange * rainRange)
-                        rain.Clear();
-                    priorCenter = center;
-                    var vento = rain.velocityOverLifetime;
-                    vento.x = cortina.X;
-                    vento.z = cortina.Z;
-                    rainMaterial.SetVector(Temporal, new Vector4(chuvaApresentada, cortina.Rajada, noite,
-                        Mathf.Clamp01(weather.Mist + chuvaApresentada * .77f)));
-                    // Com 12 m de queda a 20 m/s a cortina antiga ficava atrás
-                    // do carro em alta velocidade. Antecipe sem aumentar a emissão.
-                    Vector3 frente = vista.forward;
-                    frente.y = 0;
-                    Vector3 antecipa = carro == null ? Vector3.zero :
-                        carro.Root.forward * Mathf.Clamp(carro.SignedSpeed * .56f, -6f, 40f);
-                    rain.transform.position = center + Vector3.up * 12 + frente * 4.4f + antecipa -
-                        new Vector3(cortina.X * .6f, 0f, cortina.Z * .6f);
-                    if (!rain.isPlaying)
-                        rain.Play();
-                }
-                // emission.enabled já é falso aqui; isEmitting não detecta o
-                // sistema vazio em loop. Drene na rua e limpe ao sair do mundo.
-                else if (!hour.HasValue && (rain.isPlaying || rain.particleCount != 0))
-                    rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                else if (rain.isPlaying)
-                    rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                cortinaP2.Rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                cortinaP2.Level = -1; // A emissão precisa ser restabelecida ao reconectar.
+                cortinaP2.ProximaSonda = cortinaP2.Abrigo = cortinaP2.Cobertura = 0f;
             }
 
             if (mundo && Mathf.Max(aguaGeral, aguaDaOrla) > .06f && chuvaDaOrla == null)
                 chuvaDaOrla = new CostaChuvaOrla(root);
             chuvaDaOrla?.Atualizar(mundo ? aguaGeral : 0f, mundo ? aguaDaOrla : 0f,
                 mundo ? chuvaGeral : 0f, mundo ? chuvaApresentada : 0f, observador,
-                noite, preset, tierDeChuva, cortina.Rajada, art.PocasDaRua, carro, frota, trafego);
+                noite, preset, tierDeChuva, local1.Rajada, art.PocasDaRua, carro, frota, trafego, centro2, chuvaP2, local2.Rajada);
             UpdateReflections(hour.HasValue, noite, center, preset, mobile, mobileTier, pressaoGrafica, weather);
         }
 
-        private void CreateRain()
+        private void AtualizarCortina(CortinaDaVista estado, Camera camera, HarborBlockout art, Vector3 observador,
+            CostaVehicle carro, (float X, float Z, float Rajada, int Nivel, int Maximo, int PorSegundo, bool Colisao) cortina,
+            float noite, float bruma, float chuva,
+            bool sondar, bool permiteDrenar, int preset, int tier, float fracao, int camada)
+        {
+            int level = cortina.Nivel;
+            if (level > 0 && estado.Rain == null && !semShaderDeChuva)
+                CreateRain(estado, camada);
+            Transform vista = camera.transform;
+            Vector3 center = vista.position;
+            AtualizarAbrigo(estado, art, observador, center, carro, sondar);
+            var rain = estado.Rain;
+            if (rain == null) return;
+            var emission = rain.emission;
+            int maximo = Mathf.Max(1, Mathf.FloorToInt(cortina.Maximo * fracao));
+            if (estado.Cap != maximo)
+            {
+                var main = rain.main;
+                main.maxParticles = maximo;
+                estado.Cap = maximo;
+            }
+            if (estado.Preset != preset || estado.Tier != tier)
+            {
+                estado.Preset = preset;
+                estado.Tier = tier;
+                estado.Level = -1;
+                var collision = rain.collision;
+                collision.enabled = cortina.Colisao;
+                collision.quality = ParticleSystemCollisionQuality.Low;
+            }
+            if (estado.Level != level || estado.Fracao != fracao)
+            {
+                estado.Level = level;
+                estado.Fracao = fracao;
+                emission.rateOverTime = cortina.PorSegundo * level / 48f * fracao;
+                emission.enabled = level > 0;
+            }
+            if (level > 0)
+            {
+                if ((center - estado.CentroAnterior).sqrMagnitude > RainRange * RainRange)
+                    rain.Clear();
+                estado.CentroAnterior = center;
+                var vento = rain.velocityOverLifetime;
+                vento.x = cortina.X;
+                vento.z = cortina.Z;
+                estado.Material.SetVector(Temporal, new Vector4(chuva, cortina.Rajada, noite,
+                    Mathf.Clamp01(bruma + chuva * .77f)));
+                Vector3 frente = vista.forward;
+                frente.y = 0f;
+                Vector3 antecipa = carro == null ? Vector3.zero :
+                    carro.Root.forward * Mathf.Clamp(carro.SignedSpeed * .56f, -6f, 40f);
+                rain.transform.position = center + Vector3.up * 12f + frente * 4.4f + antecipa -
+                    new Vector3(cortina.X * .6f, 0f, cortina.Z * .6f);
+                if (!rain.isPlaying) rain.Play();
+            }
+            else if (!permiteDrenar && (rain.isPlaying || rain.particleCount != 0))
+                rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            else if (rain.isPlaying)
+                rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
+        private void CreateRain(CortinaDaVista estado, int camada)
         {
             Shader shader = Resources.Load<Shader>("Harbor/CoastalRain");
             if (shader == null || !shader.isSupported)
@@ -339,10 +376,11 @@ namespace CostaLivre
                 return;
             }
 
-            GameObject emitter = new GameObject("World rain");
+            GameObject emitter = new GameObject(camada == CamadaChuvaP1 ? "World rain P1" : "World rain P2")
+                { layer = camada };
             emitter.SetActive(false);
             emitter.transform.SetParent(root, false);
-            rain = emitter.AddComponent<ParticleSystem>();
+            var rain = estado.Rain = emitter.AddComponent<ParticleSystem>();
             var main = rain.main;
             main.playOnAwake = false;
             main.useUnscaledTime = true;
@@ -353,8 +391,7 @@ namespace CostaLivre
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var shape = rain.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            rainRange = 27;
-            shape.scale = new Vector3(rainRange, 1, rainRange);
+            shape.scale = new Vector3(RainRange, 1, RainRange);
             var velocity = rain.velocityOverLifetime;
             velocity.enabled = true;
             velocity.space = ParticleSystemSimulationSpace.World;
@@ -375,7 +412,7 @@ namespace CostaLivre
             renderer.velocityScale = 0.016f;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            rainMaterial = new Material(shader);
+            var rainMaterial = estado.Material = new Material(shader);
             Vector3 teto = CostaEntregaOrla.Marquise, tamanho = CostaEntregaOrla.TamanhoMarquise;
             rainMaterial.SetVector("_CostaMarquise", new Vector4(teto.x, teto.z, tamanho.x * .5f, tamanho.z * .5f));
             rainMaterial.SetFloat("_CostaAlturaMarquise", teto.y);
@@ -410,9 +447,10 @@ namespace CostaLivre
 
         internal void Release()
         {
-            if (rain != null)
-                Object.Destroy(rain.gameObject);
-            Object.Destroy(rainMaterial);
+            if (cortinaP1.Rain != null) Object.Destroy(cortinaP1.Rain.gameObject);
+            if (cortinaP2.Rain != null) Object.Destroy(cortinaP2.Rain.gameObject);
+            Object.Destroy(cortinaP1.Material);
+            Object.Destroy(cortinaP2.Material);
             chuvaDaOrla?.Release();
             optica.Liberar();
             Shader.SetGlobalVector(AbrigoShader, Vector4.zero);

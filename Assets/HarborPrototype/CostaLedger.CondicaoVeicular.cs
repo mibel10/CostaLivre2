@@ -1,10 +1,12 @@
 using System;
+using System.Threading.Tasks;
 
 namespace CostaLivre
 {
     internal sealed partial class CostaLedger
     {
         private bool condicaoVeicularSuja;
+        private long revisaoDaCondicao;
 
         internal static CostaCondicaoVeicular.Estado EstadoDaFrota(Account conta, int veiculo) =>
             conta?.condicaoVeicular != null && (uint)veiculo < (uint)conta.condicaoVeicular.Length
@@ -28,6 +30,7 @@ namespace CostaLivre
                 if (!available || !ContainsAccount(conta)) return;
                 conta.condicaoVeicular ??= new CostaCondicaoVeicular.Estado[CostaVehicle.GarageSize];
                 conta.condicaoVeicular[veiculo] = estado.Valido();
+                revisaoDaCondicao++;
                 condicaoVeicularSuja = true;
             }
         }
@@ -39,6 +42,31 @@ namespace CostaLivre
                 if (!condicaoVeicularSuja) return true;
                 if (!available || bankWrite != null || !Write()) return false;
                 condicaoVeicularSuja = false;
+                return true;
+            }
+        }
+
+        internal bool IniciarGravacaoDeRodagem()
+        {
+            lock (gate)
+            {
+                if (!condicaoVeicularSuja) return true;
+                if (!available || bankWrite != null) return false;
+                byte[] bytes;
+                try { bytes = Serializar(); }
+                catch (Exception erro) when (erro is ArgumentException or InvalidOperationException or NotSupportedException)
+                {
+                    return false;
+                }
+                // O snapshot é isolado. Só o I/O roda fora do quadro; um
+                // desgaste novo durante a escrita continua marcado para salvar.
+                long revisao = revisaoDaCondicao;
+                bankWrite = Task.Run(() => GravarBytes(bytes));
+                publishBank = sucesso =>
+                {
+                    if (sucesso && revisaoDaCondicao == revisao)
+                        condicaoVeicularSuja = false;
+                };
                 return true;
             }
         }

@@ -38,7 +38,10 @@ def gerar():
         r"singleViewport = followCamera\.rect;\s*AplicarVistaDaDupla\(\);",
     )
     vista = buscar(origem, r"void AplicarVistaDaDupla\(\)\s*\{[^{}]*\{[^{}]*\}\s*\}")
-    restaurar = buscar(origem, r"if \(followCamera != null\)\s*followCamera\.rect = singleViewport;")
+    mascara = buscar(origem, r"singleCameraMask = followCamera\.cullingMask;\s*"
+                     r"followCamera\.cullingMask =[^;]+;\s*secondCamera\.cullingMask =[^;]+;")
+    restaurar = buscar(origem, r"if \(followCamera != null\)\s*\{\s*"
+                       r"followCamera\.rect = singleViewport;\s*followCamera\.cullingMask = singleCameraMask;\s*\}")
     sair = buscar(
         origem,
         r"if \(ReferenceEquals\(HarborAtmosphereFeature\.SplitScreenCamera, secondCamera\)\)\s*"
@@ -51,19 +54,21 @@ using UnityEngine.Rendering.Universal;
 namespace CostaLivre
 {{
     static class HarborMenu {{ internal static bool DuplaLadoALado; }}
+    static class HarborWeather {{ internal const int CamadaChuvaP1 = 9, CamadaChuvaP2 = 10; }}
     static class Ligacoes
     {{
         static readonly int Mist = Shader.PropertyToID("_CostaMist");
-        internal static Rect Dividir(Camera followCamera, Camera secondCamera, bool ladoALado)
+        internal static Rect Dividir(Camera followCamera, Camera secondCamera, bool ladoALado, out int singleCameraMask)
         {{
             HarborMenu.DuplaLadoALado = ladoALado;
             Rect singleViewport;
+            {mascara}
             {split}
             return singleViewport;
 
             {vista}
         }}
-        internal static void Sair(Camera followCamera, Camera secondCamera, Rect singleViewport)
+        internal static void Sair(Camera followCamera, Camera secondCamera, Rect singleViewport, int singleCameraMask)
         {{
             {restaurar}
             {sair}

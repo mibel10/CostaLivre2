@@ -206,8 +206,8 @@ namespace CostaLivre
                     jobs.Ledger.RegistrarCondicaoVeicular(jobs.Account, indiceCarroP2, condicao);
                     if (Time.unscaledTime >= proximaGravacaoVeicular)
                     {
-                        proximaGravacaoVeicular = Time.unscaledTime + 18f;
-                        jobs.Ledger.GravarCondicaoVeicular();
+                        proximaGravacaoVeicular = Time.unscaledTime +
+                            (jobs.Ledger.IniciarGravacaoDeRodagem() ? 18f : 1f);
                     }
                 }
             }

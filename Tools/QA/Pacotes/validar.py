@@ -69,7 +69,17 @@ def desktop(pasta, plataforma):
     for nome in (executavel, motor):
         with arquivo(pasta / nome).open("rb") as fluxo:
             imagem_nativa(fluxo, nome, "PE64" if windows else "x86_64")
-    arquivo(pasta / "CostaLivre2_Data/globalgamemanagers")
+    dados = pasta / "CostaLivre2_Data"
+    arquivo(dados / "globalgamemanagers")
+    # Standalone do projeto sai em Mono nos dois sistemas. Os diretórios
+    # correspondem às saídas do Unity Editor neste perfil, não ao SDK do host.
+    assembly = arquivo(dados / "Managed/Assembly-CSharp.dll")
+    with assembly.open("rb") as fluxo:
+        exigir(fluxo.read(2) == b"MZ", f"Assembly Mono inválido: {assembly.name}")
+    runtime = arquivo(pasta / ("MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll" if windows else
+                               "CostaLivre2_Data/MonoBleedingEdge/x86_64/libmonobdwgc-2.0.so"))
+    with runtime.open("rb") as fluxo:
+        imagem_nativa(fluxo, runtime.name, "PE64" if windows else "x86_64")
     if not windows:
         exigir((pasta / executavel).stat().st_mode & 0o111, "Binário Linux sem bit de execução.")
 
@@ -90,14 +100,21 @@ def entrada(partes, nome):
     return partes[nome]
 
 
+def metadados_il2cpp(pacote, partes, nome):
+    with pacote.open(entrada(partes, nome)) as fluxo:
+        exigir(fluxo.read(4) == b"\xaf\x1b\xb1\xfa",
+               f"Metadados IL2CPP inválidos: {nome}")
+
+
 def android(pasta):
     # O perfil Android do projeto é APK independente, IL2CPP ARM64.
     with ZipFile(arquivo(pasta / "CostaLivre2.apk")) as apk:
         partes = membros(apk)
         for nome in partes:
             recusar_chave(nome)
-        for nome in ("AndroidManifest.xml", "classes.dex"):
+        for nome in ("AndroidManifest.xml", "classes.dex", "assets/bin/Data/globalgamemanagers"):
             entrada(partes, nome)
+        metadados_il2cpp(apk, partes, "assets/bin/Data/Managed/Metadata/global-metadata.dat")
         for nome in ("lib/arm64-v8a/libunity.so", "lib/arm64-v8a/libil2cpp.so"):
             with apk.open(entrada(partes, nome)) as fluxo:
                 imagem_nativa(fluxo, nome, "ARM64")
@@ -122,10 +139,7 @@ def nomes_appx(partes):
     return indice
 
 
-def validar_player_unity_appx(appx, carga, manifesto):
-    # WinMD expõe metadados, não contém o motor. Valide a DLL real e o
-    # registro usado na ativação WinRT antes que o pacote chegue ao console.
-    nome = "UnityPlayer.dll"
+def dll_nativa_appx(appx, carga, nome):
     dll = entrada(carga, nome)
     with appx.open(dll) as fluxo:
         dos = fluxo.read(64)
@@ -140,6 +154,11 @@ def validar_player_unity_appx(appx, carga, manifesto):
                and flags & 0x2002 == 0x2002,
                f"Não é uma DLL PE32+ x64 válida: {nome}")
 
+def validar_player_unity_appx(appx, carga, manifesto):
+    # WinMD expõe metadados, não contém o motor. Valide a DLL real e o
+    # registro usado na ativação WinRT antes que o pacote chegue ao console.
+    nome = "UnityPlayer.dll"
+    dll_nativa_appx(appx, carga, nome)
     registros = []
     for extensao in manifesto.iterfind(".//{*}Extension"):
         if extensao.get("Category") != "windows.activatableClass.inProcessServer":
@@ -150,6 +169,59 @@ def validar_player_unity_appx(appx, carga, manifesto):
                     registros.append([p.text for p in servidor.findall("{*}Path")])
     exigir(len(registros) == 1 and registros[0] == [nome],
            f"Manifesto precisa registrar UnityPlayer.AppCallbacks para {nome} exatamente uma vez.")
+
+
+def xml_appx(pacote, partes):
+    manifesto = entrada(partes, "AppxManifest.xml")
+    exigir(manifesto.file_size <= 8 * 1024**2, "Manifesto UWP grande demais.")
+    return ElementTree.fromstring(pacote.read(manifesto))
+
+
+def versao_appx(texto):
+    partes = texto.split(".")
+    exigir(len(partes) == 4 and all(p.isascii() and p.isdecimal() and len(p) <= 5 for p in partes),
+           f"Versão UWP inválida: {texto!r}")
+    versao = tuple(map(int, partes))
+    exigir(all(p <= 65535 for p in versao), f"Versão UWP inválida: {texto!r}")
+    return versao
+
+
+def validar_dependencias_appx(pacote_jogo, manifesto, arquitetura):
+    # Confira só as dependências declaradas pelo pacote. TargetDeviceFamily é
+    # requisito do SO, não um APPX. Não adivinhe o nome do VCLibs nem force uma versão.
+    requisitos = manifesto.findall("{*}Dependencies/{*}PackageDependency")
+    if not requisitos:
+        return
+    framework = []
+    diretorios = [p for p in pacote_jogo.parent.iterdir()
+                  if p.is_dir() and p.name.casefold() == "dependencies"]
+    for diretorio in diretorios:
+        for caminho in diretorio.rglob("*"):
+            if not caminho.is_file() or caminho.suffix.casefold() not in (".appx", ".msix"):
+                continue
+            with ZipFile(arquivo(caminho)) as pacote:
+                partes = membros(pacote)
+                nomes_appx(partes)
+                doc = xml_appx(pacote, partes)
+                identidade = doc.find("{*}Identity")
+                exigir(identidade is not None, f"Dependência sem identidade: {caminho.name}")
+                props = doc.find("{*}Properties/{*}Framework")
+                if props is None or (props.text or "").strip().casefold() != "true":
+                    continue
+                if identidade.get("ProcessorArchitecture", "neutral").casefold() not in (arquitetura, "neutral"):
+                    continue
+                entrada(partes, "AppxSignature.p7x")
+                entrada(partes, "AppxBlockMap.xml")
+                exigir(pacote.testzip() is None, f"Dependência corrompida: {caminho.name}")
+                framework.append((identidade.get("Name"), identidade.get("Publisher"),
+                                  versao_appx(identidade.get("Version", ""))))
+    for requisito in requisitos:
+        nome = requisito.get("Name")
+        publicador = requisito.get("Publisher")
+        minima = versao_appx(requisito.get("MinVersion", "0.0.0.0"))
+        exigir(nome and any(n == nome and (not publicador or p == publicador) and v >= minima
+                            for n, p, v in framework),
+               f"Dependência APPX ausente ou incompatível: {nome or '(sem nome)'} {arquitetura}.")
 
 
 def xbox(pasta):
@@ -163,9 +235,7 @@ def xbox(pasta):
         partes = membros(appx)
         for nome in ("AppxBlockMap.xml", "AppxSignature.p7x"):
             entrada(partes, nome)
-        manifesto = entrada(partes, "AppxManifest.xml")
-        exigir(manifesto.file_size <= 8 * 1024**2, "Manifesto UWP grande demais.")
-        doc = ElementTree.fromstring(appx.read(manifesto))
+        doc = xml_appx(appx, partes)
         identidade = doc.find("{*}Identity")
         exigir(identidade is not None and identidade.get("Name") == "CostaLivre2"
                and identidade.get("ProcessorArchitecture", "").lower() == "x64",
@@ -178,6 +248,11 @@ def xbox(pasta):
             with appx.open(entrada(carga, nome)) as fluxo:
                 imagem_nativa(fluxo, nome, "PE64")
         validar_player_unity_appx(appx, carga, doc)
+        for nome in ("GameAssembly.dll", "baselib.dll"):
+            dll_nativa_appx(appx, carga, nome)
+        entrada(carga, "Data/globalgamemanagers")
+        metadados_il2cpp(appx, carga, "Data/il2cpp_data/Metadata/global-metadata.dat")
+        validar_dependencias_appx(jogos[0], doc, "x64")
         exigir(appx.testzip() is None, "Integridade do ZIP do Xbox falhou.")
 
 

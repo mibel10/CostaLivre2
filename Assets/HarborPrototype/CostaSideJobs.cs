@@ -49,7 +49,7 @@ namespace CostaLivre
     internal sealed partial class CostaSideJobs
     {
         internal enum JobType { None, Taxi, Delivery, PrivateDriver }
-        internal enum Notice { None, TaxiStarted, DeliveryStarted, Boarded, LeftTaxi, TimedOut, Paid, SaveFailed, PrivateStarted, PassengerCancelled }
+        internal enum Notice { None, TaxiStarted, DeliveryStarted, Boarded, LeftTaxi, TimedOut, Paid, SaveFailed, PrivateStarted, PassengerCancelled, InterruptedConnection }
 
         [Serializable]
         internal sealed class View
@@ -641,6 +641,8 @@ namespace CostaLivre
                 "Encomenda coletada! Pare no ponto antes do tempo acabar."),
             Notice.PrivateStarted => L("Private shift started! Pick up the client and drive smoothly.",
                 "Serviço particular iniciado! Busque o cliente e dirija com suavidade."),
+            Notice.InterruptedConnection => L("Transport job cancelled: connection lost.",
+                "Serviço de transporte cancelado: conexão perdida."),
             Notice.PassengerCancelled => L("The client ended the ride: not comfortable enough.",
                 "O cliente encerrou a corrida: condução desconfortável."),
             Notice.Boarded => L("Passenger aboard! Drive to the destination.", "Passageiro embarcou! Siga para o destino."),

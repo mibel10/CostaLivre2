@@ -65,8 +65,10 @@ namespace CostaLivre
         private System.Action<int, string> alarmeSilencioso;
         private System.Action<int> danoSeguranca;
         private System.Action alertaFurtivo;
-        private System.Action<int, int, string> territorioMudou;
-        private System.Action<int, string> rendaTerritorio;
+        private System.Func<int, int, string, bool> territorioMudou;
+        private System.Func<int, string, bool> rendaTerritorio;
+        private System.Func<int, bool> gravarEncontroDeRua, gravarSaqueDoBlindado;
+        private System.Func<CostaEmpireSave, int, bool> gravarCicloDoImperio;
         private CostaLivingWorld livingWorld;
         private readonly CostaDiretorEventos diretorEventos = new CostaDiretorEventos();
         private CostaEventosMundo eventosMundo;
@@ -212,6 +214,7 @@ namespace CostaLivre
         private float proximaAderencia;
         private float nextStreetLightUpdate;
         private Vector3 lastStreetLightViewer;
+        private Vector3? lastStreetLightViewerP2;
         private int lastStreetLightBudget = -1;
         private CostaScore score;
         private readonly CostaTransitions transitions = new();
@@ -409,18 +412,24 @@ namespace CostaLivre
             alertaFurtivo = () => StartPursuit(0.4f, combat: true);
             territorioMudou = (mask, bonus, message) =>
             {
-                jobs.Ledger.SaveTerritoryState(jobs.Account, mask);
-                if (bonus > 0)
-                    jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, bonus);
+                if (!jobs.Ledger.SaveTerritoryState(jobs.Account, mask, bonus: bonus))
+                    return false;
                 worldInteractive?.AddReputation(player.transform.position, 45);
                 effects.Play(bonus > 0 ? Cue.Reward : Cue.Alert);
                 ShowWorldNotice(message);
+                return true;
             };
             rendaTerritorio = (income, message) =>
             {
-                jobs.Ledger.SaveTerritoryState(jobs.Account, territories.PlayerMask(), income);
+                if (!jobs.Ledger.SaveTerritoryState(jobs.Account, territories.PlayerMask(), income))
+                    return false;
                 ShowWorldNotice(message);
+                return true;
             };
+            gravarEncontroDeRua = valor => jobs.Ledger.ApplyLeonidaState(jobs.Account, valor, 0, CostaLedger.Operation.Reward);
+            gravarSaqueDoBlindado = valor => jobs.Ledger.ApplyLeonidaState(jobs.Account, valor, 0, CostaLedger.Operation.ArmoredLoot);
+            gravarCicloDoImperio = (estado, valor) =>
+                jobs.Ledger.ApplyEmpire(jobs.Account, estado, valor, 0, CostaLedger.Operation.Launder, toBank: true);
             deploy = () => WithWorld(StartRun);
             resume = ResumeRun;
             continueTitle = ContinueFromTitle;
@@ -733,13 +742,27 @@ namespace CostaLivre
                 !Physics.Linecast(followCamera.transform.position, alvo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
-        private void AplicarPerfilProtagonistaAtual()
+        private bool AplicarPerfilProtagonistaAtual(CostaDuoSave troca)
         {
-            var duo = jobs?.Account?.duo;
-            if (duo?.profiles == null) return;
-            var p = duo.profiles[duo.activeIndex];
+            if (troca?.profiles == null) return false;
+            var p = troca.profiles[troca.activeIndex];
+            var ponto = new CostaCheckpoint { position = new Vector3(p.x, p.y, p.z) };
+            if (!EncontrarVagaSalva(ponto, out Vector3 destino))
+            {
+                ShowWorldNotice(L("No safe spot for this character.", "Não há um local seguro para este personagem."));
+                return false;
+            }
+            p.x = destino.x;
+            p.y = destino.y;
+            p.z = destino.z;
+            if (!jobs.Ledger.SalvarTrocaDeProtagonista(jobs.Account, troca))
+            {
+                ShowWorldNotice(L("Could not save the switch. Try again.", "Não foi possível salvar a troca. Tente de novo."));
+                return false;
+            }
             player.enabled = false;
-            player.transform.position = new Vector3(p.x, p.y, p.z);
+            player.transform.position = destino;
+            airbornePeak = destino.y;
             player.enabled = true;
             yaw = p.yaw;
             playerModel.rotation = Quaternion.Euler(0f, yaw, 0f);
@@ -749,25 +772,28 @@ namespace CostaLivre
             encounter?.SetHealth(p.health);
             if (p.equippedWeapon >= 0 && p.equippedWeapon < HarborArsenal.WeaponNames.Length && OwnsWeapon(p.equippedWeapon))
                 arsenal?.Select(p.equippedWeapon);
-            int deltaCash = p.pocketCash - jobs.Account.cash;
-            if (deltaCash != 0)
-                jobs.Ledger.ApplyLeonidaState(jobs.Account, deltaCash, 0, CostaLedger.Operation.Reward);
             ShowWorldNotice(L($"Switched to {p.name}", $"Trocou para {p.name}"));
+            return true;
         }
 
         private void DescansarNoMotel(int motelIdx)
         {
             var acc = jobs?.Account;
             if (acc == null) return;
-            if (!jobs.Ledger.ApplyLeonidaState(acc, -CostaMotels.StayPrice, 0, CostaLedger.Operation.MotelStay))
+            if (acc.cash < CostaMotels.StayPrice)
             {
                 ShowWorldNotice(L("Insufficient funds for Motel.", "Saldo insuficiente para o Motel."));
                 return;
             }
-            acc.motelsMask |= 1 << motelIdx;
+            double horario = soloDaySeconds + 6d * 3600d;
+            if (!jobs.Ledger.RegistrarEstadia(acc, motelIdx, CostaMotels.StayPrice, encounter.MaximumHealth, MaxStamina, horario))
+            {
+                ShowWorldNotice(L("Could not save the stay. Try again.", "Não foi possível salvar a estadia. Tente de novo."));
+                return;
+            }
             encounter.RestoreHealth(encounter.MaximumHealth);
             stamina = MaxStamina;
-            soloDaySeconds += 6d * 3600d;
+            soloDaySeconds = horario;
             if (wantedLevel > 0 && policeSystem != null && !policeSystem.AlgumPolicialVendo())
             {
                 policeSystem.ReduzirEstrelasPorFuga(ref wantedLevel, 1);
@@ -783,11 +809,9 @@ namespace CostaLivre
             if (empireSystem == null || jobs?.Account?.empire == null) return;
             bool hasHacker = crewSystem?.TemHackerAtivo == true;
             if (empireSystem.TickRuntime(Time.deltaTime, player.transform.position, jobs.Account.empire, hasHacker,
-                out int cleanGain, out int raidStarted, out int raidEnded, out bool raidDefended, out int raidBonus, out int dmg))
+                gravarCicloDoImperio, out int cleanGain, out int raidStarted, out int raidEnded,
+                out bool raidDefended, out int raidBonus, out int dmg))
             {
-                int totalClean = cleanGain + (raidDefended ? raidBonus : 0);
-                jobs.Ledger.ApplyEmpire(jobs.Account, jobs.Account.empire, totalClean, 0,
-                    CostaLedger.Operation.Launder, toBank: true);
                 if (cleanGain > 0)
                     ShowWorldNotice(L($"Laundered +${cleanGain:N0} to bank!", $"Lavagem concluiu +${cleanGain:N0} no banco!"));
                 if (raidStarted >= 0)
@@ -1668,6 +1692,8 @@ namespace CostaLivre
 
         private void SelecionarControleParaDicas(Gamepad pad)
         {
+            if (P1VinculadoLocal && (VinculoLocalUsaTeclado || pad != ControleVinculadoLocal))
+                return;
             ultimaSelecaoDeControle = Time.unscaledTime;
             amostrasIntencionaisDeMouse = 0;
             CostaUi.RegistrarEntrada(CostaUi.Origem.Controle);
@@ -1683,7 +1709,7 @@ namespace CostaLivre
         {
             if (!Application.isFocused)
                 return;
-            if (P1VinculadoLocal && DuplaDeDesktop)
+            if (P1VinculadoLocal)
             {
                 // No 2P, mexer o mouse sobre o menu não muda o dispositivo
                 // de gameplay, a navegação por controle nem o P1 da retomada.
@@ -2597,7 +2623,8 @@ namespace CostaLivre
                 HarborWeather.FilmeDaRua(weather.Rain, weather.Wet), carroComVidro, calorNaRua);
             harbor.FiltrarTexturasDaPista(3 - QualitySettings.globalTextureMipmapLimit, menu.PressaoGrafica);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
-                observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica);
+                observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica, secondCamera,
+                secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset,
                 CostaClimaVisual.CenaDoMar(inMenu, pauseMenu, rede, suspendedCampaign != null));
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
@@ -2619,19 +2646,29 @@ namespace CostaLivre
             atmosphere.AtualizarOpticaDoClima(hour, weather, followCamera, car, menu.GraphicsPreset,
                 menu.PressaoGrafica, !inMenu && worldReady, opticaDaCena.MiragemAtiva);
             Vector3 viewerPos = followCamera.transform.position;
+            Vector3? viewerPosP2 = secondCamera != null && secondCamera.isActiveAndEnabled
+                ? secondCamera.transform.position : (Vector3?)null;
             if (cars != null)
                 foreach (var veiculo in cars)
-                    if (veiculo != null && (veiculo.Root.position - viewerPos).sqrMagnitude < 35f * 35f)
+                {
+                    if (veiculo == null) continue;
+                    Vector3 posicao = veiculo.Root.position;
+                    if ((posicao - viewerPos).sqrMagnitude < 35f * 35f ||
+                        viewerPosP2.HasValue && (posicao - viewerPosP2.Value).sqrMagnitude < 35f * 35f)
                         veiculo.AtualizarPainel(weather.Rain);
+                }
             int lightBudget = menu.StreetLightBudget;
             if (Time.unscaledTime >= nextStreetLightUpdate || lightBudget != lastStreetLightBudget
-                || (viewerPos - lastStreetLightViewer).sqrMagnitude > 6.25f)
+                || (viewerPos - lastStreetLightViewer).sqrMagnitude > 6.25f
+                || viewerPosP2.HasValue != lastStreetLightViewerP2.HasValue
+                || viewerPosP2.HasValue && (viewerPosP2.Value - lastStreetLightViewerP2.GetValueOrDefault()).sqrMagnitude > 6.25f)
             {
                 nextStreetLightUpdate = Time.unscaledTime + 0.16f;
                 lastStreetLightViewer = viewerPos;
+                lastStreetLightViewerP2 = viewerPosP2;
                 lastStreetLightBudget = lightBudget;
                 float noiteDasRuas = LuzDaRuaDuranteApagao(night, viewerPos);
-                harbor.UpdateStreetLights(noiteDasRuas, viewerPos, lightBudget, menu.SombrasDePoste);
+                harbor.UpdateStreetLights(noiteDasRuas, viewerPos, lightBudget, menu.SombrasDePoste, viewerPosP2);
                 IluminarOrla(noiteDasRuas, viewerPos, menu.GraphicsPreset);
             }
             float grip = CostaClimaVisual.Aderencia(pista, 0f, 0f, 0f);
@@ -2961,13 +2998,14 @@ namespace CostaLivre
                         jobs?.Account?.crew, session.Online, effects);
                     if (car == null && !pausedForFocus && !deathScreen.BlocksGameplay)
                     {
-                        if (switchKey.WasPressedThisFrame())
-                            duoSystem.OpenWheel(jobs.Account.duo.activeIndex);
+                        if (switchKey.WasPressedThisFrame() && grounded && prisao?.Ativa != true &&
+                            jobs.Account.duo is { } protagonista)
+                            duoSystem.OpenWheel(protagonista.activeIndex);
                         if (duoSystem.WheelOpen)
                             duoSystem.HandleWheelInput(move.ReadValue<Vector2>());
                         if (switchKey.WasReleasedThisFrame())
-                            duoSystem.CloseWheel(true, jobs.Account.duo, player.transform.position, yaw,
-                                encounter.Health, arsenal.Slot, jobs.Account.cash, effects, AplicarPerfilProtagonistaAtual);
+                            duoSystem.CloseWheel(grounded && prisao?.Ativa != true, jobs.Account.duo, player.transform.position, yaw,
+                                encounter.Health, arsenal.Slot, effects, AplicarPerfilProtagonistaAtual);
                     }
                 }
             }
@@ -3038,15 +3076,16 @@ namespace CostaLivre
                         }
 
                         armoredTruck?.Tick(Time.deltaTime);
+                        AtualizarSaqueDoBlindado();
                         if (cityMap != null)
                             cityMap.ArmoredTruckPoint = armoredTruck is { Active: true } ? armoredTruck.Position : null;
 
                         streetEncounters.Tick(Time.time, player.transform.position, out string encAnnouncement);
                         if (!string.IsNullOrEmpty(encAnnouncement))
                             ShowWorldNotice(encAnnouncement);
-                        if (streetEncounters.TryResolve(player.transform.position, out int encCash, out int fameDelta, out string encNotice))
+                        if (streetEncounters.TryResolve(player.transform.position, Time.time, gravarEncontroDeRua,
+                            out _, out int fameDelta, out string encNotice))
                         {
-                            jobs.Ledger.ApplyLeonidaState(jobs.Account, encCash, 0, CostaLedger.Operation.Reward);
                             CostaBodyStats.AddRespect(jobs.Account.bodyStats, 2);
                             orlaGram.RegisterEvent(jobs.Account.orlaGram, "#StreetHero", fameDelta,
                                 "@orla_watch", "Action on the streets of Santa Luz!", "Movimento intenso nas ruas de Santa Luz!");
@@ -3358,7 +3397,7 @@ namespace CostaLivre
                 return;
             }
             bool travaDeAcaoAPe = CostaRoll.BlocksFootActions(rollClock, Sliding);
-            if (car == null && !travaDeAcaoAPe && bindings.ApertouAtalhoFixo(Key.G))
+            if (car == null && !travaDeAcaoAPe && ApertouAtalhoFixoP1(Key.G))
             {
                 SummonOwnedVehicle(FindFirstOwnedVehicle());
             }
@@ -3433,7 +3472,8 @@ namespace CostaLivre
                     shoulderSide = cameraAPe.Trocar(Time.unscaledTime, shoulderSide);
             }
             AtualizarPorto();
-            city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes);
+            city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes,
+                segundo: secondCamera != null && secondCamera.isActiveAndEnabled ? secondCamera.transform.position : (Vector3?)null);
             city.UpdateHouseDoors(jobs, session.Online);
             if (AtualizarCeu22()) return;
             bool interaction = !travaDeAcaoAPe && Pressed(interact, TouchControl.Use);
@@ -3539,11 +3579,16 @@ namespace CostaLivre
             if (!session.Online && interaction && car == null && NearbyVehicle() is CostaVehicle trunkCar &&
                 CostaTrunkSystem.IsAtTrunk(player.transform.position, trunkCar))
             {
-                int nextWeapon = CostaTrunkSystem.SwapNextHeavy(jobs.Account.weapons, ref jobs.Account.trunkMask, arsenal.Slot);
+                int mascara = jobs.Account.trunkMask;
+                int nextWeapon = CostaTrunkSystem.SwapNextHeavy(jobs.Account.weapons, ref mascara, arsenal.Slot);
                 if (nextWeapon >= 0)
                 {
+                    if (!jobs.Ledger.AplicarPortaMalas(jobs.Account, mascara))
+                    {
+                        ShowWorldNotice(L("Could not save the trunk. Try again.", "Não foi possível salvar o porta-malas. Tente de novo."));
+                        return;
+                    }
                     arsenal.Select(nextWeapon);
-                    jobs.Ledger.ApplyLeonidaState(jobs.Account, 0, 0, CostaLedger.Operation.Workshop);
                     effects.Play(Cue.Equip, 0.35f);
                     ShowWorldNotice(L($"Equipped {HarborArsenal.WeaponNames[nextWeapon]} from trunk",
                         $"Equipou {HarborArsenal.WeaponNames[nextWeapon]} do porta-malas"));
@@ -3766,7 +3811,7 @@ namespace CostaLivre
                     engineThrottle = steering.y;
                     float previousSpeed = car.Speed;
                     if (!session.Online && !car.IsBike && Time.unscaledTime >= buzinaEm &&
-                        (Pressed(buzina, TouchControl.Use) || bindings.ApertouAtalhoFixo(Key.J)))
+                        (Pressed(buzina, TouchControl.Use) || ApertouAtalhoFixoP1(Key.J)))
                     {
                         buzinaEm = Time.unscaledTime + .65f;
                         effects.PlayAt(Cue.Buzina, car.Root.position, .72f);
@@ -4251,8 +4296,11 @@ namespace CostaLivre
                 ? EstadoBanco.capitulo : -1);
             if (!session.Online && !session.Hosting && !session.Connecting && running && overlay != FieldOverlay.Elevator)
             {
-                interiors.ObserveDoor(player.transform.position, Time.unscaledTime,hour);
-                interiors.Step(Time.unscaledTime,delta);
+                float agora = Time.unscaledTime;
+                interiors.ObserveDoor(player.transform.position, agora, hour);
+                if (secondPlayer != null)
+                    interiors.ObserveDoor(secondPlayer.transform.position, agora, hour);
+                interiors.Step(agora, delta);
             }
             if (!session.Hosting)
                 interiors.Present(delta,!session.Online,effects,followCamera.transform.position);
@@ -5081,7 +5129,10 @@ namespace CostaLivre
                 score.CombatBlend, fala, palcoOcupado,
                 suspenderSirenes || retomandoSirenes || policeSystem?.TemSireneAtiva == true);
             harbor.Damage.Animate();
-            harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQualityEfetiva, !quiet && cinematics?.Active != true, car,
+            // A captura e a sua projeção no material só pertencem a uma vista.
+            // Na dupla mantenha o reflexo estático, sem mostrar a perspectiva do P1 ao P2.
+            harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQualityEfetiva,
+                !quiet && cinematics?.Active != true && secondCamera == null, car,
                 sobPressao: menu.AdiarPreviaDoSave);
         }
 
@@ -5251,7 +5302,7 @@ namespace CostaLivre
                 arsenal.Select(arsenal.Slot == HarborArsenal.Knife ? -1 : HarborArsenal.Knife);
             }
             else if (holsterKey.WasPressedThisFrame() || touch.Pressed(TouchControl.Holster) ||
-                bindings.ApertouAtalhoFixo(Key.Digit0))
+                ApertouAtalhoFixoP1(Key.Digit0))
             {
                 arsenal.Select(-1);
             }
@@ -6104,6 +6155,17 @@ namespace CostaLivre
                 RegisterCombatHit(kill);
         }
 
+        private void AtualizarSaqueDoBlindado()
+        {
+            if (armoredTruck == null || !armoredTruck.ConfirmarSaque(jobs.Account.bodyStats?.respect ?? 10,
+                effects, gravarSaqueDoBlindado, out string truckNotice))
+                return;
+            orlaGram.RegisterEvent(jobs.Account.orlaGram, "#ArmoredHeist", 18,
+                "@vice_breaking", "Armored truck hit on the coastal highway!", "Carro-forte assaltado na rodovia costeira!");
+            StartPursuit(0.2f, combat: true, nivelDaMissao: 3);
+            ShowWorldNotice(truckNotice);
+        }
+
         private void ResolveSoloHit(RaycastHit hit, int damage, bool primary)
         {
             if (session.Online) return; // Acertos e reações online são decididos uma vez no host.
@@ -6113,16 +6175,8 @@ namespace CostaLivre
                 arsenal.ShowHit(territorialKill, comReacao: false);
                 return;
             }
-            if (armoredTruck != null && armoredTruck.TryDamageRear(hit.point, damage,
-                jobs?.Account?.bodyStats?.respect ?? 10, effects, out int truckLoot, out string truckNotice))
-            {
-                jobs.Ledger.ApplyLeonidaState(jobs.Account, truckLoot, 0, CostaLedger.Operation.ArmoredLoot);
-                orlaGram.RegisterEvent(jobs.Account.orlaGram, "#ArmoredHeist", 18,
-                    "@vice_breaking", "Armored truck hit on the coastal highway!", "Carro-forte assaltado na rodovia costeira!");
-                StartPursuit(0.2f, combat: true, nivelDaMissao: 3);
-                ShowWorldNotice(truckNotice);
+            if (armoredTruck?.TryDamageRear(hit.point, damage, effects) == true)
                 return;
-            }
             if (HitGuard(hit.collider, damage))
                 return;
             CostaNpcReactions npc = hit.collider != null ? hit.collider.GetComponentInParent<CostaNpcReactions>() : null;
@@ -6216,7 +6270,8 @@ namespace CostaLivre
             return false;
         }
 
-        private void StartPursuit(float delay, bool combat = false, int nivelDaMissao = 0, Vector3? origemDoCrime = null)
+        private void StartPursuit(float delay, bool combat = false, int nivelDaMissao = 0, Vector3? origemDoCrime = null,
+            bool crimeP2 = false)
         {
             if (session.Online || state == RunState.Delivered || state == RunState.Caught)
                 return;
@@ -6235,8 +6290,10 @@ namespace CostaLivre
                     jobs.Ledger.ApplyExtraWorkshop(jobs.Account, carIdx, nextExtras, 0);
                 }
             }
+            alvoPolicialP2 = crimeP2 ? secondPlayer : null;
             Vector3 localDoCrime = origemDoCrime ?? player.transform.position;
-            policeSystem?.RegistrarOcorrencia(localDoCrime, wantedLevel, delay, origemDoCrime.HasValue ? null : car);
+            policeSystem?.RegistrarOcorrencia(localDoCrime, wantedLevel, delay,
+                alvoPolicialP2 != null ? carroP2 : origemDoCrime.HasValue ? null : car);
             witnessPhone.OnCrimeCommitted(localDoCrime);
             nextCrime = Time.time + 6f;
             if (wantedLevel > anterior)
@@ -6257,9 +6314,14 @@ namespace CostaLivre
             pursuitPeak = Mathf.Max(pursuitPeak, wantedLevel);
             if (wantedLevel >= 5)
                 siegeSeconds += Time.deltaTime;
-            bool active = policeSystem.Update(player.transform.position, car,
-                rollClock > 0 || vehicleMotion.Active || EstouNaLancha || Mergulhando, car == null && crouching,
-                followCamera, ref wantedLevel, out bool arrested);
+            // O alerta é compartilhado, mas a patrulha persegue quem provocou
+            // a ocorrência. O P1 não herda dano nem prisão com a dupla ativa.
+            bool perseguirP2 = wantedLevel > 0 && secondPlayer != null && alvoPolicialP2 == secondPlayer;
+            Vector3 posicaoDaBusca = perseguirP2 ? secondPlayer.transform.position : player.transform.position;
+            bool active = policeSystem.Update(posicaoDaBusca, perseguirP2 ? carroP2 : car,
+                !perseguirP2 && (rollClock > 0 || vehicleMotion.Active || EstouNaLancha || Mergulhando),
+                !perseguirP2 && car == null && crouching,
+                perseguirP2 ? secondCamera : followCamera, ref wantedLevel, out bool arrested);
             if (!active && !session.Online && car != null &&
                 policeSystem.VerificarPlacaProcurada(car, player.transform.position, car == null && crouching,
                     ref wantedLevel, out string avisoPlaca))
@@ -6272,13 +6334,26 @@ namespace CostaLivre
                 juicePerseguicao.AoPit(pit, session.Online, pausado, menu.ReduzirMovimento,
                     menu.VibracaoColisao ? menu.GanhoVibracaoChoque : 0f, CameraKick, haptics);
             juicePerseguicao.Atualizar(wantedLevel, active,
-                policeSystem.DistanciaViaturaMaisProxima(player.transform.position),
+                policeSystem.DistanciaViaturaMaisProxima(posicaoDaBusca),
                 session.Online, pausado, effects);
             arrestProgress = policeSystem.ArrestProgress;
             cityMap.PoliceSearchCenter = active && (policeSystem.Fase is FaseProcura.Busca or FaseProcura.Refugio)
                 ? policeSystem.LastKnownPosition : null;
 
-            if (policeSystem.DamageThisFrame > 0 && !EsquivaProtegida)
+            if (perseguirP2)
+            {
+                if (policeSystem.DamageThisFrame > 0)
+                {
+                    secondHealth = Mathf.Max(0, secondHealth - policeSystem.DamageThisFrame);
+                    effects.PlayAt(Cue.Hurt, posicaoDaBusca, .48f);
+                }
+                if (arrested || secondHealth == 0)
+                {
+                    EncerrarCapturaDoP2(arrested);
+                    return;
+                }
+            }
+            else if (policeSystem.DamageThisFrame > 0 && !EsquivaProtegida)
             {
                 encounter.TakeDamage(policeSystem.DamageThisFrame);
                 effects.CombatFeedback(policeSystem.DamageSource ?? player.transform.position, policeSystem.DamageThisFrame);
@@ -6302,8 +6377,9 @@ namespace CostaLivre
             if (pursuit && !active && wantedLevel == 0)
             {
                 pursuit = false;
+                alvoPolicialP2 = null;
                 if (jobs.Bag.Count == 0)
-                    worldInteractive?.AddReputation(player.transform.position, 20);
+                    worldInteractive?.AddReputation(posicaoDaBusca, 20);
                 progression.Award(45 + pursuitPeak * 15);
                 if (pursuitPeak >= 3) achievements.Unlock("escape_3star");
                 if (siegeSeconds >= 60f) achievements.Unlock("survive_siege");
@@ -6499,6 +6575,7 @@ namespace CostaLivre
             footfalls = default;
             engineThrottle = 0;
             wantedLevel = 0;
+            alvoPolicialP2 = null;
             recoveryMissionStar = false;
             nextCrime = 0;
             arrestProgress = 0;
@@ -6909,7 +6986,22 @@ namespace CostaLivre
             DesenharEstadoDaGravacao();
             if (!inMenu && overlay == FieldOverlay.None)
             {
-                atmosphere?.DrawLens(worldWeather.Rain * (1f - atmosphere.AbrigoDaChuva), menu.GraphicsPreset);
+                if (atmosphere != null)
+                {
+                    float intensidade = worldWeather.Rain * (1f - atmosphere.AbrigoDaChuva);
+                    if (secondCamera == null)
+                        atmosphere.DrawLens(intensidade, menu.GraphicsPreset);
+                    else
+                    {
+                        static Rect AreaDaLente(Camera camera)
+                        {
+                            Rect p = camera.pixelRect;
+                            return new Rect(p.x, Screen.height - p.yMax, p.width, p.height);
+                        }
+                        atmosphere.DrawLens(intensidade, menu.GraphicsPreset, AreaDaLente(followCamera));
+                        atmosphere.DrawLens(atmosphere.IntensidadeNaLenteP2, menu.GraphicsPreset, AreaDaLente(secondCamera));
+                    }
+                }
                 DrawHurtVignette();
                 if (policeSystem != null)
                     juicePerseguicao.DesenharOverlay(wantedLevel,
@@ -7017,6 +7109,11 @@ namespace CostaLivre
 
         private void DrawSocialToast()
         {
+            if (inMenu && Time.unscaledTime < avisoDeEntradaDuplaAte)
+            {
+                DesenharCartaoDeEstado(L("Move to an open spot to add player 2.", "Vá para um local aberto para adicionar o jogador 2."), 1f);
+                return;
+            }
             if (string.IsNullOrEmpty(socialToastText) || Time.unscaledTime >= socialToastUntil
                 || Event.current.type != EventType.Repaint)
                 return;

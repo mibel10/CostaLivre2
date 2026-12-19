@@ -11,29 +11,44 @@ namespace CostaLivre
         internal const int Quantidade = 3;
         // Slot e confiança pertencem à mesma leitura feita na abertura da cena.
         // A seleção não muda enquanto o livro e as chaves desta cena estão abertos.
-        private static (int Slot, bool Insegura)? selecaoAtiva;
+        private static (int Slot, bool Insegura, bool Corrompida)? selecaoAtiva;
         private static readonly object gravacaoPrevia = new();
         private static readonly long[] pedidosPrevia = new long[Quantidade];
-        private static (int Slot, bool Insegura) SelecaoAtiva => selecaoAtiva ??= LerSelecionado();
+        private static (int Slot, bool Insegura, bool Corrompida) SelecaoAtiva => selecaoAtiva ??= LerSelecionado();
         internal static int Atual => SelecaoAtiva.Slot;
         internal static bool SelecaoInsegura => SelecaoAtiva.Insegura;
+        internal static bool SelecaoCorrompida => SelecaoAtiva.Corrompida;
         private static string Raiz => Application.persistentDataPath;
         private static CostaArquivoTransacional Selecao() => new(Path.Combine(Raiz, "CostaSlotSelecionado"));
 
         internal static string ArquivoDoSaldo(int slot) => Path.Combine(Raiz,
             slot == 0 ? "CostaBank-v1.json" : $"CostaBank-solo-{slot + 1}.json");
 
-        private static (int Slot, bool Insegura) LerSelecionado()
+        private static (int Slot, bool Insegura, bool Corrompida) LerSelecionado() => LerSelecionado(Selecao());
+
+        internal static (int Slot, bool Insegura, bool Corrompida) LerSelecionado(CostaArquivoTransacional arquivo)
         {
-            var arquivo = Selecao();
             byte[] lido = arquivo.Ler(ValidarSelecao);
-            return (lido?[0] ?? 0, arquivo.LeituraInsegura);
+            // Sem histórico é o primeiro uso; histórico inválido pede escolha
+            // explícita. Não abrir silenciosamente outro perfil como se fosse o anterior.
+            bool corrompida = !arquivo.LeituraInsegura && lido == null && arquivo.EncontrouGeracao;
+            return (lido?[0] ?? 0, arquivo.LeituraInsegura || corrompida, corrompida);
         }
 
         private static byte[] ValidarSelecao(byte[] dados) =>
             dados.Length == 1 && dados[0] < Quantidade ? dados : null;
 
         internal static void AtivarSelecionado() => selecaoAtiva = LerSelecionado();
+
+        internal static bool RecuperarSelecao(int slot) => RecuperarSelecao(Selecao(), slot);
+
+        internal static bool RecuperarSelecao(CostaArquivoTransacional arquivo, int slot)
+        {
+            if (slot is < 0 or >= Quantidade) return false;
+            // Só substitua o seletor inválido que a tela pediu para reparar, não
+            // uma seleção válida criada por outra janela depois da abertura.
+            return LerSelecionado(arquivo).Corrompida && arquivo.Gravar(new[] { (byte)slot });
+        }
 
         internal static bool Selecionar(int slot)
         {

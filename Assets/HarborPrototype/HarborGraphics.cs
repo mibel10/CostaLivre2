@@ -565,7 +565,9 @@ namespace CostaLivre
         }
         internal void ToggleWorldLock() { WorldLocked=!WorldLocked; ApplyDynamic(); QueueSave(); }
 
-        internal void UpdateAdaptiveResolution(bool inGameplay)
+        private float proximaTelemetriaOciosa;
+
+        internal void UpdateAdaptiveResolution(bool inGameplay, bool diagnosticoAtivo = false)
         {
             if (!inGameplay || (!Application.isMobilePlatform && !Application.isFocused))
             {
@@ -573,8 +575,12 @@ namespace CostaLivre
                 timingDeQuadro.Suspender();
                 observed=cursor=quadrosNovos=0;
                 nextGpuCheck=0;
+                proximaTelemetriaOciosa = 0f;
                 return; // Mantém a última amostra de jogo para a tela de pausa.
             }
+            float now = Time.unscaledTime;
+            bool telemetriaContinua = AdaptiveResolution || diagnosticoAtivo;
+            bool coletarTelemetria = telemetriaContinua || now >= proximaTelemetriaOciosa;
             bool validarTiming = !Application.isMobilePlatform || Application.platform == RuntimePlatform.Android;
             int alvo = PracticalTarget;
             bool mudouMeta = validarTiming && timingDeQuadro.NovaMeta(alvo);
@@ -596,13 +602,15 @@ namespace CostaLivre
                 observed = Mathf.Min(observed + 1, observedFrames.Length);
                 quadrosNovos = Mathf.Min(quadrosNovos + 1, observedFrames.Length);
             }
-            // A captura é pedida por frame; a leitura e ordenação permanecem em janelas espaçadas.
-            if (canMeasureGpu)
+            // Medições interativas e adaptação não perdem amostras. Em
+            // gráficos manuais, apenas renove o retrato que aparece na pausa.
+            if (!coletarTelemetria)
+                timingDeQuadro.Suspender();
+            if (canMeasureGpu && coletarTelemetria)
             {
                 FrameTimingManager.CaptureFrameTimings();
                 if (validarTiming && !mudouMeta) timingDeQuadro.Quadro();
             }
-            float now=Time.unscaledTime;
             bool termicoMudou = false;
             if (Application.isMobilePlatform && AdaptiveResolution && now >= termoAte)
             {
@@ -621,28 +629,33 @@ namespace CostaLivre
             double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo, out double fracaoLenta);
             quadrosNovos = 0;
             nextGpuCheck=now+.55f;
-            System.Array.Copy(observedFrames,sortedFrames,observed);
-            System.Array.Sort(sortedFrames,0,observed);
-            float total=0;
-            for(int i=0;i<observed;i++) total+=sortedFrames[i];
-            MeanFrame=total/observed;
-            Frame95=sortedFrames[Mathf.CeilToInt(observed*.95f)-1];
-            Frame99=sortedFrames[Mathf.CeilToInt(observed*.99f)-1];
-            Frame99Fps=1000f/Mathf.Max(.01f,Frame99);
-            ReservedMiB = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1048576.0;
-            int collections=System.GC.CollectionCount(0);
-            ManagedCollections=collections-lastCollection;
-            lastCollection=collections;
+            if (coletarTelemetria)
+            {
+                System.Array.Copy(observedFrames, sortedFrames, observed);
+                System.Array.Sort(sortedFrames, 0, observed);
+                float total = 0f;
+                for (int i = 0; i < observed; i++) total += sortedFrames[i];
+                MeanFrame = total / observed;
+                Frame95 = sortedFrames[Mathf.CeilToInt(observed * .95f) - 1];
+                Frame99 = sortedFrames[Mathf.CeilToInt(observed * .99f) - 1];
+                Frame99Fps = 1000f / Mathf.Max(.01f, Frame99);
+                ReservedMiB = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1048576.0;
+            }
+            int collections = System.GC.CollectionCount(0);
+            if (coletarTelemetria) ManagedCollections = collections - lastCollection;
+            lastCollection = collections;
             long allocated=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             AllocatedMiB=allocated/1048576.0;
             uint count = 0;
-            if (canMeasureGpu && (!validarTiming || timingDeQuadro.Pronto))
+            bool pronto = !canMeasureGpu || !validarTiming || timingDeQuadro.Pronto;
+            if (canMeasureGpu && pronto && coletarTelemetria)
             {
                 frameTimings ??= new FrameTiming[CostaTimingDeQuadro.Capacidade];
                 count = FrameTimingManager.GetLatestTimings((uint)frameTimings.Length, frameTimings);
             }
             double gpu=0,cpu=0;
-            int gpuSamples=0,cpuSamples=0;
+            int gpuSamples=0,cpuSamples=0, pares=0;
+            double cpuPareado = 0, gpuPareado = 0;
             System.Span<ulong> marcas = stackalloc ulong[CostaTimingDeQuadro.Capacidade];
             int novas = 0;
             ulong maisRecente = 0;
@@ -656,26 +669,46 @@ namespace CostaLivre
                     marcas[novas++] = marca;
                     maisRecente = System.Math.Max(maisRecente, marca);
                 }
-                if(double.IsFinite(timing.gpuFrameTime) && timing.gpuFrameTime > 0){gpu+=timing.gpuFrameTime;gpuSamples++;}
+                double gpuAtual = timing.gpuFrameTime;
                 double busy=System.Math.Max(timing.cpuMainThreadFrameTime-timing.cpuMainThreadPresentWaitTime,timing.cpuRenderThreadFrameTime);
-                if(double.IsFinite(busy) && busy > 0){cpu+=busy;cpuSamples++;}
+                bool gpuValida = double.IsFinite(gpuAtual) && gpuAtual > 0;
+                bool cpuValida = double.IsFinite(busy) && busy > 0;
+                if (gpuValida) { gpu += gpuAtual; gpuSamples++; }
+                if (cpuValida) { cpu += busy; cpuSamples++; }
+                if (gpuValida && cpuValida) { gpuPareado += gpuAtual; cpuPareado += busy; pares++; }
             }
             if (validarTiming) timingDeQuadro.Confirmar(maisRecente);
             bool pressaoAnterior = pressaoDeMemoria;
             pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
                 ramMiB, now < avisoDeMemoriaAte);
-            CpuMs=cpu/System.Math.Max(1,cpuSamples);
-            GpuMs=gpu/System.Math.Max(1,gpuSamples);
-            JanelaMedida++;
+            if (coletarTelemetria)
+            {
+                CpuMs = cpu / System.Math.Max(1, cpuSamples);
+                GpuMs = gpu / System.Math.Max(1, gpuSamples);
+                JanelaMedida++;
+                if (pronto && !telemetriaContinua)
+                    proximaTelemetriaOciosa = now + 4f;
+            }
             // Ler os dois sinais antes de recalcular a renderização. ApplyDynamic já
             // atualiza os mips; não aplicar um estado intermediário no mesmo quadro.
             bool cargaMudou = AdaptiveResolution &&
-                budget.Sample(now, alvo, custoRecente, CpuMs, GpuMs, pressaoDeMemoria, fracaoLenta);
+                budget.Sample(now, alvo, custoRecente,
+                    pares >= 2 ? cpuPareado / pares : 0, pares >= 2 ? gpuPareado / pares : 0,
+                    pressaoDeMemoria, fracaoLenta, jogandoSemPausa: true);
             if (cargaMudou || termicoMudou) ApplyDynamic();
             else if (pressaoAnterior != pressaoDeMemoria || orcamentoMips.Recuperando) AplicarOrcamentoDeTexturas();
         }
 
         internal float AlcanceDosDetalhes { get; private set; } = 200f;
+
+        private Camera vistaSecundaria;
+
+        internal void VincularVistaSecundaria(Camera vista)
+        {
+            vistaSecundaria = vista;
+            if (vistaSecundaria != null && camera != null)
+                vistaSecundaria.farClipPlane = camera.farClipPlane;
+        }
 
         private void ApplyDynamic()
         {
@@ -695,6 +728,8 @@ namespace CostaLivre
             float horizonte = CostaPerfisVisuais.HorizonteDaCamera(distancia, muitoBaixoPadraoDesktop);
             if (!Mathf.Approximately(camera.farClipPlane, horizonte))
                 camera.farClipPlane = horizonte;
+            if (vistaSecundaria != null && !Mathf.Approximately(vistaSecundaria.farClipPlane, horizonte))
+                vistaSecundaria.farClipPlane = horizonte;
             bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             float lodScale = AdaptiveResolution && !WorldLocked
                 ? Mathf.Max(leve ? .65f : .78f, 1f - (WorldTier + GpuTierAtivo) * (leve ? .045f : .025f))

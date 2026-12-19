@@ -85,6 +85,37 @@ namespace CostaLivre
             avisoDaLojaP2Ate = 0f;
         }
 
+        private CharacterController alvoPolicialP2;
+
+        private void EncerrarCapturaDoP2(bool preso)
+        {
+            alvoPolicialP2 = null;
+            policeSystem.ResetAll();
+            wantedLevel = 0;
+            arrestProgress = 0f;
+            pursuit = false;
+            cityMap.PoliceSearchCenter = null;
+            if (jobs.Bag.Count > 0) jobs.ConfiscateLoot();
+            cargoPack.SetActive(jobs.Bag.Count > 0);
+
+            ReiniciarProfissoesP2();
+            EncerrarRouboLojaP2();
+            secondPlayer.enabled = false;
+            secondPlayer.transform.position = HarborBlockout.Spawn;
+            secondPlayer.enabled = true;
+            secondHealth = 100;
+            secondFall = 0f;
+            saltoP2 = default;
+            travessiaP2 = default;
+            velocidadeP2 = Vector3.zero;
+            secondBody.ClearFootContacts();
+            secondArsenal.CancelarRecarga();
+            PositionSecondCamera(false, true);
+            AvisarLojaP2(preso
+                ? L("P2 detained · returned to the starting point", "P2 detido · de volta ao ponto inicial")
+                : L("P2 received emergency care", "P2 recebeu atendimento de emergência"));
+        }
+
         private void AvisarLojaP2(string mensagem)
         {
             avisoDaLojaP2 = mensagem;
@@ -120,7 +151,7 @@ namespace CostaLivre
                 progression.Award(150);
                 effects.Play(CostaEffects.Cue.Loot);
                 cargoPack.SetActive(true);
-                StartPursuit(.45f, origemDoCrime: posicao);
+                StartPursuit(.45f, origemDoCrime: posicao, crimeP2: true);
                 AvisarLojaP2(L("Loot in shared backpack", "Saque na mochila da dupla"));
                 return acao;
             }

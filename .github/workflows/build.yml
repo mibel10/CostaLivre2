@@ -107,6 +107,9 @@ jobs:
             done
             grep "^Pkg.Revision *=" "$root/NDK/source.properties"
           ' 2>&1 | tee "Library/CostaCI/android-toolchain.txt"
+          docker run --rm -i --network none --entrypoint /bin/bash "$image" -s -- \
+            "/opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/SDK" \
+            < ".github/scripts/android-verify-apk.sh" 2>&1 | tee -a "Library/CostaCI/android-toolchain.txt"
 
       - name: Resolver plugins oficiais do Gradle antes da Unity
         if: matrix.platform == 'Android'
@@ -159,15 +162,8 @@ jobs:
           }
           $msbuild = & "$vswhere" -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/MSBuild.exe' | Select-Object -First 1
           if (-not $msbuild) { throw 'MSBuild não encontrado no runner Xbox.' }
-          $sdk = Join-Path "$roots" 'Windows Kits/10'
-          $kit = Get-ChildItem -LiteralPath "$sdk/bin" -Directory | Where-Object {
-            $_.Name -match '^10\.0\.[0-9]+\.[0-9]+$' -and
-              ([version]$_.Name) -ge ([version]'10.0.19041.0') -and
-              (Test-Path -LiteralPath "$($_.FullName)/x64/signtool.exe" -PathType Leaf) -and
-              (Test-Path -LiteralPath "$sdk/Include/$($_.Name)/um/Windows.h" -PathType Leaf)
-          } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-          if (-not $kit) { throw 'Windows SDK UWP (10.0.19041+ com SignTool x64) indisponível.' }
-          "Windows SDK: $($kit.Name)" | Tee-Object -FilePath 'Library/CostaCI/uwp-toolchain.txt'
+          $kit = & ./.github/scripts/find-uwp-sdk.ps1
+          "Windows SDK com MakeAppx e SignTool: $($kit.Version)" | Tee-Object -FilePath 'Library/CostaCI/uwp-toolchain.txt'
 
       - name: Baixar imagem oficial da Unity para Windows
         if: matrix.platform == 'Windows'
@@ -279,6 +275,18 @@ jobs:
               printf 'path=%s\n' "$pacote" >> "$GITHUB_OUTPUT"
               ;;
           esac
+
+      - name: Verificar a assinatura do APK com Android Build Tools
+        if: matrix.platform == 'Android'
+        shell: bash
+        timeout-minutes: 5
+        env:
+          COSTA_ANDROID_IMAGE: ${{ steps.android_toolchain.outputs.image }}
+        run: |
+          docker run --rm -i --network none --entrypoint /bin/bash \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/Builds/Android,dst=/pacote,readonly" \
+            "$COSTA_ANDROID_IMAGE" -s -- "/opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/SDK" \
+            "/pacote/CostaLivre2.apk" < ".github/scripts/android-verify-apk.sh"
 
       - name: Testar regressões no Player Linux
         if: matrix.platform == 'Linux' && inputs.validar_profissoes

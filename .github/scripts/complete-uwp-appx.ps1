@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$PackagePath,
     [Parameter(Mandatory)][string]$MakeAppx,
     [string]$ProjectVersionPath = 'ProjectSettings/ProjectVersion.txt',
-    [string]$UnityRoot = 'C:/UnityEditor'
+    [string]$UnityRoot = 'C:/UnityEditor',
+    [string]$UnityEditorDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +11,10 @@ $ErrorActionPreference = 'Stop'
 $versionLine = @(Select-String -LiteralPath $ProjectVersionPath -Pattern '^m_EditorVersion:\s*(\d+\.\d+\.\d+[a-z]\d+)\s*$')
 if ($versionLine.Count -ne 1) { throw 'Versão exata do editor Unity não encontrada.' }
 $version = $versionLine[0].Matches[0].Groups[1].Value
-$runtime = Join-Path $UnityRoot "$version/Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp/x64/Master/UnityPlayer.dll"
+if ([string]::IsNullOrWhiteSpace($UnityEditorDir)) {
+    $UnityEditorDir = Join-Path $UnityRoot "$version/Editor"
+}
+$runtime = Join-Path $UnityEditorDir 'Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp/x64/Master/UnityPlayer.dll'
 if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
     throw "UnityPlayer.dll UWP x64/Master não foi preparada no host: $runtime"
 }

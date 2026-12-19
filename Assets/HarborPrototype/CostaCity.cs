@@ -791,16 +791,18 @@ namespace CostaLivre
             }
         }
 
-        internal void Animate(Vector3 observer, float drawDistance, bool title = false)
+        internal void Animate(Vector3 observer, float drawDistance, bool title = false, Vector3? segundo = null)
         {
-            art.AtualizarVentoDaCidade(observer, title);
+            art.AtualizarVentoDaCidade(observer, title, segundo);
             if (wheel == null)
                 return;
             float delta = title ? Time.unscaledDeltaTime : Time.deltaTime;
             wheelAngle = Mathf.Repeat(wheelAngle + delta * 7f, 360f);
             // Reflections can still see the wheel from a nearby capture outside the camera frustum.
             float visibleRange = Mathf.Max(200f, drawDistance + 16f);
-            if ((observer - wheel.position).sqrMagnitude > visibleRange * visibleRange)
+            Vector3 centro = wheel.position;
+            if ((observer - centro).sqrMagnitude > visibleRange * visibleRange &&
+                (!segundo.HasValue || (segundo.Value - centro).sqrMagnitude > visibleRange * visibleRange))
                 return;
             wheel.localRotation = Quaternion.AngleAxis(wheelAngle, Vector3.forward);
             foreach (Transform gondola in gondolas)

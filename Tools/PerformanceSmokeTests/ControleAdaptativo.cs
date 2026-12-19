@@ -59,6 +59,26 @@ internal static class ControleAdaptativo
         verificar(!CostaAdaptiveBudget.JanelaPronta(anel, 1, 12, 100f, 100.1f));
         verificar(CostaAdaptiveBudget.JanelaPronta(anel, 1, 12, 100f, 100f));
 
+        // Dois quadros de 1,1 s por janela: a pressão deve acumular mesmo
+        // que as janelas fiquem mais distantes que o limite de uma pausa.
+        controle.Reset();
+        verificar(!controle.Sample(2.2, 60, 1100, 0, 0, false, jogandoSemPausa: true));
+        verificar(!controle.Sample(4.4, 60, 1100, 0, 0, false, jogandoSemPausa: true));
+        verificar(controle.Sample(6.6, 60, 1100, 0, 0, false, jogandoSemPausa: true) && controle.GpuTier == 1);
+        controle.Reset();
+        verificar(!controle.Sample(2.2, 60, 1100, 0, 0, false, jogandoSemPausa: true));
+        verificar(!controle.Sample(4.4, 60, 1100, 0, 0, false, jogandoSemPausa: true));
+        controle.InterromperJanela();
+        verificar(!controle.Sample(10.6, 60, 1100, 0, 0, false, jogandoSemPausa: true) && controle.GpuTier == 0);
+
+        controle.Reset();
+        verificar(!controle.Sample(.55, 60, 35, 8, 24, false, .8));
+        verificar(controle.Bottleneck == CostaAdaptiveBudget.Pressure.Gpu);
+        verificar(!controle.Sample(1.1, 60, 35, 0, 24, false, .8));
+        verificar(controle.Bottleneck == CostaAdaptiveBudget.Pressure.Unknown && controle.GpuTier == 0);
+        verificar(controle.Sample(1.65, 60, 35, 8, 0, false, .8));
+        verificar(controle.Bottleneck == CostaAdaptiveBudget.Pressure.Unknown && controle.GpuTier == 1);
+
         long inicio = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++) Rodar(5, true, false);
         verificar(GC.GetAllocatedBytesForCurrentThread() == inicio);

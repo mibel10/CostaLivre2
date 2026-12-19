@@ -18,11 +18,13 @@ namespace CostaLivre
         internal bool IsSwitching => Phase != SwitchPhase.None;
 
         private float phaseElapsed;
-        private int targetIndex;
+        private CostaDuoSave trocaPendente;
+        private static readonly float[] AlturasSubida = { 18f, 52f, 118f };
+        private static readonly float[] AlturasDescida = { 118f, 52f, 16f };
         private Vector3 fromPos, toPos;
         private float fromYaw, toYaw;
         private int lastZoomStep = -1;
-        private Action onMidSwitchApply;
+        private Func<CostaDuoSave, bool> onMidSwitchApply;
 
         private GUIStyle bgStyle, titleStyle, subStyle, badgeStyle;
 
@@ -35,6 +37,9 @@ namespace CostaLivre
         internal void Close()
         {
             WheelOpen = false;
+            Phase = SwitchPhase.None;
+            trocaPendente = null;
+            onMidSwitchApply = null;
         }
 
         internal void OpenWheel(int currentIndex)
@@ -45,33 +50,34 @@ namespace CostaLivre
         }
 
         internal void CloseWheel(bool confirm, CostaDuoSave save, Vector3 curPos, float curYaw, int curHealth,
-            int curWeapon, int curCash, CostaEffects effects, Action applyProfile)
+            int curWeapon, CostaEffects effects, Func<CostaDuoSave, bool> applyProfile)
         {
             if (!WheelOpen) return;
             WheelOpen = false;
             if (!confirm || save == null || HoveredIndex == save.activeIndex) return;
-            StartSwitch(save, HoveredIndex, curPos, curYaw, curHealth, curWeapon, curCash, effects, applyProfile);
+            StartSwitch(save, HoveredIndex, curPos, curYaw, curHealth, curWeapon, effects, applyProfile);
         }
 
         internal void StartSwitch(CostaDuoSave save, int nextIndex, Vector3 curPos, float curYaw, int curHealth,
-            int curWeapon, int curCash, CostaEffects effects, Action applyProfile)
+            int curWeapon, CostaEffects effects, Func<CostaDuoSave, bool> applyProfile)
         {
             if (save == null || IsSwitching) return;
             nextIndex = Mathf.Clamp(nextIndex, 0, 1);
             if (nextIndex == save.activeIndex) return;
 
-            // Salva estado atual do protagonista ativo
-            var cur = save.profiles[save.activeIndex];
+            // O personagem ativo só muda depois de gravar esta cópia.
+            var pronto = save.Copiar();
+            var cur = pronto.profiles[save.activeIndex];
             cur.x = curPos.x;
             cur.y = curPos.y;
             cur.z = curPos.z;
             cur.yaw = curYaw;
             cur.health = Mathf.Clamp(curHealth, 1, 200);
             cur.equippedWeapon = curWeapon;
-            cur.pocketCash = Mathf.Max(0, curCash);
 
-            targetIndex = nextIndex;
-            var nxt = save.profiles[targetIndex];
+            pronto.activeIndex = nextIndex;
+            trocaPendente = pronto;
+            var nxt = pronto.profiles[nextIndex];
             fromPos = curPos;
             fromYaw = curYaw;
             toPos = new Vector3(nxt.x, nxt.y, nxt.z);
@@ -110,15 +116,25 @@ namespace CostaLivre
                     lastZoomStep = step;
                     effects?.Play(CostaEffects.Cue.Equip, 0.3f);
                 }
-                float[] heights = { 18f, 52f, 118f };
-                camPos = fromPos + new Vector3(0f, heights[step], -6f - step * 4f);
+                camPos = fromPos + new Vector3(0f, AlturasSubida[step], -6f - step * 4f);
                 camEuler = new Vector3(72f + step * 5f, fromYaw, 0f);
                 if (phaseElapsed >= dur)
                 {
-                    Phase = SwitchPhase.Panning;
+                    bool confirmado = onMidSwitchApply?.Invoke(trocaPendente) == true;
+                    if (confirmado)
+                    {
+                        var alvo = trocaPendente.profiles[trocaPendente.activeIndex];
+                        toPos = new Vector3(alvo.x, alvo.y, alvo.z);
+                    }
+                    else
+                    {
+                        toPos = fromPos;
+                        toYaw = fromYaw;
+                    }
+                    Phase = confirmado ? SwitchPhase.Panning : SwitchPhase.Descending;
                     phaseElapsed = 0f;
-                    save.activeIndex = targetIndex;
-                    onMidSwitchApply?.Invoke();
+                    lastZoomStep = -1;
+                    trocaPendente = null;
                     onMidSwitchApply = null;
                 }
                 return true;
@@ -147,8 +163,7 @@ namespace CostaLivre
                     lastZoomStep = step;
                     effects?.Play(CostaEffects.Cue.Equip, 0.32f);
                 }
-                float[] heights = { 118f, 52f, 16f };
-                camPos = toPos + new Vector3(0f, heights[step], -14f + step * 4f);
+                camPos = toPos + new Vector3(0f, AlturasDescida[step], -14f + step * 4f);
                 camEuler = new Vector3(74f - step * 18f, toYaw, 0f);
                 if (phaseElapsed >= dur)
                 {

@@ -34,6 +34,10 @@ def dll_pe(maquina=0x8664, flags=0x2002):
     return bytes(cab)
 
 
+METADATA = b'\xaf\x1b\xb1\xfa' + bytes(36)
+DEPENDENCY = (b'<Dependencies><TargetDeviceFamily Name="Windows.Universal"/>'
+              b'<PackageDependency Name="Microsoft.VCLibs.140.00" Publisher="CN=Microsoft"'
+              b' MinVersion="14.0.33519.0"/></Dependencies>')
 UNITY_REG = (b'<Extensions><Extension Category="windows.activatableClass.inProcessServer">'
              b'<InProcessServer><Path>UnityPlayer.dll</Path>'
              b'<ActivatableClass ActivatableClassId="UnityPlayer.AppCallbacks" ThreadingModel="both"/>'
@@ -69,20 +73,37 @@ class Pacotes(unittest.TestCase):
         executavel.chmod(0o700)
         self.gravar(pasta / ('UnityPlayer.dll' if win else 'UnityPlayer.so'), PE if win else elf())
         self.gravar(pasta / 'CostaLivre2_Data/globalgamemanagers')
+        self.gravar(pasta / 'CostaLivre2_Data/Managed/Assembly-CSharp.dll', PE)
+        self.gravar(pasta / ('MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll' if win else
+                             'CostaLivre2_Data/MonoBleedingEdge/x86_64/libmonobdwgc-2.0.so'),
+                    PE if win else elf())
 
     def criar_android(self):
         return {'AndroidManifest.xml': b'x', 'classes.dex': b'y',
-                'lib/arm64-v8a/libunity.so': elf(True), 'lib/arm64-v8a/libil2cpp.so': elf(True)}
+                'lib/arm64-v8a/libunity.so': elf(True), 'lib/arm64-v8a/libil2cpp.so': elf(True),
+                'assets/bin/Data/globalgamemanagers': b'x',
+                'assets/bin/Data/Managed/Metadata/global-metadata.dat': METADATA}
+
+    def criar_framework(self, *, arquitetura='x64', versao='14.0.34000.0',
+                        publicador='CN=Microsoft', framework='true'):
+        self.framework = self.xbox / 'Dependencies/x64/VCLibs.appx'
+        manifesto = (f'<Package><Identity Name="Microsoft.VCLibs.140.00"'
+                     f' Publisher="{publicador}" ProcessorArchitecture="{arquitetura}" Version="{versao}"/>'
+                     f'<Properties><Framework>{framework}</Framework></Properties></Package>').encode()
+        self.gravar_zip(self.framework, {'AppxManifest.xml': manifesto, 'AppxSignature.p7x': b'teste',
+                                         'AppxBlockMap.xml': b'blocos'})
 
     def criar_xbox(self):
         self.gravar(self.xbox / 'CostaLivre2-Test.cer')
-        self.gravar(self.xbox / 'Dependencies/x64/VCLibs.appx')
+        self.criar_framework()
         return {'AppxBlockMap.xml': b'blocos', 'AppxSignature.p7x': b'teste',
                 'AppxManifest.xml': b'<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">'
                 b'<Identity Name="CostaLivre2" ProcessorArchitecture="x64"/>'
                 b'<Applications><Application Executable="Costa Livre 2.exe"/></Applications>'
-                + UNITY_REG + b'</Package>',
-                'Costa Livre 2.exe': PE, 'UnityPlayer.dll': dll_pe()}
+                + DEPENDENCY + UNITY_REG + b'</Package>',
+                'Costa Livre 2.exe': PE, 'UnityPlayer.dll': dll_pe(),
+                'GameAssembly.dll': dll_pe(), 'baselib.dll': dll_pe(),
+                'Data/globalgamemanagers': b'x', 'Data/il2cpp_data/Metadata/global-metadata.dat': METADATA}
 
     def test_chamada_cli_quatro_alvos(self):
         self.desktop('Windows')
@@ -107,6 +128,16 @@ class Pacotes(unittest.TestCase):
             self.gravar(self.raiz / alvo / 'CostaLivre2_Data/globalgamemanagers', b'')
             with self.assertRaisesRegex(ValueError, 'globalgamemanagers'):
                 validar.validar(self.raiz, alvo)
+
+    def test_desktop_sem_runtime_ou_assembly(self):
+        for alvo, biblioteca in (('Windows', 'MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll'),
+                                 ('Linux', 'CostaLivre2_Data/MonoBleedingEdge/x86_64/libmonobdwgc-2.0.so')):
+            for rel in (biblioteca, 'CostaLivre2_Data/Managed/Assembly-CSharp.dll'):
+                with self.subTest(alvo=alvo, rel=rel):
+                    self.desktop(alvo)
+                    (self.raiz / alvo / rel).unlink()
+                    with self.assertRaisesRegex(ValueError, Path(rel).name):
+                        validar.validar(self.raiz, alvo)
 
     def test_desktop_arquiteturas(self):
         self.desktop('Windows')
@@ -241,6 +272,25 @@ class Pacotes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'libil2cpp'):
             validar.validar(self.raiz, 'Android')
 
+    def test_android_dados_unity_obrigatorios(self):
+        for nome in ('assets/bin/Data/globalgamemanagers',
+                     'assets/bin/Data/Managed/Metadata/global-metadata.dat'):
+            dados = self.criar_android()
+            del dados[nome]
+            self.gravar_zip(self.apk, dados)
+            with self.assertRaisesRegex(ValueError, Path(nome).name):
+                validar.validar(self.raiz, 'Android')
+
+    def test_metadados_il2cpp_corrompidos(self):
+        for alvo, arquivo, dados, nome in (
+            ('Android', self.apk, self.criar_android(), 'assets/bin/Data/Managed/Metadata/global-metadata.dat'),
+            ('Xbox', self.appx, self.criar_xbox(), 'Data/il2cpp_data/Metadata/global-metadata.dat'),
+        ):
+            dados[nome] = b'sem metadados'
+            self.gravar_zip(arquivo, dados)
+            with self.assertRaisesRegex(ValueError, 'Metadados IL2CPP inválidos'):
+                validar.validar(self.raiz, alvo)
+
     def test_android_abi_incorreta(self):
         conteudo = self.criar_android()
         conteudo['lib/arm64-v8a/libunity.so'] = elf()
@@ -254,6 +304,45 @@ class Pacotes(unittest.TestCase):
         self.gravar_zip(self.appx, dados)
         with self.assertRaisesRegex(ValueError, 'UnityPlayer.dll'):
             validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_componentes_de_boot_obrigatorios(self):
+        for nome in ('GameAssembly.dll', 'baselib.dll', 'Data/globalgamemanagers',
+                     'Data/il2cpp_data/Metadata/global-metadata.dat'):
+            with self.subTest(nome=nome):
+                dados = self.criar_xbox()
+                del dados[nome]
+                self.gravar_zip(self.appx, dados)
+                with self.assertRaisesRegex(ValueError, Path(nome).name):
+                    validar.validar(self.raiz, 'Xbox')
+        for nome in ('GameAssembly.dll', 'baselib.dll'):
+            dados = self.criar_xbox()
+            dados[nome] = dll_pe(0xaa64)
+            self.gravar_zip(self.appx, dados)
+            with self.assertRaisesRegex(ValueError, nome):
+                validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_dependencia_obrigatoria(self):
+        self.gravar_zip(self.appx, self.criar_xbox())
+        self.framework.unlink()
+        with self.assertRaisesRegex(ValueError, 'VCLibs'):
+            validar.validar(self.raiz, 'Xbox')
+        for campos in ({'arquitetura': 'x86'}, {'versao': '14.0.7000.0'},
+                       {'publicador': 'CN=Outro'}, {'framework': 'false'}):
+            with self.subTest(campos=campos):
+                self.criar_framework(**campos)
+                with self.assertRaisesRegex(ValueError, 'VCLibs'):
+                    validar.validar(self.raiz, 'Xbox')
+        for campos in ({'arquitetura': 'neutral'}, {'versao': '14.0.33519.0'}):
+            self.criar_framework(**campos)
+            validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_sem_dependencia_declarada(self):
+        dados = self.criar_xbox()
+        dados['AppxManifest.xml'] = dados['AppxManifest.xml'].replace(
+            DEPENDENCY, b'<Dependencies><TargetDeviceFamily Name="Windows.Universal"/></Dependencies>')
+        self.framework.unlink()
+        self.gravar_zip(self.appx, dados)
+        validar.validar(self.raiz, 'Xbox')
 
     def test_xbox_dll_nativa_x64_obrigatoria(self):
         for dll in (dll_pe(0xaa64), dll_pe(flags=2), b'vinte', PE, b''):

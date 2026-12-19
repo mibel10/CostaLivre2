@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
@@ -20,6 +21,7 @@ namespace CostaLivre
         private int rearDamage;
         private bool looted;
         private float respawnAt;
+        private float proximaTentativa;
 
         internal bool Active => truck != null && truck.Root.gameObject.activeSelf && !looted;
         internal Vector3 Position => truck != null ? truck.Root.position : Vector3.zero;
@@ -38,28 +40,33 @@ namespace CostaLivre
             return Mathf.RoundToInt(baseCash * (1f + Mathf.Clamp(respectStat, 0, 100) * 0.0025f));
         }
 
-        internal bool TryDamageRear(Vector3 hitPoint, int damage, int respectStat, CostaEffects effects,
-            out int lootCash, out string notice)
+        internal bool TryDamageRear(Vector3 hitPoint, int damage, CostaEffects effects)
         {
-            lootCash = 0;
-            notice = null;
             if (!Active) return false;
             Vector3 rear = truck.Root.position - truck.Root.forward * 1.9f;
             if ((hitPoint - rear).sqrMagnitude > 2.4f * 2.4f) return false;
 
-            rearDamage += Mathf.Max(15, damage);
-            effects?.PlayAt(CostaEffects.Cue.MetalHit, hitPoint, 0.65f);
-            if (rearDamage >= 100)
+            if (rearDamage < 100)
             {
-                looted = true;
-                respawnAt = Time.time + 150f;
-                lootCash = RollPayout(respectStat);
-                truck.Root.gameObject.SetActive(false);
-                effects?.Explosion(rear);
-                notice = L($"Armored truck breached! +${lootCash:N0}", $"Carro-forte arrombado! +${lootCash:N0}");
-                return true;
+                rearDamage += Mathf.Max(15, damage);
+                effects?.PlayAt(CostaEffects.Cue.MetalHit, hitPoint, 0.65f);
             }
-            return false;
+            return true;
+        }
+
+        internal bool ConfirmarSaque(int respectStat, CostaEffects effects, Func<int, bool> registrar, out string notice)
+        {
+            notice = null;
+            if (!Active || rearDamage < 100 || Time.time < proximaTentativa) return false;
+            proximaTentativa = Time.time + .5f;
+            int lootCash = RollPayout(respectStat);
+            if (registrar?.Invoke(lootCash) != true) return false;
+            looted = true;
+            respawnAt = Time.time + 150f;
+            truck.Root.gameObject.SetActive(false);
+            effects?.Explosion(truck.Root.position - truck.Root.forward * 1.9f);
+            notice = L($"Armored truck breached! +${lootCash:N0}", $"Carro-forte arrombado! +${lootCash:N0}");
+            return true;
         }
 
         internal void Tick(float dt)
@@ -77,6 +84,7 @@ namespace CostaLivre
                 }
                 return;
             }
+            if (rearDamage >= 100) return; // permanece no local até confirmar o saque
             Vector3 target = Route[waypoint];
             Vector3 toTarget = target - truck.Root.position;
             toTarget.y = 0f;

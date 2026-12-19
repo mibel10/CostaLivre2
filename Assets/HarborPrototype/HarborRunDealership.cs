@@ -96,9 +96,14 @@ namespace CostaLivre
 
         private void SetupVehiclePreview(int vehicleIndex, long? preparoConfirmado = null)
         {
-            ReleaseWorkshop();
             if (cars == null || (uint)vehicleIndex >= (uint)cars.Length || cars[vehicleIndex] == null)
+            {
+                ReleaseWorkshop();
                 return;
+            }
+            // O palco continua igual; só o carro muda entre itens da vitrine.
+            if (workshopCamera != null) workshopCamera.enabled = false;
+            if (workshopModel != null) harbor.LiberarVeiculoDePrevia(workshopModel);
             previewVehicleIndex = vehicleIndex;
             CostaVehicle source = cars[vehicleIndex];
             workshopModel = new CostaVehicle(harbor, transform, PreviewSite, 0, source.OriginalPaint, style: source.VisualStyle, preview: true, entregaOrla: source.TemAcabamentoDaOrla);
@@ -107,9 +112,13 @@ namespace CostaLivre
             if (preparoConfirmado.HasValue) workshopModel.SetRunningLights(.65f);
             SetWorkshopLayer(workshopModel.Root);
 
-            workshopImage = new RenderTexture(496, 280, 16) { antiAliasing = 1 };
-            workshopCamera = new GameObject("Showroom preview camera").AddComponent<Camera>();
-            workshopCamera.transform.SetParent(transform, false);
+            if (workshopImage == null)
+                workshopImage = new RenderTexture(496, 280, 16) { antiAliasing = 1 };
+            if (workshopCamera == null)
+            {
+                workshopCamera = new GameObject("Showroom preview camera").AddComponent<Camera>();
+                workshopCamera.transform.SetParent(transform, false);
+            }
             workshopCamera.targetTexture = workshopImage;
             workshopCamera.cullingMask = CostaItemPreview.Mask;
             workshopCamera.useOcclusionCulling = false;
@@ -213,7 +222,6 @@ namespace CostaLivre
                     {
                         garageSelection = item.VehicleIndex;
                         dealerMessage = "";
-                        if (!session.Online) jobs.Ledger.SetGarageVehicle(jobs.Account, garageSelection);
                         SetupVehiclePreview(garageSelection);
                     }
                     else SelectDealerListing(i);
@@ -344,6 +352,16 @@ namespace CostaLivre
                 session.DealerRequest(listing.VehicleIndex, dealerBank);
                 return;
             }
+            if (jobs.Ledger.GravacaoOcupada)
+            {
+                dealerMessage = L("Saving progress. Try again in a moment.", "Salvando o progresso. Tente de novo em instantes.");
+                return;
+            }
+            if ((dealerBank ? jobs.Account.personal : jobs.Account.cash) < cotacao)
+            {
+                dealerMessage = L("Insufficient funds.", "Saldo insuficiente.");
+                return;
+            }
             if (jobs.Ledger.BuyVehicle(jobs.Account, listing.VehicleIndex, cotacao, 0, dealerBank))
             {
                 RegistrarCompraDaCidade(2);
@@ -352,7 +370,7 @@ namespace CostaLivre
                 dealerMessage = L($"{listing.Name} delivered to your Garage!", $"{listing.Name} entregue na sua Garagem!");
             }
             else
-                dealerMessage = L("Insufficient funds.", "Saldo insuficiente.");
+                dealerMessage = L("Could not save the purchase. Try again.", "Não foi possível salvar a compra. Tente de novo.");
         }
 
         private void SummonOwnedVehicle(int vehicleIndex, bool enterAfter = false)
@@ -402,10 +420,15 @@ namespace CostaLivre
                     (!enterAfter || CostaBuildTuning.AtWorkshop(destino)) &&
                     vehicle.PodeRestaurarEm(destino, Quaternion.Euler(0, rumo, 0), null)))
             {
+                if (!jobs.Ledger.SetGarageVehicle(jobs.Account, vehicleIndex))
+                {
+                    dealerMessage = L("Could not save the selected vehicle. Try again.", "Não foi possível salvar o veículo selecionado. Tente de novo.");
+                    ShowWorldNotice(dealerMessage);
+                    return;
+                }
                 vehicle.ApplyBuild(jobs.Account.mods[vehicleIndex]);
                 vehicle.ApplyNetwork(spot, heading, 0f, true);
                 Physics.SyncTransforms();
-                jobs.Ledger.SetGarageVehicle(jobs.Account, vehicleIndex);
                 effects.Play(Cue.Mount, 0.35f);
                 if (enterAfter)
                 {

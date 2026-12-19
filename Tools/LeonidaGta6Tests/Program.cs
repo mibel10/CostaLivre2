@@ -14,6 +14,7 @@ internal static class Program
         TestarAtributosFisicosEMoteis();
         TestarRadioCarroForteEncontrosEClima();
         TestarMigracaoSaveLegadoLeonida();
+        TestarTransacoesSolo();
         Console.WriteLine("LeonidaGta6Tests: TODOS OS TESTES PASSARAM.");
         return 0;
     }
@@ -39,8 +40,19 @@ internal static class Program
         sys.HandleWheelInput(new Vector2(0.8f, 0f));
         Assert(sys.HoveredIndex == 1, "Analógico/tecla direita deve selecionar Jason.");
 
+        var anterior = duo;
+        sys.CloseWheel(true, duo, new Vector3(10f, 0f, 20f), 90f, 88, 2, null, _ => false);
+        for (int i = 0; i < 30 && sys.IsSwitching; i++)
+            sys.TickTransitionPose(.1f, duo, null, out _, out _);
+        Assert(!sys.IsSwitching && duo.activeIndex == 0 && duo.profiles[0].x != 10f,
+            "Gravação recusada não publica a troca nem altera o perfil original.");
+        sys.OpenWheel(duo.activeIndex);
         bool applied = false;
-        sys.CloseWheel(true, duo, new Vector3(10f, 0f, 20f), 90f, 88, 2, 5000, null, () => applied = true);
+        sys.CloseWheel(true, duo, new Vector3(10f, 0f, 20f), 90f, 88, 2, null, candidato =>
+        {
+            duo = candidato;
+            return applied = true;
+        });
         Assert(sys.IsSwitching && sys.Phase == CostaDuoSystem.SwitchPhase.Ascending,
             "Troca deve iniciar animação estilo GTA V subindo.");
 
@@ -52,8 +64,8 @@ internal static class Program
         }
         Assert(!sys.IsSwitching && applied && duo.activeIndex == 1 && maxAltura >= 110f,
             "Transição completa deve subir ao céu, aplicar perfil e ativar Jason.");
-        Assert(Math.Abs(duo.profiles[0].x - 10f) < 0.01f && duo.profiles[0].pocketCash == 5000,
-            "Posição e carteira de Lúcia devem ficar salvas.");
+        Assert(Math.Abs(duo.profiles[0].x - 10f) < 0.01f && anterior.activeIndex == 0 && anterior.profiles[0].x != 10f,
+            "Posição de Lúcia é publicada na cópia aceita, sem alterar o snapshot anterior.");
     }
 
     private static void TestarPortaMalasArsenal()
@@ -150,6 +162,13 @@ internal static class Program
         var enc = new CostaStreetEncounters();
         enc.Tick(50f, Vector3.zero, out string ann);
         Assert(enc.Active && !string.IsNullOrEmpty(ann), "Encontro aleatório de rua deve iniciar.");
+        Assert(!enc.TryResolve(enc.ActivePoint, 51f, _ => false, out int recusado, out _, out string aviso) &&
+            recusado == 0 && aviso == null && enc.Active, "Banco ocupado não consome o encontro nem anuncia prêmio.");
+        enc.Tick(130f, Vector3.zero, out _);
+        Assert(enc.Active && enc.TryResolve(Vector3.zero, 130f, _ => true, out int pago, out int fama, out aviso) &&
+            pago > 0 && fama == 8 && aviso?.Length > 0 && !enc.Active,
+            "Encontro alcançado não expira com o prêmio pendente e confirma uma vez, mesmo após sair.");
+        Assert(!enc.TryResolve(enc.ActivePoint, 131f, _ => true, out _, out _, out _), "Prêmio não se repete.");
         float seco = CostaClimaVisual.Aderencia(0f, 0f, 30f, 40f);
         float alagado = CostaClimaVisual.Aderencia(0.95f, 0.95f, 38f, 40f);
         Assert(alagado < seco, "Tempestade tropical e alagamento costeiro devem reduzir aderência.");
@@ -178,5 +197,94 @@ internal static class Program
         {
             try { Directory.Delete(dir, true); } catch { }
         }
+    }
+
+    private static void TestarTransacoesSolo()
+    {
+        var pasta = Directory.CreateTempSubdirectory("cl2-solo-audit-");
+        try
+        {
+            string selecao = Path.Combine(pasta.FullName, "slot");
+            Assert(CostaSlots.LerSelecionado(new CostaArquivoTransacional(selecao)) == (0, false, false),
+                "Primeira abertura sem seletor é normal.");
+            Assert(new CostaArquivoTransacional(selecao).Gravar(new byte[] { 2 }) &&
+                CostaSlots.LerSelecionado(new CostaArquivoTransacional(selecao)) == (2, false, false),
+                "Seletor válido preserva o slot escolhido.");
+            File.WriteAllBytes(selecao + ".0", new byte[] { 1, 2 });
+            File.WriteAllBytes(selecao + ".1", new byte[] { 1, 2 });
+            Assert(CostaSlots.LerSelecionado(new CostaArquivoTransacional(selecao)) == (0, true, true),
+                "Duas gerações corrompidas exigem escolha, não abertura silenciosa do Espaço 1.");
+            Assert(CostaSlots.RecuperarSelecao(new CostaArquivoTransacional(selecao), 2) &&
+                CostaSlots.LerSelecionado(new CostaArquivoTransacional(selecao)) == (2, false, false) &&
+                !CostaSlots.RecuperarSelecao(new CostaArquivoTransacional(selecao), 0),
+                "A escolha explícita restaura apenas o seletor corrompido e não troca um slot válido.");
+
+            string path = Path.Combine(pasta.FullName, "ledger");
+            bool falha = false;
+            var store = new CostaArquivoTransacional(path);
+            using var liberar = new System.Threading.ManualResetEventSlim(true);
+            var ledger = new CostaLedger(path, bytes => liberar.Wait(TimeSpan.FromSeconds(5)) && !falha && store.Gravar(bytes));
+            var conta = ledger.Get("solo", 5000);
+            Assert(conta.duo.profiles[1].initialized && conta.empire != null && conta.crew != null &&
+                conta.bodyStats != null && conta.orlaGram != null, "Slot novo tem defaults Leonida antes de reabrir.");
+            const int veiculo = CostaVehicle.FlechaIndex;
+            var preparo = new CostaCondicaoVeicular.Estado { desgaste = .2f };
+            var maisRodado = new CostaCondicaoVeicular.Estado { desgaste = .35f };
+            ledger.RegistrarCondicaoVeicular(conta, veiculo, preparo);
+            liberar.Reset();
+            Assert(ledger.IniciarGravacaoDeRodagem() && ledger.GravacaoOcupada, "Rodagem envia I/O ao worker.");
+            Assert(!ledger.SaveTerritoryState(conta, 1, bonus: 700) && conta.cash == 5000,
+                "Durante I/O, nenhuma parte do prêmio é publicada.");
+            ledger.RegistrarCondicaoVeicular(conta, veiculo, maisRodado);
+            liberar.Set();
+            ledger.FinishBank(wait: true);
+            Assert(ledger.GravarCondicaoVeicular() &&
+                CostaLedger.EstadoDaFrota(new CostaLedger(path).Get("solo"), veiculo).Nivel() == maisRodado.Nivel(),
+                "Rodagem extra no worker não é marcada gravada prematuramente.");
+
+            var dupla = conta.duo.Copiar();
+            dupla.activeIndex = 1;
+            var livre = new CostaCheckpoint { node = CostaCheckpoint.Livre, health = 42, healthMaximum = 100, daylight = 100d };
+            conta.retomadaLivre = livre;
+            int caixa = conta.cash;
+            falha = true;
+            Assert(!ledger.SaveTerritoryState(conta, 1, 15, 700) &&
+                conta.territoryMask == 0 && conta.territoryVault == 0 && conta.cash == caixa,
+                "Falha de disco reverte território, cofre e bônus juntos.");
+            Assert(!ledger.SalvarTrocaDeProtagonista(conta, dupla) && conta.duo.activeIndex == 0 &&
+                conta.cash == caixa, "Troca falha sem publicar personagem ou saldo.");
+            Assert(!ledger.RegistrarEstadia(conta, 1, CostaMotels.StayPrice, 100, 1f, 22000d) &&
+                conta.motelsMask == 0 && ReferenceEquals(conta.retomadaLivre, livre) && conta.cash == caixa,
+                "Falha de disco não cobra motel nem marca visita ou vida.");
+            Assert(!ledger.AplicarPortaMalas(conta, 1 << 1) && conta.trunkMask == 0,
+                "Falha de disco não troca itens guardados no porta-malas.");
+            falha = false;
+            Assert(ledger.SaveTerritoryState(conta, 1, 15, 700) &&
+                conta.territoryMask == 1 && conta.territoryVault == 15 && conta.cash == caixa + 700,
+                "Território, cofre e bônus são publicados juntos.");
+            Assert(ledger.SalvarTrocaDeProtagonista(conta, dupla) && conta.duo.activeIndex == 1 &&
+                conta.duo.profiles[0].pocketCash == caixa + 700 && conta.cash == conta.duo.profiles[1].pocketCash,
+                "Troca salva a bolsa anterior e usa a carteira de destino.");
+            Assert(ledger.RegistrarEstadia(conta, 1, CostaMotels.StayPrice, 100, 1f, 22000d),
+                "Motel grava débito, visita, hora e vida no mesmo save.");
+            var salvo = new CostaLedger(path).Get("solo");
+            Assert(salvo.duo.activeIndex == 1 && salvo.territoryMask == 1 && salvo.territoryVault == 15 &&
+                salvo.motelsMask == 2 && salvo.retomadaLivre.health == 100 && salvo.retomadaLivre.daylight == 22000d &&
+                salvo.cash == salvo.duo.profiles[1].pocketCash - CostaMotels.StayPrice,
+                "Reabrir o save lê todos os estados confirmados.");
+            salvo.empire.ownedMask = 1;
+            salvo.empire.dirtyStock[0] = 100;
+            Assert(!CostaEmpireSystem.TentarGravarCiclo(salvo.empire, false, (_, _) => false,
+                out var proposta, out int ganho, out _) && ganho == 0 && saldoOriginal(proposta),
+                "Império com gravação recusada não consome o estoque.");
+            Assert(CostaEmpireSystem.TentarGravarCiclo(salvo.empire, false,
+                (copia, valor) => copia.dirtyStock[0] < 100 && valor > 0,
+                out proposta, out ganho, out _) && ganho > 0 && proposta.dirtyStock[0] < 100 &&
+                saldoOriginal(salvo.empire),
+                "Império repete proposta preservada até confirmar o crédito.");
+
+            bool saldoOriginal(CostaEmpireSave estado) => ReferenceEquals(estado, salvo.empire) && estado.dirtyStock[0] == 100;
+        }
+        finally { pasta.Delete(recursive: true); }
     }
 }

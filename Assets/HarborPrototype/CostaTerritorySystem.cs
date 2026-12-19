@@ -252,6 +252,8 @@ namespace CostaLivre
 
         internal void ResetActiveWar()
         {
+            resultadoPendente = null;
+            salvarResultadoEm = 0f;
             warZone = -1;
             defenseZone = -1;
             warWave = 0;
@@ -264,9 +266,24 @@ namespace CostaLivre
             DespawnAll();
         }
 
+        private (int Zona, int Dono, int Bonus, string Aviso)? resultadoPendente;
+        private float salvarResultadoEm;
+
+        private bool ConfirmarResultado(Func<int, int, string, bool> gravar, float agora)
+        {
+            if (resultadoPendente is not { } resultado || agora < salvarResultadoEm) return false;
+            salvarResultadoEm = agora + .5f;
+            int bit = 1 << resultado.Zona;
+            int mask = resultado.Dono == PlayerFaction ? PlayerMask() | bit : PlayerMask() & ~bit;
+            if (gravar?.Invoke(mask, resultado.Bonus, resultado.Aviso) != true) return false;
+            zones[resultado.Zona].Owner = resultado.Dono;
+            ResetActiveWar();
+            return true;
+        }
+
         internal void Update(Vector3 playerPos, bool rolling, bool online,
-            Action<int, int, string> onTerritoryChanged,
-            Action<int, string> onPassiveIncome,
+            Func<int, int, string, bool> onTerritoryChanged,
+            Func<int, string, bool> onPassiveIncome,
             Action<string> onNotice)
         {
             DamageThisFrame = 0;
@@ -292,6 +309,11 @@ namespace CostaLivre
 
             float now = Time.time;
             float dt = Time.deltaTime;
+            if (resultadoPendente.HasValue)
+            {
+                ConfirmarResultado(onTerritoryChanged, now);
+                return;
+            }
             // Fora de uma disputa só a reposição da patrulha consulta a região.
             // Não guardar resultado entre quadros: o jogador pode cruzar a divisa.
             bool verificarPatrulha = now >= nextPatrolCheck;
@@ -301,11 +323,10 @@ namespace CostaLivre
             // 1. Passive income cycle
             if (now >= nextIncomeAt)
             {
-                nextIncomeAt = now + 90f;
                 int income = IncomePerCycle();
-                if (income > 0)
-                    onPassiveIncome?.Invoke(income,
-                        L($"Territory income: +${income:N0} added to vault", $"Renda dos territórios: +${income:N0} no cofre"));
+                bool confirmado = income <= 0 || onPassiveIncome?.Invoke(income,
+                    L($"Territory income: +${income:N0} added to vault", $"Renda dos territórios: +${income:N0} no cofre")) == true;
+                nextIncomeAt = now + (confirmado ? 90f : .5f);
             }
 
             // 2. Pending rival counter-attack check
@@ -318,11 +339,11 @@ namespace CostaLivre
                 else if (now >= defenseDeadline)
                 {
                     Zone lost = zones[defenseZone];
-                    lost.Owner = lost.InitialOwner;
-                    defenseZone = -1;
-                    onTerritoryChanged?.Invoke(PlayerMask(), 0,
-                        L($"{lost.Name} was retaken by {FactionName(lost.Owner)}!",
-                          $"{lost.Name} foi retomado por {FactionName(lost.Owner)}!"));
+                    resultadoPendente = (defenseZone, lost.InitialOwner, 0,
+                        L($"{lost.Name} was retaken by {FactionName(lost.InitialOwner)}!",
+                          $"{lost.Name} foi retomado por {FactionName(lost.InitialOwner)}!"));
+                    ConfirmarResultado(onTerritoryChanged, now);
+                    return;
                 }
             }
             else if (defenseZone < 0 && warZone < 0 && now >= nextDefenseAt)
@@ -368,13 +389,15 @@ namespace CostaLivre
                         string msg = L("Territory war abandoned.", "Guerra de território abandonada.");
                         if (warIsDefense)
                         {
-                            zones[warZone].Owner = zones[warZone].InitialOwner;
-                            onTerritoryChanged?.Invoke(PlayerMask(), 0,
+                            resultadoPendente = (warZone, zones[warZone].InitialOwner, 0,
                                 L($"{zones[warZone].Name} lost!", $"{zones[warZone].Name} perdido!"));
+                            ConfirmarResultado(onTerritoryChanged, now);
                         }
                         else
+                        {
                             onNotice?.Invoke(msg);
-                        ResetActiveWar();
+                            ResetActiveWar();
+                        }
                         return;
                     }
                 }
@@ -395,15 +418,13 @@ namespace CostaLivre
                         {
                             Zone won = zones[warZone];
                             bool wasDefense = warIsDefense;
-                            won.Owner = PlayerFaction;
-                            defenseZone = -1;
                             int bonus = wasDefense ? 650 : 900 + won.Index * 125;
-                            ResetActiveWar();
-                            onTerritoryChanged?.Invoke(PlayerMask(), bonus,
+                            resultadoPendente = (warZone, PlayerFaction, bonus,
                                 wasDefense
                                     ? L($"{won.Name} defended! (+${bonus:N0})", $"{won.Name} defendido! (+${bonus:N0})")
                                     : L($"{won.Name} conquered! (+${bonus:N0} · +${won.IncomePerCycle}/cycle)",
                                         $"{won.Name} dominado! (+${bonus:N0} · +${won.IncomePerCycle}/ciclo)"));
+                            ConfirmarResultado(onTerritoryChanged, now);
                             return;
                         }
                     }

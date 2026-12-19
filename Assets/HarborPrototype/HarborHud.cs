@@ -244,7 +244,7 @@ namespace CostaLivre
                 Label(new Rect(150f, 8f, 120f, 32f), equipamento, centered, Muted);
                 Box(new Rect(direita - 166f, 8f, 166f, 32f), Panel);
                 Label(new Rect(direita - 165f, 8f, 164f, 32f), leitura.TextoSaldo, centered, Paper);
-                if (!segundo && busca > 0)
+                if (busca > 0)
                     DesenharProcura(12f, 43f, 142f, 19f, busca, PerfilProcurado.MaxSolo,
                         faseDaBusca, 0f, ref procuraDuplaHud);
                 // O parceiro é um destino útil mesmo sem GPS. O modo mínimo

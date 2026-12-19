@@ -129,7 +129,8 @@ namespace CostaLivre
 
         internal void Atualizar(float molhado, float reservaOrla, float chuvaGeral, float chuvaLocal,
             Vector3 observador, float noite, int preset, int pressao, float rajada,
-            CostaPocas ruas, CostaVehicle local, CostaVehicle[] frota, CostaVehicle[] trafego)
+            CostaPocas ruas, CostaVehicle local, CostaVehicle[] frota, CostaVehicle[] trafego,
+            Vector3? observador2 = null, float chuvaP2 = 0f, float rajadaP2 = 0f)
         {
             if (pocas != null)
             {
@@ -149,7 +150,8 @@ namespace CostaLivre
             }
             if (gotas == null) return;
             if (molhado <= .13f && (reservaOrla <= .13f ||
-                !CostaClimaVisual.FrentePerto(observador.x, observador.z, 32f)))
+                !CostaClimaVisual.FrentePerto(observador.x, observador.z, 32f) &&
+                (!observador2.HasValue || !CostaClimaVisual.FrentePerto(observador2.Value.x, observador2.Value.z, 32f))))
             {
                 if (gotas.isPlaying) gotas.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
                 return;
@@ -165,7 +167,8 @@ namespace CostaLivre
                 var parametros = gotas.main;
                 parametros.maxParticles = limite;
             }
-            if (chuvaLocal > .18f && (observador - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f)
+            if (chuvaLocal > .18f && (observador - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f ||
+                chuvaP2 > .18f && observador2.HasValue && (observador2.Value - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f)
             {
                 Vector3 borda = CostaEntregaOrla.Marquise - Vector3.forward * (CostaEntregaOrla.TamanhoMarquise.z * .5f);
                 for (int i = 0; i < (economico ? 1 : 3); i++)
@@ -180,11 +183,16 @@ namespace CostaLivre
                     }, 1);
                 }
             }
-            if (rajada > .24f && observador.y < 5f)
+            // Alterne a origem sem duplicar a quantidade de respingos.
+            bool usarP2 = observador2.HasValue && (rajada <= .24f ||
+                rajadaP2 > .24f && ((int)(Time.unscaledTime / .27f) & 1) != 0);
+            Vector3 vistaDaRajada = usarP2 ? observador2.Value : observador;
+            float ventoLocal = usarP2 ? rajadaP2 : rajada;
+            if (ventoLocal > .24f && vistaDaRajada.y < 5f)
             {
-                Vector3 origem = observador + new Vector3(-4f, 0, Valor(-5f, 5f));
+                Vector3 origem = vistaDaRajada + new Vector3(-4f, 0, Valor(-5f, 5f));
                 bool ilha = CostaArquipelago.Ilha.Contains(new Vector2(origem.x, origem.z));
-                bool orla = observador.x > 54f && observador.x < 85f && origem.z > 30f && origem.z < 120f;
+                bool orla = vistaDaRajada.x > 54f && vistaDaRajada.x < 85f && origem.z > 30f && origem.z < 120f;
                 if (ilha || orla)
                 {
                     if (!ilha)
@@ -193,10 +201,10 @@ namespace CostaLivre
                         gotas.Emit(new ParticleSystem.EmitParams
                         {
                             position = origem + new Vector3(Valor(-1f, 1f), .07f, Valor(-.65f, .65f)),
-                            velocity = new Vector3(4f + 5f * rajada, Valor(1.1f, 2.1f), 1.2f),
+                            velocity = new Vector3(4f + 5f * ventoLocal, Valor(1.1f, 2.1f), 1.2f),
                             startLifetime = .48f,
                             startSize = Valor(.12f, .33f),
-                            startColor = new Color(.88f, .73f, .48f, .42f * rajada)
+                            startColor = new Color(.88f, .73f, .48f, .42f * ventoLocal)
                         }, 1);
                 }
             }
@@ -221,10 +229,12 @@ namespace CostaLivre
 
             bool EmitirVeiculo(CostaVehicle carro)
             {
-                if (carro == null || !carro.Root.gameObject.activeInHierarchy || carro.Speed < 3f ||
-                    (carro.Root.position - observador).sqrMagnitude > 32f * 32f)
+                if (carro == null || carro.Root == null || !carro.Root.gameObject.activeInHierarchy || carro.Speed < 3f)
                     return false;
                 Vector3 ponto = carro.Root.position;
+                if ((ponto - observador).sqrMagnitude > 32f * 32f &&
+                    (!observador2.HasValue || (ponto - observador2.Value).sqrMagnitude > 32f * 32f))
+                    return false;
                 float agua = CostaClimaVisual.ChuvaNaRua(molhado, reservaOrla, ponto.x, ponto.z);
                 return agua > .13f && carro.EmitirSpray(gotas, avenida, ruas, agua, economico, acasoDasGotas);
             }

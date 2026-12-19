@@ -15,6 +15,7 @@ namespace UnityEngine {
         static int total;
         readonly int id=++total;
         public CameraType cameraType;
+        public int cullingMask = -1;
         public Rect rect=new(0,0,1,1);
         public bool orthographic,stereoEnabled;
         public object targetTexture;

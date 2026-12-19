@@ -1059,7 +1059,7 @@ namespace CostaLivre
             cityWind[indice] = item;
         }
 
-        internal void AtualizarVentoDaCidade(Vector3 observer, bool title)
+        internal void AtualizarVentoDaCidade(Vector3 observer, bool title, Vector3? segundo = null)
         {
             float tick = Time.unscaledTime;
             if ((!title && Time.timeScale == 0f) || tick < proximoVentoDaCidade ||
@@ -1068,7 +1068,7 @@ namespace CostaLivre
             proximoVentoDaCidade = tick + (mobile ? .029f : .022f);
             float now = title ? tick : Time.time;
             float gust = 1f + 1.6f * ventoDaOrla;
-            rondaDoVento.Atualizar(observer.x, observer.z);
+            rondaDoVento.Atualizar(observer.x, observer.z, segundo?.x, segundo?.z);
             for (int i = 0; i < rondaDoVento.Saidas; ++i)
                 RecolherDoVento(rondaDoVento.IndiceQueSaiu(i));
             int batch = mobile ? 144 : 240, count = rondaDoVento.Candidatos;
@@ -1078,6 +1078,7 @@ namespace CostaLivre
                 var item = cityWind[indice];
                 Vector3 p = item.Ponto;
                 float dist2 = (p - observer).sqrMagnitude;
+                if (segundo.HasValue) dist2 = Mathf.Min(dist2, (p - segundo.Value).sqrMagnitude);
                 if (dist2 >= CostaRondaDoVento.Raio * CostaRondaDoVento.Raio)
                 {
                     RecolherDoVento(indice);
@@ -1510,9 +1511,9 @@ namespace CostaLivre
 
         internal CostaLotesDePostes LotesDePostes => streetLights?.Lotes;
 
-        internal void UpdateStreetLights(float night, Vector3 view, int budget, bool sombrasDePoste)
+        internal void UpdateStreetLights(float night, Vector3 view, int budget, bool sombrasDePoste, Vector3? vista2 = null)
         {
-            streetLights?.Update(night, view, budget, sombrasDePoste);
+            streetLights?.Update(night, view, budget, sombrasDePoste, vista2);
             AjustarPadaria(night);
         }
 
@@ -1583,7 +1584,8 @@ namespace CostaLivre
                 if (!part.activeSelf) continue;
                 var transform = part.transform;
                 if (transform.parent != root || transform.childCount != 0 ||
-                    !part.TryGetComponent(out MeshRenderer renderer) || renderer.HasPropertyBlock())
+                    !part.TryGetComponent(out MeshRenderer renderer) || renderer.HasPropertyBlock() ||
+                    !part.TryGetComponent(out MeshFilter filtro) || filtro.sharedMesh == null || !filtro.sharedMesh.isReadable)
                     continue;
                 Material material = renderer.sharedMaterial;
                 if (material == null || material != wearMaterial && material != impressaoRua && material.renderQueue >= (int)RenderQueue.Transparent)
@@ -1592,7 +1594,7 @@ namespace CostaLivre
                 // lote precisam vir da mesma leitura da pose local.
                 transform.GetLocalPositionAndRotation(out var posicao, out var rotacao);
                 Add(posicao, material, renderer.shadowCastingMode, renderer.receiveShadows,
-                    renderer.reflectionProbeUsage, renderer.lightProbeUsage, part.GetComponent<MeshFilter>().sharedMesh,
+                    renderer.reflectionProbeUsage, renderer.lightProbeUsage, filtro.sharedMesh,
                     Matrix4x4.TRS(posicao, rotacao, transform.localScale), renderer);
             }
             foreach (var detail in cubeDetails)
@@ -1689,6 +1691,9 @@ namespace CostaLivre
                 batch.transform.SetParent(root, false);
                 batch.transform.localPosition = cellCenter;
                 var mesh = new Mesh { name = "Static city geometry" };
+                // Registre a alocação antes de ceder a execução da montagem.
+                // O mundo ainda precisa destruir esta malha ao cancelar/abortar a cena.
+                models.Add(mesh);
                 const int fatia = CostaLotesDeCenario.MaximoEstatico;
                 if (pieces.Quantidade <= fatia)
                 {
@@ -1729,7 +1734,6 @@ namespace CostaLivre
                     }
                 }
                 mesh.UploadMeshData(true);
-                models.Add(mesh);
                 batch.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = batch.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = entry.Key.Material;
@@ -1773,6 +1777,7 @@ namespace CostaLivre
             void Add(Vector3 center, Material material, ShadowCastingMode shadow, bool receive, ReflectionProbeUsage reflections,
                 LightProbeUsage probes, Mesh mesh, Matrix4x4 local, MeshRenderer original, bool fine = false)
             {
+                if (mesh == null || !mesh.isReadable) return;
                 var cell = new Vector2Int(Mathf.FloorToInt(center.x / RenderCellSize), Mathf.FloorToInt(center.z / RenderCellSize));
                 var key = (cell, material, shadow, receive, reflections, probes, fine);
                 if (!groups.TryGetValue(key, out var pieces))

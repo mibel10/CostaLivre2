@@ -144,6 +144,7 @@ namespace CostaLivre
         }
         private bool[] carPresent;
         private bool[] veiculosVisiveis, idsRecebidos;
+        private readonly List<int> marcadosDaFrota = new(64);
         private float lastTrafficSample;
         private int trafficBytes;
         private float nextTrafficReport;
@@ -182,8 +183,11 @@ namespace CostaLivre
             interest.Query(peer.Pose.pos,nearby);
             relevantPlayers.Clear(); relevantCars.Clear(); relevantIds.Clear();
             if (veiculosVisiveis?.Length != hostCars.Length)
+            {
                 veiculosVisiveis = new bool[hostCars.Length];
-            Array.Clear(veiculosVisiveis, 0, veiculosVisiveis.Length);
+                marcadosDaFrota.Clear();
+            }
+            LimparMarcasDaFrota();
             foreach (var (index, entrou) in nearby)
             {
                 if (index < active.Count)
@@ -216,13 +220,15 @@ namespace CostaLivre
                 IncluirVeiculo(avatar.vehicle);
                 IncluirVeiculo(avatar.doorCar);
             }
-            // Cada snapshot substituível contém a fatia inteira de veículos relevantes.
-            for (int i = 0; i < hostCars.Length; i++)
+            // Cada snapshot substituível contém toda a fatia em ordem de ID.
+            // Ordene apenas os candidatos reunidos, não percorra toda a frota por peer.
+            marcadosDaFrota.Sort();
+            foreach (int id in marcadosDaFrota)
             {
-                if (!veiculosVisiveis[i] || EmCirculacao(i))
+                if (EmCirculacao(id))
                     continue;
-                relevantIds.Add(i);
-                relevantCars.Add(hostCars[i]);
+                relevantIds.Add(id);
+                relevantCars.Add(hostCars[id]);
             }
             CopiarFatia(peer);
         }
@@ -291,7 +297,7 @@ namespace CostaLivre
             int piloto = peer.Snapshot.provaCriada?.pilotoEmProva ?? 0;
             int pessoa = -1, carro = -1;
             float maior = -1;
-            Array.Clear(veiculosVisiveis, 0, veiculosVisiveis.Length);
+            LimparMarcasDaFrota();
             for (int i = 0; i < relevantPlayers.Count; i++)
             {
                 Avatar alvo = relevantPlayers[i];
@@ -329,10 +335,19 @@ namespace CostaLivre
             return custoAvatares[indice] + 1; // inclui a vírgula; o avatar local permanece.
         }
 
+        private void LimparMarcasDaFrota()
+        {
+            foreach (int id in marcadosDaFrota)
+                veiculosVisiveis[id] = false;
+            marcadosDaFrota.Clear();
+        }
+
         private void IncluirVeiculo(int id)
         {
-            if ((uint)id < (uint)veiculosVisiveis.Length)
-                veiculosVisiveis[id] = true;
+            if ((uint)id >= (uint)veiculosVisiveis.Length || veiculosVisiveis[id])
+                return;
+            veiculosVisiveis[id] = true;
+            marcadosDaFrota.Add(id);
         }
 
         private bool ValidVehicleSlice(Frame frame)
@@ -409,6 +424,7 @@ namespace CostaLivre
         {
             vehicleCache=null; carPresent=null; curvasDaFrota=null;
             veiculosVisiveis = idsRecebidos = null;
+            marcadosDaFrota.Clear();
             bankRoster=Array.Empty<RosterEntry>();
             saidasDaSala.Reset();
             latencia.Limpar();

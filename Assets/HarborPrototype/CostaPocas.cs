@@ -50,16 +50,51 @@ namespace CostaLivre
                 ponto = default;
                 if (!orla && chuva <= .05f) return false;
                 Vector2 atual = Local(ate), trajeto = Local(de) - atual;
-                float t = trajeto.sqrMagnitude > .00001f
-                    ? Mathf.Clamp01(-Vector2.Dot(atual, trajeto) / trajeto.sqrMagnitude) : 0f;
-                Vector2 p = atual + trajeto * t;
-                if (p.sqrMagnitude > 1.03f) return false;
-                // Não perca uma poça estreita entre sondagens em alta velocidade.
-                // Se a roda ainda está na água, a espuma acompanha o contato atual.
-                if (Dentro(atual, filme, chuva)) t = 0f;
-                else if (!Dentro(p, filme, chuva)) return false;
+                float ini = 0f, fim = 1f, desvio = ate.y - centro.y, dy = de.y - ate.y;
+                const float tolerancia = .085f;
+                if (Mathf.Abs(dy) < .0001f)
+                {
+                    if (Mathf.Abs(desvio) > tolerancia) return false;
+                }
+                else
+                {
+                    float a = (-tolerancia - desvio) / dy, b = (tolerancia - desvio) / dy;
+                    ini = Mathf.Max(0f, Mathf.Min(a, b));
+                    fim = Mathf.Min(1f, Mathf.Max(a, b));
+                    if (ini > fim) return false;
+                }
+
+                // Primeiro o contato mais recente. Só a franja ondulada
+                // requer sondagens extras quando o ponto central não molha.
+                float t = ini;
+                if (!Dentro(atual + trajeto * t, filme, chuva))
+                {
+                    float d2 = trajeto.sqrMagnitude;
+                    if (d2 <= .00001f) return false;
+                    float projecao = -Vector2.Dot(atual, trajeto) / d2;
+                    t = Mathf.Clamp(projecao, ini, fim);
+                    if (!Dentro(atual + trajeto * t, filme, chuva))
+                    {
+                        float limite2 = orla ? .57f + .255f * filme + .0901f : .04f + .68f * chuva + .1801f;
+                        if ((atual + trajeto * t).sqrMagnitude > limite2) return false;
+                        float margem = Mathf.Sqrt(Mathf.Max(0f,
+                            (limite2 - (atual + trajeto * projecao).sqrMagnitude) / d2));
+                        ini = Mathf.Max(ini, projecao - margem);
+                        fim = Mathf.Min(fim, projecao + margem);
+                        if (ini > fim) return false;
+                        int sondas = Mathf.Clamp(Mathf.CeilToInt((fim - ini) * Mathf.Sqrt(d2) * 32f), 1, 48);
+                        bool encontrada = false;
+                        for (int i = 0; i <= sondas; i++)
+                        {
+                            t = Mathf.Lerp(ini, fim, (float)i / sondas);
+                            if (!Dentro(atual + trajeto * t, filme, chuva)) continue;
+                            encontrada = true;
+                            break;
+                        }
+                        if (!encontrada) return false;
+                    }
+                }
                 ponto = Vector3.Lerp(ate, de, t);
-                if (Mathf.Abs(ponto.y - centro.y) > .085f) return false;
                 ponto.y = centro.y;
                 return true;
             }

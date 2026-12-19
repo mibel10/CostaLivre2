@@ -50,35 +50,54 @@ namespace CostaLivre
             recalcular = true;
         }
 
-        internal void Atualizar(float x, float z)
+        private bool dupla;
+        private float ultimaX2, ultimaZ2;
+
+        internal void Atualizar(float x, float z, float? x2 = null, float? z2 = null)
         {
             saidas.Clear();
             if (!float.IsFinite(x) || !float.IsFinite(z)) return;
             float dx = x - anteriorX, dz = z - anteriorZ;
             // A coroa extra de 8 m garante que nenhum pivô a menos de 48 m
             // fique fora da seleção entre dois recálculos.
-            if (!recalcular && dx*dx + dz*dz < Margem*Margem) return;
+            bool duas = x2.HasValue && z2.HasValue && float.IsFinite(x2.Value) && float.IsFinite(z2.Value);
+            float bx = x2.GetValueOrDefault() - ultimaX2, bz = z2.GetValueOrDefault() - ultimaZ2;
+            if (!recalcular && dx*dx + dz*dz < Margem*Margem && duas == dupla &&
+                (!duas || bx*bx + bz*bz < Margem*Margem)) return;
             recalcular = false;
             anteriorX = x;
             anteriorZ = z;
+            dupla = duas;
+            ultimaX2 = x2.GetValueOrDefault();
+            ultimaZ2 = z2.GetValueOrDefault();
             for (int i = 0; i < perto.Count; ++i)
             {
                 int id = perto[i];
                 if (!NaBusca(id)) saidas.Add(id);
             }
             perto.Clear();
+            IncluirPerto(x, z, false);
+            if (dupla) IncluirPerto(ultimaX2, ultimaZ2, true);
+            cursor = perto.Count > 0 ? cursor % perto.Count : 0;
+        }
+
+        private void IncluirPerto(float x, float z, bool segundaVista)
+        {
             int cx = grade.Celula(x), cz = grade.Celula(z);
             for (int i = -1; i <= 1; ++i)
             for (int j = -1; j <= 1; ++j)
             for (int id = grade.Primeiro(cx+i, cz+j); id >= 0; id = pontos[id].Proximo)
-                if (NaBusca(id)) perto.Add(id);
-            cursor = perto.Count > 0 ? cursor % perto.Count : 0;
+                if (NaBusca(id, x, z) && (!segundaVista || !NaBusca(id, anteriorX, anteriorZ)))
+                    perto.Add(id);
         }
 
-        private bool NaBusca(int id)
+        private bool NaBusca(int id) => NaBusca(id, anteriorX, anteriorZ) ||
+            dupla && NaBusca(id, ultimaX2, ultimaZ2);
+
+        private bool NaBusca(int id, float x, float z)
         {
             var p = pontos[id];
-            float dx = p.X - anteriorX, dz = p.Z - anteriorZ;
+            float dx = p.X - x, dz = p.Z - z;
             return dx*dx + dz*dz <= Busca*Busca;
         }
     }

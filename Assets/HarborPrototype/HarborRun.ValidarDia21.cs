@@ -174,7 +174,7 @@ namespace CostaLivre
             {
                 duplaP1Teclado = true;
                 secondPad = pad;
-                IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
+                IniciarDupla(player.transform.position + Vector3.right * 2f);
                 Verificar21(secondPlayer != null && secondPlayer != player &&
                     secondCamera != null && secondCamera != followCamera,
                     "Dia07: P2 sem corpo ou câmera próprios");
@@ -235,7 +235,7 @@ namespace CostaLivre
             {
                 primeiroPad = padP1;
                 secondPad = padP2;
-                IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
+                IniciarDupla(player.transform.position + Vector3.right * 2f);
                 var vinculos = controls.devices;
                 Verificar21(vinculos.HasValue && vinculos.Value.Count == 1 && vinculos.Value[0] == padP1,
                     "Dia07: dupla de controles não reservou P1");

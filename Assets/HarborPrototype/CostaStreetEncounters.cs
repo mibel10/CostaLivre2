@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
@@ -13,6 +14,8 @@ namespace CostaLivre
         internal Vector3 ActivePoint { get; private set; }
         private float nextSpawnAt = 35f;
         private float expiresAt;
+        private bool aguardandoGravacao;
+        private float proximaTentativa;
 
         internal bool Active => ActiveKind != Kind.None;
 
@@ -21,7 +24,7 @@ namespace CostaLivre
             announcement = null;
             if (Active)
             {
-                if (now >= expiresAt)
+                if (!aguardandoGravacao && now >= expiresAt)
                     ActiveKind = Kind.None;
                 return;
             }
@@ -35,15 +38,23 @@ namespace CostaLivre
             announcement = Description(ActiveKind);
         }
 
-        internal bool TryResolve(Vector3 playerPos, out int cashReward, out int viralFameDelta, out string notice)
+        internal bool TryResolve(Vector3 playerPos, float now, Func<int, bool> registrar,
+            out int cashReward, out int viralFameDelta, out string notice)
         {
             cashReward = 0;
             viralFameDelta = 0;
             notice = null;
             if (!Active) return false;
-            Vector3 d = playerPos - ActivePoint;
-            d.y = 0f;
-            if (d.sqrMagnitude > 5.5f * 5.5f) return false;
+            if (!aguardandoGravacao)
+            {
+                Vector3 d = playerPos - ActivePoint;
+                d.y = 0f;
+                if (d.sqrMagnitude > 5.5f * 5.5f) return false;
+                aguardandoGravacao = true;
+                proximaTentativa = now;
+            }
+            if (now < proximaTentativa) return false;
+            proximaTentativa = now + .5f;
 
             cashReward = ActiveKind switch
             {
@@ -52,6 +63,12 @@ namespace CostaLivre
                 Kind.GangClash => 850,
                 _ => 750
             };
+            if (registrar?.Invoke(cashReward) != true)
+            {
+                cashReward = 0;
+                return false;
+            }
+            aguardandoGravacao = false;
             viralFameDelta = 8;
             notice = L($"Street encounter cleared! +${cashReward:N0}", $"Encontro resolvido! +${cashReward:N0}");
             ActiveKind = Kind.None;

@@ -1646,7 +1646,10 @@ namespace CostaLivre
                     && frame.territoryContested >= -1
                     && frame.territoryContested < CostaTerritorySystem.TerritoryCount)
                 {
-                    TerritoryOwners = (int[])frame.territoryOwners.Clone();
+                    // A desserialização já entregou um vetor independente, e
+                    // ApplyNetworkOwners o lê sem modificar. Não clone a cada quadro.
+                    if (!frame.territoryOwners.AsSpan().SequenceEqual(TerritoryOwners))
+                        TerritoryOwners = frame.territoryOwners;
                     TerritoryContested = frame.territoryContested;
                 }
                 Cash = frame.credits;
@@ -2454,6 +2457,13 @@ namespace CostaLivre
                         disconnected.Remove(peer.ResumeKey);
                         Peer saved = resume.State;
                         peer.Carga21 = saved.Carga21;
+                        // Não retome um racha interrompido. Restaure o resultado já
+                        // concluído, inclusive o recibo se a gravação ainda falhou.
+                        if (saved.Racha is { Id: >= 0, Ativa: false })
+                        {
+                            peer.Racha = saved.Racha;
+                            peer.ProximoRacha = saved.ProximoRacha;
+                        }
                         peer.Pose = saved.Pose;
                         peer.Pose.visualSlot = ReservarVisual(peer, peer.Pose.visualSlot);
                         peer.Pose.name = SafeName(message.name);
@@ -2499,6 +2509,8 @@ namespace CostaLivre
                         peer.LastPose = now;
                         if (peer.Pose.police && CountPolice() > AllowedPolice(CountPlayers()))
                             SetRole(peer, false);
+                        if (saved.SideJob?.Active == true)
+                            SendSideJobNotice(peer, CostaSideJobs.Notice.InterruptedConnection, 0);
                         continue;
                     }
 

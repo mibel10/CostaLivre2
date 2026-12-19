@@ -32,7 +32,10 @@ namespace CostaLivre
         private readonly float[] groupGlows = new float[CorDosPostes.Length];
         private readonly CostaIndiceDePostes.Amostra[] proximas = new CostaIndiceDePostes.Amostra[MaxLights + 1];
         private readonly Light[] lights = new Light[MaxLights];
+        private readonly CostaIndiceDePostes.Amostra[] principais = new CostaIndiceDePostes.Amostra[MaxLights];
+        private readonly CostaIndiceDePostes.Amostra[] secundarias = new CostaIndiceDePostes.Amostra[MaxLights];
         private Vector3 ultimaVista;
+        private Vector3? ultimaVistaP2;
         private bool alterada = true;
         private readonly Vector4[] fogLights = new Vector4[ScatteringLights];
         private readonly Vector4[] coresDosHalos = new Vector4[ScatteringLights];
@@ -94,7 +97,7 @@ namespace CostaLivre
             return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(atraso, atraso + .52f, noite));
         }
 
-        internal void Update(float night, Vector3 view, int budget, bool sombrasDePoste)
+        internal void Update(float night, Vector3 view, int budget, bool sombrasDePoste, Vector3? vista2 = null)
         {
             int level = Mathf.RoundToInt(CostaClimaVisual.Unidade(night) * 32);
             if (brightness != level)
@@ -121,17 +124,30 @@ namespace CostaLivre
             budget = Mathf.Min(budget, MaxLights);
             // HarborRun já limita a chamada por tempo e por deslocamento.
             // Um segundo cronômetro aqui deixava os faróis quase 18 m para trás.
-            if (!alterada && sombrasAntes == sombrasDePoste && budget == previousBudget && (view - ultimaVista).sqrMagnitude < .0625f)
+            bool segundaMudou = vista2.HasValue != ultimaVistaP2.HasValue ||
+                vista2.HasValue && (vista2.Value - ultimaVistaP2.GetValueOrDefault()).sqrMagnitude >= .0625f;
+            if (!alterada && !segundaMudou && sombrasAntes == sombrasDePoste && budget == previousBudget &&
+                (view - ultimaVista).sqrMagnitude < .0625f)
                 return;
             alterada = false;
             ultimaVista = view;
+            ultimaVistaP2 = vista2;
             previousBudget = budget;
             sombrasAntes = sombrasDePoste;
             int candidatos;
+            bool dupla = vista2.HasValue && budget >= 2 && (vista2.Value - view).sqrMagnitude > 9f * 9f;
             using (SelectMarker.Auto())
-                candidatos = lamps.Selecionar(view.x, view.y, view.z, groupGlows, budget + 1, proximas);
+                if (dupla)
+                {
+                    Vector3 segunda = vista2.Value;
+                    int a = lamps.Selecionar(view.x, view.y, view.z, groupGlows, budget, principais);
+                    int b = lamps.Selecionar(segunda.x, segunda.y, segunda.z, groupGlows, budget, secundarias);
+                    candidatos = CostaIndiceDePostes.UnirVistas(principais, a, secundarias, b, budget, proximas);
+                }
+                else
+                    candidatos = lamps.Selecionar(view.x, view.y, view.z, groupGlows, budget + 1, proximas);
             int count = Mathf.Min(budget, candidatos);
-            float limite = candidatos > count ? Mathf.Sqrt(proximas[count].Distancia2) : ScanRange;
+            float limite = !dupla && candidatos > count ? Mathf.Sqrt(proximas[count].Distancia2) : ScanRange;
             // Mesmas distâncias para a seleção, a atenuação e a penumbra.
             System.Span<float> distancias = stackalloc float[MaxLights];
             int primeiro = -1, mantido = -1;

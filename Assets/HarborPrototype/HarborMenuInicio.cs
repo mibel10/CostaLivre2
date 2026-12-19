@@ -431,7 +431,9 @@ namespace CostaLivre
                 }
                 Text(new Rect(42, altura - 34f, frame.Width - 164f, 32f), dica, label, corDica);
             }
-            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : CostaSlots.SelecaoInsegura
+            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : CostaSlots.SelecaoCorrompida
+                ? L("Selection lost. Choose a slot in Saved Games.", "Seleção perdida. Escolha um espaço em Partidas salvas.")
+                : CostaSlots.SelecaoInsegura
                 ? (Portuguese ? SelecaoProvisoriaPt : SelecaoProvisoriaEn)[slotAtivo]
                 : !jobs.PodeAbrirSlot
                     ? L("Reopen it in Saved Games or select another slot", "Reabra em Partidas salvas ou escolha outro espaço") : "";
@@ -637,10 +639,11 @@ namespace CostaLivre
             top = Mathf.Min(top, altura - 360);
             Text(new Rect(x, top, width, 62), L("Saved games", "Partidas salvas"), headline, Paper);
             bool selecaoIncerta = CostaSlots.SelecaoInsegura;
+            bool recuperarSelecao = CostaSlots.SelecaoCorrompida;
             for (int i = 0; i < CostaSlots.Quantidade; i++)
             {
                 float y = top + 69 + i * 76;
-                bool atual = CostaSlots.Atual == i;
+                bool atual = !recuperarSelecao && CostaSlots.Atual == i;
                 Rect cartao = new(x, y, width, 67);
                 Fill(cartao, Carbon);
                 Fill(new Rect(x, y, 3, 67), atual ? Copper : Line);
@@ -662,7 +665,7 @@ namespace CostaLivre
                     continue;
                 bool reabrir = atual && !slotsDisponiveis[i];
                 bool habilitado = GUI.enabled;
-                GUI.enabled &= podeTrocarSlot?.Invoke() == true && (!selecaoIncerta || atual);
+                GUI.enabled &= podeTrocarSlot?.Invoke() == true && (!selecaoIncerta || atual || recuperarSelecao);
                 bool escolhido = MenuButton(new Rect(x + width - 143, y + 12, 132, 43),
                     reler ? L("Recheck", "Reler") : reabrir ? L("Reopen", "Reabrir") : atual ? L("Return", "Voltar") : L("Select", "Selecionar"),
                     atual, true, foco: 2440 + i);
@@ -681,8 +684,9 @@ namespace CostaLivre
             }
             if (MenuButton(new Rect(x, top + 303, 126, 40), L("Back", "Voltar"), false, foco: 2449))
                 VoltarDasPartidasSalvas();
-            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : selecaoIncerta
-                ? L("Read interrupted. Recheck before switching.", "Leitura interrompida. Releia antes de trocar.") : "";
+            string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : recuperarSelecao
+                ? L("Selection lost. Choose a slot to continue.", "Seleção perdida. Escolha um espaço para continuar.")
+                : selecaoIncerta ? L("Read interrupted. Recheck before switching.", "Leitura interrompida. Releia antes de trocar.") : "";
             Text(new Rect(x + 140, top + 303, width - 140, 40),
                 AjustarLinha(aviso, label, width - 140), label, Coral);
         }

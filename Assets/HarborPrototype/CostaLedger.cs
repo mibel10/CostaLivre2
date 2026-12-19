@@ -219,14 +219,10 @@ namespace CostaLivre
                         a.vehicleExtras = new int[CostaVehicle.GarageSize];
                     else if (a.vehicleExtras.Length != CostaVehicle.GarageSize)
                         Array.Resize(ref a.vehicleExtras, CostaVehicle.GarageSize);
-                    a.empire = CostaEmpireSave.Validar(a.empire);
-                    a.crew = CostaCrewSave.Validar(a.crew);
+                    InicializarSistemasLeonida(a);
                     if (a.chopShopDay < 0) a.chopShopDay = 0;
                     if (a.chopShopMask < 0) a.chopShopMask = 0;
-                    a.duo = CostaDuoSave.Validar(a.duo);
                     if (a.trunkMask < 0) a.trunkMask = 0;
-                    a.bodyStats = CostaBodyStatsSave.Validar(a.bodyStats);
-                    a.orlaGram = CostaOrlaGramSave.Validar(a.orlaGram);
                     a.motelsMask &= 7;
                     if (a.activeGarageVehicle is < -1 or >= CostaVehicle.GarageSize ||
                         a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
@@ -238,8 +234,6 @@ namespace CostaLivre
                     // JsonUtility grava a mochila de rede ainda não inicializada como [].
                     if (a.networkBag is { Length: 0 })
                         a.networkBag = null;
-                    a.investigacao = CostaInvestigacao.Validar(a.investigacao);
-                    a.bancoDasMares = CostaBancoCampanha.Validar(a.bancoDasMares);
                     if ((a.ultimoDepositoPremios & ~15) != 0) a.ultimoDepositoPremios = 0;
                     if (a.ultimoFrete is < 0 or > 2)
                         a.ultimoFrete = 0;
@@ -293,6 +287,18 @@ namespace CostaLivre
                 return FindByKey(key) != null;
         }
 
+        // Um slot novo usa os mesmos defaults que um slot carregado do disco.
+        private static void InicializarSistemasLeonida(Account a)
+        {
+            a.empire = CostaEmpireSave.Validar(a.empire);
+            a.crew = CostaCrewSave.Validar(a.crew);
+            a.duo = CostaDuoSave.Validar(a.duo);
+            a.bodyStats = CostaBodyStatsSave.Validar(a.bodyStats);
+            a.orlaGram = CostaOrlaGramSave.Validar(a.orlaGram);
+            a.investigacao = CostaInvestigacao.Validar(a.investigacao);
+            a.bancoDasMares = CostaBancoCampanha.Validar(a.bancoDasMares);
+        }
+
         internal Account Get(string key, int initial = 4500)
         {
             lock (gate)
@@ -301,6 +307,7 @@ namespace CostaLivre
                 if (a != null)
                     return a;
                 a = new Account { versaoNarrativa = 1, key = key, cash = Mathf.Clamp(initial, 0, Limit) };
+                if (key == "solo") InicializarSistemasLeonida(a);
                 Array.Resize(ref book.accounts, book.accounts.Length + 1);
                 book.accounts[^1] = a;
                 return a;
@@ -860,6 +867,72 @@ namespace CostaLivre
             }
         }
 
+        internal bool SalvarTrocaDeProtagonista(Account conta, CostaDuoSave proximo)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta?.key != "solo" || !ContainsAccount(conta) ||
+                    conta.duo == null || proximo?.profiles is not { Length: 2 } ||
+                    proximo.profiles[0] == null || proximo.profiles[1] == null ||
+                    proximo.activeIndex is < 0 or > 1 || proximo.activeIndex == conta.duo.activeIndex ||
+                    proximo.profiles[proximo.activeIndex].pocketCash is < 0 or > Limit)
+                    return false;
+                // Créditos recebidos durante a transição ainda pertencem a quem saiu.
+                proximo.profiles[conta.duo.activeIndex].pocketCash = conta.cash;
+                var anterior = (conta.duo, conta.cash);
+                conta.duo = proximo;
+                conta.cash = proximo.profiles[proximo.activeIndex].pocketCash;
+                if (Write()) return true;
+                (conta.duo, conta.cash) = anterior;
+                return false;
+            }
+        }
+
+        internal bool RegistrarEstadia(Account conta, int motel, int preco, int vida, float folego, double horario)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta?.key != "solo" || !ContainsAccount(conta) ||
+                    motel is < 0 or >= 3 || preco <= 0 || conta.cash < preco ||
+                    vida is < 1 or > 125 || !float.IsFinite(folego) || folego < 0 || !double.IsFinite(horario) || horario < 0)
+                    return false;
+                var anterior = (conta.cash, conta.motelsMask, conta.checkpoint, conta.retomadaLivre, conta.history);
+                conta.cash -= preco;
+                conta.motelsMask |= 1 << motel;
+                conta.checkpoint = ComDescanso(conta.checkpoint);
+                conta.retomadaLivre = ComDescanso(conta.retomadaLivre);
+                Append(conta, Operation.MotelStay, -preco, Guid.NewGuid().ToString("N"));
+                if (Write()) return true;
+                (conta.cash, conta.motelsMask, conta.checkpoint, conta.retomadaLivre, conta.history) = anterior;
+                return false;
+            }
+
+            CostaCheckpoint ComDescanso(CostaCheckpoint anterior)
+            {
+                if (anterior == null) return null;
+                var pronto = anterior.CopiarParaGravacao();
+                pronto.health = pronto.healthMaximum = vida;
+                pronto.stamina = folego;
+                pronto.daylight = Math.Max(pronto.daylight, horario);
+                return pronto;
+            }
+        }
+
+        internal bool AplicarPortaMalas(Account conta, int mascara)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta?.key != "solo" || !ContainsAccount(conta) || mascara < 0)
+                    return false;
+                if (mascara == conta.trunkMask) return true;
+                int anterior = conta.trunkMask;
+                conta.trunkMask = mascara;
+                if (Write()) return true;
+                conta.trunkMask = anterior;
+                return false;
+            }
+        }
+
         internal bool ApplyLeonidaState(Account account, int cleanDelta, int dirtyDelta, Operation op, int serial = 0)
         {
             lock (gate)
@@ -1354,9 +1427,12 @@ namespace CostaLivre
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize
-                    || (account.ownedVehicles & (1 << vehicleIndex)) == 0
-                    || !ContainsAccount(account))
+                if (!available || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize ||
+                    !ContainsAccount(account) || (account.ownedVehicles & (1 << vehicleIndex)) == 0)
+                    return false;
+                if (account.activeGarageVehicle == vehicleIndex)
+                    return true;
+                if (bankWrite != null)
                     return false;
                 int prev = account.activeGarageVehicle;
                 account.activeGarageVehicle = vehicleIndex;
@@ -1367,20 +1443,21 @@ namespace CostaLivre
             }
         }
 
-        internal bool SaveTerritoryState(Account account, int mask, int vaultDelta = 0)
+        internal bool SaveTerritoryState(Account account, int mask, int vaultDelta = 0, int bonus = 0)
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || !ContainsAccount(account))
+                if (!available || bankWrite != null || !ContainsAccount(account) ||
+                    bonus < 0 || (long)account.cash + bonus > Limit)
                     return false;
-                int prevMask = account.territoryMask;
-                int prevVault = account.territoryVault;
+                var anterior = (account.territoryMask, account.territoryVault, account.cash, account.history);
                 account.territoryMask = mask;
                 account.territoryVault = (int)Math.Min(Limit, Math.Max(0L, (long)account.territoryVault + vaultDelta));
+                account.cash += bonus;
+                if (bonus > 0) Append(account, Operation.Reward, bonus, Guid.NewGuid().ToString("N"));
                 if (Write())
                     return true;
-                account.territoryMask = prevMask;
-                account.territoryVault = prevVault;
+                (account.territoryMask, account.territoryVault, account.cash, account.history) = anterior;
                 return false;
             }
         }
@@ -1597,6 +1674,12 @@ namespace CostaLivre
 
         public int activeIndex; // 0 = Lúcia, 1 = Jason
         public Profile[] profiles = new Profile[2];
+
+        internal CostaDuoSave Copiar() => new()
+        {
+            activeIndex = activeIndex,
+            profiles = new[] { profiles[0].Copiar(), profiles[1].Copiar() }
+        };
 
         internal static CostaDuoSave Validar(CostaDuoSave estado)
         {

@@ -103,8 +103,10 @@ namespace CostaLivre
         {
             Vector2 cameraInput = look.ReadValue<Vector2>();
             StickControl stick = look.activeControl as StickControl;
-            if (stick == null && cameraInput == Vector2.zero && gamepad)
-                stick = promptGamepad?.rightStick ?? Gamepad.current?.rightStick;
+            if (stick == null && cameraInput == Vector2.zero)
+                stick = P1VinculadoLocal
+                    ? CostaUi.PadValido(ControleVinculadoLocal) ? ControleVinculadoLocal.rightStick : null
+                    : gamepad ? promptGamepad?.rightStick ?? Gamepad.current?.rightStick : null;
             if (stick?.device is Gamepad)
             {
                 // Apply the gameplay deadzone once, before the stick's default processor.

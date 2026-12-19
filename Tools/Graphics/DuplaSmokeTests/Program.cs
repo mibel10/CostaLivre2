@@ -96,7 +96,8 @@ foreach (bool ladoALado in new[] { false, true })
 {
     foreach (int preset in new[] { 3, 4 })
     {
-        Rect inicial = Ligacoes.Dividir(p1, p2, ladoALado);
+        Rect inicial = Ligacoes.Dividir(p1, p2, ladoALado, out int mascaraInicial);
+        Check((p1.cullingMask & 1536) == 512 && (p2.cullingMask & 1536) == 1024, "cada câmera vê só a própria chuva");
         Check(inicial == new Rect(0,0,1,1), "solo anterior");
         Check(p1.rect == (ladoALado ? new Rect(0,0,.5f,1) : new Rect(0,.5f,1,.5f)), "vista P1");
         Check(p2.rect == (ladoALado ? new Rect(.5f,0,.5f,1) : new Rect(0,0,1,.5f)), "vista P2");
@@ -155,17 +156,18 @@ foreach (bool ladoALado in new[] { false, true })
             Check(RenderSettings.fog && Render(dupla, p1, 4098, .2f).FogWrites == 0 &&
                 Render(dupla, p2, 4098, -.2f).FogWrites == 0, "perfil sem volume usa névoa linear para os dois");
         }
-        Ligacoes.Sair(p1, p2, inicial);
+        Ligacoes.Sair(p1, p2, inicial, mascaraInicial);
+        Check(p1.cullingMask == mascaraInicial, "restaura máscara ao sair da dupla");
         Check(HarborAtmosphereFeature.SplitScreenCamera == null && p1.rect == inicial, "fim da dupla");
         Render(dupla, p1, 4099, .1f);
         Check(RTHandles.Ativos == antes + 6, "libera alvos do P2 mesmo com volume desligado");
         Ligacoes.AjustarAtmosfera(p1, true, false, true, 100, 0, preset);
         Check(Render(dupla, p2, 4100, -.1f).CompositeWrites == 0, "P2 não entra após sair");
         var novo = new Camera();
-        Ligacoes.Dividir(p1, novo, ladoALado);
+        Ligacoes.Dividir(p1, novo, ladoALado, out int mascaraNova);
         var volta = Render(dupla, novo, 4101, .2f);
         Check(volta.FogWrites == 1 && volta.Ev == (float)(Half).2f, "novo P2 começa sem histórico herdado");
-        Ligacoes.Sair(p1, novo, inicial);
+        Ligacoes.Sair(p1, novo, inicial, mascaraNova);
         dupla.Liberar();
         solo1.Liberar();
         solo2.Liberar();

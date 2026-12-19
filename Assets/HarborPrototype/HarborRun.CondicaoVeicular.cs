@@ -40,8 +40,7 @@ namespace CostaLivre
                 !estado.Rodar(metros, car.Speed, car.NitroActive, car.IsBike, car.Drifting)) return;
             jobs.Ledger.RegistrarCondicaoVeicular(jobs.Account, IndiceCivilDaCondicao(), estado);
             if (Time.unscaledTime < proximaGravacaoVeicular) return;
-            proximaGravacaoVeicular = Time.unscaledTime + 18f;
-            jobs.Ledger.GravarCondicaoVeicular();
+            proximaGravacaoVeicular = Time.unscaledTime + (jobs.Ledger.IniciarGravacaoDeRodagem() ? 18f : 1f);
         }
 
         private string ResumoCondicaoVeicular()

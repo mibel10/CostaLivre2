@@ -19,9 +19,13 @@ namespace CostaLivre
         private GUIStyle reconectarControlesStyle, reconectarBotao, estiloParceiroDupla;
         private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
         private Rect singleViewport;
+        private int singleCameraMask;
         private float secondYaw, secondPitch, secondFall;
         private CostaTravessia.PousoLocal travessiaP2;
-        private int secondHealth, secondCash;
+        private int secondHealth;
+        private Keyboard tecladoLocalP1;
+        private Mouse mouseLocalP1;
+        private float avisoDeEntradaDuplaAte;
 
         private bool CanSplitScreen => DuplaDisponivel(out _, out _);
 
@@ -30,9 +34,9 @@ namespace CostaLivre
             primeiro = segundo = null;
             if (tutorialDaBalsaAtivo || !worldReady || session?.Online == true || session?.Hosting == true || session?.Connecting == true ||
                 MissaoCriada23Ativa || CorridaCriada23Ativa || boliche22.Ativo || ceu22.Ativo || FreteAtivo || RebocadoGuinchoRealSolo != null || EstouNaLancha || football != null || photoActive) return false;
-            // No PC, preserve a origem atual do P1 mesmo quando há um terceiro
-            // dispositivo conectado. No Xbox, mantenha a dupla de controles.
-            if (!DuplaDeDesktop) return CostaUi.DuplaLocal(out primeiro, out segundo);
+            // A ordem de conexão não define quem estava jogando: preserve o
+            // controle em uso do P1 também no Xbox, mesmo com três controles.
+            // O teclado continua uma opção só no desktop.
             Gamepad a = null, b = null;
             foreach (Gamepad pad in Gamepad.all)
             {
@@ -56,20 +60,27 @@ namespace CostaLivre
                 StopSplitScreen();
                 return;
             }
-            if (!DuplaDisponivel(out primeiroPad, out secondPad))
+            if (!DuplaDisponivel(out var primeiro, out var segundo))
                 return;
+            if (!TentarSpawnLocalP2(out Vector3 spawn))
+            {
+                avisoDeEntradaDuplaAte = Time.unscaledTime + 4.2f;
+                return;
+            }
+            primeiroPad = primeiro;
+            secondPad = segundo;
             duplaP1Teclado = primeiroPad == null;
-            IniciarDupla(player.transform.position + playerModel.right * 1.5f, fallback: true);
+            avisoDeEntradaDuplaAte = 0f;
+            IniciarDupla(spawn);
         }
 
-        private void IniciarDupla(Vector3 spawn, bool fallback)
+        private void IniciarDupla(Vector3 spawn)
         {
             LimitarControlesLocais();
 
             var runner = new GameObject("Jogador 2") { layer = LayerMask.NameToLayer("Ignore Raycast") };
             runner.transform.SetParent(transform, false);
-            runner.transform.position = fallback && Physics.CheckCapsule(spawn + Vector3.up * .37f, spawn + Vector3.up * 1.43f, .36f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? HarborBlockout.Spawn : spawn;
+            runner.transform.position = spawn;
             secondPlayer = runner.AddComponent<CharacterController>();
             // Entrar enquanto o P1 rola ou se agacha não deve encolher o P2.
             secondPlayer.height = CostaEscalaHumana.Altura;
@@ -89,14 +100,18 @@ namespace CostaLivre
             velocidadeP2 = Vector3.zero;
             focoP2 = 0f;
             secondFall = 0f;
+            oclusaoParceiroP1 = oclusaoParceiroP2 = default;
             travessiaP2 = default;
             secondHealth = 100;
-            secondCash = 0;
             miraAlternadaP2 = false;
 
             secondCamera = new GameObject("Câmera do jogador 2").AddComponent<Camera>();
             secondCamera.transform.SetParent(transform, false);
             secondCamera.CopyFrom(followCamera);
+            singleCameraMask = followCamera.cullingMask;
+            followCamera.cullingMask = (singleCameraMask | (1 << HarborWeather.CamadaChuvaP1)) & ~(1 << HarborWeather.CamadaChuvaP2);
+            secondCamera.cullingMask = (singleCameraMask | (1 << HarborWeather.CamadaChuvaP2)) & ~(1 << HarborWeather.CamadaChuvaP1);
+            menu.VincularVistaSecundaria(secondCamera);
             secondCamera.depth = followCamera.depth + 1f;
             secondCamera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
             HarborAtmosphereFeature.SplitScreenCamera = secondCamera;
@@ -166,7 +181,10 @@ namespace CostaLivre
             entradaDeDupla = default;
             if (!filtroDoConvite) return;
             filtroDoConvite = false;
-            if (aplicarSolo && controls != null) controls.devices = null;
+            if (!aplicarSolo || controls == null) return;
+            controls.devices = null;
+            tecladoLocalP1 = null;
+            mouseLocalP1 = null;
         }
 
         private bool TentarConviteLocal()
@@ -246,7 +264,7 @@ namespace CostaLivre
                 if (botao.isPressed) ativos |= opcao;
                 if (botao.wasPressedThisFrame) novos |= opcao;
             }
-            if (!TentarSpawnDoConviteLocal(out Vector3 spawn))
+            if (!TentarSpawnLocalP2(out Vector3 spawn))
             {
                 ShowWorldNotice(L("Find room on the street for player 2.", "Procure espaço na rua para o jogador 2."));
                 return true;
@@ -255,12 +273,12 @@ namespace CostaLivre
             secondPad = candidatoP2;
             duplaP1Teclado = conviteComTeclado;
             FecharConviteLocal(aplicarSolo: false);
-            IniciarDupla(spawn, fallback: false);
+            IniciarDupla(spawn);
             ClearFootInput();
             return true;
         }
 
-        private bool TentarSpawnDoConviteLocal(out Vector3 spawn)
+        private bool TentarSpawnLocalP2(out Vector3 spawn)
         {
             var origem = player.transform.position;
             for (int i = 0; i < 4; i++)
@@ -328,7 +346,10 @@ namespace CostaLivre
             FecharDeposito(restaurar: true, apurar: true);
             RestaurarRelogioLocal();
             if (followCamera != null)
+            {
                 followCamera.rect = singleViewport;
+                followCamera.cullingMask = singleCameraMask;
+            }
             if (controls != null)
                 controls.devices = null;
             secondArsenal.Dispose();
@@ -345,8 +366,11 @@ namespace CostaLivre
             secondBody = null;
             secondArsenal = null;
             secondCamera = null;
+            menu?.VincularVistaSecundaria(null);
             miraAlternadaP2 = false;
             primeiroPad = secondPad = null;
+            tecladoLocalP1 = null;
+            mouseLocalP1 = null;
             duplaP1Teclado = false;
             CostaUi.ApenasTecladoNoMenuLocal = false;
             CostaUi.PreferredPad = null;
@@ -365,12 +389,28 @@ namespace CostaLivre
             if (!soTeclado && CostaUi.PadValido(controle)) devices.Add(controle);
             if (soTeclado || !DuplaDeDesktop)
             {
-                if (Keyboard.current != null) devices.Add(Keyboard.current);
-                if (Mouse.current != null) devices.Add(Mouse.current);
+                if (!DispositivoDeMesaValido(tecladoLocalP1)) tecladoLocalP1 = Keyboard.current;
+                if (!DispositivoDeMesaValido(mouseLocalP1)) mouseLocalP1 = Mouse.current;
+                if (DispositivoDeMesaValido(tecladoLocalP1)) devices.Add(tecladoLocalP1);
+                if (DispositivoDeMesaValido(mouseLocalP1)) devices.Add(mouseLocalP1);
             }
             if (!soTeclado && !DuplaDeDesktop && Touchscreen.current != null) devices.Add(Touchscreen.current);
             controls.devices = new ReadOnlyArray<InputDevice>(devices.ToArray());
         }
+
+        private static bool DispositivoDeMesaValido(InputDevice device) =>
+            device != null && device.added && device.enabled;
+
+        private Keyboard TecladoDeJogoP1 => P1VinculadoLocal && DuplaDeDesktop
+            ? VinculoLocalUsaTeclado && DispositivoDeMesaValido(tecladoLocalP1) ? tecladoLocalP1 : null
+            : Keyboard.current;
+
+        private bool ApertouAtalhoFixoP1(Key tecla) =>
+            TecladoDeJogoP1?[tecla].wasPressedThisFrame == true && bindings.AtalhoFixoDisponivel(tecla);
+
+        private bool DispositivosTecladoP1Prontos => (DispositivoDeMesaValido(tecladoLocalP1) ||
+            DispositivoDeMesaValido(Keyboard.current)) && (DispositivoDeMesaValido(mouseLocalP1) ||
+            DispositivoDeMesaValido(Mouse.current));
 
         private void RestaurarRelogioLocal()
         {
@@ -410,8 +450,7 @@ namespace CostaLivre
                 StopSplitScreen();
                 return false;
             }
-            bool primeiroPronto = duplaP1Teclado ? Keyboard.current != null && Mouse.current != null :
-                CostaUi.PadValido(primeiroPad);
+            bool primeiroPronto = duplaP1Teclado ? DispositivosTecladoP1Prontos : CostaUi.PadValido(primeiroPad);
             if (primeiroPronto && CostaUi.PadValido(secondPad))
             {
                 if (esperandoControles)
@@ -434,6 +473,14 @@ namespace CostaLivre
                     if (!inMenu && overlay == FieldOverlay.None)
                         SetCursor(true);
                     // O A pedido pela tela de reconexão não é um salto do P2.
+                    return true;
+                }
+                // Uma troca pode deixar outro teclado/mouse pronto entre dois frames.
+                // Vincule o substituto sem soltar a primeira tecla dele no jogo.
+                if (duplaP1Teclado && (!DispositivoDeMesaValido(tecladoLocalP1) || !DispositivoDeMesaValido(mouseLocalP1)))
+                {
+                    LimitarControlesLocais();
+                    ClearFootInput();
                     return true;
                 }
                 return false;
@@ -469,7 +516,7 @@ namespace CostaLivre
             reconectarBotao ??= new GUIStyle(GUI.skin.button);
             reconectarBotao.fontSize = Mathf.RoundToInt(15f * safe.Scale);
             string slot = duplaP1Teclado || CostaUi.PadValido(primeiroPad) ? "2" : "1";
-            string instrucao = duplaP1Teclado && (Keyboard.current == null || Mouse.current == null)
+            string instrucao = duplaP1Teclado && !DispositivosTecladoP1Prontos
                 ? L("Player 1 · Reconnect your keyboard and mouse", "Jogador 1 · Reconecte o teclado e o mouse")
                 : (duplaP1Teclado || CostaUi.PadValido(primeiroPad)) && CostaUi.PadValido(secondPad)
                     ? L("Release controller buttons and sticks to continue", "Solte os botões e os analógicos para continuar")
@@ -612,7 +659,16 @@ namespace CostaLivre
                 secondArsenal.Reload();
             }
             if (secondPad.buttonNorth.wasPressedThisFrame)
-                secondArsenal.Select(secondArsenal.KnifeEquipped && secondArsenal.Owned(0) ? 0 : HarborArsenal.Knife);
+            {
+                int total = HarborArsenal.Knife + 1;
+                for (int indice = 1; indice <= total; ++indice)
+                {
+                    int candidato = (secondArsenal.Slot + indice) % total;
+                    if (!secondArsenal.Owned(candidato)) continue;
+                    secondArsenal.Select(candidato);
+                    break;
+                }
+            }
             // A seleção do P2 já ocorreu nesta amostra. Só a apresentação muda.
             secondBody.PoseDeAcao(secondArsenal.Slot, aiming, secondPitch, correr, secondArsenal.KnifeSwing);
             if (secondArsenal.Update(secondCamera, secondBody, secondPitch, secondPad.rightTrigger.wasPressedThisFrame,
@@ -628,8 +684,6 @@ namespace CostaLivre
             {
                 npc.TakeHit(damage, hit.point, hit.normal, secondBody.Root.forward * 5f);
                 secondArsenal.ShowHit(!npc.Alive);
-                if (!npc.Alive)
-                    secondCash += 25;
                 return;
             }
             var surface = harbor.Damage.Resolve(hit.collider);
@@ -674,7 +728,7 @@ namespace CostaLivre
             Vector3 p1 = player.transform.position, p2 = secondPlayer.transform.position;
             int alturaTela = Screen.height;
             DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash, rota1, p1, p2, alturaTela);
-            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash, rota2, p2, p1, alturaTela);
+            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, CurrentCash, rota2, p2, p1, alturaTela);
         }
 
         private void DrawSplitPlayer(bool segundo, int health, int maximo, HarborArsenal weapon, int cash,
@@ -686,8 +740,8 @@ namespace CostaLivre
             Camera cameraLocal = segundo ? secondCamera : followCamera;
             float olhar = cameraLocal != null ? CostaMarcadorJogador.Angulo(cameraLocal.transform.forward, rumo) : rumo;
             hud.DesenharMetade(segundo, health, maximo, nome, cash, local, parceiro,
-                rumo, olhar, segundo ? carroP2 != null : car != null || EstouNaLancha, segundo ? 0 : wantedLevel,
-                segundo ? FaseProcura.Nenhuma : policeSystem?.Fase ?? FaseProcura.Nenhuma,
+                rumo, olhar, segundo ? carroP2 != null : car != null || EstouNaLancha, wantedLevel,
+                policeSystem?.Fase ?? FaseProcura.Nenhuma,
                 navegacao, menu.HudMode, menu.ReduzirMovimento);
             var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
             if (deposito == null && cameraLocal != null)
@@ -715,6 +769,29 @@ namespace CostaLivre
                     sideJobs?.Active == true ? sideJobs.HudStatus : RachaEmCurso ? StatusDoRacha(compacto: true) : DicaRouboDeLojaP1());
             }
         }
+        private struct OclusaoDoParceiro
+        {
+            private Vector3 origem, alvo;
+            private float proximaConsulta;
+            private bool ocluido;
+
+            internal bool Bloqueado(Vector3 de, Vector3 ate, float agora)
+            {
+                const float deslocamento = .30f * .30f;
+                if (agora >= proximaConsulta || (de - origem).sqrMagnitude >= deslocamento ||
+                    (ate - alvo).sqrMagnitude >= deslocamento)
+                {
+                    origem = de;
+                    alvo = ate;
+                    proximaConsulta = agora + .075f;
+                    ocluido = Physics.Linecast(de, ate, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                }
+                return ocluido;
+            }
+        }
+
+        private OclusaoDoParceiro oclusaoParceiroP1, oclusaoParceiroP2;
+
         private void DesenharMarcadorDoParceiro(Camera cameraLocal, HarborCharacter parceiro, string rotulo,
             Rect area, int alturaTela)
         {
@@ -731,8 +808,10 @@ namespace CostaLivre
             float x = area.xMin + ponto.x * area.width;
             float y = alturaTela - area.yMin - ponto.y * area.height;
             if (!CabeMarcadorDupla(ponto.z, x - area.xMin, (1f - ponto.y) * area.height,
-                area.width, area.height, w, h) ||
-                Physics.Linecast(origem, topo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                area.width, area.height, w, h))
+                return;
+            ref OclusaoDoParceiro oclusao = ref (cameraLocal == secondCamera ? ref oclusaoParceiroP2 : ref oclusaoParceiroP1);
+            if (oclusao.Bloqueado(origem, topo, Time.unscaledTime))
                 return;
             estiloParceiroDupla ??= new GUIStyle(GUI.skin.label)
             {

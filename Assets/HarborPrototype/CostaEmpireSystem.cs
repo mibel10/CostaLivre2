@@ -51,7 +51,10 @@ namespace CostaLivre
         private readonly CapsuleCollider[] hitboxes = new CapsuleCollider[RaidEnemies];
         private readonly float[] fireCooldown = new float[RaidEnemies];
 
-        private float nextCycleAt = CycleSeconds;
+        private readonly float[] proximoCaminhoEm = new float[RaidEnemies];
+        private readonly Vector3[] ultimoDestino = new Vector3[RaidEnemies];
+        private float nextCycleAt = CycleSeconds, salvarInvasaoEm;
+        private bool? invasaoDefendida;
         internal int ActiveRaidScheme { get; private set; } = -1;
         internal float RaidRemaining { get; private set; }
         internal Vector3? ActiveRaidPoint => ActiveRaidScheme >= 0 && ActiveRaidScheme < Schemes.Length
@@ -219,6 +222,7 @@ namespace CostaLivre
                 agents[i].Warp(pos);
                 reactions[i].ResetForSpawn(65f);
                 fireCooldown[i] = Time.time + 1f;
+                proximoCaminhoEm[i] = 0f;
             }
         }
 
@@ -226,13 +230,28 @@ namespace CostaLivre
         {
             ActiveRaidScheme = -1;
             RaidRemaining = 0f;
+            invasaoDefendida = null;
+            salvarInvasaoEm = 0f;
             for (int i = 0; i < RaidEnemies; i++)
                 if (raiders[i] != null)
                     raiders[i].Root.gameObject.SetActive(false);
         }
 
+        internal static bool TentarGravarCiclo(CostaEmpireSave anterior, bool hasHacker,
+            Func<CostaEmpireSave, int, bool> registrar, out CostaEmpireSave pronto, out int cleanGain, out int triggered)
+        {
+            pronto = anterior.Copiar();
+            TickCycle(pronto, hasHacker, out cleanGain, out triggered);
+            bool alterado = cleanGain > 0 || pronto.heat != anterior.heat;
+            if (!alterado || registrar?.Invoke(pronto, cleanGain) == true) return true;
+            pronto = anterior;
+            cleanGain = 0;
+            triggered = -1;
+            return false;
+        }
+
         internal bool TickRuntime(float dt, Vector3 playerPos, CostaEmpireSave save, bool hasHacker,
-            out int cleanGain, out int raidStarted, out int raidEnded, out bool raidDefended, out int raidBonus,
+            Func<CostaEmpireSave, int, bool> registrar, out int cleanGain, out int raidStarted, out int raidEnded, out bool raidDefended, out int raidBonus,
             out int damageToPlayer)
         {
             cleanGain = 0;
@@ -245,18 +264,22 @@ namespace CostaLivre
             if (save == null || save.ownedMask == 0) return false;
 
             nextCycleAt -= dt;
-            if (nextCycleAt <= 0f)
+            if (nextCycleAt <= 0f && !invasaoDefendida.HasValue)
             {
-                nextCycleAt = CycleSeconds;
-                TickCycle(save, hasHacker, out cleanGain, out int triggered);
-                if (triggered >= 0 && ActiveRaidScheme < 0)
+                bool confirmado = TentarGravarCiclo(save, hasHacker, registrar, out var pronto, out cleanGain, out int triggered);
+                nextCycleAt = confirmado ? CycleSeconds : .5f;
+                if (confirmado)
                 {
-                    StartRaid(triggered);
-                    raidStarted = triggered;
+                    save = pronto;
+                    if (triggered >= 0 && ActiveRaidScheme < 0)
+                    {
+                        StartRaid(triggered);
+                        raidStarted = ActiveRaidScheme;
+                    }
                 }
             }
 
-            if (ActiveRaidScheme >= 0)
+            if (ActiveRaidScheme >= 0 && !invasaoDefendida.HasValue)
             {
                 RaidRemaining -= dt;
                 int alive = 0;
@@ -266,7 +289,7 @@ namespace CostaLivre
                 {
                     if (reactions[i] == null || !reactions[i].Alive)
                     {
-                        if (raiders[i] != null && raiders[i].Root.gameObject.activeSelf && !reactions[i].IsLaunched)
+                        if (raiders[i] != null && raiders[i].Root.gameObject.activeSelf && reactions[i]?.IsLaunched != true)
                             raiders[i].Root.gameObject.SetActive(false);
                         continue;
                     }
@@ -274,8 +297,17 @@ namespace CostaLivre
                     Vector3 pos = raiders[i].Root.position;
                     float distSq = (playerPos - pos).sqrMagnitude;
                     Vector3 target = distSq < 42f * 42f ? playerPos : center;
-                    if (agents[i].isOnNavMesh)
-                        agents[i].SetDestination(target);
+                    if (agents[i].isOnNavMesh && now >= proximoCaminhoEm[i])
+                    {
+                        bool primeiro = proximoCaminhoEm[i] <= 0f;
+                        proximoCaminhoEm[i] = now + .2f + .025f * i;
+                        var agent = agents[i];
+                        if (primeiro || (target - ultimoDestino[i]).sqrMagnitude > .5f ||
+                            !agent.pathPending && !agent.hasPath && (target - pos).sqrMagnitude > 1f)
+                        {
+                            if (agent.SetDestination(target)) ultimoDestino[i] = target;
+                        }
+                    }
                     raiders[i].Animate(agents[i].velocity.sqrMagnitude > .15f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
                     if (distSq < 24f * 24f && now >= fireCooldown[i])
                     {
@@ -286,9 +318,21 @@ namespace CostaLivre
                 }
                 if (alive == 0 || RaidRemaining <= 0f)
                 {
-                    raidDefended = alive == 0;
+                    invasaoDefendida = alive == 0;
+                    for (int i = 0; i < RaidEnemies; i++)
+                        if (raiders[i] != null) raiders[i].Root.gameObject.SetActive(false);
+                }
+            }
+            if (invasaoDefendida is bool venceu && Time.time >= salvarInvasaoEm)
+            {
+                salvarInvasaoEm = Time.time + .5f;
+                var pronto = save.Copiar();
+                ResolveRaid(pronto, ActiveRaidScheme, venceu, out int premio);
+                if (registrar?.Invoke(pronto, premio) == true)
+                {
+                    raidDefended = venceu;
                     raidEnded = ActiveRaidScheme;
-                    ResolveRaid(save, ActiveRaidScheme, raidDefended, out raidBonus);
+                    raidBonus = premio;
                     StopRaid();
                 }
             }

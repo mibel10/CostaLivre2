@@ -9,7 +9,7 @@ namespace CostaLivre
         private double lastSampleAt = double.NegativeInfinity;
         private double cooldown, nextPacedProbe;
         private double frame, cpu, gpu;
-        private double cpuAt = double.NegativeInfinity, gpuAt = double.NegativeInfinity;
+        private bool janelaMuitoLenta;
         internal Pressure Bottleneck { get; private set; }
         internal int GpuTier { get; private set; }
         internal int CpuTier { get; private set; }
@@ -81,7 +81,7 @@ namespace CostaLivre
         {
             slow = fast = paced = memorySamples = saturacaoGpu = 0;
             frame = cpu = gpu = 0;
-            cpuAt = gpuAt = double.NegativeInfinity;
+            janelaMuitoLenta = false;
         }
 
         internal static int Escala(int configurada, int nivel, int minimo, bool mobile, bool extremo)
@@ -95,20 +95,27 @@ namespace CostaLivre
         }
 
         internal bool Sample(double now,int target,double frameMs,double cpuMs,double gpuMs,bool memory,
-            double fracaoLenta = 0)
+            double fracaoLenta = 0, bool jogandoSemPausa = false)
         {
             if (!double.IsFinite(now) || !double.IsFinite(frameMs) || frameMs <= 0 || target <= 0 || now <= lastSampleAt)
                 return false;
-            if (now - lastSampleAt > 2 || target != ultimoAlvo)
+            // Duas janelas consecutivas realmente lentas em jogo ativo não
+            // viram uma pausa só porque medir dois quadros levou mais de 2 s.
+            // HarborGraphics interrompe explicitamente a série ao pausar/suspender.
+            bool muitoLenta = frameMs >= 150d;
+            bool lentidaoContinua = jogandoSemPausa && muitoLenta && janelaMuitoLenta;
+            if (now - lastSampleAt > 2 && !lentidaoContinua || target != ultimoAlvo)
                 InterromperJanela();
+            janelaMuitoLenta = muitoLenta;
             ultimoAlvo = target;
             lastSampleAt = now;
             static double Smooth(double old,double next) => old == 0 ? next : old*.75 + next*.25;
             frame = Smooth(frame, frameMs);
-            if (now - cpuAt > 1.7) cpu = 0;
-            if (now - gpuAt > 1.7) gpu = 0;
-            if (double.IsFinite(cpuMs) && cpuMs > 0) { cpu = Smooth(cpu,cpuMs); cpuAt = now; }
-            if (double.IsFinite(gpuMs) && gpuMs > 0) { gpu = Smooth(gpu,gpuMs); gpuAt = now; }
+            // Sem temporizadores comparáveis, o tempo de quadro ainda informa
+            // sobrecarga, mas não há prova para atribuí-la à CPU ou GPU.
+            bool pareado = double.IsFinite(cpuMs) && cpuMs > 0 && double.IsFinite(gpuMs) && gpuMs > 0;
+            cpu = pareado ? Smooth(cpu, cpuMs) : 0;
+            gpu = pareado ? Smooth(gpu, gpuMs) : 0;
             double budget = target > 0 ? 1000d / target : 1000d;
             double work=Math.Max(cpu,gpu);
             Pressure carga = gpu>budget*.8 && gpu>cpu*1.12 ? Pressure.Gpu
@@ -120,8 +127,8 @@ namespace CostaLivre
             // temporizadores recentes comprovarem folga de CPU nas duas janelas.
             // A média suavizada sozinha reage tarde a mudanças bruscas de cena.
             bool gpuSaturada = !memory && fracaoLenta is >= .25 and <= 1 &&
-                frameMs > budget * 1.20 && double.IsFinite(gpuMs) && gpuMs > budget * 1.25 &&
-                cpuMs > 0 && cpuMs < budget && gpuMs > cpuMs * 1.20;
+                frameMs > budget * 1.20 && pareado && gpuMs > budget * 1.25 &&
+                cpuMs < budget && gpuMs > cpuMs * 1.20;
             saturacaoGpu = gpuSaturada ? Math.Min(saturacaoGpu + 1, 2) : 0;
             // A média antiga não deve apertar mais um degrau quando a
             // janela nova já recuperou o ritmo, por exemplo ao sair de um interior.

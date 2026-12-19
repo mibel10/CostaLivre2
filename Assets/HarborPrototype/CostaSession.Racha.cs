@@ -52,12 +52,22 @@ namespace CostaLivre
                         carro?.yaw ?? 0f, carro?.speed ?? 0f,
                         carro is null ? 0f : carro.frontDamage + carro.rearDamage, agora, carro?.chaosBraking == true);
                 }
-                if (!tentativa.PagamentoPendente || !peer.Ready || agora < peer.ProximoRacha)
-                    continue;
-                peer.ProximoRacha = agora + 2.5f;
-                if (ledger.GravarRacha(peer.Account, tentativa.Id, tentativa.Resultado))
-                    tentativa.ConfirmarPagamento();
+                TentarPagarRacha(peer, agora);
             }
+            // Uma perda de transporte não pode descartar um resultado confirmado.
+            // O peer nunca está nas duas listas: a vaga é retirada antes da retomada.
+            foreach (var vaga in disconnected.Values)
+                TentarPagarRacha(vaga.State, agora);
+        }
+
+        private void TentarPagarRacha(Peer peer, float agora)
+        {
+            if (!peer.Ready || peer.Racha is not { PagamentoPendente: true } tentativa ||
+                agora < peer.ProximoRacha || ledger == null)
+                return;
+            peer.ProximoRacha = agora + 2.5f;
+            if (ledger.GravarRacha(peer.Account, tentativa.Id, tentativa.Resultado))
+                tentativa.ConfirmarPagamento();
         }
 
         private static void EscreverRacha(Peer peer, float agora)

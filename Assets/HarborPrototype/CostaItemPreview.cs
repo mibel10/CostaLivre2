@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace CostaLivre
@@ -16,6 +17,8 @@ namespace CostaLivre
         private readonly Transform[] models = new Transform[CostaBag.Catalog.Length];
         private Transform item;
         private int showing = -1;
+        private float lastYaw, lastPitch, lastFov;
+        private bool previewDirty = true, renderQueued;
 
         internal CostaItemPreview(HarborBlockout art, Transform anchor)
         {
@@ -27,8 +30,11 @@ namespace CostaLivre
         {
             if (stage == null)
                 Create();
-            if (!target.IsCreated() && !target.Create())
-                return null;
+            if (!target.IsCreated())
+            {
+                if (!target.Create()) return null;
+                previewDirty = true;
+            }
             if (!stage.gameObject.activeSelf)
                 stage.gameObject.SetActive(true);
             if (index != showing)
@@ -36,6 +42,7 @@ namespace CostaLivre
                 if (item != null)
                     item.gameObject.SetActive(false);
                 showing = index;
+                previewDirty = true;
                 if (index >= 0)
                 {
                     item = models[index] ??= Build(index);
@@ -44,9 +51,23 @@ namespace CostaLivre
                 else
                     item = null;
             }
-            if (item != null)
-                item.localRotation = Quaternion.Euler(pitch, yaw, 0);
-            camera.fieldOfView = fieldOfView;
+            if (previewDirty || yaw != lastYaw || pitch != lastPitch || fieldOfView != lastFov)
+            {
+                if (item != null) item.localRotation = Quaternion.Euler(pitch, yaw, 0);
+                camera.fieldOfView = fieldOfView;
+                lastYaw = yaw;
+                lastPitch = pitch;
+                lastFov = fieldOfView;
+                previewDirty = false;
+                // No URP, reaproveite a imagem do último frame até a posição,
+                // o modelo ou a textura mudar. Fora do SRP deixe a câmera normal.
+                if (GraphicsSettings.currentRenderPipeline != null && !renderQueued)
+                {
+                    renderQueued = true;
+                    RenderPipelineManager.endCameraRendering += FinishRender;
+                }
+                camera.enabled = true;
+            }
             return target;
         }
 
@@ -58,6 +79,7 @@ namespace CostaLivre
             target = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGB32)
                 { name = "Inventory preview surface", antiAliasing = 1 };
             camera = new GameObject("Inventory camera").AddComponent<Camera>();
+            camera.enabled = false;
             camera.transform.SetParent(stage, false);
             camera.transform.localPosition = new Vector3(1.2f, 1.13f, -3.0f);
             camera.transform.rotation = Quaternion.LookRotation(stage.position + Vector3.up * .12f - camera.transform.position);
@@ -176,8 +198,24 @@ namespace CostaLivre
             }
         }
 
+        private void FinishRender(ScriptableRenderContext _, Camera rendered)
+        {
+            if (ReferenceEquals(rendered, camera))
+                CancelRender();
+        }
+
+        private void CancelRender()
+        {
+            if (renderQueued)
+                RenderPipelineManager.endCameraRendering -= FinishRender;
+            renderQueued = false;
+            if (camera != null) camera.enabled = false;
+        }
+
         internal void Hide(bool liberarTextura = false)
         {
+            CancelRender();
+            previewDirty = true;
             if (stage != null)
                 stage.gameObject.SetActive(false);
             if (liberarTextura && target != null && target.IsCreated())
@@ -186,6 +224,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            CancelRender();
             if (stage != null)
                 Object.Destroy(stage.gameObject);
             if (target != null)

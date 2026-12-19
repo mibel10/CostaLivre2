@@ -107,6 +107,18 @@ foreach (float vento in new[] { float.NaN, -1f, -.35f, .17f, .84f, 1f })
     vento.Inserir(-1000,1000);
     vento.Atualizar(-1000,1000);
     Check(vento.Candidatos == 1 && vento.Proximo() == folhas.Count);
+    // P2 distante entra sem expulsar os pivôs do P1; ao sair,
+    // o setor do segundo volta ao repouso e os pontos compartilhados não duplicam.
+    vento.Atualizar(0, 0, -1000, 1000);
+    atual.Clear();
+    for (int i = 0; i < vento.Candidatos; ++i) Check(atual.Add(vento.Proximo()));
+    Check(atual.Contains(folhas.Count));
+    Check(atual.Contains(folhas.FindIndex(f => f.X == 0 && f.Z == 0)));
+    vento.Atualizar(0, 0, 3, 0);
+    atual.Clear();
+    for (int i = 0; i < vento.Candidatos; ++i) Check(atual.Add(vento.Proximo()));
+    Check(!atual.Contains(folhas.Count) && vento.Saidas == 1 && vento.IndiceQueSaiu(0) == folhas.Count);
+    vento.Atualizar(0, 0);
     long AlocacaoVento()
     {
         long antes = GC.GetAllocatedBytesForCurrentThread();
@@ -155,6 +167,17 @@ foreach (float vento in new[] { float.NaN, -1f, -.35f, .17f, .84f, 1f })
     Check(rede.Selecionar(0,4,0,brilho,11,amostras) == 11 && amostras[0].Id != central);
     Check(rede.Alimentar(central, true));
     Check(rede.Selecionar(0,4,0,brilho,11,amostras) == 11 && amostras[0].Id == central);
+    var lado1 = new CostaIndiceDePostes.Amostra[10];
+    var lado2 = new CostaIndiceDePostes.Amostra[10];
+    int n1 = rede.Selecionar(-220,4,0,brilho,10,lado1), n2 = rede.Selecionar(220,4,0,brilho,10,lado2);
+    for (int teto = 2; teto <= 10; ++teto)
+    {
+        int n = CostaIndiceDePostes.UnirVistas(lado1, n1, lado2, n2, teto, amostras);
+        Check(n == teto && amostras[0].Id == lado1[0].Id && amostras[1].Id == lado2[0].Id);
+    }
+    n1 = rede.Selecionar(0,4,0,brilho,10,lado1);
+    int compartilhados = CostaIndiceDePostes.UnirVistas(lado1, n1, lado1, n1, 10, amostras);
+    Check(compartilhados == 10 && amostras.Take(10).Select(p => p.Id).Distinct().Count() == 10);
     long MedirPostes()
     {
         long antes = GC.GetAllocatedBytesForCurrentThread();

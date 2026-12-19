@@ -357,9 +357,9 @@ namespace CostaLivre
             Vector3 p = (i == 0 ? player : secondPlayer).transform.position - OrigemDeposito;
             Gamepad pad = i == 0 ? primeiroPad : secondPad;
             bool menos = pad?.dpad.left.wasPressedThisFrame == true ||
-                i == 0 && Keyboard.current?.leftArrowKey.wasPressedThisFrame == true;
+                i == 0 && TecladoDeJogoP1?.leftArrowKey.wasPressedThisFrame == true;
             bool mais = pad?.dpad.right.wasPressedThisFrame == true ||
-                i == 0 && Keyboard.current?.rightArrowKey.wasPressedThisFrame == true;
+                i == 0 && TecladoDeJogoP1?.rightArrowKey.wasPressedThisFrame == true;
             if (deposito.Stage == FaseDeposito.Cofre && PertoDeposito(p, PontoDeposito(4 + i)))
             {
                 if (menos != mais) deposito.Girar(i, mais ? 1 : -1);

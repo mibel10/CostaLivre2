@@ -17,13 +17,18 @@ namespace CostaLivre
         private static readonly ProfilerMarker EnviarMarcador = new("Costa.City.Exterior.Upload");
         private static readonly ProfilerMarker SoltarMarcador = new("Costa.City.Exterior.Evict");
         private const int MaxFontesPorParte = 96;
+        private const long MaxBytesPorParte = 768L * 1024L;
         private const float Intervalo = .16f;
         private readonly List<Parte> partes = new();
         private readonly List<Casca> cascas = new();
-        private readonly List<Casca> macicos = new();
+        private const float AlcanceDosOclusores = 90f, LadoDosOclusores = 64f, ExtensaoLocalMaxima = 96f;
+        private readonly Dictionary<int, List<Casca>> macicosPorFaixa = new();
+        private readonly List<Casca> macicosLongos = new();
+        private int totalMacicos;
         private readonly CostaCorteDeQuadras<Visual>.Oclusor[] bloqueiosA = new CostaCorteDeQuadras<Visual>.Oclusor[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private readonly CostaCorteDeQuadras<Visual>.Oclusor[] bloqueiosB = new CostaCorteDeQuadras<Visual>.Oclusor[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private readonly float[] distanciasDosBloqueios = new float[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
+        private readonly int[] ordemDosBloqueios = new int[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private float revisarCascasEm;
         private int fachadasComTransicao;
         private const int MaxFachadasComTransicao = 48;
@@ -39,7 +44,7 @@ namespace CostaLivre
             internal bool RecebeSombras, Distante, FaixaValida;
             internal LODGroup Transicao;
             internal LOD[] Niveis;
-            internal int AlcanceAplicado;
+            internal int AlcanceAplicado, OrdemOclusor;
         }
 
         internal void RegistrarCasca(GameObject objeto, Material material, Mesh proxy = null, bool fachada = false, bool macico = false)
@@ -93,8 +98,21 @@ namespace CostaLivre
             Vector3 dimensao = casca.Limites.size;
             if (macico && casca.FaixaValida && casca.Transicao == null && proxy == null &&
                 dimensao.x >= 2f && dimensao.y >= 2f && dimensao.z >= 2f)
-                macicos.Add(casca);
+            {
+                casca.OrdemOclusor = totalMacicos++;
+                if (casca.Limites.extents.z > ExtensaoLocalMaxima)
+                    macicosLongos.Add(casca);
+                else
+                {
+                    int faixa = FaixaDoOclusor(casca.Limites.center.z);
+                    if (!macicosPorFaixa.TryGetValue(faixa, out var candidatos))
+                        macicosPorFaixa.Add(faixa, candidatos = new());
+                    candidatos.Add(casca);
+                }
+            }
         }
+
+        private static int FaixaDoOclusor(float z) => Mathf.FloorToInt(z / LadoDosOclusores);
 
         private static bool SuportaTransicao(Material material) => material != null &&
             material.shader != null && material.shader.name == "Universal Render Pipeline/Lit";
@@ -230,7 +248,7 @@ namespace CostaLivre
 
         private int PrepararBloqueios(Camera vista, Plane[] planos, CostaCorteDeQuadras<Visual>.Oclusor[] destino)
         {
-            if (macicos.Count == 0 || vista.orthographic || vista.stereoEnabled || vista.cameraType != CameraType.Game)
+            if (totalMacicos == 0 || vista.orthographic || vista.stereoEnabled || vista.cameraType != CameraType.Game)
                 return 0;
             Vector3 olho = vista.transform.position;
             if (!NoMapa(olho)) return 0;
@@ -242,39 +260,54 @@ namespace CostaLivre
             Plane perto = planos[4];
             Vector3 n = perto.normal;
             var normalAbs = new Vector3(Math.Abs(n.x), Math.Abs(n.y), Math.Abs(n.z));
-            foreach (Casca casca in macicos)
+            // Uma caixa local pode alcançar a vista mesmo com centro fora
+            // dos 90 m. Inclua sua maior extensão antes de consultar as faixas.
+            float margem = AlcanceDosOclusores + ExtensaoLocalMaxima;
+            int fim = FaixaDoOclusor(olho.z + margem);
+            for (int faixa = FaixaDoOclusor(olho.z - margem); faixa <= fim; faixa++)
+                if (macicosPorFaixa.TryGetValue(faixa, out var candidatos))
+                    foreach (Casca casca in candidatos) Considerar(casca);
+            foreach (Casca casca in macicosLongos) Considerar(casca);
+            return quantidade;
+
+            bool Antes(float d, int ordem, int i) => d < distanciasDosBloqueios[i] ||
+                d == distanciasDosBloqueios[i] && ordem < ordemDosBloqueios[i];
+
+            void Considerar(Casca casca)
             {
                 float d = casca.Limites.SqrDistance(olho);
-                if (!(d > 1f && d <= 90f * 90f) ||
-                    quantidade == destino.Length && d >= distanciasDosBloqueios[quantidade - 1]) continue;
+                int ordem = casca.OrdemOclusor;
+                if (!(d > 1f && d <= AlcanceDosOclusores * AlcanceDosOclusores) ||
+                    quantidade == destino.Length && !Antes(d, ordem, quantidade - 1)) return;
                 var r = casca.Renderer;
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || r.forceRenderingOff ||
                     r.shadowCastingMode == ShadowCastingMode.ShadowsOnly || (camadas & (1 << r.gameObject.layer)) == 0 ||
-                    casca.Filtro == null || casca.Filtro.sharedMesh != casca.MalhaPerto || r.HasPropertyBlock()) continue;
+                    casca.Filtro == null || casca.Filtro.sharedMesh != casca.MalhaPerto || r.HasPropertyBlock()) return;
                 Material tinta = r.sharedMaterial;
                 if (!SuportaTransicao(tinta) || !tinta.shader.isSupported || tinta.renderQueue > (int)RenderQueue.GeometryLast ||
                     !tinta.HasProperty(ZWrite) || tinta.GetFloat(ZWrite) != 1f ||
-                    tinta.IsKeywordEnabled("_ALPHATEST_ON") || tinta.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")) continue;
+                    tinta.IsKeywordEnabled("_ALPHATEST_ON") || tinta.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")) return;
                 Matrix4x4 m = r.localToWorldMatrix;
                 // AABB só é sólida se o cubo continua alinhado aos eixos.
-                if (m.m01 != 0 || m.m02 != 0 || m.m10 != 0 || m.m12 != 0 || m.m20 != 0 || m.m21 != 0) continue;
+                if (m.m01 != 0 || m.m02 != 0 || m.m10 != 0 || m.m12 != 0 || m.m20 != 0 || m.m21 != 0) return;
                 var volume = r.bounds;
                 if (!volume.Equals(casca.Limites) ||
                     !(perto.GetDistanceToPoint(volume.center) - Vector3.Dot(normalAbs, volume.extents) > .2f))
-                    continue; // Nem uma face do bloqueador pode ter sido cortada pelo plano próximo.
+                    return; // Nem uma face do bloqueador pode ter sido cortada pelo plano próximo.
                 volume.Expand(-.4f); // Folga de 20 cm por face, até em ângulos rasantes.
                 int i = Math.Min(quantidade, destino.Length - 1);
-                while (i > 0 && d < distanciasDosBloqueios[i - 1])
+                while (i > 0 && Antes(d, ordem, i - 1))
                 {
                     destino[i] = destino[i - 1];
                     distanciasDosBloqueios[i] = distanciasDosBloqueios[i - 1];
+                    ordemDosBloqueios[i] = ordemDosBloqueios[i - 1];
                     i--;
                 }
                 destino[i] = new CostaCorteDeQuadras<Visual>.Oclusor(olho, volume);
                 distanciasDosBloqueios[i] = d;
+                ordemDosBloqueios[i] = ordem;
                 if (quantidade < destino.Length) quantidade++;
             }
-            return quantidade;
         }
 
         private bool VistaPrincipalDisponivel(Camera vista)
@@ -324,7 +357,7 @@ namespace CostaLivre
             internal int Id;
             internal long BytesEstimados;
             internal Transform Pai;
-            internal float Limiar;
+            internal float Limiar, TamanhoDoGrupoOriginal;
             internal Visual Visual;
             internal Mesh Malha;
         }
@@ -333,58 +366,83 @@ namespace CostaLivre
             ReflectionProbeUsage reflexos, LightProbeUsage luz, CombineInstance[] fontes, float limiar)
         {
             if (grade != null) Invalidar();
-            for (int inicio = 0; inicio < fontes.Length; inicio += MaxFontesPorParte)
+            var agrupadas = new List<CombineInstance>(Math.Min(fontes.Length, MaxFontesPorParte));
+            float raio = 0f;
+            long vertices = 0, indices = 0;
+            Mesh anterior = null;
+            int submalhaAnterior = -1, verticesDaMalha = 0;
+            uint indicesDaSubmalha = 0;
+            Bounds limites = default, grupoOriginal = default;
+            bool temLimites = false;
+            int primeiraParte = partes.Count;
+            foreach (CombineInstance fonte in fontes)
             {
-                int tamanho = Math.Min(MaxFontesPorParte, fontes.Length - inicio);
-                CombineInstance[] grupo;
-                if (tamanho == fontes.Length) grupo = fontes;
-                else
+                Mesh malha = fonte.mesh;
+                int submalha = fonte.subMeshIndex;
+                if (malha == null) continue;
+                if (!ReferenceEquals(anterior, malha) || submalha != submalhaAnterior)
                 {
-                    grupo = new CombineInstance[tamanho];
-                    Array.Copy(fontes, inicio, grupo, 0, tamanho);
+                    if (!malha.isReadable || (uint)submalha >= (uint)malha.subMeshCount) continue;
+                    verticesDaMalha = malha.vertexCount;
+                    indicesDaSubmalha = malha.GetIndexCount(submalha);
+                    limites = malha.bounds;
+                    anterior = malha;
+                    submalhaAnterior = submalha;
                 }
-                float raio = 0f;
-                long vertices = 0, indices = 0;
-                Mesh anterior = null;
-                int submalhaAnterior = 0, verticesDaMalha = 0;
-                uint indicesDaSubmalha = 0;
-                Bounds limites = default;
-                foreach (CombineInstance fonte in grupo)
+                if (verticesDaMalha == 0 || indicesDaSubmalha == 0) continue;
+                long novosVertices = vertices + verticesDaMalha;
+                long novosIndices = indices + indicesDaSubmalha;
+                // O limite de fontes sozinho não limita um CombineMeshes
+                // caro. Permitir uma fonte grande só se não puder ser dividida.
+                if (agrupadas.Count > 0 && (agrupadas.Count >= MaxFontesPorParte ||
+                    EstimarBytes(novosVertices, novosIndices) > MaxBytesPorParte))
+                    FecharParte();
+
+                agrupadas.Add(fonte);
+                vertices += verticesDaMalha;
+                indices += indicesDaSubmalha;
+                Matrix4x4 m = fonte.transform;
+                Vector3 e = limites.extents;
+                Vector3 x = m.MultiplyVector(new Vector3(e.x, 0f, 0f));
+                Vector3 z = m.MultiplyVector(new Vector3(0f, 0f, e.z));
+                Vector3 y = m.MultiplyVector(new Vector3(0f, e.y, 0f));
+                Vector3 c = m.MultiplyPoint3x4(limites.center);
+                raio = Mathf.Max(raio, Horizontal(c) + Horizontal(x) + Horizontal(y) + Horizontal(z));
+                if (limiar > 0f)
                 {
-                    // Uma resolução de Mesh por fonte. Os cubos e módulos
-                    // vizinhos costumam usar a mesma malha; reuse só neste lote.
-                    Mesh malha = fonte.mesh;
-                    int submalha = fonte.subMeshIndex;
-                    if (malha is null || !ReferenceEquals(anterior, malha))
-                    {
-                        verticesDaMalha = malha.vertexCount;
-                        indicesDaSubmalha = malha.GetIndexCount(submalha);
-                        limites = malha.bounds;
-                        anterior = malha;
-                        submalhaAnterior = submalha;
-                    }
-                    else if (submalha != submalhaAnterior)
-                    {
-                        indicesDaSubmalha = malha.GetIndexCount(submalha);
-                        submalhaAnterior = submalha;
-                    }
-                    vertices += verticesDaMalha;
-                    indices += indicesDaSubmalha;
-                    Matrix4x4 m = fonte.transform;
-                    Vector3 e = limites.extents;
-                    Vector3 x = m.MultiplyVector(new Vector3(e.x, 0f, 0f));
-                    Vector3 z = m.MultiplyVector(new Vector3(0f, 0f, e.z));
-                    Vector3 y = m.MultiplyVector(new Vector3(0f, e.y, 0f));
-                    Vector3 c = m.MultiplyPoint3x4(limites.center);
-                    raio = Mathf.Max(raio, Horizontal(c) + Horizontal(x) + Horizontal(y) + Horizontal(z));
+                    Vector3 ext = new(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                        Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+                    Bounds fonteNoGrupo = new(c, ext * 2f);
+                    if (temLimites) grupoOriginal.Encapsulate(fonteNoGrupo);
+                    else { grupoOriginal = fonteNoGrupo; temLimites = true; }
                 }
+            }
+            FecharParte();
+            if (temLimites && partes.Count - primeiraParte > 1)
+            {
+                Vector3 tamanho = grupoOriginal.size;
+                float maior = Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z));
+                for (int i = primeiraParte; i < partes.Count; i++)
+                    partes[i].TamanhoDoGrupoOriginal = maior;
+            }
+
+            void FecharParte()
+            {
+                if (agrupadas.Count == 0) return;
+                var grupo = agrupadas.Count == fontes.Length ? fontes : agrupadas.ToArray();
                 partes.Add(new Parte {
                     Pai = pai, Centro = centro, Raio = raio, Material = material,
-                    RecebeSombras = recebeSombras, Reflexos = reflexos, Luz = luz, Fontes = grupo, Limiar = limiar, IndiceLongo = vertices > ushort.MaxValue,
-                    BytesEstimados = vertices * 64 + indices * (vertices > ushort.MaxValue ? 4 : 2)
+                    RecebeSombras = recebeSombras, Reflexos = reflexos, Luz = luz, Fontes = grupo, Limiar = limiar,
+                    IndiceLongo = vertices > ushort.MaxValue, BytesEstimados = EstimarBytes(vertices, indices)
                 });
+                agrupadas.Clear();
+                vertices = indices = 0;
+                raio = 0f;
             }
         }
+
+        private static long EstimarBytes(long vertices, long indices) =>
+            vertices * 64 + indices * (vertices > ushort.MaxValue ? 4 : 2);
 
         private static float Horizontal(Vector3 pos) => Mathf.Sqrt(pos.x * pos.x + pos.z * pos.z);
 
@@ -508,7 +566,9 @@ namespace CostaLivre
                 vista == null || !vista.isActiveAndEnabled)) corte.Revelar();
             if (memoria || pressao > 0) LimitarRetencao(0, 0);
             // O aviso de RAM ainda vale na troca de câmera ou após a saída da última região.
-            int limiteReserva = memoria ? 0 : PlataformaLeve ? 4 : 12;
+            bool poucaReserva = PlataformaLeve || HarborGraphics.PerfilLeveDoLauncher ||
+                SystemInfo.systemMemorySize is > 0 and <= 4096;
+            int limiteReserva = memoria ? 0 : poucaReserva ? 4 : 12;
             // Sob pressão de memória esvazia a reserva de uma vez; senão, uma por chamada.
             while (reserva.Count > limiteReserva)
             {
@@ -528,8 +588,10 @@ namespace CostaLivre
             orcamentoAnterior = orcamento;
             limiteEstritoAnterior = memoria;
             bool reter = !memoria && pressao <= 0 && !excedeuOrcamento;
-            long teto = reter ? Math.Min(orcamento - bytesResidentes, PlataformaLeve ? 1048576L : 4194304L) : 0L;
-            int vagas = reter ? (PlataformaLeve ? 2 : 4) : 0;
+            // Só a reserva inativa fica menor. Não diminua o alcance,
+            // nem remova geometria atualmente visível em PCs de pouca RAM.
+            long teto = reter ? Math.Min(orcamento - bytesResidentes, poucaReserva ? 1048576L : 4194304L) : 0L;
+            int vagas = reter ? (poucaReserva ? 2 : 4) : 0;
             LimitarRetencao(vagas, teto);
             if (grade == null || MudouOrigem()) Indexar(agora);
             if (partes.Count == 0) return;
@@ -730,8 +792,12 @@ namespace CostaLivre
                 if (visual.Lod.enabled)
                 {
                     Vector3 tamanho = mesh.bounds.size;
-                    float h = CostaCorteDeQuadras<Visual>.Limiar(p.Limiar,
-                        Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z)), PlataformaLeve);
+                    float maior = Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z));
+                    float tamanhoReferencia = p.TamanhoDoGrupoOriginal > 0f ? p.TamanhoDoGrupoOriginal : maior;
+                    float h = CostaCorteDeQuadras<Visual>.Limiar(p.Limiar, tamanhoReferencia, PlataformaLeve);
+                    // Escale o limiar pelo tamanho para manter a distância
+                    // de desaparecimento do grupo completo após repartir.
+                    if (tamanhoReferencia > 0f) h *= Mathf.Min(1f, maior / tamanhoReferencia);
                     visual.Niveis[0].screenRelativeTransitionHeight = h;
                     visual.Niveis[0].fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, h, PlataformaLeve ? .19f : .26f);
                     visual.Lod.SetLODs(visual.Niveis);
@@ -812,7 +878,9 @@ namespace CostaLivre
             VisuaisCriados = VisuaisReutilizados = 0;
             partes.Clear();
             cascas.Clear();
-            macicos.Clear();
+            macicosPorFaixa.Clear();
+            macicosLongos.Clear();
+            totalMacicos = 0;
             fachadasComTransicao = 0;
             bytesResidentes = 0;
             Invalidar();

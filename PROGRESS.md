@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 19/01 — Materiais PBR, texturas e modelos
+- Tijolo aparente próprio para fachadas selecionadas do porto, da oficina de Calado e do Morro da Maré. A textura antiga de calçada não é mais usada como tijolo. Módulo de 96 × 32 cm com 16 peças desencontradas, juntas, cor e relevo próprios.
+- Três mapas originais de 128 × 128, 74.518 bytes no repositório: albedo sRGB, normal tangente e máscara linear R=metal (zero para barro), G=oclusão, A=brilho. Android, perfil leve do launcher e máquinas com até 4 GiB não carregam a máscara nova. Cor e relevo continuam; o material usa brilho médio. Sem sobrepor o detalhe genérico de concreto no Ultra.
+- 10 casas e quatro puxadinhos usam a fachada métrica com quinas chanfradas. Substitui as antigas tiras laterais decorativas. Sem colisores extras, mudança de pontos do mapa, alteração de saves ou mensagens de rede.
+- 41 testes Python, 336 triângulos de fachada verificados, 95.700 amostras de caminhada, cinco perfis C# de referência. Sem build, captura no Player ou medição de FPS.
+
 ## 18/01 — Céu, nuvens e ciclo dia/noite
 - Aurora azul e rosada, poente violeta e dourado. A diferença também aparece na luz do sol e no reflexo do mar, com intensidade menor sob nuvens e chuva.
 - Bancos baixos e cirros passam a percorrer trajetórias distintas; o céu estrelado se move com o relógio do mundo e a Lua recebe um sombreado no próprio disco. A virada de 24h para 0h é contínua.

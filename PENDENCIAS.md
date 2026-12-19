@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Fachadas no Player (19/01)
+- Conferir o tijolo de perto e a transição para a fachada distante no Morro, na oficina de Calado e no porto. Verificar juntas nos cantos, direção do relevo, contraste do reboco e leitura de dia/noite.
+- Comparar captura e memória das texturas Android com preset reduzido e de PC no Ultra; conferir a importação das três texturas no Unity e o custo real no Android/HD 4400. Geometria e navegação foram verificadas em bancada, não no Player.
+
 ## Céu no Player (18/01)
 - Rodar a transição amanhecer, temporal, pôr do sol, hora azul, noite e meia-noite na Orla e na rodovia. Conferir céu e mar nos mesmos ângulos; trocar preset sob pressão e observar estabilidade das nuvens, estrelas e Lua.
 - Repetir em tela dividida e com anfitrião/convidado usando a mesma hora. Conferir câmera de foto, retorno ao menu e retomada de foco em Android/Xbox/PC. Medir custo de GPU no perfil baixo; compilação isolada não substitui o Player.

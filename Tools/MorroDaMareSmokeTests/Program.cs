@@ -15,6 +15,8 @@ for (int modo = 0; modo < 2; modo++)
         throw new Exception("30 casas ou progresso monotônico não confirmado");
     if (teste.art.Solidos.Count != teste.art.Navegacao.Count)
         throw new Exception("volume físico sem fonte NavMesh");
+    if (teste.art.CasasComTijolo != 10 || teste.art.PuxadinhosComTijolo != 4)
+        throw new Exception("Acabamento não chega às 10 casas e quatro extensões em ambos os perfis.");
     detalhes[modo] = teste.art.Detalhes;
 
     foreach (var p in teste.art.Solidos)

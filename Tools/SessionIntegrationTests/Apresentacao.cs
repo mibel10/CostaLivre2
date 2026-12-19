@@ -12,6 +12,7 @@ namespace CostaLivre
             TestarFichas();
             TestarSerras();
             TestarPavimentos();
+            TestarFachadasDeTijolo();
             TestarMixagem();
             TestarEscutaDaCidade();
             TestarBalcao();
@@ -148,6 +149,46 @@ namespace CostaLivre
                 }
             }
             Console.WriteLine($"Pavimentos: {estados} estados de chuva e {cantos} cantos em UV métrica.");
+        }
+
+        private static void TestarFachadasDeTijolo()
+        {
+            var modulo = CostaReguaVisual.Modulo("TijoloDaOrla");
+            Verificar(modulo.x == .96f && modulo.y == .32f, "fiadas de 24 × 8 cm");
+            int faces = 0;
+            foreach (var origem in new Vector3[] { new(-96f, 3.8f, -38.2f), new(21f, 1.2f, 4.6f), Vector3.zero })
+            foreach (var escala in new Vector3[] { new(5.45f, 2.64f, 3.39f), new(3.50f, 2.06f, 2.91f) })
+            foreach (var nome in new[] { "Casa térrea · Morro da Maré", "Puxadinho sobre a laje" })
+            {
+                var chanfro = CostaReguaVisual.Chanfro(nome, escala);
+                Verificar(chanfro > 0 && chanfro <= .038f, "chanfro limita o recorte visual");
+                var fase = CostaReguaVisual.Fase(origem, modulo);
+                var (v, uv, indices) = CostaReguaVisual.Caixa(escala, fase, chanfro);
+                Verificar(v.Length == 48 && indices.Length == 84 &&
+                    v.All(p => MathF.Abs(p.x) <= .5f && MathF.Abs(p.y) <= .5f && MathF.Abs(p.z) <= .5f),
+                    "sem prolongar a fachada para fora do volume físico");
+                var arestas = new HashSet<(Vector3, Vector3)>();
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    int a = indices[i], b = indices[i+1], c = indices[i+2];
+                    var normal = Vector3.Cross(v[b]-v[a], v[c]-v[a]);
+                    var u = uv[b] - uv[a];
+                    var w = uv[c] - uv[a];
+                    Verificar(Vector3.Dot(normal, v[a] + v[b] + v[c]) > 0 &&
+                        MathF.Abs(u.x*w.y - u.y*w.x) > .0001f, "face externa e UV não degenerada");
+                    Verificar(arestas.Add((v[a],v[b])) && arestas.Add((v[b],v[c])) && arestas.Add((v[c],v[a])),
+                        "triângulos sem sobreposição");
+                    faces++;
+                }
+                foreach (var (a,b) in arestas)
+                    Verificar(arestas.Contains((b,a)), "fachada visual fechada");
+                for (int i = 0; i < 32; i++)
+                {
+                    float vGlobal = (uv[i].y - (origem.y + v[i].y * escala.y)) / modulo.y;
+                    Verificar(MathF.Abs(vGlobal - MathF.Round(vGlobal)) < .0001f, "continuidade vertical das juntas");
+                }
+            }
+            Console.WriteLine($"Tijolo: {faces} triângulos de fachada com UV métrica e volume fechado.");
         }
 
         private static void TestarSerras()

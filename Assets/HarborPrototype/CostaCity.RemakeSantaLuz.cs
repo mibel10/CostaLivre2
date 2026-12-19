@@ -190,7 +190,7 @@ namespace CostaLivre
             Color telhado = (indice & 3) == 2 ? TerracotaDoMorro : Zinco;
             bool puxadinho = (indice % 4) is 1 or 2;
             VolumesDoMorro("Casa térrea · Morro da Maré", pe + Vector3.up * altura * .5f,
-                new Vector3(largura, altura, fundo), cor);
+                new Vector3(largura, altura, fundo), cor, indice % 3 == 0 ? "TijoloDaOrla" : null);
             Footprints.Add(new Rect(pe.x - largura * .5f, pe.z - fundo * .5f, largura, fundo));
 
             // Painel de argamassa, janela/requadro e porta marcam uma
@@ -206,15 +206,6 @@ namespace CostaLivre
                 float xx = portaX < pe.x ? pe.x + j * 1.34f : pe.x - j * 1.34f;
                 JanelaDoMorro(new Vector3(xx, pe.y + 1.56f, cara), frente, leve);
             }
-            if ((indice % 3) == 0)
-            {
-                // Tijolo aparente e vigas finas na lateral, reduzidos a uma
-                // faixa no aparelho leve, sem material/textura por fachada.
-                float lateral = pe.x + largura * .5f + .018f;
-                for (int i = 0; i < (leve ? 1 : 4); i++)
-                    art.BatchDecoration(new Vector3(lateral, pe.y + .54f + i * .48f, pe.z),
-                        new Vector3(.036f, .036f, fundo - .18f), RebocoDoMorro, fine: i != 0);
-            }
             if ((indice % 5) == 3)
                 art.BatchDecoration(new Vector3(pe.x - .35f, pe.y + 2.21f, cara + frente * .28f),
                     new Vector3(largura * .64f, .12f, .70f), TerracotaDoMorro);
@@ -227,7 +218,8 @@ namespace CostaLivre
                 Vector3 alto = pe + new Vector3(dx, altura - .02f, -.18f);
                 float medida = largura * .66f;
                 VolumesDoMorro("Puxadinho sobre a laje", alto + Vector3.up * 1.03f,
-                    new Vector3(medida, 2.06f, fundo * .84f), CasasDoMorro[(indice + 2) % CasasDoMorro.Length]);
+                    new Vector3(medida, 2.06f, fundo * .84f), CasasDoMorro[(indice + 2) % CasasDoMorro.Length],
+                    indice % 3 == 0 ? "TijoloDaOrla" : null);
                 art.BatchDecoration(alto + Vector3.up * 2.14f, new Vector3(medida + .3f, .21f, fundo * .84f + .26f), telhado);
                 JanelaDoMorro(alto + new Vector3(-.32f, 1.23f, frente * (fundo * .42f + .047f)), frente, leve);
                 if (indice % 3 == 0)
@@ -400,9 +392,9 @@ namespace CostaLivre
             art.Sign("QUADRA DA MARÉ", new Vector3(-110.8f, 1.19f, -8.983f), .098f, TintaDaQuadra, 180f);
         }
 
-        private void VolumesDoMorro(string nome, Vector3 centro, Vector3 medida, Color cor)
+        private void VolumesDoMorro(string nome, Vector3 centro, Vector3 medida, Color cor, string superficie = null)
         {
-            art.Box(nome, centro, medida, cor, true, bake: false);
+            art.Box(nome, centro, medida, cor, true, surface: superficie, bake: false);
             art.AddNavigationBox(centro, Quaternion.identity, medida, AreaNaoCaminhavelMorro);
         }
     }

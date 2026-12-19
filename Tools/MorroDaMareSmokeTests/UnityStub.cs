@@ -52,11 +52,18 @@ namespace CostaLivre
         internal readonly List<Volume> Solidos = new();
         internal readonly List<Volume> Navegacao = new();
         internal int Detalhes;
+        internal int CasasComTijolo, PuxadinhosComTijolo;
         internal readonly record struct Volume(string Nome, Vector3 P, Vector3 T, GameObject Obj, int Area);
         internal GameObject Box(string nome,Vector3 p,Vector3 t,Color c,bool solid=false,
             string surface=null,Vector2 tiling=default,bool bake=true,Finish finish=Finish.Standard)
         {
             var o = new GameObject();
+            if (surface == "TijoloDaOrla")
+            {
+                if (nome == "Casa térrea · Morro da Maré") CasasComTijolo++;
+                else if (nome == "Puxadinho sobre a laje") PuxadinhosComTijolo++;
+                else throw new Exception("Tijolo em volume não previsto: " + nome);
+            }
             if (solid)
             {
                 Solidos.Add(new(nome,p,t,o,0));

@@ -30,8 +30,10 @@ namespace CostaLivre
                 nome == "Lobby back" && CostaCity.RegionAt(centro) == CostaCity.RegiaoCalado)
             {
                 superficie = "TijoloDaOrla";
-                cor = Color.Lerp(cor, new Color(.79f, .48f, .34f), .46f);
+                cor = Color.Lerp(cor, new Color(.96f, .88f, .82f), .62f);
             }
+            if (superficie == "TijoloDaOrla" && nome is ("Casa térrea · Morro da Maré" or "Puxadinho sobre a laje"))
+                cor = Color.Lerp(cor, Color.white, .72f); // O albedo já carrega a cor do barro.
             bool beiral = nome is "Beiral da rua" or "Walkable roof cap";
             var modulo = CostaReguaVisual.Modulo(superficie);
             if (beiral || modulo.x > 0)
@@ -61,8 +63,8 @@ namespace CostaLivre
     // das texturas de personagem/carro (não reescrever as UVs desses modelos).
     internal static class CostaReguaVisual
     {
-        // CaisCalcada tem quatro fiadas desencontradas de quatro peças. As juntas
-        // dão tanto o padrão de placa de 40 cm quanto o tijolo de 24 x 8 cm.
+        // CaisCalcada: placas de 40 cm. TijoloDaOrla tem textura própria:
+        // 4 × 4 tijolos de 24 × 8 cm, com argamassa e fiadas desencontradas.
         // O CaisMadeira tem quatro réguas de 18 cm de largura.
         internal static Vector2 Modulo(string superficie) => superficie switch
         {
@@ -133,6 +135,10 @@ namespace CostaLivre
             float largura = Mathf.Min(tamanho.x, tamanho.z);
             return nome switch
             {
+                // Só o modelo visual perde a ponta da quina. Mesmo volume físico,
+                // sem criar uma peça, colisor ou renderer por tijolo.
+                "Casa térrea · Morro da Maré" or "Puxadinho sobre a laje" =>
+                    Mathf.Min(.038f, largura * .012f),
                 "Commercial block" => Mathf.Min(.078f, largura * .018f),
                 "Beiral da rua" or "Walkable roof cap" => Mathf.Min(.115f, largura * .025f),
                 "Workshop back wall" or "Workshop side wall" or "Lobby side" or "Lobby back" =>

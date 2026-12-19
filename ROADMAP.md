@@ -47,7 +47,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 16/01: Reflexos em carros, vidros e superfícies; código e bancada concluídos, pendentes aparência e FPS no Player.
 - [x] 17/01: Clima dinâmico, chuva e superfícies molhadas; código, bancada e compilação de shaders concluídos, Player pendente.
 - [x] 18/01: Céu, nuvens e ciclo dia/noite; código e bancadas concluídos, Player pendente.
-- [ ] 19/01: Materiais PBR, texturas e modelos.
+- [x] 19/01: Materiais PBR, texturas e modelos; fachadas, texturas originais e bancadas concluídas, Player pendente.
 - [ ] 20/01: Partículas, efeitos cinematográficos e pós-processamento.
 - [ ] 21/01: Presets gráficos e modo cinematográfico.
 

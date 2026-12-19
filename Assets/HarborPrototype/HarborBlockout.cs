@@ -197,12 +197,15 @@ namespace CostaLivre
         // Não acrescentar duas amostras de fragmento nas superfícies secundárias
         // em aparelhos de pouca memória. O material sem máscara usa valores médios.
         private static bool CarregarResposta(string nome) =>
-            nome is not ("CaisCalcada" or "CaisMadeira" or "TintaViaria") ||
-            !(HarborGraphics.PerfilLeveDoLauncher || SystemInfo.systemMemorySize is > 0 and <= 4096);
+            nome == "TijoloDaOrla"
+                ? !Application.isMobilePlatform && !HarborGraphics.PerfilLeveDoLauncher &&
+                    !(SystemInfo.systemMemorySize is > 0 and <= 4096)
+                : nome is not ("CaisCalcada" or "CaisMadeira" or "TintaViaria") ||
+                    !(HarborGraphics.PerfilLeveDoLauncher || SystemInfo.systemMemorySize is > 0 and <= 4096);
 
         internal IEnumerator<object> PreloadWorldTextures()
         {
-            var names = new[] { "Asphalt", "Concrete", "Steel", "TintaViaria", "CaisCalcada", "CaisMadeira" };
+            var names = new[] { "Asphalt", "Concrete", "Steel", "TintaViaria", "CaisCalcada", "CaisMadeira", "TijoloDaOrla" };
             bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
                 SystemInfo.systemMemorySize is > 0 and <= 4096;
             // Em vez de nove solicitações concorrentes no perfil leve, processe
@@ -1785,7 +1788,7 @@ namespace CostaLivre
 
             bool pedraDePerto = surface == "BordaDeConcreto";
             string textureSet = pedraDePerto ? "Concrete" : surface == "Acostamento" ? "Asphalt" :
-                surface is "ExposedPaving" or "LadrilhoInterno" or "TijoloDaOrla" ? "CaisCalcada" :
+                surface is "ExposedPaving" or "LadrilhoInterno" ? "CaisCalcada" :
                 surface == "ConcretoExposto" ? "Concrete" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
@@ -1804,7 +1807,7 @@ namespace CostaLivre
             float brilho = surface switch
             {
                 "LadrilhoInterno" => mascara ? .49f : .35f,
-                "TijoloDaOrla" => mascara ? .21f : .15f,
+                "TijoloDaOrla" => mascara ? .54f : .18f,
                 "CaisMadeira" => mascara ? 1f : .29f,
                 "Steel" => mascara ? 1f : .48f,
                 _ => mascara ? 1f : .16f
@@ -1962,7 +1965,7 @@ namespace CostaLivre
             "Walker" or "Convidados" => .42f,
             "BordaDeConcreto" => Application.isMobilePlatform ? .76f : .97f,
             "Steel" => detalhe ? .70f : .53f,
-            "TijoloDaOrla" => detalhe ? .95f : .76f,
+            "TijoloDaOrla" => .74f,
             "LadrilhoInterno" => detalhe ? .67f : .51f,
             "CaisMadeira" => detalhe ? .89f : .75f,
             _ => detalhe ? .91f : .72f
@@ -1970,7 +1973,8 @@ namespace CostaLivre
 
         private void ApplySurfaceDetail(string surface, Material material)
         {
-            if (surface is "Walker" or "Convidados")
+            // O barro já traz seu microrelevo. Não sobrepor detalhe de concreto.
+            if (surface is "Walker" or "Convidados" or "TijoloDaOrla")
                 return;
 
             if (detailedSurfaces)

@@ -46,18 +46,6 @@ namespace CostaLivre
         private const int PerfilDaSessao = -1;
 #endif
 
-        internal static int PresetInicial(bool mobile, int ramMiB, int vramMiB, int shaderLevel)
-        {
-            // VRAM reportada em telefones geralmente é memória compartilhada.
-            if ((ramMiB > 0 && ramMiB <= 4096) || (shaderLevel > 0 && shaderLevel < 35))
-                return 0;
-            if (mobile)
-                return ramMiB >= 8192 && shaderLevel >= 45 ? 2 : 1;
-            if ((ramMiB > 0 && ramMiB <= 6144) || (vramMiB > 0 && vramMiB <= 1536))
-                return 1;
-            return ramMiB >= 16384 && vramMiB >= 6144 && shaderLevel >= 45 ? 3 : 2;
-        }
-
         internal static int LerPerfilDoLauncher(string[] args)
         {
             // Ignore unknown values. A launch with conflicting flags leaves the
@@ -101,7 +89,8 @@ namespace CostaLivre
         private float haloDoClima, vinhetaDoClima, pesoDaLente;
         private bool divididoNaLente;
         private MotionBlur motionBlur;
-        private readonly bool janelaModerna;
+        private readonly bool janelaModerna, gpuDeHardware;
+        private readonly int shaderLevel, limiteDoPreset;
         private bool quadroObservado;
         private int ultimoQuadro = -1, corteNoQuadro = -1, contextoAnterior = -1;
         private Vector3 vistaAnterior;
@@ -261,14 +250,34 @@ namespace CostaLivre
         internal int EscalaDoDiagnostico => pipeline != null ? Mathf.RoundToInt(pipeline.renderScale * 100f) : 0;
 
         internal bool PerfilCelular { get; private set; }
-        internal bool PerfilCinematicoDisponivel => pipeline != null && cameraData.renderPostProcessing &&
-            CostaPerfisVisuais.FotoDisponivel(
-                !Application.isMobilePlatform && CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao &&
-                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null, PerfilLeveDoLauncher || Extreme,
-                MemoriaPressionada, ramMiB, vramMiB, SystemInfo.graphicsShaderLevel, Screen.width, Screen.height);
+        internal int PerfilCinematico => pipeline != null && cameraData.renderPostProcessing &&
+            limiteDoPreset >= 3 ? Mathf.Min(limiteDoPreset,
+                CostaPerfisVisuais.PerfilDaFoto(!Application.isMobilePlatform &&
+                    CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao && gpuDeHardware,
+                    PerfilLeveDoLauncher || Extreme, MemoriaPressionada, PressaoGrafica,
+                    ramMiB, vramMiB, shaderLevel, Screen.width, Screen.height)) : -1;
 
-        internal System.Action PerfilCinematicoDaFoto() =>
-            PerfilCinematicoDisponivel ? PerfilDeCaptura(MaxPreset) : null;
+        internal bool PerfilCinematicoDisponivel => PerfilCinematico >= 0;
+
+        internal System.Action PerfilCinematicoDaFoto(int perfil) =>
+            perfil >= 3 && PerfilCinematico == perfil ? PerfilDeCaptura(perfil) : null;
+
+        internal int PerfilRecomendado => Mathf.Min(limiteDoPreset,
+            CostaPerfisVisuais.SugerirPerfil(Application.isMobilePlatform, PerfilLeveDoLauncher, gpuDeHardware,
+                ramMiB, vramMiB, shaderLevel, Screen.width, Screen.height));
+
+        internal bool RecomendadoEmUso(int recomendado) => !PerfilCelular && Preset == recomendado &&
+            !IsCustom && !Extreme && !ScaleLocked && !WorldLocked && (AdaptiveResolution || !AdaptiveSupported);
+
+        internal void UsarPerfilRecomendado()
+        {
+            int recomendado = PerfilRecomendado;
+            if (RecomendadoEmUso(recomendado)) return;
+            PerfilCelular = false;
+            ScaleLocked = WorldLocked = false;
+            AdaptiveResolution = AdaptiveSupported;
+            ApplyPreset(recomendado, reaplicar: true);
+        }
 
         internal void AplicarPerfilCelular()
         {
@@ -285,9 +294,13 @@ namespace CostaLivre
             originalAAQuality = cameraData.antialiasingQuality;
             originalMsaa = camera.allowMSAA;
             originalTaa = cameraData.taaSettings;
-            janelaModerna = !Application.isMobilePlatform && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+            shaderLevel = SystemInfo.graphicsShaderLevel;
+            limiteDoPreset = Mathf.Clamp(QualitySettings.names.Length - 1, 0, MaxPreset);
+            gpuDeHardware = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
+                !CostaPerfisVisuais.GpuDeSoftware(SystemInfo.graphicsDeviceName);
+            janelaModerna = gpuDeHardware && !Application.isMobilePlatform && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
                 !PerfilLeveDoLauncher && (ramMiB <= 0 || ramMiB > 6144) && (vramMiB <= 0 || vramMiB >= 2048) &&
-                SystemInfo.graphicsShaderLevel >= 45 && (SystemInfo.graphicsDeviceType is GraphicsDeviceType.Direct3D11
+                shaderLevel >= 45 && (SystemInfo.graphicsDeviceType is GraphicsDeviceType.Direct3D11
                     or GraphicsDeviceType.Direct3D12 or GraphicsDeviceType.Vulkan or GraphicsDeviceType.Metal);
 #if UNITY_WSA || UNITY_GAMECORE || UNITY_XBOXONE
             janelaModerna = false;
@@ -296,16 +309,17 @@ namespace CostaLivre
             daylight = new HarborDaylight(sun);
             this.volume = volume;
             originalVolume = volume != null ? volume.sharedProfile : null;
-            int defaultPreset = PresetInicial(Application.isMobilePlatform, ramMiB, vramMiB, SystemInfo.graphicsShaderLevel);
+            int defaultPreset = PerfilRecomendado;
 #if UNITY_WSA
             defaultPreset = ConsolePerformancePreset;
 #endif
             if (PlayerPrefs.HasKey("CostaQuality"))
                 defaultPreset = PlayerPrefs.GetInt("CostaQuality") == 0 ? 1 : 2;
+            if (!gpuDeHardware && !Application.isMobilePlatform)
+                defaultPreset = 0;
             if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)
                 defaultPreset = ConsolePerformancePreset;
-            int maxPreset = Mathf.Clamp(QualitySettings.names.Length - 1, 0, MaxPreset);
-            Preset = Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, defaultPreset), 0, maxPreset);
+            Preset = Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, defaultPreset), 0, limiteDoPreset);
             ShadowQuality = Mathf.Clamp(PlayerPrefs.GetInt(ShadowKey, Preset), 0, MaxPreset);
             OclusaoPedida = Mathf.Clamp(PlayerPrefs.GetInt(OclusaoKey, 0), 0, 2);
             TextureQuality = Mathf.Clamp(PlayerPrefs.GetInt(TextureKey, Textures[Preset]), 0, 3);
@@ -330,7 +344,7 @@ namespace CostaLivre
 
         private void PrepararPerfilTemporario(int preset, bool captura)
         {
-            preset = Mathf.Clamp(preset, 0, Mathf.Min(MaxPreset, Mathf.Max(0, QualitySettings.names.Length - 1)));
+            preset = Mathf.Clamp(preset, 0, limiteDoPreset);
             Preset = ShadowQuality = preset;
             TextureQuality = Textures[preset];
             ResolutionPercent = lockedRenderPercent = Scales[preset];
@@ -431,15 +445,15 @@ namespace CostaLivre
 
         internal bool MatchesConsoleProfile(bool quality)
         {
-            int preset = Mathf.Min(quality ? MaxPreset : ConsolePerformancePreset, QualitySettings.names.Length - 1);
+            int preset = Mathf.Min(quality ? MaxPreset : ConsolePerformancePreset, limiteDoPreset);
             return Preset == preset && !IsCustom && !Extreme && !ScaleLocked && !WorldLocked &&
                 AdaptiveResolution == !quality;
         }
 
-        private void ApplyPreset(int preset, bool? consoleQuality = null)
+        private void ApplyPreset(int preset, bool? consoleQuality = null, bool reaplicar = false)
         {
-            preset = Mathf.Clamp(preset, 0, Mathf.Min(MaxPreset, QualitySettings.names.Length - 1));
-            if (!consoleQuality.HasValue && preset == Preset && !IsCustom && !Extreme)
+            preset = Mathf.Clamp(preset, 0, limiteDoPreset);
+            if (!reaplicar && !consoleQuality.HasValue && preset == Preset && !IsCustom && !Extreme)
                 return;
             Extreme=false;
             budget.Reset();

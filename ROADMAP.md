@@ -49,7 +49,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 18/01: Céu, nuvens e ciclo dia/noite; código e bancadas concluídos, Player pendente.
 - [x] 19/01: Materiais PBR, texturas e modelos; fachadas, texturas originais e bancadas concluídas, Player pendente.
 - [x] 20/01: Partículas, efeitos cinematográficos e pós-processamento; código e bancadas concluídos, Player pendente.
-- [ ] 21/01: Presets gráficos e modo cinematográfico.
+- [x] 21/01: Presets gráficos e modo cinematográfico; código e bancadas concluídos, builds de validação e Player pendentes.
 
 ## Fases seguintes (ver cronograma no Notion)
 - Fase 6 (22–28/01): Operação FPS extremo.

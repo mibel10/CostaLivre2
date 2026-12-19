@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 21/01 — Presets e modo cinematográfico
+- PC: botão **Usar recomendado** usa memória, GPU e resolução para escolher entre Super baixa e Alta, preservando qualquer escolha existente até o clique e sem promover automaticamente a Ultra. Ajuste adaptativo reativado quando suportado ao aceitar a recomendação. Xbox e Costa Mobile conservam seus perfis dedicados.
+- F7 abre a foto; F9 aplica Alta ou Ultra temporariamente no PC conforme o orçamento. Ultra pede pelo menos 16 GiB de RAM, 6 GiB de VRAM e baixa pressão. Foto cinematográfica não ativa em GPU por software, saída acima de 2,3 MP, pressão alta ou memória pressionada. Só a foto muda; sair, perder foco ou ficar incompatível restaura o perfil anterior.
+- 50.524 verificações de perfis, 46 testes Python e cinco compilações C# de referência. Windows e Xbox são as builds de validação solicitadas; validação visual e FPS exigem rodar o jogo.
+
 ## 20/01 — Partículas e pós-processamento cinematográfico
 - Poeira de contorno macio, fragmentos facetados e faíscas com cauda mais fina, usando os três emissores existentes. O fade agora muda a transparência sem trocar a forma. As marcas de chão continuam com o desenho anterior. Nenhuma textura, luz, sistema ou passe extra; limites e sequência de emissão preservados para os níveis válidos.
 - Planos cinematográficos em desktop moderno, no Alto/Ultra sem pressão, ganham aumento gradual e limitado do halo e um contorno de lente suave. O jogo devolve o peso ao clima ao sair da cena. Foto, pausa, tela dividida, Android, Xbox, perfil extremo, pressão ou Reduzir Clarões não ativam esse reforço. Mesmo volume, limiar de realce e exposição.

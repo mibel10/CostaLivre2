@@ -219,7 +219,8 @@ namespace CostaLivre
         internal bool ParFsrConfigurado(int escala, bool ligado) => graphics.ParFsrConfigurado(escala, ligado);
 #endif
         internal bool PerfilCinematicoDisponivel => graphics.PerfilCinematicoDisponivel;
-        internal Action PerfilCinematicoDaFoto() => graphics.PerfilCinematicoDaFoto();
+        internal int PerfilCinematico => graphics.PerfilCinematico;
+        internal Action PerfilCinematicoDaFoto(int perfil) => graphics.PerfilCinematicoDaFoto(perfil);
         private bool editarHudFixo;
         internal HarborHud.Mode HudMode { get; private set; } =
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode",
@@ -1853,15 +1854,23 @@ namespace CostaLivre
             }
             else
             {
+                int recomendado = graphics.PerfilRecomendado;
                 Text(new Rect(x, y, 588, 23), graphics.IsCustom || graphics.Extreme
                     ? L("Custom settings active", "Ajustes personalizados ativos")
                     : L("Graphics quality", "Qualidade gráfica"), label, Grey);
                 for (int i = 0; i <= HarborGraphics.MaxPreset; i++)
                 {
-                    string preset = i == 0 ? L("Super Low", "Super baixa") : i == 4 ? "Ultra" : QualityLabel(i);
+                    string preset = NomeDoPreset(i);
                     var area = new Rect(x + i * 119, y + 28, 112, 44);
                     if (MenuButton(area, preset, graphics.Preset == i && !graphics.IsCustom && !graphics.Extreme && !graphics.PerfilCelular, true))
                         SetGraphicsPreset(i);
+                }
+                if (!MenuAndroid && MenuButton(new Rect(x, y + 79, 588, 33),
+                    L("Use recommended", "Usar recomendado") + " · " + NomeDoPreset(recomendado),
+                    graphics.RecomendadoEmUso(recomendado), true, 7833))
+                {
+                    graphics.UsarPerfilRecomendado();
+                    ApplyFrameSettings();
                 }
             }
             if (MenuAndroid && MenuButton(new Rect(x, y + 78, 587, 43),
@@ -1875,7 +1884,7 @@ namespace CostaLivre
                     ApplyFrameSettings();
                 }
             }
-            float inicio = y + (MenuXbox ? 132 : MenuAndroid ? 127 : 95);
+            float inicio = y + (MenuXbox ? 132 : MenuAndroid ? 127 : 121);
             Fill(new Rect(x, inicio, 588, 1), Line);
             Text(new Rect(x, inicio + 8, 285, 28), L("3D resolution", "Resolução 3D"), label, Grey);
             Text(new Rect(x + 302, inicio + 8, 285, 28), L("View distance", "Distância de visão"), label, Grey);
@@ -2103,6 +2112,9 @@ namespace CostaLivre
             ApplyFrameSettings();
             graphics.Flush();
         }
+
+        private static string NomeDoPreset(int perfil) =>
+            perfil == 0 ? L("Super Low", "Super baixa") : perfil == 4 ? "Ultra" : QualityLabel(perfil);
 
         private static string QualityLabel(int quality) => quality switch
         {

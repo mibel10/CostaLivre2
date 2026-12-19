@@ -45,6 +45,7 @@ namespace CostaLivre
             }
             if (photoActive && !Application.isFocused)
             {
+                RestaurarQualidadeDaFoto();
                 LiberarToqueFoto23();
                 return true;
             }
@@ -89,10 +90,10 @@ namespace CostaLivre
                 return true;
             }
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            if (FotoCinematica && (menu?.PerfilCinematico ?? -1) < perfilAtivoDaFoto)
+                RestaurarQualidadeDaFoto();
             if (AtualizarDiretor23(keys, pad, dt)) return true;
             bool padTilt = pad != null && pad.leftShoulder.isPressed && pad.rightShoulder.isPressed;
-            if (FotoCinematica && menu?.PerfilCinematicoDisponivel != true)
-                RestaurarQualidadeDaFoto();
             if (!photoCapturePending && (keys?.f9Key.wasPressedThisFrame == true ||
                 (padTilt && pad.dpad.down.wasPressedThisFrame)))
                 AlternarQualidadeDaFoto();
@@ -591,8 +592,9 @@ namespace CostaLivre
                 instructions += pad ? L("\nLB + RB + ↓: cinematic quality", "\nLB + RB + ↓: qualidade cinematográfica") :
                     L("\nF9: cinematic quality", "\nF9: qualidade cinematográfica");
             instructions += L("\nF6 / LB+RB + X: director", "\nF6 / LB+RB + X: modo diretor");
-            string titulo = FotoCinematica ? L("Photo mode · cinematic", "Modo foto · cinematográfico") :
-                L("Photo mode", "Modo foto");
+            string titulo = !FotoCinematica ? L("Photo mode", "Modo foto") : perfilAtivoDaFoto == 4
+                ? L("Cinematic photo · Ultra", "Foto cinematográfica · Ultra")
+                : L("Cinematic photo · High", "Foto cinematográfica · Alta");
             GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 142),
                 titulo + "\n" + instructions);
         }

@@ -9,6 +9,47 @@ namespace CostaLivre
         internal const int MenorLadoDaFotoCinematica = 720;
         internal const int PixelsDaFotoCinematica = 2_304_000;
 
+        internal static bool GpuDeSoftware(string nome)
+        {
+            if (string.IsNullOrWhiteSpace(nome)) return false;
+            return Contem("llvmpipe") || Contem("lavapipe") || Contem("softpipe") ||
+                Contem("SwiftShader") || Contem("Microsoft Basic Render") || Contem("Microsoft WARP") ||
+                Contem("WARP Adapter") || Contem("GDI Generic");
+
+            bool Contem(string texto) => nome.IndexOf(texto, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        internal static int PerfilInicial(bool movel, int ramMiB, int vramMiB, int shaderLevel)
+        {
+            if ((ramMiB > 0 && ramMiB <= 4096) || (shaderLevel > 0 && shaderLevel < 35))
+                return 0;
+            // VRAM do Android pode ser memória compartilhada.
+            if (movel) return ramMiB >= 8192 && shaderLevel >= 45 ? 2 : 1;
+            if (ramMiB <= 6144 || vramMiB <= 1536 || shaderLevel <= 0) return 1;
+            return ramMiB >= 16384 && vramMiB >= 6144 && shaderLevel >= 45 ? 3 : 2;
+        }
+
+        internal static int SugerirPerfil(bool movel, bool leve, bool gpuValida, int ramMiB, int vramMiB,
+            int shaderLevel, int largura, int altura)
+        {
+            if (leve || !gpuValida) return 0;
+            int nivel = PerfilInicial(movel, ramMiB, vramMiB, shaderLevel);
+            // Em janela acima de QHD, manter um degrau extra para o custo por pixel.
+            return largura > 0 && altura > 0 && (long)largura * altura > 3_686_400
+                ? Math.Max(0, nivel - 1) : nivel;
+        }
+
+        internal static int PerfilDaFoto(bool desktopComGpu, bool economico, bool memoria, int pressao,
+            int ramMiB, int vramMiB, int shaderLevel, int largura, int altura)
+        {
+            if (pressao >= 3 || !FotoDisponivel(desktopComGpu, economico, memoria, ramMiB, vramMiB,
+                shaderLevel, largura, altura))
+                return -1;
+            // Foto usa as capacidades medidas, nunca promove hardware moderado a Ultra.
+            // Uma placa forte ainda prefere Alto se a última janela tinha carga.
+            return pressao == 0 && ramMiB >= 16384 && vramMiB >= 6144 ? 4 : 3;
+        }
+
         // O perfil Muito Baixo mantinha o recorte de 900 m mesmo com detalhes
         // limitados a 85 m. O cenário estático distante não usa a mesma fila.
         internal static float HorizonteDaCamera(float alcance, bool muitoBaixoPadraoDesktop)

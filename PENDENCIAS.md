@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Presets, fotografia e fechamento da fase gráfica (21/01)
+- Windows: em configuração personalizada, conferir a seleção explícita do recomendado e o retorno dos ajustes após F7/F9, troca de resolução, Alt+Tab e retorno de fotografia. Verificar no HD 4400 o recomendado Super baixa.
+- Xbox: verificar Desempenho/Qualidade e controles após instalar o pacote Dev Mode. A validação das duas builds não mede FPS ou aparência.
+- Android continua exigindo captura em dispositivo: esta rodada solicitou builds Windows e Xbox, não APK.
+
 ## Efeitos no Player (20/01)
 - Conferir faíscas esticadas, poeira, fragmentos e marcas no jogo e em duas câmeras. Comparar a luz de uma cena no Alto/Ultra e a volta ao gameplay, inclusive após pausa e com Reduzir Clarões.
 - Medir GPU/overdraw no Android e na HD 4400. O shader compilado fora do Unity e a contagem de emissões não medem o custo em frame real.

@@ -178,7 +178,8 @@ namespace CostaLivre
                 FecharConviteLocal();
                 return false;
             }
-            if (!filtroDoConvite)
+            bool filtrouAgora = !filtroDoConvite;
+            if (filtrouAgora)
             {
                 conviteComTeclado = TecladoPodeSerP1;
                 reservadoP1 = conviteComTeclado ? null : ControleAtualDoP1();
@@ -223,6 +224,12 @@ namespace CostaLivre
                         return ConfirmarEntradaLocal();
                     conviteLocalAte = Time.unscaledTime + 12f;
                     entradaDeDupla = default;
+                    if (filtrouAgora)
+                    {
+                        // O primeiro A pode ter sido amostrado antes de aplicar os vínculos.
+                        ClearFootInput();
+                        return true;
+                    }
                     break;
                 }
                 return false;

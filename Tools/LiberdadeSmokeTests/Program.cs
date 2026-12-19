@@ -81,6 +81,31 @@ try
         !livroPago.TemPagamentoServico(contaPaga, evento: true),
         "publica saldo e baixa do recebível na mesma geração");
 
+    string balsa = Path.Combine(dir, "balsa");
+    var arquivoBalsa = new CostaArquivoTransacional(balsa);
+    arquivoBalsa.Ler(bytes => bytes);
+    bool blocoBalsa = false;
+    var livroBalsa = new CostaLedger(balsa, bytes => !blocoBalsa && arquivoBalsa.Gravar(bytes));
+    var umBalsa = livroBalsa.Get("balsa-um");
+    var doisBalsa = livroBalsa.Get("balsa-dois");
+    int antesUm = umBalsa.cash, antesDois = doisBalsa.cash;
+    blocoBalsa = true;
+    Check(!livroBalsa.ConcluirBalsa(new[] { umBalsa, doisBalsa }) && !umBalsa.ultimaBalsaConcluida &&
+        !doisBalsa.ultimaBalsaConcluida && umBalsa.cash == antesUm && doisBalsa.cash == antesDois,
+        "falha do livro conserva o estado de ambos os participantes");
+    blocoBalsa = false;
+    Check(livroBalsa.ConcluirBalsa(new[] { umBalsa, doisBalsa }), "conclusão da balsa gravada em uma operação");
+    var relidoBalsa = new CostaLedger(balsa);
+    umBalsa = relidoBalsa.Get("balsa-um");
+    doisBalsa = relidoBalsa.Get("balsa-dois");
+    Check(relidoBalsa.ConcluirBalsa(new[] { umBalsa, doisBalsa }) &&
+        umBalsa.ultimaBalsaConcluida && doisBalsa.ultimaBalsaConcluida &&
+        umBalsa.cash == antesUm + CostaLedger.PremioBalsa && doisBalsa.cash == antesDois + CostaLedger.PremioBalsa &&
+        umBalsa.history.Length == 1 && doisBalsa.history.Length == 1 &&
+        umBalsa.history[0].id == doisBalsa.history[0].id,
+        "repetição após reabrir conserva um recibo compartilhado");
+    Console.WriteLine("Última Balsa: gravação atômica, rollback e prêmio único confirmados no ledger reaberto.");
+
     var campanha = C.Load();
     OndaCurtaTests.Run(campanha, dir);
     MareDeTintaTests.Run(campanha, dir);

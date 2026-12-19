@@ -59,7 +59,9 @@ namespace CostaLivre
         internal const string Livre = "modo_livre";
         public string node;
         public Vector3 position;
-        public int vehicle = -1;
+        public int vehicle = -1, health, healthMaximum;
+        public float stamina;
+        public double daylight;
         public long ordemGravacao, gravadoEmUtc;
         public bool atObjective, operacaoSalva, segundaFrente;
         public CostaCampaignExecution.State execution;

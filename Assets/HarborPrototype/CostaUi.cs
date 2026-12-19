@@ -45,8 +45,9 @@ namespace CostaLivre
             return false;
         }
 
-        internal static void AtribuirControleLocalAusente(ref Gamepad primeiro, ref Gamepad segundo, bool primeiroUsaTeclado)
+        internal static void AtribuirControleLocalAusente(ref Gamepad primeiro, ref Gamepad segundo, bool primeiroUsaTeclado = false)
         {
+            if (!Application.isFocused) return;
             foreach (Gamepad pad in Gamepad.all)
             {
                 if (!PadValido(pad) || pad == primeiro || pad == segundo || !pad.buttonSouth.wasPressedThisFrame)

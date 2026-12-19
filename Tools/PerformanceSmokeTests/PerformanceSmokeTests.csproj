@@ -15,6 +15,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaAdaptiveBudget.cs" Link="CostaAdaptiveBudget.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaAmostraDesempenho.cs" Link="CostaAmostraDesempenho.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPressaoDeQuadro.cs" Link="CostaPressaoDeQuadro.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaTimingAndroid.cs" Link="CostaTimingAndroid.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCadenciaMobile.cs" Link="CostaCadenciaMobile.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaControleTermico.cs" Link="CostaControleTermico.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaOrcamentoExterior.cs" Link="CostaOrcamentoExterior.cs" />

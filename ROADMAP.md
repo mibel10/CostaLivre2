@@ -56,6 +56,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 23/01: Streaming assíncrono do mapa. Planejamento em segundo plano e aplicação fracionada; código e bancada concluídos, rotas e FPS ainda precisam de nova build.
 - [x] 24/01: LOD, oclusão e instanciamento. Código e bancada concluídos; confirmar visual e custo no Player antes de declarar ganho.
 - [x] 25/01: RAM, memória gráfica e coleta de lixo. Código e bancada concluídos; memória e travadas ainda precisam de nova captura no Player.
+- [x] 26/01: Android. Cadência de apresentação e adaptação térmica implementadas; validação de APK e FPS sustentado em aparelho pendente.
 
 ## Fases seguintes (ver cronograma no Notion)
 - Fase 7 (29/01–04/02): Polimento profissional.

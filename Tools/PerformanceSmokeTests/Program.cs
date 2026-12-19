@@ -11,6 +11,7 @@ FilaExterior.Testar(Check);
 Trajeto.Testar(Check);
 RoteiroAndroid.Testar(Check);
 PressaoMobile.Testar(Check);
+TimingAndroid.Testar(Check);
 SerieAndroid.Testar(Check);
 MemoriaDoProcesso.Testar(Check);
 MemoriaDia25.Testar(Check);

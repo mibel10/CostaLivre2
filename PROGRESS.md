@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 26/01 — Desempenho no Android
+- Habilitada a cadência de apresentação otimizada da Unity para Android (Swappy). Nenhuma troca de API gráfica, redução fixa de preset ou mudança da meta salva de FPS.
+- Ao trocar a meta efetiva, descarte os quadros da janela anterior sem zerar o perfil de carga. Depois de pausa ou troca, o temporizador Android aguarda 12 quadros; ignora amostras repetidas ou sem timestamp e usa a política por frametime quando não houver temporizador recente.
+- No perfil normal, calor moderado alivia efeitos antes de baixar a escala. Calor severo mantém proteção rápida e a recuperação gradual existente. Sem redução automática do limite de FPS.
+- Bancada .NET: 297.292 verificações de desempenho, 10.000 rejeições sem alocação no filtro de timings; 32 testes Python e cinco perfis de referência C# (513 fontes, 169 referências). Nenhuma build nem captura de FPS em hardware nesta etapa.
+
 ## 25/01 — RAM, memória gráfica e coleta de lixo
 - A pausa não inicia mais uma varredura de assets. A limpeza global roda uma vez por retorno ao menu principal, na capa offline estável por dois segundos, respeitando 30 segundos entre varreduras e sem sobrepor operações. O marcador CL2.Memoria.InicioDaLimpeza marca o disparo, não toda a duração da operação da Unity.
 - A mochila libera a superfície de prévia ao fechar sem reconstruir modelos. Retrovisores liberam superfícies sem imagem ativa após 15 segundos sem captura recente (3 segundos sob pressão). Texturas, tamanho/cadência de capturas ativas e qualidade de renderização não foram alterados nesta etapa.

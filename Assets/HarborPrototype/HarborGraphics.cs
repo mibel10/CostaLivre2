@@ -127,6 +127,7 @@ namespace CostaLivre
         private int lockedRenderPercent;
         private float presetLodBias;
         private FrameTiming[] frameTimings;
+        private CostaTimingAndroid timingAndroid;
         private float nextGpuCheck;
         private float avisoDeMemoriaAte;
         private bool pressaoDeMemoria;
@@ -146,7 +147,9 @@ namespace CostaLivre
         internal bool MemoriaPressionada => pressaoDeMemoria || Time.unscaledTime < avisoDeMemoriaAte;
         internal int WorldTier => WorldLocked || !AdaptiveResolution ? 0 : Mathf.Max(budget.CpuTier, controleTermico.Nivel);
         private int GpuTierAtivo => WorldLocked ? 0 : GpuTierEscala;
-        private int GpuTierEscala => !AdaptiveResolution ? 0 : Mathf.Max(budget.GpuTier, controleTermico.Nivel * 2);
+        private int GpuTierEscala => !AdaptiveResolution ? 0 : Mathf.Max(budget.GpuTier,
+            Application.platform == RuntimePlatform.Android ? CostaTimingAndroid.NivelGpuTermico(controleTermico.Nivel)
+                : controleTermico.Nivel * 2);
         internal int PressaoGrafica => GpuTierAtivo;
         internal int MobileParticleTier => !Application.isMobilePlatform ? 0 :
             CostaPerfisVisuais.ParticulasMoveis(PerfilCelular, AdaptiveResolution && !WorldLocked
@@ -583,12 +586,24 @@ namespace CostaLivre
             if (!inGameplay)
             {
                 if (observed != 0) budget.InterromperJanela();
+                timingAndroid.Suspender();
                 observed=cursor=quadrosNovos=0;
                 nextGpuCheck=0;
                 return; // Mantém a última amostra de jogo para a tela de pausa.
             }
+            bool android = Application.platform == RuntimePlatform.Android;
+            int alvoAndroid = android ? PracticalTarget : 0;
+            bool mudouMeta = android && timingAndroid.NovaMeta(alvoAndroid);
+            if (mudouMeta)
+            {
+                // Uma queda de 60 para 45 pode vir só do modo da tela, não de
+                // falta de potência. Reinicie a medição, mantendo os degraus.
+                budget.InterromperJanela();
+                observed = cursor = quadrosNovos = 0;
+                nextGpuCheck = 0f;
+            }
             float ms=Time.unscaledDeltaTime*1000;
-            if (float.IsFinite(ms) && ms > 0f)
+            if (!mudouMeta && float.IsFinite(ms) && ms > 0f)
             {
                 // Não debitar ao primeiro intervalo do jogo as coletas da tela de carga/menu.
                 if (observed == 0) lastCollection = System.GC.CollectionCount(0);
@@ -598,7 +613,11 @@ namespace CostaLivre
                 quadrosNovos = Mathf.Min(quadrosNovos + 1, observedFrames.Length);
             }
             // A captura é pedida por frame; a leitura e ordenação permanecem em janelas espaçadas.
-            if (canMeasureGpu) FrameTimingManager.CaptureFrameTimings();
+            if (canMeasureGpu)
+            {
+                FrameTimingManager.CaptureFrameTimings();
+                if (android && !mudouMeta) timingAndroid.Quadro();
+            }
             float now=Time.unscaledTime;
             bool termicoMudou = false;
             if (Application.isMobilePlatform && AdaptiveResolution && now >= termoAte)
@@ -615,7 +634,7 @@ namespace CostaLivre
                 if (termicoMudou) ApplyDynamic();
                 return;
             }
-            int alvo = PracticalTarget;
+            int alvo = android ? alvoAndroid : PracticalTarget;
             double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo, out double fracaoLenta);
             quadrosNovos = 0;
             nextGpuCheck=now+.55f;
@@ -634,20 +653,31 @@ namespace CostaLivre
             long allocated=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             AllocatedMiB=allocated/1048576.0;
             uint count = 0;
-            if (canMeasureGpu)
+            if (canMeasureGpu && (!android || timingAndroid.Pronto))
             {
-                frameTimings ??= new FrameTiming[8];
+                frameTimings ??= new FrameTiming[CostaTimingAndroid.Capacidade];
                 count = FrameTimingManager.GetLatestTimings((uint)frameTimings.Length, frameTimings);
             }
             double gpu=0,cpu=0;
             int gpuSamples=0,cpuSamples=0;
+            System.Span<ulong> marcas = stackalloc ulong[CostaTimingAndroid.Capacidade];
+            int novas = 0;
+            ulong maisRecente = 0;
             for(int i=0;i<count;i++)
             {
                 ref readonly var timing = ref frameTimings[i];
+                if (android)
+                {
+                    ulong marca = timing.frameStartTimestamp;
+                    if (!timingAndroid.Aceitar(marca, marcas.Slice(0, novas))) continue;
+                    marcas[novas++] = marca;
+                    maisRecente = System.Math.Max(maisRecente, marca);
+                }
                 if(double.IsFinite(timing.gpuFrameTime) && timing.gpuFrameTime > 0){gpu+=timing.gpuFrameTime;gpuSamples++;}
                 double busy=System.Math.Max(timing.cpuMainThreadFrameTime-timing.cpuMainThreadPresentWaitTime,timing.cpuRenderThreadFrameTime);
                 if(double.IsFinite(busy) && busy > 0){cpu+=busy;cpuSamples++;}
             }
+            if (android) timingAndroid.Confirmar(maisRecente);
             bool pressaoAnterior = pressaoDeMemoria;
             pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
                 ramMiB, now < avisoDeMemoriaAte);

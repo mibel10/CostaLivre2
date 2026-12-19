@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## FPS e temperatura no Android (26/01)
+- Gerar APKs A/B do Dia 25 e do Dia 26, mesmo perfil/aparelho e ordem alternada. Usar o roteiro Android de 20 ciclos; comparar p95/p99, picos, modos efetivos da tela e temperatura ao longo da sessão. Repetir saída rápida, pausa, alternância de modo e retomada em hardware.
+- Testar em aparelhos com diferentes taxas de tela. A configuração de cadência não comprova 60 FPS; uma janela com meta efetiva 45 não vale como prova de 60. Se o backend não expuser um relógio válido, comparar usando os tempos de quadro do próprio jogo.
+
 ## Memória e coleta no Player (25/01)
 - Comparar mesma volta e preset, uso do processo/heap/memória gráfica, P95/P99, travadas e contagens de GC disponíveis. Não somar os três contadores nem tratar estimativa gráfica como VRAM física.
 - Conferir pausa rápida, pausa online, retorno à capa, entrar logo depois do início da limpeza, mochila reaberta e retrovisor depois de 3/15 segundos ocioso. Medir o custo da operação no Profiler e repetir em Android e Xbox. A operação agendada não é cancelável depois que a Unity a inicia.

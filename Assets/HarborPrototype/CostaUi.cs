@@ -129,6 +129,11 @@ namespace CostaLivre
 
         internal static bool EditandoSlider => sliderEmEdicao.HasValue;
 
+        internal static void BloquearConfirmacao()
+        {
+            click = menuTouchClick = false;
+        }
+
         internal static bool VoltarDoSlider()
         {
             if (!sliderEmEdicao.HasValue)

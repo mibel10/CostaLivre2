@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Inspeção dos menus no jogo (29/01)
+- Abrir Capa → Modo livre e Campanha → Modo livre com partida nova, em andamento e indisponível. Confirmar bairros, treino opcional e retorno à tela de entrada. Conferir Voltar e seleção de partida, sem alterar progresso ao cancelar.
+- Na pausa solo, online e 2P, voltar de Opções/Equipamento e conferir foco. Testar A+B, Enter+Esc, edição de slider e usar mouse, teclado, toque e pad alternadamente. Verificar PT/EN em janela pequena, Android e TV com alto contraste/redução de movimento. Verificar que o jogo não congela uma sala ao abrir a pausa.
+
 ## Validação em hardware (28/01)
 - Comparar antes/depois com o mesmo preset e rota em Windows (HD 4400), Linux nativo, Xbox Dev Mode e Android físico. Repetir janelas nas marcas de 15/30/60 min e separar cada duração no laudo. Não descartar travamentos por tornarem uma rota incomparável; registrar pico e motivo.
 - A referência disponível da build Windows #94 (41,4 FPS, p99 109,4 ms e pico 1.027,5 ms) é anterior às otimizações. Sem captura nova comparável, ainda não dá para concluir ganho, ausência de travadas ou 60 FPS sustentados no Android.

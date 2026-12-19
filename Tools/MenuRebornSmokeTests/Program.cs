@@ -71,6 +71,14 @@ foreach (int plataforma in new[] { 0, 1, 2 })
             float topoGaragem = altura - (android ? 64 : 40) - 3 * alvo - 10;
             Exigir(capa.YBilhete >= 0 && capa.YBilhete + 153 <= topoGaragem, "bilhete cobre garagem");
             Exigir(!seletor || capa.X + capa.Largura + 12 <= largura - 242, "ações cobrem garagem");
+            var historiaDaCapa = CostaPainelDaOrla.ModoDaCapa(capa.X, capa.Largura, false);
+            var livreDaCapa = CostaPainelDaOrla.ModoDaCapa(capa.X, capa.Largura, true);
+            Exigir(historiaDaCapa.X == capa.X && historiaDaCapa.Largura >= 150f &&
+                livreDaCapa.X >= historiaDaCapa.X + historiaDaCapa.Largura + 7.99f &&
+                Math.Abs(livreDaCapa.X + livreDaCapa.Largura - capa.X - capa.Largura) < .01f,
+                "atalhos da capa sobrepostos ou fora do painel");
+            float yDosModos = capa.Y + (linhas == 5 ? capa.Passo : 0f);
+            Exigir(yDosModos + 4 * capa.Passo <= altura - 71.99f, "atalho direto invadiu navegação/aviso");
         }
     }
 }
@@ -118,5 +126,14 @@ foreach (int total in new[] { 1, 8, 9, 10, 11 })
             "remapeamento: última tecla, PTT e limites verticais");
         fim = tecla.Y + tecla.Altura;
     }
+}
+foreach (bool voltar in opcoes)
+foreach (bool confirmacaoNoFoco in opcoes)
+foreach (bool capa in opcoes)
+foreach (bool atalho in opcoes)
+{
+    bool deveAtivar = (voltar, confirmacaoNoFoco, capa, atalho) == (false, false, true, true);
+    Exigir(CostaPainelDaOrla.AtalhoPrincipal(voltar, confirmacaoNoFoco, capa, atalho) == deveAtivar,
+        "confirmar duas vezes ou iniciar a sessão enquanto Voltando");
 }
 Console.WriteLine($"Menu Reborn: {testes} verificações de regras e geometria, sem renderização Unity.");

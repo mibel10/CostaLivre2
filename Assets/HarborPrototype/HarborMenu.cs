@@ -555,26 +555,26 @@ namespace CostaLivre
                 DesenharContextoDaPausa(folha, lateral, sessionActive, servicoAtivo, splitActive, regiao,
                     jobs, historia, progresso);
                 Rect primary = new(x, folha.Primario, largura, MenuAndroid ? 57 : 51);
-                if (MenuButton(primary, resume ? L("Resume", "Continuar") : L("Try again", "Tentar de novo"), true))
+                if (MenuButton(primary, resume ? L("Resume", "Continuar") : L("Try again", "Tentar de novo"), true, foco: 2470))
                     (resume ? continueRun : deploy)();
 
-                if (MenuButton(new Rect(x, linha, coluna, alturaBotao), L("Options", "Opções"), false))
+                if (MenuButton(new Rect(x, linha, coluna, alturaBotao), L("Options", "Opções"), false, foco: 2471))
                     OpenPage(ScreenPage.Options);
-                if (MenuButton(new Rect(direita, linha, coluna, alturaBotao), L("Loadout", "Equipamento"), false))
+                if (MenuButton(new Rect(direita, linha, coluna, alturaBotao), L("Loadout", "Equipamento"), false, foco: 2472))
                     OpenPage(ScreenPage.Loadout);
                 Rect activity = new(x, linha + passo, coluna, alturaBotao);
                 bool duasAcoes = !sessionActive || football != null;
-                if (sessionActive && football != null && MenuButton(activity, L("Beach football", "Futebol de areia"), false))
+                if (sessionActive && football != null && MenuButton(activity, L("Beach football", "Futebol de areia"), false, foco: 2473))
                     football();
-                else if (!sessionActive && MenuButton(activity, L("Jobs", "Missões"), false))
+                else if (!sessionActive && MenuButton(activity, L("Jobs", "Missões"), false, foco: 2474))
                     ShowJobs();
                 if (MenuButton(new Rect(duasAcoes ? direita : x, linha + passo,
-                        duasAcoes ? coluna : largura, alturaBotao), "Multiplayer", false))
+                        duasAcoes ? coluna : largura, alturaBotao), "Multiplayer", false, foco: 2475))
                     ShowOnline();
-                if (MenuButton(new Rect(x, linha + 2 * passo, planejarGolpe == null ? largura : coluna, alturaBotao), L("Achievements", "Conquistas"), false))
+                if (MenuButton(new Rect(x, linha + 2 * passo, planejarGolpe == null ? largura : coluna, alturaBotao), L("Achievements", "Conquistas"), false, foco: 2476))
                     OpenPage(ScreenPage.Achievements);
                 if (planejarGolpe != null && MenuButton(new Rect(direita, linha + 2 * passo, coluna, alturaBotao),
-                        L("Plan heist", "Planejar golpe"), false))
+                        L("Plan heist", "Planejar golpe"), false, foco: 2477))
                     planejarGolpe();
                 if (splitScreen != null && MenuButton(new Rect(x, linha + 3 * passo, coluna, alturaBotao),
                         CostaInterfaceNativa.ConfirmacaoDaDupla.Acao(splitActive), false, foco: 7862))
@@ -2415,7 +2415,7 @@ namespace CostaLivre
             }
 
             bool active = page == id;
-            bool hover = GUI.enabled && (CostaUi.Hovering(bounds) || bounds.Contains(Event.current.mousePosition));
+            bool hover = GUI.enabled && PonteiroDoMenu(bounds);
             if (active || hover)
             {
                 Fill(bounds, hover ? Hover : Carbon);

@@ -61,8 +61,10 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 27/01: Windows, Linux e Xbox. Cadência e descarte de timings antigos integrados; confirmar Player, drivers e frametimes nas plataformas.
 - [ ] 28/01: Bancada longa, correção do controle adaptativo e laudo A/B implementados. Fechamento depende das builds e da comparação em hardware.
 
+## Fase 7 — Polimento profissional (29/01–04/02/2027)
+- [x] 29/01: Menus. Acesso direto a Modo livre, retorno contextual e foco da pausa validados em bancada; falta inspeção no Player.
+
 ## Fases seguintes (ver cronograma no Notion)
-- Fase 7 (29/01–04/02): Polimento profissional.
 - Fase 8 (05–10/02): Operação Final.
 
 Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, gerar build de validação no fim da fase, preservar estabilidade/performance e trabalho validado na main.

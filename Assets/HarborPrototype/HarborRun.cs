@@ -3114,6 +3114,7 @@ namespace CostaLivre
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
                     lembrarFoco: !menu.ConfirmandoSaida,
                     permitirPercurso: inMenu ? menu.PercursoXbox : painelNavegavel);
+                if (inMenu && menuBack) CostaUi.BloquearConfirmacao();
             }
             if (menuBack && !onlineText && CostaUi.VoltarDoSlider())
                 return;
@@ -3133,7 +3134,8 @@ namespace CostaLivre
                 }
                 if (onlineText)
                     return;
-                if (!CostaUi.ConfirmacaoDeTeclado && menu.DeployPage && (restart.WasPressedThisFrame() ||
+                if (CostaPainelDaOrla.AtalhoPrincipal(menuBack, CostaUi.ConfirmacaoDeTeclado, menu.DeployPage,
+                    restart.WasPressedThisFrame() ||
                     !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
                     if (!pauseMenu && PodeTrocarSlot)
@@ -3154,7 +3156,7 @@ namespace CostaLivre
                 }
                 else if (menuBack || jobsBoard.WasPressedThisFrame() && !CostaUi.TabDeMenu)
                 {
-                    if (menu.VoltarEditorTouch(touch) || menu.VoltarDoMapaInicial() ||
+                    if (menu.VoltarEditorTouch(touch) || menu.VoltarDoMapaInicial() || menu.VoltarDasPartidasSalvas() ||
                         menu.VoltarDoHudFixo() || menu.VoltarDosGraficos() ||
                         menu.OnlinePage && onlinePanel.VoltarVitrine())
                         return;

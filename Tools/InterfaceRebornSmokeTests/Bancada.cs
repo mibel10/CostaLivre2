@@ -203,7 +203,7 @@ namespace CostaLivre
             Rotacao=rotation;
             return Texture2D.whiteTexture;
         }
-        public void Hide(){}
+        public void Hide(bool liberarTextura = false){}
         public void Release(){}
     }
     // A bancada só precisa dos índices legados 0 e 2 para preencher a bolsa

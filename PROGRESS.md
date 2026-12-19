@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 29/01 — Polimento dos menus
+- Capa com Campanha e Modo livre lado a lado, mantendo Continuar como atalho do último modo. Modo livre abre o mapa de escolha de bairro diretamente; mapa indica que não há missão obrigatória e explica se a partida estiver indisponível. Os atalhos dividem a mesma linha, sem reduzir altura dos botões.
+- Voltar no mapa inicial e nas partidas salvas retorna à tela de origem, Capa ou Campanha. B/Esc bloqueia a confirmação de controle, teclado e toque no mesmo quadro e não aciona o atalho principal; edição de slider continua sendo cancelada antes de sair. As ações principais da pausa mantêm o mesmo identificador de foco ao mudar posição ou legenda.
+- 25.454 verificações de regras/geometria e 42.949 de lógica de interface; ajustes na simulação da mochila acompanharam a assinatura de descarte de textura introduzida no Dia 25. Sem novo Player; confirmar legibilidade e navegação em hardware com os três métodos de entrada.
+
 ## 28/01 — Fechamento de desempenho
 - A bancada longa encontrou um degrau de contenção atrasado: depois que a janela atual já recuperava a cadência, o histórico ainda podia reduzir o orçamento. Agora o corte normal precisa de atraso na janela atual e na média. Recuperação progressiva, proteção térmica e pressão de memória continuam independentes.
 - Laudo de séries A/B valida pelo menos três pares, exige as duas ordens, separa capturas interrompidas por travamento sem inventar posição e mostra mediana e extremos dos deltas. Se B restringiu escala, efeitos ou mundo, o laudo não atribui o ganho a desempenho preservando qualidade. Contagens incompatíveis com o pico de quadro são rejeitadas.

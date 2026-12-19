@@ -25,6 +25,17 @@ namespace CostaLivre
             }
         }
 
+        // Preserva o tamanho vertical dos alvos na capa, sem adicionar outra linha.
+        internal static (float X, float Largura) ModoDaCapa(float x, float largura, bool livre)
+        {
+            const float vao = 8f;
+            float metade = (largura - vao) * .5f;
+            return (livre ? x + metade + vao : x, metade);
+        }
+
+        internal static bool AtalhoPrincipal(bool voltar, bool confirmacaoDoFoco, bool capa, bool atalho) =>
+            !voltar && !confirmacaoDoFoco && capa && atalho;
+
         // A pausa pode ganhar uma coluna de contexto, sem reduzir os alvos nem
         // deslocar os submenus de largura fixa (história, multiplayer, inventário).
         internal static float ColunaDePausa(CostaControlesHud.FolhaDePausa folha, float largura, bool principal)

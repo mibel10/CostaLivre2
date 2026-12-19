@@ -18,6 +18,7 @@ codigo = (aqui / "Replay.cs").read_text(encoding="utf8") + """
 partial class Replay
 {
 """ + trecho("HarborRun", "private void ReturnToMainMenu()", "private bool CanStartSoloFootball") + trecho(
+    "HarborRunProfissoes21", "private void EncerrarProfissoes21()", "private void DesenharGuiaDeProfissoes()") + trecho(
     "HarborRunCampaign", "private void FinishCampaignReplay(", "private void DrawReplayList(") + trecho(
     "HarborRunUltimoFrete", "private void EncerrarFreteReplay(", "private bool FreteAtivo") + trecho(
     "HarborRunPhotoMode", "private bool IsSinglePlayer =>", "private bool UpdatePhotoMode()") + trecho(

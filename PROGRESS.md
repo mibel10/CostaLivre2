@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 06/02 — Missões e atividades
+- Corrigida a baliza fantasma do Criador de Corridas (`4bb6bb9`) e restaurados projetos/bancadas de missões, diretor, replay e pagamentos.
+- Player Linux real sem janela, com DLL de jogo recompilada em cópia da #99: 16 aberturas carregadas, nove atividades e retomada de corrida aprovadas. Bancadas: 32 percursos de campanha, 23/23 cenários de sessão e cinco perfis de referência.
+- [Evidência do Dia 06](docs/validacao-dia-06.md). Sem nova build Unity, sem avaliação visual/manual ou em hardware das quatro plataformas.
+
 ## 05/02 — Auditoria de código da Operação Final
 - Bug reproduzido e corrigido em `2ffbf64`: um atalho reservado de perfil antigo não é mais transferido ao trocar duas teclas.
 - Bancadas atualizadas e reexecutadas para campanha/rádio, apresentação, som, garagem, modelos e geometria. Cinco perfis C#, 2.070 verificações de controles, 123 testes Python e 177/177 cenários de sessão aprovados.

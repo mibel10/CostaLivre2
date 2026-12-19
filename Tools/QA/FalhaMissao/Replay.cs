@@ -76,6 +76,18 @@ partial class Replay
     bool FreteEmReplay => suspendedCampaign != null && replayRecord == "frete";
     void ShowMenu() => menu.desenhado = true;
     void ResetRun(bool capturarCursor) { Exigir(!capturarCursor, "não captura cursor ao sair"); resets++; }
+    int encerrouBoliche, encerrouCeu, encerrouCarga, encerrouServico;
+    readonly Profissoes sideJobs = new();
+    class Profissoes
+    {
+        internal bool Active;
+        internal void Cancel() => Active = false;
+    }
+    bool Carga21Ativa = true, Servico21Ativo = true;
+    void CancelarCarga21() { encerrouCarga++; Carga21Ativa = false; }
+    void CancelarServico21() { encerrouServico++; Servico21Ativo = false; }
+    void EncerrarBoliche22() => encerrouBoliche++;
+    void CancelarCeu22() => encerrouCeu++;
     void StopPursuit() { }
     bool TemPisoDeRetomada(Vector3 alvo, out Piso piso) { piso = new Piso(alvo); return true; }
     bool TemEspacoDeRetomada(Vector3 pos) => true;
@@ -93,11 +105,12 @@ partial class Replay
 
     static int Main()
     {
-        foreach (string caminho in new[] { "solo", "replay", "frete", "duas_frentes", "online" })
+        foreach (string caminho in new[] { "solo", "replay", "frete", "duas_frentes", "online", "online_com_servico" })
         {
             bool repete = caminho is "replay" or "frete" or "duas_frentes";
             var jogo = new Replay();
-            jogo.session.Online = caminho == "online";
+            jogo.session.Online = caminho.StartsWith("online", StringComparison.Ordinal);
+            jogo.sideJobs.Active = caminho != "online";
             jogo.campaignRunner = jogo.principal;
             if (repete)
             {
@@ -113,13 +126,16 @@ partial class Replay
             if (repete) Exigir(!jogo.RestoreCheckpoint(), caminho + ": não pode continuar durante replay");
 
             jogo.ReturnToMainMenu();
+            Exigir(jogo.encerrouBoliche == 1 && jogo.encerrouCeu == 1 &&
+                jogo.encerrouCarga == 1 && jogo.encerrouServico == 1 && (jogo.session.Online || !jogo.sideJobs.Active),
+                caminho + ": encerra atividades antes de trocar de contexto");
             Exigir(jogo.menu.desenhado && jogo.menu.showDeploy && !jogo.enteredRun, caminho + ": volta ao menu");
             Exigir(jogo.suspendedCampaign == null && jogo.replayRecord == null &&
                 jogo.campaignRunner == jogo.principal && jogo.principal.Visivel, caminho + ": campanha principal");
             Exigir(anterior.Excluida == repete && jogo.showcaseUntil == 0f, caminho + ": limpa apresentação do replay");
             Exigir(jogo.RestoreCheckpoint() != jogo.session.Online, caminho + ": libera Continuar no solo");
             Exigir(jogo.resets == (jogo.session.Online ? 0 : 1), caminho + ": reset único e só offline");
-            Exigir(jogo.session.pedido == (jogo.session.Online ? "side_job_cancel" : null), caminho + ": rede intacta");
+            Exigir(jogo.session.pedido == (caminho == "online_com_servico" ? "side_job_cancel" : null), caminho + ": rede intacta");
             Exigir(jogo.arsenal.restauracoes == (repete ? 1 : 0), caminho + ": só restaura equipamento de replay");
             Exigir(jogo.encounter.Health == (repete ? 75 : 1), caminho + ": saúde antes do replay");
             if (caminho == "frete")

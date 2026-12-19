@@ -42,6 +42,7 @@ def preparar(pasta):
     tela += recorte(servico, "internal enum JobType", "private static readonly Vector3[] CityStops")
     estado = recorte(servico, "private CostaLedger.PagamentoServico pagamento;", "internal CostaSideJobs()")
     tela += "\n".join(linha for linha in estado.split("\n") if "cachedPrompt" not in linha)
+    tela += recorte(servico, "internal static bool IsPassengerJob(", "internal bool LevandoEncomenda")
     tela += recorte(servico, "internal void Cancel()", "internal void Present(View")
     tela += recorte(servico, "internal static string AvisoPagamentoPendente(", "private Vector3 PickStop")
     tela += "}\ninternal sealed partial class HarborRunProva {\n"

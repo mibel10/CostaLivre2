@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Campanha e atividades em aparelhos (06/02)
+- O Player Linux headless passou, com a DLL atual testada em recursos da build #99. Retestar a revisão atual empacotada com saída por tela, som e controle físico. Não substituir uma campanha jogada por 16 aberturas carregadas.
+- Usar um save de teste: falhar/retomar, concluir três finais, repetir nove entradas de lazer e testar a baliza de corrida criada depois de pausa, retorno por outro dispositivo e quadros longos. Confirmar saldo e progresso, sem duplicação. Usar também as sessões do Dia 07.
+
 ## Validação real da auditoria final (05/02)
 - A comparação histórica de fontes da navegação ficou sem a revisão `bd105d0`; repetir `Tools/ColisoesNavMeshAB/reproduzir.py` em clone com esse histórico.
 - Com o Player atual, reabrir um perfil legado que use Enter, Esc, F6 ou F7. Tentar trocar por tecla ocupada, depois remapear pra tecla livre. Reiniciar e confirmar que o atalho novo persistiu e o outro comando permaneceu intacto.

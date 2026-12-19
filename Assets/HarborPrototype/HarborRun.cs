@@ -301,7 +301,9 @@ namespace CostaLivre
         private bool wasKillVisible;
         private int pursuitPeak;
         private float siegeSeconds;
-        private float lastUnloadAt;
+        private CostaJanelaDeLimpeza janelaDeLimpeza;
+        private AsyncOperation limpezaDeAssets;
+        private static readonly ProfilerMarker PerfilLimpeza25 = new("CL2.Memoria.InicioDaLimpeza");
         private CostaCampaignRunner campaignRunner;
         private CostaWorldBeacon worldBeacon;
         private readonly CostaJuicePerseguicao juicePerseguicao = new CostaJuicePerseguicao();
@@ -1153,6 +1155,7 @@ namespace CostaLivre
 
         private bool pauseViewStored;
         private float pauseViewYaw, pauseViewPitch, pauseViewFov;
+        private CostaHudObjetivoCache objetivoHud25;
 
         private void ShowMenu(bool pause = false)
         {
@@ -1183,15 +1186,28 @@ namespace CostaLivre
             titleShownAt = Time.unscaledTime;
             menuStage.gameObject.SetActive(!pause);
             Time.timeScale = session?.Online == true ? 1 : 0;
-            if (Time.unscaledTime - lastUnloadAt > 30f)
-            {
-                lastUnloadAt = Time.unscaledTime;
-                Resources.UnloadUnusedAssets();
-            }
+            janelaDeLimpeza.AoAbrir(!pause && worldReady);
             SetCursor(false);
             if (!pause)
                 UpdateMenuPreview();
             ApplyWorldHour();
+        }
+
+        private void AtualizarLimpezaDeAssets()
+        {
+            if (limpezaDeAssets?.isDone == true) limpezaDeAssets = null;
+            if (!janelaDeLimpeza.Pendente) return;
+            if (!inMenu || pauseMenu || enteredRun)
+            {
+                janelaDeLimpeza.AoAbrir(false);
+                return;
+            }
+            bool capaSegura = worldReady && !worldLoading &&
+                !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot && !pausedForFocus &&
+                Application.isFocused && session != null && !session.Online && !session.Hosting &&
+                !session.Connecting && !TransicaoDaSala && !menu.OnlinePage && !menu.CapturingKey;
+            if (!janelaDeLimpeza.Passo(Time.unscaledTimeAsDouble, capaSegura, limpezaDeAssets != null)) return;
+            using (PerfilLimpeza25.Auto()) limpezaDeAssets = Resources.UnloadUnusedAssets();
         }
 
         private bool skipCheckpointOnStart;
@@ -4878,6 +4894,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            AtualizarLimpezaDeAssets();
             using var perfil = PerfilLateUpdate22.Auto();
             if (photoActive) condutorDoQuadro = null;
             else AtualizarReflexoDaLanterna(cityNight, worldWeather.Wet);
@@ -7407,8 +7424,8 @@ namespace CostaLivre
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
             else if (ObjetivoDoNaufragio.HasValue)
                 objective = Mergulhando
-                    ? L($"Air {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)}s · Jump up · Roll down",
-                        $"Ar {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)} s · Pular sobe · Rolar desce")
+                    ? objetivoHud25.Texto(CostaHudObjetivoCache.Modo.Ar,
+                        Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo), Portuguese)
                     : MissaoDaIlha == CostaNaufragio.Etapa.Busca ? L("Dive from the island dock", "Mergulhe a partir do atracadouro")
                     : L("Return to Dona Luzia", "Volte até Dona Luzia");
             else if (rooftopRace != null)
@@ -7418,18 +7435,17 @@ namespace CostaLivre
             else if (session.Online && session.GolpeAtual?.participante == true)
                 objective = sala;
             else if (session.Online && session.CargoEvent is { } cargoEvent)
-                objective = cargoEvent.carrier > 0
-                    ? L($"Valuable cargo · {cargoEvent.carrierName} · {cargoEvent.seconds}s",
-                        $"Carga valiosa · {cargoEvent.carrierName} · {cargoEvent.seconds}s")
-                    : L($"Valuable cargo · Collect · {cargoEvent.seconds}s", $"Carga valiosa · Recolher · {cargoEvent.seconds}s");
+                objective = objetivoHud25.Texto(CostaHudObjetivoCache.Modo.Carga, cargoEvent.seconds, Portuguese,
+                    cargoEvent.carrier > 0 ? cargoEvent.carrierName ?? "" : null);
             else if (parkourCheckpoint.HasValue)
             {
                 var route = CostaParkourCourses.All[soloParkourCity];
-                objective = $"{route.Name} · {soloParkourGate + 1}/{route.Count}";
+                objective = objetivoHud25.Texto(CostaHudObjetivoCache.Modo.Parkour, soloParkourGate + 1,
+                    Portuguese, route.Name, route.Count);
             }
             else if (session.Chaos is { } chaos)
                 objective = chaos.rule == CostaChaosRule.None
-                    ? L($"Chaos · Vote in Multiplayer ({chaos.voteSeconds}s)", $"Caos · Vote em Multiplayer ({chaos.voteSeconds}s)")
+                    ? objetivoHud25.Texto(CostaHudObjetivoCache.Modo.Votacao, chaos.voteSeconds, Portuguese)
                     : L("Chaos · ", "Caos · ") + CostaSession.ChaosRuleName(chaos.rule);
             else if (sideJobs != null && sideJobs.Active)
                 objective = sideJobs.HudStatus;

@@ -72,17 +72,24 @@ namespace Unity.Profiling
     internal readonly struct ProfilerRecorder
     {
         private readonly bool aberto;
-        internal static bool MemoriaDisponivel, FalharAbertura;
-        internal static int Aberturas, Encerramentos, Leituras;
-        internal static long BytesDoProcesso;
+        private readonly int tipo;
+        internal static bool MemoriaDisponivel, FalharAbertura, GraficaDisponivel, HeapDisponivel;
+        internal static int Aberturas, Encerramentos, Leituras, AberturasExtras, FechamentosExtras, LeiturasExtras;
+        internal static long BytesDoProcesso, BytesDaGrafica, BytesDoHeap;
 
         internal ProfilerRecorder(ProfilerCategory categoria, string nome, int capacidade)
         {
-            if (categoria != ProfilerCategory.Memory || nome != "System Used Memory" || capacidade != 0)
-                throw new ArgumentException("Esperado contador instantâneo do sistema, sem histórico.");
+            if (categoria != ProfilerCategory.Memory || capacidade != 0)
+                throw new ArgumentException("Esperado contador instantâneo, sem histórico.");
             if (FalharAbertura) throw new InvalidOperationException("Simula backend sem contador.");
-            aberto = MemoriaDisponivel;
-            Aberturas++;
+            tipo = nome switch
+            {
+                "System Used Memory" => 1, "Gfx Used Memory" => 2, "GC Used Memory" => 3,
+                _ => throw new ArgumentException(nome)
+            };
+            aberto = tipo == 1 ? MemoriaDisponivel : tipo == 2 ? GraficaDisponivel : HeapDisponivel;
+            if (tipo == 1) Aberturas++;
+            else AberturasExtras++;
         }
 
         internal static ProfilerRecorder StartNew(ProfilerCategory categoria, string nome, int capacidade) => default;
@@ -90,8 +97,22 @@ namespace Unity.Profiling
         internal int Count => 0;
         internal bool WrappedAround => false;
         internal long LastValue => 0;
-        internal long CurrentValue { get { Leituras++; return BytesDoProcesso; } }
-        internal void Dispose() { if (aberto) Encerramentos++; }
+        internal long CurrentValue
+        {
+            get
+            {
+                if (tipo == 1) { Leituras++; return BytesDoProcesso; }
+                LeiturasExtras++;
+                return tipo == 2 ? BytesDaGrafica : BytesDoHeap;
+            }
+        }
+
+        internal void Dispose()
+        {
+            if (!aberto) return;
+            if (tipo == 1) Encerramentos++;
+            else FechamentosExtras++;
+        }
     }
 }
 

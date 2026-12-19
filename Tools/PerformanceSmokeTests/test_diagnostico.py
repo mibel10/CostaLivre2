@@ -34,5 +34,24 @@ class Diagnostico(unittest.TestCase):
                     relatar(b)
 
 
+    def test_memoria_amostrada_independente_e_sem_confundir_com_vram_fisica(self):
+        m = medicao()
+        m.update(perfilDeMemoria=1, grafica=dict(amostras=4, inicioMiB=82, fimMiB=99, picoMiB=104),
+                 heapGerenciado=dict(amostras=0, inicioMiB=-1, fimMiB=-1, picoMiB=-1))
+        texto = relatar(m)
+        self.assertIn("não é VRAM física", texto)
+        self.assertIn("pico amostrado 104.0 MiB (n=4)", texto)
+        self.assertIn("Heap gerenciado: N/D", texto)
+
+    def test_memoria_rejeita_amostras_impossiveis(self):
+        for valores in ((0, 40, 40, 40), (62, 40, 40, 40), (1, 40, 41, 42),
+                       (2, 40, 42, 41), (True, 40, 40, 40), (2, 0, 40, 40)):
+            m = medicao()
+            m.update(perfilDeMemoria=1,
+                     grafica=dict(zip(("amostras", "inicioMiB", "fimMiB", "picoMiB"), valores)))
+            with self.subTest(valores=valores), self.assertRaises(ValueError):
+                relatar(m)
+
+
 if __name__ == "__main__":
     unittest.main()

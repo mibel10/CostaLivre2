@@ -42,6 +42,19 @@ internal static class MemoriaDoProcesso
             verificar((double)Campo("memoriaProcessoPicoMiB") == pico);
         }
 
+        void CamposExtras(string campo, int n, double inicio, double fim, double pico)
+        {
+            var item = Campo(campo);
+            object Ler(string nome) => item.GetType().GetField(nome).GetValue(item);
+            verificar((int)Ler("amostras") == n && (double)Ler("inicioMiB") == inicio &&
+                (double)Ler("fimMiB") == fim && (double)Ler("picoMiB") == pico);
+        }
+
+        ProfilerRecorder.AberturasExtras = ProfilerRecorder.FechamentosExtras = ProfilerRecorder.LeiturasExtras = 0;
+        ProfilerRecorder.GraficaDisponivel = true;
+        ProfilerRecorder.HeapDisponivel = true;
+        ProfilerRecorder.BytesDaGrafica = 180 * MiB;
+        ProfilerRecorder.BytesDoHeap = 32 * MiB;
         ProfilerRecorder.Aberturas = ProfilerRecorder.Encerramentos = ProfilerRecorder.Leituras = 0;
         ProfilerRecorder.MemoriaDisponivel = true;
         ProfilerRecorder.BytesDoProcesso = 340 * MiB;
@@ -59,6 +72,8 @@ internal static class MemoriaDoProcesso
             // respostas vazias não devem aparecer como 0 MiB no relatório.
             ProfilerRecorder.BytesDoProcesso = i % 2 != 0 ? 1200 * MiB :
                 i == 4 ? 0 : i == 20 ? -1 : i == 42 ? 520 * MiB : 450 * MiB;
+            ProfilerRecorder.BytesDaGrafica = i % 2 != 0 ? 999 * MiB : i == 42 ? 220 * MiB : 200 * MiB;
+            ProfilerRecorder.BytesDoHeap = i == 20 ? 0 : 34 * MiB;
             if (i % 4 == 0)
             {
                 graficos.JanelaMedida++;
@@ -68,6 +83,12 @@ internal static class MemoriaDoProcesso
             Passo(15 + i * .25);
         }
         Campos(59, 340, 450, 520);
+        CamposExtras("grafica", 61, 180, 200, 220);
+        CamposExtras("heapGerenciado", 60, 32, 34, 34);
+        verificar(ProfilerRecorder.AberturasExtras == 2 && ProfilerRecorder.FechamentosExtras == 2 &&
+            ProfilerRecorder.LeiturasExtras == 122);
+        ProfilerRecorder.GraficaDisponivel = false;
+        ProfilerRecorder.HeapDisponivel = false;
         verificar((int)Campo("janelasCpu") == 30 && (double)Campo("cpuMsMediaDasJanelas") == 5);
         verificar((int)Campo("janelasGpu") == 15 && (double)Campo("gpuMsMediaDasJanelas") == 12);
         verificar(ProfilerRecorder.Aberturas == 1 && ProfilerRecorder.Encerramentos == 1 &&
@@ -92,12 +113,16 @@ internal static class MemoriaDoProcesso
         int leituras = ProfilerRecorder.Leituras;
         Passo(115);
         Campos(0, -1, -1, -1);
+        CamposExtras("grafica", 0, -1, -1, -1);
+        CamposExtras("heapGerenciado", 0, -1, -1, -1);
         verificar(ProfilerRecorder.Leituras == leituras);
 
         ProfilerRecorder.FalharAbertura = true;
         Iniciar(125);
         Passo(155);
         Campos(0, -1, -1, -1);
+        CamposExtras("grafica", 0, -1, -1, -1);
+        CamposExtras("heapGerenciado", 0, -1, -1, -1);
         verificar(ProfilerRecorder.Leituras == leituras);
         ProfilerRecorder.FalharAbertura = false;
         Console.WriteLine("Memória do processo: 61 pontos simulados, 59 válidos, sem leitura entre pontos; liberação e N/D conferidos.");

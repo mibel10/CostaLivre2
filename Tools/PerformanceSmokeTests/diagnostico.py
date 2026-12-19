@@ -35,6 +35,26 @@ def validar_trechos(m):
     return True
 
 
+def memoria_amostrada(m):
+    perfil = m.get("perfilDeMemoria", 0)
+    exigir(type(perfil) is int and perfil in (0, 1), "perfil de memória desconhecido")
+    if perfil == 0:
+        return ()
+    linhas = []
+    for chave, nome in (("grafica", "Gráfica estimada (não é VRAM física)"),
+                        ("heapGerenciado", "Heap gerenciado")):
+        registro = m[chave]
+        n = registro["amostras"]
+        inicio, fim, pico = (numero(registro[v]) for v in ("inicioMiB", "fimMiB", "picoMiB"))
+        exigir(type(n) is int and 0 <= n <= 61 and
+               ((n == 0 and inicio == fim == pico == -1) or
+                (n > 0 and 0 < inicio <= pico and 0 < fim <= pico and
+                 (n > 1 or inicio == fim == pico))), f"{nome}: amostras inconsistentes")
+        linhas.append(f"{nome}: {inicio:.1f} → {fim:.1f} MiB, pico amostrado {pico:.1f} MiB (n={n})."
+                      if n else f"{nome}: N/D.")
+    return linhas
+
+
 def formatar(valor):
     return "N/D" if valor is None else f"{valor:.1f}"
 
@@ -52,6 +72,7 @@ def relatar(m):
         "Médias gerais: " + " · ".join(f"{nome}: {formatar(m[media] if m[n] else None)} (n={m[n]})"
                                        for nome, media, n, _ in METRICAS),
     ]
+    linhas.extend(memoria_amostrada(m))
     if not perfil:
         linhas.append("Captura v2 anterior ao perfil por trecho: não há CPU/GPU por intervalo.")
     linhas.append("Trechos de maior pico (até cinco):")

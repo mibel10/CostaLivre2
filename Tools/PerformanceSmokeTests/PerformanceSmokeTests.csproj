@@ -8,6 +8,8 @@
     <Compile Include="../../Assets/HarborPrototype/CostaRoteiroAndroid.cs" Link="CostaRoteiroAndroid.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaQuadrasFixas.cs" Link="CostaQuadrasFixas.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaIndiceDePostes.cs" Link="CostaIndiceDePostes.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaJanelaDeLimpeza.cs" Link="CostaJanelaDeLimpeza.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHudObjetivoCache.cs" Link="CostaHudObjetivoCache.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaBenchmark.cs" Link="CostaBenchmark.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaExportacaoBenchmark.cs" Link="CostaExportacaoBenchmark.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaAdaptiveBudget.cs" Link="CostaAdaptiveBudget.cs" />

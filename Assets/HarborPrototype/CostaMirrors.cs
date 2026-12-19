@@ -141,15 +141,20 @@ namespace CostaLivre
                 viewer.pixelHeight <= 0 || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {
                 foreach (Slot slot in slots)
-                    if (slot.Surface != null)
-                        Clear(slot, false);
+                {
+                    if (slot.Surface != null) Clear(slot, false);
+                    LiberarSeOcioso(slot, now, sobPressao);
+                }
                 return;
             }
 
             foreach (Slot slot in slots)
+            {
                 if (slot.Surface != null &&
                     (!Visivel(slot.Surface, car) || now - slot.Time > (leve ? .75f : .49f)))
                     Clear(slot, false);
+                LiberarSeOcioso(slot, now, sobPressao);
+            }
             if (surfaces.Count == 0 || now < nextCapture)
                 return;
 
@@ -211,6 +216,13 @@ namespace CostaLivre
                 foreach (Slot slot in slots) Clear(slot, true);
                 Debug.LogWarning("Costa: retrovisor em modo estático (" + erro.GetType().Name + ").");
             }
+        }
+
+        private static void LiberarSeOcioso(Slot slot, float agora, bool sobPressao)
+        {
+            if (slot.Surface == null && slot.Texture != null &&
+                CostaJanelaDeLimpeza.EspelhoOcioso(agora, slot.Time, sobPressao))
+                Clear(slot, true);
         }
 
         private static bool Visivel(Surface surface, CostaVehicle car)

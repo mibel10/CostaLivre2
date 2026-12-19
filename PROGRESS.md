@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 25/01 — RAM, memória gráfica e coleta de lixo
+- A pausa não inicia mais uma varredura de assets. A limpeza global roda uma vez por retorno ao menu principal, na capa offline estável por dois segundos, respeitando 30 segundos entre varreduras e sem sobrepor operações. O marcador CL2.Memoria.InicioDaLimpeza marca o disparo, não toda a duração da operação da Unity.
+- A mochila libera a superfície de prévia ao fechar sem reconstruir modelos. Retrovisores liberam superfícies sem imagem ativa após 15 segundos sem captura recente (3 segundos sob pressão). Texturas, tamanho/cadência de capturas ativas e qualidade de renderização não foram alterados nesta etapa.
+- O HUD reaproveita o texto quando tempo, etapa, jogador e idioma não mudam. O diagnóstico acrescenta heap gerenciado e estimativa de memória gráfica da Unity ao JSON v2, até 61 pontos por contador em 30 segundos. Dado ausente vira N/D; memória gráfica estimada não é VRAM física.
+- Bancadas: 297.252 verificações de desempenho, 92 de mips e 31 Python. O cache fez 10.000 leituras repetidas sem alocação gerenciada no teste .NET. Cinco perfis de referência C# (512 fontes/169 referências). Sem build Unity ou medição real de RAM, memória gráfica ou FPS.
+
 ## 24/01 — LOD, oclusão e instanciamento
 - Lotes estáticos de detalhe usam a mesma faixa por tamanho das regiões: objetos pequenos não somem tão perto; lotes grandes não mantêm enfeites detalhados tão longe. Mantém a transição suave e não troca malhas, texturas, distâncias de visão ou colisões.
 - Blocos comerciais maciços, galpões sem interior e bases sólidas de Antutu podem ocultar lotes puramente visuais e sem sombra. Até quatro bloqueadores próximos por câmera; cada bloqueador precisa cobrir sozinho toda a caixa por uma face, com margem. Sem prova nas duas vistas de tela dividida, o lote fica visível. Portas, vidro, silhuetas com transição ativa e câmeras auxiliares não fornecem oclusão.

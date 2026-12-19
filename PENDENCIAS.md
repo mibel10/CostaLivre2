@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Memória e coleta no Player (25/01)
+- Comparar mesma volta e preset, uso do processo/heap/memória gráfica, P95/P99, travadas e contagens de GC disponíveis. Não somar os três contadores nem tratar estimativa gráfica como VRAM física.
+- Conferir pausa rápida, pausa online, retorno à capa, entrar logo depois do início da limpeza, mochila reaberta e retrovisor depois de 3/15 segundos ocioso. Medir o custo da operação no Profiler e repetir em Android e Xbox. A operação agendada não é cancelável depois que a Unity a inicia.
+
 ## LOD, oclusão e instanciamento no Player (24/01)
 - Comparar a mesma volta e preset do Dia 22 antes/depois: p95/p99 do frametime, picos, draw calls e CPU/GPU. Em Development Build, inspecionar Costa.City.Exterior.Cull e Costa.City.Exterior.Occluders sem confundir submissões de postes com draw calls.
 - Conferir esquinas e telhados do porto, corredor de Antutu e blocos comerciais a pé/de carro, aproximação da parede, foto/retrovisor, teleporte e P1/P2 em lados opostos. Conferir luz noturna e queda/retorno de postes, inclusive no Android e Xbox. A bancada testa geometria e os comandos enviados, não o driver da Unity.

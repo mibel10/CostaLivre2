@@ -22,7 +22,7 @@ namespace CostaLivre
         private string retorno;
         private string resumo;
         private NumberFormatInfo formatoDoResumo;
-        private ProfilerRecorder drawCalls, gcBytes, memoriaDoProcesso;
+        private ProfilerRecorder drawCalls, gcBytes, memoriaDoProcesso, memoriaGrafica, heapGerenciado;
         private long totalDesenhos, totalGc;
         private int amostrasDesenhos, amostrasGc;
         internal string UltimoArquivo
@@ -59,11 +59,38 @@ namespace CostaLivre
         }
 
         [Serializable]
+        private struct MemoriaAmostrada
+        {
+            public int amostras;
+            public double inicioMiB, fimMiB, picoMiB;
+
+            public MemoriaAmostrada(int _)
+            {
+                amostras = 0;
+                inicioMiB = fimMiB = picoMiB = -1d;
+            }
+
+            internal void Registrar(ProfilerRecorder contador)
+            {
+                if (!contador.Valid) return;
+                long bytes = contador.CurrentValue;
+                if (bytes <= 0) return;
+                double mib = bytes / 1048576d;
+                if (amostras++ == 0) inicioMiB = mib;
+                fimMiB = mib;
+                picoMiB = Math.Max(picoMiB, mib);
+            }
+        }
+
+        [Serializable]
         private sealed class Resultado
         {
             public string versao, momentoUtc, plataforma, gpu, api, cpu, unity, sessao, buildGuid;
             public int formato = 2;
             public int perfilPorTrecho = 1;
+            public int perfilDeMemoria = 1;
+            // Estimativa da Unity; não mede VRAM física dedicada.
+            public MemoriaAmostrada grafica = new(0), heapGerenciado = new(0);
             public int escalaSolicitada, distancia, desfoque;
             public bool telaDividida, extremo;
             public Ponto pico;
@@ -192,6 +219,8 @@ namespace CostaLivre
                 };
                 // Prepare antes do relógio medido, sem colher durante o aquecimento.
                 memoriaDoProcesso = AbrirContador(ProfilerCategory.Memory, "System Used Memory", capacidade: 0);
+                memoriaGrafica = AbrirContador(ProfilerCategory.Memory, "Gfx Used Memory", capacidade: 0);
+                heapGerenciado = AbrirContador(ProfilerCategory.Memory, "GC Used Memory", capacidade: 0);
                 relogio.Iniciar(agora);
                 Estado = Etapa.Aquecendo;
                 return;
@@ -226,7 +255,7 @@ namespace CostaLivre
                 ultimaJanela = graficos.JanelaMedida;
                 resultado.momentoUtc = DateTime.UtcNow.ToString("O");
                 resultado.memoriaUnityInicioMiB = resultado.memoriaUnityPicoMiB = MemoriaAtual();
-                AmostrarMemoriaDoProcesso();
+                AmostrarMemoria();
                 resultado.escalaInicial = resultado.escalaMin = resultado.escalaMax = graficos.ActualPercent;
                 RegistrarPosicao(alvo.position);
                 gcInicial = GC.CollectionCount(0);
@@ -300,7 +329,7 @@ namespace CostaLivre
             {
                 proximaTelemetriaMs = (Math.Floor(relogio.TempoMs / 500d) + 1) * 500d;
                 resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, MemoriaAtual());
-                AmostrarMemoriaDoProcesso();
+                AmostrarMemoria();
                 RegistrarPosicao(posicao);
             }
             if (!terminou) return;
@@ -313,7 +342,7 @@ namespace CostaLivre
             resultado.fpsPior1 = m.Pior1;
             resultado.fpsPior01 = m.Pior01;
             resultado.memoriaUnityFimMiB = MemoriaAtual();
-            AmostrarMemoriaDoProcesso();
+            AmostrarMemoria();
             resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, resultado.memoriaUnityFimMiB);
             resultado.gcGeracao0 = GC.CollectionCount(0) - gcInicial;
             RegistrarPosicao(posicao);
@@ -397,11 +426,15 @@ namespace CostaLivre
             drawCalls.Dispose();
             gcBytes.Dispose();
             memoriaDoProcesso.Dispose();
-            drawCalls = gcBytes = memoriaDoProcesso = default;
+            memoriaGrafica.Dispose();
+            heapGerenciado.Dispose();
+            drawCalls = gcBytes = memoriaDoProcesso = memoriaGrafica = heapGerenciado = default;
         }
 
-        private void AmostrarMemoriaDoProcesso()
+        private void AmostrarMemoria()
         {
+            resultado.grafica.Registrar(memoriaGrafica);
+            resultado.heapGerenciado.Registrar(heapGerenciado);
             if (!memoriaDoProcesso.Valid) return;
             long bytes = memoriaDoProcesso.CurrentValue;
             // O SO pode não expor a métrica neste Player ou devolver zero.

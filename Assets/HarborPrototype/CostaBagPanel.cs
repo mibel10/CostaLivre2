@@ -54,7 +54,7 @@ namespace CostaLivre
 
         internal void Hide()
         {
-            preview.Hide();
+            preview.Hide(liberarTextura: true);
             drag = -1;
             inspecting = false;
         }
@@ -183,8 +183,11 @@ namespace CostaLivre
                 else if (!CostaUi.NavigatingWithPad)
                     HandlePreviewInput(inspectArea, zoomOut, zoomIn);
                 if (Event.current.type == EventType.Repaint)
-                    GUI.DrawTexture(new Rect(inspectArea.x, inspectArea.y, 228, 228),
-                        preview.Render(selected, rotation, tilt, previewFov));
+                {
+                    var imagem = preview.Render(selected, rotation, tilt, previewFov);
+                    if (imagem != null)
+                        GUI.DrawTexture(new Rect(inspectArea.x, inspectArea.y, 228, 228), imagem);
+                }
                 if (Button(zoomOut, "−", previewFov < 42f))
                     previewFov = Mathf.Min(42f, previewFov + 3f);
                 if (Button(zoomIn, "+", previewFov > 22f))

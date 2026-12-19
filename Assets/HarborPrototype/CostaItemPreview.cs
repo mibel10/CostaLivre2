@@ -27,6 +27,8 @@ namespace CostaLivre
         {
             if (stage == null)
                 Create();
+            if (!target.IsCreated() && !target.Create())
+                return null;
             if (!stage.gameObject.activeSelf)
                 stage.gameObject.SetActive(true);
             if (index != showing)
@@ -55,7 +57,6 @@ namespace CostaLivre
             stage.position = Stage;
             target = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGB32)
                 { name = "Inventory preview surface", antiAliasing = 1 };
-            target.Create();
             camera = new GameObject("Inventory camera").AddComponent<Camera>();
             camera.transform.SetParent(stage, false);
             camera.transform.localPosition = new Vector3(1.2f, 1.13f, -3.0f);
@@ -175,10 +176,12 @@ namespace CostaLivre
             }
         }
 
-        internal void Hide()
+        internal void Hide(bool liberarTextura = false)
         {
             if (stage != null)
                 stage.gameObject.SetActive(false);
+            if (liberarTextura && target != null && target.IsCreated())
+                target.Release();
         }
 
         internal void Release()

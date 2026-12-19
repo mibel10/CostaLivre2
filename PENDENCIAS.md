@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Cadência e picos no PC/Xbox (27/01)
+- Com os mesmos presets, medir p95/p99, picos ≥50/100 ms e disponibilidade de CPU/GPU antes/depois no Windows D3D11 (incluindo Intel HD 4400), Linux nativo e Xbox Dev Mode. Preferir antes/depois imediato do Dia 27 para isolar a mudança. Comparar a captura do Dia 22 apenas como referência do pacote da fase.
+- Testar VSync ligado/desligado onde a opção existir, troca de monitor, Alt+Tab, janela/tela cheia e retomar no Xbox; confirmar que o benchmark não mistura metas. Se o backend não tiver timestamps válidos, confirmar N/D para timings específicos, com frametime e controle adaptativo funcionando.
+- Repetir retorno do foco em uma sessão online e em tela dividida para verificar que coleta e carga visual retomam sem desconectar nem alterar controles. Compilação de referência não substitui esses testes.
+
 ## FPS e temperatura no Android (26/01)
 - Gerar APKs A/B do Dia 25 e do Dia 26, mesmo perfil/aparelho e ordem alternada. Usar o roteiro Android de 20 ciclos; comparar p95/p99, picos, modos efetivos da tela e temperatura ao longo da sessão. Repetir saída rápida, pausa, alternância de modo e retomada em hardware.
 - Testar em aparelhos com diferentes taxas de tela. A configuração de cadência não comprova 60 FPS; uma janela com meta efetiva 45 não vale como prova de 60. Se o backend não expuser um relógio válido, comparar usando os tempos de quadro do próprio jogo.

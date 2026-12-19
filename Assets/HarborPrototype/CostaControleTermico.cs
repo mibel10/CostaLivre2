@@ -37,6 +37,12 @@ namespace CostaLivre
             return true;
         }
 
+        // No Android, calor moderado alivia efeitos antes da resolução.
+        internal static int NivelGpuAndroid(int nivel) => nivel switch
+        {
+            <= 0 => 0, 1 => 1, 2 => 4, _ => 6
+        };
+
         internal void Reset() { Nivel = frio = invalidas = 0; }
     }
 }

@@ -2,7 +2,7 @@ using System;
 
 namespace CostaLivre
 {
-    internal struct CostaTimingAndroid
+    internal struct CostaTimingDeQuadro
     {
         private int alvo, quadros;
         private ulong ultimo;
@@ -43,12 +43,5 @@ namespace CostaLivre
         {
             if (maisRecente > ultimo) ultimo = maisRecente;
         }
-
-        // Em calor moderado alivie efeitos primeiro: o degrau 1 da escala
-        // móvel não reduz resolução. Calor severo continua respondendo forte.
-        internal static int NivelGpuTermico(int nivel) => nivel switch
-        {
-            <= 0 => 0, 1 => 1, 2 => 4, _ => 6
-        };
     }
 }

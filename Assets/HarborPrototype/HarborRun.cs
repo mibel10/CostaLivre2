@@ -1864,6 +1864,7 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused) EncerrarBoliche22();
             if (!focused)
             {
@@ -1923,6 +1924,7 @@ namespace CostaLivre
 
         private void OnApplicationPause(bool paused)
         {
+            if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && photoActive) LiberarToqueFoto23();
             if (paused) EncerrarBoliche22();
             if (paused)

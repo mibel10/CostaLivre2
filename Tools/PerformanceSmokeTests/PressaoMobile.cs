@@ -77,6 +77,7 @@ internal static class PressaoMobile
         verificar(CostaPressaoDeQuadro.Atualizar(0, dt, dt) == 0);
         Screen.Hz = 120;
         Time.realtimeSinceStartup = 2;
+        ++Time.frameCount;
         verificar(CostaPressaoDeQuadro.Atualizar(0, dt, dt) > 0);
         Console.WriteLine($"Cadência Android simulada: 90 Hz / limite 60, pressão {anterior} → {atual}; 150.000 consultas, 30.000 leituras de tela, {bytes} B .NET.");
     }

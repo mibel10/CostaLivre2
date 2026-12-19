@@ -5,9 +5,9 @@ internal static class TimingAndroid
 {
     internal static void Testar(Action<bool> verificar)
     {
-        var controle = new CostaTimingAndroid();
+        var controle = new CostaTimingDeQuadro();
         verificar(!controle.NovaMeta(60) && !controle.Pronto);
-        for (int i = 0; i < CostaTimingAndroid.Aquecimento - 1; i++)
+        for (int i = 0; i < CostaTimingDeQuadro.Aquecimento - 1; i++)
         {
             controle.Quadro();
             verificar(!controle.Pronto);
@@ -30,7 +30,7 @@ internal static class TimingAndroid
         verificar(!controle.Aceitar(105, default) && !controle.Aceitar(107, default) &&
             !controle.Aceitar(0, default) && controle.Aceitar(108, default));
         verificar(controle.NovaMeta(45) && !controle.Pronto);
-        for (int i = 0; i < CostaTimingAndroid.Aquecimento; ++i) controle.Quadro();
+        for (int i = 0; i < CostaTimingDeQuadro.Aquecimento; ++i) controle.Quadro();
         verificar(controle.Pronto && !controle.Aceitar(107ul, default) && controle.Aceitar(108ul, default));
         controle.Suspender();
         verificar(!controle.Pronto && !controle.NovaMeta(45) && !controle.Pronto);
@@ -38,10 +38,10 @@ internal static class TimingAndroid
 
         int[] esperado = { 0, 1, 4, 6 };
         for (int i = 0; i < esperado.Length; ++i)
-            verificar(CostaTimingAndroid.NivelGpuTermico(i) == esperado[i]);
+            verificar(CostaControleTermico.NivelGpuAndroid(i) == esperado[i]);
         for (int i = 45; i <= 100; i += 5)
         {
-            int Escala(int nivel) => CostaAdaptiveBudget.Escala(i, CostaTimingAndroid.NivelGpuTermico(nivel), 40, true, false);
+            int Escala(int nivel) => CostaAdaptiveBudget.Escala(i, CostaControleTermico.NivelGpuAndroid(nivel), 40, true, false);
             verificar(Escala(1) == i && Escala(3) <= Escala(2) && Escala(2) <= Escala(1));
         }
 

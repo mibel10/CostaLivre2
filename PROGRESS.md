@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 27/01 — Desempenho de Windows, Linux e Xbox
+- Unificada a meta usada pela resolução adaptativa, trânsito, pedestres e benchmark. Com VSync, a taxa da tela é consultada por cache de 0,75 s e o divisor atual entra imediatamente. Retomar foco, suspensão ou alternar janela força nova leitura. Sem taxa confiável, usa o limite configurado ou 60 como orçamento de referência (não como FPS medido).
+- As mesmas proteções de timing do Android agora valem no PC e Xbox: amostras de CPU/GPU sem marca válida ou já vistas não acionam ajustes. Quando o backend não fornece timings recentes utilizáveis, continua pelo tempo de quadro. Troca da meta descarta a janela anterior sem zerar os degraus; perder foco suspende a coleta gráfica sem pausar o multiplayer.
+- Não alterados gráficos padrão, API gráfica, pipeline, limite salvo, protocolo ou física. Bancada .NET: 357.217 verificações, incluindo Windows/Linux/Xbox-UWP/GameCore simulados para cadência; 36.000 consultas, 132 leituras de tela e 0 B gerenciados em 100 s simulados. 32 testes Python e cinco compilações C# de referência (513 fontes, 169 referências). Não houve novas builds Unity ou medição de FPS.
+
 ## 26/01 — Desempenho no Android
 - Habilitada a cadência de apresentação otimizada da Unity para Android (Swappy). Nenhuma troca de API gráfica, redução fixa de preset ou mudança da meta salva de FPS.
 - Ao trocar a meta efetiva, descarte os quadros da janela anterior sem zerar o perfil de carga. Depois de pausa ou troca, o temporizador Android aguarda 12 quadros; ignora amostras repetidas ou sem timestamp e usa a política por frametime quando não houver temporizador recente.

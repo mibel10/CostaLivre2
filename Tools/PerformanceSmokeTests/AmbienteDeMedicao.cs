@@ -3,12 +3,13 @@ using System;
 // Somente no projeto .NET. O relógio, a tela e os contadores não consultam hardware.
 namespace UnityEngine
 {
-    internal enum RuntimePlatform { Android, WindowsPlayer }
+    internal enum RuntimePlatform { Android, WindowsPlayer, LinuxPlayer, XboxOne, WSAPlayerX64 }
     internal static class Time
     {
         internal static int frameCount;
         internal static float realtimeSinceStartup;
         internal static double unscaledTimeAsDouble;
+        internal static double realtimeSinceStartupAsDouble => realtimeSinceStartup;
     }
     internal static class Application
     {
@@ -120,7 +121,7 @@ namespace CostaLivre
 {
     internal sealed class HarborGraphics
     {
-        internal int PracticalTarget => CostaPressaoDeQuadro.AlvoAndroid(UnityEngine.Application.targetFrameRate);
+        internal int PracticalTarget => CostaPressaoDeQuadro.AlvoAtual();
         internal bool FsrEnabled => false;
         internal bool FsrAplicado => false;
         internal bool ScaleLocked => false;

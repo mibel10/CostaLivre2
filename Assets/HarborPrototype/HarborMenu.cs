@@ -2388,6 +2388,7 @@ namespace CostaLivre
         private static void SetFullscreen(bool fullscreen)
         {
             Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            CostaPressaoDeQuadro.InvalidarRefresh();
             if (!HarborGraphics.PerfilLeveDoLauncher)
                 PlayerPrefs.SetInt("CostaFullscreen", fullscreen ? 1 : 0);
         }

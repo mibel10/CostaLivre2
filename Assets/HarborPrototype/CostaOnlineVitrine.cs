@@ -52,8 +52,8 @@ namespace CostaLivre
             {
                 -2 => L("Local host", "Anfitrião local"),
                 -1 => L("Measuring latency…", "Sem medição recente…"),
-                0 => L("RTT · <1 ms", "Ida e volta · <1 ms"),
-                _ => L($"RTT · {exibido} ms", $"Ida e volta · {exibido} ms")
+                0 => "Ping · <1 ms",
+                _ => $"Ping · {exibido} ms"
             };
             return textoDoPing;
         }

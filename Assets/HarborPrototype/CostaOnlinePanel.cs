@@ -69,7 +69,7 @@ namespace CostaLivre
         private CostaRoomBrowser.RoomEntry pendingLockedRoom;
         private CostaRoomBrowser.RoomEntry joiningListedRoom;
         private bool passwordRejectionHandled;
-        private bool publicRoom = true;
+        private bool publicRoom;
         private CostaChaosMode chaosMode;
         private string ip = "127.0.0.1";
         private string port = "7777";
@@ -125,6 +125,18 @@ namespace CostaLivre
             string saved = PlayerPrefs.GetString(NameKey, "").Trim();
             hasChosenName = PlayerPrefs.GetInt(NameChosenKey, 0) != 0 && saved.Length > 0;
             name = hasChosenName ? saved : "";
+        }
+
+        internal System.Action AoVoltarMesmaSala { get; set; }
+
+        internal bool TentarVoltarMesmaSala()
+        {
+            if (session?.VoltarMesmaSala() != true) return false;
+            inputError = "";
+            joiningListedRoom = pendingLockedRoom = null;
+            pendingRoomInvite = passwordRetryInvite = null;
+            AoVoltarMesmaSala?.Invoke();
+            return true;
         }
 
         internal void AttachSession(CostaSession readySession) => session = readySession;
@@ -512,6 +524,10 @@ namespace CostaLivre
                 }
 
                 float footerY = y + panelHeight - 40;
+                bool podeVoltar = !connecting && session?.PodeVoltarMesmaSala == true;
+                if (podeVoltar && Button(new Rect(x + 220, footerY, 178, 30),
+                        L("Return to the same room", "Voltar pra mesma sala"), true))
+                    TentarVoltarMesmaSala();
                 if (connecting && Button(new Rect(x + 278, footerY, 120, 30), L("Cancel", "Cancelar"), true))
                 {
                     joiningListedRoom = null;
@@ -526,7 +542,7 @@ namespace CostaLivre
                     feedback = session?.Migrating == true ? L("Migrating room…", "Migrando a sala…")
                         : connecting ? L("Connecting…", "Conectando…") :
                             L("Offline · join a match or create a room", "Offline · entre numa partida ou crie uma sala");
-                Label(new Rect(x + 8, footerY, connecting ? 262 : 390, 30), feedback, labels, Gold);
+                Label(new Rect(x + 8, footerY, podeVoltar ? 206 : connecting ? 262 : 390, 30), feedback, labels, Gold);
                 return;
             }
 
@@ -619,7 +635,7 @@ namespace CostaLivre
             if (session.RoomCode.Length > 0)
             {
                 bool podeCopiarLink = versaoDoLauncher.Length > 0 && CodigoDeLauncherValido(session.RoomInvite);
-                Label(new Rect(x + 8, row + 70, podeCopiarLink ? 140 : 224, 25), L("ROOM ", "SALA ") + session.RoomCode, labels, Gold);
+                Label(new Rect(x + 8, row + 70, podeCopiarLink ? 140 : 224, 25), L("ROOM ", "SALA ") + (CostaMpsRooms.TryCode(session.RoomInvite, out _) ? session.RoomInvite : session.RoomCode), labels, Gold);
                 if (podeCopiarLink && Button(new Rect(x + 152, row + 69, 98, 28),
                     Time.unscaledTime < linkCopiedUntil ? L("Copied", "Copiado") : L("Copy link", "Copiar link"), true))
                 {
@@ -690,9 +706,13 @@ namespace CostaLivre
                 if (Button(new Rect(x + 344, yy, 54, 22), "›", !police))
                     Change(i, index, 1);
             }
-            if (Button(new Rect(x + 8, row + 286, 184, 36), L("Play", "Jogar"), true))
+            bool aguardandoConvidado = session.Hosting && session.HumanCount <= 1 && session.Chaos == null;
+            if (Button(new Rect(x + 8, row + 286, 184, 36),
+                    aguardandoConvidado ? L("Play while waiting", "Jogar enquanto espera") : L("Play", "Jogar"), true))
                 play();
-            Label(new Rect(x + 200, row + 284, 198, 38), session.CurrentNotice, labels, Gold);
+            Label(new Rect(x + 200, row + 284, 198, 38), aguardandoConvidado
+                ? L("Guests can join while you play.", "A dupla pode entrar enquanto você joga.")
+                : session.CurrentNotice, labels, Gold);
         }
 
 #if COSTA_VIVOX
@@ -1317,7 +1337,7 @@ namespace CostaLivre
             Label(new Rect(x + 8, y + 120, 360, 20), L("VISIBILITY & NETWORK", "VISIBILIDADE E REDE"), labels, Muted);
             if (TabButton(new Rect(x + 8, y + 141, 190, 27), L("Public (listed)", "Pública (na lista)"), publicRoom, !connecting))
                 publicRoom = true;
-            if (TabButton(new Rect(x + 208, y + 141, 190, 27), L("Private (code)", "Privada (código)"), !publicRoom, !connecting))
+            if (TabButton(new Rect(x + 208, y + 141, 190, 27), internet ? L("Private (code)", "Privada (código)") : L("Private", "Privada"), !publicRoom, !connecting))
                 publicRoom = false;
 
             if (TabButton(new Rect(x + 8, y + 172, 190, 27), L("Local Wi-Fi (LAN)", "Rede Local (LAN)"), !internet, !connecting))

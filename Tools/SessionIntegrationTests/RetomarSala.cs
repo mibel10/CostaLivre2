@@ -187,8 +187,15 @@ namespace CostaLivre
                 l.Host.disconnected[chave] = (l.Host.disconnected[chave].State, l.Agora);
                 l.Esperar(() => !s.EmRetomada, "reserva expirada", 410);
                 Verificar(!s.Online && !s.Connecting && l.retornos[1] == 0 && l.Host.nextIdentity == proximo &&
-                    s.Status == CostaText.L("Your seat expired. Join the room again.", "Sua vaga expirou. Entre na sala de novo."),
-                    "reserva expirada não cria novo personagem");
+                    s.PodeVoltarMesmaSala && s.ultimoPerfil == 0,
+                    "reserva expirada não cria novo personagem automaticamente");
+                var painel = new CostaOnlinePanel((_, _, _, _, _, _, _, _, _, _) =>
+                    throw new InvalidOperationException("Voltar não deve abrir uma sala escolhida por código"));
+                painel.AttachSession(s);
+                Verificar(painel.TentarVoltarMesmaSala(), "pedido voluntário volta à mesma instância após expirar a reserva");
+                l.Esperar(() => s.Online, "nova vaga na sala original", 410);
+                Verificar(s.Local.id >= proximo && l.retornos[1] == 0 && s.idInstancia == l.Host.idInstancia,
+                    "vaga nova só ao escolher voltar, sem fingir retomada de estado");
             }
 
             using (var l = new Laboratorio(2))
@@ -196,8 +203,18 @@ namespace CostaLivre
                 var s = l.salas[1];
                 Interromper(l);
                 l.Passo(25f);
-                Verificar(!s.EmRetomada && s.destinoRetomada == null && !s.Connecting && !s.Online,
-                    "timeout com relógio avançando durante a espera");
+                Verificar(!s.EmRetomada && s.destinoRetomada == null && !s.Connecting && !s.Online &&
+                    s.PodeVoltarMesmaSala, "timeout encerra o automático e conserva o destino manual");
+                int perfil = l.Id(1);
+                var salvo = l.Host.disconnected.Values.Single().State;
+                int saldo = salvo.Account.cash;
+                Verificar(l.Host.ledger.ConcluirUltimoDeposito(salvo.Account, 7, out int pago) && pago > 0,
+                    "grava prêmio no anfitrião durante a ausência");
+                Verificar(s.VoltarMesmaSala(), "voltar após timeout antes da reserva expirar");
+                l.Esperar(() => l.retornos[1] == 1 && s.Online && s.Local.playing, "mesma vaga manual", 410);
+                Verificar(s.Local.id == perfil && s.Cash == saldo + pago &&
+                    l.Host.ledger.ConcluirUltimoDeposito(l.Par(1).Account, 7, out int repetido) && repetido == 0,
+                    "mesmo perfil e saldo, sem pagar de novo ao reconectar");
             }
         }
     }

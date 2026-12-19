@@ -387,7 +387,14 @@ namespace CostaLivre
             harbor = new HarborBlockout(transform, blockoutShader);
             harbor.Mirrors = new CostaMirrors(followCamera);
             atmosphere = new HarborWeather(transform);
-            onlinePanel = new CostaOnlinePanel(Connect);
+            onlinePanel = new CostaOnlinePanel(Connect)
+            {
+                AoVoltarMesmaSala = () =>
+                {
+                    CaptureSoloVehicles();
+                    soloConnectionPending = true;
+                }
+            };
             CostaLauncherSocial.BindPanel(onlinePanel, () => isActiveAndEnabled && inMenu && menu.OnlinePage &&
                 !blockingWorldLoad && !worldLoadFailed && !pausedForFocus);
             vivoxVoice = gameObject.AddComponent<CostaVivoxVoice>();
@@ -2323,7 +2330,7 @@ namespace CostaLivre
                 session.Request("outfit", onlinePanel.Outfit);
                 // A connection can finish while a solo session is active.
                 CloseOverlay();
-                if (session.ConsumirEntradaDoConvite() && Application.isFocused && !pausedForFocus)
+                if ((session.ConsumirEntradaDoConvite() || session.ConfirmouRetomada) && Application.isFocused && !pausedForFocus)
                 {
                     pauseMenu = false;
                     ResumeRun(restored: true);

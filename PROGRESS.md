@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 31/01 — Interface Android e Xbox
+- A área livre de câmera acima dos botões no Android agora acompanha a largura real do minimapa e dos medidores. Sobram laterais para arrastar em vez de uma faixa central fixa; bordas de gesto, coluna de chat, botões e analógico mantêm prioridade. Sem mover controles personalizados ou alterar a sensibilidade.
+- O direcional do Xbox considera a área ocupada por cada botão já escalado, não só o centro. Escolhe primeiro um alvo no mesmo trilho visual, mantendo navegação geométrica quando não há correspondente. O atalho do analógico direito no rodapé ficou mais legível. Confirmação e seleção continuam separadas; teclado/mouse mantêm a regra anterior.
+- 43.073 verificações Xbox, 52.804 Android e 42.943 desktop na bancada de interface. Inclui navegação no D-pad por botões de alturas diferentes, A simultâneo, formatos/orientações/entalhe e volante + pedal + câmera. Cinco perfis de compilação C# de referência. Sem build ou teste físico de TV/celular nesta etapa.
+
 ## 30/01 — HUD, notificações, GPS e interfaces
 - O mapa grande e o HUD principal passaram a usar a mesma ordem de destinos. Uma etapa obrigatória mantém a linha da rota; a marcação manual é preservada e o mapa explica que ela fica em espera. Sem etapa obrigatória, o GPS manual continua no comando. O ponto de interação e os destinos independentes do segundo jogador não mudam.
 - Melhorada a leitura da próxima curva: segmentos de caminho antigo durante recálculo não viram orientação, mudanças verticais bruscas não são tratadas como curvas de rua, e a dica de curva some enquanto se mira. O marcador continua visível quando não há rota válida.

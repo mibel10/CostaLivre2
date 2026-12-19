@@ -87,7 +87,14 @@ namespace CostaLivre
             }
         }
         private static Vector2 pointer;
-        private static readonly List<(int Id, Vector2 Point)> focusTargets = new();
+        private readonly struct AlvoDeFoco
+        {
+            internal readonly int Id;
+            internal readonly Vector2 Point, Meia;
+            internal AlvoDeFoco(int id, Vector2 point, Vector2 meia) => (Id, Point, Meia) = (id, point, meia);
+            internal void Deconstruct(out int id, out Vector2 point) => (id, point) = (Id, Point);
+        }
+        private static readonly List<AlvoDeFoco> focusTargets = new();
         private static int focusFrame = -1;
         private static int focusScope = -1;
         private static int? focusedId;
@@ -299,7 +306,7 @@ namespace CostaLivre
                     else
                     {
                         sliderEmEdicao = null;
-                        SnapToButton(direction);
+                        SnapToButton(direction, focusTargets[item].Meia);
                     }
                     nextFocusMove = Time.unscaledTime + (direction == previousDirection ? .14f : .30f);
                 }
@@ -402,23 +409,23 @@ namespace CostaLivre
             return (atual + passo + quantidade) % quantidade;
         }
 
-        private static void SnapToButton(Vector2 direction)
+        private static void SnapToButton(Vector2 direction, Vector2 meiaOrigem)
         {
             Vector2 best = pointer;
             float score = float.PositiveInfinity;
             bool bestAligned = false;
             bool horizontal = direction.x != 0f;
+            bool xbox = Xbox;
+            float tolerancia = xbox ? (horizontal ? Screen.height : Screen.width) * .036f : 0f;
             foreach (var target in focusTargets)
             {
                 Vector2 offset = target.Point - pointer;
                 float forward = Vector2.Dot(offset, direction);
                 if (forward < 2f)
                     continue;
-                float lateral = Mathf.Abs(horizontal ? offset.y : offset.x);
-                // On TV, prioritize the current row/column for horizontal and vertical navigation.
-                // Where there is no aligned neighbor (e.g. a full-width header), use geometry.
-                bool aligned = Xbox && lateral <= (horizontal ? Screen.height : Screen.width) * .036f;
-                float cost = forward + 3f * lateral + lateral * lateral / forward;
+                var (aligned, cost) = CostaInterfaceNativa.PontuarFoco(forward, horizontal ? offset.y : offset.x,
+                    horizontal ? meiaOrigem.y : meiaOrigem.x,
+                    horizontal ? target.Meia.y : target.Meia.x, tolerancia, xbox);
                 if (bestAligned && !aligned || bestAligned == aligned && cost >= score)
                     continue;
                 bestAligned = aligned;
@@ -464,7 +471,15 @@ namespace CostaLivre
             Vector2 target = GUIUtility.GUIToScreenPoint(area.center);
             if (target.x < 0f || target.x >= Screen.width || target.y < 0f || target.y >= Screen.height)
                 return false;
-            focusTargets.Add((id, target));
+            if (Xbox)
+            {
+                Vector2 canto = GUIUtility.GUIToScreenPoint(new Vector2(area.xMax, area.yMax));
+                // O canto projetado também respeita a escala do painel.
+                var meia = new Vector2(Mathf.Abs(canto.x - target.x), Mathf.Abs(canto.y - target.y));
+                focusTargets.Add(new AlvoDeFoco(id, target, meia));
+            }
+            else
+                focusTargets.Add(new AlvoDeFoco(id, target, Vector2.zero));
             return NavigatingWithPad && focusedId == id;
         }
 

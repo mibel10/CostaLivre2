@@ -1042,7 +1042,10 @@ namespace CostaLivre
         private void DicaDePercursoXbox(float x, float y)
         {
             // RS como botão significa pressionar. Aqui é o eixo vertical.
-            Text(new Rect(x, y, 300, 32), L("Browse: right stick ↑↓", "Percorrer: analógico direito ↑↓"), label, Grey);
+            Rect area = new(x, y + 4f, 296f, 27f);
+            Fill(new Rect(area.x, area.y + 5f, 2f, 17f), VerdeDaCapa);
+            area.xMin += 8f;
+            Text(area, L("Right stick ↑↓ · Browse", "Analógico dir. ↑↓ · Percorrer"), label, Paper);
         }
 
         private void DrawPage(float x, float top, float height, CostaJobs jobs, Action<int> selectJob,

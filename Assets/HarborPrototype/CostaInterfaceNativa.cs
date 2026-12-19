@@ -150,6 +150,21 @@ namespace CostaLivre
             }
         }
 
+        // Para o direcional da TV, trate botões altos/largos pela faixa
+        // que ocupam, não apenas pelo ponto central. Um recorte mínimo
+        // evita escolher a linha ao lado só porque dois cantos se tocam.
+        internal static (bool MesmoTrilho, float Custo) PontuarFoco(float avanco, float lateral,
+            float meiaOrigem, float meioDestino, float tolerancia, bool tv)
+        {
+            if (!(avanco >= 2f)) return (false, float.PositiveInfinity);
+            lateral = Math.Abs(lateral);
+            float menor = Math.Min(meiaOrigem, meioDestino);
+            float alinhamento = Math.Max(0f, meiaOrigem + meioDestino - menor * .8f);
+            bool mesmoTrilho = tv && lateral <= Math.Max(tolerancia, alinhamento);
+            float offset = mesmoTrilho ? Math.Max(0f, lateral - alinhamento) + lateral * .10f : lateral;
+            return (mesmoTrilho, avanco + 3f * offset + offset * offset / avanco);
+        }
+
         // Histerese independente do direcional. Não repetir todos os passos
         // atrasados de uma vez quando o jogo recuperar de um quadro muito lento.
         internal struct Percurso

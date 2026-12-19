@@ -64,6 +64,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 ## Fase 7 — Polimento profissional (29/01–04/02/2027)
 - [x] 29/01: Menus. Acesso direto a Modo livre, retorno contextual e foco da pausa validados em bancada; falta inspeção no Player.
 - [x] 30/01: HUD, notificações, GPS e interfaces. Prioridade de rota e composição do HUD validadas em bancada; inspeção no Player pendente.
+- [x] 31/01: Interfaces Android e console. Área de câmera e trilho de foco validados em bancada; toque e TV reais pendentes.
 
 ## Fases seguintes (ver cronograma no Notion)
 - Fase 8 (05–10/02): Operação Final.

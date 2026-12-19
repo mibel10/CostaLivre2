@@ -40,7 +40,7 @@ static class Jornada
         DicasDeConducao();
         TextoDoDeposito();
         if (perfil == "Android") { Icones(); CameraEPedaisMobile(); DonoDoToqueEmJogo(); RecorteAntesDaLeitura(); Toque(); ToqueNoMapa(); }
-        else if (perfil == "Xbox") Controle();
+        else if (perfil == "Xbox") { Controle(); FocoDaTvEmBotoesDesiguais(); }
         else Desktop();
         if (perfil!="Android") MochilaDesktopOuTv(perfil=="Xbox");
         if (perfil=="Xbox") ReconectarDupla();
@@ -852,6 +852,49 @@ static class Jornada
         Ver(Quadro()==0,"reconectar não confirma");
     }
 
+    static void FocoDaTvEmBotoesDesiguais()
+    {
+        var anterior = CostaUi.PreferredPad;
+        var pad = Gamepad.current = new() { deviceId = 314 };
+        CostaUi.PreferredPad = pad;
+        GUI.enabled = true;
+        Rect origem = new(52, 182, 96, 56);
+        Rect proximoMasEmOutraLinha = new(173, 239, 64, 22);
+        Rect direito = new(350, 183, 180, 130);
+        int QuadroDosAlvos()
+        {
+            ++Time.frameCount;
+            Time.unscaledTime += .1f;
+            CostaUi.Update(false, scope: 1570);
+            int clicou = 0;
+            if (CostaUi.Button(origem, "Origem", estilo, focusId: 1571)) clicou = 1;
+            if (CostaUi.Button(proximoMasEmOutraLinha, "Em outra linha", estilo, focusId: 1572)) clicou = 2;
+            if (CostaUi.Button(direito, "Na mesma linha", estilo, focusId: 1573)) clicou = 3;
+            return clicou;
+        }
+        QuadroDosAlvos();
+        QuadroDosAlvos();
+        Ver(CostaUi.Hovering(origem), "controle começa no primeiro botão");
+        pad.buttonSouth.wasPressedThisFrame = true;
+        pad.dpad.value = new(1, 0);
+        Ver(QuadroDosAlvos() == 0 && CostaUi.Hovering(direito) && !CostaUi.Hovering(proximoMasEmOutraLinha),
+            "alinha pela faixa do botão; andar e apertar A juntos não confirmam o novo alvo");
+        pad.buttonSouth.wasPressedThisFrame = false;
+        pad.dpad.value = default;
+        QuadroDosAlvos();
+        pad.buttonSouth.wasPressedThisFrame = true;
+        Ver(QuadroDosAlvos() == 3, "A confirma o alvo em foco");
+        CostaUi.PreferredPad = anterior;
+        for (int d = 0; d <= 120; d++)
+        {
+            var tv = CostaInterfaceNativa.PontuarFoco(300, d, 28, 65, 26, true);
+            var pc = CostaInterfaceNativa.PontuarFoco(300, d, 28, 65, 26, false);
+            Ver(tv.MesmoTrilho == (d <= 70) && tv.Custo <= pc.Custo &&
+                !pc.MesmoTrilho && pc.Custo == 300f + 3f * d + d * d / 300f,
+                "alinhamento e prioridade de TV, PC preservado");
+        }
+    }
+
     static Finger Novo(int id,float x,float y,bool inicio=true,bool fim=false,bool cancelar=false)
     {
         Finger dedo=new();
@@ -1269,6 +1312,27 @@ static class Jornada
                 "a câmera não rouba a coluna do chat");
         }
 
+        foreach (var dimensao in new[] { (960, 540), (1280, 720), (2340, 1080), (1080, 2340) })
+        foreach (float fator in new[] { .8f, 1f, 1.3f })
+        {
+            int w = dimensao.Item1, h = dimensao.Item2;
+            var layout = new CostaHudLayout(Plataforma.Android, new Rect(19, 13, w - 63, h - 40), w, h, fator, 0);
+            var segura = layout.Safe.Area;
+            var botoes = layout.AreaDosControles;
+            Vector2 Local(float x, float y) => new(segura.xMin + segura.width*x, segura.yMax - segura.height*y);
+            bool Gira(float x, float y) => CostaTouch.AreaLivreDaCamera(segura, botoes, Local(x,y), false, layout.Safe.Scale);
+            float faixaRelativa = (segura.yMax - botoes.yMax) / segura.height;
+            float y = faixaRelativa * .80f;
+            Ver(!Gira(.50f, .04f) && !Gira(.50f, .995f),
+                "não capturar gestos do sistema mesmo em recortes extremos");
+            if (y >= .08f)
+            {
+                Ver(Gira(.50f, y) && !Gira(.10f, y) && !Gira(.90f, y),
+                    "manter faixas do mapa e dos medidores");
+                Ver(Gira(.29f, y) && Gira(.71f, y), "câmera ganha área sem tomar outras colunas");
+            }
+        }
+
         var hud = new CostaTouch();
         void Dirigir(bool passageiro, params Finger[] dedos)
         {
@@ -1280,7 +1344,7 @@ static class Jornada
             var p = Ponto(x, y);
             return Novo(id, p.x, Screen.height - p.y, novo);
         }
-        Dirigir(false, Pegar(81,.14f,.82f), Pegar(82,.94f,.88f), Pegar(83,.50f,.24f));
+        Dirigir(false, Pegar(81,.14f,.82f), Pegar(82,.94f,.88f), Pegar(83,.29f,.24f));
         var camera = Pegar(83,.60f,.24f,false);
         camera.delta.value = new(18, 3);
         Dirigir(false, camera, Pegar(82,.94f,.88f,false), Pegar(81,.20f,.82f,false));

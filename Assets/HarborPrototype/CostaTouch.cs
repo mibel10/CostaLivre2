@@ -161,6 +161,7 @@ namespace CostaLivre
         private (Rect Area, Rect Controles) recorteDaCaptura;
         private (Rect Area, int Largura, int Altura, float Escala) entradaDoRecorte;
         private bool recorteCalculado;
+        private float escalaHudDoRecorte = 1f;
         private int AlturaDoRecorte => Android ? entradaDoRecorte.Altura : Screen.height;
         private GUIStyle editorTitleStyle;
         private GUIStyle editorButtonStyle, editorDetalhe;
@@ -210,6 +211,7 @@ namespace CostaLivre
                 var layout = new CostaHudLayout(CostaHudLayout.Plataforma.Android, entrada.Area,
                     entrada.Largura, entrada.Altura, entrada.Escala, 0);
                 layoutArea = layout.Safe.Area;
+                escalaHudDoRecorte = layout.Safe.Scale;
                 areaDosControles = layout.AreaDosControles;
             }
             else
@@ -363,7 +365,7 @@ namespace CostaLivre
                     {
                         bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
                         float x = (inicio.x - layoutArea.xMin) / Mathf.Max(1f, layoutArea.width);
-                        if (Android ? AreaLivreDaCamera(layoutArea, areaDosControles, inicio, moverNaDireita) :
+                        if (Android ? AreaLivreDaCamera(layoutArea, areaDosControles, inicio, moverNaDireita, escalaHudDoRecorte) :
                             moverNaDireita ? x < .67f : x > .33f)
                             lookFinger = id;
                     }
@@ -392,19 +394,27 @@ namespace CostaLivre
                     fingers[i] = -1;
         }
 
-        internal static bool AreaLivreDaCamera(Rect segura, Rect faixaDosBotoes, Vector2 inicio, bool canhoto)
+        internal static bool AreaLivreDaCamera(Rect segura, Rect faixaDosBotoes, Vector2 inicio, bool canhoto, float escalaHud = 1f)
         {
             if (!segura.Contains(inicio) || !(segura.width > 0f && segura.height > 0f)) return false;
             float x = (inicio.x - segura.xMin) / segura.width;
             float y = (segura.yMax - inicio.y) / segura.height;
+            if (y < .08f || y > .98f) return false;
             // Centro superior livre para olhar. Manter as colunas do mapa
             // e dos indicadores intocadas e excluir a faixa de gestos do SO.
             if (!faixaDosBotoes.Contains(inicio))
-                return y >= .11f && x >= .33f && x <= .67f;
+            {
+                if (!float.IsFinite(escalaHud) || escalaHud <= 0f) return false;
+                float tamanhoDoMapa = Mathf.Clamp(segura.width / escalaHud * .222f, 102f, 140f);
+                float margem = CostaHudLayout.MargemAndroid + 14f;
+                float esquerda = Mathf.Max(.18f, (tamanhoDoMapa + margem) * escalaHud / segura.width);
+                float direita = Mathf.Min(.82f, 1f - (CostaHudLayout.LarguraMedidor + margem) * escalaHud / segura.width);
+                return x >= esquerda && x <= direita;
+            }
             // A coluna de chat/PTT fica ao lado do manche (x=.286 ou .714).
             if (y >= .60f && y <= .93f &&
                 Mathf.Abs(x - (canhoto ? .714f : .286f)) <= .045f) return false;
-            return y <= .98f && (canhoto ? x <= .75f : x >= .25f);
+            return canhoto ? x <= .75f : x >= .25f;
         }
 
         internal static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)

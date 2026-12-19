@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Interface em aparelho e TV (31/01)
+- Android: arrastar câmera ao lado do HUD superior em dois recortes e escalas, verificar que minimapa/chat/gesto do sistema não viram câmera e repetir volante + pedal + câmera com layout canhoto/personalizado. Conferir garagem e pausa sem herdar dedos da partida.
+- Xbox: testar direcional e analógico direito na capa, pausa, opções e confirmação de saída 2P em 720p/1080p com margens de TV. Conferir texto PT/EN, alto contraste e retorno de foco. Bancada usa entrada e coordenadas simuladas; não substitui controle físico nem TV.
+
 ## GPS, avisos e HUD no jogo (30/01)
 - No modo livre, trocar rapidamente o marcador, dirigir por esquinas, entrar num prédio e usar elevador. Em tutorial, frete, fuga e atividade criada, abrir o mapa com marcador manual salvo; confirmar que o passo obrigatório é a rota principal e o marcador volta quando terminar a atividade. Conferir P1/P2 nos dois recortes sem cruzar rotas.
 - No Android, sobrepor objetivo de duas linhas, relógio urgente, aviso e interação. Repetir em PT/EN, com notch e escala grande. Conferir ícones de toque/teclado/controle; repetir pausas longas, retorno de sessão, foco e falhas seguidas para validar leitura e expiração de avisos. Usar build nova, não os pacotes anteriores do Dia 28.

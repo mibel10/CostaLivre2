@@ -254,5 +254,41 @@ for (int i = 0; i < 60000; i++)
 long alocados = GC.GetAllocatedBytesForCurrentThread() - antes;
 Check(alocados == 0 && acumulado > 0f, "pesos ópticos sem alocação gerenciada");
 Console.WriteLine($"Óptica costeira: 60000 amostras de óptica, névoa e maré; {alocados} B alocados.");
+// Chuva e reserva cosméticas não compartilham o tempo de secagem.
+float SimularFilme(int fps, int segundosMolhados, int segundosSecos)
+{
+    float filme = 0f;
+    for (int quadro = 0; quadro < (segundosMolhados + segundosSecos) * fps; quadro++)
+        filme = AguaNaSuperficie(filme, quadro < segundosMolhados * fps ? 1f : 0f, 1f / fps, false);
+    return filme;
+}
+float referencia = SimularFilme(60, 2, 5);
+foreach (int fps in new[] { 15, 30, 60, 90, 120, 240 })
+{
+    Check(MathF.Abs(SimularFilme(fps, 2, 5) - referencia) < .00003f, "reserva independente do FPS");
+    Check(SimularFilme(fps, 2, 10) < referencia && referencia > .27f, "secagem gradual depois da chuva");
+    float cortina = 1f;
+    for (int q = 0; q < 3 * fps; q++)
+        cortina = ChuvaNaCortina(cortina, 0f, 1f / fps, false);
+    Check(cortina < .015f && SimularFilme(fps, 2, 3) > .44f, "parou de chover sem apagar as poças");
+}
+Check(AguaNaSuperficie(.8f, 0f, 0f, false) == .8f, "pausa não seca o piso");
+Check(AguaNaSuperficie(.78f, 0f, 120f, false) == AguaNaSuperficie(.78f, 0f, .2f, false),
+    "limitar delta de retomada");
+Check(AguaNaSuperficie(.8f, 0f, 0f, true) == 0f &&
+    AguaNaSuperficie(0f, .75f, 0f, true) == .75f, "não carregar umidade de outra partida");
+Check(AguaNaSuperficie(float.NaN, float.PositiveInfinity, float.NaN, false) == 0f,
+    "valores inválidos não chegam ao shader");
+for (int q = 0; q <= 13000; ++q)
+{
+    float raio = q * .01f;
+    float u = ChuvaNaRua(.12f, .9f, 58f + raio, 56f);
+    float v = ChuvaNaRua(.12f, .9f, 58f, 56f - raio);
+    Check(MathF.Abs(u - v) < .000003f && u is >= .12f and <= .9f, "câmeras compartilham a frente no espaço");
+    if (raio <= 38) Check(u == .9f, "núcleo molhado");
+    if (raio >= 130) Check(u == .12f, "fora da frente, só clima global");
+}
+Check(FrentePerto(219.99f, 56f, 32f) && !FrentePerto(220f, 56f, 32f),
+    "sem simular respingos fora do alcance do observador");
 Console.WriteLine($"{testes} verificações do perfil óptico. Renderização no Unity não foi exercitada.");
 static bool amostra(int n) => n is 1 or 2 or 4 or 8 or 12;

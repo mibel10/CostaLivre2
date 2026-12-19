@@ -127,12 +127,13 @@ namespace CostaLivre
             }
         }
 
-        internal void Atualizar(float molhado, float chuva, Vector3 observador, float noite, int preset, int pressao, float rajada,
+        internal void Atualizar(float molhado, float reservaOrla, float chuvaGeral, float chuvaLocal,
+            Vector3 observador, float noite, int preset, int pressao, float rajada,
             CostaPocas ruas, CostaVehicle local, CostaVehicle[] frota, CostaVehicle[] trafego)
         {
             if (pocas != null)
             {
-                bool visivel = molhado > .06f;
+                bool visivel = Mathf.Max(molhado, reservaOrla) > .06f;
                 bool mudou = pocas.enabled != visivel;
                 if (mudou) pocas.enabled = visivel;
                 if (visivel)
@@ -140,14 +141,15 @@ namespace CostaLivre
                     // Material exclusivo. Comparação exata por canal, inclusive nas transições lentas.
                     float detalhe = preset >= 3 && pressao == 0 ? 1f : 0f;
                     if (mudou || parametrosPocas.x != molhado) materialPocas.SetFloat(Molhado, molhado);
-                    if (mudou || parametrosPocas.y != chuva) materialPocas.SetFloat(Chuva, chuva);
+                    if (mudou || parametrosPocas.y != chuvaGeral) materialPocas.SetFloat(Chuva, chuvaGeral);
                     if (mudou || parametrosPocas.z != noite) materialPocas.SetFloat(Noite, noite);
                     if (mudou || parametrosPocas.w != detalhe) materialPocas.SetFloat(Detalhe, detalhe);
-                    parametrosPocas = new Vector4(molhado, chuva, noite, detalhe);
+                    parametrosPocas = new Vector4(molhado, chuvaGeral, noite, detalhe);
                 }
             }
             if (gotas == null) return;
-            if (molhado <= .13f)
+            if (molhado <= .13f && (reservaOrla <= .13f ||
+                !CostaClimaVisual.FrentePerto(observador.x, observador.z, 32f)))
             {
                 if (gotas.isPlaying) gotas.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
                 return;
@@ -163,7 +165,7 @@ namespace CostaLivre
                 var parametros = gotas.main;
                 parametros.maxParticles = limite;
             }
-            if (chuva > .18f && (observador - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f)
+            if (chuvaLocal > .18f && (observador - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f)
             {
                 Vector3 borda = CostaEntregaOrla.Marquise - Vector3.forward * (CostaEntregaOrla.TamanhoMarquise.z * .5f);
                 for (int i = 0; i < (economico ? 1 : 3); i++)
@@ -222,7 +224,9 @@ namespace CostaLivre
                 if (carro == null || !carro.Root.gameObject.activeInHierarchy || carro.Speed < 3f ||
                     (carro.Root.position - observador).sqrMagnitude > 32f * 32f)
                     return false;
-                return carro.EmitirSpray(gotas, avenida, ruas, molhado, economico, acasoDasGotas);
+                Vector3 ponto = carro.Root.position;
+                float agua = CostaClimaVisual.ChuvaNaRua(molhado, reservaOrla, ponto.x, ponto.z);
+                return agua > .13f && carro.EmitirSpray(gotas, avenida, ruas, agua, economico, acasoDasGotas);
             }
         }
 

@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Clima no Player (17/01)
+- Atravessar a borda do temporal da Orla a pé e de carro, com um jogador na chuva e outro fora, depois desligar a frente e observar a drenagem. Testar entrada/saída da cabine, pausa, suspensão e retorno ao menu.
+- Comparar uso de GPU, FPS e contagem de partículas no perfil leve e alto. Em duas máquinas, confirmar que a apresentação local não altera a aderência ou a sincronização dos veículos. A bancada não exercitou o Player nem aparelhos reais.
+
 ## Reflexos no Player (16/01)
 - Comparar a mesma lataria fosca, metálica e perolizada na rua, orla e garagem ao meio-dia, à noite e em chuva. Entrar/sair da oficina e da galeria observando cortes entre sondas e o para-brisa de dentro.
 - Comparar vitrines próximas e distantes, poças rasas/fundas, perfil leve, captura de rua, pressão gráfica e tela dividida. Medir frametime em Android e PC fraco; confirmar no Xbox Dev Mode sem atribuir ao DXC o suporte real do console.

@@ -57,7 +57,10 @@ Shader "CostaLivre/MarcasDeRua"
                 else if (tipo < 1.5)
                 {
                     // Uma máscara por depressão: a frente de água cresce das bordas baixas.
-                    half chuva = smoothstep(.24,.95,_ChuvaNaRua);
+                    half filme = _ChuvaNaRua;
+                    UNITY_BRANCH if (_CostaAguaRegional.x > 0.0h)
+                        filme = max(filme, _CostaAguaRegional.x * CostaFrenteDeAgua(i.mundo.xz));
+                    half chuva = smoothstep(.24,.95,filme);
                     float r = dot(p,p) + .106 * sin(p.y * 11 + p.x * 6) + .074 * sin(p.x * 17 - p.y * 4);
                     half area = 1 - smoothstep(.63 * chuva, .08 + .73 * chuva, r);
                     half reflexo = i.fatores.y * i.fatores.y;
@@ -94,7 +97,7 @@ Shader "CostaLivre/MarcasDeRua"
                     // A margem porosa retém um halo escuro sem mudar a
                     // meia-borda da água usada pela física dos respingos.
                     half halo = (1 - smoothstep(.24 + .62 * chuva, .38 + .64 * chuva, r)) *
-                        smoothstep(.045, .27, _ChuvaNaRua) * (1 - area) *
+                        smoothstep(.045, .27, filme) * (1 - area) *
                         (1 - smoothstep(.82, 1.0, max(a.x, a.y)));
                     half alfaAgua = area * chuva * .74;
                     half alfaHalo = halo * .30;

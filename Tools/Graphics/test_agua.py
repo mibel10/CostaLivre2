@@ -97,8 +97,8 @@ class Agua(unittest.TestCase):
     def test_poca_sem_contribuicao(self):
         self.assertIn('Blend SrcAlpha OneMinusSrcAlpha', POCA)
         self.assertIn('ZWrite Off', POCA)
-        self.assertIn('if (mascara == 0.0h || _Molhado == 0.0h)', POCA)
-        self.assertIn('mascara * _Molhado * (0.44h + fresnel * 0.49h)', POCA)
+        self.assertIn('if (mascara == 0.0h || molhado == 0.0h)', POCA)
+        self.assertIn('mascara * molhado * (0.44h + fresnel * 0.49h)', POCA)
         saida = POCA.index('return half4(0, 0, 0, 0)')
         self.assertLess(POCA.index('fwidth(p)'), saida)
         self.assertLess(saida, POCA.index('float2 onda = Onda('))

@@ -50,9 +50,9 @@ class ReflexoDaPoca(unittest.TestCase):
                     self.assertTrue(all(x <= y for x, y in zip(pontos, pontos[1:])))
 
     def test_margem_da_onda_so_em_chuva_com_detalhe(self):
-        self.assertIn('half margemDaOnda = (half)(.09 * nitidez * _Chuva);', ORLA)
+        self.assertIn('half margemDaOnda = (half)(.09 * nitidez * chuva);', ORLA)
         self.assertIn('float nitidez = 0;', ORLA)
-        self.assertIn('if (_Detalhe > 0.5h && _Chuva > 0.1h)', ORLA)
+        self.assertIn('if (_Detalhe > 0.5h && max(_Chuva, _CostaAguaRegional.y) > 0.1h)', ORLA)
         self.assertNotIn('margemDaOnda', RUA)
         for detalhe, chuva, cobertura in product((0, 1), (0, .12, .35, 1), (0, .3, 1)):
             nitidez = cobertura if detalhe and chuva > .1 else 0

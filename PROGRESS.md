@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 17/01 — Clima e superfícies molhadas
+- A chuva visual ganha rampas de entrada e saída; a película de água demora mais a secar que a cortina de chuva. Pausar não acelera a secagem, a volta de suspensão limita o passo e o menu não herda a reserva da última partida.
+- A pancada da Orla molha as poças e as marcas na região atingida, não a cidade inteira conforme a posição da câmera. As duas telas calculam a mesma umidade por ponto do chão; a cortina e os respingos próximos conservam o orçamento e a referência do observador principal.
+- Gotas nas poças respondem à chuva, rodas leem água pelo ponto de contato aproximado do carro, e a miragem respeita a película remanescente. Sem emissores, texturas ou passes de renderização novos; relógio e aderência de gameplay não mudaram.
+- 102.467 verificações de óptica, 36 testes Python e 324 variantes dos shaders com URP 17.3.0. Cinco perfis de compilação C#; sem nova build, teste visual no Player ou medição de FPS.
+
 ## 16/01 — Reflexos em carros, vidros e superfícies
 - Pinturas metálica, fosca e perolizada usam parâmetros distintos do material existente. As sondas prontas de rua, orla e interior também passam a responder separadamente à hora e às nuvens; sem cubos extras ou novas câmeras de captura.
 - Para-brisa e vitrines usam a mesma faixa do céu. Na cabine diminui a contribuição da sonda de frente sem aumentar a opacidade. No Android com preset baixo ou sob pressão, o vidro continua usando só a aproximação do céu.

@@ -81,8 +81,35 @@ namespace CostaLivre
             return chuva * (1f - t*t*(3f-2f*t));
         }
 
+        // Reservas só da apresentação. Molhar é mais rápido que drenar;
+        // pular frames ou voltar de suspensão não avança um longo intervalo.
+        internal static float AguaNaSuperficie(float reserva, float alvo, float delta, bool repor) =>
+            AmortecerAgua(reserva, alvo, delta, repor, 1.85f, .25f);
+
+        internal static float ChuvaNaCortina(float anterior, float alvo, float delta, bool repor) =>
+            AmortecerAgua(anterior, alvo, delta, repor, 2.9f, 1.9f);
+
+        private static float AmortecerAgua(float reserva, float alvo, float delta, bool repor,
+            float entrada, float saida)
+        {
+            alvo = Unidade(alvo);
+            if (repor) return alvo;
+            reserva = Unidade(reserva);
+            float dt = float.IsFinite(delta) ? Math.Clamp(delta, 0f, .2f) : 0f;
+            if (dt <= 0f || alvo == reserva) return reserva;
+            float peso = 1f - MathF.Exp(-(alvo > reserva ? entrada : saida) * dt);
+            float atual = reserva + (alvo - reserva) * peso;
+            return MathF.Abs(atual - alvo) <= .0025f ? alvo : atual;
+        }
+
         // Centro do evento ≠ câmera do jogador. A chuva do roteiro já compõe
         // o piso da cidade inteira; a pancada da orla só o trecho atingido.
+        internal static bool FrentePerto(float x, float z, float margem)
+        {
+            float dx = x - 58f, dz = z - 56f, raio = 130f + margem;
+            return dx * dx + dz * dz < raio * raio;
+        }
+
         internal static float ChuvaNaRua(float geral, float temporal, float x, float z) =>
             Math.Max(Unidade(geral), temporal > 0f ? TemporalNaOrla(temporal, x, z) : 0f);
 

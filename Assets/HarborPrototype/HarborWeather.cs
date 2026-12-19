@@ -8,14 +8,22 @@ namespace CostaLivre
         internal readonly struct Conditions
         {
             internal readonly float Rain, Mist, Clouds, Wet, Flash;
+            internal readonly float ChuvaGlobal, UmidadeGlobal, FrenteDaOrla;
 
             internal Conditions(float rain, float mist, float clouds, float wet, float flash)
+                : this(rain, mist, clouds, wet, flash, rain, wet, 0f) { }
+
+            private Conditions(float rain, float mist, float clouds, float wet, float flash,
+                float chuvaGlobal, float umidadeGlobal, float frenteDaOrla)
             {
                 Rain = CostaClimaVisual.Unidade(rain);
                 Mist = CostaClimaVisual.Unidade(mist);
                 Clouds = CostaClimaVisual.Unidade(clouds);
                 Wet = CostaClimaVisual.Unidade(wet);
                 Flash = CostaClimaVisual.Unidade(flash);
+                ChuvaGlobal = CostaClimaVisual.Unidade(chuvaGlobal);
+                UmidadeGlobal = CostaClimaVisual.Unidade(umidadeGlobal);
+                FrenteDaOrla = CostaClimaVisual.Unidade(frenteDaOrla);
             }
 
             // Use the same continuous clock as the sun on the host and every guest.
@@ -29,7 +37,8 @@ namespace CostaLivre
                 return new Conditions(rain, mist, clouds, wet, flash * rain);
             }
 
-            internal Conditions SemClarao() => new Conditions(Rain, Mist, Clouds, Wet, 0f);
+            internal Conditions SemClarao() => new Conditions(Rain, Mist, Clouds, Wet, 0f,
+                ChuvaGlobal, UmidadeGlobal, FrenteDaOrla);
 
             internal static Conditions TransicaoDaLuz(Conditions de, Conditions para, float segundos)
             {
@@ -43,7 +52,8 @@ namespace CostaLivre
             {
                 float temporal = CostaClimaVisual.TemporalNaOrla(intensidade, observador.x, observador.z);
                 return new Conditions(Mathf.Max(Rain, temporal), Mathf.Max(Mist, temporal * .35f),
-                    Mathf.Max(Clouds, temporal * .89f), Mathf.Max(Wet, temporal), Flash);
+                    Mathf.Max(Clouds, temporal * .89f), Mathf.Max(Wet, temporal), Flash,
+                    ChuvaGlobal, UmidadeGlobal, intensidade);
             }
 
             internal Conditions ComTemporalDaCampanha(float i) =>
@@ -77,6 +87,10 @@ namespace CostaLivre
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
         private float reflexoDoVidroAnterior = -1f;
         private float lastWet = -1;
+        private bool aguaDoMundoValida;
+        private float aguaGeral, aguaDaOrla, chuvaApresentada, chuvaGeral, chuvaDaFrente;
+        private Vector4 ultimaAguaRegional = new(-1f, -1f, -1f, -1f);
+        private static readonly int AguaRegional = Shader.PropertyToID("_CostaAguaRegional");
         private static readonly int Temporal = Shader.PropertyToID("_CostaTemporal");
         private bool semShaderDeChuva;
         private int rainPreset = -1;
@@ -206,27 +220,52 @@ namespace CostaLivre
             bool bruma = chuvaProxima && preset >= 3 && pressao < 2 && !Application.isMobilePlatform;
             optica.AtualizarBruma(bruma ? camera : null, .61f * tempo.Mist + .39f * tempo.Rain);
             bool habilitarMiragem = emJogo && miragem;
-            float peso = habilitarMiragem && hora.HasValue ? CostaClimaOptico.PesoDoCalor(HarborDaylight.SolarHeight(hora.Value),
-                tempo.Rain, tempo.Clouds, tempo.Wet) : 0f;
+            float peso = 0f;
+            if (habilitarMiragem && hora.HasValue && camera != null)
+            {
+                Vector3 ponto = camera.transform.position;
+                float filme = CostaClimaVisual.ChuvaNaRua(aguaGeral, aguaDaOrla, ponto.x, ponto.z);
+                peso = CostaClimaOptico.PesoDoCalor(HarborDaylight.SolarHeight(hora.Value),
+                    tempo.Rain, tempo.Clouds, Mathf.Max(tempo.Wet, filme));
+            }
             optica.AtualizarMiragem(camera, local, peso, habilitarMiragem);
         }
 
         internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
             Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo, int pressaoGrafica)
         {
-            float wet = Mathf.Round(FilmeDaRua(weather.Rain, weather.Wet) * 32f) / 32f;
+            // A frente local não escurece a cidade inteira quando a câmera
+            // cruza a Orla. O filme base usa só o clima comum.
+            bool mundo = hour.HasValue && emJogo;
+            bool repor = !aguaDoMundoValida || !mundo;
+            float dt = Time.timeScale > 0f ? Time.unscaledDeltaTime : 0f;
+            aguaDoMundoValida = mundo;
+            aguaGeral = CostaClimaVisual.AguaNaSuperficie(aguaGeral,
+                hour.HasValue ? FilmeDaRua(weather.ChuvaGlobal, weather.UmidadeGlobal) : 0f, dt, repor);
+            aguaDaOrla = mundo ? CostaClimaVisual.AguaNaSuperficie(aguaDaOrla, weather.FrenteDaOrla, dt, repor) : 0f;
+            chuvaApresentada = CostaClimaVisual.ChuvaNaCortina(chuvaApresentada, weather.Rain, dt, repor);
+            chuvaGeral = CostaClimaVisual.ChuvaNaCortina(chuvaGeral, weather.ChuvaGlobal, dt, repor);
+            chuvaDaFrente = mundo ? CostaClimaVisual.ChuvaNaCortina(chuvaDaFrente, weather.FrenteDaOrla, dt, repor) : 0f;
+            float wet = Mathf.Round(aguaGeral * 32f) / 32f;
+            // Quantização só no material Lit; as poças mantêm a secagem contínua.
+            var regional = new Vector4(aguaDaOrla, chuvaDaFrente, 0f, 0f);
+            if (!ultimaAguaRegional.Equals(regional))
+            {
+                Shader.SetGlobalVector(AguaRegional, regional);
+                ultimaAguaRegional = regional;
+            }
             if (wet != lastWet)
             {
                 lastWet = wet;
                 art.SetSurfaceWetness(wet);
             }
-            bool chovendo = hour.HasValue && weather.Rain > .015f;
+            bool chovendo = hour.HasValue && chuvaApresentada > .015f;
             if (chovendo && rain == null && !semShaderDeChuva)
                 CreateRain();
             bool mobile = Application.isMobilePlatform;
             int tierDeChuva = mobile ? mobileTier : Mathf.Min(4, pressaoGrafica / 2);
             float campo = chovendo ? CostaAderecosVivos.CampoDeVento(observador, emJogo ? Time.time : Time.unscaledTime) : 0f;
-            var cortina = CostaClimaVisual.Cortina(chovendo ? weather.Rain : 0f, campo, mobile, preset, tierDeChuva);
+            var cortina = CostaClimaVisual.Cortina(chovendo ? chuvaApresentada : 0f, campo, mobile, preset, tierDeChuva);
             float noite = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f;
             // Uma leitura por aplicação, não por quadro: a câmera local pode mudar na tela dividida.
             Transform vista = camera.transform;
@@ -262,8 +301,8 @@ namespace CostaLivre
                     var vento = rain.velocityOverLifetime;
                     vento.x = cortina.X;
                     vento.z = cortina.Z;
-                    rainMaterial.SetVector(Temporal, new Vector4(weather.Rain, cortina.Rajada, noite,
-                        Mathf.Clamp01(weather.Mist + weather.Rain * .77f)));
+                    rainMaterial.SetVector(Temporal, new Vector4(chuvaApresentada, cortina.Rajada, noite,
+                        Mathf.Clamp01(weather.Mist + chuvaApresentada * .77f)));
                     // Com 12 m de queda a 20 m/s a cortina antiga ficava atrás
                     // do carro em alta velocidade. Antecipe sem aumentar a emissão.
                     Vector3 frente = vista.forward;
@@ -283,9 +322,10 @@ namespace CostaLivre
                     rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             }
 
-            if (wet > .06f && emJogo && chuvaDaOrla == null)
+            if (mundo && Mathf.Max(aguaGeral, aguaDaOrla) > .06f && chuvaDaOrla == null)
                 chuvaDaOrla = new CostaChuvaOrla(root);
-            chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
+            chuvaDaOrla?.Atualizar(mundo ? aguaGeral : 0f, mundo ? aguaDaOrla : 0f,
+                mundo ? chuvaGeral : 0f, mundo ? chuvaApresentada : 0f, observador,
                 noite, preset, tierDeChuva, cortina.Rajada, art.PocasDaRua, carro, frota, trafego);
             UpdateReflections(hour.HasValue, noite, center, preset, mobile, mobileTier, pressaoGrafica, weather);
         }
@@ -376,6 +416,7 @@ namespace CostaLivre
             chuvaDaOrla?.Release();
             optica.Liberar();
             Shader.SetGlobalVector(AbrigoShader, Vector4.zero);
+            Shader.SetGlobalVector(AguaRegional, Vector4.zero);
             Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);
             ambientesLeves.Liberar();

@@ -74,42 +74,47 @@ Shader "CostaLivre/CoastalPuddle"
                 float2 oval = input.uv * 2.0 - 1.0;
                 float borda = dot(oval, oval) + sin(oval.x * 19.0 + oval.y * 9.0) * 0.055
                     + sin(oval.y * 23.0 - oval.x * 6.0) * 0.035;
-                half mascara = (half)(1.0h - smoothstep(0.46h + _Molhado * 0.24h, 0.68h + _Molhado * 0.27h, borda));
+                half frenteDeAgua = 0.0h;
+                UNITY_BRANCH if (max(_CostaAguaRegional.x, _CostaAguaRegional.y) > 0.0h)
+                    frenteDeAgua = CostaFrenteDeAgua(input.positionWS.xz);
+                half molhado = max(_Molhado, frenteDeAgua * _CostaAguaRegional.x);
+                half chuva = max(_Chuva, frenteDeAgua * _CostaAguaRegional.y);
+                half mascara = (half)(1.0h - smoothstep(0.46h + molhado * 0.24h, 0.68h + molhado * 0.27h, borda));
                 // As derivadas precisam de um quad completo; calculá-las antes
                 // da saída não uniforme, somente no modo com ondulações.
                 float2 p = input.positionWS.xz * 1.55;
                 float nitidez = 0;
-                UNITY_BRANCH if (_Detalhe > 0.5h && _Chuva > 0.1h)
+                UNITY_BRANCH if (_Detalhe > 0.5h && max(_Chuva, _CostaAguaRegional.y) > 0.1h)
                 {
                     float2 passo = fwidth(p);
                     nitidez = 1 - smoothstep(.026, .105, max(passo.x, passo.y));
                 }
                 // Com SrcAlpha/OneMinusSrcAlpha e ZWrite Off, alfa zero
                 // mantém a tela intacta, sem ondas nem leitura de sondas.
-                UNITY_BRANCH if (mascara == 0.0h || _Molhado == 0.0h)
+                UNITY_BRANCH if (mascara == 0.0h || molhado == 0.0h)
                     return half4(0, 0, 0, 0);
                 half3 normal = half3(0, 1, 0);
-                UNITY_BRANCH if (nitidez > 0)
+                UNITY_BRANCH if (nitidez > 0 && chuva > .1h)
                 {
                     float2 onda = Onda(p, _Time.y * 1.74);
                     #if !defined(SHADER_API_MOBILE)
                         onda += .66 * Onda(p * 1.27 + .43, _Time.y * 2.16);
                     #endif
-                    onda *= .080 * nitidez * _Chuva;
+                    onda *= .080 * nitidez * chuva;
                     normal = normalize(half3(onda.x, 1, onda.y));
                 }
                 half3 vista = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half angulo = (half)(1.0h - saturate(dot(normal, vista)));
                 half fresnel = angulo * angulo;
                 half3 direcao = reflect(-vista, normal);
-                half aspereza = CostaAsperezaDaPoca(_Molhado, _Chuva, (half)nitidez);
+                half aspereza = CostaAsperezaDaPoca(molhado, chuva, (half)nitidez * chuva);
                 half3 ceu = CostaCeuNoReflexo(direcao.y, aspereza);
                 half3 reflexo = GlossyEnvironmentReflection(direcao, input.positionWS,
                     aspereza, 1.0h, GetNormalizedScreenSpaceUV(input.positionCS));
                 if (!all(isfinite(reflexo))) reflexo = lerp(half3(.12h,.17h,.21h), ceu, _CostaVidroFaixa.w);
                 else reflexo = lerp(reflexo, ceu, .34h * _CostaVidroFaixa.w * aspereza);
                 #if !defined(SHADER_API_MOBILE)
-                    half aguaVisivel = mascara * _Molhado;
+                    half aguaVisivel = mascara * molhado;
                     UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&
                         aguaVisivel > .14h && fresnel > .035h && direcao.y > .015h)
                     {
@@ -124,7 +129,7 @@ Shader "CostaLivre/CoastalPuddle"
                                 // O traçado só nasce na área original. A mistura
                                 // chega suavemente ao peso cheio na borda e em
                                 // ângulos rasantes, inclusive nas ondas de chuva.
-                                half margemDaOnda = (half)(.09 * nitidez * _Chuva);
+                                half margemDaOnda = (half)(.09 * nitidez * chuva);
                                 half transicao = smoothstep(.14h, .24h, aguaVisivel) *
                                     smoothstep(.035h, .090h, fresnel) *
                                     smoothstep(.015h, .065h + margemDaOnda, direcao.y);
@@ -154,7 +159,7 @@ Shader "CostaLivre/CoastalPuddle"
                         (1.0h - smoothstep(0.6h, 8.0h, distPoste.y)));
                     agua += (half3)(half3(0.48h, 0.31h, 0.13h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
                 }
-                return half4(MixFog(agua, input.fog), mascara * _Molhado * (0.44h + fresnel * 0.49h));
+                return half4(MixFog(agua, input.fog), mascara * molhado * (0.44h + fresnel * 0.49h));
             }
             ENDHLSL
         }

@@ -16,6 +16,18 @@ half CostaAsperezaDaPoca(half filme, half chuva, half perturbacao)
     return lerp(.34h, .17h, saturate(filme)) + .12h * saturate(chuva) + .09h * saturate(perturbacao);
 }
 
+// A mesma frente para P1/P2: amostra no ponto do piso, não no olho.
+// Quadrado primeiro, raiz só na borda, longe da zona dá zero.
+half4 _CostaAguaRegional; // x = película residual, y = pancada ativa.
+half CostaFrenteDeAgua(float2 ponto)
+{
+    float2 d = ponto - float2(58, 56);
+    float distancia2 = dot(d, d);
+    UNITY_BRANCH if (distancia2 >= 16900.0) return 0.0h;
+    UNITY_BRANCH if (distancia2 <= 1444.0) return 1.0h;
+    return (half)(1.0 - smoothstep(38.0, 130.0, sqrt(distancia2)));
+}
+
 // Limites da galeria norte de CostaCity.Orla: a estrada termina em z=786.
 // Peso por ponto da superfície, nunca por câmera (inclusive tela dividida).
 half CostaAbrigoDaGaleria(float3 p)

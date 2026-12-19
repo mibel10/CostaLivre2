@@ -172,7 +172,7 @@ namespace CostaLivre
             secondCamera.fieldOfView = DefaultFov;
         }
 
-        private void DirigirCarroP2(float delta)
+        private void DirigirCarroP2(float delta, bool suspenso)
         {
             var veiculo = carroP2;
             if (!ProfissoesDaDuplaDisponiveis || veiculo.Wrecked || !veiculo.Root.gameObject.activeInHierarchy)
@@ -180,7 +180,8 @@ namespace CostaLivre
                 ReiniciarProfissoesP2();
                 return;
             }
-            Vector2 giro = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera), menu.GanhoCamera);
+            Vector2 giro = suspenso ? Vector2.zero : Vector2.Scale(
+                ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2), menu.GanhoCameraP2);
             if (giro.sqrMagnitude > .015f)
             {
                 secondYaw += giro.x * 135f * delta;
@@ -189,9 +190,10 @@ namespace CostaLivre
             else if (veiculo.Speed > 1.5f)
                 secondYaw = Mathf.LerpAngle(secondYaw, veiculo.Root.eulerAngles.y, 1f - Mathf.Exp(-delta * 3.4f));
 
-            float acelerar = secondPad.rightTrigger.ReadValue() - secondPad.leftTrigger.ReadValue();
-            Vector2 comando = new(MoldarCaminhadaDoControle(secondPad.leftStick.ReadUnprocessedValue()).x, acelerar);
-            bool frear = secondPad.leftShoulder.isPressed;
+            Vector2 comando = suspenso ? Vector2.zero : new(
+                Mathf.Clamp(MoldarCaminhadaDoControle(secondPad.leftStick.ReadUnprocessedValue()).x * menu.GanhoDirecaoP2, -1f, 1f),
+                secondPad.rightTrigger.ReadValue() - secondPad.leftTrigger.ReadValue());
+            bool frear = suspenso || secondPad.leftShoulder.isPressed;
             bool civil = CostaPostosVeiculares.Civil(indiceCarroP2);
             var condicao = civil ? CostaLedger.EstadoDaFrota(jobs.Account, indiceCarroP2) : default;
             Vector3 anterior = veiculo.Root.position;
@@ -220,8 +222,8 @@ namespace CostaLivre
             livingWorld?.ReagirAVeiculo(veiculo);
             VistaCarroP2(veiculo);
 
-            if (AtualizarProfissaoP2(delta, secondPad.buttonWest.wasPressedThisFrame, apoiado: false) ||
-                !secondPad.buttonWest.wasPressedThisFrame) return;
+            bool usar = !suspenso && secondPad.buttonWest.wasPressedThisFrame;
+            if (AtualizarProfissaoP2(delta, usar, apoiado: false) || !usar) return;
             if (veiculo.TryBestExit(-1, out _, out Vector3 saida))
                 SairDoCarroP2(saida);
             else AvisarProfissaoP2(L("No safe space to exit.", "Sem espaço seguro para sair."));

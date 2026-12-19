@@ -22,6 +22,22 @@ Verificar(!dupla.Ler(10, 10, false, false), "o mesmo controle não vira dois");
 Verificar(!dupla.Ler(10, 7, true, true), "reentrada após contexto inválido exige neutral");
 Verificar(!dupla.Ler(10, 7, false, false) && dupla.Ler(10, 7, false, true), "toque breve de Menu é aceito");
 
+var entradaP1 = new CostaControlesHud.ControleLocal();
+var entradaP2 = new CostaControlesHud.ControleLocal();
+Verificar(!entradaP1.Atualizar(true, false, true, 0) && !entradaP2.Atualizar(true, false, true, 0),
+    "uma dupla pronta aceita ambos os controles desde o primeiro quadro");
+Verificar(entradaP1.Atualizar(false, false, true, 1) && !entradaP2.Atualizar(true, false, true, 1),
+    "perder P1 mantém P2 ativo mesmo com analógicos em uso");
+Verificar(entradaP1.Atualizar(true, false, true, 2), "controle reencontrado com A pressionado continua suspenso");
+Verificar(entradaP1.Atualizar(true, true, false, 3), "não libera controle enquanto janela estiver sem foco");
+Verificar(entradaP1.Atualizar(true, true, true, 4) && entradaP1.Atualizar(true, true, true, 4),
+    "o quadro de soltura continua sem ações mesmo com duas consultas");
+Verificar(!entradaP1.Atualizar(true, false, true, 5) && entradaP2.Atualizar(false, false, true, 5),
+    "P1 retoma normalmente enquanto P2 fica sem controle");
+entradaP2.AguardarRepouso();
+Verificar(entradaP2.Atualizar(true, false, true, 6) && entradaP2.Atualizar(true, true, true, 7) &&
+    !entradaP2.Atualizar(true, false, true, 8), "controle substituto só vale depois do quadro neutro");
+
 var conviteTeclado = new CostaControlesHud.EntradaDeDupla();
 int tecladoP1 = CostaControlesHud.EntradaDeDupla.Teclado;
 Verificar(!conviteTeclado.Ler(tecladoP1, 41, true, true), "o primeiro A só chama o P2");

@@ -143,7 +143,8 @@ namespace CostaLivre
                     "veículo sem superfície na base: " + modelo);
             }
 
-            ValidarTelaDividida07NoPlayer();
+            var dupla = ValidarTelaDividida07NoPlayer();
+            while (dupla.MoveNext()) yield return dupla.Current;
 
             var lazer = ValidarDia22NoPlayer();
             while (lazer.MoveNext()) yield return lazer.Current;
@@ -161,7 +162,7 @@ namespace CostaLivre
             Application.Quit(0);
         }
 
-        private void ValidarTelaDividida07NoPlayer()
+        private IEnumerator ValidarTelaDividida07NoPlayer()
         {
             var teclado = InputSystem.AddDevice<Keyboard>();
             var mouse = InputSystem.AddDevice<Mouse>();
@@ -198,21 +199,27 @@ namespace CostaLivre
 
                 var pessoaP2 = secondPlayer;
                 InputSystem.DisableDevice(pad);
-                Verificar21(AtualizarControlesLocais() && ControlesInterrompidos && Time.timeScale == 0f &&
+                AtualizarControlesLocais();
+                Verificar21(!entradaP1Suspensa && entradaP2Suspensa && Time.timeScale == escala &&
                     secondPlayer == pessoaP2 && duplaP1Teclado && primeiroPad == null,
                     "Dia07: perda do controle não isolou a dupla corretamente");
                 InputSystem.EnableDevice(pad);
                 InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState()
                     .WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.South));
                 InputSystem.Update();
-                Verificar21(!ControleEmRepouso(pad) && AtualizarControlesLocais() && ControlesInterrompidos,
-                    "Dia07: A pressionado liberou a sessão");
+                AtualizarControlesLocais();
+                Verificar21(!ControleEmRepouso(pad) && !entradaP1Suspensa && entradaP2Suspensa,
+                    "Dia07: A pressionado liberou P2");
                 InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState());
                 InputSystem.Update();
                 Verificar21(ControleEmRepouso(pad), "Dia07: controle não voltou a neutro");
                 if (Application.isFocused && !aplicativoSuspenso)
                 {
-                    Verificar21(AtualizarControlesLocais() && !ControlesInterrompidos &&
+                    AtualizarControlesLocais();
+                    Verificar21(entradaP2Suspensa && !entradaP1Suspensa, "Dia07: o quadro da soltura acionou P2");
+                    yield return null;
+                    AtualizarControlesLocais();
+                    Verificar21(!entradaP1Suspensa && !entradaP2Suspensa &&
                         secondPlayer == pessoaP2 && secondPad == pad && duplaP1Teclado && Time.timeScale == escala,
                         "Dia07: retomada não preservou dupla ou relógio");
                     retomou = true;
@@ -227,7 +234,7 @@ namespace CostaLivre
                 HarborMenu.DefinirOrientacaoDaDupla(orientacao);
             }
             Verificar21(secondPlayer == null && secondCamera == null && followCamera.rect == telaInteira &&
-                !controls.devices.HasValue && !ControlesInterrompidos && Time.timeScale == escala,
+                !controls.devices.HasValue && !entradaP1Suspensa && !entradaP2Suspensa && Time.timeScale == escala,
                 "Dia07: encerramento não restaurou câmera, controles ou relógio");
             var padP1 = InputSystem.AddDevice<Gamepad>();
             var padP2 = InputSystem.AddDevice<Gamepad>();
@@ -240,13 +247,21 @@ namespace CostaLivre
                 Verificar21(vinculos.HasValue && vinculos.Value.Count == 1 && vinculos.Value[0] == padP1,
                     "Dia07: dupla de controles não reservou P1");
                 InputSystem.DisableDevice(padP1);
-                Verificar21(AtualizarControlesLocais() && ControlesInterrompidos && secondPad == padP2 &&
-                    primeiroPad != padP2, "Dia07: perda de P1 roubou o controle do P2");
+                AtualizarControlesLocais();
+                Verificar21(entradaP1Suspensa && !entradaP2Suspensa && secondPad == padP2 &&
+                    controls.devices.Value.Count == 0 && Time.timeScale == escala,
+                    "Dia07: perda de P1 roubou o controle do P2 ou pausou o mundo");
                 InputSystem.EnableDevice(padP1);
                 if (Application.isFocused && !aplicativoSuspenso)
-                    Verificar21(AtualizarControlesLocais() && !ControlesInterrompidos &&
-                        primeiroPad == padP1 && secondPad == padP2 && Time.timeScale == escala,
+                {
+                    AtualizarControlesLocais();
+                    yield return null;
+                    AtualizarControlesLocais();
+                    Verificar21(!entradaP1Suspensa && !entradaP2Suspensa &&
+                        primeiroPad == padP1 && secondPad == padP2 && Time.timeScale == escala &&
+                        controls.devices.Value.Count == 1 && controls.devices.Value[0] == padP1,
                         "Dia07: reconexão de P1 trocou a titularidade dos controles");
+                }
             }
             finally
             {
@@ -256,7 +271,7 @@ namespace CostaLivre
             }
             Verificar21(followCamera.rect == telaInteira && !controls.devices.HasValue && Time.timeScale == escala,
                 "Dia07: dupla de controles deixou câmera ou entrada em estado residual");
-            Debug.Log("COSTA_DIA07_RUNTIME_OK: duas orientações, teclado+controle, dois controles, pausa e desmontagem; retomada com foco=" + retomou);
+            Debug.Log("COSTA_DIA07_RUNTIME_OK: duas orientações, teclado+controle, dois controles, suspensão individual e desmontagem; retomada com foco=" + retomou);
         }
 
         private static void ValidarMissoesEAtividades06NoPlayer()

@@ -389,7 +389,7 @@ namespace CostaLivre
             atmosphere = new HarborWeather(transform);
             onlinePanel = new CostaOnlinePanel(Connect);
             CostaLauncherSocial.BindPanel(onlinePanel, () => isActiveAndEnabled && inMenu && menu.OnlinePage &&
-                !blockingWorldLoad && !worldLoadFailed && !pausedForFocus && !ControlesInterrompidos);
+                !blockingWorldLoad && !worldLoadFailed && !pausedForFocus);
             vivoxVoice = gameObject.AddComponent<CostaVivoxVoice>();
             onlinePanel.AttachVivox(vivoxVoice);
             onlinePanel.PrepararVitrine(harbor, transform);
@@ -1646,15 +1646,7 @@ namespace CostaLivre
             else if (!gesto && magnitudeQuadrada >= .57f * .57f)
             {
                 gesto = true;
-                if (EvitarQueConviteRoubeP1(pad))
-                {
-                    if (candidatoP2 == null && TecladoPodeSerP1)
-                    {
-                        controleQuePediuEscolha = pad;
-                        quadroDoPedidoDeEscolha = Time.frameCount;
-                    }
-                }
-                else if (Time.unscaledTime - ultimoComandoDigitalDeAtalho >= .18f)
+                if (!EvitarQueConviteRoubeP1(pad) && Time.unscaledTime - ultimoComandoDigitalDeAtalho >= .18f)
                     SelecionarControleParaDicas(pad);
             }
         }
@@ -1932,7 +1924,7 @@ namespace CostaLivre
 
         private void PausarPorFoco()
         {
-            if (pausedForFocus || ControlesInterrompidos)
+            if (pausedForFocus)
                 return;
             escalaAntesDaSuspensao = Time.timeScale;
             pausedForFocus = true;
@@ -1941,7 +1933,7 @@ namespace CostaLivre
 
         private void RestaurarDoFoco()
         {
-            if (!pausedForFocus || aplicativoSuspenso || ControlesInterrompidos || !Application.isFocused)
+            if (!pausedForFocus || aplicativoSuspenso || !Application.isFocused)
                 return;
             pausedForFocus = false;
             if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true)
@@ -2522,8 +2514,10 @@ namespace CostaLivre
             robberies.Refresh(session.Sites, LojasNoModoLivre, InteriorHour);
         }
 
-        private bool Pressed(InputAction action, TouchControl control) => action.WasPressedThisFrame() || touch.Pressed(control);
-        private bool Held(InputAction action, TouchControl control) => action.IsPressed() || touch.Down(control);
+        private bool Pressed(InputAction action, TouchControl control) =>
+            !entradaP1Suspensa && (action.WasPressedThisFrame() || touch.Pressed(control));
+        private bool Held(InputAction action, TouchControl control) =>
+            !entradaP1Suspensa && (action.IsPressed() || touch.Down(control));
         private bool CanUseDrivingControls => car != null && (!session.Online || session.Local?.seatIndex == 0);
         private bool TouchNitro => CanUseDrivingControls && (car.HasNitro || session.ChaosRule == CostaChaosRule.InfiniteNitro);
         private bool TouchVehicleHop => CanUseDrivingControls &&
@@ -2889,7 +2883,8 @@ namespace CostaLivre
                 if (blockingWorldLoad)
                     return;
             }
-            if (AtualizarControlesLocais() || TentarConviteLocal())
+            AtualizarControlesLocais();
+            if (TentarConviteLocal())
                 return;
             if (wasOnline && session?.ReconectandoPorSuspensao == true)
             {
@@ -3111,7 +3106,7 @@ namespace CostaLivre
                 UpdateInteriors();
             }
             touch.ZonaAPe = menu.ZonaToqueAPe;
-            touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
+            touch.Update(!entradaP1Suspensa && !inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
                 car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                 TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
                 passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch,
@@ -3257,7 +3252,7 @@ namespace CostaLivre
                 PositionCamera(false);
                 return;
             }
-            if (!chatOpen && Keyboard.current?.f6Key.wasPressedThisFrame == true && !bindings.EmUso("<Keyboard>/f6"))
+            if (!chatOpen && TecladoDeJogoP1?.f6Key.wasPressedThisFrame == true && !bindings.EmUso("<Keyboard>/f6"))
             {
                 AbrirPlanejadorDeGolpe();
                 if (overlay == FieldOverlay.Heists) return;
@@ -3360,7 +3355,8 @@ namespace CostaLivre
                 return;
             }
 
-            if (Pressed(openMenu, TouchControl.Menu) || (!session.Online && jobsBoard.WasPressedThisFrame()))
+            if (Pressed(openMenu, TouchControl.Menu) || (!session.Online && jobsBoard.WasPressedThisFrame()) ||
+                entradaP1Suspensa && !entradaP2Suspensa && secondPad?.startButton.wasPressedThisFrame == true)
             {
                 if (jobsBoard.WasPressedThisFrame() && !session.Online)
                     menu.ShowJobs();
@@ -4990,7 +4986,7 @@ namespace CostaLivre
             }
             if (worldReady && CampaignShowcaseActive && cinematics?.Active != true && !photoActive && !aimingPose && car == null)
                 TickCampaignShowcase();
-            onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos,
+            onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad,
                 menu.MemoriaPressionada);
             if (photoActive)
             {
@@ -6944,12 +6940,6 @@ namespace CostaLivre
                 DrawPhotoMode();
                 return;
             }
-            if (ControlesInterrompidos)
-            {
-                MostrarReconexaoControles();
-                return;
-            }
-
             if (football != null)
             {
                 bool mobile = CostaUi.DicasDeToque;

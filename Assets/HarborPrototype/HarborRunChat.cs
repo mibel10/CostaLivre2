@@ -365,7 +365,7 @@ namespace CostaLivre
             if (!vivoxVoice.PushToTalk || !vivoxVoice.isActiveAndEnabled || !vivoxVoice.IsInChannel ||
                 vivoxVoice.InputMuted || !worldReady || session?.Online != true || TransicaoDaSala ||
                 !Application.isFocused || aplicativoSuspenso || pausedForFocus || inMenu || chatOpen ||
-                overlay != FieldOverlay.None || ControlesInterrompidos || deathScreen.BlocksGameplay ||
+                overlay != FieldOverlay.None || entradaP1Suspensa || deathScreen.BlocksGameplay ||
                 blockingWorldLoad || worldLoadFailed || trocandoSlot || cinematics?.Active == true || photoActive ||
                 FalhaDaCampanhaAtiva || EmCenaDoCais || minigames?.BlocksWorld == true ||
                 Time.timeScale <= 0f || openMenu?.IsPressed() == true)

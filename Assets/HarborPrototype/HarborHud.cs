@@ -218,9 +218,10 @@ namespace CostaLivre
 
         internal void DesenharMetade(bool segundo, int vida, int maximo, string equipamento, int saldo,
             Vector3 local, Vector3 parceiro, float rumo, float olhar, bool veiculo, int busca, FaseProcura faseDaBusca,
-            (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, Mode modo, bool reduzirMovimento)
+            (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, Mode modo, bool reduzirMovimento, float escalaHud)
         {
-            var safe = CostaHudLayout.Current.Safe;
+            var safe = new CostaHudLayout(CostaHudLayout.Atual, Screen.safeArea, Screen.width, Screen.height,
+                escalaHud, CostaTvSettings.AreaSegura).Safe;
             var faixa = CostaFaixasHud.RecorteDupla(segundo, HarborMenu.DuplaLadoALado,
                 Screen.width, Screen.height, safe.TopLeft.x, safe.TopLeft.y, safe.Area.width, safe.Area.height, safe.Scale);
             if (faixa.Escala <= 0f) return;

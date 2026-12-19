@@ -14,10 +14,10 @@ namespace CostaLivre
         private HarborArsenal secondArsenal;
         private Camera secondCamera;
         private Gamepad secondPad, primeiroPad;
-        private bool esperandoControles, miraAlternadaP2, duplaP1Teclado, filtroDoConvite;
-        private float escalaAntesDosControles;
-        private GUIStyle reconectarControlesStyle, reconectarBotao, estiloParceiroDupla;
-        private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
+        private bool miraAlternadaP2, duplaP1Teclado, filtroDoConvite;
+        private bool entradaP1Suspensa, entradaP2Suspensa;
+        private CostaControlesHud.ControleLocal vinculoP1, vinculoP2;
+        private GUIStyle reconectarControlesStyle, estiloParceiroDupla;
         private Rect singleViewport;
         private int singleCameraMask;
         private float secondYaw, secondPitch, secondFall;
@@ -72,6 +72,7 @@ namespace CostaLivre
             duplaP1Teclado = primeiroPad == null;
             avisoDeEntradaDuplaAte = 0f;
             IniciarDupla(spawn);
+            vinculoP2.AguardarRepouso();
         }
 
         private void IniciarDupla(Vector3 spawn)
@@ -120,8 +121,7 @@ namespace CostaLivre
             PositionSecondCamera(false, true);
         }
 
-        private Gamepad reservadoP1, candidatoP2, controleQuePediuEscolha;
-        private int quadroDoPedidoDeEscolha = -1;
+        private Gamepad reservadoP1, candidatoP2, assumirControleP1;
         private bool conviteComTeclado;
         private float conviteLocalAte;
         private CostaControlesHud.DecisaoDeControle entradaDeDupla;
@@ -153,29 +153,13 @@ namespace CostaLivre
             !EmCenaDoCais && minigames?.BlocksWorld != true &&
             state is not (RunState.Delivered or RunState.Caught);
 
-        private bool EvitarQueConviteRoubeP1(Gamepad pad)
-        {
-            if (!AceitaConviteLocal) return false;
-            if (candidatoP2 != null) return candidatoP2 == pad;
-            if (TecladoPodeSerP1) return true;
-            if (CostaUi.PadValido(reservadoP1)) return reservadoP1 != pad;
-            return CostaUi.PadValido(promptGamepad) && promptGamepad != pad;
-        }
-
-        private static bool ChamouSegundoJogador(Gamepad pad) =>
-            pad.buttonSouth.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame ||
-            pad.buttonEast.wasPressedThisFrame || pad.buttonWest.wasPressedThisFrame ||
-            pad.startButton.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame ||
-            pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame ||
-            pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame ||
-            pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
-            pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame ||
-            pad.leftTrigger.wasPressedThisFrame || pad.rightTrigger.wasPressedThisFrame;
+        private bool EvitarQueConviteRoubeP1(Gamepad pad) => AceitaConviteLocal &&
+            (TecladoPodeSerP1 || (CostaUi.PadValido(reservadoP1) && reservadoP1 != pad) ||
+                (CostaUi.PadValido(promptGamepad) && promptGamepad != pad));
 
         private void FecharConviteLocal(bool aplicarSolo = true)
         {
-            reservadoP1 = candidatoP2 = controleQuePediuEscolha = null;
-            quadroDoPedidoDeEscolha = -1;
+            reservadoP1 = candidatoP2 = assumirControleP1 = null;
             conviteComTeclado = false;
             conviteLocalAte = 0f;
             entradaDeDupla = default;
@@ -194,44 +178,52 @@ namespace CostaLivre
                 FecharConviteLocal();
                 return false;
             }
-            if (candidatoP2 != null && (!CostaUi.PadValido(candidatoP2) ||
-                (!conviteComTeclado && !CostaUi.PadValido(reservadoP1)) ||
-                (conviteComTeclado && (Keyboard.current == null || Mouse.current == null)) ||
-                Time.unscaledTime >= conviteLocalAte))
+            if (!filtroDoConvite)
             {
-                FecharConviteLocal();
-                return true;
+                conviteComTeclado = TecladoPodeSerP1;
+                reservadoP1 = conviteComTeclado ? null : ControleAtualDoP1();
+                if (!conviteComTeclado && reservadoP1 == null)
+                    foreach (Gamepad pad in Gamepad.all)
+                        if (CostaUi.PadValido(pad)) { reservadoP1 = pad; break; }
+                FiltrarDispositivosDoP1(reservadoP1, conviteComTeclado);
+                filtroDoConvite = true;
             }
-            if (candidatoP2 == null)
+            if (assumirControleP1 != null)
             {
-                bool comTeclado = TecladoPodeSerP1;
-                if (comTeclado)
-                    reservadoP1 = null;
-                else if (!CostaUi.PadValido(reservadoP1))
+                if (!CostaUi.PadValido(assumirControleP1))
+                    assumirControleP1 = null;
+                else if (ControleEmRepouso(assumirControleP1))
                 {
-                    reservadoP1 = move.activeControl?.device as Gamepad ?? look.activeControl?.device as Gamepad ?? promptGamepad;
-                    if (!CostaUi.PadValido(reservadoP1))
-                    {
-                        reservadoP1 = null;
-                        foreach (Gamepad pad in Gamepad.all)
-                            if (CostaUi.PadValido(pad)) { reservadoP1 = pad; break; }
-                    }
-                }
-                foreach (Gamepad pad in Gamepad.all)
-                {
-                    bool analogico = comTeclado && pad == controleQuePediuEscolha &&
-                        quadroDoPedidoDeEscolha == Time.frameCount;
-                    if (!CostaUi.PadValido(pad) || pad == reservadoP1 || (!analogico && !ChamouSegundoJogador(pad)))
-                        continue;
-                    candidatoP2 = pad;
-                    conviteComTeclado = comTeclado;
-                    conviteLocalAte = Time.unscaledTime + 12f;
-                    entradaDeDupla = default;
-                    FiltrarDispositivosDoP1(reservadoP1, comTeclado);
-                    filtroDoConvite = true;
-                    // O botão que abriu a indicação não confirma a entrada.
+                    reservadoP1 = assumirControleP1;
+                    assumirControleP1 = null;
+                    conviteComTeclado = false;
+                    FiltrarDispositivosDoP1(reservadoP1, false);
+                    SelecionarControleParaDicas(reservadoP1);
                     ClearFootInput();
                     return true;
+                }
+                return false;
+            }
+            if ((!conviteComTeclado && !CostaUi.PadValido(reservadoP1)) ||
+                (conviteComTeclado && !DispositivosTecladoP1Prontos))
+            {
+                FecharConviteLocal();
+                return false;
+            }
+            if (candidatoP2 != null && (!CostaUi.PadValido(candidatoP2) || Time.unscaledTime >= conviteLocalAte))
+                candidatoP2 = null;
+            if (candidatoP2 == null)
+            {
+                foreach (Gamepad pad in Gamepad.all)
+                {
+                    if (!CostaUi.PadValido(pad) || pad == reservadoP1 || !pad.buttonSouth.wasPressedThisFrame)
+                        continue;
+                    candidatoP2 = pad;
+                    if (!conviteComTeclado)
+                        return ConfirmarEntradaLocal();
+                    conviteLocalAte = Time.unscaledTime + 12f;
+                    entradaDeDupla = default;
+                    break;
                 }
                 return false;
             }
@@ -245,14 +237,12 @@ namespace CostaLivre
             switch (entradaDeDupla.Ler(dono, candidatoP2.deviceId, ativos, novos))
             {
                 case CostaControlesHud.EscolhaConvite.Cancelar:
-                    FecharConviteLocal();
-                    return true;
+                    candidatoP2 = null;
+                    return false;
                 case CostaControlesHud.EscolhaConvite.UsarNoP1:
-                    var escolhido = candidatoP2;
-                    FecharConviteLocal();
-                    SelecionarControleParaDicas(escolhido);
-                    ClearFootInput();
-                    return true;
+                    assumirControleP1 = candidatoP2;
+                    candidatoP2 = null;
+                    return false;
                 case CostaControlesHud.EscolhaConvite.EntrarComoP2:
                     break;
                 default:
@@ -264,16 +254,23 @@ namespace CostaLivre
                 if (botao.isPressed) ativos |= opcao;
                 if (botao.wasPressedThisFrame) novos |= opcao;
             }
+            return ConfirmarEntradaLocal();
+        }
+
+        private bool ConfirmarEntradaLocal()
+        {
             if (!TentarSpawnLocalP2(out Vector3 spawn))
             {
                 ShowWorldNotice(L("Find room on the street for player 2.", "Procure espaço na rua para o jogador 2."));
-                return true;
+                candidatoP2 = null;
+                return false;
             }
             primeiroPad = reservadoP1;
             secondPad = candidatoP2;
             duplaP1Teclado = conviteComTeclado;
             FecharConviteLocal(aplicarSolo: false);
             IniciarDupla(spawn);
+            vinculoP2.AguardarRepouso();
             ClearFootInput();
             return true;
         }
@@ -308,17 +305,25 @@ namespace CostaLivre
 
         private void DesenharConviteLocal()
         {
-            if (!AceitaConviteLocal || !CostaUi.PadValido(candidatoP2) || Time.unscaledTime >= conviteLocalAte)
+            if (!AceitaConviteLocal || !filtroDoConvite || assumirControleP1 != null)
                 return;
+            bool escolher = CostaUi.PadValido(candidatoP2) && Time.unscaledTime < conviteLocalAte;
+            if (!escolher)
+            {
+                bool livre = false;
+                foreach (Gamepad pad in Gamepad.all)
+                    if (CostaUi.PadValido(pad) && pad != reservadoP1) { livre = true; break; }
+                if (!livre) return;
+            }
             dicaConviteLocal ??= new GUIStyle(GUI.skin.box)
                 { alignment = TextAnchor.MiddleCenter, fontSize = 16, wordWrap = true };
-            Rect segura = Screen.safeArea;
-            float largura = Mathf.Min(conviteComTeclado ? 520f : 460f, segura.width);
-            float altura = conviteComTeclado || largura < 370f ? 56f : 32f;
-            string texto = conviteComTeclado
+            Rect segura = SafeAreaFitter.Current.Area;
+            float largura = Mathf.Min(escolher ? 520f : 460f, segura.width);
+            float altura = escolher || largura < 370f ? 56f : 32f;
+            string texto = escolher
                 ? L("Who’s using this controller?\nX Use for P1    •    A Join as P2    •    B Cancel",
                     "Quem vai usar este controle?\nX Usar no P1    •    A Entrar como P2    •    B Cancelar")
-                : L("Player 2: press A to join · B to cancel", "Jogador 2: aperte A para entrar · B para cancelar");
+                : L("Unassigned controller · Press A to join", "Controle livre · Aperte A pra entrar");
             GUI.Box(new Rect(segura.center.x - largura / 2f, Screen.height - segura.yMax + 12f, largura, altura),
                 texto, dicaConviteLocal);
         }
@@ -344,7 +349,8 @@ namespace CostaLivre
             EncerrarRouboLojaP2();
             ReiniciarProfissoesP2(liberar: true);
             FecharDeposito(restaurar: true, apurar: true);
-            RestaurarRelogioLocal();
+            entradaP1Suspensa = entradaP2Suspensa = false;
+            vinculoP1 = vinculoP2 = default;
             if (followCamera != null)
             {
                 followCamera.rect = singleViewport;
@@ -379,7 +385,13 @@ namespace CostaLivre
         private void LimitarControlesLocais()
         {
             CostaUi.PreferredPad = primeiroPad;
-            CostaUi.ApenasTecladoNoMenuLocal = duplaP1Teclado;
+            CostaUi.ApenasTecladoNoMenuLocal = entradaP1Suspensa ? entradaP2Suspensa : duplaP1Teclado;
+            if (entradaP1Suspensa)
+            {
+                CostaUi.PreferredPad = entradaP2Suspensa ? primeiroPad : secondPad;
+                controls.devices = new ReadOnlyArray<InputDevice>(System.Array.Empty<InputDevice>());
+                return;
+            }
             FiltrarDispositivosDoP1(primeiroPad, duplaP1Teclado);
         }
 
@@ -401,7 +413,7 @@ namespace CostaLivre
         private static bool DispositivoDeMesaValido(InputDevice device) =>
             device != null && device.added && device.enabled;
 
-        private Keyboard TecladoDeJogoP1 => P1VinculadoLocal && DuplaDeDesktop
+        private Keyboard TecladoDeJogoP1 => entradaP1Suspensa ? null : P1VinculadoLocal && DuplaDeDesktop
             ? VinculoLocalUsaTeclado && DispositivoDeMesaValido(tecladoLocalP1) ? tecladoLocalP1 : null
             : Keyboard.current;
 
@@ -412,21 +424,7 @@ namespace CostaLivre
             DispositivoDeMesaValido(Keyboard.current)) && (DispositivoDeMesaValido(mouseLocalP1) ||
             DispositivoDeMesaValido(Mouse.current));
 
-        private void RestaurarRelogioLocal()
-        {
-            if (!esperandoControles)
-                return;
-            esperandoControles = false;
-            if (!inMenu && overlay == FieldOverlay.None && !aplicativoSuspenso)
-            {
-                if (pausedForFocus)
-                    escalaAntesDaSuspensao = escalaAntesDosControles > 0f ? escalaAntesDosControles : escalaAntesDaSuspensao;
-                else
-                    Time.timeScale = escalaAntesDosControles;
-            }
-        }
-
-        private bool ControleEmRepouso(Gamepad pad)
+        private bool ControleEmRepouso(Gamepad pad, bool segundo = false)
         {
             if (!CostaUi.PadValido(pad)) return false;
             bool botoes = pad.buttonSouth.isPressed || pad.buttonEast.isPressed || pad.buttonWest.isPressed ||
@@ -435,102 +433,78 @@ namespace CostaLivre
                 pad.startButton.isPressed || pad.selectButton.isPressed || pad.dpad.ReadValue().sqrMagnitude > .01f;
             return CostaControlesHud.ControleNeutro(botoes, pad.leftTrigger.isPressed || pad.rightTrigger.isPressed,
                 MoldarCaminhadaDoControle(pad.leftStick.ReadUnprocessedValue()).sqrMagnitude,
-                ShapeGamepadLook(pad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera).sqrMagnitude);
+                ShapeGamepadLook(pad.rightStick.ReadUnprocessedValue(), segundo ? menu.ZonaCameraP2 : menu.ZonaCamera).sqrMagnitude);
         }
 
-        private bool DuplaEmRepouso() => (duplaP1Teclado || ControleEmRepouso(primeiroPad)) && ControleEmRepouso(secondPad);
-
-        private bool AtualizarControlesLocais()
+        private void AtualizarControlesLocais()
         {
-            if (secondPlayer != null && !splitScreenSuspendedForPhoto) AplicarVistaDaDupla();
-            if (secondPlayer == null)
-                return false;
+            if (secondPlayer == null) return;
             if (session.Online || football != null)
             {
                 StopSplitScreen();
-                return false;
+                return;
             }
-            bool primeiroPronto = duplaP1Teclado ? DispositivosTecladoP1Prontos : CostaUi.PadValido(primeiroPad);
-            if (primeiroPronto && CostaUi.PadValido(secondPad))
-            {
-                if (esperandoControles)
-                {
-                    // O mesmo dispositivo pode reaparecer sem precisar de nova
-                    // atribuição. Não solte a pausa com a janela em segundo plano.
-                    if (!Application.isFocused || aplicativoSuspenso) return true;
-                    // A do novo controle e gatilhos mantidos não atravessam para
-                    // o mundo no primeiro quadro após reconectar.
-                    if (!DuplaEmRepouso())
-                    {
-                        CostaUi.Update(capturing: true, confirmTouchOnRelease: true, scope: 743);
-                        return true;
-                    }
-                    LimitarControlesLocais();
-                    RestaurarRelogioLocal();
-                    RestaurarDoFoco();
-                    ClearFootInput();
-                    miraAlternadaP2 = false;
-                    if (!inMenu && overlay == FieldOverlay.None)
-                        SetCursor(true);
-                    // O A pedido pela tela de reconexão não é um salto do P2.
-                    return true;
-                }
-                // Uma troca pode deixar outro teclado/mouse pronto entre dois frames.
-                // Vincule o substituto sem soltar a primeira tecla dele no jogo.
-                if (duplaP1Teclado && (!DispositivoDeMesaValido(tecladoLocalP1) || !DispositivoDeMesaValido(mouseLocalP1)))
-                {
-                    LimitarControlesLocais();
-                    ClearFootInput();
-                    return true;
-                }
-                return false;
-            }
+            if (!splitScreenSuspendedForPhoto) AplicarVistaDaDupla();
 
-            if (!esperandoControles)
+            Gamepad anteriorP1 = primeiroPad, anteriorP2 = secondPad;
+            bool comFoco = Application.isFocused && !aplicativoSuspenso;
+            if (comFoco)
+                CostaUi.AtribuirControleLocalAusente(ref primeiroPad, ref secondPad, duplaP1Teclado);
+            if (anteriorP1 != primeiroPad) vinculoP1.AguardarRepouso();
+            if (anteriorP2 != secondPad) vinculoP2.AguardarRepouso();
+            bool trocouMesa = duplaP1Teclado && (!DispositivoDeMesaValido(tecladoLocalP1) ||
+                !DispositivoDeMesaValido(mouseLocalP1));
+            if (trocouMesa) vinculoP1.AguardarRepouso();
+            if (duplaP1Teclado && DispositivosTecladoP1Prontos && trocouMesa)
             {
-                esperandoControles = true;
-                escalaAntesDosControles = Time.timeScale;
-                Time.timeScale = 0f;
-                haptics.Stop();
-                SetCursor(false);
+                tecladoLocalP1 = DispositivoDeMesaValido(tecladoLocalP1) ? tecladoLocalP1 : Keyboard.current;
+                mouseLocalP1 = DispositivoDeMesaValido(mouseLocalP1) ? mouseLocalP1 : Mouse.current;
+            }
+            bool prontoP1 = duplaP1Teclado ? DispositivoDeMesaValido(tecladoLocalP1) &&
+                DispositivoDeMesaValido(mouseLocalP1) : CostaUi.PadValido(primeiroPad);
+            bool prontoP2 = CostaUi.PadValido(secondPad);
+            bool neutroP1 = duplaP1Teclado ? prontoP1 && !tecladoLocalP1.anyKey.isPressed &&
+                !mouseLocalP1.leftButton.isPressed && !mouseLocalP1.rightButton.isPressed &&
+                !mouseLocalP1.middleButton.isPressed && !mouseLocalP1.forwardButton.isPressed &&
+                !mouseLocalP1.backButton.isPressed : ControleEmRepouso(primeiroPad);
+            bool anteriorSuspensoP1 = entradaP1Suspensa, anteriorSuspensoP2 = entradaP2Suspensa;
+            entradaP1Suspensa = vinculoP1.Atualizar(prontoP1, neutroP1, comFoco, Time.frameCount);
+            entradaP2Suspensa = vinculoP2.Atualizar(prontoP2, ControleEmRepouso(secondPad, segundo: true), comFoco, Time.frameCount);
+            if (entradaP1Suspensa != anteriorSuspensoP1 || entradaP2Suspensa != anteriorSuspensoP2 ||
+                anteriorP1 != primeiroPad || anteriorP2 != secondPad || trocouMesa && prontoP1)
                 LimitarControlesLocais();
+            if (entradaP1Suspensa && !anteriorSuspensoP1)
+            {
+                ClearFootInput();
+                haptics.Stop();
             }
-
-            CostaUi.AtualizarReconexaoLocal(ref primeiroPad, ref secondPad, duplaP1Teclado);
-            return true;
+            if (entradaP2Suspensa && !anteriorSuspensoP2)
+            {
+                miraAlternadaP2 = false;
+                saltoP2 = default;
+            }
         }
 
-        private void MostrarReconexaoControles()
+        private void MostrarReconexaoControles(bool segundo)
         {
             SafeAreaFitter safe = SafeAreaFitter.Current;
-            Rect area = safe.Area;
-            float w = Mathf.Min(area.width - 24f, 470f * safe.Scale);
-            float y = Screen.height - area.center.y - 60f * safe.Scale;
-            Rect panel = new(area.center.x - w * .5f, y, w, 120f * safe.Scale);
-            Color previous = GUI.color;
-            GUI.color = new Color(.035f, .06f, .08f, .96f);
-            GUI.DrawTexture(panel, Texture2D.whiteTexture);
-            GUI.color = previous;
-            reconectarControlesStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
-            reconectarControlesStyle.fontSize = Mathf.RoundToInt(17f * safe.Scale);
-            reconectarBotao ??= new GUIStyle(GUI.skin.button);
-            reconectarBotao.fontSize = Mathf.RoundToInt(15f * safe.Scale);
-            string slot = duplaP1Teclado || CostaUi.PadValido(primeiroPad) ? "2" : "1";
-            string instrucao = duplaP1Teclado && !DispositivosTecladoP1Prontos
-                ? L("Player 1 · Reconnect your keyboard and mouse", "Jogador 1 · Reconecte o teclado e o mouse")
-                : (duplaP1Teclado || CostaUi.PadValido(primeiroPad)) && CostaUi.PadValido(secondPad)
-                    ? L("Release controller buttons and sticks to continue", "Solte os botões e os analógicos para continuar")
-                : slot == "2" ? L("Player 2 · Connect a controller and press A", "Jogador 2 · Conecte um controle e aperte A")
-                : L("Player 1 · Connect a controller and press A", "Jogador 1 · Conecte um controle e aperte A");
-            GUI.Label(new Rect(panel.x + 12f, y + 8f * safe.Scale, w - 24f, 51f * safe.Scale),
+            Rect v = (segundo ? secondCamera : followCamera).pixelRect;
+            Rect a = safe.Area;
+            float esquerda = Mathf.Max(a.xMin, v.xMin), direita = Mathf.Min(a.xMax, v.xMax);
+            float baixo = Mathf.Max(a.yMin, v.yMin), cima = Mathf.Min(a.yMax, v.yMax);
+            float w = Mathf.Min(direita - esquerda - 16f, 440f * safe.Scale);
+            float h = Mathf.Min(cima - baixo - 16f, 56f * safe.Scale);
+            if (w <= 0 || h <= 0) return;
+            reconectarControlesStyle ??= new GUIStyle(GUI.skin.box)
+                { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
+            reconectarControlesStyle.fontSize = Mathf.RoundToInt(15f * safe.Scale);
+            string instrucao = !segundo && duplaP1Teclado
+                ? L("Reconnect keyboard and mouse and release the keys", "Reconecte o teclado e o mouse e solte as teclas")
+                : CostaUi.PadValido(segundo ? secondPad : primeiroPad)
+                    ? L("Release the controller buttons and sticks", "Solte os botões e os analógicos")
+                    : L("Reconnect your controller or press A on a spare", "Reconecte o controle ou aperte A em um controle livre");
+            GUI.Box(new Rect((esquerda + direita - w) * .5f, Screen.height - baixo - h - 8f, w, h),
                 instrucao, reconectarControlesStyle);
-            if (CostaUi.Button(new Rect(area.center.x - w * .25f, y + 65f * safe.Scale, w * .5f, 36f * safe.Scale),
-                    L("End split screen", "Encerrar 2P"), reconectarBotao))
-            {
-                StopSplitScreen();
-                if (!inMenu && overlay == FieldOverlay.None)
-                    ShowMenu(pause: true);
-            }
         }
 
         private void UpdateSplitScreen()
@@ -554,14 +528,22 @@ namespace CostaLivre
             quadroAnteriorP2 = Time.frameCount;
             if (carroP2 != null)
             {
-                DirigirCarroP2(delta);
+                DirigirCarroP2(delta, entradaP2Suspensa);
+                return;
+            }
+            if (entradaP2Suspensa)
+            {
+                velocidadeP2 = Vector3.zero;
+                secondFall = secondPlayer.isGrounded ? -1f : Mathf.Max(-35f, secondFall - 18f * delta);
+                secondPlayer.Move(Vector3.up * (secondFall * delta));
+                PositionSecondCamera(false, false);
                 return;
             }
             if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
                 miraAlternadaP2 = !miraAlternadaP2;
             bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
                 && secondArsenal.HasFirearm && !secondArsenal.Reloading;
-            Vector2 lookInput = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera), menu.GanhoCamera);
+            Vector2 lookInput = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2), menu.GanhoCameraP2);
             Vector2 giro = new(lookInput.x * 150f * delta, lookInput.y * 108f * delta);
             if (aiming)
                 giro = AplicarAssistenciaMira(giro, secondCamera.transform);
@@ -742,7 +724,7 @@ namespace CostaLivre
             hud.DesenharMetade(segundo, health, maximo, nome, cash, local, parceiro,
                 rumo, olhar, segundo ? carroP2 != null : car != null || EstouNaLancha, wantedLevel,
                 policeSystem?.Fase ?? FaseProcura.Nenhuma,
-                navegacao, menu.HudMode, menu.ReduzirMovimento);
+                navegacao, menu.HudMode, menu.ReduzirMovimento, segundo ? menu.EscalaHudP2 : CostaTvSettings.EscalaHud);
             var vista = cameraLocal == null ? default : cameraLocal.pixelRect;
             if (deposito == null && cameraLocal != null)
                 MostrarGuiaDeControles(new Rect(vista.x, alturaTela - vista.yMax, vista.width, vista.height), segundo);
@@ -756,6 +738,8 @@ namespace CostaLivre
                     DesenharMarcadorDoParceiro(cameraLocal, segundo ? playerBody : secondBody, segundo ? "P1" : "P2", vista, alturaTela);
             }
             DesenharUltimoDeposito(segundo ? 1 : 0, vista, local, navegacao.Principal, alturaTela);
+            if (segundo ? entradaP2Suspensa : entradaP1Suspensa)
+                MostrarReconexaoControles(segundo);
             if (deposito == null)
             {
                 if (segundo)

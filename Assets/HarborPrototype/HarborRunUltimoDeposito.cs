@@ -90,7 +90,8 @@ namespace CostaLivre
                 FecharDeposito(restaurar: true, apurar: secondPlayer == null && jobs.Account == contaDeposito);
                 return true;
             }
-            if (Pressed(openMenu, TouchControl.Menu))
+            if (Pressed(openMenu, TouchControl.Menu) || entradaP1Suspensa && !entradaP2Suspensa &&
+                secondPad?.startButton.wasPressedThisFrame == true)
             {
                 ShowMenu(pause: true);
                 return true;
@@ -318,19 +319,24 @@ namespace CostaLivre
             var cc = segundo ? secondPlayer : player;
             var corpo = segundo ? secondBody : playerBody;
             Gamepad pad = segundo ? secondPad : primeiroPad;
-            Vector2 eixo = segundo ? MoldarCaminhadaDoControle(pad.leftStick.ReadUnprocessedValue()) : MovementInput();
-            Vector2 visao;
-            if (segundo || pad != null && look.activeControl?.device == pad)
+            bool suspenso = segundo ? entradaP2Suspensa : entradaP1Suspensa;
+            Vector2 eixo = Vector2.zero, visao = Vector2.zero;
+            if (!suspenso)
             {
-                var ajuste = Vector2.Scale(ShapeGamepadLook(pad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera), menu.GanhoCamera);
-                visao = new Vector2(ajuste.x * 150, ajuste.y * 108) * dt;
+                eixo = segundo ? MoldarCaminhadaDoControle(pad.leftStick.ReadUnprocessedValue()) : MovementInput();
+                if (segundo || pad != null && look.activeControl?.device == pad)
+                {
+                    var ajuste = Vector2.Scale(ShapeGamepadLook(pad.rightStick.ReadUnprocessedValue(),
+                        segundo ? menu.ZonaCameraP2 : menu.ZonaCamera), segundo ? menu.GanhoCameraP2 : menu.GanhoCamera);
+                    visao = new Vector2(ajuste.x * 150, ajuste.y * 108) * dt;
+                }
+                else visao = look.ReadValue<Vector2>() * .115f;
             }
-            else visao = look.ReadValue<Vector2>() * .115f;
             ref float angulo = ref (segundo ? ref secondYaw : ref yaw);
             ref float vertical = ref (segundo ? ref secondPitch : ref pitch);
             angulo += visao.x;
             vertical = Mathf.Clamp(vertical - visao.y, -25f, 55f);
-            bool baixo = segundo ? pad.leftShoulder.isPressed : crouchKey.IsPressed() || pad?.leftShoulder.isPressed == true;
+            bool baixo = !suspenso && (segundo ? pad.leftShoulder.isPressed : crouchKey.IsPressed() || pad?.leftShoulder.isPressed == true);
             posturaDeposito[i] = baixo;
             bool carga = deposito.Carga(i) != CargaDeposito.Nenhuma;
             float velocidade = baixo ? 1.85f : carga ? 2.45f : 4.45f;
@@ -353,7 +359,7 @@ namespace CostaLivre
 
         private void LerDeposito(int i, bool usar)
         {
-            if (deposito.Saiu(i)) return;
+            if (deposito.Saiu(i) || (i == 0 ? entradaP1Suspensa : entradaP2Suspensa)) return;
             Vector3 p = (i == 0 ? player : secondPlayer).transform.position - OrigemDeposito;
             Gamepad pad = i == 0 ? primeiroPad : secondPad;
             bool menos = pad?.dpad.left.wasPressedThisFrame == true ||

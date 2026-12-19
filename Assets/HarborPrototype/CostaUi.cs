@@ -45,24 +45,16 @@ namespace CostaLivre
             return false;
         }
 
-        internal static void AtualizarReconexaoLocal(ref Gamepad primeiro, ref Gamepad segundo, bool primeiroUsaTeclado = false)
+        internal static void AtribuirControleLocalAusente(ref Gamepad primeiro, ref Gamepad segundo, bool primeiroUsaTeclado)
         {
-            // A de um controle novo ocupa uma vaga. Não entregar o mesmo A
-            // ao botão "Encerrar 2P", que já pode estar com foco na TV.
-            bool assumiu = false;
-            if (Application.isFocused)
+            foreach (Gamepad pad in Gamepad.all)
             {
-                foreach (Gamepad pad in Gamepad.all)
-                {
-                    if (!PadValido(pad) || pad == primeiro || pad == segundo || !pad.buttonSouth.wasPressedThisFrame)
-                        continue;
-                    if (!primeiroUsaTeclado && !PadValido(primeiro)) primeiro = pad;
-                    else if (!PadValido(segundo)) segundo = pad;
-                    else break;
-                    assumiu = true;
-                }
+                if (!PadValido(pad) || pad == primeiro || pad == segundo || !pad.buttonSouth.wasPressedThisFrame)
+                    continue;
+                if (!primeiroUsaTeclado && !PadValido(primeiro)) primeiro = pad;
+                else if (!PadValido(segundo)) segundo = pad;
+                else break;
             }
-            Update(assumiu, confirmTouchOnRelease: true, scope: 743, permitirTeclado: true);
         }
 
         // Controle desconectado/desabilitado não bloqueia o fallback para o próximo controle.

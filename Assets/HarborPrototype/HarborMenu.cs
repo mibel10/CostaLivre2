@@ -11,7 +11,7 @@ namespace CostaLivre
 {
     internal sealed partial class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit, Historia, ConfirmSplitExit }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit, Historia, ConfirmSplitExit, AjustesDupla }
         private static bool duplaLadoALado = PlayerPrefs.GetInt("CostaDuplaLadoALado", 0) == 1;
         internal static bool DuplaLadoALado => duplaLadoALado;
 
@@ -300,6 +300,20 @@ namespace CostaLivre
         internal float GanhoDirecao => direcaoGanho;
         internal float ZonaCamera => cameraZona;
         internal Vector2 GanhoCamera => new(cameraHorizontal, cameraVertical);
+        private const string ChaveCameraHorizontalP2 = "CostaCameraHorizontalP2";
+        private const string ChaveCameraVerticalP2 = "CostaCameraVerticalP2";
+        private const string ChaveZonaCameraP2 = "CostaCameraZonaP2";
+        private const string ChaveDirecaoP2 = "CostaDirecaoGanhoP2";
+        private const string ChaveEscalaHudP2 = "CostaEscalaHudP2";
+        private float cameraHorizontalP2 = Mathf.Clamp(PlayerPrefs.GetFloat(ChaveCameraHorizontalP2, GanhoLegado("CostaCameraHorizontal")), .35f, 2.1f);
+        private float cameraVerticalP2 = Mathf.Clamp(PlayerPrefs.GetFloat(ChaveCameraVerticalP2, GanhoLegado("CostaCameraVertical")), .35f, 2.1f);
+        private float zonaCameraP2 = Mathf.Clamp(PlayerPrefs.GetFloat(ChaveZonaCameraP2, PlayerPrefs.GetFloat("CostaCameraZona", .125f)), .03f, .35f);
+        private float ganhoDirecaoP2 = Mathf.Clamp(PlayerPrefs.GetFloat(ChaveDirecaoP2, 1f), .45f, 1.8f);
+        private float escalaHudP2 = Mathf.Clamp(PlayerPrefs.GetFloat(ChaveEscalaHudP2, CostaTvSettings.EscalaHud), .7f, 1.3f);
+        internal float ZonaCameraP2 => zonaCameraP2;
+        internal Vector2 GanhoCameraP2 => new(cameraHorizontalP2, cameraVerticalP2);
+        internal float GanhoDirecaoP2 => ganhoDirecaoP2;
+        internal float EscalaHudP2 => escalaHudP2;
         internal float AssistenciaMira => assistenciaMira;
         internal float BalancoCamera => CostaTvSettings.ConfortoVisual ? 0f : balancoCamera;
         internal bool VibracaoAderencia { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoAderencia", 1) == 1;
@@ -520,6 +534,14 @@ namespace CostaLivre
                 return;
             }
 
+            if (page == ScreenPage.AjustesDupla)
+            {
+                if (splitActive) DesenharAjustesDaDupla(frame);
+                else ShowDeploy();
+                GUI.matrix = original;
+                return;
+            }
+
             if (page == ScreenPage.ConfirmSplitExit)
             {
                 DesenharSaidaDaDupla(frame, splitActive, splitScreen);
@@ -603,10 +625,12 @@ namespace CostaLivre
                         splitScreen();
                 }
                 if (splitScreen != null && MenuButton(new Rect(direita, linha + 3 * passo, coluna, alturaBotao),
+                        splitActive ? L("Split screen settings", "Ajustes da tela dividida") :
                         duplaLadoALado ? L("Split: side by side", "Tela: lado a lado") :
                             L("Split: stacked", "Tela: uma em cima"), false, foco: 7865))
                 {
-                    DefinirOrientacaoDaDupla(!duplaLadoALado);
+                    if (splitActive) OpenPage(ScreenPage.AjustesDupla);
+                    else DefinirOrientacaoDaDupla(!duplaLadoALado);
                 }
                 float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
                 if (profissoes != null || estudioCriativo != null)
@@ -657,6 +681,33 @@ namespace CostaLivre
             if (MenuXbox)
                 DesenharVoltarXbox(frame);
             GUI.matrix = original;
+        }
+
+        private void DesenharAjustesDaDupla(MenuFrame frame)
+        {
+            const float w = 536f, h = 318f;
+            float x = (frame.Width - w) * .5f, y = (frame.Height - h) * .5f;
+            Cartao(new Rect(x, y, w, h), Enseada, 12);
+            x += 18f;
+            if (MenuButton(new Rect(x, y + 16, w - 36f, 40),
+                    duplaLadoALado ? L("Split: side by side", "Tela: lado a lado") :
+                        L("Split: stacked", "Tela: uma em cima"), false, foco: 7865))
+                DefinirOrientacaoDaDupla(!duplaLadoALado);
+            AjusteControle(x, y + 72, L("P2 horizontal look", "P2 · Câmera horizontal"),
+                ChaveCameraHorizontalP2, ref cameraHorizontalP2, .35f, 2.1f);
+            AjusteControle(x + 256, y + 72, L("P2 vertical look", "P2 · Câmera vertical"),
+                ChaveCameraVerticalP2, ref cameraVerticalP2, .35f, 2.1f);
+            AjusteControle(x, y + 130, L("P2 camera deadzone", "P2 · Zona morta da câmera"),
+                ChaveZonaCameraP2, ref zonaCameraP2, .03f, .35f);
+            AjusteControle(x + 256, y + 130, L("P2 steering sensitivity", "P2 · Sensibilidade da direção"),
+                ChaveDirecaoP2, ref ganhoDirecaoP2, .45f, 1.8f);
+            AjusteControle(x, y + 188, L("P2 HUD size", "P2 · Tamanho do HUD"),
+                ChaveEscalaHudP2, ref escalaHudP2, .7f, 1.3f);
+            if (MenuButton(new Rect(x, y + 260, 228, 39), L("Back to pause", "Voltar à pausa"), true, foco: 7866))
+                ShowDeploy();
+            if (MenuButton(new Rect(x + 256, y + 260, 228, 39), L("P1 options", "Opções do P1"), false, foco: 7867))
+                OpenPage(ScreenPage.Options);
+            if (MenuXbox) DesenharVoltarXbox(frame);
         }
 
         private void DesenharSaidaDaDupla(MenuFrame frame, bool splitActive, Action splitScreen)

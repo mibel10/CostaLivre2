@@ -45,6 +45,25 @@ namespace CostaLivre
         internal static bool ControleNeutro(bool botoes, bool gatilhos, float caminhada2, float camera2) =>
             !botoes && !gatilhos && caminhada2 is >= 0f and <= .0001f && camera2 is >= 0f and <= .0001f;
 
+        internal struct ControleLocal
+        {
+            private bool aguardaRepouso;
+            private int quadroLiberadoMaisUm;
+
+            internal bool Atualizar(bool conectado, bool neutro, bool comFoco, int quadro)
+            {
+                if (!conectado) aguardaRepouso = true;
+                if (aguardaRepouso && conectado && neutro && comFoco)
+                {
+                    aguardaRepouso = false;
+                    quadroLiberadoMaisUm = quadro + 1;
+                }
+                return aguardaRepouso || quadroLiberadoMaisUm == quadro + 1;
+            }
+
+            internal void AguardarRepouso() => aguardaRepouso = true;
+        }
+
         [Flags]
         internal enum BotoesConvite { Nenhum = 0, Entrar = 1, Assumir = 2, Cancelar = 4 }
         internal enum EscolhaConvite { Nenhuma, EntrarComoP2, UsarNoP1, Cancelar }

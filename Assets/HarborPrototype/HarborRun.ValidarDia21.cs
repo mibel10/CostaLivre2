@@ -143,21 +143,7 @@ namespace CostaLivre
                     "veículo sem superfície na base: " + modelo);
             }
 
-            var padTeste = InputSystem.AddDevice<Gamepad>();
-            try
-            {
-                secondPad = padTeste;
-                IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
-                Verificar21(secondPlayer != null && secondPlayer != player &&
-                    secondCamera != null && secondCamera != followCamera,
-                    "P2 sem jogador próprio ou segunda câmera");
-            }
-            finally
-            {
-                if (secondPlayer != null) StopSplitScreen();
-                InputSystem.RemoveDevice(padTeste);
-            }
-            Verificar21(secondPlayer == null && secondCamera == null, "desmontagem da tela dividida incompleta");
+            ValidarTelaDividida07NoPlayer();
 
             var lazer = ValidarDia22NoPlayer();
             while (lazer.MoveNext()) yield return lazer.Current;
@@ -173,6 +159,104 @@ namespace CostaLivre
 
             Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
             Application.Quit(0);
+        }
+
+        private void ValidarTelaDividida07NoPlayer()
+        {
+            var teclado = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var pad = InputSystem.AddDevice<Gamepad>();
+            bool orientacao = HarborMenu.DuplaLadoALado;
+            Rect telaInteira = followCamera.rect;
+            float escala = Time.timeScale;
+            bool retomou = false;
+            try
+            {
+                duplaP1Teclado = true;
+                secondPad = pad;
+                IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
+                Verificar21(secondPlayer != null && secondPlayer != player &&
+                    secondCamera != null && secondCamera != followCamera,
+                    "Dia07: P2 sem corpo ou câmera próprios");
+                var vinculos = controls.devices;
+                Verificar21(vinculos.HasValue && vinculos.Value.Count == 2 &&
+                    vinculos.Value[0] is Keyboard && vinculos.Value[1] is Mouse,
+                    "Dia07: controle de P2 vazou para as ações do P1");
+                foreach (bool ladoALado in new[] { false, true })
+                {
+                    HarborMenu.DefinirOrientacaoDaDupla(ladoALado);
+                    AplicarVistaDaDupla();
+                    var p1 = followCamera.rect;
+                    var p2 = secondCamera.rect;
+                    Verificar21(!p1.Overlaps(p2) &&
+                        p1.width * p1.height == .5f && p2.width * p2.height == .5f &&
+                        Mathf.Min(p1.xMin, p2.xMin) == 0f && Mathf.Max(p1.xMax, p2.xMax) == 1f &&
+                        Mathf.Min(p1.yMin, p2.yMin) == 0f && Mathf.Max(p1.yMax, p2.yMax) == 1f &&
+                        (ladoALado ? p1.xMax == p2.xMin : p2.yMax == p1.yMin),
+                        "Dia07: divisão incompleta, invertida ou sobreposta");
+                }
+
+                var pessoaP2 = secondPlayer;
+                InputSystem.DisableDevice(pad);
+                Verificar21(AtualizarControlesLocais() && ControlesInterrompidos && Time.timeScale == 0f &&
+                    secondPlayer == pessoaP2 && duplaP1Teclado && primeiroPad == null,
+                    "Dia07: perda do controle não isolou a dupla corretamente");
+                InputSystem.EnableDevice(pad);
+                InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState()
+                    .WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.South));
+                InputSystem.Update();
+                Verificar21(!ControleEmRepouso(pad) && AtualizarControlesLocais() && ControlesInterrompidos,
+                    "Dia07: A pressionado liberou a sessão");
+                InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState());
+                InputSystem.Update();
+                Verificar21(ControleEmRepouso(pad), "Dia07: controle não voltou a neutro");
+                if (Application.isFocused && !aplicativoSuspenso)
+                {
+                    Verificar21(AtualizarControlesLocais() && !ControlesInterrompidos &&
+                        secondPlayer == pessoaP2 && secondPad == pad && duplaP1Teclado && Time.timeScale == escala,
+                        "Dia07: retomada não preservou dupla ou relógio");
+                    retomou = true;
+                }
+            }
+            finally
+            {
+                if (secondPlayer != null) StopSplitScreen();
+                InputSystem.RemoveDevice(pad);
+                InputSystem.RemoveDevice(mouse);
+                InputSystem.RemoveDevice(teclado);
+                HarborMenu.DefinirOrientacaoDaDupla(orientacao);
+            }
+            Verificar21(secondPlayer == null && secondCamera == null && followCamera.rect == telaInteira &&
+                !controls.devices.HasValue && !ControlesInterrompidos && Time.timeScale == escala,
+                "Dia07: encerramento não restaurou câmera, controles ou relógio");
+            var padP1 = InputSystem.AddDevice<Gamepad>();
+            var padP2 = InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                primeiroPad = padP1;
+                secondPad = padP2;
+                IniciarDupla(player.transform.position + Vector3.right * 2f, fallback: true);
+                var vinculos = controls.devices;
+                Verificar21(vinculos.HasValue && vinculos.Value.Count == 1 && vinculos.Value[0] == padP1,
+                    "Dia07: dupla de controles não reservou P1");
+                InputSystem.DisableDevice(padP1);
+                Verificar21(AtualizarControlesLocais() && ControlesInterrompidos && secondPad == padP2 &&
+                    primeiroPad != padP2, "Dia07: perda de P1 roubou o controle do P2");
+                InputSystem.EnableDevice(padP1);
+                if (Application.isFocused && !aplicativoSuspenso)
+                    Verificar21(AtualizarControlesLocais() && !ControlesInterrompidos &&
+                        primeiroPad == padP1 && secondPad == padP2 && Time.timeScale == escala,
+                        "Dia07: reconexão de P1 trocou a titularidade dos controles");
+            }
+            finally
+            {
+                if (secondPlayer != null) StopSplitScreen();
+                InputSystem.RemoveDevice(padP2);
+                InputSystem.RemoveDevice(padP1);
+            }
+            Verificar21(followCamera.rect == telaInteira && !controls.devices.HasValue && Time.timeScale == escala,
+                "Dia07: dupla de controles deixou câmera ou entrada em estado residual");
+            Debug.Log("COSTA_DIA07_RUNTIME_OK: duas orientações, teclado+controle, dois controles, pausa e desmontagem; retomada com foco=" + retomou);
         }
 
         private static void ValidarMissoesEAtividades06NoPlayer()

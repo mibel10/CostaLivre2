@@ -15,6 +15,13 @@ namespace CostaLivre
         private static bool duplaLadoALado = PlayerPrefs.GetInt("CostaDuplaLadoALado", 0) == 1;
         internal static bool DuplaLadoALado => duplaLadoALado;
 
+        internal static void DefinirOrientacaoDaDupla(bool ladoALado)
+        {
+            duplaLadoALado = ladoALado;
+            PlayerPrefs.SetInt("CostaDuplaLadoALado", ladoALado ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -598,9 +605,7 @@ namespace CostaLivre
                         duplaLadoALado ? L("Split: side by side", "Tela: lado a lado") :
                             L("Split: stacked", "Tela: uma em cima"), false, foco: 7865))
                 {
-                    duplaLadoALado = !duplaLadoALado;
-                    PlayerPrefs.SetInt("CostaDuplaLadoALado", duplaLadoALado ? 1 : 0);
-                    PlayerPrefs.Save();
+                    DefinirOrientacaoDaDupla(!duplaLadoALado);
                 }
                 float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
                 if (profissoes != null || estudioCriativo != null)

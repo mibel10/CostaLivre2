@@ -71,7 +71,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 ## Fase 8 — Operação Final (05–10/02/2027)
 - [x] 05/02: auditoria de código e correções em bancada. [Relatório e limites](docs/auditoria-dia-05.md).
 - [x] 06/02: missões e atividades verificadas em bancada e Player Linux headless. [Evidência e limites](docs/validacao-dia-06.md).
-- [ ] 07/02: testar multiplayer e tela dividida.
+- [ ] 07/02: multiplayer validado em rede local e tela dividida em Player Linux sem janela; falta sessão real entre aparelhos e controles físicos. [Evidência e roteiro](docs/validacao-dia-07.md).
 - [ ] 08/02: builds finais e compatibilidade.
 - [ ] 09/02: bugs críticos e congelamento de funcionalidades.
 - [ ] 10/02: Release Candidate, trailer e relatório final.

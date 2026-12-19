@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 07/02 — Multiplayer e tela dividida
+- Rede: 177/177 cenários, 116 retomadas e relay local com 14 quadros aprovados.
+- Player Linux sem janela: duas orientações, teclado/mouse e controle, par de controles simulados, pausa, retomada e desmontagem aprovados. Cinco compilações de referência sem erros.
+- [Evidência e roteiro](docs/validacao-dia-07.md). Ainda falta validar sessão online e controles físicos em aparelhos, com builds da mesma revisão.
+
 ## 06/02 — Missões e atividades
 - Corrigida a baliza fantasma do Criador de Corridas (`4bb6bb9`) e restaurados projetos/bancadas de missões, diretor, replay e pagamentos.
 - Player Linux real sem janela, com DLL de jogo recompilada em cópia da #99: 16 aberturas carregadas, nove atividades e retomada de corrida aprovadas. Bancadas: 32 percursos de campanha, 23/23 cenários de sessão e cinco perfis de referência.

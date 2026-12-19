@@ -1,5 +1,8 @@
 # PENDENCIAS — Costa Livre 2
 
+## Multiplayer e tela dividida em aparelhos (07/02)
+- Repetir [o roteiro do Dia 07](docs/validacao-dia-07.md) com builds da mesma revisão: sessão privada entre aparelhos, retorno à mesma sala, dois controles físicos, orientação e HUD. A bancada, o relay local e as câmeras no Player Linux sem janela passaram; sem confirmação de crossplay ou FPS.
+
 ## Campanha e atividades em aparelhos (06/02)
 - O Player Linux headless passou, com a DLL atual testada em recursos da build #99. Retestar a revisão atual empacotada com saída por tela, som e controle físico. Não substituir uma campanha jogada por 16 aberturas carregadas.
 - Usar um save de teste: falhar/retomar, concluir três finais, repetir nove entradas de lazer e testar a baliza de corrida criada depois de pausa, retorno por outro dispositivo e quadros longos. Confirmar saldo e progresso, sem duplicação. Usar também as sessões do Dia 07.

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaSomDeConducao.cs" Link="CostaSomDeConducao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaAudioMix.cs" Link="CostaAudioMix.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaFeelConfig.cs" Link="CostaFeelConfig.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaClimaVisual.cs" Link="CostaClimaVisual.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaVehicle.Dinamica.cs" Link="CostaVehicle.Dinamica.cs" />

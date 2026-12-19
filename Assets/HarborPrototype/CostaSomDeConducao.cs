@@ -54,6 +54,40 @@ namespace CostaLivre
             _ => new(.74f, .45f, 1f, .12f, .72f)
         };
 
+        internal enum Gravacao { Rua, Esportivo, Moto, Pesado }
+
+        internal static Gravacao FamiliaSonora(Estilo estilo) => estilo switch
+        {
+            Estilo.Cruiser or Estilo.StreetBike or Estilo.Flecha => Gravacao.Moto,
+            Estilo.Caminhao or Estilo.Guincho or Estilo.Ambulancia or Estilo.Kombi => Gravacao.Pesado,
+            Estilo.Super or Estilo.Track or Estilo.Vento or Estilo.Voluta or Estilo.Vertice or
+                Estilo.Arraia or Estilo.Furia or Estilo.Corvo or Estilo.Falcao => Gravacao.Esportivo,
+            _ => Gravacao.Rua
+        };
+
+        // A rua e o carro do jogador compartilham a identidade, não o
+        // estado do motor. Tráfego usa só a rotação aparente e um loop.
+        internal static (float Tom, float Ganho, float Posicao) Passagem(Estilo estilo, float velocidade)
+        {
+            var perfil = Perfil(estilo);
+            float v = Normal(velocidade);
+            return (perfil.Base + v * (.39f + .72f * perfil.Faixa),
+                perfil.Ganho * (.68f + .44f * v), perfil.Posicao);
+        }
+
+        // Ganhos nas gravações já carregadas de vento e trânsito. Pontos
+        // entre bairros voltam suavemente ao leito da orla.
+        internal static (float Vento, float Rua) Bairro(float z, float calado, float antutu, float vice)
+        {
+            static float Peso(float distancia)
+            {
+                float t = Normal(1f - (Math.Abs(distancia) - 22f) / 62f);
+                return t * t * (3f - 2f * t);
+            }
+            float c = Peso(z - calado), a = Peso(z - antutu), v = Peso(z - vice);
+            return (1f - .10f * c - .22f * a + .21f * v, 1f + .15f * c + .22f * a - .20f * v);
+        }
+
         internal readonly struct AfinacaoDeEscape
         {
             internal readonly float Tom, Presenca, Filtro, Lado;

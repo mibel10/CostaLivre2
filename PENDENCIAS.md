@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Mix e áudio no Player (01/02)
+- Comparar em áudio do próprio jogo: passar por Santa Luz, Calado, Antutu e Vice, incluindo chuva, túnel, pausa, retorno e deslocamento rápido. Conferir vento, tráfego e conversa sem degrau de volume.
+- Dirigir e ouvir de fora uma moto (incluindo Flecha), caminhão e esportivo; testar entrada, troca de carro e carregamento lento da amostra. Checar falas de missão/Vivox sobre aceleração e efeitos, e alertas sem fala; conferir sliders no zero, fones e alto-falante de celular/TV. A bancada confere parâmetros e PCM, não o som final do aparelho.
+
 ## Interface em aparelho e TV (31/01)
 - Android: arrastar câmera ao lado do HUD superior em dois recortes e escalas, verificar que minimapa/chat/gesto do sistema não viram câmera e repetir volante + pedal + câmera com layout canhoto/personalizado. Conferir garagem e pausa sem herdar dedos da partida.
 - Xbox: testar direcional e analógico direito na capa, pausa, opções e confirmação de saída 2P em 720p/1080p com margens de TV. Conferir texto PT/EN, alto contraste e retorno de foco. Bancada usa entrada e coordenadas simuladas; não substitui controle físico nem TV.

@@ -10,6 +10,36 @@ void Exigir(bool ok, string caso)
     casos++;
 }
 
+Mix.Testar(Exigir);
+Exigir(FamiliaSonora(Style.Flecha) == Gravacao.Moto && FamiliaSonora(Style.Furia) == Gravacao.Esportivo &&
+    FamiliaSonora(Style.Corvo) == Gravacao.Esportivo && FamiliaSonora(Style.Caminhao) == Gravacao.Pesado &&
+    FamiliaSonora(Style.Compact) == Gravacao.Rua, "famílias e amostras corretas");
+foreach (var estilo in Enum.GetValues<Style>())
+{
+    var anterior = Passagem(estilo, 0);
+    for (int passo = 1; passo <= 100; passo++)
+    {
+        var som = Passagem(estilo, passo / 100f);
+        Exigir(som.Tom > anterior.Tom && som.Ganho > anterior.Ganho &&
+            som.Posicao == Perfil(estilo).Posicao && som.Tom < 1.95f && som.Ganho < 1.35f,
+            "passagem suave e emissor consistente");
+        anterior = som;
+    }
+    Exigir(Passagem(estilo, float.NaN) == Passagem(estilo, 0), "passagem rejeita velocidade inválida");
+}
+var assinaturaAnterior = Bairro(-20, 265, 495, 721);
+for (int z = -19; z <= 900; z++)
+{
+    var novo = Bairro(z, 265, 495, 721);
+    Exigir(novo.Vento is >= .77f and <= 1.22f && novo.Rua is >= .79f and <= 1.23f &&
+        Math.Abs(novo.Vento - assinaturaAnterior.Vento) < .007f && Math.Abs(novo.Rua - assinaturaAnterior.Rua) < .007f,
+        "mistura geográfica contínua sem saltos de ganho");
+    assinaturaAnterior = novo;
+}
+Exigir(Bairro(float.NaN, 265, 495, 721) == (1f, 1f) && Bairro(360, 265, 495, 721) == (1f, 1f) &&
+    Bairro(721, 265, 495, 721).Vento > Bairro(495, 265, 495, 721).Vento &&
+    Bairro(495, 265, 495, 721).Rua > Bairro(721, 265, 495, 721).Rua, "assinaturas e região neutra");
+
 void Conferir(in CostaSomDeConducao som)
 {
     Exigir(som.Marcha is >= 0 and <= 5 && som.Carga is >= 0 and <= 1, "faixa da transmissão");

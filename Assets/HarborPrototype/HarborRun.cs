@@ -5005,7 +5005,9 @@ namespace CostaLivre
             bool fala = closeShot || overlay == FieldOverlay.Campaign || AudioDePrimeiroPlano;
             AtualizarPerseguicaoDaHistoria(!quiet && !closeShot && !aplicativoSuspenso &&
                 football == null && minigames?.BlocksWorld != true && !session.UsesChaosRounds, heat, fala);
-            ganhoDeFundo = CostaAudioMix.PriorizarFala(fala, Time.unscaledDeltaTime);
+            ganhoDeFundo = CostaAudioMix.PriorizarFala(fala, Time.unscaledDeltaTime,
+                closeShot || overlay == FieldOverlay.Campaign || vozFrete?.Falando == true ||
+                vivoxVoice?.FalandoAgora == true);
             bool gameplay = !quiet && !aplicativoSuspenso;
             score.Update(CostaAudioMix.GanhoLocalDaMusica,
                 inMenu && !pauseMenu && !worldLoading && !aplicativoSuspenso && !pausedForFocus && Application.isFocused,

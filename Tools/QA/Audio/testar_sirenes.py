@@ -58,6 +58,7 @@ class HarborRun
     class Sessao { public bool Online; }
     bool photoActive;
     void SuspenderLanterna() {}
+    void EncerrarBoliche22() {}
     void InterromperPtt() {}
 
     void Foco(bool focused)

@@ -36,6 +36,7 @@ class HarborRun
     readonly Voz vozFrete = new();
     bool photoActive;
     void SuspenderLanterna() {}
+    void EncerrarBoliche22() {}
     void InterromperPtt() {}
     class Farol { public void Suspender() {} }
     class Voz { public void Pausar(bool p) {} }

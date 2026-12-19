@@ -35,7 +35,7 @@ namespace CostaLivre
         private static readonly AudioMixerGroup[] Grupos = new AudioMixerGroup[Nomes.Length];
         private static AudioMixer mixer;
         private static bool carregado, sujo;
-        private static float foco = 1f;
+        private static float foco = 1f, focoDeFala = 1f;
         private static int avisados;
         private static CostaConversasAmbientes conversas = new();
 
@@ -47,7 +47,7 @@ namespace CostaLivre
         private static void Reiniciar()
         {
             carregado = false;
-            foco = 1f;
+            foco = focoDeFala = 1f;
             avisados = 0;
             conversas = new();
             mixer = null;
@@ -117,25 +117,40 @@ namespace CostaLivre
         {
             Canal.Musica or Canal.Radio => valor * ganho,
             Canal.Ambiente => valor * (.2f + .8f * ganho),
+            Canal.Veiculos => valor * (.53f + .47f * ganho),
+            Canal.Efeitos => valor * (.77f + .23f * ganho),
             _ => valor
         };
 
-        internal static float PriorizarFala(bool fala, float dt)
+        internal static float PriorizarFala(bool prioridadeDeFundo, float dt, bool vozEmDestaque)
         {
-            float novo = Transicao(foco, fala, dt);
-            if (novo == foco) return foco;
+            float novo = Transicao(foco, prioridadeDeFundo, dt);
+            float novaFala = Transicao(focoDeFala, vozEmDestaque, dt);
+            bool mudouFundo = novo != foco, mudouFala = novaFala != focoDeFala;
             foco = novo;
+            focoDeFala = novaFala;
+            // Um alerta pode baixar a música/rua, mas não reduz o seu
+            // próprio canal de efeitos. Só fala/cena reduz motores e efeitos.
             if (mixer != null && !sujo)
             {
-                AplicarCanal((int)Canal.Musica, "MusicVolume");
-                AplicarCanal((int)Canal.Ambiente, "AmbienceVolume");
+                if (mudouFundo)
+                {
+                    AplicarCanal((int)Canal.Musica, "MusicVolume");
+                    AplicarCanal((int)Canal.Ambiente, "AmbienceVolume");
+                }
+                if (mudouFala)
+                {
+                    AplicarCanal((int)Canal.Veiculos, "VehiclesVolume");
+                    AplicarCanal((int)Canal.Efeitos, "EffectsVolume");
+                }
             }
             return foco;
         }
 
         private static void AplicarCanal(int i, string parametro)
         {
-            float nivel = ComFoco((Canal)i, Niveis[i], foco);
+            Canal canal = (Canal)i;
+            float nivel = ComFoco(canal, Niveis[i], canal is Canal.Veiculos or Canal.Efeitos ? focoDeFala : foco);
             if (!mixer.SetFloat(parametro, Decibeis(nivel, MargemDb[i])) && (avisados & (1 << i)) == 0)
             {
                 avisados |= 1 << i;

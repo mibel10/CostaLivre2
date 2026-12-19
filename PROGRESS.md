@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 01/02 — Polimento do áudio
+- Calado, Antutu e Vice têm novas assinaturas no balanço das camadas já existentes de vento e trânsito. A mistura muda gradualmente pela posição, preservando chuva/abrigo e o ambiente neutro entre cidades. Não acrescenta fonte, arquivo de áudio, raycast ou atualização por objeto.
+- Tráfego e carro do jogador usam a mesma família de gravação: rua, esportivo, moto ou pesado. Passagens usam o timbre e a posição próprios do veículo; a Flecha vai para o banco de motos. Se uma gravação não chegar, a moto do jogador pode continuar com a síntese existente sem tocar um loop de carro.
+- A fala em primeiro plano baixa moderadamente os motores e efeitos no mixer, além do tratamento já existente de música, rádio e ambiente. Alerta sem fala não abafa o próprio canal de efeitos. A volta ao nível anterior é gradual, sem alterar volumes gravados.
+- 195.947 verificações de motores e mixer simulado, 174.000 amostras PCM da paisagem, cinco suítes de QA de efeitos, sirenes, chuva, pausas e conversa, e cinco perfis de compilação C#. Nenhuma build ou audição do Unity Player; medir clareza e níveis finais em hardware.
+
 ## 31/01 — Interface Android e Xbox
 - A área livre de câmera acima dos botões no Android agora acompanha a largura real do minimapa e dos medidores. Sobram laterais para arrastar em vez de uma faixa central fixa; bordas de gesto, coluna de chat, botões e analógico mantêm prioridade. Sem mover controles personalizados ou alterar a sensibilidade.
 - O direcional do Xbox considera a área ocupada por cada botão já escalado, não só o centro. Escolhe primeiro um alvo no mesmo trilho visual, mantendo navegação geométrica quando não há correspondente. O atalho do analógico direito no rodapé ficou mais legível. Confirmação e seleção continuam separadas; teclado/mouse mantêm a regra anterior.

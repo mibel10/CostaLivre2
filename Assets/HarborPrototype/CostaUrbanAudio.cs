@@ -66,6 +66,7 @@ namespace CostaLivre
         private Vector3 pontoDaConversa;
         private Vector3 bairros, alvosDosBairros;
         private float densidadeDaRua, alvoDaRua, proximaAmostraDaZona;
+        private Vector2 assinaturaRegional = Vector2.one, assinaturaDesejada = Vector2.one;
         private float proximaAgua;
         private Vector3 margem, ultimaZona;
         private readonly CostaEffects effects;
@@ -130,16 +131,20 @@ namespace CostaLivre
             if (veiculo == null)
                 return null;
             int perfil = PerfilDeMotor(veiculo.VisualStyle);
-            if (perfil == 3) return clips[3];
-            return clips[perfil] != null && clips[perfil].loadState == AudioDataLoadState.Loaded
-                ? clips[perfil] : clips[2];
+            AudioClip principal = clips[perfil];
+            if (principal != null && principal.loadState == AudioDataLoadState.Loaded)
+                return principal;
+            // Para uma moto, a reserva sintetizada do controlador é melhor
+            // que tocar o loop de um carro esperando carregar.
+            AudioClip reserva = perfil == 3 ? null : clips[2];
+            return reserva != null && reserva.loadState == AudioDataLoadState.Loaded ? reserva : null;
         }
 
-        internal static int PerfilDeMotor(CostaVehicle.Style estilo) => estilo switch
+        internal static int PerfilDeMotor(CostaVehicle.Style estilo) => CostaSomDeConducao.FamiliaSonora(estilo) switch
         {
-            CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => 3,
-            CostaVehicle.Style.Super or CostaVehicle.Style.Track or CostaVehicle.Style.Vento or
-                CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Arraia => 9,
+            CostaSomDeConducao.Gravacao.Moto => 3,
+            CostaSomDeConducao.Gravacao.Pesado => 2,
+            CostaSomDeConducao.Gravacao.Esportivo => 9,
             _ => 8
         };
 
@@ -192,9 +197,13 @@ namespace CostaLivre
                 alvosDosBairros = ZonasDaRua(player, margem);
                 paisagem.Amostrar(player, margem, night, rain, now);
                 alvoDaRua = CityDensity(player);
+                var regiao = CostaSomDeConducao.Bairro(player.z, CostaCity.Districts[0].Center,
+                    CostaCity.Districts[1].Center, CostaCity.Districts[2].Center);
+                assinaturaDesejada = new Vector2(regiao.Vento, regiao.Rua);
             }
             float transicaoRegional = 1f - Mathf.Exp(-2.8f * dt);
             bairros = Vector3.Lerp(bairros, alvosDosBairros, transicaoRegional);
+            assinaturaRegional = Vector2.Lerp(assinaturaRegional, assinaturaDesejada, transicaoRegional);
             densidadeDaRua = Mathf.Lerp(densidadeDaRua, alvoDaRua, transicaoRegional);
             float passagem = space.TransmissaoExterior;
             bool cabine = localCar != null && !localCar.IsBike;
@@ -213,8 +222,8 @@ namespace CostaLivre
             float arrasto = localCar != null && activity > .55f && !palcoOcupado
                 ? CostaCameraViaria.Vento(localCar.Speed, localCar.IsBike) : 0f;
             AfinarVento(arrasto, blend);
-            MixBed(wind, bedPresence * (vento * gust + arrasto * .21f) * passagem, blend);
-            MixBed(streets, bedPresence * rua * dayTraffic * passagem, blend);
+            MixBed(wind, bedPresence * (vento * gust * assinaturaRegional.x + arrasto * .21f) * passagem, blend);
+            MixBed(streets, bedPresence * rua * assinaturaRegional.y * dayTraffic * passagem, blend);
             AtualizarChuva(rain, Mathf.Max(abrigoDaChuva, 1f - passagem), cabine, bedPresence, blend);
             paisagem.Atualizar(bedPresence, passagem, cabine, prioridade || palcoOcupado ||
                 heat > 0 || activity < .65f || combatBlend > .18f, rain, dt, now, sintese != null);
@@ -571,19 +580,13 @@ namespace CostaLivre
                 return;
 
             float speed = Mathf.Clamp01(Mathf.Abs(car.Speed) / Mathf.Max(1f, car.TopSpeed * .74f));
-            bool rear = car.VisualStyle is CostaVehicle.Style.Kombi or CostaVehicle.Style.Arraia
-                or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Super or CostaVehicle.Style.Track;
-            Vector3 point = car.Root.TransformPoint(new Vector3(0, .61f, car.IsBike ? 0 : rear ? -1.23f : .87f));
-            float baseDoMotor = car.VisualStyle switch
-            {
-                CostaVehicle.Style.Arraia => .78f, CostaVehicle.Style.Kombi => .61f,
-                CostaVehicle.Style.Compact => .85f, _ => car.IsBike ? .76f : .71f
-            };
+            var timbre = CostaSomDeConducao.Passagem(car.VisualStyle, speed);
+            Vector3 point = car.Root.TransformPoint(new Vector3(0f, .61f, timbre.Posicao));
             float distancia = keep ? Vector3.Distance(point, jogador) : -1f;
             float passagem = keep ? EfeitoDePassagem(motor.DistanciaAnterior, distancia, Time.unscaledDeltaTime) : 1f;
             motor.DistanciaAnterior = distancia;
-            float rotacao = (baseDoMotor + speed * (car.IsBike ? .72f : .83f)) * passagem;
-            float gain = motor.Gain * (.71f + speed * .41f);
+            float rotacao = timbre.Tom * passagem;
+            float gain = motor.Gain * timbre.Ganho;
             int escape = car.NivelDeEscape;
             if (escape > 0)
             {

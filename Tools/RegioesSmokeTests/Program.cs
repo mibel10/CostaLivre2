@@ -181,6 +181,50 @@ for (int i = 0; i < pontos.Length; i++)
     Exigir(ponto.Y + .285f >= 0 && ponto.Y + .285f <= .57f, "A bacia não levanta muro de 3 m");
     Exigir(ponto.X*ponto.X + ponto.Z*ponto.Z <= 3.35f * 3.35f + .0001f, "Piso livre externamente");
 }
+// A fila de produção sobrevive a fatias de 30/60/144 FPS, com peças
+// frias, reaproveitadas e operações que excedem sozinhas o orçamento.
+foreach (bool leve in new[] { true, false })
+foreach (int fps in new[] { 30, 60, 144 })
+foreach (double custa in new[] { .0002, .001, .007 })
+{
+    const int total = 96;
+    var indice = new Grade(total);
+    for (int i = 0; i < total; i++) indice.Adicionar(0, i * .1f, 0f, 0f, 1024);
+    var fila = new Plano();
+    fila.Iniciar(indice, new Janela(a, default, false), 0f, 1024 * total);
+    Aguardar(fila);
+    Exigir(fila.Confirmar(indice) && fila.Entradas == total, "Fila de montagem fracionada");
+    int realizadas = 0, quadro = 0;
+    while (fila.Entradas > 0)
+    {
+        double inicio = quadro++ / (double)fps, agora = inicio;
+        var fatia = new CostaOrcamentoExterior.Fatia(inicio, leve);
+        int antes = realizadas, frias = 0;
+        while (fila.Entradas > 0 && fatia.PodeContinuar(agora))
+        {
+            int id = fila.EspiarEntrada();
+            bool fria = id % 3 != 2;
+            Exigir(id == realizadas && fila.EspiarEntrada() == id, "Espiar não consome nem reordena");
+            if (fria && !fatia.PodeMontarFrio)
+            {
+                Exigir(fila.EspiarEntrada() == id, "Adiar sem retirar a montagem");
+                break;
+            }
+            Exigir(fila.ProximaEntrada() == id, "Consome uma única montagem");
+            fatia.Registrar(fria);
+            frias += fria ? 1 : 0;
+            realizadas++;
+            agora += custa;
+        }
+        Exigir(realizadas > antes && frias <= (leve ? 1 : 2), "Progresso e teto de combinações frias");
+        if (custa > .0025) Exigir(realizadas - antes == 1, "Não empilha sobre operação lenta");
+    }
+    Exigir(realizadas == total && quadro <= total, "Todos os mesmos lotes chegam ao fim");
+}
+var janelaInvalida = new CostaOrcamentoExterior.Fatia(10d, true);
+janelaInvalida.Registrar(false);
+Exigir(!janelaInvalida.PodeContinuar(double.NaN) && !janelaInvalida.PodeContinuar(9d),
+    "Relógio inválido não libera trabalho adicional");
 IndiceCompacto.Testar(Exigir);
 StreamingEmRepouso.Testar(Exigir);
 ReservaDeSalas.Testar(Exigir);

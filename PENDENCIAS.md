@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Streaming do mapa no Player (23/01)
+- Repetir a volta do Dia 22 no i5/HD 4400 com as mesmas opções; comparar os picos, inclusive primeira passagem e retorno. Em Development Build, separar Costa.City.Exterior.Combine, Costa.City.Exterior.Upload e Costa.City.Interior.Dress. As fatias não interrompem uma chamada nativa lenta no meio.
+- Em Android, PC e Xbox, conferir aparição de detalhes ao dirigir, depois de teleporte e em tela dividida com as duas câmeras distantes. Entrar no hospital e no banco em ambos os perfis e verificar decoração, elevador e continuidade. Em uma sala real, repetir transição de bairro e uso de interior com host e convidado. Ainda não medido no Player.
+
 ## Profiling de CPU/GPU no Player (22/01)
 - Em nova build, repetir o mesmo trajeto na HD 4400 com as mesmas opções. Usar o laudo por trecho para selecionar os pontos de investigação. Se os picos persistirem, coletar o Profiler em build de desenvolvimento, sem Deep Profiling, observando os marcadores CL2, o coletor de lixo, o carregamento e as filas CPU/GPU. A execução com o Profiler não é comparável em FPS à build de produção.
 - Repetir a coleta em Android físico, Linux e Xbox Dev Mode quando houver builds. Sem nova medição, não declarar melhoria nem 60 FPS.

@@ -203,6 +203,7 @@ namespace CostaLivre
             internal int Entradas => entrada.Count;
             internal int Saidas => saida.Count;
             internal int SetoresVisitados { get; private set; }
+            internal int EspiarEntrada() => entrada[0].Id;
             internal int ProximaEntrada() => CostaOrcamentoExterior.Retirar(entrada, Ordem).Id;
             internal int ProximaSaida() => CostaOrcamentoExterior.Retirar(saida, Ordem).Id;
             internal void Cancelar() => cancelado = true;

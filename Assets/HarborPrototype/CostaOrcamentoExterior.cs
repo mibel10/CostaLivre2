@@ -58,6 +58,31 @@ namespace CostaLivre
             fila[pai] = item;
         }
 
+        // Tempo cooperativo: só despacha a próxima operação entre chamadas da Unity.
+        // A primeira tem passagem garantida, mas uma mesclagem individual pode
+        // ultrapassar a meta. Não descarte a cabeça da fila quando acabar a fatia.
+        internal struct Fatia
+        {
+            private readonly double inicio, segundos;
+            private readonly int limiteFrios;
+            private int executados, frios;
+            internal Fatia(double inicio, bool leveOuPressao)
+            {
+                this.inicio = inicio;
+                segundos = leveOuPressao ? .0015 : .0025;
+                limiteFrios = leveOuPressao ? 1 : 2;
+                executados = frios = 0;
+            }
+            internal bool PodeContinuar(double agora) => executados == 0 ||
+                (double.IsFinite(agora) && agora >= inicio && agora - inicio < segundos);
+            internal bool PodeMontarFrio => frios < limiteFrios;
+            internal void Registrar(bool frio)
+            {
+                executados++;
+                if (frio) frios++;
+            }
+        }
+
         internal static bool PodeMontar(long bytes, long saldo, bool perto, bool estrito)
             => bytes <= saldo || perto && !estrito;
 

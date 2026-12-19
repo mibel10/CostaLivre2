@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 23/01 — Streaming assíncrono do mapa
+- O planejador regional existente continua fora da thread da cena nos lotes grandes. A montagem exterior agora usa uma fatia cooperativa de 1,5 ms em hardware leve/sob pressão e 2,5 ms nos demais, com no máximo uma ou duas combinações novas por quadro de gameplay, respectivamente. Checagem entre operações; o custo de uma única combinação pode exceder a meta. Operações adiadas continuam na fila por prioridade. Reserva, duas câmeras e descarte emergencial preservados.
+- Interiores separam mobília, eletrônicos, espelhos e exposição em quadros distintos mesmo no perfil alto. Os detalhes de cada perfil e a geometria de colisão continuam iguais. Marcadores separam mesclagem e upload da malha para investigação.
+- 39.747 verificações de regiões/navegação, incluindo 18 cenários de orçamento da fila; 29 testes Python e cinco compilações C# de referência. Sem build Unity ou novo FPS em aparelho.
+
 ## 22/01 — Profiling de CPU/GPU
 - Linha de base real no Windows, i5-4210U/HD 4400, 4 GB, D3D11, 960×540 e escala 50%: 41,4 FPS em 30 s, P95 de 47,0 ms, P99 de 109,4 ms, pico de 1.027,5 ms e 57 quadros de pelo menos 50 ms. CPU ocupada/GPU de 17,1/14,2 ms em médias amostradas, não no pico. Aproximadamente 1.552 draw calls por quadro; houve quatro coletas de geração 0, sem leitura dos bytes de GC. Uma segunda volta foi relatada como semelhante, sem arquivo. Nenhuma atribuição do pico ao disco, CPU, GPU ou GC a partir disso.
 - Exportação v2 mantém compatibilidade e inclui CPU, GPU, draw calls e bytes de GC por trecho com cobertura explícita. O laudo aceita arquivos antigos e recusa somas incompatíveis; a meta de redução de draw calls não é validada com cobertura parcial. Marcadores no Profiler separam atualização, observadores, exterior e moradores; sem mudança de qualidade ou gameplay.

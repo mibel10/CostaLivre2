@@ -13,6 +13,8 @@ namespace CostaLivre
     internal sealed class CostaExteriorStreaming
     {
         private static readonly ProfilerMarker CriarMarcador = new("Costa.City.Exterior.Create");
+        private static readonly ProfilerMarker CombinarMarcador = new("Costa.City.Exterior.Combine");
+        private static readonly ProfilerMarker EnviarMarcador = new("Costa.City.Exterior.Upload");
         private static readonly ProfilerMarker SoltarMarcador = new("Costa.City.Exterior.Evict");
         private const int MaxFontesPorParte = 96;
         private const float Intervalo = .16f;
@@ -512,9 +514,13 @@ namespace CostaLivre
             if (!planoValido) return;
             // Sempre revalidar na posição corrente. Na troca de câmera, a fila antiga
             // não pode desmontar o segundo jogador nem criar lote que ficou para trás.
+            bool maquinaLeve = PlataformaLeve || HarborGraphics.PerfilLeveDoLauncher || SystemInfo.systemMemorySize <= 4096;
+            var fatia = new CostaOrcamentoExterior.Fatia(Time.realtimeSinceStartupAsDouble,
+                maquinaLeve || memoria || pressao > 0);
             int limiteSaidas = excedeuOrcamento ? 12 : 2;
             for (int i = 0; i < limiteSaidas && atual.Saidas > 0; i++)
             {
+                if (!memoria && !fatia.PodeContinuar(Time.realtimeSinceStartupAsDouble)) break;
                 Parte p = partes[atual.ProximaSaida()];
                 if (p.Pai == null || p.Visual == null) continue;
                 Vector3 centro = p.Pai.TransformPoint(p.Centro);
@@ -522,19 +528,31 @@ namespace CostaLivre
                 if (!liberarEmEmergencia && (janela.Imediata(centro.x, centro.z, p.Raio) ||
                     bytesResidentes <= orcamento && janela.Quer(centro.x, centro.z, p.Raio, true))) continue;
                 Soltar(p, limiteReserva, vagas, teto);
+                fatia.Registrar(false);
             }
             // Destroy é adiado pela Unity; não combine novas malhas no mesmo quadro de recuperação.
             if (memoria && excedeuOrcamento) return;
             int montagens = memoria || pressao > 1 ? 1 : PlataformaLeve ? 3 : 6;
             for (int i = 0; i < MaxRevalidacoes && atual.Entradas > 0; ++i)
             {
-                Parte p = partes[atual.ProximaEntrada()];
-                if (p.Pai == null || p.Visual != null) continue;
+                if (!fatia.PodeContinuar(Time.realtimeSinceStartupAsDouble)) break;
+                Parte p = partes[atual.EspiarEntrada()];
+                if (p.Pai == null || p.Visual != null)
+                {
+                    atual.ProximaEntrada();
+                    continue;
+                }
                 Vector3 centro = p.Pai.TransformPoint(p.Centro);
                 bool perto = janela.Imediata(centro.x, centro.z, p.Raio);
                 if (!janela.Quer(centro.x, centro.z, p.Raio, false) ||
                     !CostaOrcamentoExterior.PodeMontar(p.BytesEstimados, orcamento - bytesResidentes, perto, memoria))
+                {
+                    atual.ProximaEntrada();
                     continue;
+                }
+                bool frio = p.Malha == null;
+                if (frio && !fatia.PodeMontarFrio) break;
+                atual.ProximaEntrada();
                 if (recentes.Remove(p))
                 {
                     bytesRetidos -= p.BytesEstimados;
@@ -544,6 +562,7 @@ namespace CostaLivre
                 Montar(p);
                 bytesResidentes += p.BytesEstimados;
                 grade.Montou(p.Id, agora);
+                fatia.Registrar(frio);
                 if (--montagens == 0) break;
             }
 
@@ -618,8 +637,10 @@ namespace CostaLivre
                     {
                         if (p.IndiceLongo)
                             mesh.indexFormat = IndexFormat.UInt32;
-                        mesh.CombineMeshes(p.Fontes);
-                        mesh.UploadMeshData(true);
+                        using (CombinarMarcador.Auto())
+                            mesh.CombineMeshes(p.Fontes);
+                        using (EnviarMarcador.Auto())
+                            mesh.UploadMeshData(true);
                     }
                     catch
                     {

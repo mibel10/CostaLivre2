@@ -390,7 +390,7 @@ namespace CostaLivre
             loading = null;
         }
 
-        private IEnumerator Dress(Building building, int level, bool fracionar)
+        private IEnumerator Dress(Building building, int level, bool economico)
         {
             CostaInteriorPlan p = building.Plan;
             RoomSet room = building.Rooms[level];
@@ -430,7 +430,7 @@ namespace CostaLivre
             {
                 for (int lote = 0; lote < 3; ++lote)
                 {
-                    if (fracionar && lote > 0) yield return null;
+                    if (lote > 0) yield return null;
                     MontarExposicaoDoBanco(room, p, lote);
                 }
                 yield break;
@@ -445,7 +445,7 @@ namespace CostaLivre
             Vector3 chair = p.Chair(level);
             Decor(room, "Upholstered back", chair + new Vector3(0,.56f,.27f), new(.64f,.64f,.12f), p.Accent);
             Decor(room, "Chair frame", chair + Vector3.up * .09f, new(.56f,.18f,.53f), Metal);
-            if (fracionar) yield return null;
+            yield return null;
             Vector3 screen = p.Computer(level) + new Vector3(.54f,1.28f,.61f);
             Decor(room, "Base do monitor", screen + new Vector3(0,-.25f,0), new(.254f,.185f,.169f), Metal);
             Decor(room, "Computer panel", screen, new(.48f,.33f,.09f), Metal);
@@ -454,7 +454,7 @@ namespace CostaLivre
             Decor(room, "Keyboard", screen + new Vector3(0,-.3275f,-.20f), new(.30f,.025f,.10f), Metal);
             if (p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment or CostaInteriorPlan.Use.Hospital)
             {
-                if (fracionar) yield return null;
+                yield return null;
                 Vector3 mirror = new(p.Right - .188f, p.Y(level) + 1.53f, p.Front + p.Depth * .30f);
                 Decor(room, "Mirror frame", mirror, new Vector3(.06f, 1.15f, 1.24f), Metal);
                 room.Mirror = art.Mirrors?.Install(room.Visuals, room.Visuals.InverseTransformPoint(mirror + Vector3.left * .042f),
@@ -468,7 +468,7 @@ namespace CostaLivre
                 Furnish(room, p, level, true);
                 // Acessórios só na sala detalhada; Decor usa a raiz descartável
                 // do andar. No celular/perfil leve não cria renderers extras.
-                if (!fracionar && (p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment))
+                if (!economico && (p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment))
                 {
                     Vector3 cama = FurnitureAt(p, level, true);
                     for (int lado = -1; lado <= 1; lado += 2)

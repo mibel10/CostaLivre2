@@ -1,6 +1,7 @@
 """Confere a saída de build antes do upload. Não assina nem executa o jogo."""
 import argparse
 import stat
+import struct
 from pathlib import Path
 from urllib.parse import unquote
 from xml.etree import ElementTree
@@ -121,6 +122,36 @@ def nomes_appx(partes):
     return indice
 
 
+def validar_player_unity_appx(appx, carga, manifesto):
+    # WinMD expõe metadados, não contém o motor. Valide a DLL real e o
+    # registro usado na ativação WinRT antes que o pacote chegue ao console.
+    nome = "UnityPlayer.dll"
+    dll = entrada(carga, nome)
+    with appx.open(dll) as fluxo:
+        dos = fluxo.read(64)
+        exigir(len(dos) == 64 and dos[:2] == b"MZ", f"Cabeçalho MZ inválido: {nome}")
+        offset = int.from_bytes(dos[60:64], "little")
+        exigir(64 <= offset <= min(dll.file_size - 26, 1024 * 1024),
+               f"Cabeçalho PE inválido: {nome}")
+        fluxo.seek(offset)
+        assinatura, maquina, tamanho, flags, formato = struct.unpack("<4sH14xHHH", fluxo.read(26))
+        exigir(assinatura == b"PE\0\0" and maquina == 0x8664 and formato == 0x20B
+               and tamanho >= 112 and offset + 24 + tamanho <= dll.file_size
+               and flags & 0x2002 == 0x2002,
+               f"Não é uma DLL PE32+ x64 válida: {nome}")
+
+    registros = []
+    for extensao in manifesto.iterfind(".//{*}Extension"):
+        if extensao.get("Category") != "windows.activatableClass.inProcessServer":
+            continue
+        for servidor in extensao.findall("{*}InProcessServer"):
+            for classe in servidor.findall("{*}ActivatableClass"):
+                if classe.get("ActivatableClassId") == "UnityPlayer.AppCallbacks":
+                    registros.append([p.text for p in servidor.findall("{*}Path")])
+    exigir(len(registros) == 1 and registros[0] == [nome],
+           f"Manifesto precisa registrar UnityPlayer.AppCallbacks para {nome} exatamente uma vez.")
+
+
 def xbox(pasta):
     # A CI gera SideloadOnly, sem bundle. VCLibs e outras dependências não são o jogo.
     conferir_pasta(pasta, upload_direto=True)
@@ -146,6 +177,7 @@ def xbox(pasta):
             nome = app.get("Executable", "").replace("\\", "/")
             with appx.open(entrada(carga, nome)) as fluxo:
                 imagem_nativa(fluxo, nome, "PE64")
+        validar_player_unity_appx(appx, carga, doc)
         exigir(appx.testzip() is None, "Integridade do ZIP do Xbox falhou.")
 
 

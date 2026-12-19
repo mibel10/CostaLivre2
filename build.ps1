@@ -182,6 +182,12 @@ function Build-XboxUwp {
             ForEach-Object { Join-Path $_.FullName "x64\signtool.exe" } |
             Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
         if (-not $signtool) { throw "SignTool x64 não encontrado no Windows SDK." }
+        $packageArgs = @{
+            PackagePath = $packages[0].FullName
+            MakeAppx = Join-Path (Split-Path -Parent $signtool) 'makeappx.exe'
+            ProjectVersionPath = Join-Path $PSScriptRoot 'ProjectSettings/ProjectVersion.txt'
+        }
+        & (Join-Path $PSScriptRoot '.github/scripts/complete-uwp-appx.ps1') @packageArgs
 
         $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $publisher `
             -CertStoreLocation "Cert:\CurrentUser\My" -HashAlgorithm SHA256

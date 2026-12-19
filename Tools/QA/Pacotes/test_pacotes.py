@@ -2,6 +2,7 @@
 import os
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -24,6 +25,19 @@ def elf(arm=False):
 
 
 PE = b'MZ' + bytes(58) + (64).to_bytes(4, "little") + b'PE\0\0\x64\x86'
+
+
+def dll_pe(maquina=0x8664, flags=0x2002):
+    cab = bytearray(256)
+    cab[:64] = PE[:64]
+    struct.pack_into("<4sH14xHHH", cab, 64, b"PE\0\0", maquina, 112, flags, 0x20B)
+    return bytes(cab)
+
+
+UNITY_REG = (b'<Extensions><Extension Category="windows.activatableClass.inProcessServer">'
+             b'<InProcessServer><Path>UnityPlayer.dll</Path>'
+             b'<ActivatableClass ActivatableClassId="UnityPlayer.AppCallbacks" ThreadingModel="both"/>'
+             b'</InProcessServer></Extension></Extensions>')
 
 
 class Pacotes(unittest.TestCase):
@@ -66,8 +80,9 @@ class Pacotes(unittest.TestCase):
         return {'AppxBlockMap.xml': b'blocos', 'AppxSignature.p7x': b'teste',
                 'AppxManifest.xml': b'<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">'
                 b'<Identity Name="CostaLivre2" ProcessorArchitecture="x64"/>'
-                b'<Applications><Application Executable="Costa Livre 2.exe"/></Applications></Package>',
-                'Costa Livre 2.exe': PE}
+                b'<Applications><Application Executable="Costa Livre 2.exe"/></Applications>'
+                + UNITY_REG + b'</Package>',
+                'Costa Livre 2.exe': PE, 'UnityPlayer.dll': dll_pe()}
 
     def test_chamada_cli_quatro_alvos(self):
         self.desktop('Windows')
@@ -232,6 +247,34 @@ class Pacotes(unittest.TestCase):
         self.gravar_zip(self.apk, conteudo)
         with self.assertRaisesRegex(ValueError, 'ARM64'):
             validar.validar(self.raiz, 'Android')
+
+    def test_xbox_sem_dll_mesmo_com_metadados_winmd(self):
+        dados = self.criar_xbox()
+        dados['UnityPlayer.winmd'] = dados.pop('UnityPlayer.dll')
+        self.gravar_zip(self.appx, dados)
+        with self.assertRaisesRegex(ValueError, 'UnityPlayer.dll'):
+            validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_dll_nativa_x64_obrigatoria(self):
+        for dll in (dll_pe(0xaa64), dll_pe(flags=2), b'vinte', PE, b''):
+            with self.subTest(dll=dll[:8]):
+                dados = self.criar_xbox()
+                dados['UnityPlayer.dll'] = dll
+                self.gravar_zip(self.appx, dados)
+                with self.assertRaisesRegex(ValueError, 'UnityPlayer.dll'):
+                    validar.validar(self.raiz, 'Xbox')
+
+    def test_xbox_appcallbacks_deve_apontar_um_unico_player(self):
+        for registro in (b'', UNITY_REG + UNITY_REG,
+                         UNITY_REG.replace(b'<Path>UnityPlayer.dll</Path>', b'<Path>GameAssembly.dll</Path>'),
+                         UNITY_REG.replace(b'InProcessServer>', b'OutOfProcessServer>'),
+                         UNITY_REG.replace(b'windows.activatableClass.inProcessServer', b'outro')):
+            with self.subTest(registro=registro):
+                dados = self.criar_xbox()
+                dados['AppxManifest.xml'] = dados['AppxManifest.xml'].replace(UNITY_REG, registro)
+                self.gravar_zip(self.appx, dados)
+                with self.assertRaisesRegex(ValueError, 'UnityPlayer.AppCallbacks'):
+                    validar.validar(self.raiz, 'Xbox')
 
     def test_xbox_nao_confundir_com_dependencia(self):
         self.criar_xbox()

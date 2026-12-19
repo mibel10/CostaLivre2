@@ -53,7 +53,7 @@ function Assert-BaselibX64([string]$Path) {
     }
 }
 
-$script:UwpPlayerFiles = @('baselib.dll.lib', 'baselib.dll', 'UnityPlayer.winmd')
+$script:UwpPlayerFiles = @('baselib.dll.lib', 'baselib.dll', 'UnityPlayer.winmd', 'UnityPlayer.dll')
 
 function Assert-NativeDllX64([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)
@@ -126,6 +126,7 @@ function Assert-UwpPlayerFiles([string]$Directory) {
     Assert-BaselibX64 (Join-Path "$Directory" 'baselib.dll.lib')
     Assert-NativeDllX64 (Join-Path "$Directory" 'baselib.dll')
     Assert-UnityPlayerWinmd (Join-Path "$Directory" 'UnityPlayer.winmd')
+    Assert-NativeDllX64 (Join-Path "$Directory" 'UnityPlayer.dll')
 }
 
 function Install-UwpPlayerFiles([string]$Source, [string]$Destination) {
@@ -205,7 +206,8 @@ function Get-UwpRuntimeFiles([string]$Version, [string]$Output) {
                     $relative = $path.Substring($prefix.Length)
                     if ($relative -in @('Players/UAP/il2cpp/x64/Master/baselib.dll',
                         'Players/UAP/il2cpp/x64/Master/baselib.dll.lib',
-                        'Players/UAP/il2cpp/x64/Master/UnityPlayer.winmd')) { continue }
+                        'Players/UAP/il2cpp/x64/Master/UnityPlayer.winmd',
+                        'Players/UAP/il2cpp/x64/Master/UnityPlayer.dll')) { continue }
                     # Só binários de distribuição x64 nos dois diretórios permitidos.
                     if ($relative -notmatch '^(?:External/[a-z0-9_-][a-z0-9_.-]*/x64|Players/UAP/il2cpp/x64/Master)/[a-z0-9_-][a-z0-9_.-]*\.dll$' -or
                         $relative -match '/\.{1,2}/') {
@@ -285,10 +287,10 @@ function Copy-UwpPlayerFromGameCiImage([string]$Version, [string]$Destination, [
                 New-Item -ItemType Directory -Path (Split-Path -Parent "$target") -Force | Out-Null
                 Move-Item -LiteralPath (Join-Path "$stage" "$relative") -Destination "$target" -Force
             }
-            Write-Host "Baselib DLL, biblioteca e UnityPlayer.winmd UWP x64/Master da imagem GameCI $Version instaladas no host."
+            Write-Host "Player UWP x64/Master da imagem GameCI $Version instalado no host (inclui UnityPlayer.dll)."
             return
         }
-        throw "Conjunto baselib.dll.lib, baselib.dll e UnityPlayer.winmd UWP x64/Master incompleto nos dois layouts da imagem $image."
+        throw "Conjunto do player UWP x64/Master, incluindo UnityPlayer.dll, incompleto nos dois layouts da imagem $image."
     }
     finally {
         try {
@@ -321,7 +323,7 @@ if (-not (Test-Path -LiteralPath "$installedExe" -PathType Leaf)) {
         }
         Assert-UwpPlayerFiles "$containerDest"
         Assert-UwpRuntimes "$metro" $required
-        Write-Host "Baselib DLL, biblioteca e UnityPlayer.winmd UWP x64/Master validados no host."
+        Write-Host "Player UWP x64/Master validado no host (inclui UnityPlayer.dll)."
         exit 0
     } else {
         throw "Instalação Unity $version não encontrada em $unity nem em $hubUnity. A verificação/reparo dos arquivos do player UWP x64/Master não foi executado."
@@ -334,7 +336,7 @@ if (-not (Test-UwpPlayerFiles "$dest")) {
     # Nunca misture arquivos de dois layouts, configurações, arquiteturas ou editores.
     $source = Join-Path "$il2cpp" 'Master/x64'
     if (-not (Test-UwpPlayerFiles "$source")) {
-        throw "Conjunto baselib.dll.lib, baselib.dll e UnityPlayer.winmd UWP x64/Master incompleto na instalação Unity $version."
+        throw "Conjunto do player UWP x64/Master, incluindo UnityPlayer.dll, incompleto na instalação Unity $version."
     }
     $stage = Join-Path "$il2cpp" ("uwp-player-{0}.tmp" -f [guid]::NewGuid())
     try {
@@ -349,4 +351,4 @@ if (-not (Test-UwpPlayerFiles "$dest")) {
     }
 }
 Assert-UwpPlayerFiles "$dest"
-Write-Host "Baselib DLL, biblioteca e UnityPlayer.winmd UWP x64/Master validados na instalação Unity $version."
+Write-Host "Player UWP x64/Master validado na instalação Unity $version (inclui UnityPlayer.dll)."

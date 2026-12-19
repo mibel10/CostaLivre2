@@ -193,9 +193,11 @@ namespace CostaLivre
                     throw new InvalidOperationException("Voltar não deve abrir uma sala escolhida por código"));
                 painel.AttachSession(s);
                 Verificar(painel.TentarVoltarMesmaSala(), "pedido voluntário volta à mesma instância após expirar a reserva");
+                l.AceitarNovaVaga(1);
                 l.Esperar(() => s.Online, "nova vaga na sala original", 410);
                 Verificar(s.Local.id >= proximo && l.retornos[1] == 0 && s.idInstancia == l.Host.idInstancia,
                     "vaga nova só ao escolher voltar, sem fingir retomada de estado");
+                painel.Release();
             }
 
             using (var l = new Laboratorio(2))

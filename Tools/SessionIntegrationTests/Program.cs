@@ -27,6 +27,7 @@ namespace CostaLivre
             Rodar("linklauncher", CostaOnlinePanel.TestarLinksDoLauncher);
             Rodar("argslauncher", CostaOnlinePanel.TestarArgumentosDoLauncher);
             Rodar("retomada", TestarRetomadaDaSala);
+            Rodar("ultimaBalsa", TestarBalsaDaSala);
             Rodar("vagasvisuais", TestarVagasVisuais);
             if (Array.IndexOf(filtro, "vagasvisuaisLotes") >= 0)
                 Rodar("vagasvisuaisLotes", () => TestarVagasVisuais(true));

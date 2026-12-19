@@ -103,6 +103,7 @@ namespace CostaLivre
             }
 
             internal int Id(int i) => ids[i];
+            internal void AceitarNovaVaga(int i) => ids[i] = 0;
             internal Peer Par(int i) => Host.peers.Single(p => p.Ready && p.Pose.id == ids[i]);
             internal int Indice(string chave) => Array.FindIndex(ids, id => Host.peers.Any(p =>
                 p.Ready && p.Pose.id == id && p.ResumeKey == chave));

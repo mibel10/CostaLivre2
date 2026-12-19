@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 56; // Colisões e pontos navegáveis do remake do mapa; não misturar com a planta anterior.
+        internal const int Protocol = 57; // Missão e atividades da dupla no estado confirmado pelo anfitrião.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -288,6 +288,7 @@ namespace CostaLivre
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
             public EntregaOrlaVista entregaOrla;
+            public CostaDupla.Vista vistaDupla;
             public bool caixaFesta;
             public int naufragio;
             public float arMergulho;
@@ -443,6 +444,7 @@ namespace CostaLivre
             public CostaCampaignExecution.State campaignAuthority;
             public int grupoHistoria, cenaHistoria, votoHistoria, atorHistoria;
             public EntregaOrlaVista entregaOrla;
+            public CostaDupla.Vista vistaDupla;
             public bool caixaFesta;
             public int naufragio;
             public float arMergulho;
@@ -1019,7 +1021,7 @@ namespace CostaLivre
         internal void Leave()
         {
             explicitLeave = true;
-            EsquecerSalaAnterior();
+            if (!Online || Hosting) EsquecerSalaAnterior();
             migrationAt = -1f;
             Dispose();
             status = L("Left session.", "Você saiu da sessão.");
@@ -1590,6 +1592,7 @@ namespace CostaLivre
                     && frame.sinalEvento is >= 0 and <= CostaRondaUrbana.Entregue or CostaRondaUrbana.Recebido
                     ? frame.sinalEvento : 0;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
+                DuplaNaSala = VistaDaDuplaValida(frame.vistaDupla) ? frame.vistaDupla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
                 ClubeDaSessao = frame.clube;
@@ -2214,6 +2217,7 @@ namespace CostaLivre
                 AtualizarGolpes(now);
                 AtualizarProjeto(now);
                 AtualizarEntregaOrla(now);
+                AtualizarDuplaDaSala(now, elapsed);
             }
             foreach (Peer peer in peers)
                 if (peer.Ready && peer.Pose.ejetado) AvancarEjecao(peer, delta, now);
@@ -2378,6 +2382,7 @@ namespace CostaLivre
                 EnviarHistoriaEmGrupo(peer, snapshot, now);
                 snapshot.cashTokens = SaquesPara(peer);
                 snapshot.entregaOrla = VistaEntregaOrla(peer, now);
+                snapshot.vistaDupla = VistaDaDupla(peer);
                 snapshot.caixaFesta = peer.CaixaFesta;
                 SnapshotNaufragio(peer, snapshot, now);
                 snapshot.estiloCasa = peer.Account.estiloCasa;
@@ -2883,6 +2888,12 @@ namespace CostaLivre
                     break;
                 case "projeto_usar":
                     InteragirProjeto(peer, now);
+                    break;
+                case "dupla_entrar":
+                    InscreverNaDupla(peer, msg.index, now);
+                    break;
+                case "dupla_acao":
+                    AcaoDaDupla(peer, msg, now);
                     break;
                 case "entrega_orla":
                     InteragirEntregaOrla(peer, msg, now);
@@ -4732,6 +4743,8 @@ namespace CostaLivre
             ResetCargoEvent();
             LimparAtividadesDaSala();
             LimparEntregaOrla();
+            LimparDuplaDaSala();
+            DuplaNaSala = null;
             ResetTravessia();
             clubeHost = new CostaSede.Configuracao();
             ClubeDaSessao = null;

@@ -36,7 +36,7 @@ namespace CostaLivre
             public int weapons;
             public int properties;
             public int estiloCasa, estiloGaragem;
-            public bool naufragioConcluido;
+            public bool naufragioConcluido, ultimaBalsaConcluida;
             public int ultimoFrete;
             public long ultimoFreteGravadoEmUtc;
             public long ultimoFreteOrdemGravacao;

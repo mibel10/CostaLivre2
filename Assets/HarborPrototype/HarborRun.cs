@@ -2581,8 +2581,10 @@ namespace CostaLivre
             Vector3 observador = player != null ? player.transform.position : followCamera.transform.position;
             float temporal = Mathf.Max(online ? session.TemporalDaOrla : 0f, eventosMundo != null ? eventosMundo.IntensidadeTemporal : 0f);
             AtualizarCenarioMare(online);
-            if (temporalCampanhaMare > .01f)
-                weather = weather.ComTemporalDaCampanha(temporalCampanhaMare);
+            float temporalBalsa = TemporalDaBalsa ? .86f : 0f;
+            float temporalRoteiro = Mathf.Max(temporalCampanhaMare, temporalBalsa);
+            if (temporalRoteiro > .01f)
+                weather = weather.ComTemporalDaCampanha(temporalRoteiro);
             // No multiplayer preservamos a aderência comum definida pelo relógio
             // da sala; chuva local e de roteiro não alteram a simulação da rede.
             bool rede = online || session?.Hosting == true || session?.Connecting == true;
@@ -2974,6 +2976,7 @@ namespace CostaLivre
                     caixaDoNaufragio.SetActive(mostrarCaixa);
                 AtualizarPlacarDaOrla();
                 ApresentarAtividadesDaSala();
+                ApresentarDuplaNoMundo();
                 if (returnToFootballRoom)
                 {
                     if (session.Online)
@@ -3267,6 +3270,7 @@ namespace CostaLivre
             UpdatePlayFeedback();
             if (AtualizarUltimoDeposito()) return;
             UpdateSplitScreen();
+            AtualizarDuplaLocal();
             AtualizarRachaLocal();
             AtualizarCarga21();
             AtualizarGuinchoReal();
@@ -3514,6 +3518,8 @@ namespace CostaLivre
                 UsarComercio()) return;
             if (!travaDeAcaoAPe && (interaction || vehicleKey.WasPressedThisFrame()) && UsarUltimoFrete())
                 return;
+            if (interaction && UsarDupla(0))
+                interaction = false;
             if (interaction && UsarEntregaOrla())
                 interaction = false;
             if (interaction && TentarComprarImovelDaSala())
@@ -6526,6 +6532,7 @@ namespace CostaLivre
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
             hud?.LimparAvisos();
+            EncerrarDuplaLocal();
             interiorNotice = "";
             interiorNoticeUntil = 0;
             CancelarAtividadesCriadas23();
@@ -7493,7 +7500,9 @@ namespace CostaLivre
             string sala = StatusDaSala();
             string prova = StatusDaProva();
             string temporada = StatusTemporada();
+            VistaDuplaNoHud(out string dicaDupla, out bool objetivoDupla);
             if (fugaCoop.Length > 0) objective = fugaCoop;
+            else if (objetivoDupla) objective = dicaDupla;
             else if (tutorialDaBalsaAtivo)
                 objective = ObjetivoTutorialDaBalsa();
             else if (AberturaAtiva)
@@ -7569,7 +7578,7 @@ namespace CostaLivre
                 objective = StatusUltimoFrete();
 
             Vector3 position = player.transform.position;
-            string prompt = tutorialDaBalsaAtivo ? L("Pause · Skip tutorial", "Pausa · Pular tutorial") : InteractionPrompt(position, missionLocation ?? position);
+            string prompt = !objetivoDupla && dicaDupla.Length > 0 ? dicaDupla : tutorialDaBalsaAtivo ? L("Pause · Skip tutorial", "Pausa · Pular tutorial") : InteractionPrompt(position, missionLocation ?? position);
             string dicaLoja = DicaRouboDeLojaP1();
             if (dicaLoja.Length > 0)
                 prompt = prompt.Length == 0 || soloLootSite >= CostaRobberies.LegacySites ? dicaLoja : $"{prompt} · {dicaLoja}";
@@ -7631,7 +7640,7 @@ namespace CostaLivre
                 };
                 notice = textoConducao.Nitro(ativo, car.NitroCharge, atalho);
             }
-            float clock = tutorialDaBalsaAtivo ? (treinoDaBalsa.Atrasado ? -1f : treinoDaBalsa.Restante) : rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
+            float clock = objetivoDupla ? VistaDupla().segundos : tutorialDaBalsaAtivo ? (treinoDaBalsa.Atrasado ? -1f : treinoDaBalsa.Restante) : rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : chamado.Ativo ? chamado.Pagar ? -1f : chamado.Segundos
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
@@ -7657,7 +7666,7 @@ namespace CostaLivre
         {
             Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? MissionLocation();
-            Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
+            Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaDupla(0) ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.

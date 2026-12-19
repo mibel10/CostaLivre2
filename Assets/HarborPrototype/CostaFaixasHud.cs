@@ -53,6 +53,63 @@ namespace CostaLivre
             bool acao, bool aviso) => y + 27f + alturaObjetivo +
                 (acao ? 42f : 0f) + (aviso ? 35f : 0f) <= limite;
 
+        // Reservar por medida real, não por uma altura fixa que quebra
+        // com traduções, teclas longas ou quando o objetivo ocupa duas linhas.
+        internal static float TopoDaAcao(float fimObjetivo) => Math.Max(62f, fimObjetivo + 5f);
+
+        internal static float AlturaDaAcao(float topo, float limite, float desejada) =>
+            Math.Clamp(limite - topo, 0f, Math.Max(0f, desejada));
+
+        // Um único aviso importante pendente. Entradas transitórias (trânsito,
+        // nitro etc.) não acumulam, e repetir o mesmo texto não estende o prazo.
+        internal struct Avisos
+        {
+            private string atual, pendente, ultimaEntrada;
+            private double ate, pendenteAte;
+            private int prioridadeAtual, prioridadePendente;
+
+            internal string Apresentar(string entrada, int prioridade, double agora)
+            {
+                entrada ??= "";
+                if (pendente != null && agora >= pendenteAte) pendente = null;
+                bool mudou = !string.Equals(ultimaEntrada, entrada, StringComparison.Ordinal);
+                ultimaEntrada = entrada;
+
+                if (entrada.Length > 0 && prioridade == 2 && prioridadeAtual < 2)
+                {
+                    if (pendente == entrada) pendente = null;
+                    return Trocar(entrada, prioridade, agora);
+                }
+                if (agora < ate && !string.IsNullOrEmpty(atual))
+                {
+                    if (mudou && entrada != atual && entrada != pendente && entrada.Length > 0 && prioridade > 0 &&
+                        (pendente == null || prioridade >= prioridadePendente))
+                    {
+                        pendente = entrada;
+                        prioridadePendente = prioridade;
+                        pendenteAte = agora + 3.5;
+                    }
+                    return atual;
+                }
+                if (pendente != null && prioridadePendente >= prioridade)
+                {
+                    string proximo = pendente;
+                    pendente = null;
+                    return proximo == atual ? atual : Trocar(proximo, prioridadePendente, agora);
+                }
+                if (entrada == atual) return atual;
+                return Trocar(entrada, prioridade, agora);
+            }
+
+            private string Trocar(string texto, int prioridade, double agora)
+            {
+                atual = texto;
+                prioridadeAtual = prioridade;
+                ate = agora + (texto.Length == 0 ? 0d : prioridade == 2 ? 1.8 : 1.25);
+                return texto;
+            }
+        }
+
         internal static int Segundos(float tempo) => tempo >= 0 && float.IsFinite(tempo)
             ? (int)Math.Min(Math.Ceiling(tempo), int.MaxValue) : -1;
     }

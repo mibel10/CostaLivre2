@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 30/01 — HUD, notificações, GPS e interfaces
+- O mapa grande e o HUD principal passaram a usar a mesma ordem de destinos. Uma etapa obrigatória mantém a linha da rota; a marcação manual é preservada e o mapa explica que ela fica em espera. Sem etapa obrigatória, o GPS manual continua no comando. O ponto de interação e os destinos independentes do segundo jogador não mudam.
+- Melhorada a leitura da próxima curva: segmentos de caminho antigo durante recálculo não viram orientação, mudanças verticais bruscas não são tratadas como curvas de rua, e a dica de curva some enquanto se mira. O marcador continua visível quando não há rota válida.
+- O HUD retém um aviso importante que compete com outro e dá prioridade a erros sobre notificações comuns; a reserva é única e expira, sem fila de avisos de nitro/trânsito. No Android a interação é medida com seu ícone e vem antes da notificação, sem invadir a faixa de controles. Objetivo muito comprido pode ser limitado para preservar a interação e o relógio.
+- 315.585 verificações de radar/composição, 628.862 de controles/HUD e 78 do diagnóstico; 10.000 repetições sem alocação gerenciada na bancada de avisos. Não foi gerada build nem feita inspeção visual no Unity Player.
+
 ## 29/01 — Polimento dos menus
 - Capa com Campanha e Modo livre lado a lado, mantendo Continuar como atalho do último modo. Modo livre abre o mapa de escolha de bairro diretamente; mapa indica que não há missão obrigatória e explica se a partida estiver indisponível. Os atalhos dividem a mesma linha, sem reduzir altura dos botões.
 - Voltar no mapa inicial e nas partidas salvas retorna à tela de origem, Capa ou Campanha. B/Esc bloqueia a confirmação de controle, teclado e toque no mesmo quadro e não aciona o atalho principal; edição de slider continua sendo cancelada antes de sair. As ações principais da pausa mantêm o mesmo identificador de foco ao mudar posição ou legenda.

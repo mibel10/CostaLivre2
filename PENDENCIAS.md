@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## GPS, avisos e HUD no jogo (30/01)
+- No modo livre, trocar rapidamente o marcador, dirigir por esquinas, entrar num prédio e usar elevador. Em tutorial, frete, fuga e atividade criada, abrir o mapa com marcador manual salvo; confirmar que o passo obrigatório é a rota principal e o marcador volta quando terminar a atividade. Conferir P1/P2 nos dois recortes sem cruzar rotas.
+- No Android, sobrepor objetivo de duas linhas, relógio urgente, aviso e interação. Repetir em PT/EN, com notch e escala grande. Conferir ícones de toque/teclado/controle; repetir pausas longas, retorno de sessão, foco e falhas seguidas para validar leitura e expiração de avisos. Usar build nova, não os pacotes anteriores do Dia 28.
+
 ## Inspeção dos menus no jogo (29/01)
 - Abrir Capa → Modo livre e Campanha → Modo livre com partida nova, em andamento e indisponível. Confirmar bairros, treino opcional e retorno à tela de entrada. Conferir Voltar e seleção de partida, sem alterar progresso ao cancelar.
 - Na pausa solo, online e 2P, voltar de Opções/Equipamento e conferir foco. Testar A+B, Enter+Esc, edição de slider e usar mouse, teclado, toque e pad alternadamente. Verificar PT/EN em janela pequena, Android e TV com alto contraste/redução de movimento. Verificar que o jogo não congela uma sala ao abrir a pausa.

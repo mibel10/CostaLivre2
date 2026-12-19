@@ -6444,6 +6444,9 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            hud?.LimparAvisos();
+            interiorNotice = "";
+            interiorNoticeUntil = 0;
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
             CancelarCeu22();
@@ -7232,10 +7235,11 @@ namespace CostaLivre
                 string tituloCriativo = !prioridadeCriativa ? null : MissaoCriada23Ativa
                     ? L("Created mission · next objective", "Missão criada · próximo objetivo")
                     : L("Custom race · next gate", "Corrida criada · próximo ponto");
-                cityMap.DrawFull(player.transform.position, MapHeading, AlvoCriativo23 ?? MissionLocation(), closeOverlay,
+                var rotaNoMapa = RotaVisualDaPartida(RooftopCheckpoint(session.RooftopRace));
+                cityMap.DrawFull(player.transform.position, MapHeading, rotaNoMapa.Obrigatorio, rotaNoMapa.Missao, closeOverlay,
                     !CenaLocalIsolada && CampanhaAtual != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
                     CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas),
-                    tituloObjetivo: tituloCriativo, priorizarObjetivo: prioridadeCriativa,
+                    tituloObjetivo: tituloCriativo, mostrarGps: !tutorialDaBalsaAtivo,
                     achados: PodeConsultarAchados24 ? AbrirCadernoDosAchados24 : null);
                 return;
             }
@@ -7382,16 +7386,10 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? MissionLocation();
-            Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
-            // MissionLocation omite a campanha com GPS manual para não interferir
-            // na interação. Repor seu ponto apenas como informação visual.
-            Vector3? pontoDaMissao = missionLocation ??
-                (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
-            var navegacao = tutorialDaBalsaAtivo ? CostaRadar.Destinos(obrigatorio, null, null) :
-                CostaRadar.Destinos(obrigatorio, cityMap.Waypoint, pontoDaMissao);
+            var rotaVisual = RotaVisualDaPartida(parkourCheckpoint);
+            Vector3? missionLocation = rotaVisual.Interacao;
+            var navegacao = CostaRadar.Destinos(rotaVisual.Obrigatorio,
+                tutorialDaBalsaAtivo ? null : cityMap.Waypoint, rotaVisual.Missao);
             Vector3? destination = navegacao.Principal;
             string objective = "";
             string fugaCoop = ObjetivoFugaDaSala();
@@ -7453,7 +7451,7 @@ namespace CostaLivre
                     : L("Chaos · ", "Caos · ") + CostaSession.ChaosRuleName(chaos.rule);
             else if (sideJobs != null && sideJobs.Active)
                 objective = sideJobs.HudStatus;
-            else if (cityMap.Waypoint.HasValue)
+            else if (navegacao.Gps)
                 objective = cityMap.WaypointTitle;
             else if (DestinoLinha02.HasValue)
                 objective = ObjetivoLinha02();
@@ -7504,7 +7502,9 @@ namespace CostaLivre
             }
             string notice = session.Online ? session.CurrentNotice
                 : robberies.Notice.Length > 0 ? robberies.Notice : jobs.Notice;
-            if (notice.Length == 0 && Time.unscaledTime < interiorNoticeUntil)
+            if (Time.unscaledTime < interiorNoticeUntil && (notice.Length == 0 ||
+                CostaHudTexto.ClassificarAviso(interiorNotice) == CostaHudTexto.TipoAviso.Erro &&
+                CostaHudTexto.ClassificarAviso(notice) != CostaHudTexto.TipoAviso.Erro))
                 notice = interiorNotice;
             if (notice.Length == 0)
                 notice = venues.Notice;
@@ -7553,6 +7553,21 @@ namespace CostaLivre
             }
             if (!inMenu && overlay == FieldOverlay.None && duoSystem.WheelOpen)
                 duoSystem.DrawWheel(jobs?.Account?.duo);
+        }
+
+        // Painel do mapa e HUD usam a mesma prioridade, sem alterar a
+        // posição de interação nem o estado da missão/GPS.
+        private (Vector3? Interacao, Vector3? Obrigatorio, Vector3? Missao) RotaVisualDaPartida(Vector3? parkourCheckpoint)
+        {
+            Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
+                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? MissionLocation();
+            Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
+                AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
+            // MissionLocation omite a campanha com GPS manual para não interferir
+            // na interação. Repor seu ponto apenas como informação visual.
+            Vector3? pontoDaMissao = missionLocation ??
+                (!CampanhaPrincipalPausada && CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
+            return (missionLocation, obrigatorio, tutorialDaBalsaAtivo ? null : pontoDaMissao);
         }
 
         private CostaHudConducao textoConducao;

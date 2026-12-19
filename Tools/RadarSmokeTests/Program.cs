@@ -221,3 +221,51 @@ for (int i=0; i<64; i++)
 }
 Console.WriteLine($"{contagem - antesRumo} verificações do indicador de jogador, bússola e dois atlas passaram.");
 Console.WriteLine($"Total: {contagem} verificações .NET. Não é uma captura da Unity.");
+
+int antesPolimento = contagem;
+foreach (float topo in new[] { 0f, 27f, 64f, 101f, 142f, 203f })
+foreach (float limite in new[] { 45f, 64f, 104f, 173f, 204f, 280f })
+foreach (float acao in new[] { 0f, 30f, 55f, 120f })
+{
+    float y = TopoDaAcao(topo);
+    float espaco = AlturaDaAcao(y, limite, acao);
+    Verificar(y >= 62 && y >= topo + 5 && espaco >= 0 && espaco <= acao &&
+        (espaco == 0 || y + espaco <= limite), "ação não invade HUD ou área de toque");
+    if (limite - y >= acao)
+        Verificar(espaco == acao, "não cortar uma ação que cabe inteira");
+}
+
+foreach (int pontos in new[] { 0, 1, 2, 96 })
+foreach (float origem in new[] { -1f, 0f, 25f, 624.99f, 625f, 625.01f, float.NaN, float.PositiveInfinity })
+foreach (float destino in new[] { -1f, 0f, 3.99f, 4f, 4.01f, 64f, float.NaN, float.PositiveInfinity })
+    Verificar(CostaRadar.RotaUtilizavel(pontos, origem, destino) == (pontos >= 2 &&
+        origem >= 0 && origem <= 625 && destino >= 0 && destino <= 4), "rota antiga/ausente não pode indicar curva");
+Verificar(CostaRadar.MudancaVertical(3, 4) && CostaRadar.MudancaVertical(-3, 0) &&
+    !CostaRadar.MudancaVertical(3, 100) && !CostaRadar.MudancaVertical(1.8f, 9),
+    "lembrar do piso sem bloquear subidas normais");
+
+Avisos notificacoes = default;
+Verificar(notificacoes.Apresentar("Obras", 0, 0) == "Obras", "aviso normal imediato");
+Verificar(notificacoes.Apresentar("Concluído", 1, .2) == "Obras", "sucesso aguarda leitura");
+Verificar(notificacoes.Apresentar("Nitro", 0, .3) == "Obras", "contexto não vira fila");
+Verificar(notificacoes.Apresentar("Falhou", 2, .4) == "Falhou", "erro tem prioridade");
+Verificar(notificacoes.Apresentar("Falhou", 2, 1.9) == "Falhou", "não sumir no meio");
+Verificar(notificacoes.Apresentar(null, 0, 2.21) == "Concluído", "sucesso breve não sumiu atrás de erro");
+Verificar(notificacoes.Apresentar("Nitro", 0, 3) == "Concluído", "terminar a leitura");
+Verificar(notificacoes.Apresentar("Nitro", 0, 3.5) == "Nitro", "repetição não prolongou o sucesso");
+Verificar(notificacoes.Apresentar(null, 0, 4.8) == "", "contexto encerrado");
+notificacoes = default;
+Verificar(notificacoes.Apresentar("Falhou", 2, 0) == "Falhou", "reset da sessão");
+notificacoes.Apresentar("Pneu furou", 2, .1);
+notificacoes.Apresentar("Concluído", 1, .2);
+Verificar(notificacoes.Apresentar("", 0, 1.81) == "Pneu furou", "sucesso não expulsa erro pendente");
+notificacoes = default;
+notificacoes.Apresentar("Obras", 0, 0);
+notificacoes.Apresentar("Concluído", 1, .1);
+Verificar(notificacoes.Apresentar(null, 0, 5) == "", "notificação velha não aparece após retorno");
+notificacoes.Apresentar("Obras", 0, 5);
+long antesBytes = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 10000; i++) notificacoes.Apresentar("Obras", 0, 5 + i*.001);
+long bytesDaFila = GC.GetAllocatedBytesForCurrentThread() - antesBytes;
+Verificar(bytesDaFila == 0, "repetir aviso não aloca em bancada .NET");
+Console.WriteLine($"Dia 30: {contagem - antesPolimento} verificações novas de GPS, faixa de interação e avisos; {bytesDaFila} B em 10.000 repetições.");

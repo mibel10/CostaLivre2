@@ -826,9 +826,9 @@ namespace CostaLivre
             Label(badge, CostaHudTexto.NivelIcone(level), centroDoMapa, color);
         }
 
-        internal void DrawFull(Vector3 player, float heading, Vector3? objective, System.Action close,
+        internal void DrawFull(Vector3 player, float heading, Vector3? obrigatorio, Vector3? objective, System.Action close,
             System.Action journal = null, System.Action provas = null, string tituloObjetivo = null,
-            bool priorizarObjetivo = false, System.Action achados = null)
+            System.Action achados = null, bool mostrarGps = true)
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
@@ -858,14 +858,15 @@ namespace CostaLivre
             Rect legend = new(board.xMax + 17, 127, 254, board.height);
             if (legendaAberta)
                 Fill(legend, Frame);
-            var navegacao = CostaRadar.Destinos(priorizarObjetivo ? objective : null, Waypoint, objective);
+            var navegacao = CostaRadar.Destinos(obrigatorio, mostrarGps ? Waypoint : null, objective);
             Vector3? destino = navegacao.Principal;
             string tituloDestino = navegacao.Gps ? WaypointTitle : tituloObjetivo ?? L("Current objective", "Objetivo atual");
             string faixaDestino;
             if (destino is Vector3 alvo)
             {
                 int distancia = Mathf.RoundToInt(Vector3.Distance(player, alvo));
-                string rumo = Rumo(alvo - player);
+                string rumo = obrigatorio.HasValue && mostrarGps && Waypoint.HasValue
+                    ? L("GPS saved · objective first", "GPS guardado · objetivo primeiro") : Rumo(alvo - player);
                 if (faixaDestinoCache == null || destinoDaFaixa != destino || tituloDaFaixa != tituloDestino ||
                     distanciaDaFaixa != distancia || rumoDaFaixa != rumo || idiomaDaFaixa != Portuguese)
                 {
@@ -1040,9 +1041,9 @@ namespace CostaLivre
             }
             Vector2 jogadorNaTela = projection.Point(player);
             DrawSquad(projection, size);
-            if (objective is Vector3 etapa)
+            if ((obrigatorio ?? objective) is Vector3 etapa)
                 DesenharSimbolo(projection.Point(etapa), Accent, 16f, false);
-            if (Waypoint is Vector3 marcado)
+            if (mostrarGps && Waypoint is Vector3 marcado)
                 DesenharSimbolo(projection.Point(marcado), Route, 16f, true);
             if (cursorDoControle)
             {
@@ -1300,11 +1301,7 @@ namespace CostaLivre
             float afastamento = (from - canal.De).sqrMagnitude;
             float mudanca = (to - canal.Ate).sqrMagnitude;
             if (!CostaRadar.Recalcular(agora, canal.UltimaBusca, afastamento, mudanca, canal.Quantidade >= 2))
-            {
-                // Não desenhar um caminho antigo após teleporte/troca de objetivo.
-                if (mudanca > 64f || afastamento > 625f) canal.Quantidade = 0;
                 return;
-            }
             canal.De = from;
             canal.Ate = to;
             canal.UltimaBusca = agora;
@@ -1323,7 +1320,8 @@ namespace CostaLivre
             metros = 0;
             if (Event.current.type == EventType.Repaint)
                 RefreshRoute(from, to, ocupadoP1);
-            else if (ocupadoP1.UltimaBusca < 0 || (to - ocupadoP1.Ate).sqrMagnitude > 4f)
+            if (!CostaRadar.RotaUtilizavel(ocupadoP1.Quantidade,
+                (from - ocupadoP1.De).sqrMagnitude, (to - ocupadoP1.Ate).sqrMagnitude))
                 return false;
             var route = ocupadoP1.Pontos;
             int routeCount = ocupadoP1.Quantidade;
@@ -1332,6 +1330,10 @@ namespace CostaLivre
             {
                 Vector3 antes = route[i] - (i == 1 ? from : route[i - 1]);
                 Vector3 depois = route[i + 1] - route[i];
+                // Uma dobra da rota em outro andar não é uma curva desta rua.
+                if (CostaRadar.MudancaVertical(antes.y, antes.x * antes.x + antes.z * antes.z) ||
+                    CostaRadar.MudancaVertical(depois.y, depois.x * depois.x + depois.z * depois.z))
+                    break;
                 antes.y = depois.y = 0f;
                 distancia += antes.magnitude;
                 if (distancia > 110f)
@@ -1355,6 +1357,9 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
             RefreshRoute(from, to, canal);
+            if (!CostaRadar.RotaUtilizavel(canal.Quantidade, (from - canal.De).sqrMagnitude,
+                (to - canal.Ate).sqrMagnitude))
+                return;
             var route = canal.Pontos;
             int routeCount = canal.Quantidade;
             Rect clip = new(2f, 2f, Mathf.Max(1f, size.x - 4f), Mathf.Max(1f, size.y - 4f));

@@ -124,6 +124,16 @@ namespace CostaLivre
             return marcador.HasValue ? (marcador, missao, true) : (missao, null, false);
         }
 
+        // Durante a espera pela NavMesh, não mostrar a curva/linha da rota
+        // anterior quando o destino já mudou ou a origem ficou muito distante.
+        internal static bool RotaUtilizavel(int pontos, float origemAoQuadrado, float destinoAoQuadrado) =>
+            pontos >= 2 && origemAoQuadrado is >= 0f and <= 625f && destinoAoQuadrado is >= 0f and <= 4f;
+
+        // Saltos verticais de alguns metros numa área pequena não são curvas.
+        // Subidas suaves em rua continuam válidas.
+        internal static bool MudancaVertical(float subida, float planoAoQuadrado) =>
+            Math.Abs(subida) >= 2.25f && planoAoQuadrado < 64f;
+
         // O GPS de um participante não deve invalidar a rota do outro. Limite
         // inclusive para alvos móveis; recupere se a NavMesh só ficou pronta depois.
         internal static bool Recalcular(double agora, double ultimaBusca, float origemAoQuadrado,

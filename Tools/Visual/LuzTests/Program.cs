@@ -224,5 +224,42 @@ foreach (bool b in new[] { false, true })
     Testar(CostaLuzDetalhe.PisoIluminado(visivel, 0f, a, b) == (visivel && (a || b)), "à noite segue os interruptores");
     Testar(CostaLuzDetalhe.PisoIluminado(visivel, .1f, a, b) == visivel, "luz natural independente do interruptor");
 }
+// Dia 16: cubos reaproveitados, faixas suaves e perfis econômicos sem sondas no vidro.
+for (int hora = 0; hora <= 100; hora++)
+for (int clima = 0; clima <= 100; clima++)
+{
+    float noite = hora * .01f, nuvens = clima * .01f;
+    foreach (var (dentro, orla) in new[] {(false, false), (false, true), (true, false)})
+    {
+        float atual = CostaLuzDetalhe.IntensidadeDoReflexo(noite, nuvens, dentro, orla);
+        float depois = CostaLuzDetalhe.IntensidadeDoReflexo(noite + .01f, nuvens, dentro, orla);
+        float coberto = CostaLuzDetalhe.IntensidadeDoReflexo(noite, nuvens + .01f, dentro, orla);
+        Testar(atual is >= .13f and <= 1.02f && atual >= depois && atual >= coberto &&
+            atual - depois <= .009f && atual - coberto <= .004f, "transição de cada zona");
+        if (dentro) Testar(atual >= .65f, "garagem e oficina conservam luz ao anoitecer");
+    }
+}
+foreach (bool mundo in new[] {false, true})
+foreach (bool movel in new[] {false, true})
+foreach (bool local in new[] {false, true})
+foreach (bool captura in new[] {false, true})
+for (int preset = 0; preset < 5; preset++)
+for (int carga = 0; carga < 6; carga++)
+for (int tier = 0; tier < 4; tier++)
+{
+    float f = CostaLuzDetalhe.MisturaDaSondaNoVidro(mundo, preset, movel, tier, carga, captura, local);
+    Testar(f is 0f or .42f or .55f or .85f, "pesos conhecidos");
+    if (!mundo || carga >= 5 || movel && (preset <= 1 || tier >= 2 || !local))
+        Testar(f == 0f, "nenhuma leitura de sonda no vidro leve");
+    else if (movel) Testar(f == .42f, "só cubo estático no celular");
+    else if (captura) Testar(f == .85f, "conserva cubo pronto no desktop");
+    else Testar(f == (local || preset >= 2 ? .55f : 0f), "fallback de sonda no desktop");
+}
+var metalica16 = CostaLuzDetalhe.ReflexoDaPintura(1);
+var fosca16 = CostaLuzDetalhe.ReflexoDaPintura(2);
+var perola16 = CostaLuzDetalhe.ReflexoDaPintura(3);
+Testar(fosca16.Metal < perola16.Metal && perola16.Metal < metalica16.Metal, "metallic não cromado");
+Testar(fosca16.Polimento < metalica16.Polimento && metalica16.Polimento < perola16.Polimento &&
+    fosca16.Verniz == 0f && perola16.Verniz > metalica16.Verniz, "assinatura óptica da oficina");
 Console.WriteLine($"Fotografia: 50000 cálculos isolados, {alocados} B gerenciados.");
 Console.WriteLine($"Luz: {total} verificações de regras, sem renderização.");

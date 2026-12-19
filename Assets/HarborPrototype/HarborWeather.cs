@@ -75,7 +75,7 @@ namespace CostaLivre
         private readonly CostaSondasDaRua reflexosDeRua = new();
         private readonly CostaReflexosLocais ambientesLeves = new();
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
-        private int presetDoVidro = -1;
+        private float reflexoDoVidroAnterior = -1f;
         private float lastWet = -1;
         private static readonly int Temporal = Shader.PropertyToID("_CostaTemporal");
         private bool semShaderDeChuva;
@@ -359,12 +359,12 @@ namespace CostaLivre
             float luz = (1f - noite) * (1f - .45f * clima.Clouds);
             bool local = ambientesLeves.Atualizar(root, mundo && pressaoGrafica < 5, noite, clima.Clouds);
             bool captura = reflexosDeRua.Atualizar(root, view, lado, luz, clima.Flash > .01f);
-            int vidro = !mundo || pressaoGrafica >= 5 || (mobile && mobileTier >= 2) ? 0 :
-                captura ? 2 : local || (preset >= 2 && !mobile) ? 1 : 0;
-            if (presetDoVidro != vidro)
+            float vidro = CostaLuzDetalhe.MisturaDaSondaNoVidro(mundo, preset, mobile, mobileTier,
+                pressaoGrafica, captura, local);
+            if (reflexoDoVidroAnterior != vidro)
             {
-                presetDoVidro = vidro;
-                Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
+                reflexoDoVidroAnterior = vidro;
+                Shader.SetGlobalFloat(ReflexoVidro, vidro);
             }
         }
 

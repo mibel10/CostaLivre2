@@ -63,6 +63,10 @@ Shader "CostaLivre/MarcasDeRua"
                     half reflexo = i.fatores.y * i.fatores.y;
                     half3 agua = lerp(half3(.045,.064,.071),half3(.42,.54,.65),reflexo);
                     agua = lerp(agua,half3(.047,.069,.10),n);
+                    // O ângulo de reflexão no chão tem a mesma componente
+                    // vertical que a vista. Sem amostra nova no decalque.
+                    half3 ceu = CostaCeuNoReflexo(1.0h - i.fatores.y, chuva);
+                    agua = lerp(agua, ceu, _CostaVidroFaixa.w * (.14h + .49h * reflexo));
                     #if !defined(SHADER_API_MOBILE)
                         half aguaVisivel = area * chuva;
                         UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&

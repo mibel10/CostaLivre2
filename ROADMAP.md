@@ -44,7 +44,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 
 ## Fase 5 — Revolução gráfica AAA (15–21/01/2027)
 - [x] 15/01: Luz indireta nas fachadas e entrada difusa nos interiores; código e bancada concluídos, pendentes inspeção visual e FPS no Player.
-- [ ] 16/01: Reflexos em carros, vidros e superfícies.
+- [x] 16/01: Reflexos em carros, vidros e superfícies; código e bancada concluídos, pendentes aparência e FPS no Player.
 - [ ] 17/01: Clima dinâmico, chuva e superfícies molhadas.
 - [ ] 18/01: Céu, nuvens e ciclo dia/noite.
 - [ ] 19/01: Materiais PBR, texturas e modelos.

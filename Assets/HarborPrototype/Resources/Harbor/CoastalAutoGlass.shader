@@ -30,7 +30,6 @@ Shader "CostaLivre/CoastalAutoGlass"
             #include "CostaAmbienteSuperficie.hlsl"
             half _CostaReflexoVidro;
             float _CostaJanelaNoite;
-            half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half _Smoothness;
@@ -99,8 +98,7 @@ Shader "CostaLivre/CoastalAutoGlass"
                 // Fachadas e outros vidros não usam essa marca.
                 bool cabine = interno && input.vidro.x < -.5h;
                 half molhado = _CostaVidroCeu.w * saturate(.45h + .55h * (cabine ? normalExterna.y : normal.y));
-                half3 faixa = lerp(_CostaVidroFaixa.rgb, _CostaVidroCeu.rgb,
-                    smoothstep(.02h, .68h, reflected.y));
+                half3 faixa = CostaCeuNoReflexo(reflected.y, molhado);
                 half perfil = lerp(.58h, .91h, _VidroFachada) * _CostaVidroFaixa.w;
                 reflexo = lerp(reflexo, faixa, perfil * smoothstep(-.32h, .08h, reflected.y));
                 reflexo *= 1.0h - .52h * saturate(_CostaJanelaNoite) * _VidroFachada * (1 - skyWeight);
@@ -116,7 +114,13 @@ Shader "CostaLivre/CoastalAutoGlass"
                     half3 ambiente = GlossyEnvironmentReflection(reflected, input.positionWS, roughness, 1,
                         GetNormalizedScreenSpaceUV(input.positionCS));
                     if (all(isfinite(ambiente)))
-                        reflexo = lerp(reflexo, clamp(ambiente, 0, 2), saturate(_CostaReflexoVidro));
+                    {
+                        // Misturar menos da sonda olhando de frente pela cabine.
+                        // A opacidade e o recorte da janela ficam intactos.
+                        half peso = saturate(_CostaReflexoVidro) *
+                            (cabine ? lerp(.46h, .82h, square) : lerp(.80h, 1.0h, skyWeight));
+                        reflexo = lerp(reflexo, clamp(ambiente, 0, 2), peso);
+                    }
                 }
                 // Reflexo solar de borda contínua. A luz não invade a vista de
                 // dentro do carro e o halo abre antes de sumir sob a chuva.

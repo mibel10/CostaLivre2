@@ -12,7 +12,7 @@ namespace CostaLivre
         private readonly Cubemap[] mapas = new Cubemap[3];
         private ReflectionProbe[] zonas;
         private bool ativo, tentativa;
-        private int luzAnterior = -1;
+        private int luzRua = -1, luzOrla = -1, luzInterior = -1;
         private float proximaCor;
 
         internal static bool Valido(byte[] dados)
@@ -57,14 +57,22 @@ namespace CostaLivre
             float agora = Time.unscaledTime;
             if (agora < proximaCor) return true;
             proximaCor = agora + .25f;
-            int luz = Mathf.RoundToInt(48f * Mathf.Lerp(.96f, .20f, noite) * Mathf.Lerp(1f, .67f, nuvens));
-            if (luz == luzAnterior) return true;
-            luzAnterior = luz;
+            int rua = Mathf.RoundToInt(48f * CostaLuzDetalhe.IntensidadeDoReflexo(noite, nuvens, false, false));
+            int orla = Mathf.RoundToInt(48f * CostaLuzDetalhe.IntensidadeDoReflexo(noite, nuvens, false, true));
+            int interior = Mathf.RoundToInt(48f * CostaLuzDetalhe.IntensidadeDoReflexo(noite, nuvens, true, false));
+            if (rua == luzRua && orla == luzOrla && interior == luzInterior) return true;
+            int fimDaOrla = 4 + CostaCity.Districts.Length;
             for (int i = 0; i < zonas.Length; i++)
             {
                 bool dentro = i == 1 || i == 2 || i == zonas.Length - 1;
-                zonas[i].intensity = dentro ? .65f + .26f * luz / 48f : luz / 48f;
+                bool costa = i >= 3 && i < fimDaOrla;
+                int luz = dentro ? interior : costa ? orla : rua;
+                int anterior = dentro ? luzInterior : costa ? luzOrla : luzRua;
+                if (luz != anterior) zonas[i].intensity = luz / 48f;
             }
+            luzRua = rua;
+            luzOrla = orla;
+            luzInterior = interior;
             return true;
         }
 
@@ -147,6 +155,8 @@ namespace CostaLivre
                 mapas[i] = null;
             }
             ativo = false;
+            luzRua = luzOrla = luzInterior = -1;
+            proximaCor = 0f;
         }
     }
 }

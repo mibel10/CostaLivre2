@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 16/01 — Reflexos em carros, vidros e superfícies
+- Pinturas metálica, fosca e perolizada usam parâmetros distintos do material existente. As sondas prontas de rua, orla e interior também passam a responder separadamente à hora e às nuvens; sem cubos extras ou novas câmeras de captura.
+- Para-brisa e vitrines usam a mesma faixa do céu. Na cabine diminui a contribuição da sonda de frente sem aumentar a opacidade. No Android com preset baixo ou sob pressão, o vidro continua usando só a aproximação do céu.
+- Poças refletem o mesmo céu, com borrão variável conforme o filme de água, a chuva e as ondulações. As portas e o custo máximo do traçado de tela não mudaram. Sem alterações em saves, sala ou aderência dos pneus.
+- 344.312 verificações na bancada de luz, 36 testes Python e cinco perfis de compilação C#. Quatro shaders: 324 variantes HLSL compiladas com DXC e includes da URP 17.3.0. Não equivale a uma build Unity ou a medição de FPS.
+
 ## 15/01 — Iluminação global e interiores
 - A iluminação ambiente das fachadas absorve um pouco mais do rebote do piso regional sob céu aberto; nuvens, água e noite atenuam o termo. É uma aproximação difusa, não GI em tempo real.
 - Cada tipo de prédio tem abertura própria à luz do dia. A frente recebe um tom mais próximo da fachada, sem reativar interruptores. Nos andares superiores com laje e em presets compatíveis, a luz natural decai a partir da fachada no shader de piso existente e pode aparecer com as lâmpadas apagadas.

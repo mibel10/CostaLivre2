@@ -62,6 +62,34 @@ namespace CostaLivre
         internal static float ReboteDoPiso(float borda, float intensidade) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, 1.6f, borda)) * Mathf.Clamp(intensidade * .22f, 0f, .95f);
 
+        internal static float IntensidadeDoReflexo(float noite, float nuvens, bool interior, bool orla)
+        {
+            float cobertura = Mathf.Clamp01(nuvens);
+            float escuro = Mathf.Clamp01(noite);
+            if (interior) return Mathf.Lerp(.91f, .70f, escuro) * (1f - .065f * cobertura);
+            // A faixa aberta da orla ainda reflete céu e mar; nas ruas
+            // construídas a reserva noturna vem dos pontos de luz no cubo.
+            return Mathf.Lerp(orla ? 1.02f : .96f, orla ? .19f : .26f, escuro) *
+                (1f - (orla ? .27f : .33f) * cobertura);
+        }
+
+        internal static float MisturaDaSondaNoVidro(bool mundo, int preset, bool mobile, int mobileTier,
+            int pressao, bool captura, bool local)
+        {
+            if (!mundo || pressao >= 5 || (mobile && (preset <= 1 || mobileTier >= 2))) return 0f;
+            if (captura && !mobile) return .85f;
+            return local || preset >= 2 && !mobile ? (mobile ? .42f : .55f) : 0f;
+        }
+
+        // Materiais disponíveis ao aplicar a pintura: sem pass adicional,
+        // sem instanciação de material ou atualização por quadro.
+        internal static (float Metal, float Polimento, float Verniz) ReflexoDaPintura(int pintura) => pintura switch
+        {
+            2 => (.12f, .19f, 0f),     // Fosca: reflexo difuso, não preto lavado.
+            3 => (.48f, .91f, .93f),   // Perolizada: destacar verniz sem cromar a base.
+            _ => (.60f, .84f, .42f)    // Metálica: resposta clara sem virar espelho.
+        };
+
         // Luz difusa da fachada, sem depender de uma lâmpada nem de um
         // relâmpago. Um único fator serve às duas zonas do mesmo andar.
         internal static float EntradaDiurna(float alturaSolar, float nuvens, float chuva) =>

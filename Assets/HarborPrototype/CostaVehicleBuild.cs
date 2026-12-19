@@ -104,9 +104,10 @@ namespace CostaLivre
                         if (paint == 0) AplicarAcabamentoFabrica(paintBlock, rgb == 0);
                         else
                         {
-                            paintBlock.SetFloat(Metallic,paint == 2 ? .16f : .78f);
-                            paintBlock.SetFloat(Smoothness,paint == 2 ? .16f : .88f);
-                            paintBlock.SetFloat(Coat,paint == 3 ? 1 : 0);
+                            var reflexo = CostaLuzDetalhe.ReflexoDaPintura(paint);
+                            paintBlock.SetFloat(Metallic, reflexo.Metal);
+                            paintBlock.SetFloat(Smoothness, reflexo.Polimento);
+                            paintBlock.SetFloat(Coat, reflexo.Verniz);
                         }
                         break;
                     case BuildPart.Tires: mesh.localScale = target.Scale * (1 + level*.028f); break;

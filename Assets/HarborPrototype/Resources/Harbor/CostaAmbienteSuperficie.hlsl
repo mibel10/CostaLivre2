@@ -1,5 +1,21 @@
 #ifndef COSTA_AMBIENTE_SUPERFICIE
 #define COSTA_AMBIENTE_SUPERFICIE
+// Mesma cúpula analítica para vidro próximo, vitrines e piso. O quarto
+// canal da faixa é zero no menu: não herdar o céu da última partida.
+half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
+
+half3 CostaCeuNoReflexo(half altura, half espalhamento)
+{
+    half largura = .13h * saturate(espalhamento);
+    return lerp(_CostaVidroFaixa.rgb, _CostaVidroCeu.rgb,
+        smoothstep(.02h - largura, .68h + largura, altura));
+}
+
+half CostaAsperezaDaPoca(half filme, half chuva, half perturbacao)
+{
+    return lerp(.34h, .17h, saturate(filme)) + .12h * saturate(chuva) + .09h * saturate(perturbacao);
+}
+
 // Limites da galeria norte de CostaCity.Orla: a estrada termina em z=786.
 // Peso por ponto da superfície, nunca por câmera (inclusive tela dividida).
 half CostaAbrigoDaGaleria(float3 p)

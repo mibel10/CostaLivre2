@@ -102,8 +102,12 @@ Shader "CostaLivre/CoastalPuddle"
                 half angulo = (half)(1.0h - saturate(dot(normal, vista)));
                 half fresnel = angulo * angulo;
                 half3 direcao = reflect(-vista, normal);
+                half aspereza = CostaAsperezaDaPoca(_Molhado, _Chuva, (half)nitidez);
+                half3 ceu = CostaCeuNoReflexo(direcao.y, aspereza);
                 half3 reflexo = GlossyEnvironmentReflection(direcao, input.positionWS,
-                    0.17h, 1.0h, GetNormalizedScreenSpaceUV(input.positionCS));
+                    aspereza, 1.0h, GetNormalizedScreenSpaceUV(input.positionCS));
+                if (!all(isfinite(reflexo))) reflexo = lerp(half3(.12h,.17h,.21h), ceu, _CostaVidroFaixa.w);
+                else reflexo = lerp(reflexo, ceu, .34h * _CostaVidroFaixa.w * aspereza);
                 #if !defined(SHADER_API_MOBILE)
                     half aguaVisivel = mascara * _Molhado;
                     UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&

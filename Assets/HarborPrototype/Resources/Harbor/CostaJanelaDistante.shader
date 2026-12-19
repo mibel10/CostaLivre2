@@ -35,12 +35,11 @@ Shader "CostaLivre/JanelaDistante"
                 float _CostaVitrinesDisponiveis;
             CBUFFER_END
 
-            half4 _CostaVidroCeu, _CostaVidroFaixa, _CostaVidroSol;
+            #include "CostaAmbienteSuperficie.hlsl"
 
             half3 Lamina(half3 antiga, half altura)
             {
-                half3 faixa = lerp(_CostaVidroFaixa.rgb, _CostaVidroCeu.rgb,
-                    smoothstep(.02h, .68h, altura));
+                half3 faixa = CostaCeuNoReflexo(altura, _CostaVidroCeu.w);
                 return lerp(antiga, faixa, _CostaVidroFaixa.w * smoothstep(-.34h, .06h, altura));
             }
 

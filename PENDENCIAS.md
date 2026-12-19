@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Reflexos no Player (16/01)
+- Comparar a mesma lataria fosca, metálica e perolizada na rua, orla e garagem ao meio-dia, à noite e em chuva. Entrar/sair da oficina e da galeria observando cortes entre sondas e o para-brisa de dentro.
+- Comparar vitrines próximas e distantes, poças rasas/fundas, perfil leve, captura de rua, pressão gráfica e tela dividida. Medir frametime em Android e PC fraco; confirmar no Xbox Dev Mode sem atribuir ao DXC o suporte real do console.
+- Não foi disparada build do dia. O comparativo visual é necessário para validar reflexos e confirmar a meta de desempenho.
+
 ## Iluminação no Player (15/01)
 - Comparar rua, hotel, hospital, garagem e apartamento ao meio-dia, ocaso, noite e chuva; acionar os dois interruptores, subir/descer de andar e entrar/sair da porta nas duas câmeras.
 - Conferir baixo/alto, Android real e multiplayer host+cliente. Medir tempos de CPU/GPU e draw calls na rua e nos andares com lâmpadas apagadas. Bancada não comprova aparência, desempenho nem importação pelo Unity.

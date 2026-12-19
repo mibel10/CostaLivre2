@@ -142,7 +142,8 @@ namespace CostaLivre
         internal CostaDiagnosticoHud Diagnostico { get; private set; }
 
         internal void UpdateAdaptiveResolution(bool inGameplay, CostaSession sessao, bool medirGameplay, CharacterController jogador,
-            float chuva, float noite, int procurado, CostaVehicle veiculo, CostaInteriors interiores, bool telaDividida)
+            float chuva, float noite, int procurado, CostaVehicle veiculo, CostaInteriors interiores,
+            CharacterController jogador2, CostaVehicle veiculo2)
         {
             int anterior = graphics.JanelaMedida;
             bool medindo = benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando;
@@ -153,7 +154,8 @@ namespace CostaLivre
             bool online = (medindo || amostrar) && sessao?.Online == true;
             if (medindo)
                 benchmark.Passo(medirGameplay, online, graphics, medirGameplay && jogador != null ? jogador.transform : null,
-                    chuva, noite, procurado, veiculo, interiores, telaDividida);
+                    chuva, noite, procurado, veiculo, interiores, jogador2 != null,
+                    jogador2 != null ? jogador2.transform : null, veiculo2, DuplaLadoALado);
 
             if (!coletar)
             {

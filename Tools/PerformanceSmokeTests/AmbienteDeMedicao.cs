@@ -50,11 +50,13 @@ namespace UnityEngine
         internal static string processorType => "simulado";
         internal static int systemMemorySize => 4096;
     }
-    internal sealed class Transform { internal Vector3 position => default; }
+    internal sealed class Transform { internal Vector3 position; }
     internal readonly struct Vector3
     {
-        public static Vector3 operator -(Vector3 a, Vector3 b) => default;
-        internal float magnitude => 0;
+        private readonly float x, y, z;
+        internal Vector3(float x, float y, float z) => (this.x, this.y, this.z) = (x, y, z);
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
+        internal float magnitude => MathF.Sqrt(x*x + y*y + z*z);
     }
     internal static class JsonUtility
     {

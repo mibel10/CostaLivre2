@@ -62,6 +62,27 @@ class Pareamento(unittest.TestCase):
         self.assertIn("-10.00", tabela)
         self.assertNotIn("-1.00", tabela)
 
+    def test_solo_dupla_exige_mesma_build_e_percurso(self):
+        a, b = medicao(), medicao()
+        for r in (a, b):
+            r.update(buildGuid="teste", perfilDaDupla=1, percursoP1="a-pe", distanciaAmostrada=70)
+        b.update(sessao="dupla-local", telaDividida=True, percursoP2="a-pe",
+                 inicioP2=b["inicio"].copy(), fimP2=b["fim"].copy(), amostrasPosicaoP2=61,
+                 distanciaAmostradaP2=70)
+        for t in b["trechos"]:
+            q = t["fim"]
+            q.update(posicaoP2=q["posicao"].copy(), modeloVeiculoP2=-1)
+        parear(a, b, solo_dupla=True)
+        with self.assertRaisesRegex(ValueError, "perfis diferentes"):
+            parear(a, b)
+        with self.assertRaisesRegex(ValueError, "mesma build"):
+            parear(a, dict(b, buildGuid="outra"), solo_dupla=True)
+        with self.assertRaisesRegex(ValueError, "modalidade"):
+            parear(a, dict(b, percursoP2="misto"), solo_dupla=True)
+        b["trechos"][2]["fim"]["posicaoP2"]["z"] += 101
+        with self.assertRaisesRegex(ValueError, "distante no trecho 3"):
+            parear(a, b, solo_dupla=True)
+
     def test_memoria_do_processo_e_compatibilidade_v2(self):
         antigo, b = medicao(), medicao()
         b.update(amostrasMemoriaProcesso=11, memoriaProcessoPrimeiraMiB=500,

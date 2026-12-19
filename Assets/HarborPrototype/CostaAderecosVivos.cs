@@ -39,7 +39,8 @@ namespace CostaLivre
             return (.35f + .65f * rajada) * (.61f * frente + .39f * Mathf.Sin(tempo * 1.34f - deriva));
         }
 
-        internal void Atualizar(Vector3 jogador, Vector3 camera, float rajada)
+        internal void Atualizar(Vector3 jogador, Vector3 camera, float rajada,
+            Vector3? jogador2 = null, Vector3? camera2 = null)
         {
             float agora = Time.time;
             float forca = 1f + 1.6f * Mathf.Clamp01(rajada);
@@ -50,10 +51,14 @@ namespace CostaLivre
                     continue;
                 Vector3 ponto = item.objeto.position;
                 float distancia2 = (camera - ponto).sqrMagnitude;
+                if (camera2 is Vector3 segundaVista)
+                    distancia2 = Mathf.Min(distancia2, (segundaVista - ponto).sqrMagnitude);
                 if (distancia2 >= 58f * 58f)
                     continue;
                 // Fora do alcance só resta dissipar a resposta anterior. O vento continua em movimento.
                 float distanciaJogador2 = (jogador - ponto).sqrMagnitude;
+                if (jogador2 is Vector3 segundaPessoa)
+                    distanciaJogador2 = Mathf.Min(distanciaJogador2, (segundaPessoa - ponto).sqrMagnitude);
                 float perto = distanciaJogador2 >= 2.6f * 2.6f ? 0f :
                     Mathf.Clamp01(1f - Mathf.Sqrt(distanciaJogador2) / 2.6f);
                 if (perto != 0f || item.resposta != 0f)

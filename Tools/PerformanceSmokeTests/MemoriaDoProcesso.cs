@@ -125,6 +125,26 @@ internal static class MemoriaDoProcesso
         CamposExtras("heapGerenciado", 0, -1, -1, -1);
         verificar(ProfilerRecorder.Leituras == leituras);
         ProfilerRecorder.FalharAbertura = false;
+        var segundo = new Transform();
+        var carro = new CostaVehicle();
+        void PassoDupla(double t, CostaVehicle veiculo2 = null)
+        {
+            ++Time.frameCount;
+            Time.unscaledTimeAsDouble = t;
+            medidor.Passo(true, false, graficos, jogador, 0, 0, 0, null, null, true, segundo, veiculo2, ladoALado: true);
+        }
+        medidor.Armar();
+        PassoDupla(160);
+        PassoDupla(165);
+        for (int i = 1; i <= 60; i++)
+        {
+            jogador.position = new Vector3(0, 0, i);
+            segundo.position = new Vector3(3, 0, i);
+            PassoDupla(165 + i * .5, i == 5 ? carro : null);
+        }
+        verificar(medidor.PodeExportar && (bool)Campo("ladoALado") && (bool)Campo("telaDividida"));
+        verificar((int)Campo("amostrasPosicaoP2") == 61 && (float)Campo("distanciaAmostradaP2") > 59f);
+        verificar((string)Campo("percursoP1") == "a-pe" && (string)Campo("percursoP2") == "misto");
         Console.WriteLine("Memória do processo: 61 pontos simulados, 59 válidos, sem leitura entre pontos; liberação e N/D conferidos.");
     }
 }

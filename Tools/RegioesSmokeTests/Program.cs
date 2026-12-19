@@ -8,6 +8,13 @@ using Vista = CostaLivre.CostaRegioesExternas.Vista;
 using Janela = CostaLivre.CostaRegioesExternas.Janela;
 using Plano = CostaLivre.CostaRegioesExternas.Plano;
 
+RotaEmDupla.Verificar();
+if (Array.IndexOf(args, "--medir-dupla") >= 0)
+{
+    RotaEmDupla.Medir();
+    return;
+}
+
 int testes = 0;
 void Exigir(bool valor, string teste)
 {

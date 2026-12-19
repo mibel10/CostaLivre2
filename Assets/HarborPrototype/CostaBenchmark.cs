@@ -16,7 +16,7 @@ namespace CostaLivre
         private CostaAmostraDesempenho.Relogio relogio;
         private double proximaTelemetriaMs, totalCpu, totalGpu;
         private int ultimaJanela;
-        private Vector3 posicaoAnterior;
+        private Vector3 posicaoAnterior, posicaoAnteriorP2;
         private Resultado resultado;
         private Task<string> exportacao;
         private string retorno;
@@ -41,7 +41,8 @@ namespace CostaLivre
         [Serializable]
         private struct Ponto
         {
-            public Vector3 posicao;
+            public Vector3 posicao, posicaoP2;
+            public int modeloVeiculoP2;
             public double tempoMs;
             public float chuva, noite, velocidadeMps;
             public int procurado, andares, escala, pressaoGrafica, pressaoMundo, modeloVeiculo, reacoesAtivas;
@@ -89,14 +90,18 @@ namespace CostaLivre
             public int formato = 2;
             public int perfilPorTrecho = 1;
             public int perfilDeMemoria = 1;
+            public int perfilDaDupla = 1;
             // Estimativa da Unity; não mede VRAM física dedicada.
             public MemoriaAmostrada grafica = new(0), heapGerenciado = new(0);
             public int escalaSolicitada, distancia, desfoque;
-            public bool telaDividida, extremo;
+            public bool telaDividida, extremo, ladoALado;
+            public string percursoP1, percursoP2;
             public Ponto pico;
             public CostaAmostraDesempenho.Intervalo atrasos;
             public Trecho[] trechos = new Trecho[CostaAmostraDesempenho.Segundos];
-            public Vector3 inicio, fim;
+            public Vector3 inicio, fim, inicioP2, fimP2;
+            public int amostrasPosicaoP2;
+            public float distanciaAmostradaP2;
             public float distanciaAmostrada;
             public int amostrasPosicao, janelasCpu, janelasGpu, quadrosFsr;
             public bool fsrSolicitado, escalaTravada, mundoTravado;
@@ -184,7 +189,8 @@ namespace CostaLivre
         }
 
         internal void Passo(bool gameplay, bool online, HarborGraphics graficos, Transform alvo,
-            float chuva, float noite, int procurado, CostaVehicle carro, CostaInteriors interiores, bool telaDividida)
+            float chuva, float noite, int procurado, CostaVehicle carro, CostaInteriors interiores, bool telaDividida,
+            Transform alvo2 = null, CostaVehicle carro2 = null, bool ladoALado = false)
         {
             if (Estado is not (Etapa.NaFila or Etapa.Aquecendo or Etapa.Gravando)) return;
             if (!gameplay)
@@ -210,7 +216,8 @@ namespace CostaLivre
                     escalaTravada = graficos.ScaleLocked, mundoTravado = graficos.WorldLocked,
                     plataforma = Application.platform.ToString(), gpu = SystemInfo.graphicsDeviceName,
                     api = SystemInfo.graphicsDeviceType.ToString(), cpu = SystemInfo.processorType,
-                    sessao = online ? "multiplayer" : "solo", telaDividida = telaDividida,
+                    sessao = online ? "multiplayer" : telaDividida ? "dupla-local" : "solo",
+                    telaDividida = telaDividida, ladoALado = telaDividida && ladoALado,
                     ramSistemaMiB = SystemInfo.systemMemorySize, largura = Screen.width, altura = Screen.height,
                     alvoFps = alvoFps, preset = graficos.Preset, sombras = graficos.ShadowQuality,
                     texturas = graficos.TextureQuality, adaptativo = graficos.AdaptiveResolution,
@@ -227,6 +234,7 @@ namespace CostaLivre
             }
 
             if (online != (resultado.sessao == "multiplayer") || telaDividida != resultado.telaDividida ||
+                telaDividida && (alvo2 == null || resultado.ladoALado != ladoALado) ||
                 resultado.largura != Screen.width || resultado.altura != Screen.height ||
                 resultado.alvoFps != graficos.PracticalTarget || resultado.alvoFps <= 0 ||
                 resultado.preset != graficos.Preset || resultado.sombras != graficos.ShadowQuality ||
@@ -258,6 +266,9 @@ namespace CostaLivre
                 AmostrarMemoria();
                 resultado.escalaInicial = resultado.escalaMin = resultado.escalaMax = graficos.ActualPercent;
                 RegistrarPosicao(alvo.position);
+                if (telaDividida) RegistrarPosicaoP2(alvo2.position);
+                resultado.percursoP1 = carro != null ? "carro" : "a-pe";
+                resultado.percursoP2 = telaDividida ? carro2 != null ? "carro" : "a-pe" : "";
                 gcInicial = GC.CollectionCount(0);
                 return;
             }
@@ -269,6 +280,8 @@ namespace CostaLivre
                 return;
             }
             quadros[n++] = ms;
+            if ((carro != null ? "carro" : "a-pe") != resultado.percursoP1) resultado.percursoP1 = "misto";
+            if (telaDividida && (carro2 != null ? "carro" : "a-pe") != resultado.percursoP2) resultado.percursoP2 = "misto";
             bool maior = ms > resultado.atrasos.picoMs;
             resultado.atrasos.Somar(ms, resultado.alvoFps);
             ref Trecho atual = ref resultado.trechos[trecho];
@@ -277,12 +290,16 @@ namespace CostaLivre
             bool fechou = relogio.TempoMs >= (trecho + 1) * 1000d;
             bool terminou = relogio.Terminou;
             bool medirPosicao = terminou || relogio.TempoMs >= proximaTelemetriaMs;
-            Vector3 posicao = maior || fechou || medirPosicao ? alvo.position : default;
+            bool lerPosicao = maior || fechou || medirPosicao;
+            Vector3 posicao = lerPosicao ? alvo.position : default;
+            Vector3 posicaoP2 = lerPosicao && telaDividida ? alvo2.position : default;
             if (maior || fechou)
             {
                 var ponto = new Ponto
                 {
-                    tempoMs = relogio.TempoMs, posicao = posicao, chuva = chuva, procurado = procurado,
+                    tempoMs = relogio.TempoMs, posicao = posicao, posicaoP2 = posicaoP2,
+                    modeloVeiculoP2 = carro2 == null ? -1 : (int)carro2.VisualStyle,
+                    chuva = chuva, procurado = procurado,
                     noite = noite, modeloVeiculo = carro == null ? -1 : (int)carro.VisualStyle,
                     velocidadeMps = carro?.Speed ?? 0f, andares = interiores?.LoadedFloors ?? -1,
                     reacoesAtivas = CostaNpcReactions.Active.Count,
@@ -331,6 +348,7 @@ namespace CostaLivre
                 resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, MemoriaAtual());
                 AmostrarMemoria();
                 RegistrarPosicao(posicao);
+                if (telaDividida) RegistrarPosicaoP2(posicaoP2);
             }
             if (!terminou) return;
             var m = CostaAmostraDesempenho.Resumir(quadros, n);
@@ -346,6 +364,7 @@ namespace CostaLivre
             resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, resultado.memoriaUnityFimMiB);
             resultado.gcGeracao0 = GC.CollectionCount(0) - gcInicial;
             RegistrarPosicao(posicao);
+            if (telaDividida) RegistrarPosicaoP2(posicaoP2);
             if (resultado.janelasCpu > 0) resultado.cpuMsMediaDasJanelas = totalCpu / resultado.janelasCpu;
             if (resultado.janelasGpu > 0) resultado.gpuMsMediaDasJanelas = totalGpu / resultado.janelasGpu;
             resultado.cpuMsUltimaJanela = resultado.janelasCpu > 0 && double.IsFinite(graficos.CpuMs) && graficos.CpuMs > 0 ? graficos.CpuMs : -1;
@@ -364,6 +383,13 @@ namespace CostaLivre
             if (resultado.amostrasPosicao++ == 0) resultado.inicio = posicao;
             else resultado.distanciaAmostrada += (posicao - posicaoAnterior).magnitude;
             posicaoAnterior = resultado.fim = posicao;
+        }
+
+        private void RegistrarPosicaoP2(Vector3 posicao)
+        {
+            if (resultado.amostrasPosicaoP2++ == 0) resultado.inicioP2 = posicao;
+            else resultado.distanciaAmostradaP2 += (posicao - posicaoAnteriorP2).magnitude;
+            posicaoAnteriorP2 = resultado.fimP2 = posicao;
         }
 
         internal bool Compartilhar()

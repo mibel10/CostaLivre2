@@ -143,11 +143,30 @@ def validar(r):
     validar_memoria_so(r)
 
 
-def parear(a, b):
+def parear(a, b, *, solo_dupla=False):
     validar(a)
     validar(b)
+    if solo_dupla:
+        exigir(not a["editor"] and not b["editor"] and
+               (a["sessao"], a["telaDividida"], b["sessao"], b["telaDividida"]) ==
+               ("solo", False, "dupla-local", True), "use uma coleta solo e outra em dupla no Player")
+        exigir(isinstance(a.get("buildGuid"), str) and a["buildGuid"] and
+               a["buildGuid"] == b.get("buildGuid"), "use a mesma build")
+        for dados in (a, b):
+            exigir(dados.get("perfilDaDupla") == 1, "coleta sem perfil da dupla")
+        exigir(a.get("percursoP1") in ("a-pe", "carro") and
+               a["percursoP1"] == b.get("percursoP1") == b.get("percursoP2"),
+               "mantenha a mesma modalidade a pé ou de carro para os jogadores")
+        n = b.get("amostrasPosicaoP2")
+        exigir(type(n) is int and n > 1 and numero(b["distanciaAmostradaP2"]) > 0,
+               "deslocamento do segundo jogador indisponível")
+        exigir(numero(a["distanciaAmostrada"]) > 0, "percurso do primeiro jogador sem deslocamento")
+        for chave in ("inicio", "fim"):
+            exigir(math.dist(pos(b[chave]), pos(b[chave + "P2"])) <= 35,
+                   f"segundo jogador distante no {chave} da rota")
     for chave in PERFIL:
-        exigir(a[chave] == b[chave], f"perfis diferentes: {chave}")
+        if not solo_dupla or chave not in ("sessao", "telaDividida"):
+            exigir(a[chave] == b[chave], f"perfis diferentes: {chave}")
     for chave in ("inicio", "fim"):
         exigir(math.dist(pos(a[chave]), pos(b[chave])) <= 5, f"{chave} diferente")
     exigir(abs(a["distanciaAmostrada"] - b["distanciaAmostrada"]) <=
@@ -161,6 +180,11 @@ def parear(a, b):
         x, y = pos(p["posicao"]), pos(q["posicao"])
         exigir(math.dist(x, y) <= 8 and abs(x[1] - y[1]) <= 1.5, f"rota ou andar diferente no trecho {i}")
         exigir(abs(p["tempoMs"] - q["tempoMs"]) <= 400, f"relógios desalinhados no trecho {i}")
+        if solo_dupla:
+            exigir(math.dist(y, pos(q["posicaoP2"])) <= 35, f"segundo jogador distante no trecho {i}")
+            modelo_p2 = q["modeloVeiculoP2"]
+            exigir(type(modelo_p2) is int and (modelo_p2 >= 0) == (b["percursoP2"] == "carro"),
+                   f"modalidade do segundo jogador diferente no trecho {i}")
         for chave in ("chuva", "noite", "velocidadeMps"):
             limite = 4 if chave == "velocidadeMps" else .10
             exigir(abs(p[chave] - q[chave]) <= limite, f"{chave} diferente no trecho {i}")
@@ -168,8 +192,8 @@ def parear(a, b):
             exigir(p[chave] == q[chave], f"{chave} diferente no trecho {i}")
 
 
-def comparar(a, b):
-    parear(a, b)
+def comparar(a, b, *, solo_dupla=False):
+    parear(a, b, solo_dupla=solo_dupla)
     linhas = [f'{"Métrica":26} {"A":>10} {"B":>10} {"B − A":>11}']
 
     def linha(rotulo, x, y):
@@ -207,10 +231,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("antes")
     parser.add_argument("depois")
+    parser.add_argument("--solo-dupla", action="store_true", help="compare solo e tela dividida na mesma build")
     args = parser.parse_args()
     try:
         with open(args.antes, encoding="utf-8-sig") as a, open(args.depois, encoding="utf-8-sig") as b:
-            print(comparar(json.load(a), json.load(b)))
+            print(comparar(json.load(a), json.load(b), solo_dupla=args.solo_dupla))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as erro:
         print(f"Não comparar: {erro}", file=sys.stderr)
         return 2

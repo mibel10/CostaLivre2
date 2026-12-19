@@ -2969,7 +2969,11 @@ namespace CostaLivre
                 AtualizarTemporadaSolo();
                 MostrarCheckpointDaProva();
                 AtualizarPalcos();
-                aderecosVivos.Atualizar(player.transform.position, followCamera.transform.position, session.TemporalDaOrla);
+                bool segundaVista = secondCamera != null && secondCamera.isActiveAndEnabled;
+                aderecosVivos.Atualizar(player.transform.position, followCamera.transform.position,
+                    TemporalDaBalsa ? .86f : session.TemporalDaOrla,
+                    segundaVista && secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null,
+                    segundaVista ? secondCamera.transform.position : (Vector3?)null);
                 MostrarLancha();
                 bool mostrarCaixa = MissaoDaIlha == CostaNaufragio.Etapa.Busca;
                 if (caixaDoNaufragio.activeSelf != mostrarCaixa)
@@ -5070,9 +5074,10 @@ namespace CostaLivre
                 inMenu && !pauseMenu && !worldLoading && !aplicativoSuspenso && !pausedForFocus && Application.isFocused,
                 gameplay, encounter?.Combat == true);
             bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
-                Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
+                Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true &&
+                !entradaP1Suspensa && !entradaP2Suspensa;
             menu.UpdateAdaptiveResolution(gameplay, session, medirGameplay, player, worldWeather.Rain, cityNight, heat,
-                car, city?.Interiors, secondPlayer != null);
+                car, city?.Interiors, secondPlayer, carroP2);
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {

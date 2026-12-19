@@ -53,6 +53,9 @@ namespace CostaLivre
         {
             public Ponto fim;
             public CostaAmostraDesempenho.Intervalo medicao;
+            public int janelasCpu, janelasGpu, amostrasDrawCalls, amostrasGcBytes;
+            public double cpuMsSoma, gpuMsSoma;
+            public long drawCallsSoma, gcBytesSoma;
         }
 
         [Serializable]
@@ -60,6 +63,7 @@ namespace CostaLivre
         {
             public string versao, momentoUtc, plataforma, gpu, api, cpu, unity, sessao, buildGuid;
             public int formato = 2;
+            public int perfilPorTrecho = 1;
             public int escalaSolicitada, distancia, desfoque;
             public bool telaDividida, extremo;
             public Ponto pico;
@@ -270,16 +274,28 @@ namespace CostaLivre
                 {
                     resultado.janelasCpu++;
                     totalCpu += graficos.CpuMs;
+                    atual.janelasCpu++;
+                    atual.cpuMsSoma += graficos.CpuMs;
                 }
                 if (graficos.GpuMs > 0 && double.IsFinite(graficos.GpuMs))
                 {
                     resultado.janelasGpu++;
                     totalGpu += graficos.GpuMs;
+                    atual.janelasGpu++;
+                    atual.gpuMsSoma += graficos.GpuMs;
                 }
             }
             // LateUpdate lê o último quadro completo, correspondente ao unscaledDeltaTime.
-            Acumular(drawCalls, ref totalDesenhos, ref amostrasDesenhos);
-            Acumular(gcBytes, ref totalGc, ref amostrasGc);
+            if (Acumular(drawCalls, ref totalDesenhos, ref amostrasDesenhos, out long desenhos))
+            {
+                atual.amostrasDrawCalls++;
+                atual.drawCallsSoma += desenhos;
+            }
+            if (Acumular(gcBytes, ref totalGc, ref amostrasGc, out long alocados))
+            {
+                atual.amostrasGcBytes++;
+                atual.gcBytesSoma += alocados;
+            }
             if (!terminou && medirPosicao)
             {
                 proximaTelemetriaMs = (Math.Floor(relogio.TempoMs / 500d) + 1) * 500d;
@@ -363,15 +379,17 @@ namespace CostaLivre
             return default;
         }
 
-        private static void Acumular(ProfilerRecorder contador, ref long total, ref int amostras)
+        private static bool Acumular(ProfilerRecorder contador, ref long total, ref int amostras, out long valor)
         {
+            valor = 0;
             if (!contador.Valid || (contador.Count == 0 && !contador.WrappedAround))
-                return;
-            long valor = contador.LastValue;
+                return false;
+            valor = contador.LastValue;
             if (valor < 0)
-                return;
+                return false;
             total += valor;
             amostras++;
+            return true;
         }
 
         private void SoltarContadores()

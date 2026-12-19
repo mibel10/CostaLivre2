@@ -49,6 +49,25 @@ veículos, NPCs visíveis ou jogadores. `andares` é a quantidade carregada na c
 não o número do andar do jogador. `modeloVeiculo=-1` significa ausência de veículo
 rodoviário; `velocidadeMps` é sua velocidade em m/s, não a de quem está a pé.
 
+## Diagnóstico de uma captura (Dia 22)
+
+```sh
+python3 -B "Tools/PerformanceSmokeTests/diagnostico.py" "captura.json"
+```
+
+O laudo mostra os piores trechos, posições amostradas e cobertura por métrica.
+O campo opcional `perfilPorTrecho=1` mantém o formato 2 e adiciona somas e
+contagens, sem preencher métricas indisponíveis com zero. Tempos de CPU/GPU
+vêm de janelas atrasadas do Frame Timing Manager: servem para orientar a
+investigação, não para identificar a causa de um quadro específico.
+
+Em Development Build com Unity Profiler, reproduza o trajeto sem Deep
+Profiling. Na linha do tempo de CPU, compare o quadro lento com os vizinhos:
+`CL2.Gameplay.Update`, `CL2.Gameplay.LateUpdate`, `CL2.Mundo.Exterior`,
+`CL2.Mundo.Observadores` e `CL2.Mundo.Moradores` ajudam a localizar custo
+de scripts. Confira também trabalho fora destes marcadores, como carregamento,
+GC e renderização. Compare FPS de produção apenas entre builds equivalentes.
+
 ## Comparação
 
 Da raiz do repositório, usando Python 3.9+ sem dependências externas:
@@ -240,7 +259,10 @@ e pico de memória alocada pelo Unity (não é RSS nem VRAM). O pico da memória
 reportada pelo SO aparece à parte, com a contagem de janelas ou pares que
 conseguiram lê-lo, sem mudar essa meta. Ausência de
 amostras ou denominador nulo não vira ganho: o laudo marca a meta inconclusiva
-quando a cobertura não é total. Mesmo com o mesmo preset solicitado, B não
+quando a cobertura não é total. Para certificar a redução de draw calls,
+o contador deve ter uma leitura para cada quadro em A e B de todos os pares
+da rota. A média parcial continua disponível para diagnóstico, sem contar para
+essa meta. Mesmo com o mesmo preset solicitado, B não
 pode apresentar escala menor, níveis de contenção maiores ou nova pressão de
 memória nas amostras. As reduções brutas continuam visíveis se isso ocorrer
 ou se a telemetria não permitir a comparação. Esses sinais são necessários

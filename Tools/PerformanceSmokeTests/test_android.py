@@ -127,11 +127,22 @@ class Roteiro(unittest.TestCase):
             for r in rs:
                 m = r["medicao"]
                 base = rs is antes[1]
-                m.update(amostrasDrawCalls=200, drawCallsPorQuadro=100 if base else 60,
+                m.update(amostrasDrawCalls=m["amostras"], drawCallsPorQuadro=100 if base else 60,
                          memoriaUnityPicoMiB=100 if base else 70)
         codigo, texto = laudo.apurar_metas(antes, depois)
         self.assertEqual(codigo, 0)
         self.assertEqual(texto.count("meta atendida"), 6)
+        # Amostragem parcial não certifica ganho, mesmo com os valores mais favoráveis.
+        for serie in (antes, depois):
+            for quantidade in (1, 1799):
+                with self.subTest(revisao=serie[0]["revisao"], quantidade=quantidade):
+                    medicao_parcial = serie[1][2]["medicao"]
+                    medicao_parcial["amostrasDrawCalls"] = quantidade
+                    codigo, texto = laudo.apurar_metas(antes, depois)
+                    self.assertEqual(codigo, 3)
+                    self.assertIn("ChuvaNoite · draw calls/quadro: +40.00% (19/20 pares), alvo 40%: inconclusiva", texto)
+                    self.assertIn("ChuvaNoite · pico de memória Unity (MiB): +30.00% (20/20 pares), alvo 30%: meta atendida", texto)
+                    medicao_parcial["amostrasDrawCalls"] = medicao_parcial["amostras"]
         for r in depois[1][2::3]:
             r["medicao"]["memoriaUnityPicoMiB"] = 70.5
         codigo, texto = laudo.apurar_metas(antes, depois)
@@ -156,7 +167,8 @@ class Roteiro(unittest.TestCase):
         antes = [janela(i, a) for i in range(60)]
         for base, rs in ((True, antes), (False, apos)):
             for r in rs:
-                r["medicao"].update(amostrasDrawCalls=100, drawCallsPorQuadro=100 if base else 50,
+                r["medicao"].update(amostrasDrawCalls=r["medicao"]["amostras"],
+                                    drawCallsPorQuadro=100 if base else 50,
                                     memoriaUnityPicoMiB=100 if base else 60,
                                     escalaMin=70 if base else 75)
         codigo, texto = laudo.apurar_metas((a, antes), (b, apos))

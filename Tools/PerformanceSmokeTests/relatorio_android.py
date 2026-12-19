@@ -261,7 +261,9 @@ def reducao_pareada(pares, chave, amostras):
         x, y = antes[chave], depois[chave]
         if x <= 0 or y <= 0 or not math.isfinite(x) or not math.isfinite(y):
             continue
-        if amostras and (antes[amostras] <= 0 or depois[amostras] <= 0):
+        # Um contador parcial pode ter perdido justamente os quadros mais caros.
+        # Mantenha a média no diagnóstico, mas não a use para certificar redução.
+        if amostras and any(m[amostras] != m["amostras"] for m in (antes, depois)):
             continue
         valor = 100 * (1 - y / x)
         if math.isfinite(valor):

@@ -51,8 +51,10 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 20/01: Partículas, efeitos cinematográficos e pós-processamento; código e bancadas concluídos, Player pendente.
 - [x] 21/01: Presets gráficos e modo cinematográfico; código e bancadas concluídos, builds de validação e Player pendentes.
 
+## Fase 6 — Operação FPS extremo (22–28/01/2027)
+- [x] 22/01: Profiling CPU/GPU. Linha de base no Windows real, telemetria por trecho, laudo e marcadores de diagnóstico; confirmar os maiores picos no Player com a instrumentação nova.
+
 ## Fases seguintes (ver cronograma no Notion)
-- Fase 6 (22–28/01): Operação FPS extremo.
 - Fase 7 (29/01–04/02): Polimento profissional.
 - Fase 8 (05–10/02): Operação Final.
 

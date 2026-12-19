@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Profiling;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -2776,8 +2777,15 @@ namespace CostaLivre
         // em perfis nem deixe eventos da rua avançarem nessas duas cenas.
         private bool CenaLocalIsolada => tutorialDaBalsaAtivo || deposito != null || overlay == FieldOverlay.Especiais;
 
+        private static readonly ProfilerMarker PerfilUpdate22 = new("CL2.Gameplay.Update");
+        private static readonly ProfilerMarker PerfilLateUpdate22 = new("CL2.Gameplay.LateUpdate");
+        private static readonly ProfilerMarker PerfilExterior22 = new("CL2.Mundo.Exterior");
+        private static readonly ProfilerMarker PerfilObservadores22 = new("CL2.Mundo.Observadores");
+        private static readonly ProfilerMarker PerfilMoradores22 = new("CL2.Mundo.Moradores");
+
         private void Update()
         {
+            using var perfil = PerfilUpdate22.Auto();
             if (overlay != FieldOverlay.Especiais && audioEspecial != null)
                 LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
@@ -2786,7 +2794,8 @@ namespace CostaLivre
             if ((MissaoCriada23Ativa || CorridaCriada23Ativa) && !ContextoCriativo23)
                 CancelarAtividadesCriadas23();
             AtualizarCircuito31();
-            harbor?.ObservarAtores(followCamera, secondCamera);
+            using (PerfilObservadores22.Auto())
+                harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
             CostaAudioMix.Aplicar();
             AtualizarNoiteDoMirante();
@@ -3213,9 +3222,12 @@ namespace CostaLivre
             }
             if (!session.Online)
             {
-                livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier,
-                    secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, climaDosMoradores);
-                CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
+                using (PerfilMoradores22.Auto())
+                {
+                    livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier,
+                        secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, climaDosMoradores);
+                    CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
+                }
                 minigames?.AtualizarRecompensas();
                 diretorEventos.Atualizar(Time.deltaTime, inMenu || Time.timeScale <= 0f, Mathf.RoundToInt(Time.realtimeSinceStartup * 100f));
             }
@@ -4866,6 +4878,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            using var perfil = PerfilLateUpdate22.Auto();
             if (photoActive) condutorDoQuadro = null;
             else AtualizarReflexoDaLanterna(cityNight, worldWeather.Wet);
             sombrasContato.Atualizar(transform, car == null && grounded ? playerBody : null, car,
@@ -4895,7 +4908,10 @@ namespace CostaLivre
                 return;
             }
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
+            {
+                using var perfilExterior = PerfilExterior22.Auto();
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada, menu.AlcanceDosDetalhes);
+            }
             if (FalhaDaCampanhaAtiva)
             {
                 menu?.SuspenderFotografia(secondPlayer != null);

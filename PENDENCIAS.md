@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Profiling de CPU/GPU no Player (22/01)
+- Em nova build, repetir o mesmo trajeto na HD 4400 com as mesmas opções. Usar o laudo por trecho para selecionar os pontos de investigação. Se os picos persistirem, coletar o Profiler em build de desenvolvimento, sem Deep Profiling, observando os marcadores CL2, o coletor de lixo, o carregamento e as filas CPU/GPU. A execução com o Profiler não é comparável em FPS à build de produção.
+- Repetir a coleta em Android físico, Linux e Xbox Dev Mode quando houver builds. Sem nova medição, não declarar melhoria nem 60 FPS.
+
 ## Presets, fotografia e fechamento da fase gráfica (21/01)
 - Windows: em configuração personalizada, conferir a seleção explícita do recomendado e o retorno dos ajustes após F7/F9, troca de resolução, Alt+Tab e retorno de fotografia. Verificar no HD 4400 o recomendado Super baixa.
 - Xbox: verificar Desempenho/Qualidade e controles após instalar o pacote Dev Mode. A validação das duas builds não mede FPS ou aparência.

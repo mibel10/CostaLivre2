@@ -17,6 +17,7 @@ SerieAndroid.Testar(Check);
 MemoriaDoProcesso.Testar(Check);
 MemoriaDia25.Testar(Check);
 ControleAdaptativo.Testar(Check);
+SessaoLonga.Testar(Check);
 void Check(bool valor)
 {
     if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");

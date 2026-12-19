@@ -124,6 +124,32 @@ manualmente eventos, câmera, quantidade de veículos, carga térmica e versão.
   `Costa.City.Exterior.Create`, `Costa.City.Exterior.Evict` e
   `Costa.Traffic.FleetStep`. Não compare a sessão instrumentada com release.
 
+## Séries de validação no fechamento da Fase 6
+
+No Windows, Linux e Xbox use o mesmo diagnóstico de 30 s. Compare no mesmo
+equipamento, backend, resolução, preset, modo de tela e carro. Faça um laudo
+separado para cada rota e etapa de aquecimento (15, 30 e 60 min). Em Android,
+use também o APK isolado com o piloto abaixo.
+
+```sh
+python3 -B "Tools/PerformanceSmokeTests/serie.py" \
+  --par "A1.json" "B1.json" --par "A2.json" "B2.json" --par "A3.json" "B3.json"
+```
+
+Os argumentos são sempre **antes depois**, mesmo quando B foi jogado antes de
+A. O laudo confere a ordem de execução pelo horário do JSON. Exige builds
+identificadas, pelo menos três pares comparáveis, A/B e B/A, e não conta
+captura repetida. Mostra mediana e faixa dos deltas por par; draw calls só
+entram onde ambos os lados têm cobertura completa no par. Memória do
+processo ausente aparece como N/D. Um par com travamento confirmado
+permanece no laudo, mas não entra na mediana se faltar ponto de rota.
+Código de saída: 0 = série comparável sem redução de qualidade observada
+nos sinais amostrados; 1 = série com ressalvas (travamento sem trecho
+comparável ou contenção maior em B); 2 = incompleta ou inválida. Mesmo
+saída 0 não certifica ganho de FPS, estabilidade contínua ou equivalência
+visual. O laudo não comprova quanto tempo o jogador ficou em sessão:
+anote localmente início, pausas, temperatura e as marcas de aquecimento.
+
 ## Conferir que a aparência foi preservada
 
 Se a mudança puder afetar a imagem, capture o mesmo quadro em A e B: mesmo

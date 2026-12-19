@@ -59,7 +59,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 26/01: Android. Cadência de apresentação e adaptação térmica implementadas; validação de APK e FPS sustentado em aparelho pendente.
 
 - [x] 27/01: Windows, Linux e Xbox. Cadência e descarte de timings antigos integrados; confirmar Player, drivers e frametimes nas plataformas.
-- [ ] 28/01: Benchmarks, testes longos e ajustes finais.
+- [ ] 28/01: Bancada longa, correção do controle adaptativo e laudo A/B implementados. Fechamento depende das builds e da comparação em hardware.
 
 ## Fases seguintes (ver cronograma no Notion)
 - Fase 7 (29/01–04/02): Polimento profissional.

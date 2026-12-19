@@ -123,7 +123,9 @@ namespace CostaLivre
                 frameMs > budget * 1.20 && double.IsFinite(gpuMs) && gpuMs > budget * 1.25 &&
                 cpuMs > 0 && cpuMs < budget && gpuMs > cpuMs * 1.20;
             saturacaoGpu = gpuSaturada ? Math.Min(saturacaoGpu + 1, 2) : 0;
-            bool constrained=frame>budget*1.10 && carga!=Pressure.None;
+            // A média antiga não deve apertar mais um degrau quando a
+            // janela nova já recuperou o ritmo, por exemplo ao sair de um interior.
+            bool constrained = frameMs > budget * 1.10 && frame > budget * 1.10 && carga != Pressure.None;
             slow = constrained ? Math.Min(slow + 1, 6) : 0;
             memorySamples = memory ? Math.Min(memorySamples + 1, 6) : 0;
             // A 60 FPS-vSynced game cannot measure frames faster than the display.

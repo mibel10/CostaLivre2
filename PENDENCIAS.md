@@ -1,5 +1,10 @@
 # PENDENCIAS — Costa Livre 2
 
+## Validação em hardware (28/01)
+- Comparar antes/depois com o mesmo preset e rota em Windows (HD 4400), Linux nativo, Xbox Dev Mode e Android físico. Repetir janelas nas marcas de 15/30/60 min e separar cada duração no laudo. Não descartar travamentos por tornarem uma rota incomparável; registrar pico e motivo.
+- A referência disponível da build Windows #94 (41,4 FPS, p99 109,4 ms e pico 1.027,5 ms) é anterior às otimizações. Sem captura nova comparável, ainda não dá para concluir ganho, ausência de travadas ou 60 FPS sustentados no Android.
+- No Android usar também o percurso isolado de 20 ciclos com instrumentação idêntica e verificar estado térmico. Builds comuns são para teste de jogo, não são o APK do piloto de ensaio. Não publicar as capturas brutas.
+
 ## Cadência e picos no PC/Xbox (27/01)
 - Com os mesmos presets, medir p95/p99, picos ≥50/100 ms e disponibilidade de CPU/GPU antes/depois no Windows D3D11 (incluindo Intel HD 4400), Linux nativo e Xbox Dev Mode. Preferir antes/depois imediato do Dia 27 para isolar a mudança. Comparar a captura do Dia 22 apenas como referência do pacote da fase.
 - Testar VSync ligado/desligado onde a opção existir, troca de monitor, Alt+Tab, janela/tela cheia e retomar no Xbox; confirmar que o benchmark não mistura metas. Se o backend não tiver timestamps válidos, confirmar N/D para timings específicos, com frametime e controle adaptativo funcionando.

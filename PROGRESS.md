@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 28/01 — Fechamento de desempenho
+- A bancada longa encontrou um degrau de contenção atrasado: depois que a janela atual já recuperava a cadência, o histórico ainda podia reduzir o orçamento. Agora o corte normal precisa de atraso na janela atual e na média. Recuperação progressiva, proteção térmica e pressão de memória continuam independentes.
+- Laudo de séries A/B valida pelo menos três pares, exige as duas ordens, separa capturas interrompidas por travamento sem inventar posição e mostra mediana e extremos dos deltas. Se B restringiu escala, efeitos ou mundo, o laudo não atribui o ganho a desempenho preservando qualidade. Contagens incompatíveis com o pico de quadro são rejeitadas.
+- 385.418 verificações de desempenho, incluindo uma hora simulada (155.520 quadros, 7.200 janelas e 60 retomadas); 96.465 checagens locais de rede; 37 testes Python de desempenho e 27 de pacotes. A bancada não mede FPS do Player. As builds e a sessão em hardware são evidências distintas.
+
 ## 27/01 — Desempenho de Windows, Linux e Xbox
 - Unificada a meta usada pela resolução adaptativa, trânsito, pedestres e benchmark. Com VSync, a taxa da tela é consultada por cache de 0,75 s e o divisor atual entra imediatamente. Retomar foco, suspensão ou alternar janela força nova leitura. Sem taxa confiável, usa o limite configurado ou 60 como orçamento de referência (não como FPS medido).
 - As mesmas proteções de timing do Android agora valem no PC e Xbox: amostras de CPU/GPU sem marca válida ou já vistas não acionam ajustes. Quando o backend não fornece timings recentes utilizáveis, continua pelo tempo de quadro. Troca da meta descarta a janela anterior sem zerar os degraus; perder foco suspende a coleta gráfica sem pausar o multiplayer.

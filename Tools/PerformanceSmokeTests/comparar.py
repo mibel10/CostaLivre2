@@ -102,6 +102,13 @@ def validar(r):
         exigir(fim_anterior < i*1000 + .01, f"trecho {i} já coberto por quadro anterior")
         exigir((maximo >= 50) == (m["acima50ms"] > 0) and (maximo >= 100) == (m["acima100ms"] > 0),
                f"contagens de engasgo incompatíveis com o pico no trecho {i}")
+        limiar = 2000 / r["alvoFps"]
+        # O jogo compara floats de 32 bits; não contradiga quadros na borda
+        # devido ao arredondamento na serialização ou à divisão em Python.
+        folga = min(.001, limiar * .000001)
+        exigir(not (maximo < limiar - folga and m["dobroDoOrcamento"] > 0) and
+               not (maximo > limiar + folga and m["dobroDoOrcamento"] == 0),
+               f"contagem de 2 orçamentos incompatível com o pico no trecho {i}")
         exigir(0 < maximo <= dt + .01 and dt <= maximo * m["amostras"] + .1,
                f"intervalo {i} inconsistente")
         tempo += dt

@@ -302,6 +302,12 @@ namespace CostaLivre
             PlayerPrefs.Save();
         }
 
+        private static bool AtalhoReservado(string caminho) =>
+            string.Equals(caminho, "<Keyboard>/escape", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(caminho, "<Keyboard>/enter", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(caminho, "<Keyboard>/f6", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(caminho, "<Keyboard>/f7", StringComparison.OrdinalIgnoreCase);
+
         internal void Tick()
         {
             if (!Waiting || Conflict >= 0 || Time.frameCount <= beginFrame)
@@ -369,6 +375,14 @@ namespace CostaLivre
             }
             if (owner >= 0)
             {
+                // Um perfil antigo pode continuar usando o atalho reservado,
+                // mas a troca não deve atribuí-lo a uma ação diferente.
+                if (AtalhoReservado(oldPath))
+                {
+                    Error = CostaText.L("Your current key is reserved. Choose a free key first.",
+                        "A tecla atual é reservada. Escolha uma tecla livre primeiro.");
+                    return;
+                }
                 // Não transfira uma colisão de perfil antigo para o outro comando.
                 // Uma tecla livre continua disponível para desfazer a sobreposição.
                 if (origemCompartilhada)

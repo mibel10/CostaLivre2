@@ -452,6 +452,31 @@ namespace CostaLivre
             teclas.Reset();
         }
 
+        private static void TestarAtalhoReservadoLegado()
+        {
+            foreach (string caminho in new[] { "enter", "F6", "f7", "Escape" })
+            {
+                string legado = "<Keyboard>/" + caminho;
+                CostaPreferencias.SetString("CostaBind.Vehicle", legado);
+                var perfil = new Bancada();
+                var teclas = perfil.bindings;
+                teclas.Begin(0);
+                Teclas(Key.T);
+                teclas.Tick();
+                teclas.SwapConflict();
+                Exigir(teclas.Waiting && teclas.Conflict < 0 && teclas.Error.Contains("reservada"),
+                    "atalho legado reservado não pode ser transferido por troca");
+                Exigir(CostaPreferencias.GetString("CostaBind.Vehicle") == legado &&
+                    !CostaPreferencias.HasKey("CostaBind.Threaten") && teclas.Name(1) == "T",
+                    "a recusa preserva os dois atalhos");
+                Teclas(Key.Backspace);
+                teclas.Tick();
+                Exigir(!teclas.Waiting && teclas.Name(0) == "BACKSPACE" && teclas.Name(1) == "T",
+                    "a tecla livre substitui o atalho legado");
+                teclas.Reset();
+            }
+        }
+
         private static void TestarAtalhosFixos()
         {
             var falhas = new List<string>();
@@ -701,6 +726,7 @@ namespace CostaLivre
             TestarTrocaControleSobreposta();
             TestarAtalhosFixos();
             TestarTrocaSobreposta();
+            TestarAtalhoReservadoLegado();
             new Bancada().TestarAtalhosDaSala();
             Apertar(Key.Enter);
             Exigir(!chatOpen && session.pedidos == 0, "Enter não deve acionar atalhos por padrão");

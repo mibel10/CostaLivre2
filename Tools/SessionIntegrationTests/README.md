@@ -31,6 +31,9 @@ de JsonUtility, migração de host nem os serviços públicos do jogo.
   retomada da identidade. `entradaTcpCheia`: 16 jogadores de verdade e
   um adicional recusado sem entrar. Sem alterar o limite de admissão,
   a rede do jogo ou as regras do relay.
+- `retomada` cobre também retorno manual pelo painel após a reserva expirar e retorno com a mesma vaga após o fim da janela automática.
+- `ultimaBalsa` usa sessão TCP com anfitrião, convidado e observador, verifica os papéis, os sete embarques, a queda na escolta e a gravação do prêmio. A posição dos corpos e o carro de apoio são dados espaciais da bancada.
+
 - `vagasvisuais` continua iniciando os 16 perfis juntos, inclusive na suíte padrão.
   `vagasvisuaisLotes` (somente com filtro) repete as mesmas verificações de
   vitrine, identidades, retomada e recibos, mas aguarda cada grupo de quatro

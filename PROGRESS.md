@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## Costa em Dupla
+
+- Implementados convite e entrada isolada, retorno à sala privada, Última Balsa, revezamento e entregas em dupla. Streaming e adereços usam as duas vistas e a medição registra a posição de cada jogador.
+- Bancadas de interface, relay, missão, persistência e comparação passaram. A cronometragem da missão e os resultados de Player e hardware permanecem pendentes. [Commits, métricas sintéticas e roteiro](docs/costa-em-dupla.md).
+
 ## 09/02 e 10/02 — Pré-lançamento adiantado
 - A validação optativa Linux rejeita Players sem as provas dos dias 06/07 e acontece antes do upload do pacote.
 - [Relatório preliminar](docs/pre-lancamento-dia-10.md) e [roteiro de trailer](docs/trailer-dia-10.md) preparados. Sem novas builds, congelamento, candidata ou vídeo publicado.

@@ -1,5 +1,11 @@
 # PENDENCIAS — Costa Livre 2
 
+## Costa em Dupla no Player
+
+- Validar o convite e as duas orientações em teclado/mouse mais controle e em dois controles. Tirar cada controle por vez, inclusive ao dirigir, e conferir o HUD e a retomada por soltura.
+- Entrar em uma sala privada na mesma revisão por código, jogar enquanto se espera, testar aviso de versão e ping, derrubar a conexão e repetir o pagamento após voltar. Percorrer a Última Balsa com os dois papéis e repetir os dois postos de Modo Livre.
+- Cronometrar a missão e comparar solo e dupla a pé e de carro em PC, Android e Xbox One. [Roteiro e limitações verificadas](docs/costa-em-dupla.md).
+
 ## Fechamento da versão (08/02 a 10/02)
 - Executar quatro builds separadas do mesmo SHA, validar instalação e partida em hardware, resolver bloqueadores e só então congelar a candidata e gravar o trailer. [Relatório e critérios](docs/pre-lancamento-dia-10.md).
 

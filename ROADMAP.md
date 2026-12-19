@@ -2,6 +2,10 @@
 
 Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (https://app.notion.com/p/439f9b8ee97c80d595d8e9565e640907). Período: 18/12/2026 a 10/02/2027 (55 dias, 8 fases).
 
+## Costa em Dupla
+
+- Código das quatro etapas na branch local `costa-em-dupla`. Validação no Player e em aparelhos pendente. [Escopo, evidências e roteiro](docs/costa-em-dupla.md).
+
 ## Fase 1 — Automotive & Infinite Sandbox (18/12 a 24/12/2026)
 - [x] 18/12: 8 novos veículos jogáveis (2 supercarros, 2 esportivos, 2 populares, 1 SUV, 1 moto) + interiores/sons/luzes/garagem/oficina/catalogados. Catálogo de 27 civis integrado ao online no protocolo 52. (na main; validação no Player pendente)
 - [x] 19/12: Tuning visual e mecânico na oficina: pintura, rodas, suspensão, turbo, escapes, neon e envelopamento. Validação em bancada concluída; Play no Unity pendente.

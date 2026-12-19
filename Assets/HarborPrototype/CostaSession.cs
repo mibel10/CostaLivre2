@@ -2540,6 +2540,7 @@ namespace CostaLivre
                         // A mochila já veio do livro do host: o espelho da conexão antiga
                         // pode ser anterior à última venda, entrega ou apreensão confirmada.
                         peer.HeldUntil = saved.HeldUntil;
+                        RetomarPisoDaDupla(peer, now);
                         peer.ArrestAfter = saved.ArrestAfter;
                         peer.NextShot = saved.NextShot;
                         peer.Rastro = saved.Rastro;

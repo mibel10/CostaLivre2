@@ -9,6 +9,7 @@ namespace CostaLivre
         private CostaDupla duplaHost;
         private int proximaDupla;
         private readonly string[] chavesDaDupla = new string[2];
+        private readonly Vector3?[] pisosDaDupla = new Vector3?[2];
         private readonly CostaLedger.Account[] contasDaDupla = new CostaLedger.Account[2];
         private readonly Vista[] vistasDaDuplaHost = { new Vista(), new Vista() };
         private float tentarPremioDuplaEm;
@@ -35,7 +36,7 @@ namespace CostaLivre
             if (pedido is < (int)Tipo.Balsa or > (int)Tipo.Entregas || hostChaos != null ||
                 !peer.AtividadesDaSala || peer.ResumeKey == null || peer.Account == null ||
                 !DuplaEmPe(peer, agora) || peer.Pose.wantedLevel > 0 || peer.SideJob?.Active == true ||
-                peer.Pose.carryingLoot || LevandoCarga(peer) || TemGolpeAtivo(peer.ResumeKey))
+                peer.Bag.Count > 0 || LevandoCarga(peer) || TemGolpeAtivo(peer.ResumeKey))
                 return;
 
             Tipo tipo = (Tipo)pedido;
@@ -83,8 +84,22 @@ namespace CostaLivre
                 !sceneVehicles[avatar.vehicle].Wrecked;
             Vista vista = vistasDaDuplaHost[slot];
             duplaHost.Ler(vista, slot);
-            return CostaDuplaMapa.Observar(vista, avatar.pos, true, DuplaEmPe(peer, agora),
-                dirige, dirige ? Mathf.Abs(hostCars[avatar.vehicle].speed) : 0f);
+            bool aPe = DuplaEmPe(peer, agora);
+            if (aPe) pisosDaDupla[slot] = avatar.pos;
+            return CostaDuplaMapa.Observar(vista, avatar.pos, true, aPe, dirige,
+                dirige ? Mathf.Abs(hostCars[avatar.vehicle].speed) : 0f);
+        }
+
+        private void RetomarPisoDaDupla(Peer peer, float agora)
+        {
+            int slot = JogadorDaDupla(peer);
+            var pose = peer.Pose;
+            if (slot < 0 || peer.BancoAoCair.CarroMaisUm != 0 || pose.police || pose.wantedLevel > 0 ||
+                agora < peer.HeldUntil || pose.health <= 0 || pose.ejetado ||
+                pisosDaDupla[slot] is not Vector3 piso || Supported(pose.pos) && CostaParkour.Fits(pose.pos) ||
+                !ValidPoint(piso) || !Supported(piso) || !CostaParkour.Fits(piso))
+                return;
+            pose.pos = piso;
         }
 
         private void AtualizarDuplaDaSala(float agora, float elapsed)
@@ -124,6 +139,7 @@ namespace CostaLivre
             duplaHost = null;
             Array.Clear(chavesDaDupla, 0, chavesDaDupla.Length);
             Array.Clear(contasDaDupla, 0, contasDaDupla.Length);
+            Array.Clear(pisosDaDupla, 0, pisosDaDupla.Length);
             tentarPremioDuplaEm = 0f;
         }
     }

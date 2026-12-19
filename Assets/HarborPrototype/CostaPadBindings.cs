@@ -232,10 +232,13 @@ namespace CostaLivre
                     return;
                 }
                 int owner = -1;
+                bool origemCompartilhada = false;
                 for (int i = 0; i < Count; i++)
                 {
-                    if (i == pending || actions[i].bindings[indices[i]].effectivePath != path)
-                        continue;
+                    if (i == pending) continue;
+                    string atual = actions[i].bindings[indices[i]].effectivePath;
+                    if (atual == previous) origemCompartilhada = true;
+                    if (atual != path) continue;
                     if (owner >= 0 || string.IsNullOrEmpty(previous))
                     {
                         Error = L("This button has overlapping assignments. Remap those first.",
@@ -250,6 +253,12 @@ namespace CostaLivre
                     {
                         Error = L("The Menu button cannot be assigned to another action.",
                             "O botão Menu não pode ser atribuído a outra ação.");
+                        return;
+                    }
+                    if (origemCompartilhada)
+                    {
+                        Error = L("Your current button is shared. Choose a free button first.",
+                            "O botão atual é compartilhado. Escolha um botão livre primeiro.");
                         return;
                     }
                     candidate = path;

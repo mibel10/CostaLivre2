@@ -237,6 +237,13 @@ namespace CostaLivre
         internal bool Ultra => graphics.UltraWorldDetail;
         internal bool FullTextures => graphics.TextureQuality == 3;
         private bool ConflitoDeAtalho => bindings.Conflict >= 0 || padBindings.Conflict >= 0;
+        internal bool VoltarDoConflitoDeAtalho()
+        {
+            if (!ConflitoDeAtalho) return false;
+            bindings.Cancel();
+            padBindings.Cancel();
+            return true;
+        }
         internal bool CapturingKey => !ConflitoDeAtalho && (bindings.Waiting || padBindings.Waiting);
         internal void ReadBinding()
         {
@@ -249,7 +256,7 @@ namespace CostaLivre
         internal void ShowJobs() => OpenPage(ScreenPage.Jobs);
         internal void ShowOnline() => OpenPage(ScreenPage.Online);
         internal bool DeployPage => page == ScreenPage.Deploy;
-        internal bool ConfirmandoSaida => page is ScreenPage.ConfirmExit or ScreenPage.ConfirmSplitExit;
+        internal bool LembrarFoco => !ConflitoDeAtalho && page is not (ScreenPage.ConfirmExit or ScreenPage.ConfirmSplitExit);
         private int quadroDaSaida2P = -1;
         internal bool VoltarDoHudFixo()
         {
@@ -286,7 +293,7 @@ namespace CostaLivre
         internal float ZonaCamera => cameraZona;
         internal Vector2 GanhoCamera => new(cameraHorizontal, cameraVertical);
         internal float AssistenciaMira => assistenciaMira;
-        internal float BalancoCamera => balancoCamera;
+        internal float BalancoCamera => CostaTvSettings.ConfortoVisual ? 0f : balancoCamera;
         internal bool VibracaoAderencia { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoAderencia", 1) == 1;
 
         internal bool VibracaoColisao { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoColisao",
@@ -294,8 +301,8 @@ namespace CostaLivre
 
         internal float Sensitivity { get; private set; } = Mathf.Clamp(PlayerPrefs.GetFloat("HarborSensitivity", 1f), .35f, 2.1f);
         private int chaseLens = Mathf.Clamp(PlayerPrefs.GetInt("CostaChaseLens", 0), 0, 4);
-        internal float LenteDePerseguicao => reduzirMovimentoMenu ? 0f : chaseLens * .25f;
-        internal bool ReduzirMovimento => reduzirMovimentoMenu;
+        internal float LenteDePerseguicao => ReduzirMovimento ? 0f : chaseLens * .25f;
+        internal bool ReduzirMovimento => CostaTvSettings.MovimentoReduzido(reduzirMovimentoMenu);
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
         private int vibracaoDisparo = LerVibracao("Disparo");
         private int vibracaoMotor = LerVibracao("Motor");
@@ -1468,16 +1475,27 @@ namespace CostaLivre
             if (MenuAndroid && MenuButton(new Rect(x, y + 84, 382, 34),
                 L("Auto run with touch stick", "Trote automático no analógico de toque"), CostaTvSettings.CorridaAutomaticaTouch))
                 CostaTvSettings.MudarCorridaTouch();
+            bool conforto = CostaTvSettings.ConfortoVisual;
+            if (MenuButton(new Rect(x, y + 269, 299, 40), conforto ?
+                L("Visual comfort · On", "Conforto visual · Ligado") :
+                L("Visual comfort · Off", "Conforto visual · Desligado"), conforto, true, 7890))
+            {
+                CostaTvSettings.AlternarConforto();
+                conforto = CostaTvSettings.ConfortoVisual;
+            }
             if (MenuXbox && MenuButton(new Rect(x + 308, y + 269, 137, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))
                 CostaTvSettings.AlternarContraste();
+            bool antes = GUI.enabled;
+            GUI.enabled = antes && !conforto;
             if (MenuButton(new Rect(x + 478f, y + 136f, 109f, 34f),
-                chaseLens == 0 ? L("Chase: off", "Perseg.: não") : L($"Chase: {chaseLens * 25}%", $"Perseg.: {chaseLens * 25}%"),
-                chaseLens > 0, true))
+                conforto || chaseLens == 0 ? L("Chase: off", "Perseg.: não") : L($"Chase: {chaseLens * 25}%", $"Perseg.: {chaseLens * 25}%"),
+                !conforto && chaseLens > 0, true))
             {
                 chaseLens = (chaseLens + 1) % 5;
                 PlayerPrefs.SetInt("CostaChaseLens", chaseLens);
                 PlayerPrefs.Save();
             }
+            GUI.enabled = antes;
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
             DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);
@@ -1486,13 +1504,26 @@ namespace CostaLivre
             ControleDePulso(x + 478f, y + 42f, L("Engine", "Motor"), "Motor", ref vibracaoMotor);
             ControleDePulso(x + 478f, y + 84f, L("Ground", "Piso"), "Piso", ref vibracaoPiso);
             ControleDePulso(x + 478f, y + 178f, L("Impact", "Impacto"), "Choque", ref vibracaoChoque);
+            GUI.enabled = antes && !conforto;
             if (MenuButton(new Rect(x + (MenuXbox ? 451f : 399f), y + 269f, MenuXbox ? 135f : 187f, 40f),
-                    L("Reduce menu motion", "Reduzir animações"), reduzirMovimentoMenu, true))
+                    L("Reduce menu motion", "Reduzir animações"), ReduzirMovimento, true))
             {
                 reduzirMovimentoMenu = !reduzirMovimentoMenu;
                 PlayerPrefs.SetInt("CostaReduzirMovimentoMenu", reduzirMovimentoMenu ? 1 : 0);
                 PlayerPrefs.Save();
             }
+            GUI.enabled = antes;
+            DesenharPreviaDaLegenda(x, y + 348);
+        }
+
+        private GUIStyle previaDeLegenda;
+        private void DesenharPreviaDaLegenda(float x, float y)
+        {
+            previaDeLegenda ??= new GUIStyle(label) { alignment = TextAnchor.MiddleCenter };
+            previaDeLegenda.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
+            Rect amostra = new(x, y, 588, 29);
+            Fill(amostra, Color.black);
+            Text(amostra, L("Subtitle size preview", "Prévia do tamanho da legenda"), previaDeLegenda, Color.white);
         }
 
         private void ControleDePulso(float x, float y, string rotulo, string grupo, ref int nivel)
@@ -1508,7 +1539,8 @@ namespace CostaLivre
         {
             bool habilitado = GUI.enabled;
             int desfoque = graphics.DesfoqueDoPerfil;
-            GUI.enabled &= graphics.MotionBlurSupported;
+            bool conforto = CostaTvSettings.ConfortoVisual;
+            GUI.enabled &= graphics.MotionBlurSupported && !conforto;
             string textoDesfoque = !graphics.MotionBlurSupported ? L("Blur: unavailable", "Desfoque: indisponível") :
                 desfoque > 0 ? L($"Motion blur: {desfoque}%", $"Desfoque: {desfoque}%") : L("Motion blur: off", "Desfoque: não");
             if (MenuButton(new Rect(x, y, 202, 34), textoDesfoque, desfoque > 0, true))
@@ -1517,10 +1549,10 @@ namespace CostaLivre
                     PlayerPrefs.SetInt("CostaUltimoDesfoque", desfoque);
                 graphics.SetMotionBlur(desfoque > 0 ? 0 : Mathf.Clamp(PlayerPrefs.GetInt("CostaUltimoDesfoque", 25), 1, 100));
             }
-            GUI.enabled = habilitado;
-            string textoTremor = CameraShake > 0 ? L($"Camera shake: {CameraShake:P0}", $"Tremor: {CameraShake:P0}") :
+            GUI.enabled = habilitado && !conforto;
+            string textoTremor = !conforto && CameraShake > 0 ? L($"Camera shake: {CameraShake:P0}", $"Tremor: {CameraShake:P0}") :
                 L("Camera shake: off", "Tremor: não");
-            if (MenuButton(new Rect(x + 207, y, 187, 34), textoTremor, CameraShake > 0, true))
+            if (MenuButton(new Rect(x + 207, y, 187, 34), textoTremor, !conforto && CameraShake > 0, true))
             {
                 if (CameraShake > 0)
                     PlayerPrefs.SetFloat("CostaUltimoTremor", CameraShake);
@@ -1532,6 +1564,7 @@ namespace CostaLivre
                     CostaTvSettings.ReduzirClaroes ? L("Flashes: reduced", "Clarões: reduzidos") : L("Flashes: default", "Clarões: padrão"),
                     CostaTvSettings.ReduzirClaroes, true))
                 CostaTvSettings.AlternarClaroes();
+            GUI.enabled = habilitado;
         }
 
         private void DrawTvStep(float x, float y, string name, string value, int index, int max, Action<int> change)
@@ -1664,8 +1697,7 @@ namespace CostaLivre
             // The first focus target keeps the existing configuration; it never changes shortcuts.
             if (MenuButton(new Rect(x, y + 144, 248, 44), L("Keep current", "Manter atuais"), false))
             {
-                if (controle) padBindings.Cancel();
-                else bindings.Cancel();
+                VoltarDoConflitoDeAtalho();
             }
             else if (MenuButton(new Rect(x + 260, y + 144, 248, 44), L("Swap shortcuts", "Trocar atalhos"), false))
             {
@@ -2002,11 +2034,11 @@ namespace CostaLivre
             int blur = graphics.DesfoqueDoPerfil;
             string blurAmount = !graphics.MotionBlurSupported ? L("Unavailable", "Indisponível") :
                 blur == 0 ? L("Off", "Desligado") : $"{blur}%";
-            GUI.enabled = enabled && graphics.MotionBlurSupported;
+            GUI.enabled = enabled && graphics.MotionBlurSupported && !CostaTvSettings.ConfortoVisual;
             if (MenuButton(new Rect(options, y + 252, 200, 32), (Application.isMobilePlatform || MenuXbox
                 ? L("Camera blur", "Desfoque de câmera") : L("Object blur", "Desfoque de objetos")) + " · " + blurAmount, false, true, 7873))
                 graphics.SetMotionBlur(blur >= 100 ? 0 : (blur / 25 + 1) * 25);
-            GUI.enabled = enabled && graphics.MotionBlurSupported && blur > 0;
+            GUI.enabled = enabled && graphics.MotionBlurSupported && blur > 0 && !CostaTvSettings.ConfortoVisual;
             if (MenuButton(new Rect(options + 206, y + 252, 56, 32), L("Off", "Desligar"), false, true))
                 graphics.SetMotionBlur(0);
             GUI.enabled = enabled;
@@ -2218,10 +2250,15 @@ namespace CostaLivre
             }
 
             Fill(new Rect(x, frame + 47, 588, 1), Line);
-            Text(new Rect(x, frame + 53, 282, 24),
+            bool habilitado = GUI.enabled;
+            bool conforto = CostaTvSettings.ConfortoVisual;
+            Text(new Rect(x, frame + 53, 282, 24), conforto ?
+                L("Shake off · Visual comfort", "Tremor desligado · Conforto visual") :
                 L($"Camera shake {CameraShake:P0}", $"Tremor da câmera {CameraShake:P0}"), label, Paper);
-            float shake = GraphicsSlider(new Rect(x, frame + 80, 276, 27), CameraShake, 0f, 1f);
-            if (!Mathf.Approximately(CameraShake, shake))
+            GUI.enabled = habilitado && !conforto;
+            float shake = GraphicsSlider(new Rect(x, frame + 80, 276, 27), conforto ? 0f : CameraShake, 0f, 1f);
+            GUI.enabled = habilitado;
+            if (!conforto && !Mathf.Approximately(CameraShake, shake))
             {
                 CameraShake = shake;
                 PlayerPrefs.SetFloat("CostaCameraShake", shake);

@@ -19,7 +19,7 @@ namespace CostaLivre
         private static readonly string[] EspacosPt = { "ESPAÇO 01", "ESPAÇO 02", "ESPAÇO 03" };
         private static readonly string[] EspacosEn = { "SLOT 01", "SLOT 02", "SLOT 03" };
         private bool reduzirMovimentoMenu = PlayerPrefs.GetInt("CostaReduzirMovimentoMenu", 0) != 0;
-        private bool AnimarMenu => !reduzirMovimentoMenu && !CostaTvSettings.ReduzirClaroes &&
+        private bool AnimarMenu => !ReduzirMovimento && !CostaTvSettings.ReduzirClaroes &&
             !CostaTvSettings.ContrasteNaTv && !HarborGraphics.PerfilLeveDoLauncher;
         private static readonly string[] SelecaoProvisoriaPt =
         {

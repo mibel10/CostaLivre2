@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 02/02 — Acessibilidade, controles e configurações
+- **Opções → Acessibilidade → Conforto visual** reduz clarões e movimento e desliga balanço, tremor e desfoque. O perfil tem preferência própria e não sobrescreve os ajustes individuais. Desligar restaura os valores anteriores. A mesma tela oferece uma amostra do tamanho da legenda.
+- Esc ganha de outra tecla no mesmo quadro de captura. B/Esc cancela a troca conflitante sem sair da aba. Cada conflito abre com foco inicial seguro; controle com botão antigo compartilhado não transfere a colisão para outro comando, mas ainda pode escolher um botão livre.
+- 138.847 verificações de interface, 2.010 de remapeamento, foco e reabertura de preferências em cinco perfis, e cinco compilações C# de referência. Bancada de controles atualizada para acompanhar o estado neutro na reconexão 2P e o rótulo atual da garagem. Sem build ou teste em hardware real.
+
 ## 01/02 — Polimento do áudio
 - Calado, Antutu e Vice têm novas assinaturas no balanço das camadas já existentes de vento e trânsito. A mistura muda gradualmente pela posição, preservando chuva/abrigo e o ambiente neutro entre cidades. Não acrescenta fonte, arquivo de áudio, raycast ou atualização por objeto.
 - Tráfego e carro do jogador usam a mesma família de gravação: rua, esportivo, moto ou pesado. Passagens usam o timbre e a posição próprios do veículo; a Flecha vai para o banco de motos. Se uma gravação não chegar, a moto do jogador pode continuar com a síntese existente sem tocar um loop de carro.

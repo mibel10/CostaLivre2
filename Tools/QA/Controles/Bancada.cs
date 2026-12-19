@@ -12,6 +12,10 @@ namespace UnityEngine
         internal static bool isFocused = true, isMobilePlatform;
         internal static int targetFrameRate;
     }
+    readonly record struct Vector2(float X, float Y)
+    {
+        internal float sqrMagnitude => X * X + Y * Y;
+    }
     static class QualitySettings { internal static int vSyncCount; }
     static class Debug { public static void LogWarning(string msg) => throw new Exception(msg); }
     static class Time { internal static int frameCount; internal static float realtimeSinceStartup, timeScale = 1f, unscaledTime; }
@@ -51,8 +55,17 @@ namespace UnityEngine.InputSystem
         internal static Gamepad current;
         internal bool added = true, enabled = true;
         internal string layout = "Gamepad";
-        internal readonly object dpad = new();
+        internal sealed class Eixo
+        {
+            internal Vector2 Valor;
+            internal Vector2 ReadValue() => Valor;
+            internal Vector2 ReadUnprocessedValue() => Valor;
+        }
+        internal readonly Eixo dpad = new(), leftStick = new(), rightStick = new();
         internal readonly ButtonControl buttonSouth, buttonWest, startButton;
+        internal readonly ButtonControl buttonEast = new(), buttonNorth = new(), leftShoulder = new(),
+            rightShoulder = new(), leftStickButton = new(), rightStickButton = new(), selectButton = new(),
+            leftTrigger = new(), rightTrigger = new();
         internal readonly InputControl[] allControls;
         internal Gamepad()
         {
@@ -190,6 +203,11 @@ namespace CostaLivre
         private void SummonOwnedVehicle(int i) => entregas++;
 
         private Gamepad primeiroPad = new(), secondPad = new();
+        private readonly ConfigTeste menu = new();
+        private sealed class ConfigTeste { internal float ZonaCamera => .16f; }
+        // O teste usa só o estado neutro dos eixos; curvas são aferidas na bancada de HUD.
+        private static Vector2 MoldarCaminhadaDoControle(Vector2 eixo) => eixo;
+        private static Vector2 ShapeGamepadLook(Vector2 eixo, float _) => eixo;
         private readonly object secondPlayer = new(), football;
         private readonly Sala minigames = new(), haptics = new();
         private bool esperandoControles, miraAlternadaP2, pausedForFocus, aplicativoSuspenso;
@@ -222,10 +240,12 @@ namespace CostaLivre
                     RestaurarDoFoco();
                 }
                 secondPad.added = true;
-                secondPad.buttonSouth.wasPressedThisFrame = true;
+                secondPad.buttonSouth.wasPressedThisFrame = secondPad.buttonSouth.isPressed = true;
+                Exigir(AtualizarControlesLocais() && esperandoControles && Time.timeScale == 0f,
+                    "esperar soltar A do controle recuperado antes de retomar");
+                secondPad.buttonSouth.wasPressedThisFrame = secondPad.buttonSouth.isPressed = false;
                 Exigir(AtualizarControlesLocais() && !esperandoControles && Time.timeScale == .75f,
-                    "A do controle recuperado não pode provocar um salto");
-                secondPad.buttonSouth.wasPressedThisFrame = false;
+                    "retomar em estado neutro, sem salto");
                 Exigir(!AtualizarControlesLocais(), "2P continuou bloqueado depois da retomada");
             }
             int vistas = aplicacoesDaVista;
@@ -451,9 +471,9 @@ namespace CostaLivre
                 foreach (bool pt in new[] { true, false })
                 {
                     CostaText.Portuguese = pt;
-                    string rotulo = perfil.RotuloDaGaragem(true);
-                    Verificar(rotulo.Contains(pt ? "tecla G)" : "press G to summon)") == ((caso & 1) == 0),
-                        "a loja não deve anunciar G remapeado");
+                    string rotulo = perfil.RotuloDaGaragem();
+                    Verificar(rotulo == (pt ? "Retirar veículo" : "Collect"),
+                        "ação da garagem permanece neutra mesmo com tecla remapeada");
                 }
                 CostaText.Portuguese = true;
                 Teclas(Key.G, Key.Digit0);
@@ -626,10 +646,59 @@ namespace CostaLivre
             Gamepad.current = null;
         }
 
+        private void TestarCancelamentoPrioritario()
+        {
+            string anterior = bindings.Name(0);
+            bindings.Begin(0);
+            Teclas(Key.H, Key.Escape);
+            bindings.Tick();
+            Exigir(!bindings.Waiting && bindings.Conflict < 0 && bindings.Name(0) == anterior,
+                "Esc cancela antes de ler outra tecla do mesmo quadro");
+            Teclas();
+        }
+
+        private static void TestarTrocaControleSobreposta()
+        {
+            var pad = Gamepad.current = new();
+            CostaUi.PreferredPad = pad;
+            var pular = new InputAction("<Gamepad>/buttonSouth", "Dia02Jump");
+            var frear = new InputAction("<Gamepad>/buttonSouth", "Dia02Brake");
+            var mapa = new InputAction("<Gamepad>/buttonWest", "Dia02Map");
+            var atalhos = new CostaPadBindings(pular, frear, mapa);
+            void Capturar(int indice, bool x)
+            {
+                pad.buttonWest.wasPressedThisFrame = pad.buttonSouth.wasPressedThisFrame = false;
+                atalhos.Begin(indice);
+                Teclas();
+                pad.buttonWest.wasPressedThisFrame = x;
+                pad.buttonSouth.wasPressedThisFrame = !x;
+                atalhos.Tick();
+            }
+            Capturar(0, true);
+            Exigir(atalhos.Waiting && atalhos.Conflict < 0 && atalhos.Error.Contains("compartilhado") &&
+                atalhos.Name(0) == "A" && atalhos.Name(2) == "X",
+                "não transferir a colisão de A para o mapa");
+            atalhos.Cancel();
+
+            mapa = new InputAction("<Gamepad>/buttonEast", "Dia02Map");
+            atalhos = new CostaPadBindings(pular, frear, mapa);
+            Capturar(0, true);
+            Exigir(!atalhos.Waiting && atalhos.Name(0) == "X" && atalhos.Name(1) == "A",
+                "um botão livre pode resolver o perfil antigo");
+            Capturar(0, false);
+            Exigir(atalhos.Waiting && atalhos.Conflict == 1, "atalhos únicos ainda permitem troca confirmada");
+            atalhos.SwapConflict();
+            Exigir(atalhos.Name(0) == "A" && atalhos.Name(1) == "X", "troca aplicada só depois da confirmação");
+            atalhos.Reset();
+            Gamepad.current = CostaUi.PreferredPad = null;
+        }
+
         private void Gravar(int limite)
         {
             Exigir(frameCap == 60 && !vsync && bindings.Name(0) == "F", "perfil inicial");
             TestarCapturaDoControle();
+            TestarCancelamentoPrioritario();
+            TestarTrocaControleSobreposta();
             TestarAtalhosFixos();
             TestarTrocaSobreposta();
             new Bancada().TestarAtalhosDaSala();

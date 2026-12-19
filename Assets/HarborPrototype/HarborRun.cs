@@ -3112,7 +3112,7 @@ namespace CostaLivre
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
-                    lembrarFoco: !menu.ConfirmandoSaida,
+                    lembrarFoco: menu.LembrarFoco,
                     permitirPercurso: inMenu ? menu.PercursoXbox : painelNavegavel);
                 if (inMenu && menuBack) CostaUi.BloquearConfirmacao();
             }
@@ -3157,7 +3157,7 @@ namespace CostaLivre
                 else if (menuBack || jobsBoard.WasPressedThisFrame() && !CostaUi.TabDeMenu)
                 {
                     if (menu.VoltarEditorTouch(touch) || menu.VoltarDoMapaInicial() || menu.VoltarDasPartidasSalvas() ||
-                        menu.VoltarDoHudFixo() || menu.VoltarDosGraficos() ||
+                        menu.VoltarDoConflitoDeAtalho() || menu.VoltarDoHudFixo() || menu.VoltarDosGraficos() ||
                         menu.OnlinePage && onlinePanel.VoltarVitrine())
                         return;
                     if (!menu.DeployPage)

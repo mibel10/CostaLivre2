@@ -308,17 +308,17 @@ namespace CostaLivre
                 return;
 
             string newPath = null;
-            if (Keyboard.current != null)
+            if (Keyboard.current is { } teclado)
             {
-                foreach (var key in Keyboard.current.allKeys)
+                if (teclado.escapeKey.wasPressedThisFrame)
+                {
+                    Cancel();
+                    return;
+                }
+                foreach (var key in teclado.allKeys)
                 {
                     if (!key.wasPressedThisFrame)
                         continue;
-                    if (key.keyCode == Key.Escape)
-                    {
-                        Cancel();
-                        return;
-                    }
                     if (key.keyCode is Key.Enter or Key.F6 or Key.F7)
                     {
                         Error = CostaText.L("That key is reserved.", "Essa tecla é reservada.");

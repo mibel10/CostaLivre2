@@ -12,12 +12,22 @@ namespace CostaLivre
         private const string Acoes = "CostaTvAcoes";
         private const string Contraste = "CostaTvContraste";
         private const string ChaveClaroes = "CostaReduzirClaroes";
-        internal static bool ReduzirClaroes { get; private set; } = PlayerPrefs.GetInt(ChaveClaroes, 0) == 1;
+        private const string ChaveConforto = "CostaConfortoVisual";
+        private static bool reduzirClaroes = PlayerPrefs.GetInt(ChaveClaroes, 0) == 1;
+        internal static bool ConfortoVisual { get; private set; } = PlayerPrefs.GetInt(ChaveConforto, 0) == 1;
+        internal static bool ReduzirClaroes => ConfortoVisual || reduzirClaroes;
+        internal static bool MovimentoReduzido(bool configurado) => ConfortoVisual || configurado;
+
+        internal static void AlternarConforto()
+        {
+            ConfortoVisual = !ConfortoVisual;
+            Salvar(ChaveConforto, ConfortoVisual ? 1 : 0);
+        }
 
         internal static void AlternarClaroes()
         {
-            ReduzirClaroes = !ReduzirClaroes;
-            Salvar(ChaveClaroes, ReduzirClaroes ? 1 : 0);
+            reduzirClaroes = !reduzirClaroes;
+            Salvar(ChaveClaroes, reduzirClaroes ? 1 : 0);
         }
         private const string ChaveRetornoCamera = "CostaRetornoCameraVeiculo";
         internal const int MaximoRetornoCamera = 4;

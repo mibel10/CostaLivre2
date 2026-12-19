@@ -35,6 +35,7 @@ static class Jornada
         Application.platform = perfil == "Android" ? RuntimePlatform.Android : RuntimePlatform.Desktop;
         Ver(CostaHudLayout.Atual.ToString()==perfil,"perfil");
         Areas();
+        ConfortoVisual();
         RotulosDaMochila();
         SaldoDaPartida();
         DicasDeConducao();
@@ -50,6 +51,35 @@ static class Jornada
         SaidaDaDupla(perfil);
         OficinaNoRecorte(perfil);
         Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void ConfortoVisual()
+    {
+        var dados = CostaPreferencias.Dados;
+        Ver(!CostaTvSettings.ConfortoVisual && !CostaTvSettings.MovimentoReduzido(false) &&
+            CostaTvSettings.MovimentoReduzido(true), "conforto opt-in e redução individual respeitada");
+        CostaTvSettings.AlternarClaroes();
+        CostaTvSettings.AlternarConforto();
+        Ver(CostaTvSettings.ReduzirClaroes && CostaTvSettings.MovimentoReduzido(false) &&
+            dados["CostaReduzirClaroes"] == 1 && dados["CostaConfortoVisual"] == 1,
+            "perfil aplica sem escrever opções individuais");
+        CostaTvSettings.AlternarConforto();
+        Ver(CostaTvSettings.ReduzirClaroes && !CostaTvSettings.MovimentoReduzido(false),
+            "desligar perfil restaura claroes reduzidos configurados");
+        CostaTvSettings.AlternarClaroes();
+        CostaTvSettings.AlternarConforto();
+        Ver(CostaTvSettings.ReduzirClaroes && dados["CostaReduzirClaroes"] == 0,
+            "claroes reduzidos por efeito do perfil, não por alteração de preferência");
+        CostaTvSettings.AlternarConforto();
+        Ver(!CostaTvSettings.ReduzirClaroes && !CostaTvSettings.ConfortoVisual,
+            "restaurar ajuste individual original");
+        for (int i = 0; i < 4; i++)
+        {
+            Ver(Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas) is >= 16 and <= 26,
+                "prévia de tamanho cabe na faixa de 29 unidades");
+            CostaTvSettings.MudarLegendas(1);
+        }
+        CostaTvSettings.MudarLegendas(-3);
     }
 
     static void OficinaNoRecorte(string perfil)

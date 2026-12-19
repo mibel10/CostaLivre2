@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Acessibilidade e controle em aparelho (02/02)
+- Em teclado, controle e toque, ativar Conforto visual no menu e na pausa; verificar sem tremor/desfoque e com redução de clarões nas cenas compatíveis. Mudar aba, reiniciar e desativar: valores manuais anteriores devem voltar. Conferir prévia em PT/EN, vários tamanhos e legibilidade da legenda no jogo.
+- Testar conflitos consecutivos, confirmar/trocar e cancelar com B/Esc, bem como remapear um perfil de controle legado com botão duplicado. Reconectar segurando A durante tela dividida e conferir que a partida só retoma com controle neutro.
+
 ## Mix e áudio no Player (01/02)
 - Comparar em áudio do próprio jogo: passar por Santa Luz, Calado, Antutu e Vice, incluindo chuva, túnel, pausa, retorno e deslocamento rápido. Conferir vento, tráfego e conversa sem degrau de volume.
 - Dirigir e ouvir de fora uma moto (incluindo Flecha), caminhão e esportivo; testar entrada, troca de carro e carregamento lento da amostra. Checar falas de missão/Vivox sobre aceleração e efeitos, e alertas sem fala; conferir sliders no zero, fones e alto-falante de celular/TV. A bancada confere parâmetros e PCM, não o som final do aparelho.

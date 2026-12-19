@@ -22,7 +22,7 @@ def executar(*args):
 
 with tempfile.TemporaryDirectory(prefix="costa-teclas-") as temp:
     pasta = Path(temp)
-    for nome in ("CostaBindings", "CostaPreferencias", "CostaArquivoTransacional"):
+    for nome in ("CostaBindings", "CostaPreferencias", "CostaArquivoTransacional", "CostaControlesHud"):
         shutil.copyfile(assets / (nome + ".cs"), pasta / (nome + ".cs"))
     shutil.copyfile(here / "Bancada.cs", pasta / "Bancada.cs")
     chat = trecho("HarborRunChat.cs", "private bool HandleChatInput()", "private void DesenharSinalDaEquipe")
@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="costa-teclas-") as temp:
     buzinar = trecho("HarborRun.cs", "if (!session.Online && !car.IsBike && Time.unscaledTime >= buzinaEm &&",
                      "{").strip()
     guardar = trecho("HarborRun.cs", "else if (holsterKey.WasPressedThisFrame()", "{").replace("else if", "if", 1).strip()
-    rotulo = trecho("HarborRunDealership.cs", "new Rect(220, 328, 380, 22),", ");").split("\n", 1)[1].strip()
+    rotulo = trecho("HarborRunDealership.cs", 'L("Collect", "Retirar veículo")', ", 0x3D0203").strip()
     (pasta / "Trechos.cs").write_text("""
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -53,7 +53,7 @@ using PlayerPrefs = CostaLivre.CostaPreferencias;
 namespace CostaLivre;
 internal static class CostaUi
 {
-    private static void Update(bool capturando, bool confirmTouchOnRelease, int scope, bool permitirTeclado) {}
+    internal static void Update(bool capturing, bool confirmTouchOnRelease, int scope, bool permitirTeclado = false) {}
 """ + pad + """
 }
 internal partial class Bancada
@@ -85,7 +85,7 @@ internal partial class Bancada
         }
     }
 
-    private string RotuloDaGaragem(bool owned) =>
+    private string RotuloDaGaragem() =>
 """ + rotulo + """;
 }
 """, encoding="utf-8")

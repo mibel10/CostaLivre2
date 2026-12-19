@@ -819,7 +819,7 @@ namespace CostaLivre
             // na mesma planta, antes de consolidar o lote e o NavMesh.
             if (index != CostaOrlaPorto.GalpaoFrio)
             {
-                Box(sign, new(x, height / 2, z), new(width, height, depth), color, true, "Concrete", new(5.5f, 3));
+                Box(sign, new(x, height / 2, z), new(width, height, depth), color, true, "Concrete", new(5.5f, 3), macico: true);
                 Box("Foundation", new(x, 0.23f, facade - 0.04f), new(width, 0.46f, 0.11f),
                     new Color(0.53f, 0.56f, 0.52f), false, "Concrete", new(6, 1));
                 Box("Loading frame", new(x + 2, 1.4f, facade - 0.052f), new(2.96f, 2.8f, 0.15f), trim);
@@ -969,7 +969,7 @@ namespace CostaLivre
         }
 
         internal GameObject Box(string name, Vector3 position, Vector3 size, Color color, bool solid = false,
-            string surface = null, Vector2 tiling = default, bool bake = true, Finish finish = Finish.Standard)
+            string surface = null, Vector2 tiling = default, bool bake = true, Finish finish = Finish.Standard, bool macico = false)
         {
             GameObject box = Part(root, PrimitiveType.Cube, name, position, size, color, solid, finish,
                 out var renderer, out var collider);
@@ -989,7 +989,7 @@ namespace CostaLivre
             bool casca = collectingCity && solid && !VidroTransparente(finish) &&
                 (surface == "Asphalt" || size.y >= 2.4f && Mathf.Max(size.x, size.z) >= 4.5f);
             if (casca)
-                exterior.RegistrarCasca(box, SolidMaterial(color, Finish.Standard), fachada: surface != "Asphalt");
+                exterior.RegistrarCasca(box, SolidMaterial(color, Finish.Standard), fachada: surface != "Asphalt", macico: macico);
             else if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
                 decoration.Add(box);
             if (solid && bake && volumesFixos != null)
@@ -1742,7 +1742,12 @@ namespace CostaLivre
                     var lod = batch.AddComponent<LODGroup>();
                     lod.fadeMode = LODFadeMode.CrossFade;
                     lod.animateCrossFading = false;
-                    lod.SetLODs(new[] { new LOD(threshold, new Renderer[] { renderer }) { fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, threshold, Application.isMobilePlatform ? .19f : .26f) } });
+                    Vector3 extensao = mesh.bounds.size;
+                    bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+                    float h = CostaCorteDeQuadras<MeshRenderer>.Limiar(threshold,
+                        Mathf.Max(extensao.x, Mathf.Max(extensao.y, extensao.z)), leve);
+                    lod.SetLODs(new[] { new LOD(h, new Renderer[] { renderer }) {
+                        fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, h, leve ? .19f : .26f) } });
                     lod.RecalculateBounds();
                 }
                 for (int i = pieces.Primeiro; i >= 0; i = pecas.Proxima(i))

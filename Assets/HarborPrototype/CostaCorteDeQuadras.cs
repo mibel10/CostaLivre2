@@ -63,6 +63,70 @@ namespace CostaLivre
                 escala / (leve ? 88f : 138f), escala / (leve ? 28f : 40f)));
         }
 
+        // Uma única face de um sólido opaco precisa cobrir a caixa inteira.
+        // Se os oito raios dos cantos atravessam a mesma face, o volume
+        // convexo entre eles também fica escondido. Nunca somar paredes.
+        internal readonly struct Oclusor
+        {
+            internal readonly Vector3 Olho;
+            internal readonly Bounds Interior;
+            internal Oclusor(Vector3 olho, Bounds interior) => (Olho, Interior) = (olho, interior);
+
+            internal bool Igual(in Oclusor outro) => Olho.Equals(outro.Olho) && Interior.Equals(outro.Interior);
+
+            internal bool Cobre(in Bounds alvo)
+            {
+                var a = alvo.min;
+                var b = alvo.max;
+                var min = Interior.min;
+                var max = Interior.max;
+                if (!(Math.Abs(a.x - Olho.x) <= 310 && Math.Abs(a.y - Olho.y) <= 310 &&
+                    Math.Abs(a.z - Olho.z) <= 310)) return false;
+                if (Olho.z < min.z && a.z > max.z || Olho.z > max.z && b.z < min.z)
+                    return Projeta(Olho.z, Olho.x, Olho.y, min.z, max.z, a.z, b.z,
+                        a.x, b.x, a.y, b.y, min.x, max.x, min.y, max.y);
+                if (Olho.x < min.x && a.x > max.x || Olho.x > max.x && b.x < min.x)
+                    return Projeta(Olho.x, Olho.y, Olho.z, min.x, max.x, a.x, b.x,
+                        a.y, b.y, a.z, b.z, min.y, max.y, min.z, max.z);
+                if (Olho.y < min.y && a.y > max.y || Olho.y > max.y && b.y < min.y)
+                    return Projeta(Olho.y, Olho.x, Olho.z, min.y, max.y, a.y, b.y,
+                        a.x, b.x, a.z, b.z, min.x, max.x, min.z, max.z);
+                return false;
+            }
+
+            private static bool Projeta(double olho, double u, double v, double paredeMin, double paredeMax,
+                double perto, double longe, double u0, double u1, double v0, double v1,
+                double minU, double maxU, double minV, double maxV)
+            {
+                double face = (olho < paredeMin ? paredeMin : paredeMax) - olho;
+                double t0 = face / (perto - olho), t1 = face / (longe - olho);
+                return Confere(t0) && Confere(t1);
+
+                bool Confere(double t) => t > 0 && t < 1 &&
+                    u + (u0 - u) * t > minU && u + (u1 - u) * t < maxU &&
+                    v + (v0 - v) * t > minV && v + (v1 - v) * t < maxV;
+            }
+        }
+
+        internal const int MaxOclusoresPorVista = 4;
+        private readonly Oclusor[] oclusoresA = new Oclusor[MaxOclusoresPorVista], oclusoresB = new Oclusor[MaxOclusoresPorVista];
+        private int totalA, totalB;
+
+        private static bool MesmosOclusores(ReadOnlySpan<Oclusor> atual, Oclusor[] anterior, int total)
+        {
+            if (atual.Length != total) return false;
+            for (int i = 0; i < total; i++)
+                if (!atual[i].Igual(anterior[i])) return false;
+            return true;
+        }
+
+        private static bool Escondido(in Bounds caixa, ReadOnlySpan<Oclusor> por)
+        {
+            foreach (ref readonly var oclusor in por)
+                if (oclusor.Cobre(caixa)) return true;
+            return false;
+        }
+
         internal Quadra Incluir(T item, Bounds volume)
         {
             if (!Finito(volume.min) || !Finito(volume.max) ||
@@ -203,11 +267,21 @@ namespace CostaLivre
             return false;
         }
 
-        internal void Atualizar(Plane[] a, Plane[] b = null)
+        private bool Rejeitar(in Bounds caixa, float margem, bool dupla,
+            ReadOnlySpan<Oclusor> a, ReadOnlySpan<Oclusor> b) =>
+            (Fora(caixa, ultimaA, margem) || Escondido(caixa, a)) &&
+            (!dupla || Fora(caixa, ultimaB, margem) || Escondido(caixa, b));
+
+        internal void Atualizar(Plane[] a, Plane[] b = null,
+            ReadOnlySpan<Oclusor> barreirasA = default, ReadOnlySpan<Oclusor> barreirasB = default)
         {
             TestesDeQuadra = 0;
+            if (barreirasA.Length > MaxOclusoresPorVista) barreirasA = default;
+            if (b == null || barreirasB.Length > MaxOclusoresPorVista) barreirasB = default;
             if (corteValido && ultimaDupla == (b != null) && MesmaVista(a, ultimaA) &&
-                (b == null || MesmaVista(b, ultimaB))) return;
+                (b == null || MesmaVista(b, ultimaB)) &&
+                MesmosOclusores(barreirasA, oclusoresA, totalA) &&
+                MesmosOclusores(barreirasB, oclusoresB, totalB)) return;
             // Preparar escreve na própria cópia. Só a publique quando o corte
             // inteiro terminar, inclusive se a segunda câmera for inválida.
             corteValido = false;
@@ -219,8 +293,7 @@ namespace CostaLivre
             foreach (var setor in setores.Values)
             {
                 if (setor.Total == 0) continue;
-                bool fora = Fora(setor.Caixa, ultimaA, Retencao) &&
-                    (b == null || Fora(setor.Caixa, ultimaB, Retencao));
+                bool fora = Rejeitar(setor.Caixa, Retencao, b != null, barreirasA, barreirasB);
                 if (fora && setor.Rejeitado) continue;
                 setor.Rejeitado = fora;
                 foreach (var quadra in setor.Quadras.Values)
@@ -236,10 +309,13 @@ namespace CostaLivre
                             quadra.Caixa.Equals(setor.Caixa)) continue;
                     }
                     float margem = quadra.Oculta ? Borda : Retencao;
-                    Mudar(quadra, fora || Fora(quadra.Caixa, ultimaA, margem) &&
-                        (b == null || Fora(quadra.Caixa, ultimaB, margem)));
+                    Mudar(quadra, fora || Rejeitar(quadra.Caixa, margem, b != null, barreirasA, barreirasB));
                 }
             }
+            barreirasA.CopyTo(oclusoresA);
+            barreirasB.CopyTo(oclusoresB);
+            totalA = barreirasA.Length;
+            totalB = barreirasB.Length;
             ultimaDupla = b != null;
             corteValido = true;
         }

@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 24/01 — LOD, oclusão e instanciamento
+- Lotes estáticos de detalhe usam a mesma faixa por tamanho das regiões: objetos pequenos não somem tão perto; lotes grandes não mantêm enfeites detalhados tão longe. Mantém a transição suave e não troca malhas, texturas, distâncias de visão ou colisões.
+- Blocos comerciais maciços, galpões sem interior e bases sólidas de Antutu podem ocultar lotes puramente visuais e sem sombra. Até quatro bloqueadores próximos por câmera; cada bloqueador precisa cobrir sozinho toda a caixa por uma face, com margem. Sem prova nas duas vistas de tela dividida, o lote fica visível. Portas, vidro, silhuetas com transição ativa e câmeras auxiliares não fornecem oclusão.
+- Postes se agrupam também pela configuração do passe. Quedas e retornos invalidam apenas seus próprios lotes. Mantém sombras, difusor, câmeras e a volta ao renderer normal se o driver recusar instanciamento.
+- Bancada: 188.945 verificações de corte e LOD (15.336 raios de referência), 25 de instanciamento e 29 Python de desempenho. Cinco perfis C# de referência, 510 fontes e 169 referências. Sem build, inspeção visual ou FPS no Unity Player.
+
 ## 23/01 — Streaming assíncrono do mapa
 - O planejador regional existente continua fora da thread da cena nos lotes grandes. A montagem exterior agora usa uma fatia cooperativa de 1,5 ms em hardware leve/sob pressão e 2,5 ms nos demais, com no máximo uma ou duas combinações novas por quadro de gameplay, respectivamente. Checagem entre operações; o custo de uma única combinação pode exceder a meta. Operações adiadas continuam na fila por prioridade. Reserva, duas câmeras e descarte emergencial preservados.
 - Interiores separam mobília, eletrônicos, espelhos e exposição em quadros distintos mesmo no perfil alto. Os detalhes de cada perfil e a geometria de colisão continuam iguais. Marcadores separam mesclagem e upload da malha para investigação.

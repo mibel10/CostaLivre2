@@ -64,6 +64,79 @@ corte.Limpar();
 corte.Retirar(perto, perto.Quadra);
 Exigir(corte.Total == 0 && corte.Ocultos == 0 && !borda.Oculta, "referências do índice descartado");
 
+// Prova de cobertura real: o objeto e o bloqueador estão dentro
+// do frustum. Repetir sem mexer nos planos também invalida o cache.
+var parede = new Bounds(new Vector3(0, 2, 0), new Vector3(8, 4, 3));
+var olho = new Vector3(0, 2, -10);
+var bloqueador = new Corte.Oclusor(olho, parede);
+var vistaAmpla = Vista(-50, 50, -50, 50);
+var edif = new[] { bloqueador };
+var indice = new Corte((p, oculta) => p.Oculta = oculta);
+var fundo = new Peca { Caixa = new Bounds(new Vector3(0, 2, 12), new Vector3(2, 2, 2)) };
+fundo.Quadra = indice.Incluir(fundo, fundo.Caixa);
+for (int i = 0; i < 50; i++)
+    indice.Incluir(new Peca(), new Bounds(new Vector3(200 + i * 25, 2, 0), Vector3.one));
+indice.Atualizar(vistaAmpla, null, edif);
+Exigir(fundo.Oculta, "sólido oclui lote dentro do campo de visão");
+indice.Atualizar(vistaAmpla, vistaAmpla, edif);
+Exigir(!fundo.Oculta, "P2 vê o que P1 não vê");
+indice.Atualizar(vistaAmpla, vistaAmpla, edif, edif);
+Exigir(fundo.Oculta, "duas vistas precisam provar cobertura");
+indice.Atualizar(vistaAmpla);
+Exigir(!fundo.Oculta, "um bloqueador que saiu não deixa o lote oculto");
+indice.Atualizar(vistaAmpla, null, edif);
+Exigir(fundo.Oculta, "reativa a oclusão");
+edif[0] = new Corte.Oclusor(new Vector3(18, 2, -10), parede);
+indice.Atualizar(vistaAmpla, null, edif);
+Exigir(!fundo.Oculta, "olho deslocado revela mesmo com os planos de teste estáveis");
+var alto = new Bounds(new Vector3(0, 8, 11), Vector3.one);
+Exigir(!bloqueador.Cobre(alto), "não esconder telhado que aparece");
+Exigir(!bloqueador.Cobre(parede), "não esconder o próprio bloqueador");
+Exigir(!new Corte.Oclusor(new Vector3(0, 2, 0), parede).Cobre(fundo.Caixa), "olho dentro do sólido não oclui");
+Exigir(new Corte.Oclusor(new Vector3(-10, 2, 0), parede).Cobre(
+    new Bounds(new Vector3(12, 2, 0), Vector3.one)), "face no eixo X");
+Exigir(new Corte.Oclusor(new Vector3(0, 14, 0), parede).Cobre(
+    new Bounds(new Vector3(0, -6, 0), Vector3.one)), "face no eixo Y");
+Exigir(new Corte.Oclusor(new Vector3(0, 2, 10), parede).Cobre(
+    new Bounds(new Vector3(0, 2, -12), Vector3.one)), "face traseira");
+bool Cruza(Vector3 inicio, Vector3 fim, Bounds b)
+{
+    double entrada = 0, saida = 1;
+    Vector3 minimo = b.min, maximo = b.max;
+    for (int eixo = 0; eixo < 3; eixo++)
+    {
+        double origem = inicio[eixo], rumo = (double)fim[eixo] - inicio[eixo];
+        if (Math.Abs(rumo) < 1e-10)
+        {
+            if (origem < minimo[eixo] || origem > maximo[eixo]) return false;
+            continue;
+        }
+        double a = (minimo[eixo] - origem) / rumo, z = (maximo[eixo] - origem) / rumo;
+        if (a > z) (a, z) = (z, a);
+        entrada = Math.Max(entrada, a); saida = Math.Min(saida, z);
+        if (entrada >= saida) return false;
+    }
+    return entrada > 0 && saida < 1;
+}
+var sorteio = new System.Random(242024);
+int provasOclusao = 0;
+for (int i = 0; i < 5000; i++)
+{
+    float R(float min, float max) => min + (float)sorteio.NextDouble() * (max - min);
+    var camera = new Vector3(R(-12, 12), R(-3, 10), -R(6, 28));
+    var alvo = new Bounds(new Vector3(R(-20, 20), R(-3, 10), R(6, 42)),
+        new Vector3(R(.2f, 5), R(.2f, 5), R(.2f, 5)));
+    if (!new Corte.Oclusor(camera, parede).Cobre(alvo)) continue;
+    provasOclusao++;
+    for (int x = 0; x <= 2; x++)
+        for (int y = 0; y <= 2; y++)
+            for (int z = 0; z <= 2; z++)
+                Exigir(Cruza(camera, alvo.min + Vector3.Scale(alvo.size, new Vector3(.5f*x, .5f*y, .5f*z)), parede),
+                    "oclusão conservadora contra prova independente por interseção de segmento");
+}
+Exigir(provasOclusao > 300, "amostra cobre casos ocluídos, não só caminhos de fallback");
+Console.WriteLine($"Oclusão: {provasOclusao}/5.000 caixas comprovadas; {provasOclusao*27} raios independentes.");
+
 var rng = new System.Random(11718);
 var pecas = new Peca[480];
 for (int i = 0; i < pecas.Length; i++)

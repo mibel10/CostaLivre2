@@ -23,7 +23,7 @@ namespace CostaLivre
                 var centro = torre.Centro(z);
                 Footprints.Add(torre.Pegada(z));
                 art.Box(torre.Nome + " · embasamento em pedra", centro + Vector3.up * 1.86f,
-                    new(torre.L,3.72f,torre.P), CostaAntutuRemake.Pedra, true, "Concrete", new(4,2));
+                    new(torre.L,3.72f,torre.P), CostaAntutuRemake.Pedra, true, "Concrete", new(4,2), macico: true);
                 art.DetalharPortariaAntutu(torre,centro,i);
                 if (fatia.Exhausted) { yield return .14f * i + .042f; fatia.BeginFrame(); }
                 for (int corpo = 0; corpo < torre.Corpos.Length; corpo++)

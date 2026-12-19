@@ -1231,7 +1231,7 @@ namespace CostaLivre
 
             art.Box("Commercial block", center + Vector3.up * (height / 2), new Vector3(width, height, depth),
                 facadeColor, true, "Concrete", new Vector2(width / (2.65f + surfaceVariant * .21f),
-                    height / (1.94f + surfaceVariant * .13f)));
+                    height / (1.94f + surfaceVariant * .13f)), macico: true);
 
             float frontZ = center.z - depth * 0.5f;
             // Damp streaks sit beneath the corner runoff, not across shop windows or the doorway.

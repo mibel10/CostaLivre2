@@ -20,6 +20,10 @@ namespace CostaLivre
         private const float Intervalo = .16f;
         private readonly List<Parte> partes = new();
         private readonly List<Casca> cascas = new();
+        private readonly List<Casca> macicos = new();
+        private readonly CostaCorteDeQuadras<Visual>.Oclusor[] bloqueiosA = new CostaCorteDeQuadras<Visual>.Oclusor[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
+        private readonly CostaCorteDeQuadras<Visual>.Oclusor[] bloqueiosB = new CostaCorteDeQuadras<Visual>.Oclusor[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
+        private readonly float[] distanciasDosBloqueios = new float[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private float revisarCascasEm;
         private int fachadasComTransicao;
         private const int MaxFachadasComTransicao = 48;
@@ -38,7 +42,7 @@ namespace CostaLivre
             internal int AlcanceAplicado;
         }
 
-        internal void RegistrarCasca(GameObject objeto, Material material, Mesh proxy = null, bool fachada = false)
+        internal void RegistrarCasca(GameObject objeto, Material material, Mesh proxy = null, bool fachada = false, bool macico = false)
         {
             var renderer = objeto.GetComponent<MeshRenderer>();
             var filtro = objeto.GetComponent<MeshFilter>();
@@ -84,6 +88,12 @@ namespace CostaLivre
                 if (proxy == null) fachadasComTransicao++;
             }
             cascas.Add(casca);
+            // Só volumes certificados na origem, nunca a caixa de um prédio
+            // com vãos, vidro, paredes agrupadas ou um proxy de silhueta.
+            Vector3 dimensao = casca.Limites.size;
+            if (macico && casca.FaixaValida && casca.Transicao == null && proxy == null &&
+                dimensao.x >= 2f && dimensao.y >= 2f && dimensao.z >= 2f)
+                macicos.Add(casca);
         }
 
         private static bool SuportaTransicao(Material material) => material != null &&
@@ -185,6 +195,8 @@ namespace CostaLivre
         private Camera principal, adicional;
         private bool vinculado;
         private static readonly ProfilerMarker CorteMarcador = new("Costa.City.Exterior.Cull");
+        private static readonly ProfilerMarker BloqueiosMarcador = new("Costa.City.Exterior.Occluders");
+        private static readonly int ZWrite = Shader.PropertyToID("_ZWrite");
 
         // Depois da atualização da câmera, inclusive em cortes de cena. As
         // duas vistas divididas são unidas; uma sonda, foto ou retrovisor
@@ -205,8 +217,64 @@ namespace CostaLivre
                 ExtrairPlanos(principal, planosA, ref matrizA, ref origemPlanosA);
                 if (dupla) ExtrairPlanos(adicional, planosB, ref matrizB, ref origemPlanosB);
                 else origemPlanosB = null;
-                corte.Atualizar(planosA, dupla ? planosB : null);
+                int bloqueios1, bloqueios2;
+                using (BloqueiosMarcador.Auto())
+                {
+                    bloqueios1 = PrepararBloqueios(principal, planosA, bloqueiosA);
+                    bloqueios2 = dupla ? PrepararBloqueios(adicional, planosB, bloqueiosB) : 0;
+                }
+                corte.Atualizar(planosA, dupla ? planosB : null,
+                    bloqueiosA.AsSpan(0, bloqueios1), bloqueiosB.AsSpan(0, bloqueios2));
             }
+        }
+
+        private int PrepararBloqueios(Camera vista, Plane[] planos, CostaCorteDeQuadras<Visual>.Oclusor[] destino)
+        {
+            if (macicos.Count == 0 || vista.orthographic || vista.stereoEnabled || vista.cameraType != CameraType.Game)
+                return 0;
+            Vector3 olho = vista.transform.position;
+            if (!NoMapa(olho)) return 0;
+            Matrix4x4 view = vista.worldToCameraMatrix;
+            // A prova usa a origem física da câmera. Uma vista espelhada ou
+            // deslocada por matriz customizada não pode usar essa origem.
+            if (!(view.MultiplyPoint3x4(olho).sqrMagnitude < .0001f)) return 0;
+            int quantidade = 0, camadas = vista.cullingMask;
+            Plane perto = planos[4];
+            Vector3 n = perto.normal;
+            var normalAbs = new Vector3(Math.Abs(n.x), Math.Abs(n.y), Math.Abs(n.z));
+            foreach (Casca casca in macicos)
+            {
+                float d = casca.Limites.SqrDistance(olho);
+                if (!(d > 1f && d <= 90f * 90f) ||
+                    quantidade == destino.Length && d >= distanciasDosBloqueios[quantidade - 1]) continue;
+                var r = casca.Renderer;
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || r.forceRenderingOff ||
+                    r.shadowCastingMode == ShadowCastingMode.ShadowsOnly || (camadas & (1 << r.gameObject.layer)) == 0 ||
+                    casca.Filtro == null || casca.Filtro.sharedMesh != casca.MalhaPerto || r.HasPropertyBlock()) continue;
+                Material tinta = r.sharedMaterial;
+                if (!SuportaTransicao(tinta) || !tinta.shader.isSupported || tinta.renderQueue > (int)RenderQueue.GeometryLast ||
+                    !tinta.HasProperty(ZWrite) || tinta.GetFloat(ZWrite) != 1f ||
+                    tinta.IsKeywordEnabled("_ALPHATEST_ON") || tinta.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")) continue;
+                Matrix4x4 m = r.localToWorldMatrix;
+                // AABB só é sólida se o cubo continua alinhado aos eixos.
+                if (m.m01 != 0 || m.m02 != 0 || m.m10 != 0 || m.m12 != 0 || m.m20 != 0 || m.m21 != 0) continue;
+                var volume = r.bounds;
+                if (!volume.Equals(casca.Limites) ||
+                    !(perto.GetDistanceToPoint(volume.center) - Vector3.Dot(normalAbs, volume.extents) > .2f))
+                    continue; // Nem uma face do bloqueador pode ter sido cortada pelo plano próximo.
+                volume.Expand(-.4f); // Folga de 20 cm por face, até em ângulos rasantes.
+                int i = Math.Min(quantidade, destino.Length - 1);
+                while (i > 0 && d < distanciasDosBloqueios[i - 1])
+                {
+                    destino[i] = destino[i - 1];
+                    distanciasDosBloqueios[i] = distanciasDosBloqueios[i - 1];
+                    i--;
+                }
+                destino[i] = new CostaCorteDeQuadras<Visual>.Oclusor(olho, volume);
+                distanciasDosBloqueios[i] = d;
+                if (quantidade < destino.Length) quantidade++;
+            }
+            return quantidade;
         }
 
         private bool VistaPrincipalDisponivel(Camera vista)
@@ -744,6 +812,7 @@ namespace CostaLivre
             VisuaisCriados = VisuaisReutilizados = 0;
             partes.Clear();
             cascas.Clear();
+            macicos.Clear();
             fachadasComTransicao = 0;
             bytesResidentes = 0;
             Invalidar();

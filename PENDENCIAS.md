@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## LOD, oclusão e instanciamento no Player (24/01)
+- Comparar a mesma volta e preset do Dia 22 antes/depois: p95/p99 do frametime, picos, draw calls e CPU/GPU. Em Development Build, inspecionar Costa.City.Exterior.Cull e Costa.City.Exterior.Occluders sem confundir submissões de postes com draw calls.
+- Conferir esquinas e telhados do porto, corredor de Antutu e blocos comerciais a pé/de carro, aproximação da parede, foto/retrovisor, teleporte e P1/P2 em lados opostos. Conferir luz noturna e queda/retorno de postes, inclusive no Android e Xbox. A bancada testa geometria e os comandos enviados, não o driver da Unity.
+
 ## Streaming do mapa no Player (23/01)
 - Repetir a volta do Dia 22 no i5/HD 4400 com as mesmas opções; comparar os picos, inclusive primeira passagem e retorno. Em Development Build, separar Costa.City.Exterior.Combine, Costa.City.Exterior.Upload e Costa.City.Interior.Dress. As fatias não interrompem uma chamada nativa lenta no meio.
 - Em Android, PC e Xbox, conferir aparição de detalhes ao dirigir, depois de teleporte e em tela dividida com as duas câmeras distantes. Entrar no hospital e no banco em ambos os perfis e verificar decoração, elevador e continuidade. Em uma sala real, repetir transição de bairro e uso de interior com host e convidado. Ainda não medido no Player.

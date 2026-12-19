@@ -12,7 +12,21 @@ namespace CostaLivre
         // O Unity testa a caixa do lote inteiro. Não unir rodovia e cidade em
         // uma única caixa. O limite também acomoda as duas matrizes por instância.
         private const int Lado = 96, Minimo = 3, Maximo = 128;
-        private readonly Dictionary<(int X, int Z, Mesh, Material), Lote> montagem = new();
+        private readonly struct Passe : IEquatable<Passe>
+        {
+            private readonly (int, uint, bool, int, int, int, int, int) valores;
+            private Passe((int, uint, bool, int, int, int, int, int) valores) => this.valores = valores;
+
+            internal static Passe De(MeshRenderer r) => new((r.gameObject.layer, r.renderingLayerMask, r.receiveShadows,
+                (int)r.shadowCastingMode, (int)r.lightProbeUsage, (int)r.reflectionProbeUsage,
+                (int)r.motionVectorGenerationMode, r.rendererPriority));
+            public bool Equals(Passe outro) => valores.Equals(outro.valores);
+            public override bool Equals(object outro) => outro is Passe passe && Equals(passe);
+            public override int GetHashCode() => valores.GetHashCode();
+        }
+
+        private readonly Dictionary<(int X, int Z, Mesh, Material, Passe), Lote> montagem = new();
+        private readonly Dictionary<int, List<Lote>> porPoste = new();
         private readonly List<Lote> lotes = new();
         private readonly List<MeshRenderer> pecas = new(3);
         private readonly List<Material> materiais = new(1);
@@ -49,10 +63,11 @@ namespace CostaLivre
                     r.lightmapIndex >= 0 || r.probeAnchor != null ||
                     r.lightProbeUsage is not (LightProbeUsage.Off or LightProbeUsage.BlendProbes)) continue;
 
-                var chave = (x, z, malha, tinta);
+                var passe = Passe.De(r);
+                var chave = (x, z, malha, tinta, passe);
                 if (!montagem.TryGetValue(chave, out var lote) || lote.Cheio)
                 {
-                    lote = new Lote(malha, tinta, r);
+                    lote = new Lote(malha, tinta, r, passe);
                     lotes.Add(lote);
                     montagem[chave] = lote;
                 }
@@ -68,12 +83,17 @@ namespace CostaLivre
             selado = true;
             montagem.Clear();
             for (int i = lotes.Count - 1; i >= 0; --i)
-                if (!lotes[i].Preparar()) lotes.RemoveAt(i);
+            {
+                Lote lote = lotes[i];
+                if (!lote.Preparar()) lotes.RemoveAt(i);
+                else lote.Indexar(porPoste);
+            }
         }
 
         internal void Invalidar(int id)
         {
-            foreach (var lote in lotes) lote.Invalidar(id);
+            if (!porPoste.TryGetValue(id, out var afetados)) return;
+            foreach (var lote in afetados) lote.Invalidar();
         }
 
         internal void Desenhar(bool mundoAtivo)
@@ -104,6 +124,7 @@ namespace CostaLivre
             Suspender();
             selado = true;
             montagem.Clear();
+            porPoste.Clear();
             lotes.Clear();
         }
 
@@ -111,6 +132,7 @@ namespace CostaLivre
         {
             private readonly Mesh malha;
             private readonly RenderParams parametros;
+            private readonly Passe passe;
             private readonly List<(CostaKnockdownProp Poste, int Id, MeshFilter Filtro, MeshRenderer Original)> fontes = new();
             private MeshRenderer[] substituidos;
             private Matrix4x4[] poses;
@@ -119,9 +141,10 @@ namespace CostaLivre
 
             internal bool Cheio => fontes.Count >= Maximo;
 
-            internal Lote(Mesh malha, Material tinta, MeshRenderer r)
+            internal Lote(Mesh malha, Material tinta, MeshRenderer r, Passe passe)
             {
                 this.malha = malha;
+                this.passe = passe;
                 parametros = new RenderParams(tinta)
                 {
                     camera = null, // Todas: inclui segunda tela, espelhos e fotografias.
@@ -136,15 +159,19 @@ namespace CostaLivre
                 };
             }
 
-            private bool MesmoPasse(MeshRenderer r) =>
-                r.gameObject.layer == parametros.layer && r.renderingLayerMask == parametros.renderingLayerMask &&
-                r.receiveShadows == parametros.receiveShadows && r.shadowCastingMode == parametros.shadowCastingMode &&
-                r.lightProbeUsage == parametros.lightProbeUsage && r.reflectionProbeUsage == parametros.reflectionProbeUsage &&
-                r.motionVectorGenerationMode == parametros.motionVectorMode && r.rendererPriority == parametros.rendererPriority;
+            internal void Adicionar(CostaKnockdownProp poste, int id, MeshFilter filtro, MeshRenderer r) =>
+                fontes.Add((poste, id, filtro, r));
 
-            internal void Adicionar(CostaKnockdownProp poste, int id, MeshFilter filtro, MeshRenderer r)
+            internal void Indexar(Dictionary<int, List<Lote>> indice)
             {
-                if (MesmoPasse(r)) fontes.Add((poste, id, filtro, r));
+                foreach (var fonte in fontes)
+                {
+                    if (!indice.TryGetValue(fonte.Id, out var afetados))
+                        indice.Add(fonte.Id, afetados = new List<Lote>(3));
+                    // Finalizar visita um lote inteiro antes do próximo.
+                    if (afetados.Count == 0 || afetados[afetados.Count - 1] != this)
+                        afetados.Add(this);
+                }
             }
 
             internal bool Preparar()
@@ -166,12 +193,7 @@ namespace CostaLivre
                 return true;
             }
 
-            internal void Invalidar(int id)
-            {
-                if (revisar) return;
-                foreach (var fonte in fontes)
-                    if (fonte.Id == id) { revisar = true; return; }
-            }
+            internal void Invalidar() => revisar = true;
 
             private void Reunir()
             {
@@ -183,7 +205,7 @@ namespace CostaLivre
                     if (fonte.Poste == null || fonte.Poste.IsKnocked || r == null || !r.enabled ||
                         !r.gameObject.activeInHierarchy || r.forceRenderingOff || r.HasPropertyBlock() ||
                         fonte.Filtro == null || fonte.Filtro.sharedMesh != malha ||
-                        r.sharedMaterial != parametros.material || !MesmoPasse(r)) continue;
+                        r.sharedMaterial != parametros.material || !Passe.De(r).Equals(passe)) continue;
                     Matrix4x4 pose = r.localToWorldMatrix;
                     if (!(pose.determinant > 0)) continue;
                     substituidos[quantidade] = r;

@@ -143,4 +143,29 @@ lotes.Finalizar();
 Quadro();
 Exigir(!semVariante.enableInstancing && !transparente.enableInstancing &&
     lotes.Envios == 3 && lotes.Instancias == 259 && Graphics.Envios[2].Quantidade == 3, "limite por lote");
+lotes.Liberar();
+lotes = new CostaLotesDePostes();
+var mistos = new CostaKnockdownProp[15];
+for (int i = 0; i < mistos.Length; i++)
+{
+    mistos[i] = Poste(i);
+    mistos[i].Partes[0].renderingLayerMask = (i & 1) == 0 ? 9u : 10u;
+    lotes.Registrar(mistos[i], i);
+}
+lotes.Finalizar();
+Quadro();
+Exigir(lotes.Envios == 2 && lotes.Instancias == 15 &&
+    Graphics.Envios[0].Opcoes.renderingLayerMask == 9 && Graphics.Envios[0].Quantidade == 8 &&
+    Graphics.Envios[1].Opcoes.renderingLayerMask == 10 && Graphics.Envios[1].Quantidade == 7,
+    "mesma tinta e malha com passes diferentes entram em dois lotes independentes");
+mistos[3].IsKnocked = true;
+mistos[4].Partes[0].localToWorldMatrix = new(99, 1); // Uma parte de outro lote não será relida.
+lotes.Invalidar(3);
+Quadro();
+Exigir(lotes.Instancias == 14 && Graphics.Envios[0].Soma == 56 && Graphics.Envios[1].Soma == 46,
+    "queda atualiza só os lotes do ID invalidado, preserva o passe vizinho");
+lotes.Liberar();
+Quadro();
+Exigir(lotes.Instancias == 0 && !mistos[4].Partes[0].forceRenderingOff,
+    "libera o índice junto dos lotes");
 Console.WriteLine($"{testes} verificações; {bytes} B no laço de 10.000 quadros .NET com coletor de comandos. Sem GPU/Unity.");

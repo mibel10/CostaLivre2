@@ -1,5 +1,9 @@
 # PROGRESS — Costa Livre 2
 
+## 09/02 e 10/02 — Pré-lançamento adiantado
+- A validação optativa Linux rejeita Players sem as provas dos dias 06/07 e acontece antes do upload do pacote.
+- [Relatório preliminar](docs/pre-lancamento-dia-10.md) e [roteiro de trailer](docs/trailer-dia-10.md) preparados. Sem novas builds, congelamento, candidata ou vídeo publicado.
+
 ## 07/02 — Multiplayer e tela dividida
 - Rede: 177/177 cenários, 116 retomadas e relay local com 14 quadros aprovados.
 - Player Linux sem janela: duas orientações, teclado/mouse e controle, par de controles simulados, pausa, retomada e desmontagem aprovados. Cinco compilações de referência sem erros.

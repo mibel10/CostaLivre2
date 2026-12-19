@@ -73,7 +73,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 06/02: missões e atividades verificadas em bancada e Player Linux headless. [Evidência e limites](docs/validacao-dia-06.md).
 - [ ] 07/02: multiplayer validado em rede local e tela dividida em Player Linux sem janela; falta sessão real entre aparelhos e controles físicos. [Evidência e roteiro](docs/validacao-dia-07.md).
 - [ ] 08/02: builds finais e compatibilidade.
-- [ ] 09/02: bugs críticos e congelamento de funcionalidades.
-- [ ] 10/02: Release Candidate, trailer e relatório final.
+- [ ] 09/02: verificador de regressões corrigido; congelamento depende do Dia 08. [Pré-lançamento](docs/pre-lancamento-dia-10.md).
+- [ ] 10/02: relatório preliminar e roteiro do trailer prontos; candidata e captura pendentes. [Roteiro](docs/trailer-dia-10.md).
 
 Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, gerar build de validação no fim da fase, preservar estabilidade/performance e trabalho validado na main.

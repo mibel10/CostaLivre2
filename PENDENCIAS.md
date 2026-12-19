@@ -1,5 +1,8 @@
 # PENDENCIAS — Costa Livre 2
 
+## Fechamento da versão (08/02 a 10/02)
+- Executar quatro builds separadas do mesmo SHA, validar instalação e partida em hardware, resolver bloqueadores e só então congelar a candidata e gravar o trailer. [Relatório e critérios](docs/pre-lancamento-dia-10.md).
+
 ## Multiplayer e tela dividida em aparelhos (07/02)
 - Repetir [o roteiro do Dia 07](docs/validacao-dia-07.md) com builds da mesma revisão: sessão privada entre aparelhos, retorno à mesma sala, dois controles físicos, orientação e HUD. A bancada, o relay local e as câmeras no Player Linux sem janela passaram; sem confirmação de crossplay ou FPS.
 

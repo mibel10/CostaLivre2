@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       validar_profissoes:
-        description: Rodar teste do Dia 21 no Player Linux
+        description: Rodar provas de regressão no Player Linux
         type: boolean
         required: false
         default: false
@@ -280,6 +280,12 @@ jobs:
               ;;
           esac
 
+      - name: Testar regressões no Player Linux
+        if: matrix.platform == 'Linux' && inputs.validar_profissoes
+        shell: bash
+        timeout-minutes: 6
+        run: bash "Tools/QA/Profissoes21/validar-player-linux.sh"
+
       - name: Publicar build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -291,13 +297,6 @@ jobs:
             !**/*.appxsym
           if-no-files-found: error
           retention-days: 14
-
-
-      - name: Testar profissões no Player Linux
-        if: matrix.platform == 'Linux' && inputs.validar_profissoes
-        shell: bash
-        timeout-minutes: 6
-        run: bash "Tools/QA/Profissoes21/validar-player-linux.sh"
 
       - name: Guardar log do teste no Player Linux
         if: always() && matrix.platform == 'Linux' && inputs.validar_profissoes

@@ -30,3 +30,8 @@ grep -F 'COSTA_DIA26_RUNTIME_OK:' -- "$log"
 grep -F 'COSTA_DIA27_RUNTIME_OK:' -- "$log"
 grep -F 'COSTA_DIA28_COBERTURA_RUNTIME_OK:' -- "$log"
 grep -F 'COSTA_DIA31_RUNTIME_OK:' -- "$log"
+grep -F 'COSTA_DIA06_RUNTIME_OK:' -- "$log"
+grep -F 'COSTA_DIA07_RUNTIME_OK:' -- "$log"
+if ! grep -Fq 'retomada com foco=True' -- "$log"; then
+    echo 'A retomada com foco não foi comprovada nesta execução; confira no Player com janela.'
+fi

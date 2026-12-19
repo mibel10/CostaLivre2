@@ -121,7 +121,15 @@ namespace UnityEngine
         internal static bool semShader;
         internal static T Load<T>(string nome) where T : Shader, new() => semShader ? null : new T { name = nome };
     }
-    internal class Shader : Object { }
+    internal class Shader : Object
+    {
+        internal static int PropertyToID(string nome) => nome.GetHashCode();
+    }
+    internal sealed class MaterialPropertyBlock
+    {
+        internal float forma;
+        internal void SetFloat(int id, float valor) => forma = valor;
+    }
     internal sealed class Material(Shader shader) : Object { internal readonly Shader programa = shader; }
     internal sealed class Mesh : Object
     {
@@ -141,7 +149,8 @@ namespace UnityEngine
     internal sealed class ParticleSystemRenderer : MeshRenderer
     {
         internal ParticleSystemRenderMode renderMode;
-        internal float lengthScale, velocityScale;
+        internal float lengthScale, velocityScale, forma;
+        internal void SetPropertyBlock(MaterialPropertyBlock bloco) => forma = bloco.forma;
     }
     internal enum ParticleSystemRenderMode { Stretch }
     internal enum ParticleSystemSimulationSpace { World }

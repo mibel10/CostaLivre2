@@ -11,6 +11,7 @@ namespace CostaLivre
         private readonly ParticleSystem dust;
         private readonly ParticleSystem sparks;
         private readonly Material material;
+        private static readonly int Forma = Shader.PropertyToID("_CostaForma");
         private const float MarkLifetime = 12f;
         private readonly GameObject[] floorMarks;
         private readonly float[] floorMarkExpiry;
@@ -31,7 +32,16 @@ namespace CostaLivre
             chips = Create(root, "Impact fragments", true);
             dust = Create(root, "Impact dust", false);
             sparks = Create(root, "Impact sparks", true);
+            // Um bloco por tipo ao montar; as três filas e o material continuam
+            // os mesmos. Alfa passa a controlar só o fade, não a forma da partícula.
+            var bloco = new MaterialPropertyBlock();
+            bloco.SetFloat(Forma, 1f);
+            chips.GetComponent<ParticleSystemRenderer>().SetPropertyBlock(bloco);
+            bloco.SetFloat(Forma, 2f);
+            dust.GetComponent<ParticleSystemRenderer>().SetPropertyBlock(bloco);
             var sparkRenderer = sparks.GetComponent<ParticleSystemRenderer>();
+            bloco.SetFloat(Forma, 3f);
+            sparkRenderer.SetPropertyBlock(bloco);
             sparkRenderer.renderMode = ParticleSystemRenderMode.Stretch;
             sparkRenderer.lengthScale = 2.1f;
             sparkRenderer.velocityScale = .043f;
@@ -107,6 +117,7 @@ namespace CostaLivre
 
         internal void SetMobileBudget(int tier)
         {
+            tier = System.Math.Clamp(tier, 0, 4);
             if (chips == null || tier == mobileTier)
                 return;
             mobileTier = tier;

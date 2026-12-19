@@ -60,6 +60,15 @@ internal static class Program
         int capacidade = celular ? 12 : 24;
         Emissores a = Emissores.Criar(true, celular), b = Emissores.Criar(false, celular);
         Exigir(a.Raiz.filhos.Count == capacidade + 3, "Capacidade original");
+        for (int emissor = 0; emissor < 3; emissor++)
+        {
+            var renderer = b.Raiz.filhos[emissor].gameObject.GetComponent<ParticleSystemRenderer>();
+            Exigir(renderer.forma == emissor + 1, "Cada emissor copia uma forma distinta.");
+            Exigir(ReferenceEquals(renderer.sharedMaterial,
+                b.Raiz.filhos[3].gameObject.GetComponent<MeshRenderer>().sharedMaterial), "Único material compartilhado.");
+        }
+        Exigir(b.Raiz.filhos.Skip(3).All(f => f.gameObject.GetComponent<ParticleSystemRenderer>() == null),
+            "Marcas continuam com o perfil antigo do material e sem emissor.");
         uint seed = celular ? 0x6809u : 0x4210u;
         long leiturasA = 0, leiturasB = 0, marcasA = 0, marcasB = 0, tintaA = 0, tintaB = 0, total = 0;
         Transform ator = new GameObject("avatar").transform;

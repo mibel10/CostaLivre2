@@ -43,6 +43,17 @@ class CamadasDoCeu(unittest.TestCase):
                     n += 1
                 self.assertLessEqual(n / fps, abs(b - a) / 5 + 1 / fps + 1e-8)
 
+    def test_todas_as_cameras_usam_a_mesma_orbita(self):
+        fonte = (ROOT / 'Resources/Harbor/CoastalSky.shader').read_text()
+        daylight = (ROOT / 'HarborDaylight.cs').read_text()
+        self.assertIn('float2 vento = _CostaDerivaDoCeu.xy;', fonte)
+        self.assertIn('+ _CostaDerivaDoCeu.zw + 6.8;', fonte)
+        self.assertIn('CostaClimaVisual.DerivaDoCeu(altura, cosseno)', daylight)
+        self.assertIn('float2 eixo = _CostaRotacaoDasEstrelas.xy;', fonte)
+        self.assertNotIn('_Time', fonte)
+        self.assertEqual(fonte.count('HLSLPROGRAM'), 1)
+        self.assertNotIn('SAMPLE_TEXTURE2D', fonte)
+
     def test_ramo_extra_ausente_no_mobile(self):
         fonte = (ROOT / 'Resources/Harbor/CoastalSky.shader').read_text()
         self.assertIn('float camada = min(1.0, detalhe);', fonte)

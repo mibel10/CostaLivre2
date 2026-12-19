@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 18/01 — Céu, nuvens e ciclo dia/noite
+- Aurora azul e rosada, poente violeta e dourado. A diferença também aparece na luz do sol e no reflexo do mar, com intensidade menor sob nuvens e chuva.
+- Bancos baixos e cirros passam a percorrer trajetórias distintas; o céu estrelado se move com o relógio do mundo e a Lua recebe um sombreado no próprio disco. A virada de 24h para 0h é contínua.
+- Mesmo passe de céu, sem textura ou câmera nova. Perfis leves preservam os limites de camadas; não muda duração do ciclo, horário das missões ou sincronização de rede.
+- 165.974 checagens de óptica, 37 testes Python, seis compilações HLSL do céu e cinco perfis C# de referência. Sem build Unity e sem teste visual ou FPS no Player.
+
 ## 17/01 — Clima e superfícies molhadas
 - A chuva visual ganha rampas de entrada e saída; a película de água demora mais a secar que a cortina de chuva. Pausar não acelera a secagem, a volta de suspensão limita o passo e o menu não herda a reserva da última partida.
 - A pancada da Orla molha as poças e as marcas na região atingida, não a cidade inteira conforme a posição da câmera. As duas telas calculam a mesma umidade por ponto do chão; a cortina e os respingos próximos conservam o orçamento e a referência do observador principal.

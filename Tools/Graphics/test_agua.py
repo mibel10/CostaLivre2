@@ -27,7 +27,7 @@ class Agua(unittest.TestCase):
             self.assertIn(f'SetColor({propriedade}, {cor});', dia)
             self.assertIn(f'(coresLineares ? {cor}.linear : {cor}) * exposicao', dia)
         self.assertIn('SetFloat(Exposure, exposicao);', dia)
-        self.assertIn('sunset * (1f - cobertura) * (1f - weather.Rain)', dia)
+        self.assertRegex(dia, r'\(dourada\.Poente \+ \.65f \* dourada\.Aurora\)\s*\*\s*\(1f - cobertura\) \* \(1f - weather\.Rain\)')
         self.assertIn('CeuNaAgua((half3)refletido, luz)', MAR)
         ceu = MAR.split('half3 CeuNaAgua(')[1].split('struct Attributes')[0]
         self.assertNotRegex(ceu, r'Sample|Texture|GetMainLight|pow\(')

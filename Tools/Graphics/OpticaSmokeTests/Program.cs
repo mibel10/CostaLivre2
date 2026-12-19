@@ -290,5 +290,43 @@ for (int q = 0; q <= 13000; ++q)
 }
 Check(FrentePerto(219.99f, 56f, 32f) && !FrentePerto(220f, 56f, 32f),
     "sem simular respingos fora do alcance do observador");
+// Dia 18: nuvens, cirros e cor do sol seguem a fase já sincronizada.
+(float BaixaX, float BaixaZ, float AltaX, float AltaZ) Deriva(float hora)
+{
+    float fase = (hora - 6f) * (MathF.PI / 12f);
+    return DerivaDoCeu(MathF.Sin(fase), MathF.Cos(fase));
+}
+for (int f = 0; f <= 14400; f++)
+{
+    float h = f / 600f;
+    var a = Deriva(h);
+    var b = Deriva(h + 1f / 600f);
+    Check(MathF.Abs(a.BaixaX) <= 2.05f && MathF.Abs(a.BaixaZ) <= 1f &&
+        MathF.Abs(a.AltaX) <= .81f && MathF.Abs(a.AltaZ) <= .77f, "deriva limitada no hemisfério");
+    Check(MathF.Abs(a.BaixaX - b.BaixaX) < .0011f && MathF.Abs(a.BaixaZ - b.BaixaZ) < .0005f &&
+        MathF.Abs(a.AltaX - b.AltaX) < .0004f && MathF.Abs(a.AltaZ - b.AltaZ) < .0005f, "sem pulo de uma fase à próxima");
+    var outroCiclo = Deriva(h + 24f);
+    Check(MathF.Abs(a.BaixaX - outroCiclo.BaixaX) < .00001f &&
+        MathF.Abs(a.AltaZ - outroCiclo.AltaZ) < .00001f, "mesmo céu ao repetir a hora");
+}
+var antesDaVirada = Deriva(23.999f);
+var meiaNoite = Deriva(0f);
+Check(MathF.Abs(antesDaVirada.BaixaX - meiaNoite.BaixaX) < .001f &&
+    MathF.Abs(antesDaVirada.AltaZ - meiaNoite.AltaZ) < .001f, "virada de meia-noite contínua");
+var aurora = HorasDouradas(.08f, -.8f, 0f);
+var poente = HorasDouradas(.08f, .8f, 0f);
+Check(aurora.Aurora > .9f && aurora.Poente == 0f && poente.Poente == aurora.Aurora &&
+    poente.Aurora == 0f, "cores distintas em lados opostos");
+Check(HorasDouradas(-1f, 0f, 0f) == default && HorasDouradas(1f, 0f, 0f) == default &&
+    HorasDouradas(float.NaN, -.8f, 0f) == default, "sem aurora indevida à meia-noite ou ao meio-dia");
+for (int h = -100; h <= 100; h++)
+for (int c = 0; c <= 100; c++)
+{
+    float altura = h * .01f, nuvens = c * .01f;
+    var a = HorasDouradas(altura, -.7f, nuvens);
+    var b = HorasDouradas(altura, .7f, nuvens);
+    Check(a.Aurora == b.Poente && a.Aurora is >= 0f and <= 1f &&
+        a.Aurora >= HorasDouradas(altura, -.7f, nuvens + .01f).Aurora, "frente densa reduz a cor dourada");
+}
 Console.WriteLine($"{testes} verificações do perfil óptico. Renderização no Unity não foi exercitada.");
 static bool amostra(int n) => n is 1 or 2 or 4 or 8 or 12;

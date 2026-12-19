@@ -83,6 +83,21 @@ namespace CostaLivre
 
         // Reservas só da apresentação. Molhar é mais rápido que drenar;
         // pular frames ou voltar de suspensão não avança um longo intervalo.
+        // Duas trajetórias fechadas ligadas à hora do mundo. Nada de
+        // Time.time: fotos, clientes e a virada de meia-noite usam a mesma fase.
+        internal static (float BaixaX, float BaixaZ, float AltaX, float AltaZ) DerivaDoCeu(float seno, float cosseno) =>
+            (1.82f * cosseno + .42f * seno * cosseno, .93f * seno + .32f * cosseno,
+                .34f * cosseno - .73f * seno, .65f * cosseno + .36f * seno * cosseno);
+
+        internal static (float Aurora, float Poente) HorasDouradas(float altura, float direcaoX, float nuvens)
+        {
+            if (!float.IsFinite(altura) || !float.IsFinite(direcaoX)) return default;
+            float energia = Suave((altura + .23f) / .27f) * (1f - Suave((altura - .045f) / .57f));
+            energia *= 1f - .77f * Unidade(nuvens);
+            float oeste = Suave((direcaoX + .19f) / .38f);
+            return (energia * (1f - oeste), energia * oeste);
+        }
+
         internal static float AguaNaSuperficie(float reserva, float alvo, float delta, bool repor) =>
             AmortecerAgua(reserva, alvo, delta, repor, 1.85f, .25f);
 

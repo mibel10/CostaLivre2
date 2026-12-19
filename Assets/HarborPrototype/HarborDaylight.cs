@@ -16,8 +16,8 @@ namespace CostaLivre
         private static readonly int SunDirection = Shader.PropertyToID("_SunDirection");
         private static readonly int SunRadiance = Shader.PropertyToID("_SunRadiance");
         private static readonly int CloudCover = Shader.PropertyToID("_CloudCover");
-        private static readonly int CloudDrift = Shader.PropertyToID("_CloudDrift");
-        private static readonly int CloudDriftY = Shader.PropertyToID("_CloudDriftY");
+        private static readonly int DerivaDoCeu = Shader.PropertyToID("_CostaDerivaDoCeu");
+        private static readonly int RotacaoDasEstrelas = Shader.PropertyToID("_CostaRotacaoDasEstrelas");
         private static readonly int CamadasDoCeu = Shader.PropertyToID("_CostaCamadasDoCeu");
         private static readonly int MistColor = Shader.PropertyToID("_CostaMistColor");
         private static readonly int Mist = Shader.PropertyToID("_CostaMist");
@@ -190,8 +190,19 @@ namespace CostaLivre
                 skybox.SetVector(SunDirection, (Vector4)direcao);
                 // A mesma órbita contínua em foto, relógio da sala e passagem 24 → 0.
                 // Não escalonar o deslocamento como a atualização lenta da paleta.
-                SetFloat(CloudDrift, Mathf.Cos((hora - 6f) * (Mathf.PI / 12f)) * 1.7f);
-                SetFloat(CloudDriftY, altura * .69f);
+                if (skybox.HasProperty(DerivaDoCeu))
+                {
+                    float cosseno = Mathf.Cos((hora - 6f) * (Mathf.PI / 12f));
+                    var deriva = CostaClimaVisual.DerivaDoCeu(altura, cosseno);
+                    skybox.SetVector(DerivaDoCeu,
+                        new Vector4(deriva.BaixaX, deriva.BaixaZ, deriva.AltaX, deriva.AltaZ));
+                    if (skybox.HasProperty(RotacaoDasEstrelas))
+                    {
+                        // Pequena volta do firmamento em torno do norte do mapa.
+                        float seno = .29f * cosseno;
+                        skybox.SetVector(RotacaoDasEstrelas, new Vector4(Mathf.Sqrt(1f - seno * seno), seno, 0f, 0f));
+                    }
+                }
             }
         }
 
@@ -236,7 +247,9 @@ namespace CostaLivre
             float moonlight = SmoothRange(0.01f, 0.36f, -height);
             Vector3 direcao = CostaLuzDaRua.Direcao(angle, height);
             MoverSol(time, direcao, height);
-            Color solDaRua = Color.Lerp(new Color(1f, .946f, .856f), new Color(1f, .62f, .38f), sunset) * regionSun;
+            var dourada = CostaClimaVisual.HorasDouradas(height, direcao.x, weather.Clouds);
+            Color solDaRua = Color.Lerp(new Color(1f, .946f, .856f), new Color(1f, .62f, .38f), sunset);
+            solDaRua = Color.Lerp(solDaRua, new Color(1f, .76f, .56f), dourada.Aurora * .58f) * regionSun;
             if (sun != null)
             {
                 float twilight = SmoothRange(-.13f, .15f, height);
@@ -326,12 +339,17 @@ namespace CostaLivre
                 Color sunsetZenith = new Color(0.54f, 0.34f, 0.58f);
                 Color zenith = Color.Lerp(new Color(0.08f, 0.14f, 0.30f),
                     Color.Lerp(tropicalZenith, sunsetZenith, sunset * (1 - weather.Clouds)), skyLight) * regionSky;
+                // Amanhecer em azul-rosa; o poente mantém a base violeta.
+                // Mistura antes de publicar o céu e o reflexo no mar.
+                zenith = Color.Lerp(zenith, new Color(.29f, .37f, .66f) * regionSky, dourada.Aurora * .40f);
                 zenith = Color.Lerp(zenith, new Color(.075f, .25f, .34f), azul * .76f);
                 SetColor(SkyTint, zenith);
                 Color tropicalHorizon = Color.Lerp(new Color(0.68f, 0.86f, 0.92f), new Color(0.48f, 0.56f, 0.64f), weather.Clouds);
                 Color sunsetHorizon = new Color(0.98f, 0.58f, 0.38f);
                 Color ceuNoHorizonte = Color.Lerp(new Color(0.08f, 0.12f, 0.22f),
                     Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f);
+                ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, new Color(.97f, .72f, .59f) *
+                    Color.Lerp(Color.white, regionSky, .48f), dourada.Aurora * .46f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, poente, fresta);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, faixaDaCidade, halo * .74f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f);
@@ -365,7 +383,8 @@ namespace CostaLivre
                         corDaNevoa.a = 1f;
                     }
                     float peso = Mathf.Lerp(.72f, .86f, cobertura);
-                    float faixaSolar = sunset * (1f - cobertura) * (1f - weather.Rain);
+                    float faixaSolar = (dourada.Poente + .65f * dourada.Aurora) *
+                        (1f - cobertura) * (1f - weather.Rain);
                     Shader.SetGlobalVector(MarHorizonte, new Vector4(baixa.r, baixa.g, baixa.b, peso));
                     Shader.SetGlobalVector(MarZenite, new Vector4(alta.r, alta.g, alta.b, faixaSolar));
                 }

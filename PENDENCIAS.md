@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Céu no Player (18/01)
+- Rodar a transição amanhecer, temporal, pôr do sol, hora azul, noite e meia-noite na Orla e na rodovia. Conferir céu e mar nos mesmos ângulos; trocar preset sob pressão e observar estabilidade das nuvens, estrelas e Lua.
+- Repetir em tela dividida e com anfitrião/convidado usando a mesma hora. Conferir câmera de foto, retorno ao menu e retomada de foco em Android/Xbox/PC. Medir custo de GPU no perfil baixo; compilação isolada não substitui o Player.
+
 ## Clima no Player (17/01)
 - Atravessar a borda do temporal da Orla a pé e de carro, com um jogador na chuva e outro fora, depois desligar a frente e observar a drenagem. Testar entrada/saída da cabine, pausa, suspensão e retorno ao menu.
 - Comparar uso de GPU, FPS e contagem de partículas no perfil leve e alto. Em duas máquinas, confirmar que a apresentação local não altera a aderência ou a sincronização dos veículos. A bancada não exercitou o Player nem aparelhos reais.

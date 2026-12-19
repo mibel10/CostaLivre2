@@ -169,9 +169,44 @@ namespace CostaLivre
             ValidarDia27NoPlayer();
             ValidarDia28CoberturaNoPlayer();
             ValidarCircuito31NoPlayer();
+            ValidarMissoesEAtividades06NoPlayer();
 
             Debug.Log("COSTA_DIA21_RUNTIME_OK: HarborRun, Modo Livre, sete localizações, três veículos, entrega paga e tela dividida.");
             Application.Quit(0);
+        }
+
+        private static void ValidarMissoesEAtividades06NoPlayer()
+        {
+            for (int capitulo = 1; capitulo <= 16; capitulo++)
+            {
+                var cena = Resources.Load<CostaCinematic>($"Harbor/Cinematics/cl2_{capitulo:00}");
+                Verificar21(cena != null && cena.shots is { Length: > 0 } && cena.lines is { Length: > 0 },
+                    "Dia06: abertura sem planos ou falas: " + capitulo);
+                float duracao = DuracaoDaAberturaColetiva(cena.shots);
+                foreach (var fala in cena.lines)
+                    Verificar21(fala.start + fala.seconds <= duracao + .02f &&
+                        !string.IsNullOrWhiteSpace(fala.portuguese) && !string.IsNullOrWhiteSpace(fala.english),
+                        "Dia06: legenda fora da abertura ou vazia: " + capitulo);
+            }
+
+            var pista = new CostaCorridasCriadas23.Pista();
+            for (int indice = 0; indice < 3; indice++)
+                Verificar21(pista.Adicionar(new CostaCorridasCriadas23.Ponto(indice * 12f, 0f, 0f)),
+                    "Dia06: pista de ensaio inválida");
+            var corrida = new CostaCorridasCriadas23.Corrida(pista);
+            void Andar(float x, float dt = .125f) =>
+                corrida.Avancar(new CostaCorridasCriadas23.Ponto(x, 0f, 0f), dt);
+            Andar(0f);
+            Verificar21(corrida.Estado == CostaCorridasCriadas23.Corrida.Resultado.Aguardando,
+                "Dia06: posição inicial concedeu largada");
+            Andar(-6f); Andar(2f);
+            corrida.PausarAmostra();
+            Andar(12f); Andar(12f);
+            Verificar21(corrida.Indice == 1, "Dia06: a pausa concedeu uma baliza");
+            Andar(18f); Andar(12f); Andar(24f);
+            Verificar21(corrida.Estado == CostaCorridasCriadas23.Corrida.Resultado.Concluida,
+                "Dia06: a corrida não concluiu após travessia real");
+            Debug.Log("COSTA_DIA06_RUNTIME_OK: 16 aberturas carregadas e retomada de corrida criada sem baliza fantasma.");
         }
 
         private static void ValidarRemakeDoMapaNoPlayer()

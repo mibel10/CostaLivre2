@@ -62,6 +62,23 @@ float parcial=racha.Tempo; racha.PausarAmostra(); Ir(23);
 Conferir(racha.Indice == 1 && racha.Tempo > parcial, "pausa não cria passagem falsa");
 racha.Cancelar(); Ir(12);
 Conferir(!racha.Ativa, "saída impede progresso");
+racha = new Banco.Corrida(direta); Ir(0); Ir(0);
+Conferir(racha.Estado == Resultado.Aguardando, "começar parado dentro da largada exige nova travessia");
+Ir(-6); Ir(2);
+Conferir(racha.Estado == Resultado.Correndo && racha.Indice == 1, "sair e cruzar a largada inicia");
+float antesDaPausa = racha.Tempo;
+racha.PausarAmostra(); Ir(12); Ir(12);
+Conferir(racha.Indice == 1 && racha.Tempo > antesDaPausa,
+    "voltar da pausa dentro da baliza não concede ponto e o relógio volta");
+Ir(18);
+Conferir(racha.Indice == 1, "sair da baliza não vale cruzamento");
+Ir(12);
+Conferir(racha.Indice == 2, "reentrar na baliza valida o ponto");
+Ir(24, .65f); Ir(24);
+Conferir(racha.Ativa && racha.Indice == 2, "quadro longo não deixa validação fantasma no quadro seguinte");
+Ir(30); Ir(24);
+Conferir(racha.Estado == Resultado.Concluida, "chegada válida após nova travessia");
+
 Conferir(Banco.Cruzou(P(-9,4),P(9,4),P(0),0,out float t) && Math.Abs(t-.5f)<.00001f, "tangência");
 Conferir(!Banco.Cruzou(P(-9,4.01f),P(9,4.01f),P(0),0,out _), "quase toque");
 Conferir(Banco.Cruzou(P(0,y:6),P(0,y:0),P(0),0,out t) && Math.Abs(t-.6f)<.00001f, "corte em altura");

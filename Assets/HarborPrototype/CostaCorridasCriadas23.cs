@@ -139,7 +139,7 @@ namespace CostaLivre
             private readonly Pista pista;
             private int indice;
             private Ponto anterior;
-            private bool amostra;
+            private bool amostra, exigeSaidaDaBaliza;
             private float espera;
             internal Resultado Estado { get; private set; }
             internal bool Ativa => Estado is Resultado.Aguardando or Resultado.Correndo;
@@ -161,7 +161,8 @@ namespace CostaLivre
             {
                 if (!Ativa || !float.IsFinite(dt) || dt <= 0) return;
                 if (!atual.Valido) { Cancelar(); return; }
-                if (!amostra) { anterior = atual; amostra = true; }
+                bool primeiraAmostra = !amostra;
+                if (primeiraAmostra) { anterior = atual; amostra = true; }
                 // Deslocamento inverossímil: teleporte e retomada não contam.
                 // Num frame longo também não credite trajeto desconhecido.
                 float max = 4f + 105f * Math.Min(dt, .5f);
@@ -170,8 +171,12 @@ namespace CostaLivre
                     Cancelar();
                     return;
                 }
-                if (dt > .5f)
+                if (primeiraAmostra || dt > .5f || exigeSaidaDaBaliza)
                 {
+                    // No começo, após pausa ou após salto de tempo, não
+                    // conhecemos o caminho até a amostra. Se já está na baliza,
+                    // só uma saída seguida de nova entrada vale como travessia.
+                    exigeSaidaDaBaliza = Cruzou(atual, atual, Alvo, 0f, out _);
                     anterior = atual;
                     if (Estado == Resultado.Correndo) Tempo += dt;
                     else espera += dt;

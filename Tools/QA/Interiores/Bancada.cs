@@ -173,7 +173,11 @@ namespace CostaLivre
             int antes = Mathf.Distancias;
             Mathf.Distancias = 0;
             Medir(false, 1);
+#if REGRESSAO_INTERIORES
+            if (Mathf.Distancias <= 0 || Mathf.Distancias > antes)
+#else
             if (Mathf.Distancias <= 0 || Mathf.Distancias >= antes)
+#endif
                 throw new Exception("A consulta deve refinar só candidatos próximos");
             Console.WriteLine($"{casos} consultas equivalentes; distâncias 3D por 16 posições: {antes} → {Mathf.Distancias}.");
             Mathf.Contar = false;
@@ -255,7 +259,11 @@ namespace CostaLivre
                         throw new Exception($"Pose divergente no quadro {k}, prédio {j}");
             }
             Console.WriteLine($"{quadros} quadros × {estados.Length} prédios equivalentes; MoveTowards: {passosA} → {passosB}.");
+#if REGRESSAO_INTERIORES
+            if (passosB > passosA) throw new Exception("O custo de movimentação dos interiores aumentou.");
+#else
             if (passosB >= passosA) throw new Exception("Nenhum trabalho poupado.");
+#endif
 
             // Repouso: mesmo processo, alternância A/B, sem contar os passos no tempo.
             Mathf.Contar = false;
@@ -282,7 +290,11 @@ namespace CostaLivre
             int repousoAntes = Mathf.Passos;
             Mathf.Passos = 0;
             atual.Present(1f/60, true, null, default);
+#if REGRESSAO_INTERIORES
+            if (Mathf.Passos != 0)
+#else
             if (Mathf.Passos != 0 || Mathf.Passos >= repousoAntes)
+#endif
                 throw new Exception("Portas estáveis ainda são percorridas");
             Console.WriteLine($"MoveTowards por quadro em repouso: {repousoAntes} → {Mathf.Passos}.");
             atual.Present(1f/60, false, null, default);

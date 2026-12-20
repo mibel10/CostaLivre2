@@ -769,6 +769,7 @@ namespace CostaLivre
         internal void ReleaseMaterials()
         {
             LiberarPacoteUltra();
+            LiberarVernizesVeiculares();
             pacoteHd?.Encerrar();
             foreach (Material material in paletaHd.Values)
                 Object.Destroy(material);

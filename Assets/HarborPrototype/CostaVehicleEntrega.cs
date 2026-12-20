@@ -11,21 +11,25 @@ namespace CostaLivre
         private void MontarBancos(HarborBlockout arte, Color tecido, float escala)
         {
             Color grafite = new(.10f, .13f, .15f);
+            var (cor,fibra) = AssentoDeFabrica(tecido);
             bancosOriginais = new GameObject("Bancos originais");
             bancosOriginais.transform.SetParent(shell, false);
             for (int lado = -1; lado <= 1; lado += 2)
             {
                 Vector3 baseBanco = CentroDoBanco(lado);
                 float x = baseBanco.x, y = baseBanco.y, z = baseBanco.z;
-                arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Almofada do banco",
+                var assento = arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Almofada do banco",
                     new(x, y, z), new Vector3(style == Style.Kombi ? .544f : .44f, .15f, .46f) * escala, tecido, finish: Acabamento.Tecido);
                 var encosto = arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Encosto do banco",
                     new(x, y + .20f * escala, z - .23f * escala), new Vector3(style == Style.Kombi ? .52f : .414f, .48f, .11f) * escala,
                     tecido, finish: Acabamento.Tecido);
                 encosto.transform.localRotation = Quaternion.Euler(CabineBaixa ? -27 : -12, 0, 0);
-                arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Apoio de cabeça",
+                var apoio = arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Apoio de cabeça",
                     new(x, y + .51f * escala, z - (CabineBaixa ? .39f : .28f) * escala), new Vector3(.22f, .13f, .10f) * escala,
                     grafite, finish: Acabamento.Tecido);
+                RegistrarAcabamentoCabine(arte,assento,cor,fibra);
+                RegistrarAcabamentoCabine(arte,encosto,cor,fibra);
+                RegistrarAcabamentoCabine(arte,apoio,cor,fibra,detalhe:true);
             }
         }
 

@@ -32,5 +32,39 @@ namespace CostaLivre
             workshopModel?.DefinirEsculturaHd(harbor,hd);
             vitrineDaCapa?.DefinirEsculturaHd(harbor,hd);
         }
+
+        private CostaVehicle tintaP1, tintaP2, tintaVitrine, tintaOficina;
+        private bool mostrouTintaDePerto;
+
+        private void AtualizarAcabamentoVeicular()
+        {
+            if (!CostaPacoteHd.Plataforma || menu == null) return;
+            bool ativo = CostaNivelDeAcabamento.Ativo(menu.GraphicsPreset,menu.PressaoGrafica,
+                menu.MemoriaPressionada,HarborGraphics.PerfilLeveDoLauncher);
+            if (!ativo && !mostrouTintaDePerto) return;
+            mostrouTintaDePerto = ativo;
+            var p1 = ativo ? car : null;
+            var p2 = ativo ? carroP2 : null;
+            var vitrine = ativo ? vitrineDaCapa : null;
+            var oficina = ativo ? workshopModel : null;
+            Devolver(tintaP1);
+            if (tintaP2 != tintaP1) Devolver(tintaP2);
+            Devolver(tintaVitrine);
+            Devolver(tintaOficina);
+            tintaP1 = p1;
+            tintaP2 = p2;
+            tintaVitrine = vitrine;
+            tintaOficina = oficina;
+            p1?.DefinirAcabamentoDePerto(harbor,true);
+            if (p2 != p1) p2?.DefinirAcabamentoDePerto(harbor,true);
+            vitrine?.DefinirAcabamentoDePerto(harbor,true);
+            oficina?.DefinirAcabamentoDePerto(harbor,true);
+
+            void Devolver(CostaVehicle anterior)
+            {
+                if (anterior != p1 && anterior != p2 && anterior != vitrine && anterior != oficina)
+                    anterior?.DefinirAcabamentoDePerto(harbor,false);
+            }
+        }
     }
 }

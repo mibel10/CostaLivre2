@@ -44,7 +44,7 @@ namespace CostaLivre
                 try
                 {
                     var rodas = lite && style == CostaVehicle.Style.Sedan ? new Mesh[4] : null;
-                    result = Decode(CostaLeitorDeMalhas.Fonte(data), style == CostaVehicle.Style.Executive, rodas);
+                    result = Decode(CostaLeitorDeMalhas.Fonte(data), style == CostaVehicle.Style.Executive, rodas, !lite && CostaPacoteHd.Plataforma);
                     if (rodas != null) RodasDoTrafego = rodas;
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
@@ -59,7 +59,7 @@ namespace CostaLivre
             return result;
         }
 
-        private static Piece[] Decode(ReadOnlySpan<byte> bytes, bool executivo, Mesh[] rodas)
+        private static Piece[] Decode(ReadOnlySpan<byte> bytes, bool executivo, Mesh[] rodas, bool acabamentoNovo = false)
         {
             var reader = new CostaLeitorDeMalhas(bytes);
             if (reader.ReadUInt32() != 0x31564C43) throw new InvalidDataException("CLV1");
@@ -111,10 +111,16 @@ namespace CostaLivre
                             if (triangles[j] >= n) throw new InvalidDataException("índice");
                         }
                     if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
+                    Mesh acabamento = acabamentoNovo ? k switch
+                    {
+                        1 => Guarnicao(vertices,normals,triangles),
+                        4 or 5 => Lapidar(vertices,normals,uv,fixos,k==5),
+                        _ => null
+                    } : null;
                     Vector4[] borda = k == 1 ? Laminar(ref vertices, ref normals, ref uv, ref triangles) : null;
                     var mesh = new Mesh { name = Labels[k] };
                     Mesh contorno = k == 10 ? CostaContornoDePneu.Criar(vertices) :
-                        k == 11 ? CostaContornoDePneu.CriarLiga(vertices, p == 4) : null;
+                        k == 11 ? CostaContornoDePneu.CriarLiga(vertices, p == 4) : acabamento;
                     // Apenas frisos pequenos (32/48 vértices nos modelos atuais). Limitar
                     // o custo inclusive se um catálogo futuro trouxer uma peça pesada.
                     Mesh[] avarias = (k is 13 or 14) && n <= 96 && m <= 384
@@ -274,6 +280,13 @@ namespace CostaLivre
                 Transform part = art.FinishedModel(parent, piece.Mesh, color, finish, true);
                 part.localPosition = parent == shell ? piece.Pivot : piece.Pivot - parent.localPosition;
                 if (piece.Kind is 0 or 2 or 8 or 13 or 14) art.Orla.Revestir(part, false);
+                if (piece.Contorno != null)
+                {
+                    if (piece.Kind == 1)
+                        RegistrarGuarnicao(art, part, piece.Contorno);
+                    else if (piece.Kind is 4 or 5)
+                        PrepararFarolLapidado(part.GetComponent<MeshFilter>(),piece.Mesh,piece.Contorno);
+                }
                 if (piece.Kind == 13)
                 {
                     orlaFront = part;

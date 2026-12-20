@@ -27,6 +27,7 @@ namespace CostaLivre
             internal readonly List<(Renderer Peca, bool Oculta)> ArosOriginais = new();
             internal readonly List<Transform> Aros = new();
             internal Renderer Pintura, Mostrador, Couro, LedPonteiro;
+            internal Material OriginalDaPintura, OriginalDaLente;
             internal Transform Ponteiro, Frente;
             internal long Configuracao = long.MinValue;
             internal float Fracao = -1f, CentroDoMostrador;
@@ -91,7 +92,7 @@ namespace CostaLivre
             Material metal = art.LigaDaEsculturaHd(cromo, Finish.Metal);
             Material claro = art.LigaDaEsculturaHd(Color.Lerp(cromo,Color.white,.35f), Finish.Metal);
             Material couro = art.LigaDaEsculturaHd(new(.23f,.24f,.25f), Finish.Couro);
-            Material emissor = art.RunningLightMaterial(art.LigaDaEsculturaHd(new(.61f,.67f,.71f), Finish.Standard));
+            Material emissor = e.OriginalDaLente = art.RunningLightMaterial(art.LigaDaEsculturaHd(new(.61f,.67f,.71f), Finish.Standard));
 
             e.Frente = esculturaHd.Grupo(shell, "HD · Carroceria " + m.Nome, Vector3.zero);
             Tecido facial=new(), fendas=new(), chapa=new();
@@ -101,6 +102,7 @@ namespace CostaLivre
             e.Pintura = esculturaHd.Malha(e.Frente,"HD · vincos pintados do capô",chapa,
                 art.LigaDaEsculturaHd(originalPaint,Finish.Paint));
             e.Pintura.probeAnchor = shell;
+            e.OriginalDaPintura = e.Pintura.sharedMaterial;
             Transform caimento = esculturaHd.Grupo(shell,"HD · laterais e traseira",Vector3.zero);
             Tecido saia = new(), frisos = new();
             Escultura.SaiaETraseira(m,saia,frisos);

@@ -50,7 +50,11 @@ namespace CostaLivre
             };
             if (!part.HasValue) return;
             styling.Add((renderer,renderer.transform.localScale,part.Value));
-            if (part.Value is BuildPart.Paint or BuildPart.Bumper) RegistrarPainelVinil(renderer);
+            if (part.Value is BuildPart.Paint or BuildPart.Bumper)
+            {
+                RegistrarPainelVinil(renderer);
+                RegistrarVernizDaOficina(renderer,part.Value);
+            }
             if (part.Value == BuildPart.Paint)
             {
                 renderer.GetPropertyBlock(paintBlock);
@@ -88,9 +92,7 @@ namespace CostaLivre
                 return;
             int paint = Option(build,BuildPart.Paint);
             int rgb = Option(build,BuildPart.Color);
-            Color bodyColor = rgb == 0 ? originalPaint : new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
-            if (paint == 3)
-                bodyColor = Color.Lerp(bodyColor,new Color(.71f,.62f,.88f),.24f);
+            Color bodyColor = CorDaCarroceria(build,acabamentoPerto && workshopArt.VernizVeicularDisponivel);
             foreach (var target in styling)
             {
                 int level = Option(build,target.Part);
@@ -141,6 +143,8 @@ namespace CostaLivre
 
             if (addOns != null)
             {
+                // Não segure os renderers descartados da personalização.
+                tecidosDePerto?.RemoveAll(x => x.Peca == null || x.Peca.transform.IsChildOf(addOns));
                 addOns.gameObject.SetActive(false);
                 Object.Destroy(addOns.gameObject);
             }
@@ -183,8 +187,18 @@ namespace CostaLivre
                 {
                     Color fabric = seats == 1 ? new(.65f,.37f,.19f) : seats == 2 ? new(.64f,.55f,.44f) : new(.20f,.24f,.26f);
                     Vector3 banco = CentroDoBanco(side);
-                    Module("Cabin seat",banco,new(.42f,.15f,.47f),fabric);
-                    Module("Seat back",banco + new Vector3(0,.20f,-.21f),new(.41f,.48f,.12f),fabric);
+                    AjustarBanco("Cabin seat",banco,new(.42f,.15f,.47f));
+                    AjustarBanco("Seat back",banco + new Vector3(0,.20f,-.21f),new(.41f,.48f,.12f));
+
+                    void AjustarBanco(string nome,Vector3 centro,Vector3 medida)
+                    {
+                        var peca = workshopArt.Part(addOns,PrimitiveType.Cube,nome,centro,medida,fabric);
+                        RegistrarAcabamentoCabine(workshopArt,peca,fabric,seats switch
+                        {
+                            1 => HarborBlockout.Finish.Couro, 2 => HarborBlockout.Finish.Tecido,
+                            _ => HarborBlockout.Finish.Jeans
+                        });
+                    }
                 }
             if (!IsBike && cabin > 0)
             {
@@ -222,6 +236,7 @@ namespace CostaLivre
             turbina.Reconfigurar(Option(build, BuildPart.Engine));
             appliedBuild = build;
             SincronizarEsculturaHd();
+            DefinirAcabamentoDePerto(workshopArt,acabamentoPerto);
             multiplicadorPneu = 1f + Option(build, BuildPart.Tires) * .028f;
             ApoiarPneus(0f);
             AtualizarLuzPainel();

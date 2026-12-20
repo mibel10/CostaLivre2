@@ -347,6 +347,7 @@ namespace CostaLivre
             if (portasDaOrla && !traffic && !preview) pinturaDaRua = art;
             foreach (var farol in runningLights)
                 farol.Peca.sharedMaterial = art.RunningLightMaterial(farol.Peca.sharedMaterial);
+            CapturarLentesDePerto();
 
             var collision = new GameObject("Vehicle collision").transform;
             collision.SetParent(Root, false);
@@ -573,6 +574,9 @@ namespace CostaLivre
             {
                 MontarVolante(art, trim);
                 MontarPainel(art, mirrors);
+                foreach (Transform p in shell)
+                    if (p.name == "Painel")
+                        RegistrarAcabamentoCabine(art,p.gameObject,new(.095f,.122f,.136f),HarborBlockout.Finish.Rubber);
                 if (!entregaOrla) MontarConsole(art);
             }
             if (entregaOrla)

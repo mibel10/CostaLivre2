@@ -2898,6 +2898,7 @@ namespace CostaLivre
             MedirFpsDoHud();
             harbor.AtualizarPacoteHd(menu, inMenu && !blockingWorldLoad);
             AtualizarGeometriaVeicularHd();
+            AtualizarAcabamentoVeicular();
             AtualizarShowroomUltra();
             if (TickTitleContinue())
                 return;

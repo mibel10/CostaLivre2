@@ -241,3 +241,6 @@
 
 ## Player: iluminação e reflexos leves
 - Comparar SS(A)O/SSR, luz indireta e a transição de reflexos em Costa Motors com o mesmo preset, resolução e rota. Validar ShaderLab, drivers, desempenho e saída/entrada de tela dividida num Player. Não há ganho numérico comprovado.
+
+## Player: otimização de CPU e FPS
+- Repetir no HD 4400 e em outra GPU. Comparar p95/p99 do tempo de quadro com mesmo preset e trajeto; conferir visibilidade, trânsito e interações de interior no solo e em dupla. Nenhuma meta de FPS foi comprovada por esta bancada.

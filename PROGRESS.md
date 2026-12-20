@@ -342,3 +342,8 @@
 - Cinco superfícies de Costa Motors/Oficina recebem luz indireta pré-calculada. Quatro ambientes capturados alimentam reflexos locais, sem novas câmeras de captura contínua.
 - Sombras reais ficaram limitadas ao entorno; o contato usa pneus/pés e uma silhueta simples quando o perfil é leve ou tela dividida. Oclusão URP de meia resolução só na câmera principal desktop elegível.
 - SSR molhado optativo no Alto/Ultra: redesenha apenas poças/manchas em meia largura e altura, não em tela dividida ou Super Batata. Quando falta cor visível, usa reflexo de ambiente. [Roteiro de aceite](docs/iluminacao-leve.md).
+
+## Otimização de CPU, trânsito e streaming
+- As quadras reaproveitam os testes de visibilidade do setor; o trânsito guarda direções de rotas fixas e só projeta candidatos próximos.
+- Interiores usam um índice conservador para soleiras, streaming, avisos e zonas de áudio sem alterar ordem de decisão. O Super Batata evita trabalho repetido de HD/Ultra desativados.
+- [Resultados de bancada e laudo para medição](docs/otimizacao-cpu-fps.md). As comparações contam operações, não FPS.

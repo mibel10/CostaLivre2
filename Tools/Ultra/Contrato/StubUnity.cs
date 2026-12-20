@@ -27,7 +27,7 @@ namespace UnityEngine
    public void EnableKeyword(string s) => keys.Add(s);
    public void DisableKeyword(string s) => keys.Remove(s);
  }
- public static class Application { public static RuntimePlatform platform; public static bool isBatchMode; public static string dataPath; }
+ public static class Application { public static RuntimePlatform platform; public static bool isBatchMode; public static string dataPath, streamingAssetsPath; }
  public static class SystemInfo { public static int maxTextureSize=4096, systemMemorySize=8192, graphicsMemorySize=2048; public static Rendering.GraphicsDeviceType graphicsDeviceType=Rendering.GraphicsDeviceType.Direct3D11; public static bool SupportsTextureFormat(TextureFormat f) => true; }
  public static class ImageConversion { public static bool LoadImage(Texture2D t,byte[] bytes,bool markNonReadable) { LoadCount++; t.width=bytes[16]*16777216+bytes[17]*65536+bytes[18]*256+bytes[19]; t.height=t.width; if (Falhar) t.format=TextureFormat.RGBA32; return true; } public static int LoadCount; public static bool Falhar; }
  public class UnityException : System.Exception { }

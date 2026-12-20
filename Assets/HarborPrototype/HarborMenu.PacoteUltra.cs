@@ -41,7 +41,7 @@ namespace CostaLivre
             Text(new Rect(x + 12, y + 74, 563, 25), estado, label,
                 PacoteUltraEstado == CostaPacoteUltra.Estado.Ligado ? Turquoise : Paper);
             Text(new Rect(x + 12, y + 111, 563, 26),
-                L("Extract CL2-ULTRA next to the game executable.", "Extraia CL2-ULTRA ao lado do executável do jogo."), label, Grey);
+                L("Included in the PC build. Detected automatically.", "Incluído na build de PC. Detecção automática."), label, Grey);
             Text(new Rect(x + 12, y + 145, 563, 26),
                 L("Separate from HD. Super Potato never loads Ultra.", "Independente do HD. Super Batata não carrega o Ultra."), label, Grey);
             if (MenuButton(new Rect(x + 12, y + 191, 298, 42), PacoteUltraPedido ?

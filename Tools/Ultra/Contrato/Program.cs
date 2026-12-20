@@ -40,6 +40,20 @@ try
     ZipFile.ExtractToDirectory(args[0], raiz);
     Application.dataPath = Path.Combine(raiz, "CL2_Data");
     Application.platform = RuntimePlatform.WindowsPlayer;
+    Application.streamingAssetsPath = Path.Combine(Application.dataPath, "StreamingAssets");
+    Directory.CreateDirectory(Application.streamingAssetsPath);
+    string legada = Path.Combine(raiz, CostaPacoteUltra.Pasta);
+    string embutida = Path.Combine(Application.streamingAssetsPath, CostaPacoteUltra.Pasta);
+    // Move o pacote real para dentro da instalação, sem duplicar o ZIP.
+    Directory.Move(legada, embutida);
+    Directory.CreateDirectory(legada);
+    File.WriteAllText(Path.Combine(legada, "manifest.txt"), "xxxxxxxxxxxx");
+    var hdLegada = Path.Combine(raiz, CostaPacoteHd.Pasta);
+    var hdEmbutida = Path.Combine(Application.streamingAssetsPath, CostaPacoteHd.Pasta);
+    Directory.CreateDirectory(hdLegada);
+    Checar(CostaPacoteHd.RaizDeInstalacao(CostaPacoteHd.Pasta) == hdLegada, "HD legado");
+    Directory.CreateDirectory(hdEmbutida);
+    Checar(CostaPacoteHd.RaizDeInstalacao(CostaPacoteHd.Pasta) == hdEmbutida, "HD integrado primeiro");
     var ultra = new CostaPacoteUltra();
     var placa = new Material();
     var original = new Texture();
@@ -79,12 +93,23 @@ try
     Checar(ultra.Status == Estado.Incompleto && placa.GetTexture("_BaseMap") == original, "Sem falso 4K");
     ultra.Encerrar();
     ImageConversion.Falhar = false;
-    var pasta = Path.Combine(raiz, CostaPacoteUltra.Pasta, "textures");
+    var pasta = Path.Combine(embutida, "textures");
+    Directory.Delete(legada, recursive: true);
+    Directory.Move(embutida, legada);
+    Checar(CostaPacoteHd.RaizDeInstalacao(CostaPacoteUltra.Pasta) == legada, "Ultra legado sem pasta integrada");
+    Directory.CreateDirectory(embutida);
+    File.WriteAllText(Path.Combine(embutida, "manifest.txt"), "cl2-ultra-v1\n");
+    Carregar();
+    Checar(ultra.Status == Estado.Incompleto && placa.GetTexture("_BaseMap") == original,
+        "Ultra embutido inválido não mistura mapas legados");
+    ultra.Encerrar();
+    Directory.Delete(embutida, recursive: true);
+    Directory.Move(legada, embutida);
     File.Delete(Path.Combine(pasta, "ultra_asfalto_albedo.png"));
     Carregar();
     Checar(ultra.Status == Estado.Incompleto && placa.GetTexture("_BaseMap") == original, "Arquivo ausente");
     ultra.Encerrar();
-    Console.WriteLine("Fluxo simulado: menu, preset leve, VRAM baixa, 12 mapas, troca atômica, registro tardio, restauração, BC3 indisponível e arquivo ausente.");
+    Console.WriteLine("Fluxo simulado: integrado antes do legado, menu, preset leve, VRAM baixa, 12 mapas, troca atômica, registro tardio, restauração, BC3 indisponível e arquivo ausente.");
 
     void Carregar()
     {

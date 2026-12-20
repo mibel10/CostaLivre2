@@ -79,7 +79,7 @@ namespace CostaLivre
             }
             if (Status == Estado.Desligado)
             {
-                raiz = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? Application.dataPath, Pasta);
+                raiz = RaizDeInstalacao(Pasta);
                 cancelamento = new CancellationTokenSource();
                 etapa = -1;
                 texturas = new Texture2D[Nomes.Length, Sufixos.Length];
@@ -180,6 +180,20 @@ namespace CostaLivre
                 if (alvo) RenderTexture.ReleaseTemporary(alvo);
                 if (origem) UnityEngine.Object.Destroy(origem);
             }
+        }
+
+        // Nos Players desktop, StreamingAssets é uma pasta de arquivos locais.
+        // Não misture uma pasta que veio com o jogo a outra instalação: se
+        // estiver incompleta, mostre erro em vez de mascarar com arquivos antigos.
+        internal static string RaizDeInstalacao(string pasta)
+        {
+            var streaming = Application.streamingAssetsPath;
+            if (!string.IsNullOrWhiteSpace(streaming))
+            {
+                var embutida = Path.Combine(streaming, pasta);
+                if (Directory.Exists(embutida) || File.Exists(embutida)) return embutida;
+            }
+            return Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? Application.dataPath, pasta);
         }
 
         private void Agendar()

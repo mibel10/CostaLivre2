@@ -80,7 +80,7 @@ namespace CostaLivre
 
             if (Status == Estado.Desligado)
             {
-                raiz = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? Application.dataPath, Pasta);
+                raiz = CostaPacoteHd.RaizDeInstalacao(Pasta);
                 mapas = new Texture2D[Quantidade];
                 cancelamento = new CancellationTokenSource();
                 etapa = -1;

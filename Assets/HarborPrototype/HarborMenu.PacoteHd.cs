@@ -25,13 +25,13 @@ namespace CostaLivre
                 {
                     CostaPacoteHd.Estado.Ligado => L("Active", "Ativo"),
                     CostaPacoteHd.Estado.Incompleto =>
-                        L("Pack not found or invalid", "Pacote não encontrado ou inválido"),
+                        L("Pack files missing or invalid", "Arquivos do pacote ausentes ou inválidos"),
                     CostaPacoteHd.Estado.SemSuporte => L("Graphics device unsupported", "Dispositivo gráfico incompatível"),
                     _ => L("Loading · stay in the menu", "Carregando · fique no menu")
                 };
             Text(new Rect(x + 12, y + 72, 555, 26), estado, label, PacoteHdEstado == CostaPacoteHd.Estado.Ligado ? Turquoise : Paper);
             Text(new Rect(x + 12, y + 106, 558, 28),
-                L("Extract CL2-HD next to the game executable.", "Extraia CL2-HD ao lado do executável do jogo."), label, Grey);
+                L("Included in the PC build. Detected automatically.", "Incluído na build de PC. Detecção automática."), label, Grey);
             Text(new Rect(x + 12, y + 142, 558, 28),
                 L("Use Medium or higher with High textures; potato modes keep their original textures.",
                     "Use Médio ou acima, com texturas no Alto; modo Batata mantém texturas originais."), label, Grey);

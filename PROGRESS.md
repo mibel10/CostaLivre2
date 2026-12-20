@@ -1,5 +1,9 @@
 # PROGRESS — Costa Livre 2
 
+## Pacote Ultra no Xbox Dev Mode
+
+- Menu de ativação no Xbox e preparação dos 12 mapas BC3 na etapa anterior à assinatura do APPX. O Android e os formatos de desktop não mudam. [Roteiro](docs/pacote-ultra.md).
+
 ## Correções da build #108
 
 - Linux. A prova da cena usa um nome próprio para o posto da dupla. A bancada do compilador reproduziu o CS0136 e confirmou que o conflito sumiu com a condição `UNITY_STANDALONE_LINUX`.

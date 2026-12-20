@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Pacote Ultra no Xbox One
+
+- Confirmar ativação e retorno ao visual base com controle físico, medir memória/FPS em solo e tela dividida, e verificar que a retomada no Baixo não carrega Ultra. [Roteiro](docs/pacote-ultra.md).
+
 ## Build conjunta após a #108
 
 - Confirmar na nova execução `Todas` que a compilação Linux passa e que o Android conclui a inspeção da imagem, a compilação e a verificação da assinatura antes do upload.

@@ -1,6 +1,6 @@
 # Costa Livre 2 · Pacote Ultra opcional
 
-A expansão é para uma **build compatível do jogo no Windows ou Linux**. Vem na própria build desktop e não altera os saves ou o protocolo de rede. A build #111 não tem suporte.
+A expansão é para builds compatíveis de **Windows, Linux e Xbox Dev Mode**. Vem no próprio download e não muda o protocolo de rede. A versão Xbox #114 e anteriores não incluem o pacote.
 
 ## Conteúdo
 
@@ -23,8 +23,24 @@ texturas no Alto. Espere o status **Ativo · 4K nativo** no menu. São exigidos 
 de RAM, 2 GB de memória gráfica e suporte a texturas 4K com BC3; se a placa não
 carregar os 12 mapas, o jogo mantém o visual base. O ZIP de origem da arte, usado pelo CI, tem **277.782.797 bytes**, SHA-256
 `d78d3ac255ef801853bb1857057a70ce6dcb12d6da20393d76cfd67ab7ec6a00`.
-O HD mantém opção própria, mas vem no mesmo download do jogo. As builds Android e Xbox não recebem os pacotes. A geometria é montada pelo jogo e não ocupa centenas de
-megabytes no download. Não há preenchimento artificial.
+O HD mantém opção própria no desktop. O Android não recebe esses pacotes.
+A geometria é montada pelo jogo; não há preenchimento artificial.
+
+## Xbox Dev Mode
+
+O APPX traz os 12 mapas Ultra de 4K já comprimidos em BC3 com 13 níveis de detalhe.
+Isso evita decodificar e recomprimir PNG durante o jogo. O pacote é opcional e
+não ativa no preset Baixo ou Super Batata. Não é ray tracing nem muda a resolução
+da imagem para 4K: é a resolução das texturas do pacote. O tamanho final do ZIP
+é medido no GitHub Actions; os aproximadamente 256 MiB são o total bruto dos
+12 mapas BC3 com todos os mipmaps, não o tamanho do download.
+
+A validação final precisa de um Xbox One real: iniciar no visual base, ligar o
+Ultra em **Opções → Gráficos → Avançados → Pacote Ultra · 4K** com o perfil
+**Qualidade** e texturas no Alto, esperar os 12 mapas, comparar as quatro
+superfícies e desligar
+para confirmar o retorno ao visual base. Repetir em tela dividida e medir FPS,
+tempo de quadro e memória. A validação do APPX sozinha não prova esses resultados.
 
 ## Aceitação no jogo
 

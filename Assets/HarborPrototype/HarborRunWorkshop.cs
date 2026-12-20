@@ -157,6 +157,7 @@ namespace CostaLivre
         private void PrepararImagemDaOficina()
         {
             if (workshopImage != null) return;
+            ReflexoDaVitrineCosta(true);
             bool hd = harbor.PacoteHdAtivo;
             workshopImage = new RenderTexture(hd ? 896 : 496, hd ? 504 : 280, 16) { antiAliasing = 1 };
             if (!hd) return;
@@ -184,6 +185,7 @@ namespace CostaLivre
 
         private void ReleaseWorkshop()
         {
+            ReflexoDaVitrineCosta(false);
             if (workshopCamera != null)
             {
                 workshopCamera.enabled = false;

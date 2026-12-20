@@ -1897,6 +1897,7 @@ namespace CostaLivre
             aliadoPorto?.Release();
             city?.LiberarBairrosUltra();
             city?.LiberarOrlaCinematica();
+            LiberarLuzAssadaCosta();
             harbor?.ReleaseMaterials();
         }
 
@@ -2668,6 +2669,7 @@ namespace CostaLivre
             Vector3 viewerPos = followCamera.transform.position;
             Vector3? viewerPosP2 = secondCamera != null && secondCamera.isActiveAndEnabled
                 ? secondCamera.transform.position : (Vector3?)null;
+            AtualizarLuzAssadaCosta(hour.HasValue && worldReady,viewerPos,viewerPosP2,night,weather.Clouds);
             if (cars != null)
                 foreach (var veiculo in cars)
                 {

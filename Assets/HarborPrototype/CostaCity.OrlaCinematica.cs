@@ -248,6 +248,19 @@ namespace CostaLivre
             }
         }
 
+        internal void AdicionarTelhadoGable(Plano.Peca p,Vector3 origem)
+        {
+            // Duas águas e empenas triangulares: é volume, não uma textura de telha.
+            Vector3 centro=p.Centro-origem;
+            Vector3 h=p.Medida*.5f;
+            Vector3 V(float x,float y,float z)=>centro+new Vector3(x*h.x,y*h.y,z*h.z);
+            var a=V(-1,-1,-1);var b=V(1,-1,-1);var c=V(0,1,-1);
+            var d=V(-1,-1,1);var e=V(1,-1,1);var f=V(0,1,1);
+            int m=(int)p.Superficie;
+            Plano3(c,b,a,B,A,m); Plano3(f,d,e,A,B,m);
+            Plano4(a,d,f,c,m); Plano4(e,b,c,f,m); Plano4(a,b,e,d,m);
+        }
+
         internal Mesh Concluir(string nome)
         {
             var malha=new Mesh {name=nome,subMeshCount=indices.Length};

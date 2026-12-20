@@ -1892,6 +1892,7 @@ namespace CostaLivre
             liaDaAbertura?.Release();
             rafaAguardando?.Release();
             aliadoPorto?.Release();
+            city?.LiberarBairrosUltra();
             city?.LiberarOrlaCinematica();
             harbor?.ReleaseMaterials();
         }
@@ -2898,6 +2899,7 @@ namespace CostaLivre
                 return;
             menu.SaveGraphicsIfDue();
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
+            AtualizarBairrosUltra();
             if (city != null && followCamera != null)
                 city.AtualizarOrlaCinematica(worldReady && !blockingWorldLoad && harbor.PacoteHdAtivo,
                     followCamera.transform.position,

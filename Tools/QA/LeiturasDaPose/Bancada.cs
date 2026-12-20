@@ -191,6 +191,12 @@ static class Programa
 
     static void Main()
     {
+        if (Environment.GetEnvironmentVariable("COSTA_QA_SOMENTE_RUA") == "1")
+        {
+            Rua.Comparar(exigirReducao: false);
+            Rua.Microcenas();
+            return;
+        }
         for (int i = 0; i < 9; i++)
         {
             new Antes().EntradaInvalida(i);
@@ -225,6 +231,7 @@ static class Programa
             Console.WriteLine($"{grupos[grupo]}: {casos} poses iguais, {escritas} escritas, leituras {antes} -> {depois}");
         }
         Rua.Comparar();
+        Rua.Microcenas();
         Ator x = new Antes(), y = new Depois();
         MedirPares("12 mil operações de juntas", () => Exercitar(x), () => Exercitar(y));
     }

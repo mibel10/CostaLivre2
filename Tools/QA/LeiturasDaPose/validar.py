@@ -66,6 +66,7 @@ def tipos_da_rua():
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--base", default="f0eaa2545870fe424be2d11f132ec2df08c37483")
+    cli.add_argument("--somente-rua", action="store_true", help="Isola Morador sem exigir a redução histórica de IK.")
     cli.add_argument("--managed", required=True, type=Path, help="Pasta com UnityEngine.CoreModule.dll")
     args = cli.parse_args()
     dll = args.managed / "UnityEngine.CoreModule.dll"
@@ -91,7 +92,8 @@ def main():
   <ItemGroup><Reference Include="UnityEngine.CoreModule.dll" /></ItemGroup>
 </Project>""")
         subprocess.run([os.environ.get("DOTNET", "dotnet"), "run", "-c", "Release"], check=True,
-                       cwd=tmp, env={**os.environ, "DOTNET_TieredCompilation": "0"})
+                       cwd=tmp, env={**os.environ, "DOTNET_TieredCompilation": "0",
+                           "COSTA_QA_SOMENTE_RUA": "1" if args.somente_rua else "0"})
 
 
 if __name__ == "__main__":

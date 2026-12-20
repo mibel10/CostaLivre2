@@ -101,7 +101,7 @@ abstract class Rua
         a.giro.Equals(b.giro) && a.local.Equals(b.local) && a.activeSelf == b.activeSelf &&
         a.mudancas == b.mudancas && a.escritasOsso == b.escritasOsso;
 
-    internal static void Comparar()
+    internal static void Comparar(bool exigirReducao = true)
     {
         Rua a = new AntesRua(), b = new DepoisRua();
         int casos = 0, leiturasA = 0, leiturasB = 0, pontosA = 0, pontosB = 0, escritas = 0, comandos = 0;
@@ -124,7 +124,7 @@ abstract class Rua
             leiturasA += x.leituras; leiturasB += y.leituras; pontosA += x.pontos; pontosB += y.pontos;
             escritas += x.escritas; comandos += a.n; casos++;
         }
-        if (leiturasA <= leiturasB || pontosA <= pontosB || comandos < casos || a.varaDoCais == null ||
+        if ((exigirReducao && (leiturasA <= leiturasB || pontosA <= pontosB)) || comandos < casos || a.varaDoCais == null ||
             a.telefoneDaRua == null || a.pastaDaRua == null) throw new Exception("Cobertura insuficiente da rua.");
         Console.WriteLine($"Morador: {casos} casos, {comandos} chamadas, {escritas} escritas idênticas, " +
             $"leituras {leiturasA} -> {leiturasB}, TransformPoint {pontosA} -> {pontosB}.");
@@ -138,4 +138,32 @@ abstract class Rua
         }
         Programa.MedirPares($"{casos} chamadas a Morador", () => Exercitar(a), () => Exercitar(b));
     }
+
+    internal static void Microcenas()
+    {
+        int provas = 0;
+        foreach (bool leve in new[] { false, true })
+        foreach (var prova in new (int id, CostaCitizenActivity tarefa, float v, Vector3 local)[]
+        {
+            (5, CostaCitizenActivity.Leisure, 0, new(41, .07f, 21)),
+            (1, CostaCitizenActivity.Working, 0, new(-39.4f, .07f, 50)),
+            (4, CostaCitizenActivity.ReturningHome, .8f, new(-95, .07f, -13))
+        })
+        {
+            Rua novo = new DepoisRua();
+            novo.Root.local = prova.local;
+            novo.amostrar = true;
+            // Interior da janela de gesto em cada perfil.
+            float relogio = (15f - prova.id * 1.71f) / (.94f + prova.id % 7 * .037f);
+            novo.Morador(novo.art, prova.id, prova.tarefa, prova.v, 64, relogio, leve, null, false, false);
+            if (novo.n != (leve ? 2 : 3) || novo.gestos[0].Tipo != "amostra" ||
+                novo.gestos[1].Tipo != "olhar" || novo.gestos[1].Peso is < .7f or > .82f ||
+                !leve && novo.gestos[2].Tipo != "braço D" ||
+                novo.telefoneDaRua != null || novo.pastaDaRua != null || novo.varaDoCais != null)
+                throw new Exception($"Pose do lugar: {prova.id}, leve {leve}.");
+            provas++;
+        }
+        Console.WriteLine($"Microcenas: {provas} poses; no baixo não escreve braço nem cria objeto.");
+    }
+
 }

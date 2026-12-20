@@ -186,8 +186,9 @@ namespace CostaLivre
         internal int ShadowQuality { get; private set; }
         internal int OclusaoPedida { get; private set; }
         internal bool OclusaoDisponivel => oclusao?.Suportada == true;
-        internal int OclusaoAtiva => CostaLuzDetalhe.Oclusao(OclusaoPedida, OclusaoDisponivel,
-            Extreme || PerfilLeveDoLauncher, GpuTierAtivo);
+        internal int OclusaoAtiva => CostaLuzDetalhe.OclusaoDaRua(OclusaoPedida, OclusaoDisponivel,
+            Extreme || PerfilLeveDoLauncher, Mathf.Min(Preset, VisualTier), GpuTierAtivo,
+            MemoriaPressionada, CostaOclusaoPipelines.CameraValida(camera, camera) && vistaSecundaria == null);
         internal bool SombrasDePoste => pipeline != null && pipeline.supportsAdditionalLightShadows &&
             !Extreme && Preset >= 3 && ShadowQuality >= 3 && GpuTierAtivo < 2;
         internal int TextureQuality { get; private set; }
@@ -308,7 +309,7 @@ namespace CostaLivre
                 defaultPreset = ConsolePerformancePreset;
             Preset = Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, defaultPreset), 0, limiteDoPreset);
             ShadowQuality = Mathf.Clamp(PlayerPrefs.GetInt(ShadowKey, Preset), 0, MaxPreset);
-            OclusaoPedida = Mathf.Clamp(PlayerPrefs.GetInt(OclusaoKey, 0), 0, 2);
+            OclusaoPedida = Mathf.Clamp(PlayerPrefs.GetInt(OclusaoKey, 1), 0, 2);
             TextureQuality = Mathf.Clamp(PlayerPrefs.GetInt(TextureKey, Textures[Preset]), 0, 3);
             ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Scales[Preset]));
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
@@ -697,6 +698,8 @@ namespace CostaLivre
                     pressaoDeMemoria, fracaoLenta, jogandoSemPausa: true);
             if (cargaMudou || termicoMudou) ApplyDynamic();
             else if (pressaoAnterior != pressaoDeMemoria || orcamentoMips.Recuperando) AplicarOrcamentoDeTexturas();
+            // O aviso do SO pode expirar sem trocar de tier de GPU.
+            AplicarModosDeOclusaoESombra();
         }
 
         internal float AlcanceDosDetalhes { get; private set; } = 200f;
@@ -708,7 +711,20 @@ namespace CostaLivre
             vistaSecundaria = vista;
             if (vistaSecundaria != null && camera != null)
                 vistaSecundaria.farClipPlane = camera.farClipPlane;
+            oclusao?.Aplicar(OclusaoAtiva);
+            ApplyShadows();
+            UpdateDaylight(worldHour);
         }
+
+        private void AplicarModosDeOclusaoESombra()
+        {
+            oclusao?.Aplicar(OclusaoAtiva);
+            if (memoriaDaSombra == MemoriaPressionada) return;
+            ApplyShadows();
+            UpdateDaylight(worldHour);
+        }
+
+        private bool memoriaDaSombra;
 
         private void ApplyDynamic()
         {
@@ -1177,7 +1193,7 @@ namespace CostaLivre
                 pipeline.useSRPBatcher = false;
 #endif
             }
-            oclusao = new CostaOclusaoPipelines(pipeline);
+            oclusao = new CostaOclusaoPipelines(pipeline, camera);
             featureMode = !mobileRenderer && HarborAtmosphereFeature.Supported
                 ? VolumeFeatureMode.Desktop : VolumeFeatureMode.Off;
             ApplySettings();
@@ -1221,9 +1237,15 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             int gpuTier = GpuTierAtivo;
             int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;
-            var shadow = Shadows[Mathf.Max(0, ShadowQuality - reduction)];
-            var atlas = CostaLuzDaRua.Atlas(shadow.Distance, shadow.Resolution, shadow.Cascades,
+            int nivel = Extreme || PerfilLeveDoLauncher ? 0 : Mathf.Max(0, ShadowQuality - reduction);
+            var shadow = Shadows[nivel];
+            memoriaDaSombra = MemoriaPressionada;
+            bool dupla = vistaSecundaria != null;
+            var limite = CostaLuzDetalhe.OrcamentoSombraDaRua(shadow.Distance, shadow.Resolution,
+                shadow.Cascades, dupla, memoriaDaSombra, gpuTier);
+            var atlas = CostaLuzDaRua.Atlas(limite.Distancia, limite.Lado, limite.Faixas,
                 camera.farClipPlane, mobile);
+
             // O orçamento roda várias vezes. Não reatribuir a topologia
             // do atlas enquanto a configuração da sombra for a mesma.
             if (!Mathf.Approximately(pipeline.shadowDistance, atlas.Alcance)) pipeline.shadowDistance = atlas.Alcance;
@@ -1236,10 +1258,9 @@ namespace CostaLivre
             if (atlas.Faixas == 4 && pipeline.cascade4Split != atlas.Divisao) pipeline.cascade4Split = atlas.Divisao;
             if (!Mathf.Approximately(pipeline.cascadeBorder, atlas.Borda)) pipeline.cascadeBorder = atlas.Borda;
             bool ligada = atlas.Alcance > 0 && pipeline.supportsMainLightShadows;
-            bool suave = pipeline.supportsSoftShadows && atlas.Lado >= 1024 && gpuTier < 4;
-            daylight.ConfigurarSombras(ligada, suave, !mobile && suave && atlas.Faixas == 4 && gpuTier < 2,
-                !suave || gpuTier >= 2 ? SoftShadowQuality.Low :
-                atlas.Faixas == 4 ? SoftShadowQuality.High : SoftShadowQuality.Medium);
+            bool suave = ligada && pipeline.supportsSoftShadows && atlas.Lado >= 1024 && gpuTier < 4;
+            daylight.ConfigurarSombras(ligada, suave, !mobile && !dupla && suave && atlas.Faixas == 4 && gpuTier < 2,
+                !suave || dupla || mobile || gpuTier >= 2 ? SoftShadowQuality.Low : SoftShadowQuality.Medium);
         }
 
         private void ApplyTextures()

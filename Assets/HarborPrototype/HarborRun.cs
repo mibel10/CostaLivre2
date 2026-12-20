@@ -1789,6 +1789,7 @@ namespace CostaLivre
             farolLocal.Suspender();
             SuspenderLanterna();
             sombrasContato.Ocultar();
+            sombrasContatoP2.Ocultar();
             opticaDaCena.Liberar();
             menu?.SuspenderDiagnostico();
             harbor?.LotesDePostes?.Suspender();
@@ -1825,6 +1826,7 @@ namespace CostaLivre
             if (minigames?.CancelarSessaoVisual() == true) Time.timeScale = 1f;
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             sombrasContato.Liberar();
+            sombrasContatoP2.Liberar();
             cicloDaCena.Dispose();
             haptics.Release();
             deathScreen.Release();
@@ -2771,7 +2773,7 @@ namespace CostaLivre
 
         private Light reflexoDaLanterna;
         private readonly CostaFarolLocal farolLocal = new();
-        private readonly CostaSombrasContato sombrasContato = new();
+        private readonly CostaSombrasContato sombrasContato = new(), sombrasContatoP2 = new();
 
         private CostaVehicle condutorDoQuadro, lanternaAnterior;
         private bool pediuFreio;
@@ -4999,10 +5001,17 @@ namespace CostaLivre
             using var perfil = PerfilLateUpdate22.Auto();
             if (photoActive) condutorDoQuadro = null;
             else AtualizarReflexoDaLanterna(cityNight, worldWeather.Wet);
-            sombrasContato.Atualizar(transform, car == null && grounded ? playerBody : null, car,
-                menu != null && worldReady && !inMenu && !aplicativoSuspenso && !trocandoSlot &&
-                menu.GraphicsPreset >= 1 && menu.PressaoGrafica < 2 && !vehicleMotion.Active,
-                menu == null || menu.GraphicsPreset < 2 || menu.PressaoGrafica != 0);
+            var vista = followCamera != null ? followCamera.transform : null;
+            var vista2 = secondCamera != null && secondCamera.isActiveAndEnabled ? secondCamera.transform : null;
+            bool contato = menu != null && worldReady && !inMenu && !aplicativoSuspenso && !trocandoSlot &&
+                !worldLoadFailed && !blockingWorldLoad && !TransicaoDaSala;
+            bool contatoLeve = menu == null || menu.GraphicsPreset < 2 || menu.PressaoGrafica != 0 ||
+                menu.MemoriaPressionada || vista2 != null;
+            sombrasContato.Atualizar(transform, car == null && grounded && !EstouNaLancha && !Mergulhando ? playerBody : null,
+                car, contato && !vehicleMotion.Active, contatoLeve, vista, vista2);
+            sombrasContatoP2.Atualizar(transform,
+                carroP2 == null && secondPlayer != null && secondPlayer.isGrounded ? secondBody : null,
+                carroP2 != car ? carroP2 : null, contato && vista2 != null, true, vista2, vista);
             if (worldReady)
             {
                 AtualizarApresentacaoDosImpulsos();

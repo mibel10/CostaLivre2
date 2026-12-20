@@ -2126,8 +2126,11 @@ namespace CostaLivre
                     2 => L("Strong", "Forte"),
                     _ => L("Off", "Desligada")
                 };
-                if (pedido > 0 && graphics.OclusaoAtiva == 0)
+                int ativa = graphics.OclusaoAtiva;
+                if (pedido > 0 && ativa == 0)
                     oclusao = L("Paused", "Pausada");
+                else if (pedido == 2 && ativa == 1)
+                    oclusao = L("Soft (limited)", "Suave (limite)");
                 if (MenuButton(new Rect(options, y + 289, 240, 29),
                     L("Ambient occlusion", "Oclusão ambiente") + " · " + oclusao, pedido > 0, true, 7874))
                     graphics.AlterarOclusao();

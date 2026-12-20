@@ -59,6 +59,24 @@ namespace CostaLivre
         internal static int Oclusao(int pedido, bool suporta, bool extremo, int pressao) =>
             suporta && !extremo && pressao < 2 ? Mathf.Clamp(pedido, 0, 2) : 0;
 
+        internal static int OclusaoDaRua(int pedido, bool suporta, bool extremo, int perfil,
+            int pressao, bool memoria, bool cameraSegura)
+        {
+            if (perfil < 2 || memoria || !cameraSegura) return 0;
+            int modo = Oclusao(pedido, suporta, extremo, pressao);
+            return perfil == 2 || pressao > 0 ? Mathf.Min(1, modo) : modo;
+        }
+
+        internal static (int Distancia, int Lado, int Faixas) OrcamentoSombraDaRua(int distancia, int lado,
+            int faixas, bool dupla, bool memoria, int pressao)
+        {
+            if (distancia <= 0) return (0, 512, 1);
+            bool restrito = dupla || memoria || pressao >= 2;
+            return (Mathf.Min(distancia, restrito ? 48 : 82),
+                Mathf.Min(lado, restrito ? 1024 : 2048),
+                Mathf.Min(faixas, restrito ? 2 : 4));
+        }
+
         internal static float ReboteDoPiso(float borda, float intensidade) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, 1.6f, borda)) * Mathf.Clamp(intensidade * .22f, 0f, .95f);
 

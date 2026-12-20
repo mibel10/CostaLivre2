@@ -191,6 +191,23 @@ Testar(!CostaLuzDetalhe.FarolAlto(25, .8f, true) && !CostaLuzDetalhe.FarolAlto(-
 Testar(!CostaLuzDetalhe.SombraDoPoste(false, 1, 5, true), "não projeta em perfil baixo");
 Testar(CostaLuzDetalhe.SombraDoPoste(true, 1, 16, true) && !CostaLuzDetalhe.SombraDoPoste(true, 1, 16, false), "histerese do poste");
 Testar(!CostaLuzDetalhe.TrocarPoste(11f, 13f) && CostaLuzDetalhe.TrocarPoste(10f, 13f),"troca de poste estável");
+// Teto de sombras reais para evitar atlas 4K por câmera; nem o
+// custo do SSAO nem a qualidade escolhida vazam para o modo econômico.
+foreach (bool dupla in new[]{ false, true })
+foreach (bool memoria in new[]{ false, true })
+for (int pressao = 0; pressao < 6; pressao++)
+for (int qualidade = 0; qualidade < 5; qualidade++)
+for (int escolha = 0; escolha <= 2; escolha++)
+{
+    int ao = CostaLuzDetalhe.OclusaoDaRua(escolha, true, false, qualidade, pressao, memoria, !dupla);
+    bool aceita = qualidade >= 2 && !dupla && !memoria && pressao < 2;
+    Testar(ao == (!aceita ? 0 : qualidade == 2 || pressao > 0 ? Math.Min(escolha, 1) : escolha), "SSAO por câmera/perfil");
+    Testar(CostaLuzDetalhe.OclusaoDaRua(escolha, true, true, qualidade, pressao, memoria, !dupla) == 0, "SSAO no Super Batata");
+    var sombra = CostaLuzDetalhe.OrcamentoSombraDaRua(qualidade * 45, 4096, 4, dupla, memoria, pressao);
+    bool reduzida = dupla || memoria || pressao >= 2;
+    Testar(qualidade == 0 ? sombra == (0, 512, 1) : sombra.Distancia <= (reduzida ? 48 : 82) &&
+        sombra.Lado <= (reduzida ? 1024 : 2048) && sombra.Faixas <= (reduzida ? 2 : 4), "orçamento de sombra próxima");
+}
 Testar(CostaLuzDetalhe.Oclusao(2, true, false, 0) == 2 && CostaLuzDetalhe.Oclusao(2, true, false, 2) == 0 &&
     CostaLuzDetalhe.Oclusao(2, false, false, 0) == 0 && CostaLuzDetalhe.Oclusao(2, true, true, 0) == 0, "orçamento SSAO");
 Testar(CostaLuzDetalhe.ReboteDoPiso(0f,4f) == 0f && CostaLuzDetalhe.ReboteDoPiso(2f,0f) == 0f, "porta e interruptor");

@@ -103,3 +103,7 @@ Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, g
 ## Extra: interiores, moradores e clima noturno
 - Mobiliário nos cinco tipos de espaço visitável, aparência e gestos locais dos moradores, letreiros/vitrines noturnos e detalhe molhado integrado ao jogo. [Roteiro no Player](docs/polimento-regioes.md).
 - Primeiro pacote de conteúdo; nenhuma estimativa de orçamento equivale a tamanho instalado medido.
+
+## Extra: litoral e distribuição desktop
+- Mirante e três vistas da rodovia, mosaicos urbanos, mar com espuma e luar e acabamento de veículos.
+- Recompressão de mapas HD/Ultra sem perdas, limpeza de resíduos de autoria e medição do tamanho instalado. [Roteiro](docs/litoral-e-tamanho.md).

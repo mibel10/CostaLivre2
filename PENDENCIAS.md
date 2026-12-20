@@ -248,3 +248,7 @@
 ## Player: interiores, moradores e clima noturno
 - Validar janelas e manobras nos cinco tipos de local, posição das mãos e alcance da rotina no NavMesh, letreiros em horário noturno e chuva nos dois lados do vidro.
 - Repetir em Super Batata, tela dividida e anfitrião + cliente. Medir FPS/RAM e tamanho instalado da build nova; a #113 é referência, não contém este lote. [Roteiro](docs/polimento-regioes.md).
+
+## Player: paisagem e tamanho da distribuição
+- Conferir vistas da rodovia, mirante, mosaicos, dois litorais e pintura/cabine dos veículos em Player real e em tela dividida.
+- Comparar os inventários de Windows/Linux com a #113. Economia já medida nos PNGs isolados; redução líquida da instalação/download e aparência no Player ainda não verificadas. [Roteiro](docs/litoral-e-tamanho.md).

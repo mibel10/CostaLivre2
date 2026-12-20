@@ -352,3 +352,9 @@
 - Mercado, oficina, postos, garagem e hotel receberam mobiliário próprio; oficina e postos ganharam vitrines transparentes sem novos caminhos de colisão.
 - Vinte atlas de 512×512, quatro novos cortes e gestos de orla, oficina e quadra dão variedade ao elenco existente; não há NPC extra nem mudança de protocolo. [Detalhes](docs/pessoas-da-rua.md).
 - Placas e vitrines reagem à noite. Textura original para poças e gotas nos vidros é carregada de forma assíncrona; sem ray tracing ou câmera extra. [Roteiro integrado](docs/polimento-regioes.md).
+
+## Litoral e tamanho
+- Três vistas na Rodovia Costeira e um mirante no Morro da Maré. Santa Luz e Calado ganham mosaicos, azulejos e toldos listrados. O mar varia entre raso e oceano, tem espuma em duas praias e reflete a direção da lua.
+- Carros próximos e prévias no desktop em Médio ou acima ganham verniz perolado dependente do ângulo, prismas nas ópticas, frisos de borracha e materiais de cabine.
+- Os 36 mapas oficiais HD/Ultra não têm duplicatas. A recompressão verificou os pixels e reduziu em 20.162.362 bytes o espaço dos PNGs. Mesma instalação, sem pacote separado.
+- Windows/Linux filtram resíduos comprovadamente exclusivos de autoria/depuração. O CI registra os 20 maiores arquivos. A auditoria de mídia não encontrou vídeos para converter; não alterou os loops de motor. [Detalhes](docs/litoral-e-tamanho.md).

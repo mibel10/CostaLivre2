@@ -221,6 +221,7 @@ namespace CostaLivre
             // Pintar ou instalar outra peça não descarrega a turbina ativa.
             turbina.Reconfigurar(Option(build, BuildPart.Engine));
             appliedBuild = build;
+            SincronizarEsculturaHd();
             multiplicadorPneu = 1f + Option(build, BuildPart.Tires) * .028f;
             ApoiarPneus(0f);
             AtualizarLuzPainel();

@@ -366,6 +366,9 @@ namespace CostaLivre
             }
             Reset();
             if (preview) body.enabled = false;
+            podeEsculturaHd = !traffic && !service && customizable &&
+                style is (Style.Brasa or Style.Vila or Style.Serra or Style.Furia or Style.Corvo or Style.Falcao);
+            if (preview && art.PacoteHdAtivo) DefinirEsculturaHd(art, true);
         }
 
         private (Renderer Peca, bool Traseira)[] CatalogarPecas(bool preview)
@@ -670,6 +673,7 @@ namespace CostaLivre
                 limpador.localPosition = limpador.localRotation * Vector3.left * .29f;
             }
             float velocidade = Speed == 0f ? 0f : Mathf.Clamp01(Speed / Mathf.Max(1f, TopSpeed));
+            EsculturaPainel(velocidade);
             if (velocidade == fracaoNoPainel) return;
             fracaoNoPainel = velocidade;
             indicador.localPosition = inicioDoIndicador + Vector3.right * (cursoDoIndicador * velocidade);
@@ -2050,6 +2054,7 @@ namespace CostaLivre
                 renderer.SetPropertyBlock(lampProperties);
                 lampProperties.Clear();
             }
+            EsculturaFarois(soTraseiras, farol);
         }
 
         private void AplicarLuzNaLente(MaterialPropertyBlock bloco, Transform lente, bool tras, Color farol)
@@ -2077,6 +2082,12 @@ namespace CostaLivre
             };
             lampProperties.SetColor("_EmissionColor", cor * (.42f + Mathf.Max(0, lampsLevel) * .065f));
             luzPainel.SetPropertyBlock(lampProperties);
+            if (estadoEscultura?.Mostrador is Renderer painelHd)
+            {
+                painelHd.SetPropertyBlock(lampProperties);
+                estadoEscultura.LedPonteiro.SetPropertyBlock(lampProperties);
+            }
+            lampProperties.Clear();
         }
 
         // A rolagem pode chegar antes do novo esterço (rede) ou depois

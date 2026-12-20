@@ -26,7 +26,7 @@ namespace CostaLivre
         private readonly Material surfaceTemplate = Resources.Load<Material>("Harbor/HarborSurface");
         private readonly Material responseTemplate = Resources.Load<Material>("Harbor/HarborSurfaceResponse");
         private readonly Dictionary<(Color, Finish), Material> palette = new();
-        private readonly Dictionary<(string, Color, Vector2), Material> surfaces = new();
+        private readonly Dictionary<(string, Color, Vector2, CostaPacoteHd.Grupo), Material> surfaces = new();
         private readonly Dictionary<Material, Material> runningLightMaterials = new();
         private readonly Dictionary<string, (Texture2D Color, Texture2D Normal, Texture2D Response)> maps = new();
         private readonly List<(Color Tinta, Material Material, CostaReguaVisual.Piso Piso, bool Mascara)> pavimentos = new();
@@ -765,6 +765,10 @@ namespace CostaLivre
 
         internal void ReleaseMaterials()
         {
+            pacoteHd?.Encerrar();
+            foreach (Material material in paletaHd.Values)
+                Object.Destroy(material);
+            paletaHd.Clear();
             RestaurarTexturasDaPista();
             LiberarConsoleEsportivo();
             LiberarVisuaisDaOficina();
@@ -1789,10 +1793,11 @@ namespace CostaLivre
 
         internal Material MaterialDoConvidado(Color cor) => Surface("Convidados", cor, Vector2.one);
 
-        private Material Surface(string surface, Color color, Vector2 tiling)
+        private Material Surface(string surface, Color color, Vector2 tiling,
+            CostaPacoteHd.Grupo grupoHd = CostaPacoteHd.Grupo.Nenhum)
         {
             if (tiling == Vector2.zero) tiling = Vector2.one;
-            var key = (surface, color, tiling);
+            var key = (surface, color, tiling, grupoHd);
             if (surfaces.TryGetValue(key, out Material material))
                 return material;
 
@@ -1869,6 +1874,7 @@ namespace CostaLivre
                 pavimentos.Add((color, material, tipo, mascara));
                 MolharPiso(color, material, tipo, mascara);
             }
+            if (grupoHd != CostaPacoteHd.Grupo.Nenhum) PacoteHd.Registrar(material, grupoHd);
             return material;
         }
 
@@ -1989,7 +1995,7 @@ namespace CostaLivre
 
             if (detailedSurfaces)
                 detailTemplate = ModeloUltra();
-            bool useDetail = detailedSurfaces && detailTemplate != null;
+            bool useDetail = detailedSurfaces && detailTemplate != null && pacoteHd?.MaterialEmHd(material) != true;
             const string albedo = "_DetailAlbedoMap";
             const string normal = "_DetailNormalMap";
             material.SetTexture(albedo, useDetail ? detailTemplate.GetTexture(albedo) : null);
@@ -2043,7 +2049,9 @@ namespace CostaLivre
         private Material SolidMaterial(Color color, Finish finish)
         {
             var key = (color, finish);
-            if (!palette.TryGetValue(key, out Material material))
+            var grupoHd = ConstruindoCarroHd ? GrupoDoAcabamento(finish) : CostaPacoteHd.Grupo.Nenhum;
+            var materiais = grupoHd == CostaPacoteHd.Grupo.Nenhum ? palette : paletaHd;
+            if (!materiais.TryGetValue(key, out Material material))
             {
                 Shader acabamento = VidroTransparente(finish) ? ModeloVidroCosteiro() : null;
                 if (acabamento != null && !acabamento.isSupported) acabamento = null;
@@ -2080,7 +2088,8 @@ namespace CostaLivre
                         material.EnableKeyword("_NORMALMAP");
                     }
                 }
-                palette.Add(key, material);
+                materiais.Add(key, material);
+                if (grupoHd != CostaPacoteHd.Grupo.Nenhum) PacoteHd.Registrar(material, grupoHd);
             }
             else if (finish == Finish.Standard)
                 tintasDeAsa?.Fixar(color);

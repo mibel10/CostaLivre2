@@ -2889,6 +2889,7 @@ namespace CostaLivre
                 return;
             }
             MedirFpsDoHud();
+            harbor.AtualizarPacoteHd(menu, inMenu && !blockingWorldLoad);
             if (TickTitleContinue())
                 return;
             if (UpdatePhotoMode())

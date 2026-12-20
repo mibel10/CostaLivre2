@@ -21,9 +21,10 @@ namespace CostaLivre
             Color cor, string superficie, Vector2 escala)
         {
             var filtro = caixa.GetComponent<MeshFilter>();
+            var hd = GrupoDaSuperficie(nome, centro, superficie);
             // O ateliê pode fornecer peças com quinas e UVs próprias para a mesma fachada.
             if (filtro.sharedMesh != cubeMesh || tamanho.x <= .001f || tamanho.y <= .001f || tamanho.z <= .001f)
-                return superficie == null ? null : Surface(superficie, cor, escala);
+                return superficie == null ? null : Surface(superficie, cor, escala, hd);
             if (nome is "Entrance paving" or "Lobby floor" && superficie == "Concrete")
                 superficie = nome == "Entrance paving" ? "ExposedPaving" : "LadrilhoInterno";
             if (nome is "Workshop back wall" or "Workshop side wall" or "OFICINA NAVAL" or "ARMAZÉM 04" ||
@@ -55,7 +56,7 @@ namespace CostaLivre
                 filtro.sharedMesh = malha;
                 if (!beiral) escala = new Vector2(1f / modulo.x, 1f / modulo.y);
             }
-            return superficie == null ? null : Surface(superficie, cor, escala);
+            return superficie == null ? null : Surface(superficie, cor, escala, hd);
         }
     }
 

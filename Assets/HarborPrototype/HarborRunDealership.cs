@@ -112,8 +112,7 @@ namespace CostaLivre
             if (preparoConfirmado.HasValue) workshopModel.SetRunningLights(.65f);
             SetWorkshopLayer(workshopModel.Root);
 
-            if (workshopImage == null)
-                workshopImage = new RenderTexture(496, 280, 16) { antiAliasing = 1 };
+            PrepararImagemDaOficina();
             if (workshopCamera == null)
             {
                 workshopCamera = new GameObject("Showroom preview camera").AddComponent<Camera>();

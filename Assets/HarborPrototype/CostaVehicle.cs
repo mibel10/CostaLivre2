@@ -265,6 +265,7 @@ namespace CostaLivre
         internal CostaVehicle(HarborBlockout art, Transform parent, Vector3 position, float yaw, Color paint,
             bool service = false, Style style = Style.Sedan, bool traffic = false, bool preview = false, bool entregaOrla = false)
         {
+            using var acabamentoHd = art.EscopoDoCarroHd(!traffic && !service);
             this.style = style;
             handling = CategoryHandling(style);
             balanco = Distribuicao(style);

@@ -30,6 +30,7 @@ namespace CostaLivre
         // 96–102 ficam fora dos escopos normais e abaixo do deslocamento da pausa (128).
         internal int NavigationPage => page != ScreenPage.Options ? (int)page * 8 :
             ConflitoDeAtalho ? 22 : testMode ? 23 :
+            settings == SettingsPage.Graphics && graphicsPage == GraphicsPage.PacoteHd ? 114 :
             settings == SettingsPage.Graphics && graphicsPage != GraphicsPage.Presets ? 95 + (int)graphicsPage :
             settings == SettingsPage.Display && editarHudFixo ? 98 :
             settings == SettingsPage.Controls ? (showPadBindings ? 99 : 100 + keyCategory) :
@@ -100,7 +101,7 @@ namespace CostaLivre
         private float direcaoConfiguracao = 1f;
         private SettingsPage settings;
         private bool editTouch;
-        private enum GraphicsPage { Presets, Advanced, Diagnostics }
+        private enum GraphicsPage { Presets, Advanced, Diagnostics, PacoteHd }
         private GraphicsPage graphicsPage;
 
         internal bool VoltarEditorTouch(CostaTouch touch)
@@ -1917,7 +1918,7 @@ namespace CostaLivre
         {
             if (page != ScreenPage.Options || settings != SettingsPage.Graphics || graphicsPage == GraphicsPage.Presets)
                 return false;
-            graphicsPage = GraphicsPage.Presets;
+            graphicsPage = graphicsPage == GraphicsPage.PacoteHd ? GraphicsPage.Advanced : GraphicsPage.Presets;
             return true;
         }
 
@@ -1925,10 +1926,14 @@ namespace CostaLivre
         {
             if (graphicsPage != GraphicsPage.Presets)
             {
-                if (MenuButton(new Rect(x, y, 150, 40), L("‹ Presets", "‹ Predefinições"), false, true, 7821))
-                    graphicsPage = GraphicsPage.Presets;
+                bool pacote = graphicsPage == GraphicsPage.PacoteHd;
+                if (MenuButton(new Rect(x, y, 150, 40), pacote ? L("‹ Advanced", "‹ Avançados") :
+                    L("‹ Presets", "‹ Predefinições"), false, true, 7821))
+                    graphicsPage = pacote ? GraphicsPage.Advanced : GraphicsPage.Presets;
                 else if (graphicsPage == GraphicsPage.Advanced)
                     DrawAdvancedGraphics(x, y);
+                else if (pacote)
+                    DesenharPacoteHd(x, y);
                 else
                     DrawGraphicsDiagnostics(x, y);
                 return;
@@ -2037,7 +2042,10 @@ namespace CostaLivre
 
         private void DrawAdvancedGraphics(float x, float y)
         {
-            Text(new Rect(x + 165, y, 420, 40), L("Advanced settings", "Ajustes avançados"), subhead, Paper);
+            Text(new Rect(x + 165, y, 245, 40), L("Advanced settings", "Ajustes avançados"), subhead, Paper);
+            if (CostaPacoteHd.Plataforma && MenuButton(new Rect(x + 423, y, 165, 40),
+                L("HD Texture Pack", "Pacote HD"), false, true, 7875))
+                graphicsPage = GraphicsPage.PacoteHd;
             float right = x + 302;
             Fill(new Rect(x, y + 68, 286, 183), Rail);
             Fill(new Rect(right, y + 68, 286, 183), Rail);

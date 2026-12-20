@@ -11,6 +11,7 @@ namespace CostaLivre
         private Camera workshopCamera;
         private CostaVehicle workshopModel;
         private RenderTexture workshopImage;
+        private Transform palcoDaVitrineHd;
         private int workshopCar = -1;
         private Part selectedPart;
         private int selectedValue;
@@ -62,7 +63,7 @@ namespace CostaLivre
             selectedValue = CostaBuildTuning.Option(car.Build,selectedPart);
             workshopModel = new CostaVehicle(harbor, transform, PreviewSite, 0, car.OriginalPaint,
                 style: car.VisualStyle, preview: true, entregaOrla: car.TemAcabamentoDaOrla);
-            workshopImage = new RenderTexture(496,280,16) { antiAliasing = 1 };
+            PrepararImagemDaOficina();
             workshopCamera = new GameObject("Workshop inspection camera").AddComponent<Camera>();
             workshopCamera.transform.SetParent(transform,false);
             workshopCamera.targetTexture = workshopImage;
@@ -153,6 +154,34 @@ namespace CostaLivre
             }
         }
 
+        private void PrepararImagemDaOficina()
+        {
+            if (workshopImage != null) return;
+            bool hd = harbor.PacoteHdAtivo;
+            workshopImage = new RenderTexture(hd ? 896 : 496, hd ? 504 : 280, 16) { antiAliasing = 1 };
+            if (!hd) return;
+            palcoDaVitrineHd = new GameObject("Vitrine HD").transform;
+            palcoDaVitrineHd.SetParent(transform, false);
+            palcoDaVitrineHd.position = PreviewSite;
+            harbor.MontarPisoDaVitrineHd(palcoDaVitrineHd);
+            MontarLuz("Luz suave da vitrine", new(-3f, 4.0f, 2.7f), new(1f, .87f, .70f), 5.7f);
+            MontarLuz("Recorte frio da vitrine", new(3.1f, 2.2f, -2.7f), new(.63f, .81f, 1f), 4.7f);
+            SetWorkshopLayer(palcoDaVitrineHd);
+
+            void MontarLuz(string nome, Vector3 pos, Color cor, float intensidade)
+            {
+                var luz = new GameObject(nome).AddComponent<Light>();
+                luz.transform.SetParent(palcoDaVitrineHd, false);
+                luz.transform.localPosition = pos;
+                luz.type = LightType.Point;
+                luz.range = 10;
+                luz.color = cor;
+                luz.intensity = intensidade;
+                luz.shadows = LightShadows.None;
+                luz.cullingMask = CostaItemPreview.Mask;
+            }
+        }
+
         private void ReleaseWorkshop()
         {
             if (workshopCamera != null)
@@ -161,6 +190,12 @@ namespace CostaLivre
                 Destroy(workshopCamera.gameObject);
             }
             if (workshopModel != null) harbor.LiberarVeiculoDePrevia(workshopModel);
+            if (palcoDaVitrineHd != null)
+            {
+                palcoDaVitrineHd.gameObject.SetActive(false);
+                Destroy(palcoDaVitrineHd.gameObject);
+                palcoDaVitrineHd = null;
+            }
             if (workshopImage != null) { workshopImage.Release(); Destroy(workshopImage); }
             workshopCamera = null; workshopModel = null; workshopImage = null; workshopCar = -1;
         }

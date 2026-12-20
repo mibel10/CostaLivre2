@@ -1,6 +1,6 @@
 # Costa Livre 2 · Pacote HD opcional
 
-O pacote fornece materiais originais de 2048 × 2048 para carros, Costa Motors e orla de Santa Luz. A edição base não inclui os PNGs. O pacote é local e não altera saves, colisões, regras ou protocolo de rede.
+O pacote fornece materiais originais de 2048 × 2048 para carros, prévia da Costa Motors e da garagem, Oficina Costeira e orla de Santa Luz. A edição base não inclui os PNGs. O pacote é local e não altera saves, colisões, regras ou protocolo de rede.
 
 ## Instalação no PC
 
@@ -14,11 +14,19 @@ Use uma build **com suporte ao Pacote HD** para Windows ou Linux. A build #111 n
     textures/
 ```
 
-No menu Gráficos, ative Pacote HD. Para voltar ao original, desligue a opção. Para desinstalar tudo, feche o jogo e remova apenas a pasta `CL2-HD`. O Android e o Xbox permanecem com os materiais normais nesta primeira versão.
+Em **Opções → Gráficos → Ajustes avançados**, abra **Pacote HD**, selecione **Ligar Pacote HD** e fique no menu até aparecer **Ativo**. Use preset Médio ou superior e Texturas no Alto. O modo Super Batata não carrega esses arquivos. Para voltar ao original, desligue a opção. Para desinstalar tudo, feche o jogo e remova apenas a pasta `CL2-HD`. Quando a compressão de texturas em tempo de execução não funciona, o pacote tenta uma versão mais leve de até 1024 × 1024. O Android e o Xbox permanecem com os materiais normais nesta primeira versão.
 
 ## Reproduzir e validar
 
-O gerador e o empacotador do diretório `Tools/HD` rodam fora de `Assets`. Cada material tem cor, relevo (normal tangente +Y) e máscara (metal, oclusão e brilho). O comando de empacotar recebe a pasta de texturas e um caminho ZIP de destino. O empacotador requer Python 3.11+ e Pillow. Ele valida as oito famílias e os 24 PNGs estáticos, testa a integridade do ZIP e imprime o SHA-256. Não copie `CL2-HD` para dentro de `Assets`, `Resources` ou `StreamingAssets`.
+O gerador e o empacotador do diretório `Tools/HD` rodam fora de `Assets`. Cada material tem cor, relevo (normal tangente +Y) e máscara (metal, oclusão e brilho). Exemplo (Python 3.11+, Pillow, NumPy e SciPy; a geração e as saídas ficam fora de `Assets`):
+
+```sh
+python3 Tools/HD/gerar_texturas.py "/tmp/costa-hd"
+python3 Tools/HD/verificar_texturas.py "/tmp/costa-hd"
+python3 Tools/HD/empacotar.py "/tmp/costa-hd/textures" "/tmp/Costa-Livre-2-Pacote-HD-v1.zip"
+```
+
+O ZIP v1 entregue tem 118.119.427 bytes e SHA-256 `8ca1213301ed0278219bc9da190bb4cbea104377b8213106a7c8214f69936d74`. Ele valida as oito famílias e os 24 PNGs estáticos, testa a integridade do ZIP e imprime o SHA-256. Para checar o carregador de produção com a API gráfica simulada, rode `dotnet run --project Tools/HD/Contrato -- /caminho/do/ZIP`. Não copie `CL2-HD` para dentro de `Assets`, `Resources` ou `StreamingAssets`.
 
 ## Aceitação no Player
 

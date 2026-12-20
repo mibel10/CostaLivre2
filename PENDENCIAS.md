@@ -229,3 +229,6 @@
 ## Validação no Player: Santa Luz Viva e Maré Alta
 - Renderização, colisões, tráfego e legibilidade em tela dividida não foram medidos em Unity. A bancada TCP/KCP usa posições controladas e não usa console, celular, controles físicos ou relay público.
 - Conferir clima, lojas, os três eventos sem obrigação no Modo Livre e travadas no mesmo preset. Rodar os seis capítulos no solo, tela dividida e entre aparelhos antes de tratar como versão validada. [Lista de testes](docs/santa-luz-mare-alta-qa.md).
+
+## Pacote HD opcional v1: teste no Player
+- Gerar novas builds desktop com suporte ao pacote. Rodar comparação visual, memória, travadas e FPS no mesmo trajeto e preset, testar materiais da prévia e restaurar no Super Batata. A #111 não suporta o pacote. [Procedimento](docs/pacote-hd.md).

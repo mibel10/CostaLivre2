@@ -317,3 +317,7 @@
 - Santa Luz: oito moradores seguem rotinas costeiras por horário e chuva, seis estabelecimentos exibem fases de atendimento e a frota redistribui a população existente. Feira da Orla, Volta de Santa Luz e Vigília são atividades voluntárias do Modo Livre solo. A feira atrai pedestres; a frota usa as ruas livres durante interdições pontuais.
 - Maré Alta: seis capítulos em 29 etapas. No posto da Marina o jogador pode entrar em dupla local/online ou usar apoio automático no solo. O piloto conduz; a pessoa no rádio recebe os sinais e guia os trajetos. Duas travessias usam a lancha e o Farol do Cobre reage aos sinais. As confirmações são limpas quando alguém cai; o anfitrião mantém a vaga e o checkpoint da sessão.
 - Bancadas de regras, geometria, transporte e referência C# em cinco perfis. Não houve nova build Unity, teste físico de controles ou medição de FPS. [Roteiro para o Player](docs/santa-luz-mare-alta-qa.md).
+
+## Pacote HD opcional v1
+- Oito materiais originais (24 mapas 2K) em ZIP separado de 118 MB. Suporte local para Windows e Linux, com opção gráfica desligada por padrão. Materiais aplicados aos carros, à prévia da garagem/concessionária, à Oficina Costeira e à orla. O modo Super Batata não carrega o pacote.
+- Validação dos arquivos e do fluxo de ativação/restauração com API gráfica simulada; aparência e desempenho no Player ainda precisam ser validados. [Instalação e QA](docs/pacote-hd.md).

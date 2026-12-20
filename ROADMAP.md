@@ -89,3 +89,6 @@ Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, g
 ## Expansões pós-roadmap
 - [ ] Santa Luz Viva: rotinas, comércio, eventos e trânsito integrados; validação no Player pendente.
 - [ ] Maré Alta · Frequência das Garças: seis capítulos, solo e cooperativo integrados; validação no Player e entre aparelhos pendente.
+
+## Extra: Pacote HD opcional v1
+- Primeira versão para Windows e Linux: carros, prévia da garagem/concessionária, Oficina Costeira e trecho da orla de Santa Luz. A distribuição base permanece sem os arquivos HD. [Instalação e critérios de aceite](docs/pacote-hd.md).

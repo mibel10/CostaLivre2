@@ -2907,10 +2907,14 @@ namespace CostaLivre
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
             AtualizarBairrosUltra();
             if (city != null && followCamera != null)
-                city.AtualizarOrlaCinematica(worldReady && !blockingWorldLoad && harbor.PacoteHdAtivo,
-                    followCamera.transform.position,
-                    secondCamera != null && secondCamera.isActiveAndEnabled ? secondCamera.transform.position : (Vector3?)null,
-                    cityNight, menu.MemoriaPressionada || menu.PressaoGrafica >= 2);
+            {
+                if (worldReady && !blockingWorldLoad && harbor.PacoteHdAtivo)
+                    city.AtualizarOrlaCinematica(true, followCamera.transform.position,
+                        secondCamera != null && secondCamera.isActiveAndEnabled ? secondCamera.transform.position : (Vector3?)null,
+                        cityNight, menu.MemoriaPressionada || menu.PressaoGrafica >= 2);
+                else
+                    city.LiberarOrlaCinematica();
+            }
             if (blockingWorldLoad)
                 return;
             onlinePanel?.AtualizarBusca(inMenu && menu.OnlinePage && !pausedForFocus && Application.isFocused);

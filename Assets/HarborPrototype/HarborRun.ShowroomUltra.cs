@@ -9,6 +9,7 @@ namespace CostaLivre
         private CostaShowroomUltra showroomUltra;
         private Func<int,CostaVehicle> consultaVitrineUltra;
         private CostaVehicle acabamentoUltraP1, acabamentoUltraP2;
+        private bool acabamentoUltraVisto;
         private string avisoShowroomUltraP2;
         private float tempoShowroomUltraP2;
 
@@ -18,6 +19,8 @@ namespace CostaLivre
         private void AtualizarShowroomUltra()
         {
             bool ativo = harbor.PacoteUltraAtivo && worldReady && !blockingWorldLoad;
+            if (!ativo && !acabamentoUltraVisto) return;
+            acabamentoUltraVisto = ativo;
             CostaVehicle p1 = ativo ? car : null;
             CostaVehicle p2 = ativo ? carroP2 : null;
             if (acabamentoUltraP1 != p1 && acabamentoUltraP1 != p2)

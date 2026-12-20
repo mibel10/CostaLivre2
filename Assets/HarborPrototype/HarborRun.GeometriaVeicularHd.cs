@@ -3,10 +3,13 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private CostaVehicle esculturaAtivaP1, esculturaAtivaP2;
+        private bool geometriaHdVista;
 
         private void AtualizarGeometriaVeicularHd()
         {
             bool hd = harbor.PacoteHdAtivo;
+            if (!hd && !geometriaHdVista) return;
+            geometriaHdVista = hd;
             var atualP1 = hd ? car : null;
             var atualP2 = hd ? carroP2 : null;
             if (esculturaAtivaP1 == atualP1 && esculturaAtivaP2 == atualP2)

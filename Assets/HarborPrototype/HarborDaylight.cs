@@ -31,6 +31,7 @@ namespace CostaLivre
         private static readonly int LuaNoMar = Shader.PropertyToID("_CostaLuaNoMar");
         private static readonly int MarZenite = Shader.PropertyToID("_CostaMarZenite");
         private static readonly int JanelaNoite = Shader.PropertyToID("_CostaJanelaNoite");
+        private static readonly int HoraDasJanelas = Shader.PropertyToID("_CostaHoraDasJanelas");
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
         private readonly bool coresLineares = QualitySettings.activeColorSpace == ColorSpace.Linear;
@@ -241,6 +242,9 @@ namespace CostaLivre
             float time = Mathf.Repeat(hour.Value, 24f);
             float azul = HoraAzul(time) * caladoBlend * (1f - weather.Rain * .32f);
             Shader.SetGlobalFloat(JanelaNoite, CityNight(time));
+            // O mesmo relógio do mundo, inclusive em duas vistas e online.
+            // Horas após meia-noite seguem a noite anterior sem salto.
+            Shader.SetGlobalFloat(HoraDasJanelas, time < 12f ? time + 24f : time);
             float angle = (time - 6f) * (Mathf.PI / 12f);
             float height = SolarHeight(time);
             float skyLight = SmoothRange(-0.27f, 0.34f, height);
@@ -433,6 +437,7 @@ namespace CostaLivre
             RenderSettings.skybox = originalSkybox;
             Shader.SetGlobalVector(Mist, Vector4.zero);
             Shader.SetGlobalFloat(JanelaNoite, 0f);
+            Shader.SetGlobalFloat(HoraDasJanelas, 12f);
             Shader.SetGlobalVector(VidroCeu, Vector4.zero);
             Shader.SetGlobalVector(VidroFaixa, Vector4.zero);
             Shader.SetGlobalVector(VidroSol, Vector4.zero);

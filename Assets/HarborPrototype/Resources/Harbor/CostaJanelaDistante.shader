@@ -3,6 +3,8 @@ Shader "CostaLivre/JanelaDistante"
     Properties
     {
         [NoScaleOffset] _CostaVitrines ("Atlas de vitrines", 2D) = "white" {}
+        [NoScaleOffset] _CostaMoradias ("Atlas de moradias", 2D) = "black" {}
+        [HideInInspector] _CostaMoradiasDisponiveis ("Moradias carregadas", Float) = 0
         [HideInInspector] _CostaVitrinesDisponiveis ("Atlas carregado", Float) = 0
     }
 
@@ -25,14 +27,16 @@ Shader "CostaLivre/JanelaDistante"
                 float3 positionWS : TEXCOORD0;
                 float2 uv : TEXCOORD1;
                 half fog : TEXCOORD2;
-                half2 roomLight : TEXCOORD3;
+                half3 roomLight : TEXCOORD3;
             };
-            float _CostaJanelaNoite, _CostaJanelaEconomica;
+            float _CostaJanelaNoite, _CostaJanelaEconomica, _CostaHoraDasJanelas;
 
             TEXTURE2D(_CostaVitrines);
             SAMPLER(sampler_CostaVitrines);
+            TEXTURE2D(_CostaMoradias); SAMPLER(sampler_CostaMoradias);
             CBUFFER_START(UnityPerMaterial)
                 float _CostaVitrinesDisponiveis;
+                float _CostaMoradiasDisponiveis;
             CBUFFER_END
 
             #include "CostaAmbienteSuperficie.hlsl"
@@ -50,7 +54,15 @@ Shader "CostaLivre/JanelaDistante"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.uv = i.uv;
-                o.roomLight = i.room;
+                // UV2 reproduz a mesma escolha por toda a janela, inclusive
+                // depois da combinação de malhas. O relógio é o da sessão.
+                float agenda = floor(i.room.x * .125);
+                float tipo = i.room.x - agenda * 8;
+                float abre = 18.15 + agenda * .74 + (tipo < 2 ? .22 : 0);
+                float fecha = 22.75 + agenda * 1.2 + (tipo < 2 ? 1.25 : 0);
+                float h = _CostaHoraDasJanelas;
+                float aceso = smoothstep(abre, abre + .46, h) * (1 - smoothstep(fecha, fecha + .56, h));
+                o.roomLight = half3(tipo, i.room.y, tipo >= 6 ? 0 : aceso);
                 o.fog = ComputeFogFactor(p.positionCS.z);
                 return o;
             }
@@ -113,15 +125,43 @@ Shader "CostaLivre/JanelaDistante"
                 return lerp(vidro, half3(.071,.095,.105), max(moldura, travessa));
             }
 
+            half3 Moradia(Varyings i, half night)
+            {
+                float2 pix = clamp(fwidth(i.uv), .002, .18);
+                float2 centro = i.uv * 2 - 1;
+                float3 raio = SafeNormalize(i.positionWS - _WorldSpaceCameraPos);
+                float2 p = clamp(raio.xy / max(abs(raio.z), .27), -1.5, 1.5);
+                // A composição mantém a moldura fixa. Só o desenho do
+                // quarto recua alguns texels, em uma única leitura do atlas.
+                float recuo = _CostaJanelaEconomica > .5 ? .056 : .105;
+                float2 uv = i.uv + p * recuo * saturate(1 - abs(centro));
+                float tipo = round(i.roomLight.x);
+                float2 celular = float2(tipo - floor(tipo * .25) * 4, floor(tipo * .25));
+                half4 quadro = SAMPLE_TEXTURE2D(_CostaMoradias, sampler_CostaMoradias,
+                    (celular * 64 + 4.5 + saturate(uv) * 55) * float2(1.0/256.0, 1.0/128.0));
+                half3 sombra = quadro.rgb * lerp(.68h, .16h, night);
+                half3 luz = quadro.rgb * (quadro.a * i.roomLight.z * night * 1.05h);
+                half3 reflexo = Lamina(lerp(half3(.23h,.37h,.42h), half3(.038h,.062h,.116h), night), raio.y);
+                half lado = 1 - abs(raio.z);
+                half3 vidro = lerp(sombra + luz, reflexo, .08h + .53h * lado * lado);
+                float borda = min(1-abs(centro.x), 1-abs(centro.y));
+                half caixilho = 1 - smoothstep(.023 - pix.y, .023 + pix.y, borda);
+                half meio = (1 - smoothstep(.009 - pix.x, .009 + pix.x, abs(i.uv.x - .5))) *
+                    saturate(.024 / max(.024,pix.x));
+                return lerp(vidro, half3(.066h,.088h,.104h), max(caixilho, meio));
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
-                // x = apartamento ocupado; y = vitrine com lâmpadas brancas.
+                // x = célula residencial; y = tipo de vitrine; z = iluminação agendada.
                 // Sombreamento opaco: a transmissão é na sala virtual, não na parede atrás dela.
                 half night = saturate(_CostaJanelaNoite);
                 UNITY_BRANCH if (i.roomLight.y > .5 && _CostaVitrinesDisponiveis > .5)
                     return half4(MixFog(Vitrine(i, night), i.fog), 1);
+                UNITY_BRANCH if (i.roomLight.y < .5 && _CostaMoradiasDisponiveis > .5)
+                    return half4(MixFog(Moradia(i, night), i.fog), 1);
                 half shop = step(.5, i.roomLight.y);
-                half lights = saturate(i.roomLight.x + shop);
+                half lights = saturate(i.roomLight.z + shop);
                 half3 lamp = lerp(half3(1,1,1),half3(1.07,1.57,2.35),shop);
                 half darkness = lerp(.095h, 1.0h, lights);
                 // Uniforme no draw: mantém esquadria e luz da fachada sem

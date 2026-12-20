@@ -21,8 +21,10 @@ namespace CostaLivre
             float distance = 5.8f * 5.8f;
             if (enabled)
             {
-                for (int i = 0; i < buildings.Length; ++i)
+                ulong candidatos = FaixaInterior(feet.z, 0);
+                for (int i = 0; i < buildings.Length && (candidatos != 0 || buildings.Length > 64); ++i, candidatos >>= 1)
                 {
+                    if (buildings.Length <= 64 && (candidatos & 1UL) == 0) continue;
                     var b = buildings[i];
                     var p = b.Plan;
                     bool dentro = p.Contains(feet, .16f);

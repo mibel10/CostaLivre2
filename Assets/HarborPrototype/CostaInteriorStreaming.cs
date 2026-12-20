@@ -300,6 +300,50 @@ namespace CostaLivre
             }
         }
 
+        // Faixas conservadoras das plantas imutáveis, sem alocar por consulta.
+        // 1 m de folga evita alterar comparações estritas nas bordas. A planta
+        // e as distâncias originais ainda decidem toda a proximidade em 3D.
+        private static readonly ulong[][] faixasInteriores = CriarFaixasInteriores();
+        private const int TamanhoFaixaInterior = 16;
+        private const int InicioFaixasInteriores = -16;
+        private const int FimFaixasInteriores = 64;
+        private const int NumeroFaixasInteriores = FimFaixasInteriores - InicioFaixasInteriores;
+        private static ulong[][] CriarFaixasInteriores()
+        {
+            int quantidade = CostaInteriorPlan.All.Length + CostaInteriorPlan.Bancos.Length;
+            if (quantidade > 64) return null;
+            var resultado = new ulong[3][];
+            for (int modo = 0; modo < resultado.Length; modo++)
+            {
+                ulong[] faixa = resultado[modo] = new ulong[NumeroFaixasInteriores];
+                float margem = modo == 0 ? 7f : modo == 1 ? 40f : 19f;
+                for (int i = 0; i < quantidade; i++)
+                {
+                    var p = i < CostaInteriorPlan.All.Length ? CostaInteriorPlan.All[i] :
+                        CostaInteriorPlan.Bancos[i - CostaInteriorPlan.All.Length];
+                    // A soleira também pode acionar a passagem por proximidade,
+                    // mesmo quando se está fora da caixa de Contains.
+                    float min = (modo == 0 ? Mathf.Min(p.Front, p.Entrance.z) : p.Front) - margem;
+                    float max = (modo == 0 ? Mathf.Max(p.Back, p.Entrance.z) : p.Back) + margem;
+                    if (!(min >= InicioFaixasInteriores * TamanhoFaixaInterior &&
+                        max < FimFaixasInteriores * TamanhoFaixaInterior && max >= min)) return null;
+                    int primeiro = Mathf.FloorToInt(min / TamanhoFaixaInterior) - InicioFaixasInteriores;
+                    int ultimo = Mathf.FloorToInt(max / TamanhoFaixaInterior) - InicioFaixasInteriores;
+                    for (int j = primeiro; j <= ultimo; j++) faixa[j] |= 1UL << i;
+                }
+            }
+            return resultado;
+        }
+
+        private ulong FaixaInterior(float z, int modo)
+        {
+            if (faixasInteriores == null || float.IsNaN(z) || float.IsInfinity(z))
+                return buildings.Length < 64 ? (1UL << buildings.Length) - 1UL : ulong.MaxValue;
+            if (z < InicioFaixasInteriores * TamanhoFaixaInterior ||
+                z >= FimFaixasInteriores * TamanhoFaixaInterior) return 0UL;
+            return faixasInteriores[modo][Mathf.FloorToInt(z / TamanhoFaixaInterior) - InicioFaixasInteriores];
+        }
+
         private void Survey(Vector3 principal, Vector3 previsto, bool low, float now, Vector3? segundo, Vector3 previsto2)
         {
             float best = float.PositiveInfinity;
@@ -310,8 +354,12 @@ namespace CostaLivre
             {
                 Vector3 viewer = vista == 0 ? principal : segundo.Value;
                 Vector3 frente = vista == 0 ? previsto : previsto2;
-                for (int i = 0; i < buildings.Length; i++)
+                ulong candidatos = FaixaInterior(viewer.z, 1) | FaixaInterior(frente.z, 2);
+                if (passagemPredio >= 0 && passagemPredio < 64) candidatos |= 1UL << passagemPredio;
+                // Percorre ids na mesma ordem para preservar desempates.
+                for (int i = 0; i < buildings.Length && (candidatos != 0 || buildings.Length > 64); i++, candidatos >>= 1)
                 {
+                    if (buildings.Length <= 64 && (candidatos & 1UL) == 0) continue;
                     Building building = buildings[i];
                     State state = i < States.Length ? States[i] : null;
                     CostaInteriorPlan p = building.Plan;

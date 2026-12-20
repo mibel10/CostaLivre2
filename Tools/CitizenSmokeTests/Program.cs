@@ -262,6 +262,35 @@ Check(CostaCitizenRules.SegmentDistanceSquared(0, 0, 0, 0, 0, 0) == 0, "corredor
     }
 }
 
+// Mesmo predicado usado pelo tráfego, sem arredondar a decisão final.
+{
+    int comparacoes = 0, estreitamentos = 0;
+    uint rng = 812321u;
+    float RandomSigned()
+    {
+        rng = unchecked(rng * 1664525u + 1013904223u);
+        return ((rng >> 8) / 16777216f * 2f) - 1f;
+    }
+    for (int i = 0; i < 240000; i++)
+    {
+        float dx = i % 17 == 0 ? 0f : RandomSigned() * 28f;
+        float dz = i % 19 == 0 ? 0f : RandomSigned() * 28f;
+        float raio = 1.5f;
+        float x = i % 3 == 0 ? dx + raio + RandomSigned() * .002f : RandomSigned() * 88f;
+        float z = i % 3 == 0 ? dz + RandomSigned() * 2f : RandomSigned() * 88f;
+        var faixa = new CostaCitizenRules.FaixaDaSonda(dx, dz, raio);
+        bool antigo = CostaCitizenRules.DistanciaAoTrecho2(x, z, dx, dz, dx * dx + dz * dz) < raio * raio;
+        Check(antigo == faixa.Dentro(x, z), "triagem pedestre preserva a decisão geométrica");
+        comparacoes++;
+        if (faixa.PodeAlcancar(x, z)) estreitamentos++;
+    }
+    Check(estreitamentos < comparacoes / 2, "sonda local evita a maioria das projeções na amostra dispersa");
+    Console.WriteLine($"Sonda da frota: {comparacoes} projeções antes, {estreitamentos} depois na amostra sintética.");
+    var valida = new CostaCitizenRules.FaixaDaSonda(1f, 1f, 1.5f);
+    Check(!valida.Dentro(float.NaN, 0f) && !valida.Dentro(float.PositiveInfinity, 0f),
+        "posição inválida não cria bloqueio");
+}
+
 Check(!CostaCitizenRules.Weekend(0, 1200) && CostaCitizenRules.Weekend(1200, 1200) &&
     CostaCitizenRules.Weekend(2400, 1200) && !CostaCitizenRules.Weekend(3600, 1200),
     "weekend bounded to two days");

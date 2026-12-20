@@ -266,7 +266,8 @@ namespace CostaLivre
             Vector3 entrada = destino - cruzamentos[a];
             Vector3 eixo = entrada.sqrMagnitude > .01f ? entrada.normalized : rumo;
             float ateCanto = Vector3.Dot(delta, eixo);
-            bool vermelho = ReterNaEsquina(slot, destino, eixo, saida, ateCanto, out float reter);
+            int sinal = SignalAt(destino, localPopulation ? CruzamentosComSinal.Length : EventSites.Length);
+            bool vermelho = ReterNaEsquina(slot, destino, eixo, saida, ateCanto, sinal, out float reter);
             float velocidade = Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
             velocidade = Mathf.Min(velocidade, CostaFluxoSantaLuz.Velocidade(
                 CostaFluxoSantaLuz.Bairro(carro.position.x, carro.position.z), motorHour, chuvaLocal));

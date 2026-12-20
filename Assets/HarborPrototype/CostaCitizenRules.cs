@@ -324,6 +324,32 @@ namespace CostaLivre
             return DistanciaAoTrecho2(px - ax, pz - az, dx, dz, length);
         }
 
+        internal readonly struct FaixaDaSonda
+        {
+            private readonly float dx, dz, comprimento2, raio2, minX, minZ, maxX, maxZ;
+
+            internal FaixaDaSonda(float dx, float dz, float raio)
+            {
+                this.dx = dx;
+                this.dz = dz;
+                comprimento2 = dx * dx + dz * dz;
+                raio2 = raio * raio;
+                // Margem conservadora na triagem; a distância exata e o limite
+                // estrito continuam decidindo o contato na borda/cantos.
+                float margem = raio * 1.01f;
+                minX = Math.Min(0f, dx) - margem;
+                minZ = Math.Min(0f, dz) - margem;
+                maxX = Math.Max(0f, dx) + margem;
+                maxZ = Math.Max(0f, dz) + margem;
+            }
+
+            internal bool PodeAlcancar(float x, float z) =>
+                !(x < minX || x > maxX || z < minZ || z > maxZ);
+
+            internal bool Dentro(float x, float z) =>
+                PodeAlcancar(x, z) && DistanciaAoTrecho2(x, z, dx, dz, comprimento2) < raio2;
+        }
+
         // Ponto relativo à origem. Em consultas de vários pedestres, reutilize
         // o mesmo trecho e seu comprimento ao quadrado, sem inverter o divisor.
         internal static float DistanciaAoTrecho2(float px, float pz, float dx, float dz, float comprimento2)

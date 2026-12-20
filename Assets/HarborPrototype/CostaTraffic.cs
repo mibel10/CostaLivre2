@@ -45,8 +45,9 @@ namespace CostaLivre
         };
         private const int LegacySharedCars = 6;
         internal const int SharedCars = 10; // Protocolo 33.
-        private static Vector3[] SharedRoute(int i) => i < LegacySharedCars ? Routes[i / 2] :
-            LocalRoutes[Routes.Length + 2 + (i - LegacySharedCars)];
+        private static int IndiceDaRotaCompartilhada(int i) => i < LegacySharedCars ? i / 2 :
+            Routes.Length + 2 + (i - LegacySharedCars);
+        private static Vector3[] SharedRoute(int i) => LocalRoutes[IndiceDaRotaCompartilhada(i)];
         private const float SpawnOuter = 105f, DespawnDistance = 140f;
         private static readonly Vector3[][] LocalRoutes = BuildLocalRoutes();
         private readonly Car[] state = new Car[SharedCars];
@@ -67,6 +68,39 @@ namespace CostaLivre
             new(-30, 0, 76), new(18, 0, 123), new(-79, 0, 123),
             new(CostaVidaDaOrla.CruzX,0,CostaVidaDaOrla.CruzZ)
         };
+        private readonly struct TrechoFixo
+        {
+            internal readonly Vector3 Rumo, Direita, Alvo, Saida;
+            internal readonly float Curva;
+            internal readonly int Sinal;
+
+            internal TrechoFixo(Vector3 origem, Vector3 alvo, Vector3 saida)
+            {
+                Rumo = (alvo - origem).normalized;
+                Direita = Vector3.Cross(Vector3.up, Rumo);
+                Alvo = alvo;
+                Saida = saida;
+                Curva = Vector3.Dot(Direita, (saida - alvo).normalized);
+                Sinal = SignalAt(alvo, CruzamentosComSinal.Length);
+            }
+        }
+
+        private static readonly TrechoFixo[][] TrechosFixos = MontarTrechosFixos();
+
+        private static TrechoFixo[][] MontarTrechosFixos()
+        {
+            var trechos = new TrechoFixo[LocalRoutes.Length][];
+            for (int r = 0; r < LocalRoutes.Length; r++)
+            {
+                Vector3[] rota = LocalRoutes[r];
+                var volta = new TrechoFixo[rota.Length];
+                for (int a = 0; a < rota.Length; a++)
+                    volta[a] = new TrechoFixo(rota[a], rota[(a + 1) % rota.Length], rota[(a + 2) % rota.Length]);
+                trechos[r] = volta;
+            }
+            return trechos;
+        }
+
         private readonly Renderer[,] sinalPedestre = new Renderer[CruzamentosComSinal.Length, 2];
         private readonly GameObject semaforoOrla;
         private static int RotaDaOrla => LocalRoutes.Length - 1;
@@ -769,7 +803,7 @@ namespace CostaLivre
                                     !TryRecover(i, npc, rota)) continue;
                                 npc.oculto = false;
                             }
-                            collidersChanged |= StepCar(i, npc, rota, dt, night, pursuit);
+                            collidersChanged |= StepCar(i, npc, IndiceDaRotaCompartilhada(i), dt, night, pursuit);
                         }
             }
             // A changed incident was already synchronized before the fleet queries.
@@ -831,7 +865,7 @@ namespace CostaLivre
                 float passo = creditoDeSimulacao[i].Passo(i, intervalo, dt);
                 if (passo > 0f)
                     changed |= viagens[i].N > 0 ? Viajar(i, localState[i], passo, night) :
-                        StepCar(i, localState[i], LocalRoutes[localRoute[i]], passo, night, pursuit);
+                        StepCar(i, localState[i], localRoute[i], passo, night, pursuit);
             }
             if (active >= target || Time.unscaledTime < nextLocalSpawn)
                 return changed;
@@ -923,9 +957,9 @@ namespace CostaLivre
         }
 
         private bool ReterNaEsquina(int index, Vector3 alvo, Vector3 rumo, Vector3 saida,
-            float restante, out float linha)
+            float restante, int signal, out float linha)
         {
-            int signal = SignalAt(alvo);
+            if (!localPopulation && signal >= EventSites.Length) signal = -1;
             linha = 0f;
             if (signal < 0) return false;
             Vector3 centro = CruzamentosComSinal[signal];
@@ -989,13 +1023,15 @@ namespace CostaLivre
                 && indice != origem && indice < total;
         }
 
-        private bool StepCar(int index, Car car, Vector3[] route, float dt, float night, Vector3? pursuit)
+        private bool StepCar(int index, Car car, int idRota, float dt, float night, Vector3? pursuit)
         {
             CostaVehicle vehicle = cars[index];
+            Vector3[] route = LocalRoutes[idRota];
             int a = segment[index], b = (a + 1) % route.Length;
-            Vector3 direction = (route[b] - route[a]).normalized;
-            Vector3 right = Vector3.Cross(Vector3.up, direction);
-            float distance = Vector3.Dot(route[b] - car.position, direction);
+            ref readonly TrechoFixo trecho = ref TrechosFixos[idRota][a];
+            Vector3 direction = trecho.Rumo;
+            Vector3 right = trecho.Direita;
+            float distance = Vector3.Dot(trecho.Alvo - car.position, direction);
             bool flee = pursuit.HasValue && (pursuit.Value - car.position).sqrMagnitude < 24 * 24;
             float targetSpeed = Mathf.Lerp(index % 2 == 0 ? 8.1f : 6.7f, index % 2 == 0 ? 6.4f : 3.7f, night);
             bool resgatePerto = localPopulation && ambulancia.Root.gameObject.activeSelf &&
@@ -1011,8 +1047,7 @@ namespace CostaLivre
                 targetSpeed = Mathf.Min(targetSpeed, Mathf.Lerp(0, 4f, Mathf.InverseLerp(4, 17, separation)));
             }
 
-            Vector3 proximo = route[(b + 1) % route.Length];
-            bool red = ReterNaEsquina(index, route[b], direction, proximo, distance, out float stopLine);
+            bool red = ReterNaEsquina(index, trecho.Alvo, direction, trecho.Saida, distance, trecho.Sinal, out float stopLine);
             if (localPopulation)
             {
                 var bairro = CostaFluxoSantaLuz.Bairro(car.position.x, car.position.z);
@@ -1078,7 +1113,7 @@ namespace CostaLivre
             }
             lane = Mathf.Clamp(lane, -1.4f, 1.4f);
             float curva = distance < 2.65f && !naParada && !red
-                ? Vector3.Dot(right, (proximo - route[b]).normalized) : 0f;
+                ? trecho.Curva : 0f;
             float steer = CostaFluxoViario.Direcao(lane, distance, curva);
             Vector3 heading = (direction + right * steer).normalized;
             float probe = CostaFluxoViario.DistanciaDaSonda(car.speed, distance, chuvaLocal);
@@ -1535,9 +1570,8 @@ namespace CostaLivre
 
         private static float Yaw(Vector3 direction) => Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
 
-        private int SignalAt(Vector3 corner)
+        private static int SignalAt(Vector3 corner, int total)
         {
-            int total = localPopulation ? CruzamentosComSinal.Length : EventSites.Length;
             for (int i = 0; i < total; i++)
                 if ((corner - CruzamentosComSinal[i]).sqrMagnitude < 13)
                     return i;

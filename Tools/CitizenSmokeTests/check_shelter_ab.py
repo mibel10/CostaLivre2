@@ -40,6 +40,8 @@ sealed class Mundo{nome} : Mundo
     internal override bool Revisa(Citizen c, double now, float chuvaLocal, CostaCompromisso turno)
     {{
 {coleta}
+        // Essa bancada mede a reação local, sem pancada regional na praia.
+        float chuvaParaTurno = chuvaLocal;
 {decisao}
         bool mudouParada = false;
         Vector3 agenda = c.RotinaAtual;

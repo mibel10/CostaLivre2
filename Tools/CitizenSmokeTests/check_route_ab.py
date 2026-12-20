@@ -39,6 +39,7 @@ sealed class Mundo{nome} : Mundo
         Transform own = null;
         Vector3 target;
         c.Navigation.Centro = c.Target;
+        int vagaNaCosta = c.Profile.Id == 8 ? -1 : throw new InvalidOperationException();
 {plano}
     }}
     internal override void Block(Citizen c)

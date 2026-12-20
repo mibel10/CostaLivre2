@@ -55,7 +55,7 @@ namespace CostaLivre
         private readonly int[] localRoute;
         private readonly bool[] activeLocal;
         private readonly bool constrained;
-        private int spawnCursor, vagaOrla;
+        private int spawnCursor, vagaLocal;
         private readonly int[] ocupacaoDeRota = new int[LocalRoutes.Length];
         private float nextLocalSpawn;
         private float framePressure;
@@ -480,7 +480,8 @@ namespace CostaLivre
         internal void Reset()
         {
             accumulator = 0;
-            vagaOrla = 0;
+            vagaLocal = 0;
+            AtualizarDesvioVivo(default);
             batidaNaOrla = default;
             ultimoDesvio = default;
             desvioAte = 0d;
@@ -752,6 +753,7 @@ namespace CostaLivre
             {
                 if (observer.HasValue)
                 {
+                    LerDesvioVivo(observer.Value, observers.Count > 1 ? segundoObservador : null);
                     collidersChanged |= StepLocalFleet(observer.Value, dt, night, pursuit);
                     collidersChanged |= AtualizarResgate(dt, night);
                 }
@@ -783,9 +785,11 @@ namespace CostaLivre
             int baseline = cars.Length <= 18 ? 11 : cars.Length <= 26 ? 15 : 19;
             int bonus = Mathf.RoundToInt((cars.Length - baseline) * Mathf.Clamp01(1f - framePressure * 1.7f));
             int limite = Mathf.Clamp(CostaPreferencias.GetInt("CostaLimiteCarrosSolo", cars.Length), 3, cars.Length);
+            var bairro = CostaFluxoSantaLuz.Bairro(observer.x, observer.z);
             int target = CostaCitizenRules.LimitarCidade(baseline + bonus - (night > .7f ? 2 : 0), limite,
                 CostaCity.RegionAt(observer), motorHour, chuvaLocal, incident.site >= 0 &&
                 (observer - EventSites[incident.site]).sqrMagnitude < 60f * 60f);
+            target = CostaFluxoSantaLuz.AjustarAlvo(target, limite, bairro, motorHour, chuvaLocal, framePressure);
             int active = 0;
             Array.Clear(ocupacaoDeRota, 0, ocupacaoDeRota.Length);
             for (int i = 0; i < activeLocal.Length; i++)
@@ -834,7 +838,7 @@ namespace CostaLivre
             bool leve = constrained || framePressure > .22f;
             nextLocalSpawn = Time.unscaledTime + (leve ? .28f : .14f);
             int free = FreeModel();
-            if (free >= 0 && TrySpawnLocal(free, observer, leve ? 12 : 28))
+            if (free >= 0 && TrySpawnLocal(free, bairro, leve ? 12 : 28))
             {
                 nextModel = (nextModel + 1) % SoloOrder.Length;
                 changed = true;
@@ -842,28 +846,34 @@ namespace CostaLivre
             return changed;
         }
 
-        private bool TrySpawnLocal(int slot, Vector3 observer, int tentativas)
+        private bool TrySpawnLocal(int slot, CostaFluxoSantaLuz.Polo bairro, int tentativas)
         {
             // Test a bounded rotating batch of lane positions. Do not place a car in viewer's path,
             // on occupied geometry, or next to another newly placed car awaiting transform sync.
             const int pointsPerRoute = 12;
             Vector3 half = cars[slot].TrafficSpawnBounds;
             Vector3 lift = Vector3.up * (half.y + .08f);
-            // Repartir o orçamento já existente. Na saída do trabalho,
-            // testar primeiro duas vagas rotativas da Linha 02, sem criar
-            // veículos adicionais, aparecer diante da câmera ou monopolizar a frota.
-            bool preferirOrla = CostaVidaDaOrla.SaidaDoTrabalho(motorHour) && framePressure < .55f &&
-                (observer - new Vector3(44f,0f,36f)).sqrMagnitude < 54f * 54f &&
-                ocupacaoDeRota[RotaDaOrla] < (constrained ? 2 : 3);
+            // Testar dois candidatos do bairro sem aumentar o lote de
+            // tentativas. As regras de visibilidade valem nas duas telas.
+            int preferida = bairro switch
+            {
+                CostaFluxoSantaLuz.Polo.Morro => Routes.Length,
+                CostaFluxoSantaLuz.Polo.Centro => Routes.Length + 1,
+                CostaFluxoSantaLuz.Polo.Orla => RotaDaOrla,
+                _ => -1
+            };
+            bool preferir = preferida >= 0 && !circuitosInterditados[preferida] &&
+                ocupacaoDeRota[preferida] < (constrained ? 2 : 3) &&
+                CostaFluxoSantaLuz.Preferir(bairro, motorHour, chuvaLocal, framePressure);
             for (int attempt = 0; attempt < tentativas; attempt++)
             {
-                int location = preferirOrla && attempt < 2
-                    ? RotaDaOrla * pointsPerRoute + vagaOrla++ % pointsPerRoute
+                int location = preferir && attempt < 2
+                    ? preferida * pointsPerRoute + vagaLocal++ % pointsPerRoute
                     : spawnCursor++ % (LocalRoutes.Length * pointsPerRoute);
-                if (vagaOrla == pointsPerRoute) vagaOrla = 0;
+                if (vagaLocal == pointsPerRoute) vagaLocal = 0;
                 if (spawnCursor == LocalRoutes.Length * pointsPerRoute) spawnCursor = 0;
                 int route = location / pointsPerRoute, point = location % pointsPerRoute;
-                if (ocupacaoDeRota[route] >= (constrained ? 2 : 3))
+                if (circuitosInterditados[route] || ocupacaoDeRota[route] >= (constrained ? 2 : 3))
                     continue;
                 int seg = point / 3;
                 Vector3[] line = LocalRoutes[route];
@@ -871,7 +881,7 @@ namespace CostaLivre
                 if ((b - a).sqrMagnitude < 11f * 11f)
                     continue;
                 Vector3 at = Vector3.Lerp(a, b, .25f + (point % 3) * .25f);
-                float d = (at - observer).sqrMagnitude;
+                float d = observers.DistanceSquared(at);
                 if (d < 25f * 25f || d > SpawnOuter * SpawnOuter)
                     continue;
                 bool spaced = true;
@@ -1003,9 +1013,13 @@ namespace CostaLivre
 
             Vector3 proximo = route[(b + 1) % route.Length];
             bool red = ReterNaEsquina(index, route[b], direction, proximo, distance, out float stopLine);
-            if (localPopulation && localRoute[index] == RotaDaOrla)
-                targetSpeed = Mathf.Min(targetSpeed, Mathf.Lerp(
-                    CostaVidaDaOrla.SaidaDoTrabalho(motorHour) ? 5.3f : 6.3f, 4.2f, chuvaLocal));
+            if (localPopulation)
+            {
+                var bairro = CostaFluxoSantaLuz.Bairro(car.position.x, car.position.z);
+                targetSpeed = Mathf.Min(targetSpeed, CostaFluxoSantaLuz.Velocidade(bairro, motorHour, chuvaLocal));
+                targetSpeed = Mathf.Min(targetSpeed, CostaFluxoSantaLuz.LimiteDaInterdicao(desvioVivo,
+                    car.position.x, car.position.z, route[b].x, route[b].z));
+            }
             targetSpeed = Mathf.Min(targetSpeed, CostaFluxoViario.VelocidadeDaCurva(distance, chuvaLocal));
             if (red)
                 targetSpeed = Mathf.Min(targetSpeed, CostaFluxoViario.ParaReter(distance - stopLine, chuvaLocal));
@@ -1144,7 +1158,11 @@ namespace CostaLivre
             {
                 segment[index] = b;
                 if (localPopulation && !red && !flee && simulationTime >= colisaoAte[index])
-                    TentarViagem(index, car, localRoute[index], b);
+                {
+                    int circuito = localRoute[index];
+                    bool desviou = circuitosInterditados[circuito] && TentarDesvioVivo(index, car, circuito * PontosPorLaco + b);
+                    if (!desviou) TentarViagem(index, car, circuito, b);
+                }
             }
             if (car.speed > .04f)
                 car.yaw = giro;
@@ -1309,7 +1327,8 @@ namespace CostaLivre
                 int part = (segment[index] + 1 + i / 2) % route.Length;
                 Vector3 direction = (route[(part + 1) % route.Length] - route[part]).normalized;
                 Vector3 candidate = Vector3.Lerp(route[part], route[(part + 1) % route.Length], i % 2 == 0 ? .3f : .65f);
-                if (!observers.CanChange(candidate, null, 30, size) ||
+                if ((localPopulation && desvioVivo.Perto(candidate.x, candidate.z, 4f)) ||
+                    !observers.CanChange(candidate, null, 30, size) ||
                     !Physics.Raycast(candidate + Vector3.up, Vector3.down, 1.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                     !cars[index].PodeRestaurarEm(candidate, Quaternion.LookRotation(direction), null) ||
                     Blocked(cars[index], candidate, direction, 3)) continue;

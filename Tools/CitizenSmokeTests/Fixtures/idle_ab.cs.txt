@@ -11,6 +11,7 @@ static class CostaCity
     public record struct Distrito(float Center);
     public record struct Largo(Vector3 Chegada);
     public static Vector3 ParkGate = new(-38, .04f, 32);
+    public static bool NaPraia(Vector3 _) => false; // Mapa artificial.
     public static Distrito[] Districts = { new(289), new(515), new(780) };
     public static Largo[] Largos = { new(new(-54, 0, 41)), new(new(23, 0, 83)), new(new(16, 0, 47)) };
 }
@@ -39,7 +40,7 @@ abstract partial class Mundo
     protected const float RetireRadius = 65f;
     protected readonly object art = new();
     protected readonly Servicos estabelecimentos = new();
-    protected readonly Vector3? ActiveEventPoint;
+    protected readonly Vector3? ActiveEventPoint, FeiraDaOrlaAtiva;
     protected int logicalCursor;
     protected float framePressure;
     protected CostaCitizenSimulationMode mode;

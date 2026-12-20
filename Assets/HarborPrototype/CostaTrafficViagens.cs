@@ -19,6 +19,10 @@ namespace CostaLivre
         private int[] consulta;
         private int[] terminais;
         private int noHospital;
+        private float[] cruzamentosX, cruzamentosZ;
+        private bool[] circuitosInterditados, saidasDoDesvio;
+        private CostaCaminhoViario.Interdicao desvioVivo;
+        private double proximoDesvioVivo;
         private double proximaViagem;
         private const int PontosPorLaco = 4;
 
@@ -40,6 +44,15 @@ namespace CostaLivre
             noHospital = pt.Count;
             pt.Add(new Vector3(15.75f, 0f, CostaInteriorPlan.Hospital.Entry.z));
             cruzamentos = pt.ToArray();
+            cruzamentosX = new float[cruzamentos.Length];
+            cruzamentosZ = new float[cruzamentos.Length];
+            for (int i = 0; i < cruzamentos.Length; i++)
+            {
+                cruzamentosX[i] = cruzamentos[i].x;
+                cruzamentosZ[i] = cruzamentos[i].z;
+            }
+            circuitosInterditados = new bool[LocalRoutes.Length];
+            saidasDoDesvio = new bool[cruzamentos.Length];
             rede = new CostaCaminhoViario(cruzamentos.Length);
             int baseRodovia = LocalRoutes.Length * PontosPorLaco;
             for (int r = 0; r < LocalRoutes.Length; r++)
@@ -110,6 +123,60 @@ namespace CostaLivre
                 => rede.Ligar(a, b, Vector3.Distance(cruzamentos[a], cruzamentos[b]) + penalidade);
         }
 
+        private void AtualizarDesvioVivo(CostaCaminhoViario.Interdicao atual)
+        {
+            if (atual.Equals(desvioVivo)) return;
+            desvioVivo = atual;
+            rede.AtualizarInterdicao(atual, cruzamentosX, cruzamentosZ);
+            for (int r = 0; r < LocalRoutes.Length; r++)
+            {
+                int comeco = r * PontosPorLaco;
+                circuitosInterditados[r] = false;
+                for (int n = 0; n < PontosPorLaco; n++)
+                    circuitosInterditados[r] |= rede.Interditado(comeco + n, comeco + (n + 1) % PontosPorLaco);
+            }
+            proximoDesvioVivo = 0d;
+        }
+
+        private void LerDesvioVivo(Vector3 primeiro, Vector3? segundo)
+        {
+            bool tem = CostaSantaLuzEventos.TentarObterDesvio(primeiro, out Vector3 ponto, out float raio);
+            if (!tem && segundo.HasValue)
+                tem = CostaSantaLuzEventos.TentarObterDesvio(segundo.Value, out ponto, out raio);
+            AtualizarDesvioVivo(tem ? new CostaCaminhoViario.Interdicao(ponto.x, ponto.z, raio) : default);
+        }
+
+        // Entra pelo nó real da malha e segue conexões existentes. Não
+        // troca de posição, não fixa mídia e não afeta o veículo do jogador.
+        private bool TentarDesvioVivo(int slot, Car carro, int inicio)
+        {
+            if (!desvioVivo.Ativa || simulationTime < proximoDesvioVivo ||
+                (carro.position - cruzamentos[inicio]).sqrMagnitude > 1.60f * 1.60f)
+                return false;
+            proximoDesvioVivo = simulationTime + (constrained || framePressure > .5f ? .48d : .24d);
+            Array.Clear(saidasDoDesvio, 0, saidasDoDesvio.Length);
+            int atual = localRoute[slot];
+            for (int r = 0; r < LocalRoutes.Length; r++)
+            {
+                // O desvio termina em um circuito íntegro da própria cidade.
+                if (r == atual || circuitosInterditados[r] || (r >= Routes.Length + 2 && r != RotaDaOrla))
+                    continue;
+                for (int n = 0; n < PontosPorLaco; n++) saidasDoDesvio[r * PontosPorLaco + n] = true;
+            }
+            int nNos = rede.BuscarSaida(inicio, saidasDoDesvio, consulta);
+            if (nNos < 2) return false;
+            Viagem v = viagens[slot];
+            Array.Copy(consulta, v.Nos, nNos);
+            v.Final = v.Nos[nNos - 1];
+            v.RotaFinal = v.Final / PontosPorLaco;
+            v.Passo = 1;
+            v.N = nNos;
+            v.TentarEm = simulationTime + 6d;
+            progress[slot] = default;
+            if (carroDaParada == slot) LiberarParada();
+            return true;
+        }
+
         private int TrajetoAoHospital(Vector3 onde, float yaw, int[] rota, CostaVehicle veiculo)
         {
             // Limita o acesso por solo válido, sem teleporte ou entrada atravessando
@@ -154,7 +221,8 @@ namespace CostaLivre
             int bairro = rota < Routes.Length + 2 || rota == RotaDaOrla ? 0 : 1 + (rota - Routes.Length - 2) / 2;
             int longe = (bairro + 1 + random.Next(terminais.Length - 1)) % terminais.Length;
             int final = longe == 0 && (slot & 1) == 0 ? RotaDaOrla * PontosPorLaco + 3 : terminais[longe];
-            int n = rede.Buscar(inicio, final, v.Nos);
+            if (desvioVivo.Ativa && circuitosInterditados[final / PontosPorLaco]) return false;
+            int n = rede.Buscar(inicio, final, v.Nos, respeitarInterdicao: true);
             if (n < 2) return false;
             v.Final = final;
             v.RotaFinal = final / PontosPorLaco;
@@ -168,6 +236,12 @@ namespace CostaLivre
             Viagem v = viagens[slot];
             CostaVehicle veiculo = cars[slot];
             int a = v.Nos[v.Passo - 1], b = v.Nos[v.Passo];
+            if (desvioVivo.Ativa && simulationTime >= colisaoAte[slot] && rede.Interditado(a, b) &&
+                TentarDesvioVivo(slot, carro, a))
+            {
+                a = v.Nos[v.Passo - 1];
+                b = v.Nos[v.Passo];
+            }
             Vector3 destino = cruzamentos[b], delta = destino - carro.position;
             delta.y = 0f;
             float restante = delta.magnitude;
@@ -194,6 +268,10 @@ namespace CostaLivre
             float ateCanto = Vector3.Dot(delta, eixo);
             bool vermelho = ReterNaEsquina(slot, destino, eixo, saida, ateCanto, out float reter);
             float velocidade = Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
+            velocidade = Mathf.Min(velocidade, CostaFluxoSantaLuz.Velocidade(
+                CostaFluxoSantaLuz.Bairro(carro.position.x, carro.position.z), motorHour, chuvaLocal));
+            velocidade = Mathf.Min(velocidade, CostaFluxoSantaLuz.LimiteDaInterdicao(desvioVivo,
+                carro.position.x, carro.position.z, destino.x, destino.z));
             Vector3 trecho = saida - destino;
             if (trecho.sqrMagnitude > .01f && Vector3.Dot(eixo, trecho.normalized) < .9f)
                 velocidade = Mathf.Min(velocidade, CostaFluxoViario.VelocidadeDaCurva(restante, chuvaLocal));
@@ -246,7 +324,7 @@ namespace CostaLivre
                 (carro.position - cruzamentos[a]).sqrMagnitude < 6f * 6f)
             {
                 v.TentarEm = simulationTime + 5d;
-                int n = rede.Buscar(a, v.Final, consulta, a, b);
+                int n = rede.Buscar(a, v.Final, consulta, a, b, respeitarInterdicao: true);
                 if (n >= 2)
                 {
                     Array.Copy(consulta, v.Nos, n);

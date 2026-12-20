@@ -10,6 +10,7 @@ namespace CostaLivre
         {
             internal int Destino, Proxima;
             internal float Metros;
+            internal bool Interditada;
         }
 
         // A malha tem poucas saídas por cruzamento. Índice zero encerra a lista.
@@ -57,9 +58,66 @@ namespace CostaLivre
 
         internal bool Ligado(int de, int para) => Encontrar(de, para) != 0;
 
-        internal int Buscar(int inicio, int fim, int[] rota, int evitarDe = -1, int evitarPara = -1)
+        // Centro e raio em metros no plano do mapa. A sinalização de eventos
+        // é uma preferência operacional da frota civil, não um colisor.
+        internal readonly struct Interdicao : IEquatable<Interdicao>
         {
-            if ((uint)inicio >= Total || (uint)fim >= Total || rota == null || rota.Length < 2 || inicio == fim)
+            internal readonly float X, Z, Raio;
+            internal Interdicao(float x, float z, float raio)
+            {
+                X = Z = Raio = 0f;
+                if (!float.IsFinite(x) || !float.IsFinite(z) || !float.IsFinite(raio) || raio <= 0f) return;
+                X = x;
+                Z = z;
+                Raio = Math.Min(raio, 24f);
+            }
+
+            internal bool Ativa => Raio > 0f;
+            internal bool Perto(float x, float z, float margem = 0f)
+            {
+                float dx = x - X, dz = z - Z, raio = Raio + margem;
+                return Ativa && dx * dx + dz * dz <= raio * raio;
+            }
+            internal bool Cruza(float ax, float az, float bx, float bz)
+            {
+                if (!Ativa || X < Math.Min(ax, bx) - Raio || X > Math.Max(ax, bx) + Raio ||
+                    Z < Math.Min(az, bz) - Raio || Z > Math.Max(az, bz) + Raio) return false;
+                float dx = bx - ax, dz = bz - az, extensao = dx * dx + dz * dz;
+                float t = extensao > .001f ? Math.Clamp(((X - ax) * dx + (Z - az) * dz) / extensao, 0f, 1f) : 0f;
+                return Perto(ax + dx * t, az + dz * t);
+            }
+            public bool Equals(Interdicao outra) => X == outra.X && Z == outra.Z && Raio == outra.Raio;
+        }
+
+        internal void AtualizarInterdicao(Interdicao area, float[] x, float[] z)
+        {
+            for (int de = 0; de < Total; de++)
+                for (int a = primeira[de]; a != 0; a = ligacoes[a].Proxima)
+                {
+                    int para = ligacoes[a].Destino;
+                    ligacoes[a].Interditada = area.Cruza(x[de], z[de], x[para], z[para]);
+                }
+        }
+
+        internal bool Interditado(int de, int para)
+        {
+            int no = Encontrar(de, para);
+            return no != 0 && ligacoes[no].Interditada;
+        }
+
+        internal int Buscar(int inicio, int fim, int[] rota, int evitarDe = -1, int evitarPara = -1,
+            bool respeitarInterdicao = false)
+            => BuscarInterno(inicio, fim, null, rota, evitarDe, evitarPara, respeitarInterdicao);
+
+        // Uma única busca por desvio: a saída alcançável de menor custo.
+        internal int BuscarSaida(int inicio, bool[] saidas, int[] rota)
+            => BuscarInterno(inicio, -1, saidas, rota, -1, -1, true);
+
+        private int BuscarInterno(int inicio, int fim, bool[] saidas, int[] rota,
+            int evitarDe, int evitarPara, bool respeitarInterdicao)
+        {
+            if ((uint)inicio >= Total || rota == null || rota.Length < 2 ||
+                (saidas == null ? (uint)fim >= Total || inicio == fim : saidas.Length != Total))
                 return 0;
             for (int i = 0; i < Total; i++)
             {
@@ -83,13 +141,17 @@ namespace CostaLivre
                         u = outro;
                     }
                 }
-                if (u == fim) break;
+                if (u == fim || (saidas != null && u != inicio && saidas[u]))
+                {
+                    fim = u;
+                    break;
+                }
                 fronteira[melhor] = fronteira[--abertos];
 
                 for (int a = primeira[u]; a != 0; a = ligacoes[a].Proxima)
                 {
                     int v = ligacoes[a].Destino;
-                    if (u == evitarDe && v == evitarPara) continue;
+                    if ((u == evitarDe && v == evitarPara) || (respeitarInterdicao && ligacoes[a].Interditada)) continue;
                     float d = dist[u] + ligacoes[a].Metros;
                     if (d >= dist[v]) continue;
                     // Pesos positivos: um nó retirado nunca melhora. O primeiro

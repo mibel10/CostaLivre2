@@ -85,3 +85,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [ ] 10/02: relatório preliminar e roteiro do trailer prontos; candidata e captura pendentes. [Roteiro](docs/trailer-dia-10.md).
 
 Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, gerar build de validação no fim da fase, preservar estabilidade/performance e trabalho validado na main.
+
+## Expansões pós-roadmap
+- [ ] Santa Luz Viva: rotinas, comércio, eventos e trânsito integrados; validação no Player pendente.
+- [ ] Maré Alta · Frequência das Garças: seis capítulos, solo e cooperativo integrados; validação no Player e entre aparelhos pendente.

@@ -13,4 +13,11 @@
     <Reference Include="$(UnityManagedDir)/Unity*.dll" />
     <Compile Include="../../Assets/HarborPrototype/**/*.cs" Exclude="../../Assets/HarborPrototype/CostaPreferencias.cs;../../Assets/HarborPrototype/CostaParkour.cs;../../Assets/HarborPrototype/CostaCaminhoDaTestemunha.cs" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(MareAltaNavegacaoGerenciada)' != ''">
+    <DefineConstants>$(DefineConstants);MARE_ALTA_GEOMETRIA_GERENCIADA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MareAltaNavegacaoGerenciada)' != ''">
+    <Compile Remove="../../Assets/HarborPrototype/CostaArquipelago.cs" />
+    <Compile Include="$(MareAltaNavegacaoGerenciada)" Link="CostaArquipelagoBancada.cs" />
+  </ItemGroup>
 </Project>

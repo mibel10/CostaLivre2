@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>9.0</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaMareAlta.cs" Link="CostaMareAlta.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareAltaMissoes.cs" Link="CostaMareAltaMissoes.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareAltaMundo.cs" Link="CostaMareAltaMundo.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareAltaRede.cs" Link="CostaMareAltaRede.cs" />
+  </ItemGroup>
+</Project>

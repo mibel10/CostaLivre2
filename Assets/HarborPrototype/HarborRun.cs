@@ -724,6 +724,15 @@ namespace CostaLivre
             policeSystem = new CostaPoliceSystem(harbor, transform, effects, GuardPosts);
             session.AttachPoliceSystem(policeSystem);
             eventosMundo = new CostaEventosMundo(transform, harbor);
+            cenografiaSantaLuz = new CostaSantaLuzEventos(transform, harbor);
+            // Pré-crie um conjunto compacto por fatia do carregamento. Nunca
+            // monte bancas ou placas no frame em que o jogador as descobre.
+            cenografiaSantaLuz.Aquecer(TipoSantaLuzEvento.Feira);
+            yield return .991f;
+            cenografiaSantaLuz.Aquecer(TipoSantaLuzEvento.Volta);
+            yield return .992f;
+            cenografiaSantaLuz.Aquecer(TipoSantaLuzEvento.Vigilia);
+            yield return .993f;
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             empireSystem = new CostaEmpireSystem(harbor, transform);
             crewSystem = new CostaCrewSystem(harbor, transform);
@@ -1871,6 +1880,7 @@ namespace CostaLivre
             livingWorld?.Release();
             policeSystem?.Release();
             eventosMundo?.Release();
+            cenografiaSantaLuz?.Release();
             territories?.Release();
             ReleaseWorkshop();
             city?.Interiors.Release();
@@ -2704,7 +2714,7 @@ namespace CostaLivre
             }
             if (hour.HasValue && venues != null)
             {
-                venues.Update(hour.Value, followCamera.transform.position);
+                venues.Update(hour.Value, followCamera.transform.position, followCamera, viewerPosP2, secondCamera);
                 traffic.PresentCrew(followCamera.transform.position, secondCamera);
                 if (!online && session?.Hosting != true)
                 {
@@ -2854,6 +2864,7 @@ namespace CostaLivre
             if ((MissaoCriada23Ativa || CorridaCriada23Ativa) && !ContextoCriativo23)
                 CancelarAtividadesCriadas23();
             AtualizarCircuito31();
+            AtualizarEventosSantaLuz();
             using (PerfilObservadores22.Auto())
                 harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
@@ -3298,7 +3309,8 @@ namespace CostaLivre
                 using (PerfilMoradores22.Auto())
                 {
                     livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier,
-                        secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, climaDosMoradores);
+                        secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera,
+                        climaDosMoradores, soloDaySeconds);
                     CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 }
                 minigames?.AtualizarRecompensas();
@@ -3621,6 +3633,7 @@ namespace CostaLivre
             if (AbrirSaltoDoCeu22(interaction)) return;
             if (interaction && IniciarFutebolDaPraia22()) return;
             if (interaction && TentarBoliche22()) return;
+            if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarCircuito31()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
@@ -6455,6 +6468,7 @@ namespace CostaLivre
             RegistrarFalhaBanco();
             soloParkourCity = -1;
             territories?.ResetActiveWar();
+            ResetarEventosSantaLuz();
             diretorEventos.Reset();
             eventosMundo?.Reset();
             eventoCidadeAtual = null;
@@ -6587,6 +6601,7 @@ namespace CostaLivre
             knockbackTimer = 0f;
             lastInputTime = Time.unscaledTime;
             territories?.ResetActiveWar();
+            ResetarEventosSantaLuz();
             diretorEventos.Reset();
             eventosMundo?.Reset();
             eventoCidadeAtual = null;
@@ -7546,6 +7561,7 @@ namespace CostaLivre
             else if (MissaoCriada23Ativa) objective = StatusMissaoCriada23;
             else if (CorridaCriada23Ativa) objective = StatusCorridaCriada23;
             else if (circuitoDoMorro31.Ativo) objective = StatusCircuito31();
+            else if (EventoSantaLuzAtivo) objective = StatusEventoSantaLuz();
             else if (usandoJet)
                 objective = StatusDoJet;
             else if (EstouNaLancha)
@@ -7663,6 +7679,7 @@ namespace CostaLivre
                 notice = textoConducao.Nitro(ativo, car.NitroCharge, atalho);
             }
             float clock = objetivoDupla ? VistaDupla().segundos : tutorialDaBalsaAtivo ? (treinoDaBalsa.Atrasado ? -1f : treinoDaBalsa.Restante) : rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
+                : EventoSantaLuzAtivo ? provaSantaLuz.Pagamento ? -1f : provaSantaLuz.Restante
                 : chamado.Ativo ? chamado.Pagar ? -1f : chamado.Segundos
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
@@ -7687,7 +7704,7 @@ namespace CostaLivre
         private (Vector3? Interacao, Vector3? Obrigatorio, Vector3? Missao) RotaVisualDaPartida(Vector3? parkourCheckpoint)
         {
             Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? MissionLocation();
+                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? PontoEventoSantaLuz ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoMareAlta(0) ?? DestinoDaDupla(0) ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
@@ -7837,6 +7854,8 @@ namespace CostaLivre
                 return textoConducao.Acao(use, L("Beach football", "Futebol de areia"));
             string boliche = DicaBoliche22(position, use);
             if (boliche.Length > 0) return boliche;
+            string santaLuzViva = DicaEventoSantaLuz(use);
+            if (santaLuzViva.Length != 0) return santaLuzViva;
             string circuito31 = DicaCircuito31(position, use);
             if (circuito31.Length > 0) return circuito31;
             string achado24 = DicaDoAchado24(position, use);

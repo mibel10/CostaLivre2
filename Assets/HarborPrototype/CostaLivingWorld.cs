@@ -21,6 +21,8 @@ namespace CostaLivre
             internal CostaCitizenProgress Progress;
             internal CostaBloqueiosDePercurso Bloqueios;
             internal CostaReacaoAoTempo Tempo;
+            internal CostaSantaLuzAgenda.Cena CenaCosteira;
+            internal bool VeioDaPraia;
             internal Vector3 SaidaDaVia;
             internal double SairAte;
             internal CostaVidaDaOrla.Caminhada Linha02;
@@ -81,6 +83,8 @@ namespace CostaLivre
         private float previousHour = -1f;
         private CostaCitizenSimulationMode mode;
         private CostaCitizenWeather currentWeather;
+        private CostaSantaLuzAgenda.TempoDaCosta tempoDaCosta;
+        private static readonly Vector3 AmostraDaPraia = new(60, .04f, 18.4f);
         private CostaTraffic currentTraffic;
         private CostaVenueLife estabelecimentos;
         internal void ConectarEstabelecimentos(CostaVenueLife vida)
@@ -125,6 +129,8 @@ namespace CostaLivre
 
         internal Action<Vector3> AoRelatarOcorrencia;
         internal Vector3? ActiveEventPoint { get; private set; }
+        // O evento opcional só informa presença; não controla objetivo, dinheiro ou save.
+        internal Vector3? FeiraDaOrlaAtiva { get; set; }
         internal string ActiveEventTitle { get; private set; } = "";
         internal EventType CurrentEvent { get; private set; }
         internal bool EventClaimed { get; private set; }
@@ -332,7 +338,8 @@ namespace CostaLivre
         }
 
         internal void Update(Vector3 viewer, float hour, bool dangerActive, int orcamentoDoMundo = 0,
-            Vector3? segundo = null, Camera segundaCamera = null, CostaCitizenWeather? climaDaRua = null)
+            Vector3? segundo = null, Camera segundaCamera = null, CostaCitizenWeather? climaDaRua = null,
+            double? segundosDoDiaSalvo = null)
         {
             if (mode != CostaCitizenSimulationMode.Solo || Time.deltaTime <= 0f) return;
             if (soloCamera == null) soloCamera = Camera.main;
@@ -345,7 +352,7 @@ namespace CostaLivre
             }
             localClock += Mathf.Min(Time.deltaTime, .1f);
             TickAuthority(Time.deltaTime, localClock, hour, soloObserver, segundo.HasValue ? 2 : 1,
-                climaDaRua.Value, CostaTraffic.Current, dangerActive, orcamentoDoMundo);
+                climaDaRua.Value, CostaTraffic.Current, dangerActive, orcamentoDoMundo, segundosDoDiaSalvo);
             if (testemunha != null && simulationNow >= entregarRelato)
             {
                 if (testemunha.Life.Alive && testemunha.Slot >= 0 &&
@@ -370,6 +377,8 @@ namespace CostaLivre
             localClock = 0;
             authorityDay = 0;
             previousHour = -1f;
+            tempoDaCosta = default;
+            FeiraDaOrlaAtiva = null;
             proximaBatida = 0d;
             proximaAmeacaDeTransito = 0;
             proximaConversa = 0;
@@ -394,6 +403,8 @@ namespace CostaLivre
                 c.Progress = default;
                 c.VelocidadeDeRua = default;
                 c.Tempo = default;
+                c.CenaCosteira = default;
+                c.VeioDaPraia = false;
                 c.SairAte = 0;
                 c.Exposed = true;
                 c.Linha02 = default;
@@ -419,7 +430,8 @@ namespace CostaLivre
         }
 
         internal void TickAuthority(float delta, double now, float hour, CostaCitizenObserver[] views,
-            int count, CostaCitizenWeather weather, CostaTraffic traffic = null, bool dangerActive = false, int orcamentoDoMundo = 0)
+            int count, CostaCitizenWeather weather, CostaTraffic traffic = null, bool dangerActive = false,
+            int orcamentoDoMundo = 0, double? segundosDoDiaSalvo = null)
         {
             if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled ||
                 !CostaCitizenRules.Finite(delta) || delta <= 0 || !CostaCitizenRules.Finite(now) || now < 0 ||
@@ -429,7 +441,8 @@ namespace CostaLivre
             delta = Mathf.Min(delta, .1f);
             hour = CostaCitizenRules.Hour(hour);
             if (mode == CostaCitizenSimulationMode.Solo)
-                weekend = CostaCitizenRules.Weekend(now + HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour),
+                weekend = CostaCitizenRules.Weekend(
+                    (segundosDoDiaSalvo ?? now) + HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour),
                     HarborDaylight.CycleSeconds);
             else
             {
@@ -440,6 +453,7 @@ namespace CostaLivre
             }
             previousHour = hour;
             currentWeather = weather;
+            bool choveNaCosta = tempoDaCosta.Atualizar(weather.RainAt(AmostraDaPraia), now);
             currentTraffic = traffic;
             if (traffic != null)
             {
@@ -475,6 +489,7 @@ namespace CostaLivre
                     continue;
                 bool moradorDaOrla = mode == CostaCitizenSimulationMode.Solo && CostaVidaDaOrla.Morador(c.Profile.Id);
                 bool noturno = c.Profile.NightShift || moradorDaOrla && CostaVidaDaOrla.Noturno(c.Profile.Id);
+                int vagaNaCosta = c.Profile.VagaNaCosta;
                 if (!c.Initialized)
                 {
                     if (paths > 0 && now >= c.RetryAt)
@@ -482,10 +497,17 @@ namespace CostaLivre
                         paths--;
                         var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
                         var cena = moradorDaOrla ? CostaVidaDaOrla.Agenda(c.Profile.Id, hour, ref turno) : default;
+                        var costa = vagaNaCosta >= 0
+                            ? CostaSantaLuzAgenda.Agenda(c.Profile.Id, hour, weekend, choveNaCosta, ref turno)
+                            : CostaSantaLuzAgenda.Cena.Nenhuma;
                         CostaCitizenGoal inicio = turno.Meta;
                         Vector3 seed = moradorDaOrla && CostaVidaDaOrla.Destino(cena, c.Profile.Id, inicio, 0, 0, out var endereco)
-                            ? NaOrla(endereco) : CostaDailyRoutines.Endereco(c.Profile, turno, hour, weekend);
-                        c.Initialized = FindPoint(c, seed, false, out c.Position);
+                            ? NaOrla(endereco) : EnderecoDoTurno(c.Profile, turno, hour, weekend, vagaNaCosta, costa);
+                        bool inicializarSobTeto = costa == CostaSantaLuzAgenda.Cena.Recolhimento;
+                        if (inicializarSobTeto && (c.FailedPaths & 1) != 0)
+                            seed = NaCosta(CostaSantaLuzAgenda.Abrigo(vagaNaCosta, segundoTeto: true));
+                        c.Initialized = FindPoint(c, seed, inicializarSobTeto, out c.Position);
+                        if (inicializarSobTeto) c.FailedPaths = c.Initialized ? 0 : (c.FailedPaths + 1) & 7;
                         c.RetryAt = now + 5;
                         c.MoveAt = now;
                     }
@@ -513,6 +535,8 @@ namespace CostaLivre
                                 c.FimDaConversa = 0;
                                 c.UltimoPar = c.SondaDeRetorno = 0;
                                 c.Tempo = default;
+                                c.CenaCosteira = default;
+                                c.VeioDaPraia = false;
                                 c.Exposed = true;
                                 c.HasGoal = false;
                                 c.Completed = false;
@@ -609,12 +633,29 @@ namespace CostaLivre
                     }
                     var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
                     var cena = moradorDaOrla ? CostaVidaDaOrla.Agenda(c.Profile.Id, hour, ref turno) : default;
+                    var costa = vagaNaCosta >= 0
+                        ? CostaSantaLuzAgenda.Agenda(c.Profile.Id, hour, weekend, choveNaCosta, ref turno)
+                        : CostaSantaLuzAgenda.Cena.Nenhuma;
+                    if (CostaSantaLuzAgenda.IrAFeira(vagaNaCosta, costa,
+                        mode == CostaCitizenSimulationMode.Solo && turno.Meta != CostaCitizenGoal.Work &&
+                        FeiraDaOrlaAtiva is Vector3 feira && (feira - c.Position).sqrMagnitude < 32f * 32f,
+                        choveNaCosta, chuvaLocal, dangerActive || now < c.PanicUntil))
+                    {
+                        costa = CostaSantaLuzAgenda.Cena.Feira;
+                        turno = new(CostaPeriodo.Praca);
+                    }
+                    bool naAreia = vagaNaCosta >= 0 && CostaCity.NaPraia(c.Position);
+                    // Um banhista permanece no abrigo enquanto o temporal estiver na
+                    // praia, mesmo se a pancada tiver uma borda mais seca no passeio.
+                    c.VeioDaPraia = choveNaCosta && (c.VeioDaPraia || naAreia);
+                    float chuvaParaTurno = c.VeioDaPraia ? Mathf.Max(chuvaLocal, .44f) : chuvaLocal;
                     bool buscandoAbrigo = c.HasGoal && c.Goal == CostaCitizenGoal.Shelter && !c.Completed;
-                    CostaCitizenGoal goal = c.Tempo.Decidir(turno, now, chuvaLocal, c.Exposed, now < c.PanicUntil,
+                    CostaCitizenGoal goal = c.Tempo.Decidir(turno, now, chuvaParaTurno, c.Exposed, now < c.PanicUntil,
                         buscandoAbrigo ? c.FailedPaths : 0, buscandoAbrigo ? c.Bloqueios.Falhas : 0);
-                    Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin :
-                        goal == CostaCitizenGoal.Shelter ? c.Profile.Shelter :
-                        CostaDailyRoutines.Endereco(c.Profile, turno, hour, weekend);
+                    Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin
+                        : goal == CostaCitizenGoal.Shelter ? (vagaNaCosta >= 0
+                            ? NaCosta(CostaSantaLuzAgenda.Abrigo(vagaNaCosta)) : c.Profile.Shelter)
+                        : EnderecoDoTurno(c.Profile, turno, hour, weekend, vagaNaCosta, costa);
                     if (moradorDaOrla)
                     {
                         if (goal == CostaCitizenGoal.Shelter && c.HasGoal && c.Goal == goal)
@@ -622,20 +663,23 @@ namespace CostaLivre
                         else if (CostaVidaDaOrla.Destino(cena, c.Profile.Id, goal, c.Position.x, c.Position.z, out var endereco))
                             agenda = NaOrla(endereco);
                     }
-                    if (goal == CostaCitizenGoal.Leisure && turno.Periodo is not (CostaPeriodo.Passeio or CostaPeriodo.Praca) &&
-                        c.Profile.Id % 3 == 0 &&
-                        estabelecimentos?.DestinoDeCliente(c.Profile.Id, c.Profile.Leisure, hour, out Vector3 mercado) == true)
+                    if (goal == CostaCitizenGoal.Leisure && costa == CostaSantaLuzAgenda.Cena.Nenhuma &&
+                        turno.Periodo is not (CostaPeriodo.Passeio or CostaPeriodo.Praca) && c.Profile.Id % 3 == 0 &&
+                        estabelecimentos?.DestinoDeCliente(c.Profile.Id,
+                            vagaNaCosta < 0 ? c.Profile.Leisure : NaCosta(CostaSantaLuzAgenda.Calcada(vagaNaCosta)),
+                            hour, out Vector3 mercado) == true)
                         agenda = mercado;
                     if (mode == CostaCitizenSimulationMode.Solo && goal == CostaCitizenGoal.Leisure &&
-                        c.Profile.Id % 4 == 1 && ActiveEventPoint is Vector3 encontro &&
+                        costa == CostaSantaLuzAgenda.Cena.Nenhuma && c.Profile.Id % 4 == 1 && ActiveEventPoint is Vector3 encontro &&
                         (encontro - c.Profile.Leisure).sqrMagnitude < 55f * 55f)
                     {
                         float lado = (c.Profile.Id % 3 - 1) * 1.8f;
                         agenda = encontro + new Vector3(lado, 0f, 2.8f + lado * .25f);
                     }
                     bool mudouParada = goal == CostaCitizenGoal.Leisure &&
-                        (c.Compromisso.Periodo != turno.Periodo || c.CenaLocal != cena);
+                        (c.Compromisso.Periodo != turno.Periodo || c.CenaLocal != cena || c.CenaCosteira != costa);
                     c.CenaLocal = cena;
+                    c.CenaCosteira = costa;
                     c.Compromisso = turno;
                     if (!c.HasGoal || goal != c.Goal || mudouParada || perdeuTeto ||
                         (agenda - c.RotinaAtual).sqrMagnitude > 9f)
@@ -663,7 +707,7 @@ namespace CostaLivre
                         c.SondaDeRota = 0;
                         c.Target = cena == CostaVidaDaOrla.Cena.Cooper
                             ? NaOrla(CostaVidaDaOrla.RetornoCooper(c.Visita))
-                            : CostaDailyRoutines.TarefaLocal(c.Profile, turno, c.Visita, c.RotinaAtual, moradorDaOrla);
+                            : TarefaCosteira(c, turno, moradorDaOrla);
                         c.Completed = (c.Target - c.Position).sqrMagnitude < .15f * .15f;
                         if (c.Completed) c.TaskAt = now + turno.Permanencia(c.Profile.Id, c.Visita);
                         c.Navigation.Clear();
@@ -679,10 +723,16 @@ namespace CostaLivre
                     // afastado na pista. Aguarde a vaga sem desviar do sinal.
                     Vector3 target;
                     if (c.Linha02.Ativa) c.Target = NaOrla(c.Linha02.Proximo);
+                    // Alterna entre os dois tetos em tentativas sucessivas.
+                    // Cada morador mantém uma única busca no orçamento do tick.
+                    bool sobTeto = c.Goal == CostaCitizenGoal.Shelter ||
+                        c.Goal == CostaCitizenGoal.Leisure && c.CenaCosteira == CostaSantaLuzAgenda.Cena.Recolhimento;
                     bool livre = c.Linha02.Ativa
                         ? c.Navigation.Sample(c.Target, own, out target) && (target - c.Target).sqrMagnitude < .30f * .30f
-                        : FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter,
-                            out target, c.FailedPaths + c.SondaDeRota);
+                        : sobTeto && vagaNaCosta >= 0 && (c.FailedPaths & 1) != 0
+                            ? FindPoint(c, NaCosta(CostaSantaLuzAgenda.Abrigo(vagaNaCosta, segundoTeto: true)), true,
+                                out target, c.FailedPaths + c.SondaDeRota)
+                            : FindPoint(c, c.Target, sobTeto, out target, c.FailedPaths + c.SondaDeRota);
                     if (livre && c.Navigation.Plan(c.Position, target, own))
                     {
                         // A projeção livre não substitui o endereço da agenda.
@@ -721,7 +771,7 @@ namespace CostaLivre
                     bool waiting = false;
                     float speed = c.Goal == CostaCitizenGoal.Escape ? 4.8f : c.Profile.Speed *
                         Mathf.Lerp(1f, 1.18f, currentWeather.RainAt(c.Position)) *
-                        (c.Goal == CostaCitizenGoal.Shelter ? 1.12f : c.Compromisso.Ritmo);
+                        (c.Goal == CostaCitizenGoal.Shelter ? CostaSantaLuzAgenda.RitmoDeAbrigo(c.VeioDaPraia) : c.Compromisso.Ritmo);
                     if (CostaVidaDaOrla.NoCooper(c.CenaLocal, c.Goal, c.Position.x, c.Position.z))
                         speed = 3.25f;
                     if (c.Navigation.HasPath)
@@ -888,6 +938,38 @@ namespace CostaLivre
                 collisionDirty = true;
             }
             return true;
+        }
+
+        private static Vector3 NaCosta((float x, float z) ponto) => new(ponto.x, .04f, ponto.z);
+
+        private static Vector3 EnderecoDoTurno(CostaDailyRoutines.Profile perfil, CostaCompromisso turno,
+            float hora, bool fimDeSemana, int vagaNaCosta, CostaSantaLuzAgenda.Cena costa)
+        {
+            if (vagaNaCosta < 0) return CostaDailyRoutines.Endereco(perfil, turno, hora, fimDeSemana);
+            return costa switch
+            {
+                CostaSantaLuzAgenda.Cena.Praia => NaCosta(CostaSantaLuzAgenda.Praia(vagaNaCosta)),
+                CostaSantaLuzAgenda.Cena.Recolhimento => NaCosta(CostaSantaLuzAgenda.Abrigo(vagaNaCosta)),
+                CostaSantaLuzAgenda.Cena.Orla => NaCosta(CostaSantaLuzAgenda.Calcada(vagaNaCosta)),
+                CostaSantaLuzAgenda.Cena.Feira => NaCosta(CostaSantaLuzAgenda.NaFeira(vagaNaCosta)),
+                _ => turno.Meta switch
+                {
+                    CostaCitizenGoal.Home => NaCosta(CostaSantaLuzAgenda.Residencia(vagaNaCosta)),
+                    CostaCitizenGoal.Work => NaCosta(CostaSantaLuzAgenda.Posto(vagaNaCosta)),
+                    _ => NaCosta(CostaSantaLuzAgenda.Calcada(vagaNaCosta))
+                }
+            };
+        }
+
+        private static Vector3 TarefaCosteira(Citizen c, CostaCompromisso turno, bool moradorDaOrla)
+        {
+            if (c.CenaCosteira == CostaSantaLuzAgenda.Cena.Nenhuma)
+                return CostaDailyRoutines.TarefaLocal(c.Profile, turno, c.Visita, c.RotinaAtual, moradorDaOrla);
+            // Variações pequenas: ficam dentro da área coberta, arenal ou
+            // calçada. Evitar que o passeio de uma visita vá parar na pista.
+            int passo = (c.Visita + c.Profile.Id) & 3;
+            float lado = passo == 0 ? 0f : passo == 1 ? .32f : -.32f;
+            return c.RotinaAtual + new Vector3(lado, 0f, passo == 3 ? -.38f : .06f);
         }
 
         private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point, int falhas = 0)

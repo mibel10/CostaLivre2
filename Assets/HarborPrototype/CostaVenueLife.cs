@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using static CostaLivre.CostaText;
 
 namespace CostaLivre
@@ -14,9 +15,13 @@ namespace CostaLivre
             internal CostaNpcReactions Reactions;
             internal float ReplaceAfter;
             internal Light Lamp;
-            internal Vector3 WorkStart, WorkEnd, Threshold, JuntoDaPorta, AlvoDaMao;
-            internal Vector3 FrenteDoTerminal, AlvoDoRaio;
+            internal Vector3 WorkStart, WorkEnd, Threshold, JuntoDaPorta, AlvoDaMao, Recolhimento;
+            internal Vector3 FrenteDoTerminal, AlvoDoRaio, FrenteDaEntrada, AlvoDaPlaca;
             internal GameObject StreetSign, Crate;
+            internal TextMesh TextoDaPlaca;
+            internal string FechadoEn, FechadoPt;
+            internal CostaSantaLuzAgenda.FaseDeComercio? FaseDaPlaca;
+            internal bool PlacaPt;
         }
 
         private readonly Venue[] venues = new Venue[6];
@@ -27,6 +32,7 @@ namespace CostaLivre
         private readonly Transform root;
         private readonly HarborBlockout art;
         private readonly CostaCitizenVisibility visibility = new();
+        private readonly CostaCitizenObserver[] observadoresLocais = new CostaCitizenObserver[2];
         private Camera viewerCamera;
         private bool replicated;
         // As únicas orientações da rotina são constantes. Inicializadas na
@@ -94,20 +100,36 @@ namespace CostaLivre
             reactions.OwnsDespawn = true;
             clerk.Root.gameObject.SetActive(false);
             Vector3 limite = entry + new Vector3(side * 1.01f, .04f, -.62f);
-            var sign = art.Part(root, PrimitiveType.Cube, "Street opening sign", limite + Vector3.up * .35f,
-                new(.49f, .63f, .074f), index == 5 ? Wood : Green);
+            CostaInteriorPlan plano = CostaInteriorPlan.Find(entry);
+            float metadeDaPorta = (plano?.DoorSpan ?? 2.8f) * .5f;
+            var posicaoDaPlaca = new Vector3(entry.x + Mathf.Sign(side) * (metadeDaPorta + .68f),
+                1.45f, (plano?.Front ?? (entry.z - 2f)) - .16f);
+            var sign = art.Part(root, PrimitiveType.Cube, "Street opening sign", posicaoDaPlaca,
+                new(.98f, .37f, .064f), new Color(.07f, .13f, .15f));
+            var textoDaPlaca = art.Sign("ABERTO", posicaoDaPlaca - Vector3.forward * .035f, .126f, Linen);
+            sign.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            if (textoDaPlaca != null)
+            {
+                textoDaPlaca.transform.SetParent(sign.transform, true);
+                textoDaPlaca.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
             var crate = art.Part(root, PrimitiveType.Cube, "Morning stock", limite + new Vector3(side * .62f,.16f,.12f),
                 new(.44f,.32f,.38f), Wood);
             sign.SetActive(false); crate.SetActive(false);
             venues[index] = new Venue
             {
-                En = en, Pt = pt, Kiosk = kiosk, Plan = CostaInteriorPlan.Find(entry), Clerk = clerk, Lamp = lamp, Reactions = reactions,
+                En = en, Pt = pt, Kiosk = kiosk, Plan = plano, Clerk = clerk, Lamp = lamp, Reactions = reactions,
                 WorkStart = clerkStart, WorkEnd = clerkStart + Vector3.right * 1.13f,
-                Threshold = limite, StreetSign = sign, Crate = crate,
+                Threshold = limite, StreetSign = sign, Crate = crate, TextoDaPlaca = textoDaPlaca,
                 JuntoDaPorta = Vector3.Lerp(clerkStart, limite, .75f),
                 AlvoDaMao = limite + Vector3.up * .62f,
+                Recolhimento = clerkStart + new Vector3(side * .58f, 0, .65f),
                 FrenteDoTerminal = kiosk + Vector3.back * .6f,
-                AlvoDoRaio = kiosk + Vector3.up * 1.20f
+                AlvoDoRaio = kiosk + Vector3.up * 1.20f,
+                FrenteDaEntrada = entry + new Vector3(0f, 0f, -3.05f),
+                AlvoDaPlaca = posicaoDaPlaca - Vector3.forward * .07f,
+                FechadoEn = plano == null ? "" : $"Closed · Opens at {plano.Opens:00}:00",
+                FechadoPt = plano == null ? "" : $"Fechado · Abre às {plano.Opens:00}h"
             };
 
             Vector3 nook = entry + new Vector3(side * (index == 5 ? -3.7f : -5.3f), 0, depth + .65f);
@@ -192,10 +214,14 @@ namespace CostaLivre
             for (int i = 0; i < venues.Length; i++)
             {
                 Venue local = venues[i];
-                if (local.Plan?.IsOpen(hour) == false)
+                if (local.Plan != null &&
+                    CostaSantaLuzAgenda.Comercio(hour, local.Plan.Opens, local.Plan.Closes) is
+                        CostaSantaLuzAgenda.FaseDeComercio.Fechado or CostaSantaLuzAgenda.FaseDeComercio.Fechando)
                     continue;
                 Vector3 ponto = local.Threshold + deslocamento;
                 float d = (origem - ponto).sqrMagnitude;
+                // A pequena preferência por loja varia por morador, não por frame.
+                d += (CostaCitizenRules.Hash(unchecked(id * 11 + i)) % 13u) * 1.3f;
                 if (d >= melhor) continue;
                 melhor = d;
                 destino = ponto;
@@ -203,11 +229,18 @@ namespace CostaLivre
             return melhor < 45f * 45f;
         }
 
-        internal void Update(float hour, Vector3 viewer)
+        internal void Update(float hour, Vector3 viewer, Camera camera,
+            Vector3? segundo = null, Camera segundaCamera = null)
         {
             venueHour = hour;
-            if (viewerCamera == null) viewerCamera = Camera.main;
-            if (!replicated) visibility.Solo(viewer, viewerCamera);
+            if (camera != null) viewerCamera = camera;
+            else if (viewerCamera == null) viewerCamera = Camera.main;
+            if (!replicated)
+            {
+                observadoresLocais[0] = new CostaCitizenObserver(viewer, viewerCamera);
+                observadoresLocais[1] = segundo.HasValue ? new CostaCitizenObserver(segundo.Value, segundaCamera) : default;
+                visibility.Set(observadoresLocais, segundo.HasValue ? 2 : 1);
+            }
             float agora = Time.unscaledTime;
             bool rethink = agora >= updateAt;
             // Em rede só existem os terminais e a apresentação dos estabelecimentos.
@@ -219,23 +252,26 @@ namespace CostaLivre
             {
                 Venue venue = venues[i];
                 CostaNpcReactions reaction = venue.Reactions;
-                float distSqr = (viewer - venue.Kiosk).sqrMagnitude;
+                float d1 = (viewer - venue.Kiosk).sqrMagnitude;
+                float d2 = segundo.HasValue ? (segundo.Value - venue.Kiosk).sqrMagnitude : float.PositiveInfinity;
+                float distSqr = Mathf.Min(d1, d2);
                 bool nearby = distSqr < 42 * 42;
                 var plan = venue.Plan;
-                float open = plan?.IsOpen(hour) != false ? 1 : 0;
-                float afterOpen = 24f;
+                var fase = CostaSantaLuzAgenda.Comercio(hour, plan?.Opens ?? 0, plan?.Closes ?? 0);
+                float open = fase != CostaSantaLuzAgenda.FaseDeComercio.Fechado ? 1f : 0f;
                 if (rethink)
                 {
                     float activity = plan == null || open == 0f ? 1f : CostaVenueLighting.OpeningLight(hour, plan.Opens, plan.Closes);
-                    if (plan != null) afterOpen = Mathf.Repeat(hour - plan.Opens, 24f);
                     bool abertaPerto = nearby && open > .5f;
                     bool iluminar = nearby && (open > .5f || night > .26f);
                     if (venue.Lamp.enabled != iluminar) venue.Lamp.enabled = iluminar;
                     float intensidade = open > .5f ? Mathf.Lerp(.55f, Mathf.Lerp(1.4f, 2.6f, night), activity)
                         : night * .32f;
                     if (venue.Lamp.intensity != intensidade) venue.Lamp.intensity = intensidade;
-                    if (venue.StreetSign.activeSelf != abertaPerto) venue.StreetSign.SetActive(abertaPerto);
-                    bool caixaVisivel = abertaPerto && afterOpen < .72f;
+                    bool placaVisivel = distSqr < 26f * 26f;
+                    if (placaVisivel) AtualizarPlaca(venue, fase);
+                    if (venue.StreetSign.activeSelf != placaVisivel) venue.StreetSign.SetActive(placaVisivel);
+                    bool caixaVisivel = abertaPerto && fase == CostaSantaLuzAgenda.FaseDeComercio.Abrindo;
                     if (venue.Crate.activeSelf != caixaVisivel) venue.Crate.SetActive(caixaVisivel);
                 }
                 // Atendentes de balcão ainda não fazem parte do snapshot de rua.
@@ -273,11 +309,12 @@ namespace CostaLivre
                 float phase = Mathf.Repeat(hour * 3.75f + i * .71f, 4);
                 float walk = phase < 1 ? Mathf.SmoothStep(0, 1, phase)
                     : phase < 2 ? 1 : phase < 3 ? 1 - Mathf.SmoothStep(0, 1, phase - 2) : 0;
-                if (!rethink && plan != null) afterOpen = Mathf.Repeat(hour - plan.Opens, 24f);
-                float beforeClose = plan == null ? 24f : Mathf.Repeat(plan.Closes - hour, 24f);
+                float afterOpen = plan == null || plan.Opens == plan.Closes ? 24f : Mathf.Repeat(hour - plan.Opens, 24f);
+                float beforeClose = plan == null || plan.Opens == plan.Closes ? 24f : Mathf.Repeat(plan.Closes - hour, 24f);
                 float turno = Mathf.Max(1f - Mathf.Clamp01(afterOpen / .48f),
                     1f - Mathf.Clamp01(beforeClose / .36f)) * open;
-                Vector3 position = Vector3.Lerp(Vector3.Lerp(venue.WorkStart, venue.WorkEnd, walk * open), venue.JuntoDaPorta, turno);
+                Vector3 position = open <= 0f ? venue.Recolhimento :
+                    Vector3.Lerp(Vector3.Lerp(venue.WorkStart, venue.WorkEnd, walk), venue.JuntoDaPorta, turno);
                 Transform raiz = venue.Clerk.Root;
                 Vector3 travel = position - raiz.position;
                 float deslocamento2 = travel.sqrMagnitude;
@@ -303,6 +340,28 @@ namespace CostaLivre
                         out _, step.magnitude + .05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     raiz.position = origem + step;
             }
+        }
+
+        private static void AtualizarPlaca(Venue local, CostaSantaLuzAgenda.FaseDeComercio fase)
+        {
+            if (local.TextoDaPlaca == null ||
+                local.FaseDaPlaca == fase && local.PlacaPt == Portuguese) return;
+            local.FaseDaPlaca = fase;
+            local.PlacaPt = Portuguese;
+            local.TextoDaPlaca.text = fase switch
+            {
+                CostaSantaLuzAgenda.FaseDeComercio.Fechado => L("CLOSED", "FECHADO"),
+                CostaSantaLuzAgenda.FaseDeComercio.Abrindo => L("OPENING", "ABRINDO"),
+                CostaSantaLuzAgenda.FaseDeComercio.Fechando => L("CLOSING", "FECHANDO"),
+                CostaSantaLuzAgenda.FaseDeComercio.Plantao => "24H",
+                _ => L("OPEN", "ABERTO")
+            };
+            local.TextoDaPlaca.color = fase switch
+            {
+                CostaSantaLuzAgenda.FaseDeComercio.Fechado => new Color(1f,.65f,.60f),
+                CostaSantaLuzAgenda.FaseDeComercio.Fechando => new Color(1f,.80f,.43f),
+                _ => new Color(.77f,1f,.77f)
+            };
         }
 
         internal Transform NearestSpeaker(Vector3 listener)
@@ -344,7 +403,17 @@ namespace CostaLivre
         internal string Prompt(Vector3 player)
         {
             int index = Find(player);
-            return index < 0 || venues[index].Plan?.IsOpen(venueHour) == false ? "" : L(venues[index].En, venues[index].Pt);
+            if (index >= 0 && venues[index].Plan?.IsOpen(venueHour) != false)
+                return L(venues[index].En, venues[index].Pt);
+            // Só a pé, na entrada e com linha de visão. Não anunciar a loja do
+            // outro lado da parede e não consumir o botão de ação se estiver fechada.
+            foreach (Venue local in venues)
+                if (local.Plan != null && !local.Plan.IsOpen(venueHour) &&
+                    (player - local.FrenteDaEntrada).sqrMagnitude < 2.45f * 2.45f &&
+                    !Physics.Linecast(player + Vector3.up * 1.18f, local.AlvoDaPlaca,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    return L(local.FechadoEn, local.FechadoPt);
+            return "";
         }
 
         internal string Notice => Time.unscaledTime < noticeUntil ? notice : "";

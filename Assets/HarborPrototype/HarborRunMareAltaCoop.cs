@@ -24,13 +24,15 @@ namespace CostaLivre
         private CostaMareAltaVista VistaMareAltaLocal(int jogador = 0) => session?.Online == true
             ? jogador == 0 ? session.MareAltaNaSala : null : maresLocais[jogador];
         private bool MareAltaLocalUsaLancha => mareAltaLocal is { Fase: not CostaMareAltaFase.Convite and not CostaMareAltaFase.Encerrada };
+        private bool MareAltaLocalEmAndamento => mareAltaLocal is { Fase: CostaMareAltaFase.Convite or
+            CostaMareAltaFase.EmCurso or CostaMareAltaFase.Intervalo or CostaMareAltaFase.Falhou };
         private bool TemporalDaMareAlta => VistaMareAltaLocal()?.Temporal == true;
         private bool MareAltaLocalLivre => CampanhaPrincipalPausada && session?.Online == false &&
             !session.Hosting && !session.Connecting && !session.EmRetomada && duplaLocal == null &&
             !tutorialDaBalsaAtivo && deposito == null && !UsandoPlanoSolo && !jobs.InProgress &&
             !FreteAtivo && !Carga21Ativa && !Servico21Ativo && turnoP2?.Ativo != true &&
             sideJobs?.Active != true && !MissaoCriada23Ativa && !CorridaCriada23Ativa &&
-            !boliche22.Ativo && !ceu22.Ativo && !chamado.Ativo && !RachaEmCurso &&
+            !boliche22.Ativo && !ceu22.Ativo && !chamado.Ativo && !RachaEmCurso && !EventoSantaLuzAtivo &&
             !EstouNaLancha && !Mergulhando && wantedLevel == 0;
         private static string NomeMareAlta => L("High Tide · Heron Frequency", "Maré Alta · Frequência das Garças");
         private static string ChaveMareAlta(bool solo) =>

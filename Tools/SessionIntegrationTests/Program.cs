@@ -28,6 +28,10 @@ namespace CostaLivre
             Rodar("argslauncher", CostaOnlinePanel.TestarArgumentosDoLauncher);
             Rodar("retomada", TestarRetomadaDaSala);
             Rodar("ultimaBalsa", TestarBalsaDaSala);
+#if MARE_ALTA_GEOMETRIA_GERENCIADA
+            Rodar("mareAlta", () => TestarMareAltaDaSala());
+            Rodar("mareAltaKcp", () => TestarRede(80, 2, 1220, TestarMareAltaDaSala));
+#endif
             Rodar("vagasvisuais", TestarVagasVisuais);
             if (Array.IndexOf(filtro, "vagasvisuaisLotes") >= 0)
                 Rodar("vagasvisuaisLotes", () => TestarVagasVisuais(true));

@@ -36,6 +36,15 @@ var amarras = new[] {
 var farol = Constantes(geografia, @"VisitaFarol\s*=\s*new\(([^)]+)\)", 3);
 var avenidas = Constantes(cidade, @"Avenues\s*=\s*\{([^}]+)\}", 5);
 var ruas = Constantes(cidade, @"CrossStreets\s*=\s*\{([^}]+)\}", 3);
+var pisos = Regex.Matches(cidade, @"^\s*Ground\(([^)]+)\);", RegexOptions.Multiline)
+    .Take(3).Select(m => m.Groups[1].Value.Split(',').Select(Numero).ToArray()).ToArray();
+var blocoPraia = Regex.Match(Fonte("CostaCity.Praias"), @"Areais\s*=\s*\{([^}]+)\}");
+var areais = Regex.Matches(blocoPraia.Groups[1].Value, @"new\(([^)]+)\)")
+    .Select(m => m.Groups[1].Value.Split(',').Select(Numero).ToArray()).ToArray();
+Verificar(pisos.Length == 3 && areais.Length == 3, "Pisos e praias de Santa Luz precisam existir na cena.");
+bool NoPisoSantaLuz(float x, float z) =>
+    pisos.Any(q => MathF.Abs(x - q[0]) <= .5f * q[2] && MathF.Abs(z - q[1]) <= .5f * q[3]) ||
+    areais.Any(q => x >= q[0] && x <= q[0] + q[2] && z >= q[1] && z <= q[1] + q[3]);
 bool ExisteNoCais(float x, float z) => x >= pier[0] && x <= pier[0] + pier[2] &&
     z >= pier[1] && z <= pier[1] + pier[3];
 bool ExisteNaIlha(float x, float z) => x >= ilha[0] && x <= ilha[0] + ilha[2] &&
@@ -58,6 +67,7 @@ for (int m = 0; m < CostaMareAltaMissoes.Count; ++m)
     Verificar(missao.PermiteSolo && missao.Get(missao.Count) == null && missao.Get(-1) == null, "Rota solo e limites.");
     bool marAntes = false, foiIlha = false, regressou = false, operouIlha = false;
     (float x,float y,float z) chaveNavegador = default;
+    (float x,float z) ultimaBoia = (amarras[0][0], amarras[0][2]);
     for (int i = 0; i < missao.Count; ++i)
     {
         var e = missao.Get(i);
@@ -76,7 +86,9 @@ for (int m = 0; m < CostaMareAltaMissoes.Count; ++m)
         Verificar(e.DescobrirRota == (e.Modo == CostaMareAltaModo.Boat || e.Modo == CostaMareAltaModo.Road),
             "Alvo de locomoção deve ser publicado só após a orientação.");
         if (e.Temporal) temporal++;
-        bool emTerra = e.X <= 77f || ExisteNoCais(e.X, e.Z) || ExisteNaIlha(e.X, e.Z);
+        bool emTerra = NoPisoSantaLuz(e.X, e.Z) || ExisteNoCais(e.X, e.Z) || ExisteNaIlha(e.X, e.Z);
+        Verificar(NoPisoSantaLuz(e.NavegadorX, e.NavegadorZ) || ExisteNoCais(e.NavegadorX, e.NavegadorZ),
+            "Posto do navegador fora da fundação de Santa Luz.");
         switch (e.Modo)
         {
             case CostaMareAltaModo.Road:
@@ -98,6 +110,13 @@ for (int m = 0; m < CostaMareAltaMissoes.Count; ++m)
                     chaveNavegador = radio;
                 }
                 Verificar(radio == chaveNavegador, "O apoio não pode ser deslocado entre boias.");
+                float d = MathF.Sqrt(MathF.Pow(e.X - ultimaBoia.x, 2) + MathF.Pow(e.Z - ultimaBoia.z, 2));
+                // CostaArquipelago.Navegar dá até 8 m/s. Mesmo reservando
+                // 18 s para entrar/sair do barco e guiando a só 2 m/s,
+                // o retângulo navegável dá margem nesta única etapa.
+                Verificar(d / 2f + 18f < e.Limite && d >= 8f,
+                    "Trecho náutico sem margem segura ou sobreposto ao anterior.");
+                ultimaBoia = (e.X, e.Z);
                 if (e.Adereco == CostaMareAltaAdereco.Amarra)
                 {
                     Verificar(e.VelocidadeMaxima <= 1.15f, "Atracação deve respeitar velocidade de amarração.");

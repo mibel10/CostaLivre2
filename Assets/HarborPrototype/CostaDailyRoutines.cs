@@ -6,14 +6,14 @@ namespace CostaLivre
     {
         internal readonly struct Profile
         {
-            internal readonly int Id;
+            internal readonly int Id, VagaNaCosta;
             internal readonly Vector3 Home, Work, Leisure, Shelter;
             internal readonly bool NightShift;
             internal readonly float Speed;
 
-            internal Profile(int id, Vector3 home, Vector3 work, Vector3 leisure, Vector3 shelter, bool night)
+            internal Profile(int id, Vector3 home, Vector3 work, Vector3 leisure, Vector3 shelter, bool night, int vagaNaCosta = -1)
             {
-                Id = id; Home = home; Work = work; Leisure = leisure; Shelter = shelter; NightShift = night;
+                Id = id; VagaNaCosta = vagaNaCosta; Home = home; Work = work; Leisure = leisure; Shelter = shelter; NightShift = night;
                 Speed = 1.35f + (CostaCitizenRules.Hash(id) % 61) * .01f;
             }
 
@@ -59,7 +59,8 @@ namespace CostaLivre
                         shelter = east ? new Vector3(x + offset, .04f, home.z + 1.1f)
                             : work + Vector3.forward * 4f;
                     }
-                    profiles[id - 1] = new Profile(id, home, work, leisure, shelter, region == 3 && resident % 3 != 0);
+                    profiles[id - 1] = new Profile(id, home, work, leisure, shelter, region == 3 && resident % 3 != 0,
+                        CostaSantaLuzAgenda.VizinhoCosteiro(id));
                 }
             return profiles;
         }

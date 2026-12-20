@@ -56,6 +56,7 @@ abstract class Mundo {
     internal abstract void Block(Citizen c);
     internal abstract void Complete(Citizen c);
     protected static Vector3 NaOrla(Vector3 p)=>p;
+    protected static Vector3 NaCosta((float x,float z) p)=>new(p.x, .04f, p.z);
 }
 sealed class BodySlot { internal Body Body; }
 sealed class Body {internal Transform Root;}
@@ -65,13 +66,20 @@ sealed class Citizen {
     internal Vector3 Target, Position;
     internal bool Completed;
     internal CostaCitizenGoal Goal=CostaCitizenGoal.Work;
+    internal CostaSantaLuzAgenda.Cena CenaCosteira;
     internal Linha Linha02;
     internal Perfil Profile=new();
     internal CostaCitizenNavigation Navigation=new();
 }
 struct Linha {internal bool Ativa; internal Vector3 Proximo;}
 sealed class Perfil {internal int Id=8;}
-enum CostaCitizenGoal{Work,Shelter}
+enum CostaCitizenGoal{Work,Shelter,Leisure}
+// O morador 8 é da agenda Linha 02 e nunca escolhe um teto novo da praia.
+static class CostaSantaLuzAgenda {
+    internal enum Cena { Nenhuma, Recolhimento }
+    internal static (float x,float z) Abrigo(int vaga,bool segundoTeto=false) =>
+        throw new InvalidOperationException("Um cidadão sem vaga não pode entrar na rotina costeira.");
+}
 sealed partial class CostaCitizenNavigation {
     internal Vector3 Centro,Destination;
     internal bool MudarSonda,HasPath;

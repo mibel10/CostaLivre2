@@ -70,6 +70,7 @@ sealed class Mundo{nome} : Mundo
 {{
     internal override int Tick(float delta, double now, float hour, int paths, bool dangerActive)
     {{
+        bool choveNaCosta = false; // Percursos artificiais sem o mapa de Santa Luz.
 {loop}
         return paths;
     }}
@@ -87,7 +88,7 @@ def testar(pasta, opts):
 
     antigo = subprocess.check_output(["git", "show", f"{opts.base}:{WORLD}"], cwd=REPO, text=True)
     atual = ler("CostaLivingWorld")
-    for arquivo in ("CostaCitizenRules", "CostaVidaDaOrla", "CostaOrlaPorto", "CostaClimaVisual"):
+    for arquivo in ("CostaCitizenRules", "CostaVidaDaOrla", "CostaOrlaPorto", "CostaClimaVisual", "CostaSantaLuzAgenda"):
         gravar(arquivo + ".cs", ler(arquivo))
     assinatura = "internal float DistanceSquared(Vector3 point)\n        {"
     contador = "" if opts.medir else "\n            Consultas++;"

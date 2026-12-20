@@ -417,6 +417,7 @@ foreach (double intervalo in new[] { 2.2d, 3.8d })
     Check(GC.GetAllocatedBytesForCurrentThread() == inicio, "fila social não aloca por rodada");
 }
 
+SantaLuzVivaSmokeTests.Executar(Check);
 Console.WriteLine($"Citizen rules: {checks} verificações concluídas.");
 
 sealed class VizinhosDeTeste : ICostaVizinhos

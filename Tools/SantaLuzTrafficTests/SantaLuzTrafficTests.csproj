@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaCaminhoViario.cs" Link="CostaCaminhoViario.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaFluxoSantaLuz.cs" Link="CostaFluxoSantaLuz.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaOrlaPorto.cs" Link="CostaOrlaPorto.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaVidaDaOrla.cs" Link="CostaVidaDaOrla.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCitizenRules.cs" Link="CostaCitizenRules.cs" />
+  </ItemGroup>
+</Project>

@@ -225,3 +225,7 @@
 
 ## Seguir roadmap
 - 22/12: esportes e lazer.
+
+## Validação no Player: Santa Luz Viva e Maré Alta
+- Renderização, colisões, tráfego e legibilidade em tela dividida não foram medidos em Unity. A bancada TCP/KCP usa posições controladas e não usa console, celular, controles físicos ou relay público.
+- Conferir clima, lojas, os três eventos sem obrigação no Modo Livre e travadas no mesmo preset. Rodar os seis capítulos no solo, tela dividida e entre aparelhos antes de tratar como versão validada. [Lista de testes](docs/santa-luz-mare-alta-qa.md).

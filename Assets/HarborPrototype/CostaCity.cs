@@ -324,6 +324,7 @@ namespace CostaLivre
             Block(new Vector3(-137, 0, 121), 13, 16, 13);
             Block(new Vector3(-55, 0, 118), 17, 7, 10);
             Venue("CAFÉ DA PRAÇA", CostaInteriorPlan.Cafe, 12, 7, 5.3f, new Color(0.91f, 0.74f, 0.56f), Terracotta);
+            CeramicaDoComercio(CostaInteriorPlan.Cafe + Vector3.back*2f, true);
             for (int i = 0; i < 4; i++)
                 Tree(new Vector3(-18 + i * 8, 0, 41.8f));
             Block(new Vector3(-140, 0, 65), 14, 19, 12);
@@ -624,6 +625,7 @@ namespace CostaLivre
                     }
                     art.Mural(1, new Vector3(-69f, 2.3f, z + 16.95f), new Vector2(5.4f, 2.5f), 180f);
                     MontarMercadoAutoral(new Vector3(-69f, 0f, z + 15f));
+                    CeramicaDoComercio(new Vector3(-69f,0f,z+7f), false);
                     for (int i = 0; i < 3; i++)
                     {
                         Color stallTint = AwningPalette[i % AwningPalette.Length];
@@ -1090,7 +1092,14 @@ namespace CostaLivre
             }
             // Galerias contínuas substituem os pequenos toldos nessas fachadas.
             if (entry != Museum && entry != Jeweler && entry != Electronics && entry != Hotel)
-                art.ToldoDaFachada(new Vector3(entry.x, 3.08f, front - .21f), Mathf.Min(5.2f, width - 1f), trim);
+            {
+                var toldo = new Vector3(entry.x, 3.08f, front - .21f);
+                float l = Mathf.Min(5.2f, width - 1f);
+                if (name == "MERCADO DO CAIS" || entry == CostaInteriorPlan.Cafe)
+                    art.ToldoDaFachada(toldo, l, trim, listras: RuaLeve ? 5 : 9);
+                else
+                    art.ToldoDaFachada(toldo, l, trim);
+            }
             float letreiro = Mathf.Min(width - 1, 10);
             art.Box("Facade sign panel", new Vector3(entry.x, 3.68f, front - 0.252f),
                 new Vector3(letreiro, 0.70f, 0.12f), trim);

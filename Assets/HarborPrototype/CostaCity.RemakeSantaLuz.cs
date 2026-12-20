@@ -84,6 +84,7 @@ namespace CostaLivre
                 }
             }
             MontarPracaDoMorro(leve);
+            MontarVarandaDaQuadra(leve);
             yield return 1f;
         }
 

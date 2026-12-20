@@ -113,6 +113,8 @@ namespace CostaLivre
                 Vector3 linha = Escala(passo,0,.095f);
                 art.MosaicoUrbano(Pos(s,.106f,.25f),linha.x,linha.z,Marinho);
             }
+            if (avenida && (eixo == 18f || eixo == 67f))
+                MosaicoDasAvenidas(eixo,lado,inicio,fim,largura,RuaLeve);
             if (extensao < 3.4f) return;
             for (int ponta = -1; ponta <= 1; ponta += 2)
             {

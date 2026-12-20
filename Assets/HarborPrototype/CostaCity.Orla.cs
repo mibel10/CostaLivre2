@@ -49,7 +49,8 @@ namespace CostaLivre
                 float z = area.yMin;
                 float extensao = z-anterior;
                 art.Serra(new(HighwayArea.xMin,0,anterior), -90, extensao, 66, 12, 3+i, PedraDaSerra, leve, cabo: true);
-                art.Serra(new(HighwayArea.xMax,0,z), 90, extensao, 71, 7, 5+i, Musgo, leve, cabo: true);
+                art.Serra(new(HighwayArea.xMax,0,z), 90, extensao, 71, 7, 5+i, Musgo, leve, cabo: true, janelaParaOMar: true);
+                SinalizarVistaDaRodovia(anterior, z, i, leve);
                 art.Serra(new(area.xMin-.04f,0,z), -90, area.height, 59, 17+3*i, i*1.73f, PedraDaSerra, leve);
                 // O cais de Calado vê o mar; os demais bairros têm uma faixa
                 // de restinga baixa entre o muro e a lâmina d'água.

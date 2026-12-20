@@ -1215,7 +1215,7 @@ namespace CostaLivre
                 SolidMaterial(new(.50f, .34f, .17f), Finish.Metal));
         }
 
-        internal void ToldoDaFachada(Vector3 front, float width, Color canvas)
+        internal void ToldoDaFachada(Vector3 front, float width, Color canvas, int listras = 1)
         {
             if (toldoPerfil == null)
             {
@@ -1225,8 +1225,21 @@ namespace CostaLivre
                 models.Add(toldoPerfil);
             }
             MarcarAbrigo(front + new Vector3(0, -.014f, -.5f), width, 1.03f);
-            MeshDaCidade("Toldo inclinado • lona com aba", toldoPerfil, front, new(width,1,1), Quaternion.identity,
-                SolidMaterial(canvas, Finish.Tecido));
+            if (listras == 1)
+            {
+                MeshDaCidade("Toldo inclinado • lona com aba", toldoPerfil, front, new(width,1,1), Quaternion.identity,
+                    SolidMaterial(canvas, Finish.Tecido));
+                return;
+            }
+            float faixa = width / listras;
+            Color creme = Color.Lerp(new Color(.93f,.82f,.61f), canvas, .22f);
+            for (int i=0;i<listras;i++)
+            {
+                Vector3 ponto = front + Vector3.right*((i+.5f)*faixa-width*.5f);
+                // O mesmo perfil têxtil, agrupado em até dois materiais por célula.
+                modulosUrbanos.Add((ponto, toldoPerfil, Matrix4x4.TRS(ponto,Quaternion.identity,new(faixa,1f,1f)),
+                    SolidMaterial(i%2==0 ? canvas : creme, Finish.Tecido)));
+            }
         }
 
         internal static int PerfilVidro(int x, int y, int z, bool vitrine)

@@ -6,7 +6,7 @@ namespace CostaLivre
     {
         // Construção pura, compartilhada pelo litoral e pelos dois níveis da rodovia.
         internal static (Vector3[], int[]) Gerar(float comprimento, float fundo, float cota, float fase,
-            int segmentos, bool cabo)
+            int segmentos, bool cabo, bool janelaParaOMar = false)
         {
             const int colunas = 6;
             // Vértices independentes mantêm as normais da encosta suaves junto à base.
@@ -35,6 +35,14 @@ namespace CostaLivre
                     rampa *= rampa * (3f - 2f*rampa);
                     fundoLocal = Mathf.Lerp(4f, fundo, rampa);
                     altura *= rampa;
+                }
+                if (janelaParaOMar)
+                {
+                    float vista = CostaPanorama.PesoDaAbertura(x / comprimento);
+                    fundoLocal = Mathf.Lerp(fundoLocal, 10.5f, vista);
+                    // A restinga ainda se ergue no quadro junto à estrada,
+                    // mas a crista não oculta o mar visto do carro.
+                    altura = Mathf.Lerp(altura, .46f, vista);
                 }
                 v[j]   = new(x, -2.4f, 0);
                 v[j+1] = new(x, altura * .26f, fundoLocal * (.12f + ranhura));

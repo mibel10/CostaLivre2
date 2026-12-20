@@ -205,9 +205,9 @@ namespace CostaLivre
             }
         }
 
-        internal static Mesh PerfilDaSerra(float comprimento, float fundo, float cota, float fase, int segmentos, bool cabo = false)
+        internal static Mesh PerfilDaSerra(float comprimento, float fundo, float cota, float fase, int segmentos, bool cabo = false, bool janelaParaOMar = false)
         {
-            var (v, t) = CostaSerra.Gerar(comprimento, fundo, cota, fase, segmentos, cabo);
+            var (v, t) = CostaSerra.Gerar(comprimento, fundo, cota, fase, segmentos, cabo, janelaParaOMar);
             Mesh forma = new() {name = "Encosta da baía", vertices = v, triangles = t};
             forma.RecalculateNormals();
             forma.RecalculateBounds();
@@ -215,17 +215,17 @@ namespace CostaLivre
         }
 
         internal void Serra(Vector3 inicio, float giro, float comprimento, float profundidade, float altura,
-            float fase, Color cor, bool leve, bool cabo = false)
+            float fase, Color cor, bool leve, bool cabo = false, bool janelaParaOMar = false)
         {
             int segmentos = Mathf.Clamp(Mathf.CeilToInt(comprimento / (leve ? 7f : 4f)), 8, 128);
-            Mesh forma = PerfilDaSerra(comprimento, profundidade, altura, fase, segmentos, cabo);
+            Mesh forma = PerfilDaSerra(comprimento, profundidade, altura, fase, segmentos, cabo, janelaParaOMar);
             models.Add(forma);
             // Não agrupar uma serra num único lote do comércio: o streaming
             // daquela célula esconderia o horizonte enquanto ainda está na câmera.
             Material material = SolidMaterial(cor, Finish.Standard);
             var serra = MeshDaCidade("Serra atrás do cais", forma, inicio, Vector3.one, Quaternion.Euler(0, giro, 0),
                 material, staticDetail: false);
-            Mesh silhueta = PerfilDaSerra(comprimento, profundidade, altura, fase, Mathf.Max(4, segmentos / 4), cabo);
+            Mesh silhueta = PerfilDaSerra(comprimento, profundidade, altura, fase, Mathf.Max(janelaParaOMar ? 8 : 4, segmentos / 4), cabo, janelaParaOMar);
             models.Add(silhueta);
             exterior.RegistrarCasca(serra, material, silhueta);
         }

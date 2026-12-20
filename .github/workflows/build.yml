@@ -15,6 +15,7 @@ on:
         default: Todas
         options:
           - Todas
+          - PC
           - Android
           - Windows
           - Linux
@@ -50,7 +51,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        platform: ${{ fromJSON(inputs.platform == 'Todas' && '["Android","Windows","Linux","Xbox"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON(inputs.platform == 'Todas' && '["Android","Windows","Linux","Xbox"]' || inputs.platform == 'PC' && '["Windows","Linux"]' || format('["{0}"]', inputs.platform)) }}
 
     steps:
       - name: Liberar espaço para a imagem da Unity
@@ -263,15 +264,29 @@ jobs:
           else
             python3 "Tools/QA/Pacotes/validar.py" "$PLATFORM"
           fi
+          if [[ "$PLATFORM" == "Windows" || "$PLATFORM" == "Linux" ]]; then
+            pasta_desktop=$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP indisponível}/costalivre-desktop.XXXXXXXX")
+            script="Tools/QA/Pacotes/incluir-graficos-desktop.py"
+            for grupo in CL2-HD CL2-ULTRA; do
+              url=$(python3 "$script" url "$grupo")
+              curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+                --retry 3 --max-time 180 --max-filesize 300000000 \
+                --output "$pasta_desktop/$grupo.zip" "$url"
+            done
+            player_desktop="$pasta_desktop/player"
+            python3 "$script" incluir "$PLATFORM" "Builds/$PLATFORM" "$player_desktop" \
+              "$pasta_desktop/CL2-HD.zip" "$pasta_desktop/CL2-ULTRA.zip"
+            rm -f -- "$pasta_desktop/CL2-HD.zip" "$pasta_desktop/CL2-ULTRA.zip"
+          fi
           case "$PLATFORM" in
             Android) echo "path=Builds/Android/CostaLivre2.apk" >> "$GITHUB_OUTPUT" ;;
-            Windows) echo "path=Builds/Windows" >> "$GITHUB_OUTPUT" ;;
+            Windows) printf 'path=%s\n' "$player_desktop" >> "$GITHUB_OUTPUT" ;;
             Xbox) echo "path=Builds/UWP/AppPackagesAppx" >> "$GITHUB_OUTPUT" ;;
             Linux)
               # O editor em contêiner pode deixar Builds legível, mas somente para leitura.
               pasta_pacote=$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP indisponível}/costalivre-linux.XXXXXXXX")
               pacote="$pasta_pacote/CostaLivre2-Linux.tar.gz"
-              tar -czf "$pacote" -C "Builds/Linux" .
+              tar -czf "$pacote" -C "$player_desktop" .
               printf 'path=%s\n' "$pacote" >> "$GITHUB_OUTPUT"
               ;;
           esac

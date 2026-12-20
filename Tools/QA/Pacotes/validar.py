@@ -224,7 +224,8 @@ def validar_dependencias_appx(pacote_jogo, manifesto, arquitetura):
                f"Dependência APPX ausente ou incompatível: {nome or '(sem nome)'} {arquitetura}.")
 
 
-def xbox(pasta):
+def xbox(pasta, ultra_origem=None):
+    import ultra_xbox
     # A CI gera SideloadOnly, sem bundle. VCLibs e outras dependências não são o jogo.
     conferir_pasta(pasta, upload_direto=True)
     jogos = [p for p in pasta.rglob("*") if p.is_file() and p.suffix.lower() == ".appx"
@@ -248,6 +249,8 @@ def xbox(pasta):
             with appx.open(entrada(carga, nome)) as fluxo:
                 imagem_nativa(fluxo, nome, "PE64")
         validar_player_unity_appx(appx, carga, doc)
+        if ultra_origem is not None or any(nome.casefold().startswith(ultra_xbox.RAIZ_APPX.casefold() + "/") for nome in carga):
+            ultra_xbox.conferir_appx(appx, carga, ultra_origem)
         for nome in ("GameAssembly.dll", "baselib.dll"):
             dll_nativa_appx(appx, carga, nome)
         entrada(carga, "Data/globalgamemanagers")
@@ -256,13 +259,13 @@ def xbox(pasta):
         exigir(appx.testzip() is None, "Integridade do ZIP do Xbox falhou.")
 
 
-def validar(raiz, plataforma):
+def validar(raiz, plataforma, ultra_origem=None):
     if plataforma in ("Windows", "Linux"):
         desktop(raiz / plataforma, plataforma)
     elif plataforma == "Android":
         android(raiz / "Android")
     elif plataforma == "Xbox":
-        xbox(raiz / "UWP/AppPackagesAppx")
+        xbox(raiz / "UWP/AppPackagesAppx", ultra_origem)
     else:
         raise ValueError("Plataforma inválida.")
 
@@ -271,9 +274,12 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("plataforma", choices=["Windows", "Linux", "Android", "Xbox"])
     cli.add_argument("--builds", type=Path, default=Path("Builds"))
+    cli.add_argument("--ultra-xbox-origem", type=Path, help="Exige e confere os bytes Ultra no APPX contra a pasta de preparação.")
     args = cli.parse_args()
+    if args.ultra_xbox_origem is not None and args.plataforma != "Xbox":
+        cli.error("--ultra-xbox-origem se aplica somente à build Xbox.")
     try:
-        validar(args.builds, args.plataforma)
+        validar(args.builds, args.plataforma, args.ultra_xbox_origem)
     except (ValueError, OSError, RuntimeError, BadZipFile, ElementTree.ParseError) as erro:
         cli.exit(1, f"Falha na conferência de {args.plataforma}: {erro}\n")
     print(f"Estrutura de {args.plataforma} conferida. Assinatura e execução requerem validação na plataforma.")

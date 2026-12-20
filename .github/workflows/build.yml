@@ -257,9 +257,34 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/repair-uwp-baselib.ps1
 
+      - name: Preparar texturas Ultra 4K do Xbox
+        if: matrix.platform == 'Xbox'
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP ("costa-ultra-xbox-" + [guid]::NewGuid())
+          New-Item -Path $stage -ItemType Directory | Out-Null
+          $archive = Join-Path $stage 'CL2-ULTRA-4K-v1.zip'
+          $deps = Join-Path $stage 'python'
+          $payload = Join-Path $stage 'payload'
+          $url = & py -3.12 "Tools/QA/Pacotes/incluir-graficos-desktop.py" url CL2-ULTRA
+          if ($LASTEXITCODE -ne 0 -or -not $url) { throw 'URL oficial do pacote Ultra indisponível.' }
+          & curl.exe --fail --silent --show-error --location --proto '=https' --proto-redir '=https' `
+            --retry 3 --max-time 180 --max-filesize 300000000 --output "$archive" "$url"
+          if ($LASTEXITCODE -ne 0) { throw 'Download do pacote Ultra oficial falhou.' }
+          & py -3.12 -m pip install --target "$deps" --no-cache-dir --disable-pip-version-check `
+            --no-deps --only-binary=:all: --require-hashes --timeout 15 --retries 2 `
+            -r "Tools/QA/Pacotes/requirements-png.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Não foi possível preparar o encoder BC3 com versão fixa.' }
+          $env:PYTHONPATH = $deps
+          & py -3.12 "Tools/QA/Pacotes/ultra_xbox.py" "$archive" "$payload"
+          if ($LASTEXITCODE -ne 0) { throw 'Texturas Ultra Xbox não preparadas.' }
+          Remove-Item -LiteralPath $archive
+          "COSTA_XBOX_ULTRA_PAYLOAD=$payload" >> $env:GITHUB_ENV
+
       - name: Empacotar Xbox Dev Mode
         if: matrix.platform == 'Xbox'
-        run: ./build.ps1 -Target xbox -PackageOnly
+        run: ./build.ps1 -Target xbox -PackageOnly -XboxUltraPayload "$env:COSTA_XBOX_ULTRA_PAYLOAD"
 
       - name: Preparar recompressão sem perdas para desktop
         if: matrix.platform == 'Windows' || matrix.platform == 'Linux'
@@ -287,7 +312,7 @@ jobs:
         run: |
           # No Linux o cache de ferramentas foi liberado; use o Python do sistema.
           if [[ "$PLATFORM" == "Xbox" ]]; then
-            python "Tools/QA/Pacotes/validar.py" "$PLATFORM"
+            py -3.12 "Tools/QA/Pacotes/validar.py" "$PLATFORM" --ultra-xbox-origem "${COSTA_XBOX_ULTRA_PAYLOAD:?Pacote Ultra Xbox não preparado}"
           else
             python3 "Tools/QA/Pacotes/validar.py" "$PLATFORM"
           fi

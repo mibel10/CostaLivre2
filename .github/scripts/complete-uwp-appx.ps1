@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$MakeAppx,
     [string]$ProjectVersionPath = 'ProjectSettings/ProjectVersion.txt',
     [string]$UnityRoot = 'C:/UnityEditor',
-    [string]$UnityEditorDir = ''
+    [string]$UnityEditorDir = '',
+    [string]$UltraPayload = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -85,6 +86,18 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'MakeAppx não conseguiu abrir o pacote UWP.' }
     Copy-Item -LiteralPath $runtime -Destination (Join-Path $payload 'UnityPlayer.dll') -Force
     Update-StartupManifest (Join-Path $payload 'AppxManifest.xml')
+    if ($UltraPayload) {
+        $ultra = Join-Path $UltraPayload 'CL2-ULTRA'
+        if (-not (Test-Path -LiteralPath (Join-Path $ultra 'manifest.txt') -PathType Leaf)) {
+            throw "Pacote Ultra Xbox não preparado: $ultra"
+        }
+        $streaming = Join-Path $payload 'Data/StreamingAssets'
+        $destino = Join-Path $streaming 'CL2-ULTRA'
+        if (Test-Path -LiteralPath $destino) { throw 'O APPX original já contém uma pasta CL2-ULTRA.' }
+        New-Item -Path $streaming -ItemType Directory -Force | Out-Null
+        Copy-Item -LiteralPath $ultra -Destination $destino -Recurse
+    }
+
     # MakeAppx regenerates container metadata; retain the PRI and game payload.
     foreach ($relative in @('[Content_Types].xml', 'AppxBlockMap.xml', 'AppxMetadata/CodeIntegrity.cat')) {
         $generated = Join-Path $payload $relative

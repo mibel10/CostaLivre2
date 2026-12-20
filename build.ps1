@@ -12,13 +12,17 @@ param(
     [string]$Target = "menu",
     [string]$UnityPath = "",
     [switch]$PackageOnly,
-    [switch]$DevModePackage
+    [switch]$DevModePackage,
+    [string]$XboxUltraPayload = ""
 )
 
 $ErrorActionPreference = "Stop"
 if ($PackageOnly -and $Target -ne "xbox") { throw "PackageOnly exige -Target xbox." }
 if ($DevModePackage -and $Target -notin @("xbox", "all")) {
     throw "DevModePackage exige -Target xbox ou -Target all."
+}
+if ($XboxUltraPayload -and (($Target -notin @("xbox", "all")) -or (-not ($PackageOnly -or $DevModePackage)))) {
+    throw "XboxUltraPayload exige empacotamento Xbox Dev Mode."
 }
 $ProjectRoot = $PSScriptRoot
 $BuildsDir = Join-Path $ProjectRoot "Builds"
@@ -197,6 +201,7 @@ function Build-XboxUwp {
             MakeAppx = $kit.MakeAppx
             ProjectVersionPath = Join-Path $PSScriptRoot 'ProjectSettings/ProjectVersion.txt'
         }
+        if ($XboxUltraPayload) { $packageArgs.UltraPayload = $XboxUltraPayload }
         if (-not $PackageOnly) {
             $packageArgs.UnityEditorDir = Split-Path -Parent (Resolve-UnityExe)
         }

@@ -347,3 +347,8 @@
 - As quadras reaproveitam os testes de visibilidade do setor; o trânsito guarda direções de rotas fixas e só projeta candidatos próximos.
 - Interiores usam um índice conservador para soleiras, streaming, avisos e zonas de áudio sem alterar ordem de decisão. O Super Batata evita trabalho repetido de HD/Ultra desativados.
 - [Resultados de bancada e laudo para medição](docs/otimizacao-cpu-fps.md). As comparações contam operações, não FPS.
+
+## Interiores, moradores e clima noturno
+- Mercado, oficina, postos, garagem e hotel receberam mobiliário próprio; oficina e postos ganharam vitrines transparentes sem novos caminhos de colisão.
+- Vinte atlas de 512×512, quatro novos cortes e gestos de orla, oficina e quadra dão variedade ao elenco existente; não há NPC extra nem mudança de protocolo. [Detalhes](docs/pessoas-da-rua.md).
+- Placas e vitrines reagem à noite. Textura original para poças e gotas nos vidros é carregada de forma assíncrona; sem ray tracing ou câmera extra. [Roteiro integrado](docs/polimento-regioes.md).

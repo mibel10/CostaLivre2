@@ -99,3 +99,7 @@ Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, g
 
 ## Extra: iluminação e reflexos leves
 - Luz indireta assada e reflexos locais, sombra de contato, SSAO em meia resolução e SSR opcional de poças. [Roteiro de teste no Player](docs/iluminacao-leve.md).
+
+## Extra: interiores, moradores e clima noturno
+- Mobiliário nos cinco tipos de espaço visitável, aparência e gestos locais dos moradores, letreiros/vitrines noturnos e detalhe molhado integrado ao jogo. [Roteiro no Player](docs/polimento-regioes.md).
+- Primeiro pacote de conteúdo; nenhuma estimativa de orçamento equivale a tamanho instalado medido.

@@ -244,3 +244,7 @@
 
 ## Player: otimização de CPU e FPS
 - Repetir no HD 4400 e em outra GPU. Comparar p95/p99 do tempo de quadro com mesmo preset e trajeto; conferir visibilidade, trânsito e interações de interior no solo e em dupla. Nenhuma meta de FPS foi comprovada por esta bancada.
+
+## Player: interiores, moradores e clima noturno
+- Validar janelas e manobras nos cinco tipos de local, posição das mãos e alcance da rotina no NavMesh, letreiros em horário noturno e chuva nos dois lados do vidro.
+- Repetir em Super Batata, tela dividida e anfitrião + cliente. Medir FPS/RAM e tamanho instalado da build nova; a #113 é referência, não contém este lote. [Roteiro](docs/polimento-regioes.md).

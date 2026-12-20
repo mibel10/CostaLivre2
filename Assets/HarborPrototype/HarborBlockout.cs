@@ -72,6 +72,9 @@ namespace CostaLivre
         private Material muralMaterial;
         private readonly Mesh[] muralMeshes = new Mesh[4];
         private readonly Dictionary<Color, Material> neonMaterials = new();
+        private readonly Material[] placasNoturnas = new Material[4];
+        private bool procurouShaderDoLetreiro;
+        private Shader shaderDoLetreiro;
         // Three shared UV variants survive the regional mesh combine. Never pick a
         // room light from fragment world position (it would split the same window).
         private readonly Mesh[] vidrosDoBairro = new Mesh[5];
@@ -799,6 +802,8 @@ namespace CostaLivre
             Object.Destroy(raisedSignMaterial);
             foreach (Material material in neonMaterials.Values)
                 Object.Destroy(material);
+            foreach (Material placa in placasNoturnas)
+                Object.Destroy(placa);
             foreach (Material material in runningLightMaterials.Values)
                 Object.Destroy(material);
             tintasDeAsa?.LiberarReserva();
@@ -1287,6 +1292,41 @@ namespace CostaLivre
             renderer.sharedMaterial = materialJanelaDistante;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             decoration.Add(windowObject);
+        }
+
+        internal void LetreiroComercial(Vector3 posicao, Vector3 tamanho, Color cor, int regiao)
+        {
+            if (!procurouShaderDoLetreiro)
+            {
+                procurouShaderDoLetreiro = true;
+                shaderDoLetreiro = Resources.Load<Shader>("Harbor/CostaLetreiroNoturno");
+            }
+            if (shaderDoLetreiro == null || !shaderDoLetreiro.isSupported)
+            {
+                BatchDecoration(posicao, tamanho, cor);
+                return;
+            }
+            int estilo = Mathf.Clamp(regiao + 1, 0, placasNoturnas.Length - 1);
+            Material placa = placasNoturnas[estilo];
+            if (placa == null)
+            {
+                Color luz = estilo switch
+                {
+                    0 => new(.99f,.71f,.38f), // Santa Luz, lâmpada âmbar
+                    1 => new(.93f,.77f,.53f), // Calado, creme
+                    2 => new(.44f,.85f,.98f), // Antutu, luz fria
+                    _ => new(.97f,.48f,.78f) // Vice, assinatura magenta
+                };
+                placa = placasNoturnas[estilo] = new Material(shaderDoLetreiro)
+                    { name = "Letreiro comercial por região", color = cor };
+                placa.SetColor("_CostaLuzLetreiro", luz);
+            }
+            // A placa substitui o painel diurno sem adicionar geometria nem
+            // iluminação em tempo real. Bate com o mesmo lote de decoração.
+            if (decorationFinished)
+                CriarDetalheTardio(posicao, tamanho, placa, ReflectionProbeUsage.Off);
+            else
+                cubeDetails.Add((posicao, tamanho, placa, ReflectionProbeUsage.Off, false));
         }
 
         internal void NeonTrim(Vector3 position, Vector3 size, Color glow)

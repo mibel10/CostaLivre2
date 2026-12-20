@@ -19,12 +19,20 @@ CORE = """
 #define CBUFFER_END };
 #define TEXTURE2D(name) Texture2D<half4> name
 #define SAMPLE_TEXTURE2D(tex, samp, uv) tex.Sample(samp, uv)
+#define SAMPLE_TEXTURE2D_LOD(tex, samp, uv, lod) tex.SampleLevel(samp, uv, lod)
+#define SAMPLER(name) SamplerState name
+#define FRONT_FACE_TYPE bool
+#define FRONT_FACE_SEMANTIC SV_IsFrontFace
+#define IS_FRONT_VFACE(face, frente, fundo) (face ? frente : fundo)
 float3 _WorldSpaceCameraPos;
 float4 _Time, _ZBufferParams, _ProjectionParams, _ScaledScreenParams;
 float4x4 dboModel, dboView, dboViewProjection;
 SamplerState sampler_LinearClamp;
 float3 TransformObjectToWorld(float3 p){ return mul(dboModel, float4(p,1)).xyz; }
 float4 TransformWorldToHClip(float3 p){ return mul(dboViewProjection,float4(p,1)); }
+float4 TransformObjectToHClip(float3 p){ return TransformWorldToHClip(TransformObjectToWorld(p)); }
+float3 TransformObjectToWorldNormal(float3 n){ return normalize(mul((float3x3)dboModel,n)); }
+float3 SafeNormalize(float3 d){ return d*rsqrt(max(dot(d,d),.0001)); }
 float3 TransformWorldToView(float3 p){ return mul(dboView,float4(p,1)).xyz; }
 float3 TransformWorldToViewDir(float3 p,bool n){ return mul(dboView,float4(p,0)).xyz; }
 float4 GetScaledScreenParams(){ return _ScaledScreenParams; }
@@ -62,6 +70,7 @@ half3 SampleSceneColor(float2 uv){return stubColor.SampleLevel(sampler_LinearCla
 def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("--dxc", type=Path, required=True)
+    p.add_argument("--clima-noturno", action="store_true", help="Inclui vidro, vitrine e letreiro no teste de sintaxe.")
     args = p.parse_args()
     harbor = Path(__file__).resolve().parents[2] / "Assets/HarborPrototype/Resources/Harbor"
     count = 0
@@ -70,7 +79,10 @@ def main():
         (root / URP).mkdir(parents=True)
         for nome, fonte in STUBS.items():
             (root / URP / nome).write_text(fonte)
-        for nome in ("CoastalPuddle", "CostaMarcasDeRua"):
+        nomes = ("CoastalPuddle", "CostaMarcasDeRua")
+        if args.clima_noturno:
+            nomes += ("CoastalAutoGlass", "CostaJanelaDistante", "CostaLetreiroNoturno")
+        for nome in nomes:
             shader = (harbor / (nome + ".shader")).read_text(encoding="utf-8")
             for i, passagem in enumerate(re.findall(r"HLSLPROGRAM(.*?)ENDHLSL", shader, re.S)):
                 fonte = root / f"{nome}{i}.hlsl"

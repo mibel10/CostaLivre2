@@ -2645,7 +2645,7 @@ namespace CostaLivre
             harbor.FiltrarTexturasDaPista(3 - QualitySettings.globalTextureMipmapLimit, menu.PressaoGrafica);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica, secondCamera,
-                secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null);
+                secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, menu.ReduzirMovimento);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset,
                 CostaClimaVisual.CenaDoMar(inMenu, pauseMenu, rede, suspendedCampaign != null));
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;

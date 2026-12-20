@@ -20,6 +20,7 @@ Shader "CostaLivre/MarcasDeRua"
             #include "CostaOpticaTela.hlsl"
             #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
+            #include "CostaAguaDetalhes.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _ChuvaNaRua;
             CBUFFER_END
@@ -100,6 +101,15 @@ Shader "CostaLivre/MarcasDeRua"
                         }
                     #endif
                     agua = lerp(agua, CostaTetoDaGaleria(half3(0,1,0)), CostaAbrigoDaGaleria(i.mundo));
+                    #ifndef SHADER_API_MOBILE
+                        UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5 && area * chuva > .015h)
+                        {
+                            float3 olhoPoca = _WorldSpaceCameraPos - i.mundo;
+                            float detalhe = 1 - smoothstep(100, 400, dot(olhoPoca, olhoPoca));
+                            half2 fundo = CostaTexturaDaPoca(i.mundo.xz, detalhe);
+                            agua *= 1 + (fundo.x * .35h + fundo.y * .18h) * (1 - reflexo);
+                        }
+                    #endif
                     // A margem porosa retém um halo escuro sem mudar a
                     // meia-borda da água usada pela física dos respingos.
                     half halo = (1 - smoothstep(.24 + .62 * chuva, .38 + .64 * chuva, r)) *

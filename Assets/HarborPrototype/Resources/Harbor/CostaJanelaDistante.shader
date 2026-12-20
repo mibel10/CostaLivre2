@@ -96,7 +96,13 @@ Shader "CostaLivre/JanelaDistante"
                 }
                 // Luz de vitrine já pintada no atlas; o vidro usa a mesma
                 // paleta de reflexos da rua, inclusive no perfil econômico.
-                room *= lerp(.57h, 1.20h, night);
+                room *= lerp(.57h, 1.24h, night);
+                half3 luzLocal = coluna < .5 ? half3(.22h,.12h,.048h) :
+                    coluna < 1.5 ? half3(.08h,.18h,.23h) : half3(.23h,.088h,.17h);
+                half faixaDeLuz = (half)(smoothstep(.44,.88,i.uv.y) *
+                    (1 - smoothstep(.91,1.0,i.uv.y)) * (1 - .38*abs(i.uv.x*2-1)));
+                // Teto aceso no anoitecer: mesmo sample da vitrine e nenhum Dynamic Light.
+                room += luzLocal * (faixaDeLuz * night);
                 half grazing = 1 - saturate(abs(ray.z));
                 half3 reflexo = Lamina(lerp(half3(.24,.37,.43),half3(.052,.081,.144),night), ray.y);
                 half3 vidro = lerp(room, reflexo, .085h + .54h * grazing * grazing);

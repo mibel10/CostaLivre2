@@ -28,6 +28,7 @@ Shader "CostaLivre/CoastalAutoGlass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "CostaOpticaTela.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
+            #include "CostaAguaDetalhes.hlsl"
             half _CostaReflexoVidro;
             float _CostaJanelaNoite;
             CBUFFER_START(UnityPerMaterial)
@@ -44,6 +45,7 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half3 normalWS : TEXCOORD1;
                 half fog : TEXCOORD2;
                 half2 vao : TEXCOORD4;
+                float2 vidroLocal : TEXCOORD5;
                 half4 vidro : TEXCOORD3; // filete e perfis de ambiente para a opção leve
             };
             Varyings Vertex(Attributes input)
@@ -62,6 +64,9 @@ Shader "CostaLivre/CoastalAutoGlass"
                     * (1 - smoothstep(134, 166, p.y)) * smoothstep(12, 29, p.y);
                 half curso = input.laminado.z < 0 ? _CostaJanelas.x : _CostaJanelas.y;
                 output.vao = half2(input.positionOS.z, curso * abs(input.laminado.z) * 1.04h - (1.02h - input.laminado.w));
+                // Coordenadas da própria carroceria: gotas acompanham o carro e são
+                // iguais nas duas câmeras. Nenhuma textura impressa na tela.
+                output.vidroLocal = float2(input.positionOS.x * .71 + input.positionOS.z, input.positionOS.y);
                 output.vidro = half4(input.laminado.xy, praia, fachadas) * (1 - saturate(_VidroFachada));
                 return output;
             }
@@ -154,6 +159,35 @@ Shader "CostaLivre/CoastalAutoGlass"
                 // mais o fundo, mas mantenha um reflexo visível da cabine.
                 half alfa = interno ? .045h + fresnel * lerp(.12h, .050h, cabine ? molhado : 0.0h) : opacidade;
                 half3 corDoVidro = interno ? reflexo : lerp(tint, reflexo, reflectivity);
+                #ifndef SHADER_API_MOBILE
+                    UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5 && fachada < .5h &&
+                        max(_CostaApresentacaoMolhada.y, _CostaApresentacaoMolhada.w) > .025 &&
+                        abs(normalExterna.y) < .95h)
+                    {
+                        float3 olho = _WorldSpaceCameraPos - input.positionWS;
+                        float dist2 = dot(olho, olho);
+                        UNITY_BRANCH if (dist2 < 225)
+                        {
+                            half chuvaLocal = (half)_CostaApresentacaoMolhada.y;
+                            UNITY_BRANCH if (_CostaApresentacaoMolhada.w > 0)
+                                chuvaLocal = max(chuvaLocal,
+                                    (half)(_CostaApresentacaoMolhada.w * CostaFrenteDeAgua(input.positionWS.xz)));
+                            half quantidade = chuvaLocal * (1 - smoothstep(64, 225, dist2)) *
+                                (1 - smoothstep(.80h, .95h, abs(normalExterna.y)));
+                            UNITY_BRANCH if (quantidade > .025h)
+                            {
+                                half2 gotas = CostaTexturaDaGota(input.vidroLocal, quantidade, sqrt(dist2));
+                                // Acabamento sem amostrar o fundo; mantém o para-brisa desobstruído.
+                                half3 brilhoDaGota = lerp(half3(.39h,.59h,.68h), half3(.43h,.37h,.30h),
+                                    saturate(_CostaJanelaNoite));
+                                half ganho = interno ? .46h : 1.0h;
+                                corDoVidro = lerp(corDoVidro, brilhoDaGota,
+                                    ganho * saturate(gotas.x * .62h + gotas.y * .17h));
+                                alfa = min(interno ? .21h : .81h, alfa + gotas.y * ganho * .11h);
+                            }
+                        }
+                    }
+                #endif
                 #if !defined(SHADER_API_MOBILE)
                     UNITY_BRANCH if (_VidroFachada < .5h && _CostaOpticaTela.y > .5h && CostaOpticaEstaCamera())
                     {

@@ -1325,7 +1325,8 @@ namespace CostaLivre
                 if (district == RegiaoCalado)
                 {
                     string nomeLocal = LetreirosComerciaisCalado[(hash / 5) % LetreirosComerciaisCalado.Length];
-                    PlacaDeCalado(nomeLocal, new Vector3(center.x, 3.56f, frontZ - .15f), Mathf.Min(width - 1f, 5.4f), 0);
+                    PlacaDeCalado(nomeLocal, new Vector3(center.x, 3.56f, frontZ - .15f),
+                        Mathf.Min(width - 1f, 5.4f), 0, comercial: true);
                     art.BatchDecoration(new Vector3(center.x, 2.795f, frontZ - 1.083f),
                         new Vector3(awningWidth * .91f, .032f, .033f), LinenSign);
                 }
@@ -1334,8 +1335,8 @@ namespace CostaLivre
                     float panelWidth = Mathf.Min(width - 1f, 5.4f);
                     Color board = district == 2 ? new(.18f,.074f,.18f) :
                         district == 1 ? new(.065f,.17f,.22f) : new(.16f,.192f,.185f);
-                    art.BatchDecoration(new Vector3(center.x, 3.55f, frontZ - 0.10f),
-                        new Vector3(panelWidth, 0.56f, 0.12f), board);
+                    art.LetreiroComercial(new Vector3(center.x, 3.55f, frontZ - 0.10f),
+                        new Vector3(panelWidth, 0.56f, 0.12f), board, district);
                     art.BatchDecoration(new Vector3(center.x, 3.31f, frontZ - .174f),
                         new Vector3(panelWidth * .9f, .042f, .028f), trimColor);
                     art.Sign(label, new Vector3(center.x, 3.56f, frontZ - 0.175f),
@@ -1399,7 +1400,7 @@ namespace CostaLivre
                 .088f, Color.Lerp(EsmalteCalado, LinenSign, .31f), 90);
         }
 
-        private void PlacaDeCalado(string titulo, Vector3 frente, float largura, float yaw)
+        private void PlacaDeCalado(string titulo, Vector3 frente, float largura, float yaw, bool comercial = false)
         {
             Quaternion rotacao = Quaternion.Euler(0, yaw, 0);
             Vector3 paraFora = rotacao * Vector3.back;
@@ -1407,8 +1408,11 @@ namespace CostaLivre
             bool deLado = Mathf.Abs(paraFora.x) > .9f;
             art.BatchDecoration(frente - paraFora * .072f,
                 deLado ? new(.15f, .80f, largura) : new(largura, .80f, .15f), EsmalteCalado);
-            art.BatchDecoration(frente,
-                deLado ? new(.042f, .70f, largura - .10f) : new(largura - .10f, .70f, .042f), AzulCalado);
+            Vector3 face = deLado ? new(.042f, .70f, largura - .10f) : new(largura - .10f, .70f, .042f);
+            if (comercial)
+                art.LetreiroComercial(frente, face, AzulCalado, RegiaoCalado);
+            else
+                art.BatchDecoration(frente, face, AzulCalado);
             // Duas faixas de esmalte e um pequeno sinal de porto repetem a linguagem na cidade.
             foreach (float lado in new[] { -1f, 1f })
                 art.BatchDecoration(frente + lateral * (lado * (largura * .5f - .18f)) + paraFora * .028f,

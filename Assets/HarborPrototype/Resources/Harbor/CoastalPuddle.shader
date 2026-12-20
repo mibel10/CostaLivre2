@@ -25,6 +25,7 @@ Shader "CostaLivre/CoastalPuddle"
             #include "CostaOpticaTela.hlsl"
             #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
+            #include "CostaAguaDetalhes.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half _Molhado;
                 half _Chuva;
@@ -136,6 +137,19 @@ Shader "CostaLivre/CoastalPuddle"
                 #endif
                 reflexo = lerp(reflexo, CostaTetoDaGaleria(direcao), CostaAbrigoDaGaleria(input.positionWS));
                 half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
+                #ifndef SHADER_API_MOBILE
+                    UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5)
+                    {
+                        float3 olho = _WorldSpaceCameraPos - input.positionWS;
+                        half detalhe = (half)(1 - smoothstep(100, 400, dot(olho, olho)));
+                        half2 fundo = CostaTexturaDaPoca(input.positionWS.xz, detalhe);
+                        // Pequenas variações de sedimento aparecem no raso sem mudar a
+                        // máscara compartilhada com SSR nem a área usada pelos pneus.
+                        half raso = 1 - (mascara * .76h);
+                        agua *= 1 + (fundo.x * .42h + fundo.y * .21h) * (1 - fresnel) * raso;
+                        agua += half3(.04h,.028h,.011h) * max(0, fundo.x) * (1 - fresnel) * raso;
+                    }
+                #endif
                 // As placas da Linha 02 e da coleta olham para o sul. Fazer
                 // o filete aparecer na direção de reflexão, não como tinta
                 // fixa no chão. A chuva já distorce a normal no perfil alto.

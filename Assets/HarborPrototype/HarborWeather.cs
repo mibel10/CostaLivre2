@@ -98,6 +98,11 @@ namespace CostaLivre
         private readonly CostaReflexosLocais ambientesLeves = new();
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
         private float reflexoDoVidroAnterior = -1f;
+        private static readonly int AtlasDaAgua = Shader.PropertyToID("_CostaAtlasAgua");
+        private static readonly int ApresentacaoMolhada = Shader.PropertyToID("_CostaApresentacaoMolhada");
+        private bool tentouCarregarAtlas;
+        private Texture2D atlasDaAgua;
+        private Vector4 ultimaApresentacao = new(-1f, -1f, -1f, -1f);
         private float lastWet = -1;
         private bool aguaDoMundoValida;
         private float aguaGeral, aguaDaOrla, chuvaApresentada, chuvaGeral, chuvaDaFrente;
@@ -240,7 +245,7 @@ namespace CostaLivre
 
         internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
             Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo, int pressaoGrafica,
-            Camera segunda = null, Vector3? jogadorP2 = null)
+            Camera segunda = null, Vector3? jogadorP2 = null, bool reduzirMovimento = false)
         {
             // A frente local não escurece a cidade inteira quando a câmera
             // cruza a Orla. O filme base usa só o clima comum.
@@ -270,6 +275,23 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform;
             int tierDeChuva = mobile ? mobileTier : Mathf.Min(4, pressaoGrafica / 2);
             float noite = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f;
+            bool detalhesDaAgua = mundo && !mobile && preset >= 2 && pressaoGrafica < 4 &&
+                Mathf.Max(aguaGeral, aguaDaOrla) > .07f;
+            if (detalhesDaAgua && !tentouCarregarAtlas)
+            {
+                tentouCarregarAtlas = true;
+                atlasDaAgua = Resources.Load<Texture2D>("Harbor/CostaAguaDetalhes");
+                if (atlasDaAgua != null)
+                    Shader.SetGlobalTexture(AtlasDaAgua, atlasDaAgua);
+            }
+            bool usarAtlas = detalhesDaAgua && atlasDaAgua != null;
+            var apresentacao = new Vector4(usarAtlas ? 1 : 0,
+                usarAtlas ? chuvaGeral : 0, reduzirMovimento ? 1 : 0, usarAtlas ? chuvaDaFrente : 0);
+            if (!ultimaApresentacao.Equals(apresentacao))
+            {
+                Shader.SetGlobalVector(ApresentacaoMolhada, apresentacao);
+                ultimaApresentacao = apresentacao;
+            }
             bool dupla = segunda != null && segunda.isActiveAndEnabled && mundo;
             Vector3 center = camera.transform.position;
             Vector3? centro2 = dupla ? jogadorP2 ?? segunda.transform.position : (Vector3?)null;
@@ -455,6 +477,8 @@ namespace CostaLivre
             optica.Liberar();
             Shader.SetGlobalVector(AbrigoShader, Vector4.zero);
             Shader.SetGlobalVector(AguaRegional, Vector4.zero);
+            Shader.SetGlobalVector(ApresentacaoMolhada, Vector4.zero);
+            if (atlasDaAgua != null) Shader.SetGlobalTexture(AtlasDaAgua, null);
             Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);
             ambientesLeves.Liberar();

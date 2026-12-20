@@ -128,8 +128,9 @@ class Superficie:
         linha = 1-suavizar(.041,.114,edge(xdiag))
         marcas = 1-suavizar(.013,.045,edge(xdiag-.074))
         pesponto = marcas*suavizar(.15,.24,edge(y*52 + x*3 + .14*np.sin(TAU*x)))
-        vx=x*76+(.5*(np.floor(y*60)%2))
         vy=y*60
+        # Alterna no vão entre furos, não no centro de cada fileira.
+        vx=x*76+(.5*(np.floor(vy+.5)%2))
         perf=1-suavizar(.071,.127,np.sqrt(circular(vx)**2+circular(vy)**2))
         perf *= 1-linha
         enrugada = suavizar(.080,.30,junt)

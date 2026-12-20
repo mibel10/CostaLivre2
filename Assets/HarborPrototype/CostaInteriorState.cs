@@ -129,8 +129,11 @@ namespace CostaLivre
                 cabin = liftMenu;
             }
 
-            for (int i = 0; i < States.Length; i++)
+            // A faixa estreita também cobre toda a margem de 2 m.
+            ulong candidatos = FaixaInterior(position.z, 0);
+            for (int i = 0; i < States.Length && (candidatos != 0 || buildings.Length > 64); i++, candidatos >>= 1)
             {
+                if (buildings.Length <= 64 && (candidatos & 1UL) == 0) continue;
                 var p = buildings[i].Plan;
                 if (!p.Contains(position, 2.0f))
                     continue;

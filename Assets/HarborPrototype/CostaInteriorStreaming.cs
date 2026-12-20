@@ -830,12 +830,16 @@ namespace CostaLivre
             else if (localizar)
             {
                 proximaZonaSonora = -1;
-                for (int i = 0; i < buildings.Length; i++)
+                ulong candidatos = FaixaInterior(viewer.z, 0);
+                for (int i = 0; i < buildings.Length && (candidatos != 0 || buildings.Length > 64); i++, candidatos >>= 1)
+                {
+                    if (buildings.Length <= 64 && (candidatos & 1UL) == 0) continue;
                     if (buildings[i].Plan.Contains(viewer) && viewer.y < buildings[i].Plan.Height)
                     {
                         proximaZonaSonora = i;
                         break;
                     }
+                }
             }
 
             if (proximaZonaSonora >= 0 && ambience == null)

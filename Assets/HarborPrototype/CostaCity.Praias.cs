@@ -65,7 +65,9 @@ namespace CostaLivre
 
             // A praia oriental da Ilha das Garças usa o próprio solo de areia
             // da vila; não duplicar o collider, a rampa do barco ou a poça.
-            art.LeitoDeAreia(new(178.6f, 0, 48f), new(178.6f, 0, 81f), Vector3.right, AreiaUmida);
+            Vector3 inicioDaIlha = new(178.6f, 0, 48f), fimDaIlha = new(178.6f, 0, 81f);
+            art.RegistrarLinhaDoMar(inicioDaIlha, fimDaIlha);
+            art.LeitoDeAreia(inicioDaIlha, fimDaIlha, Vector3.right, AreiaUmida);
             Passadeira(new(169f,0,62f),13f,1.65f);
             Passadeira(new(174.6f,0,66f),1.8f,6.35f);
             Sombrinha(170.7f,55.3f,Brisa);
@@ -89,6 +91,9 @@ namespace CostaLivre
 
         private void BordaDaPraia(Vector3 inicio, Vector3 fim)
         {
+            // Mesmos pontos da borda visível em ambos os perfis. Só uma
+            // descrição para o shader; os colisores abaixo continuam iguais.
+            art.RegistrarLinhaDoMar(inicio, fim);
             // Mesma altura de contenção do restante da marina, sem estender
             // o avental de terra do guarda-corpo rodoviário sobre a baía.
             Vector3 meio = (inicio+fim)*.5f, d = fim-inicio;

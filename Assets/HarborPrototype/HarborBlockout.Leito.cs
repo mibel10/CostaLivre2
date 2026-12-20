@@ -10,6 +10,31 @@ namespace CostaLivre
         private static readonly float[] DegrausDoLeito = { 0f, .55f, 1.7f, 3.4f, 6f, 9.5f };
         private static readonly float[] AlturasDoLeito = { -.79f, -.92f, -1.17f, -1.74f, -2.68f, -4.5f };
 
+        // As faixas pertencem ao mesmo perfil das bordas da praia. O material
+        // pertence à cena e a publicação ocorre só na montagem, não por frame.
+        private readonly Vector4[] faixasDoMar = new Vector4[8];
+        private static readonly int CostaFaixasDoMar = Shader.PropertyToID("_CostaFaixasDoMar");
+        private static readonly int CostaTotalDoMar = Shader.PropertyToID("_CostaTotalDoMar");
+        private int totalDeFaixasDoMar;
+
+        private void PublicarFaixasDoMar()
+        {
+            if (water == null) return;
+            water.SetVectorArray(CostaFaixasDoMar, faixasDoMar);
+            water.SetFloat(CostaTotalDoMar, totalDeFaixasDoMar);
+        }
+
+        internal void RegistrarLinhaDoMar(Vector3 inicio, Vector3 fim)
+        {
+            if (totalDeFaixasDoMar >= faixasDoMar.Length || inicio == fim) return;
+            bool paraleloAoZ = Mathf.Abs(fim.z - inicio.z) > Mathf.Abs(fim.x - inicio.x);
+            float a = paraleloAoZ ? inicio.z : inicio.x;
+            float b = paraleloAoZ ? fim.z : fim.x;
+            faixasDoMar[totalDeFaixasDoMar++] = new Vector4(Mathf.Min(a, b), Mathf.Max(a, b),
+                paraleloAoZ ? inicio.x : inicio.z, paraleloAoZ ? 1f : 0f);
+            PublicarFaixasDoMar();
+        }
+
         internal void LeitoDeAreia(Vector3 inicio, Vector3 fim, Vector3 oceano, Color areia)
         {
             if (Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)

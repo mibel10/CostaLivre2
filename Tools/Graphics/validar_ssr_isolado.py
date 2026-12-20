@@ -55,6 +55,8 @@ STUBS = {
     "Core.hlsl": CORE,
     "Lighting.hlsl": '''#include "Core.hlsl"
 half3 GlossyEnvironmentReflection(half3 d,float3 p,half r,half k,float2 uv){return d*k+r*uv.x+p.y;}
+struct Light {float3 direction; half3 color;};
+Light GetMainLight(){Light l; l.direction=float3(.3,.94,0); l.color=half3(1,1,1); return l;}
 ''',
     "DeclareDepthTexture.hlsl": '''#include "Core.hlsl"
 Texture2D<float> stubDepth;
@@ -71,6 +73,7 @@ def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("--dxc", type=Path, required=True)
     p.add_argument("--clima-noturno", action="store_true", help="Inclui vidro, vitrine e letreiro no teste de sintaxe.")
+    p.add_argument("--mar", action="store_true", help="Valida mar-base e mar com profundidade.")
     args = p.parse_args()
     harbor = Path(__file__).resolve().parents[2] / "Assets/HarborPrototype/Resources/Harbor"
     count = 0
@@ -82,6 +85,8 @@ def main():
         nomes = ("CoastalPuddle", "CostaMarcasDeRua")
         if args.clima_noturno:
             nomes += ("CoastalAutoGlass", "CostaJanelaDistante", "CostaLetreiroNoturno")
+        if args.mar:
+            nomes += ("CoastalWater",)
         for nome in nomes:
             shader = (harbor / (nome + ".shader")).read_text(encoding="utf-8")
             for i, passagem in enumerate(re.findall(r"HLSLPROGRAM(.*?)ENDHLSL", shader, re.S)):
@@ -94,14 +99,16 @@ def main():
                         ("SPIR-V", ["-spirv", "-fspv-target-env=vulkan1.1", "-DUNITY_REVERSED_Z=1"]),
                         ("SPIR-V Mobile", ["-spirv", "-fspv-target-env=vulkan1.1", "-DSHADER_API_MOBILE=1"]),
                     ):
-                        output = root / "probe.bin"
-                        comando = [str(args.dxc), "-HV", "2018", "-I", str(root), "-I", str(harbor),
-                                   "-T", tipo + "_6_0", "-E", entry, "-Fo", str(output), *flags, str(fonte)]
-                        r = subprocess.run(comando, text=True, capture_output=True, timeout=30)
-                        if r.returncode:
-                            raise ValueError(f"{nome} passe {i} {destino} {entry}:\n{r.stderr}")
-                        assert output.read_bytes()[:4] == (b"DXBC" if destino == "DXIL" else b"\x03\x02#\x07")
-                        count += 1
+                        variantes = ((), ("-DCOSTA_AGUA_PROFUNDIDADE=1",)) if nome == "CoastalWater" else ((),)
+                        for variante in variantes:
+                            output = root / "probe.bin"
+                            comando = [str(args.dxc), "-HV", "2018", "-I", str(root), "-I", str(harbor),
+                                       "-T", tipo + "_6_0", "-E", entry, "-Fo", str(output), *flags, *variante, str(fonte)]
+                            r = subprocess.run(comando, text=True, capture_output=True, timeout=30)
+                            if r.returncode:
+                                raise ValueError(f"{nome} passe {i} {destino} {entry} {variante}:\n{r.stderr}")
+                            assert output.read_bytes()[:4] == (b"DXBC" if destino == "DXIL" else b"\x03\x02#\x07")
+                            count += 1
     print(f"{count} compilações HLSL: DXIL/SPIR-V com dublês URP; sem Player.")
     return 0
 

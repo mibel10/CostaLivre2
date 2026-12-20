@@ -2019,7 +2019,10 @@ namespace CostaLivre
             if (bay == null)
                 return;
             if (water == null && Resources.Load<Shader>("Harbor/CoastalWater") is Shader waterShader)
+            {
                 water = new Material(waterShader);
+                PublicarFaixasDoMar();
+            }
             Material activeWater = water != null ? water : bayBase;
             bay.sharedMaterial = activeWater;
             if (eastOcean != null)

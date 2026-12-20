@@ -28,6 +28,7 @@ namespace CostaLivre
         private static readonly int VidroFaixa = Shader.PropertyToID("_CostaVidroFaixa");
         private static readonly int VidroSol = Shader.PropertyToID("_CostaVidroSol");
         private static readonly int MarHorizonte = Shader.PropertyToID("_CostaMarHorizonte");
+        private static readonly int LuaNoMar = Shader.PropertyToID("_CostaLuaNoMar");
         private static readonly int MarZenite = Shader.PropertyToID("_CostaMarZenite");
         private static readonly int JanelaNoite = Shader.PropertyToID("_CostaJanelaNoite");
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
@@ -311,6 +312,10 @@ namespace CostaLivre
             Shader.SetGlobalVector(VidroFaixa, new Vector4(faixa.r, faixa.g, faixa.b, 1f));
             float disco = SmoothRange(.01f, .17f, height) * (1f - weather.Clouds) * (1f - weather.Rain);
             Shader.SetGlobalVector(VidroSol, new Vector4(direcao.x, direcao.y, direcao.z, disco));
+            // O disco na cúpula está em -_SunDirection, mesmo quando a luz
+            // direcional muda de orientação para sustentar as sombras da rua.
+            float luarNoMar = moonlight * (1f - weather.Clouds * .94f) * (1f - weather.Rain * .84f);
+            Shader.SetGlobalVector(LuaNoMar, new Vector4(-direcao.x, -direcao.y, -direcao.z, luarNoMar));
             Color corDaNevoa = haze;
             // O horizonte converge para a névoa antes do corte da câmera;
             // não aumentar o far clip nos perfis leves.
@@ -432,6 +437,7 @@ namespace CostaLivre
             Shader.SetGlobalVector(VidroFaixa, Vector4.zero);
             Shader.SetGlobalVector(VidroSol, Vector4.zero);
             Shader.SetGlobalVector(MarHorizonte, Vector4.zero);
+            Shader.SetGlobalVector(LuaNoMar, Vector4.zero);
             Shader.SetGlobalVector(MarZenite, Vector4.zero);
             Shader.SetGlobalVector(OcasoPorAltitude, Vector4.zero);
             RenderSettings.fog = originalFogEnabled;

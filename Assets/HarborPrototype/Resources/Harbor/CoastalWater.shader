@@ -2,8 +2,8 @@ Shader "CostaLivre/CoastalWater"
 {
     Properties
     {
-        _Deep ("Deep water", Color) = (0.025, 0.29, 0.40, 1)
-        _Shallow ("Shallow turquoise", Color) = (0.08, 0.64, 0.67, 1)
+        _Deep ("Azul oceânico", Color) = (0.027, 0.19, 0.39, 1)
+        _Shallow ("Verde-água costeiro", Color) = (0.09, 0.64, 0.59, 1)
         _Sky ("Sky reflection", Color) = (0.30, 0.71, 0.86, 1)
         _Daylight ("Daylight", Range(0, 1)) = 1
         _Coast ("Maré, chuva, detalhe e hora azul", Vector) = (0, 0, 1, 0)
@@ -38,10 +38,13 @@ Shader "CostaLivre/CoastalWater"
                 half _Daylight;
                 float4 _Coast;
                 float4 _CostaEspuma;
+                float4 _CostaFaixasDoMar[8];
+                float _CostaTotalDoMar;
             CBUFFER_END
 
             // Paleta por clima; o ângulo de reflexão pertence a cada câmera.
             half4 _CostaMarHorizonte, _CostaMarZenite, _CostaVidroSol;
+            float4 _CostaLuaNoMar;
 
             half3 CeuNaAgua(half3 raio, half3 luz)
             {
@@ -61,6 +64,68 @@ Shader "CostaLivre/CoastalWater"
                 #endif
                 // Sem a cúpula do mundo, inclusive após voltar ao menu, peso zero.
                 return lerp(_Sky.rgb * luz, ceu, _CostaMarHorizonte.w);
+            }
+
+            // Faixas finitas, ligadas à topologia usada pelo leito. Ao passar
+            // da ponta da faixa, o arco converge para a praia seguinte, em
+            // vez de desenhar uma crista reta infinita atravessando o mapa.
+            float CostaDistanciaAoTrecho(float2 mundo, float4 trecho)
+            {
+                float2 local = lerp(mundo, mundo.yx, trecho.w);
+                float aoLongo = local.x - clamp(local.x, trecho.x, trecho.y);
+                float perpendicular = local.y - trecho.z;
+                return aoLongo * aoLongo + perpendicular * perpendicular;
+            }
+
+            float CostaDistanciaDaAreia(float2 mundo)
+            {
+                // Ilha tem apenas uma linha: ignora a lista inteira de Velas.
+                UNITY_BRANCH if (_CostaTotalDoMar >= 8 &&
+                    mundo.x > 152 && mundo.x < 204 && mundo.y > 23 && mundo.y < 106)
+                    return sqrt(CostaDistanciaAoTrecho(mundo, _CostaFaixasDoMar[7]));
+                UNITY_BRANCH if (_CostaTotalDoMar < 1 ||
+                    mundo.x <= 16 || mundo.x >= 101 || mundo.y <= -20 || mundo.y >= 47)
+                    return 1000.0;
+                float menor = 1000000.0;
+                [unroll]
+                for (int indice = 0; indice < 7; ++indice)
+                {
+                    if (indice >= _CostaTotalDoMar) continue;
+                    menor = min(menor, CostaDistanciaAoTrecho(mundo, _CostaFaixasDoMar[indice]));
+                }
+                return sqrt(menor);
+            }
+
+            half3 CostaCorDaAgua(float distanciaDaAreia, half matiz, half temporal)
+            {
+                // Três massas distintas: lagoa sobre a areia, plataforma
+                // verde-azulada e alto-mar ultramarino. Sem textura de profundidade.
+                half baixio = (half)(1 - smoothstep(.85, 8.2, distanciaDaAreia));
+                half plataforma = (half)(1 - smoothstep(5.2, 28.0, distanciaDaAreia));
+                half3 azul = lerp(_Deep.rgb, half3(.10h,.24h,.31h), temporal * .56h);
+                half3 plataformaAzul = lerp(azul, half3(.045h,.39h,.48h), .7h * plataforma);
+                half3 raso = lerp(_Shallow.rgb, half3(.16h,.45h,.46h), temporal * .5h);
+                return lerp(plataformaAzul, raso, baixio) * matiz;
+            }
+
+            half CostaTrilhaDaLua(float3 raio, float3 vista, float2 ondas, half fresnel)
+            {
+                // A direção sem ondas abre a faixa vertical no mar; a normal
+                // da superfície só divide o brilho em pequenos trechos vivos.
+                float2 lua = _CostaLuaNoMar.xz;
+                float2 faixa = -vista.xz;
+                float paralelo = dot(faixa, lua);
+                UNITY_BRANCH if (paralelo <= 0.003) return 0.0h;
+                float lado = dot(faixa, float2(-lua.y,lua.x));
+                float inclinacao = abs(vista.y - _CostaLuaNoMar.y);
+                float largura = .026 + .19 * inclinacao + 1.43 * length(ondas);
+                half leito = (half)(1 - smoothstep(.012, largura, abs(lado)));
+                half alcance = (half)(1 - smoothstep(.095, .81, inclinacao));
+                half luz = (half)saturate(dot(raio, _CostaLuaNoMar.xyz));
+                half quente = luz * luz, a4 = quente * quente, a8 = a4 * a4;
+                half cintila = .38h + .62h * (a8 * a8);
+                return leito * leito * alcance * cintila * (.23h + .77h * fresnel) *
+                    (half)(_CostaLuaNoMar.w * smoothstep(.01,.20,dot(lua,lua)));
             }
 
             struct Attributes
@@ -131,43 +196,55 @@ Shader "CostaLivre/CoastalWater"
                 float costa = lerp(78.0, 25.0, 1.0 - smoothstep(20.0, 26.0, z));
                 float calado = smoothstep(203.0, 208.0, z) * (1.0 - smoothstep(322.0, 327.0, z));
                 costa = lerp(costa, 50.0, calado);
-                float d = waterPosition.x - costa - _Coast.x * 4.0;
-                half shallow = 1.0h - smoothstep(0.0, 17.0, d);
-                half3 waterBase = lerp(_Deep.rgb, _Shallow.rgb, shallow * 0.85h) * tint;
+                float dDoCais = waterPosition.x - costa - _Coast.x * 4.0;
+                float areia = CostaDistanciaDaAreia(waterPosition);
+                float usarAreia = 1.0 - smoothstep(16.0, 23.0, areia);
+                float dDaPraia = areia - _Coast.x * 2.2;
+                bool quebraNaPraia = areia < 7.0;
+                float d = quebraNaPraia ? dDaPraia : dDoCais;
+                half pesoGeometria = quebraNaPraia ? 1.0h : (half)smoothstep(7.0, 13.0, areia);
+                // Não misturar distâncias assinadas: sinais diferentes no cais
+                // poderiam criar um falso zero e uma crista no meio d'água.
+                float distanciaRasa = lerp(abs(dDoCais), abs(dDaPraia), usarAreia);
+                half3 waterBase = CostaCorDaAgua(distanciaRasa, tint, (half)_Coast.y);
                 // Em |d| >= 6 o leito (5,8), a quebra (até 4,01 com chuva
                 // máxima) e a crista (< 3,82) já não contribuem. O reflexo
                 // do cais ainda precisa do traçado durante a hora azul.
                 bool praia = abs(d) < 6.0 || _Coast.y < 0.0 || _Coast.y > 1.0;
-                half orla = (1.0h - smoothstep(0.0h, 19.0h, d)) * calado;
+                half orla = (1.0h - smoothstep(0.0h, 19.0h, dDoCais)) * calado;
                 bool reflexoDoCais = orla != 0.0h && _Coast.w != 0.0;
                 half faixa = 0.0h;
                 half espuma = 0.0h;
                 UNITY_BRANCH if (praia || reflexoDoCais)
                 {
-                    float along = z * 0.49;
-                    float pulse = sin(along - time * 1.37 + sin(z * 0.127) * 1.53);
-                    float trace = sin(z * 1.16 + d * 2.47 + pulse * 1.1);
+                    // A frente de Velas é norte/sul: usar X ao longo
+                    // da areia. Ilha e cais continuam balançando ao longo de Z.
+                    float origemDaOnda = quebraNaPraia && waterPosition.x < 120 ? waterPosition.x : z;
+                    float along = origemDaOnda * 0.49;
+                    float pulse = sin(along - time * 1.37 + sin(origemDaOnda * 0.127) * 1.53);
+                    float trace = sin(origemDaOnda * 1.16 + d * 2.47 + pulse * 1.1);
                     if (reflexoDoCais)
                         faixa = smoothstep(0.52h, 0.89h, trace + slope.x * 0.30h);
                     UNITY_BRANCH if (praia)
                     {
-                        float quebra = pulse * (0.43 + _Coast.y * 0.75) + sin(z * 0.24 + time * 0.61) * 0.29;
+                        float quebra = pulse * (0.43 + _Coast.y * 0.75) + sin(origemDaOnda * 0.24 + time * 0.61) * 0.29;
                         // Areia sob a água: amostra analítica de leito, sem passe de transparência.
                         half leito = (1.0h - smoothstep(0.15h, 5.8h, abs(d))) *
                             saturate(dot(normal, view)) * (.38h + _Daylight * .42h) *
                             (1.0h - _Coast.y * .67h) * distanceFade;
                         half sedimento = 0.94h + 0.06h * pulse;
-                        waterBase = lerp(waterBase, half3(.42h, .41h, .30h) * sedimento, leito * .68h);
+                        waterBase = lerp(waterBase, half3(.42h, .41h, .30h) * sedimento, leito * .68h * pesoGeometria);
                         espuma = (1.0h - smoothstep(0.10, 1.34 + _Coast.y * 1.20, abs(d - quebra)))
                             * smoothstep(-0.42, 0.70, trace);
                         if (_Coast.z > 0.0)
                         {
-                            float rise = frac(input.fogECiclo.y + z * 0.042 + 0.08 * pulse);
+                            float rise = frac(input.fogECiclo.y + origemDaOnda * 0.042 + 0.08 * pulse);
                             float linhaDaOnda = 2.65 - rise * 1.90 + pulse * 0.47;
                             float wake = 1.0 - smoothstep(0.09, 0.44 + rise * 0.25, abs(d - linhaDaOnda));
                             espuma += wake * smoothstep(0.04, 0.37, rise) * (1.0 - smoothstep(0.73, 1.0, rise))
                                 * smoothstep(-0.1, 0.7, trace) * (0.33h + _Coast.y * 0.29h);
                         }
+                        espuma *= pesoGeometria;
                     }
                 }
                 #if defined(COSTA_AGUA_PROFUNDIDADE)
@@ -182,15 +259,17 @@ Shader "CostaLivre/CoastalWater"
                 UNITY_BRANCH if (temFundo)
                 {
                     float litoral = 1 - smoothstep(.73, 2.7, coluna);
+                    // A coluna real refina o baixio, sem apagar as cores do
+                    // leito visual quando uma rampa entra na cópia opaca.
                     waterBase = lerp(waterBase, lerp(_Deep.rgb, _Shallow.rgb, (half)litoral) * tint,
-                        (half)perfilCosteiro);
+                        (half)(perfilCosteiro * .74));
                     // Onde o leito quase encosta, formam-se espuma e língua
                     // de onda; também funciona perto das pedras e pilares.
                     float pulsaRaso = sin(dot(waterPosition, float2(1.7, .8)) - time * 1.62);
                     float faixaLocal = .20 + .12 * pulsaRaso + _Coast.y * .22;
                     float borda = 1 - smoothstep(.075, faixaLocal + .40, abs(coluna - faixaLocal));
                     float detalhe = smoothstep(-.32, .76, sin(dot(waterPosition, float2(3.5, 2.8)) + pulsaRaso + time * .62));
-                    espuma = (half)lerp(espuma, borda * (.40 + .60 * detalhe), perfilCosteiro);
+                    espuma = max(espuma, (half)(borda * (.40 + .60 * detalhe) * perfilCosteiro));
                 }
                 #endif
                 half3 luz = lerp(half3(0.14h, 0.24h, 0.42h), half3(1, 1, 1), _Daylight);
@@ -198,6 +277,8 @@ Shader "CostaLivre/CoastalWater"
                 half3 espumaDoMar = half3(0.86h, 0.94h, 0.95h) * (half)(espuma * (0.29h + _Coast.y * 0.46h));
                 half3 color = lerp(waterBase * luz, CeuNaAgua((half3)refletido, luz), fresnel * 0.82h)
                     + (sun.color * sparkle + espumaDoMar) * luz;
+                UNITY_BRANCH if (_CostaLuaNoMar.w > .006)
+                    color += half3(.43h,.68h,.98h) * CostaTrilhaDaLua(refletido, view, slope, fresnel) * .67h;
                 color += half3(0.30h, 0.16h, 0.055h) * (orla * faixa * _Coast.w *
                     (0.28h + fresnel * 0.62h) * (1.0h - _Coast.y * 0.40h));
                 #if defined(COSTA_AGUA_PROFUNDIDADE)

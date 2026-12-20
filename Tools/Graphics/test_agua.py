@@ -67,7 +67,7 @@ class Agua(unittest.TestCase):
         self.assertIn('(_Time.y - _CostaEspuma.x) * _CostaEspuma.z + _CostaEspuma.y', vertice)
         self.assertIn('(half)frac(ciclo)', vertice)
         self.assertNotIn('_CostaEspuma', pixel)
-        self.assertIn('frac(input.fogECiclo.y + z * 0.042 + 0.08 * pulse)', pixel)
+        self.assertIn('frac(input.fogECiclo.y + origemDaOnda * 0.042 + 0.08 * pulse)', pixel)
         self.assertIn('MixFog(color, input.fogECiclo.x)', pixel)
 
     def test_corte_na_praia(self):

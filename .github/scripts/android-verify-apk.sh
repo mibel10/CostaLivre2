@@ -3,7 +3,13 @@
 set -euo pipefail
 sdk=${1:?Informe o diretório do Android SDK.}
 apk=${2:-}
-export JAVA_HOME="$(dirname -- "$sdk")/OpenJDK"
+export JAVA_HOME="$(dirname -- "${sdk%/}")/OpenJDK"
+if [[ ! -x "$JAVA_HOME/bin/java" ]]; then
+    printf 'OpenJDK da imagem Unity ausente ou sem permissão de execução: %s\n' "$JAVA_HOME/bin/java" >&2
+    exit 1
+fi
+# O lançador do Build Tools também pode resolver java pelo PATH.
+export PATH="$JAVA_HOME/bin:$PATH"
 build_tools="${sdk%/}/build-tools"
 if [[ ! -d "$build_tools" ]]; then
     printf 'Android Build Tools ausentes: %s\n' "$build_tools" >&2

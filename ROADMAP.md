@@ -2,6 +2,10 @@
 
 Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (https://app.notion.com/p/439f9b8ee97c80d595d8e9565e640907). Período: 18/12/2026 a 10/02/2027 (55 dias, 8 fases).
 
+## Correções da build #108
+
+- Linux e Android corrigidos em código e conferidos em bancada. A compilação completa das duas plataformas deve ser confirmada na próxima build conjunta.
+
 ## Costa em Dupla
 
 - Código das quatro etapas na branch local `costa-em-dupla`. Validação no Player e em aparelhos pendente. [Escopo, evidências e roteiro](docs/costa-em-dupla.md).

@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Build conjunta após a #108
+
+- Confirmar na nova execução `Todas` que a compilação Linux passa e que o Android conclui a inspeção da imagem, a compilação e a verificação da assinatura antes do upload.
+
 ## Costa em Dupla no Player
 
 - Validar o convite e as duas orientações em teclado/mouse mais controle e em dois controles. Tirar cada controle por vez, inclusive ao dirigir, e conferir o HUD e a retomada por soltura.

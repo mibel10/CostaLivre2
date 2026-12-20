@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## Correções da build #108
+
+- Linux. A prova da cena usa um nome próprio para o posto da dupla. A bancada do compilador reproduziu o CS0136 e confirmou que o conflito sumiu com a condição `UNITY_STANDALONE_LINUX`.
+- Android. A inspeção e a verificação final do APK usam o OpenJDK embarcado na imagem pelo `JAVA_HOME` e pelo `PATH`. O Build Tools 36.0.0 original reproduziu o erro 127 sem o ajuste e, com ele, verificou um APK de teste assinado e rejeitou o APK sem assinatura. A compilação e a assinatura do jogo aguardam o CI.
+
 ## Costa em Dupla
 
 - Implementados convite e entrada isolada, retorno à sala privada, Última Balsa, revezamento e entregas em dupla. Streaming e adereços usam as duas vistas e a medição registra a posição de cada jogador.

@@ -14,7 +14,9 @@ namespace CostaLivre
 
         private void DesenharPacoteHd(float x, float y)
         {
-            Text(new Rect(x + 165, y, 416, 40), L("HD Texture Pack", "Pacote de Texturas HD"), subhead, Paper);
+            Text(new Rect(x + 165, y, 278, 40), L("HD Texture Pack", "Pacote de Texturas HD"), subhead, Paper);
+            if (MenuButton(new Rect(x + 456, y, 132, 40), L("Ultra Pack", "Pacote Ultra"), false, true, 7877))
+                graphicsPage = GraphicsPage.PacoteUltra;
             Fill(new Rect(x, y + 62, 588, 188), Rail);
             string estado = !CostaPacoteHd.Suporte ? L("Graphics device unsupported", "Dispositivo gráfico incompatível") :
                 !PacoteHdPedido ? L("Off", "Desligado") :

@@ -30,7 +30,7 @@ namespace CostaLivre
         // 96–102 ficam fora dos escopos normais e abaixo do deslocamento da pausa (128).
         internal int NavigationPage => page != ScreenPage.Options ? (int)page * 8 :
             ConflitoDeAtalho ? 22 : testMode ? 23 :
-            settings == SettingsPage.Graphics && graphicsPage == GraphicsPage.PacoteHd ? 114 :
+            settings == SettingsPage.Graphics && graphicsPage is (GraphicsPage.PacoteHd or GraphicsPage.PacoteUltra) ? 114 :
             settings == SettingsPage.Graphics && graphicsPage != GraphicsPage.Presets ? 95 + (int)graphicsPage :
             settings == SettingsPage.Display && editarHudFixo ? 98 :
             settings == SettingsPage.Controls ? (showPadBindings ? 99 : 100 + keyCategory) :
@@ -101,7 +101,7 @@ namespace CostaLivre
         private float direcaoConfiguracao = 1f;
         private SettingsPage settings;
         private bool editTouch;
-        private enum GraphicsPage { Presets, Advanced, Diagnostics, PacoteHd }
+        private enum GraphicsPage { Presets, Advanced, Diagnostics, PacoteHd, PacoteUltra }
         private GraphicsPage graphicsPage;
 
         internal bool VoltarEditorTouch(CostaTouch touch)
@@ -1918,7 +1918,7 @@ namespace CostaLivre
         {
             if (page != ScreenPage.Options || settings != SettingsPage.Graphics || graphicsPage == GraphicsPage.Presets)
                 return false;
-            graphicsPage = graphicsPage == GraphicsPage.PacoteHd ? GraphicsPage.Advanced : GraphicsPage.Presets;
+            graphicsPage = graphicsPage is (GraphicsPage.PacoteHd or GraphicsPage.PacoteUltra) ? GraphicsPage.Advanced : GraphicsPage.Presets;
             return true;
         }
 
@@ -1926,13 +1926,15 @@ namespace CostaLivre
         {
             if (graphicsPage != GraphicsPage.Presets)
             {
-                bool pacote = graphicsPage == GraphicsPage.PacoteHd;
+                bool pacote = graphicsPage is (GraphicsPage.PacoteHd or GraphicsPage.PacoteUltra);
                 if (MenuButton(new Rect(x, y, 150, 40), pacote ? L("‹ Advanced", "‹ Avançados") :
                     L("‹ Presets", "‹ Predefinições"), false, true, 7821))
                     graphicsPage = pacote ? GraphicsPage.Advanced : GraphicsPage.Presets;
                 else if (graphicsPage == GraphicsPage.Advanced)
                     DrawAdvancedGraphics(x, y);
-                else if (pacote)
+                else if (graphicsPage == GraphicsPage.PacoteUltra)
+                    DesenharPacoteUltra(x, y);
+                else if (graphicsPage == GraphicsPage.PacoteHd)
                     DesenharPacoteHd(x, y);
                 else
                     DrawGraphicsDiagnostics(x, y);

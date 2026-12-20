@@ -765,6 +765,7 @@ namespace CostaLivre
 
         internal void ReleaseMaterials()
         {
+            LiberarPacoteUltra();
             pacoteHd?.Encerrar();
             foreach (Material material in paletaHd.Values)
                 Object.Destroy(material);
@@ -1875,6 +1876,8 @@ namespace CostaLivre
                 MolharPiso(color, material, tipo, mascara);
             }
             if (grupoHd != CostaPacoteHd.Grupo.Nenhum) PacoteHd.Registrar(material, grupoHd);
+            else if (surface == "Asphalt") RegistrarMaterialUltra(material, CostaPacoteUltra.Grupo.Asfalto);
+            else if (surface == "LadrilhoInterno") RegistrarMaterialUltra(material, CostaPacoteUltra.Grupo.Azulejo);
             return material;
         }
 
@@ -1995,7 +1998,7 @@ namespace CostaLivre
 
             if (detailedSurfaces)
                 detailTemplate = ModeloUltra();
-            bool useDetail = detailedSurfaces && detailTemplate != null && pacoteHd?.MaterialEmHd(material) != true;
+            bool useDetail = detailedSurfaces && detailTemplate != null && pacoteHd?.MaterialEmHd(material) != true && pacoteUltra?.MaterialEmUltra(material) != true;
             const string albedo = "_DetailAlbedoMap";
             const string normal = "_DetailNormalMap";
             material.SetTexture(albedo, useDetail ? detailTemplate.GetTexture(albedo) : null);

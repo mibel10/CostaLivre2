@@ -75,7 +75,12 @@ namespace CostaLivre
 
         internal void AtualizarPacoteHd(HarborMenu menu, bool pausado)
         {
-            if (pacoteHd == null || menu == null) return;
+            if (menu == null) return;
+            if (pacoteHd == null)
+            {
+                AtualizarPacoteUltra(menu, pausado);
+                return;
+            }
             var anterior = pacoteHd.Status;
             pacoteHd.Atualizar(menu.PacoteHdPedido, menu.PacoteHdPermitido, pausado);
             if (anterior == CostaPacoteHd.Estado.Ligado && pacoteHd.Status != anterior)
@@ -86,6 +91,7 @@ namespace CostaLivre
                 SetSurfaceWetness(wetness);
             }
             menu.PacoteHdEstado = pacoteHd.Status;
+            AtualizarPacoteUltra(menu, pausado);
         }
     }
 }

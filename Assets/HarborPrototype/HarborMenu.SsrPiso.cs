@@ -14,7 +14,7 @@ namespace CostaLivre
                 CostaOpticaPerfil.AceitaVideo(SystemInfo.graphicsShaderLevel,SystemInfo.graphicsMemorySize) &&
                 CostaOpticaPerfil.AceitaMemoria(SystemInfo.systemMemorySize);
             string estado = !elegivel ? L("N/A", "N/D") : !SsrPisoPedido ? L("Off","Deslig.") :
-                GraphicsPreset < 3 || PressaoGrafica >= 2 ? L("Paused","Pausado") : L("On","Ligado");
+                GraphicsPreset < 3 || PressaoGrafica >= 2 || HarborAtmosphereFeature.SplitScreenCamera != null ? L("Paused","Pausado") : L("On","Ligado");
             bool antes = GUI.enabled;
             GUI.enabled = elegivel;
             if (MenuButton(retangulo,L("Wet SSR","SSR molhado") + " · " + estado,SsrPisoPedido,true,7877))

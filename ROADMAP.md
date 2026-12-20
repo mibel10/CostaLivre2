@@ -96,3 +96,6 @@ Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, g
 
 ## Extra: Pacote Ultra opcional
 - Requalificação do Morro e de Antutu, showroom Costa Motors e superfícies 4K opcionais. [Manual e roteiro de aceite](docs/pacote-ultra.md).
+
+## Extra: iluminação e reflexos leves
+- Luz indireta assada e reflexos locais, sombra de contato, SSAO em meia resolução e SSR opcional de poças. [Roteiro de teste no Player](docs/iluminacao-leve.md).

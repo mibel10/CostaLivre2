@@ -337,3 +337,8 @@
 ## HD e Ultra na build de PC
 - Windows e Linux incorporam as 36 texturas em `StreamingAssets` após compilar. O empacotador confere a identidade oficial, tamanho, manifesto, formato e conteúdo de cada pacote antes do upload. A build de origem e mobile/console permanecem intocados.
 - O menu detecta os arquivos integrados sem instalação à parte. Super Batata não carrega as texturas; pastas legadas só valem quando a integrada não existe.
+
+## Iluminação e reflexos leves
+- Cinco superfícies de Costa Motors/Oficina recebem luz indireta pré-calculada. Quatro ambientes capturados alimentam reflexos locais, sem novas câmeras de captura contínua.
+- Sombras reais ficaram limitadas ao entorno; o contato usa pneus/pés e uma silhueta simples quando o perfil é leve ou tela dividida. Oclusão URP de meia resolução só na câmera principal desktop elegível.
+- SSR molhado optativo no Alto/Ultra: redesenha apenas poças/manchas em meia largura e altura, não em tela dividida ou Super Batata. Quando falta cor visível, usa reflexo de ambiente. [Roteiro de aceite](docs/iluminacao-leve.md).

@@ -5,8 +5,8 @@ using static CostaLivre.CostaOpticaPerfil;
 
 namespace CostaLivre
 {
-    // Uma cópia opaca e um depth, compartilhados pelos quatro efeitos. Sem
-    // RendererFeature global, alteração de asset, câmera extra ou buffer fixo.
+    // Compartilha a cópia opaca e a profundidade entre os efeitos de tela.
+    // O SSR de piso usa um alvo temporário; sem câmera ou buffer persistente.
     internal sealed class CostaOpticaTela
     {
         private static readonly int Perfil = Shader.PropertyToID("_CostaOpticaTela");

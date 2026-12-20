@@ -238,3 +238,6 @@
 
 ## Player: Pacote Ultra
 - Testar carregamento BC3 no Windows e Linux com máquina compatível, imagens reais, entrada dos interiores físicos, pressão de memória e duas câmeras; medir FPS com o mesmo trajeto e iluminação. Não marcar essa etapa como verificada por compilação de referência.
+
+## Player: iluminação e reflexos leves
+- Comparar SS(A)O/SSR, luz indireta e a transição de reflexos em Costa Motors com o mesmo preset, resolução e rota. Validar ShaderLab, drivers, desempenho e saída/entrada de tela dividida num Player. Não há ganho numérico comprovado.

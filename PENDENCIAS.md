@@ -232,3 +232,6 @@
 
 ## Pacote HD opcional v1: teste no Player
 - Gerar novas builds desktop com suporte ao pacote. Rodar comparação visual, memória, travadas e FPS no mesmo trajeto e preset, testar materiais da prévia e restaurar no Super Batata. A #111 não suporta o pacote. [Procedimento](docs/pacote-hd.md).
+
+## Player: expansão de geometria HD
+- Confirmar alinhamento e leitura em primeira pessoa, garagem e concessionária nos seis carros. Na orla, conferir fachadas e luzes à noite, alternância de preset e duas câmeras. Bancada não substitui a medição visual, os testes de FPS ou uma build jogável. [Roteiro](docs/pacote-hd-geometria.md).

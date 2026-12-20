@@ -35,3 +35,7 @@ O ZIP v1 entregue tem 118.119.427 bytes e SHA-256 `8ca1213301ed0278219bc9da190bb
 3. Na orla de Santa Luz, compare pavimento, calçada e fachadas no mesmo lugar, horário e clima. Repita em tela dividida para verificar que os materiais aparecem nas duas câmeras sem duplicação de texturas.
 4. Desative em sessão; confirme a restauração dos materiais originais inclusive depois de trocar de região. Teste reinício, arquivo faltando, ZIP não extraído e manifest inválido.
 5. Registre FPS, memória e piores travadas na mesma rota e preset, com o pacote ausente, presente/desligado e ligado. Compilação de referência e checagem de arquivos não substituem esse teste.
+
+## Geometria HD: carros e calçadão
+
+Builds com a expansão de geometria também mostram as melhorias da Orla Cinematográfica e de seis carros ao ligar a mesma opção. O ZIP do launcher continua sendo o v1; a geometria é montada pelo jogo. [Roteiro de validação da expansão](pacote-hd-geometria.md).

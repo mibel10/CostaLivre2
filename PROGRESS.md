@@ -321,3 +321,9 @@
 ## Pacote HD opcional v1
 - Oito materiais originais (24 mapas 2K) em ZIP separado de 118 MB. Suporte local para Windows e Linux, com opção gráfica desligada por padrão. Materiais aplicados aos carros, à prévia da garagem/concessionária, à Oficina Costeira e à orla. O modo Super Batata não carrega o pacote.
 - Validação dos arquivos e do fluxo de ativação/restauração com API gráfica simulada; aparência e desempenho no Player ainda precisam ser validados. [Instalação e QA](docs/pacote-hd.md).
+
+## Geometria HD, carros e Orla Cinematográfica
+- Brasa, Vila, Serra, Fúria, Corvo e Falcão ganham geometrias próprias para carroceria, óptica, rodas e cabine. A frente, as laterais, os acabamentos traseiros e os painéis retroiluminados não substituem física ou pivôs.
+- A orla ganha quatro trechos decorados, incluindo sacada, marquise, hospital, boteco, vitrines de quiosques e quatro postes âmbar. Limite de uma luz sem sombras solo e duas em tela dividida, com alívio sob pressão gráfica.
+- O visual extra usa o ZIP v1 já disponível e fica fora do modo Super Batata. Sem alterar colisores, missões, salvamento ou protocolo. [Roteiro no Player](docs/pacote-hd-geometria.md).
+- Bancadas: 317.739 verificações veiculares e 9.676 verificações geométricas da orla. A compilação de referência da integração passou em Windows, Linux, Android, Xbox GameCore e Xbox UWP. Não houve build Unity nem teste no Player nesta rodada.

@@ -235,3 +235,6 @@
 
 ## Player: expansão de geometria HD
 - Confirmar alinhamento e leitura em primeira pessoa, garagem e concessionária nos seis carros. Na orla, conferir fachadas e luzes à noite, alternância de preset e duas câmeras. Bancada não substitui a medição visual, os testes de FPS ou uma build jogável. [Roteiro](docs/pacote-hd-geometria.md).
+
+## Player: Pacote Ultra
+- Testar carregamento BC3 no Windows e Linux com máquina compatível, imagens reais, entrada dos interiores físicos, pressão de memória e duas câmeras; medir FPS com o mesmo trajeto e iluminação. Não marcar essa etapa como verificada por compilação de referência.

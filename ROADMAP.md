@@ -93,3 +93,6 @@ Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, g
 ## Extra: Pacote HD opcional v1
 - Primeira versão para Windows e Linux: carros, prévia da garagem/concessionária, Oficina Costeira e trecho da orla de Santa Luz. A distribuição base permanece sem os arquivos HD. [Instalação e critérios de aceite](docs/pacote-hd.md).
 - Expansão opcional: refinamento de seis carros e Orla Cinematográfica de Santa Luz. Usa o mesmo Pacote HD, sem novo ZIP. [Critérios no Player](docs/pacote-hd-geometria.md).
+
+## Extra: Pacote Ultra opcional
+- Requalificação do Morro e de Antutu, showroom Costa Motors e superfícies 4K opcionais. [Manual e roteiro de aceite](docs/pacote-ultra.md).

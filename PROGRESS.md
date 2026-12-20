@@ -327,3 +327,9 @@
 - A orla ganha quatro trechos decorados, incluindo sacada, marquise, hospital, boteco, vitrines de quiosques e quatro postes âmbar. Limite de uma luz sem sombras solo e duas em tela dividida, com alívio sob pressão gráfica.
 - O visual extra usa o ZIP v1 já disponível e fica fora do modo Super Batata. Sem alterar colisores, missões, salvamento ou protocolo. [Roteiro no Player](docs/pacote-hd-geometria.md).
 - Bancadas: 317.739 verificações veiculares e 9.676 verificações geométricas da orla. A compilação de referência da integração passou em Windows, Linux, Android, Xbox GameCore e Xbox UWP. Não houve build Unity nem teste no Player nesta rodada.
+
+## Pacote Ultra opcional
+- 30 casas do Morro, três torres de Antutu, mercearia, galeria, garagem e pátio. Interiores físicos são locais; decoração externa não muda a colisão online. A planta passou 18.140 checagens, incluindo passagem e folgas.
+- Costa Motors: ateliê visitável com elevador de demonstração, dez carros existentes com detalhes de cabine, e alternância original/tuning. Catálogo e elevador passaram 2.582 checagens.
+- ZIP de 277.782.797 bytes: 12 mapas 4K originais, verificados com CRC e decodificação completa, separados do jogo base. Instalação e requisitos em [Pacote Ultra](docs/pacote-ultra.md).
+- Integração Ultra/HD: compilação de referência sem erros nos cinco perfis (Windows, Linux, Android, Xbox GameCore e UWP). Repetidos o teste de catálogo/elevador e o contrato do Pacote HD anterior sem regressão na bancada. Nenhuma build Unity ou medição de FPS nesta rodada.

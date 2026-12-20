@@ -333,3 +333,7 @@
 - Costa Motors: ateliê visitável com elevador de demonstração, dez carros existentes com detalhes de cabine, e alternância original/tuning. Catálogo e elevador passaram 2.582 checagens.
 - ZIP de 277.782.797 bytes: 12 mapas 4K originais, verificados com CRC e decodificação completa, separados do jogo base. Instalação e requisitos em [Pacote Ultra](docs/pacote-ultra.md).
 - Integração Ultra/HD: compilação de referência sem erros nos cinco perfis (Windows, Linux, Android, Xbox GameCore e UWP). Repetidos o teste de catálogo/elevador e o contrato do Pacote HD anterior sem regressão na bancada. Nenhuma build Unity ou medição de FPS nesta rodada.
+
+## HD e Ultra na build de PC
+- Windows e Linux incorporam as 36 texturas em `StreamingAssets` após compilar. O empacotador confere a identidade oficial, tamanho, manifesto, formato e conteúdo de cada pacote antes do upload. A build de origem e mobile/console permanecem intocados.
+- O menu detecta os arquivos integrados sem instalação à parte. Super Batata não carrega as texturas; pastas legadas só valem quando a integrada não existe.

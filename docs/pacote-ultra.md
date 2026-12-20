@@ -1,7 +1,6 @@
 # Costa Livre 2 · Pacote Ultra opcional
 
-A expansão é para uma **build compatível do jogo no Windows ou Linux**. Não altera
-a distribuição normal, os saves ou o protocolo de rede. A build #111 não tem suporte.
+A expansão é para uma **build compatível do jogo no Windows ou Linux**. Vem na própria build desktop e não altera os saves ou o protocolo de rede. A build #111 não tem suporte.
 
 ## Conteúdo
 
@@ -18,14 +17,13 @@ a distribuição normal, os saves ou o protocolo de rede. A build #111 não tem 
 
 ## Pacote
 
-O arquivo `CL2-ULTRA-4K-v1.zip` contém a pasta `CL2-ULTRA`. Extraia a pasta ao lado
-do executável, não dentro de `_Data`. Em **Opções → Gráficos → Ajustes avançados →
+A build normal nova já inclui a pasta `CL2-ULTRA`. Não extraia outro ZIP. Em **Opções → Gráficos → Ajustes avançados →
 Pacote HD → Pacote Ultra**, selecione **Ligar Pacote Ultra** com o perfil Ultra e
 texturas no Alto. Espere o status **Ativo · 4K nativo** no menu. São exigidos 8 GB
 de RAM, 2 GB de memória gráfica e suporte a texturas 4K com BC3; se a placa não
-carregar os 12 mapas, o jogo mantém o visual base. O ZIP tem **277.782.797 bytes**, SHA-256
+carregar os 12 mapas, o jogo mantém o visual base. O ZIP de origem da arte, usado pelo CI, tem **277.782.797 bytes**, SHA-256
 `d78d3ac255ef801853bb1857057a70ce6dcb12d6da20393d76cfd67ab7ec6a00`.
-O HD v1 permanece separado. A geometria é montada pelo jogo e não ocupa centenas de
+O HD mantém opção própria, mas vem no mesmo download do jogo. As builds Android e Xbox não recebem os pacotes. A geometria é montada pelo jogo e não ocupa centenas de
 megabytes no download. Não há preenchimento artificial.
 
 ## Aceitação no jogo

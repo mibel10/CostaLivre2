@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
+    <DefineConstants>$(DefineConstants);COSTA_BANCO_FRUSTUM</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(UnityManagedDir)/UnityEngine.CoreModule.dll" />

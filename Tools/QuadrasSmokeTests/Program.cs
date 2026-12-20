@@ -162,6 +162,55 @@ for (int i = 0; i < 1000; i++) corte.Atualizar(limite, b);
 long bytes = GC.GetAllocatedBytesForCurrentThread() - inicio;
 Exigir(bytes == 0, "alocação recorrente no cálculo de quadras estáveis");
 
+// Mesmo índice e visibilidade, lado a lado com a prova anterior por
+// todos os planos. Usa caixas de até 3,8 células, rota, saltos e 2 vistas.
+var atual = new Corte((p, oculto) => p.Oculta = oculto);
+var previo = new Corte((p, oculto) => p.Oculta = oculto) { SemMascaraParaBanco = true };
+var novaSerie = new Peca[960];
+var antigaSerie = new Peca[novaSerie.Length];
+for (int i = 0; i < novaSerie.Length; i++)
+{
+    Vector3 centro = new(rng.Next(-360, 360), rng.Next(-12, 42), rng.Next(-550, 1450));
+    var dim = new Vector3(rng.Next(1, 91), rng.Next(1, 18), rng.Next(1, 64));
+    var caixa = new Bounds(centro, dim);
+    novaSerie[i] = new Peca { Caixa = caixa };
+    antigaSerie[i] = new Peca { Caixa = caixa };
+    novaSerie[i].Quadra = atual.Incluir(novaSerie[i], caixa);
+    antigaSerie[i].Quadra = previo.Incluir(antigaSerie[i], caixa);
+}
+Plane[] VistaObliqua(float x, float z, float giro)
+{
+    var frente = new Vector3(MathF.Sin(giro), 0, MathF.Cos(giro));
+    var lado = new Vector3(frente.z, 0, -frente.x);
+    var olho = new Vector3(x, 8, z);
+    Plane P(Vector3 n, Vector3 origem) => new(n, -Vector3.Dot(n, origem));
+    return new Plane[] {
+        P(lado * .8f + frente * .6f, olho), P(-lado * .8f + frente * .6f, olho),
+        P(Vector3.up * .8f + frente * .6f, olho), P(Vector3.down * .8f + frente * .6f, olho),
+        P(frente, olho + frente * .4f), P(-frente, olho + frente * 243f)
+    };
+}
+long antesSolo = 0, depoisSolo = 0, antesP2 = 0, depoisP2 = 0;
+for (int i = 0; i < 720; i++)
+{
+    bool dupla = i % 3 == 1;
+    float x = i % 20 == 0 ? rng.Next(-340, 340) : -200f + i * .55f;
+    float z = i % 20 == 0 ? rng.Next(-580, 1480) : -445f + i * 2.3f;
+    var vistaA = i % 2 == 0 ? Vista(x - 130, x + 130, z - 95, z + 200) : VistaObliqua(x, z, i * .035f);
+    var vistaB = dupla ? VistaObliqua(-x, z + 75, -i * .032f) : null;
+    Corte.Oclusor[] barreiras = i % 4 != 0 ? Array.Empty<Corte.Oclusor>() :
+        new[] { new Corte.Oclusor(new Vector3(x, 3f, z),
+            new Bounds(new Vector3(x + 7f, 4f, z + 22f), new Vector3(28f, 13f, 7f))) };
+    atual.Atualizar(vistaA, vistaB, barreiras);
+    previo.Atualizar(vistaA, vistaB, barreiras);
+    if (dupla) { antesP2 += previo.TestesDePlano; depoisP2 += atual.TestesDePlano; }
+    else { antesSolo += previo.TestesDePlano; depoisSolo += atual.TestesDePlano; }
+    Exigir(atual.Ocultos == previo.Ocultos, "quantidade idêntica à prova sem máscara");
+    for (int j = 0; j < novaSerie.Length; j++)
+        Exigir(novaSerie[j].Oculta == antigaSerie[j].Oculta, "visibilidade idêntica à prova sem máscara");
+}
+Exigir(depoisSolo < antesSolo && depoisP2 < antesP2, "menos planos examinados solo e em dupla");
+Console.WriteLine($"Planos provados: solo {antesSolo} → {depoisSolo}; dupla {antesP2} → {depoisP2}. Sem alterar a visibilidade.");
 Streaming.Verificar(Exigir);
 Console.WriteLine($"Quadras: {checks} verificações; {bytes} bytes em 1000 passagens estáveis (.NET, sem renderização).");
 

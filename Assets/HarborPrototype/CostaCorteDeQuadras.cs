@@ -10,6 +10,7 @@ namespace CostaLivre
     {
         internal const int Minimo = 48;
         private const float Borda = 3f, Retencao = 6f;
+        private const int TodosOsPlanos = (1 << 6) - 1;
 
         internal sealed class Quadra
         {
@@ -48,6 +49,19 @@ namespace CostaLivre
         internal int Total { get; private set; }
         internal int Ocultos { get; private set; }
         internal int TestesDeQuadra { get; private set; }
+
+#if COSTA_BANCO_FRUSTUM
+        internal int TestesDePlano { get; private set; }
+        internal bool SemMascaraParaBanco { get; set; }
+#endif
+
+        [System.Diagnostics.Conditional("COSTA_BANCO_FRUSTUM")]
+        private void ContarPlano()
+        {
+#if COSTA_BANCO_FRUSTUM
+            TestesDePlano++;
+#endif
+        }
 
         internal CostaCorteDeQuadras(Action<T, bool> ocultar) => this.ocultar = ocultar;
 
@@ -253,29 +267,70 @@ namespace CostaLivre
             return true;
         }
 
-        private static bool Fora(in Bounds b, PlanoDeCorte[] planos, float margem)
+        private bool Fora(in Bounds b, PlanoDeCorte[] planos, float margem, int mascara)
         {
+            if (mascara == 0) return false;
             var c = b.center;
             var e = b.extents;
-            for (int i = 0; i < planos.Length; ++i)
+            for (int i = 0; mascara != 0; ++i, mascara >>= 1)
             {
+                if ((mascara & 1) == 0) continue;
                 ref readonly PlanoDeCorte plano = ref planos[i];
                 Vector3 n = plano.Absoluta;
                 float r = n.x * e.x + n.y * e.y + n.z * e.z;
+                ContarPlano();
                 if (Vector3.Dot(plano.Normal, c) + plano.Distancia + r < -margem) return true;
             }
             return false;
         }
 
-        private bool Rejeitar(in Bounds caixa, float margem, bool dupla,
+        private bool ExaminarSetor(in Bounds b, PlanoDeCorte[] planos, out int mascara)
+        {
+            mascara = TodosOsPlanos;
+#if COSTA_BANCO_FRUSTUM
+            if (SemMascaraParaBanco) return Fora(b, planos, Retencao, mascara);
+#endif
+            var c = b.center;
+            var e = b.extents;
+            // Em caixas fora da escala das cidades, use a prova original de
+            // cada quadra: não supor precisão dos float em coordenadas gigantes.
+            if (Math.Abs(c.x) + e.x >= 16384f || Math.Abs(c.y) + e.y >= 16384f ||
+                Math.Abs(c.z) + e.z >= 16384f)
+                return Fora(b, planos, Retencao, mascara);
+            for (int i = 0; i < planos.Length; ++i)
+            {
+                ref readonly PlanoDeCorte plano = ref planos[i];
+                Vector3 n = plano.Absoluta;
+                float r = n.x * e.x + n.y * e.y + n.z * e.z;
+                float d = Vector3.Dot(plano.Normal, c) + plano.Distancia;
+                ContarPlano();
+                if (d + r < -Retencao)
+                {
+                    // Sem usado para a prova dos irmãos na outra vista;
+                    // preserve a prova por quadra, sem novos atalhos nessas bordas.
+                    mascara = TodosOsPlanos;
+                    return true;
+                }
+                // O canto mais próximo do exterior da faixa já está dentro
+                // até com a margem MENOR da histerese. 5 cm de segurança
+                // para os arredondamentos da união AABB (mapa < 16 km).
+                if (d - r > -Borda + .05f) mascara &= ~(1 << i);
+            }
+            return false;
+        }
+
+        private bool Rejeitar(in Bounds caixa, float margem, bool dupla, int planosA, int planosB,
             ReadOnlySpan<Oclusor> a, ReadOnlySpan<Oclusor> b) =>
-            (Fora(caixa, ultimaA, margem) || Escondido(caixa, a)) &&
-            (!dupla || Fora(caixa, ultimaB, margem) || Escondido(caixa, b));
+            (Fora(caixa, ultimaA, margem, planosA) || Escondido(caixa, a)) &&
+            (!dupla || Fora(caixa, ultimaB, margem, planosB) || Escondido(caixa, b));
 
         internal void Atualizar(Plane[] a, Plane[] b = null,
             ReadOnlySpan<Oclusor> barreirasA = default, ReadOnlySpan<Oclusor> barreirasB = default)
         {
             TestesDeQuadra = 0;
+#if COSTA_BANCO_FRUSTUM
+            TestesDePlano = 0;
+#endif
             if (barreirasA.Length > MaxOclusoresPorVista) barreirasA = default;
             if (b == null || barreirasB.Length > MaxOclusoresPorVista) barreirasB = default;
             if (corteValido && ultimaDupla == (b != null) && MesmaVista(a, ultimaA) &&
@@ -293,7 +348,20 @@ namespace CostaLivre
             foreach (var setor in setores.Values)
             {
                 if (setor.Total == 0) continue;
-                bool fora = Rejeitar(setor.Caixa, Retencao, b != null, barreirasA, barreirasB);
+                int planosB = TodosOsPlanos;
+                bool foraA = ExaminarSetor(setor.Caixa, ultimaA, out int planosA) ||
+                    Escondido(setor.Caixa, barreirasA);
+                bool foraB = false;
+                if (b != null
+#if COSTA_BANCO_FRUSTUM
+                    && (!SemMascaraParaBanco || foraA)
+#endif
+                    )
+                {
+                    bool frustumB = ExaminarSetor(setor.Caixa, ultimaB, out planosB);
+                    foraB = foraA && (frustumB || Escondido(setor.Caixa, barreirasB));
+                }
+                bool fora = foraA && (b == null || foraB);
                 if (fora && setor.Rejeitado) continue;
                 setor.Rejeitado = fora;
                 foreach (var quadra in setor.Quadras.Values)
@@ -309,7 +377,7 @@ namespace CostaLivre
                             quadra.Caixa.Equals(setor.Caixa)) continue;
                     }
                     float margem = quadra.Oculta ? Borda : Retencao;
-                    Mudar(quadra, fora || Rejeitar(quadra.Caixa, margem, b != null, barreirasA, barreirasB));
+                    Mudar(quadra, fora || Rejeitar(quadra.Caixa, margem, b != null, planosA, planosB, barreirasA, barreirasB));
                 }
             }
             barreirasA.CopyTo(oclusoresA);

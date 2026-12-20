@@ -358,3 +358,7 @@
 - Carros próximos e prévias no desktop em Médio ou acima ganham verniz perolado dependente do ângulo, prismas nas ópticas, frisos de borracha e materiais de cabine.
 - Os 36 mapas oficiais HD/Ultra não têm duplicatas. A recompressão verificou os pixels e reduziu em 20.162.362 bytes o espaço dos PNGs. Mesma instalação, sem pacote separado.
 - Windows/Linux filtram resíduos comprovadamente exclusivos de autoria/depuração. O CI registra os 20 maiores arquivos. A auditoria de mídia não encontrou vídeos para converter; não alterou os loops de motor. [Detalhes](docs/litoral-e-tamanho.md).
+
+## Janelas habitadas e expressão do elenco
+- Oito composições de apartamento e três agendas por janela, no mesmo material de fachada e sem luzes físicas novas. Vitrines mantêm a apresentação original. [Janelas](docs/janelas-habitadas.md).
+- Calado, Lia, Duda, Rui, Rafa e Varela recebem detalhes próprios de rosto, cabelo e figurino conforme aparecem nas cenas; reações refinadas de escuta preservam o envelope de voz do falante. [Aceite no Player](docs/rostos-e-janelas-qa.md).

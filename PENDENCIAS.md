@@ -252,3 +252,6 @@
 ## Player: paisagem e tamanho da distribuição
 - Conferir vistas da rodovia, mirante, mosaicos, dois litorais e pintura/cabine dos veículos em Player real e em tela dividida.
 - Comparar os inventários de Windows/Linux com a #113. Economia já medida nos PNGs isolados; redução líquida da instalação/download e aparência no Player ainda não verificadas. [Roteiro](docs/litoral-e-tamanho.md).
+
+## Player: janelas e elenco principal
+- Conferir as janelas após escurecer em solo, tela dividida e horário sincronizado online; verificar importação dos rostos, mistura de expressões, dublagem, opção Reduzir movimento e saída de cena. [Roteiro](docs/rostos-e-janelas-qa.md).

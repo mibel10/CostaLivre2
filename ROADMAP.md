@@ -107,3 +107,6 @@ Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, g
 ## Extra: litoral e distribuição desktop
 - Mirante e três vistas da rodovia, mosaicos urbanos, mar com espuma e luar e acabamento de veículos.
 - Recompressão de mapas HD/Ultra sem perdas, limpeza de resíduos de autoria e medição do tamanho instalado. [Roteiro](docs/litoral-e-tamanho.md).
+
+## Extra: janelas habitadas e expressão do elenco
+- Apartamentos com interiores e agendas de iluminação, além de figurino e linguagem facial própria no elenco principal. [Roteiro no Player](docs/rostos-e-janelas-qa.md).

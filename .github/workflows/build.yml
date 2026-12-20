@@ -261,11 +261,29 @@ jobs:
         if: matrix.platform == 'Xbox'
         run: ./build.ps1 -Target xbox -PackageOnly
 
+      - name: Preparar recompressão sem perdas para desktop
+        if: matrix.platform == 'Windows' || matrix.platform == 'Linux'
+        id: desktop_png_tools
+        shell: bash
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          deps=$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP indisponível}/costalivre-png-deps.XXXXXXXX")
+          if python3 -m pip install --target "$deps" --no-cache-dir --disable-pip-version-check \
+              --no-deps --only-binary=:all: --require-hashes --timeout 8 --retries 0 \
+              -r "Tools/QA/Pacotes/requirements-png.txt" && \
+              PYTHONPATH="$deps" python3 -c 'from PIL import Image; Image.init()'; then
+            printf 'path=%s\n' "$deps" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' '::warning::Editor PNG opcional indisponível; o pacote usará as texturas originais.'
+          fi
+
       - name: Conferir arquivos e preparar download
         shell: bash
         id: package
         env:
           PLATFORM: ${{ matrix.platform }}
+          COSTA_DEPS_PNG: ${{ steps.desktop_png_tools.outputs.path }}
         run: |
           # No Linux o cache de ferramentas foi liberado; use o Python do sistema.
           if [[ "$PLATFORM" == "Xbox" ]]; then
@@ -283,7 +301,11 @@ jobs:
                 --output "$pasta_desktop/$grupo.zip" "$url"
             done
             player_desktop="$pasta_desktop/player"
-            python3 "$script" incluir "$PLATFORM" "Builds/$PLATFORM" "$player_desktop" \
+            otimizacao=()
+            if [[ -n "${COSTA_DEPS_PNG:-}" ]]; then
+              otimizacao+=(--recomprimir-pngs)
+            fi
+            PYTHONPATH="${COSTA_DEPS_PNG:-}" python3 "$script" incluir "${otimizacao[@]}" "$PLATFORM" "Builds/$PLATFORM" "$player_desktop" \
               "$pasta_desktop/CL2-HD.zip" "$pasta_desktop/CL2-ULTRA.zip"
             rm -f -- "$pasta_desktop/CL2-HD.zip" "$pasta_desktop/CL2-ULTRA.zip"
             python3 "Tools/QA/Pacotes/higienizar_desktop.py" "$PLATFORM" "$player_desktop"

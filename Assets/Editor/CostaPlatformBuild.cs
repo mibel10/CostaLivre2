@@ -57,6 +57,8 @@ namespace CostaLivre.Editor
                 throw new InvalidOperationException($"Unity build support for {target} is unavailable.");
 
             string[] scenes = CostaCenasDoBuild.Habilitadas();
+            bool desktop = target == BuildTarget.StandaloneWindows64 || target == BuildTarget.StandaloneLinux64;
+            if (desktop) CostaCenasDoBuild.ExigirCenasDesktop(scenes);
 
             string output = ensaio ? null : Environment.GetEnvironmentVariable("COSTA_BUILD_OUTPUT");
             output = Path.GetFullPath(string.IsNullOrWhiteSpace(output) ? defaultOutput : output);
@@ -84,7 +86,7 @@ namespace CostaLivre.Editor
                     scenes = scenes,
                     target = target,
                     locationPathName = output,
-                    options = BuildOptions.None,
+                    options = desktop ? BuildOptions.DetailedBuildReport : BuildOptions.None,
                     extraScriptingDefines = ensaio ? new[] { "COSTA_ENSAIO_ANDROID" } : StripCrossCompiledStp
                         ? new[] { "COSTA_STP_NO_DIRECT3D" } : Array.Empty<string>()
                 });
@@ -94,6 +96,13 @@ namespace CostaLivre.Editor
                 if (report.summary.result != BuildResult.Succeeded)
                     throw new InvalidOperationException(
                         $"{target} build {report.summary.result} ({report.summary.totalErrors} errors, {report.summary.totalWarnings} warnings) at {output}.");
+
+                if (desktop)
+                    foreach (var pacote in report.packedAssets)
+                        foreach (var asset in pacote.contents)
+                            if (CostaCenasDoBuild.SoParaAutoria(asset.sourceAssetPath))
+                                throw new InvalidOperationException(
+                                    $"Build desktop contém material só de autoria: {asset.sourceAssetPath} em {pacote.shortPath}.");
 
                 Debug.Log($"{target} build saved at {output} ({report.summary.totalWarnings} warnings, {report.summary.totalTime}).");
             }

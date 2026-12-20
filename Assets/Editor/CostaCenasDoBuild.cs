@@ -17,6 +17,25 @@ namespace CostaLivre.Editor
             caminho => AssetDatabase.LoadAssetAtPath<SceneAsset>(caminho) != null);
 #endif
 
+        internal static void ExigirCenasDesktop(string[] cenas)
+        {
+            // Uma cena nova de produção precisa entrar declaradamente nesta lista;
+            // nunca publicar uma cena extra só porque foi marcada no Inspector.
+            if (cenas.Length != 1 || cenas[0] != Inicial)
+                throw new InvalidOperationException("Build desktop: apenas HarborRun está autorizada a sair no Player.");
+        }
+
+        internal static bool SoParaAutoria(string caminho)
+        {
+            if (string.IsNullOrEmpty(caminho)) return false;
+            string p = caminho.Replace('\\', '/');
+            return p.Equals("Assets/Scenes/SampleScene.unity", StringComparison.OrdinalIgnoreCase) ||
+                p.Equals("Assets/Readme.asset", StringComparison.OrdinalIgnoreCase) ||
+                p.StartsWith("Assets/TutorialInfo/", StringComparison.OrdinalIgnoreCase) ||
+                p.StartsWith("Assets/Editor/", StringComparison.OrdinalIgnoreCase) ||
+                p.StartsWith("Assets/_Project/Editor/", StringComparison.OrdinalIgnoreCase);
+        }
+
         // Não filtrar a primeira cena com erro: a próxima pode ser apenas um
         // cenário de autoria. Nunca reordenar os índices de cenas no build.
         internal static string[] Validar(IEnumerable<string> caminhos, Func<string, bool> existe)

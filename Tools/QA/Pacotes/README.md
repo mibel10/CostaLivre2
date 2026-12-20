@@ -45,3 +45,25 @@ do arquivo entregue. Mídia dentro dos arquivos da Unity fica no total geral.
 `--duplicados` compara conteúdo de mesmo tamanho no ZIP simples ou em uma
 pasta, sem alterar o pacote. A lista não autoriza apagar arquivos que apesar
 dos mesmos bytes sejam exigidos por caminhos diferentes.
+
+## Higiene do Player desktop
+
+A compilação de Windows e Linux só aceita a cena HarborRun e impede que
+material comprovadamente exclusivo de autoria apareça no BuildReport
+(por exemplo, a cena de exemplo e as instruções visuais do editor). A
+pasta histórica `HarborPrototype` é conteúdo de produção, não um protótipo
+descartável. `SampleSceneProfile.asset`, apesar do nome, é dependência
+dos perfis URP: não é descartado.
+
+No CI, `higienizar_desktop.py` opera apenas na cópia de preparação,
+depois de preparar os pacotes gráficos, e verifica novamente o
+executável x64, o motor, o Mono e os dados essenciais. Remove pelos nomes
+reservados do Unity somente pastas de backup/símbolos do build; só
+considera remover pastas genéricas do editor se a mesma raiz contiver
+os três marcadores de checkout Unity. Não recorta por extensão, não mexe
+nos contêineres serializados e não remove licenças, arquivos dos pacotes
+gráficos ou recursos de execução. O log mostra os bytes realmente
+retirados na cópia; zero é um resultado válido para uma build já limpa.
+
+- Fixture desktop: `cd Tools/QA/Pacotes && python3 -B -m unittest test_pacotes`
+- Contrato de cenas e autoria: `dotnet run --project Tools/QA/Cenas`

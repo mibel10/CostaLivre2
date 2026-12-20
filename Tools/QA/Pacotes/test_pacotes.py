@@ -15,6 +15,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import validar
+import higienizar_desktop
 
 
 def elf(arm=False):
@@ -157,6 +158,58 @@ class Pacotes(unittest.TestCase):
             validar.validar(self.raiz, 'Linux')
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'Etapa Bash do GitHub Actions Linux')
+    def test_higiene_exclui_apenas_sobras_reconhecidas(self):
+        for alvo in ('Windows', 'Linux'):
+            with self.subTest(alvo=alvo):
+                self.desktop(alvo)
+                origem = self.raiz / alvo
+                streaming = Path('CostaLivre2_Data/StreamingAssets')
+                manter = {
+                    streaming / 'CL2-HD/textures/orla_asfalto_albedo.png': b'textura HD',
+                    streaming / 'CL2-ULTRA/manifest.txt': b'manifesto Ultra',
+                    streaming / 'costa-font-notice.txt': b'aviso',
+                    streaming / 'costa-launcher-join-v1.txt': b'integracao',
+                    Path('CostaLivre2_Data/Resources/unity_builtin_extra'): b'motor',
+                    Path('CostaLivre2_Data/Managed/UnityEngine.CoreModule.dll'): b'biblioteca',
+                    Path('CostaLivre2_Data/Plugins/x86_64/burst.dll'): b'plugin',
+                    Path('Tools/runtime-sdk.dat'): b'dado de um modulo',
+                    Path('Licenses/LICENSE.txt'): b'licenca',
+                }
+                remover = {
+                    Path(higienizar_desktop.DEBUG_UNITY[0]) / 'Assembly-CSharp.cpp': b'fonte',
+                    Path(higienizar_desktop.DEBUG_UNITY[1]) / 'map.pdb': b'simbolos',
+                    **{streaming / m: b'checkout' for m in higienizar_desktop.MARCADORES},
+                    streaming / 'Tools/QA/dub.txt': b'teste',
+                }
+                for p, dados in (manter | remover).items():
+                    self.gravar(origem / p, dados)
+                staging = self.raiz / f'Staging-{alvo}'
+                shutil.copytree(origem, staging)
+                pasta_reservada = staging / higienizar_desktop.DEBUG_UNITY[0]
+                pasta_reservada.chmod(0o555)
+                saida = subprocess.run([sys.executable, '-B', higienizar_desktop.__file__, alvo, str(staging)],
+                                       text=True, capture_output=True, timeout=20)
+                self.assertEqual(saida.returncode, 0, saida.stderr)
+                self.assertIn(f"{sum(map(len, remover.values()))} bytes removidos.", saida.stdout)
+                for p, dados in manter.items():
+                    self.assertEqual((staging / p).read_bytes(), dados)
+                for p, dados in remover.items():
+                    self.assertFalse((staging / p).exists(), p)
+                    self.assertEqual((origem / p).read_bytes(), dados)
+                validar.desktop(staging, alvo)
+                self.assertEqual(higienizar_desktop.limpar(staging, alvo), [])
+
+    @unittest.skipIf(sys.platform == 'win32', 'Link sem privilégio em runner Unix')
+    def test_higiene_nao_segue_link_nem_apaga_alvo_externo(self):
+        self.desktop('Linux')
+        pasta = self.raiz / 'Linux'
+        externo = self.raiz / 'Externo'
+        self.gravar(externo / 'fixture.bin', b'original')
+        (pasta / higienizar_desktop.DEBUG_UNITY[0]).symlink_to(externo, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'link'):
+            higienizar_desktop.limpar(pasta, 'Linux')
+        self.assertEqual((externo / 'fixture.bin').read_bytes(), b'original')
+
     def test_workflow_linux_empacota_builds_sem_escrita(self):
         if os.geteuid() == 0:
             self.skipTest('A reprodução de permissão exige usuário sem privilégios')
@@ -164,8 +217,13 @@ class Pacotes(unittest.TestCase):
         builds = self.raiz / 'Builds'
         builds.mkdir()
         (self.raiz / 'Linux').rename(builds / 'Linux')
+        player = builds / 'Linux'
+        sobra = Path(higienizar_desktop.DEBUG_UNITY[1]) / 'debug.txt'
+        self.gravar(player / sobra, b'nao distribuir')
         builds.chmod(0o555)
+        player.chmod(0o555)
         self.addCleanup(builds.chmod, 0o755)
+        self.addCleanup(player.chmod, 0o755)
         self.assertFalse(os.access(builds, os.W_OK))
         temporario = self.raiz / 'Temporários do runner'
         temporario.mkdir()
@@ -177,7 +235,32 @@ class Pacotes(unittest.TestCase):
         verificador = self.raiz / 'Tools/QA/Pacotes/validar.py'
         verificador.parent.mkdir(parents=True)
         shutil.copyfile(validar.__file__, verificador)
-        env = dict(os.environ, PLATFORM='Linux', RUNNER_TEMP=str(temporario), GITHUB_OUTPUT=str(saida))
+        shutil.copyfile(higienizar_desktop.__file__, verificador.with_name('higienizar_desktop.py'))
+        # Os ZIPs reais e a recompressão têm validação própria. Aqui simulamos
+        # só essa fronteira e executamos o Bash, o filtro e o tar reais.
+        script_pacotes = verificador.with_name('incluir-graficos-desktop.py')
+        script_pacotes.write_text(dedent('''
+            import shutil, sys
+            from pathlib import Path
+            if sys.argv[1] == "url":
+                print("https://example.invalid/" + sys.argv[2])
+            else:
+                args = [a for a in sys.argv[2:] if not a.startswith("--")]
+                _, origem, destino, hd, ultra = args
+                assert Path(hd).read_bytes() == Path(ultra).read_bytes() == b"fixture"
+                shutil.copytree(origem, destino)
+                dados = Path(destino) / "CostaLivre2_Data/StreamingAssets"
+                for grupo in ("CL2-HD", "CL2-ULTRA"):
+                    (dados / grupo).mkdir(parents=True)
+                    (dados / grupo / "manifest.txt").write_bytes(b"fixture")
+        '''))
+        bin_sim = self.raiz / 'bin-sim'
+        bin_sim.mkdir()
+        curl = bin_sim / 'curl'
+        curl.write_text('#!/usr/bin/env bash\nwhile [[ "$1" != --output ]]; do shift; done\nprintf fixture >"$2"\n')
+        curl.chmod(0o700)
+        env = dict(os.environ, PLATFORM='Linux', RUNNER_TEMP=str(temporario), GITHUB_OUTPUT=str(saida),
+                   PATH=str(bin_sim) + os.pathsep + os.environ['PATH'])
         args = ['bash', '-e', '-o', 'pipefail', '-c', etapa]
         ok = subprocess.run(args, cwd=self.raiz, env=env, text=True, capture_output=True, timeout=20)
         self.assertEqual(ok.returncode, 0, ok.stderr)
@@ -191,6 +274,12 @@ class Pacotes(unittest.TestCase):
             self.assertEqual(tar.extractfile(exe).read(), elf())
             self.assertEqual(tar.extractfile('./UnityPlayer.so').read(), elf())
             self.assertEqual(tar.extractfile('./CostaLivre2_Data/globalgamemanagers').read(), b'x')
+
+            self.assertEqual(tar.extractfile('./CostaLivre2_Data/StreamingAssets/CL2-HD/manifest.txt').read(), b'fixture')
+            self.assertEqual(tar.extractfile('./CostaLivre2_Data/StreamingAssets/CL2-ULTRA/manifest.txt').read(), b'fixture')
+            self.assertNotIn('./' + sobra.as_posix(), tar.getnames())
+        self.assertEqual((player / sobra).read_bytes(), b'nao distribuir')
+        self.assertFalse(os.access(player, os.W_OK))
 
         # Se o destino não existe, o workflow deve falhar sem publicar caminho.
         saida.unlink()

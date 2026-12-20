@@ -117,5 +117,22 @@ Recusar(inicial, "ausente");
 Recusar(inicial, " ");
 Recusar(inicial, "A", "a");
 
+CostaCenasDoBuild.ExigirCenasDesktop(new[] { inicial });
+Exigir(true, "Cena de produção desktop autorizada");
+foreach (var casos in new[] { new[] { inicial, "Assets/Scenes/SampleScene.unity" }, Array.Empty<string>() })
+{
+    bool recusada = false;
+    try { CostaCenasDoBuild.ExigirCenasDesktop(casos); }
+    catch (InvalidOperationException) { recusada = true; }
+    Exigir(recusada, "Desktop recusa cenas fora da lista");
+}
+foreach (string caminho in new[] { "Assets/Scenes/SampleScene.unity", @"Assets\TutorialInfo\Icons\URP.png",
+    "Assets/Readme.asset", "Assets/Editor/Guia.asset", "Assets/_Project/Editor/Demo.prefab" })
+    Exigir(CostaCenasDoBuild.SoParaAutoria(caminho), "Asset de autoria impedido");
+foreach (string caminho in new[] { inicial, "Assets/HarborPrototype/Resources/Harbor/Walker.fbx",
+    "Assets/Settings/Ambientes/SampleSceneProfile.asset", "Assets/Textures/EditorPlaza.png",
+    "Packages/com.unity.render-pipelines.core/Runtime/RuntimeResources.asset", null })
+    Exigir(!CostaCenasDoBuild.SoParaAutoria(caminho), "Asset usado ou dependência de execução preservado");
+
 HarborRun.TestarAdaptador(Exigir);
 Console.WriteLine($"{testes} verificações de ciclo de cena passaram, incluindo 500 ciclos completos (.NET).");

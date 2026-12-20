@@ -286,6 +286,7 @@ jobs:
             python3 "$script" incluir "$PLATFORM" "Builds/$PLATFORM" "$player_desktop" \
               "$pasta_desktop/CL2-HD.zip" "$pasta_desktop/CL2-ULTRA.zip"
             rm -f -- "$pasta_desktop/CL2-HD.zip" "$pasta_desktop/CL2-ULTRA.zip"
+            python3 "Tools/QA/Pacotes/higienizar_desktop.py" "$PLATFORM" "$player_desktop"
           fi
           case "$PLATFORM" in
             Android) echo "path=Builds/Android/CostaLivre2.apk" >> "$GITHUB_OUTPUT" ;;

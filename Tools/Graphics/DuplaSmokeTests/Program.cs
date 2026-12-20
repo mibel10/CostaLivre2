@@ -57,6 +57,25 @@ foreach (int preset in new[] { 3, 4 })
     Check(Shader.GetGlobalVector(id) == Vector4.zero, "buffer cessa ao fim da câmera");
 }
 
+p1.transform.position=new Vector3(63f,2f,66f);
+optica.Atualizar(p1,true,4,0,.85f,false,false);
+Check(Perfil(p1).x==0 && CostaSsrPisoFeature.CameraDoPiso==null, "SSR começa desligado");
+optica.Atualizar(p1,true,3,1,.85f,false,false,pedirSsr:true);
+Check(Perfil(p1).x==1 && CostaSsrPisoFeature.CameraDoPiso==p1 && Perfil(p2).x==0,
+    "SSR recebe só a câmera principal em Alto");
+Shader.SetGlobalFloat(CostaSsrPisoFeature.Pronto,1f);
+_ = Perfil(p1);
+Check(Shader.GetGlobalFloat(CostaSsrPisoFeature.Pronto)==0, "buffer anterior nunca alimenta próximo quadro");
+optica.Atualizar(p1,Ligacoes.JogoOptico(p2),4,0,.85f,false,false,pedirSsr:true);
+Check(Perfil(p1).x==0 && CostaSsrPisoFeature.CameraDoPiso==null, "split desarma SSR");
+optica.Atualizar(p1,true,4,0,.12f,false,false,pedirSsr:true);
+Check(Perfil(p1).x==0 && CostaSsrPisoFeature.CameraDoPiso==null, "seco não arma SSR");
+CostaSsrPisoFeature.Disponivel=false;
+optica.Atualizar(p1,true,4,0,.85f,false,false,pedirSsr:true);
+Check(Perfil(p1).x==0 && CostaSsrPisoFeature.CameraDoPiso==null, "hardware sem suporte usa ambiente");
+CostaSsrPisoFeature.Disponivel=true;
+p1.transform.position=new Vector3(78f,2f,40f);
+
 // Sair de um perfil aceito deve soltar só a requisição da óptica,
 // antes de consultar geometria ou memória que não fazem falta no celular.
 CostaEntradasDaCamera.Definir(p1, CostaEntradasDaCamera.Fonte.Clima, true, false);

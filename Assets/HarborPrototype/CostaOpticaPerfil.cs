@@ -9,6 +9,8 @@ namespace CostaLivre
 
         internal static bool AceitaPerfil(int preset, int pressao) => preset >= 3 && pressao < 2;
         internal static bool PerfilCompleto(int preset, int pressao) => preset >= 4 && pressao == 0;
+        internal static bool AceitaSsr(int preset, int pressao, float umidade) =>
+            AceitaPerfil(preset, pressao) && umidade > .20f;
         internal static bool AceitaMemoria(int ram) => ram >= 6000;
         internal static bool AceitaVideo(int shaderLevel, int vram) => shaderLevel >= 45 && vram >= 3000;
 
@@ -18,11 +20,8 @@ namespace CostaLivre
             Efeitos perfil = Efeitos.Nenhum;
             if (agua) perfil |= Efeitos.Agua;
             if (comVidro) perfil |= Efeitos.Vidros;
-            if (PerfilCompleto(preset, pressao))
-            {
-                if (poca) perfil |= Efeitos.Pocas;
-                if (calor) perfil |= Efeitos.Calor;
-            }
+            if (poca) perfil |= Efeitos.Pocas;
+            if (PerfilCompleto(preset, pressao) && calor) perfil |= Efeitos.Calor;
             return perfil;
         }
 

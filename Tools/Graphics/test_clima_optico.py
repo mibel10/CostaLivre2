@@ -28,7 +28,7 @@ class ClimaOptico(unittest.TestCase):
         self.assertEqual(malha.count("CostaEntregaOrla.CorDaColeta"), 2)
         self.assertIn("colors32 = cores", malha)
         self.assertIn("largura, comprimento, default);", malha)
-        self.assertEqual(PUDDLE.count("HLSLPROGRAM"), 1)
+        self.assertEqual(PUDDLE.count("HLSLPROGRAM"), 2)
         self.assertIn("input.placa.a > .5h", PUDDLE)
         faixa_cor = PUDDLE.split("if (input.placa.a > .5h)")[1].split("}")[0]
         self.assertNotIn("Sample", faixa_cor)

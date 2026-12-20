@@ -2131,10 +2131,12 @@ namespace CostaLivre
                     oclusao = L("Paused", "Pausada");
                 else if (pedido == 2 && ativa == 1)
                     oclusao = L("Soft (limited)", "Suave (limite)");
-                if (MenuButton(new Rect(options, y + 289, 240, 29),
-                    L("Ambient occlusion", "Oclusão ambiente") + " · " + oclusao, pedido > 0, true, 7874))
+                if (MenuButton(new Rect(options, y + 289, CostaPacoteHd.Plataforma ? 125 : 240, 29),
+                    L("Occlusion", "Oclusão") + " · " + oclusao, pedido > 0, true, 7874))
                     graphics.AlterarOclusao();
             }
+            if (!MenuSimplificado && CostaPacoteHd.Plataforma)
+                BotaoSsrPiso(new Rect(options + 128, y + 289, 134, 29));
         }
 
         private void DrawGraphicsDiagnostics(float x, float y)

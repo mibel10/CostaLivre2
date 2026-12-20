@@ -14,8 +14,11 @@ Shader "CostaLivre/MarcasDeRua"
             #pragma fragment Frag
             #pragma target 3.0
             #pragma multi_compile_fog
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "CostaOpticaTela.hlsl"
+            #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _ChuvaNaRua;
@@ -77,15 +80,18 @@ Shader "CostaLivre/MarcasDeRua"
                         {
                             float3 olho = _WorldSpaceCameraPos - i.mundo;
                             float d = length(olho);
-                            UNITY_BRANCH if (d > .12 && d < 32)
+                            UNITY_BRANCH if (d > .12 && d < 36)
                             {
+                                float3 direcao = reflect(-olho / d,float3(0,1,0));
+                                float2 tela = GetNormalizedScreenSpaceUV(i.pos);
+                                half3 sonda = GlossyEnvironmentReflection(direcao,i.mundo,
+                                    lerp(.32h,.12h,chuva),1.0h,tela);
+                                if (all(isfinite(sonda))) agua = lerp(agua,sonda,.41h * reflexo);
                                 half3 cor;
                                 half peso;
-                                CostaReflexoDeTela(i.mundo + float3(0,.048,0), reflect(-olho / d,float3(0,1,0)),d,cor,peso);
+                                CostaLerPisoMeia(i.pos,cor,peso);
                                 UNITY_BRANCH if (peso > 0.0h)
                                 {
-                                    // Dissolver o reflexo de tela na tonalidade
-                                    // de ambiente antes de chegar à poça rasa.
                                     half transicao = smoothstep(.22h, .32h, aguaVisivel) *
                                         smoothstep(.035h, .090h, reflexo);
                                     agua = lerp(agua,cor,peso * reflexo * .88h * transicao);
@@ -123,6 +129,60 @@ Shader "CostaLivre/MarcasDeRua"
                         gasto * (1 - smoothstep(.86,1,max(a.x,a.y))));
                 }
                 return half4(MixFog(marca.rgb, i.fatores.x),marca.a * i.fatores.z);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Asfalto SSR meia resolução"
+            Tags { "LightMode"="CostaSsrPiso" }
+            ZWrite Off ZTest Always Cull Back
+            Blend One OneMinusSrcAlpha
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma only_renderers d3d11 metal vulkan glcore
+            #pragma vertex CostaVert
+            #pragma fragment CostaFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "CostaOpticaTela.hlsl"
+            #include "CostaAmbienteSuperficie.hlsl"
+            #include "CostaSsrMeia.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float _ChuvaNaRua;
+            CBUFFER_END
+            struct Entrada { float3 pos : POSITION; float2 uv : TEXCOORD0; float2 tipo : TEXCOORD1; };
+            struct Saida
+            {
+                float4 tela : SV_POSITION;
+                float3 mundo : TEXCOORD0;
+                float2 uv : TEXCOORD1;
+                nointerpolation float tipo : TEXCOORD2;
+            };
+            Saida CostaVert(Entrada v)
+            {
+                Saida s;
+                s.mundo = TransformObjectToWorld(v.pos);
+                s.tela = TransformWorldToHClip(s.mundo);
+                s.uv = v.uv * 2.0 - 1.0;
+                s.tipo = v.tipo.x;
+                return s;
+            }
+            half4 CostaFrag(Saida i) : SV_Target
+            {
+                // Células molhadas apenas. Sombras, marcas de pneu e tinta
+                // pertencem à mesma malha, mas nunca emitem SSR.
+                clip(i.tipo - .5);
+                clip(1.499 - i.tipo);
+                half filme = _ChuvaNaRua;
+                UNITY_BRANCH if (_CostaAguaRegional.x > 0.0h)
+                    filme = max(filme, _CostaAguaRegional.x * CostaFrenteDeAgua(i.mundo.xz));
+                half chuva = smoothstep(.24,.95,filme);
+                float2 p = i.uv;
+                float r = dot(p,p) + .106 * sin(p.y * 11 + p.x * 6) + .074 * sin(p.x * 17 - p.y * 4);
+                half area = 1 - smoothstep(.63 * chuva, .08 + .73 * chuva, r);
+                half angulo = 1.0h - saturate(GetWorldSpaceNormalizeViewDir(i.mundo).y);
+                return CostaTracarPisoMeia(i.tela,i.mundo,area * chuva,angulo * angulo);
             }
             ENDHLSL
         }

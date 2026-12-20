@@ -23,6 +23,7 @@ Shader "CostaLivre/CoastalPuddle"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "CostaOpticaTela.hlsl"
+            #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half _Molhado;
@@ -118,23 +119,18 @@ Shader "CostaLivre/CoastalPuddle"
                     UNITY_BRANCH if (_CostaOpticaTela.x > .5h && CostaOpticaEstaCamera() &&
                         aguaVisivel > .14h && fresnel > .035h && direcao.y > .015h)
                     {
-                        float distancia = length(_WorldSpaceCameraPos - input.positionWS);
-                        UNITY_BRANCH if (distancia < 36)
+                        half3 corVisivel;
+                        half peso;
+                        CostaLerPisoMeia(input.positionCS, corVisivel, peso);
+                        UNITY_BRANCH if (peso > 0.0h)
                         {
-                            half3 corVisivel;
-                            half peso;
-                            CostaReflexoDeTela(input.positionWS + float3(0,.050,0), direcao, distancia, corVisivel, peso);
-                            UNITY_BRANCH if (peso > 0.0h)
-                            {
-                                // O traçado só nasce na área original. A mistura
-                                // chega suavemente ao peso cheio na borda e em
-                                // ângulos rasantes, inclusive nas ondas de chuva.
-                                half margemDaOnda = (half)(.09 * nitidez * chuva);
-                                half transicao = smoothstep(.14h, .24h, aguaVisivel) *
-                                    smoothstep(.035h, .090h, fresnel) *
-                                    smoothstep(.015h, .065h + margemDaOnda, direcao.y);
-                                reflexo = lerp(reflexo, corVisivel, peso * .91h * transicao);
-                            }
+                            // As ondulações permanecem suaves sobre o reflexo
+                            // plano. Nas bordas, ângulo e máscara voltam à sonda.
+                            half margemDaOnda = (half)(.09 * nitidez * chuva);
+                            half transicao = smoothstep(.14h, .24h, aguaVisivel) *
+                                smoothstep(.035h, .090h, fresnel) *
+                                smoothstep(.015h, .065h + margemDaOnda, direcao.y);
+                            reflexo = lerp(reflexo, corVisivel, peso * .91h * transicao);
                         }
                     }
                 #endif
@@ -160,6 +156,52 @@ Shader "CostaLivre/CoastalPuddle"
                     agua += (half3)(half3(0.48h, 0.31h, 0.13h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
                 }
                 return half4(MixFog(agua, input.fog), mascara * molhado * (0.44h + fresnel * 0.49h));
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Poças SSR meia resolução"
+            Tags { "LightMode"="CostaSsrPiso" }
+            ZWrite Off ZTest Always Cull Back
+            Blend One OneMinusSrcAlpha
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma only_renderers d3d11 metal vulkan glcore
+            #pragma vertex CostaVert
+            #pragma fragment CostaFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "CostaOpticaTela.hlsl"
+            #include "CostaAmbienteSuperficie.hlsl"
+            #include "CostaSsrMeia.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                half _Molhado;
+                half _Chuva;
+                half _Detalhe;
+                half _Noite;
+            CBUFFER_END
+            struct Entrada { float4 pos : POSITION; float2 uv : TEXCOORD0; };
+            struct Saida { float4 tela : SV_POSITION; float3 mundo : TEXCOORD0; float2 uv : TEXCOORD1; };
+            Saida CostaVert(Entrada v)
+            {
+                Saida s;
+                s.mundo = TransformObjectToWorld(v.pos.xyz);
+                s.tela = TransformWorldToHClip(s.mundo);
+                s.uv = v.uv;
+                return s;
+            }
+            half4 CostaFrag(Saida i) : SV_Target
+            {
+                float2 oval = i.uv * 2.0 - 1.0;
+                float borda = dot(oval, oval) + sin(oval.x * 19.0 + oval.y * 9.0) * 0.055
+                    + sin(oval.y * 23.0 - oval.x * 6.0) * 0.035;
+                half molhado = _Molhado;
+                UNITY_BRANCH if (_CostaAguaRegional.x > 0.0h)
+                    molhado = max(molhado, _CostaAguaRegional.x * CostaFrenteDeAgua(i.mundo.xz));
+                half mascara = (half)(1.0h - smoothstep(0.46h + molhado * 0.24h, 0.68h + molhado * 0.27h, borda));
+                half angulo = 1.0h - saturate(GetWorldSpaceNormalizeViewDir(i.mundo).y);
+                return CostaTracarPisoMeia(i.tela,i.mundo,mascara * molhado,angulo * angulo);
             }
             ENDHLSL
         }

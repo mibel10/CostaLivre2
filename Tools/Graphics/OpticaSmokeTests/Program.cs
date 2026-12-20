@@ -67,8 +67,11 @@ Check(P() == todos, "Ultra desktop saudável");
 Check(P(sm:45, ram:6000, vram:3000) == todos, "limites mínimos de hardware inclusive");
 Check(P(ram:5999) == Efeitos.Nenhum, "RAM abaixo do mínimo");
 Check(P(vram:0) == Efeitos.Nenhum, "VRAM indisponível");
-Check(P(preset: 3) == (Efeitos.Agua | Efeitos.Vidros), "Alto sem o novo SSR ou calor");
-Check(P(pressao: 1) == (Efeitos.Agua | Efeitos.Vidros), "Pressão leve elimina SSR e calor");
+Check(P(preset: 3) == (Efeitos.Agua | Efeitos.Vidros | Efeitos.Pocas), "Alto tem SSR solicitado, mas não calor");
+Check(P(pressao: 1) == (Efeitos.Agua | Efeitos.Vidros | Efeitos.Pocas), "SSR meia resolução permitido com pressão leve");
+Check(!AceitaSsr(4, 0, .20f) && AceitaSsr(4, 0, .21f), "Só habilita acima da umidade de corte");
+Check(AceitaSsr(3, 1, .77f) && !AceitaSsr(3, 2, .77f) && !AceitaSsr(2, 0, .77f),
+    "SSR limitado a Alto/Ultra e sem pressão pesada");
 // Modo inativo, celular, Xbox e viewport parcial usam a câmera de bancada em DuplaSmokeTests.
 foreach (var p in new[] { P(sm:44),
     P(ram:4096), P(vram:2999), P(pressao:2), P(preset:2),

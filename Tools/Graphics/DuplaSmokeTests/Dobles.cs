@@ -37,6 +37,9 @@ namespace UnityEngine {
         static readonly Dictionary<int,Vector4> vectors=new();
         public static Vector4 GetGlobalVector(int id)=>vectors.GetValueOrDefault(id);
         public static void SetGlobalVector(int id,Vector4 value)=>vectors[id]=value;
+        static readonly Dictionary<int,float> escalares=new();
+        public static void SetGlobalFloat(int id,float value)=>escalares[id]=value;
+        public static float GetGlobalFloat(int id)=>escalares.GetValueOrDefault(id);
     }
     public class Material {}
     public class RenderTexture {
@@ -227,5 +230,13 @@ namespace CostaLivre {
     internal static class CostaHudLayout {
         internal enum Plataforma{Padrao,Xbox}
         internal static Plataforma Atual;
+    }
+}
+
+namespace CostaLivre {
+    internal static class CostaSsrPisoFeature {
+        internal const int Pronto=426867;
+        internal static UnityEngine.Camera CameraDoPiso;
+        internal static bool Disponivel=true;
     }
 }

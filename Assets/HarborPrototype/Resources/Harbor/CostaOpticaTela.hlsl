@@ -56,9 +56,9 @@ void CostaReflexoDeTela(float3 origem, float3 direcao, float distancia,
     // Range curto de propósito: refletir carros e luzes próximos, não tentar
     // recuperar a cidade inteira a partir do quadro. Objetos fora de quadro
     // voltam à sonda, assim como céu, raios sem interseção e bordas.
-    [loop] for (int i = 1; i <= 14; i++)
+    [loop] for (int i = 1; i <= 10; i++)
     {
-        float f = i * (1.0 / 14.0);
+        float f = i * (1.0 / 10.0);
         float t = .24 + 17 * f * f;
         if (!CostaProjetaOptica(origem + direcao * t, uv, raio)) return;
         if (!CostaProfundidadeOpaca(uv, cena))
@@ -69,7 +69,7 @@ void CostaReflexoDeTela(float3 origem, float3 direcao, float distancia,
         if (raio >= cena && emFrente)
         {
             float minimo = tAnterior, maximo = t;
-            [loop] for (int j = 0; j < 4; j++)
+            [loop] for (int j = 0; j < 3; j++)
             {
                 float medio = .5 * (minimo + maximo);
                 if (!CostaProjetaOptica(origem + direcao * medio, uv, raio)) return;

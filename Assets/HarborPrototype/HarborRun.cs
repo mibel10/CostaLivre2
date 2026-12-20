@@ -2641,7 +2641,7 @@ namespace CostaLivre
                     Mathf.Abs(asfalto.x) < 19f && Mathf.Abs(asfalto.z) < 18f);
             }
             opticaDaCena.Atualizar(followCamera, jogoOptico, menu.GraphicsPreset, menu.PressaoGrafica,
-                HarborWeather.FilmeDaRua(weather.Rain, weather.Wet), carroComVidro, calorNaRua);
+                HarborWeather.FilmeDaRua(weather.Rain, weather.Wet), carroComVidro, calorNaRua, menu.SsrPisoPedido);
             harbor.FiltrarTexturasDaPista(3 - QualitySettings.globalTextureMipmapLimit, menu.PressaoGrafica);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica, secondCamera,

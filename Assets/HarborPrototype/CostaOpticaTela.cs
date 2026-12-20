@@ -17,7 +17,7 @@ namespace CostaLivre
         internal bool MiragemAtiva => (atual & Efeitos.Calor) != 0;
 
         internal void Atualizar(Camera principal, bool jogo, int preset, int pressao,
-            float umidade, bool comVidro, bool calor)
+            float umidade, bool comVidro, bool calor, bool pedirSsr = false)
         {
             // Estes reflexos nunca eram escolhidos fora do desktop. Rejeite
             // antes de consultar RAM/VRAM, câmera e vizinhança a cada quadro.
@@ -37,7 +37,8 @@ namespace CostaLivre
 
             Vector3 olho = principal.transform.position;
             Efeitos perfil = Escolher(preset, pressao, CostaProxima(olho.x, olho.y, olho.z),
-                PerfilCompleto(preset, pressao) && umidade > .12f && PocaProxima(olho.x, olho.y, olho.z),
+                pedirSsr && AceitaSsr(preset, pressao, umidade) && CostaSsrPisoFeature.Disponivel &&
+                PocaProxima(olho.x, olho.y, olho.z),
                 comVidro, calor);
             if (perfil == Efeitos.Nenhum)
             {
@@ -53,10 +54,15 @@ namespace CostaLivre
                 RenderPipelineManager.endCameraRendering += EncerrarCamera;
             }
             atual = perfil;
+            if ((atual & Efeitos.Pocas) != 0)
+                CostaSsrPisoFeature.CameraDoPiso = camera;
+            else if (CostaSsrPisoFeature.CameraDoPiso == camera)
+                CostaSsrPisoFeature.CameraDoPiso = null;
         }
 
         private void IniciarCamera(ScriptableRenderContext contexto, Camera exibida)
         {
+            Shader.SetGlobalFloat(CostaSsrPisoFeature.Pronto,0f);
             // Espelhos, probes, mini-mapa e prévias jamais amostram o buffer
             // opaco da câmera principal (nem o do quadro anterior).
             if (exibida != camera || exibida.cameraType != CameraType.Game)
@@ -73,7 +79,9 @@ namespace CostaLivre
 
         private void EncerrarCamera(ScriptableRenderContext contexto, Camera exibida)
         {
-            if (exibida == camera) Shader.SetGlobalVector(Perfil, Vector4.zero);
+            if (exibida != camera) return;
+            Shader.SetGlobalVector(Perfil, Vector4.zero);
+            Shader.SetGlobalFloat(CostaSsrPisoFeature.Pronto,0f);
         }
 
         internal void Liberar()
@@ -83,6 +91,8 @@ namespace CostaLivre
             RenderPipelineManager.endCameraRendering -= EncerrarCamera;
             CostaEntradasDaCamera.Definir(camera, CostaEntradasDaCamera.Fonte.Reflexos, false, false);
             Shader.SetGlobalVector(Perfil, Vector4.zero);
+            Shader.SetGlobalFloat(CostaSsrPisoFeature.Pronto,0f);
+            if (CostaSsrPisoFeature.CameraDoPiso == camera) CostaSsrPisoFeature.CameraDoPiso = null;
             atual = Efeitos.Nenhum;
             camera = null;
         }

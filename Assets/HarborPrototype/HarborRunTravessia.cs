@@ -13,6 +13,10 @@ namespace CostaLivre
         private CostaArquipelago.Barco Lancha => usandoJet ? jetSolo : session?.Online == true ? session.BarcoDaSessao : barcoSolo;
         private int MeuAssento => session?.Online == true ? session.Local.id : 1;
         private bool EstouNaLancha => Lancha?.ABordo(MeuAssento) == true;
+        // Em Maré Alta, P1 pilota e P2 opera o rádio em terra. Se a atividade
+        // terminar antes da atracação, P1 ainda precisa poder desembarcar.
+        private bool LanchaBloqueadaNaTelaDividida =>
+            secondPlayer != null && !MareAltaLocalUsaLancha && !EstouNaLancha;
 
         private void MostrarLancha(bool direto = false)
         {
@@ -37,7 +41,7 @@ namespace CostaLivre
             string avisoJet = AvisoDoJet(usar, pos);
             if (avisoJet.Length > 0) return avisoJet;
             var barco = Lancha;
-            if (barco == null || secondPlayer != null || session?.UsesChaosRounds == true)
+            if (barco == null || LanchaBloqueadaNaTelaDividida || session?.UsesChaosRounds == true)
                 return "";
             if (barco.ABordo(MeuAssento))
                 return CostaArquipelago.Atracado(barco, out _)
@@ -58,7 +62,7 @@ namespace CostaLivre
         private bool UsarLancha()
         {
             if (RecolherJetAoConectar()) return true;
-            if (secondPlayer != null || car != null || vehicleMotion.Active || session.UsesChaosRounds)
+            if (LanchaBloqueadaNaTelaDividida || car != null || vehicleMotion.Active || session.UsesChaosRounds)
                 return false;
             var barco = Lancha;
             if (barco == null)

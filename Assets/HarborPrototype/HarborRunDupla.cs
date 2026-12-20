@@ -28,7 +28,7 @@ namespace CostaLivre
             ? session.DuplaNaSala : duplaLocal != null ? vistasLocaisDaDupla[jogador] : null;
         private bool TemporalDaBalsa => VistaDupla() is { tipo: Tipo.Balsa, fase: Fase.Estrada or Fase.Cais or Fase.Despedida };
         private bool DuplaLocalLivre => secondPlayer != null && CampanhaPrincipalPausada &&
-            session?.Online == false && !session.Hosting && !session.Connecting && !session.EmRetomada &&
+            session?.Online == false && !session.Hosting && !session.Connecting && !session.EmRetomada && mareAltaLocal == null &&
             !tutorialDaBalsaAtivo && !FreteAtivo && deposito == null && !UsandoPlanoSolo && !jobs.InProgress &&
             !Carga21Ativa && !Servico21Ativo && turnoP2?.Ativo != true && sideJobs?.Active != true &&
             !MissaoCriada23Ativa && !CorridaCriada23Ativa && !boliche22.Ativo && !ceu22.Ativo &&

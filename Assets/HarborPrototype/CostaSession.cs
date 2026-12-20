@@ -230,7 +230,7 @@ namespace CostaLivre
             public int hostId;
             public string challenge;
             public string instanciaDaSala;
-            public bool atividadesDaSala, rondasUrbanas, encontroDoConvite, temLojasExtras;
+            public bool atividadesDaSala, rondasUrbanas, encontroDoConvite, temLojasExtras, suporteMareAlta;
             public string publicKey;
             public string signature;
             public Avatar pose;
@@ -289,6 +289,8 @@ namespace CostaLivre
             public SaqueAutorizado[] cashTokens;
             public EntregaOrlaVista entregaOrla;
             public CostaDupla.Vista vistaDupla;
+            public CostaMareAltaVista mareAlta;
+            public bool mareAltaPodeEntrar;
             public bool caixaFesta;
             public int naufragio;
             public float arMergulho;
@@ -445,6 +447,8 @@ namespace CostaLivre
             public int grupoHistoria, cenaHistoria, votoHistoria, atorHistoria;
             public EntregaOrlaVista entregaOrla;
             public CostaDupla.Vista vistaDupla;
+            public CostaMareAltaVista mareAlta;
+            public bool mareAltaPodeEntrar;
             public bool caixaFesta;
             public int naufragio;
             public float arMergulho;
@@ -486,7 +490,8 @@ namespace CostaLivre
             internal string ResumeKey;
             internal float PedidoEventoAte;
             internal (int CarroMaisUm, int Banco, int Geracao, float Ate, Vector3 Saida) BancoAoCair;
-            internal bool CaixaFesta, AtividadesDaSala, RondasUrbanas, TemLojasExtras;
+            internal bool CaixaFesta, AtividadesDaSala, RondasUrbanas, TemLojasExtras, MareAlta;
+            internal float ProximaMareAlta;
             internal float PrazoCaixa;
             internal bool ConviteDaLiga;
             internal MesaBairro MesaDoBairro;
@@ -1593,6 +1598,8 @@ namespace CostaLivre
                     ? frame.sinalEvento : 0;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 DuplaNaSala = VistaDaDuplaValida(frame.vistaDupla) ? frame.vistaDupla : null;
+                MareAltaNaSala = CostaMareAltaVista.Valida(frame.mareAlta) ? frame.mareAlta : null;
+                MareAltaPodeEntrar = frame.mareAltaPodeEntrar;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
                 ClubeDaSessao = frame.clube;
@@ -2218,6 +2225,7 @@ namespace CostaLivre
                 AtualizarProjeto(now);
                 AtualizarEntregaOrla(now);
                 AtualizarDuplaDaSala(now, elapsed);
+                AtualizarMareAltaDaSala(now, elapsed);
             }
             foreach (Peer peer in peers)
                 if (peer.Ready && peer.Pose.ejetado) AvancarEjecao(peer, delta, now);
@@ -2383,6 +2391,8 @@ namespace CostaLivre
                 snapshot.cashTokens = SaquesPara(peer);
                 snapshot.entregaOrla = VistaEntregaOrla(peer, now);
                 snapshot.vistaDupla = VistaDaDupla(peer);
+                snapshot.mareAlta = VistaMareAlta(peer);
+                snapshot.mareAltaPodeEntrar = peer.MareAlta && !HostUsesChaosRounds && MareAltaEntradaLivre;
                 snapshot.caixaFesta = peer.CaixaFesta;
                 SnapshotNaufragio(peer, snapshot, now);
                 snapshot.estiloCasa = peer.Account.estiloCasa;
@@ -2481,6 +2491,7 @@ namespace CostaLivre
                     }
                     peer.ResumeKey = resumeKey;
                     peer.AtividadesDaSala = message.atividadesDaSala;
+                    peer.MareAlta = message.suporteMareAlta;
                     peer.RondasUrbanas = message.rondasUrbanas;
                     peer.TemLojasExtras = message.temLojasExtras;
                     // Contas já existentes no ledger não contam como criação; teto generoso
@@ -2641,6 +2652,7 @@ namespace CostaLivre
                 return;
             if (ComandoDeBanda(peer, msg, now))
                 return;
+            if (ComandoMareAlta(peer, msg, now)) return;
             if (ProcessarBarco(peer, msg, now))
                 return;
             if (ComandoNaufragio(peer, msg, now))
@@ -4586,7 +4598,7 @@ namespace CostaLivre
                 Send(new Frame
                 {
                     type = "hello", protocol = Protocol, frota = assinaturaDaFrota, name = playerName, password = clientPassword,
-                    atividadesDaSala = true, rondasUrbanas = true, temLojasExtras = true,
+                    atividadesDaSala = true, rondasUrbanas = true, temLojasExtras = true, suporteMareAlta = true,
                     encontroDoConvite = this.encontroDoConvite && !retomandoConexao,
                     id = retomandoConexao && !voltarSemReserva ? perfilRetomada : 0,
                     instanciaDaSala = retomandoConexao ? idInstancia : null,
@@ -4746,6 +4758,9 @@ namespace CostaLivre
             LimparEntregaOrla();
             LimparDuplaDaSala();
             DuplaNaSala = null;
+            LimparMareAltaHost();
+            MareAltaNaSala = null;
+            MareAltaPodeEntrar = false;
             ResetTravessia();
             clubeHost = new CostaSede.Configuracao();
             ClubeDaSessao = null;

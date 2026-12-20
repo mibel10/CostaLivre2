@@ -12,7 +12,7 @@ namespace CostaLivre
             Jump = 3, Land, Roll, Lock, DoorOpen, DoorShut, Mount, Brake,
             Equip, PanelOpen, PanelClose, Loot, Sale, Purchase, Alert, Cuffs, Reward, CarEngine, BikeEngine,
             Concrete, MetalHit, Wood, Glass, Earth, Blast, Incoming, Hurt, ReloadOut, ReloadIn, ReloadDone, LiftChime,
-            Wasted, Discovery, Thunder, Buzina, Batimento, ValvulaTurbo
+            Wasted, Discovery, Thunder, Buzina, Batimento, ValvulaTurbo, RadioMareRecebido, RadioMareErro
         }
 
         internal struct Footfalls
@@ -37,9 +37,10 @@ namespace CostaLivre
         }
 
         private const int Rate = 22050;
-        private readonly AudioClip[] bank = new AudioClip[(int)Cue.ValvulaTurbo + 1];
-        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.ValvulaTurbo + 1];
-        private readonly bool[] consultouAmostra = new bool[(int)Cue.ValvulaTurbo + 1];
+        private const int TotalDeCues = (int)Cue.RadioMareErro + 1;
+        private readonly AudioClip[] bank = new AudioClip[TotalDeCues];
+        private readonly AudioClip[] amostras = new AudioClip[TotalDeCues];
+        private readonly bool[] consultouAmostra = new bool[TotalDeCues];
         private float[] tentarSinteseEm;
         private readonly AudioSource[] feedback = new AudioSource[4];
         private readonly CostaSpatialAudio spatialAudio;
@@ -202,6 +203,7 @@ namespace CostaLivre
             disponivel.clip = clip;
             disponivel.priority = prioridade;
             disponivel.pitch = tom ?? (cue is Cue.Lock or Cue.Wasted or Cue.Discovery or Cue.LiftChime
+                or Cue.RadioMareRecebido or Cue.RadioMareErro
                 ? 1f
                 : UnityEngine.Random.Range(CostaFeelConfig.PitchVariacaoMin, CostaFeelConfig.PitchVariacaoMax));
             float teto = cue is Cue.PanelOpen or Cue.PanelClose or Cue.Loot or Cue.ReloadOut or Cue.ReloadIn
@@ -246,6 +248,7 @@ namespace CostaLivre
             Cue.Jump or Cue.Land or Cue.Roll or Cue.Mount => CostaAudioMix.Canal.Personagem,
             Cue.Brake or Cue.CarEngine or Cue.BikeEngine or Cue.Buzina or Cue.ValvulaTurbo => CostaAudioMix.Canal.Veiculos,
             Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.Reward or Cue.Discovery
+                or Cue.RadioMareRecebido or Cue.RadioMareErro
                 => CostaAudioMix.Canal.Interface,
             Cue.Thunder => CostaAudioMix.Canal.Ambiente,
             _ => CostaAudioMix.Canal.Efeitos
@@ -276,8 +279,8 @@ namespace CostaLivre
             return impulse;
         }
 
-        private readonly float[] repetirEm = new float[(int)Cue.ValvulaTurbo + 1];
-        private readonly Vector3[] ultimaFonte = new Vector3[(int)Cue.ValvulaTurbo + 1];
+        private readonly float[] repetirEm = new float[TotalDeCues];
+        private readonly Vector3[] ultimaFonte = new Vector3[TotalDeCues];
 
         internal void PlayAt(Cue cue, Vector3 point, float volume)
         {
@@ -796,6 +799,8 @@ namespace CostaLivre
                 Cue.Thunder => 2.6f,
                 Cue.Buzina => .33f,
                 Cue.ValvulaTurbo => .22f,
+                Cue.RadioMareRecebido => .28f,
+                Cue.RadioMareErro => .24f,
                 Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone => .13f,
                 _ => 1f
             };
@@ -847,6 +852,11 @@ namespace CostaLivre
                         + .35f * high * Fade(time, 20),
                     Cue.ValvulaTurbo => (.41f * high + .20f * low +
                         .19f * Wave(time, 2020f - 3300f * time)) * Fade(time, 17f),
+                    // Chiado curto de portadora, seguido por dois sinais opostos.
+                    Cue.RadioMareRecebido => .17f * high * Fade(time, 62f)
+                        + .66f * Tone(time - .022f, 692f) + .78f * Tone(time - .106f, 945f),
+                    Cue.RadioMareErro => .22f * high * Fade(time, 55f)
+                        + .65f * Tone(time - .018f, 602f) + .52f * Tone(time - .082f, 388f),
                     Cue.Buzina => (.44f * Wave(time, 381f) + .36f * Wave(time, 454f) +
                         .09f * Wave(time, 762f)) * Mathf.Clamp01(time * 70f),
                     Cue.Thunder => (.74f * low + .28f * Wave(time, 37f) + .15f * Wave(time, 53f))

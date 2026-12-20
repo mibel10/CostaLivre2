@@ -1860,6 +1860,7 @@ namespace CostaLivre
             StopSplitScreen();
             FinishCampaignReplay(restaurarJogador: false);
             campaignRunner?.Dispose();
+            cenarioMareAlta?.Dispose();
             worldBeacon?.Dispose();
             farolDaProva?.Dispose();
             LiberarCarga21();
@@ -2583,6 +2584,7 @@ namespace CostaLivre
             AtualizarCenarioMare(online);
             float temporalBalsa = TemporalDaBalsa ? .86f : 0f;
             float temporalRoteiro = Mathf.Max(temporalCampanhaMare, temporalBalsa);
+            if (TemporalDaMareAlta) temporalRoteiro = Mathf.Max(temporalRoteiro, .78f);
             if (temporalRoteiro > .01f)
                 weather = weather.ComTemporalDaCampanha(temporalRoteiro);
             // No multiplayer preservamos a aderência comum definida pelo relógio
@@ -2981,6 +2983,7 @@ namespace CostaLivre
                 AtualizarPlacarDaOrla();
                 ApresentarAtividadesDaSala();
                 ApresentarDuplaNoMundo();
+                AtualizarCenarioMareAltaCoop();
                 if (returnToFootballRoom)
                 {
                     if (session.Online)
@@ -3275,6 +3278,7 @@ namespace CostaLivre
             if (AtualizarUltimoDeposito()) return;
             UpdateSplitScreen();
             AtualizarDuplaLocal();
+            AtualizarMareAltaLocal();
             AtualizarRachaLocal();
             AtualizarCarga21();
             AtualizarGuinchoReal();
@@ -3396,7 +3400,8 @@ namespace CostaLivre
             if (state == RunState.Delivered || state == RunState.Caught)
                 return;
 
-            if (Pressed(mapKey, TouchControl.Map))
+            bool alterouSinalMareAlta = AtualizarSeletorMareAlta(0);
+            if (!alterouSinalMareAlta && Pressed(mapKey, TouchControl.Map))
             {
                 OpenOverlay(FieldOverlay.Map);
                 return;
@@ -3422,6 +3427,11 @@ namespace CostaLivre
                     UsarNaufragio();
                 if (Mergulhando)
                     AtualizarNado();
+                return;
+            }
+            if (!travaDeAcaoAPe && Pressed(interact, TouchControl.Use) && UsarMareAlta(0))
+            {
+                lastInputTime = Time.unscaledTime;
                 return;
             }
             if (interagirLancha && UsarNaufragio())
@@ -3475,7 +3485,7 @@ namespace CostaLivre
                 Mathf.Abs(pitch - pitchAntesDaMira) > .001f)
                 lastInputTime = Time.unscaledTime;
 
-            if (Pressed(shoulderSwap, TouchControl.Shoulder))
+            if (!alterouSinalMareAlta && Pressed(shoulderSwap, TouchControl.Shoulder))
             {
                 if (CanUseDrivingControls && !car.IsBike)
                     menu.AlternarCameraInterna();
@@ -6538,6 +6548,7 @@ namespace CostaLivre
         {
             hud?.LimparAvisos();
             EncerrarDuplaLocal();
+            EncerrarMareAltaLocal();
             interiorNotice = "";
             interiorNoticeUntil = 0;
             CancelarAtividadesCriadas23();
@@ -7016,6 +7027,12 @@ namespace CostaLivre
                     juicePerseguicao.DesenharOverlay(wantedLevel,
                         policeSystem.DistanciaViaturaMaisProxima(player.transform.position));
                 eventosMundo?.DesenharHud(eventoCidadeAtual, followCamera);
+                if (secondPlayer == null) DesenharMareAlta(0, followCamera);
+                else
+                {
+                    DesenharMareAlta(0, followCamera);
+                    DesenharMareAlta(1, secondCamera);
+                }
                 DrawOnlineChat();
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();
@@ -7671,7 +7688,7 @@ namespace CostaLivre
         {
             Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? MissionLocation();
-            Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoDaDupla(0) ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
+            Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoMareAlta(0) ?? DestinoDaDupla(0) ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
             // na interação. Repor seu ponto apenas como informação visual.

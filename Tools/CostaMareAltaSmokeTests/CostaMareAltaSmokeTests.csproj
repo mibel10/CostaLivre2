@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaMareAlta.cs" Link="CostaMareAlta.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareAltaMissoes.cs" Link="CostaMareAltaMissoes.cs" />
+  </ItemGroup>
+</Project>

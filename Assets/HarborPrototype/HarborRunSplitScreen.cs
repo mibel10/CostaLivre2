@@ -639,7 +639,8 @@ namespace CostaLivre
             // Mira, disparo/golpe e a atividade do banco têm precedência.
             bool disponivelLojaP2 = deposito == null && apoiado && salto < 0f &&
                 !aiming && !secondPad.rightTrigger.isPressed && !secondPad.rightTrigger.wasPressedThisFrame;
-            bool usouDupla = acaoLojaP2 && disponivelLojaP2 && UsarDupla(1);
+            AtualizarSeletorMareAlta(1);
+            bool usouDupla = acaoLojaP2 && disponivelLojaP2 && (UsarMareAlta(1) || UsarDupla(1));
             bool trabalho = AtualizarProfissaoP2(delta, !usouDupla && acaoLojaP2 && disponivelLojaP2,
                 apoiado && salto < 0f) || usouDupla;
             if (!AtualizarRouboLojaP2(acaoLojaP2 && !trabalho, disponivelLojaP2 && turnoP2?.Ativo != true) &&
@@ -711,8 +712,8 @@ namespace CostaLivre
             var navegacao = CostaRadar.Destinos(DestinoDaAbertura ?? ObjetivoCarga21 ?? PontoServico21 ??
                 PontoDoRacha ?? DestinoChamado, cityMap.Waypoint, etapa);
             var alvo1 = DestinoDeposito(0);
-            var rota1 = DestinoDaDupla(0) is Vector3 alvoDuplaP1 ? ((Vector3?)alvoDuplaP1, (Vector3?)null, false) : alvo1.HasValue || deposito != null ? (alvo1, (Vector3?)null, false) : navegacao;
-            var rota2 = DestinoDaDupla(1) is Vector3 alvoDuplaP2 ? ((Vector3?)alvoDuplaP2, (Vector3?)null, false) : deposito != null ? (DestinoDeposito(1), (Vector3?)null, false) :
+            var rota1 = (DestinoMareAlta(0) ?? DestinoDaDupla(0)) is Vector3 alvoDuplaP1 ? ((Vector3?)alvoDuplaP1, (Vector3?)null, false) : alvo1.HasValue || deposito != null ? (alvo1, (Vector3?)null, false) : navegacao;
+            var rota2 = (DestinoMareAlta(1) ?? DestinoDaDupla(1)) is Vector3 alvoDuplaP2 ? ((Vector3?)alvoDuplaP2, (Vector3?)null, false) : deposito != null ? (DestinoDeposito(1), (Vector3?)null, false) :
                 turnoP2?.Ativo == true || apontamentoP2.HasValue
                     ? CostaRadar.Destinos(turnoP2?.Destino(Time.time), apontamentoP2, null) : navegacao;
             // Só este Repaint: radar, marcador e painel leem o mesmo par de posições.

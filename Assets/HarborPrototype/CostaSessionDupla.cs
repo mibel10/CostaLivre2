@@ -35,7 +35,7 @@ namespace CostaLivre
         {
             if (pedido is < (int)Tipo.Balsa or > (int)Tipo.Entregas || hostChaos != null ||
                 !peer.AtividadesDaSala || peer.ResumeKey == null || peer.Account == null ||
-                !DuplaEmPe(peer, agora) || peer.Pose.wantedLevel > 0 || peer.SideJob?.Active == true ||
+                NaMareAlta(peer) || !DuplaEmPe(peer, agora) || peer.Pose.wantedLevel > 0 || peer.SideJob?.Active == true ||
                 peer.Bag.Count > 0 || LevandoCarga(peer) || TemGolpeAtivo(peer.ResumeKey))
                 return;
 

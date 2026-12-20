@@ -623,6 +623,7 @@ namespace CostaLivre
                         art.Wear(0, new Vector3(pos.x, .045f, pos.z), new Vector2(4.3f, 2.2f), Quaternion.Euler(90f, 0f, 0f));
                     }
                     art.Mural(1, new Vector3(-69f, 2.3f, z + 16.95f), new Vector2(5.4f, 2.5f), 180f);
+                    MontarMercadoAutoral(new Vector3(-69f, 0f, z + 15f));
                     for (int i = 0; i < 3; i++)
                     {
                         Color stallTint = AwningPalette[i % AwningPalette.Length];
@@ -904,7 +905,7 @@ namespace CostaLivre
             art.Box("Workshop back wall", c + new Vector3(-8.0f, 2.3f, -0.8f), new Vector3(0.45f, 4.6f, 7.6f), wall, true, "Concrete");
             for (int s = -1; s <= 1; s += 2)
                 if (s < 0)
-                    art.Box("Workshop side wall", c + new Vector3(-2.5f, 2.3f, s * 4.4f), new Vector3(11.2f, 4.6f, 0.42f), wall, true, "Concrete");
+                    ParedeComJanelaAutoral(c + new Vector3(-2.5f, 0f, s * 4.4f), 11.2f, 4.6f, .42f, 4.10f, 1.16f, 2.92f, wall, trim);
                 else
                     art.Box("Workshop side wall", c + new Vector3(0.3f, 2.3f, s * 4.4f), new Vector3(5.6f, 4.6f, 0.42f), wall, true, "Concrete");
             // Roof & front header fascia
@@ -923,6 +924,7 @@ namespace CostaLivre
             for (int t = 0; t < 3; t++)
                 art.Box("Tire stack", c + new Vector3(-7.0f, 0.25f + t * 0.38f, 2.4f), new Vector3(0.85f, 0.36f, 0.85f),
                     new Color(0.14f, 0.15f, 0.17f), true);
+            MontarOficinaAutoral(c, trim);
             var oficina = new Bounds(c + new Vector3(-2.5f, 2.2f, -0.625f), new Vector3(11.3f, 4.4f, 7.25f));
             art.Acoustics.AddRoom(oficina, Floor.Stone, c + Vector3.right * 3.15f, 8.5f, Vector3.right);
             VenueLighting.Add(root, oficina, new Color(.69f, .86f, 1f), new Color(1f, .71f, .45f), 5.2f, 7, 23);
@@ -1141,6 +1143,10 @@ namespace CostaLivre
 
             if (height > 8f && (plan == null || !plan.Vertical))
                 Windows(center, width, depth, height);
+            if (plan?.Purpose == CostaInteriorPlan.Use.Hotel)
+                MontarHotelAutoral(plan);
+            else if (plan == CostaInteriorPlan.Garage)
+                MontarGaragemAutoral(plan);
         }
 
         private static int BlockHash(Vector3 center)

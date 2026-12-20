@@ -39,7 +39,7 @@ namespace CostaLivre
         // As salas atravessáveis usam a mesma planta da sede da orla. A
         // estrutura participa do bake de navegação; o miolo visual vai no lote.
         private void AbrirEspaco(Sala s, string nome, Color parede, Color acento,
-            int abre = 0, int fecha = 0)
+            int abre = 0, int fecha = 0, bool vitrineAutoral = false)
         {
             foreach (var p in s.Volumes)
             {
@@ -55,6 +55,13 @@ namespace CostaLivre
                 };
                 string modelo = p.Uso == Peca.Estante && s == CostaEnderecos.Fliperama.Sala
                     ? "Arcade cabinet" : nome + " · " + p.Uso;
+                if (vitrineAutoral && p.Uso == Peca.Parede && p.Z < s.Z
+                    && p.P <= .201f && p.L > 2.6f && Mathf.Abs(p.A - s.A) < .01f)
+                {
+                    ParedeComJanelaAutoral(new(p.X, 0f, p.Z), p.L, p.A, p.P,
+                        p.L - .63f, 1.04f, 2.70f, parede, acento);
+                    continue;
+                }
                 var caixa = art.Box(modelo, new(p.X,p.Y,p.Z), new(p.L,p.A,p.P),
                     cor, true, material, Vector2.one);
                 if (p.Uso == Peca.Piso) art.MarkFootFloor(caixa,Piso.Stone);
@@ -268,7 +275,8 @@ namespace CostaLivre
             Sala s = CostaEnderecos.Postos[regiao].Sala;
             string faixa = regiao switch { 0 => "CAFÉ DO CAIS", 1 => "MAPOTECA", _ => "ESTÚDIO LUZ" };
             Color tinta = Districts[regiao].Accent;
-            AbrirEspaco(s,faixa,Stone,tinta);
+            AbrirEspaco(s,faixa,Stone,tinta, vitrineAutoral: true);
+            MontarPostoAutoral(s, regiao, tinta);
             Footprints.Add(new Rect(s.X-s.L*.5f,s.Frente,s.L,s.P));
             // O antigo quarteirão maciço preserva a altura e a linha de telhado.
             art.Box("Pavimentos sobre a sala",new(s.X,(s.A+altura)*.5f,s.Z),

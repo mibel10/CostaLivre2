@@ -180,6 +180,8 @@ namespace CostaLivre
             if (restante <= 0f)
             {
                 checkpoint = Etapa;
+                // A retomada conserva o percurso, não a autorização para trocar papéis.
+                aceitarTroca = 0;
                 Etapa = Fase.Falhou;
                 espera = recuperou || Atividade != Tipo.Balsa ? 40f : 90f;
                 Revisao++;

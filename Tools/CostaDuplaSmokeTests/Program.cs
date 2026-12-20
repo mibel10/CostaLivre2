@@ -114,4 +114,21 @@ Verificar(Usar(entregas, 0, Acao.Usar) && Usar(entregas, 0, Acao.Usar) &&
 Verificar(Usar(entregas, 1, Acao.Usar) && Usar(entregas, 1, Acao.Usar) &&
     entregas.Etapa == Fase.Pagamento, "entregas complementares confirmadas");
 
+var troca = new CostaDupla(Tipo.Balsa, 5);
+troca.Inscrever(0);
+troca.Inscrever(1);
+var naTroca = Amostrar(naTroca: true);
+Verificar(Usar(troca, 0, Acao.Trocar), "o primeiro jogador confirma a troca");
+Segundos(troca, (int)LimiteBalsa, naTroca, naTroca);
+Verificar(troca.Etapa == Fase.Falhou && Usar(troca, 1, Acao.Retomar), "o ponto de controle da balsa volta");
+Verificar(Usar(troca, 1, Acao.Trocar) && troca.Papel(0) == 0,
+    "a troca não reaproveita autorização de antes do checkpoint");
+Verificar(Usar(troca, 0, Acao.Trocar) && troca.Papel(0) == 1, "a troca volta a funcionar com ambos confirmando");
+Verificar(Usar(troca, 0, Acao.Trocar), "nova solicitação antes de uma queda");
+Segundos(troca, 1, naTroca, default);
+Segundos(troca, 1, naTroca, naTroca);
+Verificar(Usar(troca, 1, Acao.Trocar) && troca.Papel(0) == 1,
+    "o retorno do parceiro não reaproveita autorização de antes da queda");
+Verificar(Usar(troca, 0, Acao.Trocar) && troca.Papel(0) == 0, "a troca funciona depois da reconexão");
+
 Console.WriteLine($"{verificacoes} verificações da Última Balsa, revezamento e entregas passaram.");

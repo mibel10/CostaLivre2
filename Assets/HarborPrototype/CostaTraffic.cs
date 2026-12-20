@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
 
@@ -138,6 +139,7 @@ namespace CostaLivre
         }
 
         internal Func<bool> EventoDeRuaAtivo;
+        private readonly Dictionary<Collider, int> frotaPorCarroceria;
         private Collider bloqueioReportado;
         private RaycastHit contatoDaSonda;
         internal Action<int, Vector3, RaycastHit> ContatoDaFrota;
@@ -276,6 +278,9 @@ namespace CostaLivre
             constrained = mobile || xbox;
             int capacity = mobile ? 18 : xbox ? 26 : 38;
             cars = new CostaVehicle[capacity];
+            // O pool fixa uma carroceria por vaga. A consulta física já devolveu
+            // o colisor: procure a vaga diretamente em vez de varrer a frota.
+            frotaPorCarroceria = new Dictionary<Collider, int>(capacity);
             localState = new Car[capacity];
             localRoute = new int[capacity];
             activeLocal = new bool[capacity];
@@ -289,6 +294,7 @@ namespace CostaLivre
                 localState[i] = new Car();
                 cars[i] = new CostaVehicle(art, root, Vector3.zero, 0,
                     FleetPaint(i), style: FleetStyle(i), traffic: true);
+                frotaPorCarroceria.Add(cars[i].ColisorDaCarroceria, i);
                 cars[i].PrepararCondutor(art, i);
             }
 
@@ -954,19 +960,23 @@ namespace CostaLivre
             aguardarFila = false;
             // -1: não é parte da frota. Um veículo parado ou cruzando não é
             // entulho: mantenha a fila, sem tentar passar pela calçada.
-            if (bloqueioReportado == null) return -1f;
             int total = localPopulation ? cars.Length : SharedCars;
-            for (int i = 0; i < total; i++)
-            {
-                if (i == index || !cars[i].OwnsCollider(bloqueioReportado)) continue;
-                if (cars[i].RetiradoDoFluxo) return 0f;
-                Car outro = localPopulation ? localState[i] : state[i];
-                if (outro == null || outro.oculto || outro.retirado) return 0f;
-                float alinhamento = Vector3.Dot(cars[i].Root.forward, rumo);
-                aguardarFila = CostaFluxoViario.EsperaNaFila(alinhamento, outro.speed, folga);
-                return Mathf.Max(0f, outro.speed * alinhamento);
-            }
-            return -1f;
+            if (!TentarAcharCarroceria(bloqueioReportado, index, total, out int i)) return -1f;
+            if (cars[i].RetiradoDoFluxo) return 0f;
+            Car outro = localPopulation ? localState[i] : state[i];
+            if (outro == null || outro.oculto || outro.retirado) return 0f;
+            float alinhamento = Vector3.Dot(cars[i].Root.forward, rumo);
+            aguardarFila = CostaFluxoViario.EsperaNaFila(alinhamento, outro.speed, folga);
+            return Mathf.Max(0f, outro.speed * alinhamento);
+        }
+
+        private bool TentarAcharCarroceria(Collider colisor, int origem, int total, out int indice)
+        {
+            // Preserve o nulo da Unity (inclusive objeto destruído) e ignore
+            // acessórios, outros pools e vagas solo em uma sessão em rede.
+            indice = -1;
+            return colisor != null && frotaPorCarroceria.TryGetValue(colisor, out indice)
+                && indice != origem && indice < total;
         }
 
         private bool StepCar(int index, Car car, Vector3[] route, float dt, float night, Vector3? pursuit)
@@ -1177,29 +1187,25 @@ namespace CostaLivre
 
         private bool RegistrarColisaoDeFrota(int origem, Car carro, Collider outro)
         {
-            if (outro == null || simulationTime < colisaoAte[origem]) return false;
-            for (int i = 0; i < cars.Length; i++)
-            {
-                if (i == origem || !activeLocal[i] || simulationTime < colisaoAte[i] ||
-                    !cars[i].OwnsCollider(outro))
-                    continue;
-                Vector3 normal = contatoDaSonda.normal;
-                float diferenca = CostaConducao.VelocidadeDeContato(
-                    Vector3.Dot(Quaternion.Euler(0, carro.yaw, 0) * Vector3.forward * carro.speed, normal),
-                    Vector3.Dot(Quaternion.Euler(0, localState[i].yaw, 0) * Vector3.forward * localState[i].speed, normal));
-                if (diferenca < 2.7f) return false;
-                colisaoAte[i] = colisaoAte[origem] = simulationTime + Mathf.Clamp(diferenca, 4f, 10f);
-                localState[i].speed = 0f;
-                float avaria = Mathf.InverseLerp(2.7f, 15f, diferenca) * .55f;
-                bool frente = Vector3.Dot(contatoDaSonda.point - localState[i].position, cars[i].Root.forward) > 0;
-                cars[i].SetDamage(Vector2.Min(Vector2.one, cars[i].Damage + (frente ? Vector2.right : Vector2.up) * avaria));
-                cars[origem].SetDamage(Vector2.Min(Vector2.one, cars[origem].Damage + Vector2.right * avaria));
-                Vector3 ponto = (carro.position + localState[i].position) * .5f;
-                ReportarAcidente(ponto, ferido: true);
-                AoColidir?.Invoke(ponto);
-                return true;
-            }
-            return false;
+            if (simulationTime < colisaoAte[origem] ||
+                !TentarAcharCarroceria(outro, origem, cars.Length, out int i) ||
+                !activeLocal[i] || simulationTime < colisaoAte[i])
+                return false;
+            Vector3 normal = contatoDaSonda.normal;
+            float diferenca = CostaConducao.VelocidadeDeContato(
+                Vector3.Dot(Quaternion.Euler(0, carro.yaw, 0) * Vector3.forward * carro.speed, normal),
+                Vector3.Dot(Quaternion.Euler(0, localState[i].yaw, 0) * Vector3.forward * localState[i].speed, normal));
+            if (diferenca < 2.7f) return false;
+            colisaoAte[i] = colisaoAte[origem] = simulationTime + Mathf.Clamp(diferenca, 4f, 10f);
+            localState[i].speed = 0f;
+            float avaria = Mathf.InverseLerp(2.7f, 15f, diferenca) * .55f;
+            bool frente = Vector3.Dot(contatoDaSonda.point - localState[i].position, cars[i].Root.forward) > 0;
+            cars[i].SetDamage(Vector2.Min(Vector2.one, cars[i].Damage + (frente ? Vector2.right : Vector2.up) * avaria));
+            cars[origem].SetDamage(Vector2.Min(Vector2.one, cars[origem].Damage + Vector2.right * avaria));
+            Vector3 ponto = (carro.position + localState[i].position) * .5f;
+            ReportarAcidente(ponto, ferido: true);
+            AoColidir?.Invoke(ponto);
+            return true;
         }
 
         private bool Blocked(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance)

@@ -176,6 +176,7 @@ namespace CostaLivre
         internal float SignedSpeed => speed;
         internal float DirecaoAtual => steeringInput;
         internal float BodyLength => collisionSize.z;
+        internal Collider ColisorDaCarroceria => body;
         internal Vector3 CentroDeColisao => body.center;
         internal Quaternion RotacaoDeColisao => body.transform.rotation;
         internal Vector3 MeiasDimensoes => body.size * .5f - new Vector3(.015f, .075f, .015f);

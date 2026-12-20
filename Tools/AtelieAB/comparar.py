@@ -45,6 +45,13 @@ internal static class {classe}
     contorno = arquivo("CostaContornoDePneu")
     liberar = frota[frota.index('        private static Piece[] Decode'):frota.index('        internal void Release')]
     liberar = liberar.replace('UnityEngine.Object.Destroy(', 'Mesh.Destroy(')
+    # Esta comparação cobre o caminho CLV1 básico. O caminho opcional
+    # possui seu próprio dublê com geometria real (AcabamentoDosCarros).
+    extra = liberar.find("                    Mesh acabamento = acabamentoNovo ?")
+    if extra >= 0:
+        resto = liberar.index("                    Vector4[] borda", extra)
+        liberar = liberar[:extra] + "                    Mesh acabamento = null;\n" + liberar[resto:]
+
     fim_pneu = pneu.index("\n        }", pneu.index("        internal static Vector4[] Laminar")) + 10
     fim_figura = figuras.index("\n        }", figuras.index("        private Mesh CosturarFigura")) + 10
     acabamentos = next(l for l in arquivo("HarborBlockout").splitlines() if 'internal enum Finish' in l)
@@ -118,6 +125,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--antes', default='de619d743bb657b6670a0279f254049eaf7ceb28')
     parser.add_argument('--managed', type=Path, required=True)
+    parser.add_argument('--somente-correcao', action='store_true', help='Compara a geometria e os limites sem exigir redução na alocação.')
     parser.add_argument('--texturas', action='store_true', help="Comparar mip base do mural, placa e console.")
     args = parser.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
@@ -139,7 +147,8 @@ def main():
 </Project>""")
         subprocess.run(["dotnet", "run", "-c", "Release", "-p:UseSharedCompilation=false",
                         "--", str(ROOT / FONTES / "Resources/Harbor")], cwd=p,
-                       env={**os.environ, "DOTNET_TieredCompilation": "0"}, check=True)
+                       env={**os.environ, "DOTNET_TieredCompilation": "0",
+                             "COSTA_ATELIE_CORRECAO": "1" if args.somente_correcao else "0"}, check=True)
 
 
 if __name__ == "__main__":

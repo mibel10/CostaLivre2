@@ -164,7 +164,8 @@ void Medir((string album, byte[] bytes, bool figura)[] albuns)
     Exigir(depois[7] < antes[7], "Sem redução na alocação.");
 }
 
-Medir(albuns);
+bool medir = Environment.GetEnvironmentVariable("COSTA_ATELIE_CORRECAO") != "1";
+if (medir) Medir(albuns);
 malhas = indices = pneus = invalidos = 0;
 var frota = Directory.GetFiles(args[0], "Orla*.bytes").Order().Select(caminho =>
     (album: Path.GetFileNameWithoutExtension(caminho), bytes: File.ReadAllBytes(caminho), figura: false)).ToArray();
@@ -206,7 +207,7 @@ using (var extremo = new MemoryStream())
     Rejeitar("OrlaLimite", extremo.ToArray(), false);
     Console.WriteLine("Limite CLV1 de 18.000 vértices / 90.000 índices OK; valor 65.535 rejeitado.");
 }
-Medir(frota);
+if (medir) Medir(frota);
 
 namespace Duble
 {

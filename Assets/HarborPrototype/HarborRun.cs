@@ -1816,6 +1816,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            LiberarVitrineUltra();
             LiberarEspecial();
             CancelarAtividadesCriadas23();
             LiberarCorridasCriadas23();
@@ -2893,6 +2894,7 @@ namespace CostaLivre
             MedirFpsDoHud();
             harbor.AtualizarPacoteHd(menu, inMenu && !blockingWorldLoad);
             AtualizarGeometriaVeicularHd();
+            AtualizarShowroomUltra();
             if (TickTitleContinue())
                 return;
             if (UpdatePhotoMode())
@@ -3647,6 +3649,7 @@ namespace CostaLivre
             if (interaction && UsarCircuito31()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
+            if (interaction && UsarShowroomUltra()) return;
             if (interaction && CanOpenWorkshop())
             {
                 OpenWorkshop();
@@ -7980,6 +7983,7 @@ namespace CostaLivre
                 return CostaTrunkSystem.PromptText(use, arsenal.Slot);
             if (PodeAbrirEncontro(position))
                 return textoConducao.Acao(use, L("Car meet", "Encontro automotivo"));
+            if (car == null && PromptShowroomUltra(position,use) is string lojaUltra) return lojaUltra;
             if (CanOpenWorkshop())
                 return textoConducao.Acao(use, L("Workshop", "Oficina"));
             if (CanOpenDealership())

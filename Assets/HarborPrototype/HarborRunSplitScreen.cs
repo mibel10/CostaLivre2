@@ -640,7 +640,7 @@ namespace CostaLivre
             bool disponivelLojaP2 = deposito == null && apoiado && salto < 0f &&
                 !aiming && !secondPad.rightTrigger.isPressed && !secondPad.rightTrigger.wasPressedThisFrame;
             AtualizarSeletorMareAlta(1);
-            bool usouDupla = acaoLojaP2 && disponivelLojaP2 && (UsarMareAlta(1) || UsarDupla(1));
+            bool usouDupla = acaoLojaP2 && disponivelLojaP2 && (UsarMareAlta(1) || UsarDupla(1) || UsarShowroomUltra(segundo:true));
             bool trabalho = AtualizarProfissaoP2(delta, !usouDupla && acaoLojaP2 && disponivelLojaP2,
                 apoiado && salto < 0f) || usouDupla;
             if (!AtualizarRouboLojaP2(acaoLojaP2 && !trabalho, disponivelLojaP2 && turnoP2?.Ativo != true) &&
@@ -760,6 +760,7 @@ namespace CostaLivre
                 DesenharDuplaLocal(segundo, vista, alturaTela);
                 if (segundo)
                 {
+                    if (MostrarShowroomUltraP2(vista,local)) return;
                     int loja = carroP2 == null ? CostaRobberies.PertoDoBalcao(local, incluirLegados: true) : -1;
                     if (turnoP2?.Ativo != true && (lojaP2 >= 0 || NaFrenteDoSaque(local, loja) ||
                         Time.unscaledTime < avisoDaLojaP2Ate)) DesenharRouboLojaP2(vista);

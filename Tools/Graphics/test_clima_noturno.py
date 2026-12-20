@@ -49,7 +49,8 @@ class ClimaNoturno(unittest.TestCase):
         clima = (PROJETO / "HarborWeather.cs").read_text()
         self.assertIn("mundo && !mobile && preset >= 2 && pressaoGrafica < 4", clima)
         self.assertIn('if (detalhesDaAgua && !tentouCarregarAtlas)', clima)
-        self.assertIn('Resources.Load<Texture2D>("Harbor/CostaAguaDetalhes")', clima)
+        self.assertIn('Resources.LoadAsync<Texture2D>("Harbor/CostaAguaDetalhes")', clima)
+        self.assertIn('pedidoAtlasDaAgua != null && pedidoAtlasDaAgua.isDone', clima)
         self.assertIn("Shader.SetGlobalVector(ApresentacaoMolhada, Vector4.zero)", clima)
         self.assertIn("reduzirMovimento ? 1 : 0", clima)
         atlas = codigo("CostaAguaDetalhes.hlsl")
@@ -65,7 +66,8 @@ class ClimaNoturno(unittest.TestCase):
         self.assertIn("input.positionOS.y", vidro)
         self.assertIn("max(_CostaApresentacaoMolhada.y, _CostaApresentacaoMolhada.w)", vidro)
         self.assertIn("quantidade > .025h", vidro)
-        self.assertIn("min(interno ? .21h", vidro)
+        self.assertIn("max(0.0h, (interno ? .21h : .81h) - alfa)", vidro)
+        self.assertIn("alfa += min(margem, gotas.y * ganho * .11h)", vidro)
 
     def test_anoitecer_compartilhado_por_vitrines_e_placas(self):
         solar = (PROJETO / "HarborDaylight.cs").read_text()

@@ -183,7 +183,8 @@ Shader "CostaLivre/CoastalAutoGlass"
                                 half ganho = interno ? .46h : 1.0h;
                                 corDoVidro = lerp(corDoVidro, brilhoDaGota,
                                     ganho * saturate(gotas.x * .62h + gotas.y * .17h));
-                                alfa = min(interno ? .21h : .81h, alfa + gotas.y * ganho * .11h);
+                                half margem = max(0.0h, (interno ? .21h : .81h) - alfa);
+                                alfa += min(margem, gotas.y * ganho * .11h);
                             }
                         }
                     }

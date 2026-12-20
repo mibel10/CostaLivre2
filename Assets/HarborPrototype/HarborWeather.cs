@@ -101,6 +101,7 @@ namespace CostaLivre
         private static readonly int AtlasDaAgua = Shader.PropertyToID("_CostaAtlasAgua");
         private static readonly int ApresentacaoMolhada = Shader.PropertyToID("_CostaApresentacaoMolhada");
         private bool tentouCarregarAtlas;
+        private ResourceRequest pedidoAtlasDaAgua;
         private Texture2D atlasDaAgua;
         private Vector4 ultimaApresentacao = new(-1f, -1f, -1f, -1f);
         private float lastWet = -1;
@@ -280,7 +281,12 @@ namespace CostaLivre
             if (detalhesDaAgua && !tentouCarregarAtlas)
             {
                 tentouCarregarAtlas = true;
-                atlasDaAgua = Resources.Load<Texture2D>("Harbor/CostaAguaDetalhes");
+                pedidoAtlasDaAgua = Resources.LoadAsync<Texture2D>("Harbor/CostaAguaDetalhes");
+            }
+            if (pedidoAtlasDaAgua != null && pedidoAtlasDaAgua.isDone)
+            {
+                atlasDaAgua = pedidoAtlasDaAgua.asset as Texture2D;
+                pedidoAtlasDaAgua = null;
                 if (atlasDaAgua != null)
                     Shader.SetGlobalTexture(AtlasDaAgua, atlasDaAgua);
             }
@@ -479,6 +485,8 @@ namespace CostaLivre
             Shader.SetGlobalVector(AguaRegional, Vector4.zero);
             Shader.SetGlobalVector(ApresentacaoMolhada, Vector4.zero);
             if (atlasDaAgua != null) Shader.SetGlobalTexture(AtlasDaAgua, null);
+            pedidoAtlasDaAgua = null;
+            atlasDaAgua = null;
             Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);
             ambientesLeves.Liberar();

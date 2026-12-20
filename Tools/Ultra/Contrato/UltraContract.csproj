@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+<ItemGroup>
+<Compile Include="../../../Assets/HarborPrototype/CostaPacoteHd.cs" Link="CostaPacoteHd.cs" />
+<Compile Include="../../../Assets/HarborPrototype/CostaPacoteUltra.cs" Link="CostaPacoteUltra.cs" />
+</ItemGroup>
+</Project>

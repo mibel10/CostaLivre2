@@ -629,11 +629,12 @@ namespace CostaLivre
         }
 
         internal void Speak(float mouth, float expression, float progress, Vector3 target, bool gesticular = true,
-            float atencao = 1f, bool emCena = false, float segundos = 0f, bool reduzir = false)
+            float atencao = 1f, bool emCena = false, float segundos = 0f, bool reduzir = false,
+            CostaExpressao? rostoPreparado = null, float pulsoDaEscuta = 0f)
         {
             if (amostraDaFala == AmostraVisual) return;
             amostraDaFala = AmostraVisual;
-            CostaExpressao rosto = CostaExpressao.Ler(mouth, expression, progress, atencao, segundos,
+            CostaExpressao rosto = rostoPreparado ?? CostaExpressao.Ler(mouth, expression, progress, atencao, segundos,
                 reduzir || Application.isMobilePlatform);
             AtualizarRosto(rosto);
             mouth = rosto.Boca;
@@ -656,6 +657,12 @@ namespace CostaLivre
                 float aceno = CostaPlanos.Enfase(progress, expression) * atencao;
                 Chest.rotation = Quaternion.AngleAxis(aceno * 2.2f, Root.right) * Chest.rotation;
                 Head.rotation = Quaternion.AngleAxis(aceno * 4.2f, Root.right) * Head.rotation;
+            }
+            if (!reduzir && pulsoDaEscuta > .001f)
+            {
+                float lado = PapelDeCena is CostaPapelDeCena.Lia or CostaPapelDeCena.Rafa ? -1f : 1f;
+                Head.rotation = Quaternion.AngleAxis(2.9f * pulsoDaEscuta, Root.right) *
+                    Quaternion.AngleAxis(2.2f * lado * pulsoDaEscuta, Root.forward) * Head.rotation;
             }
             OlharPara(target, target == Root.position ? 0f : reduzir ? .44f : .88f, atencao);
             if (gesticular && progress is > .08f and < .88f && target != Root.position)

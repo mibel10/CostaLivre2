@@ -59,6 +59,37 @@ long alocacoes = GC.GetAllocatedBytesForCurrentThread() - inicio;
 Exigir(total > 0f && alocacoes == 0, "memória no laço puro");
 Console.WriteLine($"{n} verificações de expressão 10–120 Hz. 100 mil amostras .NET: {alocacoes} B gerenciados.");
 
+int antesDoElenco = n;
+foreach (var papel in Enum.GetValues<CostaPapelDeCena>())
+foreach (int hz in new[] { 15, 30, 60, 120 })
+foreach (float tom in new[] { -1f,-.55f,0f,.55f,1f })
+for (int quadro=0; quadro<=hz*4; quadro++)
+{
+    float segundos=quadro/(float)hz, fase=segundos/4f, t=segundos/.156f;
+    var antiga=CostaExpressao.EmCena(papel,1f,-tom,.5f,.90f,1f,false);
+    var voz=CostaExpressao.EmCena(papel,.8f,tom,fase,.85f,segundos,false);
+    var escuta=CostaExpressao.EmCena(papel,1f,tom,fase,.70f,segundos,true);
+    var virou=CostaExpressao.EntreFalas(antiga,escuta,t);
+    var nova=CostaExpressao.EntreFalas(antiga,voz,t);
+    Exigir(virou.Boca==0f && escuta.Boca==0f && nova.Boca==voz.Boca,"Quem escuta nunca herda lip sync.");
+    Exigir(Faixa(virou.Acolher) && Faixa(virou.Tensao) && Faixa(virou.Palpebras) && Faixa(virou.Peso),
+           "A transição cromática permanece válida sem depender do FPS.");
+    Exigir(CostaExpressao.EmCena(papel,0,tom,fase,.85f,segundos,false).Boca==0,"Texto sem gravação não inventa voz.");
+    if(quadro==0)
+        Exigir(virou.Peso==antiga.Peso && virou.Tensao==antiga.Tensao && virou.Acolher==antiga.Acolher,"Expressão sai do ponto anterior.");
+    if(segundos>.156f)
+        Exigir(MathF.Abs(virou.Peso-escuta.Peso)<1e-6f && MathF.Abs(virou.Tensao-escuta.Tensao)<1e-6f,
+            "Transição termina em 156 ms mesmo com mudança de taxa.");
+}
+var tons = Enum.GetValues<CostaPapelDeCena>().Select(p => CostaElencoPrincipal.TomDaEscuta(p,0f,1f)).ToArray();
+Exigir(tons.Distinct().Count()>=6,"Personagens não escutam todos com a mesma atitude.");
+foreach(var papel in Enum.GetValues<CostaPapelDeCena>())
+{
+    var p=CostaExpressao.EmCena(papel,1f,.7f,.50f,.8f,1.3f,false);
+    Exigir(Neutro(CostaExpressao.EntreFalas(p,default,1)),"Silêncio solta todas as formas de fala.");
+}
+Console.WriteLine($"{n-antesDoElenco} verificações de fala, personalidade e dissolução do rosto.");
+
 // Usar o mesmo cálculo do importador sobre as malhas em repouso do Blender.
 if (args.Length == 2 && args[0] == "--geometria")
 {
@@ -124,6 +155,42 @@ if (args.Length == 2 && args[0] == "--geometria")
                 testados++;
                 if (Vector3.Dot(original, Normal(amostra)) <= 0f) invertidos++;
             }
+        }
+        var papeis=perfil==CostaFormaFacial.Perfil.Calado
+            ? new[]{CostaPapelDeCena.Calado}
+            : new[]{CostaPapelDeCena.Duda,CostaPapelDeCena.Lia,CostaPapelDeCena.Rui,CostaPapelDeCena.Rafa,CostaPapelDeCena.Varela};
+        foreach(var papel in papeis)
+        {
+            var molde=new Vector3[nVertices];
+            int alterados=0, faces=0, espelho=0;
+            for(int j=0;j<nVertices;j++)
+            {
+                var p=pontos[j];
+                var d0=CostaElencoPrincipal.Esculpir(papel,p.X,p.Y,p.Z);
+                molde[j]=new(d0.x,d0.y,d0.z);
+                if(molde[j].LengthSquared()>1e-8f) alterados++;
+                Exigir(molde[j].Length()<=.016f,
+                    "Escultura compacta e sem deslocamento fora da cabeça em " + papel);
+            }
+            foreach (float emocao in new[] { -1f, 0f, 1f })
+            foreach (float volume in new[] {0f,1f})
+            foreach (float piscar in new[] {0f,1f})
+            {
+                for(int j=0;j<nVertices;j++)
+                    amostra[j]=pontos[j]+molde[j]+formas[0,j]*volume+
+                        formas[1,j]*MathF.Max(0f,emocao)+formas[2,j]*MathF.Max(0f,-emocao)+formas[3,j]*piscar;
+                for(int j=0;j<indices.Length;j+=3)
+                {
+                    int a=indices[j],b=indices[j+1],c=indices[j+2];
+                    if(pontos[a]==amostra[a] && pontos[b]==amostra[b] && pontos[c]==amostra[c]) continue;
+                    var baseFace=Vector3.Cross(pontos[b]-pontos[a],pontos[c]-pontos[a]);
+                    if(baseFace==default) continue;
+                    faces++;
+                    if(Vector3.Dot(baseFace,Vector3.Cross(amostra[b]-amostra[a],amostra[c]-amostra[a]))<=0f) espelho++;
+                }
+            }
+            Console.WriteLine($"{nome}/{papel}: {alterados} vértices de identidade, {espelho}/{faces} inversões com fala/emoção/piscar.");
+            Exigir(alterados>24&&faces>0&&espelho==0,"Molde + fala inverteram a face: "+papel);
         }
         Console.WriteLine($"{nome}: {nVertices} vértices, canais {string.Join('/',contagem)}, máximo {maximo*1000:F3} mm, " +
             $"inversões {invertidos}/{testados} triângulos alterados em 12 misturas.");

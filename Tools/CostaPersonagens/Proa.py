@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'CostaCarros'))
-from album import Modelo, gravar, abrir, curva, painel, bloco, TECIDO
+from album import Modelo, gravar, abrir, curva, painel, bloco, pod, torno, TECIDO
 
 MAR = '196866'
 SAL = 'F7DDB2'
@@ -90,6 +90,23 @@ def jaqueta(leve):
             painel(cor,[(x,1.247+off+y+delta,-.179) for (x,y),delta in
                        ((a,0),(a,.012),(b,.012),(b,0))],(0,0,-1),.016)
     bloco(sol,(-.073,1.331,.140),(.012,.043,.016))
+    if not leve:
+        # Rizoma do corte penteado acompanha a nuca do Calado sem alterar
+        # o osso dos olhos, câmera ou slots de aparência.
+        cabelo=tinta(m,'30242A',2)
+        for i in range(5):
+            x=-.065+i*.032
+            curva(cabelo,[(x,1.767,-.100),(x+.012,1.804,-.068),
+                          (x+.017,1.815,-.013),(x+.010,1.786,.038)],.017,5)
+        curva(tinta(m,'553A36',2),[(-.072,1.806,-.074),(-.053,1.823,-.030),
+                                   (-.058,1.811,.028)],.007,5)
+        for s in (-1,1):
+            for k in range(3):
+                y=1.128+k*.038
+                curva(vivo,[(s*.174,y,.090),(s*.147,y+.011,.123),(s*.117,y+.018,.141)],.005,5)
+            for j in range(6):
+                z = -.053 + .018*j
+                curva(linha,[(s*.196,1.477,z),(s*.188,1.484,z+.010)],.0018,4)
     return m
 
 

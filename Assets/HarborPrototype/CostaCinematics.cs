@@ -27,7 +27,10 @@ namespace CostaLivre
         private HarborCharacter actor, interlocutor;
         private bool narracao;
         private readonly Func<Vector3, Vector3, float, float> medirBraco;
-        private readonly Func<bool> reduzirMovimento;
+        private readonly Func<bool> reduzirMovimento, acabamentoDaCena;
+        private CostaExpressao rostoAnteriorAtor, rostoAnteriorParceiro;
+        private float mudouAFalaEm = float.NegativeInfinity;
+        private bool fechandoRosto;
         private Pose anchor, gameplay;
         private float gameplayFov;
         private Action ended;
@@ -70,11 +73,12 @@ namespace CostaLivre
         internal bool FocusActive => Active && VinculosValidos && temFoco && !CartaoInicialVisivel && skipElapsed < 0f;
 
         internal CostaCinematics(Camera camera, Transform parent, Func<Vector3, Vector3, float, float> medirBraco,
-            Func<bool> reduzirMovimento)
+            Func<bool> reduzirMovimento, Func<bool> acabamentoDaCena)
         {
             this.camera = camera;
             this.medirBraco = medirBraco;
             this.reduzirMovimento = reduzirMovimento;
+            this.acabamentoDaCena = acabamentoDaCena;
             stage = new GameObject("Cutscene Timeline");
             stage.transform.SetParent(parent, false);
             director = stage.AddComponent<PlayableDirector>();
@@ -147,6 +151,9 @@ namespace CostaLivre
             retomadaDeFoco = false;
             skipElapsed = -1f;
             activeLine = -1;
+            rostoAnteriorAtor = rostoAnteriorParceiro = default;
+            mudouAFalaEm = float.NegativeInfinity;
+            fechandoRosto = false;
             vozesPorNivelar.Clear();
             larguraMedida = -1f;
             fimLegenda = 0f;
@@ -376,21 +383,33 @@ namespace CostaLivre
                         break;
                     }
                 }
+            bool detalhe = !suave && !Application.isMobilePlatform &&
+                (actor.PapelDeCena != CostaPapelDeCena.Nenhum || interlocutor is { PapelDeCena: not CostaPapelDeCena.Nenhum }) &&
+                acabamentoDaCena?.Invoke() == true;
             if (line != activeLine)
             {
                 voice.Stop();
+                bool transicao = detalhe && activeLine != -2; // um seek não herda a face de antes do salto
+                rostoAnteriorAtor = transicao ? actor.RostoDaFala : default;
+                rostoAnteriorParceiro = transicao && interlocutor != null ? interlocutor.RostoDaFala : default;
+                mudouAFalaEm = transicao ? time : float.NegativeInfinity;
+                fechandoRosto = transicao && line < 0;
                 activeLine = line;
                 // A dupla e os créditos não mudam entre os cartões da mesma fala.
                 respostaDaFala = line >= 0 && Dupla && legendas[line].Resposta(legendas[0], line);
                 mouth = 0f;
                 subtitle = "";
-                actor.ClearExpression();
-                interlocutor?.ClearExpression();
+                if (!transicao)
+                {
+                    actor.ClearExpression();
+                    interlocutor?.ClearExpression();
+                }
                 voice.clip = null;
                 vozPendente = line >= 0 && !sequence.dialogoSemGravacao && sequence.lines[line].voice != null;
                 if (vozPendente && sequence.lines[line].voice.loadState == AudioDataLoadState.Unloaded)
                     vozPendente = sequence.lines[line].voice.LoadAudioData();
             }
+            float cursoDoRosto = Mathf.Clamp01((time-mudouAFalaEm)/.156f);
             if (line >= 0)
             {
                 var entry = sequence.lines[line];
@@ -421,16 +440,40 @@ namespace CostaLivre
                     var parceiro = falante == actor ? interlocutor : actor;
                     olhar = parceiro.Head.position;
                 }
-                falante?.Speak(mouth, entry.expression, local / entry.seconds, olhar,
-                    gesticular: !suave, atencao: foco, emCena: !suave, segundos: local, reduzir: suave);
-                // Numa conversa presencial, a outra pessoa escuta: não reutilizar
-                // a voz nem fingir que a narração por rádio está em cena.
+                float fase = local / entry.seconds;
+                falante?.Speak(mouth, entry.expression, fase, olhar,
+                    gesticular: !suave, atencao: foco, emCena: !suave, segundos: local, reduzir: suave,
+                    rostoPreparado: Face(falante, false, foco));
+                // Quem escuta tem opinião e reage à fala no tempo do plano,
+                // mas nunca herda a boca ou o envelope de áudio do falante.
                 if (falante != null && interlocutor != null && actor != interlocutor)
                 {
                     var ouvinte = falante == actor ? interlocutor : actor;
-                    ouvinte.Speak(0f, entry.expression * .34f, local / entry.seconds,
-                        falante.Head.position, gesticular: false, atencao: foco * .68f, segundos: local, reduzir: suave);
+                    float escuta = detalhe ? CostaElencoPrincipal.Pulso(ouvinte.PapelDeCena,fase,true) : 0f;
+                    ouvinte.Speak(0f, entry.expression * .34f, fase, falante.Head.position,
+                        gesticular: false, atencao: foco * .68f, segundos: local, reduzir: suave,
+                        rostoPreparado: Face(ouvinte, true, foco * .68f), pulsoDaEscuta: escuta*foco);
                 }
+                CostaExpressao? Face(HarborCharacter pessoa,bool ouvindo,float intensidade)
+                {
+                    if (!detalhe || pessoa == null) return null;
+                    var novo = CostaExpressao.EmCena(pessoa.PapelDeCena,mouth,entry.expression,fase,intensidade,local,ouvindo);
+                    return CostaExpressao.EntreFalas(pessoa == actor ? rostoAnteriorAtor : rostoAnteriorParceiro,
+                        novo,cursoDoRosto);
+                }
+            }
+            else if (fechandoRosto && detalhe && cursoDoRosto < 1f)
+            {
+                actor.DissolverRostoDaCena(CostaExpressao.EntreFalas(rostoAnteriorAtor,default,cursoDoRosto));
+                interlocutor?.DissolverRostoDaCena(CostaExpressao.EntreFalas(rostoAnteriorParceiro,default,cursoDoRosto));
+            }
+            else if (fechandoRosto)
+            {
+                fechandoRosto = false;
+                // No silêncio o último valor tem que chegar exatamente a
+                // zero, inclusive se a renderização saltou o último passo.
+                actor.DissolverRostoDaCena(default);
+                interlocutor?.DissolverRostoDaCena(default);
             }
 
             director.time = time;

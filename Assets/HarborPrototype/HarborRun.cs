@@ -384,7 +384,10 @@ namespace CostaLivre
             uiClickAudio = new CostaUiClickAudio(transform);
             jobs = new CostaJobs();
             menu.ConfigurarInicio(TrocarSlot, AbrirCampanhaDoMenu, AbrirModoLivreDoMenu, ContinueFromTitle, () => PodeTrocarSlot, AbrirTutorialDaBalsa);
-            harbor = new HarborBlockout(transform, blockoutShader);
+            harbor = new HarborBlockout(transform, blockoutShader)
+            {
+                CapricharFigurino = DetalhesDoElencoAprovados
+            };
             harbor.Mirrors = new CostaMirrors(followCamera);
             atmosphere = new HarborWeather(transform);
             onlinePanel = new CostaOnlinePanel(Connect)
@@ -681,7 +684,8 @@ namespace CostaLivre
             hud = new HarborHud(cityMap, gameObject.scene);
             cinematics = new CostaCinematics(followCamera, transform,
                 (origem, direcao, alcance) => CameraClearance(origem, direcao, alcance, null, RaioDaCamera),
-                () => menu != null && menu.ReduzirMovimento);
+                () => menu != null && menu.ReduzirMovimento,
+                DetalhesDoElencoAprovados);
             bagPanel = new CostaBagPanel(harbor, transform);
             yield return 0.74f;
 
@@ -1547,6 +1551,9 @@ namespace CostaLivre
             ShowWorldNotice(fala);
             return false;
         }
+
+        private bool DetalhesDoElencoAprovados() => menu != null && menu.GraphicsPreset >= 2 &&
+            !menu.MemoriaPressionada && menu.PressaoGrafica < 2 && !HarborGraphics.PerfilLeveDoLauncher;
 
         private void BindControls()
         {

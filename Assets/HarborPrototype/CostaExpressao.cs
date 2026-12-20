@@ -41,6 +41,29 @@ namespace CostaLivre
             return new CostaExpressao(boca, Math.Max(0f, expressao), Math.Max(0f, -expressao), olhos, peso);
         }
 
+        internal static CostaExpressao EmCena(CostaPapelDeCena papel, float volume, float tom,
+            float fase, float foco, float segundos, bool ouvindo)
+        {
+            float pulso = CostaElencoPrincipal.Pulso(papel, fase, ouvindo);
+            float atitude = ouvindo ? CostaElencoPrincipal.TomDaEscuta(papel,tom,pulso) :
+                TomSeguro(tom) * (.81f + pulso * .24f);
+            return Ler(ouvindo ? 0f : volume, atitude, fase, foco,
+                segundos + (int)papel * .109f, false);
+
+            static float TomSeguro(float valor) => float.IsFinite(valor) ? Math.Clamp(valor,-1f,1f) : 0f;
+        }
+
+        internal static CostaExpressao EntreFalas(in CostaExpressao anterior,in CostaExpressao agora,float curso)
+        {
+            float t = CostaPlanos.Entrada(curso);
+            // Bochecha/testa transicionam, mas nem um frame do lábio
+            // do falante anterior deve aparecer no ouvinte atual.
+            return new CostaExpressao(agora.Boca,misturar(anterior.Acolher,agora.Acolher),
+                misturar(anterior.Tensao,agora.Tensao),misturar(anterior.Palpebras,agora.Palpebras),
+                misturar(anterior.Peso,agora.Peso));
+            float misturar(float a,float b) => a+(b-a)*t;
+        }
+
         internal CostaExpressao Soltar(float saida)
         {
             if (!(saida >= 0f && saida < 1f)) return default;

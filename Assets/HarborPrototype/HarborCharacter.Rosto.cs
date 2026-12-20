@@ -35,6 +35,26 @@ namespace CostaLivre
             }
         }
 
+        internal CostaPapelDeCena PapelDeCena { get; private set; }
+        internal CostaExpressao RostoDaFala => ultimaExpressao;
+
+        internal void AssinarRosto(CostaPapelDeCena papel)
+        {
+            if (papel == CostaPapelDeCena.Nenhum || PapelDeCena != CostaPapelDeCena.Nenhum) return;
+            PapelDeCena = papel;
+            SkinnedMeshRenderer malha = papel == CostaPapelDeCena.Calado ? protagonista :
+                (skinRenderers.Length == 1 ? skinRenderers[0] : null);
+            if (malha == null || malha.sharedMesh == null) return;
+            int canal = malha.sharedMesh.GetBlendShapeIndex(CostaElencoPrincipal.Canal(papel));
+            if (canal >= 0) malha.SetBlendShapeWeight(canal, 100f);
+        }
+
+        internal void DissolverRostoDaCena(in CostaExpressao rosto)
+        {
+            AtualizarRosto(rosto);
+            if (jaw != null) jaw.localRotation = jawRest;
+        }
+
         private readonly CanaisFaciais rostoBase, rostoAlternativo;
         private CostaExpressao ultimaExpressao;
         private uint amostraDaFala;

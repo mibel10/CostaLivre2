@@ -45,17 +45,21 @@ namespace CostaLivre
     {
         // Malhas sob demanda, por mundo: só os rigs em uso recebem uma pele
         // adicional, com uma única submalha, sem material instanciado por ator.
-        private readonly Dictionary<string, Mesh> figurasDaCosta = new();
+        private readonly Dictionary<(string,bool), Mesh> figurasDaCosta = new();
+        internal System.Func<bool> CapricharFigurino;
         private Material paletaDasFiguras;
 
         // Nomes dos contatos são IDs de roteiro, e não traduções do HUD. Não
         // converta em busca parcial: os figurantes e os jogadores ficam de fora.
         internal static string ContatoDoFigurino(string nome) => nome switch
         {
-            "Lia" or "Lia · Técnica do palco" or "Lia · Cooperativa" => "Lia",
-            "Duda" or "Duda · Mesa de som" => "Duda",
-            "Rui" or "Rui · Apoio do píer" => "Rui",
-            "Rafa" or "Rafa · Aguardando no portão" => "Rafa",
+            "Lia" or "Lia · Técnica do palco" or "Lia · Cooperativa" or "Lia · Imprensa" or
+                "Lia · Beco" or "Lia · Porto" or "Lia · Museu" or "Lia · Hotel" or "Lia · Praça" => "Lia",
+            "Duda" or "Duda · Mesa de som" or "Duda · Última balsa" or "Duda · Safehouse" => "Duda",
+            "Rui" or "Rui · Apoio do píer" or "Rui · Rodovia" or "Rui · Oficina" or "Rui · Porto" => "Rui",
+            "Rafa" or "Rafa · Aguardando no portão" or "Rafa · Vice City" or "Rafa · Ponte" or
+                "Rafa · Cais" or "Rafa · Marina" or "Rafa · Porto" or "Rafa · Praça" => "Rafa",
+            "Varela" => "Varela",
             "Nando" or "Célia" or "Dona Luzia" or "Joana" or "Beto" or "Téo" => nome,
             _ => null
         };
@@ -64,6 +68,8 @@ namespace CostaLivre
         {
             string molde = inicial ? (corpo.TemModeloDePartida ? "MareAlta" : null) : ContatoDoFigurino(nome);
             if (molde == null) return;
+            var papel = CostaElencoPrincipal.Papel(molde);
+            corpo.AssinarRosto(papel);
             if (paletaDasFiguras == null)
                 paletaDasFiguras = Resources.Load<Material>("Harbor/PaletaAtelie");
             if (paletaDasFiguras == null || paletaDasFiguras.shader == null || !paletaDasFiguras.shader.isSupported)
@@ -72,7 +78,9 @@ namespace CostaLivre
             var ossos = corpo.OssosDoFigurino();
             foreach (Transform osso in ossos)
                 if (osso == null) return;
-            if (!figurasDaCosta.TryGetValue(molde, out var malha))
+            bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher || CapricharFigurino?.Invoke() == false;
+            var chave = (molde, leve);
+            if (!figurasDaCosta.TryGetValue(chave, out var malha))
             {
                 string album = molde switch
                 {
@@ -80,29 +88,34 @@ namespace CostaLivre
                     "Lia" or "Duda" or "Rui" or "Nando" or "Célia" => "Companhia",
                     _ => "Estiva"
                 };
-                string recurso = "Harbor/Atelie" + album + (Application.isMobilePlatform ? "Leve" : "");
+                string recurso = "Harbor/Atelie" + album + (leve ? "Leve" : "");
                 var arquivo = Resources.Load<TextAsset>(recurso);
                 if (arquivo == null) return;
                 try
                 {
                     var catalogo = LerAtelie(CostaLeitorDeMalhas.Fonte(arquivo));
-                    // Um único carregamento por álbum (no máximo cinco silhuetas);
+                    // Um único carregamento por álbum (até seis silhuetas);
                     // não desserializar o grupo inteiro a cada nova conversa.
                     foreach (var par in catalogo)
-                        if (!figurasDaCosta.ContainsKey(par.Key))
-                            figurasDaCosta.Add(par.Key, CosturarFigura(par.Key, par.Value, ossos, corpo.Rig));
-                    figurasDaCosta.TryGetValue(molde, out malha);
+                        if (!figurasDaCosta.ContainsKey((par.Key,leve)))
+                            figurasDaCosta.Add((par.Key,leve), CosturarFigura(par.Key, par.Value, ossos, corpo.Rig));
+                    figurasDaCosta.TryGetValue(chave, out malha);
                 }
                 catch (System.Exception e) when (e is IOException or InvalidDataException or System.ArgumentException or System.FormatException)
                 {
                     Debug.LogWarning($"Figurino {molde}: {e.Message}; mantido o visual original.");
                 }
                 finally { Resources.UnloadAsset(arquivo); }
-                if (!figurasDaCosta.ContainsKey(molde)) figurasDaCosta.Add(molde, null);
+                if (!figurasDaCosta.ContainsKey(chave)) figurasDaCosta.Add(chave, null);
             }
             if (malha != null)
+            {
                 corpo.VestirFigura(malha, ossos, paletaDasFiguras, inicial,
                     inicial ? null : Surface("Walker", Color.white, Vector2.one));
+                int atlas = CostaElencoPrincipal.Atlas(papel);
+                if (!inicial && atlas != 0)
+                    corpo.WearTexture(Resources.Load<Texture2D>($"Harbor/Wardrobe/rua-{atlas:00}"));
+            }
         }
 
         // 0 = corte do tronco; 1 = gola/peito; 2 = cabeça; 3/4 = mangas.

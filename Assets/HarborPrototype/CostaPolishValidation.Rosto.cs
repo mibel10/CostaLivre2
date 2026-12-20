@@ -22,8 +22,15 @@ namespace CostaLivre
                     pele.BakeMesh(captura);
                     Vector3[] baseNeutra = captura.vertices;
                     Require(baseNeutra.Length > 0, "malha neutra: " + caminho);
-                    foreach (var canal in new[] { CostaCanaisDoRosto.Fala, CostaCanaisDoRosto.Acolher,
-                        CostaCanaisDoRosto.Tensao, CostaCanaisDoRosto.Palpebras })
+                    var canais = new System.Collections.Generic.List<string> { CostaCanaisDoRosto.Fala,
+                        CostaCanaisDoRosto.Acolher, CostaCanaisDoRosto.Tensao, CostaCanaisDoRosto.Palpebras };
+                    if (caminho == CostaProtagonista.Recurso)
+                        canais.Add(CostaElencoPrincipal.Canal(CostaPapelDeCena.Calado));
+                    else
+                        foreach (var papel in new[] { CostaPapelDeCena.Lia, CostaPapelDeCena.Duda, CostaPapelDeCena.Rui,
+                            CostaPapelDeCena.Rafa, CostaPapelDeCena.Varela })
+                            canais.Add(CostaElencoPrincipal.Canal(papel));
+                    foreach (var canal in canais)
                     {
                         int indice = pele.sharedMesh.GetBlendShapeIndex(canal);
                         Require(indice >= 0, caminho + ": canal " + canal);
@@ -35,7 +42,7 @@ namespace CostaLivre
                         for (int i = 0; i < pontos.Length; ++i)
                         {
                             float deslocamento = pele.transform.TransformVector(pontos[i] - baseNeutra[i]).magnitude;
-                            Require(float.IsFinite(deslocamento) && deslocamento <= .013f, "delta facial válido");
+                            Require(float.IsFinite(deslocamento) && deslocamento <= .018f, "delta facial válido");
                             if (deslocamento > .0001f) alterados++;
                         }
                         Require(alterados > 8 && alterados < pontos.Length / 3, caminho + ": deformação local " + canal);

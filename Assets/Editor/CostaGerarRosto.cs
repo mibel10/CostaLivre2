@@ -73,6 +73,28 @@ namespace CostaLivre.Editor
                 }
             for (int i = 0; i < canais.Length; i++)
                 malha.AddBlendShapeFrame(canais[i], 100f, quadros[i], null, null);
+
+            // Formas neutras do elenco empilhadas por baixo dos quatro
+            // canais da fala. Só o importador precisa ler a malha.
+            var identidades = perfil == CostaFormaFacial.Perfil.Calado
+                ? new[] { CostaPapelDeCena.Calado }
+                : new[] { CostaPapelDeCena.Lia, CostaPapelDeCena.Duda, CostaPapelDeCena.Rui,
+                          CostaPapelDeCena.Rafa, CostaPapelDeCena.Varela };
+            var molde = new Vector3[pontos.Length];
+            foreach (var papel in identidades)
+            {
+                int mudam = 0;
+                for (int j = 0; j < pontos.Length; j++)
+                {
+                    Vector3 p = (mundo.MultiplyPoint3x4(pontos[j]) - centro) / escala;
+                    var dif = CostaElencoPrincipal.Esculpir(papel, Vector3.Dot(p,lateral), Vector3.Dot(p,alto),
+                        Vector3.Dot(p,frente));
+                    if (dif != default) mudam++;
+                    molde[j] = local.MultiplyVector((lateral*dif.x + alto*dif.y + frente*dif.z)*escala);
+                }
+                if (mudam >= 24)
+                    malha.AddBlendShapeFrame(CostaElencoPrincipal.Canal(papel), 100f, molde, null, null);
+            }
         }
     }
 }

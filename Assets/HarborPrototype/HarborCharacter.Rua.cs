@@ -151,11 +151,18 @@ namespace CostaLivre
             bool noturno = CostaDailyRoutines.Profiles[id - 1].NightShift;
             bool andando = velocidade > .08f;
             bool chamada = tarefa == CostaCitizenActivity.CallingPolice;
+            var gestoDaRua = contexto == Interacao.Rotina && !chamada && !pescando && fase <= 2.25f
+                ? CostaPessoasDaRua.Possivel(id, tarefa, velocidade) : CostaPessoasDaRua.Gesto.Nenhum;
+            if (gestoDaRua != CostaPessoasDaRua.Gesto.Nenhum)
+            {
+                var lugar = Root.position;
+                gestoDaRua = CostaPessoasDaRua.Contexto(gestoDaRua, lugar.x, lugar.y, lugar.z);
+            }
             bool leitura = !andando && (tarefa is CostaCitizenActivity.Leisure or CostaCitizenActivity.Home) &&
                 (perfil % 3 == 1 || id % 5 == 4);
-            bool telefone = !pescando && contexto == Interacao.Rotina && (chamada || leitura);
+            bool telefone = gestoDaRua == CostaPessoasDaRua.Gesto.Nenhum && !pescando && contexto == Interacao.Rotina && (chamada || leitura);
             bool emEspera = tarefa is CostaCitizenActivity.WaitingTraffic or CostaCitizenActivity.Yielding or CostaCitizenActivity.WaitingPath;
-            bool bolsa = contexto == Interacao.Rotina && !telefone && !doca && id % 3 != 0 &&
+            bool bolsa = gestoDaRua == CostaPessoasDaRua.Gesto.Nenhum && contexto == Interacao.Rotina && !telefone && !doca && id % 3 != 0 &&
                 ((tarefa is CostaCitizenActivity.GoingToWork or CostaCitizenActivity.ReturningHome) ||
                 (emEspera && pastaDaRua != null && pastaDaRua.gameObject.activeSelf));
             if (telefone && telefoneDaRua == null) telefoneDaRua = art.TelefoneDeRua(Root);
@@ -235,6 +242,9 @@ namespace CostaLivre
                 return;
             }
 
+            if (gestoDaRua != CostaPessoasDaRua.Gesto.Nenhum &&
+                DarGestoDaRua(gestoDaRua, fase, leve, direita, frente)) return;
+
             if (bolsa)
             {
                 float pendulo = Mathf.Sin(cicloDeApoio * 2f * Mathf.PI);
@@ -289,6 +299,38 @@ namespace CostaLivre
                 OlharPara(gesto == 3 ? pontoMao : Head.position + frente + direita * balanco,
                     gesto == 3 ? peso : .57f);
             }
+        }
+
+        private bool DarGestoDaRua(CostaPessoasDaRua.Gesto gesto, float fase,
+            bool leve, Vector3 direita, Vector3 frente)
+        {
+            // O gesto entra e sai com peso zero, sem interromper a passada.
+            // No leve é só um olhar depois da pose já orçada; sem IK extra.
+            if (fase > 2.25f) return false;
+            float t = fase / 2.25f;
+            float peso = Mathf.Sin(t * Mathf.PI);
+            Vector3 alvo = gesto switch
+            {
+                CostaPessoasDaRua.Gesto.LembrancaDaOrla => Head.position + frente * .80f + direita * .72f + Vector3.up * .20f,
+                CostaPessoasDaRua.Gesto.ConferirBancada => Head.position + frente * .58f - Vector3.up * .52f,
+                _ => Head.position + direita * .85f - frente * .16f
+            };
+            OlharPara(alvo, peso * .81f);
+            if (!leve)
+            {
+                Vector3 mao = gesto switch
+                {
+                    CostaPessoasDaRua.Gesto.LembrancaDaOrla => new(.14f, 1.62f, .24f),
+                    CostaPessoasDaRua.Gesto.ConferirBancada => new(.30f, 1.02f, .33f),
+                    _ => new(.44f, 1.43f, .09f)
+                };
+                Vector3 ponto = Root.TransformPoint(mao);
+                if (gesto == CostaPessoasDaRua.Gesto.DespedidaDaQuadra)
+                    ponto += Vector3.up * (.04f * Mathf.Sin(t * 16f));
+                AlignArm(rightShoulder, rightElbow, rightHand,
+                    Vector3.Lerp(rightHand.position, ponto, peso * .65f), direita);
+            }
+            return true;
         }
     }
 }

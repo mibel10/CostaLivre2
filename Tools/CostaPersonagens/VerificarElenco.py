@@ -27,7 +27,15 @@ def tris(partes):
 
 albuns = {}
 amostras = []
-for grupo, quantidade in [('TrajesRua',6),('Ronda',4),('Bastidores',8),('ElencoJogavel',5)]:
+cabelos = ler('Moradores')
+assert len(cabelos) == 16
+for nome, pecas in cabelos.items():
+    assert len(pecas) == 1 and 0 < tris(pecas) < 1800
+    vertices = [local(v) + Vector((0, .018, 1.70)) for v in pecas[0][-2]]
+    assert all(abs(v.x) < .19 and abs(v.y) < .25 and 1.50 < v.z < 1.94 for v in vertices), nome
+    amostras.append((nome, 'head', [fn(vertices, key=lambda v: v[k]) for fn in (max,min) for k in range(3)]))
+
+for grupo, quantidade in [('TrajesRua',8),('Ronda',4),('Bastidores',8),('ElencoJogavel',5)]:
     normal, leve = ler(grupo), ler(grupo+'Leve')
     assert normal.keys() == leve.keys() and len(normal)==quantidade
     for nome in normal:

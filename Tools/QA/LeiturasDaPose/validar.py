@@ -57,7 +57,10 @@ def tipos_da_rua():
     atividades = s[s.index("internal enum CostaCitizenActivity"):s.index("internal enum CostaCitizenVital")]
     s = fonte("HarborBlockout.Moradores")
     perfil = s[s.index("internal static int SilhuetaPorPerfil"):s.index("private static string TrajePorPerfil")]
-    return atividades + "\nsealed partial class HarborBlockout {\n" + perfil + "\n}"
+    pessoas = fonte("CostaPessoasDaRua")
+    parte_visual = (pessoas[pessoas.index("    internal static class CostaPessoasDaRua"):pessoas.index("        internal static bool Treino")] +
+        pessoas[pessoas.index("        internal static Gesto Possivel"):pessoas.rindex("\n}")])
+    return atividades + "\nsealed partial class HarborBlockout {\n" + perfil + "\n}\n" + parte_visual
 
 
 def main():

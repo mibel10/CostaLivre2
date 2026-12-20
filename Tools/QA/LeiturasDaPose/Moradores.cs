@@ -112,7 +112,9 @@ abstract class Rua
         for (int i = 0; i < 16; i++)
         {
             var x = a.Caso(id, tarefa, i, leve); var y = b.Caso(id, tarefa, i, leve);
-            if (x.leituras < y.leituras || x.pontos < y.pontos || x.escritas != y.escritas ||
+            // Uma consulta a Root.position pode excluir uma microcena desta
+            // bancada; fora da zona, pose e comandos permanecem idênticos.
+            if (x.leituras + 1 < y.leituras || x.pontos < y.pontos || x.escritas != y.escritas ||
                 a.detalheProximo != b.detalheProximo || a.n != b.n ||
                 !a.gestos.AsSpan(0, a.n).SequenceEqual(b.gestos.AsSpan(0, b.n)) ||
                 !Igual(a.Head,b.Head) || !Igual(a.Chest,b.Chest) || !Igual(a.Root,b.Root) ||

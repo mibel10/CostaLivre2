@@ -41,6 +41,30 @@ def bolso(p, x, y, z, leve):
 
 
 def rua(leve):
+    m = Modelo('OficinaCosteira')
+    p = m.tinta('Sarja verde da oficina','2c6e6d',TECIDO)
+    q = acabamento(m,p,leve,'e8bc64')
+    colete(p,leve,True)
+    for a in (-1,1):
+        bolso(p,a*.103,1.15,.133,leve)
+        curva(q,[(a*.187,1.402,.037),(a*.174,1.365,.097),(a*.087,1.363,.149)],.015,4 if leve else 6)
+    bloco(q,(.095,1.310,.160),(.060,.028,.014),.30)
+    if not leve:
+        curva(q,[(0,1.087,.160),(0,1.248,.161),(0,1.409,.147)],.005,5)
+    yield m
+
+    m = Modelo('QuadraDaMare')
+    p = m.tinta('Toalha esportiva',None,TECIDO)
+    q = acabamento(m,p,leve,'f1dda4')
+    painel(p,[(.097,1.322,.141),(.160,1.319,.135),(.176,1.443,.086),(.112,1.487,.115)],
+           (.12,0,1),.019)
+    curva(p,[(.133,1.362,.144),(.145,1.457,.102),(.145,1.53,-.015),(.159,1.455,-.115),
+             (.165,1.346,-.141)],.044,5 if leve else 8)
+    if not leve:
+        for h in (1.331,1.348):
+            curva(q,[(.103,h,.154),(.148,h,.151),(.169,h,.136)],.004,4)
+    yield m
+
     m = Modelo('TurnoDoCais')
     p = m.tinta('Jaleco',None,TECIDO)
     q = acabamento(m,p,leve,'f4dc87')

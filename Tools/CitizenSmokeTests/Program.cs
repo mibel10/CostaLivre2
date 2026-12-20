@@ -7,6 +7,57 @@ void Check(bool condition, string label)
     checks++;
 }
 
+int antesDaRua = checks;
+var cabelos = new HashSet<int>();
+var atlas = new HashSet<int>();
+for (int id = 1; id <= CostaCitizenRules.MaxIdentities; id++)
+{
+    int cor = CostaPessoasDaRua.AtlasIndex(id), cabelo = CostaPessoasDaRua.Cabelo(id);
+    atlas.Add(cor);
+    cabelos.Add(cabelo);
+    Check(cor >= 0 && cor < CostaPessoasDaRua.AtlasCount && cabelo >= 0 && cabelo < CostaPessoasDaRua.CabeloCount,
+        "O mesmo ID válido recebe o mesmo atlas e cabelo em qualquer vaga.");
+    for (int minuto = 0; minuto < 24 * 60; minuto += 5)
+    foreach (bool folga in new[] { false, true })
+    foreach (var goal in Enum.GetValues<CostaCitizenGoal>())
+    {
+        float hora = minuto / 60f;
+        bool ocorreu = CostaPessoasDaRua.PontoSolo(id, goal, hora, folga, out float x, out float z);
+        bool oficina = goal == CostaCitizenGoal.Work && id is 1 or 7;
+        bool quadra = goal == CostaCitizenGoal.Leisure && CostaPessoasDaRua.Treino(id, hora, folga);
+        Check(ocorreu == (oficina || quadra), "Atividades alheias, fuga e abrigo mantêm os destinos.");
+        if (oficina)
+            Check(x is > -41f and < -37f && z is >= 50f and <= 52f, "Âncora não invade os pilares do elevador.");
+        if (quadra)
+            Check(x is > -99f and < -93f && z is > -15f and < -14f, "Âncora fora das linhas e travessas.");
+    }
+}
+Check(cabelos.Count == 16 && atlas.Count == 20, "Todos os cabelos e atlas estão em uso pelos perfis.");
+Check(!CostaPessoasDaRua.Treino(4, 16.19f, false) && CostaPessoasDaRua.Treino(4, 16.21f, false) &&
+    CostaPessoasDaRua.Treino(16, 17.8f, false) && !CostaPessoasDaRua.Treino(16, 18.11f, false),
+    "Treinos têm começo e encerramento separados.");
+foreach (var tarefa in Enum.GetValues<CostaCitizenActivity>())
+for (int id = 1; id <= 64; id++)
+foreach (float v in new[] { 0f, .08f, .081f, 2f })
+{
+    var estado = CostaPessoasDaRua.Possivel(id, tarefa, v);
+    bool perigo = tarefa is CostaCitizenActivity.Dead or CostaCitizenActivity.Injured or
+        CostaCitizenActivity.Surrendered or CostaCitizenActivity.SeekingShelter or CostaCitizenActivity.Sheltered or
+        CostaCitizenActivity.Fleeing or CostaCitizenActivity.CallingPolice or CostaCitizenActivity.WaitingTraffic;
+    Check(!perigo || estado == CostaPessoasDaRua.Gesto.Nenhum, "Nenhum gesto de passeio interrompe perigo, tráfego ou reação.");
+    Check(CostaPessoasDaRua.Contexto(estado, 128, 0, 133) == CostaPessoasDaRua.Gesto.Nenhum,
+        "Fora da zona exata, linguagem corporal existente permanece.");
+    Check(CostaPessoasDaRua.Contexto(estado, 40, float.NaN, 22) == CostaPessoasDaRua.Gesto.Nenhum,
+        "Altura inválida nunca ativa gestos.");
+}
+Check(CostaPessoasDaRua.Contexto(CostaPessoasDaRua.Possivel(5, CostaCitizenActivity.Leisure, 0), 41, 0, 21)
+    == CostaPessoasDaRua.Gesto.LembrancaDaOrla, "Turista na praia.");
+Check(CostaPessoasDaRua.Contexto(CostaPessoasDaRua.Possivel(1, CostaCitizenActivity.Working, 0), -39.4f, .07f, 50)
+    == CostaPessoasDaRua.Gesto.ConferirBancada, "Funcionário sob o teto da oficina.");
+Check(CostaPessoasDaRua.Contexto(CostaPessoasDaRua.Possivel(4, CostaCitizenActivity.ReturningHome, .9f), -95, .07f, -13)
+    == CostaPessoasDaRua.Gesto.DespedidaDaQuadra, "Saída a pé da quadra.");
+Console.WriteLine($"Pessoas da rua: {checks - antesDaRua} regras e limites verificados.");
+
 Check(CostaCitizenRules.Hour(-1) == 23 && CostaCitizenRules.Hour(25) == 1, "normalização de hora");
 Check(CostaCitizenRules.Hour(float.NaN) == 8, "hora inválida não propaga NaN");
 Check(CostaCitizenRules.InWindow(23, 17, 2) && CostaCitizenRules.InWindow(1, 17, 2) &&

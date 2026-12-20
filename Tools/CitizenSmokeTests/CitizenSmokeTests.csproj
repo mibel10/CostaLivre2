@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaCaminhoViario.cs" Link="CostaCaminhoViario.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaOfertaLocal.cs" Link="CostaOfertaLocal.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPessoasDaRua.cs" Link="CostaPessoasDaRua.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCitizenRules.cs" Link="CostaCitizenRules.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSantaLuzAgenda.cs" Link="CostaSantaLuzAgenda.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaOrlaPorto.cs" Link="CostaOrlaPorto.cs" />

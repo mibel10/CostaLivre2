@@ -1,4 +1,4 @@
-"""Doze silhuetas para os pedestres anônimos. Medidas locais da cabeça no bind pose."""
+"""Dezesseis silhuetas para os pedestres anônimos. Medidas locais da cabeça no bind pose."""
 from talha import *
 
 def alcanca(p):
@@ -20,7 +20,31 @@ def coleta(k):
     p=m.tinta(k,None,TECIDO)
     if k in ('Ondas','Cachos','Coque','Trancas','Trilha','RiscaPraia','Bossa'):
         alcanca(p)
-    if k=='Ondas':
+    if k=='Degrade':
+        perfil(p,[(.016,0,-.013,.091,.108),(.061,0,-.013,.09,.112),
+                  (.103,.002,-.022,.073,.089),(.119,.009,-.01,.048,.069),
+                  (.115,.01,-.01,.026,.03)],10,.92,'contorno')
+        for a in (-1,1):
+            curva(p,[(a*.089,.018,-.068),(a*.097,.009,-.023),(a*.089,.015,.045)],.006,4)
+    elif k=='Pompom':
+        perfil(p,[(-.009,0,-.006,.096,.112),(.044,0,-.02,.099,.117),
+                  (.096,-.009,-.025,.075,.086)],12,.93,'cachos curtos')
+        for i in range(6):
+            a=i*DOIS_PI/6
+            pod(p,(.042*cos(a),.119+.01*sin(a*3),-.039+.058*sin(a)),(.09,.091,.083),7,.83,('afro',i))
+        pod(p,(-.010,.162,-.055),(.129,.116,.132),9,.83,'coroa')
+    elif k=='Lateral':
+        perfil(p,[(-.011,0,-.016,.092,.116),(.046,0,-.017,.097,.117),
+                  (.088,-.004,-.011,.084,.09)],12,.94,'nuca')
+        for i in range(4):
+            curva(p,[(-.077+i*.027,.072,-.058),(-.064+i*.03,.101,.013),
+                     (-.074+i*.03,.114,.066),(-.094+i*.021,.054,.092)],.019,5,('mecha',i))
+        curva(p,[(-.089,.056,.045),(-.097,-.014,.047),(-.088,-.063,.039)],.014,5)
+    elif k=='Raspado':
+        perfil(p,[(.024,0,-.019,.085,.105),(.065,0,-.019,.087,.103),
+                  (.081,0,-.02,.070,.085),(.098,0,-.021,.039,.06),
+                  (.099,0,-.021,.021,.03)],10,.98,'máquina baixa')
+    elif k=='Ondas':
         for s in(-1,1):
             for i in range(2):
                 casco(p,[(-.109+.009*i,(.059-.021*i)*s,.02+.008*i,.023,.04),(-.048,(.071-.027*i)*s,.036+.034*i,.038,.046),(.024,(.066-.041*i)*s,.081+.019*i,.041,.038),(.098,(.068-.039*i)*s,.05+.022*i,.035,.033),(.136-.024*i,(.080-.051*i)*s,.041+.019*i,.011,.007)],6,.8,('m',s,i))
@@ -61,7 +85,7 @@ def coleta(k):
         perfil(p,[(-.017,0,-.003,.098,.12),(.006,0,.005,.103,.123),(.068,-.004,-.006,.087,.112),(.104,-.017,.015,.059,.063),(.123,-.029,.019,.027,.036)],12,.91,'lenco')
         for i in (-1,1):
             curva(p,[(i*.069,.064,.036),(i*.012,.096,.089),(i*.071,.134,.088),(i*.052,.082,.071)],.017,6)
-    else:
+    elif k in ('QuebraMar','Fole'):
         perfil(p,[(-.016,0,.001,.104,.119),(.032,0,0,.104,.119),(.084,0,-.009,.081,.094),(.104,0,-.012,.021,.035)],14,.85,'pano')
         casco(p,[(.058,0,.006,.095,.008),(.142,0,.002,.087,.007),(.182,0,-.008,.073,.006),(.202,0,-.01,.043,.005)],8,.7,'aba')
         if k=='QuebraMar':
@@ -71,5 +95,5 @@ def coleta(k):
                 curva(p,[(s*.032,.103,.021),(s*.062,.072,.067),(s*.062,.021,.097)],.004,4)
     return m
 def gerar(c):
-    c.catalogo['Moradores']=[coleta(s)for s in ('Ondas','Cachos','Coque','Trancas','Trilha','RiscaPraia','Bossa','Pescaria','Jangada','Lenço','QuebraMar','Fole')]
+    c.catalogo['Moradores']=[coleta(s)for s in ('Ondas','Cachos','Coque','Trancas','Trilha','RiscaPraia','Bossa','Pescaria','Jangada','Lenço','QuebraMar','Fole','Degrade','Pompom','Lateral','Raspado')]
 

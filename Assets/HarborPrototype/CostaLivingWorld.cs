@@ -71,7 +71,7 @@ namespace CostaLivre
         private readonly CostaRodaDeConversa roda;
         private readonly CostaCitizenVisibility observers = new();
         private readonly CostaCitizenObserver[] soloObserver = new CostaCitizenObserver[2];
-        private readonly Texture2D[] wardrobe = new Texture2D[20];
+        private readonly Texture2D[] wardrobe = new Texture2D[CostaPessoasDaRua.AtlasCount];
         // Propriedade da réplica; o tamanho lógico é o do quadro, nunca
         // reapresente a cauda de uma mensagem anterior.
         private readonly CitizenSnapshot[] conversaoReplica = new CitizenSnapshot[CostaCitizenRules.MaxVisible];
@@ -150,7 +150,8 @@ namespace CostaLivre
             root.SetParent(parent, false);
 
             for (int i = 0; i < wardrobe.Length; i++)
-                wardrobe[i] = Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{i + 1}");
+                wardrobe[i] = Resources.Load<Texture2D>($"Harbor/Wardrobe/rua-{i + 1:00}") ??
+                    Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{i + 1}");
             var consultas = new CostaCitizenNavigation.Consultas();
             for (int i = 0; i < citizens.Length; i++)
                 citizens[i] = new Citizen(consultas) { Profile = CostaDailyRoutines.Profiles[i] };
@@ -495,14 +496,14 @@ namespace CostaLivre
                     if (paths > 0 && now >= c.RetryAt)
                     {
                         paths--;
-                        var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
+                        var turno = TurnoDaRua(c.Profile.Id, hour, noturno);
                         var cena = moradorDaOrla ? CostaVidaDaOrla.Agenda(c.Profile.Id, hour, ref turno) : default;
                         var costa = vagaNaCosta >= 0
                             ? CostaSantaLuzAgenda.Agenda(c.Profile.Id, hour, weekend, choveNaCosta, ref turno)
                             : CostaSantaLuzAgenda.Cena.Nenhuma;
                         CostaCitizenGoal inicio = turno.Meta;
                         Vector3 seed = moradorDaOrla && CostaVidaDaOrla.Destino(cena, c.Profile.Id, inicio, 0, 0, out var endereco)
-                            ? NaOrla(endereco) : EnderecoDoTurno(c.Profile, turno, hour, weekend, vagaNaCosta, costa);
+                            ? NaOrla(endereco) : EnderecoDoTurno(c.Profile, turno, inicio, hour, weekend, vagaNaCosta, costa);
                         bool inicializarSobTeto = costa == CostaSantaLuzAgenda.Cena.Recolhimento;
                         if (inicializarSobTeto && (c.FailedPaths & 1) != 0)
                             seed = NaCosta(CostaSantaLuzAgenda.Abrigo(vagaNaCosta, segundoTeto: true));
@@ -631,7 +632,7 @@ namespace CostaLivre
                         // a chuva. Não repetir a busca se já estava exposto.
                         perdeuTeto = protegido && c.Exposed && chuvaLocal >= .30f;
                     }
-                    var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
+                    var turno = TurnoDaRua(c.Profile.Id, hour, noturno);
                     var cena = moradorDaOrla ? CostaVidaDaOrla.Agenda(c.Profile.Id, hour, ref turno) : default;
                     var costa = vagaNaCosta >= 0
                         ? CostaSantaLuzAgenda.Agenda(c.Profile.Id, hour, weekend, choveNaCosta, ref turno)
@@ -655,7 +656,7 @@ namespace CostaLivre
                     Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin
                         : goal == CostaCitizenGoal.Shelter ? (vagaNaCosta >= 0
                             ? NaCosta(CostaSantaLuzAgenda.Abrigo(vagaNaCosta)) : c.Profile.Shelter)
-                        : EnderecoDoTurno(c.Profile, turno, hour, weekend, vagaNaCosta, costa);
+                        : EnderecoDoTurno(c.Profile, turno, goal, hour, weekend, vagaNaCosta, costa);
                     if (moradorDaOrla)
                     {
                         if (goal == CostaCitizenGoal.Shelter && c.HasGoal && c.Goal == goal)
@@ -663,13 +664,15 @@ namespace CostaLivre
                         else if (CostaVidaDaOrla.Destino(cena, c.Profile.Id, goal, c.Position.x, c.Position.z, out var endereco))
                             agenda = NaOrla(endereco);
                     }
-                    if (goal == CostaCitizenGoal.Leisure && costa == CostaSantaLuzAgenda.Cena.Nenhuma &&
+                    bool pontoDaQuadra = mode == CostaCitizenSimulationMode.Solo && goal == CostaCitizenGoal.Leisure &&
+                        CostaPessoasDaRua.Treino(c.Profile.Id, hour, weekend);
+                    if (!pontoDaQuadra && goal == CostaCitizenGoal.Leisure && costa == CostaSantaLuzAgenda.Cena.Nenhuma &&
                         turno.Periodo is not (CostaPeriodo.Passeio or CostaPeriodo.Praca) && c.Profile.Id % 3 == 0 &&
                         estabelecimentos?.DestinoDeCliente(c.Profile.Id,
                             vagaNaCosta < 0 ? c.Profile.Leisure : NaCosta(CostaSantaLuzAgenda.Calcada(vagaNaCosta)),
                             hour, out Vector3 mercado) == true)
                         agenda = mercado;
-                    if (mode == CostaCitizenSimulationMode.Solo && goal == CostaCitizenGoal.Leisure &&
+                    if (!pontoDaQuadra && mode == CostaCitizenSimulationMode.Solo && goal == CostaCitizenGoal.Leisure &&
                         costa == CostaSantaLuzAgenda.Cena.Nenhuma && c.Profile.Id % 4 == 1 && ActiveEventPoint is Vector3 encontro &&
                         (encontro - c.Profile.Leisure).sqrMagnitude < 55f * 55f)
                     {
@@ -942,9 +945,18 @@ namespace CostaLivre
 
         private static Vector3 NaCosta((float x, float z) ponto) => new(ponto.x, .04f, ponto.z);
 
-        private static Vector3 EnderecoDoTurno(CostaDailyRoutines.Profile perfil, CostaCompromisso turno,
-            float hora, bool fimDeSemana, int vagaNaCosta, CostaSantaLuzAgenda.Cena costa)
+        private CostaCompromisso TurnoDaRua(int id, float hora, bool noturno)
         {
+            return mode == CostaCitizenSimulationMode.Solo && CostaPessoasDaRua.Treino(id, hora, weekend)
+                ? new(CostaPeriodo.Praca) : CostaCitizenRules.Compromisso(id, hora, noturno, weekend);
+        }
+
+        private Vector3 EnderecoDoTurno(CostaDailyRoutines.Profile perfil, CostaCompromisso turno,
+            CostaCitizenGoal goal, float hora, bool fimDeSemana, int vagaNaCosta, CostaSantaLuzAgenda.Cena costa)
+        {
+            if (mode == CostaCitizenSimulationMode.Solo &&
+                CostaPessoasDaRua.PontoSolo(perfil.Id, goal, hora, fimDeSemana, out float x, out float z))
+                return new(x, .07f, z);
             if (vagaNaCosta < 0) return CostaDailyRoutines.Endereco(perfil, turno, hora, fimDeSemana);
             return costa switch
             {
@@ -1134,7 +1146,7 @@ namespace CostaLivre
                     // A réplica não passa por ResetForSpawn. Apenas uma troca
                     // de identidade/geração, e não cada pacote, repõe os ossos.
                     slot.Body.ReporRigDoOcupante();
-                    slot.Body.WearTexture(wardrobe[(state.id - 1) % wardrobe.Length]);
+                    slot.Body.WearTexture(wardrobe[CostaPessoasDaRua.AtlasIndex(state.id)]);
                     art.VestirMorador(slot.Visual, state.id);
                 }
                 if (spawn || reposicao)
@@ -1329,7 +1341,7 @@ namespace CostaLivre
                 slot.Reactions.OnCashDropped = mode == CostaCitizenSimulationMode.Solo ? cashCallback : null;
                 slot.Reactions.OnPoliceCalled = policeCallback;
                 slot.Body.LimparMorador();
-                slot.Body.WearTexture(wardrobe[(c.Profile.Id - 1) % wardrobe.Length]);
+                slot.Body.WearTexture(wardrobe[CostaPessoasDaRua.AtlasIndex(c.Profile.Id)]);
                 art.VestirMorador(slot.Visual, c.Profile.Id);
                 ApplyRainCape(c, slot, mode == CostaCitizenSimulationMode.Solo ? currentWeather.RainAt(c.Position) : 0f);
                 slot.Citizen = c;

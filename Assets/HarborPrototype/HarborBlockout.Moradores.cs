@@ -47,7 +47,8 @@ namespace CostaLivre
         private static readonly string[] Silhuetas =
         {
             "Ondas", "Cachos", "Coque", "Trancas", "Trilha", "RiscaPraia",
-            "Bossa", "Pescaria", "Jangada", "Lenço", "QuebraMar", "Fole"
+            "Bossa", "Pescaria", "Jangada", "Lenço", "QuebraMar", "Fole",
+            "Degrade", "Pompom", "Lateral", "Raspado"
         };
         private static readonly Color32[] TonsDeCabelo =
         {
@@ -62,14 +63,17 @@ namespace CostaLivre
 
         internal static int SilhuetaPorPerfil(int id)
         {
-            // Determinístico também nas réplicas; o mesmo figurino, 24 IDs
-            // depois, encontra outro cabelo. Não depende do índice da vaga.
+            // Ritmo dos gestos permanece independente do novo corte.
             int n = id - 1;
             return (n * 5 + n / 12) % 12;
         }
 
         private static string TrajePorPerfil(int id)
         {
+            var papel = CostaPessoasDaRua.Figurino(id);
+            if (papel == CostaPessoasDaRua.Papel.Oficina) return "OficinaCosteira";
+            if (papel == CostaPessoasDaRua.Papel.Quadra) return "QuadraDaMare";
+            if (papel == CostaPessoasDaRua.Papel.Turista) return id % 3 == 0 ? "CineRua" : "Brisa";
             // Mesma divisão de quadras e turnos de CostaDailyRoutines.BuildProfiles.
             int local = (id - 1) % 16;
             if (id <= 16) return (local / 4) switch
@@ -87,8 +91,8 @@ namespace CostaLivre
         internal void VestirMorador(SilhuetaDeRua visual, int id)
         {
             if (visual == null) return;
-            int estilo = SilhuetaPorPerfil(id);
-            var paleta = estilo < 7 ? TonsDeCabelo : TonsDeLona;
+            int estilo = CostaPessoasDaRua.Cabelo(id);
+            var paleta = estilo is < 7 or >= 12 ? TonsDeCabelo : TonsDeLona;
             var cor = paleta[(int)(CostaCitizenRules.Hash(id) % (uint)paleta.Length)];
             Mesh malha = MalhaDoAtelie("Moradores", Silhuetas[estilo]);
             visual.Forma.sharedMesh = malha;

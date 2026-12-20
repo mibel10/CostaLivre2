@@ -34,3 +34,14 @@ conteúdo dos arquivos.
 
 Testes locais com estruturas sintéticas e arquivos temporários:
 `python3 -B -m unittest discover -s Tools/QA/Pacotes -v`.
+
+## Tamanho no disco
+
+`python3 -B Tools/QA/Pacotes/medir_tamanho.py CAMINHO --maiores 20`
+aceita uma instalação, o ZIP de Windows ou o TAR.GZ de Linux, inclusive
+o ZIP do Actions que carrega esse TAR.GZ. O relatório separa bytes lógicos
+instalados (sem arredondamento de blocos do sistema de arquivos) dos bytes
+do arquivo entregue. Mídia dentro dos arquivos da Unity fica no total geral.
+`--duplicados` compara conteúdo de mesmo tamanho no ZIP simples ou em uma
+pasta, sem alterar o pacote. A lista não autoriza apagar arquivos que apesar
+dos mesmos bytes sejam exigidos por caminhos diferentes.

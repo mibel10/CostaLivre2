@@ -16,23 +16,29 @@ namespace CostaLivre
         private const int Dimensao = 4096;
         private const int MaxPng = 68 * 1024 * 1024;
         private const string Manifesto = "cl2-ultra-v1\n";
+        private const string ManifestoXbox = "cl2-ultra-xbox-bc3-v1\n";
+        private const int BytesBc3Xbox = 22369648;
+        private const int MipsBc3Xbox = 13;
         private static readonly string[] Nomes = { "ultra_asfalto", "ultra_azulejo", "ultra_couro", "ultra_placa" };
         private static readonly string[] Sufixos = { "_albedo.png", "_normal.png", "_mask.png" };
         private static readonly string[] Campos = { "_BaseMap", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap" };
         private static readonly string[] Palavras = { "_NORMALMAP", "_METALLICSPECGLOSSMAP", "_OCCLUSIONMAP", "_DETAIL_SCALED" };
-        internal static bool Plataforma => CostaPacoteHd.Plataforma;
-        // Até 256 MiB para os 12 mapas BC3 com mipmaps, mais o pico do decodificador.
-        // Não mantenha 1 GiB de texturas RGBA não comprimidas como fallback.
+        internal static bool Xbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+        internal static bool Plataforma => CostaPacoteHd.Plataforma || Xbox;
+        // São 256 MiB para os 12 mapas BC3 com mipmaps. Xbox tem memória
+        // compartilhada e não precisa do pico do decodificador PNG.
         internal static bool Suporte => Plataforma && !Application.isBatchMode &&
-            SystemInfo.maxTextureSize >= Dimensao && SystemInfo.systemMemorySize >= 8192 &&
-            SystemInfo.graphicsMemorySize >= 2048 && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5) &&
-            SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+            SystemInfo.maxTextureSize >= Dimensao && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5) &&
+            SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null &&
+            (Xbox ? SystemInfo.systemMemorySize >= 4096 :
+                SystemInfo.systemMemorySize >= 8192 && SystemInfo.graphicsMemorySize >= 2048);
 
         internal Estado Status { get; private set; }
         internal int MapasProntos => etapa < 0 ? 0 : etapa;
         internal const int Quantidade = 12;
         private int etapa;
         private string raiz;
+        private bool bc3Xbox;
         private Texture2D[] mapas;
         private CancellationTokenSource cancelamento;
         private Task<byte[]> leitura;
@@ -80,7 +86,16 @@ namespace CostaLivre
 
             if (Status == Estado.Desligado)
             {
-                raiz = CostaPacoteHd.RaizDeInstalacao(Pasta);
+                bc3Xbox = Xbox;
+                // No console só aceite arquivos pré-comprimidos incluídos no AppX.
+                // Não considere um pacote desktop separado ao lado do executável.
+                var streaming = bc3Xbox ? Application.streamingAssetsPath : null;
+                if (bc3Xbox && string.IsNullOrWhiteSpace(streaming))
+                {
+                    Limpar(Estado.Incompleto);
+                    return;
+                }
+                raiz = bc3Xbox ? Path.Combine(streaming, Pasta) : CostaPacoteHd.RaizDeInstalacao(Pasta);
                 mapas = new Texture2D[Quantidade];
                 cancelamento = new CancellationTokenSource();
                 etapa = -1;
@@ -98,7 +113,7 @@ namespace CostaLivre
             if (etapa >= 0)
             {
                 int tipo = etapa % Sufixos.Length;
-                var mapa = Decodificar(leitura.Result, tipo);
+                var mapa = bc3Xbox ? EnviarBc3Xbox(leitura.Result, tipo) : Decodificar(leitura.Result, tipo);
                 if (!mapa)
                 {
                     Limpar(Estado.Incompleto);
@@ -119,7 +134,29 @@ namespace CostaLivre
                 foreach (var alvo in alvos)
                     if (alvo.Key) Aplicar(alvo.Key, alvo.Value);
             }
-            else Agendar();
+            // O upload copia os blocos antes de retornar. Reuse o buffer do
+            // mapa anterior no console, sem alocar 22 MiB a cada leitura.
+            else Agendar(bc3Xbox && etapa > 0 ? leitura.Result : null);
+        }
+
+        private static Texture2D EnviarBc3Xbox(byte[] arquivo, int tipo)
+        {
+            if (arquivo == null || arquivo.Length != BytesBc3Xbox) return null;
+            Texture2D destino = null;
+            try
+            {
+                destino = new Texture2D(Dimensao, Dimensao, TextureFormat.DXT5, MipsBc3Xbox,
+                    tipo != 0, createUninitialized: true);
+                if (destino.format == TextureFormat.DXT5 && destino.mipmapCount == MipsBc3Xbox)
+                {
+                    destino.LoadRawTextureData(arquivo);
+                    destino.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+                    return destino;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or UnityException) { }
+            if (destino) UnityEngine.Object.Destroy(destino);
+            return null;
         }
 
         private static Texture2D Decodificar(byte[] arquivo, int tipo)
@@ -141,23 +178,28 @@ namespace CostaLivre
             return null;
         }
 
-        private void Agendar()
+        private void Agendar(byte[] buffer = null)
         {
             int tipo = etapa < 0 ? -1 : etapa % Sufixos.Length;
+            bool precomprimido = bc3Xbox;
+            string sufixo = tipo < 0 ? null : Sufixos[tipo];
+            if (precomprimido && sufixo != null) sufixo = Path.ChangeExtension(sufixo, ".bc3");
             var caminho = tipo < 0 ? Path.Combine(raiz, "manifest.txt") :
-                Path.Combine(raiz, "textures", Nomes[etapa / Sufixos.Length] + Sufixos[tipo]);
+                Path.Combine(raiz, "textures", Nomes[etapa / Sufixos.Length] + sufixo);
             var token = cancelamento.Token;
-            leitura = Task.Run(() => Ler(caminho, tipo, token), token);
+            leitura = Task.Run(() => Ler(caminho, tipo, precomprimido, buffer, token), token);
         }
 
-        private static byte[] Ler(string caminho, int tipo, CancellationToken token)
+        private static byte[] Ler(string caminho, int tipo, bool precomprimido, byte[] buffer, CancellationToken token)
         {
             try
             {
                 using var arquivo = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.Read);
                 long tamanho = arquivo.Length;
-                if (tipo < 0 ? tamanho != Manifesto.Length : tamanho < 57 || tamanho > MaxPng) return null;
-                var dados = new byte[(int)tamanho];
+                string manifesto = precomprimido ? ManifestoXbox : Manifesto;
+                if (tipo < 0 ? tamanho != manifesto.Length :
+                    precomprimido ? tamanho != BytesBc3Xbox : tamanho < 57 || tamanho > MaxPng) return null;
+                var dados = precomprimido && buffer?.Length == tamanho ? buffer : new byte[(int)tamanho];
                 for (int lidos = 0; lidos < dados.Length;)
                 {
                     if (token.IsCancellationRequested) return null;
@@ -166,7 +208,7 @@ namespace CostaLivre
                     lidos += trecho;
                 }
                 if (token.IsCancellationRequested) return null;
-                return (tipo < 0 ? System.Text.Encoding.ASCII.GetString(dados) == Manifesto : PngValido(dados, tipo)) ?
+                return (tipo < 0 ? System.Text.Encoding.ASCII.GetString(dados) == manifesto : precomprimido || PngValido(dados, tipo)) ?
                     dados : null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)

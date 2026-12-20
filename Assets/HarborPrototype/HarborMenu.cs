@@ -2048,6 +2048,9 @@ namespace CostaLivre
             if (CostaPacoteHd.Plataforma && MenuButton(new Rect(x + 423, y, 165, 40),
                 L("HD Texture Pack", "Pacote HD"), false, true, 7875))
                 graphicsPage = GraphicsPage.PacoteHd;
+            if (MenuXbox && MenuButton(new Rect(x + 423, y, 165, 40),
+                L("Ultra Pack · 4K", "Pacote Ultra · 4K"), false, true, 7875))
+                graphicsPage = GraphicsPage.PacoteUltra;
             float right = x + 302;
             Fill(new Rect(x, y + 68, 286, 183), Rail);
             Fill(new Rect(right, y + 68, 286, 183), Rail);

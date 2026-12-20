@@ -1,6 +1,6 @@
 namespace UnityEngine
 {
- public enum RuntimePlatform { WindowsPlayer, LinuxPlayer, WindowsEditor, LinuxEditor }
+ public enum RuntimePlatform { WindowsPlayer, LinuxPlayer, WindowsEditor, LinuxEditor, WSAPlayerX64 }
  public enum TextureFormat { DXT1, DXT5, RGBA32, RGB24, ARGB32 }
  public enum TextureWrapMode { Repeat }
  public enum FilterMode { Trilinear, Bilinear }
@@ -8,8 +8,19 @@ namespace UnityEngine
  public class Texture : Object { public string name; public TextureWrapMode wrapMode; public FilterMode filterMode; public int anisoLevel; }
  public class Texture2D : Texture {
    public int mipmapCount = 1; public TextureFormat format; public int width, height; public Texture2D(int w,int h,TextureFormat f,bool mipChain,bool linear){width=w;height=h;format=f;mipmapCount=mipChain?13:1;}
+   public static int RawCount; public static bool FalharRaw;
+   public static byte[] BufferAnterior; public static int BuffersDistintos;
+   public bool Linear, Uninitialized, NoLongerReadable;
+   public Texture2D(int w,int h,TextureFormat f,int mipCount,bool linear,bool createUninitialized)
+       {width=w;height=h;format=f;mipmapCount=mipCount;Linear=linear;Uninitialized=createUninitialized;}
+   public void LoadRawTextureData(byte[] data) {
+     if (FalharRaw || data.Length != 22369648) throw new UnityException();
+     if (!ReferenceEquals(BufferAnterior,data)) BuffersDistintos++;
+     BufferAnterior = data;
+     RawCount++;
+   }
    public void ReadPixels(Rect r,int x,int y,bool recalculateMipMaps) {}
-   public void Apply(bool updateMipmaps, bool makeNoLongerReadable){}
+   public void Apply(bool updateMipmaps, bool makeNoLongerReadable){NoLongerReadable=makeNoLongerReadable;}
    public Color32[] GetPixels32(int miplevel=0) => null;
    public void SetPixels32(Color32[] colors, int miplevel=0) {}
  }
@@ -47,4 +58,12 @@ namespace UnityEngine {
  public static class QualitySettings { public static ColorSpace activeColorSpace; }
  public static class GL { public static bool sRGBWrite; }
  public static class Graphics { public static void Blit(Texture source,RenderTexture dest) {} }
+}
+
+namespace CostaLivre
+{
+ public static class CostaHudLayout {
+   public enum Plataforma { Padrao, Xbox }
+   public static Plataforma Atual;
+ }
 }

@@ -110,7 +110,8 @@ namespace CostaLivre
                 art.MaterialDeCena(new Color(.12f,.18f,.20f)),
                 lampada,
                 art.AcoDosBairrosUltra(),
-                art.MadeiraDosBairrosUltra()
+                art.MadeiraDosBairrosUltra(),
+                art.MaterialDeCenaUltra(new Color(.89f,.88f,.81f), CostaPacoteUltra.Grupo.Azulejo)
             };
         }
 

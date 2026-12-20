@@ -7,7 +7,7 @@ namespace CostaLivre
     // expansão não reposiciona casa, terreno, rota, minijogo ou missão.
     internal static class CostaPlantaBairrosUltra
     {
-        internal enum Cor { Marfim, Tijolo, Verde, Azul, Cobre, Sombra, Luz, Aco, Madeira }
+        internal enum Cor { Marfim, Tijolo, Verde, Azul, Cobre, Sombra, Luz, Aco, Madeira, Azulejo }
         internal enum Perfil { Caixa, Gable, Torre }
         internal readonly struct Parte
         {
@@ -139,7 +139,7 @@ namespace CostaLivre
             t.C(0,3.33f,-.22f,6.79f,.62f,5.59f,Cor.Tijolo);
             t.P(t.Centro+new Vector3(0,3.68f,-.60f),new(6.89f,.66f,5.15f),Cor.Cobre,Perfil.Gable);
             t.C(-1.9f,.51f,-1.17f,1.92f,1.02f,.58f,Cor.Madeira,true);
-            t.C(-1.9f,1.055f,-1.17f,1.99f,.086f,.67f,Cor.Marfim);
+            t.C(-1.9f,1.055f,-1.17f,1.99f,.086f,.67f,Cor.Azulejo);
             for(int lado=-1;lado<=1;lado+=2)
                 for(int i=0;i<4;i++)
                 {

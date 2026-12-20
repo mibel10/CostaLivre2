@@ -71,6 +71,8 @@ namespace CostaLivre
                 {
                     r.shadowCastingMode = ShadowCastingMode.Off;
                     r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                    if (acabamento == Finish.Couro)
+                        r.sharedMaterial = art.MaterialDeCenaUltra(cor, CostaPacoteUltra.Grupo.Couro);
                     if (nome is "luz de relação" or "linha de troca" or "barras de instrumentos")
                         r.sharedMaterial = art.MaterialNeon(cor);
                 }

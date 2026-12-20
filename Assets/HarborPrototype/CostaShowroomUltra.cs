@@ -122,7 +122,13 @@ namespace CostaLivre
             {
                 var parte = arte.Part(pai ?? sala,PrimitiveType.Cube,etiqueta,p,s,cor,finish:ac);
                 if (parte.TryGetComponent(out Renderer r) && ac != Finish.VidroPredio)
+                {
                     r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
+                    if (ac == Finish.Couro)
+                        r.sharedMaterial = arte.MaterialDeCenaUltra(cor, CostaPacoteUltra.Grupo.Couro);
+                    else if (etiqueta == "Pedestal de demonstração")
+                        r.sharedMaterial = arte.MaterialDeCenaUltra(cor, CostaPacoteUltra.Grupo.Placa);
+                }
                 return parte.transform;
             }
             void Lum(string etiqueta, Vector3 p, Vector3 s, Color cor, Transform pai = null)

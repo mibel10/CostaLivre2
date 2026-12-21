@@ -26,6 +26,19 @@ namespace CostaLivre
                 tipo = tipo, fase = Mathf.Repeat(ponto.x * 1.43f + ponto.z * 1.87f, 6.283185f) });
         }
 
+        // Três pares fixos de tinta como antes: verde, ipê amarelo e ipê rosa.
+        // O ramo conserva a própria família de cor, em vez de lavar todo ipê
+        // com o mesmo bege. A rotação varia só no eixo vertical do ramo.
+        internal static (Color Copa, Color Ramo, float Giro) CopaTropical(int hash)
+        {
+            float giro = 45f * ((hash >> 7) & 7);
+            if (hash % 6 != 0)
+                return (new Color(.17f, .43f, .25f), new Color(.30f, .55f, .28f), giro);
+            return ((hash >> 14) & 1) == 0
+                ? (new Color(.82f, .58f, .12f), new Color(.97f, .77f, .24f), giro)
+                : (new Color(.73f, .29f, .48f), new Color(.91f, .49f, .66f), giro);
+        }
+
         internal static float DerivaDoVento(Vector3 pos) => pos.x * .078f + pos.z * .092f;
 
         internal static float CampoDeVento(Vector3 pos, float tempo) =>

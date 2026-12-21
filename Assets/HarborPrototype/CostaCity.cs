@@ -1546,18 +1546,13 @@ namespace CostaLivre
                 new Vector3(.26f, 1.6f, .26f), new Color(.36f, .27f, .19f), true);
             art.Damage.Mark(trunk, CostaWorldDamage.Surface.Wood, 0);
             CostaKnockdownProp.Attach(tree.gameObject, trunk.GetComponent<Collider>());
-            // Lush Brazilian foliage or flowering Ipê (yellow / pink)
-            bool flowering = hash % 6 == 0;
-            Color leaf = flowering
-                ? (hash % 12 == 0 ? new Color(0.92f, 0.74f, 0.20f) : new Color(0.86f, 0.36f, 0.56f))
-                : new Color(0.18f, 0.50f, 0.27f);
-            Color highlight = flowering
-                ? Color.Lerp(leaf, new Color(0.98f, 0.90f, 0.66f), 0.25f)
-                : new Color(0.26f, 0.58f, 0.31f);
+            var copa = CostaAderecosVivos.CopaTropical(hash);
             GameObject crown = art.Part(tree, PrimitiveType.Sphere, "Tree crown", Vector3.up * 3.7f,
-                new Vector3(3.15f, 2.95f, 2.85f), leaf);
+                new Vector3(3.15f, 2.95f, 2.85f), copa.Copa);
             GameObject offset = art.Part(tree, PrimitiveType.Sphere, "Tree crown", new Vector3(.72f, 3.25f, .22f),
-                new Vector3(2.55f, 2.15f, 2.25f), highlight);
+                new Vector3(2.55f, 2.15f, 2.25f), copa.Ramo);
+            offset.transform.localRotation = Quaternion.Euler(0f, copa.Giro, 0f);
+            // O ramo distante herda este pivô e a tinta antes de registrar o vento.
             art.TreeDetail(tree, crown.GetComponent<Renderer>(), offset.GetComponent<Renderer>());
         }
 

@@ -38,6 +38,27 @@ Testar(CostaLuzDetalhe.BrilhoDoVerniz(3, .5f, 1f) == perolada, "repintura perola
 
 bool Cor(Color c) => c.r is > 0 and <= 1 && c.g is > 0 and <= 1 && c.b is > 0 and <= 1 && c.a == 1;
 
+int amarelos = 0, rosas = 0, verdes = 0;
+var girosDaCopa = new System.Collections.Generic.HashSet<float>();
+var tintasDaCopa = new System.Collections.Generic.HashSet<Color>();
+for (int x = -120; x <= 120; x += 8)
+for (int z = -48; z <= 248; z += 7)
+{
+    int hash = unchecked(x * 73856093 ^ z * 19349663) & int.MaxValue;
+    if (hash % 3 != 0) continue; // Mesma seleção de árvore/palmeira do jogo.
+    var t = CostaAderecosVivos.CopaTropical(hash);
+    Testar(Cor(t.Copa) && Cor(t.Ramo) && t.Ramo.grayscale > t.Copa.grayscale, "ramo com contraste, sem transparência");
+    Testar(t == CostaAderecosVivos.CopaTropical(hash), "montagem determinística");
+    tintasDaCopa.Add(t.Copa);
+    tintasDaCopa.Add(t.Ramo);
+    girosDaCopa.Add(t.Giro);
+    if (hash % 6 != 0) { verdes++; Testar(t.Copa.g > t.Copa.r && t.Ramo.g > t.Ramo.r, "verde"); }
+    else if (((hash >> 14) & 1) == 0) { amarelos++; Testar(t.Ramo.g > 2f * t.Ramo.b, "ipê amarelo"); }
+    else { rosas++; Testar(t.Ramo.b > t.Ramo.g && t.Ramo.r > t.Ramo.b, "ipê rosa"); }
+}
+Testar(amarelos > 0 && rosas > 0 && verdes > 0 && tintasDaCopa.Count == 6 && girosDaCopa.Count == 8,
+    "três famílias, seis tintas, oito orientações determinísticas");
+
 foreach (Color tinta in new[]{Color.white, new Color(.76f, .74f, .69f), new Color(.42f, .46f, .45f)})
 foreach (bool detalhe in new[]{false, true})
 foreach (bool mascara in new[]{false, true})

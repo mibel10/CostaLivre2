@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(UnityManagedDir)/UnityEngine.CoreModule.dll" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaAderecosVivos.cs" Link="CostaAderecosVivos.cs" />
     <Compile Include="../../../Assets/HarborPrototype/CostaClimaVisual.cs" Link="CostaClimaVisual.cs" />
     <Compile Include="../../../Assets/HarborPrototype/CostaLuzDetalhe.cs" Link="CostaLuzDetalhe.cs" />
     <Compile Include="../../../Assets/HarborPrototype/CostaLuzDaRua.cs" Link="CostaLuzDaRua.cs" />

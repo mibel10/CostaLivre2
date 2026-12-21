@@ -28,3 +28,9 @@
 - Placas da calçada agora escurecem com a água absorvida antes de ficarem lisas e refletivas. Dá contraste durante a garoa sem apagar o grão nem transformar a calçada em espelho; a aparência seca e os limites sob chuva forte continuam os mesmos.
 - Usa os mesmos mapas de cor/relevo e o mesmo shader. Nada novo para carregar; acresce 613 bytes de código aos 2.455 arquivos monitorados (acumulado de +4.474 bytes ante a base).
 - Cinco perfis compilados com referências, 1.265 GUIDs válidos e 461.009 verificações de regras em bancada, incluindo 3.120 novos estados de calçada. Sem novo pacote ou avaliação visual em Player.
+
+## 01h BRT · Copas e flores das ruas
+
+- Três paletas: folhas verdes com brotos mais claros, ipês amarelos dourados e ipês rosa com ramos da mesma família de cor. A cor da flor e o giro do ramo não dependem apenas dos últimos bits das coordenadas, evitando repetição em quadras regulares.
+- O ramo distante acompanha a tinta e o pivô do detalhe próximo; os números de árvores, malhas, texturas, tintas das copas, configurações de LOD e colisores não aumentaram. +495 bytes de fonte monitorada (+4.969 acumulados).
+- 462.339 verificações de regras no total, incluindo 1.330 sobre paleta, contraste e variedade determinística. Cinco perfis C# de referência e 1.265 GUIDs verificados. Sem renderização em Player.

@@ -3232,8 +3232,8 @@ namespace CostaLivre
                 return;
             if (inMenu)
             {
-                if (!worldReady && !worldLoading && (HasTitleCheckpoint || menu.LiveTitle) &&
-                    Time.unscaledTime > titleShownAt + 1.2f)
+                if (cicloDaCena.PodeAnteciparNoTitulo(CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox,
+                    HasTitleCheckpoint || menu.LiveTitle, Time.unscaledTime - titleShownAt))
                     WithWorld(null);
                 if (menu.CapturingKey)
                 {

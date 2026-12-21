@@ -102,6 +102,28 @@ using (var cena = new CostaCicloDeCena())
     Exigir(!cena.Avancar(out var destino) && destino == null &&
         cidadeLiberada == anterior + 1, "Descarregamento no meio da montagem");
 }
+// No menu do Xbox, uma partida guardada ou a capa viva não inicia trabalho
+// de mundo. Um comando explícito segue acionando as mesmas fatias e destino.
+foreach (bool xbox in new[] { false, true })
+foreach (bool precisa in new[] { false, true })
+foreach (float tempo in new[] { 0f, 1.19f, 1.2f, 1.21f, 60f })
+{
+    using var cena = new CostaCicloDeCena();
+    Exigir(cena.PodeAnteciparNoTitulo(xbox, precisa, tempo) == (!xbox && precisa && tempo > 1.2f),
+        "Pré-carga de título mantém comportamento fora do Xbox");
+    int entradas = 0;
+    cena.Solicitar(() => entradas++, Montar);
+    Exigir(cena.Bloqueando && !cena.PodeAnteciparNoTitulo(xbox, true, 60f),
+        "A entrada no Xbox permanece explícita, sem segunda montagem");
+    Action destino;
+    int fatias = 0;
+    while (!cena.Avancar(out destino) && ++fatias < 8) { }
+    Exigir(entradas == 0 && cena.Pronta && destino != null, "O destino aguarda a cidade pronta");
+    destino();
+    Exigir(entradas == 1 && !cena.PodeAnteciparNoTitulo(xbox, true, 60f),
+        "Cidade pronta entrega o comando e não inicia outra pré-carga");
+}
+
 const string inicial = CostaCenasDoBuild.Inicial;
 string[] corretas = CostaCenasDoBuild.Validar(new[] { inicial, "A", "B" }, _ => true);
 Exigir(string.Join(";", corretas) == inicial + ";A;B", "Ordem do build");

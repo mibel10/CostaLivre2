@@ -20,6 +20,11 @@ namespace CostaLivre
         internal object Espera { get; private set; }
         internal Exception Erro { get; private set; }
 
+        // No Xbox Dev Mode a cidade não disputa recursos com a primeira tela.
+        // Abrir Campanha, Modo Livre ou uma sala continua sendo uma entrada explícita.
+        internal bool PodeAnteciparNoTitulo(bool xbox, bool precisaDoMundo, float tempoNoTitulo) =>
+            !xbox && fase == Fase.Menu && precisaDoMundo && tempoNoTitulo > 1.2f;
+
         // A primeira entrada explícita vence. Um pedido posterior de pré-carga
         // não pode apagar o destino nem iniciar uma segunda montagem.
         internal void Solicitar(Action entrar, Func<CostaPreparacaoDaCidade> preparar)

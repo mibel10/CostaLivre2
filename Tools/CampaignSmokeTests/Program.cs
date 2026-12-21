@@ -178,6 +178,59 @@ static class Program
             "Checkpoint anterior da fuga preserva o índice e conclui sem nunca ganhar estrelas");
     }
 
+    static void TestarResgateAntecipado(Campaign campanha)
+    {
+        var progresso = new Campaign.Progress { node = "cl2_12" };
+        var no = campanha.Current(progresso);
+        var legado = new Execution(no);
+        legado.Data.stage = 1;
+        Check(Execution.PontoDeResgate(1, out var lia) && Execution.PessoaAoAlcance(lia) == 1,
+            "Lia tem área própria de seleção");
+        Check(Execution.PontoDeResgate(2, out var rui) && Execution.PessoaAoAlcance(rui) == 2,
+            "Rui tem área própria de seleção");
+        Check(Execution.PessoaAoAlcance((lia + rui) * .5f) == 0 &&
+            Execution.PessoaAoAlcance(lia + Vector3.up * 3.3f) == 0, "Não escolhe no vazio nem em outro andar");
+        foreach (int pessoa in new[] { 1, 2 })
+        {
+            var exec = new Execution(no, legado.Data);
+            var alvo = pessoa == 1 ? lia : rui;
+            Tick(exec, progresso, Actor(alvo, 4), true);
+            Tick(exec, progresso, Actor(alvo), false);
+            Check(exec.Data.stage == 1 && exec.Data.resgatado == 0, "Só interação a pé confirma resgate");
+            Tick(exec, progresso, Actor(alvo), false, dt: 22f);
+            int revisao = exec.Data.revision;
+            Tick(exec, progresso, Actor(alvo), true);
+            Check(exec.Data.stage == 1 && exec.Data.resgatado == pessoa && exec.Data.revision == revisao + 1 &&
+                exec.Data.elapsed == 0f && Execution.PodeAutossalvarEtapa(no, exec.Data, legado.Data, true),
+                "Escolhe antes de pilotar e salva sem antecipar progresso/recompensa");
+            Check(!Execution.PodeAutossalvarEtapa(no, exec.Data, exec.Data, true),
+                "A mesma escolha não agenda outro salvamento");
+            var retomada = new Execution(no, Execution.RetomadaSolo(no, exec.Data));
+            Tick(retomada, progresso, Actor(pessoa == 1 ? rui : lia), true);
+            Check(retomada.Data.resgatado == pessoa &&
+                Execution.EmbarqueDaHistoria(no.id, 1, pessoa, out var embarque) && (embarque - alvo).sqrMagnitude == 0f,
+                "Escolha travada e embarque da pessoa certa após retomar");
+            Campaign.TryPoint("plaza", out var praca);
+            Tick(retomada, progresso, Actor(praca, 4));
+            Check(retomada.Data.stage == 1, "Praça vazia não encerra a missão");
+            retomada.Step(Actor(praca, 4), progresso, .1f, false, p => p, (_, _) => false, null, escoltaConcluida: true);
+            Check(retomada.Data.stage == 2 && retomada.Data.resgatado == pessoa,
+                "Desembarque confirmado avança sem esquecer personagem");
+            var prova = new Campaign.CompletionProof(progresso, no.id, retomada.Data.resgatado);
+            Check(prova.Permite(pessoa - 1) && !prova.Permite(2 - pessoa),
+                "Fechamento confirma a escolha original, não deixa trocar");
+            retomada.Fail();
+            Check(retomada.Retry() && retomada.Data.resgatado == pessoa, "Retry não oferece outra escolha");
+        }
+        var prontoAntigo = legado.Data.Copy();
+        prontoAntigo.stage = no.stages.Length;
+        prontoAntigo.outcome = Execution.Outcome.Ready;
+        var concluido = new Execution(no, prontoAntigo);
+        concluido.Saved();
+        Check(concluido.Ready && concluido.Proof(progresso).Permite(0) &&
+            concluido.Proof(progresso).Permite(1), "Checkpoint concluído legado mantém as duas escolhas");
+    }
+
     static void TestarFechamento(Campaign campanha)
     {
         foreach (var (decisao, destino, precoCentro, precoLonge) in new[]
@@ -269,6 +322,7 @@ static class Program
         TestarElenco(liberdade);
         TestarFechamento(liberdade);
         TestarFurtividadeDoHotel(liberdade);
+        TestarResgateAntecipado(liberdade);
         TestarPerseguicoesCinematicas(liberdade);
         var sinais = Enumerable.Range(0, 128).Select(i => Execution.SequenciaDoRadio(i.ToString("D32"))).ToArray();
         Check(sinais.All(c => c.ToString().Length == 4 && c.ToString().All(d => d is >= '1' and <= '4')) &&
@@ -351,6 +405,11 @@ static class Program
                     Campaign.EmbarqueDaHistoria(capitulo.id, out _))
                 {
                     Check(partida.Data.stage == anterior, "Sem entrega antes do desembarque");
+                    if (Execution.EtapaDeResgate(capitulo.id, anterior))
+                    {
+                        Check(Execution.PontoDeResgate(1, out var local), "Local de Lia na evacuação");
+                        Tick(partida, progresso, Actor(local), true);
+                    }
                     partida.Step(jogador, progresso, .1f, false, p => p, (_, _) => true, null, true);
                 }
                 if (etapa.type == Campaign.StageType.CombatEliminate)

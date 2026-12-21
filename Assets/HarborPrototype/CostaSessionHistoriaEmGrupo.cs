@@ -96,7 +96,7 @@ namespace CostaLivre
         internal static bool PodeUnirEtapa(CostaCampaignExecution.State d)
         {
             if (d == null || d.savePending || d.outcome != CostaCampaignExecution.Outcome.Active ||
-                d.escapeStarted || d.deadlineUtc != 0) return false;
+                d.escapeStarted || d.deadlineUtc != 0 || d.resgatado != 0) return false;
             // O fim do capítulo 11 já fica dentro da área de ativação do 12. Não
             // descartar guardas feridos nem obrigar a vencer a primeira etapa separado.
             if (d.guards.Length > 0 && d.stage != 0) return false;
@@ -328,6 +328,19 @@ namespace CostaLivre
                 foreach (var membro in membros)
                     if (!Campaign.Checkpoint(membro.Account.campaign, membro.Pose.pos, membro.Pose.vehicle >= 0, membro.Bag)) return null;
                 return membros[0];
+            }
+            if (CostaCampaignExecution.SaidaDiscretaDoHotel(no, etapa))
+            {
+                Peer naRedacao = null;
+                foreach (var membro in membros)
+                {
+                    var observacao = CampaignObservation(membro);
+                    if (observacao.Wanted != 0) return null;
+                    if (naRedacao == null && observacao.CanAct &&
+                        CostaCampaignExecution.ChegouDiscretoARedacao(observacao.Position, observacao.Vehicle < 0, observacao.Wanted))
+                        naRedacao = membro;
+                }
+                return naRedacao;
             }
             Peer melhor = null;
             float menor = float.PositiveInfinity;

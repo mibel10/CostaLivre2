@@ -49,6 +49,16 @@ namespace CostaLivre
             }
         }
 
+        internal HarborCharacter CriarPassageiroDoResgate(int pessoa, Transform pai, Vector3 ponto)
+        {
+            bool lia = pessoa == 1;
+            var tinta = lia ? Mint : new Color(.16f, .29f, .55f);
+            string nome = lia ? "Lia" : "Rui";
+            var corpo = Person(nome, pai, ponto, tinta);
+            VestirCena(corpo, lia ? "Arquivo" : "Faroleiro", tinta);
+            return corpo;
+        }
+
         private GameObject[] FardaDaRonda(HarborCharacter corpo, bool elite)
         {
             string album = Application.isMobilePlatform ? "RondaLeve" : "Ronda";

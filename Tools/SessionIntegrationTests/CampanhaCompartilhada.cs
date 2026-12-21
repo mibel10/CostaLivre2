@@ -372,6 +372,19 @@ namespace CostaLivre
                                 host.TickSideJobs(.05f);
                                 host.TickCampaignAuthorityHost(.05f);
                             }
+                            if (CostaCampaignExecution.EtapaDeResgate(chave, n))
+                            {
+                                int escolhaDoResgate = final == 0 ? 1 : 2;
+                                Verificar(CostaCampaignExecution.PontoDeResgate(escolhaDoResgate, out var aliado),
+                                    "ponto da pessoa escolhida: " + onde);
+                                l.Esperar(() => MesmaEtapa(n), "evacuação sincronizada antes de escolher");
+                                l.Posicionar(i, aliado);
+                                l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView);
+                                l.Esperar(() => MesmaEtapa(n) && l.salas.All(s =>
+                                    s.CampaignAuthorityView.resgatado == escolhaDoResgate), "escolha confirmada sem pular o embarque");
+                                Verificar(contas.All(c => c.campaign.execution?.resgatado == escolhaDoResgate),
+                                    "ambos persistiram a mesma pessoa do resgate");
+                            }
                             p.Pose.vehicle = id;
                             carro.driver = p.Pose.id;
                             if (etapa.type == CostaCampaign.StageType.DriveGate)
@@ -389,7 +402,7 @@ namespace CostaLivre
                             }
                             else
                             {
-                                if (CostaCampaign.EmbarqueDaHistoria(chave, out var origem))
+                                if (CostaCampaignExecution.EmbarqueDaHistoria(chave, n, run.Execution.Data.resgatado, out var origem))
                                 {
                                     for (int k = 0; k < 100 && !run.Escolta.Current.boarded; k++)
                                         Posicao(origem + 2f * Vector3.right, 0);
@@ -412,6 +425,17 @@ namespace CostaLivre
                             carro.speed = 0;
                             break;
                         case CostaCampaign.StageType.EscapePolice:
+                            if (CostaCampaignExecution.SaidaDiscretaDoHotel(no, etapa))
+                            {
+                                l.Par(1).Pose.wantedLevel = 1;
+                                l.Posicionar(0, ponto);
+                                host.TickCampaignAuthorityHost(.05f);
+                                Verificar(run.Execution.Data.stage == n, "parceiro procurado não fecha o hotel");
+                                l.Par(1).Pose.wantedLevel = 0;
+                                l.Esperar(() => MesmaEtapa(n + 1), "hotel termina sem criar alerta dos dois lados");
+                                Verificar(l.Par(0).Pose.wantedLevel == 0 && l.Par(1).Pose.wantedLevel == 0, "nenhuma perseguição imposta");
+                                break;
+                            }
                             host.TickCampaignAuthorityHost(.05f);
                             Verificar(l.Par(0).Pose.wantedLevel > 0 && l.Par(1).Pose.wantedLevel > 0, "perseguição pessoal: " + onde);
                             l.Par(0).Pose.wantedLevel = 0;

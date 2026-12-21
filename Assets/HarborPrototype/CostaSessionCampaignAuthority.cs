@@ -172,12 +172,12 @@ namespace CostaLivre
             if (dados.outcome == CostaCampaignExecution.Outcome.Active && observation.CanAct &&
                 carro >= 0 && carro == CostaCampaignExecution.VeiculoDaEtapa(capitulo, dados.stage) &&
                 capitulo.stages[dados.stage].type == CostaCampaign.StageType.VehicleDelivery &&
-                CostaCampaign.EmbarqueDaHistoria(dados.node, out var partida) &&
+                CostaCampaignExecution.EmbarqueDaHistoria(dados.node, dados.stage, dados.resgatado, out var partida) &&
                 peer.SideJob?.Active != true && !SeatOccupied(carro, 1) &&
                 CostaCampaign.StagePoint(capitulo, capitulo.stages[dados.stage], out var destino))
             {
                 entregue = run.Escolta.Escoltar(partida, destino, sceneVehicles[carro],
-                    observation.Position, observation.Speed, dt);
+                    observation.Position, observation.Speed, dt, dados.resgatado);
                 if (run.Escolta.TempoEsgotado) run.Execution.Fail();
                 else if (!entregue) hostCars[carro].corrida = run.Escolta.Current;
             }
@@ -454,7 +454,8 @@ namespace CostaLivre
                 { SetNotice(peer, 37); return; }
                 var stage = node.stages[run.Execution.Data.stage];
                 if ((stage.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact) ||
-                    CostaCampaignExecution.PatamarDiscreto(node, stage, out _))
+                    CostaCampaignExecution.PatamarDiscreto(node, stage, out _) ||
+                    CostaCampaignExecution.EtapaDeResgate(node.id, run.Execution.Data.stage))
                 {
                     var candidate = run.Execution.CopyForIntent();
                     int revision = candidate.Data.revision;
@@ -582,6 +583,7 @@ namespace CostaLivre
                 state.temTestemunha = origem.temTestemunha;
                 state.testemunha = origem.testemunha;
                 state.tempoLongeDoCombate = origem.tempoLongeDoCombate;
+                state.resgatado = origem.resgatado;
                 for (int i = 0; i < state.guards.Length; ++i)
                 {
                     var guarda = origem.guards[i];

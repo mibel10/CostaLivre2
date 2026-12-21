@@ -1246,9 +1246,12 @@ namespace CostaLivre
                 }
                 bool rotaDoEpilogo = node.id.StartsWith("calado_epilogo_", System.StringComparison.Ordinal);
                 int linha = 0;
+                int resgate = session.Online ? session.CampaignAuthorityView?.resgatado ?? 0 :
+                    campaignRunner?.PessoaResgatada ?? 0;
                 for (int i = 0; i < options.Length; i++)
                 {
-                    if (options[i] == null || session.Online && options[i].somenteLocal)
+                    if (options[i] == null || session.Online && options[i].somenteLocal ||
+                        !CostaCampaign.ResgatePermite(node.id, resgate, i))
                         continue;
                     bool disponivel = CostaCampaign.Available(options[i], progress, session.Online);
                     if (rotaDoEpilogo && !disponivel)

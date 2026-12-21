@@ -52,9 +52,15 @@ namespace CostaLivre
         {
             private readonly Progress source;
             private readonly string node;
-            internal CompletionProof(Progress source, string node) { this.source = source; this.node = node; }
+            private readonly int resgatado;
+            internal CompletionProof(Progress source, string node, int resgatado = 0)
+            { this.source = source; this.node = node; this.resgatado = resgatado; }
+            internal bool Permite(int indice) => ResgatePermite(node, resgatado, indice);
             internal bool Matches(Progress current, string expected) => ReferenceEquals(source, current) && node == expected;
         }
+
+        internal static bool ResgatePermite(string node, int resgatado, int indice) =>
+            node != "cl2_12" || resgatado == 0 || indice == resgatado - 1;
 
         internal static Progress CopyProgress(Progress progress) => progress?.Copy();
 
@@ -734,7 +740,7 @@ namespace CostaLivre
                 return false;
             if (node.soloOnly && snapshot == null)
                 return false;
-            if (node.stages?.Length > 0 && (proof == null || !proof.Matches(account.campaign, node.id)))
+            if (node.stages?.Length > 0 && (proof == null || !proof.Matches(account.campaign, node.id) || !proof.Permite(index)))
                 return false;
             if (old.consequenceVersion > CostaCampaignConsequences.Version)
                 return false; // Não regravar silenciosamente decisões de uma versão futura.

@@ -56,6 +56,7 @@ namespace CostaLivre
         {
             public JobType job;
             public bool boarded, paymentPending, historia;
+            public int resgatado;
             public Vector3 passageiro, porta, passo;
             public float transicao;
             public int lado;
@@ -93,14 +94,22 @@ namespace CostaLivre
 
 
         private readonly GameObject beacon;
-        private readonly HarborCharacter passageira;
+        private readonly HarborBlockout arteDosPassageiros;
+        private readonly Transform paiDosPassageiros;
+        private readonly HarborCharacter passageiraPadrao;
+        private HarborCharacter passageira, liaDaEscolta, ruiDaEscolta;
         private bool servicoEmCena, passageiraEmCena;
         internal HarborCharacter PassageiroDaHistoria => APeNaHistoria ? passageira : null;
         internal bool APeNaHistoria => Current is { job: JobType.Taxi, historia: true, boarded: false,
             paymentPending: false, transicao: <= 0f };
         private readonly CostaVehicleMotion embarque = new();
         private CostaVehicle taxi;
-        internal void Liberar() => passageira?.Release();
+        internal void Liberar()
+        {
+            passageiraPadrao?.Release();
+            liaDaEscolta?.Release();
+            ruiDaEscolta?.Release();
+        }
         private readonly View idle = new();
         private float totalTime;
         private int basePay;
@@ -171,7 +180,9 @@ namespace CostaLivre
 
         internal CostaSideJobs(HarborBlockout art, Transform parent, bool replica = false) : this()
         {
-            passageira = art.Person("Passageira", parent, Vector3.zero, new Color(.95f, .78f, .22f));
+            arteDosPassageiros = art;
+            paiDosPassageiros = parent;
+            passageira = passageiraPadrao = art.Person("Passageira", parent, Vector3.zero, new Color(.95f, .78f, .22f));
             art.VestirCena(passageira, "Passeio", HarborBlockout.Amber);
             passageira.Root.gameObject.SetActive(false);
             if (replica) return;
@@ -277,14 +288,14 @@ namespace CostaLivre
         }
 
         internal bool Escoltar(Vector3 partida, Vector3 destino, ICostaAcessoAoCarro carro,
-            Vector3 posicao, float velocidade, float dt)
+            Vector3 posicao, float velocidade, float dt, int resgatado = 0)
         {
             TempoEsgotado = false;
-            if (Active && (carro != acesso || destino != destinoHistoria)) Cancel();
+            if (Active && (carro != acesso || destino != destinoHistoria || Current.resgatado != resgatado)) Cancel();
             if (!Active)
             {
                 destinoHistoria = destino;
-                Current = new View { job = JobType.Taxi, historia = true, target = partida, passageiro = partida };
+                Current = new View { job = JobType.Taxi, historia = true, target = partida, passageiro = partida, resgatado = resgatado };
             }
             // O pagamento pertence à missão. Não abrir um serviço na carteira.
             var resultado = Update(dt, posicao, true, true, velocidade, null, null, carro);
@@ -330,6 +341,23 @@ namespace CostaLivre
                 servicoEmCena = ativo;
             }
             bool visivel = PassageiroAtivo && !Current.paymentPending;
+            if (visivel)
+            {
+                // Só cria um ator nomeado quando um resgate realmente acontece.
+                var visual = Current.historia ? Current.resgatado switch
+                {
+                    1 => liaDaEscolta ??= arteDosPassageiros.CriarPassageiroDoResgate(1, paiDosPassageiros, Current.passageiro),
+                    2 => ruiDaEscolta ??= arteDosPassageiros.CriarPassageiroDoResgate(2, paiDosPassageiros, Current.passageiro),
+                    _ => passageiraPadrao
+                } : passageiraPadrao;
+                if (visual != passageira)
+                {
+                    embarque.Clear();
+                    passageira.Root.gameObject.SetActive(false);
+                    passageira = visual;
+                    passageiraEmCena = false;
+                }
+            }
             if (visivel != passageiraEmCena)
             {
                 passageira.Root.gameObject.SetActive(visivel);

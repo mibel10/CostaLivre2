@@ -4578,6 +4578,7 @@ namespace CostaLivre
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             if (AberturaAtiva) return false;
             int anterior = campaignRunner.CompletedStages;
+            int resgateAnterior = campaignRunner.PessoaResgatada;
             // Uma repetição tem objetivo próprio. O capítulo 14 suspenso não
             // pode disparar a reunião durante outra missão do diário.
             var capitulo = campaignRunner.Current;
@@ -4588,7 +4589,8 @@ namespace CostaLivre
             // Antes de a perseguição nascer no tick seguinte, guarde a entrega já terminada.
             // A captura continua exigindo chão e velocidade seguros, sem procurado ou replay.
             if (!session.Online && capitulo?.id?.StartsWith("cl2_", System.StringComparison.Ordinal) == true &&
-                campaignRunner.CompletedStages > anterior && campaignRunner.Active)
+                (campaignRunner.CompletedStages > anterior || resgateAnterior == 0 && campaignRunner.PessoaResgatada > 0) &&
+                campaignRunner.Active)
                 TrySaveStage(fronteira: true);
             // A entrega já foi registrada. Pular a cena ou falhar ao montar
             // a câmera não reaplica o contato, não paga e não trava a decisão.

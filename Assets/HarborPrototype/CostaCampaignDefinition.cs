@@ -273,7 +273,7 @@ namespace CostaLivre
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
                     Proteger(Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"), "Testemunha"),
-                    Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto"), Fuga(3)),
+                    Levar(4, "plaza", "Get your chosen passenger to the square", "Leve a pessoa escolhida até a praça"), Fuga(3)),
                 Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
                     "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
                     Reach("entrada_hospital", "Reach the hospital", "Chegue ao hospital"),

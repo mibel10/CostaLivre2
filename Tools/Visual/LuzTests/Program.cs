@@ -100,6 +100,35 @@ foreach (bool mascara in new[]{false, true})
     }
 }
 
+foreach (Color tinta in new[]{Color.white, new Color(.91f, .68f, .13f, .85f)})
+foreach (bool android in new[]{false, true})
+foreach (bool detalhe in new[]{false, true})
+foreach (bool mascara in new[]{false, true})
+{
+    var seca = CostaLuzDetalhe.FilmeDaTintaViaria(tinta, 0f, mascara, detalhe, android);
+    var garoa = CostaLuzDetalhe.FilmeDaTintaViaria(tinta, .25f, mascara, detalhe, android);
+    var temporal = CostaLuzDetalhe.FilmeDaTintaViaria(tinta, 1f, mascara, detalhe, android);
+    Testar(seca.Cor.Equals(tinta) && seca.Relevo == (detalhe ? .78f : .51f), "tinta seca inalterada");
+    Testar(garoa.Cor.Equals(tinta) && garoa.Relevo == seca.Relevo && garoa.Brilho > seca.Brilho,
+        "o reflexo surge antes de apagar a textura da tinta");
+    Testar(Mathf.Abs(temporal.Brilho - (android ? .68f : .91f) * (mascara ? 1f : .77f)) < .000001f &&
+        Mathf.Abs(temporal.Relevo - .28f) < .000001f, "mesmo teto de brilho e relevo por plataforma");
+    Testar(CostaLuzDetalhe.FilmeDaTintaViaria(tinta, float.NaN, mascara, detalhe, android) == seca,
+        "estado inválido volta à tinta seca");
+    var anterior = seca;
+    for (int i = 1; i <= 256; ++i)
+    {
+        var agora = CostaLuzDetalhe.FilmeDaTintaViaria(tinta, i / 256f, mascara, detalhe, android);
+        float fator = agora.Cor.r / tinta.r;
+        Testar(agora.Cor.a == tinta.a && fator >= .96999f && fator <= 1f &&
+            Mathf.Abs(agora.Cor.g - tinta.g * fator) < .000001f &&
+            Mathf.Abs(agora.Cor.b - tinta.b * fator) < .000001f &&
+            agora.Brilho >= anterior.Brilho && agora.Relevo <= anterior.Relevo,
+            "mesmo tom da sinalização e rampas contínuas");
+        anterior = agora;
+    }
+}
+
 var originalVitrine = new Color(.91f, .78f, .62f);
 var tiposVitrine = new[]{ CostaLuzDetalhe.Vitrine.Cafe, CostaLuzDetalhe.Vitrine.Joalheria,
     CostaLuzDetalhe.Vitrine.Informatica };

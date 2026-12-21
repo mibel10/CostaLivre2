@@ -40,3 +40,9 @@
 - O rastro da lua continua nítido com nuvens esparsas, mas perde força de forma gradual e desaparece sob céu fechado. O clarão não se soma ao pico de luar. Não muda a névoa, a maré, a espuma nem a luz difusa do céu.
 - Reusa o mesmo controle do shader, atualizado no ritmo do clima. Sem textura, iluminação ou passe novo. +501 bytes de fonte monitorada (+5.470 acumulados).
 - 474.564 verificações de regras no total, 12.225 novas para a resposta do luar; cinco perfis C# de referência e 1.265 GUIDs válidos. Sem build nova ou comparação visual renderizada.
+
+## 03h BRT · Pintura das faixas depois da chuva
+
+- A tinta das faixas ganha brilho na garoa antes de suavizar o granulado. Em chuva forte, a cor escurece um pouco sem mudar de tom nem azular a faixa amarela. Limites de brilho por plataforma e aparência seca preservados; o asfalto continua com sua própria resposta.
+- Mesmas faixas, materiais, texturas, shader e número de passes. +562 bytes de fonte monitorada (+6.032 acumulados), sem estimar tamanho do download.
+- 4.160 novas verificações de cor, granulado e brilho (478.724 no total); cinco perfis C# de referência e 1.265 GUIDs passaram. Sem build ou imagem renderizada em Player.

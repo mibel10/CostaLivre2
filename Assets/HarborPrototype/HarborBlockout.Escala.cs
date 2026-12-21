@@ -99,12 +99,7 @@ namespace CostaLivre
             if (piso == Piso.Passeio)
                 return CostaLuzDetalhe.FilmeDoPasseio(tinta, chuva, mascara, detalhe);
             if (piso == Piso.Faixa)
-            {
-                float f = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.08f, .73f, chuva));
-                return (Color.Lerp(tinta, tinta * new Color(.88f, .90f, .93f, 1), f),
-                    Mathf.Lerp(.47f, android ? .68f : .91f, f) * (mascara ? 1f : .77f),
-                    Mathf.Lerp(detalhe ? .78f : .51f, .28f, f));
-            }
+                return CostaLuzDetalhe.FilmeDaTintaViaria(tinta, chuva, mascara, detalhe, android);
             Color agua = android ? new Color(.72f, .75f, .77f, 1) : new Color(.66f, .71f, .75f, 1);
             float filme = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.24f, .92f, chuva));
             float saturacao = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.02f, .69f, chuva));

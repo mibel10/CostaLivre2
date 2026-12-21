@@ -147,6 +147,19 @@ namespace CostaLivre
                 Mathf.Lerp(detalhe ? .89f : .65f, .43f, filme));
         }
 
+        // A tinta selada pega brilho cedo; o pigmento continua legível
+        // e o granulado só recua quando a lâmina de água cobre a pintura.
+        internal static (Color Cor, float Brilho, float Relevo) FilmeDaTintaViaria(
+            Color tinta, float agua, bool mascara, bool detalhe, bool android)
+        {
+            if (!float.IsFinite(agua)) agua = 0f;
+            float brilho = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .73f, agua));
+            float cobertura = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.29f, .87f, agua));
+            return (Color.Lerp(tinta, tinta * new Color(.97f, .97f, .97f, 1f), cobertura),
+                Mathf.Lerp(.47f, android ? .68f : .91f, brilho) * (mascara ? 1f : .77f),
+                Mathf.Lerp(detalhe ? .78f : .51f, .28f, cobertura));
+        }
+
         internal enum Vitrine { Padrao, Cafe, Joalheria, Informatica }
 
         // A luminária frontal determina a leitura da vitrine. Os fundos

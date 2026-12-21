@@ -332,7 +332,7 @@ namespace CostaLivre
             Vector3 origem = veiculo == null ? salvo.position : salvo.vehiclePosition;
             Vector2 plano = new(origem.x, origem.z);
             float calado = CostaCity.Districts[0].Center, antutu = CostaCity.Districts[1].Center;
-            bool emSantaLuz = CostaCity.AreaMorroDaMare.Contains(plano);
+            bool emSantaLuz = CostaCity.AreaMorroDaMare.Contains(plano) || CostaCity.AltoDaMare.Contains(plano);
             bool naObra = emSantaLuz || CostaCity.AreaResortVice.Contains(plano) ||
                 new Rect(2.8f, calado + 8.5f, 43f, 55f).Contains(plano) ||
                 new Rect(-10f, antutu - 60f, 44f, 39f).Contains(plano);

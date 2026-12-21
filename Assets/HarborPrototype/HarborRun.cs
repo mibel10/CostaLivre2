@@ -1861,6 +1861,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
             if (minigames?.CancelarSessaoVisual() == true) Time.timeScale = 1f;
@@ -1900,6 +1901,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
             CancelarAtividadesCriadas23();
@@ -1992,7 +1994,7 @@ namespace CostaLivre
         private void OnApplicationFocus(bool focused)
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
-            if (!focused) EncerrarBoliche22();
+            if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); }
             if (!focused)
             {
                 if (!photoActive) SuspenderLanterna();
@@ -2053,7 +2055,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && photoActive) LiberarToqueFoto23();
-            if (paused) EncerrarBoliche22();
+            if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); }
             if (paused)
             {
                 farolLocal.Suspender();
@@ -2951,6 +2953,7 @@ namespace CostaLivre
         private void Update()
         {
             using var perfil = PerfilUpdate22.Auto();
+            if (AtualizarCopaDaMare()) return;
             if (overlay != FieldOverlay.Especiais && audioEspecial != null)
                 LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
@@ -3751,6 +3754,7 @@ namespace CostaLivre
             }
             if (AbrirSaltoDoCeu22(interaction)) return;
             if (interaction && IniciarFutebolDaPraia22()) return;
+            if (interaction && EntrarNaCopaDaMare()) return;
             if (interaction && TentarBoliche22()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
@@ -5119,6 +5123,7 @@ namespace CostaLivre
             AtualizarCameraDoTituloXbox();
             AtualizarLimpezaDeAssets();
             using var perfil = PerfilLateUpdate22.Auto();
+            if (copaDaMare != null) return;
             if (photoActive) condutorDoQuadro = null;
             else AtualizarReflexoDaLanterna(cityNight, worldWeather.Wet);
             var vista = followCamera != null ? followCamera.transform : null;
@@ -7125,6 +7130,7 @@ namespace CostaLivre
                 DrawPhotoMode();
                 return;
             }
+            if (copaDaMare != null) { DesenharCopaDaMare(); return; }
             if (football != null)
             {
                 bool mobile = CostaUi.DicasDeToque;
@@ -7975,6 +7981,8 @@ namespace CostaLivre
             var origem = CostaUi.Entrada;
             bool toque = origem == CostaUi.Origem.Toque, controle = origem == CostaUi.Origem.Controle;
             string use = toque ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.Name(3);
+            string copa = DicaCopaDaMare(position, use);
+            if (copa.Length > 0) return copa;
             string fugaDaSala = DicaFugaDaSala(use);
             if (fugaDaSala.Length != 0) return fugaDaSala;
             string promptChamado = PromptChamado(position, use);

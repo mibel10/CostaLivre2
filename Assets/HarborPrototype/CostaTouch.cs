@@ -245,7 +245,9 @@ namespace CostaLivre
 
         // Mesma visibilidade na captura e no desenho. As posições salvas nunca mudam com o contexto.
         private bool ocultarArmaGuardada, ocultarRecarga;
+        internal bool ContextoDaCopa { get; set; }
         private bool DisponivelNoContexto(int indice) =>
+            ContextoDaCopa ? (Control)indice is Control.Move or Control.Jump or Control.Use or Control.Roll or Control.Menu :
             VisivelComArmaGuardada((Control)indice, ocultarArmaGuardada) &&
             (!ocultarRecarga || (Control)indice != Control.Reload);
 

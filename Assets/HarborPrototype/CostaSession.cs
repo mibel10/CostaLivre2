@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 58; // Escolha antes do embarque no capítulo 12 exige cliente e host compatíveis.
+        internal const int Protocol = 59; // As rampas e a superfície navegável do Alto da Maré precisam existir nos dois lados.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -4477,7 +4477,7 @@ namespace CostaLivre
         private static bool ValidPoint(Vector3 point) => Finite(point.x) && Finite(point.y) && Finite(point.z)
             && point.y >= -0.9f && point.y <= 38
             && (point.x >= -153 && point.x <= 79 && point.z >= -65 && point.z <= 169 ||
-                CostaCity.OnRegionalLand(point) || CostaArquipelago.Terra(point));
+                CostaCity.OnRegionalLand(point) || CostaCity.NoAltoDaMare(point) || CostaArquipelago.Terra(point));
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 

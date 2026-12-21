@@ -8,7 +8,7 @@ namespace CostaLivre
     {
         // O bairro ocupa asfalto que já existia ao sul da cidade. Nada aqui
         // desloca a malha do cais, a rodovia, endereços ou IDs de missões.
-        internal static Rect AreaMorroDaMare => Rect.MinMaxRect(-141f, -60f, -52f, 7f);
+        internal static Rect AreaMorroDaMare => Rect.MinMaxRect(-141f, CostaPlantaAltoDaMare.Sul, -52f, 7f);
         internal static Rect AreaDaQuadraDoMorro => new(-112f, -32f, 32f, 19f);
         internal static Vector3 EntradaMorroDaMare => new(-96f, 0, 4.15f);
         internal static Vector3 QuadraDoMorroDaMare => new(-96f, .032f, -22.5f);
@@ -68,8 +68,10 @@ namespace CostaLivre
                 GuardaDoMorro(VielaOesteMorro + 2.06f, VielaLesteMorro - 2.06f, alto, frente - .19f);
                 GuardaDoMorro(VielaLesteMorro + 2.06f, MorroLeste - .35f, alto, frente - .19f);
             }
-            GuardaDoMorro(MorroOeste + .24f, MorroLeste - .24f, TerracosDoMorro[3], -59.8f);
+            GuardasComDuasSaidasDoAlto(MorroOeste + .24f, MorroLeste - .24f, TerracosDoMorro[3], -59.8f);
             if (fatia.Exhausted) { yield return .83f; fatia.BeginFrame(); }
+            foreach (float fracao in MontarAltoDaMare(fatia, leve))
+                yield return .83f + fracao * .035f;
 
             // Ruas baixas abraçam a quadra dos lados e mantêm a saída
             // perpendicular para a cidade sempre no mesmo nível do chão.
@@ -80,7 +82,7 @@ namespace CostaLivre
                 {
                     CasaDoMorro(new Vector3(x + (i == 1 ? lado * 1.15f : 0), 0, -8.4f - i * 8.6f),
                         (lado < 0 ? 24 : 27) + i, 1, leve);
-                    if (fatia.Exhausted) { yield return .85f + i * .016f + (lado > 0 ? .057f : 0f); fatia.BeginFrame(); }
+                    if (fatia.Exhausted) { yield return .87f + i * .012f + (lado > 0 ? .048f : 0f); fatia.BeginFrame(); }
                 }
             }
             MontarPracaDoMorro(leve);
@@ -125,12 +127,13 @@ namespace CostaLivre
                 new Vector3(tamanho.x, .11f, .041f), RebocoDoMorro);
         }
 
-        private void PassagemDoMorro(float x, float frente, float fundo, float baixo, float alto, bool escadaria)
+        private void PassagemDoMorro(float x, float frente, float fundo, float baixo, float alto, bool escadaria,
+            float comprimentoRampa = ComprimentoRampaMorro)
         {
-            float topo = frente - ComprimentoRampaMorro;
+            float topo = frente - comprimentoRampa;
             float delta = alto - baixo;
-            var direcao = Quaternion.Euler(Mathf.Atan2(delta, ComprimentoRampaMorro) * Mathf.Rad2Deg, 0, 0);
-            float comprimento = Mathf.Sqrt(ComprimentoRampaMorro * ComprimentoRampaMorro + delta * delta);
+            var direcao = Quaternion.Euler(Mathf.Atan2(delta, comprimentoRampa) * Mathf.Rad2Deg, 0, 0);
+            float comprimento = Mathf.Sqrt(comprimentoRampa * comprimentoRampa + delta * delta);
             Vector3 meio = new(x, (alto + baixo) * .5f, (topo + frente) * .5f);
             Vector3 tamanho = new(LarguraVielaMorro - .02f, .25f, comprimento + .064f);
             Vector3 centro = meio - direcao * Vector3.up * (.5f * tamanho.y);
@@ -148,10 +151,10 @@ namespace CostaLivre
                 const int degraus = 9;
                 for (int i = 0; i < degraus; i++)
                 {
-                    float z = frente - (i + .5f) * ComprimentoRampaMorro / degraus;
+                    float z = frente - (i + .5f) * comprimentoRampa / degraus;
                     float y = baixo + delta * ((i + 1f) / degraus);
                     art.BatchDecoration(new Vector3(x, y - .103f, z),
-                        new Vector3(LarguraVielaMorro - .24f, .206f, ComprimentoRampaMorro / degraus + .007f),
+                        new Vector3(LarguraVielaMorro - .24f, .206f, comprimentoRampa / degraus + .007f),
                         i == 0 || i == degraus - 1 ? RebocoDoMorro : PedraDoMorro);
                 }
             }
@@ -162,7 +165,7 @@ namespace CostaLivre
                 {
                     float t = i == 0 ? .12f : .88f;
                     var faixa = art.Box("Faixa de chegada da rampa",
-                        new Vector3(x, baixo + delta * t + .025f, frente - ComprimentoRampaMorro * t),
+                        new Vector3(x, baixo + delta * t + .025f, frente - comprimentoRampa * t),
                         new Vector3(LarguraVielaMorro - .48f, .028f, .105f), TintaDaQuadra);
                     faixa.transform.rotation = direcao;
                 }

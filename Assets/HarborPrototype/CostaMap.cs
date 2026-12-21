@@ -114,6 +114,8 @@ namespace CostaLivre
             new(CostaCity.VisitaFarol, Kind.Landmark, "Copper Lighthouse", "Farol do Cobre"),
             new(CostaCity.EntradaMorroDaMare, Kind.Landmark, "Maré hill community", "Morro da Maré"),
             new(CostaCity.QuadraDoMorroDaMare, Kind.Landmark, "Maré hill court", "Quadra da Maré"),
+            new(HarborRun.EntradaDaCopa, Kind.Landmark, "Maré Cup · 2v2", "Copa da Maré · 2x2", idHistorico: "copa_mare"),
+            new(CostaCity.MiranteDasLajes, Kind.Landmark, "Rooftops Lookout", "Mirante das Lajes", idHistorico: "mirante_lajes"),
             new(CostaCity.EntradaBoliche22, Kind.Landmark, "Coastal Bowling", "Boliche da Costa"),
             new(HarborRun.EntradaFutebol22, Kind.Landmark, "Beach football", "Futebol de areia"),
             new(HarborRun.EntradaJet, Kind.Landmark, "Marina Jet Ski", "Jet ski da Marina"),
@@ -308,7 +310,7 @@ namespace CostaLivre
             PlayerPrefs.Save();
         }
 
-        private static readonly Rect MapBounds = Rect.MinMaxRect(-154, -68, CostaArquipelago.Ilha.xMax + 4, CostaCity.HighwayEnd + 4);
+        private static readonly Rect MapBounds = Rect.MinMaxRect(-154, -79, CostaArquipelago.Ilha.xMax + 4, CostaCity.HighwayEnd + 4);
 
         internal void Prepare()
         {
@@ -1243,6 +1245,7 @@ namespace CostaLivre
             // O atlas e a paisagem usam a mesma planta dos novos acessos.
             var espacoPublico = new Color(.26f, .40f, .37f);
             paint(CostaCity.AreaMorroDaMare, new Color(.23f, .31f, .24f));
+            paint(CostaCity.AltoDaMare, new Color(.29f, .35f, .27f));
             paint(CostaCity.AreaDaQuadraDoMorro, new Color(.18f, .40f, .37f));
             paint(CostaCity.AcessoOesteTerminalCalado, espacoPublico);
             paint(CostaCity.AcessoLesteTerminalCalado, espacoPublico);
@@ -1473,6 +1476,18 @@ namespace CostaLivre
             }
 
             Vector3 destination = projection.World(mouse);
+            // O mapa é plano, mas o Alto tem piso até 7,25 m acima da rua.
+            // Use o NavMesh já ativo para evitar marcar abaixo de terraplenos
+            // ou sobre uma cobertura que o jogador não consegue alcançar.
+            if (CostaCity.AltoDaMare.Contains(new Vector2(destination.x, destination.z)))
+            {
+                if (Physics.Raycast(destination + Vector3.up * 16f, Vector3.down, out var piso,
+                    17f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                    NavMesh.SamplePosition(piso.point, out var acesso, 1.4f, NavMesh.AllAreas) &&
+                    CostaCity.AltoDaMare.Contains(new Vector2(acesso.position.x, acesso.position.z)))
+                    Marcar(acesso.position);
+                return;
+            }
             if (OnLand(destination) && !Physics.CheckCapsule(destination + Vector3.up * 0.4f,
                 destination + Vector3.up * 1.4f, 0.32f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {

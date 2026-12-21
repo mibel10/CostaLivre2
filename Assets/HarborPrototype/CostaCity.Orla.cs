@@ -144,7 +144,11 @@ namespace CostaLivre
         private void LimitesDeSantaLuz(bool leve)
         {
             art.Serra(new(-152.04f,0,-67), -90, 235, 49, 15, .65f, PedraDaSerra, leve);
-            art.Serra(new(25,0,-64.04f), 180, 205, 57, 13, 3.9f, PedraDaSerra, leve);
+            // Abre a encosta visual no Alto da Maré: a serra é decorativa
+            // e não deve atravessar as novas lajes ou a subida de pedestres.
+            art.Serra(new(25,0,-64.04f), 180, 76, 57, 13, 3.9f, PedraDaSerra, leve);
+            art.Serra(new(-142f,0,-64.04f), 180, 38, 57, 13, 5.2f, PedraDaSerra, leve);
+            art.Serra(new(-51f,0,-77f), 180, 91, 52, 16, 4.45f, PedraDaSerra, leve);
             // Contrafortes na saída da cidade. O vão do viaduto fica livre.
             art.Serra(new(-176,0,HighwayStart+.05f), 0, 121, 31, 8, 1.7f, Musgo, leve);
             art.Serra(new(12,0,HighwayStart+.05f), 0, 66, 31, 6, 4.1f, PedraDaSerra, leve);

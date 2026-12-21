@@ -5,6 +5,30 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+#if UNITY_WSA && !UNITY_EDITOR
+        private static bool XboxDevMode => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+#else
+        private const bool XboxDevMode = false;
+#endif
+        private bool mundoJaExibidoNoXbox, ocultandoCameraDoTituloXbox;
+        private int mascaraDaCameraDoTituloXbox;
+
+        private void AtualizarCameraDoTituloXbox()
+        {
+            if (!XboxDevMode || followCamera == null) return;
+            if (worldReady && !inMenu && !blockingWorldLoad)
+                mundoJaExibidoNoXbox = true;
+            bool ocultarMundo = !mundoJaExibidoNoXbox && inMenu && !pauseMenu && football == null;
+            if (ocultarMundo == ocultandoCameraDoTituloXbox) return;
+            ocultandoCameraDoTituloXbox = ocultarMundo;
+            if (ocultarMundo)
+            {
+                mascaraDaCameraDoTituloXbox = followCamera.cullingMask;
+                followCamera.cullingMask = 0;
+            }
+            else followCamera.cullingMask = mascaraDaCameraDoTituloXbox;
+        }
+
         private const float TitleBlendSeconds = .72f;
         private System.Action continueTitle, restartTitle;
         private bool titleCheckpointChecked, titleCheckpointReady, titleCheckpointVisible;

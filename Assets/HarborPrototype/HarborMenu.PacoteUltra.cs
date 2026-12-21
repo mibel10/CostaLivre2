@@ -7,6 +7,10 @@ namespace CostaLivre
     internal sealed partial class HarborMenu
     {
         private float ultraMemoriaAte;
+        // Doze mapas BC3 com mipmaps mais o buffer de leitura reutilizado
+        // e uma cópia temporária de upload, arredondados com margem.
+        private const ulong PicoParaLigarUltraXbox = 300 * CostaMemoriaProcessoXbox.MiB;
+        internal void ReverMemoriaDoXbox() => graphics?.ReverMemoriaDoXbox();
         internal bool PacoteUltraPedido { get; private set; } =
             CostaPacoteUltra.Plataforma && PlayerPrefs.GetInt(CostaPacoteUltra.Chave, 0) != 0;
         internal bool PacoteUltraPerfil => graphics != null && !graphics.Extreme &&
@@ -17,7 +21,9 @@ namespace CostaLivre
             {
                 if (!PacoteUltraPerfil) return false;
                 if (graphics.MemoriaPressionada) ultraMemoriaAte = Time.unscaledTime + 20f;
-                return Time.unscaledTime >= ultraMemoriaAte;
+                return Time.unscaledTime >= ultraMemoriaAte &&
+                    (PacoteUltraEstado != CostaPacoteUltra.Estado.Desligado ||
+                        graphics.PodeIniciarUltraNoXbox(PicoParaLigarUltraXbox));
             }
         }
         internal CostaPacoteUltra.Estado PacoteUltraEstado { get; set; }
@@ -31,6 +37,7 @@ namespace CostaLivre
                 (MenuXbox ? L("Requires 4K + BC3 and 4 GB of shared memory", "Requer 4K + BC3 e 4 GB de memória compartilhada") :
                     L("Requires 4K + BC3, 8 GB RAM and 2 GB VRAM", "Requer 4K + BC3, 8 GB RAM e 2 GB VRAM")) :
                 !PacoteUltraPedido ? L("Off", "Desligado") :
+                CapaInicialLeveNoXbox ? L("Available after entering the city", "Disponível após entrar na cidade") :
                 !PacoteUltraPerfil ? (MenuXbox ? L("Use the Quality preset and High textures", "Use o perfil Qualidade e texturas no Alto") :
                     L("Use the Ultra preset and High textures", "Use o perfil Ultra e texturas no Alto")) :
                 !PacoteUltraPermitido ? L("Paused to free graphics memory", "Pausado para liberar memória gráfica") :

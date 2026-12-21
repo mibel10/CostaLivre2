@@ -3,6 +3,34 @@ using System.Collections.Generic;
 
 namespace CostaLivre
 {
+    // Cronômetro de progresso, não um tempo total de mapa. Perder o foco/
+    // suspender invalida a amostra; uma nova operação começa sem dívida.
+    internal struct CostaPrazoDaCidade
+    {
+        private object atual;
+        private double ultimaMudanca;
+        private float ultimoProgresso;
+
+        internal void Reiniciar() => this = default;
+
+        internal bool Excedeu(object operacao, float progresso, double agora, double limite)
+        {
+            if (operacao == null || !double.IsFinite(agora))
+            {
+                Reiniciar();
+                return false;
+            }
+            if (!ReferenceEquals(atual, operacao) || agora < ultimaMudanca ||
+                float.IsFinite(progresso) && progresso > ultimoProgresso + .001f)
+            {
+                atual = operacao;
+                ultimoProgresso = float.IsFinite(progresso) ? progresso : 0f;
+                ultimaMudanca = agora;
+            }
+            return agora - ultimaMudanca >= limite;
+        }
+    }
+
     // Avança sempre na thread principal. A própria rotina controla os dois
     // enumeradores: exceções de uma corrotina filha não chegavam ao controlador da cena.
     internal sealed class CostaPreparacaoDaCidade : IDisposable

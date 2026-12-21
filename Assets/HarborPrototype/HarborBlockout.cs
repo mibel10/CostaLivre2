@@ -211,10 +211,11 @@ namespace CostaLivre
         internal IEnumerator<object> PreloadWorldTextures()
         {
             var names = new[] { "Asphalt", "Concrete", "Steel", "TintaViaria", "CaisCalcada", "CaisMadeira", "TijoloDaOrla" };
-            bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
+            bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            bool leve = xbox || Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
                 SystemInfo.systemMemorySize is > 0 and <= 4096;
-            // Em vez de nove solicitações concorrentes no perfil leve, processe
-            // um conjunto por vez. O mesmo filtro vale para o acesso sob demanda.
+            // O Xbox pode ter menos memória disponível para o app do que a RAM
+            // informada pelo hardware. Preserve os mapas, mas faça um upload por vez.
             int lote = leve ? 1 : 3;
             var requests = new ResourceRequest[lote, 3];
             for (int inicio = 0; inicio < names.Length; inicio += lote)
@@ -225,9 +226,16 @@ namespace CostaLivre
                     string nome = names[inicio + i];
                     if (maps.ContainsKey(nome))
                         continue;
-                    requests[i, 0] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Color");
-                    requests[i, 1] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Normal");
-                    requests[i, 2] = CarregarResposta(nome) ? Resources.LoadAsync<Texture2D>($"Harbor/{nome}Response") : null;
+                    bool resposta = CarregarResposta(nome);
+                    for (int j = 0; j < 3; j++)
+                    {
+                        string sufixo = j == 0 ? "Color" : j == 1 ? "Normal" : "Response";
+                        var pedido = j != 2 || resposta ? Resources.LoadAsync<Texture2D>($"Harbor/{nome}{sufixo}") : null;
+                        requests[i, j] = pedido;
+                        // Ceda um quadro mesmo quando o cache respondeu de imediato.
+                        if (xbox && pedido != null)
+                            yield return pedido;
+                    }
                 }
                 for (int i = 0; i < quantidade; i++)
                 {
@@ -524,19 +532,21 @@ namespace CostaLivre
             for (int i = 0; i < total; i++)
             {
                 var caixa = volumesFixos[i];
-                if (caixa == null || !caixa.enabled || caixa.isTrigger || !caixa.gameObject.activeInHierarchy) continue;
-                Transform t = caixa.transform;
-                Vector3 medida = Vector3.Scale(t.lossyScale, caixa.size);
-                medida = new(Mathf.Abs(medida.x), Mathf.Abs(medida.y), Mathf.Abs(medida.z));
-                if (medida.x > 0 && medida.y > 0 && medida.z > 0)
+                if (caixa != null && caixa.enabled && !caixa.isTrigger && caixa.gameObject.activeInHierarchy)
                 {
-                    // No último crescimento, não duplicar o vetor se nem todas as
-                    // caixas restantes poderiam preencher a capacidade dobrada.
-                    int montadas = walkableGeometry.Count;
-                    int faltam = total - i;
-                    if (montadas > faltam && montadas == walkableGeometry.Capacity)
-                        walkableGeometry.Capacity = montadas + faltam;
-                    AddNavigationBox(t.TransformPoint(caixa.center), t.rotation, medida);
+                    Transform t = caixa.transform;
+                    Vector3 medida = Vector3.Scale(t.lossyScale, caixa.size);
+                    medida = new(Mathf.Abs(medida.x), Mathf.Abs(medida.y), Mathf.Abs(medida.z));
+                    if (medida.x > 0 && medida.y > 0 && medida.z > 0)
+                    {
+                        // No último crescimento, não duplicar o vetor se nem todas as
+                        // caixas restantes poderiam preencher a capacidade dobrada.
+                        int montadas = walkableGeometry.Count;
+                        int faltam = total - i;
+                        if (montadas > faltam && montadas == walkableGeometry.Capacity)
+                            walkableGeometry.Capacity = montadas + faltam;
+                        AddNavigationBox(t.TransformPoint(caixa.center), t.rotation, medida);
+                    }
                 }
                 if ((i & 31) == 31 && fatia.Exhausted)
                 {

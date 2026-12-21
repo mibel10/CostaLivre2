@@ -2,6 +2,47 @@ using System;
 
 namespace CostaLivre
 {
+    // A RAM total do Xbox não mede o orçamento UWP. Guarde os dois valores
+    // da mesma amostra e compare em bytes; o fallback do profiler é uma estimativa.
+    internal struct CostaMemoriaProcessoXbox
+    {
+        internal const ulong MiB = 1024UL * 1024;
+        internal const ulong LimiteFallback = 1024 * MiB;
+        private const ulong ReservaPressao = 160 * MiB, ReservaRetomada = 256 * MiB;
+        private ulong usados, limite;
+        internal bool Pressionada { get; private set; }
+        internal int LimiteMiB => (int)((limite == 0 ? LimiteFallback : limite) / MiB);
+        internal bool MedidaPeloSistema { get; private set; }
+
+        internal bool Amostrar(ulong appUsado, ulong appLimite, ulong estimativaUnity, bool alerta)
+        {
+            MedidaPeloSistema = appUsado > 0 && appLimite is >= 64 * MiB and <= 64 * 1024 * MiB;
+            usados = MedidaPeloSistema ? appUsado : estimativaUnity;
+            limite = MedidaPeloSistema ? appLimite : LimiteFallback;
+            bool antes = Pressionada;
+            if (alerta) Pressionada = true;
+            else if (usados != 0)
+            {
+                // Não subtrair unsigned quando o app já passou do limite.
+                ulong folga = usados >= limite ? 0UL : limite - usados;
+                Pressionada = antes
+                    ? usados >= limite * .70 || folga < ReservaRetomada
+                    : usados >= limite * .80 || folga < ReservaPressao;
+            }
+            return Pressionada != antes;
+        }
+
+        internal bool PodeIniciarUltra(ulong bytesDoPacoteComPico)
+        {
+            if (Pressionada || usados == 0 || usados >= limite) return false;
+            // O preço inteiro dos mapas é pago só na admissão do pacote.
+            // Compare a folga em vez de somar valores potencialmente inválidos.
+            ulong folga = limite - usados;
+            return folga >= ReservaPressao && bytesDoPacoteComPico <= folga - ReservaPressao &&
+                usados + bytesDoPacoteComPico < limite * .80;
+        }
+    }
+
     internal sealed class CostaAdaptiveBudget
     {
         internal enum Pressure { None, Gpu, Cpu, Memory, Mixed, Unknown }

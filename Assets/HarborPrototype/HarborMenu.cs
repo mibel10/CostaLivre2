@@ -237,8 +237,10 @@ namespace CostaLivre
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode",
                 CostaHudContexto.PlataformaAdaptada ? (int)HarborHud.Mode.Contextual : (int)HarborHud.Mode.Full), 0, 2);
         private int titleBackground = Mathf.Clamp(PlayerPrefs.GetInt("CostaCityTitle", -1), -1, 1);
-        internal bool LiveTitle => titleBackground < 0 ? !Application.isMobilePlatform && GraphicsPreset >= 2 : titleBackground == 1;
-        internal bool SavedLocationTitle => titleBackground != 0;
+        internal bool CapaInicialLeveNoXbox { get; set; }
+        internal bool LiveTitle => !CapaInicialLeveNoXbox &&
+            (titleBackground < 0 ? !Application.isMobilePlatform && GraphicsPreset >= 2 : titleBackground == 1);
+        internal bool SavedLocationTitle => !CapaInicialLeveNoXbox && titleBackground != 0;
         internal bool LoadoutPage => page == ScreenPage.Loadout;
         internal int MirrorQualityEfetiva => CostaPerfisVisuais.OrcamentoDeEspelho(graphics.PerfilCelular, MirrorQuality);
         internal int MirrorQuality { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaMirrorQuality", 0), 0, MenuAndroid ? 3 : 4);
@@ -2380,15 +2382,20 @@ namespace CostaLivre
 
             float titleY = hudY + 40;
             Text(new Rect(x, titleY, 110, 32), L("Title scene", "Fundo do menu"), label, Paper);
-            if (MenuButton(new Rect(x + 113, titleY, 120, 32), L("Live city", "Cidade ao vivo"), LiveTitle))
+            if (CapaInicialLeveNoXbox)
+                Text(new Rect(x + 113, titleY, 378, 32), L("Lightweight until first play", "Leve até entrar na cidade"), label, Grey);
+            else
             {
-                titleBackground = 1;
-                PlayerPrefs.SetInt("CostaCityTitle", titleBackground);
-            }
-            if (MenuButton(new Rect(x + 240, titleY, 118, 32), L("Lightweight", "Leve"), !LiveTitle))
-            {
-                titleBackground = 0;
-                PlayerPrefs.SetInt("CostaCityTitle", titleBackground);
+                if (MenuButton(new Rect(x + 113, titleY, 120, 32), L("Live city", "Cidade ao vivo"), LiveTitle))
+                {
+                    titleBackground = 1;
+                    PlayerPrefs.SetInt("CostaCityTitle", titleBackground);
+                }
+                if (MenuButton(new Rect(x + 240, titleY, 118, 32), L("Lightweight", "Leve"), !LiveTitle))
+                {
+                    titleBackground = 0;
+                    PlayerPrefs.SetInt("CostaCityTitle", titleBackground);
+                }
             }
 
             DrawTvStep(x, hudY + 81, L("Vehicle camera return", "Retorno da câmera do veículo"),

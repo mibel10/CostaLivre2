@@ -131,6 +131,12 @@ namespace CostaLivre
         private float nextGpuCheck;
         private float avisoDeMemoriaAte;
         private bool pressaoDeMemoria;
+        private readonly bool xboxDaSessao = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+        private CostaMemoriaProcessoXbox memoriaDoXbox;
+        private float consultaMemoriaXboxEm = -1f;
+#if UNITY_WSA && ENABLE_WINMD_SUPPORT && !UNITY_EDITOR
+        private float consultaWinRtXboxEm = -1f;
+#endif
         private readonly CostaAdaptiveBudget budget = new();
         private readonly CostaControleTermico controleTermico = new();
         private readonly CostaTemperaturaAndroid temperatura = new();
@@ -326,6 +332,7 @@ namespace CostaLivre
                 !Extreme && PlayerPrefs.GetInt(PerfilCelularKey, 0) != 0;
             if (PerfilLeveDoLauncher || PerfilDaSessao >= 0)
                 PrepararPerfilTemporario(PerfilLeveDoLauncher ? 0 : PerfilDaSessao, captura: false);
+            AmostrarMemoriaDoXbox(Time.unscaledTime);
             SetupPipeline();
             Application.lowMemory += AoReceberAvisoDeMemoria;
         }
@@ -566,10 +573,58 @@ namespace CostaLivre
         }
         internal void ToggleWorldLock() { WorldLocked=!WorldLocked; ApplyDynamic(); QueueSave(); }
 
+        // Cabe na mesma amostra do menu, da carga e do jogo, sem depender
+        // de 12 frames válidos nem da opção de resolução dinâmica.
+        internal void ReverMemoriaDoXbox()
+        {
+            if (!xboxDaSessao) return;
+            float agora = Time.unscaledTime;
+            if (agora < consultaMemoriaXboxEm) return;
+            if (AmostrarMemoriaDoXbox(agora) || orcamentoMips.Recuperando)
+                AplicarOrcamentoDeTexturas();
+            AplicarModosDeOclusaoESombra();
+        }
+
+        internal bool PodeIniciarUltraNoXbox(ulong bytesDoPacoteComPico) =>
+            !xboxDaSessao || memoriaDoXbox.PodeIniciarUltra(bytesDoPacoteComPico);
+
+        private bool AmostrarMemoriaDoXbox(float agora)
+        {
+            if (!xboxDaSessao) return false;
+            consultaMemoriaXboxEm = agora + .5f;
+            ulong usados = 0, limite = 0;
+#if UNITY_WSA && ENABLE_WINMD_SUPPORT && !UNITY_EDITOR
+            if (agora >= consultaWinRtXboxEm)
+            {
+                try
+                {
+                    limite = Windows.System.MemoryManager.AppMemoryUsageLimit;
+                    usados = Windows.System.MemoryManager.AppMemoryUsage;
+                }
+                catch (System.Exception erro) when (erro is System.Runtime.InteropServices.COMException or
+                    System.TypeLoadException or System.MissingMethodException or System.NotSupportedException or
+                    System.InvalidOperationException or System.UnauthorizedAccessException or System.NotImplementedException)
+                {
+                    // Projeção WinMD ausente ou chamada temporariamente indisponível,
+                    // inclusive durante a transição de primeiro/segundo plano.
+                    consultaWinRtXboxEm = agora + 5f;
+                    usados = limite = 0;
+                }
+            }
+#endif
+            long estimativa = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+            int limiteAnterior = memoriaDoXbox.LimiteMiB;
+            bool mudou = memoriaDoXbox.Amostrar(usados, limite, estimativa > 0 ? (ulong)estimativa : 0UL,
+                agora < avisoDeMemoriaAte);
+            pressaoDeMemoria = memoriaDoXbox.Pressionada;
+            return mudou || memoriaDoXbox.LimiteMiB != limiteAnterior;
+        }
+
         private float proximaTelemetriaOciosa;
 
         internal void UpdateAdaptiveResolution(bool inGameplay, bool diagnosticoAtivo = false)
         {
+            ReverMemoriaDoXbox();
             if (!inGameplay || (!Application.isMobilePlatform && !Application.isFocused))
             {
                 if (observed != 0) budget.InterromperJanela();
@@ -680,8 +735,9 @@ namespace CostaLivre
             }
             if (validarTiming) timingDeQuadro.Confirmar(maisRecente);
             bool pressaoAnterior = pressaoDeMemoria;
-            pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
-                ramMiB, now < avisoDeMemoriaAte);
+            if (!xboxDaSessao)
+                pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
+                    ramMiB, now < avisoDeMemoriaAte);
             if (coletarTelemetria)
             {
                 CpuMs = cpu / System.Math.Max(1, cpuSamples);
@@ -1282,7 +1338,8 @@ namespace CostaLivre
             bool adaptavel = AdaptiveResolution && !WorldLocked && Preset < MaxPreset;
             bool habilitar = adaptavel || streamingOriginal;
             var (teto, leituras) = orcamentoMips.Calcular(adaptavel, Application.isMobilePlatform,
-                ramMiB, vramMiB, orcamentoMipsOriginal, leiturasMipsOriginais, MemoriaPressionada, Time.unscaledTime);
+                xboxDaSessao ? memoriaDoXbox.LimiteMiB : ramMiB, vramMiB,
+                orcamentoMipsOriginal, leiturasMipsOriginais, MemoriaPressionada, Time.unscaledTime);
             if (QualitySettings.streamingMipmapsMaxFileIORequests != leituras)
                 QualitySettings.streamingMipmapsMaxFileIORequests = leituras;
             if (QualitySettings.streamingMipmapsActive != habilitar)

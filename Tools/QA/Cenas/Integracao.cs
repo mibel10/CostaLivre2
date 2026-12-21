@@ -7,7 +7,8 @@ using UnityEngine.SceneManagement;
 
 namespace UnityEngine
 {
-    internal sealed class AsyncOperation { internal bool isDone; }
+    internal sealed class AsyncOperation { internal bool isDone; internal float progress; }
+    internal static class Time { internal static double realtimeSinceStartupAsDouble; }
     internal class UnityException : Exception { }
     internal static class Application
     {
@@ -17,6 +18,7 @@ namespace UnityEngine
     {
         internal static int falhas;
         internal static void LogException(Exception e) { if (e != null) falhas++; }
+        internal static void Log(string _) { }
     }
 }
 
@@ -58,6 +60,7 @@ namespace CostaLivre
     {
         internal string aviso;
         internal bool falha;
+        internal HarborLoadingScreen(bool comArte = true) { }
         internal void Begin(int slot = -1, object ponto = null) { }
         internal void Release() { }
         internal void Draw(string fase, bool erro, Action retry, float progresso, bool leve, string mensagem)
@@ -83,6 +86,7 @@ namespace CostaLivre
         private bool PodeVerPreviaDeCarregamento => true;
         private int menus, montagens;
         private bool falhar;
+        private bool XboxDevMode;
         private void SetCursor(bool valor) { }
         private void ShowMenu() => menus++;
         private IEnumerable<float> BuildWorld()
@@ -109,6 +113,20 @@ namespace CostaLivre
                 entradas == 1 && !jogo.DesenharTransicaoDaCena(), "Entrada única depois do menu");
             jogo.WithWorld(() => entradas++);
             exigir(entradas == 2 && jogo.montagens == 1, "Nova ação no mundo pronto");
+
+            var preso = new HarborRun { XboxDevMode = true };
+            preso.WithWorld(() => throw new Exception("Não pode entrar em mapa incompleto"));
+            Time.realtimeSinceStartupAsDouble = 1d;
+            preso.AvancarCidade();
+            exigir(!preso.AvancarCidade() && !preso.worldLoadFailed, "Xbox aguarda textura assíncrona");
+            preso.harbor.textura.progress = .3f;
+            Time.realtimeSinceStartupAsDouble = 40d;
+            exigir(!preso.AvancarCidade(), "Avanço da textura estende o prazo");
+            Time.realtimeSinceStartupAsDouble = 85.25d;
+            exigir(preso.AvancarCidade() && preso.worldLoadFailed && preso.montagens == 0 &&
+                preso.avisoDaRecarga.StartsWith("A leitura"), "Xbox oferece recarga quando a leitura trava");
+            Debug.falhas = 0;
+            Time.realtimeSinceStartupAsDouble = 0d;
 
             var interrompido = new HarborRun { falhar = true };
             interrompido.WithWorld(null);

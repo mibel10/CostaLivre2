@@ -74,6 +74,7 @@ namespace CostaLivre
             pendingFashionEquip = false;
             pendingFashionPurchase = 0;
             OpenOverlay(FieldOverlay.Fashion);
+            CreateMenuPreview();
             menuStage.gameObject.SetActive(true);
             menuWeaponMount.gameObject.SetActive(false);
             UpdateFashionPreview();

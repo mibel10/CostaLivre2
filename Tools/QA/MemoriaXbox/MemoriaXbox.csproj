@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/HarborPrototype/CostaAdaptiveBudget.cs" Link="CostaAdaptiveBudget.cs" />
+  </ItemGroup>
+</Project>

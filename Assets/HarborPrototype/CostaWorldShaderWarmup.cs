@@ -21,7 +21,11 @@ namespace CostaLivre
 
         internal static IEnumerable<float> Prepare(Shader lit)
         {
-            if (feito || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            // O aquecimento é apenas especulativo. Uma única chamada nativa
+            // síncrona já pode prender a tela no Xbox; o limite de 50 ms só era
+            // conferido depois. A Unity ainda carrega as variantes ao renderizar.
+            if (feito || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
+                SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 yield break;
 
             var variantes = new ShaderVariantCollection();
@@ -52,7 +56,7 @@ namespace CostaLivre
                 // during initial loading, no material or render-pipeline changes.
                 int total = variantes.variantCount;
                 double acumulado = 0;
-                bool limitado = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+                bool limitado = Application.isMobilePlatform;
                 for (int i = 0; i < total; i++)
                 {
                     double inicio = Time.realtimeSinceStartupAsDouble;

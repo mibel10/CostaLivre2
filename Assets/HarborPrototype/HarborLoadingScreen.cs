@@ -10,7 +10,10 @@ namespace CostaLivre
         private static readonly Color Paper = new(0.99f, 0.95f, 0.87f);
         private static readonly Color Muted = new(0.77f, 0.83f, 0.83f);
         private static readonly Color Amber = new(1f, 0.72f, 0.45f);
+        private readonly bool comArte;
         private ResourceRequest imageRequest;
+
+        internal HarborLoadingScreen(bool comArte = true) => this.comArte = comArte;
         private Texture2D fade, previa;
         private GUIStyle title, label, button;
         private float started;
@@ -42,7 +45,8 @@ namespace CostaLivre
             // Foto original do jogo. Prévia vinculada à identidade exata do checkpoint,
             // em vez de mostrar uma imagem genérica rotulada como outra região.
             // A decodificação da prévia fica para depois do primeiro quadro (ver Draw).
-            imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
+            if (comArte)
+                imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
         }
 
         internal void Draw(string phase, bool failed, Action retry, float progresso, bool reduzirMovimento,

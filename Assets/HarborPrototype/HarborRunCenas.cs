@@ -8,6 +8,12 @@ namespace CostaLivre
     {
         private readonly CostaCicloDeCena cicloDaCena = new();
         private HarborLoadingScreen loadingScreen;
+        private CostaPrazoDaCidade prazoDaTextura, prazoDaNavegacao;
+
+        private void MarcaCargaXbox(string etapa)
+        {
+            if (XboxDevMode) Debug.Log("[Costa Xbox] " + etapa);
+        }
         private System.Action recarregarCena;
         private string loadingPhase, avisoDaRecarga;
         private bool trocandoSlot => cicloDaCena.Saindo;
@@ -24,7 +30,10 @@ namespace CostaLivre
             if (cicloDaCena.Saindo || worldLoadFailed || blockingWorldLoad) return;
             bool iniciando = !worldReady && !worldLoading;
             if (iniciando)
+            {
                 loadingPhase = L("Loading city textures", "Carregando as texturas da cidade");
+                MarcaCargaXbox("Início: texturas da cidade");
+            }
             cicloDaCena.Solicitar(play, PrepararCidade);
             if (worldLoadFailed)
                 MostrarFalhaDaCidade(false);
@@ -37,8 +46,8 @@ namespace CostaLivre
 
         private void IniciarTelaDeCarga()
         {
-            loadingScreen ??= new HarborLoadingScreen();
-            loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1,
+            loadingScreen ??= new HarborLoadingScreen(comArte: !XboxDevMode);
+            loadingScreen.Begin(!XboxDevMode && PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1,
                 CostaSlots.Continuacao(jobs.Account).Ponto);
         }
 
@@ -104,21 +113,40 @@ namespace CostaLivre
         {
             // PreloadWorldTextures produz ResourceRequest ou null; o restante da
             // montagem produz frações de progresso e cede um quadro por fatia.
-            if (!worldLoading || cicloDaCena.Espera is AsyncOperation { isDone: false })
-                return false;
+            if (!worldLoading) return false;
             bool exibiaCarga = blockingWorldLoad;
+            if (cicloDaCena.Espera is AsyncOperation { isDone: false } pedido)
+            {
+                if (!XboxDevMode || !prazoDaTextura.Excedeu(pedido, pedido.progress,
+                    Time.realtimeSinceStartupAsDouble, 45d))
+                    return false;
+
+                cicloDaCena.Falhar(new System.TimeoutException("Xbox: 45 s sem avanço na leitura das texturas."));
+                MostrarFalhaDaCidade(exibiaCarga);
+                avisoDaRecarga = L("Reading city textures stalled. Try loading again.",
+                    "A leitura das texturas da cidade parou. Tente carregar de novo.");
+                return true;
+            }
+            prazoDaTextura.Reiniciar();
             if (!cicloDaCena.Avancar(out var destino))
                 return false;
             if (worldLoadFailed)
+            {
                 MostrarFalhaDaCidade(exibiaCarga);
+                if (XboxDevMode && cicloDaCena.Erro is System.TimeoutException)
+                    avisoDaRecarga = L("City loading stalled. Try loading again.",
+                        "O carregamento da cidade parou. Tente carregar de novo.");
+            }
             else
             {
                 loadingScreen?.Release();
                 loadingScreen = null;
                 try
                 {
+                    MarcaCargaXbox("Cidade pronta; aplicando modo escolhido");
                     ShowMenu();
                     destino?.Invoke();
+                    MarcaCargaXbox("Modo escolhido inicializado");
                 }
                 catch (System.Exception erro)
                 {

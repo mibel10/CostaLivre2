@@ -124,6 +124,15 @@ foreach (float tempo in new[] { 0f, 1.19f, 1.2f, 1.21f, 60f })
         "Cidade pronta entrega o comando e não inicia outra pré-carga");
 }
 
+var prazo = new CostaPrazoDaCidade();
+var nav = new object();
+Exigir(!prazo.Excedeu(nav, 0f, 1d, 75d), "Primeira amostra começa o prazo");
+Exigir(!prazo.Excedeu(nav, .5f, 75d, 75d), "Progresso renova o prazo");
+Exigir(prazo.Excedeu(nav, .5f, 150d, 75d), "Navegação travada é detectada");
+prazo.Reiniciar();
+Exigir(!prazo.Excedeu(nav, .5f, 900d, 75d), "Suspensão não conta como trabalho travado");
+Exigir(!prazo.Excedeu(new object(), 0f, 995d, 75d), "Pedido novo não herda o prazo");
+
 const string inicial = CostaCenasDoBuild.Inicial;
 string[] corretas = CostaCenasDoBuild.Validar(new[] { inicial, "A", "B" }, _ => true);
 Exigir(string.Join(";", corretas) == inicial + ";A;B", "Ordem do build");

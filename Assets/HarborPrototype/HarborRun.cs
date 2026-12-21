@@ -451,9 +451,12 @@ namespace CostaLivre
             quit = Application.Quit;
             returnHome = ReturnToMainMenu;
             selectJob = index => WithWorld(() => SelectJob(index));
-            CreateMenuPreview();
+            // O cenário de prévia é opcional durante a primeira entrada no Dev Mode.
+            if (XboxDevMode) CriarRaizDaPrevia();
+            else CreateMenuPreview();
             ShowMenu();
             bootReady = true;
+            MarcaCargaXbox("Menu inicial pronto");
             if (onlinePanel.LerConviteDoLauncher())
                 menu.ShowOnline();
 #if UNITY_STANDALONE_LINUX
@@ -514,6 +517,7 @@ namespace CostaLivre
 
         private IEnumerable<float> BuildWorld()
         {
+            MarcaCargaXbox("Montando o porto e a orla");
             loadingPhase = L("Building the port and the coast", "Montando o porto e a orla");
             var slice = new CostaWorldBuildSlice(Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
             foreach (float part in harbor.MontarPorto(slice))
@@ -523,6 +527,7 @@ namespace CostaLivre
             if (slice.Exhausted) { yield return .11f; slice.BeginFrame(); }
             CostaDealership.BuildShowroomKiosk(harbor);
             ConstruirPatioDoEncontro();
+            MarcaCargaXbox("Montando Santa Luz e rodovia");
             loadingPhase = L("Building Santa Luz and the coastal highway", "Montando Santa Luz e a rodovia costeira");
             yield return 0.14f;
 
@@ -532,6 +537,7 @@ namespace CostaLivre
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
             slice.BeginFrame();
+            MarcaCargaXbox("Preparando fachadas e orla");
             loadingPhase = L("Dressing the coast and storefronts", "Preparando a orla e as fachadas");
             modeloDaLancha = CostaArquipelago.Construir(harbor, transform, aderecosVivos);
             ConstruirJetSki();
@@ -562,6 +568,7 @@ namespace CostaLivre
             if (slice.Exhausted) { yield return .68f; slice.BeginFrame(); }
             CostaEntregaOrla.MontarRota(harbor, transform);
 
+            MarcaCargaXbox("Preparando veículos e missões");
             loadingPhase = L("Preparing vehicles and contracts", "Preparando veículos e missões");
             yield return 0.69f;
             traffic = new CostaTraffic(harbor, transform);
@@ -702,12 +709,14 @@ namespace CostaLivre
                 effects.WarmSteps(floor);
                 yield return Mathf.Lerp(.79f, .81f, (floor + 1f) / CostaFootstepBank.Floors);
             }
+            MarcaCargaXbox("Preparando colisões");
             loadingPhase = L("Preparing city navigation", "Preparando a navegação da cidade");
             yield return 0.82f;
 
             foreach (float part in harbor.PrepararColisoes(slice))
                 yield return Mathf.Lerp(.82f, .84f, part);
             navMesh = new NavMeshData();
+            MarcaCargaXbox("INÍCIO: solicitar navegação Unity");
             navigationBuild = harbor.BuildNavigation(navMesh);
             if (navigationBuild == null)
                 throw new System.InvalidOperationException("A Unity não iniciou a navegação da cidade.");
@@ -719,13 +728,20 @@ namespace CostaLivre
             foreach (float parte in harbor.AnteciparVizinhanca(origem))
                 yield return Mathf.Lerp(.84f, .86f, parte);
             while (!navigationBuild.isDone)
+            {
+                if (XboxDevMode && prazoDaNavegacao.Excedeu(navigationBuild, navigationBuild.progress,
+                    Time.realtimeSinceStartupAsDouble, 75d))
+                    throw new System.TimeoutException("Xbox: 75 s sem avanço ao preparar a navegação.");
                 yield return Mathf.Lerp(.86f, .95f, navigationBuild.progress);
+            }
+            prazoDaNavegacao.Reiniciar();
 
             navigationBuild = null;
             harbor.ReleaseNavigationSources();
             navMeshInstance = NavMesh.AddNavMeshData(navMesh);
             if (!navMeshInstance.valid)
                 throw new System.InvalidOperationException("A malha de navegação não foi vinculada à cena.");
+            MarcaCargaXbox("Navegação concluída");
             loadingPhase = L("Preparing the city shaders", "Preparando os shaders da cidade");
             foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
                 yield return Mathf.Lerp(.95f, .99f, part);
@@ -1061,11 +1077,18 @@ namespace CostaLivre
             remotes = new CostaRemoteView(harbor, transform, effects);
         }
 
-        private void CreateMenuPreview()
+        private void CriarRaizDaPrevia()
         {
+            if (menuStage != null) return;
             menuStage = new GameObject("Menu preview set").transform;
             menuStage.SetParent(transform);
             menuStage.position = MenuActorPosition;
+        }
+
+        private void CreateMenuPreview()
+        {
+            if (menuBody != null) return;
+            CriarRaizDaPrevia();
             Color deck = new(0.84f, 0.78f, 0.68f);
             Color stucco = new(0.90f, 0.63f, 0.52f);
             Color cream = new(0.94f, 0.89f, 0.80f);
@@ -1132,6 +1155,9 @@ namespace CostaLivre
 
         private void UpdateMenuPreview()
         {
+            menu.CapaInicialLeveNoXbox = XboxDevMode && !mundoJaExibidoNoXbox;
+            if (menu.CapaInicialLeveNoXbox)
+                return;
             if (menu.DeployPage)
                 PrepareTitleCheckpoint();
             bool savedLocation = menu.DeployPage && menu.SavedLocationTitle && CanContinueTitle && worldReady;
@@ -1160,6 +1186,7 @@ namespace CostaLivre
                 return;
             }
 
+            CreateMenuPreview();
             float time = Time.unscaledTime;
             float arc = -37 + Mathf.Sin(time * .23f) * 8f;
             Vector3 dolly = Quaternion.Euler(0, arc, 0) * Vector3.back * (4.66f + Mathf.Sin(time * .17f) * .24f);
@@ -1242,7 +1269,8 @@ namespace CostaLivre
             titleCheckpointChecked = titleCheckpointReady = titleCheckpointVisible = false;
             titleContinueAt = -1f;
             titleShownAt = Time.unscaledTime;
-            menuStage.gameObject.SetActive(!pause);
+            menuStage.gameObject.SetActive(!pause && !(XboxDevMode && !mundoJaExibidoNoXbox));
+            AtualizarCameraDoTituloXbox();
             Time.timeScale = session?.Online == true ? 1 : 0;
             janelaDeLimpeza.AoAbrir(!pause && worldReady);
             SetCursor(false);
@@ -1308,6 +1336,7 @@ namespace CostaLivre
             SetCursor(false);
             footballRewarded = false;
             football = new CostaBeachFootball(harbor, followCamera);
+            AtualizarCameraDoTituloXbox();
         }
 
         private void ExitFootball()
@@ -1376,6 +1405,7 @@ namespace CostaLivre
             }
             MostrarGaragemDaCapa(false);
             inMenu = false;
+            AtualizarCameraDoTituloXbox();
             lastInputTime = Time.unscaledTime;
             cityTitleVisible = false;
             menuStage.gameObject.SetActive(false);
@@ -2006,6 +2036,8 @@ namespace CostaLivre
             if (!bootReady || aplicativoSuspenso == paused)
                 return;
             aplicativoSuspenso = paused;
+            prazoDaTextura.Reiniciar();
+            prazoDaNavegacao.Reiniciar();
             session?.SuspenderConexao(paused);
             cinematics?.SetFocused(!paused);
             if (!paused)
@@ -2905,6 +2937,7 @@ namespace CostaLivre
             jobs?.Ledger.FinishBank();
             jobs?.Ledger.ProcessarServicos(Time.unscaledTime);
             CostaPreferencias.Atualizar();
+            menu?.ReverMemoriaDoXbox();
             if (AvancarCidade())
                 return;
             if (worldLoadFailed)
@@ -2917,8 +2950,11 @@ namespace CostaLivre
                 AtualizarFalhaDaCampanha();
                 return;
             }
+            if (XboxDevMode && blockingWorldLoad)
+                return;
             MedirFpsDoHud();
-            harbor.AtualizarPacoteHd(menu, inMenu && !blockingWorldLoad);
+            if (!XboxDevMode || worldReady)
+                harbor.AtualizarPacoteHd(menu, inMenu && !blockingWorldLoad);
             AtualizarGeometriaVeicularHd();
             AtualizarAcabamentoVeicular();
             AtualizarShowroomUltra();
@@ -5033,6 +5069,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            AtualizarCameraDoTituloXbox();
             AtualizarLimpezaDeAssets();
             using var perfil = PerfilLateUpdate22.Auto();
             if (photoActive) condutorDoQuadro = null;

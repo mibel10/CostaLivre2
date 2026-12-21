@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Polimento de O Preço da Liberdade
+
+- Conferir no Player a leitura do desfile, as duas rotas do hotel, as duas escolhas da evacuação, a volta à orla após os finais e a retomada dos checkpoints. Repetir as etapas compartilhadas com anfitrião e cliente na mesma revisão. Não houve nova build de distribuição.
+
 ## Pacote Ultra no Xbox One
 
 - Confirmar ativação e retorno ao visual base com controle físico, medir memória/FPS em solo e tela dividida, e verificar que a retomada no Baixo não carrega Ultra. [Roteiro](docs/pacote-ultra.md).

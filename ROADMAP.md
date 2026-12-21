@@ -1,5 +1,9 @@
 # ROADMAP — Costa Livre 2
 
+## Polimento de O Preço da Liberdade
+
+- Polir a campanha existente em ondas, sem trocar trama, personagens, IDs ou finais. [Escopo, critérios e ordem](docs/campanha-preco-da-liberdade-polimento.md).
+
 Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (https://app.notion.com/p/439f9b8ee97c80d595d8e9565e640907). Período: 18/12/2026 a 10/02/2027 (55 dias, 8 fases).
 
 ## Pacote Ultra no Xbox Dev Mode

@@ -1,5 +1,9 @@
 # PROGRESS — Costa Livre 2
 
+## Polimento de O Preço da Liberdade
+
+- Primeiras mudanças jogáveis: busca visual no desfile de Calado, saída furtiva no Hotel Atlântico sem alerta obrigatório, escolha de Lia ou Rui antes da evacuação e boletins de rádio distintos para os três finais. A escolha confirmada é salva no checkpoint; o protocolo de sala passa a 58. Os boletins são texto no HUD. 643 verificações de campanha em bancada, sem teste no Player. [Plano dos 16 capítulos](docs/campanha-preco-da-liberdade-polimento.md).
+
 ## Pacote Ultra no Xbox Dev Mode
 
 - Menu de ativação no Xbox e preparação dos 12 mapas BC3 na etapa anterior à assinatura do APPX. O Android e os formatos de desktop não mudam. [Roteiro](docs/pacote-ultra.md).

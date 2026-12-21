@@ -662,6 +662,10 @@ namespace CostaLivre
             AtualizarPainel(0f);
         }
 
+        // Teste gerenciado: a frota pode ter motos e tráfego sem painel.
+        // A atualização em si mantém a checagem de objeto Unity destruído.
+        internal bool TemPainelMontado => limpador is not null;
+
         internal void AtualizarPainel(float chuva)
         {
             if (limpador == null)

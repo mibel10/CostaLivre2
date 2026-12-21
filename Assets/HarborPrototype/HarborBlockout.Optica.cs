@@ -8,11 +8,14 @@ namespace CostaLivre
         private int filtroDaPista = -1;
         private (int Cor, int Relevo, int Resposta) filtroOriginal;
         private bool asfaltoComFiltro;
+        private bool? pistaEmHardwareLimitado;
 
         internal void FiltrarTexturasDaPista(int qualidade, int pressao)
         {
-            bool limitado = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
-                SystemInfo.systemMemorySize is > 0 and <= 4096;
+            // Tipo de plataforma, argumentos do launcher e RAM física
+            // não variam por quadro. Pressão e qualidade continuam ao vivo.
+            bool limitado = pistaEmHardwareLimitado ??= Application.isMobilePlatform ||
+                HarborGraphics.PerfilLeveDoLauncher || SystemInfo.systemMemorySize is > 0 and <= 4096;
             int nivel = NitidezDaPista(qualidade, pressao, limitado);
             if (nivel == filtroDaPista || !maps.TryGetValue("Asphalt", out var asfalto)) return;
 

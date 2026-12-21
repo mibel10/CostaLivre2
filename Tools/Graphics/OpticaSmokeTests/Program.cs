@@ -333,3 +333,6 @@ for (int c = 0; c <= 100; c++)
 }
 Console.WriteLine($"{testes} verificações do perfil óptico. Renderização no Unity não foi exercitada.");
 static bool amostra(int n) => n is 1 or 2 or 4 or 8 or 12;
+
+var sampler = CostaLivre.HarborBlockout.VerificarSampler();
+Console.WriteLine($"Sampler da pista: {sampler.Verificacoes} verificações equivalentes; {sampler.Leituras} leituras de RAM no total.");

@@ -64,3 +64,9 @@
 - A CPU deixa de recalcular maré, luz do mar e hora azul quando hora, chuva, cena e o estado do detalhe são iguais aos do quadro anterior. Mudanças pequenas continuam passando para os mesmos limiares originais. Trocar cena ou recriar material força republicação. A espuma continua animada no shader; não muda textura, preset, alcance ou efeito.
 - Bancada de maré e espuma, com 40.000 quadros sintéticos (parte com entradas congeladas): 20.056 recálculos, em vez de 40.000, com 368 publicações iguais em quadro, valores e fase. Não é porcentagem de FPS nem retrato de uma sessão real.
 - Cinco perfis C# de referência passaram, 1.265 GUIDs válidos e 480.330 verificações de regras. Sem build ou medição no i5-4210U/HD 4400.
+
+## 07h BRT · Filtro do asfalto e cabines sem painel
+
+- O filtro do asfalto consulta a RAM física uma vez por cena, quando necessário. Qualidade e pressão gráfica continuam sendo avaliadas ao vivo com os mesmos níveis de filtragem.
+- Antes de consultar a posição de um veículo para atualizar a cabine, pula apenas objetos sem painel montado. Os 35 m de alcance, a seleção por ambas as câmeras e as poses e animações dos painéis existentes não mudam.
+- Na bancada com as rotinas de filtro de produção e substitutos das chamadas Unity: 168.000 comparações equivalentes, incluindo alternância de qualidade/pressão, instalação tardia e restauração. Nos dez cenários desktop que leem RAM, 42.020 consultas esperadas pela regra antiga passaram a dez. A suíte óptica também passou (165.976 regras). Os cinco perfis C# de referência e 1.265 GUIDs passaram. Sem medição de FPS ou teste dos painéis em Player.

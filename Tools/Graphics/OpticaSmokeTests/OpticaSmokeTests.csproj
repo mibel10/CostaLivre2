@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../../Assets/HarborPrototype/CostaOpticaPerfil.cs" Link="CostaOpticaPerfil.cs" />
     <Compile Include="../../../Assets/HarborPrototype/CostaClimaVisual.cs" Link="CostaClimaVisual.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/HarborBlockout.Optica.cs" Link="HarborBlockout.Optica.cs" />
   </ItemGroup>
 </Project>

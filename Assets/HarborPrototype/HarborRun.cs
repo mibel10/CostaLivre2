@@ -2680,7 +2680,7 @@ namespace CostaLivre
             if (cars != null)
                 foreach (var veiculo in cars)
                 {
-                    if (veiculo == null) continue;
+                    if (veiculo == null || !veiculo.TemPainelMontado) continue;
                     Vector3 posicao = veiculo.Root.position;
                     if ((posicao - viewerPos).sqrMagnitude < 35f * 35f ||
                         viewerPosP2.HasValue && (posicao - viewerPosP2.Value).sqrMagnitude < 35f * 35f)

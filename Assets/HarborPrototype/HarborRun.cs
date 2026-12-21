@@ -1967,6 +1967,8 @@ namespace CostaLivre
             policeSystem?.Release();
             eventosMundo?.Release();
             cenografiaSantaLuz?.Release();
+            feiraCena?.Liberar();
+            feiraCena = null;
             territories?.Release();
             ReleaseWorkshop();
             city?.Interiors.Release();
@@ -2958,6 +2960,7 @@ namespace CostaLivre
                 CancelarAtividadesCriadas23();
             AtualizarCircuito31();
             AtualizarEventosSantaLuz();
+            AtualizarFeiraDoBeco();
             using (PerfilObservadores22.Auto())
                 harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
@@ -3750,6 +3753,7 @@ namespace CostaLivre
             if (interaction && IniciarFutebolDaPraia22()) return;
             if (interaction && TentarBoliche22()) return;
             if (interaction && UsarEventoSantaLuz()) return;
+            if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarCircuito31()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
@@ -5087,7 +5091,7 @@ namespace CostaLivre
 
         private bool BeginSoloBoarding(CostaVehicle vehicle, bool portaAberta = false)
         {
-            if (VeiculoOcupadoPelaDupla(vehicle)) return false;
+            if (VeiculoOcupadoPelaDupla(vehicle) || vehicle.Wrecked || vehicle.FuelBurning) return false;
             Vector3 start = player.transform.position;
             if (!vehicle.TryBoard(start, vehicle.Root.position, vehicle.Root.rotation, out int side, out Vector3 step))
                 return false;
@@ -5405,7 +5409,7 @@ namespace CostaLivre
                 }
                 else if (session.Online && !session.CarRelevant(i))
                     continue;
-                if (cars[i].Wrecked || cars[i] == RebocadoGuinchoRealSolo || session.GuinchoRealRecebido is {f: 2} reboque && reboque.t == i)
+                if (cars[i].Wrecked || cars[i].FuelBurning || cars[i] == RebocadoGuinchoRealSolo || session.GuinchoRealRecebido is {f: 2} reboque && reboque.t == i)
                     continue;
                 if (!session.Online && encounter.Active && encounter.ReservesVehicle(i))
                     continue;
@@ -7698,6 +7702,7 @@ namespace CostaLivre
             else if (CorridaCriada23Ativa) objective = StatusCorridaCriada23;
             else if (circuitoDoMorro31.Ativo) objective = StatusCircuito31();
             else if (EventoSantaLuzAtivo) objective = StatusEventoSantaLuz();
+            else if (BecoAtivo) objective = StatusDoBeco;
             else if (usandoJet)
                 objective = StatusDoJet;
             else if (EstouNaLancha)
@@ -7844,7 +7849,7 @@ namespace CostaLivre
         private (Vector3? Interacao, Vector3? Obrigatorio, Vector3? Missao) RotaVisualDaPartida(Vector3? parkourCheckpoint)
         {
             Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? PontoEventoSantaLuz ?? MissionLocation();
+                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? PontoEventoSantaLuz ?? AlvoDoBeco ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoMareAlta(0) ?? DestinoDaDupla(0) ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
@@ -7998,6 +8003,8 @@ namespace CostaLivre
             if (santaLuzViva.Length != 0) return santaLuzViva;
             string circuito31 = DicaCircuito31(position, use);
             if (circuito31.Length > 0) return circuito31;
+            string feira = DicaDaFeiraDoBeco(position, use);
+            if (feira.Length > 0) return feira;
             string achado24 = DicaDoAchado24(position, use);
             if (achado24.Length != 0) return achado24;
             string naufragio = AlvoNaufragio(use);

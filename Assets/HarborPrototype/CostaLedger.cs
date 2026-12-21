@@ -39,6 +39,7 @@ namespace CostaLivre
             public int properties;
             public int estiloCasa, estiloGaragem;
             public bool naufragioConcluido, ultimaBalsaConcluida;
+            public bool becoDaMareAceso;
             public int ultimoFrete;
             public long ultimoFreteGravadoEmUtc;
             public long ultimoFreteOrdemGravacao;
@@ -1127,6 +1128,28 @@ namespace CostaLivre
                 conta.checkpoint = pontoAtivo;
                 conta.campanhaArquivada = arquivo;
                 conta.checkpointCampanhaArquivada = pontoArquivo;
+                return false;
+            }
+        }
+
+        internal bool AcenderBecoDaMare(Account conta)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta == null || conta.key != "solo" ||
+                    !conta.soloMigrated || !ContainsAccount(conta))
+                    return false;
+                if (conta.becoDaMareAceso) return true;
+                conta.becoDaMareAceso = true;
+                if (Write(out var diagnostico, mostrarProgresso: true)) return true;
+                conta.becoDaMareAceso = false;
+                if (diagnostico.Escrita is CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada or
+                    CostaArquivoTransacional.Gravacao.ConflitoDeBase or
+                    CostaArquivoTransacional.Gravacao.LeituraAnteriorInsegura)
+                {
+                    available = false;
+                    LeituraInsegura = true;
+                }
                 return false;
             }
         }

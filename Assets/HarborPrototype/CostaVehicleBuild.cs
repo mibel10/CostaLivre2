@@ -18,6 +18,7 @@ namespace CostaLivre
         private static readonly int Smoothness = Shader.PropertyToID("_Smoothness");
         private static readonly int Metallic = Shader.PropertyToID("_Metallic");
         private static readonly int Coat = Shader.PropertyToID("_ClearCoatMask");
+        private static readonly int CoatSmoothness = Shader.PropertyToID("_ClearCoatSmoothness");
         internal long Build => appliedBuild;
         internal int NivelDoFarol => Option(appliedBuild, BuildPart.Lights);
         internal Style VisualStyle => style;
@@ -84,6 +85,16 @@ namespace CostaLivre
             block.SetFloat(Metallic, acabamento.Item1 * (1f - .16f * desgaste));
             block.SetFloat(Smoothness, acabamento.Item2 - .21f * desgaste);
             block.SetFloat(Coat, acabamento.Item3 * (1f - .78f * desgaste));
+            block.SetFloat(CoatSmoothness, CostaLuzDetalhe.BrilhoDoVerniz(0, acabamento.Item2, desgaste));
+        }
+
+        private static void AplicarVernizDaOficina(MaterialPropertyBlock block, int pintura)
+        {
+            var reflexo = CostaLuzDetalhe.ReflexoDaPintura(pintura);
+            block.SetFloat(Metallic, reflexo.Metal);
+            block.SetFloat(Smoothness, reflexo.Polimento);
+            block.SetFloat(Coat, reflexo.Verniz);
+            block.SetFloat(CoatSmoothness, CostaLuzDetalhe.BrilhoDoVerniz(pintura, reflexo.Polimento));
         }
 
         internal void ApplyBuild(long build)
@@ -104,13 +115,7 @@ namespace CostaLivre
                     case BuildPart.Paint:
                         paintBlock.SetColor(BaseColor,bodyColor);
                         if (paint == 0) AplicarAcabamentoFabrica(paintBlock, rgb == 0);
-                        else
-                        {
-                            var reflexo = CostaLuzDetalhe.ReflexoDaPintura(paint);
-                            paintBlock.SetFloat(Metallic, reflexo.Metal);
-                            paintBlock.SetFloat(Smoothness, reflexo.Polimento);
-                            paintBlock.SetFloat(Coat, reflexo.Verniz);
-                        }
+                        else AplicarVernizDaOficina(paintBlock, paint);
                         break;
                     case BuildPart.Tires: mesh.localScale = target.Scale * (1 + level*.028f); break;
                     case BuildPart.Bumper:

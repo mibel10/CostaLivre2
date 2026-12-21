@@ -108,6 +108,17 @@ namespace CostaLivre
             _ => (.60f, .84f, .42f)    // Metálica: resposta clara sem virar espelho.
         };
 
+        // O polimento do pigmento e o brilho da camada externa são independentes.
+        // O verniz de fábrica resiste menos à maresia; a repintura não herda isso.
+        internal static float BrilhoDoVerniz(int pintura, float polimento, float desgaste = 0f) =>
+            pintura switch
+            {
+                2 => .22f,
+                3 => .97f,
+                1 => .86f,
+                _ => Mathf.Clamp01(.32f + .67f * polimento - .25f * Mathf.Clamp01(desgaste))
+            };
+
         // Luz difusa da fachada, sem depender de uma lâmpada nem de um
         // relâmpago. Um único fator serve às duas zonas do mesmo andar.
         internal static float EntradaDiurna(float alturaSolar, float nuvens, float chuva) =>

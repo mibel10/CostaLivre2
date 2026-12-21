@@ -208,13 +208,7 @@ namespace CostaLivre
             if (nivel == 3) tinta = Color.Lerp(tinta,new(.71f,.62f,.88f),.24f);
             paintBlock.SetColor(BaseColor,tinta);
             if (nivel == 0) AplicarAcabamentoFabrica(paintBlock,rgb==0);
-            else
-            {
-                var reflexo = CostaLuzDetalhe.ReflexoDaPintura(nivel);
-                paintBlock.SetFloat(Metallic,reflexo.Metal);
-                paintBlock.SetFloat(Smoothness,reflexo.Polimento);
-                paintBlock.SetFloat(Coat,reflexo.Verniz);
-            }
+            else AplicarVernizDaOficina(paintBlock,nivel);
             e.Pintura.SetPropertyBlock(paintBlock);
             paintBlock.Clear();
             int bancos = CostaBuildTuning.Option(appliedBuild,BuildPart.Seats);

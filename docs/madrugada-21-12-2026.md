@@ -58,3 +58,9 @@
 - As janelas distantes deixam de emitir durante o dia. Ao escurecer, Calado ganha janelas âmbar, as torres de Antutu acendem um pouco depois em tons frios e os hotéis de Vice ficam cobre. O vidro continua visível sem emissão.
 - Mesmas malhas, alcance e shader. Três materiais de cena substituem o material emissivo compartilhado; sem luzes, passagens de renderização ou texturas novas. Reaproveita o ciclo já usado pelos postes. +1.999 bytes de fonte monitorada (+8.613 acumulados).
 - 773 verificações novas de cor, intensidade e transição (479.960 no total); cinco perfis C# de referência e 1.265 GUIDs passaram. Sem build ou renderização em Player.
+
+## 06h BRT · Mar: não repetir cálculo com as mesmas entradas
+
+- A CPU deixa de recalcular maré, luz do mar e hora azul quando hora, chuva, cena e o estado do detalhe são iguais aos do quadro anterior. Mudanças pequenas continuam passando para os mesmos limiares originais. Trocar cena ou recriar material força republicação. A espuma continua animada no shader; não muda textura, preset, alcance ou efeito.
+- Bancada de maré e espuma, com 40.000 quadros sintéticos (parte com entradas congeladas): 20.056 recálculos, em vez de 40.000, com 368 publicações iguais em quadro, valores e fase. Não é porcentagem de FPS nem retrato de uma sessão real.
+- Cinco perfis C# de referência passaram, 1.265 GUIDs válidos e 480.330 verificações de regras. Sem build ou medição no i5-4210U/HD 4400.

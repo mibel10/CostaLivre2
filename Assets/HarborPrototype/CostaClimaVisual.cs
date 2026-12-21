@@ -32,6 +32,27 @@ namespace CostaLivre
 
         internal enum CenaDaAgua : byte { Capa, Solo, Rede, Replay }
 
+        // O tempo da simulação chega ao shader separadamente. Entradas
+        // idênticas não exigem recalcular altura, luz ou hora azul.
+        internal struct EntradaDoMar
+        {
+            private float hora, chuva;
+            private CenaDaAgua cena;
+            private bool detalhe, valida;
+
+            internal bool Mudou(float novaHora, float novaChuva, bool novoDetalhe, CenaDaAgua novaCena)
+            {
+                if (valida && hora == novaHora && chuva == novaChuva && detalhe == novoDetalhe && cena == novaCena)
+                    return false;
+                hora = novaHora;
+                chuva = novaChuva;
+                detalhe = novoDetalhe;
+                cena = novaCena;
+                valida = float.IsFinite(novaHora) && float.IsFinite(novaChuva);
+                return true;
+            }
+        }
+
         internal static CenaDaAgua CenaDoMar(bool menu, bool pausa, bool rede, bool replay) =>
             menu && !pausa ? CenaDaAgua.Capa : rede ? CenaDaAgua.Rede :
             replay ? CenaDaAgua.Replay : CenaDaAgua.Solo;

@@ -63,6 +63,7 @@ namespace CostaLivre
         private readonly int CoastDaylight = Shader.PropertyToID("_Daylight");
         private readonly int faseDaOnda = Shader.PropertyToID("_CostaEspuma");
         private CostaClimaVisual.RelogioDaEspuma espuma;
+        private CostaClimaVisual.EntradaDoMar entradaDoMar;
         private float waterDaylight = float.NaN;
         private Vector4 lastCoast;
         private bool waterInitialized, waterOptica;
@@ -1982,12 +1983,18 @@ namespace CostaLivre
 
         internal void SetWaterDaylight(float hour, float rain, int preset, CostaClimaVisual.CenaDaAgua cena)
         {
-            ventoDaOrla = Mathf.Clamp01(rain);
             if (water == null)
+            {
+                ventoDaOrla = Mathf.Clamp01(rain);
                 return;
+            }
+            bool temDetalhe = preset > 1;
+            if (!entradaDoMar.Mudou(hour, rain, temDetalhe, cena))
+                return;
+            ventoDaOrla = Mathf.Clamp01(rain);
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.25f, 0.40f, HarborDaylight.SolarHeight(hour)));
             float tide = CostaClimaVisual.MareDaOrla(hour, rain);
-            float detail = preset > 1 ? 1f : 0f;
+            float detail = temDetalhe ? 1f : 0f;
             float azul = HarborDaylight.HoraAzul(hour);
             // Compare against the last value sent, so tiny frame deltas still accumulate.
             bool novaCena = !waterInitialized || cena != espuma.Cena;
@@ -2033,6 +2040,9 @@ namespace CostaLivre
             if (water == null && Resources.Load<Shader>("Harbor/CoastalWater") is Shader waterShader)
             {
                 water = new Material(waterShader);
+                entradaDoMar = default;
+                waterInitialized = false;
+                waterDaylight = float.NaN;
                 PublicarFaixasDoMar();
             }
             Material activeWater = water != null ? water : bayBase;

@@ -9,6 +9,51 @@ void Testar(bool valor, string contexto)
     if (!valor) throw new InvalidOperationException(contexto);
     total++;
 }
+// Exercita entradas repetidas, mudanças abaixo do limiar de publicação e
+// o relógio da espuma. A linha de base calcula a maré em todos os quadros.
+(int Calculos, System.Collections.Generic.List<(int Frame, float Mar, float Chuva, bool Detalhe,
+    CostaClimaVisual.CenaDaAgua Cena, float Espuma)> Historico) ReplayDoMar(bool cache)
+{
+    var entradas = new CostaClimaVisual.EntradaDoMar();
+    CostaClimaVisual.RelogioDaEspuma espuma = default;
+    var historico = new System.Collections.Generic.List<(int, float, float, bool, CostaClimaVisual.CenaDaAgua, float)>();
+    float ultimoMar = 0f, ultimaChuva = 0f;
+    bool ultimoDetalhe = false, inicio = true;
+    int calculos = 0;
+    for (int f = 0; f < 40000; ++f)
+    {
+        var cena = (CostaClimaVisual.CenaDaAgua)(f / 2500 % 4);
+        int ciclo = f % 2000;
+        float hora = ciclo < 1000 ? 18.3f : 18.3f + (ciclo - 1000) / 3300f;
+        float chuva = f / 1200 % 6 * .127f;
+        if (f % 5671 == 0) hora = float.NaN;
+        if (f % 4021 == 0) chuva = float.NaN;
+        bool detalhe = f / 1807 % 2 == 0;
+        if (cache && !entradas.Mudou(hora, chuva, detalhe, cena)) continue;
+        ++calculos;
+        float mare = CostaClimaVisual.MareDaOrla(hora, chuva);
+        bool cenaNova = inicio || cena != espuma.Cena;
+        if (!cenaNova && MathF.Abs(ultimoMar - mare) < .002f && ultimoDetalhe == detalhe &&
+            !(MathF.Abs(ultimaChuva - chuva) >= .002f)) continue;
+        float tempo = f / 60f;
+        if (cenaNova || chuva != ultimaChuva)
+            espuma = new CostaClimaVisual.RelogioDaEspuma(espuma, cena, tempo, chuva);
+        historico.Add((f, mare, chuva, detalhe, cena, espuma.FaseEm(tempo)));
+        ultimoMar = mare;
+        ultimaChuva = chuva;
+        ultimoDetalhe = detalhe;
+        inicio = false;
+    }
+    return (calculos, historico);
+}
+var marSemCache = ReplayDoMar(false);
+var marComCache = ReplayDoMar(true);
+Testar(marSemCache.Historico.Count == marComCache.Historico.Count, "mesma quantidade de atualizações da maré");
+for (int i = 0; i < marSemCache.Historico.Count; ++i)
+    Testar(marSemCache.Historico[i].Equals(marComCache.Historico[i]), "mesmos quadros, valores e fase da espuma");
+Testar(marComCache.Calculos < marSemCache.Calculos, "entrada idêntica corta o recálculo");
+Console.WriteLine($"Mar isolado: {marSemCache.Calculos} → {marComCache.Calculos} cálculos; {marComCache.Historico.Count} publicações equivalentes.");
+
 float tregua = CostaClimaVisual.LuzAposChuva(.5f, .55f, .03f, .82f);
 Testar(tregua > .95f, "a trégua com nuvens abertas e chão molhado muda a paleta");
 Testar(CostaClimaVisual.LuzAposChuva(.5f, .55f, .35f, .82f) == 0f, "preserva temporal ativo");

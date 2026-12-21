@@ -46,3 +46,9 @@
 - A tinta das faixas ganha brilho na garoa antes de suavizar o granulado. Em chuva forte, a cor escurece um pouco sem mudar de tom nem azular a faixa amarela. Limites de brilho por plataforma e aparência seca preservados; o asfalto continua com sua própria resposta.
 - Mesmas faixas, materiais, texturas, shader e número de passes. +562 bytes de fonte monitorada (+6.032 acumulados), sem estimar tamanho do download.
 - 4.160 novas verificações de cor, granulado e brilho (478.724 no total); cinco perfis C# de referência e 1.265 GUIDs passaram. Sem build ou imagem renderizada em Player.
+
+## 04h BRT · Luz do ateliê da Costa Motors
+
+- Um foco mais neutro deixa ler a tinta do carro; o outro conserva o tom quente da madeira. As faixas luminosas, posições e ângulos dos focos, intensidade configurada e luminância linear das cores foram preservados.
+- Reutiliza as duas luzes existentes, sem nova sombra, textura, material ou geometria. Calcula a cor ao montar a galeria. +582 bytes de fonte monitorada (+6.614 acumulados).
+- 463 verificações novas de cor e luminância (479.187 no total); cinco perfis C# de referência e 1.265 GUIDs passaram. Sem build ou renderização em Player.

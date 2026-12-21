@@ -129,6 +129,28 @@ foreach (bool mascara in new[]{false, true})
     }
 }
 
+float LuminanciaAtelie(Color c)
+{
+    static double Linear(double v) => v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
+    return (float)(.2126 * Linear(c.r) + .7152 * Linear(c.g) + .0722 * Linear(c.b));
+}
+for (int g = 0; g <= 20; ++g)
+for (int b = 0; b <= g; ++b)
+{
+    var ambar = new Color(1f, g / 20f, b / 20f, .8f);
+    var principal = CostaLuzDetalhe.LuzDoAtelie(ambar, true);
+    var apoio = CostaLuzDetalhe.LuzDoAtelie(ambar, false);
+    Testar(Mathf.Abs(LuminanciaAtelie(principal) - LuminanciaAtelie(ambar)) < .000001f &&
+        Mathf.Abs(LuminanciaAtelie(apoio) - LuminanciaAtelie(ambar)) < .000001f,
+        "focos mantêm luminância linear");
+    Testar(principal.a == ambar.a && apoio.a == ambar.a && principal.r <= 1f &&
+        principal.b >= 0f && principal.r - principal.b <= apoio.r - apoio.b + .000001f &&
+        apoio.r - apoio.b <= ambar.r - ambar.b + .000001f, "apoio mais quente que o foco principal");
+}
+var ambarDoAtelie = new Color(1f, .76f, .43f);
+Testar(CostaLuzDetalhe.LuzDoAtelie(ambarDoAtelie, true).b > .70f &&
+    CostaLuzDetalhe.LuzDoAtelie(ambarDoAtelie, false).b < .66f, "o foco neutro deixa ler a pintura sob a luz de apoio");
+
 var originalVitrine = new Color(.91f, .78f, .62f);
 var tiposVitrine = new[]{ CostaLuzDetalhe.Vitrine.Cafe, CostaLuzDetalhe.Vitrine.Joalheria,
     CostaLuzDetalhe.Vitrine.Informatica };

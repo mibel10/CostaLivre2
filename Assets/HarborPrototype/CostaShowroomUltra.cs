@@ -144,7 +144,7 @@ namespace CostaLivre
             }
             void Lampada(Vector3 p, Color cor)
             {
-                var spot = new GameObject("Luz quente da galeria").AddComponent<Light>();
+                var spot = new GameObject("Foco da galeria").AddComponent<Light>();
                 spot.transform.SetParent(sala,false);
                 spot.transform.localPosition = p;
                 spot.transform.localRotation = Quaternion.Euler(90,0,0);
@@ -178,7 +178,7 @@ namespace CostaLivre
                 Lum("Luz rasante lateral",new(lado*4.64f,.061f,0),new(.024f,.014f,7.3f),fria);
                 Caixa("Trilho do elevador",new(lado*1.84f,1.41f,.36f),new(.18f,2.82f,.22f),latão,Finish.Metal);
                 Lum("Faixa de segurança do elevador",new(lado*1.84f,.11f,-1.14f),new(.035f,.026f,.46f),quente);
-                Lampada(new(lado*1.46f,3.62f,1.05f),quente);
+                Lampada(new(lado*1.46f,3.62f,1.05f),CostaLuzDetalhe.LuzDoAtelie(quente, lado < 0));
             }
             Placa("COSTA MOTORS • ATELIÊ",new(0,3.73f,-4.21f),.187f,linho);
             Placa("COLEÇÃO ESPECIAL",new(0,2.93f,3.92f),.17f,linho);

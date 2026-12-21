@@ -160,6 +160,16 @@ namespace CostaLivre
                 Mathf.Lerp(detalhe ? .78f : .51f, .28f, cobertura));
         }
 
+        // A luz principal deixa ver a pintura do carro; o segundo foco
+        // ainda aquece a madeira. Preserva a luminância linear de cada foco.
+        internal static Color LuzDoAtelie(Color ambar, bool principal)
+        {
+            Color linear = ParaLinear(ambar);
+            float y = .2126f * linear.r + .7152f * linear.g + .0722f * linear.b;
+            Color luz = Color.Lerp(linear, new Color(y, y, y), principal ? .78f : .42f);
+            return new Color(ParaSrgb(luz.r), ParaSrgb(luz.g), ParaSrgb(luz.b), ambar.a);
+        }
+
         internal enum Vitrine { Padrao, Cafe, Joalheria, Informatica }
 
         // A luminária frontal determina a leitura da vitrine. Os fundos

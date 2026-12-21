@@ -13,6 +13,7 @@ internal static class Program
         TestarNoticiasDaOrla();
         TestarAtributosFisicosEMoteis();
         TestarRadioCarroForteEncontrosEClima();
+        TestarRadioDoDesfechoDaCampanha();
         TestarMigracaoSaveLegadoLeonida();
         TestarTransacoesSolo();
         Console.WriteLine("LeonidaGta6Tests: TODOS OS TESTES PASSARAM.");
@@ -172,6 +173,33 @@ internal static class Program
         float seco = CostaClimaVisual.Aderencia(0f, 0f, 30f, 40f);
         float alagado = CostaClimaVisual.Aderencia(0.95f, 0.95f, 38f, 40f);
         Assert(alagado < seco, "Tempestade tropical e alagamento costeiro devem reduzir aderência.");
+    }
+
+    private static void TestarRadioDoDesfechoDaCampanha()
+    {
+        var campanhaEmCurso = new CostaCampaign.Progress { node = "cl2_16", decisions = new[] { "cl2_publicar" } };
+        string confirmado = CostaCampaignConsequences.FinalConfirmado(campanhaEmCurso);
+        Assert(!CostaRadio.PodeAnunciarDesfecho(confirmado, null, 0, false),
+            "Escolha ainda não confirmada não é notícia.");
+        var finais = new[] { "cl2_liberdade", "cl2_imperio", "cl2_queda" };
+        var manchetes = new System.Collections.Generic.HashSet<string>();
+        foreach (string final in finais)
+        {
+            confirmado = CostaCampaignConsequences.FinalConfirmado(new CostaCampaign.Progress { node = final });
+            string manchete = CostaRadio.BoletimDoDesfecho(confirmado);
+            Assert(manchete.Length > 0 && manchetes.Add(manchete), "Cada final tem manchete própria.");
+            Assert(CostaRadio.PodeAnunciarDesfecho(confirmado, null, 0, false), "Final confirmado anuncia na volta.");
+            Assert(!CostaRadio.PodeAnunciarDesfecho(confirmado, confirmado, 0, false),
+                "O mesmo final não repete no mesmo passeio.");
+            Assert(!CostaRadio.PodeAnunciarDesfecho(confirmado, null, 1, false) &&
+                   !CostaRadio.PodeAnunciarDesfecho(confirmado, null, 0, true),
+                "Perseguição e temporal têm prioridade.");
+        }
+        confirmado = CostaCampaignConsequences.FinalConfirmado(new CostaCampaign.Progress
+        {
+            node = "calado_epilogo_orla", decisions = new[] { "cl2_publicar", "cl2_assumir" }
+        });
+        Assert(CostaRadio.BoletimDoDesfecho(confirmado).Length == 0, "Histórico contraditório não vira manchete.");
     }
 
     private static void TestarMigracaoSaveLegadoLeonida()

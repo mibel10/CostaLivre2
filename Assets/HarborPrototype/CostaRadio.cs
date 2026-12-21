@@ -22,6 +22,10 @@ namespace CostaLivre
         private readonly AudioClip[] clips = new AudioClip[StationNames.Length];
         private float nextNewsAt;
         internal string CurrentTicker { get; private set; } = "";
+        private string desfechoAnunciado;
+        private float boletimDaCampanhaAte;
+        internal string AvisoDaCampanha => Time.unscaledTime < boletimDaCampanhaAte
+            ? BoletimDoDesfecho(desfechoAnunciado) : "";
 
         // O trânsito confirma a manobra já realizada. Não anunciar via fechada
         // nem manter a mensagem depois de sair do carro ou desligar a estação.
@@ -37,7 +41,11 @@ namespace CostaLivre
             return agora < ate ? ate : 0f;
         }
 
-        internal void LimparAviso() => desvioAte = 0f;
+        internal void LimparAviso()
+        {
+            desvioAte = boletimDaCampanhaAte = 0f;
+            desfechoAnunciado = null;
+        }
 
         internal CostaRadio(Transform parent)
         {
@@ -51,10 +59,11 @@ namespace CostaLivre
 
         internal void CycleStation(int dir)
         {
-            LimparAviso();
+            desvioAte = 0f;
             Station = (Station + dir + StationNames.Length) % StationNames.Length;
             if (Station == 0)
             {
+                boletimDaCampanhaAte = 0f;
                 source.Stop();
                 CurrentTicker = L("Radio Off", "Rádio Desligado");
             }
@@ -68,12 +77,13 @@ namespace CostaLivre
         }
 
         internal void Tick(bool inVehicle, int wantedLevel, bool storming, int viralFame,
-            bool desvio, bool presenciou)
+            bool desvio, bool presenciou, string desfechoNaOrla = null)
         {
             if (desvioAte > 0f || presenciou)
                 desvioAte = ValidadeDoAviso(Time.time, desvioAte, inVehicle, Station, desvio, presenciou);
             if (!inVehicle || Station == 0)
             {
+                boletimDaCampanhaAte = 0f;
                 if (source.isPlaying) source.Pause();
                 return;
             }
@@ -82,6 +92,14 @@ namespace CostaLivre
                 EnsureClip(Station);
                 if (source.clip != clips[Station]) source.clip = clips[Station];
                 source.Play();
+            }
+
+            if (wantedLevel > 0 || storming || desfechoNaOrla != desfechoAnunciado)
+                boletimDaCampanhaAte = 0f;
+            if (PodeAnunciarDesfecho(desfechoNaOrla, desfechoAnunciado, wantedLevel, storming))
+            {
+                desfechoAnunciado = desfechoNaOrla;
+                boletimDaCampanhaAte = Time.unscaledTime + 12f;
             }
 
             if (Time.unscaledTime >= nextNewsAt)
@@ -93,6 +111,23 @@ namespace CostaLivre
                     CurrentTicker = StationNames[Station];
             }
         }
+
+        internal static bool PodeAnunciarDesfecho(string confirmado, string anterior, int procurado, bool temporal) =>
+            procurado == 0 && !temporal && confirmado != anterior && EhDesfechoDaCampanha(confirmado);
+
+        private static bool EhDesfechoDaCampanha(string desfecho) =>
+            desfecho is "cl2_liberdade" or "cl2_imperio" or "cl2_queda";
+
+        internal static string BoletimDoDesfecho(string desfecho) => desfecho switch
+        {
+            "cl2_liberdade" => L("FM · The port files are public. Families are asking for answers.",
+                "FM · Os arquivos do porto vieram a público. As famílias cobram respostas."),
+            "cl2_imperio" => L("FM · New management at the docks. The morning shift is already back.",
+                "FM · O porto mudou de mãos. O turno da manhã já voltou ao trabalho."),
+            "cl2_queda" => L("FM · No statement from the port. The crew is nowhere to be found.",
+                "FM · O porto não se pronunciou. Ninguém sabe onde anda a equipe."),
+            _ => ""
+        };
 
         internal static string BuildLiveBulletin(int wantedLevel, bool storming, int viralFame)
         {

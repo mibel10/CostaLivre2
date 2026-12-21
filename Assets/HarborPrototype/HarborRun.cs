@@ -3089,9 +3089,14 @@ namespace CostaLivre
                     bool presenciou = orlaGram.InicioDoDesvio(desvio) && noticiaSolo && ViDesvioDaOrla(pontoDesvio);
                     if (presenciou) orlaGram.PublicarDesvio();
                     orlaGram.AcompanharFoto(noticiaSolo ? noticiaSantaLuz : 0);
+                    // Notícia da volta à orla: só o final confirmado no perfil solo, nunca uma decisão de replay.
+                    string desfechoNaOrla = noticiaSolo && car != null && replayRecord == null &&
+                        CostaCampaign.TryPoint("praia", out var praiaDoEpilogo) &&
+                        CostaJobs.Near(car.Root.position, praiaDoEpilogo, 85f)
+                        ? CostaCampaignConsequences.FinalConfirmado(jobs?.Account?.campaign) : null;
                     radio?.Tick(car != null, session.Online ? session.Local.wantedLevel : wantedLevel,
                         worldWeather.Rain > 0.6f, (session.Online ? session.OrlaGramState : jobs?.Account?.orlaGram)?.viralFame ?? 0,
-                        noticiaSolo && desvio, presenciou);
+                        noticiaSolo && desvio, presenciou, desfechoNaOrla);
                     if (!session.Online && !CenaLocalIsolada)
                     {
                         if (witnessPhone.Tick(Time.deltaTime, player.transform.position,
@@ -7699,7 +7704,11 @@ namespace CostaLivre
             if (notice.Length == 0 && !session.Online && territories != null && territories.Banner.Length > 0)
                 notice = territories.Banner;
             if (notice.Length == 0 && car != null && IsSinglePlayer && radio != null)
+            {
                 notice = radio.AvisoDeTransito;
+                if (notice.Length == 0 && secondPlayer == null)
+                    notice = radio.AvisoDaCampanha;
+            }
             if (notice.Length == 0 && car?.NitroActive != true) notice = ResumoCondicaoVeicular();
             if (notice.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.InfiniteNitro)
                 notice = car.NitroActive ? L("NITRO BOOST", "NITRO ATIVO") : L("Infinite nitro", "Nitro infinito");

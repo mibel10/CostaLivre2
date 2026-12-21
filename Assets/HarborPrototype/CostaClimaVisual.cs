@@ -220,6 +220,15 @@ namespace CostaLivre
             return dia * abertura * trégua * película;
         }
 
+        // A trilha especular da lua continua legível com nuvens esparsas,
+        // mas desaparece sob o teto fechado. A luz difusa do céu não muda.
+        internal static float TrilhaDoLuar(float lua, float nuvens, float chuva, float relampago)
+        {
+            float abertura = 1f - Suave((Unidade(nuvens) - .15f) / .72f);
+            float cortina = 1f - .84f * Unidade(chuva);
+            return Unidade(lua) * abertura * cortina * (1f - Unidade(relampago));
+        }
+
         internal static float HaloUrbano(float noite, float nuvens, float pisoMolhado, float relampago) =>
             Unidade(noite) * (.08f + .26f * Unidade(nuvens) + .18f * Unidade(pisoMolhado)) *
                 (1f - Unidade(relampago));

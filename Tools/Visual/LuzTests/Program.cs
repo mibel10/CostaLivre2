@@ -28,6 +28,23 @@ for (int chuva = 0; chuva <= 10; ++chuva)
         <= peso + .000001f, "chuva apaga a abertura sem saltos");
 }
 
+Testar(CostaClimaVisual.TrilhaDoLuar(1f, 0f, 0f, 0f) == 1f, "lua limpa mantém o brilho");
+Testar(CostaClimaVisual.TrilhaDoLuar(1f, .25f, 0f, 0f) > .9f, "lua legível com nuvens esparsas");
+Testar(CostaClimaVisual.TrilhaDoLuar(1f, .9f, 0f, 0f) == 0f, "sem faixa sob cobertura fechada");
+Testar(CostaClimaVisual.TrilhaDoLuar(1f, 0f, 0f, 1f) == 0f, "sem somar luar ao relâmpago máximo");
+for (int lua = 0; lua <= 10; lua++)
+for (int nuvem = 0; nuvem <= 100; nuvem++)
+for (int chuvaNoMar = 0; chuvaNoMar <= 10; chuvaNoMar++)
+{
+    float fase = lua / 10f, nuvens = nuvem / 100f, chuva = chuvaNoMar / 10f;
+    float brilho = CostaClimaVisual.TrilhaDoLuar(fase, nuvens, chuva, 0f);
+    float seguinte = CostaClimaVisual.TrilhaDoLuar(fase, nuvens + .01f, chuva, 0f);
+    float flash = CostaClimaVisual.TrilhaDoLuar(fase, nuvens, chuva, .5f);
+    Testar(brilho >= 0f && brilho <= fase && brilho >= seguinte &&
+        brilho - seguinte < .023f && Mathf.Abs(flash - brilho * .5f) < .000001f,
+        "transição de cobertura contínua e brilho limitado");
+}
+
 float fosca = CostaLuzDetalhe.BrilhoDoVerniz(2, .5f);
 float metalica = CostaLuzDetalhe.BrilhoDoVerniz(1, .5f);
 float perolada = CostaLuzDetalhe.BrilhoDoVerniz(3, .5f);

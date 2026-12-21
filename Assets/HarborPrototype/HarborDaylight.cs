@@ -327,7 +327,7 @@ namespace CostaLivre
             Shader.SetGlobalVector(VidroSol, new Vector4(direcao.x, direcao.y, direcao.z, disco));
             // O disco na cúpula está em -_SunDirection, mesmo quando a luz
             // direcional muda de orientação para sustentar as sombras da rua.
-            float luarNoMar = moonlight * (1f - weather.Clouds * .94f) * (1f - weather.Rain * .84f);
+            float luarNoMar = CostaClimaVisual.TrilhaDoLuar(moonlight, weather.Clouds, weather.Rain, weather.Flash);
             Shader.SetGlobalVector(LuaNoMar, new Vector4(-direcao.x, -direcao.y, -direcao.z, luarNoMar));
             Color corDaNevoa = haze;
             // O horizonte converge para a névoa antes do corte da câmera;

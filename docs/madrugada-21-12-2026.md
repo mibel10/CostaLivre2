@@ -34,3 +34,9 @@
 - Três paletas: folhas verdes com brotos mais claros, ipês amarelos dourados e ipês rosa com ramos da mesma família de cor. A cor da flor e o giro do ramo não dependem apenas dos últimos bits das coordenadas, evitando repetição em quadras regulares.
 - O ramo distante acompanha a tinta e o pivô do detalhe próximo; os números de árvores, malhas, texturas, tintas das copas, configurações de LOD e colisores não aumentaram. +495 bytes de fonte monitorada (+4.969 acumulados).
 - 462.339 verificações de regras no total, incluindo 1.330 sobre paleta, contraste e variedade determinística. Cinco perfis C# de referência e 1.265 GUIDs verificados. Sem renderização em Player.
+
+## 02h BRT · Luar no mar
+
+- O rastro da lua continua nítido com nuvens esparsas, mas perde força de forma gradual e desaparece sob céu fechado. O clarão não se soma ao pico de luar. Não muda a névoa, a maré, a espuma nem a luz difusa do céu.
+- Reusa o mesmo controle do shader, atualizado no ritmo do clima. Sem textura, iluminação ou passe novo. +501 bytes de fonte monitorada (+5.470 acumulados).
+- 474.564 verificações de regras no total, 12.225 novas para a resposta do luar; cinco perfis C# de referência e 1.265 GUIDs válidos. Sem build nova ou comparação visual renderizada.

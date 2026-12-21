@@ -38,6 +38,32 @@ Testar(CostaLuzDetalhe.BrilhoDoVerniz(3, .5f, 1f) == perolada, "repintura perola
 
 bool Cor(Color c) => c.r is > 0 and <= 1 && c.g is > 0 and <= 1 && c.b is > 0 and <= 1 && c.a == 1;
 
+var originalVitrine = new Color(.91f, .78f, .62f);
+var tiposVitrine = new[]{ CostaLuzDetalhe.Vitrine.Cafe, CostaLuzDetalhe.Vitrine.Joalheria,
+    CostaLuzDetalhe.Vitrine.Informatica };
+var cafe = CostaLuzDetalhe.TomDaVitrine(originalVitrine, tiposVitrine[0], 1f, 1f);
+var joias = CostaLuzDetalhe.TomDaVitrine(originalVitrine, tiposVitrine[1], 1f, 1f);
+var informatica = CostaLuzDetalhe.TomDaVitrine(originalVitrine, tiposVitrine[2], 1f, 1f);
+Testar(cafe.r > cafe.g && cafe.g > cafe.b && cafe.b < joias.b, "café âmbar");
+Testar(joias.r > joias.g && joias.g > joias.b && joias.g > cafe.g, "joalheria creme");
+Testar(informatica.b > informatica.g && informatica.g > informatica.r, "informática fria");
+Testar(CostaLuzDetalhe.TomDaVitrine(originalVitrine, CostaLuzDetalhe.Vitrine.Padrao, 1f, 1f)
+    == originalVitrine, "não altera outros estabelecimentos");
+foreach (var tipo in tiposVitrine)
+{
+    Testar(CostaLuzDetalhe.TomDaVitrine(originalVitrine, tipo, 0f, 1f) == originalVitrine, "dia preservado");
+    Testar(CostaLuzDetalhe.TomDaVitrine(originalVitrine, tipo, 1f, 0f) == originalVitrine, "fechada preservada");
+    Testar(CostaLuzDetalhe.TomDaVitrine(originalVitrine, tipo, float.NaN, 1f) == originalVitrine, "hora inválida preservada");
+    for (int n = 0; n <= 100; n++)
+    for (int aberto = 0; aberto <= 10; aberto++)
+    {
+        Color atual = CostaLuzDetalhe.TomDaVitrine(originalVitrine, tipo, n / 100f, aberto / 10f);
+        Color depois = CostaLuzDetalhe.TomDaVitrine(originalVitrine, tipo, (n + 1) / 100f, aberto / 10f);
+        Testar(Cor(atual) && Mathf.Abs(depois.r - atual.r) < .015f && Mathf.Abs(depois.g - atual.g) < .015f &&
+            Mathf.Abs(depois.b - atual.b) < .015f, "cores seguras; transição sem salto");
+    }
+}
+
 for (int hora = 0; hora <= 100; ++hora)
 for (int clima = 0; clima <= 10; ++clima)
 {

@@ -293,6 +293,14 @@ namespace CostaLivre
                     continue;
                 Color baseZone = Color.Lerp(branca, noturna, noite * (zone == 0 ? .7f : 1f));
                 Color cor = zone == 0 ? baseZone : Color.Lerp(baseZone, preenchimento, Mathf.Lerp(.18f, .46f, noite));
+                if (zone == 0 && level == 0 && noite > .15f && atividade > 0f)
+                {
+                    var vitrine = plan.Entry == CostaInteriorPlan.Cafe ? CostaLuzDetalhe.Vitrine.Cafe :
+                        plan.Entry == CostaCity.Jeweler ? CostaLuzDetalhe.Vitrine.Joalheria :
+                        plan.Entry == CostaCity.Electronics ? CostaLuzDetalhe.Vitrine.Informatica :
+                        CostaLuzDetalhe.Vitrine.Padrao;
+                    cor = CostaLuzDetalhe.TomDaVitrine(cor, vitrine, noite, atividade);
+                }
                 // Reusar a iluminação direta que já existe, inclusive no
                 // perfil leve. Não ligar uma luminária que o jogador apagou.
                 lamp.color = Color.Lerp(cor, corDaFachada, luzDaFrente * (zone == 0 ? .26f : .07f));

@@ -132,6 +132,26 @@ namespace CostaLivre
             Color.Lerp(new Color(1f, .78f, .59f), new Color(.84f, .93f, 1f),
                 Mathf.Max(Mathf.Clamp01(nuvens), Mathf.InverseLerp(.04f, .46f, alturaSolar)));
 
+        internal enum Vitrine { Padrao, Cafe, Joalheria, Informatica }
+
+        // A luminária frontal determina a leitura da vitrine. Os fundos
+        // mantêm a cor de serviço; não há uma lâmpada extra atrás da janela.
+        internal static Color TomDaVitrine(Color original, Vitrine estabelecimento, float noite, float atividade)
+        {
+            if (estabelecimento == Vitrine.Padrao || !(noite > 0f) || !(atividade > 0f))
+                return original;
+            Color tom = estabelecimento switch
+            {
+                Vitrine.Cafe => new Color(1f, .61f, .31f),         // âmbar de cafeteria
+                Vitrine.Joalheria => new Color(1f, .89f, .69f),    // latão e creme
+                Vitrine.Informatica => new Color(.65f, .87f, 1f),  // branco azulado
+                _ => original
+            };
+            float peso = .68f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.15f, .82f, noite)) *
+                Mathf.Clamp01(atividade);
+            return Color.Lerp(original, tom, peso);
+        }
+
         internal static Color MisturaDeRebote(Color ceu, Color horizonte, Color sol, Color piso,
             float energia, float ocaso)
         {

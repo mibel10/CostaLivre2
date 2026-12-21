@@ -134,7 +134,7 @@ namespace CostaLivre
                 };
                 if (!IsSinglePlayer || secondPlayer != null || dados.cargaInicio is >= 0f and <= .10f)
                     throw new InvalidOperationException("Sessão incompatível ou pouca bateria.");
-                VerificarTermica(dados, sensor);
+                VerificarTermica(dados, sensor, pasta, inicio);
                 PrepararPercurso(plano);
                 medidor.Armar(areaDeQuadros);
                 double proxima = Time.realtimeSinceStartupAsDouble + 3;
@@ -151,7 +151,7 @@ namespace CostaLivre
                         throw new InvalidOperationException("Pausa, outra entrada, mudança de sessão ou medição interrompida.");
                     if (Time.realtimeSinceStartupAsDouble >= proxima)
                     {
-                        VerificarTermica(dados, sensor);
+                        VerificarTermica(dados, sensor, pasta, inicio, medidor);
                         proxima = Time.realtimeSinceStartupAsDouble + 3;
                     }
                     if (plano.Combate)
@@ -169,17 +169,27 @@ namespace CostaLivre
                 }
                 dados.fimS = Time.realtimeSinceStartupAsDouble - inicio;
                 dados.cargaFim = SystemInfo.batteryLevel;
-                VerificarTermica(dados, sensor);
+                VerificarTermica(dados, sensor, pasta, inicio, medidor);
                 GravarPercurso(Path.Combine(pasta, i.ToString("D3") + ".json"), medidor.RegistroAndroid(dados));
                 roteiroAndroid = null;
             }
         }
 
-        private static void VerificarTermica(Medicao dados, CostaTemperaturaAndroid sensor)
+        private static void VerificarTermica(Medicao dados, CostaTemperaturaAndroid sensor,
+            string pasta, double inicio, CostaBenchmark janela = null)
         {
-            if (!dados.PodeContinuar(sensor.Ler()))
-                throw new InvalidOperationException(dados.termicoFinal < 0
-                    ? "Ensaio longo exige sensor térmico." : "Android em nível térmico severo ou superior.");
+            if (dados.PodeContinuar(sensor.Ler())) return;
+            bool sensorAusente = dados.termicoFinal < 0;
+            dados.fimS = Time.realtimeSinceStartupAsDouble - inicio;
+            dados.cargaFim = SystemInfo.batteryLevel;
+            string pastaParcial = Path.Combine(pasta, "parcial");
+            Directory.CreateDirectory(pastaParcial);
+            string motivo = sensorAusente ? "sensor_termico_indisponivel" : "termico_severo";
+            // Antes de Armar, não usar a coleção de quadros da rota anterior.
+            GravarPercurso(Path.Combine(pastaParcial, dados.numero.ToString("D3") + ".json"),
+                CostaBenchmark.RegistroAndroidParcial(dados, motivo, janela));
+            throw new InvalidOperationException(sensorAusente
+                ? "Ensaio longo exige sensor térmico." : "Android em nível térmico severo ou superior.");
         }
 
         private void PrepararPercurso(Plano plano)

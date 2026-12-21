@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace CostaLivre
@@ -19,6 +20,8 @@ namespace CostaLivre
         private const string ManifestoXbox = "cl2-ultra-xbox-bc3-v1\n";
         private const int BytesBc3Xbox = 22369648;
         private const int MipsBc3Xbox = 13;
+        private static readonly ProfilerMarker PerfilEnvioBc3Xbox = new("CL2.UltraXbox.EnvioBc3");
+        private static readonly ProfilerMarker PerfilVinculoUltraXbox = new("CL2.UltraXbox.VinculoMateriais");
         private static readonly string[] Nomes = { "ultra_asfalto", "ultra_azulejo", "ultra_couro", "ultra_placa" };
         private static readonly string[] Sufixos = { "_albedo.png", "_normal.png", "_mask.png" };
         private static readonly string[] Campos = { "_BaseMap", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap" };
@@ -104,7 +107,15 @@ namespace CostaLivre
                 return;
             }
 
-            if (Status != Estado.Carregando || !leitura.IsCompleted) return;
+            if (Status != Estado.Carregando) return;
+            if (bc3Xbox && etapa == Quantidade)
+            {
+                // Não acumule o último upload e a troca atômica de materiais
+                // no mesmo quadro. O menu ainda pode cancelar o pacote antes do vínculo.
+                using (PerfilVinculoUltraXbox.Auto()) Finalizar();
+                return;
+            }
+            if (leitura == null || !leitura.IsCompleted) return;
             if (leitura.Status != TaskStatus.RanToCompletion || leitura.Result == null)
             {
                 Limpar(Estado.Incompleto);
@@ -113,7 +124,12 @@ namespace CostaLivre
             if (etapa >= 0)
             {
                 int tipo = etapa % Sufixos.Length;
-                var mapa = bc3Xbox ? EnviarBc3Xbox(leitura.Result, tipo) : Decodificar(leitura.Result, tipo);
+                Texture2D mapa;
+                if (bc3Xbox)
+                {
+                    using (PerfilEnvioBc3Xbox.Auto()) mapa = EnviarBc3Xbox(leitura.Result, tipo);
+                }
+                else mapa = Decodificar(leitura.Result, tipo);
                 if (!mapa)
                 {
                     Limpar(Estado.Incompleto);
@@ -128,15 +144,20 @@ namespace CostaLivre
             if (++etapa == Quantidade)
             {
                 leitura = null;
-                cancelamento.Dispose();
-                cancelamento = null;
-                Status = Estado.Ligado;
-                foreach (var alvo in alvos)
-                    if (alvo.Key) Aplicar(alvo.Key, alvo.Value);
+                if (!bc3Xbox) Finalizar();
             }
             // O upload copia os blocos antes de retornar. Reuse o buffer do
             // mapa anterior no console, sem alocar 22 MiB a cada leitura.
             else Agendar(bc3Xbox && etapa > 0 ? leitura.Result : null);
+        }
+
+        private void Finalizar()
+        {
+            cancelamento.Dispose();
+            cancelamento = null;
+            Status = Estado.Ligado;
+            foreach (var alvo in alvos)
+                if (alvo.Key) Aplicar(alvo.Key, alvo.Value);
         }
 
         private static Texture2D EnviarBc3Xbox(byte[] arquivo, int tipo)

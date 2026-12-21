@@ -126,7 +126,28 @@ namespace CostaLivre
             public Resultado medicao;
         }
 
+        [Serializable]
+        private sealed class RegistroParcialDoPercurso
+        {
+            public CostaRoteiroAndroid.Medicao percurso;
+            public string estado = "interrompido", motivo;
+            public double segundosMedidos;
+            public CostaAmostraDesempenho.Intervalo atrasos;
+        }
+
         internal double SegundoDoPercurso => Estado == Etapa.Gravando ? relogio.TempoMs * .001 : 0d;
+
+        // Não entra na lista de resultados completos nem fornece um FPS de
+        // 30 s quando o teste sequer chegou a gravar os primeiros quadros.
+        internal static string RegistroAndroidParcial(CostaRoteiroAndroid.Medicao percurso, string motivo, CostaBenchmark janela)
+        {
+            var atrasos = janela?.resultado?.atrasos ?? default;
+            return JsonUtility.ToJson(new RegistroParcialDoPercurso
+            {
+                percurso = percurso, motivo = motivo, atrasos = atrasos,
+                segundosMedidos = atrasos.tempoMs * .001
+            });
+        }
 
         internal string RegistroAndroid(CostaRoteiroAndroid.Medicao percurso)
         {

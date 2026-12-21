@@ -12,9 +12,9 @@ namespace CostaLivre
 
         internal (float memoria, int leituras) Calcular(bool automatico, bool mobile,
             int ram, int vram, float memoriaOriginal, int leiturasOriginais,
-            bool pressao, float agora)
+            bool pressao, float agora, bool protecaoXbox = false)
         {
-            if (!automatico)
+            if (!automatico && !(protecaoXbox && (pressao || Recuperando)))
             {
                 this = default;
                 return (memoriaOriginal, leiturasOriginais);
@@ -41,6 +41,17 @@ namespace CostaLivre
 
             float memoria = teto - (teto / 8) * reducao;
             int leituras = fila - (fila / 8) * reducao;
+            if (protecaoXbox && !automatico)
+            {
+                // Quando o jogador fixa a qualidade, só limite temporariamente os mips
+                // já elegíveis a streaming; não eleve nenhum teto definido no preset.
+                if (reducao == 0) return (memoriaOriginal, leiturasOriginais);
+                float parte = reducao / 3f;
+                float memoriaSegura = Math.Min(memoriaOriginal, teto - (teto / 8) * 3);
+                int leiturasSeguras = Math.Min(leiturasOriginais, fila - (fila / 8) * 3);
+                return (memoriaOriginal + (memoriaSegura - memoriaOriginal) * parte,
+                    leiturasOriginais - (int)Math.Ceiling((leiturasOriginais - leiturasSeguras) * (reducao / 3d)));
+            }
             return (memoria, Math.Min(leiturasOriginais, leituras));
         }
     }

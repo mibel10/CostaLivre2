@@ -355,8 +355,13 @@ namespace CostaLivre
             this.achievements = achievements;
             this.progression = progression;
             graphics = new HarborGraphics(camera, sun, volume);
-            if (MenuXbox && !PlayerPrefs.HasKey("CostaFrameCap"))
+            if (MenuXbox)
+            {
+                // O painel Xbox só oferece os perfis de 30/60 FPS. Não reaproveite
+                // opções de vídeo antigas que a interface atual não deixa editar.
                 frameCap = HarborGraphics.MetaConsole(graphics.Preset == HarborGraphics.MaxPreset);
+                vsync = false;
+            }
             ApplyFrameSettings();
             if (HarborGraphics.PerfilLeveDoLauncher)
             {
@@ -2250,6 +2255,8 @@ namespace CostaLivre
         private static readonly int[] LimitesDeQuadros = { 30, 45, 60, 90, 120 };
         private double hzDasLegendas = -1d;
         private string[] legendasDeLimite;
+        private int hzMostradoNoVSync = -1;
+        private string legendaVSync;
 
         private string LegendaDoLimite(int pedido, double displayHz)
         {
@@ -2277,7 +2284,9 @@ namespace CostaLivre
             int atual = frameCap;
             foreach (int limite in LimitesDeQuadros)
                 if (CostaPainelDaOrla.ExibirLimite(limite, MenuAndroid, hz, atual)) total++;
-            Text(new Rect(x, y, 120, 42), L("Frame limit", "Limite de FPS"), label, Paper);
+            bool limiteEmEspera = vsync && livre;
+            Text(new Rect(x, y, 120, 42), limiteEmEspera ? L("Without VSync", "Sem VSync") :
+                L("Frame limit", "Limite de FPS"), label, limiteEmEspera ? Grey : Paper);
             for (int i = 0; i < LimitesDeQuadros.Length; i++)
             {
                 int limite = LimitesDeQuadros[i];
@@ -2323,8 +2332,19 @@ namespace CostaLivre
                     MenuButton(new Rect(x + 366, y, 81, 34), "VSync", vsync))
                 {
                     vsync = !vsync;
-                    if (vsync && frameCap == -1) frameCap = 60;
                     ApplyFrameSettings();
+                }
+                if (!MenuSimplificado && !Application.isMobilePlatform && vsync)
+                {
+                    int hz = CostaPressaoDeQuadro.FrequenciaVSync(QualitySettings.vSyncCount,
+                        Screen.currentResolution.refreshRateRatio.value);
+                    if (hz != hzMostradoNoVSync)
+                    {
+                        hzMostradoNoVSync = hz;
+                        legendaVSync = hz > 0 ? $"{hz} Hz" : null;
+                    }
+                    Text(new Rect(x + 454, y, 133, 34),
+                        legendaVSync ?? L("Display rate", "Taxa da tela"), label, Grey);
                 }
             }
 
@@ -2499,7 +2519,6 @@ namespace CostaLivre
 
         private void ApplyFrameSettings()
         {
-            if (frameCap == -1) vsync = false;
             QualitySettings.vSyncCount = vsync ? 1 : 0;
             Application.targetFrameRate = frameCap;
             if (!HarborGraphics.PerfilLeveDoLauncher)

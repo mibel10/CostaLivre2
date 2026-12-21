@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static CostaLivre.CostaText;
@@ -7,6 +8,8 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+        private static readonly ProfilerMarker CapturarPreviaMarker = new("Costa.Save.Preview.Capture");
+        private static readonly ProfilerMarker LerPreviaSincronaMarker = new("Costa.Save.Preview.ReadPixels");
         private float proximaPreviaDoSlot;
         private bool leituraAssincronaIndisponivel;
         private CostaCheckpoint previaDoCheckpoint;
@@ -272,8 +275,11 @@ namespace CostaLivre
                 int altura = Mathf.Max(1, Mathf.RoundToInt(Screen.height * escala));
                 tela = RenderTexture.GetTemporary(Screen.width, Screen.height, 0, RenderTextureFormat.ARGB32);
                 pequena = RenderTexture.GetTemporary(largura, altura, 0, RenderTextureFormat.ARGB32);
-                ScreenCapture.CaptureScreenshotIntoRenderTexture(tela);
-                Graphics.Blit(tela, pequena);
+                using (CapturarPreviaMarker.Auto())
+                {
+                    ScreenCapture.CaptureScreenshotIntoRenderTexture(tela);
+                    Graphics.Blit(tela, pequena);
+                }
                 if (!leituraAssincronaIndisponivel && SystemInfo.supportsAsyncGPUReadback)
                 {
                     try
@@ -292,7 +298,8 @@ namespace CostaLivre
                 {
                     RenderTexture.active = pequena;
                     imagem = new Texture2D(largura, altura, TextureFormat.RGB24, false);
-                    imagem.ReadPixels(new Rect(0, 0, largura, altura), 0, 0, false);
+                    using (LerPreviaSincronaMarker.Auto())
+                        imagem.ReadPixels(new Rect(0, 0, largura, altura), 0, 0, false);
                     // Copia só a prévia reduzida; o encoder de array é seguro fora da thread principal.
                     byte[] pixels = imagem.GetRawTextureData();
                     previaEmGravacao = checkpoint;

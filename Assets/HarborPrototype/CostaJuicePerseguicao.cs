@@ -50,8 +50,6 @@ namespace CostaLivre
 
         internal void Atualizar(
             int nivel,
-            bool perseguindo,
-            float distanciaViaturaMaisProxima,
             bool online,
             bool pausado,
             CostaEffects effects)
@@ -84,9 +82,12 @@ namespace CostaLivre
                 : new Color(0.14f, 0.34f, 0.90f, alpha);
         }
 
+        internal static bool DeveDesenharOverlay(int nivel) =>
+            nivel > 0 && !Application.isMobilePlatform && Event.current?.type == EventType.Repaint;
+
         internal void DesenharOverlay(int nivel, float distanciaViaturaMaisProxima)
         {
-            if (Event.current.type != EventType.Repaint)
+            if (!DeveDesenharOverlay(nivel))
                 return;
 
             Color? cor = CorDeTela(nivel, distanciaViaturaMaisProxima);

@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace CostaLivre
 {
     internal sealed partial class CostaLedger
     {
+        private static readonly ProfilerMarker EsperaNaSuspensaoMarker = new("Costa.Save.Suspend.BankWait");
         internal const int Limit = 1000000000;
         internal enum Operation { Deposit, Withdraw, ToBusiness, ToPersonal, Transfer, Reward, Purchase, Workshop, Payroll, PropertyFee, Dealer, TerritoryIncome, DirtyGain, EnterpriseBuy, EnterpriseUpgrade, Launder, PhoneService, CrewAction, MotelStay, ArmoredLoot, ViralBounty }
         [Serializable] internal sealed class Entry
@@ -559,7 +561,11 @@ namespace CostaLivre
                 {
                     if (restante <= 0)
                         return;
-                    try { if (!pendente.Wait(restante)) return; }
+                    try
+                    {
+                        using (EsperaNaSuspensaoMarker.Auto())
+                            if (!pendente.Wait(restante)) return;
+                    }
                     catch (AggregateException) { /* FinishBank publishes failure below. */ }
                 }
                 FinishBank();

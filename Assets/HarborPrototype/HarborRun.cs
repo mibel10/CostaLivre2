@@ -307,6 +307,9 @@ namespace CostaLivre
         private CostaJanelaDeLimpeza janelaDeLimpeza;
         private AsyncOperation limpezaDeAssets;
         private static readonly ProfilerMarker PerfilLimpeza25 = new("CL2.Memoria.InicioDaLimpeza");
+        private static readonly ProfilerMarker PerfilNavColisoes = new("CL2.Carga.NavColisoesFatia");
+        private static readonly ProfilerMarker PerfilNavSolicitacao = new("CL2.Carga.NavSolicitacao");
+        private static readonly ProfilerMarker PerfilNavVinculo = new("CL2.Carga.NavVinculo");
         private CostaCampaignRunner campaignRunner;
         private CostaWorldBeacon worldBeacon;
         private readonly CostaJuicePerseguicao juicePerseguicao = new CostaJuicePerseguicao();
@@ -515,6 +518,14 @@ namespace CostaLivre
             }
         }
 
+        private void VerificarPrazoDaNavegacaoXbox()
+        {
+            if (XboxDevMode && navigationBuild != null && !navigationBuild.isDone &&
+                prazoDaNavegacao.Excedeu(navigationBuild, navigationBuild.progress,
+                    Time.realtimeSinceStartupAsDouble, 75d))
+                throw new System.TimeoutException("Xbox: 75 s sem avanço ao preparar a navegação.");
+        }
+
         private IEnumerable<float> BuildWorld()
         {
             MarcaCargaXbox("Montando o porto e a orla");
@@ -713,11 +724,25 @@ namespace CostaLivre
             loadingPhase = L("Preparing city navigation", "Preparando a navegação da cidade");
             yield return 0.82f;
 
-            foreach (float part in harbor.PrepararColisoes(slice))
-                yield return Mathf.Lerp(.82f, .84f, part);
+            double inicioColisoes = XboxDevMode ? Time.realtimeSinceStartupAsDouble : 0d;
+            using (var preparacao = harbor.PrepararColisoes(slice).GetEnumerator())
+            {
+                while (true)
+                {
+                    bool temFatia;
+                    using (PerfilNavColisoes.Auto()) temFatia = preparacao.MoveNext();
+                    if (!temFatia) break;
+                    yield return Mathf.Lerp(.82f, .84f, preparacao.Current);
+                }
+            }
             navMesh = new NavMeshData();
+            if (XboxDevMode)
+                MarcaCargaXbox($"Colisões concluídas em {Time.realtimeSinceStartupAsDouble - inicioColisoes:F2}s");
             MarcaCargaXbox("INÍCIO: solicitar navegação Unity");
-            navigationBuild = harbor.BuildNavigation(navMesh);
+            double inicioNav = XboxDevMode ? Time.realtimeSinceStartupAsDouble : 0d;
+            using (PerfilNavSolicitacao.Auto()) navigationBuild = harbor.BuildNavigation(navMesh);
+            if (XboxDevMode)
+                MarcaCargaXbox($"Solicitação de navegação retornou em {(Time.realtimeSinceStartupAsDouble - inicioNav) * 1000d:F1}ms");
             if (navigationBuild == null)
                 throw new System.InvalidOperationException("A Unity não iniciou a navegação da cidade.");
             // Reaproveitar a espera da navegação para abrir o setor de retorno. Nunca mova
@@ -725,23 +750,30 @@ namespace CostaLivre
             var salvo = CostaSlots.Continuacao(jobs.Account).Ponto;
             var origem = salvo == null ? HarborBlockout.Spawn :
                 salvo.vehicle >= 0 ? salvo.vehiclePosition : salvo.position;
+            VerificarPrazoDaNavegacaoXbox();
             foreach (float parte in harbor.AnteciparVizinhanca(origem))
+            {
+                VerificarPrazoDaNavegacaoXbox();
                 yield return Mathf.Lerp(.84f, .86f, parte);
+            }
             while (!navigationBuild.isDone)
             {
-                if (XboxDevMode && prazoDaNavegacao.Excedeu(navigationBuild, navigationBuild.progress,
-                    Time.realtimeSinceStartupAsDouble, 75d))
-                    throw new System.TimeoutException("Xbox: 75 s sem avanço ao preparar a navegação.");
+                VerificarPrazoDaNavegacaoXbox();
                 yield return Mathf.Lerp(.86f, .95f, navigationBuild.progress);
             }
             prazoDaNavegacao.Reiniciar();
 
             navigationBuild = null;
-            harbor.ReleaseNavigationSources();
-            navMeshInstance = NavMesh.AddNavMeshData(navMesh);
+            double inicioVinculo = XboxDevMode ? Time.realtimeSinceStartupAsDouble : 0d;
+            using (PerfilNavVinculo.Auto())
+            {
+                harbor.ReleaseNavigationSources();
+                navMeshInstance = NavMesh.AddNavMeshData(navMesh);
+            }
             if (!navMeshInstance.valid)
                 throw new System.InvalidOperationException("A malha de navegação não foi vinculada à cena.");
-            MarcaCargaXbox("Navegação concluída");
+            if (XboxDevMode)
+                MarcaCargaXbox($"Navegação concluída em {Time.realtimeSinceStartupAsDouble - inicioNav:F2}s; vínculo {(Time.realtimeSinceStartupAsDouble - inicioVinculo) * 1000d:F1}ms");
             loadingPhase = L("Preparing the city shaders", "Preparando os shaders da cidade");
             foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
                 yield return Mathf.Lerp(.95f, .99f, part);
@@ -6465,9 +6497,7 @@ namespace CostaLivre
             if (policeSystem.TryConsumirPit(out PitEvento pit))
                 juicePerseguicao.AoPit(pit, session.Online, pausado, menu.ReduzirMovimento,
                     menu.VibracaoColisao ? menu.GanhoVibracaoChoque : 0f, CameraKick, haptics);
-            juicePerseguicao.Atualizar(wantedLevel, active,
-                policeSystem.DistanciaViaturaMaisProxima(posicaoDaBusca),
-                session.Online, pausado, effects);
+            juicePerseguicao.Atualizar(wantedLevel, session.Online, pausado, effects);
             arrestProgress = policeSystem.ArrestProgress;
             cityMap.PoliceSearchCenter = active && (policeSystem.Fase is FaseProcura.Busca or FaseProcura.Refugio)
                 ? policeSystem.LastKnownPosition : null;
@@ -7133,7 +7163,7 @@ namespace CostaLivre
                     }
                 }
                 DrawHurtVignette();
-                if (policeSystem != null)
+                if (policeSystem != null && CostaJuicePerseguicao.DeveDesenharOverlay(wantedLevel))
                     juicePerseguicao.DesenharOverlay(wantedLevel,
                         policeSystem.DistanciaViaturaMaisProxima(player.transform.position));
                 eventosMundo?.DesenharHud(eventoCidadeAtual, followCamera);

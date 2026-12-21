@@ -176,8 +176,8 @@ namespace CostaLivre
         internal bool FsrAplicado => pipeline != null && ActualPercent < 100 &&
             pipeline.upscalingFilter == UpscalingFilterSelection.FSR;
         internal double GpuMs { get; private set; }
-        internal string AdaptiveStatus => AdaptiveResolution && controleTermico.Nivel > 0
-            ? $"Térmico {ultimoTermico}" : !AdaptiveResolution
+        internal string AdaptiveStatus => controleTermico.Nivel > 0
+            ? (AdaptiveResolution ? $"Térmico {ultimoTermico}" : $"Térmico {ultimoTermico} · Fixo") : !AdaptiveResolution
             ? (pressaoDeMemoria ? "Memória" : "Fixo") : budget.Bottleneck switch
         {
             CostaAdaptiveBudget.Pressure.Cpu => "CPU",
@@ -543,7 +543,6 @@ namespace CostaLivre
             if (!AdaptiveSupported)
                 return;
             AdaptiveResolution = !AdaptiveResolution;
-            controleTermico.Reset();
             termoAte = 0f;
             budget.Reset();
             ApplyDynamic();
@@ -668,7 +667,7 @@ namespace CostaLivre
                 if (validarTiming && !mudouMeta) timingDeQuadro.Quadro();
             }
             bool termicoMudou = false;
-            if (Application.isMobilePlatform && AdaptiveResolution && now >= termoAte)
+            if (Application.platform == RuntimePlatform.Android && Application.isFocused && now >= termoAte)
             {
                 termoAte = now + 3f;
                 int leitura = temperatura.Ler();
@@ -679,7 +678,7 @@ namespace CostaLivre
             }
             if (!CostaAdaptiveBudget.JanelaPronta(observedFrames, cursor, quadrosNovos, now, nextGpuCheck))
             {
-                if (termicoMudou) ApplyDynamic();
+                if (AdaptiveResolution && termicoMudou) ApplyDynamic();
                 return;
             }
             double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo, out double fracaoLenta);
@@ -752,7 +751,7 @@ namespace CostaLivre
                 budget.Sample(now, alvo, custoRecente,
                     pares >= 2 ? cpuPareado / pares : 0, pares >= 2 ? gpuPareado / pares : 0,
                     pressaoDeMemoria, fracaoLenta, jogandoSemPausa: true);
-            if (cargaMudou || termicoMudou) ApplyDynamic();
+            if (cargaMudou || AdaptiveResolution && termicoMudou) ApplyDynamic();
             else if (pressaoAnterior != pressaoDeMemoria || orcamentoMips.Recuperando) AplicarOrcamentoDeTexturas();
             // O aviso do SO pode expirar sem trocar de tier de GPU.
             AplicarModosDeOclusaoESombra();
@@ -1333,13 +1332,14 @@ namespace CostaLivre
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 return;
-            // No Ultra e em modo manual, não baixar mips adicionais por
-            // pressão do controlador. Respeita a qualidade escolhida.
+            // Mantenha a qualidade e os limites de mip escolhidos. No Xbox, a
+            // proteção de memória pode apertar só a residência e a fila de I/O.
             bool adaptavel = AdaptiveResolution && !WorldLocked && Preset < MaxPreset;
             bool habilitar = adaptavel || streamingOriginal;
             var (teto, leituras) = orcamentoMips.Calcular(adaptavel, Application.isMobilePlatform,
                 xboxDaSessao ? memoriaDoXbox.LimiteMiB : ramMiB, vramMiB,
-                orcamentoMipsOriginal, leiturasMipsOriginais, MemoriaPressionada, Time.unscaledTime);
+                orcamentoMipsOriginal, leiturasMipsOriginais, MemoriaPressionada, Time.unscaledTime,
+                protecaoXbox: xboxDaSessao);
             if (QualitySettings.streamingMipmapsMaxFileIORequests != leituras)
                 QualitySettings.streamingMipmapsMaxFileIORequests = leituras;
             if (QualitySettings.streamingMipmapsActive != habilitar)

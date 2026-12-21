@@ -289,6 +289,10 @@ namespace CostaLivre
                 int ordem = casca.OrdemOclusor;
                 if (!(d > 1f && d <= AlcanceDosOclusores * AlcanceDosOclusores) ||
                     quantidade == destino.Length && !Antes(d, ordem, quantidade - 1)) return;
+                // A caixa registrada deve coincidir exatamente com a caixa atual
+                // mais abaixo. Descarte o plano próximo antes de consultar GPU/material.
+                if (!(perto.GetDistanceToPoint(casca.Limites.center) -
+                    Vector3.Dot(normalAbs, casca.Limites.extents) > .2f)) return;
                 var r = casca.Renderer;
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || r.forceRenderingOff ||
                     r.shadowCastingMode == ShadowCastingMode.ShadowsOnly || (camadas & (1 << r.gameObject.layer)) == 0 ||
@@ -301,9 +305,8 @@ namespace CostaLivre
                 // AABB só é sólida se o cubo continua alinhado aos eixos.
                 if (m.m01 != 0 || m.m02 != 0 || m.m10 != 0 || m.m12 != 0 || m.m20 != 0 || m.m21 != 0) return;
                 var volume = r.bounds;
-                if (!volume.Equals(casca.Limites) ||
-                    !(perto.GetDistanceToPoint(volume.center) - Vector3.Dot(normalAbs, volume.extents) > .2f))
-                    return; // Nem uma face do bloqueador pode ter sido cortada pelo plano próximo.
+                if (!volume.Equals(casca.Limites))
+                    return; // Se a caixa mudou, a aprovação anterior não pode ser reutilizada.
                 volume.Expand(-.4f); // Folga de 20 cm por face, até em ângulos rasantes.
                 int i = Math.Min(quantidade, destino.Length - 1);
                 while (i > 0 && Antes(d, ordem, i - 1))

@@ -11,23 +11,28 @@ namespace CostaLivre
         private static bool refreshValido;
 
         // Trânsito, pedestres, render e benchmark compartilham a mesma cadência.
-        // O modo da tela pode mudar em execução; leia no máximo uma vez por quadro.
+        // Mudanças de modo são observadas em até 250 ms; consultar a tela uma
+        // vez por frame era desnecessário. Foco/pausa e limite invalidam na hora.
+        private const double ValidadeAndroid = .25;
         private static int quadroAndroid = -1, pedidoAndroid, alvoAndroid;
-        private static double hzAndroid;
+        private static double hzAndroid, expiraAndroid = double.NegativeInfinity;
 
         internal static int AlvoAndroid(int pedido)
         {
             int quadro = Time.frameCount;
             if (quadro != quadroAndroid || alvoAndroid == 0)
             {
-                double hz = Screen.currentResolution.refreshRateRatio.value;
                 quadroAndroid = quadro;
-                // O SO pode trocar de modo em qualquer quadro, mas o divisor
-                // só depende da frequência exata e do limite solicitado.
-                if (hz != hzAndroid)
+                double agora = Time.realtimeSinceStartupAsDouble;
+                if (agora >= expiraAndroid || pedido != pedidoAndroid)
                 {
-                    hzAndroid = hz;
-                    alvoAndroid = 0;
+                    double hz = Screen.currentResolution.refreshRateRatio.value;
+                    expiraAndroid = agora + ValidadeAndroid;
+                    if (hz != hzAndroid)
+                    {
+                        hzAndroid = hz;
+                        alvoAndroid = 0;
+                    }
                 }
             }
             if (alvoAndroid != 0 && pedido == pedidoAndroid)
@@ -41,6 +46,8 @@ namespace CostaLivre
         {
             refreshValido = false;
             validadeDoRefresh = double.NegativeInfinity;
+            expiraAndroid = double.NegativeInfinity;
+            alvoAndroid = 0;
         }
 
         internal static int AlvoAtual()
@@ -71,10 +78,13 @@ namespace CostaLivre
         // limite conhecido, 60 é orçamento de trabalho, não FPS medido.
         internal static int AlvoNaoAndroid(int pedido, int vsync, double hz)
         {
-            if (vsync is >= 1 and <= 4 && hz is >= 24d and <= 360d)
-                return Mathf.RoundToInt((float)(hz / vsync));
-            return pedido is >= 24 and <= 360 ? pedido : 60;
+            int sincronizado = FrequenciaVSync(vsync, hz);
+            return sincronizado > 0 ? sincronizado : pedido is >= 24 and <= 360 ? pedido : 60;
         }
+
+        internal static int FrequenciaVSync(int divisor, double hz) =>
+            divisor is >= 1 and <= 4 && hz is >= 24d and <= 360d ?
+                Mathf.RoundToInt((float)(hz / divisor)) : 0;
 
         internal static float Atualizar(float pressao, float frameSeconds, float dt) =>
             Calcular(pressao, frameSeconds, dt, AlvoAtual());

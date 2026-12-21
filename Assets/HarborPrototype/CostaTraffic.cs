@@ -10,6 +10,7 @@ namespace CostaLivre
         internal static CostaTraffic Current { get; private set; }
         private static readonly ProfilerMarker FleetStepMarker = new("Costa.Traffic.FleetStep");
         private static readonly ProfilerMarker SyncMarker = new("Costa.Traffic.SyncTransforms");
+        private static readonly ProfilerMarker SyncIncidenteMarker = new("Costa.Traffic.SyncIncident");
         [Serializable]
         internal sealed class Car
         {
@@ -773,7 +774,7 @@ namespace CostaLivre
             // incident can also change between fleet ticks.
             if (incidentGeometryChanged)
             {
-                using (SyncMarker.Auto())
+                using (SyncIncidenteMarker.Auto())
                     Physics.SyncTransforms();
             }
             if (accumulator < .075f)

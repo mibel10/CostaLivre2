@@ -28,6 +28,7 @@ namespace CostaLivre
         private static readonly int ReflectionQuadProjection = Shader.PropertyToID("_ReflectionQuadProjection");
         private static readonly int ReflectionAmount = Shader.PropertyToID("_ReflectionAmount");
         private static readonly ProfilerMarker CaptureMarker = new("Costa.Mirror.Capture");
+        private static readonly ProfilerMarker SubmitMarker = new("Costa.Mirror.SubmitRenderRequest");
         private readonly List<Surface> surfaces = new();
         private readonly List<Renderer> ocultados = new();
         private readonly MaterialPropertyBlock properties = new();
@@ -321,7 +322,8 @@ namespace CostaLivre
                         candidato.Renderer.forceRenderingOff = true;
                     }
                 GL.invertCulling = !previous;
-                RenderPipeline.SubmitRenderRequest(reflected, request);
+                using (SubmitMarker.Auto())
+                    RenderPipeline.SubmitRenderRequest(reflected, request);
             }
             finally
             {

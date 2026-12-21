@@ -52,3 +52,9 @@
 - Um foco mais neutro deixa ler a tinta do carro; o outro conserva o tom quente da madeira. As faixas luminosas, posições e ângulos dos focos, intensidade configurada e luminância linear das cores foram preservados.
 - Reutiliza as duas luzes existentes, sem nova sombra, textura, material ou geometria. Calcula a cor ao montar a galeria. +582 bytes de fonte monitorada (+6.614 acumulados).
 - 463 verificações novas de cor e luminância (479.187 no total); cinco perfis C# de referência e 1.265 GUIDs passaram. Sem build ou renderização em Player.
+
+## 05h BRT · Janelas do horizonte
+
+- As janelas distantes deixam de emitir durante o dia. Ao escurecer, Calado ganha janelas âmbar, as torres de Antutu acendem um pouco depois em tons frios e os hotéis de Vice ficam cobre. O vidro continua visível sem emissão.
+- Mesmas malhas, alcance e shader. Três materiais de cena substituem o material emissivo compartilhado; sem luzes, passagens de renderização ou texturas novas. Reaproveita o ciclo já usado pelos postes. +1.999 bytes de fonte monitorada (+8.613 acumulados).
+- 773 verificações novas de cor, intensidade e transição (479.960 no total); cinco perfis C# de referência e 1.265 GUIDs passaram. Sem build ou renderização em Player.

@@ -185,13 +185,37 @@ namespace CostaLivre
                 portico ? MaterialNeon(cor) : SolidMaterial(cor, Finish.Standard)));
         }
 
+        private static readonly int EmissaoDoHorizonte = Shader.PropertyToID("_EmissionColor");
+        private readonly Material[] janelasDoHorizonte = new Material[3];
+        private float noiteDoHorizonte;
+
+        internal void IluminarHorizonte(float noite)
+        {
+            if (noiteDoHorizonte == noite) return;
+            noiteDoHorizonte = noite;
+            for (int i = 0; i < janelasDoHorizonte.Length; i++)
+                if (janelasDoHorizonte[i] != null)
+                    janelasDoHorizonte[i].SetColor(EmissaoDoHorizonte, CostaLuzDetalhe.EmissaoDoHorizonte(i, noite));
+        }
+
         // Duas malhas por bairro, sem fontes de luz ou objetos por janela.
         // Não depender do streaming das lojas do outro lado da serra.
-        internal void SilhuetaDoBairro(int bairro, float z, Color cor, Color lampada, bool leve)
+        internal void SilhuetaDoBairro(int bairro, float z, Color cor, bool leve)
         {
             var corte = CostaHorizonte.Gerar(bairro, leve);
             Agrupar(corte.Predios, SolidMaterial(cor, Finish.Standard));
-            Agrupar(corte.Janelas, MaterialNeon(lampada));
+            // Material exclusivo do horizonte: as lâmpadas da rua não são
+            // modificadas ao mudar a hora. Mantém a mesma malha e o mesmo passe.
+            Material vidro = janelasDoHorizonte[bairro];
+            if (vidro == null)
+            {
+                vidro = janelasDoHorizonte[bairro] = NovaSuperficie(ModeloLampadaRua());
+                vidro.name = "Vidro do horizonte";
+                vidro.color = cor * new Color(.59f, .72f, .82f, 1f);
+                vidro.EnableKeyword("_EMISSION");
+                vidro.SetColor(EmissaoDoHorizonte, CostaLuzDetalhe.EmissaoDoHorizonte(bairro, noiteDoHorizonte));
+            }
+            Agrupar(corte.Janelas, vidro);
 
             void Agrupar(CostaHorizonte.Malha lote, Material acabamento)
             {

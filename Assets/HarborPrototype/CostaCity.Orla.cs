@@ -71,8 +71,7 @@ namespace CostaLivre
                 float z = Districts[i].Center;
                 art.Serra(new(278, 0, z + 124), 90, 242, 105, 34 + 5 * i, 6 + i,
                     SerraDistante, leve, cabo: true);
-                art.SilhuetaDoBairro(i, z, Color.Lerp(PedraDaSerra, SerraDistante, .35f + .2f*i),
-                    new(.75f, .53f, .28f), leve);
+                art.SilhuetaDoBairro(i, z, Color.Lerp(PedraDaSerra, SerraDistante, .35f + .2f*i), leve);
             }
             // Galeria além do limite norte, com o asfalto desaparecendo na sombra.
             float fim = HighwayEnd;

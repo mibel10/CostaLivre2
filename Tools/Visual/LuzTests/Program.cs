@@ -151,6 +151,29 @@ var ambarDoAtelie = new Color(1f, .76f, .43f);
 Testar(CostaLuzDetalhe.LuzDoAtelie(ambarDoAtelie, true).b > .70f &&
     CostaLuzDetalhe.LuzDoAtelie(ambarDoAtelie, false).b < .66f, "o foco neutro deixa ler a pintura sob a luz de apoio");
 
+var caisNoturno = CostaLuzDetalhe.EmissaoDoHorizonte(0, 1f);
+var torresNoturnas = CostaLuzDetalhe.EmissaoDoHorizonte(1, 1f);
+var hoteisNoturnos = CostaLuzDetalhe.EmissaoDoHorizonte(2, 1f);
+Testar(caisNoturno.r > caisNoturno.b && torresNoturnas.b > torresNoturnas.r &&
+    hoteisNoturnos.r > hoteisNoturnos.g && hoteisNoturnos.b > caisNoturno.b, "três paletas no horizonte");
+Testar(CostaLuzDetalhe.EmissaoDoHorizonte(0, .22f).r > 0f &&
+    CostaLuzDetalhe.EmissaoDoHorizonte(1, .22f) == Color.black, "as torres acendem depois do cais");
+for (int bairro = 0; bairro < 3; ++bairro)
+{
+    var anterior = Color.black;
+    Testar(CostaLuzDetalhe.EmissaoDoHorizonte(bairro, 0f) == anterior &&
+        CostaLuzDetalhe.EmissaoDoHorizonte(bairro, float.NaN) == anterior, "sem emissão durante o dia");
+    for (int i = 1; i <= 256; ++i)
+    {
+        var atual = CostaLuzDetalhe.EmissaoDoHorizonte(bairro, i / 256f);
+        Testar(atual.a == 1f && atual.r >= anterior.r && atual.g >= anterior.g &&
+            atual.b >= anterior.b && atual.r <= 1.58f && atual.g <= 1.58f && atual.b <= 1.58f &&
+            atual.r - anterior.r < .017f && atual.g - anterior.g < .017f && atual.b - anterior.b < .017f,
+            "emissão estável, com transição suave e limite anterior por canal");
+        anterior = atual;
+    }
+}
+
 var originalVitrine = new Color(.91f, .78f, .62f);
 var tiposVitrine = new[]{ CostaLuzDetalhe.Vitrine.Cafe, CostaLuzDetalhe.Vitrine.Joalheria,
     CostaLuzDetalhe.Vitrine.Informatica };

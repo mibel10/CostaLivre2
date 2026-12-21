@@ -804,6 +804,8 @@ namespace CostaLivre
             Object.Destroy(raisedSignMaterial);
             foreach (Material material in neonMaterials.Values)
                 Object.Destroy(material);
+            foreach (Material vidro in janelasDoHorizonte)
+                Object.Destroy(vidro);
             foreach (Material placa in placasNoturnas)
                 Object.Destroy(placa);
             foreach (Material material in runningLightMaterials.Values)

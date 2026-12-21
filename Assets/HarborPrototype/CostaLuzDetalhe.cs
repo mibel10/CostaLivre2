@@ -170,6 +170,20 @@ namespace CostaLivre
             return new Color(ParaSrgb(luz.r), ParaSrgb(luz.g), ParaSrgb(luz.b), ambar.a);
         }
 
+        internal static Color EmissaoDoHorizonte(int bairro, float noite)
+        {
+            if (!(noite > 0f)) return Color.black;
+            Color tom = bairro switch
+            {
+                0 => new Color(.75f, .53f, .28f), // cais de Calado
+                1 => new Color(.49f, .66f, .78f), // torres de Antutu
+                _ => new Color(.77f, .48f, .37f)  // hotéis de Vice
+            };
+            float inicio = bairro == 1 ? .27f : .10f;
+            float acesa = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(inicio, .90f, noite));
+            return new Color(tom.r * acesa * 2.02f, tom.g * acesa * 2.02f, tom.b * acesa * 2.02f, 1f);
+        }
+
         internal enum Vitrine { Padrao, Cafe, Joalheria, Informatica }
 
         // A luminária frontal determina a leitura da vitrine. Os fundos

@@ -206,6 +206,20 @@ namespace CostaLivre
             return x * x * (3f - 2f * x);
         }
 
+        // Depois da pancada, a abertura entre nuvens médias ilumina o
+        // vapor perto do mar. Chuva forte, noite e piso seco continuam
+        // com a paleta original. Coeficiente apenas visual, sem mover o sol.
+        internal static float LuzAposChuva(float alturaSolar, float nuvens, float chuva, float pisoMolhado)
+        {
+            if (!float.IsFinite(alturaSolar) || !float.IsFinite(nuvens) ||
+                !float.IsFinite(chuva) || !float.IsFinite(pisoMolhado)) return 0f;
+            float dia = Suave((alturaSolar - .015f) / .26f);
+            float abertura = Suave((nuvens - .12f) / .26f) * (1f - Suave((nuvens - .68f) / .26f));
+            float trégua = 1f - Suave((chuva - .025f) / .31f);
+            float película = Suave((pisoMolhado - .16f) / .58f);
+            return dia * abertura * trégua * película;
+        }
+
         internal static float HaloUrbano(float noite, float nuvens, float pisoMolhado, float relampago) =>
             Unidade(noite) * (.08f + .26f * Unidade(nuvens) + .18f * Unidade(pisoMolhado)) *
                 (1f - Unidade(relampago));

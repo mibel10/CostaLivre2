@@ -9,6 +9,33 @@ void Testar(bool valor, string contexto)
     if (!valor) throw new InvalidOperationException(contexto);
     total++;
 }
+float tregua = CostaClimaVisual.LuzAposChuva(.5f, .55f, .03f, .82f);
+Testar(tregua > .95f, "a trégua com nuvens abertas e chão molhado muda a paleta");
+Testar(CostaClimaVisual.LuzAposChuva(.5f, .55f, .35f, .82f) == 0f, "preserva temporal ativo");
+Testar(CostaClimaVisual.LuzAposChuva(.5f, .55f, .03f, .10f) == 0f, "preserva tempo seco");
+Testar(CostaClimaVisual.LuzAposChuva(-.1f, .55f, .03f, .82f) == 0f, "preserva noite");
+Testar(CostaClimaVisual.LuzAposChuva(.5f, 0f, .03f, .82f) == 0f &&
+    CostaClimaVisual.LuzAposChuva(.5f, 1f, .03f, .82f) == 0f, "só entre nuvens");
+Testar(CostaClimaVisual.LuzAposChuva(.5f, float.NaN, .03f, .82f) == 0f, "ignora previsão inválida");
+for (int sol = -20; sol <= 20; ++sol)
+for (int teto = 0; teto <= 10; ++teto)
+for (int piso = 0; piso <= 10; ++piso)
+for (int chuva = 0; chuva <= 10; ++chuva)
+{
+    float peso = CostaClimaVisual.LuzAposChuva(sol / 20f, teto / 10f, chuva / 10f, piso / 10f);
+    Testar(float.IsFinite(peso) && peso is >= 0f and <= 1f, "coeficiente de cor limitado");
+    Testar(CostaClimaVisual.LuzAposChuva(sol / 20f, teto / 10f, (chuva + 1) / 10f, piso / 10f)
+        <= peso + .000001f, "chuva apaga a abertura sem saltos");
+}
+
+float fosca = CostaLuzDetalhe.BrilhoDoVerniz(2, .5f);
+float metalica = CostaLuzDetalhe.BrilhoDoVerniz(1, .5f);
+float perolada = CostaLuzDetalhe.BrilhoDoVerniz(3, .5f);
+Testar(fosca == .22f && metalica == .86f && perolada == .97f, "acabamentos distinguem o verniz externo");
+Testar(CostaLuzDetalhe.BrilhoDoVerniz(0, .6f, .75f) < CostaLuzDetalhe.BrilhoDoVerniz(0, .6f),
+    "desgaste reduz o brilho de fábrica");
+Testar(CostaLuzDetalhe.BrilhoDoVerniz(3, .5f, 1f) == perolada, "repintura perolada não herda desgaste");
+
 bool Cor(Color c) => c.r is > 0 and <= 1 && c.g is > 0 and <= 1 && c.b is > 0 and <= 1 && c.a == 1;
 
 for (int hora = 0; hora <= 100; ++hora)

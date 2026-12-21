@@ -296,6 +296,15 @@ namespace CostaLivre
             float fresta = sunset * weather.Clouds * (.30f - .14f * weather.Rain);
             Color poente = new Color(.85f, .51f, .31f) * regionSun;
             haze = Color.Lerp(haze, poente, fresta * .50f);
+            // A trégua do temporal muda conjuntamente ar, faixa do céu e
+            // reflexo no mar. Nenhuma textura, luz extra ou novo passe.
+            float aposChuva = CostaClimaVisual.LuzAposChuva(height, weather.Clouds, weather.Rain, weather.Wet)
+                * (1f - weather.Flash);
+            Color vaporDaOrla = new Color(.73f, .82f, .78f) * Color.Lerp(Color.white, regionSky, .27f);
+            vaporDaOrla = Color.Lerp(vaporDaOrla, new Color(.96f, .73f, .51f) * regionSun,
+                .58f * dourada.Poente + .34f * dourada.Aurora);
+            haze = Color.Lerp(haze, vaporDaOrla, aposChuva * .31f);
+            horizonteDifuso = Color.Lerp(horizonteDifuso, vaporDaOrla, aposChuva * .18f);
             // O solo molhado devolve o âmbar da rua à faixa baixa das nuvens,
             // sem colorir o zênite azul ou alterar a exposição de todos os objetos.
             float halo = CostaClimaVisual.HaloUrbano(CityNight(time), weather.Clouds, weather.Wet, weather.Flash);
@@ -360,6 +369,7 @@ namespace CostaLivre
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, new Color(.97f, .72f, .59f) *
                     Color.Lerp(Color.white, regionSky, .48f), dourada.Aurora * .46f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, poente, fresta);
+                ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, vaporDaOrla, aposChuva * .37f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, faixaDaCidade, halo * .74f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f);
                 SetColor(SkyGround, ceuNoHorizonte);

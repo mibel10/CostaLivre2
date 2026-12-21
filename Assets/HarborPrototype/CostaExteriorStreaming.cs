@@ -30,6 +30,8 @@ namespace CostaLivre
         private readonly float[] distanciasDosBloqueios = new float[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private readonly int[] ordemDosBloqueios = new int[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private float revisarCascasEm;
+        private (Vector3 Pos, Vector3 Pos2, bool Dupla, float Raio, int Total) ultimaRevisaoDasCascas;
+        private bool revisaoDasCascasValida;
         private int fachadasComTransicao;
         private const int MaxFachadasComTransicao = 48;
 
@@ -137,6 +139,14 @@ namespace CostaLivre
             if (agora < revisarCascasEm) return;
             revisarCascasEm = agora + .22f;
             float raio = Mathf.Clamp(alcance, 55f, 175f);
+            // Em repouso as duas margens da histerese não podem inverter uma
+            // escolha recém-feita. Igualdade exata, sem ampliar a zona morta.
+            var ultima = ultimaRevisaoDasCascas;
+            if (revisaoDasCascasValida && pos.Equals(ultima.Pos) && raio == ultima.Raio &&
+                dupla == ultima.Dupla && cascas.Count == ultima.Total && (!dupla || pos2.Equals(ultima.Pos2)))
+                return;
+            ultimaRevisaoDasCascas = (pos, pos2, dupla, raio, cascas.Count);
+            revisaoDasCascasValida = true;
             int faixa = 5 * Mathf.RoundToInt(raio / 5f);
             bool usarFaixa = NoMapa(pos) && (!dupla || NoMapa(pos2));
             foreach (Casca casca in cascas)
@@ -878,6 +888,7 @@ namespace CostaLivre
             VisuaisCriados = VisuaisReutilizados = 0;
             partes.Clear();
             cascas.Clear();
+            revisaoDasCascasValida = false;
             macicosPorFaixa.Clear();
             macicosLongos.Clear();
             totalMacicos = 0;

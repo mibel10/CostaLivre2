@@ -76,3 +76,9 @@
 - Os mesmos postes são escolhidos com o mesmo orçamento de luzes, posição, cor, alcance e suavidade de sombra. Quando a intensidade ou força da sombra é idêntica à última enviada, não reenvia esse valor ao Unity. Alterações, por menores que sejam, passam intactas; recriar a luz invalida os dois valores.
 - Bancada de 40.000 quadros sintéticos com troca de sombra, desligamento, reativação e recriação: 57.164 → 4.342 escritas, com os mesmos valores efetivos. Não é contagem de uma partida nem ganho medido de FPS.
 - 537.495 verificações de regras da suíte de luz, cinco perfis C# de referência e 1.265 GUIDs válidos. Sem build ou comparação em Player.
+
+## 09h BRT · Fachadas com as duas câmeras paradas
+
+- A revisão das fachadas não percorre todos os prédios se posição de câmera(s), alcance efetivo e número de volumes permanecerem iguais. Qualquer movimento, entrada/saída de P2, troca de alcance ou inclusão de volume volta ao teste anterior. Os horários de atualização, a histerese, a distância e as sombras ficam iguais.
+- Comparação de código real extraído com substitutos Unity: 349.398 estados iguais, mais teste de volume adicionado com câmera parada. Em um recorte sintético estacionário de 35 volumes, 510.293 → 1.533 consultas de distância. Em movimento, a contagem foi igual; esse atalho não acelera a rota em si.
+- Cinco perfis C# de referência, 1.265 GUIDs e diferenças sem erro de espaçamento. Nenhuma build gerada; falta medir FPS, travadas e efeito real no notebook, com preset idêntico.

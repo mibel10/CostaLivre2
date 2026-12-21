@@ -14,6 +14,9 @@ ARQUIVO = "Assets/HarborPrototype/CostaExteriorStreaming.cs"
 def extrair(codigo, nome):
     trecho = codigo[codigo.index("        private readonly List<Casca> cascas"):
                     codigo.index("        private Vector3 anterior, anterior2")]
+    # As duas filas de oclusores pertencem ao recorte por câmera, fora deste teste.
+    trecho = "\n".join(linha for linha in trecho.splitlines() if
+        not ("CostaCorteDeQuadras<Visual>" in linha))
     return f"""using CostaLivre;
 internal sealed class {nome} : IRotina
 {{

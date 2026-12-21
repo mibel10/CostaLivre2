@@ -101,7 +101,8 @@ static void Prova(string nome, List<Bounds> caixas, Cena[] carga)
     }
     Array.Sort(ta); Array.Sort(tb);
     Console.WriteLine($"{nome}: consultas {ca} → {cb}; mediana {ta[8]:F3} → {tb[8]:F3} ms; 0 B em ambos.");
-    if (nome == "Vizinhança" ? cb != ca : cb >= ca) throw new Exception("Número de chamadas inesperado em " + nome);
+    if (nome == "Vizinhança" ? cb != ca : cb > ca || nome == "Parada" && cb >= ca)
+        throw new Exception("Número de chamadas inesperado em " + nome);
 }
 
 var caixas = Amostra();
@@ -119,6 +120,21 @@ foreach (bool dupla in new[] { false, true })
 var bairro = Enumerable.Range(0, 1500).Select(i => new Cena(
     new(-30, 2, 60 + i % 5), default, false, 175, i * .24f)).ToArray();
 Prova("Vizinhança", caixas.GetRange(0,9), bairro);
+// Câmera parada, primeira alteração mínima, troca de alcance e entrada de P2.
+var parada = Enumerable.Range(0, 1500).Select(i => new Cena(
+    new(-30, 2, i < 500 ? 68f : MathF.BitIncrement(68f)), new(0, 3, 700),
+    i >= 1000, i < 750 ? 175f : 85f, i * .24f)).ToArray();
+Comparar(caixas, true, parada);
+Comparar(caixas, false, parada);
+Prova("Parada", caixas, parada);
+var tardia = new Cena(new(-30, 2, 68f), default, false, 175f, 0f);
+var normal = Montar(caixas, true, false).Rotina;
+normal.Executar(tardia);
+normal.Adicionar(new GameObject("Lote carregado depois") {
+    Renderer = { bounds = new Bounds(new(0, 2, 700), new(2, 2, 2)) }
+}, false);
+normal.Executar(tardia with { Tempo = .24f });
+if (!normal.Distante(caixas.Count)) throw new Exception("A inclusão tardia precisa revisar o lote.");
 var casos = new List<Cena>();
 foreach (float r in new[] { 0f, 55f, 85f, 175f, 201f, float.PositiveInfinity, float.NaN })
 foreach (float z in new[] { -8193, -400, 0, 350, 8192, float.NaN, float.PositiveInfinity })
@@ -162,6 +178,7 @@ static class Mathf
     public static float Max(float a, float b) => a > b ? a : b;
     public static float Clamp(float v, float min, float max) => Math.Clamp(v, min, max);
     public static int RoundToInt(float f) => (int)MathF.Round(f, MidpointRounding.ToEven);
+    public static int FloorToInt(float f) => (int)MathF.Floor(f);
 }
 static class HarborGraphics { public static bool PerfilLeveDoLauncher => false; }
 static class SystemInfo { public static int systemMemorySize => 8192; }

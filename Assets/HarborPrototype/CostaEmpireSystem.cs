@@ -49,7 +49,10 @@ namespace CostaLivre
         private readonly NavMeshAgent[] agents = new NavMeshAgent[RaidEnemies];
         private readonly CostaNpcReactions[] reactions = new CostaNpcReactions[RaidEnemies];
         private readonly CapsuleCollider[] hitboxes = new CapsuleCollider[RaidEnemies];
-        private readonly float[] fireCooldown = new float[RaidEnemies];
+        private readonly CostaRaidContact[] contatos = new CostaRaidContact[RaidEnemies];
+        private float proximoImpacto, proximoAviso;
+        internal Vector3? AvisoDeMira { get; private set; }
+        internal Vector3? OrigemDoDano { get; private set; }
 
         private readonly float[] proximoCaminhoEm = new float[RaidEnemies];
         private readonly Vector3[] ultimoDestino = new Vector3[RaidEnemies];
@@ -210,6 +213,7 @@ namespace CostaLivre
                 return;
             ActiveRaidScheme = scheme;
             RaidRemaining = RaidDuration;
+            proximoImpacto = proximoAviso = 0f;
             Vector3 center = Schemes[scheme].Position;
             for (int i = 0; i < RaidEnemies; i++)
             {
@@ -221,7 +225,7 @@ namespace CostaLivre
                 raiders[i].Root.position = pos;
                 agents[i].Warp(pos);
                 reactions[i].ResetForSpawn(65f);
-                fireCooldown[i] = Time.time + 1f;
+                contatos[i] = default;
                 proximoCaminhoEm[i] = 0f;
             }
         }
@@ -250,7 +254,8 @@ namespace CostaLivre
             return false;
         }
 
-        internal bool TickRuntime(float dt, Vector3 playerPos, CostaEmpireSave save, bool hasHacker,
+        internal bool TickRuntime(float dt, Vector3 playerPos, Vector3 miraNoJogador, Collider jogador, CostaVehicle veiculo,
+            bool protegido, CostaEmpireSave save, bool hasHacker,
             Func<CostaEmpireSave, int, bool> registrar, out int cleanGain, out int raidStarted, out int raidEnded, out bool raidDefended, out int raidBonus,
             out int damageToPlayer)
         {
@@ -260,6 +265,7 @@ namespace CostaLivre
             raidDefended = false;
             raidBonus = 0;
             damageToPlayer = 0;
+            AvisoDeMira = OrigemDoDano = null;
 
             if (save == null || save.ownedMask == 0) return false;
 
@@ -309,11 +315,25 @@ namespace CostaLivre
                         }
                     }
                     raiders[i].Animate(agents[i].velocity.sqrMagnitude > .15f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
-                    if (distSq < 24f * 24f && now >= fireCooldown[i])
+                    Vector3 origem = pos + Vector3.up * 1.35f;
+                    bool podeMirar = !protegido && distSq < 24f * 24f && raiders[i].Root.gameObject.activeSelf &&
+                        !reactions[i].IsLaunched && !reactions[i].IsRecovering &&
+                        (!Physics.Linecast(origem, miraNoJogador, out RaycastHit bloqueio,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                         bloqueio.collider == jogador || veiculo != null && veiculo.OwnsCollider(bloqueio.collider));
+                    switch (contatos[i].Tick(now, podeMirar))
                     {
-                        fireCooldown[i] = now + 1.35f;
-                        if (UnityEngine.Random.value < 0.45f)
-                            damageToPlayer += 6;
+                        case CostaRaidContact.Sinal.Aviso when now >= proximoAviso:
+                            AvisoDeMira = origem;
+                            proximoAviso = now + 2.5f;
+                            break;
+                        case CostaRaidContact.Sinal.Disparo when now >= proximoImpacto:
+                            if (CostaRaidContact.AplicarImpacto(now, protegido, UnityEngine.Random.value < .45f, ref proximoImpacto))
+                            {
+                                damageToPlayer = 6;
+                                OrigemDoDano = origem;
+                            }
+                            break;
                     }
                 }
                 if (alive == 0 || RaidRemaining <= 0f)

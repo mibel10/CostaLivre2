@@ -250,7 +250,7 @@ namespace CostaLivre
             bool shotFired,
             float delta,
             Action<int, string> onSilentAlarm,
-            Action<int> onSecurityHitPlayer)
+            Action<Vector3, int> onSecurityHitPlayer)
         {
             if (online)
                 return;
@@ -272,7 +272,14 @@ namespace CostaLivre
                     SetSiteVisible(activeSite, false);
                 activeSite = nearest;
                 if (activeSite >= 0)
+                {
+                    // O relógio continua enquanto o NPC está descarregado. Ao voltar
+                    // direto à loja (por exemplo, após trocar de interior), não reative
+                    // a mira de um alarme que já venceu.
+                    if (siteAlerted[activeSite] && Time.time >= siteCalmAt[activeSite])
+                        ResetSiteState(activeSite);
                     SetSiteVisible(activeSite, true);
+                }
             }
 
             if (activeSite < 0)
@@ -392,7 +399,7 @@ namespace CostaLivre
                         // Sem linha de visão, sem dano através da parede (padrão Territory).
                         if (!Physics.Linecast(npcHead, playerPos + Vector3.up * 1.1f,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                            onSecurityHitPlayer?.Invoke(9);
+                            onSecurityHitPlayer?.Invoke(npcHead, 9);
                     }
                 }
 

@@ -63,7 +63,7 @@ namespace CostaLivre
         // Delegados em cache (atribuídos uma vez no Awake) para não alocar lambdas por frame.
         private System.Action<string> avisoMundial;
         private System.Action<int, string> alarmeSilencioso;
-        private System.Action<int> danoSeguranca;
+        private System.Action<Vector3, int> danoSeguranca;
         private System.Action alertaFurtivo;
         private System.Func<int, int, string, bool> territorioMudou;
         private System.Func<int, string, bool> rendaTerritorio;
@@ -413,11 +413,15 @@ namespace CostaLivre
                 if (!session.Online)
                     StartPursuit(0.35f, combat: true);
             };
-            danoSeguranca = dmg =>
+            danoSeguranca = (origem, dmg) =>
             {
-                effects.Play(Cue.Incoming, 0.55f);
-                if (!session.Online && rollClock <= 0f)
+                if (!session.Online && rollClock <= 0f && !EsquivaProtegida)
+                {
                     encounter.TakeDamage(dmg);
+                    effects.CombatFeedback(origem, dmg);
+                }
+                else
+                    effects.CombatFeedback(origem, 0);
             };
             alertaFurtivo = () => StartPursuit(0.4f, combat: true);
             territorioMudou = (mask, bonus, message) =>
@@ -828,8 +832,12 @@ namespace CostaLivre
         {
             if (empireSystem == null || jobs?.Account?.empire == null) return;
             bool hasHacker = crewSystem?.TemHackerAtivo == true;
-            if (empireSystem.TickRuntime(Time.deltaTime, player.transform.position, jobs.Account.empire, hasHacker,
-                gravarCicloDoImperio, out int cleanGain, out int raidStarted, out int raidEnded,
+            Vector3 posicao = player.transform.position;
+            Vector3 mira = posicao + Vector3.up * (crouching ? .85f : 1.2f);
+            bool protegido = EsquivaProtegida || rollClock > 0f || vehicleMotion.Active ||
+                deathScreen.BlocksGameplay || pausedForFocus || FalhaDaCampanhaAtiva || prisao?.Ativa == true;
+            if (empireSystem.TickRuntime(Time.deltaTime, posicao, mira, player, car, protegido,
+                jobs.Account.empire, hasHacker, gravarCicloDoImperio, out int cleanGain, out int raidStarted, out int raidEnded,
                 out bool raidDefended, out int raidBonus, out int dmg))
             {
                 if (cleanGain > 0)
@@ -847,9 +855,15 @@ namespace CostaLivre
                         : L("Enterprise raided! Stock lost.", "Esquema saqueado! Parte do estoque perdida."));
                 }
             }
-            if (dmg > 0 && !EsquivaProtegida)
+            if (empireSystem.AvisoDeMira is Vector3 aviso)
+            {
+                effects.CombatFeedback(aviso, 0);
+                ShowWorldNotice(L("Raiders spotted you! Get behind cover.", "Invasores te avistaram! Procure cobertura."));
+            }
+            if (dmg > 0 && empireSystem.OrigemDoDano is Vector3 fonte)
             {
                 encounter.TakeDamage(dmg);
+                effects.CombatFeedback(fonte, dmg);
                 if (encounter.Health <= 0)
                     TriggerSoloDeath(fromContract: false);
             }

@@ -54,6 +54,34 @@ for (int i = 0; i < marSemCache.Historico.Count; ++i)
 Testar(marComCache.Calculos < marSemCache.Calculos, "entrada idêntica corta o recálculo");
 Console.WriteLine($"Mar isolado: {marSemCache.Calculos} → {marComCache.Calculos} cálculos; {marComCache.Historico.Count} publicações equivalentes.");
 
+var intensidadeDoPoste = new CostaLuzDetalhe.EscalarDoPoste();
+var penumbraDoPoste = new CostaLuzDetalhe.EscalarDoPoste();
+int antesPoste = 0, depoisPoste = 0;
+float ultimaIntensidade = float.NaN, ultimaPenumbra = float.NaN;
+for (int f = 0; f < 40000; ++f)
+{
+    if (f % 998 == 0) // slot recriado
+    {
+        intensidadeDoPoste = default;
+        penumbraDoPoste = default;
+        ultimaIntensidade = ultimaPenumbra = float.NaN;
+    }
+    if (f % 317 < 45) continue; // poste desligado
+    float brilho = 11f * (f / 17 % 33) / 32f;
+    if (f % 1031 == 0) brilho = MathF.BitIncrement(brilho);
+    if (f % 1379 == 0) brilho = float.NaN;
+    ++antesPoste;
+    if (intensidadeDoPoste.DeveEnviar(brilho)) { ++depoisPoste; ultimaIntensidade = brilho; }
+    Testar(ultimaIntensidade.Equals(brilho), "mesma intensidade do poste, sem tolerância");
+    if (f % 151 >= 101) continue; // outro poste escolhido para a sombra
+    float forca = .61f * (f / 13 % 31) / 30f;
+    ++antesPoste;
+    if (penumbraDoPoste.DeveEnviar(forca)) { ++depoisPoste; ultimaPenumbra = forca; }
+    Testar(ultimaPenumbra.Equals(forca), "mesma força da sombra ao voltar ao poste");
+}
+Testar(depoisPoste < antesPoste, "retira chamadas nativas redundantes");
+Console.WriteLine($"Postes em bancada: {antesPoste} → {depoisPoste} escritas de intensidade e penumbra.");
+
 float tregua = CostaClimaVisual.LuzAposChuva(.5f, .55f, .03f, .82f);
 Testar(tregua > .95f, "a trégua com nuvens abertas e chão molhado muda a paleta");
 Testar(CostaClimaVisual.LuzAposChuva(.5f, .55f, .35f, .82f) == 0f, "preserva temporal ativo");

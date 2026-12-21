@@ -32,6 +32,8 @@ namespace CostaLivre
         private readonly float[] groupGlows = new float[CorDosPostes.Length];
         private readonly CostaIndiceDePostes.Amostra[] proximas = new CostaIndiceDePostes.Amostra[MaxLights + 1];
         private readonly Light[] lights = new Light[MaxLights];
+        private readonly CostaLuzDetalhe.EscalarDoPoste[] intensidades = new CostaLuzDetalhe.EscalarDoPoste[MaxLights];
+        private readonly CostaLuzDetalhe.EscalarDoPoste[] penumbras = new CostaLuzDetalhe.EscalarDoPoste[MaxLights];
         private readonly CostaIndiceDePostes.Amostra[] principais = new CostaIndiceDePostes.Amostra[MaxLights];
         private readonly CostaIndiceDePostes.Amostra[] secundarias = new CostaIndiceDePostes.Amostra[MaxLights];
         private Vector3 ultimaVista;
@@ -169,7 +171,12 @@ namespace CostaLivre
             posteComSombra = sombra >= 0 ? proximas[sombra].Id : -1;
             for (int i = 0; i < count; i++)
             {
-                if (lights[i] == null) lights[i] = CreateLight();
+                if (lights[i] == null)
+                {
+                    lights[i] = CreateLight();
+                    intensidades[i] = default;
+                    penumbras[i] = default;
+                }
                 Light light = lights[i];
                 var p = proximas[i];
                 Vector3 ponto = new(p.X, p.Y, p.Z);
@@ -178,12 +185,15 @@ namespace CostaLivre
                 float distancia = distancias[i];
                 Color cor = CorDosPostes[p.Grupo];
                 if (light.color != cor) light.color = cor;
-                light.intensity = Intensity * groupGlows[p.Grupo] * AtenuacaoDaTroca(distancia, limite);
+                float intensidade = Intensity * groupGlows[p.Grupo] * AtenuacaoDaTroca(distancia, limite);
+                if (intensidades[i].DeveEnviar(intensidade)) light.intensity = intensidade;
                 var projetar = i == sombra ? LightShadows.Soft : LightShadows.None;
                 if (light.shadows != projetar) light.shadows = projetar;
                 if (i == sombra)
-                    light.shadowStrength = Mathf.SmoothStep(0f, .61f,
-                        (17f - distancia) / 6f) * groupGlows[p.Grupo];
+                {
+                    float forca = Mathf.SmoothStep(0f, .61f, (17f - distancia) / 6f) * groupGlows[p.Grupo];
+                    if (penumbras[i].DeveEnviar(forca)) light.shadowStrength = forca;
+                }
                 if (!light.enabled)
                     light.enabled = true;
             }

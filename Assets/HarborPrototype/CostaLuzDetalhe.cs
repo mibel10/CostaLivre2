@@ -184,6 +184,21 @@ namespace CostaLivre
             return new Color(tom.r * acesa * 2.02f, tom.g * acesa * 2.02f, tom.b * acesa * 2.02f, 1f);
         }
 
+        // Estado do comando enviado à luz, não da câmera. Sem tolerância:
+        // até a menor diferença de intensidade ainda é publicada.
+        internal struct EscalarDoPoste
+        {
+            private float ultimo;
+            private bool enviado;
+            internal bool DeveEnviar(float valor)
+            {
+                if (enviado && ultimo == valor) return false;
+                ultimo = valor;
+                enviado = true;
+                return true;
+            }
+        }
+
         internal enum Vitrine { Padrao, Cafe, Joalheria, Informatica }
 
         // A luminária frontal determina a leitura da vitrine. Os fundos

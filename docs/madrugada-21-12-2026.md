@@ -70,3 +70,9 @@
 - O filtro do asfalto consulta a RAM física uma vez por cena, quando necessário. Qualidade e pressão gráfica continuam sendo avaliadas ao vivo com os mesmos níveis de filtragem.
 - Antes de consultar a posição de um veículo para atualizar a cabine, pula apenas objetos sem painel montado. Os 35 m de alcance, a seleção por ambas as câmeras e as poses e animações dos painéis existentes não mudam.
 - Na bancada com as rotinas de filtro de produção e substitutos das chamadas Unity: 168.000 comparações equivalentes, incluindo alternância de qualidade/pressão, instalação tardia e restauração. Nos dez cenários desktop que leem RAM, 42.020 consultas esperadas pela regra antiga passaram a dez. A suíte óptica também passou (165.976 regras). Os cinco perfis C# de referência e 1.265 GUIDs passaram. Sem medição de FPS ou teste dos painéis em Player.
+
+## 08h BRT · Intensidade e sombra dos postes
+
+- Os mesmos postes são escolhidos com o mesmo orçamento de luzes, posição, cor, alcance e suavidade de sombra. Quando a intensidade ou força da sombra é idêntica à última enviada, não reenvia esse valor ao Unity. Alterações, por menores que sejam, passam intactas; recriar a luz invalida os dois valores.
+- Bancada de 40.000 quadros sintéticos com troca de sombra, desligamento, reativação e recriação: 57.164 → 4.342 escritas, com os mesmos valores efetivos. Não é contagem de uma partida nem ganho medido de FPS.
+- 537.495 verificações de regras da suíte de luz, cinco perfis C# de referência e 1.265 GUIDs válidos. Sem build ou comparação em Player.

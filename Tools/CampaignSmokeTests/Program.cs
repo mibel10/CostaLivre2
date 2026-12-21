@@ -301,6 +301,12 @@ static class Program
                 {
                     Check(partida.Data.stage == anterior, "O destino vazio não substitui o mensageiro");
                     Check((ponto - Execution.Mensageiro(54f)).sqrMagnitude < .0001f, "Marco e destino final concordam");
+                    Check((Execution.AreaDeBuscaDoDesfile - ponto).sqrMagnitude > 2.6f * 2.6f,
+                        "GPS mostra a zona, não entrega a posição exata do alvo");
+                    Check(etapa.timeLimit == Execution.DuracaoDoDesfile &&
+                        Execution.CarroAlegoricoDoDesfile(0).z < Execution.CarroAlegoricoDoDesfile(27.5f).z &&
+                        Execution.CarroAlegoricoDoDesfile(27.5f).z < Execution.CarroAlegoricoDoDesfile(etapa.timeLimit).z,
+                        "O último carro progride segundo o relógio da missão");
                     foreach (float tempo in new[] { 0f, 4f, 6f, 8f, 54f })
                     {
                         var alvo = Execution.Mensageiro(tempo);

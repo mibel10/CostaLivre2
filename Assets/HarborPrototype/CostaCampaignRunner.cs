@@ -61,6 +61,7 @@ namespace CostaLivre
         private AudioClip enemyShot;
         private GameObject scene;
         private HarborCharacter worldContact;
+        private Transform ultimoCarroAlegorico;
         internal bool ApagaoAtivo => nodeId == "cl2_08" && Active && stageIndex > 0 &&
             Current?.id == "cl2_08";
         private float tentarContatoEm;
@@ -394,7 +395,7 @@ namespace CostaLivre
                     if (aPeNaCampanha && agachadoNaCampanha && alertaNaCampanha == 0 &&
                         CostaCampaignExecution.PatamarDiscreto(node, etapa, out var patamar))
                         return patamar;
-                    if (etapa.anchor == "cais_calado") return CostaCampaignExecution.Mensageiro(elapsed);
+                    if (etapa.anchor == "cais_calado") return CostaCampaignExecution.AreaDeBuscaDoDesfile;
                     if (node.id == "cl2_07" && CostaCampaign.TryPoint(etapa.transfer, out var saida) &&
                         (posicaoDaEscolha - saida).sqrMagnitude < (posicaoDaEscolha - anchor).sqrMagnitude)
                         return saida;
@@ -663,6 +664,8 @@ namespace CostaLivre
                 CostaCampaign.StageType.Photograph => L($"{use} Photograph evidence", $"{use} Fotografar evidência"),
                 CostaCampaign.StageType.DriveGate => stage.vehicleId == CostaVehicle.VentoIndex
                     ? L("Cross in the Vento Corsa", "Cruze no Vento Corsa") : L("Cross by car", "Cruze de carro"),
+                CostaCampaign.StageType.LootCollect when mensageiro =>
+                    L($"{use} Talk to the courier", $"{use} Falar com o mensageiro"),
                 CostaCampaign.StageType.LootCollect when CostaMareDeVirada.Pertence(node.id) ||
                     node.id.StartsWith("cl2_", StringComparison.Ordinal) => $"{use} · {stage.Title}",
                 CostaCampaign.StageType.LootCollect => L($"{use} Collect", $"{use} Recolher"),
@@ -1736,8 +1739,23 @@ namespace CostaLivre
             if (worldContact == null)
             {
                 worldContact = art.Person("Mensageiro", scene.transform, alvo, HarborBlockout.Amber);
+                if (worldContact?.Root == null) return alvo;
                 art.VestirCena(worldContact, "Estafeta", HarborBlockout.Amber);
+                // Pista de silhueta e contraste além da cor da roupa.
+                art.Part(worldContact.Root, PrimitiveType.Cube, "Faixa branca da bolsa",
+                    new Vector3(0f, 1.23f, -.19f), new Vector3(.31f, .065f, .065f), Color.white, false);
             }
+            if (ultimoCarroAlegorico == null)
+            {
+                ultimoCarroAlegorico = new GameObject("Último carro alegórico").transform;
+                ultimoCarroAlegorico.SetParent(scene.transform, false);
+                art.Part(ultimoCarroAlegorico, PrimitiveType.Cube, "Plataforma",
+                    new Vector3(0f, .48f, 0f), new Vector3(1.6f, .65f, 2.6f), HarborBlockout.Mint, false);
+                art.Part(ultimoCarroAlegorico, PrimitiveType.Cylinder, "Lanterna",
+                    new Vector3(0f, 1.26f, 0f), new Vector3(.6f, .47f, .6f), HarborBlockout.Amber, false);
+            }
+            ultimoCarroAlegorico.position = CostaCampaignExecution.CarroAlegoricoDoDesfile(elapsed);
+            if (worldContact?.Root == null) return alvo;
             Vector3 avanco = CostaCampaignExecution.Mensageiro(elapsed + .12f) - alvo;
             bool correndo = avanco.sqrMagnitude > .0001f;
             if (!correndo) avanco = jogador - alvo;
@@ -1860,6 +1878,7 @@ namespace CostaLivre
             pistasMontadas = false;
             worldContact?.Release();
             worldContact = null;
+            ultimoCarroAlegorico = null;
             foreach (Guard guard in guards)
                 if (guard.Character != null)
                     guard.Character.Release();

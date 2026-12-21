@@ -335,7 +335,13 @@ namespace CostaLivre
         }
 
         // Mesma trajetória no relógio da etapa do host, na réplica e no solo.
-        // O cais antigo fica do outro lado do paredão: espere no fim do passeio.
+        // O cais antigo fica do outro lado do paredão: procure no passeio.
+        internal static readonly Vector3 AreaDeBuscaDoDesfile = new(45.5f, .08f, 286f);
+        internal const float DuracaoDoDesfile = 55f;
+
+        internal static Vector3 CarroAlegoricoDoDesfile(float tempo) =>
+            new(42f, .08f, 272f + 26f * Math.Min(1f, Math.Max(0f, tempo) / DuracaoDoDesfile));
+
         internal static readonly Vector3 FimDoPercursoDoMensageiro = new(45.5f, .08f, 295f);
 
         internal static Vector3 Mensageiro(float tempo)

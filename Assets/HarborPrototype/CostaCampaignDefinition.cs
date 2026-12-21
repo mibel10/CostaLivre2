@@ -82,9 +82,9 @@ namespace CostaLivre
 
             CostaCampaign.Stage Desfile()
             {
-                var etapa = Loot("cais_calado", "Catch the courier on the waterfront before the parade ends",
-                    "Alcance o mensageiro na orla antes do fim do desfile");
-                etapa.timeLimit = 55f; // só começa depois de falar com Lia
+                var etapa = Loot("cais_calado", "Find the amber jacket with a white stripe before the last float",
+                    "Ache a jaqueta âmbar com faixa branca antes do último carro alegórico");
+                etapa.timeLimit = CostaCampaignExecution.DuracaoDoDesfile; // começa depois de falar com Lia
                 return etapa;
             }
 

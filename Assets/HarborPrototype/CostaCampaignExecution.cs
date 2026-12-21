@@ -317,6 +317,13 @@ namespace CostaLivre
         internal static bool PodeCopiarLista(Vector3 ator, Vector3 ponto, bool aPe, bool agachado, int procurado) =>
             EntradaDiscreta(ator, ponto, aPe, agachado, procurado, true, false, 2.2f) == EstadoFurtivo.Pronto;
 
+        internal static bool SaidaDiscretaDoHotel(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
+            no?.id == "cl2_11" && etapa?.type == CostaCampaign.StageType.EscapePolice;
+
+        internal static bool ChegouDiscretoARedacao(Vector3 posicao, bool aPe, int alerta) =>
+            aPe && alerta == 0 && Point(posicao) && CostaCampaign.TryPoint("press", out var redacao) &&
+            CostaJobs.Near(posicao, redacao, 4.5f) && Math.Abs(posicao.y - redacao.y) <= 1.5f;
+
         internal static bool PericiaDaPraia(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
             no?.id == CostaCampaignDefinition.MareDeTinta && etapa?.anchor == "praia" &&
             etapa.type == CostaCampaign.StageType.LootCollect;
@@ -639,6 +646,14 @@ namespace CostaLivre
                         (escoltaConcluida || !CostaCampaign.EmbarqueDaHistoria(node.id, out _))) FinishStage();
                     break;
                 case CostaCampaign.StageType.EscapePolice:
+                    if (SaidaDiscretaDoHotel(node, stage))
+                    {
+                        // Não dê estrelas só porque a etapa se chama fuga. Uma
+                        // patrulha já ativa ainda precisa ser despistada.
+                        if (ChegouDiscretoARedacao(actor.Position, actor.Vehicle < 0, actor.Wanted))
+                            FinishStage();
+                        break;
+                    }
                     if (!Data.escapeStarted)
                     {
                         Data.escapeStarted = true;

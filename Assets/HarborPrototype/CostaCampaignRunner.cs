@@ -386,7 +386,8 @@ namespace CostaLivre
                 if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null)
                 {
                     if (stages[idx].type == CostaCampaign.StageType.EscapePolice)
-                        return null;
+                        return CostaCampaignExecution.SaidaDiscretaDoHotel(node, stages[idx]) && alertaNaCampanha == 0 &&
+                            CostaCampaign.TryPoint("press", out var redacao) ? redacao : (Vector3?)null;
                     if (CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
                         anchor = stagePoint;
                     if (node.id == "cl2_10" && idx <= 1 && CostaTraffic.Current?.Incident is { } fluxo &&
@@ -512,6 +513,9 @@ namespace CostaLivre
             if (node.id == "cl2_10" && !complete && clampedStage == 1 && CurrentVehicle?.Invoke() >= 0)
                 return L("Get out beside the escort and collect the manifest",
                     "Desça junto à escolta e recolha o manifesto");
+            if (!complete && CostaCampaignExecution.SaidaDiscretaDoHotel(node, currentStage) && alertaNaCampanha > 0)
+                return L("Lose the active patrol before entering the press office",
+                    "Despiste a patrulha antes de chegar à redação");
             int segundos = !complete && currentStage?.timeLimit > 0f
                 ? Mathf.CeilToInt(Mathf.Max(0f, currentStage.timeLimit - elapsed)) : -1;
             if (cachedStatus != null && segundos == segundosExibidos && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
@@ -1068,6 +1072,12 @@ namespace CostaLivre
                     }
                     break;
                 case CostaCampaign.StageType.EscapePolice:
+                    if (CostaCampaignExecution.SaidaDiscretaDoHotel(node, stage))
+                    {
+                        if (CostaCampaignExecution.ChegouDiscretoARedacao(player, !driving, wanted))
+                            CompleteStage();
+                        break;
+                    }
                     if (!escapeStarted)
                     {
                         escapeStarted = true;

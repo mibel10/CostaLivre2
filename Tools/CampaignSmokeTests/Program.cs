@@ -154,6 +154,28 @@ static class Program
         }
         Check(no.stages[rota.Data.stage].terminal && rota.Data.stage == 4 &&
             progresso.decisions.Length == 0 && progresso.flags == 0, "Rota discreta ainda exige a etapa do terminal e não cria prêmio");
+
+        for (int etapa = 4; etapa <= 6; ++etapa)
+        {
+            Check(Campaign.StagePoint(no, no.stages[etapa], out var ponto), "Marco de saída do hotel existe");
+            Tick(rota, progresso, APe(ponto, true), true);
+            Check(rota.Data.stage == etapa + 1, "A rota discreta ainda exige terminal, porta de serviço e redação");
+        }
+        Check(Campaign.TryPoint("press", out var redacao), "Redação tem ponto confirmado");
+        var antesDaFuga = rota.Data.Copy();
+        int novosAlertas = 0;
+        void Fechar(Execution exec, Execution.Observation observacao) =>
+            exec.Step(observacao, progresso, .1f, false, p => p, (_, _) => true, _ => novosAlertas++);
+        Fechar(rota, Actor(redacao, 4));
+        Fechar(rota, APe(redacao + Vector3.up * 3.3f, true));
+        Fechar(rota, APe(redacao, true, 1));
+        Check(rota.Data.stage == 7 && novosAlertas == 0, "Na saída, não vale estar no carro, no andar errado ou com alerta ativo");
+        Fechar(rota, APe(redacao, true));
+        Check(rota.Data.stage == 8 && novosAlertas == 0, "Após perder alerta real, finaliza sem fabricar outra perseguição");
+        var retomada = new Execution(no, antesDaFuga);
+        Fechar(retomada, APe(redacao, false));
+        Check(retomada.Data.stage == 8 && novosAlertas == 0,
+            "Checkpoint anterior da fuga preserva o índice e conclui sem nunca ganhar estrelas");
     }
 
     static void TestarFechamento(Campaign campanha)

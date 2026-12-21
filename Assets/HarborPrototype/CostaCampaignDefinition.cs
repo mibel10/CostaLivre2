@@ -123,6 +123,14 @@ namespace CostaLivre
             }
 
             CostaCampaign.Stage Fuga(int nivel) => Escape(nivel, "Lose the pursuit", "Despiste a perseguição");
+            CostaCampaign.Stage FecharHotel()
+            {
+                var etapa = Escape(2, "Reach the press safely without drawing attention",
+                    "Chegue a salvo à redação sem chamar atenção");
+                etapa.anchor = "press"; // índice idêntico à fuga nos checkpoints anteriores
+                return etapa;
+            }
+
             CostaCampaign.Node Capitulo(int n, string destino, string en, string pt, string voz,
                 string falaEn, string falaPt, params CostaCampaign.Stage[] percurso)
             {
@@ -260,7 +268,8 @@ namespace CostaLivre
                     Inserida(VigiaDoHotel("corredor_hotel", "patamar_hotel_6", "Get past the guards on floor 5", "Passe pelos seguranças do quinto andar")),
                     Terminal("terminal_hotel", "Hack the VIP terminal on floor 7", "Hackeie o terminal da suíte VIP no sétimo andar"),
                     Inserida(Reach("fundos_hotel", "Leave through the service door", "Saia pela porta de serviço do hotel")),
-                    Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),
+                    Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"),
+                    FecharHotel()),
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
                     Proteger(Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"), "Testemunha"),

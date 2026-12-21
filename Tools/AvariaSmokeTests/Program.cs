@@ -173,20 +173,43 @@ foreach (int lado in new[] { -1, 1 })
     Check(CostaDanoVeicular.LadoDaAvaria(lado, -lado, .05f, .42f) == -lado,
         "nova colisão dominante passa a localizar o amassado");
 }
+// Casos de regressão: raspão, contato sem ponto, incêndio verdadeiro e evacuação.
 for (int blindagem = 0; blindagem <= 3; blindagem++)
 {
-    float extrema = 28f + 5f * blindagem, grave = 18f + 2f * blindagem;
-    Check(!CostaDanoVeicular.Incendeia(extrema - .01f, 0f, 0f, blindagem) &&
-        CostaDanoVeicular.Incendeia(extrema, 0f, 0f, blindagem),
-        "batida extrema pode incendiar mesmo lataria intacta");
+    float extrema = 36f + 5f * blindagem, grave = 25f + 2f * blindagem;
+    Check(!CostaDanoVeicular.Incendeia(extrema - .01f, .4f, 0f, blindagem) &&
+        !CostaDanoVeicular.Incendeia(extrema, .399f, 0f, blindagem) &&
+        CostaDanoVeicular.Incendeia(extrema, .4f, 0f, blindagem),
+        "incêndio extremo exige batida real e avaria");
     Check(!CostaDanoVeicular.Incendeia(grave - .01f, 1f, 1f, blindagem) &&
-        !CostaDanoVeicular.Incendeia(grave, .819f, .819f, blindagem),
+        !CostaDanoVeicular.Incendeia(grave, .899f, .899f, blindagem),
         "batida grave precisa atingir os dois limiares");
-    Check(CostaDanoVeicular.Incendeia(grave, .82f, .1f, blindagem) &&
-        CostaDanoVeicular.Incendeia(grave, .1f, .82f, blindagem),
+    Check(CostaDanoVeicular.Incendeia(grave, .9f, .1f, blindagem) &&
+        CostaDanoVeicular.Incendeia(grave, .1f, .9f, blindagem),
         "lataria danificada na frente ou atrás conta igualmente");
+    for (int i = 0; i <= 240; i++)
+        Check(!CostaDanoVeicular.Incendeia(i / 10f, 1f, 1f, blindagem),
+            "batida leve não incendia mesmo carro já amassado");
 }
 Check(!CostaDanoVeicular.Incendeia(float.PositiveInfinity, 1f, 1f, 0) &&
-    !CostaDanoVeicular.Incendeia(30f, .9f, float.NaN, 0),
+    !CostaDanoVeicular.Incendeia(39f, .9f, float.NaN, 0),
     "fogo ignora impacto ou dano inválido");
+Check(!CostaDanoVeicular.ContatoConfirmado(0f, 0f) &&
+      CostaDanoVeicular.ContatoConfirmado(0f, 4f) &&
+      CostaDanoVeicular.ContatoConfirmado(.15f, 0f) &&
+      !CostaDanoVeicular.ContatoConfirmado(float.NaN, 4f),
+      "um veículo sobreposto sem ponto não recebe um impacto fantasma");
+Check(CostaDanoVeicular.AvisoDeIncendioSegundos == 5f,
+      "motorista tem uma janela de aviso antes da explosão");
+for (int vida = 0; vida <= 200; ++vida)
+{
+    int dano = CostaDanoVeicular.DanoAoEvacuar(vida);
+    Check(dano >= 0 && dano <= 30 && vida - dano >= Math.Min(1, vida),
+        "evacuação não mata nem ressuscita ocupante");
+}
+Check(CostaDanoVeicular.DanoExpostoAoRedor(0f, true) == 24 &&
+      CostaDanoVeicular.DanoExpostoAoRedor(9f, true) == 12 &&
+      CostaDanoVeicular.DanoExpostoAoRedor(36f, true) == 0 &&
+      CostaDanoVeicular.DanoExpostoAoRedor(4f, false) == 0,
+      "dano externo atenua com a distância e respeita cobertura");
 Console.WriteLine($"{n - deContato} verificações Dia 26: impacto relativo, dominância, dano, blindagem e zona de avaria.");

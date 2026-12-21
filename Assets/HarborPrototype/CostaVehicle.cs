@@ -1564,10 +1564,12 @@ namespace CostaLivre
                             out Vector3 tangent);
                         distance = primeiro.Livre;
                         if (acrobacias && !IsBike && primeiro.Normal >= 16f &&
+                            CostaDanoVeicular.ContatoConfirmado(hit.distance, hit.point.sqrMagnitude) &&
                             Mathf.Abs(Vector3.Dot(hit.normal, Root.right)) > .54f)
                             ComecarCapotamento(Mathf.Sign(Vector3.Dot(hit.normal, Root.right)));
                         float final = primeiro.Saida;
                         float intensidade = primeiro.Normal;
+                        float distanciaDoImpacto = hit.distance;
                         Vector3 centroNaBatida = center + direction * hit.distance;
                         DriveObstacle = hit.collider;
                         ImpactDirection = direction;
@@ -1597,6 +1599,7 @@ namespace CostaLivre
                                     ImpactNormal = segundo.normal;
                                     ImpactSpeed = primeiro.Saida;
                                     ImpactNormalSpeed = intensidade = colisao.Normal;
+                                    distanciaDoImpacto = segundo.distance;
                                     centroNaBatida = quina + tangent * segundo.distance;
                                 }
                             }
@@ -1612,10 +1615,10 @@ namespace CostaLivre
 
                         // Um contato já sobreposto pode vir sem ponto nem
                         // normal útil. Pare sem disparar efeitos na origem do mapa.
-                        if (hit.distance <= .00001f && hit.point.sqrMagnitude < .000001f && intensidade <= 0f)
+                        if (!CostaDanoVeicular.ContatoConfirmado(distanciaDoImpacto, ImpactPoint.sqrMagnitude))
                         {
                             DriveObstacle = null;
-                            ImpactSpeed = ImpactNormalSpeed = 0f;
+                            intensidade = ImpactSpeed = ImpactNormalSpeed = 0f;
                         }
                         if (intensidade > 4f)
                         {
@@ -1773,10 +1776,8 @@ namespace CostaLivre
         private float grau;
         private CostaRampas.Voo vooDaRampa;
         internal bool PousoPendente { get; private set; }
-        private const float JanelaDeRecuperacao = 3f;
         private float tombo, sentidoDoTombo, capotadoHa;
-        internal bool AcrobaciaPendente => PousoPendente ||
-            (sentidoDoTombo != 0f && capotadoHa < JanelaDeRecuperacao);
+        internal bool AcrobaciaPendente => PousoPendente || sentidoDoTombo != 0f;
         internal float GrauVisual { get; private set; }
 
         internal void ApresentarAcrobacias(float arfagem, float giro, float empinada) =>
@@ -1823,8 +1824,7 @@ namespace CostaLivre
                 {
                     capotadoHa += dt;
                     speed = Mathf.MoveTowards(speed, 0f, 22f * dt);
-                    if (capotadoHa >= JanelaDeRecuperacao) AvaliarIncendioPorImpacto(28f);
-                    if (capotadoHa < JanelaDeRecuperacao && Mathf.Abs(direcao) > .65f && Speed < 1f)
+                    if (!Wrecked && !FuelBurning && Mathf.Abs(direcao) > .65f && Speed < 1f)
                     {
                         tombo = 0f;
                         sentidoDoTombo = 0f;

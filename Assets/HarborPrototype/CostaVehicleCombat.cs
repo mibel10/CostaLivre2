@@ -10,6 +10,8 @@ namespace CostaLivre
         private Renderer reflexoRetrovisorEsquerdo, reflexoRetrovisorDireito;
         private readonly Material luzDeAvaria;
         private Transform fuelFlame;
+        private static Material materialDoIncendio;
+        private bool explosaoApresentada;
         private int fuelTankDamage;
         internal void FaiscasDoAro(CostaEffects efeitos)
         {
@@ -38,7 +40,7 @@ namespace CostaLivre
             if (FuelBurning || Wrecked || !CostaDanoVeicular.Incendeia(velocidadeNormal, frente, tras, blindagem))
                 return;
             FuelBurning = true;
-            FuelBurnTimer = 2.5f;
+            FuelBurnTimer = CostaDanoVeicular.AvisoDeIncendioSegundos;
             EnsureFuelFlame(true);
         }
 
@@ -178,7 +180,7 @@ namespace CostaLivre
                 if (fuelTankDamage >= 35)
                 {
                     FuelBurning = true;
-                    FuelBurnTimer = 2.5f;
+                    FuelBurnTimer = CostaDanoVeicular.AvisoDeIncendioSegundos;
                     EnsureFuelFlame(true);
                     effects?.PlayAt(CostaEffects.Cue.Alert, worldHitPoint, 0.6f);
                     partHit = L("Fuel tank leaking fire! Get clear!", "Tanque em chamas! Afaste-se!");
@@ -195,12 +197,8 @@ namespace CostaLivre
             if (!FuelBurning)
                 return false;
 
-            FuelBurnTimer -= dt;
-            if (fuelFlame != null)
-            {
-                float pulse = 0.85f + Mathf.Sin(Time.time * 28f) * 0.25f;
-                fuelFlame.localScale = new Vector3(0.42f * pulse, 0.62f * pulse, 0.42f * pulse);
-            }
+            if (!(dt > 0f) || !float.IsFinite(dt)) return false;
+            FuelBurnTimer -= Mathf.Min(.25f, dt);
 
             if (FuelBurnTimer <= 0f)
             {
@@ -208,9 +206,9 @@ namespace CostaLivre
                 Wrecked = true;
                 speed = 0f;
                 slip = 0f;
-                EnsureFuelFlame(false);
+                EnsureFuelFlame(true);
                 SetDamage(Vector2.one);
-                effects?.Explosion(Root.position + Vector3.up * 0.85f);
+                ApresentarExplosaoVeicular(effects);
                 explodedNow = true;
                 return true;
             }
@@ -234,24 +232,24 @@ namespace CostaLivre
                 if (brokeMore)
                     effects?.PlayAt(CostaEffects.Cue.Glass, Root.position + Vector3.up * 1.1f, 0.5f);
             }
-            if (fuelBurning != FuelBurning)
+            fuelBurning &= !wrecked;
+            if (fuelBurning != FuelBurning || wrecked != Wrecked)
             {
+                bool destruiu = wrecked && !Wrecked;
                 FuelBurning = fuelBurning;
-                if (fuelBurning) FuelBurnTimer = 2.5f;
-                EnsureFuelFlame(fuelBurning);
+                FuelBurnTimer = fuelBurning ? CostaDanoVeicular.AvisoDeIncendioSegundos : 0f;
+                Wrecked = wrecked;
+                EnsureFuelFlame(FuelBurning || Wrecked);
+                if (destruiu)
+                {
+                    speed = slip = 0f;
+                    SetDamage(Vector2.one);
+                }
             }
-            if (wrecked && !Wrecked)
-            {
-                Wrecked = true;
-                speed = 0f;
-                EnsureFuelFlame(false);
-                SetDamage(Vector2.one);
-                effects?.Explosion(Root.position + Vector3.up * 0.85f);
-            }
-            else if (!wrecked && Wrecked)
-            {
-                Wrecked = false;
-            }
+            // O objeto do anfitrião já pode estar destruído pela simulação, que
+            // roda sem áudio. Apresente a explosão uma vez também nessa vista.
+            if (Wrecked) ApresentarExplosaoVeicular(effects);
+            else explosaoApresentada = false;
         }
 
         internal void ResetCombat()
@@ -262,6 +260,7 @@ namespace CostaLivre
             FuelBurnTimer = 0f;
             Wrecked = false;
             fuelTankDamage = 0;
+            explosaoApresentada = false;
             EnsureFuelFlame(false);
             for (int i = 0; i < wheels.Length; i++)
                 ApplyWheelVisual(i, false);
@@ -313,32 +312,94 @@ namespace CostaLivre
             }
         }
 
+        private void ApresentarExplosaoVeicular(CostaEffects efeitos)
+        {
+            if (efeitos == null || explosaoApresentada) return;
+            explosaoApresentada = true;
+            efeitos.Explosion(Root.position + Vector3.up * .85f);
+        }
+
         private void EnsureFuelFlame(bool active)
         {
             if (!active)
             {
-                if (fuelFlame != null)
-                    fuelFlame.gameObject.SetActive(false);
+                if (fuelFlame != null) fuelFlame.gameObject.SetActive(false);
                 return;
             }
             if (fuelFlame == null)
             {
-                GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.name = "FuelLeakFlame";
-                if (go.TryGetComponent<Collider>(out var colisao))
-                {
-                    colisao.enabled = false;
-                    Object.Destroy(colisao);
-                }
-                go.transform.SetParent(shell, false);
-                go.transform.localPosition = IsBike ? new Vector3(0f, 0.65f, 0f) : new Vector3(-0.88f, 0.56f, -1.55f);
-                Renderer r = go.GetComponent<Renderer>();
-                r.sharedMaterial = luzDeAvaria;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
+                var go = new GameObject("Incêndio visível do veículo");
+                go.SetActive(false);
+                go.transform.SetParent(Root, false); // Jamais vira para o chão com a carroceria.
+                go.transform.localPosition = IsBike ? new(0f, .93f, .21f) : new(0f, 1.21f, .8f);
                 fuelFlame = go.transform;
+                if (materialDoIncendio == null)
+                {
+                    var shader = Resources.Load<Shader>("Harbor/ImpactParticle");
+                    if (shader != null && shader.isSupported)
+                        materialDoIncendio = new Material(shader) { name = "Costa: fogo e fumaça" };
+                }
+                if (materialDoIncendio != null)
+                {
+                    CriarParticulasDoIncendio(fumaca: false);
+                    CriarParticulasDoIncendio(fumaca: true);
+                }
+                else
+                {
+                    var brasa = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    if (brasa.TryGetComponent<Collider>(out var collider))
+                    {
+                        collider.enabled = false;
+                        Object.Destroy(collider);
+                    }
+                    brasa.transform.SetParent(fuelFlame, false);
+                    brasa.transform.localScale = new(.54f, .92f, .54f);
+                    brasa.GetComponent<Renderer>().sharedMaterial = luzDeAvaria;
+                }
             }
             fuelFlame.gameObject.SetActive(true);
+        }
+
+        private void CriarParticulasDoIncendio(bool fumaca)
+        {
+            var obj = new GameObject(fumaca ? "Fumaça da avaria" : "Chamas da avaria");
+            obj.transform.SetParent(fuelFlame, false);
+            obj.transform.localPosition = Vector3.up * (fumaca ? .34f : .05f);
+            var system = obj.AddComponent<ParticleSystem>();
+            var main = system.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.cullingMode = ParticleSystemCullingMode.Pause;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = fumaca ? 12 : 18;
+            main.startLifetime = fumaca ? new(1.2f, 1.8f) : new(.48f, .82f);
+            main.startSpeed = 0f;
+            main.gravityModifier = fumaca ? -.18f : -.35f;
+            main.startSize = fumaca ? new(.36f, .65f) : new(.34f, .72f);
+            main.startColor = fumaca
+                ? new(new Color(.11f, .13f, .16f, .78f), new Color(.25f, .23f, .22f, .86f))
+                : new(new Color(1f, .24f, .065f, .95f), new Color(1f, .77f, .19f, .98f));
+            var emission = system.emission;
+            emission.rateOverTime = fumaca ? 7f : 17f;
+            var shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = fumaca ? .24f : .32f;
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                new[] { new GradientAlphaKey(.85f, 0), new GradientAlphaKey(1f, .2f), new GradientAlphaKey(0f, 1) });
+            var cores = system.colorOverLifetime;
+            cores.enabled = true;
+            cores.color = new ParticleSystem.MinMaxGradient(fade);
+            var volumes = system.sizeOverLifetime;
+            volumes.enabled = true;
+            volumes.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, fumaca ? .65f : 1f, 1f, fumaca ? 2.4f : .35f));
+            var visual = obj.GetComponent<ParticleSystemRenderer>();
+            visual.sharedMaterial = materialDoIncendio;
+            visual.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            visual.receiveShadows = false;
+            var props = new MaterialPropertyBlock();
+            props.SetFloat("_CostaForma", 2f);
+            visual.SetPropertyBlock(props);
         }
 
         private static int CountBits(int mask)

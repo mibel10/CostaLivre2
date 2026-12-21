@@ -221,6 +221,8 @@ namespace CostaLivre
             }
             livingWorld?.ReagirAVeiculo(veiculo);
             VistaCarroP2(veiculo);
+            if (veiculo.FuelBurning && Time.unscaledTime >= avisoProfissaoP2Ate)
+                AvisarProfissaoP2(L("Car on fire! Get out.", "Carro pegando fogo! Saia do veículo."));
 
             bool usar = !suspenso && secondPad.buttonWest.wasPressedThisFrame;
             if (AtualizarProfissaoP2(delta, usar, apoiado: false) || !usar) return;

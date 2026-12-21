@@ -777,6 +777,14 @@ namespace CostaLivre
             effects.PlayShot(shotClip, origem, .36f);
             if (!protegido && agora >= proximoImpacto && Random.value < (veiculo != null ? .24f : .42f))
             {
+                // Reconhecer a silhueta não permite acertar quem está atrás do
+                // primeiro vidro intacto. A próxima rajada ainda pode ferir.
+                if (veiculo != null && !veiculo.IsBike && veiculo.GlassMask == 0)
+                {
+                    veiculo.QuebrarJanelaDoCondutor(effects);
+                    proximoImpacto = agora + 1.15f;
+                    return;
+                }
                 DamageThisFrame = nivel >= 4 ? 8 : 6;
                 DamageSource = origem;
                 proximoImpacto = agora + .28f;

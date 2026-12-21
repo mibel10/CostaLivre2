@@ -2116,7 +2116,10 @@ namespace CostaLivre
                     vehicle.fuelBurning = sceneVehicles[i].FuelBurning;
                     vehicle.wrecked = sceneVehicles[i].Wrecked;
                     if (exploded)
+                    {
+                        vehicle.frontDamage = vehicle.rearDamage = 1f;
                         DesembarcarAposIncendio(i, now);
+                    }
                 }
                 if (vehicle.driver != 0 || Mathf.Abs(vehicle.speed) < 0.05f || EstaRebocado21(i))
                     continue;
@@ -3475,7 +3478,7 @@ namespace CostaLivre
                     acceptedPoint.y = car.pos.y;
                 if (!HostUsesChaosRounds && Mathf.Abs(car.capotamento) >= 120f)
                 {
-                    if (pose.pedirDesvirar && car.tempoCapotado < 3f && Mathf.Abs(car.speed) < 1f)
+                    if (pose.pedirDesvirar && !car.fuelBurning && !car.wrecked && Mathf.Abs(car.speed) < 1f)
                         car.capotamento = car.sentidoTombo = car.tempoCapotado = 0f;
                     else
                     {
@@ -3645,7 +3648,8 @@ namespace CostaLivre
         private void ContatoFisico(int origem, Vector3 velocidade, RaycastHit contato, float agora)
         {
             if (!Hosting || contato.collider == null || !PosicaoFinita(contato.point) ||
-                !PosicaoFinita(contato.normal) || contato.normal.sqrMagnitude < .5f) return;
+                !PosicaoFinita(contato.normal) || contato.normal.sqrMagnitude < .5f ||
+                !CostaDanoVeicular.ContatoConfirmado(contato.distance, contato.point.sqrMagnitude)) return;
             int destino = -1;
             Vector3 velocidadeAlvo = default;
             for (int i = 0; i < sceneVehicles.Length; ++i)

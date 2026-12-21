@@ -3799,6 +3799,8 @@ namespace CostaLivre
                     return;
             }
             bool pendingVehicleSync = false;
+            if (car?.FuelBurning == true)
+                ShowWorldNotice(L("Car on fire! Get out.", "Carro pegando fogo! Saia do veículo."));
             if (!session.Online)
             {
                 robberies.AplicarSaquePersistido(jobs);
@@ -3830,12 +3832,21 @@ namespace CostaLivre
                             ApplyVehiclePresentation();
                             grounded = true;
                             verticalSpeed = -2.3f;
-                            encounter.TakeDamage(45);
+                            encounter.TakeDamage(CostaDanoVeicular.DanoAoEvacuar(encounter.Health));
                             ShowWorldNotice(L("Vehicle exploded!", "O veículo explodiu!"));
                         }
-                        else if ((veiculo.Root.position - player.transform.position).sqrMagnitude < 10f * 10f)
+                        else if (car == null || car.IsBike)
                         {
-                            encounter.TakeDamage(30);
+                            Vector3 centro = veiculo.Root.position + Vector3.up * 1.16f;
+                            Vector3 alvo = player.transform.position + Vector3.up * .95f;
+                            float distancia2 = (centro - alvo).sqrMagnitude;
+                            if (distancia2 < 36f && !Physics.Linecast(centro, alvo,
+                                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                            {
+                                int dano = CostaDanoVeicular.DanoExpostoAoRedor(distancia2, linhaLivre: true);
+                                encounter.TakeDamage(dano);
+                                effects.CombatFeedback(centro, dano);
+                            }
                         }
                     }
                 }

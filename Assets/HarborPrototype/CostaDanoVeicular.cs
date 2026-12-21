@@ -26,13 +26,32 @@ namespace CostaLivre
             return incremento >= minimo ? novo : existente;
         }
 
+        internal const float AvisoDeIncendioSegundos = 5f;
+        internal const int MaxDanoAoEvacuar = 30;
+
+        internal static int DanoAoEvacuar(int vida) =>
+            vida <= 1 ? 0 : Math.Min(MaxDanoAoEvacuar, vida - 1);
+
+        internal static int DanoExpostoAoRedor(float distancia2, bool linhaLivre)
+        {
+            if (!linhaLivre || !(distancia2 >= 0f && distancia2 < 36f)) return 0;
+            return (int)Math.Ceiling(24f * (1f - (float)Math.Sqrt(distancia2) / 6f));
+        }
+
+        // BoxCast já sobreposto pode devolver ponto zero mesmo com uma normal
+        // oposta ao movimento. Ainda bloqueia o carro, mas não prova impacto.
+        internal static bool ContatoConfirmado(float distancia, float pontoAoQuadrado) =>
+            float.IsFinite(distancia) && float.IsFinite(pontoAoQuadrado) &&
+            (distancia > .00001f || distancia >= 0f && pontoAoQuadrado >= .000001f);
+
         internal static bool Incendeia(float velocidadeNormal, float frente, float tras, int blindagem)
         {
             if (!float.IsFinite(velocidadeNormal) || !float.IsFinite(frente) || !float.IsFinite(tras))
                 return false;
             blindagem = Math.Clamp(blindagem, 0, 3);
-            return velocidadeNormal >= 28f + blindagem * 5f ||
-                velocidadeNormal >= 18f + blindagem * 2f && Math.Max(frente, tras) >= .82f;
+            float dano = Math.Max(frente, tras);
+            return velocidadeNormal >= 36f + blindagem * 5f && dano >= .40f ||
+                velocidadeNormal >= 25f + blindagem * 2f && dano >= .90f;
         }
     }
 }

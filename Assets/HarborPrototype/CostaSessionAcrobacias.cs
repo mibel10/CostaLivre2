@@ -50,11 +50,6 @@ namespace CostaLivre
                 carro.capotamento = Mathf.MoveTowards(carro.capotamento, carro.sentidoTombo * 180f, dt * 210f);
                 if (Mathf.Abs(carro.capotamento) >= 120f)
                     carro.speed = Mathf.MoveTowards(carro.speed, 0f, 25f * dt);
-                if (Mathf.Abs(carro.capotamento) >= 179f)
-                {
-                    carro.tempoCapotado += dt;
-                    if (carro.tempoCapotado >= 3f) modelo.AvaliarIncendioPorImpacto(28f);
-                }
             }
             bool empinar = modelo.IsBike && carro.driver != 0 && carro.pediuGrau && carro.speed > 3f && !carro.wrecked;
             carro.grau = Mathf.MoveTowards(carro.grau, empinar ? 30f : 0f, dt * 110f);
@@ -131,7 +126,7 @@ namespace CostaLivre
                 pose.standing = true;
                 pose.moving = pose.running = pose.aiming = pose.crouched = pose.boosting = pose.braking = false;
                 pose.bikeLean = 0;
-                pose.health = Mathf.Max(1, pose.health - 45);
+                pose.health -= CostaDanoVeicular.DanoAoEvacuar(pose.health);
                 pose.revision++;
                 ocupante.LastPose = agora;
             }

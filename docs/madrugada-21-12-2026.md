@@ -22,3 +22,9 @@
 - Café da Praça âmbar, Áurea em creme e latão, Santa Luz Informática em branco azulado. A mudança entra em rampa no começo da noite enquanto o local está em atividade, só na luminária da frente do térreo. A cor diurna, o fundo, os interruptores, a intensidade e a regra de abertura ficam inalterados.
 - Reutiliza iluminação, materiais, malhas e texturas. Acrescenta 1.601 bytes de código rastreado aos 2.455 arquivos de Assets, Packages e ProjectSettings (acumulado de +3.861 bytes ante a base). Não mede tamanho do pacote.
 - Windows, Linux, Android, Xbox GameCore e UWP compilaram com referências; 1.265 GUIDs válidos; 457.889 verificações de regras de luz em bancada, incluindo 3.346 novas sobre as vitrines. A cena ainda não foi renderizada para comparação.
+
+## 00h BRT · Relevo das calçadas molhadas
+
+- Placas da calçada agora escurecem com a água absorvida antes de ficarem lisas e refletivas. Dá contraste durante a garoa sem apagar o grão nem transformar a calçada em espelho; a aparência seca e os limites sob chuva forte continuam os mesmos.
+- Usa os mesmos mapas de cor/relevo e o mesmo shader. Nada novo para carregar; acresce 613 bytes de código aos 2.455 arquivos monitorados (acumulado de +4.474 bytes ante a base).
+- Cinco perfis compilados com referências, 1.265 GUIDs válidos e 461.009 verificações de regras em bancada, incluindo 3.120 novos estados de calçada. Sem novo pacote ou avaliação visual em Player.

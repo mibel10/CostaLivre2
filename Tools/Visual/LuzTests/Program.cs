@@ -38,6 +38,30 @@ Testar(CostaLuzDetalhe.BrilhoDoVerniz(3, .5f, 1f) == perolada, "repintura perola
 
 bool Cor(Color c) => c.r is > 0 and <= 1 && c.g is > 0 and <= 1 && c.b is > 0 and <= 1 && c.a == 1;
 
+foreach (Color tinta in new[]{Color.white, new Color(.76f, .74f, .69f), new Color(.42f, .46f, .45f)})
+foreach (bool detalhe in new[]{false, true})
+foreach (bool mascara in new[]{false, true})
+{
+    var seco = CostaLuzDetalhe.FilmeDoPasseio(tinta, 0f, mascara, detalhe);
+    var inicioDaGaroa = CostaLuzDetalhe.FilmeDoPasseio(tinta, .37f, mascara, detalhe);
+    var molhado = CostaLuzDetalhe.FilmeDoPasseio(tinta, 1f, mascara, detalhe);
+    Testar(seco.Cor == tinta && seco.Relevo == (detalhe ? .89f : .65f), "calçada seca não muda");
+    Testar(inicioDaGaroa.Cor.grayscale < seco.Cor.grayscale && inicioDaGaroa.Brilho == seco.Brilho &&
+        inicioDaGaroa.Relevo == seco.Relevo, "absorção dá contraste antes do brilho, preserva o grão");
+    Testar(Mathf.Abs(molhado.Brilho - .57f * (mascara ? 1.29f : 1f)) < .000001f &&
+        Mathf.Abs(molhado.Relevo - .43f) < .000001f, "limites antigos preservados");
+    Testar(CostaLuzDetalhe.FilmeDoPasseio(tinta, float.NaN, mascara, detalhe) == seco, "chuva inválida");
+    var anterior = seco;
+    for (int i = 1; i <= 256; ++i)
+    {
+        var atual = CostaLuzDetalhe.FilmeDoPasseio(tinta, i / 256f, mascara, detalhe);
+        Testar(Cor(atual.Cor) && atual.Brilho >= anterior.Brilho && atual.Brilho <= 1f &&
+            atual.Relevo <= anterior.Relevo && atual.Cor.grayscale <= anterior.Cor.grayscale + .000001f,
+            "rampas do piso poroso");
+        anterior = atual;
+    }
+}
+
 var originalVitrine = new Color(.91f, .78f, .62f);
 var tiposVitrine = new[]{ CostaLuzDetalhe.Vitrine.Cafe, CostaLuzDetalhe.Vitrine.Joalheria,
     CostaLuzDetalhe.Vitrine.Informatica };

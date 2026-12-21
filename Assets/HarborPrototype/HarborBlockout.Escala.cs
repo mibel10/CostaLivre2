@@ -97,13 +97,7 @@ namespace CostaLivre
                     Mathf.Lerp(detalhe ? .82f : .64f, .43f, filmeConcreto));
             }
             if (piso == Piso.Passeio)
-            {
-                float drenagem = Mathf.Lerp(.17f, .32f, Mathf.Clamp01(tinta.grayscale));
-                float f = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(drenagem, .94f, chuva));
-                return (Color.Lerp(tinta, tinta * new Color(.72f, .77f, .78f, 1), f),
-                    Mathf.Lerp(.21f, .57f, f) * (mascara ? 1.29f : 1f),
-                    Mathf.Lerp(detalhe ? .89f : .65f, .43f, f));
-            }
+                return CostaLuzDetalhe.FilmeDoPasseio(tinta, chuva, mascara, detalhe);
             if (piso == Piso.Faixa)
             {
                 float f = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.08f, .73f, chuva));

@@ -132,6 +132,21 @@ namespace CostaLivre
             Color.Lerp(new Color(1f, .78f, .59f), new Color(.84f, .93f, 1f),
                 Mathf.Max(Mathf.Clamp01(nuvens), Mathf.InverseLerp(.04f, .46f, alturaSolar)));
 
+        // O piso poroso escurece enquanto ainda se vê bem o grão das placas.
+        // O reflexo mais liso surge só quando se forma um filme acima delas.
+        // Reutiliza os mesmos mapas e o mesmo shader em todos os presets.
+        internal static (Color Cor, float Brilho, float Relevo) FilmeDoPasseio(
+            Color tinta, float agua, bool mascara, bool detalhe)
+        {
+            if (!float.IsFinite(agua)) agua = 0f;
+            float drenagem = Mathf.Lerp(.16f, .29f, Mathf.Clamp01(tinta.grayscale));
+            float absorcao = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(drenagem, .72f, agua));
+            float filme = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(drenagem + .17f, .94f, agua));
+            return (Color.Lerp(tinta, tinta * new Color(.72f, .77f, .78f, 1f), absorcao),
+                Mathf.Lerp(.21f, .57f, filme) * (mascara ? 1.29f : 1f),
+                Mathf.Lerp(detalhe ? .89f : .65f, .43f, filme));
+        }
+
         internal enum Vitrine { Padrao, Cafe, Joalheria, Informatica }
 
         // A luminária frontal determina a leitura da vitrine. Os fundos

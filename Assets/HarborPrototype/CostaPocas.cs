@@ -49,7 +49,6 @@ namespace CostaLivre
             {
                 ponto = default;
                 if (!orla && chuva <= .05f) return false;
-                Vector2 atual = Local(ate), trajeto = Local(de) - atual;
                 float ini = 0f, fim = 1f, desvio = ate.y - centro.y, dy = de.y - ate.y;
                 const float tolerancia = .085f;
                 if (Mathf.Abs(dy) < .0001f)
@@ -64,6 +63,7 @@ namespace CostaLivre
                     if (ini > fim) return false;
                 }
 
+                Vector2 atual = Local(ate), trajeto = Local(de) - atual;
                 // Primeiro o contato mais recente. Só a franja ondulada
                 // requer sondagens extras quando o ponto central não molha.
                 float t = ini;
@@ -123,8 +123,9 @@ namespace CostaLivre
             if (filme <= .13f || malha.Count == 0 || (ate-de).sqrMagnitude > 22f*22f) return false;
             float chuva = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.24f, .95f, filme));
             int fimX = Casa(Mathf.Max(de.x, ate.x)), fimZ = Casa(Mathf.Max(de.z, ate.z));
+            int inicioZ = Casa(Mathf.Min(de.z, ate.z));
             for (int x = Casa(Mathf.Min(de.x, ate.x)); x <= fimX; x++)
-                for (int z = Casa(Mathf.Min(de.z, ate.z)); z <= fimZ; z++)
+                for (int z = inicioZ; z <= fimZ; z++)
                     if (malha.TryGetValue(new Vector2Int(x, z), out var lista))
                         for (int i = 0; i < lista.Count; i++)
                             if (lista[i].Cortou(de, ate, filme, chuva, out ponto)) return true;

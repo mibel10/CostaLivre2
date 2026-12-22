@@ -88,6 +88,7 @@ namespace CostaLivre
         private sealed class Disposicao
         {
             internal LimiteDeToque[] Limites;
+            internal ulong RevisaoDosLimites;
             internal readonly Vector2[] Centros = new Vector2[DefaultCenters.Length];
             internal readonly float[] Tamanhos = new float[DefaultCenters.Length];
             internal readonly float[] Opacidades = new float[DefaultCenters.Length];
@@ -468,6 +469,7 @@ namespace CostaLivre
                     return limite.Area;
                 Rect area = CostaHudLayout.BotaoDeToque(layoutArea, areaDosControles, centro, tamanho, AlturaDoRecorte);
                 limite = new LimiteDeToque { Revisao = revisaoDoRecorte, Centro = centro, Tamanho = tamanho, Area = area };
+                ++disposicao.RevisaoDosLimites;
                 return area;
             }
             Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
@@ -553,25 +555,86 @@ namespace CostaLivre
         private readonly CostaControlesHud.CaixaGuia[] obstaculosDaGuia =
             new CostaControlesHud.CaixaGuia[DefaultCenters.Length];
 
+        private sealed class GuiaMemorizada
+        {
+            internal Rect Area, Cartao;
+            internal float Largura, Altura, Folga;
+            internal Disposicao Disposicao;
+            internal ulong Recorte, Limites;
+            internal uint Mascara;
+            internal bool Achou;
+        }
+
+        private readonly GuiaMemorizada[] guiasMemorizadas = new GuiaMemorizada[2];
+        private int proximaGuiaMemorizada;
+
+        private static bool MesmoNumeroDaGuia(float a, float b) =>
+            BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
+
+        private bool PosicionarGuiaMemorizada(Rect area, float largura, float altura, float folga,
+            int n, Disposicao dispo, uint mascara, bool memorizar, out Rect cartao)
+        {
+            // A revisão é atualizada por Bounds antes de chegar aqui; mesma
+            // máscara e revisão significam os mesmos obstáculos na mesma ordem.
+            if (memorizar)
+            {
+                foreach (GuiaMemorizada guia in guiasMemorizadas)
+                {
+                    if (guia == null || !ReferenceEquals(guia.Disposicao, dispo) ||
+                        guia.Recorte != revisaoDoRecorte || guia.Limites != dispo.RevisaoDosLimites ||
+                        guia.Mascara != mascara ||
+                        !MesmoNumeroDaGuia(guia.Area.x, area.x) || !MesmoNumeroDaGuia(guia.Area.y, area.y) ||
+                        !MesmoNumeroDaGuia(guia.Area.width, area.width) || !MesmoNumeroDaGuia(guia.Area.height, area.height) ||
+                        !MesmoNumeroDaGuia(guia.Largura, largura) || !MesmoNumeroDaGuia(guia.Altura, altura) ||
+                        !MesmoNumeroDaGuia(guia.Folga, folga))
+                        continue;
+                    cartao = guia.Cartao;
+                    return guia.Achou;
+                }
+            }
+
+            bool achou = CostaControlesHud.PosicaoDaGuia(
+                new CostaControlesHud.CaixaGuia(area.x, area.y, area.width, area.height), largura, altura, folga,
+                new ReadOnlySpan<CostaControlesHud.CaixaGuia>(obstaculosDaGuia, 0, n), out var posicao);
+            cartao = new Rect(posicao.X, posicao.Y, posicao.W, posicao.H);
+            if (memorizar)
+            {
+                // Duas medidas guardam o cartão normal e a alternativa compacta.
+                var nova = guiasMemorizadas[proximaGuiaMemorizada] ??= new GuiaMemorizada();
+                proximaGuiaMemorizada ^= 1;
+                nova.Area = area;
+                nova.Cartao = cartao;
+                nova.Largura = largura;
+                nova.Altura = altura;
+                nova.Folga = folga;
+                nova.Disposicao = dispo;
+                nova.Recorte = revisaoDoRecorte;
+                nova.Limites = dispo.RevisaoDosLimites;
+                nova.Mascara = mascara;
+                nova.Achou = achou;
+            }
+            return achou;
+        }
+
         internal bool PosicionarGuia(Rect area, float largura, float altura, float folga,
             bool dirigindo, bool lancha, bool nitro, bool hop, bool reinicioMissao,
             bool passageiro, bool disparoNoVeiculo, out Rect cartao)
         {
             FitLayout();
             int n = 0;
+            uint mascara = 0;
+            Disposicao dispo = DisposicaoAtual(dirigindo && !lancha);
             for (int i = 0; i < DefaultCenters.Length; ++i)
             {
                 if ((!DisponivelNoContexto(i) && !(down[i] && (Control)i == Control.Holster)) ||
                     !Visible(i, dirigindo, false, nitro, hop, lancha, reinicioMissao, passageiro, disparoNoVeiculo))
                     continue;
-                Rect b = Bounds(i, dirigindo && !lancha);
+                Rect b = Bounds(i, dispo);
+                mascara |= 1u << i;
                 obstaculosDaGuia[n++] = new CostaControlesHud.CaixaGuia(b.x, b.y, b.width, b.height);
             }
-            bool achou = CostaControlesHud.PosicaoDaGuia(
-                new CostaControlesHud.CaixaGuia(area.x, area.y, area.width, area.height), largura, altura, folga,
-                new System.ReadOnlySpan<CostaControlesHud.CaixaGuia>(obstaculosDaGuia, 0, n), out var posicao);
-            cartao = new Rect(posicao.X, posicao.Y, posicao.W, posicao.H);
-            return achou;
+            bool memorizar = Android && recorteCalculado && layoutArea.width > 0f && DefaultCenters.Length <= 32;
+            return PosicionarGuiaMemorizada(area, largura, altura, folga, n, dispo, mascara, memorizar, out cartao);
         }
 
         internal bool EspacoLivreParaGuia(Rect candidato, bool dirigindo, bool lancha)

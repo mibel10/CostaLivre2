@@ -393,9 +393,14 @@ namespace CostaLivre
                 if (tela)
                 {
                     art.BatchDecoration(new(px,topo+.06f,z+.104f),new(.091f,.134f,.059f),Marinho);
-                    art.BatchDecoration(new(px,topo+.318f,z+.104f),new(.663f,.41f,.069f),Marinho);
-                    art.BatchDecoration(new(px,topo+.32f,z+.062f),new(.61f,.351f,.019f),
-                        (i&1) == 0 ? Glass : Brisa);
+                    // Alterna widescreen e ultrawide; cada tela cabe no próprio vão.
+                    bool larga = (i & 1) != 0;
+                    float larguraDaTela = Mathf.Min(modulo * .74f, larga ? .75f : .68f);
+                    float alturaDaTela = larguraDaTela * (larga ? 9f / 21f : 9f / 16f);
+                    float centroDaTela = topo + .119f + alturaDaTela * .5f;
+                    art.BatchDecoration(new(px, centroDaTela, z + .104f), new(larguraDaTela, alturaDaTela, .069f), Marinho);
+                    art.BatchDecoration(new(px, centroDaTela, z + .062f),
+                        new(larguraDaTela * .91f, alturaDaTela * .88f, .019f), larga ? Brisa : Glass);
                 }
                 else if (joias)
                 {

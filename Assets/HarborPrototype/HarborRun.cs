@@ -6009,7 +6009,10 @@ namespace CostaLivre
             bool candidatoAnalogico = movePorToque ? CostaTvSettings.CorridaAutomaticaTouch :
                 move.activeControl is UnityEngine.InputSystem.Controls.StickControl && move.activeControl.device is Gamepad;
             // O joystick a fundo ainda permite caminhar com a bandeja nas mãos.
-            bool querCorrer = corridaAPe.Ler(sprintToggled, candidatoAnalogico && !BandejaNasMaos, input.sqrMagnitude, stamina);
+            bool passoLeve = CostaTvSettings.PassoLeve && !aiming && !pursuit && wantedLevel == 0 &&
+                grounded && knockbackTimer <= 0f && Lazer22Livre;
+            bool querCorrer = corridaAPe.Ler(sprintToggled,
+                CostaPassoLeve.CorridaAnalogica(candidatoAnalogico, passoLeve, BandejaNasMaos), input.sqrMagnitude, stamina);
             if (!sliding && TraverseParkour(direction, querCorrer && !crouching && !crouchToggled && stamina > 0,
                 now < jumpBufferedUntil, aiming, step))
                 return;
@@ -6082,6 +6085,8 @@ namespace CostaLivre
             float sprintSpeed = HarborArsenal.SprintSpeed(arsenal.Slot);
             float speed = crouching ? 2f : sprintando ? sprintSpeed :
                 running ? Mathf.Lerp(caminhada, sprintSpeed, .56f * Mathf.InverseLerp(.90f, 1f, input.magnitude)) : caminhada;
+            speed = CostaPassoLeve.Velocidade(speed, passoLeve, grounded, running || sprintToggled, crouching,
+                aiming, rolling, sliding, knockbackTimer > 0f);
             float ritmoDoAliado = !aiming && !crouching ? RitmoDoAliadoPorto : 1f;
             speed *= ritmoDoAliado;
             float landingRecovery = landing > 0 ? landingSeverity * (landing / landingDuration) : 0;

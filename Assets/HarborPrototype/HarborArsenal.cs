@@ -167,13 +167,14 @@ namespace CostaLivre
                 destino[i] = weapons[i].Loaded;
         }
 
-        internal void RestaurarPenteDoReplay(int[] origem, int arma)
+        internal void RestaurarPenteDoReplay(int[] origem, int arma, int armaPesada)
         {
             if (onlineWeapons.HasValue || origem == null) return;
             CancelarRecarga();
             for (int i = 0; i < Mathf.Min(origem.Length, weapons.Length); i++)
                 weapons[i].Loaded = Mathf.Clamp(origem[i], 0, weapons[i].Capacity);
             Select(arma);
+            heavy = IsHeavy(armaPesada) && Owned(armaPesada) ? armaPesada : FirstHeavy();
         }
 
         internal int Loaded => Armed ? Current.Loaded : 0;

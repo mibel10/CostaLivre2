@@ -65,6 +65,14 @@ namespace CostaLivre
             CorridaAutomaticaTouch = !CorridaAutomaticaTouch;
             Salvar(ChaveCorridaTouch, CorridaAutomaticaTouch ? 1 : 0);
         }
+        private const string ChavePassoLeve = "CostaPassoLeveNoModoLivre";
+        internal static bool PassoLeve { get; private set; } = PlayerPrefs.GetInt(ChavePassoLeve, 0) != 0;
+        internal static void MudarPassoLeve()
+        {
+            PassoLeve = !PassoLeve;
+            Salvar(ChavePassoLeve, PassoLeve ? 1 : 0);
+        }
+
         internal static bool AltoContraste { get; private set; } = PlayerPrefs.GetInt(Contraste, 0) == 1;
         internal static bool ContrasteNaTv => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && AltoContraste;
         internal static float MargemXbox(int indice) => .05f + Mathf.Clamp(indice, 0, 4) * .0075f;

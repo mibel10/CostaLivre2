@@ -1598,6 +1598,12 @@ namespace CostaLivre
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
             DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);
+            if (MenuButton(new Rect(x + 478f, y + 220f, 109f, 34f),
+                L("Slow walk*", "Passo leve*"), CostaTvSettings.PassoLeve))
+                CostaTvSettings.MudarPassoLeve();
+            if (CostaTvSettings.PassoLeve)
+                Text(new Rect(x + 205f, y + 259f, 384f, 21f),
+                    L("* Solo Free Roam · Sprint still works", "* Modo Livre solo · Corrida continua normal"), label, Paper);
             DesenharEfeitosAcessiveis(x, y + 311f);
             ControleDePulso(x + 478f, y, L("Shot", "Tiro"), "Disparo", ref vibracaoDisparo);
             ControleDePulso(x + 478f, y + 42f, L("Engine", "Motor"), "Motor", ref vibracaoMotor);

@@ -19,7 +19,7 @@ namespace CostaLivre
         private int replayShots, replayHits, replayDamage;
         private bool replayHitThisShot;
         private readonly int[] penteAntesDoReplay = new int[HarborArsenal.Knife + 1];
-        private int armaAntesDoReplay, vidaAntesDoReplay;
+        private int armaAntesDoReplay, armaPesadaAntesDoReplay, vidaAntesDoReplay;
         private Vector3 posicaoAntesDoReplay;
         private float rumoAntesDoReplay;
         private static string ReplayRecordKey(string node, string field) =>
@@ -682,6 +682,7 @@ namespace CostaLivre
                 return;
             }
             armaAntesDoReplay = arsenal.Slot;
+            armaPesadaAntesDoReplay = arsenal.Heavy;
             arsenal.GuardarPenteDoReplay(penteAntesDoReplay);
             vidaAntesDoReplay = encounter.Health;
             posicaoAntesDoReplay = player.transform.position;
@@ -735,7 +736,7 @@ namespace CostaLivre
             suspendedCampaign = null;
             if (restaurarJogador && IsSinglePlayer && worldReady && encounter != null && player != null)
             {
-                arsenal.RestaurarPenteDoReplay(penteAntesDoReplay, armaAntesDoReplay);
+                arsenal.RestaurarPenteDoReplay(penteAntesDoReplay, armaAntesDoReplay, armaPesadaAntesDoReplay);
                 encounter.RestoreHealth(vidaAntesDoReplay - encounter.Health);
                 StopPursuit();
                 // Só volta ao ponto anterior após confirmar piso e cápsula livres.

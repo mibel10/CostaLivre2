@@ -355,12 +355,20 @@ namespace CostaLivre
                 else bandaSolo.Iniciar(eu, banda.id, Time.unscaledTime);
             }
             GUI.enabled = enabled;
-            if (banda != null && Array.IndexOf(banda.musicos, eu) >= 0 &&
-                CostaUi.Button(new Rect(309, 143, 274, 42), L("Leave band", "Sair da banda"), serviceButton))
+            bool inscrito = banda != null && Array.IndexOf(banda.musicos, eu) >= 0;
+            if (inscrito && CostaUi.Button(new Rect(309, 143, 274, 42), L("Leave band", "Sair da banda"), serviceButton))
             {
                 if (session.Online) session.Request("banda_sair");
                 else bandaSolo.Sair(eu);
             }
+            string aviso = !inscrito
+                ? presentes >= CostaBanda.Instrumentos
+                    ? L("All instruments are taken.", "Todos os instrumentos estão ocupados.")
+                    : L("Choose a free instrument.", "Escolha um instrumento livre.")
+                : palcoAberto > 0 && presentes < 2
+                    ? L($"Musicians: {presentes}/2 to start.", $"Músicos: {presentes}/2 para começar.")
+                    : banda.lider != eu ? L("Waiting for the band leader.", "Aguardando o líder da banda.") : "";
+            if (aviso.Length > 0) menu.GaragemTexto(new Rect(22, 193, 561, 24), aviso);
         }
 
         private string MarcadorDaBanda(int valor, bool contagem = false)

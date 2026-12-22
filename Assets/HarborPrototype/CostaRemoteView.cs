@@ -86,11 +86,18 @@ namespace CostaLivre
             interpolationDelay = Mathf.MoveTowards(interpolationDelay, session.AtrasoVisualRemoto, .10f * delta);
             // A câmera fica estável neste laço, mas pode mudar antes do desenho dos nomes.
             Vector3? posicaoDaCamera = null;
-            GeometryUtility.CalculateFrustumPlanes(camera, viewPlanes);
+            bool planosProntos = false;
+            float dt = Mathf.Max(.001f, delta);
+            float? misturaDeVelocidade = null;
             foreach (CostaSession.Avatar avatar in session.Players)
             {
                 if (avatar.id == session.Local.id || !avatar.playing)
                     continue;
+                if (!planosProntos)
+                {
+                    GeometryUtility.CalculateFrustumPlanes(camera, viewPlanes);
+                    planosProntos = true;
+                }
                 if (!models.TryGetValue(avatar.id, out Rendered model))
                 {
                     if (parked.Count > 0)
@@ -237,6 +244,7 @@ namespace CostaLivre
                     Vector3 before = body.position;
                     var amostra = model.Trilha.Apresentar(instante, interpolationDelay);
                     model.RollClock.Observe(amostra.Rolo, now, !continuous);
+                    float? poseDeRolo = null;
                     Vector3 position = amostra.Pos;
                     Quaternion rotation = Quaternion.Euler(0, amostra.Rumo, 0);
                     if (now < model.BlendStart + model.BlendDuration &&
@@ -247,16 +255,14 @@ namespace CostaLivre
                         rotation = Quaternion.Slerp(model.BlendRotation, rotation, fase);
                     }
                     float jumpPose = amostra.Salto;
-                    float compressao = CostaTravessia.CompressaoRemota(jumpPose, amostra.Compressao);
                     body.SetPositionAndRotation(position, rotation);
                     PlayShot(model, avatar, ouvinte);
                     Vector3 frameMovement = position - before;
                     float metros = continuous ? new Vector2(frameMovement.x, frameMovement.z).magnitude : 0f;
-                    float dt = Mathf.Max(.001f, delta);
                     float velocidade = metros / dt;
                     float distancia2 = (position - ouvinte).sqrMagnitude;
                     bool audivel = continuous && distancia2 < 17f * 17f;
-                    bool onGround = continuous && jumpPose < 0 && model.RollClock.Sample(now) < 0f &&
+                    bool onGround = continuous && jumpPose < 0 && (poseDeRolo ??= model.RollClock.Sample(now)) < 0f &&
                         amostra.Deslize < 0f && avatar.seat < 0 && amostra.Travessia == CostaParkour.Move.None;
                     model.Footfalls.Update(audivel ? effects : null, body, metros,
                         onGround && amostra.Andando, amostra.Correndo, amostra.Agachado, velocidade);
@@ -279,7 +285,7 @@ namespace CostaLivre
                     Vector3 oldVelocity = model.Velocity;
                     float maxMeasured = HarborArsenal.SprintSpeed(avatar.equipped) + 0.75f;
                     Vector3 measured = continuous ? Vector3.ClampMagnitude(frameMovement / dt, maxMeasured) : Vector3.zero;
-                    model.Velocity = Vector3.Lerp(oldVelocity, measured, 1 - Mathf.Exp(-dt * 10f));
+                    model.Velocity = Vector3.Lerp(oldVelocity, measured, misturaDeVelocidade ??= 1 - Mathf.Exp(-dt * 10f));
                     bool inView = InView(position);
                     bool snap = !continuous || !model.WasVisible;
                     model.WasVisible = inView;
@@ -300,7 +306,7 @@ namespace CostaLivre
                     else if (model.Cabo != null) model.Cabo.enabled = false;
                     CostaGrapple.MostrarRastro(ref model.Rastro, model.Body.Root, mao, amostra.Travessia == CostaParkour.Move.Dash);
                     if (amostra.Travessia is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun or CostaParkour.Move.WallClimb &&
-                        amostra.Deslize < 0f && model.RollClock.Sample(now) < 0f)
+                        amostra.Deslize < 0f && (poseDeRolo ??= model.RollClock.Sample(now)) < 0f)
                     {
                         model.ActiveWeapon?.SetActive(false);
                         model.Body.PoseParkour(amostra.Travessia, amostra.PontoTravessia, amostra.FaseTravessia, snap);
@@ -327,7 +333,7 @@ namespace CostaLivre
                         model.Body.PoseSlide(amostra.Deslize);
                         continue;
                     }
-                    float rollPose = model.RollClock.Sample(now);
+                    float rollPose = poseDeRolo ??= model.RollClock.Sample(now);
                     if (rollPose >= 0f)
                         model.Body.Animate(HarborCharacter.Motion.Roll, progress: rollPose, snap: snap);
                     else if (jumpPose >= 0f)
@@ -346,6 +352,7 @@ namespace CostaLivre
                         model.Body.PassoRemoto(amostra.Andando, amostra.Correndo, amostra.Agachado,
                             metros, velocidade, gait * pace, snap, model.Footfalls.Ciclo);
                     }
+                    float compressao = CostaTravessia.CompressaoRemota(jumpPose, amostra.Compressao);
                     bool grounded = jumpPose < 0 || jumpPose >= CostaTravessia.Contato;
                     grounded = grounded && rollPose < 0;
                     if (grounded)

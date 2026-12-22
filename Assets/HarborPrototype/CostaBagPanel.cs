@@ -17,7 +17,10 @@ namespace CostaLivre
         private GUIStyle cifra;
 
         private readonly CostaItemPreview preview;
-        private readonly int[] order = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+        private readonly int[] order = CriarOrdemManual();
+        private readonly int[] ordemPorPilha = new int[CostaBag.Catalog.Length];
+        private readonly int[] contagemNaOrdemPorPilha = new int[CostaBag.Catalog.Length];
+        private bool ordenarPorPilha, ordemPorPilhaValida;
         private readonly Rect[] slots = new Rect[CostaBag.Catalog.Length];
         // Indexar pelo item, não pela posição: filtros e arraste mudam a ordem.
         private readonly Linha[] linhas = new Linha[CostaBag.Catalog.Length];
@@ -114,7 +117,11 @@ namespace CostaLivre
                 textoSaldo = $"{ocupacao}   ·   {Money(cash)}";
             }
             bool contraste = CostaTvSettings.ContrasteNaTv;
-            Text(new Rect(bounds.x + 24, bounds.y + 51, 530, 27), textoSaldo, label, contraste ? Color.white : Gold);
+            Text(new Rect(bounds.x + 24, bounds.y + 51, 333, 27), textoSaldo, label, contraste ? Color.white : Gold);
+            if (Button(new Rect(bounds.x + 366, bounds.y + 49, 159, 29),
+                ordenarPorPilha ? L("Manual order", "Ordem manual") : L("Sort by stack value", "Por valor da pilha"),
+                bag.Count > 0 || ordenarPorPilha, ordenarPorPilha))
+                AlternarOrdemPorPilha();
             for (int i = 0; Event.current.type == EventType.Repaint && i < CostaBag.Capacity; i++)
             {
                 float x = bounds.x + 540f + i * 13.5f, y = bounds.y + 59f;
@@ -142,10 +149,11 @@ namespace CostaLivre
                 }
             }
 
+            int[] ordemVisivel = OrdemDeTela(bag);
             if (selected < 0 || (selected >= bag.Amounts.Length) || bag.Amounts[selected] == 0 || (filter != 0 && Category(selected) != filter))
             {
                 selected = -1;
-                foreach (int id in order)
+                foreach (int id in ordemVisivel)
                     if (bag.Amounts[id] > 0 && (filter == 0 || Category(id) == filter))
                     {
                         Select(id);
@@ -155,7 +163,7 @@ namespace CostaLivre
 
             int visible = 0;
             Array.Clear(slots, 0, slots.Length);
-            foreach (int id in order)
+            foreach (int id in ordemVisivel)
             {
                 int quantity = bag.Amounts[id];
                 if (quantity <= 0 || filter != 0 && Category(id) != filter)
@@ -249,7 +257,8 @@ namespace CostaLivre
             }
             else
                 Text(new Rect(showcase.x, bounds.y + 340, 279, 34), !CostaUi.NavigatingWithPad
-                    ? L("Drag to reorder", "Arraste para reorganizar")
+                    ? ordenarPorPilha ? L("Sorted by stack value", "Ordenado por valor da pilha") :
+                        L("Drag to reorder", "Arraste para reorganizar")
                     : CostaUi.DicasDeControle
                         ? L("A: inspect · Right stick: rotate", "A: inspecionar · Analógico D: girar")
                         : L("Tab: navigate · Enter: inspect", "Tab: navegar · Enter: inspecionar"), label, Detail);
@@ -266,6 +275,61 @@ namespace CostaLivre
             else
                 HandleDrag(bag, vendor, sell, drop);
             GUI.matrix = before;
+        }
+
+        private static int[] CriarOrdemManual()
+        {
+            var indices = new int[CostaBag.Catalog.Length];
+            for (int i = 0; i < indices.Length; ++i) indices[i] = i;
+            return indices;
+        }
+
+        private void AlternarOrdemPorPilha()
+        {
+            ordenarPorPilha = !ordenarPorPilha;
+            ordemPorPilhaValida = false;
+            drag = -1; // O mesmo gesto não pode soltar em outra linha ou no vendedor.
+            moved = false;
+        }
+
+        private bool ReordenarManualmente(int de, int para)
+        {
+            if (ordenarPorPilha || de == para) return false;
+            int a = Array.IndexOf(order, de), b = Array.IndexOf(order, para);
+            if (a < 0 || b < 0) return false;
+            (order[a], order[b]) = (order[b], order[a]);
+            return true;
+        }
+
+        private int[] OrdemDeTela(CostaBag bag)
+        {
+            if (!ordenarPorPilha) return order;
+            bool mudou = !ordemPorPilhaValida;
+            for (int i = 0; i < contagemNaOrdemPorPilha.Length; i++)
+            {
+                int quantidade = bag.Amounts[i];
+                mudou |= contagemNaOrdemPorPilha[i] != quantidade;
+                contagemNaOrdemPorPilha[i] = quantidade;
+            }
+            if (!mudou) return ordemPorPilha;
+
+            // Empates mantêm a ordem manual. Só classificar com estoque
+            // alterado; a tabela é pequena e reutiliza os mesmos buffers.
+            Array.Copy(order, ordemPorPilha, order.Length);
+            for (int i = 1; i < ordemPorPilha.Length; i++)
+            {
+                int id = ordemPorPilha[i], j = i;
+                int valor = ValorBaseDaPilha(bag.Amounts[id], CostaBag.Catalog[id].Price);
+                while (j > 0)
+                {
+                    int anterior = ordemPorPilha[j - 1];
+                    if (ValorBaseDaPilha(bag.Amounts[anterior], CostaBag.Catalog[anterior].Price) >= valor) break;
+                    ordemPorPilha[j--] = anterior;
+                }
+                ordemPorPilha[j] = id;
+            }
+            ordemPorPilhaValida = true;
+            return ordemPorPilha;
         }
 
         private static int ValorBaseDaPilha(int quantidade, int precoUnitario) =>
@@ -362,13 +426,11 @@ namespace CostaLivre
                 {
                     if (vendor && drop.Contains(at))
                         sell(drag);
-                    else
+                    else if (!ordenarPorPilha)
                         for (int i = 0; i < slots.Length; i++)
                             if (i != drag && slots[i].Contains(at))
                             {
-                                int a = Array.IndexOf(order, drag), b = Array.IndexOf(order, i);
-                                (order[a], order[b]) = (order[b], order[a]);
-                                selectedAt = Time.unscaledTime;
+                                if (ReordenarManualmente(drag, i)) selectedAt = Time.unscaledTime;
                                 break;
                             }
                 }

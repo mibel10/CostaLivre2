@@ -12,7 +12,9 @@ namespace CostaLivre
         private int slotDoTreinoDeFreada;
         private static float EixoTreinoDeFreada => CostaCity.PatioTerminalCalado.center.y;
 
-        private bool ContextoTreinoDeFreada => Lazer22Livre && car != null && CanUseDrivingControls &&
+        private bool ContextoTreinoDeFreada => !inMenu && overlay == FieldOverlay.None && ContextoManterTreinoDeFreada;
+
+        private bool ContextoManterTreinoDeFreada => Lazer22ContextoValido && car != null && CanUseDrivingControls &&
             !car.IsBike && !car.Wrecked && !car.FuelBurning && !car.AcrobaciaPendente &&
             !photoActive && !usandoJet && !AberturaAtiva && !UsandoPlanoSolo && !trocandoSlot &&
             !worldLoadFailed && !pursuit && wantedLevel == 0 && jobs?.Account != null && !despachoDeCalado.Ativo;
@@ -32,7 +34,7 @@ namespace CostaLivre
             if (!ContextoTreinoDeFreada) return false;
             if (treinoDeFreada.Atual != Freada.Etapa.Inativa) { EncerrarTreinoDeFreada(); return true; }
             if (!NaLargadaDoTreino()) return false;
-            treinoDeFreada.Iniciar(Time.unscaledTime);
+            treinoDeFreada.Iniciar(Time.time);
             carroDoTreinoDeFreada = car;
             contaDoTreinoDeFreada = jobs.Account;
             slotDoTreinoDeFreada = CostaSlots.Atual;
@@ -58,7 +60,7 @@ namespace CostaLivre
         private void ConferirTreinoDeFreada()
         {
             if (treinoDeFreada.Atual != Freada.Etapa.Inativa &&
-                (!ContextoTreinoDeFreada || carroDoTreinoDeFreada != car ||
+                (!ContextoManterTreinoDeFreada || carroDoTreinoDeFreada != car ||
                 !ReferenceEquals(contaDoTreinoDeFreada,jobs.Account) || slotDoTreinoDeFreada != CostaSlots.Atual))
                 EncerrarTreinoDeFreada();
         }
@@ -69,7 +71,7 @@ namespace CostaLivre
             ConferirTreinoDeFreada();
             if (treinoDeFreada.Atual == Freada.Etapa.Inativa) return;
             Vector3 p = car.Root.position;
-            var r = treinoDeFreada.Observar(Time.unscaledTime,anterior.x,p.x,p.z-EixoTreinoDeFreada,p.y,
+            var r = treinoDeFreada.Observar(Time.time,anterior.x,p.x,p.z-EixoTreinoDeFreada,p.y,
                 car.Root.forward.x,velocidadeAntes,car.SignedSpeed,freio,nitro,
                 car.DriveObstacle != null && car.ImpactNormalSpeed > .40f);
             if (r == Freada.Resposta.Nada) return;

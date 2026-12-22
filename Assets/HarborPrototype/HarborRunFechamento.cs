@@ -82,11 +82,17 @@ namespace CostaLivre
             GUI.Label(new Rect(30, 158, 550, 64), CostaCampaign.Dialogue(final, progresso), campaignProse);
             GUI.Label(new Rect(30, 225, 550, 64), CostaCampaignConsequences.ConsequenciaFinal(progresso), campaignProse);
             GUI.Label(new Rect(30, 294, 550, 46), CostaCampaignConsequences.Equipe(progresso), campaignProse);
-            if (!IsSinglePlayer) return;
+            Rect areaDaDica = new(18, 350, 576, 42);
+            if (!IsSinglePlayer)
+            {
+                GUI.Label(areaDaDica, L("Revisit this ending in solo play.", "Reveja este final no modo solo."), campaignProse);
+                return;
+            }
             bool seguro = SemRiscoParaRevisitar && car == null && groundVelocity.sqrMagnitude < .64f;
-            GUI.Label(new Rect(18, 350, 576, 42), seguro
-                ? L("Watch without changing decisions or rewards.", "Assista de novo sem mudar decisões nem recompensas.")
-                : L("On foot, stop in a safe place to watch.", "A pé, pare em um local seguro para assistir."), campaignProse);
+            string dica = seguro ? L("Watch without changing decisions or rewards.", "Assista de novo sem mudar decisões nem recompensas.")
+                : car != null ? L("Leave the vehicle to watch.", "Saia do veículo para assistir.")
+                : L("Stop in a safe place to watch.", "Pare em um local seguro para assistir.");
+            GUI.Label(areaDaDica, dica, campaignProse);
             bool antes = GUI.enabled;
             GUI.enabled = antes && seguro;
             bool repetir = menu.GaragemBotao(new Rect(18, 399, 576, 30),

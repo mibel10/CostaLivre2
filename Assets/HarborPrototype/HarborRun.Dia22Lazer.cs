@@ -6,11 +6,13 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         // P1, mundo livre, sem atividade que possua câmera, relógio ou save.
-        private bool Lazer22Livre => worldReady && enteredRun && IsSinglePlayer &&
+        private bool Lazer22Livre => !inMenu && overlay == FieldOverlay.None && Lazer22ContextoValido;
+
+        private bool Lazer22ContextoValido => worldReady && enteredRun && IsSinglePlayer &&
             !MissaoCriada23Ativa && !CorridaCriada23Ativa &&
             session != null && !session.Online && !session.Hosting && !session.Connecting &&
             CampanhaPrincipalPausada && !CenaLocalIsolada && !tutorialDaBalsaAtivo &&
-            !inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay &&
+            !deathScreen.BlocksGameplay &&
             secondPlayer == null && !pausedForFocus && !aplicativoSuspenso && CurrentSeat < 0 &&
             CurrentLift < 0 && !EstouNaLancha && !Mergulhando && !ParkourActive &&
             !vehicleMotion.Active && football == null && minigames?.BlocksWorld != true &&

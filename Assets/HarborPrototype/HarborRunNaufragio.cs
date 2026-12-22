@@ -23,9 +23,20 @@ namespace CostaLivre
                 conversaDaIlha = null;
                 if (antes == Etapa.Pedido && MissaoDaIlha == Etapa.Busca ||
                     antes == Etapa.Entrega && MissaoDaIlha == Etapa.Concluida)
-                    return ConversarComMorador(antes == Etapa.Pedido ? "ilha_pedido" : "ilha_entrega", donaLuzia);
+                    return ApresentarConversaDoNaufragio(antes);
             }
             conversaDaIlha = null;
+            return false;
+        }
+
+        private bool ApresentarConversaDoNaufragio(Etapa antes)
+        {
+            bool pedido = antes == Etapa.Pedido;
+            if (ConversarComMorador(pedido ? "ilha_pedido" : "ilha_entrega", donaLuzia)) return true;
+            ShowWorldNotice(pedido
+                ? L("Dona Luzia: Dive from the island dock and bring me my keepsake box.",
+                    "Dona Luzia: Mergulhe do cais da ilha e traga minha caixa de lembranças.")
+                : L("Dona Luzia: You found my keepsakes! Thank you.", "Dona Luzia: Você achou minhas lembranças! Obrigada."));
             return false;
         }
 
@@ -107,14 +118,14 @@ namespace CostaLivre
             }
             else if (CostaNaufragio.Perto(pe, CostaNaufragio.Morador, 2.5f))
             {
-                ConversarComMorador(naufragioSolo == Etapa.Pedido ? "ilha_pedido" : "ilha_entrega", donaLuzia);
-                naufragioSolo = naufragioSolo == Etapa.Pedido ? Etapa.Busca : Etapa.Concluida;
+                var antes = naufragioSolo;
+                naufragioSolo = antes == Etapa.Pedido ? Etapa.Busca : Etapa.Concluida;
                 if (naufragioSolo == Etapa.Concluida)
                 {
                     PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaNaufragioConcluido"), 1);
                     PlayerPrefs.Save();
-                    ShowWorldNotice(L("Dona Luzia recovered her keepsakes", "Dona Luzia recuperou suas lembranças"));
                 }
+                ApresentarConversaDoNaufragio(antes);
             }
             else
             {

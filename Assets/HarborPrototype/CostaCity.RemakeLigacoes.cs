@@ -20,6 +20,7 @@ namespace CostaLivre
             internal readonly float Z;
             internal Vector3 Ponto => new(EixoPasseioRemake(Lado), 0f, Z);
             internal Vector3 Abrigo => new(HighwayX + Lado * 11.16f, 0f, Z);
+            internal Vector3 Banco => Abrigo + new Vector3(Lado * .70f, 0f, 0f);
 
             internal MarcoRemakeLigacao(string nome, string ingles, int lado, int trecho, float z)
             {
@@ -160,7 +161,7 @@ namespace CostaLivre
             float largura = marco.Trecho == 1 ? 2.44f : 2.2f;
             float comprimento = marco.Trecho == 2 ? 5.6f : 5.25f;
             float altura = marco.Trecho == 3 ? 2.77f : 2.56f;
-            float traseira = centro.x + lado * .70f;
+            float traseira = marco.Banco.x;
             float frente = centro.x - lado * largura * .5f;
 
             // Acessos livres pela face inteira do passeio. Deck visual para

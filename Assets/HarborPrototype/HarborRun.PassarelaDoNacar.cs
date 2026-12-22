@@ -54,8 +54,13 @@ namespace CostaLivre
             slotDaPassarela = CostaSlots.Atual;
             passarelaDoNacar.Alternar();
             effects?.Play(CostaEffects.Cue.Lock, .32f);
-            if (passarelaDoNacar.Estado == Ponte.Fase.Esperando || passarelaDoNacar.Estado == Ponte.Fase.Baixando)
-                ShowWorldNotice(L("Footbridge · Wait for the path to clear.", "Passarela · Aguarde a passagem ficar livre."));
+            ShowWorldNotice(passarelaDoNacar.Estado switch
+            {
+                Ponte.Fase.Esperando => L("Footbridge will rise when clear.", "A passarela vai subir quando estiver livre."),
+                Ponte.Fase.Baixando => L("Wait for the footbridge to lower.", "Espere a passarela baixar antes de atravessar."),
+                Ponte.Fase.Aberta => L("Footbridge stays open for now.", "A passarela fica aberta por enquanto."),
+                _ => L("Lowering stopped.", "Descida interrompida.")
+            });
             return true;
         }
 

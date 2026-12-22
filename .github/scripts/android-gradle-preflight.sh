@@ -64,8 +64,13 @@ for tentativa in 1 2; do
   fi
   cat -- "$pasta/gradle.log"
   if (( tentativa >= 2 )) ||
-    grep -Eiq 'PKIX|certificate|SSLHandshakeException|status code (401|403)|429 Too Many Requests|status code 429|UnsupportedClassVersionError|Minimum supported Gradle version' "$pasta/gradle.log"; then
+    grep -Eiq 'PKIX|certificate|SSLHandshakeException|status code (401|403)|UnsupportedClassVersionError|Minimum supported Gradle version' "$pasta/gradle.log"; then
     break
+  fi
+  if grep -Eiq '429 Too Many Requests|status code 429' "$pasta/gradle.log"; then
+    printf 'Maven limitou requisições (HTTP 429). Aguardando 60 s antes de uma única nova tentativa.\n'
+    sleep 60
+    continue
   fi
   if (( status != 124 && status != 137 )) &&
     ! grep -Eiq 'could not resolve|could not (get|head)|UnknownHostException|connection (reset|refused|timed out)|status code 5[0-9]{2}' "$pasta/gradle.log"; then

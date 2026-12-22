@@ -1442,10 +1442,13 @@ namespace CostaLivre
             int routeCount = canal.Quantidade;
             Rect clip = new(2f, 2f, Mathf.Max(1f, size.x - 4f), Mathf.Max(1f, size.y - 4f));
             int setas = 0;
+            Vector2 anterior = projection.Point(from);
             for (int i = 1; i < routeCount; i++)
             {
-                Vector2 start = projection.Point(i == 1 ? from : route[i - 1]);
+                Vector2 start = anterior;
                 Vector2 end = projection.Point(route[i]);
+                // Guarde o vértice original mesmo quando o trecho for cortado.
+                anterior = end;
                 if (!ClipSegment(clip, ref start, ref end))
                     continue;
                 RoadLine(start, end, 5, new Color(.05f,.12f,.15f,.9f));

@@ -266,8 +266,13 @@ namespace CostaLivre
             }
             int panos = leve ? 9 : 17;
             for (int i=0; i<panos; i++)
-                art.BatchDecoration(p+new Vector3(-4.29f+(i+.5f)*8.58f/panos,2.89f,-2.53f),
-                    new(8.58f/panos,.26f,.16f),i%2==0 ? Stone : Brisa);
+            {
+                float x=-4.29f+(i+.5f)*8.58f/panos;
+                // O pano desce sobre cada balcão, mantendo a linha superior no beiral.
+                float caimento=.19f+.21f*(1f-Mathf.Clamp01(Mathf.Abs(Mathf.Abs(x)-2.03f)/2.3f));
+                art.BatchDecoration(p+new Vector3(x,3.02f-caimento*.5f,-2.53f),
+                    new(8.58f/panos,caimento,.16f),i%2==0 ? Stone : Brisa);
+            }
             art.BatchDecoration(p+new Vector3(0,3.55f,-2.38f),new(5.28f,.73f,.13f),Marinho);
             art.Sign("FEIRA DOS OFÍCIOS",p+new Vector3(0,3.57f,-2.46f),.168f,LinenSign);
         }

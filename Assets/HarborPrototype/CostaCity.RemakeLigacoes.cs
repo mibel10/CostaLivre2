@@ -131,6 +131,21 @@ namespace CostaLivre
             }
         }
 
+        private void MarcarEntradaDoAbrigo(int lado, float frente, float z, float comprimento, Color tinta)
+        {
+            // O traço sai da borda externa da calçada e aponta para a abertura
+            // do friso. A cor é a mesma do bairro e nenhum traço chega à pista.
+            const float vao = .44f;
+            float borda = EixoPasseioRemake(lado) + lado * MeiaLarguraPasseioRemake;
+            float profundidade = Mathf.Abs(frente - borda);
+            art.BatchDecoration(new((borda + frente) * .5f, .029f, z),
+                new(profundidade, .006f, .30f), tinta);
+            float barra = (comprimento - vao) * .5f;
+            for (int ponta = -1; ponta <= 1; ponta += 2)
+                art.BatchDecoration(new(frente, .029f, z + ponta * (vao + barra) * .5f),
+                    new(.16f, .006f, barra), tinta);
+        }
+
         private void MontarAbrigoDaLigacao(MarcoRemakeLigacao marco)
         {
             var tinta = TintaDaLigacao(marco.Trecho);
@@ -149,7 +164,7 @@ namespace CostaLivre
             // Acessos livres pela face inteira do passeio. Deck visual para
             // diferenciar refúgio de acostamento; não cria degrau sob o jogador.
             art.PisoLiso(centro.x - lado * .22f, centro.z, largura + .25f, comprimento + .45f, areia);
-            art.BatchDecoration(new(frente, .029f, centro.z), new(.16f, .006f, comprimento), tinta);
+            MarcarEntradaDoAbrigo(lado, frente, centro.z, comprimento, tinta);
             art.Box("Cobertura do passeio costeiro", new(centro.x, altura, centro.z),
                 new(largura, .16f, comprimento), tinta, solid: true);
             art.Box("Banco do passeio costeiro", new(traseira, .34f, centro.z),

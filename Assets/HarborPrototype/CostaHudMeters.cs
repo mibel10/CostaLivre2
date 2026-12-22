@@ -17,7 +17,11 @@ namespace CostaLivre
 
         private sealed class Meter
         {
-            internal readonly CanvasGroup Group;
+            private readonly CanvasGroup group;
+            private readonly GameObject host;
+            // O grupo é privado: nenhum outro sistema escreve seu alfa.
+            // Layout, desenho e fade leem a mesma amostra já aplicada.
+            internal float Alpha { get; private set; }
             internal readonly RectTransform Layout;
             internal readonly Text Label, Unit;
             internal readonly Image Bar;
@@ -29,10 +33,11 @@ namespace CostaLivre
             internal Meter(Transform parent, Font font, string name, float height, bool speed = false, bool ghost = false, bool tv = false)
             {
                 Layout = Element(parent, name, 0, 0, Width, height);
-                Group = Layout.gameObject.AddComponent<CanvasGroup>();
-                Group.alpha = 0;
-                Group.interactable = false;
-                Group.blocksRaycasts = false;
+                host = Layout.gameObject;
+                group = host.AddComponent<CanvasGroup>();
+                group.alpha = 0;
+                group.interactable = false;
+                group.blocksRaycasts = false;
                 back = ColorPanel(Layout, "Background", 0, 0, Width, height, HarborHud.Panel);
                 float inset = speed ? 10 : 7;
                 barWidth = Width - inset * 2;
@@ -59,11 +64,17 @@ namespace CostaLivre
 
             internal void Show(bool show, float damping)
             {
-                float alpha = HarborHud.Approach(Group.alpha, show, damping);
-                if (alpha != Group.alpha)
-                    Group.alpha = alpha;
-                if (Layout.gameObject.activeSelf != (alpha > 0))
-                    Layout.gameObject.SetActive(alpha > 0);
+                float alpha = HarborHud.Approach(Alpha, show, damping);
+                if (alpha != Alpha)
+                {
+                    group.alpha = alpha;
+                    // Leia de volta somente depois de uma escrita para manter
+                    // o estado efetivo da Unity (por exemplo, limites do alfa).
+                    Alpha = group.alpha;
+                }
+                bool ativo = alpha > 0f;
+                if (host.activeSelf != ativo)
+                    host.SetActive(ativo);
             }
 
             internal void SetValue(string label, float value, Color color, string number = null, float ghost = 0f)
@@ -101,8 +112,8 @@ namespace CostaLivre
         private int sampledHealth = -1, sampledArmor = -1;
         private float ghostHealth, ghostRelease, damageVisibleUntil, armorVisibleUntil, displayedSpeed;
 
-        internal float StackHeight => 50 * speed.Group.alpha + 27 * stamina.Group.alpha +
-            29 * health.Group.alpha + 27 * armor.Group.alpha;
+        internal float StackHeight => 50 * speed.Alpha + 27 * stamina.Alpha +
+            29 * health.Alpha + 27 * armor.Alpha;
 
         internal CostaHudMeters(Scene scene)
         {
@@ -153,7 +164,7 @@ namespace CostaLivre
                 displayedSpeed = FiltrarVelocidade(displayedSpeed, speedMeters, Time.unscaledDeltaTime, !displayedDriving);
             displayedDriving = driving;
             float kmh = displayedSpeed * 3.6f;
-            if (speed.Group.alpha > 0f)
+            if (speed.Alpha > 0f)
             {
                 string unidade = velocimetro == 1 ? "mph" : "km/h";
                 if (speed.Unit.text != unidade && velocimetro != 2)
@@ -169,12 +180,12 @@ namespace CostaLivre
                 speed.SetValue(speeds[speedDigit], kmh / 240f,
                     kmh > 180f ? HarborHud.Danger : kmh > 110f ? HarborBlockout.Amber : HarborHud.Foam);
             }
-            if (stamina.Group.alpha > 0f)
+            if (stamina.Alpha > 0f)
                 stamina.SetValue(L("Stamina", "Fôlego"), staminaRatio, HarborHud.Foam, speeds[Mathf.RoundToInt(100 * Mathf.Clamp01(staminaRatio))]);
-            if (healthValue >= 0 && health.Group.alpha > 0f)
+            if (healthValue >= 0 && health.Alpha > 0f)
                 health.SetValue(L("Health", "Vida"), healthValue / 100f,
                     healthValue > 55 ? Healthy : healthValue > 25 ? HarborBlockout.Amber : HarborHud.Danger, speeds[Mathf.Clamp(healthValue, 0, 100)], ghostHealth);
-            if (armorValue >= 0 && armor.Group.alpha > 0f)
+            if (armorValue >= 0 && armor.Alpha > 0f)
                 armor.SetValue(L("Armor", "Colete"),
                     CostaSession.PoliceArmor > 0 ? armorValue / (float)CostaSession.PoliceArmor : 0f, new Color(.43f, .78f, 1f), speeds[Mathf.Clamp(armorValue, 0, CostaSession.PoliceArmor)]);
 
@@ -240,7 +251,7 @@ namespace CostaLivre
             Vector2 position = new(x, -y);
             if (meter.Layout.anchoredPosition != position)
                 meter.Layout.anchoredPosition = position;
-            y += row * meter.Group.alpha;
+            y += row * meter.Alpha;
         }
 
         private static RectTransform Element(Transform parent, string name, float x, float y, float width, float height)

@@ -860,8 +860,11 @@ namespace CostaLivre
                     new(1.86f, 0.64f, 0.16f), trim);
                 for (int pane = -1; pane <= 1; pane++)
                 {
-                    Box("Frosted glass", new(offset + pane * 0.58f, height - 0.80f, facade - 0.168f),
-                        new(0.52f, 0.46f, 0.025f), new Color(0.26f, 0.34f, 0.36f));
+                    // A bandeira central mais alta enquadra o vão industrial.
+                    bool centroDoVidro = pane == 0;
+                    float alturaDoVidro = centroDoVidro ? .53f : .405f;
+                    Box("Frosted glass", new(offset + pane * .615f, height - .80f + (alturaDoVidro - .46f) * .5f, facade - .168f),
+                        new(centroDoVidro ? .70f : .40f, alturaDoVidro, .025f), new Color(.26f, .34f, .36f));
                 }
             }
             for (int pillar = -1; pillar <= 1; pillar += 2)
@@ -1115,7 +1118,9 @@ namespace CostaLivre
                 }
                 if (item.Part == null) continue;
                 if (!item.EmMovimento) { item.EmMovimento = true; cityWind[indice] = item; }
-                float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
+                // Perto da câmera o InverseLerp já devolveria zero.
+                float fade = dist2 <= 28f * 28f ? 1f
+                    : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
                 float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(item.Deriva, now) +
                     .24f * Mathf.Sin(now * 3.23f + item.Phase));
                 item.Part.localRotation = item.Base * Quaternion.Euler(wind, wind * .32f, wind * .58f);

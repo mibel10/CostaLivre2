@@ -26,6 +26,66 @@ namespace CostaLivre
             internal static void BeginSyncPlayerName(string nome) { }
         }
 
+        internal static void TestarCentralOnline()
+        {
+            const long agora = 1_800_000_000_000;
+            int protocolo = CostaSession.Protocol;
+            void Check(bool ok, string motivo)
+            {
+                if (!ok) throw new InvalidOperationException(motivo);
+            }
+            Check(CostaFriends.FreshFriendsRoom("a", "a", protocolo, 3, 16, agora, agora), "presença válida");
+            Check(!CostaFriends.FreshFriendsRoom("a", "b", protocolo, 3, 16, agora, agora), "não troca o anfitrião");
+            Check(!CostaFriends.FreshFriendsRoom("a", "a", protocolo, 3, 16, agora - 45000, agora), "anúncio antigo expira");
+            Check(!CostaFriends.FreshFriendsRoom("a", "a", protocolo, 3, 16, agora + 30001, agora), "data futura exagerada é recusada");
+            Check(!CostaFriends.FreshFriendsRoom("a", "a", protocolo, 17, 16, agora, agora), "lotação fora dos limites");
+            var lotada = new CostaFriends.VisibleRoom("CL2M-BR4567", "Sala", 16, 16, protocolo, agora + 45000, true);
+            Check(lotada.Full && lotada.Locked && lotada.Compatible, "lotação, senha e versão são sinais separados");
+            var antiga = new CostaFriends.VisibleRoom("CL2M-BR4567", "Sala", 1, 16, protocolo - 1, agora + 45000, false);
+            Check(!antiga.Compatible && !antiga.Full, "versão diferente não é sala lotada");
+
+            var convite = new CostaFriends.RoomInvite { ExpiresUtcMs = agora + 10 };
+            Check(convite.ActiveAt(agora) && !convite.ActiveAt(agora + 10), "prazo exato do convite");
+            convite.WithdrawnUtcMs = agora;
+            Check(!convite.ActiveAt(agora), "retirada não deixa entrar antes do prazo");
+            var ledger = new CostaInviteLedger();
+            ledger.Record("a", "evento-a", agora, "CL2M-AAAA");
+            ledger.Record("b", "evento-b", agora, "CL2M-BBBB");
+            var dest = new System.Collections.Generic.List<(string Friend, string Event)>();
+            ledger.CopyForRoom("CL2M-AAAA", agora, dest);
+            Check(dest.Count == 1 && dest[0] == ("a", "evento-a"), "fechar sala não retira convite de outra");
+            ledger.Cancel("a", "evento-a");
+            ledger.CopyForRoom("CL2M-AAAA", agora, dest);
+            Check(dest.Count == 0, "convite retirado não volta");
+            ledger.CopyForRoom("CL2M-BBBB", agora + CostaInviteLedger.LifetimeMs, dest);
+            Check(dest.Count == 0, "não retira convite já expirado");
+
+            string alvo = null, transporte = null, senha = null;
+            var painel = new CostaOnlinePanel((_, endereco, _, _, relay, _, _, pwd, _, _) =>
+            { alvo = endereco; transporte = relay; senha = pwd; }) { name = "Visitante", hasChosenName = true };
+            try
+            {
+                painel.DefinirVisibilidade(false, false);
+                Check(!painel.CompartilharSalaAoHospedar, "por convite não divulga para a lista de amigos");
+                painel.DefinirVisibilidade(false, true);
+                Check(painel.CompartilharSalaAoHospedar && !painel.publicRoom, "visível a amigos continua fora da lista pública");
+                painel.DefinirVisibilidade(true, false);
+                Check(painel.CompartilharSalaAoHospedar && painel.publicRoom, "pública mantém descoberta");
+                painel.tab = LobbyTab.Lan;
+                painel.AbrirCriacao();
+                Check(!painel.internet && !painel.CompartilharSalaAoHospedar, "criar da aba LAN usa LAN");
+                painel.invite = "CL2M-BR4567";
+                painel.buscarAte = 12f;
+                painel.AbrirCodigo();
+                Check(painel.internet && painel.invite == "CL2M-BR4567" && painel.buscarAte == 12f,
+                    "mudar de aba não apaga código nem inicia a entrada");
+                painel.ConectarComoVisitante(painel.invite, 0, CostaMpsRooms.Service, "Sala", false, "teste");
+                Check(alvo == painel.invite && transporte == CostaMpsRooms.Service && senha == "teste" &&
+                    painel.buscarAte == 0f && !painel.EncontroDoConvite, "entrada por amigo usa o fluxo comum e não teleporta");
+            }
+            finally { painel.Release(); }
+        }
+
         internal static void TestarLinksDoLauncher()
         {
             for (int mascara = 0; mascara < 8; mascara++)

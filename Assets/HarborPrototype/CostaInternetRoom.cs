@@ -22,6 +22,8 @@ namespace CostaLivre
         private readonly object gate = new();
         private bool disposed;
         private int ended;
+        private byte[] ocultarAnuncio;
+        private bool saidaVoluntaria;
 
         private readonly SemaphoreSlim guestSlots = new(CostaSession.MaxPlayers - 1);
         private readonly SemaphoreSlim controlSend = new(1, 1);
@@ -93,9 +95,14 @@ namespace CostaLivre
         internal static Uri HttpEndpoint(Uri relay, string path) =>
             new UriBuilder(relay) { Scheme = relay.Scheme == "ws" ? "http" : "https", Path = path }.Uri;
 
-        internal Task<CostaWire> Host(int port, string name, string host, bool listed, bool locked, CancellationToken token, int protocol = 0, int mode = 0) =>
-            OpenHost(new Uri(relay, "host"), port, Listing(name, host, listed, 1, CostaSession.MaxPlayers, locked, protocol, mode),
+        internal Task<CostaWire> Host(int port, string name, string host, bool listed, bool locked, CancellationToken token, int protocol = 0, int mode = 0)
+        {
+            ocultarAnuncio = listed ? Listing(name, host, false, 1, CostaSession.MaxPlayers, locked, protocol, mode) : null;
+            return OpenHost(new Uri(relay, "host"), port, Listing(name, host, listed, 1, CostaSession.MaxPlayers, locked, protocol, mode),
                 true, token);
+        }
+
+        internal void PrepararSaidaVoluntaria() => saidaVoluntaria = true;
 
         internal Task<CostaWire> Claim(int port, string code, CostaPosseDaSala posse, CancellationToken token)
         {
@@ -300,7 +307,10 @@ namespace CostaLivre
         internal void UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked, int protocol = 0, int mode = 0)
         {
             if (Code.Length != 0 && !disposed && !Ended && control.State == WebSocketState.Open)
+            {
+                ocultarAnuncio = isPublic ? Listing(roomName, hostName, false, players, maxPlayers, locked, protocol, mode) : null;
                 _ = SendControlAsync(Listing(roomName, hostName, isPublic, players, maxPlayers, locked, protocol, mode));
+            }
         }
 
         private static byte[] Listing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked, int protocol, int mode)
@@ -344,6 +354,30 @@ namespace CostaLivre
             }
         }
 
+        private async Task EncerrarControleAsync(byte[] ocultar)
+        {
+            using var prazo = new CancellationTokenSource(TimeSpan.FromMilliseconds(800));
+            try
+            {
+                await controlSend.WaitAsync(prazo.Token).ConfigureAwait(false);
+                try
+                {
+                    if (control.State != WebSocketState.Open) return;
+                    if (ocultar != null)
+                        await control.SendAsync(new ArraySegment<byte>(ocultar), WebSocketMessageType.Text, true, prazo.Token).ConfigureAwait(false);
+                    if (control.State == WebSocketState.Open)
+                        await control.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "room closed", prazo.Token).ConfigureAwait(false);
+                }
+                finally { controlSend.Release(); }
+            }
+            catch (Exception ex) when (CostaWire.NetworkException(ex) || ex is ObjectDisposedException or InvalidOperationException) { }
+            finally
+            {
+                close.Cancel();
+                control.Dispose();
+            }
+        }
+
         public void Dispose()
         {
             lock (gate)
@@ -354,8 +388,17 @@ namespace CostaLivre
                 while (incoming.TryDequeue(out var wire))
                     wire.Dispose();
             }
-            close.Cancel();
-            control.Dispose();
+            if (saidaVoluntaria && Code.Length != 0 && control.State == WebSocketState.Open)
+            {
+                // O servidor já atende à mesma atualização usada pelo botão de
+                // visibilidade. Remover da lista antes de fechar sem travar a UI.
+                _ = EncerrarControleAsync(ocultarAnuncio);
+            }
+            else
+            {
+                close.Cancel();
+                control.Dispose();
+            }
         }
     }
 }

@@ -20,6 +20,49 @@ namespace CostaLivre
         internal const string LockedProperty = "costa_locked";
         internal const string ProtocolProperty = "costa_protocol";
         internal const string ModeProperty = "costa_mode";
+        internal const string HostPulseProperty = "costa_host_pulse";
+        internal const float HostPulseIntervalSeconds = 12f;
+        private const long HostPulseMaxAgeMs = 45000, HostPulseClockSkewMs = 15000;
+
+        internal static bool TentarLerPulso(string valor, long agora, out long pulso) =>
+            long.TryParse(valor, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out pulso) && PulsoDoAnfitriaoValido(pulso, agora);
+
+        internal static bool PulsoDoAnfitriaoValido(long pulso, long agora) =>
+            pulso > 0 && pulso >= agora - HostPulseMaxAgeMs && pulso <= agora + HostPulseClockSkewMs;
+
+        private static SessionProperty PulsoAtual() =>
+            new(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                VisibilityPropertyOptions.Public);
+
+        internal static async Task AtualizarPulso(IHostSession session)
+        {
+            try
+            {
+                if (session?.IsHost != true) return;
+                session.SetProperties(new Dictionary<string, SessionProperty> { [HostPulseProperty] = PulsoAtual() });
+                await session.SavePropertiesAsync();
+            }
+            catch (Exception)
+            {
+                // A descoberta expira se o serviço não receber novos pulsos; não cancela a partida.
+            }
+        }
+
+        internal static async Task EncerrarAnfitriao(IHostSession session)
+        {
+            if (session == null) return;
+            try
+            {
+                // LeaveAsync por si só pode promover outro membro no MPS, mas o jogo não migra esse host.
+                if (session.IsHost) { await session.DeleteAsync(); return; }
+            }
+            catch (Exception)
+            {
+                // O pulso público de Costa Livre deixa de ser renovado mesmo se o serviço falhar.
+            }
+            await Leave(session);
+        }
 
         private static readonly SemaphoreSlim initialization = new(1, 1);
         private static readonly SemaphoreSlim nameSyncLock = new(1, 1);
@@ -169,7 +212,8 @@ namespace CostaLivre
                     [CodeProperty] = new SessionProperty(roomCode, VisibilityPropertyOptions.Public),
                     [LockedProperty] = new SessionProperty(locked ? "1" : "0", VisibilityPropertyOptions.Public),
                     [ProtocolProperty] = new SessionProperty(CostaSession.Protocol.ToString(System.Globalization.CultureInfo.InvariantCulture), VisibilityPropertyOptions.Public),
-                    [ModeProperty] = new SessionProperty(mode.ToString(System.Globalization.CultureInfo.InvariantCulture), VisibilityPropertyOptions.Public)
+                    [ModeProperty] = new SessionProperty(mode.ToString(System.Globalization.CultureInfo.InvariantCulture), VisibilityPropertyOptions.Public),
+                    [HostPulseProperty] = PulsoAtual()
                 });
                 await session.SavePropertiesAsync();
                 token.ThrowIfCancellationRequested();
@@ -177,7 +221,7 @@ namespace CostaLivre
             }
             catch
             {
-                try { await session.LeaveAsync(); } catch { }
+                await EncerrarAnfitriao(session);
                 throw;
             }
         }

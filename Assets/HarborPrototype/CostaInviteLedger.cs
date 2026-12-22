@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 namespace CostaLivre
 {
-    // Sem códigos de sala. Só o evento mais recente por amigo pode ser retirado.
+    // Registro em memória: só o evento mais recente por amigo pode ser retirado.
     internal sealed class CostaInviteLedger
     {
         internal const long LifetimeMs = 300_000;
-        private readonly Dictionary<string, (string id, long at)> entries = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string id, long at, string room)> entries = new(StringComparer.Ordinal);
         private readonly List<string> old = new();
 
         internal string Active(string friend, long now) =>
@@ -29,10 +29,20 @@ namespace CostaLivre
             foreach (string key in old) entries.Remove(key);
         }
 
-        internal void Record(string friend, string id, long at)
+        internal void Record(string friend, string id, long at, string room = "")
         {
             Prune(at);
-            if (entries.Count < 512 || entries.ContainsKey(friend)) entries[friend] = (id, at);
+            if (entries.Count < 512 || entries.ContainsKey(friend)) entries[friend] = (id, at, room ?? "");
+        }
+
+        internal void CopyForRoom(string room, long now, List<(string Friend, string Event)> output)
+        {
+            output.Clear();
+            if (string.IsNullOrEmpty(room)) return;
+            Prune(now);
+            foreach (var entry in entries)
+                if (!string.IsNullOrEmpty(entry.Value.id) && entry.Value.room == room)
+                    output.Add((entry.Key, entry.Value.id));
         }
 
         internal void Clear()
@@ -44,7 +54,7 @@ namespace CostaLivre
         internal void Cancel(string friend, string id)
         {
             if (entries.TryGetValue(friend, out var last) && last.id == id)
-                entries[friend] = ("", last.at);
+                entries[friend] = ("", last.at, "");
         }
     }
 }

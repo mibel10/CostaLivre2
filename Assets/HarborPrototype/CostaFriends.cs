@@ -38,6 +38,23 @@ namespace CostaLivre
             public PresenceActivity() { }
 
             public string status;
+            public int version, slots, roomPlayers, roomMax, roomProtocol;
+            public string roomCode, roomTitle, roomHost;
+            public long roomUtcMs;
+            public bool roomLocked;
+        }
+
+        internal readonly struct VisibleRoom
+        {
+            internal readonly string Code, Title;
+            internal readonly int Players, MaxPlayers, Protocol;
+            internal readonly long ExpiresUtcMs;
+            internal readonly bool Locked;
+            internal bool Full => MaxPlayers > 0 && Players >= MaxPlayers;
+            internal bool Compatible => Protocol == CostaSession.Protocol;
+            internal VisibleRoom(string code, string title, int players, int max, int protocol, long expires, bool locked) =>
+                (Code, Title, Players, MaxPlayers, Protocol, ExpiresUtcMs, Locked) =
+                (code, title, players, max, protocol, expires, locked);
         }
 
         internal sealed class Person
@@ -46,6 +63,7 @@ namespace CostaLivre
             internal string Name;
             internal string Availability;
             internal bool Online, EmPartida;
+            internal VisibleRoom FriendsRoom;
         }
 
         internal sealed class RoomInvite
@@ -55,7 +73,10 @@ namespace CostaLivre
             internal string Code;
             internal string RoomName;
             internal string EventId;
-            internal long ExpiresUtcMs;
+            internal long ExpiresUtcMs, WithdrawnUtcMs;
+            internal bool ActiveAt(long now) => WithdrawnUtcMs == 0 && ExpiresUtcMs > now;
+            internal string StatusAt(long now) => WithdrawnUtcMs != 0 ? L("Withdrawn", "Retirado") :
+                ActiveAt(now) ? "" : L("Expired", "Expirado");
         }
 
         private static readonly object InviteLock = new();
@@ -71,6 +92,11 @@ namespace CostaLivre
         // Callers and the UGS continuation are on Unity's main thread.
         private static Availability desiredAvailability = Availability.Online;
         private static string desiredActivity = "Menu";
+        private const long VisibleRoomLifetimeMs = 45000;
+        private const float VisibleRoomRefreshSeconds = 24f;
+        private static int desiredSlots = -1, friendsRoomPlayers, friendsRoomMax;
+        private static bool friendsRoomLocked;
+        private static string friendsRoomCode = "", friendsRoomTitle = "", friendsRoomOwner = "";
         private static bool publishingPresence;
         private static bool presencePending;
         private static int presenceRevision;
@@ -98,8 +124,12 @@ namespace CostaLivre
                 if (!Ready) return 0;
                 lock (InviteLock)
                 {
-                    PruneRoomInvites(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    return IncomingInvites.Count;
+                    long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    PruneRoomInvites(now);
+                    int count = 0;
+                    foreach (var invite in IncomingInvites)
+                        if (invite.ActiveAt(now)) count++;
+                    return count;
                 }
             }
         }
@@ -141,6 +171,10 @@ namespace CostaLivre
                 ToastQueue.Clear();
             }
             sent.Clear();
+            friendsRoomCode = friendsRoomTitle = friendsRoomOwner = "";
+            friendsRoomPlayers = friendsRoomMax = 0;
+            friendsRoomLocked = false;
+            desiredSlots = -1;
             recadoDoConvite = "";
             recadoDoConviteAte = 0d;
             initializeTask = null;
@@ -202,12 +236,12 @@ namespace CostaLivre
             if (!Ready)
                 return;
 
-            CopyPeople(service.Friends, friends);
+            CopyPeople(service.Friends, friends, acceptedFriends: true);
             CopyPeople(service.IncomingFriendRequests, requests);
             CopyPeople(service.OutgoingFriendRequests, outgoing);
         }
 
-        private static void CopyPeople(IReadOnlyList<Relationship> relationships, List<Person> output)
+        private static void CopyPeople(IReadOnlyList<Relationship> relationships, List<Person> output, bool acceptedFriends = false)
         {
             for (int i = 0; i < (relationships?.Count ?? 0); i++)
             {
@@ -216,12 +250,17 @@ namespace CostaLivre
                 if (member == null || string.IsNullOrEmpty(member.Id))
                     continue;
                 string displayName = ResolveMemberName(member);
-                string availability = FormatPresence(member.Presence);
+                var presence = member.Presence;
+                var data = ReadActivity(presence);
+                var room = acceptedFriends
+                    ? ReadFriendsRoom(member.Id, presence, data, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) : default;
+                bool playing = presence?.Availability == Availability.Busy && (data?.version == 1 ? data.slots >= 0 :
+                    !string.IsNullOrEmpty(data?.status) && data.status != "Busy");
                 output.Add(new Person
                 {
-                    Id = member.Id, Name = displayName, Availability = availability,
-                    Online = member.Presence?.Availability is Availability.Online or Availability.Busy,
-                    EmPartida = member.Presence?.Availability == Availability.Busy
+                    Id = member.Id, Name = displayName, Availability = FormatPresence(presence, data, playing, room.Full),
+                    Online = presence?.Availability is Availability.Online or Availability.Busy or Availability.Away,
+                    EmPartida = playing, FriendsRoom = room
                 });
             }
         }
@@ -234,35 +273,92 @@ namespace CostaLivre
             return ShortId(member?.Id);
         }
 
-        private static string FormatPresence(Presence presence)
+        private static PresenceActivity ReadActivity(Presence presence)
         {
-            if (presence == null)
-                return L("Unknown", "Desconhecido");
+            try { return presence?.GetActivity<PresenceActivity>(); }
+            catch (Exception) { return null; }
+        }
 
-            string baseState = presence.Availability switch
+        private static string FormatPresence(Presence presence, PresenceActivity data, bool playing, bool full) =>
+            presence?.Availability switch
             {
-                Availability.Online => L("Online", "Online"),
-                Availability.Busy => L("In room", "Na sala"),
+                Availability.Online or Availability.Busy when full => L("Room full", "Sala cheia"),
+                Availability.Online => data?.status == "Menu" ? L("In menu", "No menu") : L("Online", "Online"),
+                Availability.Busy when playing && data?.version == 1 && data.slots == 0 => L("Room full", "Sala cheia"),
+                Availability.Busy when playing => L("In a match", "Em partida"),
+                Availability.Busy => L("Busy", "Ocupado"),
                 Availability.Away => L("Away", "Ausente"),
-                Availability.Invisible => L("Offline", "Offline"),
-                Availability.Offline => L("Offline", "Offline"),
+                Availability.Offline or Availability.Invisible => L("Offline", "Offline"),
                 _ => L("Unknown", "Desconhecido")
             };
 
-            try
+        private static string SafeRoomLabel(string raw, int max, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return fallback;
+            var clean = new System.Text.StringBuilder(max);
+            foreach (char c in raw)
             {
-                PresenceActivity activity = presence.GetActivity<PresenceActivity>();
-                if (activity != null && !string.IsNullOrWhiteSpace(activity.status)
-                    && presence.Availability is Availability.Online or Availability.Busy)
-                    return activity.status.Trim();
+                if (char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format)
+                    continue;
+                clean.Append(c);
+                if (clean.Length == max) break;
             }
-            catch (Exception)
-            {
-                // Presença sem objeto de atividade estruturado.
-            }
-
-            return baseState;
+            string label = clean.ToString().Trim();
+            return label.Length == 0 ? fallback : label;
         }
+
+        internal static bool FreshFriendsRoom(string id, string host, int protocol, int players, int max, long stamp, long now) =>
+            !string.IsNullOrEmpty(id) && string.Equals(id, host, StringComparison.Ordinal) &&
+            protocol is > 0 and < 10000 && max is >= 1 and <= CostaSession.MaxPlayers &&
+            players >= 1 && players <= max && stamp > 0 &&
+            stamp > now - VisibleRoomLifetimeMs && stamp <= now + MaxInviteClockSkewMs;
+
+        private static VisibleRoom ReadFriendsRoom(string id, Presence presence, PresenceActivity data, long now)
+        {
+            if (presence?.Availability is not (Availability.Online or Availability.Busy) || data?.version != 1 ||
+                !FreshFriendsRoom(id, data.roomHost, data.roomProtocol, data.roomPlayers, data.roomMax, data.roomUtcMs, now) ||
+                !TryInviteCode(data.roomCode, out string code)) return default;
+            return new VisibleRoom(CostaMpsRooms.InvitePrefix + code, SafeRoomLabel(data.roomTitle, 40, "Costa Livre 2"),
+                data.roomPlayers, data.roomMax, data.roomProtocol, data.roomUtcMs + VisibleRoomLifetimeMs, data.roomLocked);
+        }
+
+        internal static bool CurrentFriendsRoom(string playerId, string expectedCode, out VisibleRoom room)
+        {
+            room = default;
+            if (!CurrentFriend(playerId) || string.IsNullOrEmpty(expectedCode)) return false;
+            foreach (var rel in service.Friends)
+            {
+                var member = rel?.Member;
+                if (member?.Id != playerId) continue;
+                room = ReadFriendsRoom(playerId, member.Presence, ReadActivity(member.Presence),
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                return string.Equals(room.Code, expectedCode, StringComparison.Ordinal) && room.Compatible && !room.Full;
+            }
+            return false;
+        }
+
+        internal static void SetFriendsRoom(string code, string title, int players, int maxPlayers, bool locked = false)
+        {
+            string owner = PlayerId;
+            if (owner.Length == 0 || maxPlayers is < 1 or > CostaSession.MaxPlayers ||
+                players < 1 || players > maxPlayers || !TryInviteCode(code, out string clean))
+            {
+                code = title = owner = "";
+                players = maxPlayers = 0;
+                locked = false;
+            }
+            else
+            {
+                code = CostaMpsRooms.InvitePrefix + clean;
+                title = SafeRoomLabel(title, 40, "Costa Livre 2");
+            }
+            if (code == friendsRoomCode && title == friendsRoomTitle && owner == friendsRoomOwner &&
+                players == friendsRoomPlayers && maxPlayers == friendsRoomMax && locked == friendsRoomLocked) return;
+            (friendsRoomCode, friendsRoomTitle, friendsRoomOwner, friendsRoomPlayers, friendsRoomMax, friendsRoomLocked) =
+                (code, title, owner, players, maxPlayers, locked);
+            if (mode == "auto") QueuePresence();
+        }
+
 
         internal static bool TryDequeueToast(out string message)
         {
@@ -292,22 +388,27 @@ namespace CostaLivre
             }
         }
 
-        internal static void CopyRoomInvites(List<RoomInvite> output)
+        internal static void CopyRoomInvites(List<RoomInvite> output, bool includeClosed = false)
         {
             output.Clear();
             if (!Ready) return;
             lock (InviteLock)
             {
-                PruneRoomInvites(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                output.AddRange(IncomingInvites);
+                long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                PruneRoomInvites(now);
+                foreach (var invite in IncomingInvites)
+                    if (includeClosed || invite.ActiveAt(now)) output.Add(invite);
             }
         }
 
         private static void PruneRoomInvites(long nowMs)
         {
             for (int i = IncomingInvites.Count - 1; i >= 0; i--)
-                if (IncomingInvites[i].ExpiresUtcMs <= nowMs)
-                    IncomingInvites.RemoveAt(i);
+            {
+                var invite = IncomingInvites[i];
+                long closed = invite.WithdrawnUtcMs != 0 ? invite.WithdrawnUtcMs : invite.ExpiresUtcMs;
+                if (closed <= nowMs - 60000) IncomingInvites.RemoveAt(i);
+            }
         }
 
         internal static bool CurrentInvite(RoomInvite invite)
@@ -315,9 +416,19 @@ namespace CostaLivre
             if (invite == null || !CurrentFriend(invite.SenderId)) return false;
             lock (InviteLock)
             {
-                PruneRoomInvites(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                return IncomingInvites.Contains(invite);
+                long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                PruneRoomInvites(now);
+                return invite.ActiveAt(now) && IncomingInvites.Contains(invite);
             }
+        }
+
+        internal static bool TryCopyRoomInvite(RoomInvite invite, out string code)
+        {
+            code = "";
+            if (!CurrentInvite(invite) || !TryInviteCode(CostaMpsRooms.InvitePrefix + invite.Code, out string clean))
+                return false;
+            code = CostaMpsRooms.InvitePrefix + clean;
+            return true;
         }
 
         private static bool CurrentFriend(string playerId)
@@ -361,13 +472,14 @@ namespace CostaLivre
         internal static void CancelFriendRequest(string playerId) =>
             Run(async current => { await current.DeleteOutgoingFriendRequestAsync(playerId); }, L("Request canceled.", "Pedido cancelado."));
 
-        internal static void SetPresence(Availability availability, string activityText)
+        internal static void SetPresence(Availability availability, string activityText, int livres = -1)
         {
             string clean = (activityText ?? "").Trim();
             if (clean.Length > 48)
                 clean = clean.Substring(0, 48);
             desiredAvailability = availability;
             desiredActivity = clean;
+            desiredSlots = Math.Clamp(livres, -1, CostaSession.MaxPlayers);
             // Não exponha atividade, vagas ou a sala se o jogador escolheu privacidade.
             if (mode != "auto") return;
             QueuePresence();
@@ -430,7 +542,19 @@ namespace CostaLivre
                         try
                         {
                             if (!LauncherReady) return;
-                            await service.SetPresenceAsync(availability, new PresenceActivity { status = activity });
+                            var data = new PresenceActivity { status = activity, version = 1, slots = mode == "auto" ? desiredSlots : -1 };
+                            if (mode == "auto" && friendsRoomOwner == serviceOwner && friendsRoomCode.Length > 0)
+                            {
+                                data.roomCode = friendsRoomCode;
+                                data.roomTitle = friendsRoomTitle;
+                                data.roomHost = friendsRoomOwner;
+                                data.roomPlayers = friendsRoomPlayers;
+                                data.roomMax = friendsRoomMax;
+                                data.roomProtocol = CostaSession.Protocol;
+                                data.roomUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                                data.roomLocked = friendsRoomLocked;
+                            }
+                            await service.SetPresenceAsync(availability, data);
                             if (revision == presenceRevision)
                                 presencePending = false;
                             break;
@@ -450,7 +574,8 @@ namespace CostaLivre
             finally
             {
                 publishingPresence = false;
-                refreshPresenceAt = Time.unscaledTime + (presencePending ? 25 : 75);
+                refreshPresenceAt = Time.unscaledTime + (mode == "auto" && friendsRoomCode.Length > 0
+                    ? VisibleRoomRefreshSeconds : presencePending ? 25f : 75f);
             }
         }
 
@@ -459,6 +584,46 @@ namespace CostaLivre
 
         internal static void CancelRoomInvite(string playerId, string eventId) =>
             _ = AvisarDaOperacao(playerId, "", "", eventId);
+
+        internal static void MarcarSalaDeConviteFechada(RoomInvite invite)
+        {
+            if (invite == null) return;
+            lock (InviteLock)
+                if (IncomingInvites.Contains(invite) && invite.WithdrawnUtcMs == 0)
+                    invite.WithdrawnUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        }
+
+        internal static void RetirarConvitesDaSala(string room)
+        {
+            if (!LauncherReady || !TryInviteCode(room, out string codigo)) return;
+            var pendentes = new List<(string Friend, string Event)>();
+            sent.CopyForRoom(CostaMpsRooms.InvitePrefix + codigo, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), pendentes);
+            if (pendentes.Count > 0) _ = RetirarConvitesDaSalaAsync(service, serviceOwner, pendentes);
+        }
+
+        private static async Task RetirarConvitesDaSalaAsync(IFriendsService atual, string owner,
+            List<(string Friend, string Event)> pendentes)
+        {
+            foreach (var (friend, evento) in pendentes)
+            {
+                if (!LauncherReady || service != atual || owner != serviceOwner) return;
+                long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (!CurrentFriend(friend) || sent.Active(friend, now) != evento) continue;
+                try
+                {
+                    await atual.MessageAsync(friend, new RoomInviteMessage
+                    {
+                        type = "costa_room_cancel", eventId = evento, sentUtcMs = now
+                    });
+                    if (LauncherReady && service == atual && owner == serviceOwner) sent.Cancel(friend, evento);
+                }
+                catch (Exception)
+                {
+                    // Se fechar à força ou o serviço falhar, o código não abre uma sala encerrada.
+                    // O destinatário também verifica o prazo e o retorno do serviço ao entrar.
+                }
+            }
+        }
 
         private static async Task AvisarDaOperacao(string playerId, string code, string roomName, string cancelId)
         {
@@ -514,7 +679,7 @@ namespace CostaLivre
                 };
                 await current.MessageAsync(playerId, msg);
                 if (!LauncherReady || owner != PlayerId || current != service) return "unconfirmed";
-                sent.Record(playerId, msg.eventId, now);
+                sent.Record(playerId, msg.eventId, now, msg.code);
                 return "sent";
             }
             catch (Exception) { return "unconfirmed"; }
@@ -656,7 +821,9 @@ namespace CostaLivre
                     {
                         // O autor vem do evento autenticado, não do conteúdo. Lembrar
                         // cancelamentos recebidos antes do convite evita reaparecimento.
-                        IncomingInvites.RemoveAll(invite => invite.SenderId == evt.UserId && invite.EventId == eventId);
+                        foreach (var invite in IncomingInvites)
+                            if (invite.SenderId == evt.UserId && invite.EventId == eventId && invite.WithdrawnUtcMs == 0)
+                                invite.WithdrawnUtcMs = nowMs;
                         if (SeenInviteIds.Count < 512 && !SeenInviteIds.ContainsKey(receiptKey))
                             SeenInviteIds.Add(receiptKey, expiresMs);
                         return;
@@ -691,6 +858,8 @@ namespace CostaLivre
             code = "";
             if (!CostaMpsRooms.TryCode(value, out string parsed))
                 return false;
+            foreach (char c in parsed)
+                if (c is not (>= 'A' and <= 'Z' or >= '0' and <= '9')) return false;
             code = parsed;
             return true;
         }

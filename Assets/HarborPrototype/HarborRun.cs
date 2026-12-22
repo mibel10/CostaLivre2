@@ -491,12 +491,16 @@ namespace CostaLivre
             (string Relay, string Code)? rotaMps = null)
         {
             bool encontro = !host && onlinePanel.EncontroDoConvite;
+            bool expor = host && onlinePanel.CompartilharSalaAoHospedar;
             WithWorld(() =>
             {
                 EndPhotoMode();
                 CaptureSoloVehicles();
                 soloConnectionPending = true;
                 SetChaosCourse(host && chaosMode == CostaChaosMode.Rounds);
+                CostaFriends.SetFriendsRoom(null, null, 0, 0);
+                exporSalaAosAmigos = expor;
+                salaVisivelExigeSenha = !string.IsNullOrWhiteSpace(password);
                 session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode, rotaMps, encontro);
             });
         }
@@ -2105,6 +2109,8 @@ namespace CostaLivre
 
         private void OnApplicationQuit()
         {
+            // Inicia a remoção do anúncio antes de sair; a expiração cobre encerramento abrupto.
+            session?.PrepararSaidaDaSala();
             if (bootReady)
                 SalvarNaInterrupcao(permitirEsperaCurta: true);
         }
@@ -2174,11 +2180,17 @@ namespace CostaLivre
 
         private float proximaPresenca;
         private string presencaDaSala;
+        private bool exporSalaAosAmigos, salaVisivelExigeSenha;
 
         private void AtualizarPresencaDaSala()
         {
             if (Time.unscaledTime < proximaPresenca) return;
             proximaPresenca = Time.unscaledTime + 6f;
+            if (exporSalaAosAmigos && session?.Online == true && session.Hosting &&
+                CostaMpsRooms.TryCode(session.RoomInvite, out _))
+                CostaFriends.SetFriendsRoom(session.RoomInvite, session.RoomName, session.HumanCount,
+                    CostaSession.MaxPlayers, salaVisivelExigeSenha);
+            else CostaFriends.SetFriendsRoom(null, null, 0, 0);
             if (!enteredOnlineWorld)
             {
                 const string menuDaSala = "Menu";
@@ -2200,7 +2212,7 @@ namespace CostaLivre
             string atual = $"{atividade} · {vagas}";
             if (presencaDaSala == atual) return;
             presencaDaSala = atual;
-            CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, atual);
+            CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, atual, livres);
         }
 
         // Enquanto o transporte troca de anfitrião ou retoma uma suspensão, Online
@@ -2217,6 +2229,8 @@ namespace CostaLivre
             int priorHeat = session.Local?.wantedLevel ?? 0;
             session.InteriorListener = followCamera.transform.position;
             session.Tick(CaptureNetworkPose());
+            if (!session.Online && wasOnline)
+                CostaFriends.SetFriendsRoom(null, null, 0, 0);
             if (session.Online && wasOnline)
                 AtualizarPresencaDaSala();
             SetChaosCourse(session.NeedsChaosCourse);

@@ -43,6 +43,7 @@ namespace CostaLivre
             internal string RelayEndpoint; // HTTPS/WSS server URL for Internet rooms
             internal string LegacyCode;
             internal string LegacyRelay;
+            internal long PulsoDoHostMps;
             private long lastSeen;
             internal long LastSeenMs
             {
@@ -56,7 +57,9 @@ namespace CostaLivre
             internal bool Incompativel => Protocol != 0 && Protocol != CostaSession.Protocol;
             internal bool ValidaEm(long agora) => agora >= LastSeenMs &&
                 agora - LastSeenMs <= (IsLan ? LanMaxAgeMs : RelayEndpoint == CostaMpsRooms.Service
-                    ? MpsMaxAgeMs : RelayMaxAgeMs);
+                    ? MpsMaxAgeMs : RelayMaxAgeMs) &&
+                (RelayEndpoint != CostaMpsRooms.Service ||
+                    CostaMpsRooms.PulsoDoAnfitriaoValido(PulsoDoHostMps, agora));
 
             internal bool Elegivel => !Locked && Protocol == CostaSession.Protocol && ModeId is >= 0 and <= 3 &&
                 !Lotada && Players > 0 && MaxPlayers is >= 2 and <= CostaSession.MaxPlayers;
@@ -325,16 +328,31 @@ namespace CostaLivre
                 else
                 {
                     var anterior = resultado[indice];
-                    resultado[indice] = string.CompareOrdinal(sala.Key, anterior.Key) < 0
-                        ? sala.ComOcupacaoDe(anterior) : anterior.ComOcupacaoDe(sala);
+                    // No mesmo transporte, o anúncio do anfitrião que pulsou por último
+                    // substitui uma sessão MPS antiga. Preserve ordem estável em empates.
+                    if (sala.PulsoDoHostMps != anterior.PulsoDoHostMps)
+                        resultado[indice] = sala.PulsoDoHostMps > anterior.PulsoDoHostMps ? sala : anterior;
+                    else
+                        resultado[indice] = string.CompareOrdinal(sala.Key, anterior.Key) < 0
+                            ? sala.ComOcupacaoDe(anterior) : anterior.ComOcupacaoDe(sala);
                 }
             }
             foreach (RoomEntry sala in peloRelay)
             {
-                if (TryLegacyKey(sala.Address, sala.RelayEndpoint, out var chave) && indices.TryGetValue(chave, out int indice))
-                    resultado[indice] = resultado[indice].ComOcupacaoDe(sala);
+                if (!TryLegacyKey(sala.Address, sala.RelayEndpoint, out var chave)) continue;
+                if (indices.TryGetValue(chave, out int indice))
+                {
+                    var anterior = resultado[indice];
+                    if (anterior.RelayEndpoint == CostaMpsRooms.Service)
+                        resultado[indice] = anterior.ComOcupacaoDe(sala);
+                    else if (sala.LastSeenMs > anterior.LastSeenMs)
+                        resultado[indice] = sala;
+                }
                 else
+                {
+                    indices.Add(chave, resultado.Count);
                     resultado.Add(sala);
+                }
             }
             resultado.Sort(RoomOrder);
         }
@@ -414,8 +432,13 @@ namespace CostaLivre
                     {
                         if (disposed || token.IsCancellationRequested)
                             return;
+                        long agora = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                         bool nova = !lanRooms.TryGetValue(key, out RoomEntry existing);
-                        if (nova && lanRooms.Count >= MaxLanRooms) continue;
+                        if (nova && lanRooms.Count >= MaxLanRooms)
+                        {
+                            PruneStaleRooms(agora);
+                            if (lanRooms.Count >= MaxLanRooms) continue;
+                        }
                         bool changed = nova || existing.ModeId != beacon.mode
                             || existing.Name != (string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name)
                             || existing.HostName != (string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host)
@@ -423,7 +446,7 @@ namespace CostaLivre
                             || existing.MaxPlayers != beacon.maxPlayers || existing.Locked != beacon.locked;
                         if (!changed)
                         {
-                            existing.LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            existing.LastSeenMs = agora;
                             continue;
                         }
                         roomsDirty = true;
@@ -441,7 +464,7 @@ namespace CostaLivre
                             Address = ip,
                             Port = beacon.port,
                             RelayEndpoint = null,
-                            LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                            LastSeenMs = agora
                         };
                     }
                 }
@@ -561,6 +584,7 @@ namespace CostaLivre
                 var fresh = new List<RoomEntry>();
                 if (result?.Sessions != null)
                 {
+                    long agora = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                     foreach (ISessionInfo session in result.Sessions)
                     {
                     // O campo LockedProperty protege a entrada no jogo. Já uma
@@ -570,7 +594,11 @@ namespace CostaLivre
                         || !session.Properties.TryGetValue(CostaMpsRooms.RelayProperty, out SessionProperty relay)
                         || !session.Properties.TryGetValue(CostaMpsRooms.CodeProperty, out SessionProperty code)
                         || !CostaInternetRoom.TryEndpoint(relay?.Value, out _)
-                        || !CostaInternetRoom.ValidCode(code?.Value, 10, CostaInternetRoom.UpperHex))
+                        || !CostaInternetRoom.ValidCode(code?.Value, 10, CostaInternetRoom.UpperHex)
+                        // Uma resposta MPS nova não prova que o processo do anfitrião está vivo.
+                        // Salas antigas continuam acessíveis por convite direto, ou pelo próprio relay.
+                        || !session.Properties.TryGetValue(CostaMpsRooms.HostPulseProperty, out var pulso)
+                        || !CostaMpsRooms.TentarLerPulso(pulso?.Value, agora, out long visto))
                         continue;
 
                     bool locked = session.Properties.TryGetValue(CostaMpsRooms.LockedProperty, out SessionProperty lockProperty)
@@ -594,7 +622,8 @@ namespace CostaLivre
                         RelayEndpoint = CostaMpsRooms.Service,
                         LegacyCode = code?.Value ?? "",
                         LegacyRelay = relay?.Value ?? "",
-                        LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                        PulsoDoHostMps = visto,
+                        LastSeenMs = agora
                     });
                     }
                 }

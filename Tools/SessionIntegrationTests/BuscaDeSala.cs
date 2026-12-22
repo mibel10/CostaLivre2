@@ -61,6 +61,7 @@ namespace CostaLivre
             mps.LegacyCode = codigo;
             mps.LegacyRelay = "wss://REDE.invalid/";
             mps.RelayEndpoint = CostaMpsRooms.Service;
+            mps.PulsoDoHostMps = agora;
             var indices = new Dictionary<(string, Uri), int>();
             lista.Clear();
             Salas.Mesclar(lista, new() { mps, mps }, new() { rede }, indices);
@@ -75,6 +76,32 @@ namespace CostaLivre
             rede.Protocol++;
             Salas.Mesclar(lista, new() { mps }, new() { rede }, indices);
             Verificar(Escolher() == null && lista[0].Incompativel, "anúncios contraditórios");
+
+            mps.PulsoDoHostMps = agora - 45001;
+            Verificar(!mps.ValidaEm(agora) && Salas.Revalidar(lista, mps, agora) == null,
+                "nova consulta MPS não revalida pulso antigo do host");
+            foreach (var (texto, valido) in new[] { ("55000", true), ("54999", false),
+                ("115000", true), ("115001", false), ("", false), ("0", false), ("-1", false), ("6.5", false) })
+                Verificar(CostaMpsRooms.TentarLerPulso(texto, agora, out _) == valido, "limites do pulso público MPS");
+            mps.PulsoDoHostMps = agora;
+            var antigaMps = Rede("mps:0", MaxPlayers, 2);
+            antigaMps.Address = "0";
+            antigaMps.LegacyCode = codigo.ToLowerInvariant();
+            antigaMps.LegacyRelay = "https://rede.invalid";
+            antigaMps.RelayEndpoint = CostaMpsRooms.Service;
+            antigaMps.Locked = true;
+            antigaMps.PulsoDoHostMps = agora - 4000;
+            lista.Clear();
+            Salas.Mesclar(lista, new() { antigaMps, mps }, new(), indices);
+            Verificar(lista.Count == 1 && lista[0] == mps && Escolher(2) == mps,
+                "transportes equivalentes escolhem o host mais recente, sem incorporar ocupação antiga");
+            lista.Clear();
+            rede.Protocol = Protocol;
+            var duplicada = Rede("relay-duplicada", 13, 2);
+            duplicada.LastSeenMs -= 2000;
+            duplicada.RelayEndpoint = "wss://REDE.invalid/";
+            Salas.Mesclar(lista, new(), new() { duplicada, rede, duplicada }, indices);
+            Verificar(lista.Count == 1 && lista[0] == rede, "consulta repetida não duplica o mesmo relay");
 
             // A sala selecionada deve atravessar autenticação e produzir snapshots.
             using var l = new Laboratorio(2, rodada: true);

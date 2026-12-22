@@ -635,6 +635,9 @@ namespace CostaLivre
         private CostaInternetRoom internetRoom;
         private CostaNorayRoom norayRoom;
         private ISession mpsSession;
+        private IHostSession mpsAnuncioDoHost;
+        private Task pulsoDoHostMps;
+        private float proximoPulsoDoHostMps;
         private Task<IHostSession> creatingMpsSession;
         private CancellationTokenSource mpsCancellation;
         private bool mpsHostAttempted;
@@ -925,6 +928,7 @@ namespace CostaLivre
         private CostaTraffic.CityEvent cityEventTarget;
         internal string Status => status;
         internal bool PasswordRejected { get; private set; }
+        internal bool SalaDeEntradaFechada { get; private set; }
         internal string Notice { get; private set; } = "";
         internal bool ReadImpact(out ImpactEvent impact) => surfaceEvents.TryDequeue(out impact);
         internal (int Amount, Vector3 Source) Harm { get; private set; }
@@ -1025,6 +1029,7 @@ namespace CostaLivre
 
         internal void Leave()
         {
+            PrepararSaidaDaSala();
             explicitLeave = true;
             if (!Online || Hosting) EsquecerSalaAnterior();
             migrationAt = -1f;
@@ -1308,6 +1313,14 @@ namespace CostaLivre
 
         private void TickMpsRoom()
         {
+            if (mpsAnuncioDoHost != null && Hosting && connection?.Closed == false &&
+                (norayRoom?.Ended == false || internetRoom?.Ended == false) && hostedPublicRoom &&
+                (pulsoDoHostMps == null || pulsoDoHostMps.IsCompleted) &&
+                Time.realtimeSinceStartup >= proximoPulsoDoHostMps)
+            {
+                proximoPulsoDoHostMps = Time.realtimeSinceStartup + CostaMpsRooms.HostPulseIntervalSeconds;
+                pulsoDoHostMps = CostaMpsRooms.AtualizarPulso(mpsAnuncioDoHost);
+            }
             if (requestedHost && internetRoom != null && connection != null && !mpsHostAttempted)
             {
                 mpsHostAttempted = true;
@@ -1319,7 +1332,10 @@ namespace CostaLivre
             if (creatingMpsSession == null || !creatingMpsSession.IsCompleted)
                 return;
             if (creatingMpsSession.Status == TaskStatus.RanToCompletion)
-                mpsSession = creatingMpsSession.Result;
+            {
+                mpsSession = mpsAnuncioDoHost = creatingMpsSession.Result;
+                proximoPulsoDoHostMps = Time.realtimeSinceStartup + CostaMpsRooms.HostPulseIntervalSeconds;
+            }
             else if (mpsCancellation == null || !mpsCancellation.IsCancellationRequested)
             {
                 _ = creatingMpsSession.Exception;
@@ -1360,6 +1376,27 @@ namespace CostaLivre
                 await CostaMpsRooms.Leave(joined);
                 throw;
             }
+        }
+
+        private enum MotivoSalaMps { Outro, Fechada, Lotada }
+
+        private static MotivoSalaMps ErroDaSalaMps(Exception causa)
+        {
+            for (int nivel = 0; nivel < 4 && causa != null; nivel++, causa = causa.InnerException)
+            {
+                if (causa is Unity.Services.Multiplayer.SessionException
+                    { Error: Unity.Services.Multiplayer.SessionError.SessionNotFound or Unity.Services.Multiplayer.SessionError.SessionDeleted })
+                    return MotivoSalaMps.Fechada;
+                if (causa is Unity.Services.Lobbies.LobbyServiceException lobby)
+                {
+                    if (lobby.Reason == Unity.Services.Lobbies.LobbyExceptionReason.LobbyFull)
+                        return MotivoSalaMps.Lotada;
+                    if (lobby.Reason is Unity.Services.Lobbies.LobbyExceptionReason.LobbyNotFound or
+                        Unity.Services.Lobbies.LobbyExceptionReason.InvalidJoinCode)
+                        return MotivoSalaMps.Fechada;
+                }
+            }
+            return MotivoSalaMps.Outro;
         }
 
         private void TickClient(float now, Avatar localPose)
@@ -1409,8 +1446,14 @@ namespace CostaLivre
                         (socket.SocketErrorCode == SocketError.NetworkUnreachable ||
                          socket.SocketErrorCode == SocketError.HostUnreachable ||
                          socket.SocketErrorCode == SocketError.NetworkDown);
+                    var recusada = ErroDaSalaMps(causa);
                     Dispose();
-                    status = semRede || indisponivel
+                    SalaDeEntradaFechada = recusada == MotivoSalaMps.Fechada;
+                    status = recusada == MotivoSalaMps.Fechada
+                        ? L("The room has closed or its code expired.", "A sala fechou ou o código expirou.")
+                        : recusada == MotivoSalaMps.Lotada
+                            ? L("The room is full.", "A sala está cheia.")
+                        : semRede || indisponivel
                         ? L("No network route. Check Wi-Fi or mobile data.", "Sem acesso à rede. Confira o Wi-Fi ou os dados móveis.")
                         : expirou ? L("The room did not answer in time. Try again.", "A sala demorou para responder. Tente de novo.")
                         : !internet ? L("Could not reach the host. Check the address.", "Não deu pra achar o anfitrião. Confira o endereço.")
@@ -4776,14 +4819,34 @@ namespace CostaLivre
 
         public void Dispose() => DisposeInternal(terminando: false);
 
+        internal void PrepararSaidaDaSala()
+        {
+            internetRoom?.PrepararSaidaVoluntaria();
+            EncerrarAnuncioMps();
+        }
+
         internal void DisposeForShutdown()
         {
+            PrepararSaidaDaSala();
             EsquecerSalaAnterior();
             DisposeInternal(terminando: true);
         }
 
+        internal void EncerrarAnuncioMps()
+        {
+            var host = mpsAnuncioDoHost;
+            mpsAnuncioDoHost = null;
+            pulsoDoHostMps = null;
+            if (host == null) return;
+            if (ReferenceEquals(mpsSession, host)) mpsSession = null;
+            CostaFriends.SetFriendsRoom(null, null, 0, 0);
+            CostaFriends.RetirarConvitesDaSala(CostaMpsRooms.InvitePrefix + host.Code);
+            _ = CostaMpsRooms.EncerrarAnfitriao(host);
+        }
+
         private void DisposeInternal(bool terminando)
         {
+            EncerrarAnuncioMps();
             migrationAt = -1f;
             migrationRetryUntil = 0f;
             possePendente = null;
@@ -4847,13 +4910,14 @@ namespace CostaLivre
             janelaRetomada = proximaRetomada = 0f;
             tentativasRetomada = 0;
             PasswordRejected = false;
+            SalaDeEntradaFechada = false;
             var anunciando = creatingMpsSession;
             creatingMpsSession = null;
             mpsCancellation?.Cancel();
             mpsCancellation?.Dispose();
             mpsCancellation = null;
             if (anunciando != null)
-                _ = CostaPosseDaSala.LiberarPendente(anunciando, CostaMpsRooms.Leave);
+                _ = CostaPosseDaSala.LiberarPendente(anunciando, CostaMpsRooms.EncerrarAnfitriao);
             mpsHostAttempted = false;
             if (mpsSession != null)
             {

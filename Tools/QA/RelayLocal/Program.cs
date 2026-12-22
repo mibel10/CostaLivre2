@@ -119,6 +119,8 @@ try
     await Trocar(novoHost, volta);
     volta.Dispose();
     while (!novoHost.Closed) await Task.Delay(10, cancelamento);
+    fase = "remoção de sala pública na saída voluntária";
+    segundo.PrepararSaidaVoluntaria();
     segundo.Dispose();
     await AguardarLista(codigo, null, 0, false);
 

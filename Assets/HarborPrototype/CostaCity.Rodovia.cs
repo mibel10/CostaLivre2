@@ -86,8 +86,8 @@ namespace CostaLivre
                 for (int passo = 0; passo < 11; passo++)
                 {
                     var (faixa, ordem) = CostaOrlaPorto.TracoDaFaixa(passo, 5, (int)z + lado);
-                    art.FaixaDePedestres(HighwayX+faixa*.84f,z-lado*7.45f,.43f,2.65f,LinenSign,ordem);
-                    art.FaixaDePedestres(HighwayX+lado*7.45f,z+faixa*.84f,2.65f,.43f,LinenSign,ordem);
+                    art.FaixaDePedestres(HighwayX+faixa*.84f,z-lado*7.45f,.50f,2.65f,LinenSign,ordem);
+                    art.FaixaDePedestres(HighwayX+lado*7.45f,z+faixa*.84f,2.65f,.50f,LinenSign,ordem);
                 }
                 art.PinturaDoPorto(x,z-lado*9.46f,4.15f,.43f,LinenSign);
                 art.PinturaDoPorto(HighwayX-lado*9.46f,z-lado*2.25f,.43f,4.15f,LinenSign);

@@ -184,8 +184,8 @@ namespace CostaLivre
             for (int passo = 0; passo < 9; passo++)
             {
                 var (i, ordem) = CostaOrlaPorto.TracoDaFaixa(passo, 4, 0);
-                art.FaixaDePedestres(CostaOrlaPorto.FaixaPortoX,29f + i*.98f,1.90f,.48f,LinenSign,ordem);
-                art.FaixaDePedestres(18f + i*1.04f,CostaOrlaPorto.FaixaLesteZ,.5f,1.68f,LinenSign,ordem);
+                art.FaixaDePedestres(CostaOrlaPorto.FaixaPortoX,29f + i*.98f,1.90f,.55f,LinenSign,ordem);
+                art.FaixaDePedestres(18f + i*1.04f,CostaOrlaPorto.FaixaLesteZ,.55f,1.68f,LinenSign,ordem);
             }
             for (int j = 0; j < CostaAvisoDeFaixa.Total; j++)
             {

@@ -20,6 +20,21 @@ namespace CostaLivre
             public bool retirado, oculto;
             // Estado local da IA, não faz parte do quadro sincronizado.
             [NonSerialized] internal bool cedendoAosPedestres;
+            [NonSerialized] private bool direcaoDaSondaValida;
+            [NonSerialized] private int yawDaSonda;
+            [NonSerialized] private Vector3 direcaoDaSonda;
+
+            internal Vector3 DirecaoDaSonda()
+            {
+                int chave = BitConverter.SingleToInt32Bits(yaw);
+                if (!direcaoDaSondaValida || chave != yawDaSonda)
+                {
+                    direcaoDaSonda = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                    yawDaSonda = chave;
+                    direcaoDaSondaValida = true;
+                }
+                return direcaoDaSonda;
+            }
             public float frente, tras;
             public float tempoRetirada;
         }
@@ -1388,7 +1403,7 @@ namespace CostaLivre
                 // A cápsula do pedestre ainda testa a carroceria e a via continua sujeita ao semáforo.
                 if (alcance == 0f || CostaCitizenRules.ForaDaSonda(to.x, to.z,
                     car.position.x, car.position.z, CostaCitizenRules.LimiteDaSonda2(alcance, width))) continue;
-                Vector3 forward = Quaternion.Euler(0f, car.yaw, 0f) * Vector3.forward;
+                Vector3 forward = car.DirecaoDaSonda();
                 Vector3 end = car.position + forward * alcance;
                 if (CostaCitizenRules.SegmentDistanceSquared(to.x, to.z,
                     car.position.x, car.position.z, end.x, end.z) < width2) return true;

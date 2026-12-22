@@ -1360,9 +1360,10 @@ namespace CostaLivre
                     {
                         Vector3 faixa = fachada + Vector3.up * (4.3f + i * .35f);
                         float largura = width * (.94f - i * .12f);
+                        float profundidade = .70f - i * .14f;
                         if (i == 0) art.MarcarAbrigo(faixa, largura, .7f);
-                        art.BatchDecoration(faixa, new(largura, .19f, .7f), LinenSign);
-                        art.NeonTrim(faixa + Vector3.forward * (lado * .37f), new(largura, .08f, .05f),
+                        art.BatchDecoration(faixa, new(largura, .19f, profundidade), LinenSign);
+                        art.NeonTrim(faixa + Vector3.forward * (lado * (profundidade * .5f + .02f)), new(largura, .08f, .05f),
                             i == 1 ? NeonCyan : NeonPink);
                     }
                 }

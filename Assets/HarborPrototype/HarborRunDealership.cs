@@ -27,6 +27,24 @@ namespace CostaLivre
         private int CurrentOwnedVehicles => session.Online ? session.OwnedVehicles : jobs.Account.ownedVehicles;
 
         private static int AvailableListings => CostaDealership.Catalog.Length;
+        private readonly int[] indicesDaColecao = new int[AvailableListings];
+        private int chaveDaColecao, mascaraListada, totalDaColecao;
+        private bool colecaoProjetada;
+
+        private void ProjetarColecao(int possuidos)
+        {
+            if (colecaoProjetada && chaveDaColecao == possuidos) return;
+            colecaoProjetada = true;
+            chaveDaColecao = possuidos;
+            totalDaColecao = mascaraListada = 0;
+            for (int i = 0; i < AvailableListings; i++)
+            {
+                int bit = 1 << CostaDealership.Catalog[i].VehicleIndex;
+                if ((possuidos & bit) == 0) continue;
+                mascaraListada |= bit;
+                indicesDaColecao[totalDaColecao++] = i;
+            }
+        }
 
         private void SelectDealerListing(int index)
         {
@@ -199,14 +217,9 @@ namespace CostaLivre
                 }
 
                 int ownedMask = CurrentOwnedVehicles;
-                int count = 0;
-                bool stillOwned = false;
-                foreach (var item in CostaDealership.Catalog)
-                {
-                    if ((ownedMask & (1 << item.VehicleIndex)) == 0) continue;
-                    count++;
-                    stillOwned |= item.VehicleIndex == garageSelection;
-                }
+                if (myCars) ProjetarColecao(ownedMask);
+                int count = myCars ? totalDaColecao : 0;
+                bool stillOwned = myCars && PossuiNaColecao(mascaraListada, garageSelection);
                 if (myCars && !stillOwned && !busy)
                 {
                     int first = FindFirstOwnedVehicle();
@@ -232,13 +245,12 @@ namespace CostaLivre
                 GUI.enabled = enabled && !busy;
                 if (GUI.enabled) ScrollVehicleShelf(list, ref firstRow, lastFirst);
                 GUI.enabled = enabled && !busy && vehicleListSwipeFrame != Time.frameCount;
-                int ordinal = 0;
-                for (int i = 0; i < AvailableListings; i++)
+                int fimVisivel = Mathf.Min(listCount, firstRow + VisibleGarageRows);
+                for (int ordinal = firstRow; ordinal < fimVisivel; ordinal++)
                 {
+                    int i = myCars ? indicesDaColecao[ordinal] : ordinal;
                     var item = CostaDealership.Catalog[i];
-                    if (myCars && (ownedMask & (1 << item.VehicleIndex)) == 0) continue;
-                    int row = ordinal++ - firstRow;
-                    if (row < 0 || row >= VisibleGarageRows) continue;
+                    int row = ordinal - firstRow;
                     bool selected = myCars ? item.VehicleIndex == garageSelection : i == dealerSelection;
                     if (!menu.GaragemBotao(new Rect(20, list.y + row * 42f, 184, 39),
                         item.Name, 0x3D0500 + item.VehicleIndex, selected) || selected) continue;

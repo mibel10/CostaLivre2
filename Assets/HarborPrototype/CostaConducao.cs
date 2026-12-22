@@ -261,13 +261,17 @@ namespace CostaLivre
             return distancia2 <= trecho * trecho;
         }
 
-        internal static byte MarcaDoPneu(float idade, bool forte)
+        internal static byte MarcaDoPneu(float idade, bool forte) =>
+            MarcaDoPneu(idade, forte, 1f);
+
+        internal static byte MarcaDoPneu(float idade, bool forte, float intensidade)
         {
             float vida = forte ? 18f : 10f;
-            if (!(idade >= 0f && idade < vida)) return 0;
+            if (!(idade >= 0f && idade < vida) || !float.IsFinite(intensidade)) return 0;
+            float escala = .45f + .55f * Math.Clamp(intensidade, 0f, 1f);
             // Fade curto no fim. O mesmo segmento não precisa ser recomposto
             // enquanto a roda está longe e a opacidade ainda não mudou.
-            return (byte)((forte ? 106f : 37f) * Faixa((vida - idade) * .38f) + .5f);
+            return (byte)((forte ? 106f : 37f) * escala * Faixa((vida - idade) * .38f) + .5f);
         }
 
         internal static float IntervaloDoPiso(float velocidade, bool mobile) =>

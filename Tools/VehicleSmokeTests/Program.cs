@@ -96,6 +96,11 @@ foreach (bool forte in new[] { false, true })
     }
     Check(C.MarcaDoPneu(-1f, forte) == 0 && C.MarcaDoPneu(float.NaN, forte) == 0,
         "marca fora de validade");
+    Check(C.MarcaDoPneu(1f, forte, 1f) == C.MarcaDoPneu(1f, forte) &&
+        C.MarcaDoPneu(1f, forte, 0f) < C.MarcaDoPneu(1f, forte, .5f) &&
+        C.MarcaDoPneu(1f, forte, .5f) < C.MarcaDoPneu(1f, forte, 1f) &&
+        C.MarcaDoPneu(forte ? 18f : 10f, forte, 1f) == 0,
+        "marca contínua compatível e monotônica");
 }
 foreach (float dt in new[] { .04f, .075f, .09f, .12f, .16f })
 foreach (float speed in new[] { 5f, 15f, 41f, 60f, 77f })

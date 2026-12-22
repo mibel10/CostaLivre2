@@ -3288,7 +3288,7 @@ namespace CostaLivre
                 tracks.transform.SetParent(transform);
                 tireTracks = tracks.AddComponent<CostaTireTracks>();
             }
-            if (car.Drifting || car.NitroActive || car.RiscandoAoFrear || car.Speed > 18f)
+            if (car.Drifting || car.NitroActive || car.RiscandoAoFrear || car.Slip > 2.5f || car.Speed > 18f)
                 tireTracks.Emit(car);
             if (!session.Online)
                 harbor.Damage.BreakGlassAtBumper(car.Root.position, car.Root.eulerAngles.y, car.SignedSpeed, car.BodyLength);

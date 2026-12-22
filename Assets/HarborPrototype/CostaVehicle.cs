@@ -2058,7 +2058,7 @@ namespace CostaLivre
             float alpha = 1 - Mathf.Exp(-dt * 9f);
             chassisPitch = Mathf.Lerp(chassisPitch, CostaConducao.Arfagem(rear - front, acceleration), alpha);
             float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.85f, -24, 24)
-                : Mathf.Clamp(((right - left) * 11 + lateral * .10f) * rolagem, -8, 8);
+                : Mathf.Clamp(((right - left) * 11 + lateral * .13f) * rolagem, -9, 9);
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             float compressao = assentamento.Avancar(dt, speed, acceleration, springRate, damping,
                 !corte && !IsBike && !PousoPendente && sentidoDoTombo == 0f && apoioDePneu != null);

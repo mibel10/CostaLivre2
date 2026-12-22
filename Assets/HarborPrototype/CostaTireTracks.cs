@@ -15,7 +15,7 @@ namespace CostaLivre
 
         private struct Trecho
         {
-            internal float Inicio;
+            internal float Inicio, Intensidade;
             internal bool Forte, Visivel;
         }
 
@@ -43,6 +43,10 @@ namespace CostaLivre
             }
             float intervalo = agora - amostra;
             bool forte = carro.Drifting || carro.NitroActive || carro.RiscandoAoFrear;
+            float intensidade = Mathf.InverseLerp(2.5f, 12f, carro.Slip);
+            if (carro.Drifting) intensidade = 1f;
+            else if (carro.RiscandoAoFrear) intensidade = Mathf.Max(intensidade, .85f);
+            else if (carro.NitroActive) intensidade = Mathf.Max(intensidade, .7f);
             bool mesmo = anterior == carro;
             Matrix4x4 local=default;
             bool comMatriz=false;
@@ -63,7 +67,7 @@ namespace CostaLivre
                     if(!comMatriz){local=transform.worldToLocalMatrix;comMatriz=true;}
                     int slot = proximoTrecho;
                     proximoTrecho = (slot + 1) % trechos.Length;
-                    trechos[slot] = new Trecho { Inicio = agora, Forte = forte, Visivel = true };
+                    trechos[slot] = new Trecho { Inicio = agora, Intensidade = intensidade, Forte = forte, Visivel = true };
                     int n = 4 * slot;
                     pontos[n] = local.MultiplyPoint3x4(ponta.Centro - ponta.Lado);
                     pontos[n+1] = local.MultiplyPoint3x4(ponta.Centro + ponta.Lado);
@@ -130,7 +134,7 @@ namespace CostaLivre
                 var tr = trechos[i];
                 if (!tr.Visivel) continue;
                 int n = i * 4;
-                byte alfa = CostaConducao.MarcaDoPneu(agora - tr.Inicio, tr.Forte);
+                byte alfa = CostaConducao.MarcaDoPneu(agora - tr.Inicio, tr.Forte, tr.Intensidade);
                 if (alfa == 0)
                 {
                     trechos[i] = default;

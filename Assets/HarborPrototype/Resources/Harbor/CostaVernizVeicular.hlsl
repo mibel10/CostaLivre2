@@ -7,8 +7,9 @@ half3 CostaPerola(half3 rgb, half ndv)
 {
     half obliquo = 1.0h - saturate(ndv);
     half peso = obliquo * obliquo * (.36h + obliquo * .64h);
-    half3 frio = half3(.78h,.94h,1.20h);
-    half3 quente = half3(1.21h,.96h,.80h);
+    // Reflexo cobre → verde-azulado sem escurecer o verniz sobre tinta neutra.
+    half3 frio = half3(.73h,1.058h,1.236h);
+    half3 quente = half3(1.245h,.957h,.77h);
     half3 filme = lerp(quente, frio, obliquo);
     // Um tom escuro revela o pigmento no filete sem ficar cinza pintado.
     half irradiado = dot(rgb, half3(.2126h,.7152h,.0722h));

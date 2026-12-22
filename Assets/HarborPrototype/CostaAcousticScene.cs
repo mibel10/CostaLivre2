@@ -81,24 +81,29 @@ namespace CostaLivre
         private readonly HashSet<Collider> asphalt = new();
         private readonly Dictionary<PhysicsMaterial, Floor?> materialFloors = new();
 
-        private readonly List<(Timbre Som, Vector3 Centro)> fontes = new(24);
+        private readonly Dictionary<Timbre, List<Vector3>> fontesPorTimbre = new();
 
         internal void AddAsphalt(Collider floor) => asphalt.Add(floor);
         internal bool EhAsfalto(Collider piso) => asphalt.Contains(piso);
 
-        internal void MarcarFonte(Timbre som, Vector3 centro) => fontes.Add((som, centro));
+        internal void MarcarFonte(Timbre som, Vector3 centro)
+        {
+            if (!fontesPorTimbre.TryGetValue(som, out var pontos))
+                fontesPorTimbre.Add(som, pontos = new List<Vector3>(4));
+            pontos.Add(centro);
+        }
 
         internal bool FonteProxima(Timbre som, Vector3 pessoa, float raio, out Vector3 ponto)
         {
             ponto = default;
+            if (!fontesPorTimbre.TryGetValue(som, out var pontos)) return false;
             float melhor = raio * raio;
             bool achou = false;
-            foreach (var fonte in fontes)
+            foreach (Vector3 centro in pontos)
             {
-                if (fonte.Som != som) continue;
-                float d = (pessoa - fonte.Centro).sqrMagnitude;
+                float d = (pessoa - centro).sqrMagnitude;
                 if (d >= melhor) continue;
-                ponto = fonte.Centro;
+                ponto = centro;
                 melhor = d;
                 achou = true;
             }

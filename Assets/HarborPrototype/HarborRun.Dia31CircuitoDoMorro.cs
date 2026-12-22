@@ -81,12 +81,12 @@ namespace CostaLivre
 
         private string DicaCircuito31(Vector3 pos, string usar)
         {
-            if (!PodeUsarCircuito31) return "";
-            if (PertoMarcoCircuito31(0, pos))
-                return textoConducao.Acao(usar, circuitoDoMorro31.Ativo
-                    ? L("Cancel hill walk", "Cancelar Circuito do Morro") : L("Start hill walk", "Iniciar Circuito do Morro"));
-            return circuitoDoMorro31.Ativo && PertoMarcoCircuito31(circuitoDoMorro31.Proximo, pos)
-                ? textoConducao.Acao(usar, L("Stamp stop", "Carimbar parada")) : "";
+            bool naSaida = PertoMarcoCircuito31(0, pos);
+            if ((!naSaida && (!circuitoDoMorro31.Ativo || !PertoMarcoCircuito31(circuitoDoMorro31.Proximo, pos))) ||
+                !PodeUsarCircuito31) return "";
+            return textoConducao.Acao(usar, naSaida
+                ? circuitoDoMorro31.Ativo ? L("Cancel hill walk", "Cancelar Circuito do Morro") : L("Start hill walk", "Iniciar Circuito do Morro")
+                : L("Stamp stop", "Carimbar parada"));
         }
 
 #if UNITY_STANDALONE_LINUX

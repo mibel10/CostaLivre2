@@ -66,11 +66,11 @@ namespace CostaLivre
 
         private string DicaPipas(Vector3 local, string usar)
         {
-            if (!ContextoDasPipas) return "";
-            if (pipasDasVelas.Ativa)
-                return textoConducao.Acao(usar, L("Pull kite line", "Puxar a linha"));
-            return grounded && PertoDasPipas(local, 1.75f)
-                ? textoConducao.Acao(usar, L("Fly a kite", "Soltar pipa")) : "";
+            // A dica de puxar permanece visível enquanto a pipa estiver ativa;
+            // só a de começar depende da posição e de estar no chão.
+            bool ativa = pipasDasVelas.Ativa;
+            if ((!ativa && (!grounded || !PertoDasPipas(local, 1.75f))) || !ContextoDasPipas) return "";
+            return textoConducao.Acao(usar, ativa ? L("Pull kite line", "Puxar a linha") : L("Fly a kite", "Soltar pipa"));
         }
 
         private void AtualizarPipas()

@@ -21,8 +21,8 @@ namespace CostaLivre
         private readonly CostaBoliche22 boliche22 = new();
         private float escalaAntesDoBoliche22;
 
-        private bool Boliche22Perto(Vector3 pos) => Lazer22Livre && !boliche22.Ativo &&
-            car == null && grounded && CostaJobs.Near(pos, CostaCity.EntradaBoliche22, 2.5f);
+        private bool Boliche22Perto(Vector3 pos) => CostaJobs.Near(pos, CostaCity.EntradaBoliche22, 2.5f) &&
+            Lazer22Livre && !boliche22.Ativo && car == null && grounded;
 
         private bool TentarBoliche22()
         {

@@ -50,14 +50,15 @@ namespace CostaLivre
         private bool PertoDoBalcao(Vector3 pos) => Bandeja.Perto(Bandeja.Destino, pos.x, pos.y, pos.z, 2.23f);
         private string DicaBandeja(Vector3 pos, string usar)
         {
-            if (!ContextoDaBandeja || !grounded || rollClock > 0 || Sliding) return "";
-            if (PertoDaBandeja(pos))
+            bool naBanca = PertoDaBandeja(pos);
+            if ((!naBanca && (!bandejaDoMorro.Ativa || !PertoDoBalcao(pos))) ||
+                !ContextoDaBandeja || !grounded || rollClock > 0 || Sliding) return "";
+            if (naBanca)
                 return bandejaDoMorro.Ativa
                     ? textoConducao.Acao(usar, L("Put the tray back", "Devolver a bandeja"))
                     : arsenal.Armed ? L("Broth run · Holster your weapon first", "Caldo da Maré · Guarde a arma")
                     : textoConducao.Acao(usar, L("Carry the broth tray", "Pegar a bandeja de caldo"));
-            return bandejaDoMorro.Ativa && PertoDoBalcao(pos) ? textoConducao.Acao(usar,
-                L("Hand over the tray", "Entregar a bandeja")) : "";
+            return textoConducao.Acao(usar, L("Hand over the tray", "Entregar a bandeja"));
         }
 
         private bool UsarBandeja()

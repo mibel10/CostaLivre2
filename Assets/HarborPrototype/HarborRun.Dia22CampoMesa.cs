@@ -78,9 +78,9 @@ namespace CostaLivre
         private bool PodeJogarFutebolDaPraia22(Vector3 posicao)
         {
             Vector3 delta = posicao - EntradaFutebol22; delta.y = 0f;
-            return Lazer22Livre && !boliche22.Ativo && !ceu22.Ativo && car == null && grounded &&
-                Mathf.Abs(posicao.y - EntradaFutebol22.y) < .85f &&
-                cinematics?.Active != true && delta.sqrMagnitude <= 2.25f * 2.25f && CanStartSoloFootball;
+            return Mathf.Abs(posicao.y - EntradaFutebol22.y) < .85f && delta.sqrMagnitude <= 2.25f * 2.25f &&
+                Lazer22Livre && !boliche22.Ativo && !ceu22.Ativo && car == null && grounded &&
+                cinematics?.Active != true && CanStartSoloFootball;
         }
 
         private bool IniciarFutebolDaPraia22()

@@ -26,9 +26,9 @@ namespace CostaLivre
         }
 
         private bool PodeUsarCeu22(Vector3 local) =>
+            (local - PontoDoParaquedismo22).sqrMagnitude < 3.3f * 3.3f &&
             Lazer22Livre && !ceu22.Ativo && !boliche22.Ativo && !AberturaAtiva &&
-            !UsandoPlanoSolo && !photoActive && !Sliding && car == null && grounded &&
-            (local - PontoDoParaquedismo22).sqrMagnitude < 3.3f * 3.3f;
+            !UsandoPlanoSolo && !photoActive && !Sliding && car == null && grounded;
 
         private string DicaDoCeu22(Vector3 local, string usar)
         {

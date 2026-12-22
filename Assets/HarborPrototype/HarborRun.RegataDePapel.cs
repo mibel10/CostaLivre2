@@ -36,7 +36,7 @@ namespace CostaLivre
             !boliche22.Ativo && !ceu22.Ativo && copaDaMare == null && !pursuit && wantedLevel == 0 &&
             !trocandoSlot && !worldLoadFailed;
         private static bool PertoDaRegata(Vector3 pos) => (pos - EntradaDaRegata).sqrMagnitude <= 1.65f * 1.65f;
-        private string DicaRegata(Vector3 pos, string usar) => ContextoDaRegata && grounded && PertoDaRegata(pos)
+        private string DicaRegata(Vector3 pos, string usar) => PertoDaRegata(pos) && grounded && ContextoDaRegata
             ? textoConducao.Acao(usar, L("Paper Boat Regatta", "Regata de Papel")) : "";
 
         private bool TentarRegata()

@@ -18,7 +18,7 @@ namespace CostaLivre
             CampanhaPrincipalPausada && !CenaLocalIsolada && !vehicleMotion.Active && !pursuit && wantedLevel == 0 &&
             !OutroTrabalhoSantaLuzAtivo && !BecoAtivo && !EventoSantaLuzAtivo && !EstouNaLancha && !Mergulhando &&
             CurrentSeat < 0 && CurrentLift < 0 && !photoActive && !deathScreen.BlocksGameplay && !pausedForFocus;
-        private string DicaCopaDaMare(Vector3 p, string usar) => PodeCopaDaMare && PertoDaCopaDaMare(p)
+        private string DicaCopaDaMare(Vector3 p, string usar) => PertoDaCopaDaMare(p) && PodeCopaDaMare
             ? textoConducao.Acao(usar, L("Play Maré Cup · 2v2", "Jogar Copa da Maré · 2x2")) : "";
 
         private bool EntrarNaCopaDaMare()

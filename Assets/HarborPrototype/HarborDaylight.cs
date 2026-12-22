@@ -329,6 +329,12 @@ namespace CostaLivre
             // direcional muda de orientação para sustentar as sombras da rua.
             float luarNoMar = CostaClimaVisual.TrilhaDoLuar(moonlight, weather.Clouds, weather.Rain, weather.Flash);
             Shader.SetGlobalVector(LuaNoMar, new Vector4(-direcao.x, -direcao.y, -direcao.z, luarNoMar));
+            // A primeira luz colore a faixa baixa antes de acender a rua.
+            // A névoa e o reflexo do mar seguem a cúpula; manter o ambiente,
+            // a exposição e as sombras da jogabilidade como já eram.
+            float alvorada = CostaClimaVisual.HoraAzulDaOrla(time, weather.Clouds, weather.Rain, weather.Flash);
+            Color rosaDaAlvorada = new Color(.51f, .395f, .575f) * Color.Lerp(Color.white, regionSky, .39f);
+            haze = Color.Lerp(haze, rosaDaAlvorada, alvorada * .25f);
             Color corDaNevoa = haze;
             // O horizonte converge para a névoa antes do corte da câmera;
             // não aumentar o far clip nos perfis leves.
@@ -361,6 +367,7 @@ namespace CostaLivre
                 // Mistura antes de publicar o céu e o reflexo no mar.
                 zenith = Color.Lerp(zenith, new Color(.29f, .37f, .66f) * regionSky, dourada.Aurora * .40f);
                 zenith = Color.Lerp(zenith, new Color(.075f, .25f, .34f), azul * .76f);
+                zenith = Color.Lerp(zenith, new Color(.108f, .208f, .425f) * regionSky, alvorada * .62f);
                 SetColor(SkyTint, zenith);
                 Color tropicalHorizon = Color.Lerp(new Color(0.68f, 0.86f, 0.92f), new Color(0.48f, 0.56f, 0.64f), weather.Clouds);
                 Color sunsetHorizon = new Color(0.98f, 0.58f, 0.38f);
@@ -372,6 +379,7 @@ namespace CostaLivre
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, vaporDaOrla, aposChuva * .37f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, faixaDaCidade, halo * .74f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f);
+                ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, rosaDaAlvorada, alvorada * .70f);
                 SetColor(SkyGround, ceuNoHorizonte);
                 SetColor(SunRadiance, solDaRua * CostaLuzDaRua.Radiancia(height, weather.Clouds, weather.Rain));
                 float cobertura = Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight));

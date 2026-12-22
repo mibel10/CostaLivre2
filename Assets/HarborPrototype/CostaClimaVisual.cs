@@ -119,6 +119,18 @@ namespace CostaLivre
             return (energia * (1f - oeste), energia * oeste);
         }
 
+        // A hora azul da manhã antecede a aurora dourada. Use o relógio
+        // da partida (inclusive em replay e foto), não a duração da sessão.
+        internal static float HoraAzulDaOrla(float hora, float nuvens, float chuva, float raio)
+        {
+            float h = Hora(hora, 12f);
+            if (h <= 4.32f || h >= 6.28f) return 0f;
+            float cresce = Suave((h - 4.32f) / .95f);
+            float dissolve = 1f - Suave((h - 5.52f) / .76f);
+            float fresta = 1f - Suave((Unidade(nuvens) - .28f) / .66f);
+            return cresce * dissolve * fresta * (1f - Unidade(chuva)) * (1f - Unidade(raio));
+        }
+
         internal static float AguaNaSuperficie(float reserva, float alvo, float delta, bool repor) =>
             AmortecerAgua(reserva, alvo, delta, repor, 1.85f, .25f);
 

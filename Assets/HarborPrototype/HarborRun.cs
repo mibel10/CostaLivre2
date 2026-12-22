@@ -5540,37 +5540,43 @@ namespace CostaLivre
         private CostaVehicle NearbyVehicle()
         {
             CostaVehicle result = null;
+            Vector3? posicaoDoJogador = null;
             float distance = 3.25f * 3.25f;
             for (int i = 0; i < cars.Length; i++)
             {
-                if (VeiculoOcupadoPelaDupla(cars[i]) || cars[i] == RebocadoGuinchoRealSolo) continue;
-                if (session.Online && CostaVehicle.IndiceDeTransito(i) && !cars[i].RetiradoDoFluxo)
+                CostaVehicle candidate = cars[i];
+                if (VeiculoOcupadoPelaDupla(candidate) || candidate == RebocadoGuinchoRealSolo) continue;
+                bool fluxoOnline = session.Online && CostaVehicle.IndiceDeTransito(i) && !candidate.RetiradoDoFluxo;
+                if (fluxoOnline)
                 {
-                    var raiz = cars[i].Root;
-                    if (!raiz.gameObject.activeSelf || session.UsesChaosRounds || session.Local.police ||
-                        cars[i].Speed >= 2.2f || Vector3.Dot(player.transform.position - raiz.position, raiz.right) >= 0)
-                        continue;
+                    if (!candidate.Root.gameObject.activeSelf || session.UsesChaosRounds || session.Local.police ||
+                        candidate.Speed >= 2.2f) continue;
                 }
                 else if (session.Online && !session.CarRelevant(i))
                     continue;
-                if (cars[i].Wrecked || cars[i].FuelBurning || cars[i] == RebocadoGuinchoRealSolo || session.GuinchoRealRecebido is {f: 2} reboque && reboque.t == i)
+                if (candidate.Wrecked || candidate.FuelBurning || candidate == RebocadoGuinchoRealSolo ||
+                    session.GuinchoRealRecebido is { f: 2 } reboque && reboque.t == i)
                     continue;
                 if (!session.Online && encounter.Active && encounter.ReservesVehicle(i))
                     continue;
-                CostaVehicle candidate = cars[i];
                 if (candidate.Speed >= 3f)
                     continue;
-                float separation = (candidate.Root.position - player.transform.position).sqrMagnitude;
-                if (separation <= distance && (!Physics.Linecast(player.transform.position + Vector3.up * 0.8f,
-                    candidate.Root.position + Vector3.up * 0.8f, out RaycastHit obstruction,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || candidate.OwnsCollider(obstruction.collider)))
+                Vector3 origem = posicaoDoJogador ??= player.transform.position;
+                Transform raiz = candidate.Root;
+                Vector3 ponto = raiz.position;
+                float separation = (ponto - origem).sqrMagnitude;
+                if (!(separation <= distance) || fluxoOnline && Vector3.Dot(origem - ponto, raiz.right) >= 0f)
+                    continue;
+                if (!Physics.Linecast(origem + Vector3.up * 0.8f, ponto + Vector3.up * 0.8f,
+                    out RaycastHit obstruction, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    candidate.OwnsCollider(obstruction.collider))
                 {
                     distance = separation;
                     result = candidate;
                 }
             }
             if (IsSinglePlayer && !session.Hosting && !session.Connecting && secondPlayer == null && carroEmRetirada == null)
-                result = traffic?.ProximoParaEmbarque(player.transform.position, distance) ?? result;
+                result = traffic?.ProximoParaEmbarque(posicaoDoJogador ??= player.transform.position, distance) ?? result;
             return result;
         }
 

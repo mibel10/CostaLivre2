@@ -161,6 +161,11 @@ namespace CostaLivre
                     art.BatchDecoration(new Vector3(x, y - .103f, z),
                         new Vector3(LarguraVielaMorro - .24f, .206f, comprimentoRampa / degraus + .007f),
                         i == 0 || i == degraus - 1 ? RebocoDoMorro : PedraDoMorro);
+                    // Nariz claro no degrau, com azulejo azul nas chegadas.
+                    // É pintura plana: a inclinação física permanece a mesma.
+                    art.MosaicoUrbano(new(x, y + .008f, z + comprimentoRampa / degraus * .32f),
+                        LarguraVielaMorro - .68f, .075f,
+                        i == 0 || i == degraus - 1 ? AzulDaQuadra : TintaDaQuadra);
                 }
             }
             else

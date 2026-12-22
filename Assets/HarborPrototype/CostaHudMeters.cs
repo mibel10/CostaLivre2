@@ -108,15 +108,21 @@ namespace CostaLivre
                     Label.text = label;
                 if (Bar.color != color)
                     Bar.color = color;
+                if (marcaDeLimite != null)
+                {
+                    Color corMarca = contrast ? Color.white : (color == HarborBlockout.Amber ? HarborHud.Paper : HarborBlockout.Amber);
+                    if (marcaDeLimite.color != corMarca) marcaDeLimite.color = corMarca;
+                }
                 float clamped = Mathf.Clamp01(value);
                 if (clamped != fill)
                 {
                     fill = clamped;
                     Bar.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, barWidth * fill);
                 }
-                if (Trail != null && ghost != trail)
+                float ghostClamped = Mathf.Clamp01(ghost);
+                if (Trail != null && ghostClamped != trail)
                 {
-                    trail = ghost;
+                    trail = ghostClamped;
                     Trail.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, barWidth * trail);
                 }
             }
@@ -248,7 +254,7 @@ namespace CostaLivre
             }
             else if (healthValue < sampledHealth)
             {
-                ghostHealth = Mathf.Max(ghostHealth, sampledHealth / 100f);
+                ghostHealth = Mathf.Max(ghostHealth, Mathf.Clamp01(sampledHealth / 100f));
                 ghostRelease = now + DamageHold;
                 damageVisibleUntil = now + DamageVisibility;
             }

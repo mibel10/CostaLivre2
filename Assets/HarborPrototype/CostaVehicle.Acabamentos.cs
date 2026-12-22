@@ -34,11 +34,11 @@ namespace CostaLivre
             {
                 camada = new Material(shaderVerniz);
                 camada.name = lente ? "Costa • lente e difusor" : "Costa • verniz perolado";
+                camada.CopyPropertiesFromMaterial(original);
+                camada.SetKeyword(new LocalKeyword(shaderVerniz,"_EMISSION"),lente);
+                camada.SetFloat("_ClearCoatSmoothness",.94f);
                 vernizesVeiculares.Add((original,lente),camada);
             }
-            camada.CopyPropertiesFromMaterial(original);
-            camada.SetKeyword(new LocalKeyword(shaderVerniz,"_EMISSION"),lente);
-            camada.SetFloat("_ClearCoatSmoothness",.94f);
             return camada;
         }
 
@@ -135,6 +135,12 @@ namespace CostaLivre
                 valorDoAcabamento == appliedBuild && esculturaDoAcabamento == estadoEscultura) return;
             if (!acabamentoPerto && !ativo)
             {
+                if (valorDoAcabamento != appliedBuild && tintasDePerto != null)
+                {
+                    foreach (var (peca, original, _) in tintasDePerto)
+                        if (peca != null && original != null && peca.sharedMaterial != original)
+                            peca.sharedMaterial = original;
+                }
                 valorDoAcabamento = appliedBuild;
                 esculturaDoAcabamento = estadoEscultura;
                 return;

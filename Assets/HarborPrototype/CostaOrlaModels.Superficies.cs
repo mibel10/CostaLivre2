@@ -41,6 +41,26 @@ namespace CostaLivre
             }
             return aplicados;
         }
+        internal bool TemRevestimento(Transform carro)
+        {
+            if (estrada == null || carro == null) return false;
+            carro.GetComponentsInChildren<Renderer>(true, faixas);
+            try
+            {
+                foreach (var r in faixas)
+                {
+                    if (r == null) continue;
+                    Material m = r.sharedMaterial;
+                    if (m != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") == estrada)
+                        return true;
+                }
+                return false;
+            }
+            finally
+            {
+                faixas.Clear();
+            }
+        }
         internal bool TemRevestimentoDePoeira => estrada!=null;
         private readonly Dictionary<(Material, bool), Material> revestimentos = new();
 
@@ -301,7 +321,18 @@ namespace CostaLivre
             carga >= .78f || (anterior == 2 && carga > .61f) ? 2 :
             carga <= .22f || (anterior == 0 && carga < .36f) ? 0 : 1;
 
-        internal bool PodeLavarPintura => camadaDePo!=0 && pinturaDaRua?.Orla.TemRevestimentoDePoeira==true;
+        private sbyte revestimentoDePo;
+        internal bool PodeLavarPintura
+        {
+            get
+            {
+                if (camadaDePo == 0 || IsBike || pinturaDaRua?.Orla.TemRevestimentoDePoeira != true)
+                    return false;
+                if (revestimentoDePo == 0)
+                    revestimentoDePo = pinturaDaRua.Orla.TemRevestimento(shell) ? (sbyte)1 : (sbyte)-1;
+                return revestimentoDePo > 0;
+            }
+        }
         internal bool LavarPintura()
         {
             if(!PodeLavarPintura||Wrecked||FuelBurning)return false;

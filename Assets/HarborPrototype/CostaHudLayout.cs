@@ -127,15 +127,17 @@ namespace CostaLivre
         }
 
         internal Rect AreaDosControles => Rect.MinMaxRect(Safe.Area.xMin, Safe.Area.yMin, Safe.Area.xMax,
-            Safe.Area.yMax - FaixaAndroid * Safe.Scale);
+            Mathf.Max(Safe.Area.yMin, Safe.Area.yMax - FaixaAndroid * Safe.Scale));
 
         internal static Rect BotaoDeToque(Rect tela, Rect controles, Vector2 centro, float tamanho, int altura)
         {
-            float lado = Mathf.Min(Mathf.Min(tela.width, tela.height) * tamanho, controles.height);
+            float lado = Mathf.Max(0f, Mathf.Min(Mathf.Min(tela.width, tela.height) * tamanho, controles.height));
             float x = tela.xMin + tela.width * centro.x - lado * .5f;
             float y = altura - tela.yMax + tela.height * centro.y - lado * .5f;
-            return new Rect(Mathf.Clamp(x, tela.xMin, tela.xMax - lado),
-                Mathf.Clamp(y, altura - controles.yMax, altura - tela.yMin - lado), lado, lado);
+            float xMax = Mathf.Max(tela.xMin, tela.xMax - lado);
+            float yMin = altura - controles.yMax;
+            float yMax = Mathf.Max(yMin, altura - tela.yMin - lado);
+            return new Rect(Mathf.Clamp(x, tela.xMin, xMax), Mathf.Clamp(y, yMin, yMax), lado, lado);
         }
 
         private static Plataforma Detectar()

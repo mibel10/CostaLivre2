@@ -219,8 +219,16 @@ namespace CostaLivre
         private (int Decimos, int Limite, bool Pt, bool Compacta) leituraDoZoom;
         private string legendaDoZoom;
         private GUIStyle estiloDoZoom;
+        private struct GeometriaDaCurva
+        {
+            internal bool Pronta, Vertical, AnguloPronto;
+            internal Vector3 Antes, Depois;
+            internal float Comprimento, Angulo;
+        }
+
         private sealed class CanalMini
         {
+            internal GeometriaDaCurva[] Curvas;
             internal readonly NavMeshPath Caminho = new();
             internal readonly Vector3[] Pontos = new Vector3[96];
             internal CostaRadar.Lente Lente;
@@ -1448,6 +1456,8 @@ namespace CostaLivre
             canal.Ate = to;
             canal.UltimaBusca = agora;
             canal.Quantidade = 0;
+            if (canal.Curvas != null)
+                System.Array.Clear(canal.Curvas, 0, canal.Curvas.Length);
             if (NavMesh.SamplePosition(from, out NavMeshHit start, 4f, NavMesh.AllAreas) &&
                 NavMesh.SamplePosition(to, out NavMeshHit end, 7f, NavMesh.AllAreas) &&
                 NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, canal.Caminho) &&
@@ -1468,21 +1478,40 @@ namespace CostaLivre
             var route = ocupadoP1.Pontos;
             int routeCount = ocupadoP1.Quantidade;
             float distancia = 0f;
+            GeometriaDaCurva dinamica = default;
             for (int i = 1; i + 1 < routeCount; i++)
             {
-                Vector3 antes = route[i] - (i == 1 ? from : route[i - 1]);
-                Vector3 depois = route[i + 1] - route[i];
-                // Uma dobra da rota em outro andar não é uma curva desta rua.
-                if (CostaRadar.MudancaVertical(antes.y, antes.x * antes.x + antes.z * antes.z) ||
-                    CostaRadar.MudancaVertical(depois.y, depois.x * depois.x + depois.z * depois.z))
-                    break;
-                antes.y = depois.y = 0f;
-                distancia += antes.magnitude;
+                // A primeira perna acompanha o jogador; as demais só mudam quando a rota muda.
+                ref GeometriaDaCurva g = ref (i == 1 ? ref dinamica :
+                    ref (ocupadoP1.Curvas ??= new GeometriaDaCurva[route.Length])[i]);
+                if (!g.Pronta)
+                {
+                    Vector3 antes = route[i] - (i == 1 ? from : route[i - 1]);
+                    Vector3 depois = route[i + 1] - route[i];
+                    // Uma dobra da rota em outro andar não é uma curva desta rua.
+                    g.Vertical = CostaRadar.MudancaVertical(antes.y, antes.x * antes.x + antes.z * antes.z) ||
+                        CostaRadar.MudancaVertical(depois.y, depois.x * depois.x + depois.z * depois.z);
+                    if (!g.Vertical)
+                    {
+                        antes.y = depois.y = 0f;
+                        g.Antes = antes;
+                        g.Depois = depois;
+                        g.Comprimento = antes.magnitude;
+                    }
+                    g.Pronta = true;
+                }
+                if (g.Vertical) break;
+                distancia += g.Comprimento;
                 if (distancia > 110f)
                     break;
-                if (distancia < 2.5f || antes.sqrMagnitude < 4f || depois.sqrMagnitude < 4f)
+                if (distancia < 2.5f || g.Antes.sqrMagnitude < 4f || g.Depois.sqrMagnitude < 4f)
                     continue;
-                float angulo = Vector3.SignedAngle(antes, depois, Vector3.up);
+                if (!g.AnguloPronto)
+                {
+                    g.Angulo = Vector3.SignedAngle(g.Antes, g.Depois, Vector3.up);
+                    g.AnguloPronto = true;
+                }
+                float angulo = g.Angulo;
                 // Nas bifurcações suaves e nas voltas fechadas demais, não chute uma instrução.
                 if (Mathf.Abs(angulo) < 36f || Mathf.Abs(angulo) >= 145f)
                     continue;

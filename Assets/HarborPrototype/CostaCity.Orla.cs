@@ -220,8 +220,13 @@ namespace CostaLivre
             {
                 P(s*2.36f,1.38f,2.398f,2.14f,1.24f,.08f,Glass);
                 P(s*2.36f,.743f,2.34f,2.35f,.094f,.24f,LinenSign);
-                for (int i=-2; i<=2; i+=leve?2:1)
-                    P(s*2.36f + i*.45f,1.38f,2.329f,.077f,1.23f,.117f,Brisa);
+                // Caixilho art déco: parte baixa livre e latão sob os montantes altos.
+                for (int borda = -1; borda <= 1; borda += 2)
+                    P(s * 2.36f + borda * .90f, 1.38f, 2.329f, .077f, 1.23f, .117f, Brisa);
+                P(s * 2.36f, 1.432f, 2.317f, 1.86f, .062f, .116f, Brass);
+                if (!leve)
+                    for (int coluna = -1; coluna <= 1; coluna += 2)
+                        P(s * 2.36f + coluna * .45f, 1.724f, 2.329f, .077f, .535f, .117f, Brisa);
                 P(s*3.79f,1.48f,2.34f,.235f,2.96f,.25f,Brisa);
                 // Barrotes sustentam o beiral sem obstruir o terraço ou a faixa personalizável.
                 P(s*3.79f,2.855f,1.98f,.144f,.143f,1.24f,Marinho);

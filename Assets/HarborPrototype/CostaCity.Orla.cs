@@ -304,8 +304,10 @@ namespace CostaLivre
                 for (int i=0;i<=paineis;i++)
                 {
                     float zz = h.Front + 1.21f + (profundidade-2.42f)*i/paineis;
-                    art.BatchDecoration(new(x+lado*.163f,(h.Height+3.3f)*.5f,zz),
-                        new(.36f,h.Height-3.3f,.15f),Stone);
+                    // Cantos espessos e montantes rasos deixam a faixa de vidro legível.
+                    float ressalto = i == 0 || i == paineis ? .40f : i % 2 == 0 ? .24f : .17f;
+                    art.BatchDecoration(new(x + lado * (ressalto * .5f - .017f), (h.Height + 3.3f) * .5f, zz),
+                        new(ressalto, h.Height - 3.3f, .15f), Stone);
                 }
                 art.BatchDecoration(new(x+lado*.037f,.515f,z),new(.12f,1.03f,profundidade),Brisa);
             }

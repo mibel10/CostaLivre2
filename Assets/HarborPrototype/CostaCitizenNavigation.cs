@@ -180,14 +180,24 @@ namespace CostaLivre
 
         internal bool Blocks(Vector3 from, Vector3 to, float radius, float height)
         {
+            if (Count == 0) return false;
+            float dx = to.x - from.x, dz = to.z - from.z;
+            float minX = Mathf.Min(0f, dx), maxX = Mathf.Max(0f, dx), minZ = Mathf.Min(0f, dz), maxZ = Mathf.Max(0f, dz);
+            float comprimento2 = dx * dx + dz * dz;
+            bool trechoFinito = float.IsFinite(comprimento2);
             for (int i = 0; i < Count; i++)
             {
                 CostaCitizenObserver observer = views[i];
                 if (!observer.OnFoot || observer.Feet.y + observer.Height < from.y || observer.Feet.y > from.y + height)
                     continue;
                 float combined = radius + observer.Radius;
-                if (CostaCitizenRules.SegmentDistanceSquared(observer.Feet.x, observer.Feet.z,
-                    from.x, from.z, to.x, to.z) < combined * combined) return true;
+                float x = observer.Feet.x - from.x, z = observer.Feet.z - from.z;
+                // Se um eixo já está além do raio, o trecho inteiro não pode bloquear.
+                if (trechoFinito && combined > 0f &&
+                    (x - maxX >= combined || minX - x >= combined || z - maxZ >= combined || minZ - z >= combined))
+                    continue;
+                if (CostaCitizenRules.DistanciaAoTrecho2(x, z, dx, dz, comprimento2) < combined * combined)
+                    return true;
             }
             return false;
         }

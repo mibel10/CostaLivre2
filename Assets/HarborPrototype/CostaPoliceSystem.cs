@@ -1299,13 +1299,11 @@ namespace CostaLivre
             for (int h = 0; h < hits; h++)
             {
                 RaycastHit hit = patrolObstacleHits[h];
-                if (hit.collider.transform.IsChildOf(viatura))
+                float distancia = hit.distance;
+                if (!(distancia < menorDistancia) || hit.collider.transform.IsChildOf(viatura))
                     continue;
-                if (hit.distance < menorDistancia)
-                {
-                    menorDistancia = hit.distance;
-                    maisPerto = hit;
-                }
+                menorDistancia = distancia;
+                maisPerto = hit;
             }
             if (menorDistancia < float.MaxValue)
             {

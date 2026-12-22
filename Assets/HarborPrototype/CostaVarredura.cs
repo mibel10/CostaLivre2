@@ -36,8 +36,10 @@ namespace CostaLivre
                 n = Physics.BoxCastNonAlloc(centro, metade, sentido, impactos, rumo, percurso, Camadas, Gatilhos);
                 if (n == impactos.Length) return false;
                 for (int j = 0; j < n; j++)
-                    if (impactos[j].collider == null || !impactos[j].collider.transform.IsChildOf(ignorar))
-                        return false;
+                {
+                    Collider colisor = impactos[j].collider;
+                    if (colisor == null || !colisor.transform.IsChildOf(ignorar)) return false;
+                }
             }
             return true;
         }

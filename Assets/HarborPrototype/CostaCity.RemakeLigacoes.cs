@@ -28,11 +28,13 @@ namespace CostaLivre
             }
         }
 
+        private const float ParadaDosTrilhosZ = 365f;
+
         internal static readonly MarcoRemakeLigacao[] MarcosRemakeLigacoes =
         {
             new("Portal das Marés", "Tides Gateway", 1, 0, 183f),
             new("Varanda do Cais", "Quay Shelter", -1, 1, 337f),
-            new("Parada dos Trilhos", "Rail Stop", 1, 1, 365f),
+            new("Parada dos Trilhos", "Rail Stop", 1, 1, ParadaDosTrilhosZ),
             new("Janela do Sal", "Salt Window", -1, 1, 393f),
             new("Portal de Vidro", "Glass Gateway", 1, 2, 421f),
             new("Parada do Ipê", "Ipê Stop", -1, 2, 575f),
@@ -164,6 +166,16 @@ namespace CostaLivre
             // Acessos livres pela face inteira do passeio. Deck visual para
             // diferenciar refúgio de acostamento; não cria degrau sob o jogador.
             art.PisoLiso(centro.x - lado * .22f, centro.z, largura + .25f, comprimento + .45f, areia);
+            if (marco.Z == ParadaDosTrilhosZ)
+            {
+                // Trilhos desenhados no deck, entre o acesso e o banco.
+                for (int dormente = -2; dormente <= 2; dormente++)
+                    art.MosaicoUrbano(new(centro.x - lado * .59f, .023f, centro.z + dormente * .56f),
+                        .74f, .135f, estrutura);
+                for (int trilho = -1; trilho <= 1; trilho += 2)
+                    art.MosaicoUrbano(new(centro.x + lado * (-.59f + trilho * .24f), .025f, centro.z),
+                        .07f, 3.04f, Zinco);
+            }
             MarcarEntradaDoAbrigo(lado, frente, centro.z, comprimento, tinta);
             art.Box("Cobertura do passeio costeiro", new(centro.x, altura, centro.z),
                 new(largura, .16f, comprimento), tinta, solid: true);

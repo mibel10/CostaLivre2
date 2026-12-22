@@ -359,6 +359,7 @@ namespace CostaLivre
                 return;
 
             EncerrarDuplaLocal();
+            if (mareAltaLocal is { Solo: false }) EncerrarMareAltaLocal();
             EncerrarRouboLojaP2();
             ReiniciarProfissoesP2(liberar: true);
             FecharDeposito(restaurar: true, apurar: true);

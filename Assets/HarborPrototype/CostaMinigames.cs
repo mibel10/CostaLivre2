@@ -58,17 +58,27 @@ namespace CostaLivre
         // IMGUI pode repetir o desenho no mesmo quadro. Guarde só a última legenda de cada tipo.
         private string placar, dica;
         private int segundosDoPlacar, pontosDoPlacar, recordeDaDica;
+        private int posicaoDoPlacarBasquete = -1;
         private bool dicaAcademia;
         private bool dicaPesca, dicaControle, dicaPortugues;
 
-        internal void StartBasketball(Func<int, string, bool> rewardCallback, Camera camera, Vector3 jogador)
+        private CostaTresPosicoes tresPosicoes;
+        private Action<int,int> finalDoTreino;
+        private bool TreinoTresPosicoes => Active == Mode.Basketball && finalDoTreino != null;
+
+        internal void StartBasketball(Func<int, string, bool> rewardCallback, Camera camera, Vector3 jogador,
+            Action<int,int> resultadoDoTreino = null)
         {
-            BeginUi(Mode.Basketball, "CostaBest_Basket", 40f, rewardCallback);
+            BeginUi(Mode.Basketball, resultadoDoTreino == null ? "CostaBest_Basket" : null, 40f,
+                resultadoDoTreino == null ? rewardCallback : null);
+            finalDoTreino = resultadoDoTreino;
+            tresPosicoes = default;
             PrepararVisualBasquete(camera, jogador);
             cursor = 0.1f;
             targetCenter = 0.52f;
             targetWidth = 0.18f;
             statusText = L("Shoot when the marker hits the green zone.", "Arremesse quando o marcador entrar na faixa verde.");
+            if (TreinoTresPosicoes) EnquadrarPosicaoDoTreino();
         }
 
         // Visual local: mundo pausado e animação com tempo não escalado.
@@ -113,6 +123,21 @@ namespace CostaLivre
             }
         }
 
+        private void EnquadrarPosicaoDoTreino()
+        {
+            var p = tresPosicoes.Ponto;
+            bolaOrigem = new Vector3(p.X, 1.45f, p.Z);
+            targetCenter = p.Centro;
+            targetWidth = p.Largura;
+            cursor = .10f;
+            cursorDir = 1f;
+            if (bolaBasquete != null) bolaBasquete.transform.position = bolaOrigem;
+            if (cameraBasquete == null) return;
+            Vector3 pos = bolaOrigem + new Vector3(-.42f, 1.65f, -3.12f);
+            Vector3 foco = Vector3.Lerp(bolaOrigem, aroBasquete, .57f) + Vector3.up * .42f;
+            cameraBasquete.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(foco - pos));
+        }
+
         private void IniciarArremessoBasquete(bool cesta)
         {
             cestaPendente = cesta;
@@ -143,6 +168,18 @@ namespace CostaLivre
             }
             if (t < 1f) return;
             arremessoEmVoo = false;
+            if (TreinoTresPosicoes)
+            {
+                tresPosicoes.Registrar(cestaPendente);
+                score = tresPosicoes.Cestas;
+                if (tresPosicoes.Completo)
+                    sessionTimer = 0f;
+                else
+                    EnquadrarPosicaoDoTreino();
+                statusText = cestaPendente ? L("Basket! Next spot.", "Cesta! Próxima posição.")
+                    : L("Miss! Next spot.", "Errou! Próxima posição.");
+                return;
+            }
             if (cestaPendente)
             {
                 score += 2;
@@ -158,6 +195,7 @@ namespace CostaLivre
             if (!BlocksWorld) return false;
             CancelarVisualBasquete();
             Active = Mode.None;
+            finalDoTreino = null;
             onReward = null;
             actionFinger = -1;
             return true;
@@ -210,10 +248,11 @@ namespace CostaLivre
         {
             if (Active == Mode.Basketball) CancelarVisualBasquete();
             Active = mode;
+            finalDoTreino = null;
             onReward = rewardCallback;
             sessionTimer = duration;
             score = 0;
-            bestScore = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso(prefKey), 0);
+            bestScore = prefKey == null ? 0 : PlayerPrefs.GetInt(CostaSlots.ChaveProgresso(prefKey), 0);
             cursorDir = 1f;
             actionFinger = -1;
         }
@@ -286,7 +325,7 @@ namespace CostaLivre
             }
             else if (Active is Mode.Basketball or Mode.Arcade)
             {
-                float speed = Active == Mode.Arcade ? 1.55f : 1.25f;
+                float speed = Active == Mode.Arcade ? 1.55f : TreinoTresPosicoes ? tresPosicoes.Ponto.Ritmo : 1.25f;
                 cursor += cursorDir * speed * dt;
                 if (cursor >= 1f) { cursor = 1f; cursorDir = -1f; }
                 if (cursor <= 0f) { cursor = 0f; cursorDir = 1f; }
@@ -296,7 +335,7 @@ namespace CostaLivre
                     float dist = Mathf.Abs(cursor - targetCenter);
                     if (Active == Mode.Basketball)
                     {
-                        IniciarArremessoBasquete(dist <= targetWidth * 0.5f);
+                        IniciarArremessoBasquete(TreinoTresPosicoes ? tresPosicoes.Acertou(cursor) : dist <= targetWidth * 0.5f);
                     }
                     else if (dist <= targetWidth * 0.5f)
                     {
@@ -381,8 +420,15 @@ namespace CostaLivre
             Mode finished = Active;
             if (finished is not (Mode.Basketball or Mode.Fishing or Mode.Arcade or Mode.Gym))
                 return;
+            var resultado = finalDoTreino;
+            finalDoTreino = null;
             if (finished == Mode.Basketball) CancelarVisualBasquete();
             Active = Mode.None;
+            if (resultado != null)
+            {
+                resultado(tresPosicoes.Cestas, tresPosicoes.Tentadas);
+                return;
+            }
             string prefKey = finished switch
             {
                 Mode.Basketball => "CostaBest_Basket",
@@ -474,7 +520,7 @@ namespace CostaLivre
 
             string heading = Active switch
             {
-                Mode.Basketball => L("STREET BASKETBALL", "BASQUETE DE RUA"),
+                Mode.Basketball => TreinoTresPosicoes ? L("THREE SPOTS","TRÊS POSIÇÕES") : L("STREET BASKETBALL", "BASQUETE DE RUA"),
                 Mode.Fishing => L("QUAY FISHING", "PESCA NO CAIS"),
                 Mode.Arcade => L("NEON ARCADE", "ARCADE NEON"),
                 _ => L("IRON & SEA GYM", "ACADEMIA FERRO & MAR")
@@ -483,11 +529,14 @@ namespace CostaLivre
             float escalaUI = compacto ? box.height / 176f : 1f;
             Label(new Rect(box.x + 20, box.y + 8 * escalaUI, box.width - 125, 26), heading, titleStyle, Paper);
             int segundos = Mathf.Max(0, Mathf.CeilToInt(sessionTimer));
-            if (placar == null || segundosDoPlacar != segundos || pontosDoPlacar != score)
+            int posicao = TreinoTresPosicoes ? tresPosicoes.Tentadas + 1 : -1;
+            if (placar == null || segundosDoPlacar != segundos || pontosDoPlacar != score ||
+                posicaoDoPlacarBasquete != posicao)
             {
                 segundosDoPlacar = segundos;
                 pontosDoPlacar = score;
-                placar = $"{segundos}s · {score} pts";
+                posicaoDoPlacarBasquete = posicao;
+                placar = posicao < 0 ? $"{segundos}s · {score} pts" : $"{posicao}/3 · {score} · {segundos}s";
             }
             Label(new Rect(box.xMax - 105, box.y + 10 * escalaUI, 100, 24), placar, bodyStyle, Accent);
             Label(new Rect(box.x + 20, box.y + 42 * escalaUI, box.width - 40, 24), statusText, bodyStyle, Mint);

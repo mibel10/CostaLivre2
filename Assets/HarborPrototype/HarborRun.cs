@@ -617,7 +617,7 @@ namespace CostaLivre
                     if (!TrySpendSolo(20)) return;
                     StartMinigame(() => minigames.StartArcade(RewardWorldActivity));
                 },
-                () => StartMinigame(() => minigames.StartBasketball(RewardWorldActivity, followCamera, player.transform.position)),
+                EscolherBasqueteSolo,
                 () => StartMinigame(() => minigames.StartFishing((cash, message) =>
                     RewardFashionActivity(cash, message, CostaFashion.Source.Fishing))),
                 IniciarRacha,
@@ -8470,7 +8470,7 @@ namespace CostaLivre
             {
                 var node = worldInteractive.FindNearby(position, car != null);
                 if (node != null)
-                    return PromptPorcao(node, use) ?? worldInteractive.Prompt(node, use, InteriorHour,
+                    return DicaTresPosicoes(node, use) ?? PromptPorcao(node, use) ?? worldInteractive.Prompt(node, use, InteriorHour,
                         node.PrecoBase > 0 ? CotarNaCidade(node.PrecoBase, node.CategoriaPreco) : 0);
             }
             if (car != null)

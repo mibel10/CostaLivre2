@@ -107,9 +107,12 @@ namespace CostaLivre
         }
 
         private string StatusDoJet => !usandoJet ? "" : circuitoJet.Ativo
-            ? L($"Jet ski · Gate {circuitoJet.Portao + 1}/4 · {Mathf.CeilToInt(circuitoJet.Tempo)}s",
-                $"Jet ski · Boia {circuitoJet.Portao + 1}/4 · {Mathf.CeilToInt(circuitoJet.Tempo)} s")
-            : L("Jet ski · dock to disembark", "Jet ski · atraque para desembarcar");
+            ? L($"Jet ski · Gate {circuitoJet.Portao + 1}/{CostaJetCircuito.Total} · {Mathf.CeilToInt(circuitoJet.Tempo)}s",
+                $"Jet ski · Boia {circuitoJet.Portao + 1}/{CostaJetCircuito.Total} · {Mathf.CeilToInt(circuitoJet.Tempo)} s")
+            : circuitoJet.Portao >= CostaJetCircuito.Total
+                ? L("Finished · Dock to disembark", "Concluído · Atraque para descer")
+                : L($"Time up · {circuitoJet.Portao}/{CostaJetCircuito.Total} · Dock",
+                    $"Tempo esgotado · {circuitoJet.Portao}/{CostaJetCircuito.Total} · Atraque");
 
         private void EncerrarJet()
         {

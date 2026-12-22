@@ -27,7 +27,7 @@ namespace CostaLivre
             // contato em vez de atravessar o objeto com o item equipado.
             bool direita = !acao.Equipado;
             float lado = direita ? 1f : -1f;
-            float altura = mesh.transform.localPosition.y;
+            float altura = meshVisual.localPosition.y;
             float inclinacao = pose.Flexao * (1f - .8f * posturaBaixa.Peso);
             Transform baseDoGesto = coleta && coluna != null ? coluna : Chest;
             baseDoGesto.rotation = Quaternion.AngleAxis(inclinacao, Root.right) * baseDoGesto.rotation;
@@ -73,7 +73,7 @@ namespace CostaLivre
             if (!(amount > 0f && amount <= 1f)) return rightHand.position;
             float arco = amount * (1f - amount);
             Vector3 hold = Root.TransformPoint(new Vector3(.24f + .13f * arco,
-                1.13f + mesh.transform.localPosition.y, .25f + .22f * arco));
+                1.13f + meshVisual.localPosition.y, .25f + .22f * arco));
             Chest.rotation = Quaternion.AngleAxis(-8f * amount, Root.up) * Chest.rotation;
             Head.rotation = Quaternion.AngleAxis(6f * amount, Root.right) * Head.rotation;
             AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, hold, amount), Root.right);

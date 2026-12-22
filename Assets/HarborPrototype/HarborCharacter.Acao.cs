@@ -81,7 +81,7 @@ namespace CostaLivre
                 3f * peso - (support ? 4f : 6f) * acento);
 
             Vector3 centro = new(.25f + oscilacao * amplitude * .35f,
-                Mathf.Lerp(1.15f, 1.36f, peso) + mesh.transform.localPosition.y +
+                Mathf.Lerp(1.15f, 1.36f, peso) + meshVisual.localPosition.y +
                     (1f - 2f * oscilacao * oscilacao) * amplitude + acento * .026f,
                 Mathf.Lerp(.28f, .34f, peso) + oscilacao * amplitude * .4f - acento * .029f);
             Quaternion angulo = Quaternion.Euler(float.IsNaN(pitch) ? 0f : Mathf.Clamp(pitch, -45f, 55f), 0f, 0f);
@@ -98,7 +98,7 @@ namespace CostaLivre
             var arco = new CostaGestoDeAcao.Arco(swing);
             float passo = sprinting ? Mathf.Sin(cicloDeApoio * 2f * Mathf.PI) : 0f;
             ContrapesoDaAcao(arco.Giro, 5f * arco.Cruzar - 3f * arco.Preparar);
-            float y = mesh.transform.localPosition.y;
+            float y = meshVisual.localPosition.y;
             Vector3 direita = new(.31f, (sprinting ? 1.03f : 1.17f) + y, .19f + passo * .16f);
             direita += new Vector3(.1f, .075f, -.08f) * arco.Preparar
                 + new Vector3(-.16f, .14f, .35f) * arco.Cruzar

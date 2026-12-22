@@ -14,7 +14,7 @@ namespace CostaLivre
                 Animate(Motion.Idle, snap: true);
             posturaBaixa.Avancar(true, 0f, imediato: true);
             crouchDrop = posturaBaixa.Queda;
-            mesh.transform.localPosition = Vector3.down * crouchDrop;
+            meshVisual.localPosition = Vector3.down * crouchDrop;
             AplicarPosturaBaixa(true);
         }
 
@@ -37,7 +37,7 @@ namespace CostaLivre
             if (!agachado && !posturaBaixa.Ativa) return;
             posturaBaixa.Avancar(agachado, dt);
             crouchDrop = posturaBaixa.Queda;
-            mesh.transform.localPosition += Vector3.down * crouchDrop;
+            meshVisual.localPosition += Vector3.down * crouchDrop;
             AplicarPosturaBaixa(true);
         }
 
@@ -49,7 +49,7 @@ namespace CostaLivre
             float peso = posturaBaixa.Peso * mistura;
             Vector3 deslocamento = new(posturaBaixa.Balanco * peso,
                 posturaBaixa.Elevacao * peso, -posturaBaixa.Recuo * mistura);
-            mesh.transform.localPosition += deslocamento;
+            meshVisual.localPosition += deslocamento;
             Vector3 eixo = Root.right;
             float peito = CostaPosturaBaixa.Peito;
             if (coluna != null)

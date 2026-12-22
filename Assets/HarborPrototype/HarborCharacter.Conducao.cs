@@ -68,7 +68,7 @@ namespace CostaLivre
             Quaternion rumoSentado = destinoBanco.Rumo;
             float peso = aberto ? pose.Quadril * (1f - pose.Banco) : pose.Quadril;
             float alcancar = entrar ? pose.Macaneta * (1f - peso) : 0f;
-            mesh.transform.localPosition = Vector3.down * (.53f * peso + .18f * alcancar +
+            meshVisual.localPosition = Vector3.down * (.53f * peso + .18f * alcancar +
                 (moto ? .04f : .12f) * pose.Flexao * (1f - peso));
             if (coluna != null && alcancar > 0f)
                 coluna.rotation = Quaternion.AngleAxis(22f * alcancar, Root.right) * coluna.rotation;

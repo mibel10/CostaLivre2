@@ -73,7 +73,7 @@ namespace CostaLivre
             if (balancoDeApoio.sqrMagnitude < .0001f) return;
             // O centro de massa cede alguns centímetros antes de a perna de
             // apoio estender. Root, colisão e a direção do input não se movem.
-            mesh.transform.localPosition -= new Vector3(balancoDeApoio.x * .029f, 0f, balancoDeApoio.y * .032f);
+            meshVisual.localPosition -= new Vector3(balancoDeApoio.x * .029f, 0f, balancoDeApoio.y * .032f);
             Quaternion retorno = Quaternion.AngleAxis(-balancoDeApoio.y * 3.9f, Root.right) *
                 Quaternion.AngleAxis(balancoDeApoio.x * 3.2f, Root.forward);
             Head.rotation = retorno * Head.rotation;
@@ -224,9 +224,9 @@ namespace CostaLivre
             // Um banco concha mais adiantado e inclinado acomoda o cabelo sem
             // achatar o modelo num único eixo. O próximo Animate restaura a escala.
             float fator = Mathf.Lerp(1f, baixo ? .895f : .968f, peso);
-            mesh.transform.localScale = escalaOriginal * fator;
+            meshVisual.localScale = escalaOriginal * fator;
             escalaNoCarro = true;
-            mesh.transform.localPosition += peso * new Vector3(0f, baixo ? .024f : .005f, baixo ? .268f : .105f);
+            meshVisual.localPosition += peso * new Vector3(0f, baixo ? .024f : .005f, baixo ? .268f : .105f);
             if (coluna != null)
             {
                 // Ombros dentro do alcance das duas pegas mesmo com o aro
@@ -239,7 +239,7 @@ namespace CostaLivre
             // crânio com o penteado mais alto fica até .27 m acima de head.
             float topo = Vector3.Dot(Head.position - Root.position, Root.up) + .27f * fator;
             float folga = Mathf.Max(0f, topo - (baixo ? 1.055f : 1.255f));
-            mesh.transform.localPosition -= Vector3.up * (folga * peso);
+            meshVisual.localPosition -= Vector3.up * (folga * peso);
         }
     }
 }

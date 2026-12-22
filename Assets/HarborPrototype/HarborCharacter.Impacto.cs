@@ -21,8 +21,8 @@ namespace CostaLivre
         {
             if (!quedaAplicada) return;
             quedaAplicada = false;
-            if (mesh == null) return;
-            mesh.transform.SetLocalPositionAndRotation(origemVisual, alinhamento);
+            if (meshVisual == null) return;
+            meshVisual.SetLocalPositionAndRotation(origemVisual, alinhamento);
             if (!articulado) return;
             articulado = false;
             Chest.localRotation = peitoBase;
@@ -65,8 +65,8 @@ namespace CostaLivre
         {
             RetirarQueda();
             RetirarAbalo();
-            if (!(graus > .01f && graus <= 90f) || mesh == null) return;
-            Transform visual = mesh.transform;
+            if (!(graus > .01f && graus <= 90f) || meshVisual == null) return;
+            Transform visual = meshVisual;
             alinhamento = visual.localRotation;
             origemVisual = visual.localPosition;
             quedaAplicada = true;

@@ -127,7 +127,7 @@ namespace CostaLivre
             float avancar = Ease((fase - .48f) / .29f);
             float baixo = 1f - Ease((altura - .45f) / .63f);
             float ceder = apoio * (.06f + .105f * baixo);
-            mesh.transform.localPosition += new Vector3(0f, -ceder, .064f * puxar);
+            meshVisual.localPosition += new Vector3(0f, -ceder, .064f * puxar);
             float inclinacao = .7f * puxar + .3f * apoio;
             Chest.rotation = Quaternion.AngleAxis((15f + 13f * baixo) * inclinacao, Root.right) *
                 Quaternion.AngleAxis(-9f * apoio, Root.up) * Chest.rotation;

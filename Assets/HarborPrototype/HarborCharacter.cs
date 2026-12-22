@@ -101,7 +101,11 @@ namespace CostaLivre
 
         internal readonly Transform Root;
         private readonly Art arteDaPose;
-        private readonly GameObject mesh;
+        // Referências do rig não mudam ao reaproveitar um corpo no pool.
+        // Nada de cache de posição, atividade ou pose; só os donos nativos.
+        private readonly GameObject objetoDaRaiz;
+        private readonly Transform meshVisual;
+        private readonly int idDaPose;
         internal readonly CostaRigReborn Rig;
         private readonly SkinnedMeshRenderer[] skinRenderers;
         private readonly SkinnedMeshRenderer protagonista;
@@ -192,19 +196,22 @@ namespace CostaLivre
         internal HarborCharacter(Art art, string name, Transform parent, Vector3 position, Material material, bool usarProtagonista = false)
         {
             arteDaPose = art;
-            Root = new GameObject(name).transform;
+            objetoDaRaiz = new GameObject(name);
+            Root = objetoDaRaiz.transform;
             Root.SetParent(parent, false);
             Root.position = position;
-            breathOffset = (Root.GetInstanceID() & 255) * 0.03f;
-            mesh = UnityEngine.Object.Instantiate(art.Model, Root);
+            idDaPose = Root.GetInstanceID();
+            breathOffset = (idDaPose & 255) * 0.03f;
+            GameObject mesh = UnityEngine.Object.Instantiate(art.Model, Root);
+            meshVisual = mesh.transform;
             mesh.name = "Walker rig";
             skinRenderers = mesh.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
             // Validar antes de alocar PlayableGraph: nenhuma instância parcial
             // ou grafo nativo órfão se um FBX for reimportado incorretamente.
-            try { Rig = new CostaRigReborn(mesh.transform, Root, ref art.MoldeDoCorpo); }
+            try { Rig = new CostaRigReborn(meshVisual, Root, ref art.MoldeDoCorpo); }
             catch
             {
-                UnityEngine.Object.Destroy(Root.gameObject);
+                UnityEngine.Object.Destroy(objetoDaRaiz);
                 throw;
             }
             Animator animator = mesh.GetComponent<Animator>();
@@ -271,9 +278,9 @@ namespace CostaLivre
             maoEsquerda = new Palma(Rig, leftHand, true);
             maoDireita = new Palma(Rig, rightHand, false);
             coluna = Rig["spine"];
-            escalaOriginal = mesh.transform.localScale;
+            escalaOriginal = meshVisual.localScale;
             if (usarProtagonista)
-                protagonista = CostaProtagonista.Montar(art.Protagonista, mesh.transform, Rig);
+                protagonista = CostaProtagonista.Montar(art.Protagonista, meshVisual, Rig);
             rostoBase = new CanaisFaciais(skinRenderers.Length == 1 ? skinRenderers[0] : null);
             rostoAlternativo = new CanaisFaciais(protagonista);
         }
@@ -296,12 +303,12 @@ namespace CostaLivre
         private bool DeveAmostrar(Motion motion, float distancia2, out float dt, bool essencial = false)
         {
             dt = 0f;
-            if (!Root.gameObject.activeInHierarchy) return false;
+            if (!objetoDaRaiz.activeInHierarchy) return false;
             float d = arteDaPose.DistanciaParaPose(Root.position, distancia2);
             bool troca = motion != activeMotion || blend < 1f;
             essencial |= motion >= Motion.Jump;
             bool visivel = essencial || troca || d <= CostaRitmoDaPose.PrimeiroPlano2 || PeleEnquadrada();
-            return ritmoDaPose.Avancar(Time.frameCount, Root.GetInstanceID(), Time.timeAsDouble, Time.deltaTime,
+            return ritmoDaPose.Avancar(Time.frameCount, idDaPose, Time.timeAsDouble, Time.deltaTime,
                 d, troca, Application.isMobilePlatform, out dt, visivel, essencial);
         }
 
@@ -337,7 +344,7 @@ namespace CostaLivre
             RetirarAbalo();
             if (escalaNoCarro)
             {
-                mesh.transform.localScale = escalaOriginal;
+                meshVisual.localScale = escalaOriginal;
                 escalaNoCarro = false;
             }
             if (palmasFechadas != 0) AbrirPalmas();
@@ -514,7 +521,7 @@ namespace CostaLivre
             float rollWeight = mixer.GetInputWeight((int)Motion.Roll);
             float faseDaCambalhota = phases[(int)Motion.Roll];
             float recolher = CostaRoll.Tuck(faseDaCambalhota) * rollWeight;
-            mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(faseDaCambalhota) * rollWeight - .035f * recolher);
+            meshVisual.localPosition = Vector3.up * (CostaRoll.VisualLift(faseDaCambalhota) * rollWeight - .035f * recolher);
             if (recolher > .001f)
             {
                 // A cambalhota continua vindo do clipe; compacta a silhueta no apoio do ombro.
@@ -604,7 +611,7 @@ namespace CostaLivre
                 leftCalf.rotation = Quaternion.AngleAxis(joelhoE * .088f * peso, Root.right) * leftCalf.rotation;
                 rightCalf.rotation = Quaternion.AngleAxis(joelhoD * .088f * peso, Root.right) * rightCalf.rotation;
                 caladoBob = quadril * .18f * peso;
-                mesh.transform.localPosition += Vector3.up * caladoBob;
+                meshVisual.localPosition += Vector3.up * caladoBob;
             }
         }
 
@@ -800,7 +807,7 @@ namespace CostaLivre
             lead.rotation = Quaternion.AngleAxis(pivotAngle * pose * .19f, Root.up) *
                 Quaternion.AngleAxis(-pose * 12, Root.right) * lead.rotation;
             Chest.rotation = Quaternion.AngleAxis(-pivotAngle * pose * .14f, Root.up) * Chest.rotation;
-            mesh.transform.localPosition += Vector3.down * (pose * .036f);
+            meshVisual.localPosition += Vector3.down * (pose * .036f);
         }
 
         private readonly (Vector3 Ponto, Vector3 Normal, int Quadro)[] sombrasDosPes =
@@ -811,7 +818,7 @@ namespace CostaLivre
         {
             ponto = normal = frente = default;
             folga = 0f;
-            if ((uint)indice >= 2 || Root == null || !Root.gameObject.activeInHierarchy || !temAmostraDosPes)
+            if ((uint)indice >= 2 || Root == null || !objetoDaRaiz.activeInHierarchy || !temAmostraDosPes)
                 return false;
             var contato = sombrasDosPes[indice];
             if (contato.Normal.y < .65f || unchecked((uint)(Time.frameCount - contato.Quadro)) > 1u)
@@ -889,13 +896,14 @@ namespace CostaLivre
         {
             float dt = Mathf.Min(0.10f, Time.deltaTime);
             Vector3 localVelocity = Root.InverseTransformDirection(velocity);
-            Vector3 localAccel = Root.InverseTransformDirection(acceleration);
+            Vector3 localAccel;
             if (pesoLocal)
             {
                 aceleracaoDaPose = Vector3.Lerp(aceleracaoDaPose, Vector3.ClampMagnitude(acceleration, 34f),
                     1f - Mathf.Exp(-dt * 15f));
                 localAccel = Root.InverseTransformDirection(aceleracaoDaPose);
             }
+            else localAccel = Root.InverseTransformDirection(acceleration);
             if (pesoLocal)
             {
                 // Visual inertia only; never buffer or change the actual movement input.
@@ -928,7 +936,7 @@ namespace CostaLivre
             // A curva de pouso já flexiona quadril e tornozelo. Não somar a
             // compressão completa a uma postura que já está em agachamento.
             float compressao = (landing * .135f + apoio + compressaoDeMovimento) * (1f - .86f * posturaBaixa.Peso);
-            mesh.transform.localPosition = Vector3.down * (crouchDrop + compressao) + Vector3.up * caladoBob;
+            meshVisual.localPosition = Vector3.down * (crouchDrop + compressao) + Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
             Quaternion inclinacao = Root.rotation * Quaternion.Euler(
                 pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) * Quaternion.Inverse(Root.rotation);
@@ -1185,7 +1193,7 @@ namespace CostaLivre
             float settle = CostaPosturaBaixa.FimDoDeslize(progress);
             posturaBaixa.Avancar(true, 0f, imediato: true);
             crouchDrop = posturaBaixa.Queda;
-            mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, crouchDrop, settle);
+            meshVisual.localPosition = Vector3.down * Mathf.Lerp(.55f, crouchDrop, settle);
             Chest.rotation = Quaternion.AngleAxis(-25f * (1f - settle), Root.right) * Chest.rotation;
             if (settle > 0f) AplicarPosturaBaixa(false, settle);
             RecolherPernaDoDeslize(false, rightThigh, rightCalf, rightFoot, settle);
@@ -1200,7 +1208,7 @@ namespace CostaLivre
                 Animate(Motion.Idle, progress: 0, snap: true);
             else
                 Animate(Motion.Idle);
-            mesh.transform.localPosition = Vector3.down * .53f;
+            meshVisual.localPosition = Vector3.down * .53f;
         }
 
         internal void Sit()

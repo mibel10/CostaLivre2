@@ -83,7 +83,7 @@ namespace CostaLivre
 
         private void AtualizarDobras()
         {
-            if (Application.isMobilePlatform && ((Time.frameCount + Root.GetInstanceID()) & 1) != 0)
+            if (Application.isMobilePlatform && ((Time.frameCount + idDaPose) & 1) != 0)
                 return;
             for (int i = 0; i < dobras.Count; i++)
             {

@@ -550,6 +550,7 @@ namespace CostaLivre
             MontarPlacaDasPipas();
             MontarPlacaDaRegata();
             MontarPontosDaBandeja();
+            MontarPlacaDoCarrilhao();
             MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
@@ -1871,6 +1872,7 @@ namespace CostaLivre
             EncerrarPipas();
             EncerrarRegata();
             EncerrarBandeja();
+            EncerrarCarrilhao();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1915,6 +1917,7 @@ namespace CostaLivre
             EncerrarPipas();
             EncerrarRegata();
             EncerrarBandeja();
+            EncerrarCarrilhao();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -2995,6 +2998,7 @@ namespace CostaLivre
             AtualizarMototaxi();
             AtualizarPipas();
             AtualizarBandejaDoMorro();
+            AtualizarCarrilhao();
             AtualizarEventosSantaLuz();
             AtualizarDomingoDaMare();
             AtualizarFeiraDoBeco();
@@ -3783,6 +3787,7 @@ namespace CostaLivre
             if (interaction && EntrarNaCopaDaMare()) return;
             if (interaction && TentarBoliche22()) return;
             if (interaction && TentarRegata()) return;
+            if (interaction && UsarCarrilhao()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -6745,6 +6750,7 @@ namespace CostaLivre
         {
             hud?.LimparAvisos();
             EncerrarBandeja();
+            EncerrarCarrilhao();
             EncerrarDuplaLocal();
             EncerrarMareAltaLocal();
             interiorNotice = "";
@@ -7750,6 +7756,7 @@ namespace CostaLivre
             else if (circuitoDoMorro31.Ativo) objective = StatusCircuito31();
             else if (mototaxiDaMare.Ativo) objective = StatusMototaxi();
             else if (bandejaDoMorro.Ativa) objective = StatusDaBandeja();
+            else if (carrilhaoDaBrisa.Ativo) objective = StatusDoCarrilhao();
             else if (EventoSantaLuzAtivo) objective = StatusEventoSantaLuz();
             else if (BecoAtivo) objective = StatusDoBeco;
             else if (usandoJet)
@@ -8052,6 +8059,8 @@ namespace CostaLivre
             if (boliche.Length > 0) return boliche;
             string regata = DicaRegata(position, use);
             if (regata.Length > 0) return regata;
+            string carrilhao = DicaCarrilhao(position, use);
+            if (carrilhao.Length > 0) return carrilhao;
             string santaLuzViva = DicaEventoSantaLuz(use);
             if (santaLuzViva.Length != 0) return santaLuzViva;
             string pipa = DicaPipas(position, use);

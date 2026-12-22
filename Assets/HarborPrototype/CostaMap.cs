@@ -234,6 +234,7 @@ namespace CostaLivre
         internal void ResetPan() => entrada.Abrir();
         private const float RaioDeVisita = 14f;
         private bool legendaAberta = true;
+        private bool legendaDeSinais;
         private readonly string chaveVisitas = CostaSlots.ChaveProgresso("CostaMapVisits-v1");
         private readonly bool[] visitado = new bool[Points.Length];
         private static readonly string[] TeclasDeToque = { "←", "→", "↑", "↓" };
@@ -1075,10 +1076,7 @@ namespace CostaLivre
             if (legendaAberta)
                 DesenharLegenda(legend);
             DesenharControlesDoMapa(player, width, footer, toque, pixelsPerMeter);
-            if (!toque)
-                Label(new Rect(370, footer, width - 550f, 42),
-                    CostaUi.DicasDeControle ? L("Right stick: pan · LT/RT: zoom · X: mark", "Analógico dir.: mover · LT/RT: zoom · X: marcar")
-                        : L("Right-drag to pan · Scroll to zoom", "Botão direito: mover · Roda: zoom"), small, Muted);
+            DesenharDicaDoMapa(width, footer, toque);
             GUI.matrix = previous;
         }
 
@@ -1112,34 +1110,109 @@ namespace CostaLivre
                 ClearWaypoint();
         }
 
+        private void DesenharDicaDoMapa(float largura, float y, bool toque)
+        {
+            float esquerda = toque ? 484f : 285f;
+            float direita = largura - (Waypoint.HasValue ? 201f : 27f);
+            string dica;
+            if (toque)
+                dica = L("Tap to mark · Drag to pan", "Toque: marcar · Arraste: mover");
+            else if (CostaUi.DicasDeControle)
+            {
+                string controle = CostaUi.MenuPad?.layout;
+                bool playStation = controle != null &&
+                    (controle.Contains("DualShock") || controle.Contains("DualSense"));
+                dica = playStation
+                    ? L("Right stick: pan · L2/R2: zoom · □: mark", "Analógico dir.: mover · L2/R2: zoom · □: marcar")
+                    : L("Right stick: pan · LT/RT: zoom · X: mark", "Analógico dir.: mover · LT/RT: zoom · X: marcar");
+            }
+            else
+                dica = L("Click: mark · Right-drag: pan · Scroll: zoom", "Clique: marcar · Arraste (dir.): mover · Roda: zoom");
+            Label(new Rect(esquerda, y, direita - esquerda, 42), dica, small, Muted);
+        }
+
+        private static (float Y, float Altura) FaixaDaLegenda(float alturaPainel, int linha, int linhas)
+        {
+            const float inicio = 73f, margem = 9f;
+            float passo = Mathf.Min(25f, (alturaPainel - inicio - margem) / linhas);
+            return (inicio + linha * passo, passo);
+        }
+
         private void DesenharLegenda(Rect legend)
         {
-            float x = legend.x + 15f, y = legend.y + 12f;
-            Label(new Rect(x, y, 222, 25), L("✓ Visited   ◇ New", "✓ Visitado   ◇ Novo"), small, Text);
+            float x = legend.x + 15f;
+            if (Button(new Rect(x, legend.y + 11f, 109f, 29f),
+                L("Places", "Lugares"), !legendaDeSinais)) legendaDeSinais = false;
+            if (Button(new Rect(x + 115f, legend.y + 11f, 109f, 29f),
+                L("Symbols", "Sinais"), legendaDeSinais)) legendaDeSinais = true;
             int linha = 0;
-            // Mantém a legenda completa no modo de base (540 de altura),
-            // inclusive com as quatro facções visíveis.
-            float passo = Mathf.Min(22f, (legend.height - 56f) / (Territories != null ? 18f : 14f));
-            void Item(Kind tipo, string ingles, string portugues) =>
-                DrawLegend(x, y + 30f + linha++ * passo, ColorFor(tipo), L(ingles, portugues), tipo);
-            Item(Kind.Shop, "Shop / Workshop", "Loja / Oficina");
-            Item(Kind.Robbery, "Robbery location", "Local de roubo");
-            Item(Kind.Home, "Property", "Imóvel");
-            Item(Kind.Landmark, "Landmark / Jobs", "Ponto / Serviços");
-            Item(Kind.Safehouse, "Safehouse", "Esconderijo");
-            DrawLegend(x, y + 30f + linha++ * passo, Route, L("Route / waypoint", "Rota / marcador"));
-            Item(Kind.Vendor, "Loot exchange", "Posto de venda");
-            DrawLegend(x, y + 30f + linha++ * passo, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
-            Item(Kind.Parkour, "Rooftop route", "Percurso de parkour");
-            Item(Kind.Travessia, "Boat crossing", "Travessia de lancha");
-            Item(Kind.Corrida, "Street race / Driving trials", "Corrida / Provas de direção");
-            Item(Kind.Manutencao, "Fuel and maintenance", "Combustível e manutenção");
-            Item(Kind.Encontro, "Car meet", "Encontro de carros");
-            Item(Kind.Profissao, "Professions", "Profissões");
+            int linhas = legendaDeSinais ? Territories != null ? 10 : 6 : 14;
+            (float Y, float Altura) Proxima()
+            {
+                var (y, altura) = FaixaDaLegenda(legend.height, linha++, linhas);
+                return (legend.y + y, altura);
+            }
+            void Item(Kind tipo, string ingles, string portugues)
+            {
+                var (y, altura) = Proxima();
+                DrawLegend(x, y, altura, ColorFor(tipo), L(ingles, portugues), tipo);
+            }
+            if (!legendaDeSinais)
+            {
+                Label(new Rect(x, legend.y + 45f, 222f, 22f), L("✓ Visited   ◇ New", "✓ Visitado   ◇ Novo"), small, Muted);
+                Item(Kind.Shop, "Shop / Workshop", "Loja / Oficina");
+                Item(Kind.Manutencao, "Fuel and maintenance", "Combustível e manutenção");
+                Item(Kind.Home, "Property", "Imóvel");
+                Item(Kind.Safehouse, "Safehouse", "Esconderijo");
+                Item(Kind.Police, "Police station", "Delegacia");
+                Item(Kind.Landmark, "Landmark / Jobs", "Ponto / Serviços");
+                Item(Kind.Profissao, "Professions", "Profissões");
+                Item(Kind.Vendor, "Loot exchange", "Posto de venda");
+                Item(Kind.Robbery, "Robbery location", "Local de roubo");
+                Item(Kind.Golpe, "Heist / Operation", "Golpe / Operação");
+                Item(Kind.Parkour, "Rooftop route", "Percurso de parkour");
+                Item(Kind.Travessia, "Boat crossing", "Travessia de lancha");
+                Item(Kind.Corrida, "Street race / Driving trials", "Corrida / Provas de direção");
+                Item(Kind.Encontro, "Car meet", "Encontro de carros");
+                return;
+            }
+
+            Label(new Rect(x, legend.y + 45f, 222f, 22f),
+                L("ON YOUR MAP", "NO SEU MAPA"), small, Muted);
+            void Sinal(string ingles, string portugues, int simbolo)
+            {
+                var (y, altura) = Proxima();
+                var ponto = new Vector2(x + 7f, y + altura * .5f);
+                switch (simbolo)
+                {
+                    case 0: DesenharSimbolo(ponto, Route, 13f, true); break;
+                    case 1: DesenharSimbolo(ponto, Accent, 13f, false); break;
+                    case 2: DrawAlarm(ponto); break;
+                    case 3: PinDot(ponto, new Color(.32f, .65f, 1f), 15f, ring: true); break;
+                    case 4:
+                        PinDot(ponto, EventColor, 15f, ring: true);
+                        PinDot(ponto, EventColor, 5f);
+                        break;
+                    case 5:
+                        PinDot(ponto, new Color(.37f, .90f, .48f), 10f, ring: true);
+                        PinDot(ponto, new Color(.96f, .78f, .32f), 5f);
+                        break;
+                }
+                Label(new Rect(x + 22f, y, 200f, altura), L(ingles, portugues), small, Text);
+            }
+            Sinal("Your GPS waypoint", "Seu marcador GPS", 0);
+            Sinal("Current objective", "Objetivo atual", 1);
+            Sinal("Robbery in progress", "Roubo em andamento", 2);
+            Sinal("Police: last seen", "Polícia: último avistamento", 3);
+            Sinal("City event", "Evento na cidade", 4);
+            Sinal("Squad member", "Membro do esquadrão", 5);
             if (Territories != null)
                 for (int i = 0; i < 4; i++)
-                    DrawLegend(x, y + 30f + linha++ * passo, CostaTerritorySystem.FactionSolidColor(i),
+                {
+                    var (y, altura) = Proxima();
+                    DrawLegend(x, y, altura, CostaTerritorySystem.FactionSolidColor(i),
                         CostaTerritorySystem.FactionName(i));
+                }
         }
 
         private static string Rumo(Vector3 delta)
@@ -1436,10 +1509,12 @@ namespace CostaLivre
             GUI.matrix = matrix;
         }
 
-        private void DrawLegend(float x, float y, Color color, string text, Kind? kind = null)
+        private void DrawLegend(float x, float y, float altura, Color color, string text, Kind? kind = null)
         {
-            if (kind is Kind icon) PinIcon(new Vector2(x + 7, y + 9), icon, 11); else PinDot(new Vector2(x + 7, y + 9), color, 8);
-            Label(new Rect(x + 22, y - 1, 219, 22), text, small, Text);
+            Vector2 centro = new(x + 7f, y + altura * .5f);
+            if (kind is Kind icon) PinIcon(centro, icon, 13f);
+            else Fill(new Rect(centro.x - 5f, centro.y - 5f, 10f, 10f), color);
+            Label(new Rect(x + 22f, y, 200f, altura), text, small, Text);
         }
 
         private void PickDestination(Projection projection, Vector2 mouse, Vector2 size)

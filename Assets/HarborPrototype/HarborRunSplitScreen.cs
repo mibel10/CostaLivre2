@@ -515,6 +515,22 @@ namespace CostaLivre
                 instrucao, reconectarControlesStyle);
         }
 
+        private bool ReaparecerP2SeNecessario()
+        {
+            if (!(secondHealth == 0 || secondPlayer.transform.position.y < -15f))
+                return false;
+            travessiaP2 = default;
+            saltoP2 = default;
+            ReiniciarProfissoesP2();
+            secondPlayer.enabled = false;
+            secondPlayer.transform.position = HarborBlockout.Spawn;
+            secondBody.ClearFootContacts();
+            secondPlayer.enabled = true;
+            secondHealth = 100;
+            secondFall = 0f;
+            return true;
+        }
+
         private void UpdateSplitScreen()
         {
             PagarProfissaoP2();
@@ -544,7 +560,9 @@ namespace CostaLivre
                 velocidadeP2 = Vector3.zero;
                 secondFall = secondPlayer.isGrounded ? -1f : Mathf.Max(-35f, secondFall - 18f * delta);
                 secondPlayer.Move(Vector3.up * (secondFall * delta));
-                PositionSecondCamera(false, false);
+                // A gravidade continua enquanto o controle está desligado.
+                // A câmera não deve seguir o P2 para fora do mapa até reconectar.
+                PositionSecondCamera(false, ReaparecerP2SeNecessario());
                 return;
             }
             if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
@@ -586,20 +604,9 @@ namespace CostaLivre
                 secondHealth = Mathf.Max(0, secondHealth - Mathf.RoundToInt((-secondFall - 12f) * 5f));
                 secondFall = -1f;
             }
-            bool reapareceu = secondHealth == 0 || secondPlayer.transform.position.y < -15f;
+            bool reapareceu = ReaparecerP2SeNecessario();
             if (reapareceu)
-            {
-                travessiaP2 = default;
-                saltoP2 = default;
-                ReiniciarProfissoesP2();
-                secondPlayer.enabled = false;
-                secondPlayer.transform.position = HarborBlockout.Spawn;
                 anterior = secondPlayer.transform.position;
-                secondBody.ClearFootContacts();
-                secondPlayer.enabled = true;
-                secondHealth = 100;
-                secondFall = 0f;
-            }
 
             secondBody.Root.localPosition = Vector3.zero;
             secondBody.Root.rotation = heading;

@@ -308,3 +308,58 @@ for (int teto = 25; teto <= 100; teto += 5)
 Check(CostaAdaptiveBudget.Escala(70, 2, 25, true, false) == 65 &&
     CostaAdaptiveBudget.Escala(70, 8, 25, true, false) == 50, "Android: reação e piso de imagem");
 Console.WriteLine("Escala adaptativa: 5 metas, 576 combinações de escala e bordas de saturação verificadas.");
+
+var raizMigracao = Directory.CreateTempSubdirectory("costa-migracao-test-");
+try
+{
+    string destino = Path.Combine(raizMigracao.FullName, "Costa Livre", "Costa Livre 2");
+    string legado = CostaMigracaoSave.PastaLegadaPadrao(destino);
+    Check(legado == Path.Combine(raizMigracao.FullName, "DefaultCompany", "Costa Livre 2"),
+        "caminho legado resolvido corretamente");
+    Check(CostaMigracaoSave.PastaLegadaPadrao(Path.Combine(raizMigracao.FullName, "OutroNome", "Costa Livre 2")) == null,
+        "ignora pasta fora de Costa Livre");
+
+    var semLegado = CostaMigracaoSave.MigrarPasta(destino, legado);
+    Check(!semLegado.Executada && !File.Exists(Path.Combine(destino, CostaMigracaoSave.Marcador)),
+        "pasta legada ausente não cria marcador");
+
+    Directory.CreateDirectory(legado);
+    File.WriteAllText(Path.Combine(legado, "CostaBank-v1.json"), "legado-bank");
+    File.WriteAllText(Path.Combine(legado, "CostaPreferencias-v1.0"), "legado-prefs");
+    File.WriteAllText(Path.Combine(legado, "CostaSlotSelecionado.0"), "legado-slot");
+    File.WriteAllText(Path.Combine(legado, "CostaBank-v1.json.writer-lock"), "ignorar-lock");
+    File.WriteAllText(Path.Combine(legado, "CostaPreferencias-v1.0.new"), "ignorar-new");
+    File.WriteAllText(Path.Combine(legado, "unrelated.txt"), "ignorar-outro");
+
+    Directory.CreateDirectory(destino);
+    File.WriteAllText(Path.Combine(destino, "CostaBank-v1.json"), "novo-bank");
+
+    var primeira = CostaMigracaoSave.MigrarPasta(destino, legado);
+    Check(primeira.Executada && primeira.Copiados == 2 && primeira.Ignorados == 1 && primeira.Falhas == 0,
+        "migração copia elegíveis e não sobrescreve destino");
+    Check(File.ReadAllText(Path.Combine(destino, "CostaBank-v1.json")) == "novo-bank",
+        "save novo preservado");
+    Check(File.ReadAllText(Path.Combine(destino, "CostaPreferencias-v1.0")) == "legado-prefs" &&
+          File.ReadAllText(Path.Combine(destino, "CostaSlotSelecionado.0")) == "legado-slot",
+        "arquivos legados copiados");
+    Check(!File.Exists(Path.Combine(destino, "CostaBank-v1.json.writer-lock")) &&
+          !File.Exists(Path.Combine(destino, "CostaPreferencias-v1.0.new")) &&
+          !File.Exists(Path.Combine(destino, "unrelated.txt")),
+        "temporários e arquivos não elegíveis ignorados");
+    Check(File.Exists(Path.Combine(legado, "CostaBank-v1.json")) &&
+          File.Exists(Path.Combine(legado, "CostaPreferencias-v1.0")),
+        "pasta legada preservada intacta");
+    Check(File.Exists(Path.Combine(destino, CostaMigracaoSave.Marcador)),
+        "marcador de migração gravado");
+
+    File.WriteAllText(Path.Combine(legado, "CostaLanBank-v1.json"), "adicionado-depois");
+    var segunda = CostaMigracaoSave.MigrarPasta(destino, legado);
+    Check(!segunda.Executada && !File.Exists(Path.Combine(destino, "CostaLanBank-v1.json")),
+        "execução repetida é ignorada pelo marcador");
+
+    Console.WriteLine("Migração DefaultCompany -> Costa Livre: cópia, preservação, filtros e idempotência verificados.");
+}
+finally
+{
+    raizMigracao.Delete(recursive: true);
+}

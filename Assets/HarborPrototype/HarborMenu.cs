@@ -258,12 +258,22 @@ namespace CostaLivre
             return true;
         }
         internal bool CapturingKey => !ConflitoDeAtalho && (bindings.Waiting || padBindings.Waiting);
+        private Rect botaoCancelarTeclaNaTela;
+        private int quadroBotaoCancelarTecla = -2;
+
         internal void ReadBinding()
         {
             if (padBindings.Waiting)
                 padBindings.Tick();
             else
-                bindings.Tick();
+            {
+                // Update lê o remapeamento antes do OnGUI. Mouse 1 sobre
+                // Cancelar pertence ao botão, não é um novo atalho.
+                bool cancelarComMouse = quadroBotaoCancelarTecla == Time.frameCount - 1 &&
+                    Mouse.current is { } mouse && mouse.leftButton.wasPressedThisFrame &&
+                    botaoCancelarTeclaNaTela.Contains(CostaTouch.ScreenPoint(mouse.position.ReadValue()));
+                bindings.Tick(reservarCliqueDeCancelamento: cancelarComMouse);
+            }
         }
         internal void ShowDeploy() => OpenPage(ScreenPage.Deploy);
         internal void ShowJobs() => OpenPage(ScreenPage.Jobs);
@@ -1723,7 +1733,15 @@ namespace CostaLivre
                 textoHistoria ??= Style(16, FontStyle.Normal, true);
                 Text(new Rect(x + direita, y + 56, 230, 132), bindings.Error.Length > 0 ? bindings.Error :
                     L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), textoHistoria, Copper);
-                if (MenuButton(new Rect(x + direita, y + 201, 231, 41), L("Cancel", "Cancelar"), false, true))
+                Rect cancelar = new(x + direita, y + 201, 231, 41);
+                if (GUI.enabled && Event.current.type == EventType.Repaint)
+                {
+                    Vector2 inicio = GUIUtility.GUIToScreenPoint(cancelar.min);
+                    Vector2 fim = GUIUtility.GUIToScreenPoint(cancelar.max);
+                    botaoCancelarTeclaNaTela = Rect.MinMaxRect(inicio.x, inicio.y, fim.x, fim.y);
+                    quadroBotaoCancelarTecla = Time.frameCount;
+                }
+                if (MenuButton(cancelar, L("Cancel", "Cancelar"), false, true))
                     bindings.Cancel();
                 return;
             }

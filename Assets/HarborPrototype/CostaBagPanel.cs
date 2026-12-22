@@ -14,6 +14,7 @@ namespace CostaLivre
         private GUIStyle heading;
         private GUIStyle label;
         private GUIStyle button;
+        private GUIStyle cifra;
 
         private readonly CostaItemPreview preview;
         private readonly int[] order = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
@@ -22,7 +23,8 @@ namespace CostaLivre
         private readonly Linha[] linhas = new Linha[CostaBag.Catalog.Length];
         private (int itens, int saldo, bool pt) ultimoSaldo;
         private (int valor, bool pt) ultimoTotal;
-        private string textoSaldo, textoTotal;
+        private (int quantidade, int unitario, bool pt) ultimaPilha;
+        private string textoSaldo, textoTotal, textoPilha;
 
         private struct Linha
         {
@@ -70,6 +72,7 @@ namespace CostaLivre
                 heading = Style(28, TextAnchor.MiddleLeft);
                 label = Style(15, TextAnchor.MiddleLeft);
                 button = Style(14, TextAnchor.MiddleCenter);
+                cifra = Style(14, TextAnchor.MiddleRight);
             }
             Matrix4x4 before = GUI.matrix;
             Rect screen = new(0, 0, Screen.width, Screen.height);
@@ -98,9 +101,23 @@ namespace CostaLivre
             if (textoSaldo == null || ultimoSaldo != (bag.Count, cash, Portuguese))
             {
                 ultimoSaldo = (bag.Count, cash, Portuguese);
-                textoSaldo = $"{bag.Count} / {CostaBag.Capacity}  {L("spaces", "espaços")}   ·   {Money(cash)}";
+                string ocupacao = bag.Count == CostaBag.Capacity ? L("Backpack full", "Mochila cheia")
+                    : $"{bag.Count} / {CostaBag.Capacity}  {L("spaces", "espaços")}";
+                textoSaldo = $"{ocupacao}   ·   {Money(cash)}";
             }
-            Text(new Rect(bounds.x + 24, bounds.y + 51, 530, 27), textoSaldo, label, Gold);
+            bool contraste = CostaTvSettings.ContrasteNaTv;
+            Text(new Rect(bounds.x + 24, bounds.y + 51, 530, 27), textoSaldo, label, contraste ? Color.white : Gold);
+            for (int i = 0; Event.current.type == EventType.Repaint && i < CostaBag.Capacity; i++)
+            {
+                float x = bounds.x + 540f + i * 13.5f, y = bounds.y + 59f;
+                Color tinta = contraste ? Color.white : Gold;
+                if (i < bag.Count) Box(new Rect(x, y, 11f, 10f), tinta);
+                else
+                {
+                    Box(new Rect(x, y, 11f, 10f), contraste ? Color.white : Row);
+                    if (contraste) Box(new Rect(x + 1f, y + 1f, 9f, 8f), Color.black);
+                }
+            }
 
             for (int i = 0; i < 4; i++)
             {
@@ -156,12 +173,16 @@ namespace CostaLivre
                 }
                 Text(new Rect(slot.x + 13, y, 45, slot.height), linha.TextoQuantidade, label, Gold);
                 Text(new Rect(slot.x + 57, y, 200, slot.height), CostaBag.Catalog[id].Title, label, Ink);
-                Text(new Rect(slot.xMax - 88, y, 85, slot.height), linha.TextoPreco, label, Detail);
+                Text(new Rect(slot.xMax - 91, y, 82, slot.height), linha.TextoPreco, cifra, contraste ? Color.white : Detail);
                 if (CostaUi.FocusArea(slot, 0x5B000000 + id))
                     Select(id);
             }
             if (visible == 0)
-                Text(new Rect(bounds.x + 25, bounds.y + 145, 349, 34), L("No items here.", "Nenhum item aqui."), label, Detail);
+            {
+                string recado = bag.Count == 0 ? L("Your backpack is empty.", "Sua mochila está vazia.")
+                    : L("Nothing in this category. Try All.", "Nada nesta categoria. Abra Todos.");
+                Text(new Rect(bounds.x + 25, bounds.y + 145, 349, 34), recado, label, contraste ? Color.white : Detail);
+            }
 
             Rect showcase = new(bounds.x + 391, bounds.y + 85, 283, 241);
             Box(showcase, Row);
@@ -186,13 +207,23 @@ namespace CostaLivre
                 {
                     var imagem = preview.Render(selected, rotation, tilt, previewFov);
                     if (imagem != null)
-                        GUI.DrawTexture(new Rect(inspectArea.x, inspectArea.y, 228, 228), imagem);
+                        GUI.DrawTexture(new Rect(showcase.center.x - 97f, showcase.y, 194f, 194f), imagem);
                 }
                 if (Button(zoomOut, "−", previewFov < 42f))
                     previewFov = Mathf.Min(42f, previewFov + 3f);
                 if (Button(zoomIn, "+", previewFov > 22f))
                     previewFov = Mathf.Max(22f, previewFov - 3f);
-                Text(new Rect(showcase.x + 13, showcase.yMax - 29, 259, 25), CostaBag.Catalog[selected].Title, label, Ink);
+                Box(new Rect(showcase.x, showcase.yMax - 46f, showcase.width, 46f), contraste ? Color.black : Row);
+                Text(new Rect(showcase.x + 12f, showcase.yMax - 46f, showcase.width - 24f, 24f),
+                    CostaBag.Catalog[selected].Title, label, contraste ? Color.white : Ink);
+                int quantidade = bag.Amounts[selected], unitario = CostaBag.Catalog[selected].Price;
+                if (textoPilha == null || ultimaPilha != (quantidade, unitario, Portuguese))
+                {
+                    ultimaPilha = (quantidade, unitario, Portuguese);
+                    textoPilha = $"{quantidade}×  ·  {L("Base value", "Valor base")} {Money(ValorBaseDaPilha(quantidade, unitario))}";
+                }
+                Text(new Rect(showcase.x + 12f, showcase.yMax - 22f, showcase.width - 24f, 20f), textoPilha, label,
+                    contraste ? Color.white : Detail);
             }
             else
                 preview.Hide();
@@ -228,6 +259,9 @@ namespace CostaLivre
                 HandleDrag(bag, vendor, sell, drop);
             GUI.matrix = before;
         }
+
+        private static int ValorBaseDaPilha(int quantidade, int precoUnitario) =>
+            Math.Clamp(quantidade, 0, CostaBag.Capacity) * Math.Max(0, precoUnitario);
 
         private void HandlePreviewInput(Rect area, Rect zoomOut, Rect zoomIn)
         {

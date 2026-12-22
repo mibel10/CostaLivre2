@@ -552,6 +552,7 @@ namespace CostaLivre
             MontarPontosDaBandeja();
             MontarPlacaDoCarrilhao();
             MontarPlacaDoDespacho();
+            MontarLunetaDoCobre();
             MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
@@ -2015,6 +2016,7 @@ namespace CostaLivre
         private void OnApplicationFocus(bool focused)
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
+            if (!focused && lunetaAtiva) EndPhotoMode();
             if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (!focused)
             {
@@ -2077,6 +2079,7 @@ namespace CostaLivre
         private void OnApplicationPause(bool paused)
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
+            if (paused && lunetaAtiva) EndPhotoMode();
             if (paused && photoActive) LiberarToqueFoto23();
             if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (paused)
@@ -2990,6 +2993,7 @@ namespace CostaLivre
         {
             using var perfil = PerfilUpdate22.Auto();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
+            if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
             if (overlay != FieldOverlay.Especiais && audioEspecial != null)
                 LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
@@ -3794,6 +3798,7 @@ namespace CostaLivre
             if (interaction && TentarRegata()) return;
             if (interaction && UsarCarrilhao()) return;
             if (interaction && UsarDespacho()) return;
+            if (interaction && UsarLuneta()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -6755,6 +6760,7 @@ namespace CostaLivre
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
             hud?.LimparAvisos();
+            if (lunetaAtiva) EndPhotoMode();
             EncerrarBandeja();
             EncerrarCarrilhao();
             EncerrarDespacho();
@@ -8085,6 +8091,8 @@ namespace CostaLivre
             if (feira.Length > 0) return feira;
             string achado24 = DicaDoAchado24(position, use);
             if (achado24.Length != 0) return achado24;
+            string luneta = DicaLuneta(position, use);
+            if (luneta.Length > 0) return luneta;
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;

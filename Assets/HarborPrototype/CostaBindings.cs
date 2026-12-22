@@ -308,9 +308,9 @@ namespace CostaLivre
             string.Equals(caminho, "<Keyboard>/f6", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(caminho, "<Keyboard>/f7", StringComparison.OrdinalIgnoreCase);
 
-        internal void Tick()
+        internal void Tick(bool reservarCliqueDeCancelamento = false)
         {
-            if (!Waiting || Conflict >= 0 || Time.frameCount <= beginFrame)
+            if (!Waiting || Conflict >= 0 || Time.frameCount <= beginFrame || reservarCliqueDeCancelamento)
                 return;
 
             string newPath = null;

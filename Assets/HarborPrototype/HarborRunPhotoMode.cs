@@ -50,6 +50,9 @@ namespace CostaLivre
                 return true;
             }
 
+            if (lunetaAtiva)
+                return AtualizarLunetaDoCobre();
+
             Keyboard keys = Keyboard.current;
             Gamepad pad = CostaUi.MenuPad;
             bool toggle = keys?.f7Key.wasPressedThisFrame == true && (photoActive || !bindings.EmUso("<Keyboard>/f7"));
@@ -257,6 +260,12 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
+            if (lunetaAtiva)
+            {
+                lunetaAtiva = false;
+                contaDaLuneta = null;
+                touch.ResetInput();
+            }
             ReiniciarDiretor23();
 #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
             // Desativar o GameObject também encerra uma corrotina à espera do
@@ -556,6 +565,11 @@ namespace CostaLivre
 
         private void DrawPhotoMode()
         {
+            if (lunetaAtiva)
+            {
+                DesenharLuneta();
+                return;
+            }
             DesenharDiretor23();
             if (Event.current.type != EventType.Repaint || !photoActive)
                 return;

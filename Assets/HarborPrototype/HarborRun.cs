@@ -296,6 +296,8 @@ namespace CostaLivre
         private Vector3 gestureTarget;
         private float gestureEnds;
         private float impactStrength;
+        private float pesoDaEspiada;
+        private Vector3 ultimaEspiada;
         private float hitstopUntil;
         private float lastHitStopAt = -10f;
         private float lastGroundedAt = -1f;
@@ -6278,8 +6280,15 @@ namespace CostaLivre
             float nivel = cameraAPe.Nivelar(focus.y, !driving && !vehicleMotion.Active && grounded,
                 dt, snap || aiming || ParkourActive || rolling || sliding);
             Vector3 pivot = focus + Vector3.up * (cameraHeight + nivel);
-            if (!driving && normalCobertura != Vector3.zero && aiming)
-                pivot += EspiadaDaCamera(pivot);
+            bool espiando = !driving && normalCobertura != Vector3.zero && aiming;
+            float alvoEspiada = espiando ? 1f : 0f;
+            pesoDaEspiada = snap ? alvoEspiada : CostaCameraAPe.Aproximar(pesoDaEspiada, alvoEspiada, 12f, dt);
+            if (espiando)
+                ultimaEspiada = EspiadaDaCamera(pivot);
+            else if (snap || pesoDaEspiada <= .001f || normalCobertura == Vector3.zero)
+                ultimaEspiada = Vector3.zero;
+            if (pesoDaEspiada > .001f && ultimaEspiada != Vector3.zero)
+                pivot += ultimaEspiada * pesoDaEspiada;
             EnquadrarAPe(pivot, rotation, driving || vehicleMotion.Active || aiming ||
                 normalCobertura != Vector3.zero || rolling || sliding || ParkourActive || menu.ReduzirMovimento);
             Vector3 lead = driving ? car.Root.right * (cameraLivre ? 0f : vehicleCurveLook * .021f)

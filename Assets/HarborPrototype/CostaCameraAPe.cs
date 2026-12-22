@@ -68,6 +68,15 @@ namespace CostaLivre
             return correcao;
         }
 
+        internal static float Aproximar(float atual, float alvo, float taxa, float dt)
+        {
+            if (!float.IsFinite(atual) || !float.IsFinite(alvo) || !float.IsFinite(taxa) || !float.IsFinite(dt) ||
+                taxa <= 0f)
+                return float.IsFinite(alvo) ? alvo : 0f;
+            float resultado = alvo + (atual - alvo) * (float)Math.Exp(-taxa * Math.Max(0f, dt));
+            return float.IsFinite(resultado) ? resultado : alvo;
+        }
+
         internal static float Braco(float atual, float desejado, float livre, float dt, bool mira, bool corte,
             float margem)
         {

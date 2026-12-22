@@ -192,6 +192,24 @@ Confere(ombro.Trocar(1f, 1f) == -1 && !ombro.Sondar(2.59f, false, false) &&
 Physics.parede = .24f;
 Confere(HarborRun.TestarBraco(4f) <= .24f, "impacto próximo");
 
+float EmTaxa(float hz)
+{
+    float v = 0f, passo = 1f / hz;
+    int passos = (int)Math.Round(0.5f * hz);
+    for (int i = 0; i < passos; i++)
+    {
+        float prox = CostaCameraAPe.Aproximar(v, 1f, 12f, passo);
+        Confere(prox >= v - 1e-6f && prox <= 1f + 1e-6f, "espiada sem overshoot");
+        v = prox;
+    }
+    return v;
+}
+float e30 = EmTaxa(30f), e60 = EmTaxa(60f), e144 = EmTaxa(144f);
+Confere(Math.Abs(e30 - e60) < 1e-3f && Math.Abs(e60 - e144) < 1e-3f && e60 > .99f,
+    "convergência de câmera independente de dt");
+Confere(CostaCameraAPe.Aproximar(float.NaN, 1f, 12f, .016f) == 1f &&
+    CostaCameraAPe.Aproximar(.5f, 0f, 12f, float.NaN) == 0f, "aproximação segura em NaN");
+
 float soma = 0f;
 long inicioBytes = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 100000; i++)

@@ -24,7 +24,7 @@ namespace CostaLivre
                 if (!blindado.Active)
                     return;
 
-                blindado.EmApoio = false;
+                blindado.EmApoio = blindado.Desembarcando = false;
                 if (ForaDaVista(blindado.Root.position, jogador, camera, 14f, blindado.Root))
                 {
                     Recolher(blindado);
@@ -71,13 +71,22 @@ namespace CostaLivre
             }
 
             blindado.EmApoio = true;
+            blindado.Desembarcando = false;
             if (fase == FaseProcura.Contato && !emVeiculo && blindado.Active)
             {
                 if ((blindado.Root.position - centro).sqrMagnitude <= 14f * 14f)
                 {
                     blindado.Speed = Mathf.MoveTowards(blindado.Speed, 0f, dt * 12f);
+                    if (blindado.Speed > .05f)
+                    {
+                        float percurso = CalcularPercursoSemObstaculo(
+                            blindado.Root.position, blindado.Root.forward, blindado.Root.rotation,
+                            blindado.Speed * dt, blindado.Root, out bool colidiu);
+                        if (colidiu) blindado.Speed = 0f;
+                        blindado.Root.position += blindado.Root.forward * percurso;
+                    }
                     blindado.Destino = blindado.Root.position;
-                    blindado.EmApoio = false;
+                    blindado.Desembarcando = true;
                     if (agora >= blindado.TentarEm)
                     {
                         blindado.TentarEm = agora + .8f;

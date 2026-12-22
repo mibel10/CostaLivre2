@@ -129,8 +129,9 @@ namespace CostaLivre
                 if (CostaPerseguicaoRegras.JanelaDePit(lateral, avanco, angulo, alvo.Speed)
                     && pitCooldown.Pode(indice, alvoId, agora))
                 {
-                    PitImpulso imp = CostaPerseguicaoRegras.CalcularPit(alvo.Speed, carro.Speed, -carro.Lado, carro.Blindado);
-                    Vector3 dirLateral = alvo.Direita * -carro.Lado;
+                    int ladoImpulso = Mathf.Abs(lateral) > .15f ? (lateral > 0f ? -1 : 1) : -carro.Lado;
+                    PitImpulso imp = CostaPerseguicaoRegras.CalcularPit(alvo.Speed, carro.Speed, ladoImpulso, carro.Blindado);
+                    Vector3 dirLateral = alvo.Direita * ladoImpulso;
                     alvo.Local?.ReceberPit(dirLateral, imp);
 
                     pitCooldown.Registrar(indice, alvoId, agora);

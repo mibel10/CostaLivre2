@@ -292,6 +292,8 @@ namespace CostaLivre
                     effects?.PlayAt(CostaEffects.Cue.Glass, Root.position + Vector3.up * 1.1f, 0.5f);
             }
             fuelBurning &= !wrecked;
+            bool estavaIncendiando = FuelBurning;
+            bool estavaDestruido = Wrecked;
             if (fuelBurning != FuelBurning || wrecked != Wrecked)
             {
                 bool destruiu=wrecked&&!Wrecked;
@@ -307,6 +309,8 @@ namespace CostaLivre
                     AplicarFuligemDaAvaria();
                 }
             }
+            if (!fuelBurning && !wrecked && (estavaIncendiando || estavaDestruido || (tireMask == 0 && glassMask == 0)))
+                fuelTankDamage = 0;
             ReporVisualDoIncendioSeNecessario();
             // O objeto do anfitrião já pode estar destruído pela simulação, que
             // roda sem áudio. Apresente a explosão uma vez também nessa vista.
@@ -364,7 +368,7 @@ namespace CostaLivre
             GlassMask |= 2;
             ApplyGlassVisual();
             Vector3 ponto = Root.TransformPoint(-.93f, 1.13f, 0f);
-            efeitos.SurfaceHit(CostaWorldDamage.Surface.Glass, ponto, -Root.right, true, ponto);
+            efeitos?.SurfaceHit(CostaWorldDamage.Surface.Glass, ponto, -Root.right, true, ponto);
         }
 
         private void ApplyGlassVisual()

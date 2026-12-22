@@ -122,6 +122,8 @@ namespace CostaLivre
             Vector2 deslize=touch.Look*(100f/Mathf.Max(1,Screen.height));
             Vector2 olharToque=CostaHudLayout.Atual==CostaHudLayout.Plataforma.Android?
                 Vector2.Scale(deslize,menu.GanhoCameraToque):deslize*menu.Sensitivity;
+            if(assistencia&&aimingPose&&olharToque.sqrMagnitude>.0001f)
+                olharToque = AplicarAssistenciaMira(olharToque, followCamera.transform);
             return EntradaFinita(cameraInput+olharToque);
         }
 

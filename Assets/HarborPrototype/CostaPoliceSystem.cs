@@ -48,7 +48,7 @@ namespace CostaLivre
             internal EstadoViatura Estado;
             internal int Lado;
             internal float RecuperarAte;
-            internal bool Blindado;
+            internal bool Blindado, Desembarcando;
         }
 
         private readonly HarborBlockout art;
@@ -1113,6 +1113,7 @@ namespace CostaLivre
             carro.ConfirmarEm = carro.RecuperarAte = carro.PlanejarEm = 0f;
             carro.PassoBusca = carro.Lado = 0;
             carro.Manobra = default;
+            carro.Desembarcando = false;
         }
 
         private static void Recolher(PatrolCar carro)
@@ -1153,6 +1154,7 @@ namespace CostaLivre
                     LimparTrajeto(carro);
                     continue;
                 }
+                if (carro.Desembarcando) continue;
                 if (!AtualizarPerseguicao(carro, i, veiculo, nivel, fase, dt, tick, agora, alvoId))
                     SeguirRotaDeApoio(carro, i, fase, dt, tick, agora);
             }
@@ -1346,10 +1348,15 @@ namespace CostaLivre
                 return L("suspect on foot", "suspeito a pé");
             return vehicle.VisualStyle switch
             {
-                CostaVehicle.Style.Compact => L("compact", "compacto"),
+                CostaVehicle.Style.Compact or CostaVehicle.Style.Brasa or CostaVehicle.Style.Lince => L("compact", "compacto"),
                 CostaVehicle.Style.Executive => L("executive sedan", "sedã executivo"),
-                CostaVehicle.Style.Super or CostaVehicle.Style.Track or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Arraia => L("sports car", "carro esportivo"),
-                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => L("motorcycle", "moto"),
+                CostaVehicle.Style.Super or CostaVehicle.Style.Track or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Arraia or
+                    CostaVehicle.Style.Vento or CostaVehicle.Style.Furia or CostaVehicle.Style.Corvo or CostaVehicle.Style.Falcao => L("sports car", "carro esportivo"),
+                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser or CostaVehicle.Style.Flecha => L("motorcycle", "moto"),
+                CostaVehicle.Style.Caminhao or CostaVehicle.Style.Guincho => L("truck", "caminhão"),
+                CostaVehicle.Style.Ambulancia => L("ambulance", "ambulância"),
+                CostaVehicle.Style.Kombi or CostaVehicle.Style.Samba or CostaVehicle.Style.Vila => L("van", "utilitário"),
+                CostaVehicle.Style.Duna or CostaVehicle.Style.Serra => L("4x4 SUV", "utilitário 4x4"),
                 _ => L("sedan", "sedã")
             };
         }

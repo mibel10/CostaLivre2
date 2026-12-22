@@ -240,7 +240,7 @@ namespace CostaLivre
         }
 
         internal Notice TryStart(Vector3 point, bool taxiDriver, bool inCar = false, float speed = 0f,
-            bool motoristaDaEntrega = true)
+            bool motoristaDaEntrega = true, bool entregaLocal = false)
         {
             var tipo = AtStand(point);
             if (Active || !PodeIniciar(tipo, tipo == JobType.Delivery ? motoristaDaEntrega : taxiDriver, inCar, speed))
@@ -253,8 +253,22 @@ namespace CostaLivre
                 return tipo == JobType.Taxi ? Notice.TaxiStarted : Notice.PrivateStarted;
             }
             Current = new View { job = tipo };
-            SetTimedStop(point);
+            SetTimedStop(point, entregaLocal && !inCar);
             return Notice.DeliveryStarted;
+        }
+
+        internal bool PodeDevolverEncomenda(Vector3 p)
+        {
+            Vector3 d = p - DeliveryHub;
+            return CostaEntregaLocal.PodeDevolver(LevandoEncomenda, Current.paymentPending,
+                pagamento != null, d.x,d.y,d.z);
+        }
+
+        internal bool DevolverEncomenda(Vector3 p)
+        {
+            if (!PodeDevolverEncomenda(p)) return false;
+            Cancel();
+            return true;
         }
 
         private void PrepararEmbarque(Vector3 point, bool primeiro = false)
@@ -614,12 +628,14 @@ namespace CostaLivre
             return (Notice.Paid, pay);
         }
 
-        private void SetTimedStop(Vector3 point)
+        private void SetTimedStop(Vector3 point, bool entregaLocal = false)
         {
             bool particular = Current.job == JobType.PrivateDriver;
             bool taxi = Current.job == JobType.Taxi;
             Current.target = particular ? PickStop(point, 130f, 380f)
-                : taxi ? PickStop(point, 85f, 260f) : PickStop(point, 70f, 220f);
+                : taxi ? PickStop(point, 85f, 260f) : entregaLocal
+                    ? PickStop(point, CostaEntregaLocal.IdaMinima, CostaEntregaLocal.IdaMaxima)
+                    : PickStop(point, 70f, 220f);
             float distance = Vector3.Distance(point, Current.target);
             totalTime = particular ? Mathf.Clamp(distance * .47f + 29f, 57f, 160f)
                 : taxi ? Mathf.Clamp(distance * .40f + 20f, 32f, 95f)

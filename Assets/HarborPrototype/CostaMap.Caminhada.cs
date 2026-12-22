@@ -13,6 +13,8 @@ namespace CostaLivre
         {
             var leitura = ocupadoP1;
             // Usa só o resultado da rota que já aparece no mapa; não consulta o NavMesh de novo.
+            if (leitura.UltimaBusca < 0)
+                return L("Calculating walking route…", "Calculando rota a pé…");
             if (leitura.Ate != destino || (origem - leitura.De).sqrMagnitude > 4f)
                 return L("Walk · Toggle again to refresh the route", "A pé · Reative para atualizar a rota");
             var chave = (origem, destino, leitura.UltimaBusca, Portuguese, velocidade);

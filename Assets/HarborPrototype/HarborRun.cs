@@ -4035,6 +4035,8 @@ namespace CostaLivre
             }
             else
             {
+                if (interaction && TentarDevolverEncomenda(jobPosition))
+                    interaction = false;
                 var (jobNotice, pay) = sideJobs.Update(Time.deltaTime, jobPosition, car != null, taxiDriver,
                     car?.Speed ?? 0f, jobs.Ledger, jobs.Account, car, podeEntregar: aptoParaServico);
                 if (jobNotice == CostaSideJobs.Notice.Paid)
@@ -4046,9 +4048,12 @@ namespace CostaLivre
                     ShowWorldNotice(sideJobs.AvisoNoSolo(jobNotice, pay));
                 if (interaction && aptoParaServico && LivreParaTransporte21 && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
                     sideJobs.TryStart(jobPosition, taxiDriver, car != null, car?.Speed ?? 0f,
-                        motoristaDaEntrega: CanUseDrivingControls) is var started && started != CostaSideJobs.Notice.None)
+                        motoristaDaEntrega: CanUseDrivingControls, entregaLocal: PodePedirEntregaLocal(jobPosition))
+                        is var started && started != CostaSideJobs.Notice.None)
                 {
-                    ShowWorldNotice(CostaSideJobs.FormatNotice(started));
+                    ShowWorldNotice(started == CostaSideJobs.Notice.DeliveryStarted && PodePracaEntrega(jobPosition) && crouching
+                        ? L("Local delivery · Nearby drop-off", "Entrega local · Destino no bairro") :
+                            CostaSideJobs.FormatNotice(started));
                     interaction = false;
                 }
                 sideJobs.Present();
@@ -8503,6 +8508,8 @@ namespace CostaLivre
             if (sideJobs != null && !EstouNaLancha && !Mergulhando && CurrentLift < 0 && CurrentSeat < 0 &&
                 grounded && !ParkourActive && (session.Online || !chamado.Ativo))
             {
+                string balcao = DicaBalcaoDaEntrega(position, use);
+                if (balcao.Length > 0) return balcao;
                 string sidePrompt = sideJobs.Prompt(position, false, use);
                 if (sidePrompt.Length > 0)
                     return sidePrompt;

@@ -182,14 +182,21 @@ namespace CostaLivre
             GUI.color = Color.white;
             Bloco(caixa, new(.026f, .08f, .10f, .90f));
             GUI.Label(new Rect(caixa.x, caixa.y + 2f * escala, caixa.width, 25f * escala), textoDaPipa, rotuloDaPipa);
-            Bloco(grafico, new(.23f, .32f, .34f, 1f));
-            float faixa = pipasDasVelas.Janela * grafico.width;
-            float alvo = grafico.x + pipasDasVelas.Centro * grafico.width;
-            Bloco(new Rect(alvo - faixa, grafico.y, faixa * 2f, grafico.height), MentaDaPipa);
-            if (pipasDasVelas.Ponteiro >= 0f)
+            float ponteiro = pipasDasVelas.Ponteiro;
+            if (ponteiro < 0f)
+                GUI.Label(new Rect(grafico.x, caixa.y + 27f * escala, grafico.width, 18f * escala),
+                    L("Wait for the next gust", "Aguarde a próxima rajada"), rotuloDaPipa);
+            else
             {
-                float x = grafico.x + Mathf.Clamp01(pipasDasVelas.Ponteiro) * grafico.width;
-                Bloco(new Rect(x - escala, grafico.y - 2f * escala, 2f * escala, grafico.height + 4f * escala), Color.white);
+                Bloco(grafico, new(.23f, .32f, .34f, 1f));
+                float faixa = pipasDasVelas.Janela * grafico.width;
+                float alvo = grafico.x + pipasDasVelas.Centro * grafico.width;
+                Bloco(new Rect(alvo - faixa, grafico.y, faixa * 2f, grafico.height), MentaDaPipa);
+                if (ponteiro >= 0f)
+                {
+                    float x = grafico.x + Mathf.Clamp01(ponteiro) * grafico.width;
+                    Bloco(new Rect(x - escala, grafico.y - 2f * escala, 2f * escala, grafico.height + 4f * escala), Color.white);
+                }
             }
             GUI.color = cor;
 

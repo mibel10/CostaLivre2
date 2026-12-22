@@ -85,9 +85,10 @@ Shader "CostaLivre/CoastalRain"
                         return 0;
                 }
                 half depth = input.depth.x;
-                half edge = (half)saturate(1 - abs(input.uv.x * 2 - 1) * lerp(1.0h,1.42h,depth));
+                // A chuva próxima não vira uma cortina; ao fundo, fios finos mantêm a leitura da rajada.
+                half edge = (half)saturate(1 - abs(input.uv.x * 2 - 1) * lerp(1.0h,1.54h,depth));
                 half lengthFade = (half)(smoothstep(0, 0.28, input.uv.y) * smoothstep(0, 0.32, 1 - input.uv.y));
-                half alpha = edge * lengthFade * input.depth.y * (half)lerp(.70h,.32h,depth);
+                half alpha = edge * lengthFade * input.depth.y * (half)lerp(.65h,.375h,depth);
                 return half4(input.cor, saturate(alpha * (1 + input.feixe * .64h)));
             }
             ENDHLSL

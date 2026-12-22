@@ -68,6 +68,9 @@ namespace CostaLivre
         private const float SpawnMin = 18f, SpawnRadius = 50f, RetireRadius = 65f;
         private readonly Citizen[] citizens;
         private readonly BodySlot[] bodies;
+        // Ordem do pool preservada: empate, primeiro bloqueio e fluxo usam a mesma sequência.
+        private readonly int[] vagasComMorador;
+        private int totalComMorador;
         private readonly CostaRodaDeConversa roda;
         private readonly CostaCitizenVisibility observers = new();
         private readonly CostaCitizenObserver[] soloObserver = new CostaCitizenObserver[2];
@@ -150,6 +153,7 @@ namespace CostaLivre
             tetoDaVez = tetoAnterior;
             visualCapacity = CostaDensidadeDaCidade.Pedestres(mobile, xbox);
             bodies = new BodySlot[visualCapacity];
+            vagasComMorador = new int[visualCapacity];
             roda = new CostaRodaDeConversa(visualCapacity);
             citizens = new Citizen[CostaDailyRoutines.Profiles.Length];
             root = new GameObject("Living urban population").transform;
@@ -796,10 +800,15 @@ namespace CostaLivre
                         if (c.Navigation.LerFluxo(c.Position, now, speed, observers,
                             slot != null && !c.Linha02.Ativa && distance < 45f * 45f,
                             constrained || framePressure > .45f))
-                            foreach (BodySlot outro in bodies)
+                        {
+                            for (int v = 0; v < totalComMorador; v++)
+                            {
+                                var outro = bodies[vagasComMorador[v]];
                                 if (outro?.Citizen is Citizen vizinho && vizinho != c && vizinho.Life.Alive)
                                     c.Navigation.ConsiderarPassagem(vizinho.Position,
                                         vizinho.Speed > .01f ? vizinho.VelocidadeDeRua : default);
+                            }
+                        }
                         int cursorAnterior = c.Navigation.Cursor;
                         c.Navigation.Step(ref c.Position, speed * dt, slot?.Body.Root, fisico,
                             observers, currentTraffic, out waiting);
@@ -1033,9 +1042,12 @@ namespace CostaLivre
 
         private bool TooCloseToCitizen(Citizen citizen, Vector3 point)
         {
-            foreach (BodySlot slot in bodies)
+            for (int v = 0; v < totalComMorador; v++)
+            {
+                var slot = bodies[vagasComMorador[v]];
                 if (slot?.Citizen is Citizen other && other != citizen && other.Life.Alive &&
                     (other.Position - point).sqrMagnitude < .76f * .76f) return true;
+            }
             return false;
         }
 
@@ -1110,18 +1122,19 @@ namespace CostaLivre
             if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled) return false;
             Vector3 end = from + bearing * length;
             var faixa = new CostaCitizenRules.FaixaDaSonda(end.x - from.x, end.z - from.z, halfWidth + .45f);
-            foreach (BodySlot slot in bodies)
+            for (int v = 0; v < totalComMorador; v++)
+            {
+                var slot = bodies[vagasComMorador[v]];
                 if (slot?.Citizen is Citizen c && c.Life.Alive && Mathf.Abs(c.Position.y - from.y) < 2 &&
                     faixa.Dentro(c.Position.x - from.x, c.Position.z - from.z)) return true;
+            }
             return false;
         }
 
         private int MaterializedCount()
         {
             if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled) return 0;
-            int count = 0;
-            foreach (BodySlot slot in bodies) if (slot?.Citizen != null) count++;
-            return count;
+            return totalComMorador;
         }
 
         private static CitizenSnapshot CaptureBody(BodySlot slot, Citizen citizen)
@@ -1345,8 +1358,7 @@ namespace CostaLivre
                 target = CostaCitizenRules.LimitarCidade(target, limite, CostaCity.RegionAt(ponto), hour,
                     currentWeather.RainAt(ponto), ativoAqui);
             }
-            int active = 0;
-            foreach (BodySlot slot in bodies) if (slot?.Citizen != null) active++;
+            int active = totalComMorador;
             foreach (Citizen c in citizens)
             {
                 if (c.Slot < 0) continue;
@@ -1426,6 +1438,7 @@ namespace CostaLivre
                 ApplyRainCape(c, slot, mode == CostaCitizenSimulationMode.Solo ? currentWeather.RainAt(c.Position) : 0f);
                 slot.Citizen = c;
                 c.Slot = i;
+                IncluirVagaComMorador(i);
                 c.MoveAt = simulationNow;
                 c.VelocidadeDeRua = default;
                 c.Progress = default;
@@ -1454,14 +1467,34 @@ namespace CostaLivre
             if (usingCape != needed) slot.RainCape.SetActive(needed);
         }
 
+        private void IncluirVagaComMorador(int vaga)
+        {
+            int p = Array.BinarySearch(vagasComMorador, 0, totalComMorador, vaga);
+            if (p >= 0) return;
+            p = ~p;
+            Array.Copy(vagasComMorador, p, vagasComMorador, p + 1, totalComMorador - p);
+            vagasComMorador[p] = vaga;
+            totalComMorador++;
+        }
+
+        private void RemoverVagaComMorador(int vaga)
+        {
+            int p = Array.BinarySearch(vagasComMorador, 0, totalComMorador, vaga);
+            if (p < 0) return;
+            totalComMorador--;
+            Array.Copy(vagasComMorador, p + 1, vagasComMorador, p, totalComMorador - p);
+        }
+
         private void Retire(Citizen c)
         {
-            BodySlot slot = bodies[c.Slot];
+            int indice = c.Slot;
+            BodySlot slot = bodies[indice];
             c.Reactions = slot.Reactions.CaptureMemory();
             c.Conversa = null;
             slot.Body.Root.gameObject.SetActive(false);
             collisionDirty = true;
             slot.Citizen = null;
+            RemoverVagaComMorador(indice);
             c.Slot = -1;
             c.MoveAt = simulationNow;
         }
@@ -1470,11 +1503,16 @@ namespace CostaLivre
         {
             // These pedestrians only exist in the solo simulation and must not
             // leave local-only colliders behind when joining a synchronized world.
-            foreach (BodySlot slot in bodies)
+            for (int i = 0; i < bodies.Length; i++)
             {
+                BodySlot slot = bodies[i];
                 if (slot == null) continue;
-                if (slot.Citizen != null) slot.Citizen.Slot = -1;
-                slot.Citizen = null;
+                if (slot.Citizen != null)
+                {
+                    slot.Citizen.Slot = -1;
+                    slot.Citizen = null;
+                    RemoverVagaComMorador(i);
+                }
                 slot.ReplicaId = 0;
                 slot.Body.Root.gameObject.SetActive(false);
             }

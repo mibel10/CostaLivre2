@@ -306,8 +306,11 @@ namespace CostaLivre
                     L("Vote for selected vehicle", "Votar no veículo selecionado"), serviceButton, focusId: 0x3D5151))
                     session.VotarNoEncontro(vista.id, escolhido.id);
                 GUI.enabled = enabled;
-                GUI.Label(new Rect(231, 398, 369, 46),
-                    L("One vote per player. You cannot vote for yourself.", "Um voto por jogador. Não vale votar em si mesmo."), serviceButton);
+                string dicaVoto = vista.votou ? L("Vote saved. Wait for the results.", "Voto registrado. Aguarde o resultado.")
+                    : escolhido == null ? L("Select a vehicle to vote.", "Selecione um veículo para votar.")
+                    : escolhido.id == local.id ? L("This one is yours. Pick another vehicle.", "Este é seu. Escolha outro veículo.")
+                    : L("One vote per player.", "Um voto por jogador.");
+                GUI.Label(new Rect(231, 398, 369, 46), dicaVoto, serviceButton);
             }
             else
                 GUI.Label(new Rect(234, 347, 366, 55), maior > 0

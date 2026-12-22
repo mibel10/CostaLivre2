@@ -47,11 +47,17 @@ namespace CostaLivre
             return pessoaSelecionadaParaAceno;
         }
 
-        private string DicaAcenoDaRua(Vector3 p,string usar) => EscolherPessoaParaAceno(p,false) == null ? "" :
-            textoConducao.Acao(usar,L("Wave hello","Cumprimentar"));
+        private string DicaAcenoDaRua(Vector3 p,string usar)
+        {
+            if (PodePedirDicaAoMorador(p,false))
+                return textoConducao.Acao(usar,L("Ask for a local tip","Pedir uma dica do bairro"));
+            return EscolherPessoaParaAceno(p,false) == null ? "" :
+                textoConducao.Acao(usar,L("Wave hello","Cumprimentar"));
+        }
 
         private bool UsarAcenoDaRua()
         {
+            if (PedirDicaAoMorador(player.transform.position)) return true;
             if (EscolherPessoaParaAceno(player.transform.position,true) is not CostaNpcReactions pessoa) return false;
             idAcenoAtivo = idAcenoCandidato;
             geracaoAcenoAtivo = geracaoAcenoCandidato;
@@ -68,7 +74,7 @@ namespace CostaLivre
         {
             if (idAcenoAtivo == 0) return;
             float tempo = Time.unscaledTime - inicioDoAceno;
-            if (!ContextoAcenoDaRua || tempo >= Aceno.Duracao + Aceno.Atraso || encounter.Health < vidaAntesDoAceno ||
+            if (!ContextoAcenoDaRua || encounter.Health < vidaAntesDoAceno ||
                 !ReferenceEquals(contaDoAceno,jobs.Account) || CostaSlots.Atual != slotDoAceno ||
                 livingWorld == null || !livingWorld.MoradorRespondeAceno(idAcenoAtivo,geracaoAcenoAtivo,out var pessoa) ||
                 pessoa.RevisaoDoCorpo != corpoAcenoAtivo ||
@@ -77,12 +83,21 @@ namespace CostaLivre
                 EncerrarAcenoDaRua();
                 return;
             }
+            if (tempo >= Aceno.Duracao + Aceno.Atraso)
+            {
+                int id = idAcenoAtivo, geracao = geracaoAcenoAtivo;
+                uint corpo = corpoAcenoAtivo;
+                EncerrarAcenoDaRua();
+                HabilitarConversaDaRua(id,geracao,corpo);
+                return;
+            }
             playerBody.AcenoDaRua(tempo / Aceno.Duracao);
             pessoa.Character.AcenoDaRua((tempo-Aceno.Atraso) / Aceno.Duracao);
         }
 
         private void EncerrarAcenoDaRua()
         {
+            LimparConversaDaRua();
             idAcenoAtivo = 0;
             pessoaSelecionadaParaAceno = null;
             contaDoAceno = null;

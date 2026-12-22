@@ -203,7 +203,7 @@ namespace CostaLivre
                 tutorialDaBalsaAtivo || !worldReady || !enteredRun || !IsSinglePlayer ||
                 !modoLivreEscolhido && CostaSlots.GuardaEtapa(jobs.Account.checkpoint) ||
                 harborJob || FreteAtivo || jobs.InProgress || suspendedCampaign != null || segundaFrentePorto ||
-                jobs.Account.checkpoint?.operacaoSalva == true || state != RunState.FindCargo ||
+                state != RunState.FindCargo ||
                 photoActive || cinematics?.Active == true || CampaignShowcaseActive || deathScreen.BlocksGameplay || FalhaDaCampanhaAtiva ||
                 football != null || minigames?.BlocksWorld == true || secondPlayer != null || EstouNaLancha || Mergulhando ||
                 (!interrompendo && (inMenu || pausedForFocus || overlay != FieldOverlay.None || Time.unscaledTime < proximoAutosave)))

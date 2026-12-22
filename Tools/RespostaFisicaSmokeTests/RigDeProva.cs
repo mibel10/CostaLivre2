@@ -91,6 +91,7 @@ namespace CostaLivre
     {
         private readonly Transform Root = new();
         private readonly GameObject mesh;
+        private readonly Transform meshVisual;
         private readonly Transform Chest,Head,leftShoulder,leftElbow,leftHand,rightShoulder,rightElbow,rightHand;
         private readonly Transform leftThigh,leftCalf,leftFoot,rightThigh,rightCalf,rightFoot;
         private readonly Transform[] pontos;
@@ -98,6 +99,7 @@ namespace CostaLivre
         private HarborCharacter(float[] v)
         {
             mesh = new GameObject(new Transform(Root));
+            meshVisual = mesh.transform;
             int i = 0;
             Transform Junta(Transform pai) => new(pai) { position = new Vector3(v[i++],v[i++],v[i++]) };
             pontos = new[] {

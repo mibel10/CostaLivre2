@@ -399,11 +399,17 @@ namespace CostaLivre
             internal Mesh Malha;
         }
 
+        private const int LimiteMetadadosDaParte = 64;
+        private readonly Dictionary<(Mesh, int), (int Vertices, uint Indices, Bounds Limites)> metadadosDaParte = new(16);
+        private readonly List<CombineInstance> fontesDaParte = new();
+
         internal void Registrar(Transform pai, Vector3 centro, Material material, bool recebeSombras,
             ReflectionProbeUsage reflexos, LightProbeUsage luz, CombineInstance[] fontes, float limiar)
         {
             if (grade != null) Invalidar();
-            var agrupadas = new List<CombineInstance>(Math.Min(fontes.Length, MaxFontesPorParte));
+            var agrupadas = fontesDaParte;
+            int capacidade = Math.Min(fontes.Length, MaxFontesPorParte);
+            if (agrupadas.Capacity < capacidade) agrupadas.Capacity = capacidade;
             float raio = 0f;
             long vertices = 0, indices = 0;
             Mesh anterior = null;
@@ -412,55 +418,68 @@ namespace CostaLivre
             Bounds limites = default, grupoOriginal = default;
             bool temLimites = false;
             int primeiraParte = partes.Count;
-            foreach (CombineInstance fonte in fontes)
+            // Usado só durante esta chamada síncrona. Os lotes conservam seus próprios arrays.
+            try
             {
-                Mesh malha = fonte.mesh;
-                int submalha = fonte.subMeshIndex;
-                if (malha == null) continue;
-                if (!ReferenceEquals(anterior, malha) || submalha != submalhaAnterior)
+                foreach (CombineInstance fonte in fontes)
                 {
-                    if (!malha.isReadable || (uint)submalha >= (uint)malha.subMeshCount) continue;
-                    verticesDaMalha = malha.vertexCount;
-                    indicesDaSubmalha = malha.GetIndexCount(submalha);
-                    limites = malha.bounds;
-                    anterior = malha;
-                    submalhaAnterior = submalha;
-                }
-                if (verticesDaMalha == 0 || indicesDaSubmalha == 0) continue;
-                long novosVertices = vertices + verticesDaMalha;
-                long novosIndices = indices + indicesDaSubmalha;
-                // O limite de fontes sozinho não limita um CombineMeshes
-                // caro. Permitir uma fonte grande só se não puder ser dividida.
-                if (agrupadas.Count > 0 && (agrupadas.Count >= MaxFontesPorParte ||
-                    EstimarBytes(novosVertices, novosIndices) > MaxBytesPorParte))
-                    FecharParte();
+                    Mesh malha = fonte.mesh;
+                    int submalha = fonte.subMeshIndex;
+                    if (malha == null) continue;
+                    if (!ReferenceEquals(anterior, malha) || submalha != submalhaAnterior)
+                    {
+                        var chave = (malha, submalha);
+                        if (!metadadosDaParte.TryGetValue(chave, out var dados))
+                        {
+                            if (!malha.isReadable || (uint)submalha >= (uint)malha.subMeshCount) continue;
+                            dados = (malha.vertexCount, malha.GetIndexCount(submalha), malha.bounds);
+                            if (metadadosDaParte.Count < LimiteMetadadosDaParte) metadadosDaParte.Add(chave, dados);
+                        }
+                        (verticesDaMalha, indicesDaSubmalha, limites) = dados;
+                        anterior = malha;
+                        submalhaAnterior = submalha;
+                    }
+                    if (verticesDaMalha == 0 || indicesDaSubmalha == 0) continue;
+                    long novosVertices = vertices + verticesDaMalha;
+                    long novosIndices = indices + indicesDaSubmalha;
+                    // O limite de fontes sozinho não limita um CombineMeshes
+                    // caro. Permitir uma fonte grande só se não puder ser dividida.
+                    if (agrupadas.Count > 0 && (agrupadas.Count >= MaxFontesPorParte ||
+                        EstimarBytes(novosVertices, novosIndices) > MaxBytesPorParte))
+                        FecharParte();
 
-                agrupadas.Add(fonte);
-                vertices += verticesDaMalha;
-                indices += indicesDaSubmalha;
-                Matrix4x4 m = fonte.transform;
-                Vector3 e = limites.extents;
-                Vector3 x = m.MultiplyVector(new Vector3(e.x, 0f, 0f));
-                Vector3 z = m.MultiplyVector(new Vector3(0f, 0f, e.z));
-                Vector3 y = m.MultiplyVector(new Vector3(0f, e.y, 0f));
-                Vector3 c = m.MultiplyPoint3x4(limites.center);
-                raio = Mathf.Max(raio, Horizontal(c) + Horizontal(x) + Horizontal(y) + Horizontal(z));
-                if (limiar > 0f)
+                    agrupadas.Add(fonte);
+                    vertices += verticesDaMalha;
+                    indices += indicesDaSubmalha;
+                    Matrix4x4 m = fonte.transform;
+                    Vector3 e = limites.extents;
+                    Vector3 x = m.MultiplyVector(new Vector3(e.x, 0f, 0f));
+                    Vector3 z = m.MultiplyVector(new Vector3(0f, 0f, e.z));
+                    Vector3 y = m.MultiplyVector(new Vector3(0f, e.y, 0f));
+                    Vector3 c = m.MultiplyPoint3x4(limites.center);
+                    raio = Mathf.Max(raio, Horizontal(c) + Horizontal(x) + Horizontal(y) + Horizontal(z));
+                    if (limiar > 0f)
+                    {
+                        Vector3 ext = new(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                            Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+                        Bounds fonteNoGrupo = new(c, ext * 2f);
+                        if (temLimites) grupoOriginal.Encapsulate(fonteNoGrupo);
+                        else { grupoOriginal = fonteNoGrupo; temLimites = true; }
+                    }
+                }
+                FecharParte();
+                if (temLimites && partes.Count - primeiraParte > 1)
                 {
-                    Vector3 ext = new(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
-                        Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
-                    Bounds fonteNoGrupo = new(c, ext * 2f);
-                    if (temLimites) grupoOriginal.Encapsulate(fonteNoGrupo);
-                    else { grupoOriginal = fonteNoGrupo; temLimites = true; }
+                    Vector3 tamanho = grupoOriginal.size;
+                    float maior = Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z));
+                    for (int i = primeiraParte; i < partes.Count; i++)
+                        partes[i].TamanhoDoGrupoOriginal = maior;
                 }
             }
-            FecharParte();
-            if (temLimites && partes.Count - primeiraParte > 1)
+            finally
             {
-                Vector3 tamanho = grupoOriginal.size;
-                float maior = Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z));
-                for (int i = primeiraParte; i < partes.Count; i++)
-                    partes[i].TamanhoDoGrupoOriginal = maior;
+                agrupadas.Clear();
+                metadadosDaParte.Clear();
             }
 
             void FecharParte()

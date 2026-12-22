@@ -40,8 +40,14 @@ namespace CostaLivre
                     ? L($"{salto} · Open parachute  |  {usar} · Cancel", $"{salto} · Abrir paraquedas  |  {usar} · Cancelar")
                     : L($"Steer to land  |  {usar} · Cancel", $"Direcione até pousar  |  {usar} · Cancelar");
             }
-            return PodeUsarCeu22(local) ? textoConducao.Acao(usar, L("Parachute flight", "Salto de paraquedas")) : "";
+            return PodeUsarCeu22(local) ? textoConducao.Acao(usar,CabeVooPanoramico
+                ? L("Scenic glide · Chute opens automatically","Voo panorâmico · Paraquedas automático")
+                : L("Parachute jump · Crouch for scenic glide","Salto de paraquedas · Agache para voo panorâmico")) : "";
         }
+
+        private bool CabeVooPanoramico => crouching && wantedLevel == 0 && !pursuit &&
+            !trocandoSlot && !BecoAtivo && !EventoSantaLuzAtivo && !bandejaDoMorro.Ativa &&
+            !mototaxiDaMare.Ativo && !circuitoDoMorro31.Ativo && !despachoDeCalado.Ativo;
 
         private bool AbrirSaltoDoCeu22(bool interagir)
         {
@@ -76,7 +82,8 @@ namespace CostaLivre
                 return true;
             }
             partidaCeu22 = origem;
-            ceu22.Iniciar();
+            bool panoramico = CabeVooPanoramico;
+            ceu22.Iniciar(panoramico);
             player.enabled = false;
             player.transform.position = noAr;
             player.enabled = true;
@@ -86,7 +93,15 @@ namespace CostaLivre
             ResetFootMotion();
             string abrir = NomeDoAtalho(1, "Jump", "Pular");
             string sair = NomeDoAtalho(3, "Use", "Usar");
-            ShowWorldNotice(L($"Open parachute: {abrir} · Cancel: {sair}", $"Abrir paraquedas: {abrir} · Cancelar: {sair}"));
+            if (panoramico)
+            {
+                PrepararParaquedas22();
+                paraquedas22.SetActive(true);
+                ShowWorldNotice(L($"Scenic glide · Steer to land · {sair}: Cancel",
+                    $"Voo panorâmico · Direcione para pousar · {sair}: Cancelar"));
+            }
+            else
+                ShowWorldNotice(L($"Open parachute: {abrir} · Cancel: {sair}", $"Abrir paraquedas: {abrir} · Cancelar: {sair}"));
             PositionCamera(false, true);
             return true;
         }
@@ -142,7 +157,13 @@ namespace CostaLivre
             Vector3 deslocamento = direcao * (ceu22.Fase == CostaCeu22.Estado.Aberto ? 6f : 3f) * dt;
             // Mantém a atividade sobre o terreno do cais, dentro dos limites.
             Vector3 limite = pos + deslocamento;
-            if (limite.x < -48f || limite.x > -26f || limite.z < -57f || limite.z > -33f)
+            if (ceu22.Panoramico)
+            {
+                var curva = CostaCeu22.DerivaPanoramica(pos.x,pos.z,deslocamento.x,deslocamento.z);
+                deslocamento.x = curva.X;
+                deslocamento.z = curva.Z;
+            }
+            else if (limite.x < -48f || limite.x > -26f || limite.z < -57f || limite.z > -33f)
                 deslocamento = Vector3.zero;
             deslocamento.y = ceu22.Passo(dt);
             verticalSpeed = ceu22.VelocidadeVertical;

@@ -80,9 +80,26 @@ namespace CostaLivre
                 return;
             }
 
-            if (workshopCamera == null) return;
+            if (workshopCamera == null || workshopImage == null) return;
+            bool recuperarImagem = !workshopImage.IsCreated();
+            if (recuperarImagem)
+            {
+                float agora = Time.unscaledTime;
+                if (!Application.isFocused || agora < proximaRecuperacaoDaOficina)
+                {
+                    workshopCamera.enabled = false;
+                    return;
+                }
+                if (!workshopImage.Create())
+                {
+                    proximaRecuperacaoDaOficina = agora + .5f;
+                    workshopCamera.enabled = false;
+                    return;
+                }
+                proximaRecuperacaoDaOficina = 0f;
+            }
             bool animar = !Application.isMobilePlatform && !menu.ReduzirMovimento;
-            if (quadroPendenteDoEncontro || animar && Time.unscaledTime >= proximoQuadroDoEncontro)
+            if (recuperarImagem || quadroPendenteDoEncontro || animar && Time.unscaledTime >= proximoQuadroDoEncontro)
             {
                 quadroPendenteDoEncontro = false;
                 float agora = Time.unscaledTime;

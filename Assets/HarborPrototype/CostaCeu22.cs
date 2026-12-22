@@ -10,7 +10,24 @@ namespace CostaLivre
         internal Estado Fase { get; private set; }
         internal float VelocidadeVertical { get; private set; }
         internal bool Ativo => Fase != Estado.Inativo;
-        internal void Iniciar() { Fase = Estado.Queda; VelocidadeVertical = -2f; }
+        internal bool Panoramico { get; private set; }
+        internal void Iniciar(bool panoramico = false)
+        {
+            Panoramico = panoramico;
+            Fase = panoramico ? Estado.Aberto : Estado.Queda;
+            VelocidadeVertical = -2f;
+        }
+
+        internal static (float X,float Z) DerivaPanoramica(float x,float z,float dx,float dz)
+        {
+            if (!float.IsFinite(x) || !float.IsFinite(z) || !float.IsFinite(dx) || !float.IsFinite(dz))
+                return default;
+            // Se a cápsula já desviou para fora por contato, não imponha um
+            // salto para dentro: só autorize comando no sentido de retorno.
+            float Aceitar(float p,float d,float menor,float maior) => p < menor ? Math.Clamp(d,0f,maior-p)
+                : p > maior ? Math.Clamp(d,menor-p,0f) : Math.Clamp(p+d,menor,maior)-p;
+            return (Aceitar(x,dx,-48f,-26f),Aceitar(z,dz,-57f,-33f));
+        }
         internal bool Abrir()
         {
             if (Fase != Estado.Queda) return false;
@@ -21,7 +38,7 @@ namespace CostaLivre
         {
             if (!Ativo || float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0) return 0f;
             dt = Math.Min(dt, .1f);
-            float limite = Fase == Estado.Aberto ? -3.8f : -16f;
+            float limite = Fase == Estado.Aberto ? Panoramico ? -2.70f : -3.8f : -16f;
             VelocidadeVertical = Math.Max(limite, VelocidadeVertical - 11f * dt);
             return VelocidadeVertical * dt;
         }
@@ -33,7 +50,7 @@ namespace CostaLivre
             Cancelar();
             return resultado;
         }
-        internal void Cancelar() { Fase = Estado.Inativo; VelocidadeVertical = 0; }
+        internal void Cancelar() { Fase = Estado.Inativo; VelocidadeVertical = 0; Panoramico = false; }
     }
 
     // Marca o fim de um voo de rampa uma única vez; nunca distribui crédito.

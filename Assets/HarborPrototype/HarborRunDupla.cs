@@ -158,8 +158,10 @@ namespace CostaLivre
             {
                 if (!TentarPostoDaDupla(pos, out Tipo tipo) ||
                     (session.Online ? !session.DuplaDisponivelNaSala : !DuplaLocalLivre)) return "";
+                if (v != null && v.tipo != tipo)
+                    return L("Active station: ", "Posto ativo: ") + TituloDaDupla(v.tipo);
                 if (v is { jogador: >= 0 } && (v.inscritos & (1 << v.jogador)) != 0)
-                    return L("Waiting for the second player", "Aguardando o segundo jogador");
+                    return L("Partner must join here", "Seu parceiro precisa entrar neste posto");
                 return acao + " · " + TituloDaDupla(tipo);
             }
             if (v.jogador < 0) return "";

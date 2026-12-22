@@ -16,6 +16,43 @@ namespace CostaLivre
         internal static Rect AcessoOesteTerminalCalado => new(2.9f, Districts[RegiaoCalado].Center + 8.5f, 2.6f, 48.6f);
         internal static Rect AcessoLesteTerminalCalado => new(42.7f, Districts[RegiaoCalado].Center + 17.5f, 2.6f, 39.6f);
 
+        internal BoxCollider ColisorPortaDoEntreposto { get; private set; }
+        private Transform laminaPortaDoEntreposto;
+        private float fracaoPortaVisivel = -1f;
+
+        internal void ApresentarPortaDoEntreposto(float fracao,bool bloqueia)
+        {
+            if (ColisorPortaDoEntreposto == null || laminaPortaDoEntreposto == null) return;
+            if (ColisorPortaDoEntreposto.enabled != bloqueia) ColisorPortaDoEntreposto.enabled = bloqueia;
+            if (fracaoPortaVisivel == fracao) return;
+            fracaoPortaVisivel = fracao;
+            float altura = Mathf.Max(.042f,CostaPortaDoEntreposto.Altura*(1f-fracao));
+            Vector3 centro = laminaPortaDoEntreposto.localPosition;
+            centro.y = CostaPortaDoEntreposto.Altura - altura*.5f;
+            laminaPortaDoEntreposto.localPosition = centro;
+            laminaPortaDoEntreposto.localScale = new Vector3(CostaPortaDoEntreposto.Largura,altura,.103f);
+        }
+
+        private void MontarPortaDoEntreposto(float origem,Color tinta,Color batente)
+        {
+            const float x = CostaPortaDoEntreposto.X, h = CostaPortaDoEntreposto.Altura;
+            const float largura = CostaPortaDoEntreposto.Largura;
+            float z = origem + CostaPortaDoEntreposto.ZRelativo;
+            var centro = new Vector3(x,h*.5f,z);
+            laminaPortaDoEntreposto = art.Box("Terminal · lâmina da porta lateral",centro,new(largura,h,.103f),
+                tinta,bake:false,finish:AcabamentoCalado.Metal).transform;
+            var goleira = new GameObject("Terminal · bloqueio da porta lateral");
+            goleira.transform.SetParent(root,false);
+            goleira.transform.localPosition = centro;
+            ColisorPortaDoEntreposto = goleira.AddComponent<BoxCollider>();
+            ColisorPortaDoEntreposto.size = new(largura,h,.22f);
+            // A rota de NPCs e o mapa conservam a fachada antiga, mesmo com a porta do jogador aberta.
+            art.AddNavigationBox(centro,Quaternion.identity,new(largura,h,.32f),1);
+            Footprints.Add(new Rect(x-largura*.5f,z-.11f,largura,.22f));
+            art.BatchDecoration(new(x,h+.12f,z-.127f),new(largura+.2f,.16f,.12f),batente);
+            art.BatchDecoration(new(x,h+.12f,z+.151f),new(largura+.2f,.16f,.12f),batente);
+        }
+
         private IEnumerable<float> MontarRemakeCalado(CostaWorldBuildSlice fatia)
         {
             const float esquerda = 8f, direita = 39f, sul = 51.9f, norte = 62.7f;
@@ -95,7 +132,14 @@ namespace CostaLivre
             // no plano dos agentes. A física do pátio é a do bairro.
             ParedeX("Terminal · anteparo norte", esquerda, direita, norte, 4.78f, chapa);
             ParedeX("Terminal · fachada oeste", esquerda, 17.5f, sul, 4.56f, zinco);
-            ParedeX("Terminal · fachada leste", 23.0f, direita, sul, 4.56f, zinco);
+            const float bocaPedestreEsquerda = CostaPortaDoEntreposto.X - CostaPortaDoEntreposto.Largura*.5f;
+            const float bocaPedestreDireita = CostaPortaDoEntreposto.X + CostaPortaDoEntreposto.Largura*.5f;
+            const float hDaPorta = CostaPortaDoEntreposto.Altura;
+            ParedeX("Terminal · fachada leste", 23.0f, bocaPedestreEsquerda, sul, 4.56f, zinco);
+            ParedeX("Terminal · fachada leste", bocaPedestreDireita, direita, sul, 4.56f, zinco);
+            art.Box("Terminal · parede sobre a porta lateral", Em(CostaPortaDoEntreposto.X,(hDaPorta+4.56f)*.5f,sul),
+                new(CostaPortaDoEntreposto.Largura,4.56f-hDaPorta,.22f),zinco,true);
+            MontarPortaDoEntreposto(origem,marola,sinal);
             foreach (float x in new[] { esquerda, direita })
             {
                 ParedeZ("Terminal · empena rasa", x, sul, bocaSul, 4.58f, chapa);

@@ -86,6 +86,8 @@ namespace CostaLivre
             OpenOverlay(FieldOverlay.Workshop);
         }
 
+        private float proximaRecuperacaoDaOficina;
+
         private void UpdateWorkshopCamera()
         {
             if (workshopCamera == null || workshopModel == null || workshopCar < 0 || workshopCar >= cars.Length || cars[workshopCar] == null) return;
@@ -101,7 +103,27 @@ namespace CostaLivre
             if (Mathf.Abs(Mathf.DeltaAngle(cameraOrbit,heading)) < .1f)
                 cameraOrbit = heading;
             long build = CostaBuildTuning.Change(cars[workshopCar].Build,selectedPart,selectedValue);
-            bool redraw = lastWorkshopHeading != cameraOrbit || lastWorkshopPart != selectedPart || lastWorkshopBuild != build;
+            // A textura da GPU pode sumir ao retornar ao aplicativo, mesmo
+            // sem mudar o carro, a peça ou a posição da câmera.
+            bool recuperarImagem = workshopImage != null && !workshopImage.IsCreated();
+            if (recuperarImagem)
+            {
+                float agora = Time.unscaledTime;
+                if (!Application.isFocused || agora < proximaRecuperacaoDaOficina)
+                {
+                    workshopCamera.enabled = false;
+                    return;
+                }
+                if (!workshopImage.Create())
+                {
+                    proximaRecuperacaoDaOficina = agora + .5f;
+                    workshopCamera.enabled = false;
+                    return;
+                }
+                proximaRecuperacaoDaOficina = 0f;
+            }
+            bool redraw = recuperarImagem || lastWorkshopHeading != cameraOrbit ||
+                lastWorkshopPart != selectedPart || lastWorkshopBuild != build;
             workshopCamera.enabled = redraw;
             if (!redraw)
                 return;
@@ -160,6 +182,7 @@ namespace CostaLivre
             ReflexoDaVitrineCosta(true);
             bool hd = harbor.PacoteHdAtivo;
             workshopImage = new RenderTexture(hd ? 896 : 496, hd ? 504 : 280, 16) { antiAliasing = 1 };
+            proximaRecuperacaoDaOficina = 0f;
             if (!hd) return;
             palcoDaVitrineHd = new GameObject("Vitrine HD").transform;
             palcoDaVitrineHd.SetParent(transform, false);

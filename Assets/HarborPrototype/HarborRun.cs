@@ -2046,6 +2046,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused) portaDoEntreposto.PedirFechar();
             if (!focused) EncerrarAcenoDaRua();
             if (!focused) EncerrarChaveLocalizadora();
             if (!focused) RecolherAncoraDaMarina();
@@ -2114,6 +2115,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused) portaDoEntreposto.PedirFechar();
             if (paused) EncerrarAcenoDaRua();
             if (paused) EncerrarChaveLocalizadora();
             if (paused) RecolherAncoraDaMarina();
@@ -3038,6 +3040,7 @@ namespace CostaLivre
             AtualizarAvisoDaFaixa();
             AtualizarPetecaDosOficios();
             ConferirTreinoDeFreada();
+            AtualizarPortaDoEntreposto();
             if (carroSinalizado != null) AtualizarChaveLocalizadora();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
@@ -3865,6 +3868,7 @@ namespace CostaLivre
             if (interaction && UsarAvisoDeFaixa()) return;
             if (interaction && UsarPeteca()) return;
             if (interaction && UsarTreinoDeFreada()) return;
+            if (interaction && UsarPortaDoEntreposto()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -6837,6 +6841,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            portaDoEntreposto.PedirFechar();
             EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
@@ -8193,6 +8198,8 @@ namespace CostaLivre
             if (passarela.Length > 0) return passarela;
             string vistoria = DicaVistoria(position, use);
             if (vistoria.Length > 0) return vistoria;
+            string portaDoPatio = DicaPortaDoEntreposto(position,use);
+            if (portaDoPatio.Length > 0) return portaDoPatio;
             string freada = DicaTreinoDeFreada(use);
             if (freada.Length > 0) return freada;
             string peteca = DicaPeteca(position, use);

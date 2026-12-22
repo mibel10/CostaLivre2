@@ -501,7 +501,9 @@ namespace CostaLivre
         private void MostrarReconexaoControles(bool segundo)
         {
             SafeAreaFitter safe = SafeAreaFitter.Current;
-            Rect v = (segundo ? secondCamera : followCamera).pixelRect;
+            Camera cameraDoJogador = segundo ? secondCamera : followCamera;
+            if (cameraDoJogador == null) return;
+            Rect v = cameraDoJogador.pixelRect;
             Rect a = safe.Area;
             float esquerda = Mathf.Max(a.xMin, v.xMin), direita = Mathf.Min(a.xMax, v.xMax);
             float baixo = Mathf.Max(a.yMin, v.yMin), cima = Mathf.Min(a.yMax, v.yMax);
@@ -511,13 +513,25 @@ namespace CostaLivre
             reconectarControlesStyle ??= new GUIStyle(GUI.skin.box)
                 { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
             reconectarControlesStyle.fontSize = Mathf.RoundToInt(15f * safe.Scale);
-            string instrucao = !segundo && duplaP1Teclado
-                ? L("Reconnect keyboard and mouse and release the keys", "Reconecte o teclado e o mouse e solte as teclas")
-                : CostaUi.PadValido(segundo ? secondPad : primeiroPad)
-                    ? L("Release the controller buttons and sticks", "Solte os botões e os analógicos")
-                    : L("Reconnect your controller or press A on a spare", "Reconecte o controle ou aperte A em um controle livre");
+            string instrucao;
+            if (!segundo && duplaP1Teclado)
+            {
+                bool teclado = DispositivoDeMesaValido(tecladoLocalP1);
+                bool mouse = DispositivoDeMesaValido(mouseLocalP1);
+                instrucao = !teclado && !mouse ? L("Reconnect keyboard and mouse", "Reconecte o teclado e o mouse") :
+                    !teclado ? L("Reconnect the keyboard", "Reconecte o teclado") :
+                    !mouse ? L("Reconnect the mouse", "Reconecte o mouse") :
+                    L("Release keys and mouse buttons", "Solte as teclas e os botões do mouse");
+            }
+            else if (CostaUi.PadValido(segundo ? secondPad : primeiroPad))
+                instrucao = L("Release buttons, sticks and triggers", "Solte os botões, analógicos e gatilhos");
+            else if (segundo && !duplaP1Teclado && !CostaUi.PadValido(primeiroPad))
+                instrucao = L("Reconnect P1's controller first", "Reconecte primeiro o controle do P1");
+            else
+                instrucao = L("Reconnect or press the bottom face button on a spare",
+                    "Reconecte ou aperte o botão inferior em um controle livre");
             GUI.Box(new Rect((esquerda + direita - w) * .5f, Screen.height - baixo - h - 8f, w, h),
-                instrucao, reconectarControlesStyle);
+                (segundo ? "P2 · " : "P1 · ") + instrucao, reconectarControlesStyle);
         }
 
         private bool ReaparecerP2SeNecessario()

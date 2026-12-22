@@ -2184,7 +2184,8 @@ namespace CostaLivre
             if (change is InputDeviceChange.Disconnected or InputDeviceChange.Removed or InputDeviceChange.Disabled or
                 InputDeviceChange.SoftReset or InputDeviceChange.HardReset)
                 InterromperPtt();
-            if (device != promptGamepad || change is not (InputDeviceChange.Disconnected or InputDeviceChange.Removed))
+            if (device != promptGamepad ||
+                change is not (InputDeviceChange.Disconnected or InputDeviceChange.Removed or InputDeviceChange.Disabled))
                 return;
 
             promptGamepad = null;
@@ -3048,6 +3049,7 @@ namespace CostaLivre
             AtualizarPetecaDosOficios();
             ConferirTreinoDeFreada();
             AtualizarPortaDoEntreposto();
+            if (pontoDeVolta.HasValue && !DonoDoPontoDeVolta) LimparPontoDeVolta();
             if (carroSinalizado != null) AtualizarChaveLocalizadora();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
@@ -6858,6 +6860,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            LimparPontoDeVolta();
             ApagarLanternaDeBolso();
             portaDoEntreposto.PedirFechar();
             EncerrarAcenoDaRua();
@@ -7704,7 +7707,8 @@ namespace CostaLivre
                     !CenaLocalIsolada && CampanhaAtual != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
                     CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas),
                     tituloObjetivo: tituloCriativo, mostrarGps: !tutorialDaBalsaAtivo,
-                    achados: PodeConsultarAchados24 ? AbrirCadernoDosAchados24 : null);
+                    achados: PodeConsultarAchados24 ? AbrirCadernoDosAchados24 : null,
+                    pontoDeVoltaLivre: ControlesPontoDeVolta(rotaNoMapa.Obrigatorio.HasValue));
                 return;
             }
             if (overlay == FieldOverlay.Especiais)

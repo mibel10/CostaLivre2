@@ -116,6 +116,34 @@ namespace CostaLivre
             if (PodeConsultarAchados24) OpenOverlay(FieldOverlay.Achados24);
         }
 
+        private GUIStyle pistaDosAchados24;
+        private readonly GUIContent conteudoDaPista24 = new();
+        private readonly (string Texto, int FonteBase, int FonteAjustada)[] medidasDasPistas24 = new (string, int, int)[5];
+
+        private void MostrarPistaDosAchados24(int linha, Rect area, string pista)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            pistaDosAchados24 ??= new GUIStyle(serviceButton)
+            {
+                alignment = TextAnchor.MiddleLeft, wordWrap = true, padding = new RectOffset(),
+                fontStyle = FontStyle.Normal
+            };
+            pistaDosAchados24.normal.textColor = CostaTvSettings.ContrasteNaTv ? Color.white : HarborHud.Muted;
+            conteudoDaPista24.text = pista;
+            int fonteBase = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 16 : 15;
+            ref var medida = ref medidasDasPistas24[linha];
+            if (medida.Texto != pista || medida.FonteBase != fonteBase)
+            {
+                int fonte = fonteBase;
+                pistaDosAchados24.fontSize = fonte;
+                while (fonte > 12 && pistaDosAchados24.CalcHeight(conteudoDaPista24, area.width) > area.height)
+                    pistaDosAchados24.fontSize = --fonte;
+                medida = (pista, fonteBase, fonte);
+            }
+            pistaDosAchados24.fontSize = medida.FonteAjustada;
+            GUI.Label(area, conteudoDaPista24, pistaDosAchados24);
+        }
+
         private void DesenharCadernoDosAchados24()
         {
             DrawServiceFrame(L("WATERFRONT FIELD NOTES", "CADERNO DE ACHADOS DA COSTA"), 420, rodape: true, temaPausa: true);
@@ -139,11 +167,11 @@ namespace CostaLivre
                     var lugar = locais[i];
                     bool achado = (mascara & (1 << i)) != 0;
                     float y = 81 + 55 * linha;
-                    menu.GaragemCartao(new Rect(14, y, 588, 51));
+                    menu.GaragemCartao(new Rect(14, y, 588, 54));
                     string nome = achado ? L(lugar.NomeEn, lugar.NomePt) :
                         lugar.Veiculo >= 0 ? L("Vehicle rumor", "Rumor de veículo") : L("Coastal cache", "Esconderijo da costa");
-                    menu.GaragemTexto(new Rect(25, y + 2, 566, 24), $"{i + 1:D2} · {nome}", destaque: true);
-                    menu.GaragemTexto(new Rect(25, y + 25, 566, 22), achado
+                    menu.GaragemTexto(new Rect(25, y + 1, 566, 23), $"{i + 1:D2} · {nome}", destaque: true);
+                    MostrarPistaDosAchados24(linha, new Rect(25, y + 24, 566, 29), achado
                         ? L("Discovered and saved", "Descoberto e salvo") : L(lugar.PistaEn, lugar.PistaPt));
                 }
                 if (menu.GaragemBotao(new Rect(16, 365, 160, 40), L("Previous", "Anterior"), 24101, centralizar: true))

@@ -216,7 +216,7 @@ namespace CostaLivre
         private Vector2 mapCenter = Overview;
         private float zoom = 1f;
         private const float ZoomMinimo = .90f, ZoomMaximo = 12f;
-        private (int Decimos, int Limite, bool Pt) leituraDoZoom;
+        private (int Decimos, int Limite, bool Pt, bool Compacta) leituraDoZoom;
         private string legendaDoZoom;
         private GUIStyle estiloDoZoom;
         private sealed class CanalMini
@@ -257,6 +257,18 @@ namespace CostaLivre
         private readonly GUIContent medidaDistancia = new();
 
         internal Vector3? Waypoint { get; private set; }
+        private bool marcadorDoPontoDeVolta;
+
+        internal void MarcarPontoDeVolta(Vector3 ponto)
+        {
+            Marcar(ponto);
+            marcadorDoPontoDeVolta = true;
+        }
+
+        internal void LimparGpsDoPontoDeVolta()
+        {
+            if (marcadorDoPontoDeVolta) ClearWaypoint();
+        }
         private bool marcadorDaEtapaSolo;
         internal void Marcar(Vector3 ponto, string titulo = null, bool etapaSolo = false)
         {
@@ -264,6 +276,7 @@ namespace CostaLivre
             selected = System.Array.FindIndex(Points, pin => (pin.Position - ponto).sqrMagnitude < .25f);
             InvalidarCaminho();
             Waypoint = ponto;
+            marcadorDoPontoDeVolta = false;
             tituloDoMarcador = titulo;
             marcadorDaEtapaSolo = etapaSolo;
         }
@@ -273,7 +286,8 @@ namespace CostaLivre
             if (marcadorDaEtapaSolo) ClearWaypoint();
         }
 
-        internal string WaypointTitle => marcacaoEvento31.Marcado ? EventoTitulo31 : tituloDoMarcador ??
+        internal string WaypointTitle => marcadorDoPontoDeVolta ? L("Return point","Ponto de volta") :
+            marcacaoEvento31.Marcado ? EventoTitulo31 : tituloDoMarcador ??
             (selected >= 0 ? Points[selected].Title : Waypoint is Vector3 ponto ? CostaCity.RegionName(ponto) : "");
         internal void MarcarBoteco() => Marcar(CostaSede.Boteco);
 
@@ -838,7 +852,8 @@ namespace CostaLivre
 
         internal void DrawFull(Vector3 player, float heading, Vector3? obrigatorio, Vector3? objective, System.Action close,
             System.Action journal = null, System.Action provas = null, string tituloObjetivo = null,
-            System.Action achados = null, bool mostrarGps = true)
+            System.Action achados = null, bool mostrarGps = true,
+            (System.Action guardar,System.Action voltar,string aviso) pontoDeVoltaLivre = default)
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
@@ -862,6 +877,14 @@ namespace CostaLivre
             if (achados != null && Button(new Rect(width - 486, 18, 105, 29), L("Discoveries", "Achados"), false))
                 achados();
             DesenharFiltros(width);
+            int botoesDaVolta = pontoDeVoltaLivre.guardar == null ? 0 : pontoDeVoltaLivre.voltar == null ? 1 : 2;
+            if (pontoDeVoltaLivre.guardar != null &&
+                Button(new Rect(width - (botoesDaVolta == 2 ? 264f : 142f), 57, 115, 28),
+                    L("Save this spot", "Guardar ponto"), false))
+                pontoDeVoltaLivre.guardar();
+            if (pontoDeVoltaLivre.voltar != null &&
+                Button(new Rect(width - 142f, 57, 115, 28), L("Route back", "Voltar ao ponto"), marcadorDoPontoDeVolta))
+                pontoDeVoltaLivre.voltar();
             bool toque = CostaUi.DicasDeToque;
             float footer = height - 52f;
             Rect board = new(27, 127, width - (legendaAberta ? 299 : 54), footer - 131f);
@@ -892,7 +915,8 @@ namespace CostaLivre
             else
                 faixaDestino = L("No destination marked", "Sem destino marcado");
             bool temEvento31 = EventoPonto31.HasValue;
-            Label(new Rect(27, 91, width - (temEvento31 ? 397 : 230), 33), faixaDestino, small, Text);
+            Label(new Rect(27, 91, width - (temEvento31 ? 397 : 230), 33),
+                pontoDeVoltaLivre.aviso ?? faixaDestino, small, Text);
             if (temEvento31 && Button(new Rect(width - 357, 90, 156, 34),
                 L("Track city event", "Marcar evento"), marcacaoEvento31.Marcado))
                 MarcarEvento31();
@@ -1082,7 +1106,7 @@ namespace CostaLivre
                 DesenharLegenda(legend);
             DesenharControlesDoMapa(player, width, footer, toque, pixelsPerMeter);
             DesenharDicaDoMapa(width, footer, toque);
-            DesenharIndicadorDoZoom(width);
+            DesenharIndicadorDoZoom(width, botoesDaVolta);
             GUI.matrix = previous;
         }
 
@@ -1137,11 +1161,13 @@ namespace CostaLivre
             Label(new Rect(esquerda, y, direita - esquerda, 42), dica, small, Muted);
         }
 
-        private void DesenharIndicadorDoZoom(float largura)
+        private void DesenharIndicadorDoZoom(float largura, int botoesDaVolta)
         {
             if (Event.current.type != EventType.Repaint) return;
+            float fim = largura - (botoesDaVolta == 2 ? 272f : botoesDaVolta == 1 ? 150f : 27f);
             var leitura = (Decimos: Mathf.RoundToInt(zoom * 10f),
-                Limite: zoom <= ZoomMinimo ? -1 : zoom >= ZoomMaximo ? 1 : 0, Pt: Portuguese);
+                Limite: zoom <= ZoomMinimo ? -1 : zoom >= ZoomMaximo ? 1 : 0, Pt: Portuguese,
+                Compacta: fim - 537f < 170f);
             if (legendaDoZoom == null || leitura != leituraDoZoom)
             {
                 leituraDoZoom = leitura;
@@ -1149,10 +1175,10 @@ namespace CostaLivre
                     System.Globalization.CultureInfo.GetCultureInfo(leitura.Pt ? "pt-BR" : "en-US"));
                 string limite = leitura.Limite < 0 ? L(" · Min", " · Mín.") :
                     leitura.Limite > 0 ? L(" · Max", " · Máx.") : "";
-                legendaDoZoom = L("Map zoom ", "Zoom do mapa ") + valor + "×" + limite;
+                legendaDoZoom = (leitura.Compacta ? "" : L("Map zoom ", "Zoom do mapa ")) + valor + "×" + limite;
             }
             estiloDoZoom ??= new GUIStyle(small) { alignment = TextAnchor.MiddleRight };
-            Label(new Rect(537f, 57f, largura - 564f, 28f), legendaDoZoom, estiloDoZoom,
+            Label(new Rect(537f, 57f, fim - 537f, 28f), legendaDoZoom, estiloDoZoom,
                 leitura.Limite == 0 ? Muted : Text);
         }
 
@@ -1926,6 +1952,7 @@ namespace CostaLivre
         {
             InvalidarCaminho();
             Waypoint = null;
+            marcadorDoPontoDeVolta = false;
             marcacaoEvento31.LimparMarcacao();
             tituloDoMarcador = null;
             marcadorDaEtapaSolo = false;

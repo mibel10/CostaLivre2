@@ -47,7 +47,8 @@ namespace CostaLivre
         private int bestScore;
         private int fishPhase; // 0 waiting, 1 biting, 2 reeling
         private float fishWait;
-        private float fishTension;
+        private CostaPescaDeLinha linhaDePesca;
+        private bool avisoTensaoPesca;
         private string statusText = "";
         private GUIStyle titleStyle;
         private GUIStyle bodyStyle;
@@ -180,7 +181,7 @@ namespace CostaLivre
             BeginUi(Mode.Fishing, "CostaBest_Fish", 50f, rewardCallback);
             fishPhase = 0;
             fishWait = UnityEngine.Random.Range(1.5f, 3.8f);
-            fishTension = 0.35f;
+            avisoTensaoPesca = false;
             statusText = L("Line cast... Wait for a bite!", "Linha lançada... Aguarde a fisgada!");
         }
 
@@ -308,25 +309,35 @@ namespace CostaLivre
                     if (fishWait <= 0f)
                     {
                         fishPhase = 1;
-                        fishTension = 0.5f;
-                        statusText = L("BITE! Keep holding the action to reel in.", "FISGOU! Mantenha a ação pressionada para puxar.");
+                        linhaDePesca.Fisgar();
+                        avisoTensaoPesca = false;
+                        statusText = L("Bite! Hold to reel.", "Fisgou! Segure para recolher.");
                     }
                 }
                 else
                 {
-                    fishTension += (actionHeld ? 0.62f : -0.48f) * dt;
-                    if (fishTension >= 0.96f)
+                    var resultado = linhaDePesca.Avancar(dt, actionHeld);
+                    if (resultado == CostaPescaDeLinha.Resultado.Pescado)
                     {
                         score += 120;
                         fishPhase = 0;
                         fishWait = UnityEngine.Random.Range(1.2f, 3.0f);
                         statusText = L("Caught a Coastal Bass! +120", "Pescou um Robalo Costeiro! +120");
                     }
-                    else if (fishTension <= 0.02f)
+                    else if (resultado != CostaPescaDeLinha.Resultado.EmCurso)
                     {
                         fishPhase = 0;
                         fishWait = UnityEngine.Random.Range(1.5f, 3.2f);
-                        statusText = L("It got away...", "O peixe escapou...");
+                        statusText = resultado == CostaPescaDeLinha.Resultado.Rompeu
+                            ? L("Line snapped! Let go sooner.", "A linha rompeu! Solte mais cedo.")
+                            : L("Fish escaped! Reel sooner.", "O peixe escapou! Recolha mais cedo.");
+                    }
+                    else if (avisoTensaoPesca != (linhaDePesca.Tensao >= CostaPescaDeLinha.AvisoTensao))
+                    {
+                        avisoTensaoPesca = !avisoTensaoPesca;
+                        statusText = avisoTensaoPesca
+                            ? L("Line tight! Release now.", "Linha tensa! Solte agora.")
+                            : L("Line safe. Reel again.", "Linha segura. Recolha de novo.");
                     }
                 }
             }
@@ -455,8 +466,18 @@ namespace CostaLivre
             Box(bar, new Color(0.14f, 0.17f, 0.20f));
             if (Active == Mode.Fishing)
             {
-                Box(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(fishTension), bar.height),
-                    fishPhase == 1 ? Mint : Accent);
+                Rect medidorLinha = new(bar.x, bar.y + bar.height + 24f, bar.width, bar.height);
+                Box(medidorLinha, new Color(.14f, .17f, .20f));
+                Label(new Rect(bar.x, bar.y - 19f, bar.width, 18f), L("Reeled in", "Linha recolhida"), bodyStyle, Paper);
+                Label(new Rect(bar.x, medidorLinha.y - 19f, bar.width, 18f), L("Line tension", "Tensão da linha"), bodyStyle, Paper);
+                if (fishPhase == 1)
+                {
+                    Box(new Rect(bar.x, bar.y, bar.width * (float)linhaDePesca.Recolhido, bar.height), Mint);
+                    Box(new Rect(medidorLinha.x, medidorLinha.y, medidorLinha.width * (float)linhaDePesca.Tensao,
+                        medidorLinha.height), avisoTensaoPesca ? Accent : Mint);
+                    Box(new Rect(medidorLinha.x + medidorLinha.width * (float)CostaPescaDeLinha.AvisoTensao,
+                        medidorLinha.y, 2f, medidorLinha.height), Paper);
+                }
             }
             else
             {

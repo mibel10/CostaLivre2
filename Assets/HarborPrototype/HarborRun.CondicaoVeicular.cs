@@ -12,6 +12,8 @@ namespace CostaLivre
         private int combustivelHud = -1, desgasteHud = -1;
         private bool idiomaCondicao;
         private string condicaoHud = "";
+        private (int Preco, bool Manutencao, bool Pt) chaveDaCotacaoVeicular;
+        private string textoDaCotacaoVeicular;
 
         private int IndiceCivilDaCondicao()
         {
@@ -78,8 +80,14 @@ namespace CostaLivre
         private string PromptServicoVeicular(string use)
         {
             if (!CotarServicoDoVeiculo(out bool manutencao, out int preco)) return "";
-            string acao = manutencao ? L("Service · ", "Fazer revisão · ") : L("Refuel · ", "Abastecer · ");
-            return textoConducao.Acao(use, acao + "$" + preco);
+            var cotacao = (Preco: preco, Manutencao: manutencao, Pt: Portuguese);
+            if (textoDaCotacaoVeicular == null || chaveDaCotacaoVeicular != cotacao)
+            {
+                chaveDaCotacaoVeicular = cotacao;
+                string acao = manutencao ? L("Service · ", "Fazer revisão · ") : L("Refuel · ", "Abastecer · ");
+                textoDaCotacaoVeicular = acao + Money(preco);
+            }
+            return textoConducao.Acao(use, textoDaCotacaoVeicular);
         }
 
         private bool UsarServicoDoVeiculo()
@@ -88,15 +96,21 @@ namespace CostaLivre
             if (session.Online)
                 session.PedirServicoVeicular(manutencao);
             else if (jobs.Ledger.ComprarServicoVeicular(jobs.Account, IndiceCivilDaCondicao(),
-                CondicaoAtualDoVeiculo(), manutencao, 0, out _))
+                CondicaoAtualDoVeiculo(), manutencao, 0, out var pronto))
             {
                 effects.Play(Cue.Purchase, .30f);
-                ShowWorldNotice(manutencao ? L("Vehicle serviced", "Revisão concluída") :
-                    L("Tank filled", "Tanque abastecido"));
+                int percentual = Mathf.RoundToInt((manutencao ? pronto.desgaste : pronto.Combustivel) * 100f);
+                ShowWorldNotice(manutencao
+                    ? L($"Serviced · Wear {percentual}%", $"Revisão feita · Desgaste {percentual}%")
+                    : L($"Refueled · Tank {percentual}%", $"Abastecido · Tanque {percentual}%"));
+            }
+            else if (jobs.Credits < preco)
+            {
+                string falta = Money(preco - jobs.Credits);
+                ShowWorldNotice(L($"Cash short by {falta}", $"Faltam {falta} em dinheiro"));
             }
             else
-                ShowWorldNotice(jobs.Credits < preco ? L("Not enough cash", "Dinheiro insuficiente") :
-                    L("Could not save the service", "Não foi possível salvar o serviço"));
+                ShowWorldNotice(L("Could not save the service", "Não foi possível salvar o serviço"));
             return true;
         }
     }

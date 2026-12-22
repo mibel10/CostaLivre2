@@ -57,13 +57,15 @@ namespace CostaLivre
                 // Use a posição mundial deste tick, inclusive se o pai mudou.
                 Vector3 origem = g.position;
                 Vector3 toPlayer = playerPos - origem;
+                // Perseguir no plano não autoriza atingir alguém em outra altura.
+                float biteDistanceSq = toPlayer.sqrMagnitude;
                 toPlayer.y = 0f;
                 float dSq = toPlayer.sqrMagnitude;
                 if (onFoot && dSq < 11f * 11f)
                 {
                     Vector3 dir = toPlayer.normalized;
                     g.SetPositionAndRotation(origem + dir * (3.6f * dt), Quaternion.LookRotation(dir));
-                    if (dSq < 1.9f * 1.9f && now >= nextBiteAt)
+                    if (biteDistanceSq < 1.9f * 1.9f && now >= nextBiteAt)
                     {
                         nextBiteAt = now + 1.8f;
                         damage = 18;

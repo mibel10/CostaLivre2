@@ -3343,7 +3343,8 @@ namespace CostaLivre
 
                         if (wildlife != null)
                         {
-                            int bite = wildlife.Tick(Time.deltaTime, Time.time, player.transform.position, car == null, out string gatorWarn);
+                            int bite = wildlife.Tick(Time.deltaTime, Time.time, player.transform.position,
+                                car == null && !EstouNaLancha && !Mergulhando, out string gatorWarn);
                             if (bite > 0 && !EsquivaProtegida)
                             {
                                 encounter.TakeDamage(bite);

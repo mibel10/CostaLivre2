@@ -109,8 +109,10 @@ namespace CostaLivre
                     corpo = h - 3;
                     Volume(predios, x, z + 1.5f, 8, l - 4, corpo, h, h);
                 }
-                float sul = corpo - (lote.Topo == Coroa.Proa ? 4 : 0);
-                float norte = corpo - (lote.Topo == Coroa.Popa ? 4 : 0);
+                // Galpões baixos em Calado; torres mais recortadas em Antutu.
+                float corte = bairro == 0 ? 2.62f : bairro == 1 ? 5.85f : 4f;
+                float sul = corpo - (lote.Topo == Coroa.Proa ? corte : 0f);
+                float norte = corpo - (lote.Topo == Coroa.Popa ? corte : 0f);
                 Volume(predios, x, z, 10, l, -2, sul, norte);
                 if (!leve || (j & 1) == 0)
                     Volume(predios, -28 - (5*j + 3*bairro) % 9, z - 5, 12, 10, -2, lote.Fundo, lote.Fundo);

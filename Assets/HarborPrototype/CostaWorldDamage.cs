@@ -150,6 +150,10 @@ namespace CostaLivre
         {
             if (toppling.Count == 0) return;
             float now = Time.unscaledTime;
+            int ultimaFase = 0;
+            bool faseValida = false;
+            Vector3 deslocamento = default;
+            Quaternion inclinacao = default;
             for (int i = toppling.Count - 1; i >= 0; i--)
             {
                 Piece piece = toppling[i];
@@ -160,9 +164,16 @@ namespace CostaLivre
                     continue;
                 }
                 float t = Mathf.Clamp01((now - piece.FellAt) / .39f);
-                alvo.transform.SetLocalPositionAndRotation(
-                    piece.Rest + new Vector3(.12f * t, -.046f * Mathf.Sin(t * Mathf.PI), .28f * t),
-                    piece.RestRotation * Quaternion.Euler(Mathf.SmoothStep(0, 90, t), 8f * t, 0));
+                // Peças vizinhas no lote podem começar a cair no mesmo quadro.
+                int fase = System.BitConverter.SingleToInt32Bits(t);
+                if (!faseValida || ultimaFase != fase)
+                {
+                    faseValida = true;
+                    ultimaFase = fase;
+                    deslocamento = new Vector3(.12f * t, -.046f * Mathf.Sin(t * Mathf.PI), .28f * t);
+                    inclinacao = Quaternion.Euler(Mathf.SmoothStep(0, 90, t), 8f * t, 0);
+                }
+                alvo.transform.SetLocalPositionAndRotation(piece.Rest + deslocamento, piece.RestRotation * inclinacao);
                 if (t >= 1)
                     toppling.RemoveAt(i);
             }

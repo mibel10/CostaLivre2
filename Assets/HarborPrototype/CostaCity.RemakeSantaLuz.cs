@@ -323,6 +323,17 @@ namespace CostaLivre
                 new Vector3(.16f, 4.16f, .16f), FerroDoMorro);
             art.BatchDecoration(suporte + new Vector3(0, 3.45f, 0),
                 new Vector3(.12f, 1.05f, 1.75f), branco);
+            // Retângulo de mira voltado para dentro da quadra e suporte
+            // engastado entre a tabela e o aro. Reutilizam a cor do aro.
+            for (int borda = -1; borda <= 1; borda += 2)
+            {
+                art.BatchDecoration(suporte + new Vector3(-lado * .068f, 3.39f + borda * .205f, 0),
+                    new Vector3(.019f, .038f, .66f), laranja);
+                art.BatchDecoration(suporte + new Vector3(-lado * .068f, 3.39f, borda * .311f),
+                    new Vector3(.019f, .372f, .038f), laranja);
+            }
+            art.BatchDecoration(suporte + new Vector3(-lado * .126f, 3.05f, 0),
+                new Vector3(.162f, .072f, .084f), laranja);
             Vector3 centro = suporte + new Vector3(-lado * .44f, 3.05f, 0);
             const int partes = 12;
             for (int i = 0; i < partes; i++)

@@ -18,7 +18,10 @@ namespace CostaLivre
         private readonly Mesh floorMarkMesh;
         private readonly RaycastHit[] floorMarkHits = new RaycastHit[12];
         private int nextFloorMark;
-        private int countFloorMarks;
+        // Marcas privadas do pool (12 no Android, 24 nas outras plataformas).
+        // Só SpawnBlood e UpdateFloorMarks mudam activeSelf.
+        private readonly uint mascaraDoPool;
+        private uint marcasAtivas;
         private float proximoVencimentoMarca = float.PositiveInfinity;
         private uint seed = 29791;
         private int mobileTier = -1;
@@ -49,6 +52,7 @@ namespace CostaLivre
             // Emitters and spatial audio voices already outlive each effect. Give floor
             // marks the same fixed lifetime and reuse their renderers across firefights.
             int capacity = Application.isMobilePlatform ? 12 : 24;
+            mascaraDoPool = (1u << capacity) - 1u;
             floorMarks = new GameObject[capacity];
             floorMarkExpiry = new float[capacity];
             floorMarkMesh = NewFloorMarkMesh();
@@ -169,12 +173,12 @@ namespace CostaLivre
             // Quando todas estão em uso, a busca não pode mudar o índice.
             int capacidade = floorMarks.Length;
             bool livre = false;
-            if (countFloorMarks < capacidade)
+            if (marcasAtivas != mascaraDoPool)
             {
                 int candidato = indice;
                 do
                 {
-                    if (!floorMarks[candidato].activeSelf)
+                    if ((marcasAtivas & (1u << candidato)) == 0)
                     {
                         indice = candidato;
                         livre = true;
@@ -197,7 +201,7 @@ namespace CostaLivre
             if (livre)
             {
                 mark.SetActive(true);
-                countFloorMarks++;
+                marcasAtivas |= 1u << indice;
             }
         }
 
@@ -240,7 +244,7 @@ namespace CostaLivre
 
         internal void UpdateFloorMarks()
         {
-            if (countFloorMarks == 0)
+            if (marcasAtivas == 0)
                 return;
             float now = Time.time;
             // Substituir a marca mais antiga pode adiantar uma única varredura.
@@ -249,13 +253,13 @@ namespace CostaLivre
             float proximo = float.PositiveInfinity;
             for (int i = 0; i < floorMarks.Length; i++)
             {
-                GameObject mark = floorMarks[i];
-                if (!mark.activeSelf) continue;
+                uint vaga = 1u << i;
+                if ((marcasAtivas & vaga) == 0) continue;
                 float vence = floorMarkExpiry[i];
                 if (now >= vence)
                 {
-                    mark.SetActive(false);
-                    countFloorMarks--;
+                    floorMarks[i].SetActive(false);
+                    marcasAtivas &= ~vaga;
                 }
                 else if (vence < proximo)
                     proximo = vence;

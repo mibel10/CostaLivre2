@@ -440,9 +440,9 @@ namespace CostaLivre
 
         private static Color PavimentoLocal(float x, float z)
         {
-            if (x >= 18f && z >= 27f) return new(.84f,.80f,.69f); // Orla: agregado claro
-            if (z < 34f) return new(.53f,.56f,.56f); // Acesso sul: concreto industrial
-            return x < -52f ? new(.71f,.60f,.49f) : new(.76f,.74f,.69f);
+            if (x >= 18f && z >= 27f) return new(.904f, .799f, .532f); // Orla: areia dourada
+            if (z < 34f) return new(.446f, .580f, .700f); // Acesso sul: concreto azul frio
+            return x < -52f ? new(.795f, .565f, .441f) : new(.686f, .777f, .690f); // Terracota oeste / pedra verde centro
         }
 
         private void IdentidadeDaCalcada()

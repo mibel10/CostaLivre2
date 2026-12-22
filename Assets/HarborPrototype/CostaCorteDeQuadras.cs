@@ -84,16 +84,19 @@ namespace CostaLivre
         {
             internal readonly Vector3 Olho;
             internal readonly Bounds Interior;
-            internal Oclusor(Vector3 olho, Bounds interior) => (Olho, Interior) = (olho, interior);
+            private readonly Vector3 min, max;
+            internal Oclusor(Vector3 olho, Bounds interior)
+            {
+                Olho = olho;
+                Interior = interior;
+                min = interior.min;
+                max = interior.max;
+            }
 
             internal bool Igual(in Oclusor outro) => Olho.Equals(outro.Olho) && Interior.Equals(outro.Interior);
 
-            internal bool Cobre(in Bounds alvo)
+            internal bool Cobre(in Vector3 a, in Vector3 b)
             {
-                var a = alvo.min;
-                var b = alvo.max;
-                var min = Interior.min;
-                var max = Interior.max;
                 if (!(Math.Abs(a.x - Olho.x) <= 310 && Math.Abs(a.y - Olho.y) <= 310 &&
                     Math.Abs(a.z - Olho.z) <= 310)) return false;
                 if (Olho.z < min.z && a.z > max.z || Olho.z > max.z && b.z < min.z)
@@ -136,8 +139,11 @@ namespace CostaLivre
 
         private static bool Escondido(in Bounds caixa, ReadOnlySpan<Oclusor> por)
         {
+            if (por.IsEmpty) return false;
+            // Todas as superfícies certificam contra os mesmos extremos da caixa.
+            Vector3 a = caixa.min, b = caixa.max;
             foreach (ref readonly var oclusor in por)
-                if (oclusor.Cobre(caixa)) return true;
+                if (oclusor.Cobre(a, b)) return true;
             return false;
         }
 

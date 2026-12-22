@@ -711,6 +711,10 @@ namespace CostaLivre
                     var estaca = CostaLugares.MiranteDaMare.Estaca(i, lado);
                     art.Box("Estaca do antigo cais de Calado", new(estaca.X, estaca.Y, estaca.Z),
                         new(.25f, 1.85f, .25f), madeira, solid: true);
+                    // Tampa e abraçadeiras ficam fora da altura lida pela atividade do mirante.
+                    art.BatchDecoration(new(estaca.X,1.20f,estaca.Z),new(.306f,.08f,.306f),Marinho);
+                    art.BatchDecoration(new(estaca.X,.53f,estaca.Z),new(.29f,.095f,.29f),Brass);
+                    art.BatchDecoration(new(estaca.X,.68f,estaca.Z),new(.28f,.067f,.28f),Marinho);
                 }
             }
         }

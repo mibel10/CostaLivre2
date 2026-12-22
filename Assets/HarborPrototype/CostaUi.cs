@@ -122,6 +122,7 @@ namespace CostaLivre
         private static int nextRecentButton;
         private static readonly GUIContent content = new();
         private static readonly Dictionary<int, float> buttonScales = new();
+        private static float ultimoDeltaDoBotao = float.NaN, misturaDoBotao;
 
         internal static bool NavigatingWithPad => active && !TouchPointer;
         internal static float FocusOffsetY { get; set; }
@@ -536,11 +537,17 @@ namespace CostaLivre
             // Menus principais têm uma hitbox fixa: o feedback visual não empurra outros controles.
             if (animarEscala)
             {
-                if (!buttonScales.TryGetValue(identity, out float scale))
-                    scale = 1f;
+                bool jaConhecido = buttonScales.TryGetValue(identity, out float scale);
+                if (!jaConhecido) scale = 1f;
                 float targetScale = hovering && !Xbox ? (held ? 0.96f : 1.04f) : 1f;
-                scale = Mathf.Lerp(scale, targetScale, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
-                if (buttonScales.Count >= 256 && !buttonScales.ContainsKey(identity)) buttonScales.Clear();
+                float delta = Time.unscaledDeltaTime;
+                if (delta != ultimoDeltaDoBotao)
+                {
+                    ultimoDeltaDoBotao = delta;
+                    misturaDoBotao = 1f - Mathf.Exp(-delta * 12f);
+                }
+                scale = Mathf.Lerp(scale, targetScale, misturaDoBotao);
+                if (!jaConhecido && buttonScales.Count >= 256) buttonScales.Clear();
                 buttonScales[identity] = scale;
                 if (Mathf.Abs(scale - 1f) > 0.001f)
                 {

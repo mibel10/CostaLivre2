@@ -152,9 +152,15 @@ namespace CostaLivre
         private bool controllerUpperCase;
 
         internal bool NativeKeyboardOpen => keyboard?.status == TouchScreenKeyboard.Status.Visible;
-        internal bool TextEntryOpen => controllerText != null || NativeKeyboardOpen;
+        internal bool TextEntryOpen => controllerText != null || keyboard != null;
 
-        internal void CancelControllerText() => controllerText = null;
+        internal void CancelControllerText()
+        {
+            controllerText = null;
+            var teclado = keyboard;
+            keyboard = null;
+            if (teclado != null) teclado.active = false;
+        }
 
         internal int Outfit { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaOutfit", 0), 0, 242);
         internal CostaOnlinePanel(ConnectHandler connect)
@@ -260,6 +266,7 @@ namespace CostaLivre
         internal void AttachVivox(CostaVivoxVoice voice) => vivox = voice;
         internal void Release()
         {
+            CancelControllerText();
             vitrine?.Liberar();
             browser.Dispose();
         }

@@ -28,8 +28,9 @@ namespace CostaLivre
         {
             if (!Boliche22Perto(player.transform.position)) return false;
             escalaAntesDoBoliche22 = Time.timeScale;
+            bool sobras = crouching;
             ClearFootInput();
-            boliche22.Iniciar(followCamera);
+            boliche22.Iniciar(followCamera, sobras);
             SetCursor(false);
             Time.timeScale = 0f;
             return true;
@@ -61,7 +62,8 @@ namespace CostaLivre
         }
 
         private string DicaBoliche22(Vector3 pos, string usar) => Boliche22Perto(pos)
-            ? textoConducao.Acao(usar, L("Coastal Bowling", "Boliche da Costa"))
+            ? textoConducao.Acao(usar, crouching ? L("Spare practice", "Treino de sobras")
+                : L("Coastal Bowling · Crouch for practice", "Boliche da Costa · Agache para treinar"))
             : "";
     }
 }

@@ -4,9 +4,9 @@ namespace CostaLivre
 {
     internal sealed partial class CostaBoliche22
     {
-        internal void Iniciar(Camera camera)
+        internal void Iniciar(Camera camera, bool treino = false)
         {
-            Iniciar();
+            Iniciar(treino);
             if (camera != null) CriarVisual(camera);
         }
 

@@ -13,6 +13,15 @@ namespace CostaLivre
         internal int Rodada { get; private set; }
         internal int Jogada { get; private set; }
         internal int Total { get; private set; }
+        internal bool Treino { get; private set; }
+        internal int AcertosDoTreino { get; private set; }
+        internal const int TotalDeSobras = 4;
+        private static readonly ushort[] sobras = {
+            (1 << 3) | (1 << 6) | (1 << 7), // três à esquerda
+            (1 << 5) | (1 << 8) | (1 << 9), // espelho à direita
+            (1 << 1) | (1 << 2) | (1 << 4), // trio central
+            (1 << 3) | (1 << 1) | (1 << 4) | (1 << 8) // combinação escalonada
+        };
         internal int Restantes => Contar(pinos);
         internal int DerrubadosUltima { get; private set; }
         internal float Mira { get; private set; }
@@ -26,9 +35,10 @@ namespace CostaLivre
             new(-.28f,.46f), new(0,.46f), new(.28f,.46f),
             new(-.42f,.34f), new(-.14f,.34f), new(.14f,.34f), new(.42f,.34f)
         };
-        internal void Iniciar()
+        internal void Iniciar(bool treino = false)
         {
-            Rodada=1; Jogada=1; Total=0; pinos=0x3ff;
+            Treino=treino; AcertosDoTreino=0; DerrubadosUltima=0;
+            Rodada=1; Jogada=1; Total=0; pinos=treino ? sobras[0] : (ushort)0x3ff;
             Mira=0; Forca=.15f; direcao=1; tempo=0;
             Estado=Fase.Mira;
         }
@@ -42,7 +52,7 @@ namespace CostaLivre
                 Estado=Fase.Bola;
                 return;
             }
-            if (Estado==Fase.Resultado) Iniciar();
+            if (Estado==Fase.Resultado) Iniciar(Treino);
         }
         internal void Passo(float dt)
         {
@@ -78,11 +88,19 @@ namespace CostaLivre
             }
             // Ataque central forte transfere o impacto também aos pinos
             // externos: assim um strike é possível sem ressuscitar pinos.
-            if (Mathf.Abs(bolaFim) <= .08f && bolaForca >= .80f)
+            if (!Treino && Mathf.Abs(bolaFim) <= .08f && bolaForca >= .80f)
                 pinos=0;
             RegistrarImpactoVisual(antes, pinos);
             DerrubadosUltima=Contar((ushort)(antes & ~pinos));
             Total+=DerrubadosUltima;
+            if (Treino)
+            {
+                if (pinos==0) AcertosDoTreino++;
+                if (Rodada==TotalDeSobras) {Estado=Fase.Resultado; return;}
+                pinos=sobras[Rodada++];
+                Mira=0; direcao=1; Estado=Fase.Mira;
+                return;
+            }
             if (pinos==0 || Jogada==2)
             {
                 if (Rodada==5) {Estado=Fase.Resultado; return;}

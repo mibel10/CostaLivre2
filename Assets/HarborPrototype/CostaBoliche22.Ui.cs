@@ -50,14 +50,18 @@ namespace CostaLivre
             var st=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=FontStyle.Bold,alignment=align,clipping=TextClipping.Clip};
             st.normal.textColor=cor;GUI.Label(r,s,st);
         }
+        private string PlacarDasSobras() => Estado == Fase.Resultado
+            ? L($"Cleared {AcertosDoTreino}/{TotalDeSobras} setups", $"Limpou {AcertosDoTreino}/{TotalDeSobras} sobras")
+            : L($"Setup {Rodada}/{TotalDeSobras} · One ball", $"Sobra {Rodada}/{TotalDeSobras} · Uma bola");
+
         private void DesenharCompacto()
         {
             Rect p=Painel();
             Color claro=new(.92f,.94f,.90f), acento=new(.45f,.85f,.68f);
             Box(p,new Color(.025f,.055f,.07f,.88f));
             int fs=Mathf.Clamp(Mathf.RoundToInt(p.width/27f),11,16);
-            Txt(new Rect(p.x+10,p.y+4,p.width-20,23),L("COASTAL BOWLING","BOLICHE DA COSTA"),fs+1,claro);
-            string placar=Estado==Fase.Resultado ? L($"Final · {Total} pins",$"Final · {Total} pinos") :
+            Txt(new Rect(p.x+10,p.y+4,p.width-20,23),Treino ? L("SPARE PRACTICE","TREINO DE SOBRAS") : L("COASTAL BOWLING","BOLICHE DA COSTA"),fs+1,claro);
+            string placar=Treino ? PlacarDasSobras() : Estado==Fase.Resultado ? L($"Final · {Total} pins",$"Final · {Total} pinos") :
                 L($"Frame {Rodada}/5 · Ball {Jogada}/2 · {Total} pins",$"Rodada {Rodada}/5 · Bola {Jogada}/2 · {Total} pinos");
             Txt(new Rect(p.x+10,p.y+28,p.width-20,22),placar,fs,acento);
             string dica=Estado switch {
@@ -84,8 +88,8 @@ namespace CostaLivre
             Box(p,new Color(.025f,.055f,.07f,.97f));
             float esc=Mathf.Clamp(p.width/660f,.65f,1f);
             int fs=Mathf.RoundToInt(18*esc), titulo=Mathf.RoundToInt(23*esc);
-            Txt(new Rect(p.x+18,p.y+8,p.width-36,31),L("COASTAL BOWLING · 5 FRAMES","BOLICHE DA COSTA · 5 RODADAS"),titulo,claro);
-            string placar=Estado==Fase.Resultado ? L($"Final · {Total} pins", $"Final · {Total} pinos") :
+            Txt(new Rect(p.x+18,p.y+8,p.width-36,31),Treino ? L("SPARE PRACTICE","TREINO DE SOBRAS") : L("COASTAL BOWLING · 5 FRAMES","BOLICHE DA COSTA · 5 RODADAS"),titulo,claro);
+            string placar=Treino ? PlacarDasSobras() : Estado==Fase.Resultado ? L($"Final · {Total} pins", $"Final · {Total} pinos") :
                 L($"Frame {Rodada}/5  ·  Ball {Jogada}/2  ·  {Total} pins",$"Rodada {Rodada}/5  ·  Bola {Jogada}/2  ·  {Total} pinos");
             Txt(new Rect(p.x+18,p.y+39,p.width-36,24),placar,fs,acento);
             float px=p.x+p.width*.16f, pw=p.width*.68f, py=p.y+75, ph=p.height*.52f;

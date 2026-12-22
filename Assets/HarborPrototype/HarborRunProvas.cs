@@ -145,9 +145,22 @@ namespace CostaLivre
             if (!vista.publicado && vista.criador == eu)
             {
                 GUI.Label(new Rect(22, 111, 568, 25), CostaProvas.Nome(vista.modo) + $" · {vista.gravados}/{CostaProvas.Maximo}");
-                GUI.Label(new Rect(22, 194, 570, 25), L("Travel to each point and reopen Map › Courses.", "Vá até cada ponto e volte pelo Mapa › Provas."));
+                bool noModoDaProva = EmModoLocal(vista.modo);
+                string dicaDeGravacao = vista.gravados >= CostaProvas.Maximo
+                    ? L("Limit reached. Remove the last point to record again.", "Limite atingido. Remova o último ponto para gravar outro.")
+                    : !noModoDaProva ? vista.modo switch
+                    {
+                        Modo.Lancha => L("Pilot the launch to record points.", "Pilote a lancha para gravar pontos."),
+                        Modo.Carro => L("Drive the car to record points.", "Dirija o carro para gravar pontos."),
+                        _ => L("Go on foot to record points.", "Vá a pé para gravar pontos.")
+                    }
+                    : L("Travel to each point and reopen Map › Courses.", "Vá até cada ponto e volte pelo Mapa › Provas.");
+                menu.GaragemTexto(new Rect(22, 194, 570, 25), dicaDeGravacao);
+                if (vista.gravados < 3)
+                    menu.GaragemTexto(new Rect(22, 222, 570, 25),
+                        L($"To publish: {vista.gravados}/3 points", $"Para publicar: {vista.gravados}/3 pontos"));
                 bool enabled = GUI.enabled;
-                GUI.enabled = enabled && EmModoLocal(vista.modo) && vista.gravados < CostaProvas.Maximo;
+                GUI.enabled = enabled && noModoDaProva && vista.gravados < CostaProvas.Maximo;
                 if (CostaUi.Button(new Rect(22, 144, 200, 38), L("Record here", "Gravar aqui"), serviceButton))
                 {
                     AcaoDaProva("ponto");

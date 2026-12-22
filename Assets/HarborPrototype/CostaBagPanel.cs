@@ -65,7 +65,8 @@ namespace CostaLivre
 
         private static int Category(int index) => index switch { 2 or 3 or 10 => 2, 6 or 7 or 8 => 3, _ => 1 };
 
-        internal void Draw(CostaBag bag, int cash, bool vendor, Action<int> sell, Action close)
+        internal void Draw(CostaBag bag, int cash, bool vendor, Action<int> sell, Action close,
+            Action lanterna = null, bool lanternaLigada = false)
         {
             if (heading == null)
             {
@@ -96,6 +97,13 @@ namespace CostaLivre
             {
                 GUI.matrix = before;
                 close();
+                return;
+            }
+            if (!vendor && lanterna != null && Button(new Rect(bounds.xMax-250,bounds.y+11,139,38),
+                lanternaLigada ? L("Turn light off","Apagar lanterna") : L("Flashlight","Ligar lanterna"),true,lanternaLigada))
+            {
+                GUI.matrix = before;
+                lanterna();
                 return;
             }
             if (textoSaldo == null || ultimoSaldo != (bag.Count, cash, Portuguese))

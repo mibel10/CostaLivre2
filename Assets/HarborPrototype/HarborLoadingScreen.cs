@@ -17,6 +17,9 @@ namespace CostaLivre
         private Texture2D fade, previa;
         private GUIStyle title, label, button;
         private float started;
+        private int ultimoSegundoVisivel = -1;
+        private bool idiomaDoTempo;
+        private string tempoDecorrido;
         private string localDaFoto;
         private string destino;
         private string prefixoDoPostal, nomeDoPostal;
@@ -30,6 +33,7 @@ namespace CostaLivre
         internal void Begin(int slot = -1, CostaCheckpoint ponto = null)
         {
             started = Time.unscaledTime;
+            ultimoSegundoVisivel = -1;
             if (previa != null)
                 UnityEngine.Object.Destroy(previa);
             previa = null;
@@ -75,7 +79,8 @@ namespace CostaLivre
                 }
             }
             Texture2D artwork = previa ?? (imageRequest is { isDone: true } ? imageRequest.asset as Texture2D : null);
-            float tempo = reduzirMovimento ? 0f : Time.unscaledTime - started;
+            float decorrido = Mathf.Max(0f, Time.unscaledTime - started);
+            float tempo = reduzirMovimento ? 0f : decorrido;
             if (artwork != null)
             {
                 float travel = reduzirMovimento ? 0f : Mathf.SmoothStep(0, 1, tempo / 24f);
@@ -154,9 +159,23 @@ namespace CostaLivre
                     else if (progresso <= 0f)
                         Paint(faixa, new Color(Amber.r, Amber.g, Amber.b, pulso * .44f));
                 }
+                MostrarTempoDecorrido(new Rect(margin, top + 141f, panelWidth, 24f), decorrido);
             }
 
             GUI.matrix = matrix;
+        }
+
+        private void MostrarTempoDecorrido(Rect area, float decorrido)
+        {
+            if (decorrido < 8f || Event.current.type != EventType.Repaint) return;
+            int segundos = Mathf.FloorToInt(decorrido);
+            if (ultimoSegundoVisivel != segundos || idiomaDoTempo != Portuguese)
+            {
+                ultimoSegundoVisivel = segundos;
+                idiomaDoTempo = Portuguese;
+                tempoDecorrido = L("Time elapsed: ", "Tempo decorrido: ") + $"{segundos / 60}:{segundos % 60:00}";
+            }
+            GUI.Label(area, tempoDecorrido, label);
         }
 
         internal void Release()

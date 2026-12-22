@@ -1873,6 +1873,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            ApagarLanternaDeBolso();
             EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
@@ -1932,6 +1933,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            ApagarLanternaDeBolso();
             EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
@@ -2046,6 +2048,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused) ApagarLanternaDeBolso();
             if (!focused) portaDoEntreposto.PedirFechar();
             if (!focused) EncerrarAcenoDaRua();
             if (!focused) EncerrarChaveLocalizadora();
@@ -2115,6 +2118,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused) ApagarLanternaDeBolso();
             if (paused) portaDoEntreposto.PedirFechar();
             if (paused) EncerrarAcenoDaRua();
             if (paused) EncerrarChaveLocalizadora();
@@ -5247,6 +5251,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            if (lanternaDeBolsoLigada) AtualizarLanternaDeBolso();
             PosicionarPassageiroDoMototaxi();
             if (bandejaDoMorro.Ativa) ApresentarBandeja();
             if (guardaChuvaComunitario.Emprestado) AtualizarGuardaChuva();
@@ -6847,6 +6852,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            ApagarLanternaDeBolso();
             portaDoEntreposto.PedirFechar();
             EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
@@ -7767,7 +7773,9 @@ namespace CostaLivre
             }
             if (overlay == FieldOverlay.Bag || overlay == FieldOverlay.Vendor)
             {
-                bagPanel.Draw(CurrentBag, CurrentCash, overlay == FieldOverlay.Vendor, SellLoot, closeOverlay);
+                var lanternaDaMochila = LanternaNoPainelDaMochila();
+                bagPanel.Draw(CurrentBag, CurrentCash, overlay == FieldOverlay.Vendor, SellLoot, closeOverlay,
+                    lanternaDaMochila.acao, lanternaDaMochila.ligada);
                 return;
             }
             if (boliche22.Ativo)

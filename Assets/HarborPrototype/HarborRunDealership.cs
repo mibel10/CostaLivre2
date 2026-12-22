@@ -447,9 +447,11 @@ namespace CostaLivre
                 dealerMessage = L("Player 2 is driving this vehicle.", "O jogador 2 está dirigindo este veículo.");
                 return;
             }
-            if (enterAfter && (!vehicle.Customizable || vehicle.Wrecked))
+            if (enterAfter && (!vehicle.Customizable || vehicle.Wrecked || vehicle.FuelBurning))
             {
-                dealerMessage = L("This vehicle cannot enter the workshop.", "Este veículo não pode entrar na oficina.");
+                dealerMessage = vehicle.FuelBurning
+                    ? L("This vehicle is on fire. It cannot enter the workshop.", "O veículo está em chamas. Não pode entrar na oficina.")
+                    : L("This vehicle cannot enter the workshop.", "Este veículo não pode entrar na oficina.");
                 return;
             }
             if (CostaDealership.TryFindDeliverySpot(player.transform.position, yaw, out Vector3 spot, out float heading,

@@ -2056,7 +2056,7 @@ namespace CostaLivre
             prazoDaTextura.Reiniciar();
             prazoDaNavegacao.Reiniciar();
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
-            if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused && (lunetaAtiva || passeioNaRoda)) EndPhotoMode();
             if (!focused) ApagarLanternaDeBolso();
             if (!focused) portaDoEntreposto.PedirFechar();
             if (!focused) EncerrarAcenoDaRua();
@@ -2127,7 +2127,7 @@ namespace CostaLivre
         private void OnApplicationPause(bool paused)
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
-            if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused && (lunetaAtiva || passeioNaRoda)) EndPhotoMode();
             if (paused) ApagarLanternaDeBolso();
             if (paused) portaDoEntreposto.PedirFechar();
             if (paused) EncerrarAcenoDaRua();
@@ -3883,6 +3883,7 @@ namespace CostaLivre
             if (interaction && UsarGuardaChuva()) return;
             if (interaction && UsarPassarela()) return;
             if (interaction && UsarAlameda()) return;
+            if (interaction && UsarRodaDoMirante()) return;
             if (interaction && UsarJatosDaPraca()) return;
             if (interaction && UsarBancoDasVelas()) return;
             if (interaction && UsarBoletimDaRua()) return;
@@ -6911,7 +6912,7 @@ namespace CostaLivre
             EncerrarAlameda();
             EncerrarJatosDaPraca();
             hud?.LimparAvisos();
-            if (lunetaAtiva) EndPhotoMode();
+            if (lunetaAtiva || passeioNaRoda) EndPhotoMode();
             EncerrarBandeja();
             EncerrarCarrilhao();
             EncerrarDespacho();
@@ -8276,6 +8277,8 @@ namespace CostaLivre
             if (bancoDasVelas.Length > 0) return bancoDasVelas;
             string jatosDaPraca = DicaJatosDaPraca(position, use);
             if (jatosDaPraca.Length > 0) return jatosDaPraca;
+            string roda = DicaDaRoda(position, use);
+            if (roda.Length > 0) return roda;
             string alameda = DicaAlameda(position, use);
             if (alameda.Length > 0) return alameda;
             string guardaChuva = DicaGuardaChuva(position, use);

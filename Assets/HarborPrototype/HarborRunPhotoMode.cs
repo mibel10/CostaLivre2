@@ -56,6 +56,8 @@ namespace CostaLivre
 
             if (lunetaAtiva)
                 return AtualizarLunetaDoCobre();
+            if (passeioNaRoda)
+                return AtualizarPasseioNaRoda();
 
             Keyboard keys = Keyboard.current;
             Gamepad pad = CostaUi.MenuPad;
@@ -264,6 +266,12 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
+            if (passeioNaRoda)
+            {
+                passeioNaRoda = false;
+                contaDaRoda = null;
+                touch.ResetInput();
+            }
             if (lunetaAtiva)
             {
                 lunetaAtiva = false;
@@ -569,6 +577,11 @@ namespace CostaLivre
 
         private void DrawPhotoMode()
         {
+            if (passeioNaRoda)
+            {
+                DesenharPasseioDaRoda();
+                return;
+            }
             if (lunetaAtiva)
             {
                 DesenharLuneta();

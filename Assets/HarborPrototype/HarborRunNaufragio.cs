@@ -155,7 +155,12 @@ namespace CostaLivre
                 Vector3 antes = player.transform.position;
                 Vector3 destino = CostaNaufragio.Nadar(antes, comando, dt);
                 arSolo = CostaFolegoLivre.Atualizar(arSolo,CostaNaufragio.Folego,antes.y,destino.y,dt);
-                if (arSolo <= 0f) { VoltarDoMergulhoSolo(); return; }
+                if (arSolo <= 0f)
+                {
+                    VoltarDoMergulhoSolo();
+                    ShowWorldNotice(L("Out of breath. Surface earlier next dive.", "Sem fôlego. No próximo mergulho, suba antes."));
+                    return;
+                }
                 player.transform.position = destino;
                 if (eixo.sqrMagnitude > .04f) yaw = Mathf.Atan2(eixo.x,eixo.y) * Mathf.Rad2Deg;
             }
@@ -165,6 +170,8 @@ namespace CostaLivre
                 if (arSolo <= 0)
                 {
                     VoltarDoMergulhoSolo();
+                    ShowWorldNotice(L("Out of breath. Take a shorter route to the wreck.",
+                        "Sem fôlego. Faça um caminho mais curto até o naufrágio."));
                     return;
                 }
                 player.transform.position = CostaNaufragio.Nadar(player.transform.position, comando, Time.deltaTime);

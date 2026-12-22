@@ -89,7 +89,8 @@ namespace CostaLivre
             Vector3 posicao = car.Root.position;
             if (CostaServicos21.RegiaoDaOficina(posicao) >= 0 && PilotoServico21(CostaServicos21.Mecanica, out int civil) &&
                 CostaServicos21.PrecisaMecanica(EstadoMecanica21(civil))) return CostaServicos21.Mecanica;
-            return CostaServicos21.NaBaseDoHospital(posicao) ? CostaServicos21.Emergencia : -1;
+            return CostaServicos21.NaBaseDoHospital(posicao) && PilotoServico21(CostaServicos21.Emergencia, out _)
+                ? CostaServicos21.Emergencia : -1;
         }
 
         private CostaCondicaoVeicular.Estado EstadoMecanica21(int civil) =>

@@ -816,16 +816,51 @@ namespace CostaLivre
             if (wheel == null)
                 return;
             float delta = title ? Time.unscaledDeltaTime : Time.deltaTime;
-            wheelAngle = Mathf.Repeat(wheelAngle + delta * 7f, 360f);
+            wheelAngle = Mathf.Repeat(wheelAngle + delta * CostaVoltaNaRoda.GrausPorSegundo, 360f);
             // Reflections can still see the wheel from a nearby capture outside the camera frustum.
             float visibleRange = Mathf.Max(200f, drawDistance + 16f);
             Vector3 centro = wheel.position;
             if ((observer - centro).sqrMagnitude > visibleRange * visibleRange &&
                 (!segundo.HasValue || (segundo.Value - centro).sqrMagnitude > visibleRange * visibleRange))
                 return;
+            AplicarAnguloDaRoda();
+        }
+
+        private void AplicarAnguloDaRoda()
+        {
             wheel.localRotation = Quaternion.AngleAxis(wheelAngle, Vector3.forward);
             foreach (Transform gondola in gondolas)
-                gondola.rotation = Quaternion.identity;
+                if (gondola != null) gondola.rotation = Quaternion.identity;
+        }
+
+        internal bool AcharCabineParaPasseio(out int indice)
+        {
+            indice = -1;
+            if (wheel == null) return false;
+            AplicarAnguloDaRoda();
+            float altura = float.PositiveInfinity;
+            for (int i = 0; i < gondolas.Length; i++)
+            {
+                var g = gondolas[i];
+                if (g == null || g.position.y >= altura) continue;
+                altura = g.position.y;
+                indice = i;
+            }
+            return indice >= 0;
+        }
+
+        internal bool AvancarGondolaDoPasseio(int indice, float delta, out Vector3 pos)
+        {
+            pos = default;
+            if (wheel == null || (uint)indice >= (uint)gondolas.Length || gondolas[indice] == null)
+                return false;
+            if (delta > 0f)
+            {
+                wheelAngle = Mathf.Repeat(wheelAngle + delta * CostaVoltaNaRoda.GrausPorSegundo, 360f);
+                AplicarAnguloDaRoda();
+            }
+            pos = gondolas[indice].position;
+            return true;
         }
 
         private void SinalizarSantaLuz()

@@ -29,7 +29,7 @@ namespace CostaLivre
         private Vector3[] pontos;
         private Color32[] cores;
         private Trecho[] trechos;
-        private bool indisponivel, mudou;
+        private bool indisponivel, mudou, faixaVisivel;
 
         internal void Emit(CostaVehicle carro)
         {
@@ -117,6 +117,9 @@ namespace CostaLivre
             if (desenho == null || (!mudou && agora < limparEm)) return;
             limparEm = agora + .12f;
             bool pintar = false, ativo = false;
+            // Cor não muda a caixa da malha. Se já houve emissão, aproveite
+            // esta varredura; no tick que só esmaece, não encoste na caixa.
+            bool medirArea = mudou;
             Bounds area = default;
             for (int i = 0; i < trechos.Length; i++)
             {
@@ -132,8 +135,7 @@ namespace CostaLivre
                 }
                 else
                 {
-                    if (!ativo) area = new Bounds(pontos[n], Vector3.zero);
-                    for (int v = n; v < n + 4; v++) area.Encapsulate(pontos[v]);
+                    if (medirArea) IncluirTrecho(n, primeiro: !ativo);
                     ativo = true;
                 }
                 if (cores[n].a == alfa) continue;
@@ -142,16 +144,39 @@ namespace CostaLivre
             }
             if (mudou)
             {
+                // Uma expiração descoberta durante um tick de cor também
+                // encolhe a caixa. Reconstrua só quando restarem trechos, na
+                // mesma ordem de vagas/vértices da varredura original.
+                if (!medirArea && ativo)
+                {
+                    bool primeiro = true;
+                    for (int i = 0; i < trechos.Length; i++)
+                    {
+                        if (!trechos[i].Visivel) continue;
+                        IncluirTrecho(i * 4, primeiro);
+                        primeiro = false;
+                    }
+                }
                 desenho.SetVertices(pontos, 0, pontos.Length, MeshUpdateFlags.DontRecalculateBounds);
                 desenho.bounds = area;
                 mudou = false;
             }
             if (pintar) desenho.SetColors(cores);
-            faixa.enabled = ativo;
+            if (faixaVisivel != ativo)
+            {
+                faixa.enabled = ativo;
+                faixaVisivel = ativo;
+            }
             if (!ativo)
             {
                 anterior = null;
                 enabled = false;
+            }
+
+            void IncluirTrecho(int n, bool primeiro)
+            {
+                if (primeiro) area = new Bounds(pontos[n], Vector3.zero);
+                for (int v = n; v < n + 4; v++) area.Encapsulate(pontos[v]);
             }
         }
 

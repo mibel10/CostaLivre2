@@ -103,6 +103,8 @@ namespace CostaLivre
             return letters;
         }
 
+        internal bool Active => Time.unscaledTime - began < length;
+
         internal void Begin(string caption, float duration, float opacity, string detalhe = "")
         {
             began = Time.unscaledTime;

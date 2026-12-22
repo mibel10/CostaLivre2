@@ -50,16 +50,27 @@ namespace CostaLivre
                 }
                 else if (dt > .00001)
                 {
-                    float mistura = 1f - (float)Math.Exp(-dt * 5.5);
-                    vx += (dx / (float)dt - vx) * mistura;
-                    vz += (dz / (float)dt - vz) * mistura;
-                    velocidade = (float)Math.Sqrt(vx * vx + vz * vz);
+                    float erroX = dx / (float)dt - vx, erroZ = dz / (float)dt - vz;
+                    if (erroX == 0f && erroZ == 0f)
+                    {
+                        vx += erroX;
+                        vz += erroZ;
+                    }
+                    else
+                    {
+                        float mistura = 1f - (float)Math.Exp(-dt * 5.5);
+                        vx += erroX * mistura;
+                        vz += erroZ * mistura;
+                    }
+                    velocidade = vx == 0f && vz == 0f ? 0f : (float)Math.Sqrt(vx * vx + vz * vz);
                     float desejado = veiculo ? 108f + Math.Min(108f, velocidade * 2.6f)
                         : 72f + Math.Min(20f, Math.Max(0f, velocidade - 4f) * 3f);
-                    abertura += (desejado - abertura) * (1f - (float)Math.Exp(-dt * 2.8));
+                    float erroDeAbertura = desejado - abertura;
+                    abertura += erroDeAbertura == 0f ? erroDeAbertura
+                        : erroDeAbertura * (1f - (float)Math.Exp(-dt * 2.8));
                 }
                 else
-                    velocidade = (float)Math.Sqrt(vx * vx + vz * vz);
+                    velocidade = vx == 0f && vz == 0f ? 0f : (float)Math.Sqrt(vx * vx + vz * vz);
                 iniciou = true;
                 ultimoX = x;
                 ultimoZ = z;

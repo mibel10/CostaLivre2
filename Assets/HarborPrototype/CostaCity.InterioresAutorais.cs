@@ -176,7 +176,7 @@ namespace CostaLivre
                 new Color(.38f,.17f,.17f),Acabamento.Tecido);
             for(int lado=-1;lado<=1;lado+=2)
             {
-                PisoDeAcessoAutoral(frente+new Vector3(lado*1.35f,.024f,6.42f),.044f,7.52f,LatãoDosInteriores);
+                PisoDeAcessoAutoral(frente+new Vector3(lado*1.29f,.024f,6.42f),.16f,7.52f,LatãoDosInteriores);
                 Vector3 p=frente+new Vector3(lado*6.12f,0,4.29f);
                 Color tecido=lado<0 ? new(.26f,.41f,.34f) : new(.59f,.38f,.26f);
                 art.Box("Grand Hotel · divã estofado",p+Vector3.up*.23f,new(2.28f,.46f,.80f),
@@ -189,8 +189,8 @@ namespace CostaLivre
                 art.Box("Grand Hotel · mesa do salão",mesa+Vector3.up*.24f,new(1.16f,.48f,.77f),
                     MadeiraDosInteriores,true,"CaisMadeira");
                 art.BatchDecoration(mesa+Vector3.up*.487f,new(1.22f,.045f,.83f),AreiaDosInteriores);
-                art.BatchDecoration(mesa+new Vector3(-.18f,.545f,0),new(.32f,.062f,.26f),tecido);
-                art.BatchDecoration(mesa+new Vector3(.18f,.558f,.15f),new(.20f,.052f,.23f),LatãoDosInteriores);
+                art.BatchDecoration(mesa+new Vector3(-.22f,.5375f,-.055f),new(.36f,.058f,.28f),tecido);
+                art.BatchDecoration(mesa+new Vector3(.20f,.529f,.17f),new(.24f,.041f,.22f),LatãoDosInteriores);
                 art.BatchDecoration(frente+new Vector3(lado*6.12f,2.96f,4.68f),
                     new(2.17f,.11f,1.12f),LatãoDosInteriores,Acabamento.Metal);
                 art.BatchDecoration(frente+new Vector3(lado*6.12f,2.88f,4.68f),

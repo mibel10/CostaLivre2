@@ -97,7 +97,7 @@ namespace CostaLivre
                 return true;
             }
             float dt = Mathf.Min(Time.deltaTime, .10f);
-            if (dt <= 0f || !Application.isFocused) return true;
+            if (dt <= 0f || !Application.isFocused || entradaP1Suspensa || entradaP2Suspensa) return true;
             deposito.Tick(dt);
             if (deposito.AvisoFechamento && !avisoFechamentoDeposito)
             {

@@ -99,7 +99,7 @@ namespace CostaLivre
                 else
                 {
                     CostaArquipelago.Liberar(barco, MeuAssento);
-                    if (usandoJet) EncerrarJet();
+                    if (usandoJet) DesembarcarJetNoCais(cais);
                     MoverAoCais(cais);
                 }
                 return true;

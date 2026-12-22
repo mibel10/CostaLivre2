@@ -48,7 +48,9 @@ namespace CostaLivre
             slotDoCarroSinalizado = CostaSlots.Atual;
             inicioDoCarroSinalizado = Time.unscaledTime;
             effects?.PlayAt(CostaEffects.Cue.Lock,alvo.Root.position+Vector3.up*.8f,.43f);
-            ShowWorldNotice(L("Your car's lights are on for a moment.","As luzes do seu carro acenderam por um instante."));
+            Vector3 deslocamento = alvo.Root.position - player.transform.position;
+            int metros = Mathf.RoundToInt(new Vector2(deslocamento.x, deslocamento.z).magnitude);
+            ShowWorldNotice(L($"Car located · About {metros} m away", $"Carro localizado · Cerca de {metros} m"));
             return true;
         }
 

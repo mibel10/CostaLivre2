@@ -8,7 +8,9 @@ namespace CostaLivre
         // Local-only until a server owns the vessel and course.
         private CostaArquipelago.Barco jetSolo = new();
         private Transform modeloDoJet;
-        private bool usandoJet;
+        private bool usandoJet, jetPasseioLivre, jetNaIlhaLivre;
+        private int slotDoPasseioJet;
+        private CostaLedger.Account contaDoPasseioJet;
         private readonly CostaJetCircuito circuitoJet = new();
         private CostaWorldBeacon farolJet;
         internal static readonly Vector3 EntradaJet = new(82.2f, .08f, 59.2f);
@@ -50,6 +52,11 @@ namespace CostaLivre
         private void MostrarJet()
         {
             if (modeloDoJet == null) return;
+            if (jetNaIlhaLivre && (!MesmoDonoDoPasseioJet || JetEmRede || secondPlayer != null))
+            {
+                EncerrarJet();
+                return;
+            }
             // O barco permanece visível e estacionado; o jet tem seu próprio estado.
             bool disponivel = !JetEmRede && secondPlayer == null;
             if (modeloDoJet.gameObject.activeSelf != disponivel)
@@ -59,30 +66,71 @@ namespace CostaLivre
             modeloDoJet.rotation = Quaternion.Euler(0, jetSolo.rumo, 0);
         }
 
+        private bool MesmoDonoDoPasseioJet => contaDoPasseioJet != null &&
+            ReferenceEquals(contaDoPasseioJet,jobs?.Account) && slotDoPasseioJet == CostaSlots.Atual;
+
+        private bool PermitePasseioLivreDeJet => Lazer22Livre && !pursuit && wantedLevel == 0 &&
+            !vehicleMotion.Active && !trocandoSlot && !photoActive && !AberturaAtiva && !UsandoPlanoSolo &&
+            jobs?.Account != null;
+
+        private CostaJetPasseio.Entrada EntradaDoJet(Vector3 pe)
+        {
+            Vector3 cais = CostaArquipelago.Atracadouro;
+            bool marina = CostaJobs.Near(pe, EntradaJet, 1.15f) && Mathf.Abs(pe.y - EntradaJet.y) < .8f;
+            bool ilha = CostaJobs.Near(pe, cais, 1.85f) && Mathf.Abs(pe.y - cais.y) < .8f && CostaArquipelago.Terra(pe);
+            return CostaJetPasseio.Escolher(marina,ilha,crouching,PermitePasseioLivreDeJet,jetNaIlhaLivre && MesmoDonoDoPasseioJet);
+        }
+
         private string AvisoDoJet(string usar, Vector3 pos)
         {
             if (session == null || JetEmRede || secondPlayer != null || usandoJet || car != null ||
                 !PodeFazerServico21 || EstouNaLancha || Mergulhando || !grounded) return "";
-            return CostaJobs.Near(pos, EntradaJet, 1.15f) && Mathf.Abs(pos.y - EntradaJet.y) < .8f
-                ? L($"{usar} Jet ski · time trial", $"{usar} Jet ski · desafio de tempo") : "";
+            return EntradaDoJet(pos) switch
+            {
+                CostaJetPasseio.Entrada.Passeio => textoConducao.Acao(usar,L("Jet ski · Free ride","Jet ski · Passeio livre")),
+                CostaJetPasseio.Entrada.Retomar => textoConducao.Acao(usar,L("Board your jet ski","Reembarcar no jet ski")),
+                CostaJetPasseio.Entrada.Prova => textoConducao.Acao(usar,PermitePasseioLivreDeJet && !jetNaIlhaLivre
+                    ? L("Jet ski race · Crouch for free ride","Prova de jet ski · Agache para passeio livre")
+                    : L("Jet ski · Time trial","Jet ski · Desafio de tempo")),
+                _ => ""
+            };
         }
 
         private bool UsarJet()
         {
             if (session == null || JetEmRede || secondPlayer != null || car != null || vehicleMotion.Active ||
-                Mergulhando || !grounded || usandoJet || EstouNaLancha || !PodeFazerServico21 ||
-                !CostaJobs.Near(player.transform.position, EntradaJet, 1.15f) ||
-                Mathf.Abs(player.transform.position.y - EntradaJet.y) > .8f) return false;
-            jetSolo = new CostaArquipelago.Barco();
+                Mergulhando || !grounded || usandoJet || EstouNaLancha || !PodeFazerServico21) return false;
+            var entrada = EntradaDoJet(player.transform.position);
+            if (entrada == CostaJetPasseio.Entrada.Nenhuma) return false;
+            bool retornando = entrada == CostaJetPasseio.Entrada.Retomar;
+            if (!retornando)
+                jetSolo = new CostaArquipelago.Barco();
+            else
+                jetSolo.rumo = 270f; // Fora da proa do cais, olhando para a Marina.
             jetSolo.piloto = 1;
-            jetSolo.destinoIlha = true;
+            jetSolo.destinoIlha = !retornando;
             usandoJet = true;
-            circuitoJet.Iniciar();
-            farolJet ??= new CostaWorldBeacon(transform, new Color(.2f,.85f,.82f));
+            jetNaIlhaLivre = false;
+            jetPasseioLivre = entrada != CostaJetPasseio.Entrada.Prova;
+            if (jetPasseioLivre)
+            {
+                contaDoPasseioJet = jobs.Account;
+                slotDoPasseioJet = CostaSlots.Atual;
+                circuitoJet.Cancelar();
+                farolJet?.Set(null);
+            }
+            else
+            {
+                contaDoPasseioJet = null;
+                circuitoJet.Iniciar();
+                farolJet ??= new CostaWorldBeacon(transform, new Color(.2f,.85f,.82f));
+            }
             player.enabled = false;
             player.transform.position = jetSolo.Assento(1);
             arsenal.SetVisible(false);
-            ShowWorldNotice(L("Jet ski: cross the four beacons!", "Jet ski: passe pelas quatro boias!"));
+            ShowWorldNotice(jetPasseioLivre
+                ? L("Free ride · Dock at the marina or island.","Passeio livre · Atraque na marina ou na ilha.")
+                : L("Jet ski: cross the four beacons!", "Jet ski: passe pelas quatro boias!"));
             return true;
         }
 
@@ -106,7 +154,8 @@ namespace CostaLivre
             farolJet.Update(Time.unscaledTime);
         }
 
-        private string StatusDoJet => !usandoJet ? "" : circuitoJet.Ativo
+        private string StatusDoJet => !usandoJet ? "" : jetPasseioLivre
+            ? L("Jet ski · Free ride","Jet ski · Passeio livre") : circuitoJet.Ativo
             ? L($"Jet ski · Gate {circuitoJet.Portao + 1}/{CostaJetCircuito.Total} · {Mathf.CeilToInt(circuitoJet.Tempo)}s",
                 $"Jet ski · Boia {circuitoJet.Portao + 1}/{CostaJetCircuito.Total} · {Mathf.CeilToInt(circuitoJet.Tempo)} s")
             : circuitoJet.Portao >= CostaJetCircuito.Total
@@ -114,9 +163,28 @@ namespace CostaLivre
                 : L($"Time up · {circuitoJet.Portao}/{CostaJetCircuito.Total} · Dock",
                     $"Tempo esgotado · {circuitoJet.Portao}/{CostaJetCircuito.Total} · Atraque");
 
+        private void DesembarcarJetNoCais(Vector3 cais)
+        {
+            if (!CostaJetPasseio.ManterNaIlha(jetPasseioLivre, cais == CostaArquipelago.Atracadouro, MesmoDonoDoPasseioJet))
+            {
+                EncerrarJet();
+                return;
+            }
+            // Liberar já confirmou e amarrou na água, sem piloto.
+            usandoJet = false;
+            jetPasseioLivre = false;
+            jetNaIlhaLivre = true;
+            MostrarJet();
+            ShowWorldNotice(L("Jet ski moored · Crouch + Use on this dock to board again.",
+                "Jet ski atracado · Agache e use o cais para reembarcar."));
+        }
+
         private void EncerrarJet()
         {
             usandoJet = false;
+            jetPasseioLivre = false;
+            jetNaIlhaLivre = false;
+            contaDoPasseioJet = null;
             circuitoJet.Cancelar();
             jetSolo = new CostaArquipelago.Barco();
             farolJet?.Set(null);

@@ -3702,6 +3702,12 @@ namespace CostaLivre
                 lastInputTime = Time.unscaledTime;
                 return;
             }
+            // A intenção explícita do passeio no ponto comum vence apenas
+            // a interação concorrente. Em pé, mergulho e lancha mantêm a ordem antiga.
+            if (interagirLancha && crouching && !EstouNaLancha &&
+                EntradaDoJet(player.transform.position) is (CostaJetPasseio.Entrada.Passeio or CostaJetPasseio.Entrada.Retomar) &&
+                UsarJet())
+                return;
             if (interagirLancha && UsarNaufragio())
                 return;
             if (EstouNaLancha)
@@ -8315,6 +8321,11 @@ namespace CostaLivre
             if (guardaChuva.Length > 0) return guardaChuva;
             string luneta = DicaLuneta(position, use);
             if (luneta.Length > 0) return luneta;
+            if (crouching && EntradaDoJet(position) is (CostaJetPasseio.Entrada.Passeio or CostaJetPasseio.Entrada.Retomar))
+            {
+                string passeioJet = AvisoDoJet(use, position);
+                if (passeioJet.Length > 0) return passeioJet;
+            }
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0)
                 return naufragio;

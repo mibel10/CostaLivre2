@@ -483,9 +483,11 @@ namespace CostaLivre
             // Orçamento de até dois cálculos de caminho/inicializações por tick.
             int paths = mode == CostaCitizenSimulationMode.Solo && orcamentoDoMundo >= 3 && !dangerActive ? 1 : 2;
             bool podeSondarRetorno = true;
+            int indiceLogico = logicalCursor;
             for (int n = 0; n < citizens.Length; n++)
             {
-                Citizen c = citizens[(logicalCursor + n) % citizens.Length];
+                Citizen c = citizens[indiceLogico];
+                if (++indiceLogico == citizens.Length) indiceLogico = 0;
                 if (c.Profile.Id > CostaDensidadeDaCidade.PerfisOriginais && c.Slot < 0 &&
                     (mode != CostaCitizenSimulationMode.Solo || !habilitarDensidadeSolo || framePressure >= .48f ||
                     observers.DistanceSquared(c.Initialized ? c.Position : c.Profile.Home) > 120f * 120f))
@@ -940,8 +942,7 @@ namespace CostaLivre
                 soForaDaMalha && CostaCitizenNavigation.NaMalhaDePartida(origem)) return false;
 
             int i = CostaRetornoDePedestre.ProximaSonda(ref c.SondaDeRetorno, soForaDaMalha);
-            float angle = (i + c.Profile.Id % 8) * 2.399963f;
-            Vector3 consulta = i == 0 ? origem : origem + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * .75f;
+            Vector3 consulta = i == 0 ? origem : origem + DeslocamentosDaSonda[(c.Profile.Id % 8) * 13 + i];
             if (!c.Navigation.Sample(consulta, own, out Vector3 destino)) return false;
             Vector3 delta = destino - origem;
             if (!CostaRetornoDePedestre.Perto(delta.x, delta.y, delta.z) ||
@@ -1004,15 +1005,29 @@ namespace CostaLivre
             return c.RotinaAtual + new Vector3(lado, 0f, passo == 3 ? -.38f : .06f);
         }
 
+        private static readonly Vector3[] DeslocamentosDaSonda = MontarDeslocamentosDaSonda();
+
+        private static Vector3[] MontarDeslocamentosDaSonda()
+        {
+            var pontos = new Vector3[8 * 13];
+            for (int fase = 0; fase < 8; fase++)
+                for (int i = 0; i < 13; i++)
+                {
+                    float angle = (i + fase) * 2.399963f;
+                    float radius = i == 0 ? 0 : i <= 4 ? .75f : i <= 8 ? 1.8f : 3.2f;
+                    pontos[fase * 13 + i] = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;
+                }
+            return pontos;
+        }
+
         private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point, int falhas = 0)
         {
             Transform own = c.Slot >= 0 ? bodies[c.Slot].Body.Root : null;
-            for (int tentativa = 0; tentativa < 13; tentativa++)
+            int baseSonda = (c.Profile.Id % 8) * 13;
+            int i = CostaCitizenNavigation.OrdemDaAmostra(0, falhas);
+            for (int tentativa = 0; tentativa < 13; tentativa++, i = i + 1 == 13 ? 0 : i + 1)
             {
-                int i = CostaCitizenNavigation.OrdemDaAmostra(tentativa, falhas);
-                float angle = (i + c.Profile.Id % 8) * 2.399963f;
-                float radius = i == 0 ? 0 : i <= 4 ? .75f : i <= 8 ? 1.8f : 3.2f;
-                Vector3 target = center + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;
+                Vector3 target = center + DeslocamentosDaSonda[baseSonda + i];
                 if (c.Navigation.Sample(target, own, out point) && (!covered || CostaCitizenNavigation.Covered(point))) return true;
             }
             point = default;

@@ -30,12 +30,12 @@ namespace CostaLivre
             // trecho traseiro dos pilares conservam a mesma face inferior.
             Vector3[] seccoes =
             {
-                new(-.50f, -.50f, .08f), new(-.424f, -.50f, .50f),
-                new(-.35f, -.50f, .50f), new(-.276f, -.14f, .50f),
-                new(-.20f, -.14f, .50f), new(-.128f, -.50f, .50f),
-                new(-.052f, -.50f, .50f), new(.022f, -.14f, .50f),
-                new(.098f, -.14f, .50f), new(.17f, -.50f, .50f),
-                new(.246f, -.50f, .50f), new(.312f, -.14f, .50f),
+                new(-.50f, -.50f, .37f), new(-.424f, -.50f, .50f),
+                new(-.35f, -.50f, .50f), new(-.276f, -.23f, .50f),
+                new(-.20f, -.15f, .50f), new(-.128f, -.50f, .50f),
+                new(-.052f, -.50f, .50f), new(.022f, -.18f, .50f),
+                new(.098f, -.25f, .50f), new(.17f, -.50f, .50f),
+                new(.246f, -.50f, .50f), new(.312f, -.29f, .50f),
                 new(.352f, -.50f, .50f), new(.473f, -.50f, .50f),
                 new(.50f, -.50f, .08f)
             };

@@ -254,9 +254,14 @@ namespace CostaLivre
                 Screen.height - area.yMin - 48f, largura, 38f);
         }
 
+        private static int BotoesDaFaixaFoto23(Rect faixa) => faixa.width >= 230f ? 5 : 4;
+
+        private static int ComandoDaFaixaFoto23(int indice, int botoes) =>
+            botoes == 4 && indice == 3 ? 4 : indice;
+
         private static Rect BotaoDaFaixaFoto23(Rect faixa, int indice)
         {
-            float largura = faixa.width * .25f;
+            float largura = faixa.width / BotoesDaFaixaFoto23(faixa);
             return new Rect(faixa.x + largura * indice, faixa.y, Mathf.Max(0, largura - 4f), faixa.height);
         }
 
@@ -264,8 +269,9 @@ namespace CostaLivre
         {
             Rect faixa = FaixaFoto23(area);
             if (area.height < 180f || faixa.width < 184f || !faixa.Contains(pos)) return -1;
-            for (int i = 0; i < 4; i++)
-                if (BotaoDaFaixaFoto23(faixa, i).Contains(pos)) return i;
+            int botoes = BotoesDaFaixaFoto23(faixa);
+            for (int i = 0; i < botoes; i++)
+                if (BotaoDaFaixaFoto23(faixa, i).Contains(pos)) return ComandoDaFaixaFoto23(i, botoes);
             return -1;
         }
 
@@ -287,7 +293,11 @@ namespace CostaLivre
                     break;
                 case 1: photoGrid = !photoGrid; break;
                 case 2: IniciarCapturaDiretor23(); break;
-                case 3: EndPhotoMode(); break;
+                case 3:
+                    Quaternion rotacao = followCamera.transform.rotation;
+                    AlternarOrbitaDaFoto(ref rotacao);
+                    break;
+                case 4: EndPhotoMode(); break;
                 default: return false;
             }
             return true;
@@ -343,13 +353,15 @@ namespace CostaLivre
             {
                 GUI.Box(BotaoAbrirDiretor23(area), L("Director", "Diretor"));
                 Rect faixa = FaixaFoto23(area);
+                int botoes = BotoesDaFaixaFoto23(faixa);
                 if (area.height >= 180f && faixa.width >= 184f)
-                    for (int i = 0; i < 4; i++)
-                        GUI.Box(BotaoDaFaixaFoto23(faixa, i), i switch
+                    for (int i = 0; i < botoes; i++)
+                        GUI.Box(BotaoDaFaixaFoto23(faixa, i), ComandoDaFaixaFoto23(i, botoes) switch
                         {
                             0 => L("Focus", "Foco"),
                             1 => L("Grid", "Grade"),
                             2 => L("Shot", "Foto"),
+                            3 => L("Orbit", "Órbita"),
                             _ => L("Exit", "Sair")
                         });
                 return;

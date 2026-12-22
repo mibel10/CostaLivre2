@@ -12,10 +12,13 @@ namespace CostaLivre
         private int slotDaAncora;
 
         private bool ContextoAncoraDaMarina =>
+            ContextoManterAncoraDaMarina && !inMenu && overlay == FieldOverlay.None;
+
+        private bool ContextoManterAncoraDaMarina =>
             worldReady && enteredRun && IsSinglePlayer && CampanhaPrincipalPausada && secondPlayer == null &&
             !MareAltaLocalEmAndamento && !travessiaGuiada.Ativa && !usandoJet &&
-            !worldLoading && !worldLoadFailed && !blockingWorldLoad && !trocandoSlot && !inMenu &&
-            overlay == FieldOverlay.None && !aplicativoSuspenso && !pausedForFocus && !photoActive &&
+            !worldLoading && !worldLoadFailed && !blockingWorldLoad && !trocandoSlot &&
+            !aplicativoSuspenso && !pausedForFocus && !photoActive &&
             !deathScreen.BlocksGameplay && !CenaLocalIsolada && !AberturaAtiva && !UsandoPlanoSolo &&
             cinematics?.Active != true && barcoSolo?.piloto == 1 && barcoSolo.passageiro == 0 &&
             jobs?.Account != null;
@@ -68,7 +71,7 @@ namespace CostaLivre
 
         private void ConferirAncoraDaMarina()
         {
-            if (ancoraDaMarina.Baixada && (!ContextoAncoraDaMarina ||
+            if (ancoraDaMarina.Baixada && (!ContextoManterAncoraDaMarina ||
                 !CostaAncoraDaMarina.PodeManter(barcoSolo.pos.x,barcoSolo.pos.z,barcoSolo.velocidade) ||
                 !ReferenceEquals(contaDaAncora,jobs.Account) || slotDaAncora != CostaSlots.Atual))
                 RecolherAncoraDaMarina();

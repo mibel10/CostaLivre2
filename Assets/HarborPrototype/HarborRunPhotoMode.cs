@@ -150,21 +150,7 @@ namespace CostaLivre
                 rise += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
 
             if (keys?.oKey.wasPressedThisFrame == true || pad?.rightStickButton.wasPressedThisFrame == true)
-            {
-                photoOrbit = !photoOrbit;
-                if (photoOrbit)
-                {
-                    Vector3 fromPivot = followCamera.transform.position - photoPivot;
-                    photoRadius = Mathf.Clamp(fromPivot.magnitude, 1f, 40f);
-                    if (fromPivot.sqrMagnitude > .01f)
-                    {
-                        Vector3 angles = Quaternion.LookRotation(-fromPivot).eulerAngles;
-                        photoYaw = angles.y;
-                        photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), -85f, 85f);
-                        rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
-                    }
-                }
-            }
+                AlternarOrbitaDaFoto(ref rotation);
 
             Vector3 position;
             if (photoOrbit)
@@ -206,6 +192,23 @@ namespace CostaLivre
             return true;
         }
 
+
+        private void AlternarOrbitaDaFoto(ref Quaternion rotation)
+        {
+            photoOrbit = !photoOrbit;
+            if (photoOrbit)
+            {
+                Vector3 fromPivot = followCamera.transform.position - photoPivot;
+                photoRadius = Mathf.Clamp(fromPivot.magnitude, 1f, 40f);
+                if (fromPivot.sqrMagnitude > .01f)
+                {
+                    Vector3 angles = Quaternion.LookRotation(-fromPivot).eulerAngles;
+                    photoYaw = angles.y;
+                    photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), -85f, 85f);
+                    rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
+                }
+            }
+        }
 
         private void PickPhotoSubject(Vector3 position, Quaternion rotation)
         {
@@ -599,10 +602,10 @@ namespace CostaLivre
             if (photoGrid)
                 DrawPhotoGrid(followCamera.pixelRect);
             bool faixaToque = CostaTouch.Available && !diretor23 && area.height >= 180f && FaixaFoto23(area).width >= 184f;
-            bool captureNoticeVisible = photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil;
+            bool captureNoticeVisible = photoCapturePending || (photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil);
             if (captureNoticeVisible)
                 GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - (faixaToque ? 88 : 47),
-                    Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
+                    Mathf.Min(area.width - 24, 480), 34), photoCapturePending ? L("Saving photo…", "Salvando foto…") : photoCaptureMessage);
             if (!photoOrbit && (faixaToque || photoHelp && !diretor23))
                 DrawPhotoTargetReticle(followCamera.pixelRect);
             if (!photoHelp || diretor23)

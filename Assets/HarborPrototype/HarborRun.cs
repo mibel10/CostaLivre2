@@ -1876,6 +1876,7 @@ namespace CostaLivre
             EncerrarBandeja();
             EncerrarCarrilhao();
             EncerrarDespacho();
+            RecolherGuardaChuva();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1922,6 +1923,7 @@ namespace CostaLivre
             EncerrarBandeja();
             EncerrarCarrilhao();
             EncerrarDespacho();
+            RecolherGuardaChuva();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -2017,6 +2019,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused) DobrarGuardaChuva();
             if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (!focused)
             {
@@ -2080,6 +2083,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused) DobrarGuardaChuva();
             if (paused && photoActive) LiberarToqueFoto23();
             if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (paused)
@@ -3338,9 +3342,11 @@ namespace CostaLivre
                     FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros or FieldOverlay.Profissoes or
                     FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23 or FieldOverlay.Achados24 or FieldOverlay.Especiais or
                     FieldOverlay.Shop or FieldOverlay.Fashion or FieldOverlay.Elevator;
+                // No mapa, Tab e setas percorrem os botões sem mudar o gesto de GPS.
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
-                    permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
+                    permitirTeclado: (inMenu || mochilaAberta || painelNavegavel || overlay == FieldOverlay.Map) &&
+                        !onlineText && !menu.CapturingKey,
                     lembrarFoco: menu.LembrarFoco,
                     permitirPercurso: inMenu ? menu.PercursoXbox : painelNavegavel);
                 if (inMenu && menuBack) CostaUi.BloquearConfirmacao();
@@ -3799,6 +3805,7 @@ namespace CostaLivre
             if (interaction && UsarCarrilhao()) return;
             if (interaction && UsarDespacho()) return;
             if (interaction && UsarLuneta()) return;
+            if (interaction && UsarGuardaChuva()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -5171,6 +5178,8 @@ namespace CostaLivre
         {
             PosicionarPassageiroDoMototaxi();
             if (bandejaDoMorro.Ativa) ApresentarBandeja();
+            if (guardaChuvaComunitario.Emprestado) AtualizarGuardaChuva();
+            AtualizarSuportesDosGuardaChuvas();
             AtualizarCameraDoTituloXbox();
             AtualizarLimpezaDeAssets();
             using var perfil = PerfilLateUpdate22.Auto();
@@ -6764,6 +6773,7 @@ namespace CostaLivre
             EncerrarBandeja();
             EncerrarCarrilhao();
             EncerrarDespacho();
+            RecolherGuardaChuva();
             EncerrarDuplaLocal();
             EncerrarMareAltaLocal();
             interiorNotice = "";
@@ -7230,7 +7240,12 @@ namespace CostaLivre
                 {
                     float intensidade = worldWeather.Rain * (1f - atmosphere.AbrigoDaChuva);
                     if (secondCamera == null)
+                    {
+                        float guardaChuva = ProtecaoDaLenteP1;
+                        if (guardaChuva > 0f)
+                            intensidade = CostaGuardaChuvaComunitario.ChuvaNaLente(worldWeather.Rain, atmosphere.AbrigoDaChuva, guardaChuva);
                         atmosphere.DrawLens(intensidade, menu.GraphicsPreset);
+                    }
                     else
                     {
                         static Rect AreaDaLente(Camera camera)
@@ -8091,6 +8106,8 @@ namespace CostaLivre
             if (feira.Length > 0) return feira;
             string achado24 = DicaDoAchado24(position, use);
             if (achado24.Length != 0) return achado24;
+            string guardaChuva = DicaGuardaChuva(position, use);
+            if (guardaChuva.Length > 0) return guardaChuva;
             string luneta = DicaLuneta(position, use);
             if (luneta.Length > 0) return luneta;
             string naufragio = AlvoNaufragio(use);

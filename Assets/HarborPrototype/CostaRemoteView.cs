@@ -575,12 +575,12 @@ namespace CostaLivre
                     continue;
                 Vector3 head = model.Body.Head.position;
                 Vector3 origem = posicaoDaCamera ??= camera.transform.position;
-                if ((head - origem).sqrMagnitude > 72 * 72
-                    || Physics.Linecast(origem, head, Physics.DefaultRaycastLayers,
-                        QueryTriggerInteraction.Ignore))
+                if ((head - origem).sqrMagnitude > 72 * 72)
                     continue;
                 Vector3 view = camera.WorldToViewportPoint(head + Vector3.up * 0.36f);
                 if (view.z <= 0 || view.x < 0.04f || view.x > 0.96f || view.y < 0.06f || view.y > 0.94f)
+                    continue;
+                if (Physics.Linecast(origem, head, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     continue;
 
                 bool inPortuguese = Portuguese;

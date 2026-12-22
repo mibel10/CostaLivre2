@@ -1514,6 +1514,11 @@ namespace CostaLivre
             wheel.position = ParkWheel + Vector3.up * 8.9f;
             Color steel = new(0.39f, 0.42f, 0.42f);
             ArmarRoda(Brass, steel);
+            // O eixo une o centro dos raios às duas escoras, com mancais fixos.
+            Vector3 cuboDaRoda = ParkWheel + Vector3.up * 8.9f;
+            art.TravessaLitoral(cuboDaRoda + Vector3.back * .26f, cuboDaRoda + Vector3.forward * .72f, .34f, .32f, steel);
+            art.TravessaLitoral(cuboDaRoda + Vector3.back * .31f, cuboDaRoda + Vector3.back * .16f, .79f, .72f, Brass);
+            art.TravessaLitoral(cuboDaRoda + Vector3.forward * .31f, cuboDaRoda + Vector3.forward * .67f, .67f, .65f, Marinho);
             for (int i = 0; i < gondolas.Length; ++i)
             {
                 Color gondolaTint = AwningPalette[i % AwningPalette.Length];

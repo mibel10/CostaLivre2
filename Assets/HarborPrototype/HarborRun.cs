@@ -854,7 +854,8 @@ namespace CostaLivre
 
             localLook?.Apply(p.outfit, false, p.fashion);
             encounter?.SetHealth(p.health);
-            if (p.equippedWeapon >= 0 && p.equippedWeapon < HarborArsenal.WeaponNames.Length && OwnsWeapon(p.equippedWeapon))
+            if (p.equippedWeapon == -1 || p.equippedWeapon >= 0 &&
+                p.equippedWeapon < HarborArsenal.WeaponNames.Length && OwnsWeapon(p.equippedWeapon))
                 arsenal?.Select(p.equippedWeapon);
             ShowWorldNotice(L($"Switched to {p.name}", $"Trocou para {p.name}"));
             return true;

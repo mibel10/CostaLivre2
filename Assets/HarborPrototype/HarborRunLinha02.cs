@@ -228,10 +228,12 @@ namespace CostaLivre
                 return;
             }
 
-            string aviso = c.Gps ? L("Clear your GPS to join Route 02.", "Limpe o GPS para começar a Linha 02.") :
-                !c.Livre ? L("Finish the current activity first.", "Termine a atividade atual antes de entrar na Linha 02.") :
-                L("Route 02 · Choose a shift, then stand at the board inside.", "Linha 02 · Escolha e pare no mural dentro da sede.");
-            GUI.Label(new Rect(22,157,570,24), aviso);
+            string detalhe = !c.Solo ? L("Unavailable right now", "Indisponível agora") :
+                c.Gps ? L("Clear your GPS to start", "Limpe o GPS para começar") :
+                c.Ocupado ? L("Finish the current activity", "Termine a atividade atual") :
+                c.Campanha ? L("Finish the current campaign step", "Conclua a etapa atual da campanha") :
+                L("Choose a shift, then go to the board", "Escolha um turno e vá ao mural");
+            GUI.Label(new Rect(22,157,570,24), L("Route 02 · ", "Linha 02 · ") + detalhe);
             bool habilitado = GUI.enabled;
             GUI.enabled = habilitado && c.Livre;
             for (int i = 0; i < 3; i++)

@@ -49,6 +49,7 @@ namespace CostaLivre
         private float fishWait;
         private CostaPescaDeLinha linhaDePesca;
         private bool avisoTensaoPesca;
+        private CostaSupinoDeRitmo supino;
         private string statusText = "";
         private GUIStyle titleStyle;
         private GUIStyle bodyStyle;
@@ -57,6 +58,7 @@ namespace CostaLivre
         // IMGUI pode repetir o desenho no mesmo quadro. Guarde só a última legenda de cada tipo.
         private string placar, dica;
         private int segundosDoPlacar, pontosDoPlacar, recordeDaDica;
+        private bool dicaAcademia;
         private bool dicaPesca, dicaControle, dicaPortugues;
 
         internal void StartBasketball(Func<int, string, bool> rewardCallback, Camera camera, Vector3 jogador)
@@ -197,10 +199,11 @@ namespace CostaLivre
         internal void StartGym(Func<int, string, bool> rewardCallback)
         {
             BeginUi(Mode.Gym, "CostaBest_Gym", 30f, rewardCallback);
+            supino = default;
             cursor = 0f;
-            targetCenter = 0.5f;
-            targetWidth = 0.24f;
-            statusText = L("Lift when the marker hits the green zone.", "Levante o peso quando o marcador entrar na faixa verde.");
+            targetCenter = (float)supino.Centro;
+            targetWidth = (float)supino.Largura;
+            statusText = L("Press in green to lift.", "Aperte no verde para levantar.");
         }
 
         private void BeginUi(Mode mode, string prefKey, float duration, Func<int, string, bool> rewardCallback)
@@ -276,9 +279,14 @@ namespace CostaLivre
 
             if (Active == Mode.Basketball) AtualizarVisualBasquete(dt);
 
-            if (Active is Mode.Basketball or Mode.Arcade or Mode.Gym)
+            if (Active == Mode.Gym)
             {
-                float speed = Active == Mode.Arcade ? 1.55f : Active == Mode.Basketball ? 1.25f : 1.05f;
+                if (sessionTimer > 0f)
+                    AtualizarSupino(dt, actionPressed, actionHeld);
+            }
+            else if (Active is Mode.Basketball or Mode.Arcade)
+            {
+                float speed = Active == Mode.Arcade ? 1.55f : 1.25f;
                 cursor += cursorDir * speed * dt;
                 if (cursor >= 1f) { cursor = 1f; cursorDir = -1f; }
                 if (cursor <= 0f) { cursor = 0f; cursorDir = 1f; }
@@ -292,11 +300,9 @@ namespace CostaLivre
                     }
                     else if (dist <= targetWidth * 0.5f)
                     {
-                        score += Active == Mode.Arcade ? 150 : 2;
+                        score += 150;
                         targetCenter = UnityEngine.Random.Range(0.18f, 0.82f);
-                        statusText = Active == Mode.Arcade
-                            ? L("TARGET HIT! +150", "ALVO ATINGIDO! +150")
-                            : L("GOOD LIFT! +2 reps", "BOA SÉRIE! +2 reps");
+                        statusText = L("TARGET HIT! +150", "ALVO ATINGIDO! +150");
                     }
                     else statusText = L("Missed timing!", "Errou o tempo!");
                 }
@@ -344,6 +350,30 @@ namespace CostaLivre
 
             if (sessionTimer <= 0f && (Active != Mode.Basketball || !arremessoEmVoo))
                 FinishUi();
+        }
+
+        private void AtualizarSupino(float dt, bool apertou, bool segurando)
+        {
+            var sinal = supino.Atualizar(dt, apertou, segurando);
+            cursor = (float)supino.Cursor;
+            targetCenter = (float)supino.Centro;
+            targetWidth = (float)supino.Largura;
+            switch (sinal)
+            {
+                case CostaSupinoDeRitmo.Sinal.Sustentar:
+                    statusText = L("Hold until green.", "Segure até o verde."); break;
+                case CostaSupinoDeRitmo.Sinal.SoltarAgora:
+                    statusText = L("GREEN! Release now.", "VERDE! Solte agora."); break;
+                case CostaSupinoDeRitmo.Sinal.Repeticao:
+                    score += 2;
+                    statusText = L("+2 · Press in green again.", "+2 · Aperte no verde de novo."); break;
+                case CostaSupinoDeRitmo.Sinal.ForaDoVerde:
+                    statusText = L("Press and hold in green.", "Aperte e segure no verde."); break;
+                case CostaSupinoDeRitmo.Sinal.SoltouCedo:
+                    statusText = L("Too soon · Press in green.", "Cedo demais · Aperte no verde."); break;
+                case CostaSupinoDeRitmo.Sinal.SegurouDemais:
+                    statusText = L("Too late · Press in green.", "Tarde demais · Aperte no verde."); break;
+            }
         }
 
         private void FinishUi()
@@ -493,23 +523,27 @@ namespace CostaLivre
                 Box(action, actionFinger >= 0 ? Accent : new Color(.20f, .40f, .34f));
                 Box(exit, new Color(.20f, .27f, .30f));
                 Label(new Rect(action.x + 12, action.y + 4, action.width - 24, action.height - 8),
-                    Active == Mode.Fishing ? L("Hold to reel", "Segure para puxar") : L("Action", "Ação"), bodyStyle, Paper);
+                    Active == Mode.Fishing ? L("Hold to reel", "Segure para puxar") :
+                    Active == Mode.Gym ? L("Press / release", "Aperte / solte") : L("Action", "Ação"), bodyStyle, Paper);
                 Label(new Rect(exit.x + 12, exit.y + 4, exit.width - 24, exit.height - 8), L("Exit", "Sair"), bodyStyle, Paper);
             }
             else
             {
                 bool controle = CostaUi.DicasDeControle;
                 bool pesca = Active == Mode.Fishing;
+                bool academia = Active == Mode.Gym;
                 if (dica == null || recordeDaDica != bestScore || dicaControle != controle ||
-                    dicaPesca != pesca || dicaPortugues != Portuguese)
+                    dicaPesca != pesca || dicaAcademia != academia || dicaPortugues != Portuguese)
                 {
                     recordeDaDica = bestScore;
                     dicaControle = controle;
                     dicaPesca = pesca;
+                    dicaAcademia = academia;
                     dicaPortugues = Portuguese;
                     string acao = controle ? "A" : L("Space", "Espaço");
                     string sair = controle ? "B" : "Esc";
-                    string verbo = pesca ? L("Hold to reel", "Segure para puxar") : L("Action", "Ação");
+                    string verbo = pesca ? L("Hold to reel", "Segure para puxar") : academia
+                        ? L("Press / release", "Aperte / solte") : L("Action", "Ação");
                     dica = Portuguese
                         ? $"Recorde: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Sair"
                         : $"Best: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Exit";

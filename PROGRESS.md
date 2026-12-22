@@ -1,5 +1,12 @@
 # PROGRESS — Costa Livre 2
 
+## 22/12 — Execução das Ondas 1–5 do Beta v0.9 (código e bancadas)
+
+- **Onda 1 (Game Feel)** e **Onda 2 (Performance/FPS & GC)**: bancadas validadas (`RespostaFisica` 30.178, `Camera` 78.906, `Locomocao` 56.427, `Combat` 249+3.129+256+2.889, `Pursuit` 42.477+92.494, `Vehicle` 53.381, `Hud` 628.869+78+9, `Mips` 92, `Performance` 386.261). `PressaoMobile.cs` e `SerieAndroid.cs` atualizados para o cache de 250 ms do alvo Android (`ValidadeAndroid`) e para preservar parcial exportável quando interrompido com amostras válidas.
+- **Onda 3 (Visual/HUD/Marcas)**: varredura em literais C# de `Assets/HarborPrototype/*.cs` e `README.md` confirmou `ZERO_VISIBLE_BRANDS` (`Antutu`, `Vice City`, `KATSEYE`). `Tools/QA/Dia22Esportes/verificar.py` atualizado para `HarborRun.TresPosicoes.cs` e `RestaurarPausaDoMinigame` (**14/14** ligações estáticas).
+- **Onda 4 (Campanha, falas Piper e Multiplayer)**: criados `Tools/CampaignSmokeTests/falas_beta09_pendentes.json` e `Tools/CampaignSmokeTests/gerar_falas_piper.py` (Piper `pt_BR/faber/medium`, `--verificar`: **7 falas únicas / 8 pontos de chamada**). Validadores: `validar_vozes.py` (74 falas em 37 cenas, 81 WAV vinculados), `node --check Server/relay/relay.mjs`, `CampaignSmokeTests` (643), `TutorialDaBalsaSmokeTests` (2.898), `NetworkSmokeTests` (96.465) e `RelayLocal` (14 quadros TCP/WebSocket após `npm ci --ignore-scripts`). Limitação: `SessionIntegrationTests` exige `-p:UnityManagedDir` e `piper` não está instalado localmente para sintetizar os WAVs.
+- **Onda 5 (Migração de save)**: implementado `CostaMigracaoSave.cs` (+ `.meta`, GUID único validado em `validar_meta_unity.py`: **1.354 metadados únicos**) copiando uma única vez arquivos elegíveis de `DefaultCompany` para `Costa Livre` no Windows/Linux (`BeforeSceneLoad`), ignorando `.tmp`/`.new`/`.writer-lock`, sem sobrescrever saves novos e sem apagar a pasta legada. Validado em `SaveSmokeTests` (EXIT=0).
+
 ## 22/12 — Configuração de release (sem build)
 
 - `companyName` alterado para `Costa Livre`, `bundleVersion` para `1.0.0` e `AndroidBundleVersionCode` para `10000`; pacote `com.costalivre2.game`, ARM64 e IL2CPP preservados.

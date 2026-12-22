@@ -1,5 +1,11 @@
 # PENDENCIAS — Costa Livre 2
 
+## Beta v0.9 (Windows + Android)
+
+- **Playtest real pós-build do CI**: baixar as builds **Windows** e **Android** (`versao=0.9.0`) do mesmo SHA em `main` e validar em PC e celular físico (direção, combate, perseguição, campanha, FPS/temperatura, salvar/reabrir, migração `DefaultCompany` → `Costa Livre` e multiplayer real).
+- **Falas Piper pendentes**: em máquina com `piper-tts 1.3.0` e `pt_BR-faber-medium.onnx`, executar `python Tools/CampaignSmokeTests/gerar_falas_piper.py --modelo <onnx>` e integrar os 7 WAVs (8 pontos de chamada) com revisão de `validar_vozes.py`.
+- **Bancada com ManagedDir**: rodar `Tools/SessionIntegrationTests` apontando `-p:UnityManagedDir` para a pasta `Managed` de um Player compilado.
+
 ## Polimento de O Preço da Liberdade
 
 - Conferir no Player a leitura do desfile, as duas rotas do hotel, as duas escolhas da evacuação, a volta à orla após os finais e a retomada dos checkpoints. Repetir as etapas compartilhadas com anfitrião e cliente na mesma revisão. Não houve nova build de distribuição.

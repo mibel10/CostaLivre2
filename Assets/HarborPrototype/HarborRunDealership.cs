@@ -360,6 +360,13 @@ namespace CostaLivre
                 return;
             }
             GUI.enabled = enabled && !busy;
+            if (ContextoDaChaveLocalizadora() && menu.GaragemBotao(new Rect(462, 112, 127, 36),
+                L("Ready to drive", "Pronto pra sair"), 0x3D0207, centralizar: true))
+            {
+                SugerirCarroPronto();
+                GUI.enabled = enabled;
+                return;
+            }
             bool temChave = BuscarCarroParaChave(garageSelection, out _);
             if (menu.GaragemBotao(new Rect(233, 342, temChave ? 116 : 183, 43),
                 temChave ? L("Collect", "Retirar") : L("Collect", "Retirar veículo"), 0x3D0203, destaque: true, centralizar: true))
@@ -370,6 +377,43 @@ namespace CostaLivre
             if (temChave && menu.GaragemBotao(new Rect(472,342,118,43), L("Locate car", "Sinalizar"),
                 0x3D0206, centralizar: true)) SinalizarCarroDaChave(garageSelection);
             GUI.enabled = enabled;
+        }
+
+        private void SugerirCarroPronto()
+        {
+            if (!ContextoDaChaveLocalizadora() || overlay != FieldOverlay.Garage || !CanOpenGarage())
+                return;
+            int melhorNota = -1, melhorIndice = -1;
+            CostaDealership.Listing indicado = default;
+            var estadoIndicado = default(CostaCondicaoVeicular.Estado);
+            foreach (var modelo in CostaDealership.Catalog)
+            {
+                int i = modelo.VehicleIndex;
+                if ((uint)i >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.ownedVehicles,i)) continue;
+                var carro = cars[i];
+                if (carro?.Root == null || !carro.Root.gameObject.activeInHierarchy || carro.Wrecked ||
+                    carro.FuelBurning || carro.AcrobaciaPendente || carro == RebocadoGuinchoRealSolo)
+                    continue;
+                var estado = CostaLedger.EstadoDaFrota(jobs.Account,i);
+                Vector3 d = carro.Root.position-player.transform.position;
+                float distancia2 = d.sqrMagnitude;
+                // Outro piso não conta como carro à mão, mesmo que o GPS esteja em cima.
+                if (Mathf.Abs(d.y) > 1.25f) distancia2 += 625f;
+                int nota = CostaProntidaoDaGaragem.Nota(estado.Combustivel,estado.desgaste,
+                    Mathf.Max(carro.Damage.x,carro.Damage.y),carro.SignedSpeed,distancia2,carro.TireMask == 0);
+                if (nota <= melhorNota) continue;
+                melhorNota = nota; melhorIndice = i; indicado = modelo; estadoIndicado = estado;
+            }
+            if (melhorIndice < 0)
+            {
+                dealerMessage = L("No parked vehicle in good condition.", "Nenhum veículo parado em boas condições.");
+                return;
+            }
+            int tanque = Mathf.RoundToInt(estadoIndicado.Combustivel * 100f);
+            int desgaste = Mathf.RoundToInt(estadoIndicado.desgaste * 100f);
+            PrepareVehicleShelf(true, melhorIndice);
+            dealerMessage = L($"Suggested: {indicado.Name} · Fuel {tanque}% · Wear {desgaste}%",
+                $"Sugestão: {indicado.Name} · Tanque {tanque}% · Desgaste {desgaste}%");
         }
 
         private void DrawVehicleShelfDetail(CostaDealership.Listing item, string subtitle)
@@ -430,12 +474,14 @@ namespace CostaLivre
                 }
                 return;
             }
-            if (Time.unscaledTime < nextGarageSummonAt)
+            float agora = Time.unscaledTime;
+            if (agora < nextGarageSummonAt)
             {
-                ShowWorldNotice(L("Garage delivery cooling down...", "Aguarde para chamar o veículo novamente..."));
+                int segundos = Mathf.Max(1, Mathf.CeilToInt(nextGarageSummonAt - agora));
+                dealerMessage = L($"Try garage delivery again in {segundos}s.", $"Tente retirar o carro novamente em {segundos}s.");
+                ShowWorldNotice(dealerMessage);
                 return;
             }
-            nextGarageSummonAt = Time.unscaledTime + 4f;
             CostaVehicle vehicle = cars[vehicleIndex];
             if (vehicle == RebocadoGuinchoRealSolo)
             {
@@ -465,6 +511,7 @@ namespace CostaLivre
                     ShowWorldNotice(dealerMessage);
                     return;
                 }
+                nextGarageSummonAt = Time.unscaledTime + 4f;
                 vehicle.ApplyBuild(jobs.Account.mods[vehicleIndex]);
                 vehicle.ApplyNetwork(spot, heading, 0f, true);
                 Physics.SyncTransforms();
@@ -483,7 +530,9 @@ namespace CostaLivre
             }
             else
             {
-                dealerMessage = L("No clear pickup bay nearby.", "Não há uma vaga de retirada livre por perto.");
+                dealerMessage = enterAfter
+                    ? L("Workshop bay blocked. Clear the entrance.", "Vaga da oficina bloqueada. Libere a entrada.")
+                    : L("No clear pickup bay. Try a more open spot.", "Sem vaga livre. Tente num local mais aberto.");
                 ShowWorldNotice(dealerMessage);
             }
         }

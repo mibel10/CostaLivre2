@@ -215,6 +215,10 @@ namespace CostaLivre
         private Texture2D[] kindIcons;
         private Vector2 mapCenter = Overview;
         private float zoom = 1f;
+        private const float ZoomMinimo = .90f, ZoomMaximo = 12f;
+        private (int Decimos, int Limite, bool Pt) leituraDoZoom;
+        private string legendaDoZoom;
+        private GUIStyle estiloDoZoom;
         private sealed class CanalMini
         {
             internal readonly NavMeshPath Caminho = new();
@@ -906,7 +910,7 @@ namespace CostaLivre
             if (onMap && input.type == EventType.ScrollWheel)
             {
                 Vector3 before = projection.World(input.mousePosition);
-                zoom = Mathf.Clamp(zoom * Mathf.Exp(-input.delta.y * 0.08f), 0.90f, 12f);
+                zoom = Mathf.Clamp(zoom * Mathf.Exp(-input.delta.y * 0.08f), ZoomMinimo, ZoomMaximo);
                 pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
                 var updated = new Projection(mapCenter, size, pixelsPerMeter);
                 Vector3 after = updated.World(input.mousePosition);
@@ -935,7 +939,7 @@ namespace CostaLivre
                 }
                 if (comando.Zoom != 0)
                 {
-                    zoom = Mathf.Clamp(zoom * (1f + comando.Zoom), 0.90f, 12f);
+                    zoom = Mathf.Clamp(zoom * (1f + comando.Zoom), ZoomMinimo, ZoomMaximo);
                     pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
                 }
                 if (comando.Marcar)
@@ -1078,6 +1082,7 @@ namespace CostaLivre
                 DesenharLegenda(legend);
             DesenharControlesDoMapa(player, width, footer, toque, pixelsPerMeter);
             DesenharDicaDoMapa(width, footer, toque);
+            DesenharIndicadorDoZoom(width);
             GUI.matrix = previous;
         }
 
@@ -1099,9 +1104,9 @@ namespace CostaLivre
                 x += 204f;
             }
             if (Button(new Rect(x, y, 45, 43), "−", false))
-                zoom = Mathf.Max(.90f, zoom / 1.25f);
+                zoom = Mathf.Max(ZoomMinimo, zoom / 1.25f);
             if (Button(new Rect(x + 49, y, 45, 43), "+", false))
-                zoom = Mathf.Min(12f, zoom * 1.25f);
+                zoom = Mathf.Min(ZoomMaximo, zoom * 1.25f);
             if (Button(new Rect(x + 101, y, 140, 43), L("Center player", "Centralizar"), false))
             {
                 mapCenter = new Vector2(jogador.x, jogador.z);
@@ -1130,6 +1135,25 @@ namespace CostaLivre
             else
                 dica = L("Click: mark · Right-drag: pan · Scroll: zoom", "Clique: marcar · Arraste (dir.): mover · Roda: zoom");
             Label(new Rect(esquerda, y, direita - esquerda, 42), dica, small, Muted);
+        }
+
+        private void DesenharIndicadorDoZoom(float largura)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var leitura = (Decimos: Mathf.RoundToInt(zoom * 10f),
+                Limite: zoom <= ZoomMinimo ? -1 : zoom >= ZoomMaximo ? 1 : 0, Pt: Portuguese);
+            if (legendaDoZoom == null || leitura != leituraDoZoom)
+            {
+                leituraDoZoom = leitura;
+                string valor = (leitura.Decimos / 10f).ToString("0.0",
+                    System.Globalization.CultureInfo.GetCultureInfo(leitura.Pt ? "pt-BR" : "en-US"));
+                string limite = leitura.Limite < 0 ? L(" · Min", " · Mín.") :
+                    leitura.Limite > 0 ? L(" · Max", " · Máx.") : "";
+                legendaDoZoom = L("Map zoom ", "Zoom do mapa ") + valor + "×" + limite;
+            }
+            estiloDoZoom ??= new GUIStyle(small) { alignment = TextAnchor.MiddleRight };
+            Label(new Rect(537f, 57f, largura - 564f, 28f), legendaDoZoom, estiloDoZoom,
+                leitura.Limite == 0 ? Muted : Text);
         }
 
         private static (float Y, float Altura) FaixaDaLegenda(float alturaPainel, int linha, int linhas)

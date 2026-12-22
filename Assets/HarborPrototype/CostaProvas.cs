@@ -47,15 +47,18 @@ namespace CostaLivre
             internal bool Expirou { get; private set; }
             internal bool Completa => Tempo > 0f;
 
+            internal bool AtualizarPrazo(float agora)
+            {
+                if (!Completa && !Expirou && Largada >= 0f && agora > Largada + 240f)
+                    Expirou = true;
+                return Expirou;
+            }
+
             internal bool Avancar(Percurso prova, Vector3 posicao, float agora)
             {
                 if (Completa || Expirou || !prova.Valido)
                     return false;
-                if (Largada >= 0f && agora > Largada + 240f)
-                {
-                    Expirou = true;
-                    return false;
-                }
+                if (AtualizarPrazo(agora)) return false;
                 Vector3 distancia = prova.portoes[Proximo] - posicao;
                 float raio = Raio(prova.modo);
                 if (Mathf.Abs(distancia.y) > (prova.modo == Modo.Parkour ? .65f : 2f) ||
@@ -135,6 +138,8 @@ namespace CostaLivre
 
             internal void Atualizar(int id, Vector3 posicao, float agora) =>
                 ObterVolta(id)?.Avancar(Publicado, posicao, agora);
+
+            internal void AtualizarPrazo(int id, float agora) => ObterVolta(id)?.AtualizarPrazo(agora);
 
             internal void Cancelar(int id)
             {

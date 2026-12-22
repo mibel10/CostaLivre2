@@ -81,9 +81,14 @@ namespace CostaLivre
 
         private void AtualizarProvaLocal()
         {
-            if (!session.Online && criadorSolo.Publicado is { } prova && EmModoLocal(prova.modo) &&
-                !inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay)
-                criadorSolo.Atualizar(1, PosicaoDeProva(prova.modo), Time.unscaledTime);
+            if (session.Online || criadorSolo.Publicado == null) return;
+            var prova = criadorSolo.Publicado;
+            float agora = Time.unscaledTime;
+            if (EmModoLocal(prova.modo) && !inMenu && overlay == FieldOverlay.None &&
+                !pausedForFocus && !deathScreen.BlocksGameplay)
+                criadorSolo.Atualizar(1, PosicaoDeProva(prova.modo), agora);
+            else
+                criadorSolo.AtualizarPrazo(1, agora);
         }
 
         private Vector3 PosicaoDeProva(Modo modo) => modo switch

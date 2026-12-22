@@ -1059,6 +1059,41 @@ namespace CostaLivre
                 constrained || framePressure > .48f, pescando: pescando);
         }
 
+        internal CostaNpcReactions AlvoCalmoParaAceno(Vector3 pe,Vector3 frente,out int id,out int geracao)
+        {
+            id = geracao = 0;
+            if (mode != CostaCitizenSimulationMode.Solo) return null;
+            float melhor = float.PositiveInfinity;
+            CostaNpcReactions alvo = null;
+            foreach (BodySlot slot in bodies)
+            {
+                if (!PodeAcenar(slot)) continue;
+                var c = slot.Citizen;
+                Vector3 d = slot.Reactions.transform.position - pe;
+                float nota = CostaAcenoDaRua.DistanciaElegivel(d.x,d.y,d.z,frente.x,frente.z);
+                if (nota >= melhor) continue;
+                melhor = nota; id = c.Profile.Id; geracao = c.Generation; alvo = slot.Reactions;
+            }
+            return alvo;
+        }
+
+        internal bool MoradorRespondeAceno(int id,int geracao,out CostaNpcReactions pessoa)
+        {
+            pessoa = null;
+            if (mode != CostaCitizenSimulationMode.Solo || (uint)(id-1) >= (uint)citizens.Length) return false;
+            var c = citizens[id-1];
+            if (c.Generation != geracao || c.Slot < 0 || !PodeAcenar(bodies[c.Slot])) return false;
+            pessoa = bodies[c.Slot].Reactions;
+            return true;
+        }
+
+        private static bool PodeAcenar(BodySlot slot) => slot?.Citizen is Citizen c &&
+            c.Life.Alive && c.Conversa == null && CostaAcenoDaRua.Convidativo(c.Activity,c.Speed) &&
+            slot.Reactions != null && slot.Reactions.isActiveAndEnabled && slot.Reactions.Alive &&
+            !slot.Reactions.IsLaunched && !slot.Reactions.IsRecovering && !slot.Reactions.IsReplica &&
+            slot.Reactions.Character != null && slot.Reactions.Surrender == CostaNpcReactions.SurrenderState.None &&
+            !CostaVidaDaOrla.Pescando(c.Profile.Id,c.CenaLocal,c.Activity,c.Position.x,c.Position.z);
+
         public bool TryGetCitizen(int id, int generation, out CostaNpcReactions reactions)
         {
             reactions = null;

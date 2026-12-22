@@ -1873,6 +1873,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
@@ -1931,6 +1932,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
@@ -2044,6 +2046,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused) EncerrarAcenoDaRua();
             if (!focused) EncerrarChaveLocalizadora();
             if (!focused) RecolherAncoraDaMarina();
             if (!focused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
@@ -2111,6 +2114,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused) EncerrarAcenoDaRua();
             if (paused) EncerrarChaveLocalizadora();
             if (paused) RecolherAncoraDaMarina();
             if (paused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
@@ -4067,6 +4071,7 @@ namespace CostaLivre
             }
             if (vehicleMotion.Active)
                 return;
+            if (interaction && !recapturing && UsarAcenoDaRua()) return;
 
             if (car == null && carroDaManobra22 != null)
                 ObservarManobra22(null, 0f);
@@ -5339,6 +5344,7 @@ namespace CostaLivre
             else if (!online && pursuit && Time.deltaTime > 0f)
                 policeSystem?.PausarBusca(Time.deltaTime);
             CostaNpcReactions.ApresentarRespostas();
+            if (idAcenoAtivo != 0) ApresentarAcenoDaRua();
             int heat = session?.Online == true ? session.Local.wantedLevel : wantedLevel;
             if (cityMap != null)
             {
@@ -6831,6 +6837,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
@@ -8431,7 +8438,7 @@ namespace CostaLivre
             }
             if (!toque && !controle && Cursor.lockState != CursorLockMode.Locked)
                 return L("Click to capture the mouse", "Clique para capturar o mouse");
-            return "";
+            return DicaAcenoDaRua(position,use);
         }
     }
 }

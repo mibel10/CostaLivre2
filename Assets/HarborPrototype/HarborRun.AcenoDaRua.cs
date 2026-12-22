@@ -1,0 +1,91 @@
+using UnityEngine;
+using static CostaLivre.CostaText;
+using Aceno = CostaLivre.CostaAcenoDaRua;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private CostaNpcReactions pessoaSelecionadaParaAceno;
+        private int idAcenoCandidato, geracaoAcenoCandidato, idAcenoAtivo, geracaoAcenoAtivo;
+        private uint corpoAcenoAtivo;
+        private float procurarAcenoDepoisDe, inicioDoAceno, proximoAceno;
+        private int slotDoAceno, vidaAntesDoAceno;
+        private CostaLedger.Account contaDoAceno;
+
+        private bool ContextoAcenoDaRua => Lazer22Livre && grounded && !Sliding && !crouching &&
+            rollClock <= 0f && knockbackTimer <= 0f && !inMenu && car == null && !photoActive &&
+            !usandoJet && !pursuit && wantedLevel == 0 && !AberturaAtiva && !UsandoPlanoSolo &&
+            !trocandoSlot && !worldLoadFailed && !sentadoNoLargo && !petecaDosOficios.Ativa &&
+            arsenal?.Armed == false && jobs?.Account != null && groundVelocity.sqrMagnitude < .56f;
+
+        private bool LinhaParaAceno(Vector3 pe,CostaNpcReactions pessoa)
+        {
+            if (pessoa == null || !pessoa.isActiveAndEnabled || !pessoa.Alive) return false;
+            Vector3 destino = pessoa.transform.position;
+            return !Physics.Linecast(pe + Vector3.up * 1.32f,destino + Vector3.up * 1.30f,out var hit,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                hit.collider == pessoa.Hitbox || hit.transform == pessoa.transform ||
+                hit.transform.IsChildOf(pessoa.transform);
+        }
+
+        private CostaNpcReactions EscolherPessoaParaAceno(Vector3 p,bool confirmando)
+        {
+            if (livingWorld == null || !ContextoAcenoDaRua || idAcenoAtivo != 0 || Time.unscaledTime < proximoAceno)
+                return null;
+            Vector3 frente = playerModel.forward;
+            if (!confirmando && Time.unscaledTime < procurarAcenoDepoisDe)
+            {
+                CostaNpcReactions anterior = pessoaSelecionadaParaAceno;
+                if (anterior == null) return null;
+                Vector3 d = anterior.transform.position-p;
+                return float.IsFinite(Aceno.DistanciaElegivel(d.x,d.y,d.z,frente.x,frente.z)) ? anterior : null;
+            }
+            procurarAcenoDepoisDe = Time.unscaledTime + .22f;
+            pessoaSelecionadaParaAceno = livingWorld.AlvoCalmoParaAceno(p, frente, out idAcenoCandidato, out geracaoAcenoCandidato);
+            if (!LinhaParaAceno(p,pessoaSelecionadaParaAceno)) pessoaSelecionadaParaAceno = null;
+            return pessoaSelecionadaParaAceno;
+        }
+
+        private string DicaAcenoDaRua(Vector3 p,string usar) => EscolherPessoaParaAceno(p,false) == null ? "" :
+            textoConducao.Acao(usar,L("Wave hello","Cumprimentar"));
+
+        private bool UsarAcenoDaRua()
+        {
+            if (EscolherPessoaParaAceno(player.transform.position,true) is not CostaNpcReactions pessoa) return false;
+            idAcenoAtivo = idAcenoCandidato;
+            geracaoAcenoAtivo = geracaoAcenoCandidato;
+            corpoAcenoAtivo = pessoa.RevisaoDoCorpo;
+            contaDoAceno = jobs.Account;
+            slotDoAceno = CostaSlots.Atual;
+            vidaAntesDoAceno = encounter.Health;
+            inicioDoAceno = Time.unscaledTime;
+            proximoAceno = inicioDoAceno + Aceno.Espera;
+            return true;
+        }
+
+        private void ApresentarAcenoDaRua()
+        {
+            if (idAcenoAtivo == 0) return;
+            float tempo = Time.unscaledTime - inicioDoAceno;
+            if (!ContextoAcenoDaRua || tempo >= Aceno.Duracao + Aceno.Atraso || encounter.Health < vidaAntesDoAceno ||
+                !ReferenceEquals(contaDoAceno,jobs.Account) || CostaSlots.Atual != slotDoAceno ||
+                livingWorld == null || !livingWorld.MoradorRespondeAceno(idAcenoAtivo,geracaoAcenoAtivo,out var pessoa) ||
+                pessoa.RevisaoDoCorpo != corpoAcenoAtivo ||
+                (pessoa.transform.position - player.transform.position).sqrMagnitude > 3f*3f)
+            {
+                EncerrarAcenoDaRua();
+                return;
+            }
+            playerBody.AcenoDaRua(tempo / Aceno.Duracao);
+            pessoa.Character.AcenoDaRua((tempo-Aceno.Atraso) / Aceno.Duracao);
+        }
+
+        private void EncerrarAcenoDaRua()
+        {
+            idAcenoAtivo = 0;
+            pessoaSelecionadaParaAceno = null;
+            contaDoAceno = null;
+        }
+    }
+}

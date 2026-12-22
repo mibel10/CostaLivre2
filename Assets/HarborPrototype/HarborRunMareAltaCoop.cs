@@ -370,9 +370,10 @@ namespace CostaLivre
             mareAltaCaixa.fontSize = Mathf.Clamp(Mathf.RoundToInt(14f * escala), 12, 22);
             mareAltaTexto.fontSize = Mathf.Clamp(Mathf.RoundToInt(14f * escala), 12, 22);
             string titulo = v == null ? NomeMareAlta :
-                $"{v.missao + 1}/{CostaMareAltaMissoes.Count} · {v.Missao.Titulo} · " +
+                $"{v.missao + 1}/{CostaMareAltaMissoes.Count} · " +
                 (v.jogador == 0 ? L("Pilot", "Piloto") : L("Navigator", "Navegador")) +
-                (v.segundos > 0 ? $" · {v.segundos / 60}:{v.segundos % 60:00}" : "");
+                (v.segundos > 0 ? $" · {v.segundos / 60}:{v.segundos % 60:00}" : "") +
+                $" · {v.Missao.Titulo}";
             GUI.Box(r, titulo, mareAltaCaixa);
             GUI.Label(new Rect(r.x + 8f, r.y + 23f * escala, r.width - 16f, r.height - 25f * escala), corpo, mareAltaTexto);
             if (toque)

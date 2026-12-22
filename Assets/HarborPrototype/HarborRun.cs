@@ -870,7 +870,9 @@ namespace CostaLivre
                 ShowWorldNotice(L("Insufficient funds for Motel.", "Saldo insuficiente para o Motel."));
                 return;
             }
-            double horario = soloDaySeconds + 6d * 3600d;
+            bool escolherHora = CotarHorarioDaEstadia(out double horario, out int horaDeRetorno);
+            if (!escolherHora)
+                horario = soloDaySeconds + 6d * 3600d;
             if (!jobs.Ledger.RegistrarEstadia(acc, motelIdx, CostaMotels.StayPrice, encounter.MaximumHealth, MaxStamina, horario))
             {
                 ShowWorldNotice(L("Could not save the stay. Try again.", "Não foi possível salvar a estadia. Tente de novo."));
@@ -885,8 +887,10 @@ namespace CostaLivre
                 pursuit = wantedLevel > 0;
             }
             effects.Play(Cue.Reward, 0.35f);
-            ShowWorldNotice(L($"Rested at {CostaMotels.All[motelIdx].Name} (Full HP)",
-                $"Descansou em {CostaMotels.All[motelIdx].Name} (Vida cheia)"));
+            ShowWorldNotice(escolherHora
+                ? L($"Rested to {horaDeRetorno:00}:00 · Full HP", $"Descansou até {horaDeRetorno:00}:00 · Vida cheia")
+                : L($"Rested at {CostaMotels.All[motelIdx].Name} (Full HP)",
+                    $"Descansou em {CostaMotels.All[motelIdx].Name} (Vida cheia)"));
         }
 
         private void AtualizarImperioSolo()
@@ -1913,6 +1917,7 @@ namespace CostaLivre
             InterromperPtt();
             policeSystem?.DefinirSirenesSuspensas(true);
             effects?.PararVeiculo();
+            radio?.AjustarVolume(0f);
             vozFrete?.Parar();
             if (CostaLauncherSocial.ProfileUnavailable) return;
             OcultarNoiteDoMirante();
@@ -2065,6 +2070,7 @@ namespace CostaLivre
                 if (!photoActive) SuspenderLanterna();
                 policeSystem?.DefinirSirenesSuspensas(true);
                 urbanAudio?.PararSireneDaRua();
+                radio?.AjustarVolume(0f);
                 InterromperPtt();
                 vozFrete?.Pausar(true);
                 menu?.CancelarMedicaoInterrompida();
@@ -2138,6 +2144,7 @@ namespace CostaLivre
                 InterromperPtt();
                 policeSystem?.DefinirSirenesSuspensas(true);
                 effects?.PararVeiculo();
+                radio?.AjustarVolume(0f);
                 sedeDaOrla?.PararVentoDaVila();
                 urbanAudio?.Silenciar(imediato: true);
                 city?.Interiors?.SilenciarAmbiencia(imediato: true);
@@ -5365,6 +5372,7 @@ namespace CostaLivre
                 UpdatePursuit();
                 if (FalhaDaCampanhaAtiva)
                 {
+                    radio?.AjustarVolume(0f);
                     menu?.SuspenderFotografia(secondPlayer != null);
                     menu?.InterromperMedicaoEmAndamento();
                     return;
@@ -5394,8 +5402,10 @@ namespace CostaLivre
             ganhoDeFundo = CostaAudioMix.PriorizarFala(fala, Time.unscaledDeltaTime,
                 closeShot || overlay == FieldOverlay.Campaign || vozFrete?.Falando == true ||
                 vivoxVoice?.FalandoAgora == true);
-            radio?.AjustarVolume(ganhoDeFundo);
             bool gameplay = !quiet && !aplicativoSuspenso;
+            bool radioEmUso = gameplay && Application.isFocused && !closeShot && car != null &&
+                football == null && minigames?.BlocksWorld != true;
+            radio?.AjustarVolume(radioEmUso ? ganhoDeFundo : 0f);
             score.Update(CostaAudioMix.GanhoLocalDaMusica,
                 inMenu && !pauseMenu && !worldLoading && !aplicativoSuspenso && !pausedForFocus && Application.isFocused,
                 gameplay, encounter?.Combat == true);
@@ -5482,6 +5492,7 @@ namespace CostaLivre
 
         private void SilenciarAmbiencia()
         {
+            radio?.AjustarVolume(0f);
             policeSystem?.DefinirSirenesSuspensas(true);
             effects?.PararVeiculo();
             sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false, false);
@@ -8376,7 +8387,7 @@ namespace CostaLivre
             if (CanDeliverChopShop())
                 return textoConducao.Acao(use, L("Deliver to Chop Shop", "Entregar no Desmanche"));
             if (!session.Online && car == null && CostaMotels.FindNearby(position) >= 0)
-                return $"{use} {L("Motel Rest", "Descansar no Motel")} (${CostaMotels.StayPrice})";
+                return DicaDaEstadia(use);
             // Só neste desenho: a consulta do porta-malas já percorreu a frota e
             // o trânsito, mesmo se não encontrou nada. A interação real consulta de novo.
             bool consultouVeiculo = !session.Online && car == null;

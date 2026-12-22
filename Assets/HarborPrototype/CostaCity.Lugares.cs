@@ -224,11 +224,16 @@ namespace CostaLivre
             }
             const float comprimento = CostaLugares.Posto.ComprimentoVagaExterna;
             const float largura = CostaLugares.Posto.LarguraVagaExterna;
-            foreach (var v in patio.Externas)
+            for (int i = 0; i < patio.Externas.Length; i++)
             {
-                art.BatchDecoration(new(v.X,.022f,v.Z+largura*.5f),new(comprimento,.029f,.12f),LinenSign);
-                art.BatchDecoration(new(v.X,.022f,v.Z-largura*.5f),new(comprimento,.029f,.12f),LinenSign);
-                art.BatchDecoration(new(v.X-comprimento*.5f-.01f,.022f,v.Z),new(.14f,.029f,largura+.14f),Brass);
+                var v = patio.Externas[i];
+                bool bomba = i == 0;
+                Color filete = bomba ? VerdeDosPostos : LinenSign;
+                float espessura = bomba ? .14f : .12f;
+                art.BatchDecoration(new(v.X,.022f,v.Z+largura*.5f),new(comprimento,.029f,espessura),filete);
+                art.BatchDecoration(new(v.X,.022f,v.Z-largura*.5f),new(comprimento,.029f,espessura),filete);
+                art.BatchDecoration(new(v.X-comprimento*.5f-.01f,.022f,v.Z),new(.14f,.029f,largura+.14f),
+                    bomba ? VerdeDosPostos : Brass);
             }
             for (int i = 1; i < patio.Externas.Length; ++i)
             {
@@ -245,11 +250,13 @@ namespace CostaLivre
             MontarSinalizacaoVeicular(regiao, frente);
         }
 
+        private static readonly Color VerdeDosPostos = new(.53f, .76f, .38f);
+
         private void MontarSinalizacaoVeicular(int regiao, float frente)
         {
             Vector3 abastecimento = CostaPostosVeiculares.Ponto(regiao, false);
             Vector3 manutencao = CostaPostosVeiculares.Ponto(regiao, true);
-            var jade = new Color(.53f, .76f, .38f);
+            var jade = VerdeDosPostos;
             // Tudo fica no lote existente. A bomba não invade o envelope da
             // vaga e a arte não cria colisores/obstáculos no corredor central.
             float limite = CostaLugares.Posto.ComprimentoVagaExterna * .5f;

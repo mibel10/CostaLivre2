@@ -174,6 +174,14 @@ namespace CostaLivre
             haptics.Play(CostaHaptics.Cue.Thunder, .64f);
         }
 
+        private struct GotaDaLente
+        {
+            internal bool Valida;
+            internal float Agora, Volta, Idade, X, BaseY, Seno;
+        }
+
+        private GotaDaLente[] gotasDaLente;
+
         internal void DrawLens(float intensity, int preset, Rect? vista = null)
         {
             if (Event.current.type != EventType.Repaint || intensity < .62f || preset == 0)
@@ -203,16 +211,29 @@ namespace CostaLivre
             float scale = Mathf.Min(largura, altura) * .055f;
             if (vista.HasValue) GUI.BeginGroup(area);
             float intensidadeDaLente = Mathf.InverseLerp(.62f, 1f, intensity);
+            gotasDaLente ??= new GotaDaLente[12];
             for (int i = 0; i < count; i++)
             {
-                float cycle = now * (.33f + i * .019f) + i * .73f;
-                float age = Mathf.Repeat(cycle, 1f);
-                float volta = Mathf.Floor(cycle);
-                float x = Mathf.Repeat(i * .618f + volta * .392f + .072f, 1f);
-                float y = Mathf.Repeat(i * .315f + volta * .233f, .72f) + age * .23f;
-                float alpha = Mathf.Sin(age * Mathf.PI) * intensidadeDaLente * .32f;
+                ref var gota = ref gotasDaLente[i];
+                if (!gota.Valida || gota.Agora != now)
+                {
+                    float cycle = now * (.33f + i * .019f) + i * .73f;
+                    float volta = Mathf.Floor(cycle);
+                    if (!gota.Valida || gota.Volta != volta)
+                    {
+                        gota.X = Mathf.Repeat(i * .618f + volta * .392f + .072f, 1f);
+                        gota.BaseY = Mathf.Repeat(i * .315f + volta * .233f, .72f);
+                        gota.Volta = volta;
+                    }
+                    gota.Idade = Mathf.Repeat(cycle, 1f);
+                    gota.Seno = Mathf.Sin(gota.Idade * Mathf.PI);
+                    gota.Agora = now;
+                    gota.Valida = true;
+                }
+                float y = gota.BaseY + gota.Idade * .23f;
+                float alpha = gota.Seno * intensidadeDaLente * .32f;
                 GUI.color = new Color(1f, 1f, 1f, alpha);
-                GUI.DrawTexture(new Rect(x * largura, y * altura, scale, scale * (1f + age)), lensDrop);
+                GUI.DrawTexture(new Rect(gota.X * largura, y * altura, scale, scale * (1f + gota.Idade)), lensDrop);
             }
             if (vista.HasValue) GUI.EndGroup();
             GUI.color = previous;

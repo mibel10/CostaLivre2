@@ -64,7 +64,8 @@ namespace CostaLivre
                     L("Carry the parcel via the avenue or rooftops", "Leve a encomenda pela avenida ou pelos telhados"),
                 Fase.Transporte when !entrega.temEscolta => L("Your partner has the parcel", "Seu parceiro está com a encomenda"),
                 Fase.Transporte when entrega.pontosEscolta < CostaEntregaOrla.PontosEscolta.Length =>
-                    L($"Escort · checkpoint {entrega.pontosEscolta + 1}/2", $"Escolta · ponto {entrega.pontosEscolta + 1}/2"),
+                    L($"Escort · checkpoint {entrega.pontosEscolta + 1}/{CostaEntregaOrla.PontosEscolta.Length}",
+                        $"Escolta · ponto {entrega.pontosEscolta + 1}/{CostaEntregaOrla.PontosEscolta.Length}"),
                 Fase.Transporte => L("Meet your partner at the drop-off for the bonus", "Encontre seu parceiro na entrega para receber o bônus"),
                 Fase.Concluida when entrega.bonusEscolta => L("Completed with escort bonus", "Concluída com bônus de escolta"),
                 _ => L("Completed", "Concluída")
@@ -83,12 +84,14 @@ namespace CostaLivre
             {
                 if (entrega.fase == Fase.Convite && !entrega.participante &&
                     CostaEntregaOrla.Perto(posicao, CostaEntregaOrla.Coleta, 6f))
-                    return L("Waterfront delivery · Park to accept", "Entrega na orla · Estacione para aceitar");
+                    return L("Delivery · Step out to accept", "Entrega · Saia do veículo para aceitar");
                 if (entrega.portador == session.Local.id && CostaEntregaOrla.Perto(posicao, CostaEntregaOrla.Destino, 6f))
-                    return L("Park to hand over the parcel", "Estacione para deixar a encomenda");
+                    return L("Step out to deliver the parcel", "Saia do veículo para entregar");
                 return "";
             }
-            return AcaoEntregaOrla(posicao) switch
+            var acao = AcaoEntregaOrla(posicao);
+            if (acao.HasValue && !grounded) return L("Land before interacting", "Pouse no chão para interagir");
+            return acao switch
             {
                 Acao.Aceitar when entrega.inscritos > 0 => L($"{usar} Join the waterfront delivery", $"{usar} Participar da entrega na orla"),
                 Acao.Aceitar => L($"{usar} Accept waterfront delivery", $"{usar} Aceitar entrega na orla"),

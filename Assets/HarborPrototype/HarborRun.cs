@@ -5732,7 +5732,12 @@ namespace CostaLivre
             if (Time.unscaledTime < hitstopUntil)
                 Time.timeScale = CostaFeelConfig.HitStopEscala;
             else if (Time.timeScale != 1f && !inMenu && !juicePerseguicao.CamaraLentaAtiva)
-                Time.timeScale = 1f;
+                Time.timeScale = Time.unscaledTime < fimLentidaoDoMergulho &&
+                    !session.Online && secondPlayer == null && !menu.ReduzirMovimento &&
+                    overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay &&
+                    (Mathf.Approximately(Time.timeScale, .55f) ||
+                     Mathf.Approximately(Time.timeScale, CostaFeelConfig.HitStopEscala))
+                    ? .55f : 1f;
             afkActive = !session.Online && !inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay
                 && Time.unscaledTime - lastInputTime > 45f;
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
@@ -7072,6 +7077,7 @@ namespace CostaLivre
 
         private void BuyWorldFood(string item, int basePrice, int healAmount, float staminaBoost)
         {
+            if (ComprarPorcao(basePrice)) return;
             int price = CotarNaCidade(basePrice, 0);
             if (!TrySpendSolo(price))
                 return;
@@ -8411,7 +8417,7 @@ namespace CostaLivre
             {
                 var node = worldInteractive.FindNearby(position, car != null);
                 if (node != null)
-                    return worldInteractive.Prompt(node, use, InteriorHour,
+                    return PromptPorcao(node, use) ?? worldInteractive.Prompt(node, use, InteriorHour,
                         node.PrecoBase > 0 ? CotarNaCidade(node.PrecoBase, node.CategoriaPreco) : 0);
             }
             if (car != null)

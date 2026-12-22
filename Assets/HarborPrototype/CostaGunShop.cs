@@ -53,7 +53,9 @@ namespace CostaLivre
                     label, Paper);
                 string action = i == weapons.Slot ? L("Equipped", "Equipada") : owned ? L("Equip", "Equipar")
                     : confirmar(i) ? L("Confirm", "Confirmar") : L("Buy", "Comprar");
-                if (Button(new Rect(box.xMax - 147, y + 4, 121, 28), action, available && weapons.Slot != i))
+                // Comprar → Confirmar muda o rótulo, não o alvo do jogador.
+                if (Button(new Rect(box.xMax - 147, y + 4, 121, 28), action, available && weapons.Slot != i,
+                    focusId: 31000 + i))
                 {
                     if (owned || buy(i))
                         equip(i);
@@ -63,13 +65,13 @@ namespace CostaLivre
             GUI.matrix = previous;
         }
 
-        private bool Button(Rect bounds, string name, bool active)
+        private bool Button(Rect bounds, string name, bool active, int? focusId = null)
         {
             Fill(bounds, active ? Accent : Metal);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && active;
             button.normal.textColor = active ? Dark : Paper;
-            bool pressed = CostaUi.Button(bounds, name, button);
+            bool pressed = CostaUi.Button(bounds, name, button, focusId: focusId);
             GUI.enabled = enabled;
             return pressed;
         }

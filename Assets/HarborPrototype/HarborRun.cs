@@ -551,6 +551,7 @@ namespace CostaLivre
             MontarPlacaDaRegata();
             MontarPontosDaBandeja();
             MontarPlacaDoCarrilhao();
+            MontarPlacaDoDespacho();
             MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
@@ -1873,6 +1874,7 @@ namespace CostaLivre
             EncerrarRegata();
             EncerrarBandeja();
             EncerrarCarrilhao();
+            EncerrarDespacho();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1918,6 +1920,7 @@ namespace CostaLivre
             EncerrarRegata();
             EncerrarBandeja();
             EncerrarCarrilhao();
+            EncerrarDespacho();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -2999,6 +3002,7 @@ namespace CostaLivre
             AtualizarPipas();
             AtualizarBandejaDoMorro();
             AtualizarCarrilhao();
+            AtualizarDespacho();
             AtualizarEventosSantaLuz();
             AtualizarDomingoDaMare();
             AtualizarFeiraDoBeco();
@@ -3328,7 +3332,8 @@ namespace CostaLivre
                     FieldOverlay.Frete or FieldOverlay.Campaign or FieldOverlay.Bank or FieldOverlay.Workshop or
                     FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
                     FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares or FieldOverlay.Encontros or FieldOverlay.Profissoes or
-                    FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23 or FieldOverlay.Achados24 or FieldOverlay.Especiais;
+                    FieldOverlay.Criadores23 or FieldOverlay.Missoes23 or FieldOverlay.Corridas23 or FieldOverlay.Achados24 or FieldOverlay.Especiais or
+                    FieldOverlay.Shop or FieldOverlay.Fashion or FieldOverlay.Elevator;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu || mochilaAberta || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || mochilaAberta || painelNavegavel) && !onlineText && !menu.CapturingKey,
@@ -3788,6 +3793,7 @@ namespace CostaLivre
             if (interaction && TentarBoliche22()) return;
             if (interaction && TentarRegata()) return;
             if (interaction && UsarCarrilhao()) return;
+            if (interaction && UsarDespacho()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -6751,6 +6757,7 @@ namespace CostaLivre
             hud?.LimparAvisos();
             EncerrarBandeja();
             EncerrarCarrilhao();
+            EncerrarDespacho();
             EncerrarDuplaLocal();
             EncerrarMareAltaLocal();
             interiorNotice = "";
@@ -7757,6 +7764,7 @@ namespace CostaLivre
             else if (mototaxiDaMare.Ativo) objective = StatusMototaxi();
             else if (bandejaDoMorro.Ativa) objective = StatusDaBandeja();
             else if (carrilhaoDaBrisa.Ativo) objective = StatusDoCarrilhao();
+            else if (despachoDeCalado.Ativo) objective = StatusDoDespacho();
             else if (EventoSantaLuzAtivo) objective = StatusEventoSantaLuz();
             else if (BecoAtivo) objective = StatusDoBeco;
             else if (usandoJet)
@@ -8061,6 +8069,8 @@ namespace CostaLivre
             if (regata.Length > 0) return regata;
             string carrilhao = DicaCarrilhao(position, use);
             if (carrilhao.Length > 0) return carrilhao;
+            string despacho = DicaDespacho(position, use);
+            if (despacho.Length > 0) return despacho;
             string santaLuzViva = DicaEventoSantaLuz(use);
             if (santaLuzViva.Length != 0) return santaLuzViva;
             string pipa = DicaPipas(position, use);

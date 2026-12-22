@@ -1580,17 +1580,36 @@ namespace CostaLivre
                 PlayerPrefs.Save();
             }
             GUI.enabled = antes;
-            DesenharPreviaDaLegenda(x, y + 348);
+            DesenharPreviasAcessiveis(x, y + 348);
         }
 
-        private GUIStyle previaDeLegenda;
-        private void DesenharPreviaDaLegenda(float x, float y)
+        private GUIStyle previaDeLegenda, previaDeHud;
+
+        private static (int FonteHud, int FonteLegenda, float Medidor) MedidasDaPrevia(
+            bool tv, float escalaHud, float escalaLegenda) =>
+            ((int)Math.Round((tv ? 16f : 13f) * escalaHud),
+             (int)Math.Round(16f * escalaLegenda), 86f * escalaHud);
+
+        private void DesenharPreviasAcessiveis(float x, float y)
         {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            previaDeHud ??= new GUIStyle(label) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
             previaDeLegenda ??= new GUIStyle(label) { alignment = TextAnchor.MiddleCenter };
-            previaDeLegenda.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
-            Rect amostra = new(x, y, 588, 29);
-            Fill(amostra, Color.black);
-            Text(amostra, L("Subtitle size preview", "Prévia do tamanho da legenda"), previaDeLegenda, Color.white);
+            var amostra = MedidasDaPrevia(MenuXbox, CostaTvSettings.EscalaHud, CostaTvSettings.EscalaLegendas);
+            previaDeHud.fontSize = amostra.FonteHud;
+            previaDeLegenda.fontSize = amostra.FonteLegenda;
+            bool contraste = CostaTvSettings.ContrasteNaTv;
+            Rect hud = new(x, y, 250f, 29f);
+            Rect legendas = new(x + 258f, y, 330f, 29f);
+            Fill(hud, contraste ? Color.black : Rail);
+            Fill(legendas, Color.black);
+            Text(new Rect(x + 9f, y, 120f, hud.height), L("HP 75%", "Vida 75%"),
+                previaDeHud, contraste ? Color.white : Paper);
+            float barra = x + 129f;
+            Fill(new Rect(barra, y + 13f, amostra.Medidor, 3f), contraste ? Grey : Line);
+            Fill(new Rect(barra, y + 13f, amostra.Medidor * .75f, 3f), contraste ? Color.white : Espuma);
+            Text(legendas, L("“The ferry is here.”", "“A balsa chegou.”"), previaDeLegenda, Color.white);
         }
 
         private void ControleDePulso(float x, float y, string rotulo, string grupo, ref int nivel)

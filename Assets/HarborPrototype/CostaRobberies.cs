@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
@@ -71,6 +72,77 @@ namespace CostaLivre
             new(CostaEnderecos.Guiche(2), "Vice service counter", "Guichê automotivo de Vice", 7, 100, 6, 23, produtos: new[] { 0, 10 })
         };
 
+        private const float LimiteDoIndice = 1048576f;
+        private const float RaioDoBalcao = 2.05f, RaioDaSeguranca = 26f;
+        private const float CelulaDoBalcao = 8f, CelulaDaSeguranca = 32f;
+        private static readonly Dictionary<Vector2Int, List<int>> indiceBalcao =
+            Indexar(RaioDoBalcao, CelulaDoBalcao, Sites.Length);
+        private static readonly Dictionary<Vector2Int, List<int>> indiceSeguranca =
+            Indexar(RaioDaSeguranca, CelulaDaSeguranca, LegacySites);
+
+        private static int CelulaDeLoja(float n, float passo) => Mathf.FloorToInt(n / passo);
+
+        private static Dictionary<Vector2Int, List<int>> Indexar(float raio, float passo, int total)
+        {
+            var indice = new Dictionary<Vector2Int, List<int>>();
+            float margem = raio + 1f;
+            for (int i = 0; i < total; i++)
+            {
+                Vector3 p = Sites[i].Point;
+                if (!(Mathf.Abs(p.x) < LimiteDoIndice - margem && Mathf.Abs(p.z) < LimiteDoIndice - margem))
+                    return null;
+                int xmin = CelulaDeLoja(p.x - margem, passo), xmax = CelulaDeLoja(p.x + margem, passo);
+                int zmin = CelulaDeLoja(p.z - margem, passo), zmax = CelulaDeLoja(p.z + margem, passo);
+                for (int x = xmin; x <= xmax; x++)
+                for (int z = zmin; z <= zmax; z++)
+                {
+                    var chave = new Vector2Int(x, z);
+                    if (!indice.TryGetValue(chave, out var ids))
+                        indice.Add(chave, ids = new List<int>(4));
+                    // Ordem original: preserva a prioridade, inclusive empates.
+                    ids.Add(i);
+                }
+            }
+            return indice;
+        }
+
+        private readonly struct Candidatos
+        {
+            private readonly List<int> ids;
+            internal readonly int Total;
+            internal Candidatos(List<int> ids, int total) { this.ids = ids; Total = total; }
+            internal int this[int i] => ids == null ? i : ids[i];
+        }
+
+        private static Candidatos Locais(Vector3 posicao, bool seguranca)
+        {
+            var indice = seguranca ? indiceSeguranca : indiceBalcao;
+            if (indice == null) return new Candidatos(null, seguranca ? LegacySites : Sites.Length);
+            if (!(Mathf.Abs(posicao.x) < LimiteDoIndice && Mathf.Abs(posicao.z) < LimiteDoIndice))
+                return default;
+            float passo = seguranca ? CelulaDaSeguranca : CelulaDoBalcao;
+            return indice.TryGetValue(new Vector2Int(CelulaDeLoja(posicao.x, passo),
+                CelulaDeLoja(posicao.z, passo)), out var ids) ? new Candidatos(ids, ids.Count) : default;
+        }
+
+        internal static int SegurancaMaisProxima(Vector3 posicao)
+        {
+            float menor = RaioDaSeguranca * RaioDaSeguranca;
+            int local = -1;
+            var candidatos = Locais(posicao, true);
+            for (int n = 0; n < candidatos.Total; n++)
+            {
+                int i = candidatos[n];
+                float distancia = (Sites[i].Point - posicao).sqrMagnitude;
+                if (distancia < menor)
+                {
+                    menor = distancia;
+                    local = i;
+                }
+            }
+            return local;
+        }
+
         private static Site ComercioDeRua(CostaLugares.Comercio c, string en, string pt,
             int coleta, int reposicao, int[] produtos) =>
             new(CostaEnderecos.Balcao(c), en, pt, coleta, reposicao, c.Abre, c.Fecha, produtos: produtos);
@@ -78,9 +150,12 @@ namespace CostaLivre
         internal static int PertoDoBalcao(Vector3 posicao, bool incluirLegados)
         {
             int local = -1;
-            float menor = 2.05f * 2.05f;
-            for (int i = incluirLegados ? 0 : LegacySites; i < Sites.Length; i++)
+            float menor = RaioDoBalcao * RaioDoBalcao;
+            var candidatos = Locais(posicao, false);
+            for (int n = 0; n < candidatos.Total; n++)
             {
+                int i = candidatos[n];
+                if (!incluirLegados && i < LegacySites) continue;
                 float distancia = (posicao - Sites[i].Point).sqrMagnitude;
                 if (distancia <= menor)
                 {
@@ -233,9 +308,14 @@ namespace CostaLivre
 
         internal int Nearby(Vector3 position)
         {
-            for (int i = 0; i < LegacySites; i++)
-                if ((position - Sites[i].Point).sqrMagnitude <= 2.05f * 2.05f)
+            var candidatos = Locais(position, false);
+            for (int n = 0; n < candidatos.Total; n++)
+            {
+                int i = candidatos[n];
+                if (i >= LegacySites) break;
+                if ((position - Sites[i].Point).sqrMagnitude <= RaioDoBalcao * RaioDoBalcao)
                     return i;
+            }
             return -1;
         }
 

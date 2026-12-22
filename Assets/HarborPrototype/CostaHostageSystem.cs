@@ -28,7 +28,6 @@ namespace CostaLivre
         }
 
         private const int NpcsPerSite = 3;
-        private const float ActiveRadius = 26f;
         private const float AimRange = 11.5f;
         private const float GazeLossGrace = 3.5f;
         private const float WarningShotRadius = 15.5f;
@@ -254,17 +253,7 @@ namespace CostaLivre
         {
             if (online)
                 return;
-            float bestDistSq = ActiveRadius * ActiveRadius;
-            int nearest = -1;
-            for (int s = 0; s < CostaRobberies.LegacySites; s++)
-            {
-                float dSq = (CostaRobberies.Sites[s].Point - playerPos).sqrMagnitude;
-                if (dSq < bestDistSq)
-                {
-                    bestDistSq = dSq;
-                    nearest = s;
-                }
-            }
+            int nearest = CostaRobberies.SegurancaMaisProxima(playerPos);
 
             if (activeSite != nearest)
             {

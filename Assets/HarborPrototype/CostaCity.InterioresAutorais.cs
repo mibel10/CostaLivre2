@@ -67,9 +67,16 @@ namespace CostaLivre
                 {
                     float y = .52f + prateleira * .52f;
                     art.BatchDecoration(g+new Vector3(-lado*.54f,y,0), new(.28f,.10f,4.16f), MadeiraDosInteriores);
-                    for (int n = 0; n < (RuaLeve ? 3 : 6); n++)
-                        art.BatchDecoration(g+new Vector3(-lado*.55f,y+.20f,(n+.5f)*4f/(RuaLeve?3:6)-2f),
-                            new(.32f,.26f,.42f), feira[(prateleira+n)%4]);
+                    int produtos = RuaLeve ? 3 : 6;
+                    for (int n = 0; n < produtos; n++)
+                    {
+                        // Caixas baixas, pacotes altos e latas largas, apoiados na prateleira.
+                        int tipo = (prateleira + n) % 3;
+                        Vector3 volume = tipo == 0 ? new(.28f, .184f, .56f) :
+                            tipo == 1 ? new(.22f, .285f, .29f) : new(.26f, .23f, .43f);
+                        art.BatchDecoration(g + new Vector3(-lado * .54f, y + .049f + volume.y * .5f,
+                            (n + .5f) * 4f / produtos - 2f), volume, feira[(prateleira + n) % 4]);
+                    }
                 }
                 art.Sign(lado < 0 ? "HORTIFRÚTI" : "PEIXARIA • GELO",
                     ilha+new Vector3(0,1.30f,-1.79f),.122f,LinenSign);

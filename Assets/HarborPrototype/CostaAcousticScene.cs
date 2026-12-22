@@ -72,7 +72,12 @@ namespace CostaLivre
         // reconstruir a largura) inclusive nas emendas entre dois pisos.
         private readonly List<(float X0, float X1, float Z0, float Z1, float Topo, Floor Piso)> pisos = new();
         private const int PisosPorBloco = 8;
-        private readonly List<ulong> blocosDePisos = new();
+        private struct BlocoDePisos
+        {
+            internal ulong Xz;
+            internal float TopoMin, TopoMax;
+        }
+        private readonly List<BlocoDePisos> blocosDePisos = new();
         private readonly HashSet<Collider> asphalt = new();
         private readonly Dictionary<PhysicsMaterial, Floor?> materialFloors = new();
 
@@ -123,8 +128,23 @@ namespace CostaLivre
         {
             Vector3 min = bounds.min, max = bounds.max;
             int bloco = pisos.Count / PisosPorBloco;
-            if (bloco == blocosDePisos.Count) blocosDePisos.Add(0UL);
-            blocosDePisos[bloco] |= Cobertura(min.x, max.x) | ((ulong)Cobertura(min.z, max.z) << 32);
+            if (bloco == blocosDePisos.Count)
+                blocosDePisos.Add(new BlocoDePisos { TopoMin = float.PositiveInfinity, TopoMax = float.NegativeInfinity });
+            BlocoDePisos faixa = blocosDePisos[bloco];
+            faixa.Xz |= Cobertura(min.x, max.x) | ((ulong)Cobertura(min.z, max.z) << 32);
+            // Uma altura inválida nunca permite descartar o bloco: preserve
+            // as comparações do teste original até para dados não finitos.
+            if (float.IsNaN(max.y))
+            {
+                faixa.TopoMin = float.NegativeInfinity;
+                faixa.TopoMax = float.PositiveInfinity;
+            }
+            else
+            {
+                if (max.y < faixa.TopoMin) faixa.TopoMin = max.y;
+                if (max.y > faixa.TopoMax) faixa.TopoMax = max.y;
+            }
+            blocosDePisos[bloco] = faixa;
             pisos.Add((min.x, max.x, min.z, max.z, max.y, floor));
             if (floor != Floor.Grass) return;
             // Nos canteiros compridos, distribuir focos fixos em vez de
@@ -147,16 +167,17 @@ namespace CostaLivre
 
         internal Floor AcabamentoDaRoda(Vector3 contato, Floor piso)
         {
-            float topo = contato.y - .005f;
+            float topo = contato.y - .005f, teto = contato.y + .13f;
             ulong mascara = Mascara(contato);
             for (int b = 0; b < blocosDePisos.Count; ++b)
             {
-                if ((blocosDePisos[b] & mascara) != mascara) continue;
+                BlocoDePisos faixa = blocosDePisos[b];
+                if ((faixa.Xz & mascara) != mascara || faixa.TopoMax < topo || faixa.TopoMin > teto) continue;
                 int fim = Mathf.Min((b + 1) * PisosPorBloco, pisos.Count);
                 for (int i = b * PisosPorBloco; i < fim; ++i)
                 {
                     var p = pisos[i];
-                    if (p.Topo < topo || p.Topo > contato.y + .13f || contato.x < p.X0 ||
+                    if (p.Topo < topo || p.Topo > teto || contato.x < p.X0 ||
                         contato.x > p.X1 || contato.z < p.Z0 || contato.z > p.Z1)
                         continue;
                     topo = p.Topo;
@@ -193,15 +214,19 @@ namespace CostaLivre
             // depois de outro acabamento ter alterado a altura do passo.
             float apoio = point.y;
             float highest = supported ? apoio - .005f : feet.y - .50f;
+            float tetoSeco = feet.y + .18f, tetoDaAgua = feet.y + .27f;
             ulong mascara = Mascara(feet);
             for (int b = 0; b < blocosDePisos.Count; ++b)
             {
-                if ((blocosDePisos[b] & mascara) != mascara) continue;
+                BlocoDePisos faixa = blocosDePisos[b];
+                // Use a margem maior da água só na triagem. O predicado
+                // exato ainda decide o piso e o desempate por ordem de criação.
+                if ((faixa.Xz & mascara) != mascara || faixa.TopoMax < highest || faixa.TopoMin > tetoDaAgua) continue;
                 int fim = Mathf.Min((b + 1) * PisosPorBloco, pisos.Count);
                 for (int i = b * PisosPorBloco; i < fim; ++i)
                 {
                     var p = pisos[i];
-                    if (p.Topo < highest || p.Topo > feet.y + (p.Piso == Floor.Water ? .27f : .18f) ||
+                    if (p.Topo < highest || p.Topo > (p.Piso == Floor.Water ? tetoDaAgua : tetoSeco) ||
                         (p.Piso == Floor.Water && (!supported || p.Topo - apoio > .27f)))
                         continue;
                     if (feet.x >= p.X0 && feet.x <= p.X1 && feet.z >= p.Z0 && feet.z <= p.Z1)

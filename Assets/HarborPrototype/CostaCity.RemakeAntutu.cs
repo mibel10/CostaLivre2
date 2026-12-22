@@ -65,8 +65,13 @@ namespace CostaLivre
                     CostaAntutuRemake.LuzQuente);
                 int ripas = leve ? 4 : 8;
                 for (int f = 0; f < ripas; f++)
-                    art.BatchDecoration(marquise + new Vector3(0,-.14f,-1.55f + 3.10f * f/(ripas-1)),
-                        new(3.77f,.075f,.124f), CostaAntutuRemake.Bronze, fine: !leve);
+                {
+                    float dz = -1.55f + 3.10f*f/(ripas-1);
+                    // As nervuras entram na chapa e ganham perfil mais fundo nas extremidades.
+                    float altura = .093f+.093f*Mathf.Abs(dz)/1.55f;
+                    art.BatchDecoration(marquise + new Vector3(0,-.082f-altura*.5f,dz),
+                        new(3.77f,altura,.124f), CostaAntutuRemake.Bronze, fine: !leve);
+                }
             }
             var portal = new Vector3(caminho.x,2.98f,z-31.54f);
             art.BatchDecoration(portal,new(3.22f,.40f,.151f),CostaAntutuRemake.Estrutura);

@@ -1534,9 +1534,11 @@ namespace CostaLivre
                 if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, steering,
                     distance + CostaContatoDaRua.Margem, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
-                    CostaNpcReactions hitNpc = ResolveNpcReactions(hit.collider);
-                    CostaKnockdownProp knockdown = hitNpc == null ? hit.collider.GetComponentInParent<CostaKnockdownProp>() : null;
-                    bool atravessavel = acrobacias && CostaRampas.EhRampa(hit.collider);
+                    Collider primeiroColisor = hit.collider;
+                    CostaNpcReactions hitNpc = ResolveNpcReactions(primeiroColisor);
+                    CostaKnockdownProp knockdown = hitNpc == null && velocidadeDeEntrada >= 4.2f
+                        ? primeiroColisor.GetComponentInParent<CostaKnockdownProp>() : null;
+                    bool atravessavel = acrobacias && CostaRampas.EhRampa(primeiroColisor);
                     if (hitNpc != null && Speed >= 3.2f)
                     {
                         atravessavel = true;

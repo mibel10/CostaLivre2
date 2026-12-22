@@ -295,3 +295,24 @@ foreach (var (tv, limite, x, fim, largura) in new[] {
 Verificar(CostaDiagnosticoHud.Posicao(false, false, 720, 100, 12, 110, 140) == default,
     "recorte transitório não invade a região de interação");
 Console.WriteLine($"HUD de diagnóstico: {total - inicioDoHud} verificações; {alocacoes} B em 50.000 leituras da mesma janela (.NET).");
+
+int inicioIndicador = total;
+var indicador = new CostaIndicadorDeDano();
+Verificar(indicador.Alfa(0, 1f) == 0f, "indicador vazio");
+indicador.Registrar(0f, 0f, 0f, 0f, 0f, 1f, 1f);
+Verificar(indicador.Alfa(0, 1f) == 0f, "origem igual à câmera é ignorada");
+indicador.Registrar(0f, 5f, 0f, 0f, 0f, 1f, 1f);
+Verificar(Math.Abs(indicador.Angulo(0) - 0f) < .01f && indicador.Alfa(0, 1.5f) == 1f, "dano à frente");
+indicador.Registrar(5f, 0f, 0f, 0f, 0f, 1f, 1.1f);
+Verificar(Math.Abs(indicador.Angulo(1) - 90f) < .01f, "dano à direita");
+indicador.Registrar(-5f, 0f, 0f, 0f, 0f, 1f, 1.2f);
+Verificar(Math.Abs(indicador.Angulo(2) + 90f) < .01f, "dano à esquerda");
+indicador.Registrar(0f, -5f, 0f, 0f, 0f, 1f, 1.3f);
+Verificar(Math.Abs(Math.Abs(indicador.Angulo(3)) - 180f) < .01f, "dano atrás");
+float meioFade = indicador.Alfa(0, 1.8f);
+Verificar(meioFade > .4f && meioFade < .6f && indicador.Alfa(0, 2.0f) == 0f, "fade e expiração em 1,0 s");
+indicador.Registrar(3f, 4f, 0f, 0f, 0f, 1f, 1.4f);
+Verificar(Math.Abs(indicador.Angulo(0) - 36.87f) < .2f, "quinta entrada substitui a mais antiga");
+indicador.Registrar(3.1f, 3.9f, 0f, 0f, 0f, 1f, 1.9f);
+Verificar(indicador.Alfa(0, 2.4f) == 1f && indicador.Alfa(0, 2.91f) == 0f, "mesma direção renova sem duplicar");
+Console.WriteLine($"Indicador de dano: {total - inicioIndicador} verificações OK.");

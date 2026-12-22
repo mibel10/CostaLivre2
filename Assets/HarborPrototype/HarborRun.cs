@@ -203,6 +203,8 @@ namespace CostaLivre
         private bool saidaDaSalaNoToast;
         private GUIStyle socialToastStyle;
         private float hurtPulse;
+        private float ladoDoImpulso;
+        private readonly CostaIndicadorDeDano indicadorDeDano = new();
         private HarborWeather.Conditions worldWeather;
         private CostaCitizenWeather climaDosMoradores;
         private CostaMotofreteDaOrla motofreteDaOrla;
@@ -2645,7 +2647,8 @@ namespace CostaLivre
                 // combate. Hosts antigos mantêm a resposta anterior.
                 if(harm.Fonte is CostaSession.FonteDanoSala.Desconhecida or CostaSession.FonteDanoSala.Combate or CostaSession.FonteDanoSala.Campanha)
                     score.Combat();
-                CameraKick(Mathf.Lerp(.15f, .68f, Mathf.Clamp01(harm.Amount / 60f)));
+                CameraKickDe(harm.Source, Mathf.Lerp(.15f, .68f, Mathf.Clamp01(harm.Amount / 60f)));
+                RegistrarDanoDirecional(harm.Source);
                 hurtPulse = Mathf.Clamp01(hurtPulse + Mathf.Lerp(0.28f, 0.72f, harm.Amount / 55f));
                 haptics.Play(CostaHaptics.Cue.Impact, Mathf.Lerp(0.3f, 0.85f, harm.Amount / 55f));
             }
@@ -5305,7 +5308,8 @@ namespace CostaLivre
                 effects.CombatFeedback(source, campaignRunner.DamageTaken);
                 GestureAt(HarborCharacter.Gesture.Impact, source);
                 impactStrength = Mathf.Clamp01(campaignRunner.DamageTaken / 24f);
-                CameraKick(Mathf.Lerp(.15f, .58f, impactStrength));
+                CameraKickDe(source, Mathf.Lerp(.15f, .58f, impactStrength));
+                RegistrarDanoDirecional(source);
                 if (!session.Online)
                     encounter.TakeDamage(campaignRunner.DamageTaken,FonteDanoSolo.Campanha);
             }
@@ -5368,7 +5372,8 @@ namespace CostaLivre
                     {
                         GestureAt(HarborCharacter.Gesture.Impact, source);
                         impactStrength = Mathf.Clamp01(encounter.DamageTaken / 24f);
-                        CameraKick(Mathf.Lerp(.15f, .60f, impactStrength));
+                        CameraKickDe(source, Mathf.Lerp(.15f, .60f, impactStrength));
+                        RegistrarDanoDirecional(source);
                     }
                 }
                 if (encounter.BreachFlash.HasValue)
@@ -6320,10 +6325,13 @@ namespace CostaLivre
 
             float blastImpulse = effects?.ConsumeExplosionImpulse() ?? 0f;
             cameraImpulse = snap ? 0f : Mathf.Max(blastImpulse, Mathf.MoveTowards(cameraImpulse, 0f, dt * 2.4f));
+            if (snap || cameraImpulse <= 0f)
+                ladoDoImpulso = 0f;
             float amplitude = menu.ReduzirMovimento ? 0f :
                 cameraImpulse * cameraImpulse * menu.CameraShake * (aiming ? .027f : driving ? .046f : .105f);
             float clock = Time.unscaledTime;
             cameraOffset += new Vector3(Mathf.Sin(clock * 59f), Mathf.Sin(clock * 43f + 1f), 0) * amplitude;
+            cameraOffset.x += -ladoDoImpulso * amplitude * 1.6f;
             Vector3 offset = rotation * cameraOffset + cameraLead;
             float distance = offset.magnitude;
             Vector3 direction = offset / Mathf.Max(distance, 0.001f);
@@ -6891,6 +6899,25 @@ namespace CostaLivre
 
         private void CameraKick(float strength) => cameraImpulse = Mathf.Max(cameraImpulse, Mathf.Clamp01(strength));
 
+        private void CameraKickDe(Vector3 origem, float forca)
+        {
+            CameraKick(forca);
+            if (followCamera == null) return;
+            Transform cam = followCamera.transform;
+            Vector3 delta = origem - cam.position;
+            if (delta.sqrMagnitude > 1e-6f)
+                ladoDoImpulso = Mathf.Clamp(Vector3.Dot(cam.right, delta.normalized), -1f, 1f);
+        }
+
+        private void RegistrarDanoDirecional(Vector3 origem)
+        {
+            if (followCamera == null) return;
+            Transform cam = followCamera.transform;
+            Vector3 pos = cam.position;
+            Vector3 fwd = cam.forward;
+            indicadorDeDano.Registrar(origem.x, origem.z, pos.x, pos.z, fwd.x, fwd.z, Time.unscaledTime);
+        }
+
         private void ResizeController(float height)
         {
             player.height = height;
@@ -7064,7 +7091,7 @@ namespace CostaLivre
                 arsenal.ShowBlock();
             else
                 arsenal.ShowHit(visual == CostaSession.ResultadoDisparo.Legado ? kill : visual == CostaSession.ResultadoDisparo.Baixa);
-            if (!session.Online && CostaFeelConfig.HitStopAtivo && !menu.ReduzirMovimento &&
+            if (!session.Online && secondPlayer == null && CostaFeelConfig.HitStopAtivo && !menu.ReduzirMovimento &&
                 visual != CostaSession.ResultadoDisparo.Bloqueio &&
                 (kill || arsenal.Slot == HarborArsenal.Knife) &&
                 Time.unscaledTime - lastHitStopAt >= CostaFeelConfig.HitStopIntervaloMin)
@@ -7192,8 +7219,10 @@ namespace CostaLivre
             else if (policeSystem.DamageThisFrame > 0 && !EsquivaProtegida)
             {
                 encounter.TakeDamage(policeSystem.DamageThisFrame,FonteDanoSolo.Patrulha);
-                effects.CombatFeedback(policeSystem.DamageSource ?? player.transform.position, policeSystem.DamageThisFrame);
-                CameraKick(Mathf.Clamp01(policeSystem.DamageThisFrame / 22f) * 0.45f);
+                Vector3 origemPolicia = policeSystem.DamageSource ?? player.transform.position;
+                effects.CombatFeedback(origemPolicia, policeSystem.DamageThisFrame);
+                CameraKickDe(origemPolicia, Mathf.Clamp01(policeSystem.DamageThisFrame / 22f) * 0.45f);
+                RegistrarDanoDirecional(origemPolicia);
                 GestureAt(HarborCharacter.Gesture.Impact, policeSystem.DamageSource ?? default);
                 impactStrength = Mathf.Clamp01(policeSystem.DamageThisFrame / 24f);
                 if (encounter.Health <= 0)
@@ -7247,8 +7276,10 @@ namespace CostaLivre
             if (territories.DamageThisFrame > 0 && !EsquivaProtegida)
             {
                 encounter.TakeDamage(territories.DamageThisFrame,FonteDanoSolo.Bairro);
-                effects.CombatFeedback(territories.DamageSource ?? player.transform.position, territories.DamageThisFrame);
-                CameraKick(Mathf.Clamp01(territories.DamageThisFrame / 22f) * 0.4f);
+                Vector3 origemBairro = territories.DamageSource ?? player.transform.position;
+                effects.CombatFeedback(origemBairro, territories.DamageThisFrame);
+                CameraKickDe(origemBairro, Mathf.Clamp01(territories.DamageThisFrame / 22f) * 0.4f);
+                RegistrarDanoDirecional(origemBairro);
                 GestureAt(HarborCharacter.Gesture.Impact, territories.DamageSource ?? default);
                 impactStrength = Mathf.Clamp01(territories.DamageThisFrame / 24f);
                 if (encounter.Health <= 0)
@@ -8102,6 +8133,7 @@ namespace CostaLivre
                     }
                 }
                 DrawHurtVignette();
+                DesenharIndicadorDeDano();
                 if (policeSystem != null && CostaJuicePerseguicao.DeveDesenharOverlay(wantedLevel))
                     juicePerseguicao.DesenharOverlay(wantedLevel,
                         policeSystem.DistanciaViaturaMaisProxima(player.transform.position));
@@ -8210,6 +8242,35 @@ namespace CostaLivre
             GUI.DrawTexture(new Rect(0, border, border, h - border * 2f), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(w - border, border, border, h - border * 2f), Texture2D.whiteTexture);
             GUI.color = old;
+        }
+
+        private void DesenharIndicadorDeDano()
+        {
+            if (followCamera == null || Event.current.type != EventType.Repaint)
+                return;
+            float agora = Time.unscaledTime;
+            Rect px = followCamera.pixelRect;
+            Rect area = new Rect(px.x, Screen.height - px.yMax, px.width, px.height);
+            Vector2 centro = area.center;
+            float menor = Mathf.Min(area.width, area.height);
+            float largura = menor * 0.06f;
+            float altura = menor * 0.008f;
+            float raio = menor * 0.22f;
+            float ganho = CostaTvSettings.ReduzirClaroes ? .45f : .8f;
+            Matrix4x4 matrizAnterior = GUI.matrix;
+            Color corAnterior = GUI.color;
+            for (int i = 0; i < CostaIndicadorDeDano.Capacidade; i++)
+            {
+                float alfa = indicadorDeDano.Alfa(i, agora);
+                if (alfa <= .005f) continue;
+                GUI.matrix = matrizAnterior;
+                GUIUtility.RotateAroundPivot(indicadorDeDano.Angulo(i), centro);
+                GUI.color = new Color(0.95f, 0.25f, 0.2f, alfa * ganho);
+                GUI.DrawTexture(new Rect(centro.x - largura * .5f, centro.y - raio - altura * .5f, largura, altura),
+                    Texture2D.whiteTexture);
+            }
+            GUI.matrix = matrizAnterior;
+            GUI.color = corAnterior;
         }
 
         private void DrawSocialToast()

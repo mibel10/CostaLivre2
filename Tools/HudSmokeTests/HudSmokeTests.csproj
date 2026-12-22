@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaControlesHud.cs" Link="CostaControlesHud.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaDiagnosticoHud.cs" Link="CostaDiagnosticoHud.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaIndicadorDeDano.cs" Link="CostaIndicadorDeDano.cs" />
   </ItemGroup>
 </Project>

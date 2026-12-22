@@ -166,10 +166,15 @@ namespace CostaLivre
             CostaParkourCourses.Course course = CostaParkourCourses.All[soloParkourCity];
             float elapsed = Time.time - soloParkourStarted;
             Vector3 point = player.transform.position;
-            if (!CostaTreinoDeTelhados.PodeContinuar(treinoDeTelhados,course.InCourse(point),elapsed,CostaParkourCourses.Duration))
+            bool dentroDoPercurso = course.InCourse(point);
+            if (!CostaTreinoDeTelhados.PodeContinuar(treinoDeTelhados, dentroDoPercurso, elapsed, CostaParkourCourses.Duration))
             {
                 soloParkourCity = -1;
-                ShowWorldNotice(L("Route ended · Return to the start to retry", "Percurso encerrado · Volte à largada para tentar de novo"));
+                ShowWorldNotice(!dentroDoPercurso
+                    ? L("Off course · Return to the start", "Saiu do percurso · Volte à largada")
+                    : float.IsFinite(elapsed) && elapsed >= CostaParkourCourses.Duration
+                        ? L("Time up · Return to the start", "Tempo esgotado · Volte à largada")
+                        : L("Route ended · Return to the start", "Percurso encerrado · Volte à largada"));
                 return;
             }
             if (!grounded || !course.Reached(soloParkourGate, point))

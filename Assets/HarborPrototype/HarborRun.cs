@@ -548,6 +548,7 @@ namespace CostaLivre
             city = new CostaCity(harbor, transform);
             MontarEntradaFutebol22();
             MontarPlacaDasPipas();
+            MontarMarcaDoAviao();
             MontarPlacaDaRegata();
             MontarPontosDaBandeja();
             MontarPetecaDosOficios();
@@ -1426,8 +1427,12 @@ namespace CostaLivre
             bool restored = !session.Online && !harborJob && !skipCheckpointOnStart &&
                 (RestaurarUltimoFrete(retomarSalvo: true) || RestoreAutoCheckpoint());
             skipCheckpointOnStart = false;
-            if (!session.Online && !restored)
-                ResetRun();
+            if (!session.Online)
+            {
+                if (!restored) ResetRun();
+                // Tentar de novo usa a câmera do checkpoint ou da chegada, não a da pausa.
+                pauseViewStored = false;
+            }
             enteredRun = true;
             ResumeRun(restored);
         }
@@ -1880,6 +1885,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarAviaoDasFitas();
             ApagarLanternaDeBolso();
             EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
@@ -1941,6 +1947,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            if (malhaDoAviao != null) Destroy(malhaDoAviao);
             ApagarLanternaDeBolso();
             EncerrarAcenoDaRua();
             EncerrarChaveLocalizadora();
@@ -3078,6 +3085,7 @@ namespace CostaLivre
             AtualizarCircuito31();
             AtualizarMototaxi();
             AtualizarPipas();
+            AtualizarAviaoDasFitas();
             AtualizarBandejaDoMorro();
             AtualizarCarrilhao();
             AtualizarDespacho();
@@ -3899,6 +3907,7 @@ namespace CostaLivre
             if (interaction && UsarCircuito31()) return;
             if (interaction && UsarMototaxi()) return;
             if (interaction && UsarPipas()) return;
+            if (interaction && UsarAviaoDasFitas()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && UsarShowroomUltra()) return;
@@ -6916,6 +6925,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarAviaoDasFitas();
             LimparPontoDeVolta();
             ApagarLanternaDeBolso();
             portaDoEntreposto.PedirFechar();
@@ -8265,6 +8275,8 @@ namespace CostaLivre
             if (despacho.Length > 0) return despacho;
             string santaLuzViva = DicaEventoSantaLuz(use);
             if (santaLuzViva.Length != 0) return santaLuzViva;
+            string aviao = DicaDoAviao(position, use);
+            if (aviao.Length > 0) return aviao;
             string pipa = DicaPipas(position, use);
             if (pipa.Length != 0) return pipa;
             string bandeja = DicaBandeja(position, use);

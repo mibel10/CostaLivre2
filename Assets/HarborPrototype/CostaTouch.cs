@@ -12,6 +12,7 @@ namespace CostaLivre
     /// </summary>
     internal sealed class CostaTouch
     {
+        private CostaControlesHud.AmostraAnalogica analogoDaVista;
         internal enum Control
         {
             Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster, Accelerate, Reverse
@@ -393,7 +394,7 @@ namespace CostaLivre
                         Vector2 p = PontoDoRecorte(finger.position.ReadValue());
                         Rect area = Bounds(button, driving && !navegando && !retry);
                         float travel = area.width * .32f;
-                        var eixo = CostaControlesHud.Analogo(p.x - area.center.x, area.center.y - p.y,
+                        var eixo = analogoDaVista.Ler(p.x - area.center.x, area.center.y - p.y,
                             travel, driving || navegando, ZonaAPe);
                         Move = new Vector2(eixo.X, eixo.Y);
                         stickOffset = new Vector2(eixo.X, -eixo.Y) * travel;

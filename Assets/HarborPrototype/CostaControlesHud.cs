@@ -194,6 +194,27 @@ namespace CostaLivre
             return (x / distancia * forca, y / distancia * forca);
         }
 
+        internal struct AmostraAnalogica
+        {
+            private bool valida, dirigia;
+            private int xAnterior, yAnterior, raioAnterior, zonaAnterior;
+            private (float X, float Y) eixo;
+
+            internal (float X, float Y) Ler(float x, float y, float raio, bool dirigindo, float zona)
+            {
+                int bx = BitConverter.SingleToInt32Bits(x), by = BitConverter.SingleToInt32Bits(y);
+                int br = BitConverter.SingleToInt32Bits(raio), bz = BitConverter.SingleToInt32Bits(zona);
+                if (!valida || xAnterior != bx || yAnterior != by || raioAnterior != br ||
+                    zonaAnterior != bz || dirigia != dirigindo)
+                {
+                    eixo = Analogo(x, y, raio, dirigindo, zona);
+                    (xAnterior, yAnterior, raioAnterior, zonaAnterior, dirigia, valida) =
+                        (bx, by, br, bz, dirigindo, true);
+                }
+                return eixo;
+            }
+        }
+
         internal static (float X, float Y) Analogo(float x, float y, float raio, bool dirigindo, float zona = .12f)
         {
             if (!(raio > .01f) || float.IsInfinity(raio))

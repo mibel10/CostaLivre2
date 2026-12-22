@@ -64,7 +64,7 @@ namespace CostaLivre
         {
             Vector3 foco = lunetaDoCobre.Vista switch
             {
-                Luneta.Panorama.Vila => CostaArquipelago.Vila + Vector3.up * 1.1f,
+                Luneta.Panorama.Vila => CostaArquipelago.Vila + new Vector3(0f, .60f, 2.30f),
                 Luneta.Panorama.Travessia => Vector3.Lerp(CostaArquipelago.AmarraDaIlha,
                     CostaArquipelago.AmarraDaMarina, .48f) + Vector3.up * .30f,
                 _ => new Vector3(54.5f, 2.3f, 32.5f)

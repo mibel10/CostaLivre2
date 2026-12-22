@@ -77,8 +77,17 @@ namespace CostaLivre
             _ => CentrosAndroid[i]
         };
 
+        private struct LimiteDeToque
+        {
+            internal ulong Revisao;
+            internal Vector2 Centro;
+            internal float Tamanho;
+            internal Rect Area;
+        }
+
         private sealed class Disposicao
         {
+            internal LimiteDeToque[] Limites;
             internal readonly Vector2[] Centros = new Vector2[DefaultCenters.Length];
             internal readonly float[] Tamanhos = new float[DefaultCenters.Length];
             internal readonly float[] Opacidades = new float[DefaultCenters.Length];
@@ -162,6 +171,7 @@ namespace CostaLivre
         private (Rect Area, Rect Controles) recorteDaCaptura;
         private (Rect Area, int Largura, int Altura, float Escala) entradaDoRecorte;
         private bool recorteCalculado;
+        private ulong revisaoDoRecorte;
         private float escalaHudDoRecorte = 1f;
         private int AlturaDoRecorte => Android ? entradaDoRecorte.Altura : Screen.height;
         private GUIStyle editorTitleStyle;
@@ -214,6 +224,7 @@ namespace CostaLivre
                 layoutArea = layout.Safe.Area;
                 escalaHudDoRecorte = layout.Safe.Scale;
                 areaDosControles = layout.AreaDosControles;
+                ++revisaoDoRecorte;
             }
             else
                 areaDosControles = layoutArea = SafeAreaFitter.AreaDaTela;
@@ -446,8 +457,21 @@ namespace CostaLivre
 
         private Rect Bounds(int i, Disposicao disposicao)
         {
+            Vector2 centro = disposicao.Centros[i];
+            float tamanho = disposicao.Tamanhos[i];
+            if (Android && recorteCalculado && layoutArea.width > 0f)
+            {
+                var limites = disposicao.Limites ??= new LimiteDeToque[DefaultCenters.Length];
+                ref var limite = ref limites[i];
+                if (limite.Revisao == revisaoDoRecorte && limite.Centro.x == centro.x &&
+                    limite.Centro.y == centro.y && limite.Tamanho == tamanho)
+                    return limite.Area;
+                Rect area = CostaHudLayout.BotaoDeToque(layoutArea, areaDosControles, centro, tamanho, AlturaDoRecorte);
+                limite = new LimiteDeToque { Revisao = revisaoDoRecorte, Centro = centro, Tamanho = tamanho, Area = area };
+                return area;
+            }
             Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
-            return CostaHudLayout.BotaoDeToque(safe, areaDosControles, disposicao.Centros[i], disposicao.Tamanhos[i], AlturaDoRecorte);
+            return CostaHudLayout.BotaoDeToque(safe, areaDosControles, centro, tamanho, AlturaDoRecorte);
         }
 
         private bool VisivelNoEditor(int i) => Visible(i, editorDrivingPreview, false, reinicioMissao: true, passageiro: editorPassageiro);

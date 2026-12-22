@@ -247,8 +247,16 @@ namespace CostaLivre
             {
                 Vector3 spot = Museum + new Vector3(-7 + i * 6.6f, 0, 6);
                 art.Box("Museum plinth", spot + Vector3.up * 0.50f, new Vector3(1.25f, 1, 1.25f), Stone, true);
-                Shape("Sculpture", PrimitiveType.Sphere, spot + Vector3.up * 1.4f,
-                    new Vector3(0.80f, 0.88f, 0.59f), Brass);
+                // Três estudos de forma sobre o mesmo pedestal de pedra.
+                var (volume, altura, inclinacao, cor) = i switch
+                {
+                    0 => (new Vector3(.52f, .98f, .54f), 1.475f, 0f, Brass),
+                    1 => (new Vector3(.61f, .90f, .52f), 1.406f, 29f, Brisa),
+                    _ => (new Vector3(.94f, .62f, .69f), 1.295f, 0f, Stone)
+                };
+                var escultura = art.Part(root, PrimitiveType.Sphere, "Sculpture",
+                    spot + Vector3.up * altura, volume, cor);
+                if (inclinacao != 0f) escultura.transform.localRotation = Quaternion.Euler(0f, 0f, inclinacao);
             }
 
             for (int i = 0; i < 3; i++)

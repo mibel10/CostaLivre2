@@ -561,7 +561,7 @@ namespace CostaLivre
             return true;
         }
 
-        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode, bool conversar = false)
+        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode, bool conversar = false, bool sobreposto = false)
         {
             Rect area = Bounds(i, driving);
             float opacity = DisposicaoAtual(driving).Opacidades[i];
@@ -615,6 +615,17 @@ namespace CostaLivre
             {
                 GUI.color = new Color(0.97f, 0.98f, 0.96f, 0.95f * a);
                 GUI.DrawTexture(area, icons.Icon(IconeDoBotao(i, driving, conversar)));
+            }
+            if (sobreposto)
+            {
+                float lado = Mathf.Min(area.width, Mathf.Clamp(area.width * .29f, 14f, 27f));
+                var aviso = new Rect(area.xMax - lado, area.y, lado, lado);
+                GUI.color = new Color(.14f, .045f, .03f, .98f);
+                GUI.DrawTexture(aviso, Texture2D.whiteTexture);
+                GUI.color = new Color(1f, .83f, .49f, 1f);
+                float x = aviso.center.x - 1f;
+                GUI.DrawTexture(new Rect(x, aviso.y + lado * .20f, 2f, lado * .41f), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x, aviso.y + lado * .73f, 2f, 2f), Texture2D.whiteTexture);
             }
             GUI.color = previous;
         }
@@ -817,9 +828,14 @@ namespace CostaLivre
                 HandleEditorDrag(toolbar, folha.Escala, origem);
 
             if (Event.current.type == EventType.Repaint)
+            {
+                var visual = PrimeiroConflito();
                 for (int i = 0; i < fingers.Length; i++)
                     if (VisivelNoEditor(i))
-                        DrawButton(i, i == selected, editorDrivingPreview, true);
+                        DrawButton(i, i == selected, editorDrivingPreview, true, sobreposto:
+                            visual is { } parVisual && parVisual.Dirigir == editorDrivingPreview &&
+                            (i == parVisual.A || i == parVisual.B));
+            }
 
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(origem, Quaternion.identity, new Vector3(folha.Escala, folha.Escala, 1f));
@@ -899,7 +915,7 @@ namespace CostaLivre
             }
             bool habilitado = GUI.enabled;
             GUI.enabled &= conflito == null;
-            bool done = BotaoEditor(new Rect(x + 513, y + 135, 163, 41), L("Save & close", "Salvar e sair"), 9, true);
+            bool done = BotaoEditor(new Rect(x + 513, y + 135, 163, 41), conflito == null ? L("Save & close", "Salvar e sair") : L("Separate buttons", "Separe os botões"), 9, conflito == null);
             GUI.enabled = habilitado;
             GUI.matrix = old;
 

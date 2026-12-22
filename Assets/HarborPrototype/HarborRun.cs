@@ -550,6 +550,7 @@ namespace CostaLivre
             MontarPlacaDasPipas();
             MontarPlacaDaRegata();
             MontarPontosDaBandeja();
+            MontarPetecaDosOficios();
             MontarPlacaDoCarrilhao();
             MontarPlacaDoDespacho();
             MontarLunetaDoCobre();
@@ -1871,6 +1872,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarPeteca();
             EncerrarAvisoDaFaixa();
             EncerrarBoletimDaRua();
             LevantarDoBancoDasVelas();
@@ -1925,6 +1927,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarPeteca();
             EncerrarAvisoDaFaixa();
             EncerrarBoletimDaRua();
             LevantarDoBancoDasVelas();
@@ -2034,7 +2037,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
-            if (!focused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); }
+            if (!focused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); }
             if (!focused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (!focused)
@@ -2099,7 +2102,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
-            if (paused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); }
+            if (paused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); }
             if (paused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (paused && photoActive) LiberarToqueFoto23();
             if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
@@ -3018,6 +3021,7 @@ namespace CostaLivre
             ConferirBancoDasVelas();
             AtualizarBoletimDaRua();
             AtualizarAvisoDaFaixa();
+            AtualizarPetecaDosOficios();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
             if (travessiaGuiada.Ativa && !ContextoGuiadaNaAgua) EncerrarTravessiaGuiada();
@@ -3841,6 +3845,7 @@ namespace CostaLivre
             if (interaction && UsarBancoDasVelas()) return;
             if (interaction && UsarBoletimDaRua()) return;
             if (interaction && UsarAvisoDeFaixa()) return;
+            if (interaction && UsarPeteca()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -6808,6 +6813,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarPeteca();
             EncerrarAvisoDaFaixa();
             EncerrarBoletimDaRua();
             LevantarDoBancoDasVelas();
@@ -8159,6 +8165,8 @@ namespace CostaLivre
             if (passarela.Length > 0) return passarela;
             string vistoria = DicaVistoria(position, use);
             if (vistoria.Length > 0) return vistoria;
+            string peteca = DicaPeteca(position, use);
+            if (peteca.Length > 0) return peteca;
             string avisoDeFaixa = DicaAvisoDeFaixa(position, use);
             if (avisoDeFaixa.Length > 0) return avisoDeFaixa;
             string boletim = DicaBoletim(position, use);

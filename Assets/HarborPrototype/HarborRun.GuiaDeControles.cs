@@ -32,11 +32,22 @@ namespace CostaLivre
             string rt = playstation ? "R2" : "RT", lt = playstation ? "L2" : "LT";
             var arma = segundo ? secondArsenal : arsenal;
             int linhas = 0;
-            if (lancha || noVeiculo && piloto)
+            if (lancha)
+            {
+                var barco = Lancha;
+                if (!travessiaGuiada.Ativa)
+                {
+                    if (barco.piloto == MeuAssento)
+                        Linha(L("Brake", "Frear"), freio, Controle.Jump);
+                    if (CostaArquipelago.Atracado(barco, out _))
+                        Linha(L("Disembark", "Desembarcar"), usar, Controle.Use);
+                }
+                if (linhas == 0) return;
+            }
+            else if (noVeiculo && piloto)
             {
                 Linha(L("Brake", "Frear"), freio, Controle.Jump);
-                Linha(lancha ? L("Disembark", "Desembarcar") : L("Exit vehicle", "Sair do veículo"),
-                    lancha ? usar : sair, Controle.Use);
+                Linha(L("Exit vehicle", "Sair do veículo"), sair, Controle.Use);
             }
             else if (arma?.HasFirearm == true && (!tocando || !noVeiculo || DisparoNoHudTouch))
             {

@@ -8,7 +8,7 @@ Plano ativo para deixar o jogo polido e lançá-lo em **10/02/2027**. Substitui 
 - **Plataformas:** Windows, Linux, Android e Xbox.
 - **Distribuição:** direta e sem custo. **Sem Play Store e sem Steam.**
 - **Equipe:** desenvolvedor solo com apoio de agentes de IA. Sem equipe humana fixa; beta externo é opcional, com voluntários de comunidade/Discord.
-- **Marcas:** remover "Vice City", "Antutu", "Leonida" e qualquer resíduo de KATSEYE do texto visível, material público e build. Preservar IDs internos e formato de save.
+- **Marcas:** remover "Vice City", "Antutu", "Leonida" e qualquer resíduo de KATSEYE do texto visível, material público e build (identificadores internos preservados para compatibilidade de saves).
 - **Escopo:** congelar novas funcionalidades. O que não estiver validado até 25/01 fica oculto/desligado por flag e vai para o pós-lançamento.
 
 ## Regras de ouro
@@ -53,7 +53,7 @@ Plano ativo para deixar o jogo polido e lançá-lo em **10/02/2027**. Substitui 
 
 - **22/12 (hoje):**
   - congelar escopo de features;
-  - reconciliar `ROADMAP.md`, `PENDENCIAS.md`, `FALTADOPLANOTOP.MD` e `INFINITY48/BUG_TRACKER.md` numa lista mestra P0/P1/P2;
+  - reconciliar `ROADMAP.md`, `PENDENCIAS.md`, `FALTADOPLANOTOP.MD` e `INFINITY48/BUG_TRACKER.md` em [checklist mestre P0/P1/P2](checklist-mestre-lancamento.md);
   - confirmar que Dia 22 (esportes), Dia 23 (diretor/foto/corridas) e Dia 24 (segredos/achados) já estão implementados (há ferramentas em `Tools/QA/Dia22Esportes`, `Dia23` e `Dia24Segredos`) e tratá-los como **validar no Player**, não como features novas;
   - montar o mapa de renomeação (Vice City, Antutu, Leonida, KATSEYE) apenas de textos/rótulos visíveis, preservando IDs internos e saves.
 - **23/12:**
@@ -200,7 +200,7 @@ Objetivo: jogar o jogo de verdade em build, com tela, som e controle.
 - Performance medida e registrada por plataforma; sem picos recorrentes > 100 ms e memória estável em 60 min.
 - Pelo menos 99% de sessões sem crash no beta/teste interno.
 - Conformidade essencial: privacidade, termos, rótulo de conteúdo, denúncia/bloqueio em chat/voz, licenças de assets e keystore com backup seguro.
-- Nenhum resquício de Vice City, Antutu, Leonida ou KATSEYE em texto, executável, trailer ou página.
+- Nenhum resquício de Vice City, Antutu, Leonida ou KATSEYE em texto visível, arte, executável, trailer ou página; identificadores internos preservados em código não são exibidos ao jogador.
 
 ## Fora do lançamento (pós-lançamento)
 

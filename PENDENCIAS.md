@@ -1,5 +1,9 @@
 # PENDENCIAS — Costa Livre 2
 
+## Checklist mestre de lançamento
+
+- [Lista mestra por prioridade P0/P1/P2 e status da Fase 0](docs/checklist-mestre-lancamento.md). Usar esta lista para triagem; os blocos abaixo mantêm o detalhamento cronológico das validações pendentes.
+
 ## Polimento de O Preço da Liberdade
 
 - Conferir no Player a leitura do desfile, as duas rotas do hotel, as duas escolhas da evacuação, a volta à orla após os finais e a retomada dos checkpoints. Repetir as etapas compartilhadas com anfitrião e cliente na mesma revisão. Não houve nova build de distribuição.
@@ -38,7 +42,7 @@
 - Testar conflitos consecutivos, confirmar/trocar e cancelar com B/Esc, bem como remapear um perfil de controle legado com botão duplicado. Reconectar segurando A durante tela dividida e conferir que a partida só retoma com controle neutro.
 
 ## Mix e áudio no Player (01/02)
-- Comparar em áudio do próprio jogo: passar por Santa Luz, Calado, Antutu e Vice, incluindo chuva, túnel, pausa, retorno e deslocamento rápido. Conferir vento, tráfego e conversa sem degrau de volume.
+- Comparar em áudio do próprio jogo: passar por Santa Luz, Calado, Vértice e Costa Rosa, incluindo chuva, túnel, pausa, retorno e deslocamento rápido. Conferir vento, tráfego e conversa sem degrau de volume.
 - Dirigir e ouvir de fora uma moto (incluindo Flecha), caminhão e esportivo; testar entrada, troca de carro e carregamento lento da amostra. Checar falas de missão/Vivox sobre aceleração e efeitos, e alertas sem fala; conferir sliders no zero, fones e alto-falante de celular/TV. A bancada confere parâmetros e PCM, não o som final do aparelho.
 
 ## Interface em aparelho e TV (31/01)
@@ -73,7 +77,7 @@
 
 ## LOD, oclusão e instanciamento no Player (24/01)
 - Comparar a mesma volta e preset do Dia 22 antes/depois: p95/p99 do frametime, picos, draw calls e CPU/GPU. Em Development Build, inspecionar Costa.City.Exterior.Cull e Costa.City.Exterior.Occluders sem confundir submissões de postes com draw calls.
-- Conferir esquinas e telhados do porto, corredor de Antutu e blocos comerciais a pé/de carro, aproximação da parede, foto/retrovisor, teleporte e P1/P2 em lados opostos. Conferir luz noturna e queda/retorno de postes, inclusive no Android e Xbox. A bancada testa geometria e os comandos enviados, não o driver da Unity.
+- Conferir esquinas e telhados do porto, corredor de Vértice e blocos comerciais a pé/de carro, aproximação da parede, foto/retrovisor, teleporte e P1/P2 em lados opostos. Conferir luz noturna e queda/retorno de postes, inclusive no Android e Xbox. A bancada testa geometria e os comandos enviados, não o driver da Unity.
 
 ## Streaming do mapa no Player (23/01)
 - Repetir a volta do Dia 22 no i5/HD 4400 com as mesmas opções; comparar os picos, inclusive primeira passagem e retorno. Em Development Build, separar Costa.City.Exterior.Combine, Costa.City.Exterior.Upload e Costa.City.Interior.Dress. As fatias não interrompem uma chamada nativa lenta no meio.
@@ -212,13 +216,13 @@
 - Validar com uma build da fase. Nenhum resultado de FPS, áudio reproduzido ou compatibilidade de Player foi medido.
 
 ## Validação no Player (20/12)
-- No Modo Livre, testar corrida noturna em Antutu/Vice, a reação ao verde na arrancada e o combo de drift em Calado. Conferir direção, faixa, colisões, rotas do GPS, relógio e recompensa depois da recarga.
+- No Modo Livre, testar corrida noturna em Vértice/Costa Rosa, a reação ao verde na arrancada e o combo de drift em Calado. Conferir direção, faixa, colisões, rotas do GPS, relógio e recompensa depois da recarga.
 - Testar as duas vagas de serviço em cada região em chão real, condução de emergência e reabertura de save; testar o Pátio a pé e ao volante, com teclado, toque e controle.
 - Em duas máquinas com protocolo 53, conferir pilotagem com desgaste, eventos do Pátio, início e término de prova, reconexão e recusa rápida de versões antigas. Provas na sala têm tempo/pontuação individual; não são uma competição simultânea administrada pelo anfitrião. Não há prova independente para o P2 da tela dividida.
 - Nenhuma build, Play no Unity ou medição de FPS foi feita neste lote.
 
 ## Validação da garagem no Player
-- Testar tela e foco com teclado, toque e controle. Em Calado, Antutu e Vice, retirar cada categoria em R1/R2, testar ambas ocupadas, e repetir com host + cliente e com a dupla local próxima. A oficina permanece nas vagas cobertas e o abastecimento na primeira vaga externa.
+- Testar tela e foco com teclado, toque e controle. Em Calado, Vértice e Costa Rosa, retirar cada categoria em R1/R2, testar ambas ocupadas, e repetir com host + cliente e com a dupla local próxima. A oficina permanece nas vagas cobertas e o abastecimento na primeira vaga externa.
 
 ## Validação no Player (21/12)
 - Abrir Pausa → Profissões com teclado, controle e toque e testar os sete ciclos no Modo Livre, inclusive recusa fora do local e abandono do turno.

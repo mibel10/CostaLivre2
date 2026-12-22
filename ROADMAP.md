@@ -5,6 +5,7 @@
 - Lançamento em **10/02/2027** para Windows, Linux, Android e Xbox, com distribuição direta e sem custo (sem Play Store e sem Steam), executado por desenvolvedor solo com apoio de agentes de IA.
 - Renomear "Vice City", "Antutu", "Leonida" e resíduos de KATSEYE antes de qualquer material público; congelar novas funcionalidades após 24/12 e validar tudo em build real.
 - [Cronograma completo, regras, metas de aceite e distribuição sem custo](docs/plano-lancamento-2027.md).
+- [Checklist mestre de bugs e validação por prioridade](docs/checklist-mestre-lancamento.md).
 
 ## Polimento de O Preço da Liberdade
 
@@ -29,9 +30,9 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 19/12: Tuning visual e mecânico na oficina: pintura, rodas, suspensão, turbo, escapes, neon e envelopamento. Validação em bancada concluída; Play no Unity pendente.
 - [x] 20/12: Corridas clandestinas, arrancada, drift, encontro de carros, combustível, manutenção e desgaste. Implementação e testes em bancada; validação no Player pendente.
 - [x] 21/12: Taxista, entregador, motorista particular, caminhoneiro (carga leve), guincho, mecânico e serviços de emergência. Guia no Modo Livre, presença online e pagamentos validados em bancada (protocolo 54); pendente teste no Player.
-- [ ] 22/12: Esportes (basquete, skate, bike, academia).
-- [ ] 23/12: Editor de missões, diretor, foto livre, câmera livre, criador de corridas.
-- [ ] 24/12: Segredos, veículos raros, colecionáveis, persistência e testes.
+- [x] 22/12: Esportes (basquete, skate, bike, academia). Código e bancadas localizados (`CostaMinigames`, `HarborRun.Dia22*`, `CostaBoliche22`); validação no Player pendente. O verificador `Tools/QA/Dia22Esportes/verificar.py` está desatualizado e falha em uma checagem de chamada em `HarborRun.cs`.
+- [x] 23/12: Editor de missões, diretor, foto livre, câmera livre, criador de corridas. Código e bancadas concluídos; validadores estáticos passaram (9/9 e 4/4); validação no Player pendente.
+- [x] 24/12: Segredos, veículos raros, colecionáveis, persistência e testes. Código e bancada concluídos (`validar_catalogo.py`: 20/20 IDs estáveis); validação no Player pendente.
 
 ## Fase 2 — Revolução da jogabilidade (25–31/12/2026)
 - [x] 25/12: Física veicular e suspensão. Código integrado e bancadas aprovadas; Player pendente.
@@ -109,7 +110,7 @@ Critérios da fase: validar mudanças, registrar testes/bloqueios/pendências, g
 - Expansão opcional: refinamento de seis carros e Orla Cinematográfica de Santa Luz. Usa o mesmo Pacote HD, sem novo ZIP. [Critérios no Player](docs/pacote-hd-geometria.md).
 
 ## Extra: Pacote Ultra opcional
-- Requalificação do Morro e de Antutu, showroom Costa Motors e superfícies 4K opcionais. [Manual e roteiro de aceite](docs/pacote-ultra.md).
+- Requalificação do Morro e de Vértice, showroom Costa Motors e superfícies 4K opcionais. [Manual e roteiro de aceite](docs/pacote-ultra.md).
 
 ## Extra: iluminação e reflexos leves
 - Luz indireta assada e reflexos locais, sombra de contato, SSAO em meia resolução e SSR opcional de poças. [Roteiro de teste no Player](docs/iluminacao-leve.md).

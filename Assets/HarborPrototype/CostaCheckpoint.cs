@@ -198,7 +198,9 @@ namespace CostaLivre
 
         private void TentarAutosave(bool interrompendo = false)
         {
-            if (MissaoCriada23Ativa || CorridaCriada23Ativa || boliche22.Ativo || ceu22.Ativo || tutorialDaBalsaAtivo || !worldReady || !enteredRun || !IsSinglePlayer ||
+            // A passarela temporária não existe na retomada: manter o último piso permanente.
+            if (P1SobrePassarelaDoNacar || MissaoCriada23Ativa || CorridaCriada23Ativa || boliche22.Ativo || ceu22.Ativo ||
+                tutorialDaBalsaAtivo || !worldReady || !enteredRun || !IsSinglePlayer ||
                 !modoLivreEscolhido && CostaSlots.GuardaEtapa(jobs.Account.checkpoint) ||
                 harborJob || FreteAtivo || jobs.InProgress || suspendedCampaign != null || segundaFrentePorto ||
                 jobs.Account.checkpoint?.operacaoSalva == true || state != RunState.FindCargo ||

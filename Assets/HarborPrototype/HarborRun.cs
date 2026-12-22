@@ -1879,6 +1879,7 @@ namespace CostaLivre
             EncerrarDespacho();
             RecolherGuardaChuva();
             EncerrarTravessiaGuiada();
+            EncerrarPassarela();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1927,6 +1928,7 @@ namespace CostaLivre
             EncerrarDespacho();
             RecolherGuardaChuva();
             EncerrarTravessiaGuiada();
+            EncerrarPassarela();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -3015,6 +3017,7 @@ namespace CostaLivre
             AtualizarBandejaDoMorro();
             AtualizarCarrilhao();
             AtualizarDespacho();
+            AtualizarPassarela();
             AtualizarEventosSantaLuz();
             AtualizarDomingoDaMare();
             AtualizarFeiraDoBeco();
@@ -3812,6 +3815,7 @@ namespace CostaLivre
             if (interaction && UsarDespacho()) return;
             if (interaction && UsarLuneta()) return;
             if (interaction && UsarGuardaChuva()) return;
+            if (interaction && UsarPassarela()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -5305,6 +5309,7 @@ namespace CostaLivre
             ganhoDeFundo = CostaAudioMix.PriorizarFala(fala, Time.unscaledDeltaTime,
                 closeShot || overlay == FieldOverlay.Campaign || vozFrete?.Falando == true ||
                 vivoxVoice?.FalandoAgora == true);
+            radio?.AjustarVolume(ganhoDeFundo);
             bool gameplay = !quiet && !aplicativoSuspenso;
             score.Update(CostaAudioMix.GanhoLocalDaMusica,
                 inMenu && !pauseMenu && !worldLoading && !aplicativoSuspenso && !pausedForFocus && Application.isFocused,
@@ -6781,6 +6786,7 @@ namespace CostaLivre
             EncerrarDespacho();
             RecolherGuardaChuva();
             EncerrarTravessiaGuiada();
+            EncerrarPassarela();
             EncerrarDuplaLocal();
             EncerrarMareAltaLocal();
             interiorNotice = "";
@@ -8115,6 +8121,8 @@ namespace CostaLivre
             if (feira.Length > 0) return feira;
             string achado24 = DicaDoAchado24(position, use);
             if (achado24.Length != 0) return achado24;
+            string passarela = DicaPassarela(position, use);
+            if (passarela.Length > 0) return passarela;
             string guardaChuva = DicaGuardaChuva(position, use);
             if (guardaChuva.Length > 0) return guardaChuva;
             string luneta = DicaLuneta(position, use);

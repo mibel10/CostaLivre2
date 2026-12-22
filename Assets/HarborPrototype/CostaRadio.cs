@@ -54,7 +54,15 @@ namespace CostaLivre
             source = go.AddComponent<AudioSource>();
             source.loop = true;
             source.spatialBlend = 0f;
-            source.volume = 0.22f;
+            AjustarVolume(1f);
+        }
+
+        internal void AjustarVolume(float ganhoDeFundo)
+        {
+            // A fonte procedural fica fora do mixer, como o rádio do frete.
+            const CostaAudioMix.Canal canal = CostaAudioMix.Canal.Radio;
+            float volume = .22f * CostaAudioMix.ComFoco(canal, CostaAudioMix.Nivel(canal), ganhoDeFundo);
+            if (source.volume != volume) source.volume = volume;
         }
 
         internal void CycleStation(int dir)

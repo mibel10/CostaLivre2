@@ -971,6 +971,38 @@ namespace CostaLivre
 
         internal enum MissionChoice { None, Retry, Back }
 
+        private GUIStyle motivoFalhaMissao, proximoPassoMissao;
+        private string ultimoMotivoDaFalha;
+        private int tamanhoMotivoDaFalha;
+
+        private static int FonteDoMotivo(int preferida, float altura, System.Func<int, float> medir)
+        {
+            // Motivos longos ficam em duas linhas quando possível. Manter uma
+            // fonte mínima evita trocar uma frase cortada por texto ilegível.
+            const int minima = 13;
+            int tamanho = System.Math.Max(minima, preferida);
+            while (tamanho > minima && medir(tamanho) > altura)
+                tamanho--;
+            return tamanho;
+        }
+
+        private void MostrarMotivoDaFalha(Rect area, string texto)
+        {
+            motivoFalhaMissao ??= new GUIStyle(title) { wordWrap = true, alignment = TextAnchor.MiddleLeft };
+            if (ultimoMotivoDaFalha != texto || tamanhoMotivoDaFalha == 0)
+            {
+                ultimoMotivoDaFalha = texto;
+                measure.text = texto;
+                tamanhoMotivoDaFalha = FonteDoMotivo(title.fontSize, area.height, tamanho =>
+                {
+                    motivoFalhaMissao.fontSize = tamanho;
+                    return motivoFalhaMissao.CalcHeight(measure, area.width);
+                });
+            }
+            motivoFalhaMissao.fontSize = tamanhoMotivoDaFalha;
+            Label(area, texto, motivoFalhaMissao, Muted);
+        }
+
         internal MissionChoice DrawMissionResult(string heading, string message, Color accent)
         {
             Matrix4x4 old = GUI.matrix;
@@ -979,14 +1011,22 @@ namespace CostaLivre
             float height = safe.Height;
             Box(safe.FullScreenInHud, MissionOverlay);
             Rect card = new((width - 470) / 2, (height - 184) / 2, 470, 184);
-            Box(card, Panel);
-            Box(new Rect(card.x, card.y, card.width, 3), accent);
+            bool contraste = CostaTvSettings.ContrasteNaTv;
+            Box(card, contraste ? Color.black : Panel);
+            Box(new Rect(card.x, card.y, card.width, 3), contraste ? Color.white : accent);
             Label(new Rect(card.x + 24, card.y + 16, 422, 48), heading, resultTitle, Paper);
-            Label(new Rect(card.x + 24, card.y + 68, 422, 46), message, title, Muted);
+            MostrarMotivoDaFalha(new Rect(card.x + 24, card.y + 65f, 422f, 50f),
+                string.IsNullOrWhiteSpace(message)
+                    ? L("The current stage was interrupted.", "A etapa atual foi interrompida.")
+                    : message);
             bool tentar = CostaUi.Button(new Rect(card.x + 24, card.yMax - 58, 205, 42),
                 L("Try again", "Tentar novamente"), missionButton);
             bool voltar = CostaUi.Button(new Rect(card.x + 241, card.yMax - 58, 205, 42),
                 L("Back to main menu", "Voltar ao menu principal"), missionButton);
+            proximoPassoMissao ??= new GUIStyle(centered) { fontSize = 12 };
+            Label(new Rect(card.x + 24f, card.yMax - 15f, 422f, 14f),
+                L("Retry resumes the stage if a safe spot is available.",
+                  "A etapa recomeça se houver um ponto seguro."), proximoPassoMissao, Muted);
             GUI.matrix = old;
             return tentar ? MissionChoice.Retry : voltar ? MissionChoice.Back : MissionChoice.None;
         }

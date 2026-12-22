@@ -60,6 +60,11 @@ namespace CostaLivre
                 StopSplitScreen();
                 return;
             }
+            if (P1SobrePassarelaDoNacar)
+            {
+                ShowWorldNotice(L("Step off the footbridge before adding P2.", "Saia da passarela antes de adicionar o P2."));
+                return;
+            }
             if (!DuplaDisponivel(out var primeiro, out var segundo))
                 return;
             if (!TentarSpawnLocalP2(out Vector3 spawn))
@@ -147,7 +152,7 @@ namespace CostaLivre
             !session.Online && !session.Hosting && !session.Connecting && !session.EmRetomada &&
             !pausedForFocus && !aplicativoSuspenso && !trocandoSlot && Application.isFocused &&
             !worldLoading && !deathScreen.BlocksGameplay && !vehicleMotion.Active && car == null && grounded &&
-            !EstouNaLancha && !Mergulhando && RebocadoGuinchoRealSolo == null && football == null && !photoActive &&
+            !EstouNaLancha && !Mergulhando && !P1SobrePassarelaDoNacar && RebocadoGuinchoRealSolo == null && football == null && !photoActive &&
             wantedLevel == 0 && !pursuit && encounter?.Active != true && !jobs.InProgress && soloLootSite < 0 &&
             !AberturaAtiva && !UsandoPlanoSolo && !CampaignShowcaseActive && cinematics?.Active != true &&
             !EmCenaDoCais && minigames?.BlocksWorld != true &&

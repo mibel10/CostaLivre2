@@ -99,13 +99,7 @@ namespace CostaLivre
                 Solido("Banco da galeria", x, .234f, 58.53f, 4.9f, .468f, .69f, pedra);
                 Enfeite(x, .49f, 58.53f, 4.94f, .052f, .74f, madeiraClara);
                 Solido("Painel azulejado do resort", x, .95f, 59.52f, 4.22f, 1.9f, .21f, marfim);
-                for (int k = 0; k < 7; k++)
-                {
-                    // Onda em alto-relevo: não há decal/vidro por azulejo.
-                    float eleva = k % 4 == 0 ? .28f : k % 4 == 2 ? -.28f : 0f;
-                    Enfeite(x - 1.68f + k * .56f, 1.12f + eleva, 59.40f,
-                        .51f, .32f, .031f, k % 3 == 0 ? coral : k % 3 == 1 ? espelho : azul);
-                }
+                PainelDoNacar(x, j == 0);
                 Footprints.Add(new Rect(x - 4.47f, EixoDoResortVice + 52.64f, 8.94f, 7.31f));
                 if (fatia.Exhausted) { yield return .46f + .12f * j; fatia.BeginFrame(); }
             }
@@ -131,6 +125,21 @@ namespace CostaLivre
             art.Sign("GALERIA DO MAR", Pos(26.10f, 3.16f, 52.54f), .238f, LinenSign);
             Enfeite(8.6f, .028f, 60.95f, 17.8f, .014f, .073f, metal);
             yield return 1f;
+
+            void PainelDoNacar(float x, bool oeste)
+            {
+                // Dois murais companheiros: sol e onda espelhados, como se
+                // a maré subisse de cada lado da galeria. Mesmos sete relevos.
+                float lado = oeste ? 1f : -1f;
+                for (int faixa = -2; faixa <= 2; faixa++)
+                {
+                    float altura = .26f + (faixa == 1 ? .17f : faixa == 2 ? .30f : 0f);
+                    Enfeite(x + faixa * .69f * lado, .45f + altura * .5f, 59.40f,
+                        .66f, altura, .031f, (faixa & 1) == 0 ? azul : espelho);
+                }
+                Enfeite(x - .70f * lado, 1.32f, 59.40f, .72f, .32f, .031f, coral);
+                Enfeite(x - .70f * lado, 1.58f, 59.40f, .44f, .20f, .031f, coral);
+            }
 
             Vector3 Pos(float x, float y, float z) => new(x, y, EixoDoResortVice + z);
 

@@ -198,8 +198,17 @@ namespace CostaLivre
             OpenOverlay(FieldOverlay.Banda);
         }
 
+        private bool PodeEnsaiarEmPalcoPublico => worldReady && enteredRun && IsSinglePlayer &&
+            CampanhaPrincipalPausada && secondPlayer == null && !trocandoSlot && !worldLoading && !worldLoadFailed &&
+            !inMenu && !pausedForFocus && !aplicativoSuspenso && !photoActive && !pursuit && wantedLevel == 0 &&
+            !deathScreen.BlocksGameplay && !CenaLocalIsolada && !AberturaAtiva && !UsandoPlanoSolo &&
+            !OutroTrabalhoSantaLuzAtivo && car == null && !EstouNaLancha && !Mergulhando &&
+            CurrentSeat < 0 && CurrentLift < 0 && overlay == FieldOverlay.Banda;
+
         private void AtualizarPalcos()
         {
+            if (bandaSolo.EnsaioPublicoSolo && !PodeEnsaiarEmPalcoPublico)
+                bandaSolo.CancelarEnsaioPublico();
             float agora = Time.unscaledTime;
             if (!session.Online)
             {
@@ -328,10 +337,11 @@ namespace CostaLivre
 
         private void DesenharInscricaoDaBanda(CostaBanda.Vista banda, int eu)
         {
-            if (palcoAberto > 0 && !session.Online)
+            bool ensaioPublico = palcoAberto > 0 && PodeEnsaiarEmPalcoPublico;
+            if (palcoAberto > 0 && !session.Online && !ensaioPublico)
             {
-                GUI.Label(new Rect(22, 70, 560, 28), L("Band concerts require two musicians in one room.",
-                    "Shows da banda exigem dois músicos na mesma sala."));
+                GUI.Label(new Rect(22, 70, 560, 28), L("Public rehearsal is available in solo Free Roam.",
+                    "Ensaio público disponível no Modo Livre solo."));
                 return;
             }
             bool enabled = GUI.enabled;
@@ -348,11 +358,12 @@ namespace CostaLivre
                     else bandaSolo.Inscrever(eu, palcoAberto, i, Time.unscaledTime);
                 }
             }
-            GUI.enabled = enabled && banda?.lider == eu && (palcoAberto == 0 || presentes >= 2);
-            if (CostaUi.Button(new Rect(22, 143, 270, 42), L("Begin performance", "Começar apresentação"), serviceButton) && banda != null)
+            GUI.enabled = enabled && banda?.lider == eu && (palcoAberto == 0 || presentes >= 2 || ensaioPublico);
+            if (CostaUi.Button(new Rect(22, 143, 270, 42), ensaioPublico ? L("Start solo rehearsal","Começar ensaio solo") :
+                L("Begin performance", "Começar apresentação"), serviceButton) && banda != null)
             {
                 if (session.Online) session.Request("banda_iniciar", banda.id);
-                else bandaSolo.Iniciar(eu, banda.id, Time.unscaledTime);
+                else bandaSolo.Iniciar(eu, banda.id, Time.unscaledTime, permitirEnsaioPublico: ensaioPublico);
             }
             GUI.enabled = enabled;
             bool inscrito = banda != null && Array.IndexOf(banda.musicos, eu) >= 0;
@@ -365,6 +376,7 @@ namespace CostaLivre
                 ? presentes >= CostaBanda.Instrumentos
                     ? L("All instruments are taken.", "Todos os instrumentos estão ocupados.")
                     : L("Choose a free instrument.", "Escolha um instrumento livre.")
+                : ensaioPublico ? L("Practice only · No payouts.", "Só ensaio · Sem prêmio.")
                 : palcoAberto > 0 && presentes < 2
                     ? L($"Musicians: {presentes}/2 to start.", $"Músicos: {presentes}/2 para começar.")
                     : banda.lider != eu ? L("Waiting for the band leader.", "Aguardando o líder da banda.") : "";

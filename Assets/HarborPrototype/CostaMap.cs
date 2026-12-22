@@ -935,7 +935,11 @@ namespace CostaLivre
                     ocupadoP1.UltimaBusca = -1; // Uma nova leitura pelo fluxo normal do mapa.
             }
             if (medindoCaminhada && destino is Vector3 alvoAPe)
+            {
+                if (Event.current.type == EventType.Repaint)
+                    RefreshRoute(player, alvoAPe, ocupadoP1, paraEstimarCaminhada: true);
                 faixaDestino = MedirCaminhada(player, alvoAPe, velocidadeDaCaminhada);
+            }
             Label(new Rect(27, 91, width - (temEvento31 ? 397 : 230) - (podeEstimar ? 104 : 0), 33),
                 pontoDeVoltaLivre.aviso ?? faixaDestino, small, Text);
             if (temEvento31 && Button(new Rect(width - 357, 90, 156, 34),
@@ -1445,12 +1449,14 @@ namespace CostaLivre
             }
         }
 
-        private static void RefreshRoute(Vector3 from, Vector3 to, CanalMini canal)
+        private static void RefreshRoute(Vector3 from, Vector3 to, CanalMini canal, bool paraEstimarCaminhada = false)
         {
             double agora = Time.unscaledTimeAsDouble;
             float afastamento = (from - canal.De).sqrMagnitude;
             float mudanca = (to - canal.Ate).sqrMagnitude;
-            if (!CostaRadar.Recalcular(agora, canal.UltimaBusca, afastamento, mudanca, canal.Quantidade >= 2))
+            bool estimativaDesatualizada = paraEstimarCaminhada && agora - canal.UltimaBusca >= .55 &&
+                (afastamento > 4f || canal.Ate != to);
+            if (!estimativaDesatualizada && !CostaRadar.Recalcular(agora, canal.UltimaBusca, afastamento, mudanca, canal.Quantidade >= 2))
                 return;
             canal.De = from;
             canal.Ate = to;

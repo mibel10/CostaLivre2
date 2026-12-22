@@ -82,8 +82,9 @@ namespace CostaLivre
             arsenal.SetVisible(false);
             ClearFootInput();
             MostrarLancha(direto: true);
-            ShowWorldNotice(L("Guided crossing · Steer or accelerate to take the helm.",
-                "Travessia guiada · Mova o leme ou acelere pra assumir."));
+            string destinoDaTravessia = lado == 0 ? L("Heron Island", "Ilha das Garças") : "Marina";
+            ShowWorldNotice(L($"To {destinoDaTravessia} · Steer or accelerate to take over.",
+                $"Destino: {destinoDaTravessia} · Vire ou acelere para assumir."));
             return true;
         }
 
@@ -111,7 +112,9 @@ namespace CostaLivre
             if (resposta == Guiada.Resultado.Atracou)
             {
                 EncerrarTravessiaGuiada();
-                ShowWorldNotice(L("Moored · You can disembark.", "Lancha atracada · Pode desembarcar."));
+                bool naIlha = CostaArquipelago.CaisMaisProximo(destino) == CostaArquipelago.Atracadouro;
+                ShowWorldNotice(naIlha ? L("Heron Island · You can disembark.", "Ilha das Garças · Pode desembarcar.")
+                    : L("Marina · You can disembark.", "Marina · Pode desembarcar."));
             }
             return true;
         }

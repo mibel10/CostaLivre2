@@ -28,6 +28,8 @@ namespace CostaLivre
         private Fase fase;
         internal uint RevisaoDaVista { get; private set; }
         internal int LocalAtivo => fase == Fase.Livre ? -1 : local;
+        internal bool EnsaioPublicoSolo { get; private set; }
+        internal void CancelarEnsaioPublico() { if (EnsaioPublicoSolo) Limpar(); }
 
         internal static string Instrumento(int i) => i switch
         {
@@ -73,11 +75,15 @@ namespace CostaLivre
             return true;
         }
 
-        internal bool Iniciar(int jogador, int sessao, float agora)
+        internal bool Iniciar(int jogador, int sessao, float agora, bool permitirEnsaioPublico = false)
         {
-            if (fase != Fase.Inscricao || sessao != id || lider != jogador || agora >= ate ||
-                (local != 0 && Array.FindAll(musicos, m => m > 0).Length < 2))
+            if (fase != Fase.Inscricao || sessao != id || lider != jogador || !float.IsFinite(agora) || agora >= ate)
                 return false;
+            int presentes = 0;
+            foreach (int musico in musicos) if (musico > 0) presentes++;
+            bool solo = local != 0 && permitirEnsaioPublico && presentes == 1;
+            if (local != 0 && presentes < 2 && !solo) return false;
+            EnsaioPublicoSolo = solo;
             inicio = agora + 3f;
             ate = inicio + Batidas * Intervalo;
             fase = Fase.Tocando;
@@ -128,7 +134,7 @@ namespace CostaLivre
                 fase = Fase.Resultado;
                 ate = agora + 15f;
                 RevisaoDaVista++;
-                return local != 0 && pontos[0] + pontos[1] + pontos[2] > 0;
+                return !EnsaioPublicoSolo && local != 0 && pontos[0] + pontos[1] + pontos[2] > 0;
             }
             Limpar();
             return false;
@@ -137,6 +143,7 @@ namespace CostaLivre
         private void Limpar()
         {
             fase = Fase.Livre;
+            EnsaioPublicoSolo = false;
             lider = 0;
             Array.Clear(musicos, 0, Instrumentos);
             Array.Clear(pontos, 0, Instrumentos);

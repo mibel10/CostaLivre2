@@ -117,7 +117,7 @@ namespace CostaLivre
         };
         private readonly struct TrechoFixo
         {
-            internal readonly Vector3 Rumo, Direita, Alvo, Saida;
+            internal readonly Vector3 Rumo, Direita, Alvo, Saida, EmLinha, Contorno;
             internal readonly float Curva;
             internal readonly int Sinal;
 
@@ -125,6 +125,8 @@ namespace CostaLivre
             {
                 Rumo = (alvo - origem).normalized;
                 Direita = Vector3.Cross(Vector3.up, Rumo);
+                EmLinha = (Rumo + Direita * 0f).normalized;
+                Contorno = (Rumo + Direita * .46f).normalized;
                 Alvo = alvo;
                 Saida = saida;
                 Curva = Vector3.Dot(Direita, (saida - alvo).normalized);
@@ -1193,7 +1195,9 @@ namespace CostaLivre
             float curva = distance < 2.65f && !naParada && !red
                 ? trecho.Curva : 0f;
             float steer = CostaFluxoViario.Direcao(lane, distance, curva);
-            Vector3 heading = (direction + right * steer).normalized;
+            // Reutilize a expressão normalizada do trecho só para zero positivo.
+            Vector3 heading = BitConverter.SingleToInt32Bits(steer) == 0
+                ? trecho.EmLinha : (direction + right * steer).normalized;
             float probe = CostaFluxoViario.DistanciaDaSonda(car.speed, distance, chuvaLocal);
             float primeiroBloqueio = DistanciaDoBloqueio(vehicle, car.position, heading, probe,
                 out bool sondagemCompleta, out bool bloqueadoPorPedestre);
@@ -1215,7 +1219,7 @@ namespace CostaLivre
                 // a contramão para desviar do veículo parado à frente.
                 bool bypass = !atento && lider < 0f && !red && !naParada && distance > 14f && Mathf.Abs(lane) < .8f && sondagemCompleta &&
                     primeiroBloqueio > 1.2f && car.speed < 4.5f;
-                Vector3 detour = bypass ? (direction + right * .46f).normalized : default;
+                Vector3 detour = bypass ? trecho.Contorno : default;
                 if (bypass && !Blocked(vehicle, car.position, detour, probe + 1f))
                 {
                     heading = detour;

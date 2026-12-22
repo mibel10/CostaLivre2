@@ -84,11 +84,11 @@ namespace CostaLivre
         private Color lastRegionSky = Color.white, lastRegionSun = Color.white;
         private static readonly (Color Sky, Color Sun, Color Ground, Color Halo, float Fog)[] RegionalPalettes =
         {
-            (new Color(.88f, 1.04f, 1.01f), new Color(1.04f, .98f, .90f), new Color(.92f, 1.02f, 1.10f), new Color(.25f, .37f, .40f), 1.18f), // Calado: cais verde e latão
-            (new Color(.91f, 1.01f, 1.09f), new Color(.97f, 1.01f, 1.08f), new Color(.94f, 1.01f, 1.08f), new Color(.25f, .34f, .46f), .94f), // Antutu: vidro marinho
-            (new Color(1.11f, .91f, 1.06f), new Color(1.03f, .97f, 1.01f), new Color(1.06f, .95f, 1.02f), new Color(.46f, .25f, .36f), 1.05f), // Vice: rosa e violeta
+            (new Color(.88f, 1.04f, 1.01f), new Color(1.04f, .98f, .90f), new Color(.92f, 1.02f, 1.10f), new Color(.18f, .395f, .352f), 1.18f), // Calado: cais verde e latão
+            (new Color(.91f, 1.01f, 1.09f), new Color(.97f, 1.01f, 1.08f), new Color(.94f, 1.01f, 1.08f), new Color(.201f, .337f, .635f), .94f), // Antutu: vidro marinho
+            (new Color(1.11f, .91f, 1.06f), new Color(1.03f, .97f, 1.01f), new Color(1.06f, .95f, 1.02f), new Color(.499f, .225f, .493f), 1.05f), // Vice: rosa e violeta
             (Color.white, Color.white, Color.white, new Color(.32f, .24f, .19f), .85f),                                     // Rodovia: faixa neutra
-            (new Color(1.08f, 1.02f, .93f), new Color(1.07f, 1.01f, .90f), new Color(1.15f, 1.055f, .92f), new Color(.48f, .30f, .17f), 1.13f), // Santa Luz: areia e terracota
+            (new Color(1.08f, 1.02f, .93f), new Color(1.07f, 1.01f, .90f), new Color(1.15f, 1.055f, .92f), new Color(.538f, .293f, .076f), 1.13f), // Santa Luz: areia e terracota
         };
 
         internal HarborDaylight(Light sun)

@@ -540,6 +540,8 @@ namespace CostaLivre
                 return false;
             travessiaP2 = default;
             saltoP2 = default;
+            miraAlternadaP2 = false;
+            secondArsenal.CancelarRecarga();
             ReiniciarProfissoesP2();
             secondPlayer.enabled = false;
             secondPlayer.transform.position = HarborBlockout.Spawn;
@@ -659,7 +661,9 @@ namespace CostaLivre
             if (apoiado) secondBody.PlantFeet(secondPlayer);
             if (compressao > 0f)
                 secondBody.BraceLanding(compressao, !secondArsenal.HasFirearm && !secondArsenal.KnifeEquipped);
-            PositionSecondCamera(aiming, reapareceu);
+            PositionSecondCamera(!reapareceu && aiming, reapareceu);
+            // Comandos lidos no quadro da queda não pertencem à posição de retorno.
+            if (reapareceu) return;
             bool acaoLojaP2 = secondPad.buttonWest.wasPressedThisFrame;
             // Depois do Move: o apoio atual exclui salto, queda e reaparecimento.
             // Mira, disparo/golpe e a atividade do banco têm precedência.

@@ -7,6 +7,9 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private Bandeja bandejaDoMorro;
+        private CostaApoioDaBandeja apoioDaBandeja;
+        private static readonly Vector3 AlturaBandejaNasMaos = new(0f,.98f,.48f);
+        private bool BandejaNasMaos => bandejaDoMorro.Ativa && !apoioDaBandeja.Ativo;
         private CostaLedger.Account contaDaBandeja;
         private int slotDaBandeja;
         private Transform visualDaBandeja;
@@ -27,6 +30,7 @@ namespace CostaLivre
             get
             {
                 if (!bandejaDoMorro.Ativa) return null;
+                if (apoioDaBandeja.Ativo) return ComoVetor(CostaApoioDaBandeja.Pe(apoioDaBandeja.Indice));
                 var p = player.transform.position;
                 return ComoVetor(Bandeja.PontoGuia(p.x, p.y, p.z));
             }
@@ -51,8 +55,14 @@ namespace CostaLivre
         private string DicaBandeja(Vector3 pos, string usar)
         {
             bool naBanca = PertoDaBandeja(pos);
-            if ((!naBanca && (!bandejaDoMorro.Ativa || !PertoDoBalcao(pos))) ||
+            int apoio = bandejaDoMorro.Ativa ? CostaApoioDaBandeja.Perto(pos.x,pos.y,pos.z) : -1;
+            if ((!naBanca && apoio < 0 && (!BandejaNasMaos || !PertoDoBalcao(pos))) ||
                 !ContextoDaBandeja || !grounded || rollClock > 0 || Sliding) return "";
+            if (naBanca && apoioDaBandeja.Ativo) return "";
+            if (apoio >= 0 && !arsenal.Armed)
+                return apoioDaBandeja.Ativo
+                    ? apoioDaBandeja.Indice == apoio ? textoConducao.Acao(usar,L("Pick up your tray","Pegar a bandeja de volta")) : ""
+                    : groundVelocity.sqrMagnitude <= .72f ? textoConducao.Acao(usar,L("Rest tray on the ledge","Apoiar bandeja na mureta")) : "";
             if (naBanca)
                 return bandejaDoMorro.Ativa
                     ? textoConducao.Acao(usar, L("Put the tray back", "Devolver a bandeja"))
@@ -69,6 +79,7 @@ namespace CostaLivre
             {
                 if (bandejaDoMorro.Ativa)
                 {
+                    if (apoioDaBandeja.Ativo) return false;
                     EncerrarBandeja();
                     ShowWorldNotice(L("Tray returned.", "Bandeja devolvida."));
                     return true;
@@ -83,6 +94,7 @@ namespace CostaLivre
                 contaDaBandeja = jobs.Account;
                 slotDaBandeja = CostaSlots.Atual;
                 ConstruirBandeja();
+                PorBandejaNasMaos();
                 AtualizarCoposDaBandeja();
                 visualDaBandeja.gameObject.SetActive(true);
                 AtualizarTextoDaBandeja();
@@ -90,7 +102,8 @@ namespace CostaLivre
                     "Leve 4 copos ao mirante · Caminhe, sem pular nem correr."));
                 return true;
             }
-            if (!bandejaDoMorro.Ativa || !PertoDoBalcao(pos)) return false;
+            if (bandejaDoMorro.Ativa && UsarApoioDaBandeja(pos)) return true;
+            if (!BandejaNasMaos || !PertoDoBalcao(pos)) return false;
             int copos = bandejaDoMorro.Copos;
             if (bandejaDoMorro.Entregar(ReceberGorjeta)) EncerrarBandeja();
             return true;
@@ -109,6 +122,12 @@ namespace CostaLivre
             if ((inMenu && pauseMenu) || photoActive || pausedForFocus || aplicativoSuspenso || overlay == FieldOverlay.Map)
             { bandejaDoMorro.PausarAmostra(); return; }
             var pos = player.transform.position;
+            if (apoioDaBandeja.Abandonou(pos.x,pos.y,pos.z,Time.time))
+            {
+                EncerrarBandeja();
+                ShowWorldNotice(L("The tray was returned to the stall.","A bandeja voltou para a banca."));
+                return;
+            }
             if (!ContextoDaBandeja || arsenal.Armed || !CostaCity.AreaMorroDaMare.Contains(new Vector2(pos.x, pos.z)))
             {
                 EncerrarBandeja();
@@ -119,7 +138,7 @@ namespace CostaLivre
 
         private void PassoComBandeja(float dt, Vector3 velocidade, bool impacto)
         {
-            if (arsenal.Armed) return;
+            if (arsenal.Armed || apoioDaBandeja.Ativo) return;
             // O ápice da mesma trajetória não pode transformar um salto em dois impactos.
             if (grounded) bandejaAgitouNoAr = false;
             else if (Mathf.Abs(verticalSpeed) > 2.5f) bandejaAgitouNoAr = true;
@@ -147,6 +166,7 @@ namespace CostaLivre
 
         private string StatusDaBandeja()
         {
+            if (apoioDaBandeja.Ativo) return L("Broth run · Pick up your tray","Caldo da Maré · Pegue a bandeja de volta");
             if (portuguesDaBandeja != Portuguese) AtualizarTextoDaBandeja();
             return textoDaBandeja;
         }
@@ -178,15 +198,48 @@ namespace CostaLivre
             bool pronta = !inMenu && overlay == FieldOverlay.None && !photoActive && !pausedForFocus &&
                 !aplicativoSuspenso && !arsenal.Armed && !deathScreen.BlocksGameplay && car == null;
             if (visualDaBandeja.gameObject.activeSelf != pronta) visualDaBandeja.gameObject.SetActive(pronta);
-            if (!pronta) return;
+            if (!pronta || apoioDaBandeja.Ativo) return;
             float tremor = Mathf.Sin(Time.time * 14.5f) * 12f * bandejaDoMorro.Risco;
             visualDaBandeja.localRotation = Quaternion.Euler(0f, 0f, tremor);
             playerBody.PosaParaBandeja(visualDaBandeja.TransformPoint(new Vector3(-.2f, -.031f, -.055f)),
                 visualDaBandeja.TransformPoint(new Vector3(.2f, -.031f, -.055f)));
         }
 
+        private void PorBandejaNasMaos()
+        {
+            visualDaBandeja.SetParent(playerModel,false);
+            visualDaBandeja.localPosition = AlturaBandejaNasMaos;
+            visualDaBandeja.localRotation = Quaternion.identity;
+        }
+
+        private bool UsarApoioDaBandeja(Vector3 p)
+        {
+            int apoio = CostaApoioDaBandeja.Perto(p.x,p.y,p.z);
+            if (apoio < 0 || arsenal.Armed || visualDaBandeja == null) return false;
+            if (apoioDaBandeja.Ativo)
+            {
+                if (apoioDaBandeja.Indice != apoio) return false;
+                apoioDaBandeja.Recolher();
+                PorBandejaNasMaos();
+                sprintToggled = false;
+                bandejaDoMorro.PausarAmostra();
+                ShowWorldNotice(L("Tray picked up. Continue to the lookout.","Bandeja recolhida. Siga até o mirante."));
+                return true;
+            }
+            if (groundVelocity.sqrMagnitude > .72f) return false;
+            apoioDaBandeja.Apoiar(apoio,Time.time);
+            bandejaDoMorro.PausarAmostra();
+            visualDaBandeja.SetParent(transform,false);
+            visualDaBandeja.localPosition = ComoVetor(CostaApoioDaBandeja.Parapeito(apoio)) + Vector3.up*.016f;
+            visualDaBandeja.localRotation = Quaternion.identity;
+            ShowWorldNotice(L("Tray on the ledge. Come back for it in 55 seconds.",
+                "Bandeja apoiada. Volte para buscar em até 55 segundos."));
+            return true;
+        }
+
         private void EncerrarBandeja()
         {
+            apoioDaBandeja.Recolher();
             bandejaDoMorro.Cancelar();
             contaDaBandeja = null;
             bandejaAgitouNoAr = false;

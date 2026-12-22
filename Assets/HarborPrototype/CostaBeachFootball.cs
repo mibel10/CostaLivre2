@@ -427,10 +427,9 @@ namespace CostaLivre
         private readonly float fieldOfView;
         private float accumulator;
         private CostaFootballMatch.Action queuedActions;
-        private GUIStyle scoreStyle;
+        private GUIStyle scoreStyle, nomeNoPlacar, relogioDoPlacar;
         private GUIStyle messageStyle;
-        private string cachedScore;
-        private string cachedOpponentName;
+        private string cachedScore, golsLocaisNoPlacar, golsVisitantesNoPlacar;
         private int cachedSide = -1;
         private int cachedScoreS0;
         private int cachedScoreS1;
@@ -617,16 +616,33 @@ namespace CostaLivre
             string opponent = string.IsNullOrEmpty(view.runners[1 - side].name) ? "BOT" : view.runners[1 - side].name;
             bool portuguesNoPlacar = Portuguese;
             bool dirty = cachedScore == null || cachedScorePortuguese != portuguesNoPlacar || cachedSide != side || cachedScoreS0 != view.runners[side].goals || cachedScoreS1 != view.runners[1 - side].goals
-                || cachedSeconds != seconds || cachedGoldenGoal != view.goldenGoal || cachedOpponentName != opponent;
+                || cachedSeconds != seconds || cachedGoldenGoal != view.goldenGoal;
             if (dirty)
             {
                 string clock = view.goldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
-                cachedScore = $"{L("You", "Você")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";
+                cachedScore = clock;
+                golsLocaisNoPlacar = view.runners[side].goals.ToString();
+                golsVisitantesNoPlacar = view.runners[1 - side].goals.ToString();
                 cachedSide = side; cachedScoreS0 = view.runners[side].goals; cachedScoreS1 = view.runners[1 - side].goals;
-                cachedSeconds = seconds; cachedGoldenGoal = view.goldenGoal; cachedOpponentName = opponent;
+                cachedSeconds = seconds; cachedGoldenGoal = view.goldenGoal;
                 cachedScorePortuguese = portuguesNoPlacar;
             }
-            GUI.Label(new Rect(x, y, width, 38f), cachedScore, scoreStyle);
+            nomeNoPlacar ??= new GUIStyle(scoreStyle)
+            {
+                fontStyle = FontStyle.Normal, alignment = TextAnchor.MiddleCenter,
+                wordWrap = false, clipping = TextClipping.Clip, richText = false, padding = new RectOffset()
+            };
+            relogioDoPlacar ??= new GUIStyle(nomeNoPlacar) { fontStyle = FontStyle.Bold };
+            bool estreito = width < 300f;
+            float coluna = width * .32f, centro = width - 2f * coluna;
+            scoreStyle.fontSize = estreito ? 17 : 20;
+            relogioDoPlacar.fontSize = view.goldenGoal ? estreito ? 12 : 15 : estreito ? 17 : 20;
+            nomeNoPlacar.fontSize = estreito ? 10 : 12;
+            GUI.Label(new Rect(x + 4f, y, coluna - 8f, 23f), golsLocaisNoPlacar, scoreStyle);
+            GUI.Label(new Rect(x + 4f, y + 23f, coluna - 8f, 13f), L("You", "Você"), nomeNoPlacar);
+            GUI.Label(new Rect(x + coluna, y, centro, 36f), cachedScore, relogioDoPlacar);
+            GUI.Label(new Rect(x + width - coluna + 4f, y, coluna - 8f, 23f), golsVisitantesNoPlacar, scoreStyle);
+            GUI.Label(new Rect(x + width - coluna + 4f, y + 23f, coluna - 8f, 13f), opponent, nomeNoPlacar);
             string state = Finished ? view.winner == side ? L("You won", "Você venceu") : L("Opponent won", "O adversário venceu")
                 : view.kickoff ? view.lastScorer < 0 ? L("First to 3", "Primeiro a fazer 3")
                     : view.lastScorer == side ? L("Your goal", "Seu gol") : L("Opponent goal", "Gol do adversário")

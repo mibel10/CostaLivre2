@@ -5987,8 +5987,8 @@ namespace CostaLivre
             bool movePorToque = touch.Down(TouchControl.Move);
             bool candidatoAnalogico = movePorToque ? CostaTvSettings.CorridaAutomaticaTouch :
                 move.activeControl is UnityEngine.InputSystem.Controls.StickControl && move.activeControl.device is Gamepad;
-            // O joystick a fundo ainda permite caminhar com a bandeja.
-            bool querCorrer = corridaAPe.Ler(sprintToggled, candidatoAnalogico && !bandejaDoMorro.Ativa, input.sqrMagnitude, stamina);
+            // O joystick a fundo ainda permite caminhar com a bandeja nas mãos.
+            bool querCorrer = corridaAPe.Ler(sprintToggled, candidatoAnalogico && !BandejaNasMaos, input.sqrMagnitude, stamina);
             if (!sliding && TraverseParkour(direction, querCorrer && !crouching && !crouchToggled && stamina > 0,
                 now < jumpBufferedUntil, aiming, step))
                 return;

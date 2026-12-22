@@ -84,10 +84,18 @@ namespace CostaLivre
         private void AtualizarPetecaDosOficios()
         {
             if (!petecaDosOficios.Ativa) return;
-            if (player == null || !MundoDaPeteca || !ReferenceEquals(contaDaPeteca,jobs.Account) ||
-                slotDaPeteca != CostaSlots.Atual)
+            if (player == null || !ReferenceEquals(contaDaPeteca, jobs?.Account) || slotDaPeteca != CostaSlots.Atual)
             {
                 EncerrarPeteca();
+                return;
+            }
+            if (!MundoDaPeteca)
+            {
+                bool pausaDaPartida = ((inMenu && pauseMenu) || overlay == FieldOverlay.Map) &&
+                    IsSinglePlayer && CampanhaPrincipalPausada && secondPlayer == null && worldReady && enteredRun &&
+                    !trocandoSlot && !worldLoadFailed && !aplicativoSuspenso && !deathScreen.BlocksGameplay &&
+                    car == null && !pursuit && wantedLevel == 0;
+                if (!pausaDaPartida) EncerrarPeteca();
                 return;
             }
             Vector3 p = player.transform.position;

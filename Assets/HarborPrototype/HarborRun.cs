@@ -3908,6 +3908,7 @@ namespace CostaLivre
                 OpenFashion(clothesShop);
                 return;
             }
+            if (interaction && EncerrarTreinoDeTelhadosNaLargada()) return;
             if (interaction && NearbyParkourStart() is int parkourCity && parkourCity >= 0)
             {
                 EnterParkourRoute(parkourCity);
@@ -7924,7 +7925,7 @@ namespace CostaLivre
             {
                 var route = CostaParkourCourses.All[soloParkourCity];
                 objective = objetivoHud25.Texto(CostaHudObjetivoCache.Modo.Parkour, soloParkourGate + 1,
-                    Portuguese, route.Name, route.Count);
+                    Portuguese, TreinandoTelhados ? L("Untimed practice","Treino sem tempo") : route.Name, route.Count);
             }
             else if (session.Chaos is { } chaos)
                 objective = chaos.rule == CostaChaosRule.None
@@ -8367,6 +8368,8 @@ namespace CostaLivre
             if (FashionAvailable(position, out int clothesShop))
                 return textoConducao.Acao(use, clothesShop >= 0 ? L("Fitting room", "Provador")
                     : L("Wardrobe", "Guarda-roupa"));
+            if (PodeEncerrarTreinoDeTelhados())
+                return textoConducao.Acao(use,L("End rooftop practice","Encerrar treino dos telhados"));
             int largada = NearbyParkourStart();
             if (largada >= 0)
             {
@@ -8374,7 +8377,11 @@ namespace CostaLivre
                     return session.RooftopRace?.city == largada
                         ? textoConducao.Acao(use, L("Leave the lineup", "Sair da fila"))
                         : textoConducao.Acao(use, CostaParkourCourses.All[largada].Name);
-                return textoConducao.Acao(use, L("Start rooftop route", "Iniciar percurso pelos telhados"));
+                return textoConducao.Acao(use, EscolheuTreinoDeTelhados(largada)
+                    ? L("Untimed practice","Treinar sem cronômetro")
+                    : ContextoTreinoDeTelhados ? L("Start rooftop route · Crouch to practice",
+                        "Percurso dos telhados · Agache para treinar")
+                    : L("Start rooftop route","Iniciar percurso pelos telhados"));
             }
             if (!session.Online && car == null && livingWorld != null)
             {

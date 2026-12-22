@@ -18,6 +18,10 @@ namespace CostaLivre
         private Action reverterCaptura;
 #endif
         private string photoCaptureMessage;
+        private GUIStyle photoHelpBox;
+        private readonly GUIContent photoHelpContent = new();
+        private string photoHelpTitle, photoHelpInstructions;
+        private float photoHelpWidth, photoHelpMeasured;
         private float photoCaptureNoticeUntil;
         private Pose photoRestorePose;
         private float photoRestoreFov, photoRestoreTimeScale;
@@ -581,7 +585,8 @@ namespace CostaLivre
             Rect area = Screen.safeArea;
             if (photoGrid)
                 DrawPhotoGrid(followCamera.pixelRect);
-            if (photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil)
+            bool captureNoticeVisible = photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil;
+            if (captureNoticeVisible)
                 GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - 47,
                     Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
             if (!photoHelp || diretor23)
@@ -609,8 +614,24 @@ namespace CostaLivre
             string titulo = !FotoCinematica ? L("Photo mode", "Modo foto") : perfilAtivoDaFoto == 4
                 ? L("Cinematic photo · Ultra", "Foto cinematográfica · Ultra")
                 : L("Cinematic photo · High", "Foto cinematográfica · Alta");
-            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 142),
-                titulo + "\n" + instructions);
+            float width = Mathf.Min(area.width - 24f, 720f);
+            float heightLimit = area.height - (captureNoticeVisible ? 65f : 24f);
+            if (width <= 0f || heightLimit <= 0f) return;
+            photoHelpBox ??= new GUIStyle(GUI.skin.box)
+            {
+                alignment = TextAnchor.UpperLeft, wordWrap = true, fixedHeight = 0f
+            };
+            if (photoHelpWidth != width || photoHelpTitle != titulo || photoHelpInstructions != instructions)
+            {
+                photoHelpWidth = width;
+                photoHelpTitle = titulo;
+                photoHelpInstructions = instructions;
+                photoHelpContent.text = titulo + "\n" + instructions;
+                photoHelpMeasured = Mathf.Ceil(photoHelpBox.CalcHeight(photoHelpContent, width));
+            }
+            float height = Mathf.Min(heightLimit, photoHelpMeasured);
+            GUI.Box(new Rect(area.x + 12f, Screen.height - area.yMax + 12f, width, height),
+                photoHelpContent, photoHelpBox);
         }
 
         private static void DrawPhotoTargetReticle(Rect viewport)

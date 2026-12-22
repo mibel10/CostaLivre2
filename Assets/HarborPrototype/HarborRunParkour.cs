@@ -24,6 +24,29 @@ namespace CostaLivre
         private bool aguardarSoltarParede;
         private int soloParkourCity = -1, soloParkourGate;
         private float soloParkourStarted;
+        private bool treinoDeTelhados;
+        private CostaLedger.Account contaDoTreinoDeTelhados;
+        private int slotDoTreinoDeTelhados;
+        private bool TreinandoTelhados => treinoDeTelhados && soloParkourCity >= 0;
+        private bool ContextoTreinoDeTelhados => Lazer22Livre && !UsandoPlanoSolo && !AberturaAtiva &&
+            !photoActive && !pursuit && wantedLevel == 0 && !trocandoSlot && !worldLoadFailed;
+
+        private bool EscolheuTreinoDeTelhados(int cidade) => CostaTreinoDeTelhados.Escolher(ContextoTreinoDeTelhados,
+            crouching || crouchToggled, (uint)cidade < CostaParkourCourses.All.Length && !CostaParkourCourses.All[cidade].NaOrla);
+
+        private bool PodeEncerrarTreinoDeTelhados() => TreinandoTelhados &&
+            (uint)soloParkourCity < CostaParkourCourses.All.Length && ContextoTreinoDeTelhados && grounded &&
+            !Sliding && rollClock <= 0f && (CostaParkourCourses.All[soloParkourCity].Start - player.transform.position).sqrMagnitude <=
+            CostaParkourCourses.StartRadius * CostaParkourCourses.StartRadius;
+
+        private bool EncerrarTreinoDeTelhadosNaLargada()
+        {
+            if (!PodeEncerrarTreinoDeTelhados()) return false;
+            treinoDeTelhados = false;
+            soloParkourCity = -1;
+            ShowWorldNotice(L("Rooftop practice ended.","Treino dos telhados encerrado."));
+            return true;
+        }
         private int pendingParkourRewards;
         private bool carregouPremiosParkour;
         private float proximaTentativaPremioParkour;
@@ -68,10 +91,10 @@ namespace CostaLivre
             if (session.Online)
                 session.Request("parkour_join", city);
             else
-                StartSoloParkour(city);
+                StartSoloParkour(city,EscolheuTreinoDeTelhados(city));
         }
 
-        private void StartSoloParkour(int city)
+        private void StartSoloParkour(int city,bool treino)
         {
             if (!IsSinglePlayer || city < 0 || city >= CostaParkourCourses.All.Length)
                 return;
@@ -79,6 +102,16 @@ namespace CostaLivre
             soloParkourGate = 0;
             soloParkourStarted = Time.time;
             var prova = CostaParkourCourses.All[city];
+            treinoDeTelhados = treino;
+            if (treino)
+            {
+                parciaisParkour = recordeParkour = null;
+                chaveRecordeParkour = null;
+                contaDoTreinoDeTelhados = jobs.Account;
+                slotDoTreinoDeTelhados = CostaSlots.Atual;
+                ShowWorldNotice(L("Untimed practice · Stand up to jump.", "Treino sem cronômetro · Levante para pular."));
+                return;
+            }
             parciaisParkour = new float[prova.Count];
             chaveRecordeParkour = ChaveRecordeParkour(prova);
             recordeParkour = LerRecordeParkour(chaveRecordeParkour, prova.Count);
@@ -122,7 +155,9 @@ namespace CostaLivre
             if (soloParkourCity < 0)
                 return;
 
-            if (!IsSinglePlayer || soloParkourCity >= CostaParkourCourses.All.Length)
+            if (!IsSinglePlayer || soloParkourCity >= CostaParkourCourses.All.Length ||
+                treinoDeTelhados && (!CampanhaPrincipalPausada || secondPlayer != null || trocandoSlot ||
+                !ReferenceEquals(contaDoTreinoDeTelhados,jobs?.Account) || slotDoTreinoDeTelhados != CostaSlots.Atual))
             {
                 soloParkourCity = -1;
                 parciaisParkour = recordeParkour = null;
@@ -131,7 +166,7 @@ namespace CostaLivre
             CostaParkourCourses.Course course = CostaParkourCourses.All[soloParkourCity];
             float elapsed = Time.time - soloParkourStarted;
             Vector3 point = player.transform.position;
-            if (elapsed >= CostaParkourCourses.Duration || !course.InCourse(point))
+            if (!CostaTreinoDeTelhados.PodeContinuar(treinoDeTelhados,course.InCourse(point),elapsed,CostaParkourCourses.Duration))
             {
                 soloParkourCity = -1;
                 ShowWorldNotice(L("Route ended · Return to the start to retry", "Percurso encerrado · Volte à largada para tentar de novo"));
@@ -157,6 +192,13 @@ namespace CostaLivre
                     ShowWorldNotice(L($"Checkpoint {soloParkourGate}/{course.Count} · {parcial}",
                         $"Parcial {soloParkourGate}/{course.Count} · {parcial}"));
                 }
+                return;
+            }
+            if (!CostaTreinoDeTelhados.ContaParaRecorde(treinoDeTelhados,soloParkourGate >= course.Count))
+            {
+                treinoDeTelhados = false;
+                soloParkourCity = -1;
+                ShowWorldNotice(L("Rooftop practice complete · All gates cleared.", "Treino dos telhados concluído · Todos os portões."));
                 return;
             }
             bool melhor = parciaisParkour != null && (recorde == null || elapsed < recorde[^1] - .05f);

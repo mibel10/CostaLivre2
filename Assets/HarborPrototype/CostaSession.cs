@@ -1497,20 +1497,28 @@ namespace CostaLivre
                         status = L("Waiting for the new host…", "Aguardando o novo anfitrião…");
                         return;
                     }
+                    Exception causa = connecting.Exception?.GetBaseException();
+                    var recusada = ErroDaSalaMps(causa);
+                    if (recusada == MotivoSalaMps.Fechada)
+                    {
+                        EsquecerSalaAnterior();
+                        Dispose();
+                        SalaDeEntradaFechada = true;
+                        status = L("The room has closed or its code expired.", "A sala fechou ou o código expirou.");
+                        return;
+                    }
                     if (TentarReconectarDaSuspensao(now))
                         return;
                     bool internet = RelayAddress.Length > 0 || norayRoom != null;
                     bool creatingRoom = requestedHost;
                     bool expirou = now >= connectDeadline;
-                    Exception causa = connecting.Exception?.GetBaseException();
                     bool semRede = internet && Application.internetReachability == NetworkReachability.NotReachable;
                     bool indisponivel = causa is SocketException socket &&
                         (socket.SocketErrorCode == SocketError.NetworkUnreachable ||
                          socket.SocketErrorCode == SocketError.HostUnreachable ||
                          socket.SocketErrorCode == SocketError.NetworkDown);
-                    var recusada = ErroDaSalaMps(causa);
                     Dispose();
-                    SalaDeEntradaFechada = recusada == MotivoSalaMps.Fechada;
+                    SalaDeEntradaFechada = false;
                     status = recusada == MotivoSalaMps.Fechada
                         ? L("The room has closed or its code expired.", "A sala fechou ou o código expirou.")
                         : recusada == MotivoSalaMps.Lotada

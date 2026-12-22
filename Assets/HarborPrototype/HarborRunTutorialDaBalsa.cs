@@ -20,6 +20,25 @@ namespace CostaLivre
         private static readonly Vector3 VagaDaBalsa = new(-38f, 0, CostaTutorialDaBalsa.RuaZ);
         private const float RumoDaBalsa = 90f;
 
+        private static readonly CostaVozFrete.Recado BalsaProxima = new("balsa_proxima", 4.0f,
+            "Duda: Next ferry, then. We can still make it.",
+            "Duda: A gente vai na próxima. Ainda dá tempo.");
+        private static readonly CostaVozFrete.Recado BalsaNaHora = new("balsa_na_hora", 3.6f,
+            "Duda: Just in time. I'll see you at the quay.",
+            "Duda: Bem na hora. Te vejo no cais.");
+        private static readonly CostaVozFrete.Recado BalsaEmprestado = new("balsa_emprestado", 3.6f,
+            "Duda: The loaner is back at the start.",
+            "Duda: O emprestado tá de volta no começo.");
+        private static readonly CostaVozFrete.Recado BalsaTrajeto = new("balsa_trajeto", 4.2f,
+            "Duda: Back to the start of the route. No penalty.",
+            "Duda: De volta ao começo do trajeto. Sem penalidade.");
+        private static readonly CostaVozFrete.Recado BalsaAtraso = new("balsa_atraso", 3.8f,
+            "Duda: We missed this one. The next ferry is fine.",
+            "Duda: Essa saiu, mas a próxima serve.");
+        private static readonly CostaVozFrete.Recado BalsaCurva = new("balsa_curva", 3.2f,
+            "Duda: Don't worry. Turn at the next corner.",
+            "Duda: Relaxa, vira na próxima.");
+
         private void AbrirTutorialDaBalsa() => WithWorld(() =>
         {
             if (!PodeAbrirSlot() || session.Online || session.Hosting || session.Connecting || secondPlayer != null) return;
@@ -123,6 +142,7 @@ namespace CostaLivre
                 ApplyVehiclePresentation();
                 PositionCamera(false, true);
             }
+            if (!concluiu) vozFrete?.Parar();
             if (!seguir) return;
             if (avulso)
             {
@@ -135,9 +155,11 @@ namespace CostaLivre
             PlayerPrefs.Save();
             if (inMenu) ResumeRun(restored: true);
             if (concluiu)
-                transitions.Begin(L("Meet Duda at the quay", "Encontre a Duda no cais"), 2.4f, .09f,
-                    tarde ? L("Duda: Next ferry, then. We can still make it.", "Duda: A gente vai na próxima. Ainda dá tempo.") :
-                    L("Duda: Just in time. I'll see you at the quay.", "Duda: Bem na hora. Te vejo no cais."));
+            {
+                var recadoFinal = tarde ? BalsaProxima : BalsaNaHora;
+                VozFrete.Tocar(recadoFinal);
+                transitions.Begin(L("Meet Duda at the quay", "Encontre a Duda no cais"), 2.4f, .09f, recadoFinal.Texto);
+            }
             MostrarAberturaDaCosta();
         }
 
@@ -197,7 +219,8 @@ namespace CostaLivre
                 player.transform.position = car.Root.position;
                 if (EmprestadoDaBalsaSemUso())
                 {
-                    ReporVeiculoDaBalsa(L("Duda: The loaner is back at the start.", "Duda: O emprestado tá de volta no começo."));
+                    VozFrete.Tocar(BalsaEmprestado);
+                    ReporVeiculoDaBalsa(BalsaEmprestado.Texto);
                     return true;
                 }
                 AcompanharVeiculo(false);
@@ -218,7 +241,8 @@ namespace CostaLivre
                 vehicleBraking = false;
                 if (EmprestadoDaBalsaSemUso())
                 {
-                    ReporVeiculoDaBalsa(L("Duda: The loaner is back at the start.", "Duda: O emprestado tá de volta no começo."));
+                    VozFrete.Tocar(BalsaEmprestado);
+                    ReporVeiculoDaBalsa(BalsaEmprestado.Texto);
                     return true;
                 }
                 if (player.transform.position.y < -.85f)
@@ -239,7 +263,8 @@ namespace CostaLivre
                 CostaJobs.Near(p, carroDaBalsa.Root.position, 3.25f), encontrou: encontro);
             if (CostaJobs.Near(p, VagaDaBalsa, 165f) == false)
             {
-                ReporVeiculoDaBalsa(L("Duda: Back to the start of the route. No penalty.", "Duda: De volta ao começo do trajeto. Sem penalidade."));
+                VozFrete.Tocar(BalsaTrajeto);
+                ReporVeiculoDaBalsa(BalsaTrajeto.Texto);
                 return true;
             }
             if (treinoDaBalsa.Etapa == FaseBalsa.Concluido)
@@ -248,14 +273,18 @@ namespace CostaLivre
                 return true;
             }
             if (!estavaAtrasado && treinoDaBalsa.Atrasado)
-                ShowWorldNotice(L("Duda: We missed this one. The next ferry is fine.", "Duda: Essa saiu, mas a próxima serve."));
+            {
+                VozFrete.Tocar(BalsaAtraso);
+                ShowWorldNotice(BalsaAtraso.Texto);
+            }
             else if (marcoAntes != treinoDaBalsa.Marco || etapaAntes != treinoDaBalsa.Etapa)
                 effects.Play(CostaEffects.Cue.Discovery, .33f);
             else if (treinoDaBalsa.Etapa == FaseBalsa.Dirigir && Time.unscaledTime >= avisoDoTreinoAte &&
                 Mathf.Abs(p.z - CostaTutorialDaBalsa.RuaZ) > 12f)
             {
                 avisoDoTreinoAte = Time.unscaledTime + 12f;
-                ShowWorldNotice(L("Duda: Don't worry. Turn at the next corner.", "Duda: Relaxa, vira na próxima."));
+                VozFrete.Tocar(BalsaCurva);
+                ShowWorldNotice(BalsaCurva.Texto);
             }
             dudaDaBalsa?.AnimateDistance(HarborCharacter.Motion.Idle, (p-EncontroDaBalsa).sqrMagnitude);
             worldBeacon?.Set(DestinoDaBalsaTutorial);

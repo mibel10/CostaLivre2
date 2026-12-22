@@ -53,10 +53,16 @@ function clientIp(request) {
     return request.socket.remoteAddress || 'unknown';
 }
 
+const maxRateEntries = 8192;
+
 function hitRateLimit(map, key, windowMs, limit, now = Date.now()) {
     // Token bucket (burst = limit, refill = limit/windowMs): sem burst 2x na virada da janela fixa.
     let entry = map.get(key);
     if (!entry) {
+        if (map.size >= maxRateEntries) {
+            const oldest = map.keys().next().value;
+            if (oldest !== undefined) map.delete(oldest);
+        }
         entry = { tokens: limit, updated: now, windowMs };
         map.set(key, entry);
     }
@@ -202,8 +208,6 @@ function attachHostHandlers(code, room, host, ip) {
     }
     host._metaWindowStart = Date.now();
     host._metaCount = 0;
-    host.send('room ' + code);
-    log('info', 'room_ready', { code, ip, guests: room.guests.size, migrating: false });
 
     host.on('message', (data, binary) => {
         // Metadados atrasados de um controle substituído nunca reabrem a sala.
@@ -258,7 +262,7 @@ function attachHostHandlers(code, room, host, ip) {
         }
     });
 
-    host.on('close', () => {
+    const cleanupHost = () => {
         if (room.host !== host) return;
         // A conexão ainda à espera de um peer não é uma sessão que possa migrar.
         // Só um par de transporte realmente formado pode manter o código vivo.
@@ -285,7 +289,21 @@ function attachHostHandlers(code, room, host, ip) {
             rooms.delete(code);
             log('info', 'room_closed', { code });
         }
-    });
+    };
+    host.on('close', cleanupHost);
+
+    if (host.readyState !== WebSocket.OPEN) {
+        cleanupHost();
+        return;
+    }
+    try {
+        host.send('room ' + code);
+    } catch {
+        safeTerminate(host);
+        cleanupHost();
+        return;
+    }
+    log('info', 'room_ready', { code, ip, guests: room.guests.size, migrating: false });
 }
 
 function createRoom(host, ip) {
@@ -325,9 +343,11 @@ function claimRoom(code, newHost, ip, token) {
     // Claim não contém metadados do novo host. O anúncio anterior não é
     // prova de consentimento para anunciar a sala promovida.
     room.isPublic = false;
+    room.hasPassword = false;
     room.name = 'Santa Luz';
     room.hostName = 'Jogador';
     room.players = 1;
+    room.maxPlayers = 12;
     room.lastMetaAt=-Infinity;
     room.protocol = 0;
     room.mode = 0;
@@ -436,6 +456,10 @@ server.on('upgrade', (request, socket, head) => {
     socket.on('error', () => {
         try { socket.destroy(); } catch { /* ignore */ }
     });
+    if (shuttingDown) {
+        reject(socket, '503 Service Unavailable');
+        return;
+    }
     try {
         socket.setTimeout(5000, () => {
             try { socket.destroy(); } catch { /* ignore */ }

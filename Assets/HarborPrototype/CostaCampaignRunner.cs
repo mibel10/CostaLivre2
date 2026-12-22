@@ -136,7 +136,9 @@ namespace CostaLivre
                 elapsed = elapsed, escapeStarted = escapeStarted, sawWanted = sawWanted, resgatado = PessoaResgatada,
                 guards = Array.Empty<CostaCampaignExecution.GuardState>()
             };
-            if (Active && testemunha?.Root != null && current.stages[state.stage].escoltarTestemunha)
+            if (Active && testemunha?.Root != null && current.stages != null &&
+                (uint)state.stage < (uint)current.stages.Length &&
+                current.stages[state.stage]?.escoltarTestemunha == true)
             {
                 state.temTestemunha = true;
                 state.testemunha = testemunha.Root.position;
@@ -293,6 +295,11 @@ namespace CostaLivre
             return true;
         }
 
+        internal static readonly CostaVozFrete.Recado RadioGrandeGolpe = new("golpe_radio_sintonizado", 4.2f,
+            "Duda: Signal locked. See you at the pier.",
+            "Duda: Rádio sintonizado. Te vejo no píer.");
+        internal Action<CostaVozFrete.Recado> TocarRecado;
+
         internal bool ResolverRadioDoGrandeGolpe(Vector3 posicao, string execucao, int codigo)
         {
             var no = Current;
@@ -302,8 +309,8 @@ namespace CostaLivre
                 !CostaCampaignExecution.TerminalAoAlcance(no, stageIndex, posicao))
                 return false;
             CompleteStage();
-            notice?.Invoke(L("Duda: Signal locked. See you at the pier.",
-                "Duda: Rádio sintonizado. Te vejo no píer."));
+            TocarRecado?.Invoke(RadioGrandeGolpe);
+            notice?.Invoke(RadioGrandeGolpe.Texto);
             return true;
         }
 
@@ -1375,7 +1382,7 @@ namespace CostaLivre
                     kill = true;
                     kills = Mathf.Max(0, kills + 1);
                     health = Mathf.Clamp(health + 4, 0, 100);
-                    if (guard.Boss)
+                    if (guard.Boss && guard.Character?.Root != null)
                         Showcase?.Invoke(guard.Character.Root.position);
                     notice?.Invoke(L("Campaign target down", "Alvo da campanha eliminado"));
                 }
@@ -2082,6 +2089,12 @@ namespace CostaLivre
             if (state.temTestemunha)
                 ApresentarTestemunha(testemunha == null ? state.testemunha :
                     Vector3.MoveTowards(testemunha.Root.position, state.testemunha, Time.deltaTime * 5f));
+            else if (testemunha != null)
+            {
+                testemunha.Release();
+                testemunha = null;
+                caixaDaTestemunha = null;
+            }
             complete = state.outcome == CostaCampaignExecution.Outcome.Ready;
             failed = state.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned;
             kills = 0;

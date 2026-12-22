@@ -44,7 +44,7 @@ namespace CostaLivre
             bool pausa = aplicativoSuspenso || pausedForFocus || !Application.isFocused || inMenu || photoActive;
             vozFrete.Pausar(pausa);
             if (pausa) return;
-            if (!EmCenaDoCais && overlay != FieldOverlay.Frete &&
+            if (!EmCenaDoCais && overlay != FieldOverlay.Frete && !transitions.Active &&
                 (Time.unscaledTime >= interiorNoticeUntil || !vozFrete.RecadoVisivel(interiorNotice)))
             {
                 vozFrete.Parar();

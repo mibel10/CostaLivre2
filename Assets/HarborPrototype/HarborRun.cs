@@ -1367,6 +1367,7 @@ namespace CostaLivre
                 message => ShowWorldNotice(message));
             campaignRunner.CorridaDaSala = i => session.CarRelevant(i) ? session.Cars[i]?.corrida : null;
             campaignRunner.ServicoAtivo = () => sideJobs?.Active == true;
+            campaignRunner.TocarRecado = recado => VozFrete.Tocar(recado);
             LigarAtividadesMare(campaignRunner);
             campaignRunner.Showcase += StartCampaignShowcase;
             campaignRunner.ChegouNaMareBaixa += SalvarChegadaDaMareBaixa;

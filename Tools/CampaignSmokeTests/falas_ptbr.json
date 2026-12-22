@@ -73,5 +73,40 @@
     "personagem": "Guia",
     "pt": "As duas exposições da costa voltaram a brilhar.",
     "sha256": "ddfff0b7dfa738a5c6f4e799c3da15e5ac3bf3aaf445b0613682501f6a132dad"
+  },
+  "balsa_proxima": {
+    "personagem": "Duda",
+    "pt": "A gente vai na próxima. Ainda dá tempo.",
+    "sha256": "52782b1a01be92807f94b0a15d0c51d2ab9d3691a535e6f704dfd8d0904fbc9c"
+  },
+  "balsa_na_hora": {
+    "personagem": "Duda",
+    "pt": "Bem na hora. Te vejo no cais.",
+    "sha256": "85b8e3cf51beaf3be0c99edb5afaead66eadf60f53ed78ec3f8649aa954f7ca9"
+  },
+  "balsa_emprestado": {
+    "personagem": "Duda",
+    "pt": "O emprestado tá de volta no começo.",
+    "sha256": "4f2c13900a32b76827529128b88f92ff3a0251622a9d1bd9c5f19d5ddfeb723a"
+  },
+  "balsa_trajeto": {
+    "personagem": "Duda",
+    "pt": "De volta ao começo do trajeto. Sem penalidade.",
+    "sha256": "2692b014156d5db945007d52b0afdad07d3a74fc6ebcedc990c6a2f79c981c22"
+  },
+  "balsa_atraso": {
+    "personagem": "Duda",
+    "pt": "Essa saiu, mas a próxima serve.",
+    "sha256": "e927f471545a74e962e141bca9d57b5e7ab9f0c95ac07ca9f29cb3d99e25abf8"
+  },
+  "balsa_curva": {
+    "personagem": "Duda",
+    "pt": "Relaxa, vira na próxima.",
+    "sha256": "7ae0a10746368eb46f3e0f8992c6721b14737d3997783dd8ca4b29a3cb30cd94"
+  },
+  "golpe_radio_sintonizado": {
+    "personagem": "Duda",
+    "pt": "Rádio sintonizado. Te vejo no píer.",
+    "sha256": "bc2cce240ea4fcd31065345298325a2a891c862f411c93f5c61fc41af5b92e6c"
   }
 }

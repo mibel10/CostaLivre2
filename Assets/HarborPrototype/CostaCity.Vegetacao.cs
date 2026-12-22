@@ -47,7 +47,10 @@ namespace CostaLivre
                 // No perfil leve há um só pé; o pendão nasce nessa mesma roseta.
                 Vector3 muda = i==0 ? p : p+new Vector3(.36f*lado,0,.46f*(i-1));
                 art.Restinga(muda, semente+i);
-                var pendao = muda + new Vector3(.15f*lado,.53f+.11f*((i+semente)%3),.09f);
+                // Um pendão central mais alto e os brotos baixos abertos em leque.
+                float altura = i == 0 ? .74f + .020f * (semente % 3) : .515f + .09f * ((i + semente) % 3);
+                float desvioZ = i == 0 ? .055f * lado : i == 1 ? -.105f : .125f;
+                var pendao = muda + new Vector3((i == 0 ? .075f : .18f) * lado, altura, desvioZ);
                 art.TravessaLitoral(muda,pendao,.034f,.034f,Musgo);
                 art.FusteLitoral(pendao,.062f,.16f,i%2==0?Brass:Terracotta,Perfil.Afunilado);
             }

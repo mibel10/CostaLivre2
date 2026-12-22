@@ -301,8 +301,22 @@ namespace CostaLivre
                 ResetSiteState(activeSite);
             }
 
-            Vector3 camPos = cam != null ? cam.transform.position : playerPos + Vector3.up * 1.5f;
-            Vector3 camFwd = cam != null ? cam.transform.forward : Vector3.forward;
+            bool podeMirar = aiming && hasFirearm;
+            Vector3 camPos = default, camFwd = default;
+            if (podeMirar)
+            {
+                if (cam != null)
+                {
+                    Transform pose = cam.transform;
+                    camPos = pose.position;
+                    camFwd = pose.forward;
+                }
+                else
+                {
+                    camPos = playerPos + Vector3.up * 1.5f;
+                    camFwd = Vector3.forward;
+                }
+            }
 
             for (int n = 0; n < NpcsPerSite; n++)
             {
@@ -333,10 +347,14 @@ namespace CostaLivre
                 }
 
                 Vector3 npcHead = (h.Reaction.IsLaunched ? h.Body.Root.position : h.CurrentPos) + Vector3.up * 1.35f;
-                Vector3 toNpc = npcHead - camPos;
-                float npcDist = toNpc.magnitude;
-                bool playerAimingAtNpc = aiming && hasFirearm && npcDist <= AimRange
-                    && Vector3.Dot(camFwd, toNpc / Mathf.Max(0.01f, npcDist)) > 0.72f;
+                bool playerAimingAtNpc = false;
+                if (podeMirar)
+                {
+                    Vector3 toNpc = npcHead - camPos;
+                    float npcDist = toNpc.magnitude;
+                    playerAimingAtNpc = npcDist <= AimRange
+                        && Vector3.Dot(camFwd, toNpc / Mathf.Max(0.01f, npcDist)) > 0.72f;
+                }
 
                 if (playerAimingAtNpc)
                 {

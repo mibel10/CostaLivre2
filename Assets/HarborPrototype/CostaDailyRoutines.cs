@@ -29,7 +29,7 @@ namespace CostaLivre
 
         private static Profile[] BuildProfiles()
         {
-            var profiles = new Profile[64];
+            var profiles = new Profile[CostaDensidadeDaCidade.PerfisOriginais + CostaDensidadeDaCidade.PerfisExtras];
             Vector3[] services = { CostaCity.Hotel, CostaCity.Jeweler, CostaCity.Museum, CostaCity.Electronics };
             for (int region = 0; region < 4; region++)
                 for (int resident = 0; resident < 16; resident++)
@@ -62,11 +62,51 @@ namespace CostaLivre
                     profiles[id - 1] = new Profile(id, home, work, leisure, shelter, region == 3 && resident % 3 != 0,
                         CostaSantaLuzAgenda.VizinhoCosteiro(id));
                 }
+            // IDs acima do cadastro histórico são moradores exclusivamente do solo.
+            // Os seis núcleos dão origem e destino distintos sem ocupar o asfalto.
+            for (int i = 0; i < CostaDensidadeDaCidade.PerfisExtras; ++i)
+            {
+                int grupo = i / 8, pessoa = i % 8;
+                float faixa = (pessoa % 4 - 1.5f) * .94f;
+                float linha = pessoa / 4 * 2.45f;
+                Vector3 casa, trabalho, lazer, abrigo;
+                switch (grupo)
+                {
+                    case 0:
+                        casa = new(-120.15f + faixa, .04f, -23.35f + linha);
+                        trabalho = new(-120.2f + faixa, .04f, -9.2f + linha);
+                        lazer = new(-118.9f + faixa, .04f, -16.8f - linha);
+                        abrigo = new(-123f + faixa, .04f, -7f + linha);
+                        break;
+                    case 1:
+                        casa = new(-75f + faixa, 1.24f, -40f + linha * .2f);
+                        trabalho = new(-75f + faixa, .04f, -26.5f + linha);
+                        lazer = new(-75f + faixa, .04f, -14f + linha);
+                        abrigo = new(-75f + faixa, .04f, -21f + linha);
+                        break;
+                    case 2:
+                        casa = CostaCity.Largos[0].Chegada + new Vector3(faixa, .04f, -1.5f - linha);
+                        trabalho = CostaInteriorPlan.Cafe + new Vector3(faixa, .04f, -3.5f - linha);
+                        lazer = CostaCity.ParkGate + new Vector3(faixa, .04f, -2f - linha);
+                        abrigo = trabalho + Vector3.back * 1.45f;
+                        break;
+                    default:
+                        float centro = CostaCity.Districts[grupo - 3].Center;
+                        casa = new(-89f + faixa, .04f, centro - 46.5f - linha);
+                        trabalho = new(9f + faixa, .04f, centro - 15f - linha);
+                        lazer = new(42f + faixa, .04f, centro + 9.2f + linha);
+                        abrigo = trabalho + Vector3.back * 1.6f;
+                        break;
+                }
+                int id = CostaDensidadeDaCidade.PerfisOriginais + i + 1;
+                profiles[id - 1] = new Profile(id, casa, trabalho, lazer, abrigo, pessoa % 4 == 0, -1);
+            }
             return profiles;
         }
 
         internal static Vector3 ActivitySpot(Profile p, CostaCitizenGoal goal, float hour, bool weekend)
         {
+            if (p.Id > CostaDensidadeDaCidade.PerfisOriginais) return p.Point(goal);
             int region = (p.Id - 1) / 16;
             float offset = ((p.Id - 1) % 4 - 1.5f) * 1.15f;
             // A Linha 02 mantém os destinos do porto. No intervalo da tarde,
@@ -101,6 +141,7 @@ namespace CostaLivre
         {
             // Distribuir o lazer por calçadas existentes, fora dos canteiros,
             // chafarizes e letreiros. A chegada precisa passar por FindPoint/Plan.
+            if (p.Id > CostaDensidadeDaCidade.PerfisOriginais) return p.Point(turno.Meta);
             int bairro = (p.Id - 1) / 16;
             int indice = (p.Id - 1) % 16;
             float lado = (indice % 4 - 1.5f) * 1.12f;

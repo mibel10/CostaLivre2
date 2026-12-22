@@ -135,6 +135,10 @@ namespace CostaLivre
         internal EventType CurrentEvent { get; private set; }
         internal bool EventClaimed { get; private set; }
 
+        private readonly int tetoAnterior;
+        private bool habilitarDensidadeSolo;
+        private int tetoDaVez;
+
         internal CostaLivingWorld(HarborBlockout art, Transform parent)
         {
             this.art = art;
@@ -142,7 +146,9 @@ namespace CostaLivre
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
             baselineCapacity = mobile ? 15 : xbox ? 21 : 30;
-            visualCapacity = mobile ? 24 : xbox ? 36 : 52;
+            tetoAnterior = CostaDensidadeDaCidade.PedestresOriginais(mobile, xbox);
+            tetoDaVez = tetoAnterior;
+            visualCapacity = CostaDensidadeDaCidade.Pedestres(mobile, xbox);
             bodies = new BodySlot[visualCapacity];
             roda = new CostaRodaDeConversa(visualCapacity);
             citizens = new Citizen[CostaDailyRoutines.Profiles.Length];
@@ -340,8 +346,9 @@ namespace CostaLivre
 
         internal void Update(Vector3 viewer, float hour, bool dangerActive, int orcamentoDoMundo = 0,
             Vector3? segundo = null, Camera segundaCamera = null, CostaCitizenWeather? climaDaRua = null,
-            double? segundosDoDiaSalvo = null)
+            double? segundosDoDiaSalvo = null, bool maisMoradores = false)
         {
+            habilitarDensidadeSolo = maisMoradores;
             if (mode != CostaCitizenSimulationMode.Solo || Time.deltaTime <= 0f) return;
             if (soloCamera == null) soloCamera = Camera.main;
             soloObserver[0] = new CostaCitizenObserver(viewer, soloCamera, emPerseguicao: dangerActive);
@@ -475,6 +482,10 @@ namespace CostaLivre
             for (int n = 0; n < citizens.Length; n++)
             {
                 Citizen c = citizens[(logicalCursor + n) % citizens.Length];
+                if (c.Profile.Id > CostaDensidadeDaCidade.PerfisOriginais && c.Slot < 0 &&
+                    (mode != CostaCitizenSimulationMode.Solo || !habilitarDensidadeSolo || framePressure >= .48f ||
+                    observers.DistanceSquared(c.Initialized ? c.Position : c.Profile.Home) > 120f * 120f))
+                    continue;
                 BodySlot slot = c.Slot >= 0 ? bodies[c.Slot] : null;
                 const double passoLogico = 1d;
                 if (slot != null)
@@ -1262,8 +1273,11 @@ namespace CostaLivre
 
         private void RefreshPopulation(float hour, double now)
         {
-            int capacity = mode == CostaCitizenSimulationMode.Host ? Mathf.Min(CostaCitizenRules.HostCapacity, visualCapacity) : visualCapacity;
             bool chuva = observers.Count > 0 && currentWeather.RainAt(observers[0].Feet) >= .42f;
+            int capacity = mode == CostaCitizenSimulationMode.Host ? Mathf.Min(CostaCitizenRules.HostCapacity, tetoAnterior) :
+                CostaDensidadeDaCidade.Folego(tetoAnterior, visualCapacity, habilitarDensidadeSolo,
+                    framePressure, observers.Count > 1, chuva);
+            tetoDaVez = capacity;
             int baseline = Mathf.Min(capacity, framePressure > .8f ? baselineCapacity - 3 : baselineCapacity);
             int target = CostaCitizenRules.PopulationBudget(capacity, baseline, hour, framePressure, weekend, chuva);
             if (mode == CostaCitizenSimulationMode.Solo && observers.Count > 0)
@@ -1292,17 +1306,21 @@ namespace CostaLivre
                 }
             }
             int limiteDeAparicoes = framePressure > .8f ? 1 : 3;
-            int examined = Mathf.Min(12, citizens.Length);
+            int cadastro = mode == CostaCitizenSimulationMode.Solo && capacity > tetoAnterior ?
+                citizens.Length : CostaDensidadeDaCidade.PerfisOriginais;
+            if (spawnCursor >= cadastro) spawnCursor = 0;
+            int examined = capacity > tetoAnterior ? 16 : 12;
+            bool podeCriarCorpo = true;
             for (int i = 0; i < examined && active < target && limiteDeAparicoes > 0; i++)
             {
                 Citizen c = citizens[spawnCursor];
-                spawnCursor = (spawnCursor + 1) % citizens.Length;
+                spawnCursor = (spawnCursor + 1) % cadastro;
                 if (c.Slot < 0 && c.Initialized && c.Life.Alive && c.PanicUntil <= now &&
                     observers.DistanceSquared(c.Position) is >= SpawnMin * SpawnMin and <= SpawnRadius * SpawnRadius &&
                     observers.CanChange(c.Position) && c.Navigation.Free(c.Position, null) &&
                     !observers.Blocks(c.Position, c.Position, .5f, 1.8f))
                 {
-                    Materialize(c);
+                    if (!Materialize(c, ref podeCriarCorpo)) break;
                     active++;
                     limiteDeAparicoes--;
                 }
@@ -1324,11 +1342,16 @@ namespace CostaLivre
             };
         }
 
-        private void Materialize(Citizen c)
+        private bool Materialize(Citizen c, ref bool podeCriarCorpo)
         {
-            for (int i = 0; i < visualCapacity; i++)
+            for (int i = 0; i < tetoDaVez; i++)
             {
                 if (bodies[i]?.Citizen != null) continue;
+                if (bodies[i] == null)
+                {
+                    if (!podeCriarCorpo) continue;
+                    podeCriarCorpo = false;
+                }
                 BodySlot slot = EnsureBody(i);
                 slot.Reactions.SetReplica(false);
                 slot.Body.Root.position = c.Position;
@@ -1351,8 +1374,9 @@ namespace CostaLivre
                 c.Progress = default;
                 slot.Body.Root.gameObject.SetActive(true);
                 collisionDirty = true;
-                return;
+                return true;
             }
+            return false;
         }
 
         private GameObject MakeRainCape(HarborCharacter body)

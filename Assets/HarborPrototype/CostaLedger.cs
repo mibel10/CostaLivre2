@@ -39,7 +39,7 @@ namespace CostaLivre
             public int properties;
             public int estiloCasa, estiloGaragem;
             public bool naufragioConcluido, ultimaBalsaConcluida;
-            public bool becoDaMareAceso;
+            public bool becoDaMareAceso, azulDomingoDaMare;
             public int ultimoFrete;
             public long ultimoFreteGravadoEmUtc;
             public long ultimoFreteOrdemGravacao;
@@ -1143,6 +1143,28 @@ namespace CostaLivre
                 conta.becoDaMareAceso = true;
                 if (Write(out var diagnostico, mostrarProgresso: true)) return true;
                 conta.becoDaMareAceso = false;
+                if (diagnostico.Escrita is CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada or
+                    CostaArquivoTransacional.Gravacao.ConflitoDeBase or
+                    CostaArquivoTransacional.Gravacao.LeituraAnteriorInsegura)
+                {
+                    available = false;
+                    LeituraInsegura = true;
+                }
+                return false;
+            }
+        }
+
+        internal bool LiberarAzulDomingoDaMare(Account conta)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta == null || conta.key != "solo" ||
+                    !conta.soloMigrated || !ContainsAccount(conta))
+                    return false;
+                if (conta.azulDomingoDaMare) return true;
+                conta.azulDomingoDaMare = true;
+                if (Write(out var diagnostico, mostrarProgresso: true)) return true;
+                conta.azulDomingoDaMare = false;
                 if (diagnostico.Escrita is CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada or
                     CostaArquivoTransacional.Gravacao.ConflitoDeBase or
                     CostaArquivoTransacional.Gravacao.LeituraAnteriorInsegura)

@@ -16,6 +16,7 @@ namespace CostaLivre
 
         private void ConstruirPatioDoEncontro()
         {
+            PlacaDomingoDaMare();
             Vector3 ponto = CostaEncontros.Ponto;
             var verde = new Color(.25f, .91f, .74f);
             var fundo = new Color(.07f, .13f, .17f);
@@ -41,7 +42,9 @@ namespace CostaLivre
 
         private bool UsarEncontroAutomotivo()
         {
+            if (AbrirDomingoDaMare()) return true;
             if (!PodeAbrirEncontro(player.transform.position)) return false;
+            painelDomingo = false;
             julgamentoDoEncontro = null;
             chaveRecordeDoEncontro = ChaveRecordeDoEncontro();
             rivalEmExibicao = expositorEmExibicao = carroEmExibicao = -1;
@@ -71,7 +74,7 @@ namespace CostaLivre
 
         private void AtualizarCameraDoEncontro()
         {
-            if (!PodeAbrirEncontro(player.transform.position))
+            if (painelDomingo ? !PertoDomingo || !DomingoAberto : !PodeAbrirEncontro(player.transform.position))
             {
                 CloseOverlay();
                 return;
@@ -113,10 +116,12 @@ namespace CostaLivre
 
         private void DesenharEncontroAutomotivo()
         {
-            DrawServiceFrame(L("COASTAL YARD · CAR MEET", "PÁTIO COSTEIRO · ENCONTRO AUTOMOTIVO"), 468, rodape: true);
+            DrawServiceFrame(painelDomingo ? L("SUNDAY CAR MEET · MARÉ", "ENCONTRO DE DOMINGO · MARÉ") :
+                L("COASTAL YARD · CAR MEET", "PÁTIO COSTEIRO · ENCONTRO AUTOMOTIVO"), 468, rodape: true);
             if (overlay == FieldOverlay.Encontros)
             {
-                if (session.Online) DesenharEncontroEmSala();
+                if (painelDomingo) DesenharDomingoDaMare();
+                else if (session.Online) DesenharEncontroEmSala();
                 else DesenharEncontroComJuri();
             }
             EndServiceFrame();

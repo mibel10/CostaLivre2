@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaDensidadeDaCidade.cs" Link="CostaDensidadeDaCidade.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaDomingoDaMare.cs" Link="CostaDomingoDaMare.cs" />
+  </ItemGroup>
+</Project>

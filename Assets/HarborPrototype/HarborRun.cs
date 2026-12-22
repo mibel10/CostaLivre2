@@ -1861,6 +1861,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarMototaxi();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1901,6 +1902,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarMototaxi();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -1971,6 +1973,7 @@ namespace CostaLivre
             cenografiaSantaLuz?.Release();
             feiraCena?.Liberar();
             feiraCena = null;
+            LimparDomingoDaMare();
             territories?.Release();
             ReleaseWorkshop();
             city?.Interiors.Release();
@@ -2632,6 +2635,8 @@ namespace CostaLivre
         private bool Held(InputAction action, TouchControl control) =>
             !entradaP1Suspensa && (action.IsPressed() || touch.Down(control));
         private bool CanUseDrivingControls => car != null && (!session.Online || session.Local?.seatIndex == 0);
+        private bool DensidadeDaCidadeAtiva => menu != null && menu.GraphicsPreset > 0 &&
+            !HarborGraphics.PerfilLeveDoLauncher && !menu.MemoriaPressionada;
         private bool TouchNitro => CanUseDrivingControls && (car.HasNitro || session.ChaosRule == CostaChaosRule.InfiniteNitro);
         private bool TouchVehicleHop => CanUseDrivingControls &&
             (session.ChaosRule == CostaChaosRule.BouncyCars || car.IsBike && !session.UsesChaosRounds);
@@ -2820,7 +2825,8 @@ namespace CostaLivre
                         traffic.Simulate(Time.deltaTime, hour.Value,
                             policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null,
                             Time.unscaledDeltaTime, player.transform.position,
-                            secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, menu.AdaptiveWorldTier);
+                            secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, menu.AdaptiveWorldTier,
+                            maisTrafego: DensidadeDaCidadeAtiva);
                     traffic.UpdateSignals(hour.Value);
                 }
             }
@@ -2962,7 +2968,9 @@ namespace CostaLivre
             if ((MissaoCriada23Ativa || CorridaCriada23Ativa) && !ContextoCriativo23)
                 CancelarAtividadesCriadas23();
             AtualizarCircuito31();
+            AtualizarMototaxi();
             AtualizarEventosSantaLuz();
+            AtualizarDomingoDaMare();
             AtualizarFeiraDoBeco();
             using (PerfilObservadores22.Auto())
                 harbor?.ObservarAtores(followCamera, secondCamera);
@@ -3432,7 +3440,7 @@ namespace CostaLivre
                 {
                     livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier,
                         secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera,
-                        climaDosMoradores, soloDaySeconds);
+                        climaDosMoradores, soloDaySeconds, maisMoradores: DensidadeDaCidadeAtiva);
                     CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 }
                 minigames?.AtualizarRecompensas();
@@ -3759,6 +3767,7 @@ namespace CostaLivre
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarCircuito31()) return;
+            if (interaction && UsarMototaxi()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && UsarShowroomUltra()) return;
@@ -3821,7 +3830,7 @@ namespace CostaLivre
                 for (int i = 0; i < carrosEmRisco; i++)
                 {
                     var veiculo = i < cars.Length ? cars[i] : trafegoDoSolo[i - cars.Length];
-                    if (!veiculo.FuelBurning || (i >= cars.Length && !veiculo.RetiradoDoFluxo))
+                    if (veiculo == null || !veiculo.FuelBurning || (i >= cars.Length && !veiculo.RetiradoDoFluxo))
                         continue;
                     if (veiculo.TickCombat(Time.deltaTime, effects, out bool exploded) && exploded)
                     {
@@ -4358,7 +4367,7 @@ namespace CostaLivre
             {
                 bool extra = indice >= cars.Length;
                 var vehicle = extra ? fluxo[indice - cars.Length] : cars[indice];
-                if (extra && !vehicle.RetiradoDoFluxo || vehicle == car || vehicle == RebocadoGuinchoRealSolo ||
+                if (vehicle == null || extra && !vehicle.RetiradoDoFluxo || vehicle == car || vehicle == RebocadoGuinchoRealSolo ||
                     VeiculoOcupadoPelaDupla(vehicle))
                     continue;
                 float speed = vehicle.Speed;
@@ -5120,6 +5129,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            PosicionarPassageiroDoMototaxi();
             AtualizarCameraDoTituloXbox();
             AtualizarLimpezaDeAssets();
             using var perfil = PerfilLateUpdate22.Auto();
@@ -7707,6 +7717,7 @@ namespace CostaLivre
             else if (MissaoCriada23Ativa) objective = StatusMissaoCriada23;
             else if (CorridaCriada23Ativa) objective = StatusCorridaCriada23;
             else if (circuitoDoMorro31.Ativo) objective = StatusCircuito31();
+            else if (mototaxiDaMare.Ativo) objective = StatusMototaxi();
             else if (EventoSantaLuzAtivo) objective = StatusEventoSantaLuz();
             else if (BecoAtivo) objective = StatusDoBeco;
             else if (usandoJet)
@@ -7855,7 +7866,7 @@ namespace CostaLivre
         private (Vector3? Interacao, Vector3? Obrigatorio, Vector3? Missao) RotaVisualDaPartida(Vector3? parkourCheckpoint)
         {
             Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? PontoEventoSantaLuz ?? AlvoDoBeco ?? MissionLocation();
+                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? AlvoDoMototaxi ?? PontoEventoSantaLuz ?? AlvoDoBeco ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoMareAlta(0) ?? DestinoDaDupla(0) ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
@@ -8009,6 +8020,8 @@ namespace CostaLivre
             if (boliche.Length > 0) return boliche;
             string santaLuzViva = DicaEventoSantaLuz(use);
             if (santaLuzViva.Length != 0) return santaLuzViva;
+            string mototaxi = DicaMototaxi(use);
+            if (mototaxi.Length > 0) return mototaxi;
             string circuito31 = DicaCircuito31(position, use);
             if (circuito31.Length > 0) return circuito31;
             string feira = DicaDaFeiraDoBeco(position, use);
@@ -8123,6 +8136,7 @@ namespace CostaLivre
             CostaVehicle proximoCarro = consultouVeiculo ? NearbyVehicle() : null;
             if (proximoCarro != null && CostaTrunkSystem.IsAtTrunk(position, proximoCarro))
                 return CostaTrunkSystem.PromptText(use, arsenal.Slot);
+            if (PromptDomingoDaMare(use) is string domingo) return domingo;
             if (PodeAbrirEncontro(position))
                 return textoConducao.Acao(use, L("Car meet", "Encontro automotivo"));
             if (car == null && PromptShowroomUltra(position,use) is string lojaUltra) return lojaUltra;

@@ -17,7 +17,7 @@ namespace CostaLivre
             for (int i = Time.frameCount & 1; i < cars.Length; i += 2)
             {
                 var carro = cars[i];
-                if (!carro.Root.gameObject.activeSelf || carro.RetiradoDoFluxo) continue;
+                if (carro == null || !carro.Root.gameObject.activeSelf || carro.RetiradoDoFluxo) continue;
                 Vector3 pos = carro.Root.position;
                 float d2 = (pos - principal).sqrMagnitude;
                 if (dupla) d2 = Mathf.Min(d2, (pos - outro).sqrMagnitude);

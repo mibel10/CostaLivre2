@@ -57,6 +57,9 @@ namespace CostaLivre
         private readonly int[] localRoute;
         private readonly bool[] activeLocal;
         private readonly bool constrained;
+        private readonly int capacidadeAnterior;
+        private int vagasQuePodemSurgir;
+        private bool permitirMaisCarros;
         private int spawnCursor, vagaLocal;
         private readonly int[] ocupacaoDeRota = new int[LocalRoutes.Length];
         private float nextLocalSpawn;
@@ -253,13 +256,13 @@ namespace CostaLivre
             {
                 int index = (nextModel + n) % SoloOrder.Length;
                 int slot = SoloOrder[index];
-                if (slot < activeLocal.Length && !activeLocal[slot])
+                if (slot < Math.Min(capacidadeAnterior, vagasQuePodemSurgir) && !activeLocal[slot])
                 {
                     nextModel = index;
                     return slot;
                 }
             }
-            return Array.IndexOf(activeLocal, false);
+            return Array.IndexOf(activeLocal, false, 0, vagasQuePodemSurgir);
         }
 
         private readonly HarborBlockout arteDoFluxo;
@@ -311,7 +314,9 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
-            int capacity = mobile ? 18 : xbox ? 26 : 38;
+            capacidadeAnterior = CostaDensidadeDaCidade.CarrosOriginais(mobile, xbox);
+            vagasQuePodemSurgir = capacidadeAnterior;
+            int capacity = CostaDensidadeDaCidade.Carros(mobile, xbox);
             cars = new CostaVehicle[capacity];
             // O pool fixa uma carroceria por vaga. A consulta física já devolveu
             // o colisor: procure a vaga diretamente em vez de varrer a frota.
@@ -327,10 +332,7 @@ namespace CostaLivre
             for (int i = 0; i < cars.Length; i++)
             {
                 localState[i] = new Car();
-                cars[i] = new CostaVehicle(art, root, Vector3.zero, 0,
-                    FleetPaint(i), style: FleetStyle(i), traffic: true);
-                frotaPorCarroceria.Add(cars[i].ColisorDaCarroceria, i);
-                cars[i].PrepararCondutor(art, i);
+                if (i < capacidadeAnterior) MaterializarCarroDoFluxo(i);
             }
 
             for (int i = 0; i < EventSites.Length; i++)
@@ -373,6 +375,27 @@ namespace CostaLivre
             MontarRedeViaria();
             PrepararAmbulancia(art, root);
             Reset();
+        }
+
+        private void MaterializarCarroDoFluxo(int i)
+        {
+            if (cars[i] != null) return;
+            // As novas vagas carregam somente quando a cidade tem fôlego.
+            var modelo = i < capacidadeAnterior ? FleetStyle(i) : (i % 7) switch
+            {
+                0 or 3 => CostaVehicle.Style.Kombi,
+                1 => CostaVehicle.Style.Compact,
+                2 => CostaVehicle.Style.Cruiser,
+                4 => CostaVehicle.Style.Duna,
+                5 => CostaVehicle.Style.Samba,
+                _ => CostaVehicle.Style.StreetBike
+            };
+            var carro = new CostaVehicle(arteDoFluxo, raizDoFluxo, Vector3.zero, 0,
+                FleetPaint(i < capacidadeAnterior ? i : i % 22), style: modelo, traffic: true);
+            cars[i] = carro;
+            frotaPorCarroceria.Add(carro.ColisorDaCarroceria, i);
+            carro.PrepararCondutor(arteDoFluxo, i);
+            carro.Root.gameObject.SetActive(false);
         }
 
         private static GameObject EventProp(HarborBlockout art, Vector3 site, string label, Color color, Vector3 size) =>
@@ -546,6 +569,7 @@ namespace CostaLivre
             for (int i = 0; i < cars.Length; i++)
             {
                 localState[i].cedendoAosPedestres = false;
+                if (cars[i] == null) continue;
                 if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
                 cars[i].FollowPresentation();
                 cars[i].Root.gameObject.SetActive(false);
@@ -701,7 +725,7 @@ namespace CostaLivre
         }
 
         internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1, Vector3? observer = null,
-            Vector3? segundoObservador = null, Camera segundaCamera = null, int orcamentoDoMundo = 0)
+            Vector3? segundoObservador = null, Camera segundaCamera = null, int orcamentoDoMundo = 0, bool maisTrafego = false)
         {
             if (!CostaCitizenRules.Finite(step) || step <= 0 || !CostaCitizenRules.Finite(hour))
                 return;
@@ -726,6 +750,7 @@ namespace CostaLivre
                 if (!observers.Set(vistasLocais, vistas))
                     return;
             }
+            permitirMaisCarros = localPopulation && maisTrafego;
             if (localPopulation)
             {
                 float desejado = Mathf.Clamp(orcamentoDoMundo, 0, 4) * .19f;
@@ -817,9 +842,12 @@ namespace CostaLivre
         private bool StepLocalFleet(Vector3 observer, float dt, float night, Vector3? pursuit)
         {
             bool changed = false;
-            int baseline = cars.Length <= 18 ? 11 : cars.Length <= 26 ? 15 : 19;
-            int bonus = Mathf.RoundToInt((cars.Length - baseline) * Mathf.Clamp01(1f - framePressure * 1.7f));
-            int limite = Mathf.Clamp(CostaPreferencias.GetInt("CostaLimiteCarrosSolo", cars.Length), 3, cars.Length);
+            vagasQuePodemSurgir = CostaDensidadeDaCidade.Folego(capacidadeAnterior, cars.Length,
+                permitirMaisCarros, framePressure, observers.Count > 1, chuvaLocal >= .55f);
+            int baseline = capacidadeAnterior <= 18 ? 11 : capacidadeAnterior <= 26 ? 15 : 19;
+            int bonus = Mathf.RoundToInt((capacidadeAnterior - baseline) * Mathf.Clamp01(1f - framePressure * 1.7f)) +
+                vagasQuePodemSurgir - capacidadeAnterior;
+            int limite = Mathf.Clamp(CostaPreferencias.GetInt("CostaLimiteCarrosSolo", vagasQuePodemSurgir), 3, vagasQuePodemSurgir);
             var bairro = CostaFluxoSantaLuz.Bairro(observer.x, observer.z);
             int target = CostaCitizenRules.LimitarCidade(baseline + bonus - (night > .7f ? 2 : 0), limite,
                 CostaCity.RegionAt(observer), motorHour, chuvaLocal, incident.site >= 0 &&
@@ -848,7 +876,8 @@ namespace CostaLivre
                         continue;
                 }
                 float d = observers.DistanceSquared(localState[i].position);
-                if ((d > DespawnDistance * DespawnDistance || (active > target && d > SpawnOuter * SpawnOuter)) &&
+                if ((d > DespawnDistance * DespawnDistance || (active > target && (d > SpawnOuter * SpawnOuter ||
+                        i >= vagasQuePodemSurgir && d > 29f * 29f))) &&
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
                     if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
@@ -873,6 +902,11 @@ namespace CostaLivre
             bool leve = constrained || framePressure > .22f;
             nextLocalSpawn = Time.unscaledTime + (leve ? .28f : .14f);
             int free = FreeModel();
+            if (free >= 0 && cars[free] == null)
+            {
+                MaterializarCarroDoFluxo(free);
+                return changed; // Não acumular criação e sondas físicas no mesmo tick.
+            }
             if (free >= 0 && TrySpawnLocal(free, bairro, leve ? 12 : 28))
             {
                 nextModel = (nextModel + 1) % SoloOrder.Length;
@@ -897,8 +931,9 @@ namespace CostaLivre
                 CostaFluxoSantaLuz.Polo.Orla => RotaDaOrla,
                 _ => -1
             };
+            int tetoPorRota = (constrained ? 2 : 3) + (vagasQuePodemSurgir > capacidadeAnterior ? 1 : 0);
             bool preferir = preferida >= 0 && !circuitosInterditados[preferida] &&
-                ocupacaoDeRota[preferida] < (constrained ? 2 : 3) &&
+                ocupacaoDeRota[preferida] < tetoPorRota &&
                 CostaFluxoSantaLuz.Preferir(bairro, motorHour, chuvaLocal, framePressure);
             for (int attempt = 0; attempt < tentativas; attempt++)
             {
@@ -908,7 +943,7 @@ namespace CostaLivre
                 if (vagaLocal == pointsPerRoute) vagaLocal = 0;
                 if (spawnCursor == LocalRoutes.Length * pointsPerRoute) spawnCursor = 0;
                 int route = location / pointsPerRoute, point = location % pointsPerRoute;
-                if (circuitosInterditados[route] || ocupacaoDeRota[route] >= (constrained ? 2 : 3))
+                if (circuitosInterditados[route] || ocupacaoDeRota[route] >= tetoPorRota)
                     continue;
                 int seg = point / 3;
                 Vector3[] line = LocalRoutes[route];
@@ -1370,7 +1405,7 @@ namespace CostaLivre
                     Blocked(cars[index], candidate, direction, 3)) continue;
                 bool separated = true;
                 for (int j = 0; j < cars.Length; j++)
-                    if (j != index && cars[j].Root.gameObject.activeSelf &&
+                    if (j != index && cars[j]?.Root.gameObject.activeSelf == true &&
                         (cars[j].Root.position - candidate).sqrMagnitude < 13 * 13) { separated = false; break; }
                 if (!separated) continue;
                 car.position = candidate;

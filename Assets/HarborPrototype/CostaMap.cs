@@ -115,6 +115,8 @@ namespace CostaLivre
             new(CostaCity.EntradaMorroDaMare, Kind.Landmark, "Maré hill community", "Morro da Maré"),
             new(CostaCity.QuadraDoMorroDaMare, Kind.Landmark, "Maré hill court", "Quadra da Maré"),
             new(HarborRun.EntradaDaCopa, Kind.Landmark, "Maré Cup · 2v2", "Copa da Maré · 2x2", idHistorico: "copa_mare"),
+            new(HarborRun.PontoInicialDoMototaxi, Kind.Profissao, "Motorcycle taxi", "Mototáxi da Maré", idHistorico: "mototaxi_mare"),
+            new(HarborRun.PatioDomingoDaMare, Kind.Landmark, "Sunday car meet", "Encontro de Domingo", idHistorico: "domingo_mare"),
             new(CostaCity.MiranteDasLajes, Kind.Landmark, "Rooftops Lookout", "Mirante das Lajes", idHistorico: "mirante_lajes"),
             new(CostaCity.EntradaBoliche22, Kind.Landmark, "Coastal Bowling", "Boliche da Costa"),
             new(HarborRun.EntradaFutebol22, Kind.Landmark, "Beach football", "Futebol de areia"),

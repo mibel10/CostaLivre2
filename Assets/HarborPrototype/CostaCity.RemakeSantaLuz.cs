@@ -38,6 +38,11 @@ namespace CostaLivre
                 HarborGraphics.PerfilLeveDoLauncher;
             float passo = 0f;
             MontarAcessoDoMorro();
+            var placaMoto = new Vector3(-72.7f, 1.45f, 1.4f);
+            var amareloMoto = new Color(.97f, .70f, .29f);
+            art.BatchDecoration(placaMoto + Vector3.down * .61f, new Vector3(.10f, 1.68f, .10f), FerroDoMorro);
+            art.BatchDecoration(placaMoto, new Vector3(2.12f, .43f, .075f), FerroDoMorro);
+            art.Sign("MOTOTÁXI", placaMoto + Vector3.forward * .045f, .17f, amareloMoto, 180f);
             if (fatia.Exhausted) { yield return .10f; fatia.BeginFrame(); }
             foreach (float parte in MontarQuadraDoMorro(fatia, leve)) yield return parte;
             if (fatia.Exhausted) { yield return .20f; fatia.BeginFrame(); }

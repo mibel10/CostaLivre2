@@ -123,11 +123,48 @@ namespace CostaLivre
                 $"{CostaSession.NomeDoSinal(sinal.Tipo)} · {Mathf.RoundToInt(distancia)} m", voicePillStyle);
         }
 
+        private readonly System.Collections.Generic.List<string> falantesDaEtiqueta = new(8);
+        private string microfoneDaEtiqueta, textoDaEtiqueta, teclaDaEtiquetaPtt, textoDaEtiquetaPtt;
+
+        private string EtiquetaPtt(string tecla)
+        {
+            if (textoDaEtiquetaPtt == null || teclaDaEtiquetaPtt != tecla)
+            {
+                teclaDaEtiquetaPtt = tecla;
+                textoDaEtiquetaPtt = $"PTT [{tecla}]";
+            }
+            return textoDaEtiquetaPtt;
+        }
+
+        private string EtiquetaDeVoz(string microfone)
+        {
+            if (activeSpeakers.Count == 0)
+            {
+                falantesDaEtiqueta.Clear();
+                textoDaEtiqueta = microfoneDaEtiqueta = null;
+                return microfone;
+            }
+            bool igual = textoDaEtiqueta != null && microfoneDaEtiqueta == microfone &&
+                falantesDaEtiqueta.Count == activeSpeakers.Count;
+            for (int i = 0; igual && i < activeSpeakers.Count; i++)
+                igual = falantesDaEtiqueta[i] == activeSpeakers[i];
+            if (igual) return textoDaEtiqueta;
+            falantesDaEtiqueta.Clear();
+            falantesDaEtiqueta.AddRange(activeSpeakers);
+            microfoneDaEtiqueta = microfone;
+            return textoDaEtiqueta = microfone + " · " + string.Join(", ", activeSpeakers);
+        }
+
         private void DrawOnlineChat()
         {
             if (session == null || (!session.Online && !session.Migrating))
             {
                 LiberarLinhasDoChat(0);
+                if (textoDaEtiqueta != null)
+                {
+                    falantesDaEtiqueta.Clear();
+                    textoDaEtiqueta = microfoneDaEtiqueta = null;
+                }
                 return;
             }
 
@@ -230,11 +267,9 @@ namespace CostaLivre
                         : vivoxVoice.InputMuted
                             ? L("MIC MUTED", "MIC MUDO")
                             : vivoxVoice.PushToTalk
-                                ? (vivoxVoice.IsTransmitting ? L("TRANSMITTING", "TRANSMITINDO") : $"PTT [{pttBind}]")
+                                ? (vivoxVoice.IsTransmitting ? L("TRANSMITTING", "TRANSMITINDO") : EtiquetaPtt(pttBind))
                                 : L("VOICE ON", "VOZ ATIVA");
-                    string pillText = activeSpeakers.Count > 0
-                        ? micTag + " · " + string.Join(", ", activeSpeakers)
-                        : micTag;
+                    string pillText = EtiquetaDeVoz(micTag);
                     float pillY = (showFeed ? feedTopY : bottomY - 10f) - 24f;
                     Color old = GUI.color;
                     GUI.color = new Color(0.04f, 0.08f, 0.11f, 0.78f);

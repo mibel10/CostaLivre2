@@ -190,8 +190,10 @@ namespace CostaLivre
 
             void Piso(string nome, Rect area, float altura, Color cor, CostaAcousticScene.Floor som)
             {
+                // O cais usa as réguas métricas de madeira já presentes na orla.
+                string superficie = som == CostaAcousticScene.Floor.Wood ? "CaisMadeira" : "Concrete";
                 var piso = arte.Box(nome, new Vector3(area.center.x, altura - .54f, area.center.y),
-                    new Vector3(area.width, 1.08f, area.height), cor, true, "Concrete");
+                    new Vector3(area.width, 1.08f, area.height), cor, true, superficie);
                 arte.MarkFootFloor(piso, som);
             }
 

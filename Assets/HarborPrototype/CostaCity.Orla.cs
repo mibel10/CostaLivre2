@@ -69,7 +69,14 @@ namespace CostaLivre
             for (int i = 0; i < Districts.Length; i++)
             {
                 float z = Districts[i].Center;
-                art.Serra(new(278, 0, z + 124), 90, 242, 105, 34 + 5 * i, 6 + i,
+                // Maciços distintos separam os bairros mesmo vistos de longe.
+                var (altura, fase) = i switch
+                {
+                    0 => (32f, 4.1f),
+                    1 => (41f, 6.4f),
+                    _ => (39f, 3.5f)
+                };
+                art.Serra(new(278, 0, z + 124), 90, 242, 105, altura, fase,
                     SerraDistante, leve, cabo: true);
                 art.SilhuetaDoBairro(i, z, Color.Lerp(PedraDaSerra, SerraDistante, .35f + .2f*i), leve);
             }

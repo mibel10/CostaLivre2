@@ -69,15 +69,25 @@ void CostaReflexoDeTela(float3 origem, float3 direcao, float distancia,
         if (raio >= cena && emFrente)
         {
             float minimo = tAnterior, maximo = t;
+            // O extremo atrás da superfície já tem projeção e profundidade válidas.
+            float2 uvMaximo = uv;
+            float raioMaximo = raio, cenaMaxima = cena;
             [loop] for (int j = 0; j < 3; j++)
             {
                 float medio = .5 * (minimo + maximo);
                 if (!CostaProjetaOptica(origem + direcao * medio, uv, raio)) return;
-                if (CostaProfundidadeOpaca(uv, cena) && raio >= cena) maximo = medio;
+                if (CostaProfundidadeOpaca(uv, cena) && raio >= cena)
+                {
+                    maximo = medio;
+                    uvMaximo = uv;
+                    raioMaximo = raio;
+                    cenaMaxima = cena;
+                }
                 else minimo = medio;
             }
-            if (!CostaProjetaOptica(origem + direcao * maximo, uv, raio) ||
-                !CostaProfundidadeOpaca(uv, cena)) return;
+            uv = uvMaximo;
+            raio = raioMaximo;
+            cena = cenaMaxima;
             float separacao = raio - cena;
             float espessura = .075 + .009 * min(cena, 35);
             if (separacao >= 0 && separacao < espessura)

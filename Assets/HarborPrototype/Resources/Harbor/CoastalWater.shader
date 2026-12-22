@@ -102,9 +102,9 @@ Shader "CostaLivre/CoastalWater"
                 // verde-azulada e alto-mar ultramarino. Sem textura de profundidade.
                 half baixio = (half)(1 - smoothstep(.85, 8.2, distanciaDaAreia));
                 half plataforma = (half)(1 - smoothstep(5.2, 28.0, distanciaDaAreia));
-                half3 azul = lerp(_Deep.rgb, half3(.10h,.24h,.31h), temporal * .56h);
+                half3 azul = lerp(_Deep.rgb, half3(.074h,.211h,.305h), temporal * .56h);
                 half3 plataformaAzul = lerp(azul, half3(.06h,.45h,.40h), .7h * plataforma);
-                half3 raso = lerp(_Shallow.rgb, half3(.16h,.45h,.46h), temporal * .5h);
+                half3 raso = lerp(_Shallow.rgb, half3(.13h,.485h,.525h), temporal * .5h);
                 return lerp(plataformaAzul, raso, baixio) * matiz;
             }
 

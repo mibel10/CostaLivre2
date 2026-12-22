@@ -13,6 +13,7 @@ namespace CostaLivre
             internal HarborCharacter Character;
             internal CapsuleCollider Hitbox;
             internal GameObject Flash;
+            internal bool FlashAtivo;
             internal Transform Adereco;
             internal int Health = 70;
             internal bool Boss;
@@ -1656,7 +1657,12 @@ namespace CostaLivre
                 if (guard.Health <= 0 || guard.Character == null)
                     continue;
                 guard.FlashTime -= delta;
-                guard.Flash.SetActive(!CostaTvSettings.ReduzirClaroes && guard.FlashTime > 0f);
+                bool flash = !CostaTvSettings.ReduzirClaroes && guard.FlashTime > 0f;
+                if (guard.FlashAtivo != flash)
+                {
+                    guard.FlashAtivo = flash;
+                    guard.Flash.SetActive(flash);
+                }
                 Transform enemy = guard.Character?.Root;
                 if (enemy == null)
                     continue;
@@ -1708,9 +1714,10 @@ namespace CostaLivre
                                 guard.Agent.ResetPath();
                         }
                     }
-                    moving = guard.Agent.velocity.sqrMagnitude > .4f;
+                    Vector3 velocidadeDoAgente = guard.Agent.velocity;
+                    moving = velocidadeDoAgente.sqrMagnitude > .4f;
                     if (moving && !aiming)
-                        enemy.rotation = Quaternion.LookRotation(guard.Agent.velocity.normalized);
+                        enemy.rotation = Quaternion.LookRotation(velocidadeDoAgente.normalized);
                 }
                 guard.Character.AnimarOponente(guard.Adereco, moving, aiming, distancia2);
                 if (!aiming)

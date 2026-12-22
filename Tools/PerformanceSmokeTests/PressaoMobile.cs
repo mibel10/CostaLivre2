@@ -16,22 +16,25 @@ internal static class PressaoMobile
         for (int i = 0; i < 450; ++i)
         {
             ++Time.frameCount;
+            Time.realtimeSinceStartup += dt;
             anterior = CostaPressaoDeQuadro.Calcular(anterior, dt, dt, 60);
             atual = CostaPressaoDeQuadro.Atualizar(atual, dt, dt);
             verificar(CostaPressaoDeQuadro.AlvoAndroid(60) == 45);
             verificar(CostaPressaoDeQuadro.Atualizar(0, dt, dt) == 0f);
         }
-        verificar(anterior == 1f && atual == 0f && Screen.Leituras == 450);
+        int leituras = Screen.Leituras;
+        verificar(anterior == 1f && atual == 0f && leituras >= 35 && leituras <= 45);
         // A troca do limite dentro do quadro não relê a tela nem usa o pedido antigo.
         verificar(CostaPressaoDeQuadro.AlvoAndroid(30) == 30);
-        verificar(CostaPressaoDeQuadro.AlvoAndroid(90) == 90 && Screen.Leituras == 450);
-        verificar(CostaPressaoDeQuadro.AlvoAndroid(60) == 45 && Screen.Leituras == 450);
+        verificar(CostaPressaoDeQuadro.AlvoAndroid(90) == 90 && Screen.Leituras == leituras);
+        verificar(CostaPressaoDeQuadro.AlvoAndroid(60) == 45 && Screen.Leituras == leituras);
 
         foreach (var (hz, pedido, real) in new[] {
             (60d,45,30), (120d,90,60), (144d,60,48), (70d,30,23), (60.01d,60,60),
             (59.94d,60,60), (90d,-1,30), (double.NaN,60,60), (0d,45,45) })
         {
             ++Time.frameCount;
+            Time.realtimeSinceStartup += .3f;
             Screen.Hz = hz;
             Application.targetFrameRate = pedido;
             verificar(CostaPressaoDeQuadro.AlvoAndroid(pedido) == real);
@@ -50,7 +53,8 @@ internal static class PressaoMobile
                 atual = CostaPressaoDeQuadro.Atualizar(atual, dt, dt);
         }
         long bytes = GC.GetAllocatedBytesForCurrentThread() - antes;
-        verificar(atual == 0 && bytes == 0 && Screen.Leituras - inicio == 30000);
+        int leiturasLaco = Screen.Leituras - inicio;
+        verificar(atual == 0 && bytes == 0 && leiturasLaco <= 1);
 
         // A tela só muda no quadro seguinte; o limite pode mudar já neste.
         // O corte em 60,05 Hz precisa da taxa exata, não da taxa arredondada.
@@ -60,6 +64,7 @@ internal static class PressaoMobile
             0d, double.NaN, double.NaN, double.NegativeInfinity, 144d })
         {
             Time.frameCount = unchecked(Time.frameCount + 1);
+            Time.realtimeSinceStartup += .3f;
             Screen.Hz = hz;
             verificar(CostaPressaoDeQuadro.AlvoAndroid(60) == CostaCadenciaMobile.Efetiva(60, hz));
             Screen.Hz = 240;
@@ -68,17 +73,18 @@ internal static class PressaoMobile
         }
         verificar(Screen.Leituras - inicio == 12);
 
+        CostaPressaoDeQuadro.InvalidarRefresh();
         Application.platform = RuntimePlatform.WindowsPlayer;
         Screen.Hz = 90;
         Application.targetFrameRate = -1;
         verificar(CostaPressaoDeQuadro.Atualizar(0, dt, dt) > 0);
         QualitySettings.vSyncCount = 2;
-        Time.realtimeSinceStartup = 1;
+        Time.realtimeSinceStartup += 1f;
         verificar(CostaPressaoDeQuadro.Atualizar(0, dt, dt) == 0);
         Screen.Hz = 120;
-        Time.realtimeSinceStartup = 2;
+        Time.realtimeSinceStartup += 1f;
         ++Time.frameCount;
         verificar(CostaPressaoDeQuadro.Atualizar(0, dt, dt) > 0);
-        Console.WriteLine($"Cadência Android simulada: 90 Hz / limite 60, pressão {anterior} → {atual}; 150.000 consultas, 30.000 leituras de tela, {bytes} B .NET.");
+        Console.WriteLine($"Cadência Android simulada: 90 Hz / limite 60, pressão {anterior} → {atual}; 150.000 consultas, {leiturasLaco} leituras de tela no laço, {bytes} B .NET.");
     }
 }

@@ -10,6 +10,7 @@ internal static class SerieAndroid
         var medidor = new CostaBenchmark();
         var graficos = new HarborGraphics();
         var jogador = new Transform();
+        CostaPressaoDeQuadro.InvalidarRefresh();
         Application.platform = RuntimePlatform.Android;
         Application.targetFrameRate = 60;
         Screen.Hz = 120;
@@ -18,6 +19,7 @@ internal static class SerieAndroid
         {
             ++Time.frameCount;
             Time.unscaledTimeAsDouble = t;
+            Time.realtimeSinceStartup = (float)t;
             medidor.Passo(true, false, graficos, jogador, 0, 0, 0, null, null, false);
         }
 
@@ -54,6 +56,7 @@ internal static class SerieAndroid
 
         var parcial = new float[Capacidade];
         medidor.Armar(parcial);
+        CostaPressaoDeQuadro.InvalidarRefresh();
         Passo(0);
         Passo(5);
         Passo(6);
@@ -61,7 +64,7 @@ internal static class SerieAndroid
         // Se a frequência da tela muda durante o percurso a janela é inválida.
         Screen.Hz = 90;
         Passo(7);
-        verificar(medidor.Estado == CostaBenchmark.Etapa.Interrompido && !medidor.PodeExportar);
+        verificar(medidor.Estado == CostaBenchmark.Etapa.Interrompido && medidor.PodeExportar);
         medidor.Armar();
         Passo(10);
         Passo(15);

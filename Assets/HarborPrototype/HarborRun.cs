@@ -560,6 +560,7 @@ namespace CostaLivre
             MarcaCargaXbox("Preparando fachadas e orla");
             loadingPhase = L("Dressing the coast and storefronts", "Preparando a orla e as fachadas");
             modeloDaLancha = CostaArquipelago.Construir(harbor, transform, aderecosVivos);
+            MontarSinaisDaTravessiaGuiada();
             ConstruirJetSki();
             caixaDoNaufragio = CostaNaufragio.Montar(harbor);
             donaLuzia = harbor.Person("Dona Luzia", transform,
@@ -1877,6 +1878,7 @@ namespace CostaLivre
             EncerrarCarrilhao();
             EncerrarDespacho();
             RecolherGuardaChuva();
+            EncerrarTravessiaGuiada();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1924,6 +1926,7 @@ namespace CostaLivre
             EncerrarCarrilhao();
             EncerrarDespacho();
             RecolherGuardaChuva();
+            EncerrarTravessiaGuiada();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -2998,6 +3001,7 @@ namespace CostaLivre
             using var perfil = PerfilUpdate22.Auto();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
+            if (travessiaGuiada.Ativa && !ContextoGuiadaNaAgua) EncerrarTravessiaGuiada();
             if (overlay != FieldOverlay.Especiais && audioEspecial != null)
                 LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
@@ -3629,6 +3633,8 @@ namespace CostaLivre
                     AtualizarNavegacao();
                 return;
             }
+            if (interagirLancha && UsarTravessiaGuiada())
+                return;
             if (interagirLancha && UsarJet())
                 return;
             if (interagirLancha && UsarLancha())
@@ -6774,6 +6780,7 @@ namespace CostaLivre
             EncerrarCarrilhao();
             EncerrarDespacho();
             RecolherGuardaChuva();
+            EncerrarTravessiaGuiada();
             EncerrarDuplaLocal();
             EncerrarMareAltaLocal();
             interiorNotice = "";
@@ -7790,6 +7797,8 @@ namespace CostaLivre
             else if (BecoAtivo) objective = StatusDoBeco;
             else if (usandoJet)
                 objective = StatusDoJet;
+            else if (travessiaGuiada.Ativa)
+                objective = L("Guided crossing · Use the controls to take the helm", "Travessia guiada · Use os controles pra assumir o leme");
             else if (EstouNaLancha)
                 objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
@@ -8144,6 +8153,8 @@ namespace CostaLivre
                 int palco = CostaBanda.Perto(position);
                 return textoConducao.Acao(use, CostaBanda.Local(palco));
             }
+            string travessia = DicaDaTravessiaGuiada(position, use);
+            if (travessia.Length > 0) return travessia;
             string lancha = AvisoDaLancha(use, position);
             if (lancha.Length > 0)
                 return lancha;

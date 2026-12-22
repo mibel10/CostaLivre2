@@ -64,6 +64,35 @@ namespace CostaLivre
             if (Servico21Ativo) CancelarServico21();
         }
 
+        private static int ProfissaoDestacada(CostaSideJobs.JobType transporte, int contrato, int servico) =>
+            transporte switch
+            {
+                CostaSideJobs.JobType.Taxi => 0,
+                CostaSideJobs.JobType.Delivery => 1,
+                CostaSideJobs.JobType.PrivateDriver => 2,
+                _ => contrato switch
+                {
+                    CostaCargas21.Frete => 3,
+                    CostaCargas21.Guincho => 4,
+                    _ => servico switch
+                    {
+                        CostaServicos21.Mecanica => 5,
+                        CostaServicos21.Emergencia => 6,
+                        _ => -1,
+                    },
+                },
+            };
+
+        // Distância em linha reta, não uma estimativa de trajeto. Ignora
+        // altura para a medida não pular quando se abre o guia em um viaduto.
+        private static int DistanciaDaBase(float dx, float dz)
+        {
+            double metros = System.Math.Sqrt((double)dx * dx + (double)dz * dz);
+            if (!double.IsFinite(metros) || metros > 99999.0) return -1;
+            if (metros < 15.0) return 0;
+            return (int)System.Math.Round(metros * .1, System.MidpointRounding.AwayFromZero) * 10;
+        }
+
         private void DesenharGuiaDeProfissoes()
         {
             bool ativo = TemProfissaoAtiva;
@@ -73,20 +102,33 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
+            var carga = VistaCarga21;
+            var servico = VistaServico21;
+            int destaque = ProfissaoDestacada(sideJobs?.Current?.job ?? CostaSideJobs.JobType.None,
+                carga?.Ativa == true ? carga.id : -1,
+                servico != null && servico.f is (int)CostaServicos21.Fase.EmCurso or (int)CostaServicos21.Fase.Pagando
+                    ? servico.t : -1);
+            Vector3 pos = player.transform.position;
             menu.GaragemTexto(new Rect(15, 48, 580, 31),
-                L("Set your GPS, then accept the job when you arrive.",
-                  "Marque no GPS e aceite o serviço quando chegar."));
+                L("Straight-line distances. Set GPS, then accept at the job base.",
+                  "Distâncias em linha reta. Marque o GPS e aceite o serviço na base."));
             for (int indice = 0; indice < 7; ++indice)
             {
                 float y = 84 + indice * 49;
                 string nome = NomeProfissao21(indice);
-                menu.GaragemCartao(new Rect(14, y, 588, 44));
-                menu.GaragemTexto(new Rect(24, y, 424, 24), nome, destaque: true);
-                menu.GaragemTexto(new Rect(24, y + 23, 424, 20), DicaProfissao21(indice));
+                Vector3 baseDoServico = BaseProfissao21(indice);
+                int metros = DistanciaDaBase(baseDoServico.x - pos.x, baseDoServico.z - pos.z);
+                bool atual = indice == destaque;
+                menu.GaragemCartao(new Rect(14, y, 588, 44), painelPrincipal: atual);
+                menu.GaragemTexto(new Rect(24, y, 336, 24), nome, destaque: true);
+                string estado = atual ? L("Active job", "Em curso") :
+                    metros < 0 ? "" : metros == 0 ? L("Nearby", "Aqui perto") : CostaHudTexto.Distancia(metros);
+                menu.GaragemTexto(new Rect(369, y, 99, 24), estado);
+                menu.GaragemTexto(new Rect(24, y + 23, 444, 20), DicaProfissao21(indice));
                 if (!menu.GaragemBotao(new Rect(477, y + 4, 119, 36),
                     L("Set GPS", "Marcar GPS"), 0x3D1010 + indice, centralizar: true))
                     continue;
-                cityMap.Marcar(BaseProfissao21(indice), nome);
+                cityMap.Marcar(baseDoServico, nome);
                 CloseOverlay();
                 EndServiceFrame();
                 return;

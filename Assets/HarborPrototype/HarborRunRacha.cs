@@ -78,8 +78,17 @@ namespace CostaLivre
             }
             if (session.Online)
                 session.Request("racha_entrar", id);
-            else if (rachaSolo.Iniciar(id, 0, car.Root.position, Time.time, InteriorHour))
+            else
             {
+                if (!rachaSolo.Iniciar(id, 0, car.Root.position, Time.time, InteriorHour))
+                {
+                    // Não apagar o GPS para uma prova que não começou.
+                    ShowWorldNotice(rachaSolo.PagamentoPendente
+                        ? L("Previous prize still saving. Try again in a moment.", "O prêmio anterior ainda está sendo salvo. Tente de novo em instantes.")
+                        : rachaSolo.Ativa ? L("A race is already in progress.", "Já tem uma prova em andamento.")
+                        : L("Return to this race kiosk to start.", "Volte ao quiosque da prova para começar."));
+                    return;
+                }
                 veiculoDoRacha = car;
                 contaDoRacha = jobs.Account;
                 livroDoRacha = jobs.Ledger;

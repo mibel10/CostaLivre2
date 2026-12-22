@@ -85,9 +85,10 @@ namespace CostaLivre
             pacoteHd.Atualizar(menu.PacoteHdPedido, menu.PacoteHdPermitido, pausado);
             if (anterior == CostaPacoteHd.Estado.Ligado && pacoteHd.Status != anterior)
             {
+                AmostraMicrorelevo? amostra = null;
                 foreach (var entry in surfaces)
                     if (entry.Key.Item4 != Grupo.Nenhum)
-                        ApplySurfaceDetail(entry.Key.Item1, entry.Value);
+                        ApplySurfaceDetail(entry.Key.Item1, entry.Value, ref amostra);
                 SetSurfaceWetness(wetness);
             }
             menu.PacoteHdEstado = pacoteHd.Status;

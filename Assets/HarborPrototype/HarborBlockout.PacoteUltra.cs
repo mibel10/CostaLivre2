@@ -44,10 +44,11 @@ namespace CostaLivre
             if (anterior != (pacoteUltra?.Status ?? CostaPacoteUltra.Estado.Desligado) &&
                 (anterior == CostaPacoteUltra.Estado.Ligado || PacoteUltraAtivo))
             {
+                AmostraMicrorelevo? amostra = null;
                 foreach (var entry in surfaces)
                     if (entry.Key.Item4 == CostaPacoteHd.Grupo.Nenhum &&
                         entry.Key.Item1 is ("Asphalt" or "LadrilhoInterno"))
-                        ApplySurfaceDetail(entry.Key.Item1, entry.Value);
+                        ApplySurfaceDetail(entry.Key.Item1, entry.Value, ref amostra);
                 SetSurfaceWetness(wetness);
             }
             menu.PacoteUltraEstado = pacoteUltra?.Status ?? CostaPacoteUltra.Estado.Desligado;

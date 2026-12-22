@@ -1211,7 +1211,7 @@ namespace CostaLivre
                     new(3.19f, .41f), new(3.32f, .47f), new(3.35f, .53f), new(3.32f, .57f),
                     new(3.12f, .57f), new(3.065f, .52f), new(3.06f, .46f));
                 fonteFriso = CostaMesh.PerfilCircular("Fonte da maré • friso esmaltado", 28,
-                    new(3.208f, .24f), new(3.205f, .35f));
+                    new(3.221f, .24f), new(3.206f, .35f));
                 fontePedestal = CostaMesh.PerfilCircular("Fonte da maré • pedestal", 20,
                     new(.45f, .52f), new(.46f, .59f), new(.37f, .64f), new(.26f, .73f),
                     new(.19f, 1.01f), new(.27f, 1.11f), new(.53f, 1.21f), new(.54f, 1.26f),
@@ -1986,8 +1986,9 @@ namespace CostaLivre
             if (detailedSurfaces == detail)
                 return;
             detailedSurfaces = detail;
+            AmostraMicrorelevo? amostra = null;
             foreach (var entry in surfaces)
-                ApplySurfaceDetail(entry.Key.Item1, entry.Value);
+                ApplySurfaceDetail(entry.Key.Item1, entry.Value, ref amostra);
             SetSurfaceWetness(wetness);
         }
 
@@ -2078,7 +2079,27 @@ namespace CostaLivre
             _ => detalhe ? .91f : .72f
         };
 
+        private readonly struct AmostraMicrorelevo
+        {
+            internal readonly Texture Albedo, Normal;
+            internal readonly float ForcaAlbedo, ForcaNormal;
+
+            internal AmostraMicrorelevo(Material modelo)
+            {
+                Albedo = modelo.GetTexture("_DetailAlbedoMap");
+                Normal = modelo.GetTexture("_DetailNormalMap");
+                ForcaAlbedo = modelo.GetFloat("_DetailAlbedoMapScale");
+                ForcaNormal = modelo.GetFloat("_DetailNormalMapScale");
+            }
+        }
+
         private void ApplySurfaceDetail(string surface, Material material)
+        {
+            AmostraMicrorelevo? amostra = null;
+            ApplySurfaceDetail(surface, material, ref amostra);
+        }
+
+        private void ApplySurfaceDetail(string surface, Material material, ref AmostraMicrorelevo? amostra)
         {
             // O barro já traz seu microrelevo. Não sobrepor detalhe de concreto.
             if (surface is "Walker" or "Convidados" or "TijoloDaOrla")
@@ -2089,15 +2110,17 @@ namespace CostaLivre
             bool useDetail = detailedSurfaces && detailTemplate != null && pacoteHd?.MaterialEmHd(material) != true && pacoteUltra?.MaterialEmUltra(material) != true;
             const string albedo = "_DetailAlbedoMap";
             const string normal = "_DetailNormalMap";
-            material.SetTexture(albedo, useDetail ? detailTemplate.GetTexture(albedo) : null);
-            material.SetTexture(normal, useDetail ? detailTemplate.GetTexture(normal) : null);
+            // O modelo-fonte não pertence ao lote de materiais que estamos alterando.
+            if (useDetail) amostra ??= new AmostraMicrorelevo(detailTemplate);
+            material.SetTexture(albedo, useDetail ? amostra.Value.Albedo : null);
+            material.SetTexture(normal, useDetail ? amostra.Value.Normal : null);
             material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, useDetail));
             if (useDetail)
             {
                 Vector2 tiling = Vector2.one * (surface == "Steel" ? 2.5f : 3.2f);
                 material.SetTextureScale(albedo, tiling);
-                material.SetFloat("_DetailAlbedoMapScale", detailTemplate.GetFloat("_DetailAlbedoMapScale"));
-                material.SetFloat("_DetailNormalMapScale", detailTemplate.GetFloat("_DetailNormalMapScale"));
+                material.SetFloat("_DetailAlbedoMapScale", amostra.Value.ForcaAlbedo);
+                material.SetFloat("_DetailNormalMapScale", amostra.Value.ForcaNormal);
                 material.EnableKeyword("_DETAIL_SCALED");
             }
             else

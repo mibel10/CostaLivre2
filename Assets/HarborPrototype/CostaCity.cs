@@ -1624,7 +1624,7 @@ namespace CostaLivre
             art.FonteDaPraca(point, Stone, Color.Lerp(accent, Turquoise, .56f));
             art.Acoustics.MarcarFonte(CostaSinteseDaOrla.Timbre.Chafariz, point + Vector3.up * 1.52f);
             GameObject pool = art.Part(root, PrimitiveType.Cylinder, "Lâmina d’água da praça", point + Vector3.up * .497f,
-                new Vector3(6.13f, .012f, 6.13f), Turquoise, false, HarborBlockout.Finish.Glass);
+                new Vector3(6.27f, .012f, 6.27f), Turquoise, false, HarborBlockout.Finish.Glass);
             pool.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 

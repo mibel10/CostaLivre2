@@ -497,10 +497,26 @@ namespace CostaLivre
             somDaVia = default;
         }
 
+        private bool driveBlendKnown;
+        private int driveBlendKey;
+        private float driveBlendValue;
+
+        private float DriveBlend(float dt)
+        {
+            float exponent = -8f * dt;
+            int bits = System.BitConverter.SingleToInt32Bits(exponent);
+            if (!driveBlendKnown || bits != driveBlendKey)
+            {
+                driveBlendKnown = true;
+                driveBlendKey = bits;
+                driveBlendValue = 1f - Mathf.Exp(exponent);
+            }
+            return driveBlendValue;
+        }
+
         internal void Drive(CostaVehicle vehicle, float throttle, AudioClip amostra, bool nitroActive, bool drifting)
         {
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .10f);
-            float blend = 1f - Mathf.Exp(-8f * dt);
             if (vehicle == null || vehicle.Root == null || !vehicle.Root.gameObject.activeInHierarchy || vehicle.Wrecked ||
                 !spatialAudio.TryGetListener(out Vector3 ouvinte))
             {
@@ -509,18 +525,20 @@ namespace CostaLivre
                 motorEmUso = rodasEmUso = null;
                 somDaVia = default;
                 if (engineClip == null && exhaustClip == null) return;
-                engineGain *= 1f - blend;
+                float tailBlend = DriveBlend(dt);
+                engineGain *= 1f - tailBlend;
                 if (engineGain <= .003f)
                 {
                     PararVeiculo();
                     return;
                 }
                 engine.Move(engine.Position, engineGain, enginePitch);
-                engine.Update(spatialAudio, blend, .12f);
-                if (exhaustClip != null) AtualizarEscapeSonoro(null, default, blend);
+                engine.Update(spatialAudio, tailBlend, .12f);
+                if (exhaustClip != null) AtualizarEscapeSonoro(null, default, tailBlend);
                 return;
             }
 
+            float blend = DriveBlend(dt);
             Transform carro = vehicle.Root;
             if (motorEmUso != vehicle)
             {

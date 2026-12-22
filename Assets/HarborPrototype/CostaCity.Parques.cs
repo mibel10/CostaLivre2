@@ -73,7 +73,9 @@ namespace CostaLivre
                 {
                     float linha = z+12f+2.13f*i;
                     Color fita = (i%3) switch { 0 => NeonPink, 1 => Turquoise, _ => NeonGold };
-                    Vector3 alto = new(x+.92f*Mathf.Sin(i*1.25f),4.35f+.52f*Mathf.Cos(i*1.25f),linha);
+                    float crista = Mathf.Sin(i * (Mathf.PI / 5f));
+                    float deriva = (i % 2 == 0 ? -1f : 1f) * (.24f + .66f * crista);
+                    Vector3 alto = new(x + deriva, 3.86f + 1.01f * crista, linha);
                     for(int lado=-1;lado<=1;lado+=2)
                     {
                         Vector3 pe = new(x+lado*1.9f,0,linha);

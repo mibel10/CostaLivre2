@@ -4,6 +4,36 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarMarcadorDaBaixa(RedeKcp rede=null)
+        {
+            using var l=new Laboratorio(2,rede:rede);
+            var host=l.Host;var g=l.salas[1];
+            l.Posicionar(1,new Vector3(-4f,0f,-20f));
+            l.Posicionar(0,new Vector3(-4f,0f,-17f));
+            var vitima=l.Par(0);var jogador=l.Par(1);
+            int dano=HarborArsenal.ShotRules(0).damage;
+            Verificar(HarborArsenal.ShotRules(0).pellets==1,"ensaio usa um único acerto");
+            vitima.Pose.armor=0;vitima.Pose.health=dano+1;
+            vitima.RespawnProtection=0;
+            l.Esperar(()=>host.Local.health==dano+1,"vida de teste confirmada");
+            int antes=jogador.Snapshot.hitMarkerSequence;
+            // Decisão real do anfitrião, depois snapshot pelo transporte.
+            host.Fire(jogador,0,Vector3.forward,l.Agora,0);
+            Verificar(jogador.Snapshot.hitMarkerSequence>antes&&vitima.Pose.health==1&&
+                jogador.Snapshot.hitMarkerOutcome==ResultadoDisparo.Acerto,
+                "acerto não fatal confirmado no host");
+            l.Esperar(()=>g.LastHitMarker==jogador.Snapshot.hitMarkerSequence,"marcador replicado");
+            Verificar(!jogador.Snapshot.hitMarkerKill&&!g.HitMarkerKill,
+                "acerto não fatal não pode contar uma baixa nem premiar XP");
+            for(int i=0;i<40;i++)l.Passo(.05f);
+            antes=jogador.Snapshot.hitMarkerSequence;
+            host.Fire(jogador,0,Vector3.forward,l.Agora,0);
+            Verificar(jogador.Snapshot.hitMarkerSequence>antes&&jogador.Snapshot.hitMarkerOutcome==ResultadoDisparo.Baixa&&
+                jogador.Snapshot.hitMarkerKill,"baixa real confirma marcador legado e atual");
+            l.Esperar(()=>g.LastHitMarker==jogador.Snapshot.hitMarkerSequence,"baixa replicada");
+            Verificar(g.HitMarkerKill,"baixa real confirmada pelo convidado");
+        }
+
         private static void TestarDisparoERecarga28(RedeKcp rede = null)
         {
             using var lab = new Laboratorio(2, rede: rede);

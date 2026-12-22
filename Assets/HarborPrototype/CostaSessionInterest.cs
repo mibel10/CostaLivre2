@@ -108,17 +108,54 @@ namespace CostaLivre
         internal CostaVehicle ModeloDaGaragem(int indice) =>
             indice >= 0 && indice < sceneVehicles.Length ? sceneVehicles[indice] : null;
 
-        internal bool PodePedirCarona(RosterEntry motorista)
+        // A vitrine usa os bancos realmente presentes no snapshot, sem
+        // prometer reserva: o host continua autorizando a entrada.
+        internal bool BancosDaCarona(RosterEntry motorista,out int ocupados,out int capacidade)
         {
-            if (Local == null || !Local.playing || Local.vehicle >= 0 || Local.crouched || motorista == null
-                || motorista.id == Local.id || Cars == null)
-                return false;
-            int indice = motorista.veiculoEmUsoMaisUm - 1;
-            return CarRelevant(indice) && indice < Cars.Length && Cars[indice] is { } veiculo
-                && veiculo.driver == motorista.id && !veiculo.wrecked && Mathf.Abs(veiculo.speed) < 3f
-                && (Local.pos - veiculo.pos).sqrMagnitude < 16f
-                && ModeloDaGaragem(indice)?.SeatCount > 1;
+            ocupados=capacidade=0;
+            if(motorista==null||Cars==null)return false;
+            int indice=motorista.veiculoEmUsoMaisUm-1;
+            if(!CarRelevant(indice)||indice>=Cars.Length||Cars[indice] is not { } veiculo||
+                veiculo.driver!=motorista.id||ModeloDaGaragem(indice) is not { } modelo)return false;
+            capacidade=modelo.SeatCount;
+            Span<bool> usados=stackalloc bool[4];
+            usados.Clear();
+            usados[0]=true; // o motorista é confirmado pelo próprio veículo
+            foreach(Avatar pose in Players)
+                if(pose!=null&&pose.vehicle==indice&&(uint)pose.seatIndex<(uint)capacidade)
+                    usados[pose.seatIndex]=true;
+            // Táxi da história ou passageiro de profissão apresentado reserva
+            // o banco 1, mesmo se o NPC não aparecer na lista de jogadores.
+            if(capacidade>1&&veiculo.corrida is { } corrida&&(corrida.historia||CostaSideJobs.IsPassengerJob(corrida.job)))
+                usados[1]=true;
+            for(int i=0;i<capacidade;i++)if(usados[i])ocupados++;
+            return true;
         }
+
+        internal enum EstadoDaCarona { Disponivel,PrepareSe,Distante,EmMovimento,Incendio,Avariado,Lotado,SemMotorista }
+
+        internal EstadoDaCarona SituacaoDaCarona(RosterEntry motorista,out int ocupados,out int capacidade)
+        {
+            ocupados=capacidade=0;
+            if(Local==null||!Local.playing||Local.vehicle>=0||Local.crouched||Local.rollPose>=0||
+                Local.health<=0||Local.mergulhando)return EstadoDaCarona.PrepareSe;
+            if(motorista==null||motorista.id==Local.id||motorista.veiculoEmUsoMaisUm<=0)
+                return EstadoDaCarona.SemMotorista;
+            int indice=motorista.veiculoEmUsoMaisUm-1;
+            if(!BancosDaCarona(motorista,out ocupados,out capacidade))
+                return EstadoDaCarona.Distante;
+            Vehicle veiculo=Cars[indice];
+            if(veiculo.wrecked)return EstadoDaCarona.Avariado;
+            if(veiculo.fuelBurning)return EstadoDaCarona.Incendio;
+            if(ocupados>=capacidade)return EstadoDaCarona.Lotado;
+            if(!float.IsFinite(veiculo.speed)||Mathf.Abs(veiculo.speed)>=3f||veiculo.corrida?.transicao is > 0f)
+                return EstadoDaCarona.EmMovimento;
+            if(!( (Local.pos-veiculo.pos).sqrMagnitude <16f))return EstadoDaCarona.Distante;
+            return EstadoDaCarona.Disponivel;
+        }
+
+        internal bool PodePedirCarona(RosterEntry motorista)=>
+            SituacaoDaCarona(motorista,out _,out _)==EstadoDaCarona.Disponivel;
 
         internal void PedirCarona(RosterEntry motorista)
         {

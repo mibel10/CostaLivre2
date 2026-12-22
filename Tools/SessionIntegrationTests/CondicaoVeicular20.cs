@@ -36,6 +36,16 @@ namespace CostaLivre
             {
                 Vector3 posto = CostaPostosVeiculares.Ponto(i, false);
                 Vector3 oficina = CostaPostosVeiculares.Ponto(i, true);
+                Vector3 lavar=CostaPostosVeiculares.PontoLavagem(i);
+                Verificar(CostaPostosVeiculares.NoPontoLavagem(lavar,.5f)&&
+                    !CostaPostosVeiculares.NoPontoLavagem(lavar,.56f)&&
+                    !CostaPostosVeiculares.NoPontoLavagem(lavar+Vector3.up,0f)&&
+                    !CostaPostosVeiculares.NoPontoLavagem(lavar+Vector3.forward*1.46f,0f)&&
+                    !CostaPostosVeiculares.NoPontoLavagem(posto,0f)&&
+                    !CostaPostosVeiculares.NoPontoLavagem(oficina,0f)&&
+                    !CostaPostosVeiculares.NoPontoLavagem(lavar,float.NaN)&&
+                    !CostaPostosVeiculares.Cotar(lavar,0f,false,intensa,out _),
+                    "lavagem em R2 preserva bomba, revisão e limites de piso e movimento");
                 Verificar(CostaPostosVeiculares.Cotar(posto, .5f, false, intensa, out int preco) && preco == 95 &&
                     !CostaPostosVeiculares.Cotar(posto, .56f, false, intensa, out _) &&
                     !CostaPostosVeiculares.Cotar(posto + Vector3.up, 0f, false, intensa, out _) &&
@@ -59,20 +69,26 @@ namespace CostaLivre
                 var conta = livro.Get("condicao20", 4500);
                 Verificar(new CostaLedger(arquivo).Get(conta.key).condicaoVeicular == null,
                     "carrega livro anterior sem alocar frota até rodar");
+                int nivelOriginal = intensa.Nivel();
+                Verificar(intensa.RegistrarOdometro(24.5f, 10f) && intensa.Nivel() == nivelOriginal &&
+                    CostaCondicaoVeicular.Decodificar(intensa.Nivel()).odometroMetros == 0, "odômetro local não afeta protocolo");
                 livro.RegistrarCondicaoVeicular(conta, carro, intensa);
                 Verificar(livro.GravarCondicaoVeicular(), "grava rodagem da frota");
+                Verificar(CostaLedger.EstadoDaFrota(new CostaLedger(arquivo).Get(conta.key), carro).odometroMetros == 24.5,
+                    "odômetro sobrevive à reabertura");
                 falha = true;
                 Verificar(!livro.ComprarServicoVeicular(conta, carro, intensa, false, 1, out var recusado)
                     && recusado.Nivel() == intensa.Nivel() && conta.cash == 4500 && conta.serial == 0 &&
                     CostaLedger.EstadoDaFrota(conta, carro).Nivel() == intensa.Nivel(), "falha de disco não cobra nem conserta");
                 falha = false;
                 Verificar(livro.ComprarServicoVeicular(conta, carro, intensa, false, 1, out var cheio) &&
-                    cheio.Combustivel == 1f && cheio.desgaste == 1f && conta.cash == 4405 &&
+                    cheio.Combustivel == 1f && cheio.desgaste == 1f && cheio.odometroMetros == 24.5 && conta.cash == 4405 &&
                     !livro.ComprarServicoVeicular(conta, carro, cheio, true, 1, out _),
                     "abastecer não apaga desgaste e um serial não serve duas vezes");
                 Verificar(livro.ComprarServicoVeicular(conta, carro, cheio, true, 2, out var revisado) &&
-                    revisado.Nivel() == 0 && conta.cash == 4185 && conta.serial == 2 &&
-                    CostaLedger.EstadoDaFrota(new CostaLedger(arquivo).Get(conta.key), carro).Nivel() == 0,
+                    revisado.Nivel() == 0 && revisado.odometroMetros == 24.5 && conta.cash == 4185 && conta.serial == 2 &&
+                    CostaLedger.EstadoDaFrota(new CostaLedger(arquivo).Get(conta.key), carro).Nivel() == 0 &&
+                    CostaLedger.EstadoDaFrota(new CostaLedger(arquivo).Get(conta.key), carro).odometroMetros == 24.5,
                     "revisão e abastecimento sobrevivem à reabertura do livro");
                 var pobre = livro.Get("sem-dinheiro", 2);
                 livro.RegistrarCondicaoVeicular(pobre, carro, intensa);

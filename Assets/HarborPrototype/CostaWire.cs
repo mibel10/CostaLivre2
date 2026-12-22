@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,9 +36,55 @@ namespace CostaLivre
         private int dropWarnTick;
 
         internal bool Closed => Volatile.Read(ref closed) != 0;
+        // Só quadros completos já enfileirados, nunca bytes parciais do socket.
+        internal bool TemEntradaCompleta=>!incoming.IsEmpty;
 
         // O Tick só amostra outra pose quando a anterior já saiu da fila
         // de datagramas. Não trocar a pose anterior a um comando pela seguinte.
+        // Recusa de admissão KCP precisa chegar ao usuário antes de
+        // fechar. Uma única mensagem final, sem manter um Peer autenticável.
+        private byte[] recusaDatagrama;
+        private int recusaDespachada;
+        internal bool RecusandoDatagrama=>Volatile.Read(ref recusaDatagrama)!=null;
+        internal bool RecusaDatagramaEnviada=>Volatile.Read(ref recusaDespachada)!=0;
+
+        // Negociado no hello; somente snapshots host -> convidado KCP.
+        // Nenhuma alteração no framing de TCP, WebSocket ou hello antigo.
+        private static int codecConhecido;
+        private int compactarEstado, aceitarEstadoCompacto;
+        private MemoryStream reservaCompacta;
+        private byte[] leituraCompacta;
+        internal bool PermitirRecepcaoCompacta()
+        {
+            if(!datagram||!CodecDisponivel())return false;
+            Volatile.Write(ref aceitarEstadoCompacto,1);return true;
+        }
+        internal void PermitirEnvioCompacto(bool anunciado)
+        {
+            if(datagram&&anunciado&&CodecDisponivel())Volatile.Write(ref compactarEstado,1);
+        }
+        // Teste pequeno uma vez por processo: não negociar se a plataforma
+        // não oferece o codec (por exemplo, biblioteca nativa ausente).
+        private static bool CodecDisponivel()
+        {
+            int conhecido=Volatile.Read(ref codecConhecido);
+            if(conhecido!=0)return conhecido>0;
+            bool ok=false;
+            try
+            {
+                using var ms=new MemoryStream();
+                using(var c=new DeflateStream(ms,CompressionLevel.Fastest,leaveOpen:true))c.WriteByte(0x5a);
+                ms.Position=0;
+                using var leitor=new DeflateStream(ms,CompressionMode.Decompress);
+                ok=leitor.ReadByte()==0x5a&&leitor.ReadByte()==-1;
+            }
+            catch(Exception e) when(e is IOException or InvalidDataException or NotSupportedException or
+                DllNotFoundException or EntryPointNotFoundException or TypeInitializationException)
+            {ok=false;}
+            Interlocked.CompareExchange(ref codecConhecido,ok?1:-1,0);
+            return Volatile.Read(ref codecConhecido)>0;
+        }
+
         private byte[] poseNaFila;
         internal bool PodeEnviarPose => !datagram || Volatile.Read(ref poseNaFila) == null;
 
@@ -175,9 +222,12 @@ namespace CostaLivre
 
         internal async Task Reject(string text)
         {
-            if (datagram)
+            if(datagram)
             {
-                Dispose();
+                int n=Encoding.UTF8.GetByteCount(text);
+                if(!Closed&&n>0&&n<=Limit)
+                    Interlocked.CompareExchange(ref recusaDatagrama,Encode(text,n),null);
+                else Dispose();
                 return;
             }
             try
@@ -253,11 +303,23 @@ namespace CostaLivre
         // assíncrono em WriteLoop só pode devolver o buffer após o await.
         internal bool EnviarDatagrama(Func<byte[], int, int, int> enviar)
         {
-            if (!datagram || Closed || !Retirar(out var pacote, out bool estado)) return false;
+            if(!datagram||Closed)return false;
+            var recusa=Volatile.Read(ref recusaDatagrama);
+            if(recusa!=null)
+            {
+                if(Interlocked.Exchange(ref recusaDespachada,1)!=0)return false;
+                if(enviar(recusa,0,recusa.Length)>=0)return true;
+                Dispose();return false;
+            }
+            if (!Retirar(out var pacote, out bool estado)) return false;
             try
             {
-                if (enviar(pacote.Array, pacote.Offset, pacote.Count) >= 0)
-                    return true;
+                if(estado&&pacote.Count>=4096&&Volatile.Read(ref compactarEstado)!=0&&
+                    TentarCompactarEstado(pacote,out var compacto))
+                {
+                    if(enviar(compacto.Array,compacto.Offset,compacto.Count)>=0)return true;
+                }
+                else if(enviar(pacote.Array,pacote.Offset,pacote.Count)>=0)return true;
                 Dispose();
                 return false;
             }
@@ -267,19 +329,72 @@ namespace CostaLivre
             }
         }
 
+        private bool TentarCompactarEstado(ArraySegment<byte> pacote,out ArraySegment<byte> compacto)
+        {
+            compacto=default;
+            try
+            {
+                reservaCompacta??=new MemoryStream(8192);
+                reservaCompacta.SetLength(4);
+                reservaCompacta.Position=4;
+                using(var codec=new DeflateStream(reservaCompacta,CompressionLevel.Fastest,leaveOpen:true))
+                    codec.Write(pacote.Array,pacote.Offset+4,pacote.Count-4);
+                if(reservaCompacta.Length>=pacote.Count-512||reservaCompacta.Length>Limit+4)return false;
+                byte[] dados=reservaCompacta.GetBuffer();
+                GravarCabecalho(dados,-(pacote.Count-4)); // comprimento original negativo, só KCP
+                compacto=new ArraySegment<byte>(dados,0,(int)reservaCompacta.Length);
+                return true;
+            }
+            catch(Exception e) when(e is IOException or InvalidDataException or NotSupportedException or
+                DllNotFoundException or EntryPointNotFoundException or TypeInitializationException)
+            {
+                // O codec é opcional. Já temos os bytes originais íntegros.
+                Volatile.Write(ref compactarEstado,0);
+                return false;
+            }
+        }
+
+        private string LerEstadoCompacto(byte[] frame,int size,int length)
+        {
+            if(Volatile.Read(ref aceitarEstadoCompacto)==0||length>=0||length < -Limit)return null;
+            int esperado=-length;
+            leituraCompacta??=new byte[Limit];
+            try
+            {
+                using var origem=new MemoryStream(frame,4,size-4,writable:false);
+                using var codec=new DeflateStream(origem,CompressionMode.Decompress);
+                int lido=0;
+                while(lido<esperado)
+                {
+                    int n=codec.Read(leituraCompacta,lido,esperado-lido);
+                    if(n<=0)return null;
+                    lido+=n;
+                }
+                // Nunca expandir além de 32 KiB, nem interpretar quadro truncado.
+                if(codec.ReadByte()!=-1)return null;
+                return Encoding.UTF8.GetString(leituraCompacta,0,esperado);
+            }
+            catch(Exception e) when(e is IOException or InvalidDataException or NotSupportedException or ArgumentException)
+            {return null;}
+        }
+
         internal bool ReceiveDatagram(byte[] frame, int size)
         {
-            if (Closed || frame == null || size <= 4 || size > Limit + 4 || size > frame.Length)
-                return false;
-            int length = LerTamanho(frame);
-            if (length != size - 4)
-                return false;
-            if (Interlocked.Increment(ref inCount) > 96)
+            if(Closed||frame==null||size<=4||size>Limit+4||size>frame.Length)return false;
+            int length=LerTamanho(frame);
+            if(length>=0&&length!=size-4)return false;
+            if(Interlocked.Increment(ref inCount)>96)
             {
                 Interlocked.Decrement(ref inCount);
                 return false;
             }
-            incoming.Enqueue((Encoding.UTF8.GetString(frame, 4, length), length));
+            string texto=length<0?LerEstadoCompacto(frame,size,length):Encoding.UTF8.GetString(frame,4,length);
+            if(texto==null)
+            {
+                Interlocked.Decrement(ref inCount);
+                return false;
+            }
+            incoming.Enqueue((texto,size-4)); // bytes do envelope efetivamente recebido
             return true;
         }
 
@@ -464,6 +579,7 @@ namespace CostaLivre
             if (Interlocked.Exchange(ref closed, 1) == 0)
             {
                 LimparReservas();
+                Interlocked.Exchange(ref recusaDatagrama,null);
                 cancel.Cancel();
                 client?.Close();
                 websocket?.Dispose();

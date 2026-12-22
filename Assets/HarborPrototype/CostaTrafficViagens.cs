@@ -235,6 +235,7 @@ namespace CostaLivre
         {
             Viagem v = viagens[slot];
             CostaVehicle veiculo = cars[slot];
+            float velocidadeAntes = carro.speed;
             int a = v.Nos[v.Passo - 1], b = v.Nos[v.Passo];
             if (desvioVivo.Ativa && simulationTime >= colisaoAte[slot] && rede.Interditado(a, b) &&
                 TentarDesvioVivo(slot, carro, a))
@@ -260,7 +261,8 @@ namespace CostaLivre
             }
 
             Vector3 rumo = delta / restante;
-            float guinada = Mathf.Abs(Mathf.DeltaAngle(carro.yaw, Yaw(rumo)));
+            float yawIdeal = Yaw(rumo);
+            float guinada = Mathf.Abs(Mathf.DeltaAngle(carro.yaw, yawIdeal));
             Vector3 saida = v.Passo + 1 < v.N ? cruzamentos[v.Nos[v.Passo + 1]] :
                 LocalRoutes[v.RotaFinal][(v.Final + 1) % PontosPorLaco];
             Vector3 entrada = destino - cruzamentos[a];
@@ -290,7 +292,7 @@ namespace CostaLivre
             // linha de retenção se o carro começou este trecho fora do eixo.
             float passo = CostaFluxoViario.Avanco(carro.speed * dt, restante, vermelho,
                 reter + (restante - ateCanto));
-            float novoRumo = Mathf.MoveTowardsAngle(carro.yaw, Yaw(rumo), dt * 112f);
+            float novoRumo = Mathf.MoveTowardsAngle(carro.yaw, yawIdeal, dt * 112f);
             if (passo > .001f && completa && folga > passo + .52f &&
                 veiculo.TrajetoLivre(carro.position, carro.position + rumo * passo, Quaternion.Euler(0, carro.yaw, 0),
                     Quaternion.Euler(0, novoRumo, 0)) &&
@@ -304,7 +306,9 @@ namespace CostaLivre
             }
             else carro.speed = 0f;
             bool mudou = veiculo.ApplyNetwork(carro.position, carro.yaw, carro.speed, true);
-            veiculo.SetRunningLights(noite);
+            veiculo.SetRunningLightsLevel(nivelDeLuzDaFrota);
+            veiculo.IluminarFreio(CostaFluxoViario.LuzDeFreio(velocidadeAntes, carro.speed, dt,
+                alvo < .35f || vermelho || aguardarFila || carro.cedendoAosPedestres));
 
             // Inclui rejeição de giro, ausência de piso e sobreposição inicial:
             // nesses casos a sonda pode estar livre mas o carro não avançou.

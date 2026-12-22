@@ -40,7 +40,15 @@ Shader "CostaLivre/ObjectiveBeacon"
 
             float4 frag(v2f i) : SV_Target
             {
-                float vertical = smoothstep(0.0, 0.22, i.uv.y) * (1.0 - smoothstep(0.45, 1.0, i.uv.y));
+                // Blend SrcAlpha One, profundidade sem escrita: alfa zero
+                // junto da câmera e nos limites da malha não contribui.
+                UNITY_BRANCH if (i.proximity <= 0.0 || i.uv.y <= 0.0 ||
+                    i.uv.y >= 1.0 || i.uv.x <= 0.0 || i.uv.x >= 1.0)
+                    return float4(0,0,0,0);
+                // A base ainda aponta para o objetivo; a luz perde energia
+                // ao subir e não forma uma coluna tão dominante no cenário.
+                float vertical = smoothstep(0.0, 0.22, i.uv.y) *
+                    (1.0 - smoothstep(0.45, 1.0, i.uv.y)) * (1.0 - .26 * saturate(i.uv.y));
                 float edge = smoothstep(0.0, 0.16, i.uv.x) * (1.0 - smoothstep(0.84, 1.0, i.uv.x));
                 return float4(_Color.rgb, _Color.a * _Fade * vertical * edge * i.proximity);
             }

@@ -48,6 +48,7 @@ namespace CostaLivre
                 return;
             }
 
+            if(pronto && Time.unscaledTime<proxima)return;
             float d0=Distancia(CostaDealership.SantaLuzShowroom,olho,olho2);
             float d1=Distancia(CostaBuildTuning.CityWorkshop+new Vector3(-2.5f,0,-.8f),olho,olho2);
             if(!pronto)

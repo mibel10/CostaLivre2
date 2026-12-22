@@ -94,6 +94,14 @@ namespace CostaLivre
         private static class CostaRoomBrowser
         {
             internal static void BroadcastHost(params object[] args) => throw new InvalidOperationException("Publicação desativada");
+            // Só o ensaio de ciclo LAN pode capturar um aviso, sem enviar UDP
+            // público. Todos os outros testes continuam falhando se tentarem.
+            internal static Action<int,int,string> CapturarEncerramentoLan;
+            internal static void BroadcastClosedLan(int porta,int protocolo,string instancia)
+            {
+                if(CapturarEncerramentoLan==null)throw new InvalidOperationException("Publicação desativada");
+                CapturarEncerramentoLan(porta,protocolo,instancia);
+            }
         }
 
         private static class PlayerPrefs

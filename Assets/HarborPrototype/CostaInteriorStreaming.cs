@@ -196,7 +196,7 @@ namespace CostaLivre
                         room.LuzAssada = luzDoPiso.Montar(room.Visuals, building.Plan, level);
                     }
                     luzDoPiso.Aplicar(room.LuzAssada, room.Lights, assadaAtiva, building.Plan,
-                        entradaDiurna, corDaFachada);
+                        entradaDiurna, corDaFachada, ref room.MemoriaLuzAssada);
                     if (reposicionarRebote && active && room.Lights != null && building.Plan.Contains(viewer) &&
                         Mathf.Abs(viewer.y - building.Plan.Y(level)) <= 1.45f)
                     {
@@ -289,7 +289,9 @@ namespace CostaLivre
                 if (!ligada)
                     continue;
                 Color baseZone = Color.Lerp(branca, noturna, noite * (zone == 0 ? .7f : 1f));
-                Color cor = zone == 0 ? baseZone : Color.Lerp(baseZone, preenchimento, Mathf.Lerp(.18f, .46f, noite));
+                bool acolhedor = plan.Purpose is CostaInteriorPlan.Use.Restaurant or CostaInteriorPlan.Use.Apartment;
+                Color cor = zone == 0 ? baseZone : Color.Lerp(baseZone, preenchimento,
+                    acolhedor ? Mathf.Lerp(.25f, .52f, noite) : Mathf.Lerp(.18f, .46f, noite));
                 if (zone == 0 && level == 0 && noite > .15f && atividade > 0f)
                 {
                     var vitrine = plan.Entry == CostaInteriorPlan.Cafe ? CostaLuzDetalhe.Vitrine.Cafe :
@@ -300,8 +302,12 @@ namespace CostaLivre
                 }
                 // Reusar a iluminação direta que já existe, inclusive no
                 // perfil leve. Não ligar uma luminária que o jogador apagou.
-                lamp.color = Color.Lerp(cor, corDaFachada, luzDaFrente * (zone == 0 ? .26f : .07f));
-                lamp.intensity = intensidade * (economico || zone == 0 ? 1f : .67f);
+                Color novaCor = Color.Lerp(cor, corDaFachada, luzDaFrente * (zone == 0 ? .26f : .07f));
+                float novaIntensidade = intensidade * (economico || zone == 0 ? 1f : .67f);
+                ref var ultima = ref (zone == 0 ? ref room.Luz0 : ref room.Luz1);
+                if (!ultima.Valida || !novaCor.Equals(ultima.Cor)) lamp.color = novaCor;
+                if (!ultima.Valida || novaIntensidade != ultima.Intensidade) lamp.intensity = novaIntensidade;
+                ultima = new LuzDaSalaAplicada { Valida = true, Cor = novaCor, Intensidade = novaIntensidade };
             }
         }
 
@@ -450,6 +456,7 @@ namespace CostaLivre
             room.Visuals = new GameObject("Interior " + p.Purpose + " " + (level + 1)).transform;
             room.Visuals.SetParent(root, false);
             room.Lights ??= new Light[2];
+            room.Luz0 = room.Luz1 = default;
             var perfil = PerfilDoLocal(p.Purpose);
             float y = p.Y(level);
             for (int zone = 0; zone < 2; zone++)
@@ -823,6 +830,7 @@ namespace CostaLivre
             room.NucleoBanco = null;
             CostaLuzDoPiso.LiberarPiso(room.LuzAssada);
             room.LuzAssada = null;
+            room.MemoriaLuzAssada = default;
             room.TentouLuzAssada = false;
             room.Screen = null;
             room.FloorNumber = null;

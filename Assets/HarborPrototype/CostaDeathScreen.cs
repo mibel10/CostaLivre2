@@ -34,6 +34,28 @@ namespace CostaLivre
         private GUIStyle titleStyle;
         private GUIStyle shadowStyle;
         private GUIStyle subtitleStyle;
+        private GUIContent conteudoDoSubtitulo;
+        private string ultimoSubtitulo;
+        private int tamanhoBaseDoSubtitulo,larguraDoSubtitulo,alturaDoSubtitulo,tamanhoAjustado,tamanhoSubtituloDesejado;
+        private void AjustarSubtitulo(Rect area)
+        {
+            int largura=Mathf.Max(1,Mathf.FloorToInt(area.width));
+            int altura=Mathf.Max(1,Mathf.FloorToInt(area.height));
+            int tamanho=tamanhoSubtituloDesejado;
+            if(ultimoSubtitulo!=subtitle||largura!=larguraDoSubtitulo||altura!=alturaDoSubtitulo||
+                tamanho!=tamanhoBaseDoSubtitulo)
+            {
+                ultimoSubtitulo=subtitle;larguraDoSubtitulo=largura;alturaDoSubtitulo=altura;
+                tamanhoBaseDoSubtitulo=tamanho;
+                conteudoDoSubtitulo??=new GUIContent();
+                conteudoDoSubtitulo.text=subtitle;
+                if(subtitleStyle.fontSize!=tamanho)subtitleStyle.fontSize=tamanho;
+                while(tamanho>9&&subtitleStyle.CalcHeight(conteudoDoSubtitulo,largura)>altura)
+                    subtitleStyle.fontSize=--tamanho;
+                tamanhoAjustado=tamanho;
+            }
+            if(subtitleStyle.fontSize!=tamanhoAjustado)subtitleStyle.fontSize=tamanhoAjustado;
+        }
 
         internal bool Active => active;
         internal bool BlocksGameplay => active && !onlineMode && !respawnInvoked;
@@ -69,7 +91,7 @@ namespace CostaLivre
             queda = default;
         }
 
-        internal void BeginMultiplayer()
+        internal void BeginMultiplayer(string detalhe=null)
         {
             DevolverCorpo();
             if (slowMotionApplied)
@@ -82,7 +104,8 @@ namespace CostaLivre
             respawnInvoked = true;
             elapsed = 0f;
             totalDuration = OnlineTotalDuration;
-            subtitle = L("Respawning in Santa Luz", "Retornando a Santa Luz");
+            subtitle=L("Respawning in Santa Luz","Retornando a Santa Luz")+
+                (string.IsNullOrWhiteSpace(detalhe)?"":" · "+detalhe);
             onRespawn = null;
         }
 
@@ -291,7 +314,10 @@ namespace CostaLivre
             EnsureStyles(h);
             float entradaVisual = CostaTvSettings.ConfortoVisual ? 1f : enterT;
 
-            float bandHeight = Mathf.Clamp(h * 0.20f, 96f, 210f) * Mathf.Lerp(0.72f, 1f, entradaVisual);
+            // Reserve breathing room for the cause and region, especially
+            // on a short 16:9 phone viewport.
+            float baseAltura=Mathf.Clamp(h*.20f,subtitle.Length>0?112f:96f,210f);
+            float bandHeight=baseAltura*Mathf.Lerp(.82f,1f,entradaVisual);
             float bandY = (h - bandHeight) * 0.5f;
 
             // Dark translucent GTA-style horizontal bar
@@ -306,7 +332,7 @@ namespace CostaLivre
 
             string title = L("WASTED", "MORTO");
             float pop = Mathf.Lerp(1.16f, 1f, entradaVisual);
-            Vector2 center = new(w * 0.5f, bandY + bandHeight * (subtitle.Length > 0 ? 0.42f : 0.50f));
+            Vector2 center=new(w*.5f,bandY+bandHeight*(subtitle.Length>0 ? .36f:.50f));
             Matrix4x4 previousMatrix = GUI.matrix;
             GUIUtility.ScaleAroundPivot(new Vector2(pop, pop), center);
 
@@ -324,12 +350,13 @@ namespace CostaLivre
                 Rect safe = SafeAreaFitter.AreaDaTela;
                 if (safe.width <= 0)
                     safe = new Rect(0, 0, w, h);
-                Rect subRect = new(safe.xMin + safe.width * .06f, bandY + bandHeight * .62f,
-                    safe.width * .88f, bandHeight * .38f);
-                GUI.color = new Color(0f, 0f, 0f, subAlpha * 0.75f);
-                GUI.Label(new Rect(subRect.x + 1.5f, subRect.y + 1.5f, subRect.width, subRect.height), subtitle, subtitleStyle);
-                GUI.color = new Color(0.93f, 0.93f, 0.92f, subAlpha * 0.95f);
-                GUI.Label(subRect, subtitle, subtitleStyle);
+                Rect subRect=new(safe.xMin+safe.width*.06f,bandY+bandHeight*.58f,
+                    safe.width*.88f,bandHeight*.39f);
+                AjustarSubtitulo(subRect);
+                GUI.color=new Color(0f,0f,0f,subAlpha*.75f);
+                GUI.Label(new Rect(subRect.x+1.5f,subRect.y+1.5f,subRect.width,subRect.height),conteudoDoSubtitulo,subtitleStyle);
+                GUI.color=new Color(.93f,.93f,.92f,subAlpha*.95f);
+                GUI.Label(subRect,conteudoDoSubtitulo,subtitleStyle);
             }
         }
 
@@ -346,14 +373,14 @@ namespace CostaLivre
                 };
                 titleStyle.normal.textColor = Color.white;
             }
-            titleStyle.fontSize = titleSize;
+            if(titleStyle.fontSize!=titleSize)titleStyle.fontSize=titleSize;
 
             if (shadowStyle == null)
             {
                 shadowStyle = new GUIStyle(titleStyle);
                 shadowStyle.normal.textColor = Color.black;
             }
-            shadowStyle.fontSize = titleSize;
+            if(shadowStyle.fontSize!=titleSize)shadowStyle.fontSize=titleSize;
 
             if (subtitleStyle == null)
             {
@@ -365,7 +392,7 @@ namespace CostaLivre
                 };
                 subtitleStyle.normal.textColor = Color.white;
             }
-            subtitleStyle.fontSize = subSize;
+            tamanhoSubtituloDesejado=subSize;
         }
 
         internal static Texture2D CreateVignette(string name = "Death vignette")

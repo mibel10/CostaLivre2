@@ -9,10 +9,16 @@ namespace CostaLivre
     {
         private Light feixeDaLanternaDeBolso;
         private bool lanternaDeBolsoLigada;
-        private float ligouLanternaDeBolsoEm, reverParedeDaLanternaEm, paredeDaLanterna;
+        private float tempoDaLanterna, reverParedeDaLanternaEm, paredeDaLanterna;
+        private bool economiaDaLanterna, poseDaLanternaValida;
+        private Vector3 ultimoPDaLanterna, ultimoDDaLanterna;
+        private Vector3 origemDaSondaDaLanterna, direcaoDaSondaDaLanterna;
+        private float alcanceDaSondaDaLanterna;
+        private float ultimoAlcanceDaLanterna = float.NaN, ultimaIntensidadeDaLanterna = float.NaN;
+        private bool? ultimaEconomiaDaLanterna;
         private int slotDaLanternaDeBolso;
         private CostaLedger.Account contaDaLanternaDeBolso;
-        private Action acaoLanternaDeBolso;
+        private Action acaoLanternaDeBolso, acaoEconomicaDaLanterna;
 
         private bool ContextoDaLanternaDeBolso => worldReady && enteredRun && IsSinglePlayer &&
             CampanhaPrincipalPausada && secondPlayer == null && !worldLoading && !worldLoadFailed &&
@@ -25,11 +31,12 @@ namespace CostaLivre
         private bool OrcamentoDaLanternaDeBolso => menu != null &&
             Bolso.Orcamento(menu.StreetLightBudget,menu.PressaoGrafica,menu.MemoriaPressionada);
 
-        private (Action acao,bool ligada) LanternaNoPainelDaMochila()
+        private (Action acao,bool ligada,Action economica) LanternaNoPainelDaMochila()
         {
             if (overlay != FieldOverlay.Bag || !ContextoDaLanternaDeBolso ||
                 (!OrcamentoDaLanternaDeBolso && !lanternaDeBolsoLigada)) return default;
-            return (acaoLanternaDeBolso ??= AlternarLanternaDeBolso,lanternaDeBolsoLigada);
+            return (acaoLanternaDeBolso ??= AlternarLanternaDeBolso,lanternaDeBolsoLigada,
+                lanternaDeBolsoLigada ? null : acaoEconomicaDaLanterna ??= LigarLanternaEconomica);
         }
 
         private void AlternarLanternaDeBolso()
@@ -42,15 +49,23 @@ namespace CostaLivre
                 ShowWorldNotice(L("Pocket flashlight off.", "Lanterna de bolso desligada."));
                 return;
             }
-            if (!OrcamentoDaLanternaDeBolso) return;
+            LigarLanternaDeBolso(false);
+        }
+
+        private void LigarLanternaEconomica() => LigarLanternaDeBolso(true);
+        private void LigarLanternaDeBolso(bool economia)
+        {
+            if (overlay != FieldOverlay.Bag || !ContextoDaLanternaDeBolso || lanternaDeBolsoLigada || !OrcamentoDaLanternaDeBolso) return;
             CloseOverlay();
             lanternaDeBolsoLigada = true;
-            ligouLanternaDeBolsoEm = Time.unscaledTime;
-            reverParedeDaLanternaEm = ligouLanternaDeBolsoEm;
+            economiaDaLanterna = economia;
+            tempoDaLanterna = 0f;
+            reverParedeDaLanternaEm = Time.unscaledTime;
             paredeDaLanterna = float.PositiveInfinity;
             contaDaLanternaDeBolso = jobs.Account;
             slotDaLanternaDeBolso = CostaSlots.Atual;
-            ShowWorldNotice(L("Pocket flashlight on.","Lanterna de bolso ligada."));
+            ShowWorldNotice(economia ? L("Economy light · 150 seconds of use", "Lanterna econômica · 150 segundos de uso") :
+                L("Pocket flashlight on · 95 seconds of use","Lanterna ligada · 95 segundos de uso"));
         }
 
         private void ApagarLanternaDeBolso()
@@ -65,18 +80,10 @@ namespace CostaLivre
         {
             if (!lanternaDeBolsoLigada) return;
             float agora = Time.unscaledTime;
-            float t = agora-ligouLanternaDeBolsoEm;
             if (!ContextoDaLanternaDeBolso ||
                 !ReferenceEquals(contaDaLanternaDeBolso,jobs.Account) || CostaSlots.Atual != slotDaLanternaDeBolso)
             {
                 ApagarLanternaDeBolso();
-                return;
-            }
-            if (t >= Bolso.Duracao)
-            {
-                ApagarLanternaDeBolso();
-                if (overlay == FieldOverlay.None)
-                    ShowWorldNotice(L("Flashlight timed out. Turn it on in your backpack.", "Lanterna apagou pelo tempo. Religue pela mochila."));
                 return;
             }
             if (overlay != FieldOverlay.None || Sliding || rollClock > 0f || ParkourActive || !OrcamentoDaLanternaDeBolso)
@@ -85,17 +92,30 @@ namespace CostaLivre
                     feixeDaLanternaDeBolso.enabled = false;
                 return;
             }
+            tempoDaLanterna = Bolso.Consumir(tempoDaLanterna, Time.unscaledDeltaTime, true, economiaDaLanterna);
+            float t = tempoDaLanterna;
+            if (t >= Bolso.DuracaoAtual(economiaDaLanterna))
+            {
+                ApagarLanternaDeBolso();
+                ShowWorldNotice(L("Flashlight timed out. Turn it on in your backpack.", "Lanterna apagou pelo tempo. Religue pela mochila."));
+                return;
+            }
             bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
                 HarborGraphics.PerfilLeveDoLauncher;
-            float alcance = Bolso.Alcance(leve);
+            float alcance = Bolso.Alcance(leve,economiaDaLanterna);
             Vector3 frente = playerModel.forward;
             Vector3 p = player.transform.position + Vector3.up * (crouching ? .67f : .99f) +
                 playerModel.right*.21f + frente*.23f;
             Vector3 d = (frente+Vector3.down*.24f).normalized;
             // Sem sombras novas. O raio central limita o facho junto à parede.
-            if (agora >= reverParedeDaLanternaEm)
+            if (agora >= reverParedeDaLanternaEm ||
+                (p - origemDaSondaDaLanterna).sqrMagnitude > .64f ||
+                Vector3.Dot(d, direcaoDaSondaDaLanterna) < .94f || alcance != alcanceDaSondaDaLanterna)
             {
                 reverParedeDaLanternaEm = agora+.10f;
+                origemDaSondaDaLanterna = p;
+                direcaoDaSondaDaLanterna = d;
+                alcanceDaSondaDaLanterna = alcance;
                 paredeDaLanterna = Physics.Raycast(p,d,out var hit,alcance,Physics.DefaultRaycastLayers,
                     QueryTriggerInteraction.Ignore) ? hit.distance : float.PositiveInfinity;
             }
@@ -110,11 +130,28 @@ namespace CostaLivre
                 feixeDaLanternaDeBolso.color = new Color(.99f,.92f,.77f);
                 feixeDaLanternaDeBolso.spotAngle = 47f;
                 feixeDaLanternaDeBolso.innerSpotAngle = 17f;
+                poseDaLanternaValida = false;
+                ultimoAlcanceDaLanterna = ultimaIntensidadeDaLanterna = float.NaN;
+                ultimaEconomiaDaLanterna = null;
             }
-            feixeDaLanternaDeBolso.transform.SetPositionAndRotation(p,Quaternion.LookRotation(d));
-            feixeDaLanternaDeBolso.range = Bolso.LimitarPelaParede(alcance,paredeDaLanterna);
-            feixeDaLanternaDeBolso.intensity = Bolso.Intensidade(t,leve,CostaTvSettings.ReduzirClaroes);
-            feixeDaLanternaDeBolso.enabled = feixeDaLanternaDeBolso.intensity > .001f;
+            if (!poseDaLanternaValida || !p.Equals(ultimoPDaLanterna) || !d.Equals(ultimoDDaLanterna))
+            {
+                feixeDaLanternaDeBolso.transform.SetPositionAndRotation(p,Quaternion.LookRotation(d));
+                ultimoPDaLanterna = p;
+                ultimoDDaLanterna = d;
+                poseDaLanternaValida = true;
+            }
+            if (ultimaEconomiaDaLanterna != economiaDaLanterna)
+            {
+                feixeDaLanternaDeBolso.color = economiaDaLanterna ? new Color(.89f,.92f,.96f) : new Color(.99f,.92f,.77f);
+                ultimaEconomiaDaLanterna = economiaDaLanterna;
+            }
+            float faixa = Bolso.LimitarPelaParede(alcance,paredeDaLanterna);
+            float intensidade = Bolso.Intensidade(t,leve,CostaTvSettings.ReduzirClaroes,economiaDaLanterna);
+            if (faixa != ultimoAlcanceDaLanterna) feixeDaLanternaDeBolso.range = ultimoAlcanceDaLanterna = faixa;
+            if (intensidade != ultimaIntensidadeDaLanterna) feixeDaLanternaDeBolso.intensity = ultimaIntensidadeDaLanterna = intensidade;
+            bool acesa = intensidade > .001f;
+            if (feixeDaLanternaDeBolso.enabled != acesa) feixeDaLanternaDeBolso.enabled = acesa;
         }
     }
 }

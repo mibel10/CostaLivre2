@@ -34,13 +34,22 @@ namespace CostaLivre
         private Texture2D visitorTexture;
         private int ambienceZone = -1;
 
+        private struct LuzDaSalaAplicada
+        {
+            internal bool Valida;
+            internal Color Cor;
+            internal float Intensidade;
+        }
+
         private sealed class RoomSet
         {
+            internal LuzDaSalaAplicada Luz0, Luz1;
             internal Transform Visuals;
             internal Light[] Lights;
             internal List<PecaDeSala> Mobilia;
             internal Renderer Screen, Mirror;
             internal MeshRenderer LuzAssada;
+            internal CostaLuzDoPiso.Memoria MemoriaLuzAssada;
             internal bool TentouLuzAssada;
             internal TextMesh FloorNumber;
             internal Visitor Visitor;

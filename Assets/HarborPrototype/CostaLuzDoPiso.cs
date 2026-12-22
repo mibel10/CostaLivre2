@@ -16,6 +16,13 @@ namespace CostaLivre
         private Material material;
         private bool carregou;
 
+        internal struct Memoria
+        {
+            private CostaClimaVisual.ValorVisual<(Vector4,Vector4,Vector4,Vector4,Vector4,Vector4)> valores;
+            internal bool Mudou(Vector4 fachada, Vector4 dia, Vector4 posA, Vector4 corA, Vector4 posB, Vector4 corB) =>
+                valores.Mudou((fachada,dia,posA,corA,posB,corB));
+        }
+
         internal MeshRenderer Montar(Transform pai, CostaInteriorPlan planta, int nivel)
         {
             // Só aplicar em andares que têm uma laje garantida do próprio
@@ -67,28 +74,34 @@ namespace CostaLivre
         }
 
         internal void Aplicar(MeshRenderer r, Light[] luzes, bool ativo, CostaInteriorPlan planta,
-            float entradaDiurna, Color corDaFachada)
+            float entradaDiurna, Color corDaFachada, ref Memoria memoria)
         {
             if (r == null) return;
             float entrada = entradaDiurna * planta.AberturaDaFachada;
-            bool visivel = CostaLuzDetalhe.PisoIluminado(ativo, entrada,
-                ativo && luzes[0].enabled, ativo && luzes[1].enabled);
+            bool acesaA = ativo && luzes[0].enabled, acesaB = ativo && luzes[1].enabled;
+            bool visivel = CostaLuzDetalhe.PisoIluminado(ativo, entrada, acesaA, acesaB);
             if (r.enabled != visivel) r.enabled = visivel;
             if (!visivel) return;
-            // Mesma malha e mesma passagem; o termo da fachada continua
-            // visível de dia mesmo com os dois interruptores desligados.
-            bloco.SetVector(Fachada, new Vector4(planta.Entry.x, planta.Front, 2f / planta.Width, 2.8f / planta.Depth));
-            bloco.SetVector(CorDaFachada, corDaFachada.linear * (entrada * .09f));
-            for (int i = 0; i < 2; ++i)
-            {
-                Light luz = luzes[i];
-                Vector3 pos = luz.transform.position;
-                Color cor = luz.color.linear * (luz.enabled ? luz.intensity * .032f : 0f);
-                bloco.SetVector(i == 0 ? CorA : CorB, cor);
-                bloco.SetVector(i == 0 ? LampadaA : LampadaB, new Vector4(pos.x, pos.z,
-                    .95f / Mathf.Min(luz.range, 7f), 0f));
-            }
+            // A luz diurna permanece mesmo com ambas desligadas. Guarde o
+            // conjunto completo por piso; nenhuma tolerância ou redução visual.
+            Vector4 fachada = new(planta.Entry.x,planta.Front,2f/planta.Width,2.8f/planta.Depth);
+            Vector4 dia = corDaFachada.linear * (entrada * .09f);
+            (Vector4 pos,Vector4 cor) a = Dados(luzes[0], acesaA), b = Dados(luzes[1], acesaB);
+            if (!memoria.Mudou(fachada,dia,a.pos,a.cor,b.pos,b.cor)) return;
+            bloco.SetVector(Fachada, fachada);
+            bloco.SetVector(CorDaFachada, dia);
+            bloco.SetVector(LampadaA, a.pos);
+            bloco.SetVector(CorA, a.cor);
+            bloco.SetVector(LampadaB, b.pos);
+            bloco.SetVector(CorB, b.cor);
             r.SetPropertyBlock(bloco);
+
+            static (Vector4,Vector4) Dados(Light luz, bool ligada)
+            {
+                Vector3 pos = luz.transform.position;
+                Color cor = luz.color.linear * (ligada ? luz.intensity * .032f : 0f);
+                return (new Vector4(pos.x,pos.z,.95f/Mathf.Min(luz.range,7f),0f),cor);
+            }
         }
 
         internal static void LiberarPiso(MeshRenderer r)

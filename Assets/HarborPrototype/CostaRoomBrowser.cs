@@ -22,12 +22,20 @@ namespace CostaLivre
         private const int MaxRoomsBodyBytes = 1024 * 1024;
         private const int MaxInternetRooms = 256;
         private const string Magic = "CL2ROOM";
+        private const string MagicEncerrada="CL2ROOM-END";
         private const long MpsMaxAgeMs = 30000;
         private const long RelayMaxAgeMs = 15000;
         private const long LanMaxAgeMs = 5500;
         private const int MaxLanRooms = 128;
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(CostaInternetRoom.DiscoveryTimeout) };
         private static UdpClient sharedBroadcaster;
+
+        // Filtro de descoberta, não autorização de entrada. Uma sala trancada
+        // pode ter vaga real e continua acessível mediante a senha.
+        internal static bool ExibirSala(RoomEntry sala,bool lan,int modo,bool soVagas,bool soAbertas=false) =>
+            sala!=null&&sala.IsLan==lan&&(modo==0||sala.ModeId==modo)&&
+            (!(soVagas||soAbertas)||sala.DadosValidos&&!sala.Incompativel&&!sala.Lotada)&&
+            (!soAbertas||!sala.Locked);
 
         internal sealed class RoomEntry
         {
@@ -43,6 +51,7 @@ namespace CostaLivre
             internal string RelayEndpoint; // HTTPS/WSS server URL for Internet rooms
             internal string LegacyCode;
             internal string LegacyRelay;
+            internal string InstanciaLan;
             internal long PulsoDoHostMps;
             private long lastSeen;
             internal long LastSeenMs
@@ -53,17 +62,22 @@ namespace CostaLivre
             // Zero significa anúncio antigo: a entrada manual continua disponível.
             internal int Protocol;
             internal int ModeId;
-            internal bool Lotada => MaxPlayers > 0 && Players >= MaxPlayers;
+            internal bool DadosValidos => MaxPlayers is >= 2 and <= CostaSession.MaxPlayers &&
+                Players > 0 && Players <= MaxPlayers && ModeId is >= 0 and <= 3;
+            internal bool Lotada => DadosValidos && Players >= MaxPlayers;
             internal bool Incompativel => Protocol != 0 && Protocol != CostaSession.Protocol;
-            internal bool ValidaEm(long agora) => agora >= LastSeenMs &&
-                agora - LastSeenMs <= (IsLan ? LanMaxAgeMs : RelayEndpoint == CostaMpsRooms.Service
-                    ? MpsMaxAgeMs : RelayMaxAgeMs) &&
-                (RelayEndpoint != CostaMpsRooms.Service ||
-                    CostaMpsRooms.PulsoDoAnfitriaoValido(PulsoDoHostMps, agora));
+            internal bool ValidaEm(long agora)
+            {
+                long visto = LastSeenMs;
+                return agora >= visto &&
+                    agora - visto <= (IsLan ? LanMaxAgeMs : RelayEndpoint == CostaMpsRooms.Service
+                        ? MpsMaxAgeMs : RelayMaxAgeMs) &&
+                    (RelayEndpoint != CostaMpsRooms.Service ||
+                        CostaMpsRooms.PulsoDoAnfitriaoValido(PulsoDoHostMps, agora));
+            }
 
-            internal bool Elegivel => !Locked && Protocol == CostaSession.Protocol && ModeId is >= 0 and <= 3 &&
-                !Lotada && Players > 0 && MaxPlayers is >= 2 and <= CostaSession.MaxPlayers;
-            internal int Ordem => Incompativel ? 4 : Lotada ? 3 : Locked ? 2 : Elegivel ? 0 : 1;
+            internal bool Elegivel => DadosValidos && !Locked && Protocol == CostaSession.Protocol && !Lotada;
+            internal int Ordem => !DadosValidos ? 5 : Incompativel ? 4 : Lotada ? 3 : Locked ? 2 : Elegivel ? 0 : 1;
 
             internal RoomEntry ComOcupacaoDe(RoomEntry relay)
             {
@@ -89,6 +103,7 @@ namespace CostaLivre
         private sealed class LanBeacon
         {
             public string magic;
+            public string instancia;
             public int protocol;
             public int mode;
             public string name;
@@ -120,10 +135,20 @@ namespace CostaLivre
 
         private readonly object gate = new();
         private readonly Dictionary<string, RoomEntry> lanRooms = new(StringComparer.Ordinal);
+        // Só uma saída do mesmo anúncio cria esta memória curta para
+        // ignorar datagramas atrasados. Outra instância pode entrar na hora.
+        private readonly Dictionary<(string Chave,string Instancia),long> encerradasLan=new();
+        private readonly List<(string Chave,string Instancia)> expiradasLan=new();
         private readonly List<RoomEntry> internetRooms = new();
         private readonly List<RoomEntry> mpsRooms = new();
         private readonly List<RoomEntry> mergedRooms = new();
         private readonly Dictionary<(string, Uri), int> posicoes = new();
+        private readonly HashSet<string> codigosDaConsultaCompleta = new(StringComparer.Ordinal);
+        // Uma consulta que comprovou a ausência de uma sala refuta aquele
+        // pulso MPS, não todos os futuros anúncios do mesmo código.
+        private readonly Dictionary<(string,Uri),long> pulsosRefutados=new();
+        private readonly List<(string,Uri)> pulsosParaRemover=new();
+        private long consultaCompletaDoRelayEm = -1;
         private readonly List<string> expiredLanKeys = new();
         private bool roomsDirty = true;
         private bool disposed;
@@ -136,7 +161,7 @@ namespace CostaLivre
         private UdpClient listener;
         private CancellationTokenSource cancel;
         private CancellationTokenSource mpsCancel;
-        private bool listening;
+        private volatile bool listening;
         private volatile bool refreshingMps;
         private volatile bool refreshingInternet;
         private float nextInternetPoll, proximaTentativaLan;
@@ -151,7 +176,30 @@ namespace CostaLivre
             get { lock (gate) return lastInternetStatus; }
         }
 
-        internal static void BroadcastHost(string roomName, string hostName, int tcpPort, int players, int maxPlayers, int protocol, bool locked = false, int mode = 0)
+        private static string NormalizarInstanciaLan(string valor)=>
+            Guid.TryParseExact(valor,"N",out Guid id)&&id!=Guid.Empty?id.ToString("N"):null;
+
+        internal static string MensagemDeEncerramentoLan(int porta,int protocolo,string instancia)
+        {
+            string id=NormalizarInstanciaLan(instancia);
+            if(porta is <1 or >65535||protocolo<=0||id==null)return null;
+            return JsonUtility.ToJson(new LanBeacon{magic=MagicEncerrada,port=porta,protocol=protocolo,instancia=id});
+        }
+        internal static void BroadcastClosedLan(int porta,int protocolo,string instancia)
+        {
+            try
+            {
+                string json=MensagemDeEncerramentoLan(porta,protocolo,instancia);
+                if(json==null)return;
+                sharedBroadcaster??=new UdpClient(AddressFamily.InterNetwork){EnableBroadcast=true};
+                byte[] bytes=Encoding.UTF8.GetBytes(json);
+                sharedBroadcaster.Send(bytes,bytes.Length,new IPEndPoint(IPAddress.Broadcast,DiscoveryPort));
+            }
+            catch(Exception ex) when(ex is SocketException or ObjectDisposedException or InvalidOperationException or
+                PlatformNotSupportedException or UnauthorizedAccessException or ArgumentException){ }
+        }
+
+        internal static void BroadcastHost(string roomName, string hostName, int tcpPort, int players, int maxPlayers, int protocol, bool locked = false, int mode = 0,string instancia=null)
         {
             if (tcpPort <= 0 || tcpPort > 65535)
                 return;
@@ -163,8 +211,9 @@ namespace CostaLivre
                 }
                 string json = JsonUtility.ToJson(new LanBeacon
                 {
-                    magic = Magic,
-                    protocol = protocol,
+                    magic=Magic,
+                    instancia=NormalizarInstanciaLan(instancia),
+                    protocol=protocol,
                     mode = mode,
                     name = string.IsNullOrWhiteSpace(roomName) ? "Santa Luz" : roomName.Trim(),
                     host = string.IsNullOrWhiteSpace(hostName) ? "Jogador" : hostName.Trim(),
@@ -181,11 +230,11 @@ namespace CostaLivre
             }
         }
 
-        internal void EnsureListening()
+        internal void EnsureListening()=>EnsureListening(Time.unscaledTime);
+        internal void EnsureListening(float agora)
         {
-            if (disposed || listening || Time.unscaledTime < proximaTentativaLan)
-                return;
-            proximaTentativaLan = Time.unscaledTime + 4f;
+            if(disposed||listening||agora<proximaTentativaLan)return;
+            proximaTentativaLan=agora+4f;
             try
             {
                 cancel?.Dispose();
@@ -238,6 +287,8 @@ namespace CostaLivre
                     previousRequest?.Cancel();
                     refreshingInternet = false;
                     internetRooms.Clear();
+                    consultaCompletaDoRelayEm = -1;
+                    pulsosRefutados.Clear();
                     lastInternetStatus = "";
                     roomsDirty = true;
                 }
@@ -257,6 +308,11 @@ namespace CostaLivre
 
         private static int Ocupacao(int pessoas, int vagas) =>
             vagas is >= 2 and <= CostaSession.MaxPlayers && pessoas > 0 && pessoas <= vagas ? pessoas : -1;
+
+        internal static string DiagnosticoDeVersao(int protocolo, bool pt) =>
+            protocolo < 0 ? (pt ? "Anúncios da sala conflitantes. Atualize." : "Conflicting room listings. Refresh.") :
+            pt ? $"Versão diferente: sala {protocolo} / você {CostaSession.Protocol}" :
+                $"Version differs: room {protocolo} / you {CostaSession.Protocol}";
 
         private static int CompareRooms(RoomEntry a, RoomEntry b)
         {
@@ -301,25 +357,78 @@ namespace CostaLivre
             return melhor;
         }
 
-        internal static RoomEntry Revalidar(List<RoomEntry> opcoes, RoomEntry alvo, long agora)
+        internal enum FalhaDaRevalidacao { Nenhuma, Ausente, Expirada, Dados, Rota, Versao, Lotada, Modo, Senha }
+
+        internal static RoomEntry Revalidar(List<RoomEntry> opcoes, RoomEntry alvo, long agora) =>
+            Revalidar(opcoes, alvo, agora, out _);
+
+        internal static RoomEntry Revalidar(List<RoomEntry> opcoes, RoomEntry alvo, long agora,
+            out FalhaDaRevalidacao falha)
         {
+            falha = FalhaDaRevalidacao.Ausente;
+            if (alvo == null) return null;
             foreach (var sala in opcoes)
-                if (sala.Key == alvo.Key && sala.Address == alvo.Address && sala.Port == alvo.Port &&
-                    sala.RelayEndpoint == alvo.RelayEndpoint && sala.LegacyCode == alvo.LegacyCode &&
-                    sala.LegacyRelay == alvo.LegacyRelay && sala.ModeId == alvo.ModeId &&
-                    sala.Protocol == alvo.Protocol && sala.Locked == alvo.Locked &&
-                    !sala.Incompativel && !sala.Lotada && sala.ValidaEm(agora))
+            {
+                if (sala.Key != alvo.Key) continue;
+                if (sala.Address != alvo.Address || sala.Port != alvo.Port ||
+                    sala.RelayEndpoint != alvo.RelayEndpoint || sala.LegacyCode != alvo.LegacyCode ||
+                    sala.LegacyRelay!=alvo.LegacyRelay||sala.IsLan&&sala.InstanciaLan!=alvo.InstanciaLan)
+                    falha = FalhaDaRevalidacao.Rota;
+                else if (!sala.ValidaEm(agora)) falha = FalhaDaRevalidacao.Expirada;
+                // O sentinel negativo representa metadados inválidos ou
+                // contraditórios entre anúncios, não uma build diferente.
+                else if (!sala.DadosValidos||sala.Protocol<0) falha=FalhaDaRevalidacao.Dados;
+                else if (sala.Protocol != alvo.Protocol || sala.Incompativel) falha = FalhaDaRevalidacao.Versao;
+                else if (sala.Lotada) falha = FalhaDaRevalidacao.Lotada;
+                else if (sala.ModeId != alvo.ModeId) falha = FalhaDaRevalidacao.Modo;
+                else if (sala.Locked != alvo.Locked) falha = FalhaDaRevalidacao.Senha;
+                else
+                {
+                    falha = FalhaDaRevalidacao.Nenhuma;
                     return sala;
+                }
+            }
             return null;
         }
 
         internal static void Mesclar(List<RoomEntry> resultado, List<RoomEntry> mps, List<RoomEntry> peloRelay,
-            Dictionary<(string, Uri), int> indices)
+            Dictionary<(string, Uri), int> indices, Uri relayConsultado = null,
+            HashSet<string> codigosConfirmados = null,
+            Dictionary<(string,Uri),long> refutados=null)
         {
             indices.Clear();
+            // O MPS só anuncia salas públicas deste transporte. Se /rooms foi
+            // consultado com sucesso e está completo, ausência no mesmo relay
+            // significa que ela não está disponível para a lista pública (fechada,
+            // lotada ou migrando). Não extrapole o resultado a outro servidor.
+            if (relayConsultado != null && codigosConfirmados != null)
+            {
+                codigosConfirmados.Clear();
+                foreach (RoomEntry sala in peloRelay)
+                    if (TryLegacyKey(sala.Address, sala.RelayEndpoint, out var chave) &&
+                        relayConsultado.Equals(chave.Item2))
+                        codigosConfirmados.Add(chave.Item1);
+            }
             foreach (RoomEntry sala in mps)
             {
                 if (!TryLegacyKey(sala.LegacyCode, sala.LegacyRelay, out var chave)) continue;
+                bool consultada=relayConsultado!=null&&codigosConfirmados!=null&&relayConsultado.Equals(chave.Item2);
+                if(consultada&&!codigosConfirmados.Contains(chave.Item1))
+                {
+                    if(refutados!=null)
+                    {
+                        if(refutados.TryGetValue(chave,out long previa))
+                            refutados[chave]=Math.Max(previa,sala.PulsoDoHostMps);
+                        else if(refutados.Count<MaxInternetRooms*2)
+                            refutados.Add(chave,sala.PulsoDoHostMps);
+                    }
+                    continue;
+                }
+                if(refutados!=null&&refutados.TryGetValue(chave,out long pulsoRefutado))
+                {
+                    if(!consultada&&sala.PulsoDoHostMps<=pulsoRefutado)continue;
+                    refutados.Remove(chave);
+                }
                 if (!indices.TryGetValue(chave, out int indice))
                 {
                     indices.Add(chave, resultado.Count);
@@ -371,7 +480,8 @@ namespace CostaLivre
                 {
                     mergedRooms.Clear();
                     mergedRooms.AddRange(lanRooms.Values);
-                    Mesclar(mergedRooms, mpsRooms, internetRooms, posicoes);
+                    Mesclar(mergedRooms, mpsRooms, internetRooms, posicoes,
+                        consultaCompletaDoRelayEm >= 0 ? selectedRelay : null,codigosDaConsultaCompleta,pulsosRefutados);
                     roomsDirty = false;
                     roomListVersion++;
                 }
@@ -386,6 +496,12 @@ namespace CostaLivre
 
         private void PruneStaleRooms(long now)
         {
+            if (consultaCompletaDoRelayEm >= 0 && (now < consultaCompletaDoRelayEm ||
+                now - consultaCompletaDoRelayEm > RelayMaxAgeMs))
+            {
+                consultaCompletaDoRelayEm = -1;
+                roomsDirty = true;
+            }
             for (int i = internetRooms.Count - 1; i >= 0; i--)
                 if (!internetRooms[i].ValidaEm(now))
                 {
@@ -398,6 +514,12 @@ namespace CostaLivre
                     mpsRooms.RemoveAt(i);
                     roomsDirty = true;
                 }
+            pulsosParaRemover.Clear();
+            foreach(var prova in pulsosRefutados)
+                if(!CostaMpsRooms.PulsoDoAnfitriaoValido(prova.Value,now))
+                    pulsosParaRemover.Add(prova.Key);
+            foreach(var chave in pulsosParaRemover)pulsosRefutados.Remove(chave);
+            PrunarEncerradasLan(now);
             expiredLanKeys.Clear();
             foreach (var room in lanRooms)
                 if (!room.Value.ValidaEm(now))
@@ -409,71 +531,145 @@ namespace CostaLivre
             }
         }
 
+        private void PrunarEncerradasLan(long agora)
+        {
+            expiradasLan.Clear();
+            foreach(var sala in encerradasLan)
+                if(agora>=sala.Value||agora<sala.Value-LanMaxAgeMs)expiradasLan.Add(sala.Key);
+            foreach(var chave in expiradasLan)encerradasLan.Remove(chave);
+        }
+
+        private void LembrarEncerramentoLan(string chave,string instancia,long agora)
+        {
+            if(instancia==null)return;
+            PrunarEncerradasLan(agora);
+            // A memória é curta e limitada, inclusive se a saída chegar
+            // antes do primeiro anúncio do mesmo host.
+            if(encerradasLan.Count<MaxLanRooms)
+                encerradasLan.TryAdd((chave,instancia),agora+LanMaxAgeMs);
+        }
+
         private async Task ReceiveLanLoop(CancellationToken token)
         {
             var socket = listener;
             if (socket == null)
                 return;
-            while (!token.IsCancellationRequested)
+            int falhasDeSocket = 0;
+            try
             {
-                try
+                while (!token.IsCancellationRequested)
                 {
-                    UdpReceiveResult result = await socket.ReceiveAsync().ConfigureAwait(false);
-                    if (result.Buffer == null || result.Buffer.Length == 0 || result.Buffer.Length > 512)
-                        continue;
-                    string text = Encoding.UTF8.GetString(result.Buffer);
-                    LanBeacon beacon = JsonUtility.FromJson<LanBeacon>(text);
-                    if (beacon == null || beacon.magic != Magic || beacon.protocol != CostaSession.Protocol ||
-                        beacon.port is < 1 or > 65535)
-                        continue;
-                    string ip = result.RemoteEndPoint.Address.ToString();
-                    string key = $"lan:{ip}:{beacon.port}";
-                    lock (gate)
+                    UdpReceiveResult result;
+                    try
                     {
-                        if (disposed || token.IsCancellationRequested)
-                            return;
-                        long agora = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        bool nova = !lanRooms.TryGetValue(key, out RoomEntry existing);
-                        if (nova && lanRooms.Count >= MaxLanRooms)
-                        {
-                            PruneStaleRooms(agora);
-                            if (lanRooms.Count >= MaxLanRooms) continue;
-                        }
-                        bool changed = nova || existing.ModeId != beacon.mode
-                            || existing.Name != (string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name)
-                            || existing.HostName != (string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host)
-                            || existing.Players != Ocupacao(beacon.players, beacon.maxPlayers)
-                            || existing.MaxPlayers != beacon.maxPlayers || existing.Locked != beacon.locked;
-                        if (!changed)
-                        {
-                            existing.LastSeenMs = agora;
+                        result = await socket.ReceiveAsync().ConfigureAwait(false);
+                        falhasDeSocket = 0;
+                    }
+                    catch (ObjectDisposedException) { break; }
+                    catch (InvalidOperationException) { break; }
+                    catch (SocketException)
+                    {
+                        if (token.IsCancellationRequested || ++falhasDeSocket >= 3) break;
+                        await Task.Delay(250).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    // Um pacote malformado não bloqueia o restante da fila UDP
+                    // nem conta como falha do socket.
+                    try
+                    {
+                        if (result.Buffer == null || result.Buffer.Length == 0 || result.Buffer.Length > 512)
                             continue;
-                        }
-                        roomsDirty = true;
-                        lanRooms[key] = new RoomEntry
+                        string text = Encoding.UTF8.GetString(result.Buffer);
+                        LanBeacon beacon = JsonUtility.FromJson<LanBeacon>(text);
+                        // Uma versão diferente deve aparecer com diagnóstico, não
+                        // sumir da lista. A busca e a admissão continuam bloqueadas.
+                        if(beacon==null||beacon.magic!=Magic&&beacon.magic!=MagicEncerrada||beacon.protocol<=0||
+                            beacon.port is <1 or >65535)continue;
+                        string instancia=NormalizarInstanciaLan(beacon.instancia);
+                        string ip = result.RemoteEndPoint.Address.ToString();
+                        string key = $"lan:{ip}:{beacon.port}";
+                        lock (gate)
                         {
-                            Key = key,
-                            Name = string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name,
-                            HostName = string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host,
-                            Players = Ocupacao(beacon.players, beacon.maxPlayers),
-                            MaxPlayers = beacon.maxPlayers,
-                            IsLan = true,
-                            Protocol = beacon.protocol,
-                            ModeId = beacon.mode,
-                            Locked = beacon.locked,
-                            Address = ip,
-                            Port = beacon.port,
-                            RelayEndpoint = null,
-                            LastSeenMs = agora
-                        };
+                            if (disposed || token.IsCancellationRequested)
+                                return;
+                            long agora = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            bool nova=!lanRooms.TryGetValue(key,out RoomEntry existing);
+                            if(beacon.magic==MagicEncerrada)
+                            {
+                                if(!nova&&instancia!=null&&existing.InstanciaLan==instancia&&existing.Protocol==beacon.protocol)
+                                {
+                                    lanRooms.Remove(key);
+                                    roomsDirty=true;
+                                }
+                                // Mesmo que o primeiro anúncio ainda esteja na rede,
+                                // a saída desta instância não pode ser revertida.
+                                if(nova||existing.InstanciaLan==instancia&&existing.Protocol==beacon.protocol)
+                                    LembrarEncerramentoLan(key,instancia,agora);
+                                continue;
+                            }
+                            if(instancia!=null&&encerradasLan.TryGetValue((key,instancia),out long ate)&&
+                                agora<ate&&agora>=ate-LanMaxAgeMs)continue;
+                            if (nova && lanRooms.Count >= MaxLanRooms)
+                            {
+                                PruneStaleRooms(agora);
+                                if (lanRooms.Count >= MaxLanRooms) continue;
+                            }
+                            bool changed=nova||existing.InstanciaLan!=instancia||existing.Protocol!=beacon.protocol||existing.ModeId!=beacon.mode
+                                || existing.Name != (string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name)
+                                || existing.HostName != (string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host)
+                                || existing.Players != Ocupacao(beacon.players, beacon.maxPlayers)
+                                || existing.MaxPlayers != beacon.maxPlayers || existing.Locked != beacon.locked;
+                            if (!changed)
+                            {
+                                existing.LastSeenMs = agora;
+                                continue;
+                            }
+                            // Um reinício na mesma porta aposenta o ID anterior.
+                            // O pulso antigo pode chegar depois sem apagar o novo.
+                            if(!nova&&instancia!=null&&existing.InstanciaLan!=instancia)
+                                LembrarEncerramentoLan(key,existing.InstanciaLan,agora);
+                            roomsDirty = true;
+                            lanRooms[key] = new RoomEntry
+                            {
+                                Key = key,
+                                Name = string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name,
+                                HostName = string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host,
+                                Players = Ocupacao(beacon.players, beacon.maxPlayers),
+                                MaxPlayers = beacon.maxPlayers,
+                                IsLan=true,
+                                InstanciaLan=instancia,
+                                Protocol=beacon.protocol,
+                                ModeId = beacon.mode,
+                                Locked = beacon.locked,
+                                Address = ip,
+                                Port = beacon.port,
+                                RelayEndpoint = null,
+                                LastSeenMs = agora
+                            };
+                        }
+                    }
+                    catch (ArgumentException) { }
+                }
+            }
+            finally
+            {
+                lock (gate)
+                {
+                    if (ReferenceEquals(listener, socket))
+                    {
+                        listener = null;
+                        // Não há mais interface observada para confirmar esses
+                        // endereços. A próxima escuta volta a descobrir salas vivas.
+                        if (lanRooms.Count != 0)
+                        {
+                            lanRooms.Clear();
+                            roomsDirty = true;
+                        }
+                        listening = false;
                     }
                 }
-                catch (Exception ex) when (ex is SocketException or ObjectDisposedException or ArgumentException)
-                {
-                    if (token.IsCancellationRequested)
-                        break;
-                    await Task.Delay(250).ConfigureAwait(false);
-                }
+                socket.Dispose();
             }
         }
 
@@ -503,6 +699,9 @@ namespace CostaLivre
                 }
                 RelayRoomList parsed = JsonUtility.FromJson<RelayRoomList>(json);
                 var fresh = new List<RoomEntry>();
+                // Resposta truncada ou formato inesperado não é prova de ausência.
+                bool completa = parsed?.rooms != null && parsed.rooms.Length <= MaxInternetRooms;
+                long consultadoEm = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 if (parsed?.rooms != null)
                 {
                     var seenCodes = new HashSet<string>(StringComparer.Ordinal);
@@ -511,9 +710,12 @@ namespace CostaLivre
                         if (fresh.Count >= MaxInternetRooms)
                             break;
                         string code = dto?.code?.Trim().ToUpperInvariant();
-                        if (!CostaInternetRoom.ValidCode(code, 10, CostaInternetRoom.UpperHex)
-                            || !seenCodes.Add(code))
+                        if (!CostaInternetRoom.ValidCode(code, 10, CostaInternetRoom.UpperHex))
+                        {
+                            completa = false;
                             continue;
+                        }
+                        if (!seenCodes.Add(code)) continue;
                         string name = dto.name;
                         string prefix = CostaInternetRoom.LockedListingPrefix;
                         bool markedLocked = name?.StartsWith(prefix, StringComparison.Ordinal) == true;
@@ -533,7 +735,7 @@ namespace CostaLivre
                             Address = code,
                             Port = 0,
                             RelayEndpoint = wsUri.AbsoluteUri,
-                            LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                            LastSeenMs = consultadoEm
                         });
                     }
                 }
@@ -544,6 +746,7 @@ namespace CostaLivre
                     roomsDirty = true;
                     internetRooms.Clear();
                     internetRooms.AddRange(fresh);
+                    consultaCompletaDoRelayEm = completa ? consultadoEm : -1;
                     lastInternetStatus = "";
                 }
             }
@@ -553,8 +756,9 @@ namespace CostaLivre
                 {
                     if (disposed || !ReferenceEquals(internetCancel, request))
                         return;
-                    roomsDirty = true;
-                    internetRooms.Clear();
+                    // Falha de transporte não contradiz a última consulta
+                    // completa. O relógio de validade continua expirando os
+                    // anúncios; não restaure fantasmas só porque o GET falhou.
                     lastInternetStatus = "offline";
                 }
             }

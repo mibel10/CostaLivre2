@@ -19,6 +19,9 @@ namespace CostaLivre
         private const int MaxFontesPorParte = 96;
         private const long MaxBytesPorParte = 768L * 1024L;
         private const float Intervalo = .16f;
+        // A RAM física não muda durante uma sessão; não consultar o motor
+        // para cada fachada nem duas vezes por quadro. Pressão continua dinâmica.
+        private readonly int memoriaFisicaMiB = SystemInfo.systemMemorySize;
         private readonly List<Parte> partes = new();
         private readonly List<Casca> cascas = new();
         private const float AlcanceDosOclusores = 90f, LadoDosOclusores = 64f, ExtensaoLocalMaxima = 96f;
@@ -68,7 +71,7 @@ namespace CostaLivre
             Vector3 e = casca.Limites.extents;
             casca.FaixaValida = NoMapa(casca.Limites.center) && NoMapa(e) && e.x >= 0f && e.y >= 0f && e.z >= 0f;
             bool fachadasDesktop = !PlataformaLeve && !HarborGraphics.PerfilLeveDoLauncher &&
-                SystemInfo.systemMemorySize >= 6144 && fachadasComTransicao < MaxFachadasComTransicao;
+                memoriaFisicaMiB >= 6144 && fachadasComTransicao < MaxFachadasComTransicao;
             // Serras têm proxy de geometria real. Para o restante, testar só
             // fachadas de textura diferente: não duplicar asfalto ou prédio idêntico.
             if ((proxy != null && proxy != filtro.sharedMesh ||
@@ -623,7 +626,7 @@ namespace CostaLivre
             if (memoria || pressao > 0) LimitarRetencao(0, 0);
             // O aviso de RAM ainda vale na troca de câmera ou após a saída da última região.
             bool poucaReserva = PlataformaLeve || HarborGraphics.PerfilLeveDoLauncher ||
-                SystemInfo.systemMemorySize is > 0 and <= 4096;
+                memoriaFisicaMiB is > 0 and <= 4096;
             int limiteReserva = memoria ? 0 : poucaReserva ? 4 : 12;
             // Sob pressão de memória esvazia a reserva de uma vez; senão, uma por chamada.
             while (reserva.Count > limiteReserva)
@@ -700,7 +703,7 @@ namespace CostaLivre
             if (!planoValido) return;
             // Sempre revalidar na posição corrente. Na troca de câmera, a fila antiga
             // não pode desmontar o segundo jogador nem criar lote que ficou para trás.
-            bool maquinaLeve = PlataformaLeve || HarborGraphics.PerfilLeveDoLauncher || SystemInfo.systemMemorySize <= 4096;
+            bool maquinaLeve = PlataformaLeve || HarborGraphics.PerfilLeveDoLauncher || memoriaFisicaMiB <= 4096;
             var fatia = new CostaOrcamentoExterior.Fatia(Time.realtimeSinceStartupAsDouble,
                 maquinaLeve || memoria || pressao > 0);
             int limiteSaidas = excedeuOrcamento ? 12 : 2;

@@ -6,6 +6,41 @@ namespace CostaLivre
     {
         // O laboratório prova as decisões da sessão usando posições confirmadas e
         // uma resposta controlada da consulta de vagas; não executa a física da Unity.
+        private static void TestarRetiradaSegura(RedeKcp rede=null)
+        {
+            using var l=new Laboratorio(2,rede:rede);
+            var cliente=l.salas[1];const int indice=0;
+            var carro=l.Host.hostCars[indice];
+            var conta=l.Par(1).Account;
+            conta.ownedVehicles|=1<<indice;
+            var guiche=CostaEnderecos.Guiche(0);
+            l.Posicionar(1,guiche);
+            Vector3 anterior=carro.pos;
+            int geracao=carro.GeracaoDeUso,saldo=conta.cash;
+            // O host reconcilia FuelBurning com o modelo a cada passo.
+            // Avaria real da sessão atualiza ambos, sem injeção de flag solta.
+            carro.yaw=0f;carro.frontDamage=.75f;
+            l.Host.AvariarFrota(indice,carro.pos+Vector3.forward*2f,27f,l.Agora,false);
+            Verificar(carro.fuelBurning&&l.Host.sceneVehicles[indice].FuelBurning,"estado de incêndio consistente");
+            cliente.GarageSummonRequest(indice);
+            for(int i=0;i<30;i++)l.Passo();
+            Verificar(carro.pos==anterior&&carro.GeracaoDeUso==geracao&&carro.fuelBurning,
+                "retirada comum não pode transportar carro em chamas para o guichê");
+            l.Host.sceneVehicles[indice].Reset();
+            carro.fuelBurning=false;
+            l.Host.doorBusyUntil[indice]=l.Agora+3f;
+            cliente.GarageSummonRequest(indice);
+            for(int i=0;i<20;i++)l.Passo();
+            Verificar(carro.pos==anterior&&carro.GeracaoDeUso==geracao,
+                "retirada comum respeita a animação de abrir/fechar a porta");
+            l.Host.doorBusyUntil[indice]=0f;
+            cliente.GarageSummonRequest(indice);
+            l.Esperar(()=>carro.GeracaoDeUso==geracao+1&&cliente.CarRelevant(indice)&&
+                (cliente.Cars[indice].pos-carro.pos).sqrMagnitude<.01f,"pedido liberado depois de cessar o perigo");
+            Verificar(conta.cash==saldo&&cliente.Local.vehicle<0&&carro.driver==0,
+                "não debita ou transfere o banco na retirada comum");
+        }
+
         private static void TestarGaragensRegionais()
         {
             using var l = new Laboratorio(2);
@@ -106,13 +141,21 @@ namespace CostaLivre
             using var normal = new Laboratorio(2, transito: true);
             var motorista = normal.salas[1];
             normal.Par(1).Account.ownedVehicles |= 1 << outroCarro;
-            normal.Posicionar(1, guiche);
+            normal.Posicionar(1,guiche);
+            var perdaTotal=normal.Host.hostCars[outroCarro];
+            perdaTotal.wrecked=true;perdaTotal.frontDamage=perdaTotal.rearDamage=1f;
+            perdaTotal.glassMask=3;perdaTotal.tireMask=5;
+            var saldoAntes=normal.Par(1).Account.cash;
             motorista.GarageSummonRequest(outroCarro);
             normal.Esperar(() => (normal.Host.hostCars[outroCarro].pos - vagaR1).sqrMagnitude < .01f &&
                 motorista.CarRelevant(outroCarro) && (motorista.Cars[outroCarro].pos - vagaR1).sqrMagnitude < .01f,
                 "retirada comum replica na vaga R1");
             Verificar(motorista.Local.vehicle == -1 && normal.Host.hostCars[outroCarro].driver == 0 &&
                 (normal.Par(1).Account.ownedVehicles & (1 << outroCarro)) != 0, "retirada sem teleporte nem mudança de posse");
+            Verificar(!perdaTotal.wrecked&&!perdaTotal.fuelBurning&&perdaTotal.frontDamage==0f&&
+                perdaTotal.rearDamage==0f&&perdaTotal.glassMask==0&&perdaTotal.tireMask==0&&
+                normal.Par(1).Account.cash==saldoAntes,"perda total própria recuperada na vaga sem cobrar ou mudar o banco");
+            Verificar(!motorista.Cars[outroCarro].wrecked,"recuperação chega ao snapshot");
 
         }
     }

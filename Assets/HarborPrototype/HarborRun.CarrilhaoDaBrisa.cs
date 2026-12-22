@@ -31,10 +31,11 @@ namespace CostaLivre
             2 => new Vector3(2.39f, 0f, 0f), _ => new Vector3(0f, 0f, 2.39f)
         });
 
-        private bool ContextoDoCarrilhao => Lazer22Livre && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
+        private bool ContextoDoCarrilhao => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Carrilhao) && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
             cinematics?.Active != true && car == null && !usandoJet && !BecoAtivo && !EventoSantaLuzAtivo &&
             !circuitoDoMorro31.Ativo && !mototaxiDaMare.Ativo && !pipasDasVelas.Ativa && !bandejaDoMorro.Ativa &&
             !mostrandoRegata && !boliche22.Ativo && !ceu22.Ativo && copaDaMare == null && !pursuit &&
+            !despachoDeCalado.Ativo && !travessiaGuiada.Ativa && !lunetaAtiva &&
             wantedLevel == 0 && !trocandoSlot && !worldLoadFailed && jobs?.Account != null;
 
         private void MontarPlacaDoCarrilhao()
@@ -86,11 +87,13 @@ namespace CostaLivre
             if ((pos - EntradaDoCarrilhao).sqrMagnitude <= 1.08f * 1.08f)
                 return textoConducao.Acao(usar, carrilhaoDaBrisa.Estado switch
                 {
-                    Carrilhao.Fase.Inativa => L("Start chime challenge", "Jogar o carrilhão"),
+                    Carrilhao.Fase.Inativa => crouching ? L("Free play · no reward", "Toque livre · sem prêmio") :
+                        L("Chime challenge · crouch for free play", "Desafio do carrilhão · agache para tocar livre"),
                     Carrilhao.Fase.Premio => L("Collect reward", "Receber recompensa"),
+                    Carrilhao.Fase.Livre => L("Leave free play", "Sair do toque livre"),
                     _ => L("Leave chime challenge", "Sair do carrilhão")
                 });
-            if (carrilhaoDaBrisa.Estado != Carrilhao.Fase.Tocando) return "";
+            if (!carrilhaoDaBrisa.PodeTocar) return "";
             int perto = PertoDaTecla(pos);
             return perto < 0 ? "" : textoConducao.Acao(usar,
                 L($"Ring bell {NumerosDoCarrilhao[perto]}", $"Tocar sino {NumerosDoCarrilhao[perto]}"));
@@ -109,17 +112,20 @@ namespace CostaLivre
                     return true;
                 }
                 if (carrilhaoDaBrisa.Ativo) { EncerrarCarrilhao(); return true; }
-                carrilhaoDaBrisa.Iniciar(unchecked((uint)Time.frameCount * 22695477u + 1u));
+                if (crouching) carrilhaoDaBrisa.IniciarLivre();
+                else carrilhaoDaBrisa.Iniciar(unchecked((uint)Time.frameCount * 22695477u + 1u));
                 contaDoCarrilhao = jobs.Account;
                 slotDoCarrilhao = CostaSlots.Atual;
                 MontarTeclasDoCarrilhao();
                 cenaDoCarrilhao.gameObject.SetActive(true);
                 AtualizarTextoDoCarrilhao();
-                ShowWorldNotice(L("Watch the numbered bells, then walk to them and repeat the melody.",
-                    "Olhe os sinos numerados e depois caminhe até eles pra repetir a melodia."));
+                ShowWorldNotice(carrilhaoDaBrisa.Estado == Carrilhao.Fase.Livre
+                    ? L("Play any bells. Use the centre to leave.", "Toque qualquer sino. Use o centro para sair.")
+                    : L("Watch the numbered bells, then walk to them and repeat the melody.",
+                        "Olhe os sinos numerados e depois caminhe até eles pra repetir a melodia."));
                 return true;
             }
-            if (carrilhaoDaBrisa.Estado != Carrilhao.Fase.Tocando) return false;
+            if (!carrilhaoDaBrisa.PodeTocar) return false;
             int tecla = PertoDaTecla(pos);
             if (tecla < 0) return false;
             var resposta = carrilhaoDaBrisa.Tocar(tecla);
@@ -166,6 +172,11 @@ namespace CostaLivre
         {
             portuguesDoCarrilhao = Portuguese;
             numeroDoCarrilhao = carrilhaoDaBrisa.NotaAcesa;
+            if (carrilhaoDaBrisa.Estado == Carrilhao.Fase.Livre)
+            {
+                textoDoCarrilhao = L("Free play · any bell · no reward", "Toque livre · qualquer sino · sem prêmio");
+                return;
+            }
             if (carrilhaoDaBrisa.Estado == Carrilhao.Fase.Premio)
             {
                 textoDoCarrilhao = L("Chimes · Claim your reward in the middle", "Carrilhão · Pegue o prêmio no centro");
@@ -189,10 +200,11 @@ namespace CostaLivre
 
         private void MarcarSino(int nota, bool certo)
         {
-            if (notaApresentada >= 0) brilhoDoCarrilhao[notaApresentada].SetActive(false);
+            if (notaApresentada >= 0 && brilhoDoCarrilhao[notaApresentada] != null)
+                brilhoDoCarrilhao[notaApresentada].SetActive(false);
             notaApresentada = nota;
             if (nota < 0) return;
-            brilhoDoCarrilhao[nota].SetActive(true);
+            if (brilhoDoCarrilhao[nota] != null) brilhoDoCarrilhao[nota].SetActive(true);
             if (certo) effects?.PlayWithPitch(CostaEffects.Cue.LiftChime, .45f, TonsDoCarrilhao[nota]);
         }
 

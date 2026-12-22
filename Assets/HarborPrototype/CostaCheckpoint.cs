@@ -82,7 +82,7 @@ namespace CostaLivre
                 ? campaignRunner.PortaoRecenteMare : null;
             if (portao.HasValue && (car != portao.Value.carro || car.Wrecked))
                 portao = null;
-            if (car?.Wrecked == true && !chegadaMareBaixa.HasValue) return null;
+            if (car is { } veiculoEmRisco && (veiculoEmRisco.Wrecked || veiculoEmRisco.FuelBurning) && !chegadaMareBaixa.HasValue) return null;
             if (!IsSinglePlayer || prisao?.Ativa == true || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
                 (!chegadaMareBaixa.HasValue && (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f :

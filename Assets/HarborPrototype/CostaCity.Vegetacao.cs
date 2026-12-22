@@ -20,7 +20,7 @@ namespace CostaLivre
             // dentro do volume antigo, sem colisor extra ou transparências.
             Estrato(alto-Vector3.up*.17f,1.78f,.72f,FolhaDeAmendoeira,false);
             Estrato(alto+Vector3.up*.26f,1.79f,.73f,Musgo,true);
-            Estrato(alto+new Vector3(.19f,.73f,.08f),1.12f,.65f,BrotoClaro,false);
+            Estrato(alto+new Vector3(.19f,.73f,.08f),1.12f,.65f,variedade%3==1?Musgo:BrotoClaro,false);
             if (RuaLeve) return;
             for (int i=0;i<4;i++)
             {

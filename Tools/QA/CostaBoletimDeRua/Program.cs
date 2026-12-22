@@ -27,4 +27,17 @@ Check(B.ProximaMudanca(1f,false,_=>0f)<0);
 Check(B.LeituraLocal(.25f,.22f) && !B.LeituraLocal(.75f,.28f));
 Check(!B.Avisar(.02f,.01f,.80f) && B.Avisar(.02f,.01f,.82f));
 Check(!B.Avisar(.2f,0f,2f) && !B.Avisar(.02f,float.PositiveInfinity,2f));
+foreach(bool chegada in new[]{false,true})
+foreach(float chuva in new[]{float.NaN,float.PositiveInfinity,-.2f,0f,.12f,.1201f,.45f,1f})
+foreach(float inicio in new[]{float.PositiveInfinity,0f,.1f,1f})
+foreach(float agora in new[]{float.NaN,.5f,.8f,1f,2f})
+{
+    bool cond=float.IsFinite(chuva)&&(chegada?chuva>B.LimiarSeco:chuva<=B.LimiarSeco);
+    Check(B.CondicaoDoAviso(chuva,chegada)==cond);
+    Check(B.Avisar(chuva,inicio,agora,chegada)==(cond&&float.IsFinite(inicio)&&float.IsFinite(agora)&&agora-inicio>=.8f));
+}
+Check(B.FimDaChuvaPrevista(810,Rain)==1140);
+Check(B.FimDaChuvaPrevista(-1,Rain)<0);
+Check(B.FimDaChuvaPrevista(1440,Rain)<0);
+Check(B.FimDaChuvaPrevista(1200,h=>h>=20f||h<2f?1f:0f)==120);
 Console.WriteLine($"{n} targeted street weather assertions passed.");

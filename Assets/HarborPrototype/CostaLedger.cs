@@ -54,6 +54,7 @@ namespace CostaLivre
             public int relics;
             // Day 24: separate bits preserve all 12 legacy relic IDs.
             public int segredos24;
+            public int postaisFoto;
             public Entry[] history = Array.Empty<Entry>();
             public int versaoNarrativa;
             public string narrativaAnterior;
@@ -200,6 +201,8 @@ namespace CostaLivre
                         return null;
                     if (a.territoryVault is < 0 or > Limit || (a.segredos24 & ~CostaLedger.MascaraSegredos24) != 0 || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
                         return null;
+                    // Álbum opcional: save antigo começa em zero; descarte bits desconhecidos.
+                    a.postaisFoto = CostaFotografia.NormalizarPostais(a.postaisFoto);
                     if (a.versaoNarrativa == 0)
                 {
                     // Copiar antes de validar pontos contra a nova história. A gravação

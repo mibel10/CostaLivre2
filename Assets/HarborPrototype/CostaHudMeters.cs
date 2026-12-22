@@ -27,6 +27,8 @@ namespace CostaLivre
             internal readonly Image Bar;
             private readonly Image back;
             internal readonly Image Trail;
+            private readonly Image marcaDeLimite;
+            private int ultimoLimite;
             private readonly float barWidth;
             private float fill = -1f, trail = -1f;
 
@@ -55,11 +57,28 @@ namespace CostaLivre
                     Unit.text = "km/h";
                     for (int i = 1; i < 8; i++)
                         ColorPanel(Layout, "Division", inset + barWidth * i / 8f, y, 1, trackHeight, HarborHud.Panel);
+                    // Uma marca na própria escala: sem painel, texto ou hitbox extra.
+                    marcaDeLimite=ColorPanel(Layout,"Limite de passeio",inset,y-2f,2f,trackHeight+4f,HarborBlockout.Amber);
+                    marcaDeLimite.gameObject.SetActive(false);
                 }
                 else
                     Unit = MakeLabel(Layout, font, "Value", Width - inset - 43, 0, 43, height - 4,
                         tv ? 15 : 13, HarborHud.Paper);
                 Unit.alignment = TextAnchor.MiddleRight;
+            }
+
+            internal void MarcarLimite(int kmh)
+            {
+                if(marcaDeLimite==null||ultimoLimite==kmh)return;
+                ultimoLimite=kmh;
+                bool visivel=kmh>0;
+                marcaDeLimite.gameObject.SetActive(visivel);
+                if(visivel)
+                {
+                    Vector2 p=marcaDeLimite.rectTransform.anchoredPosition;
+                    p.x=10f+barWidth*Mathf.Clamp01(kmh/240f)-1f;
+                    marcaDeLimite.rectTransform.anchoredPosition=p;
+                }
             }
 
             internal void Show(bool show, float damping)
@@ -148,7 +167,8 @@ namespace CostaLivre
         }
 
         internal void Update(float speedMeters, float staminaRatio, int healthValue, int armorValue,
-            HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping, int velocimetro, bool fixados = false)
+            HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping, int velocimetro, bool fixados = false,
+            int limitePasseio=0)
         {
             float now = Time.time;
             bool driving = speedMeters >= 0f;
@@ -156,6 +176,7 @@ namespace CostaLivre
             bool contextual = mode == HarborHud.Mode.Contextual;
             SampleDamage(healthValue, armorValue, now);
             speed.Show(driving && velocimetro != 2, driving ? damping : 1f);
+            speed.MarcarLimite(driving&&velocimetro!=2?limitePasseio:0);
             stamina.Show(!driving && (full || fixados || staminaRatio < .97f), damping);
             health.Show(healthValue >= 0 && (full || fixados || now < damageVisibleUntil || contextual && danger), damping);
             armor.Show(armorValue >= 0 && (full || fixados || now < armorVisibleUntil || contextual && danger), damping);

@@ -42,7 +42,8 @@ namespace CostaLivre
         private readonly HarborBlockout art;
         private readonly Transform root;
         private readonly int[] cityRep = new int[4];
-        private int collectiblesFound;
+        private int collectiblesFound,versaoDosNos;
+        private CacheDaBusca cacheDaBusca;
         private const int TotalCollectibles = 12;
         private ((string Rotulo, string Tecla, int Hora, int PrecoBase, int Preco,
             bool Fechado, bool Pt, CultureInfo Cultura) Chave, string Texto) avisoAtual, avisoAnterior;
@@ -272,6 +273,7 @@ namespace CostaLivre
                         if (n == null || n.Collected || !onSecretFound(idx))
                             return;
                         n.Collected = true;
+                        versaoDosNos++;
                         if (n.Visual != null)
                             n.Visual.SetActive(false);
                         collectiblesFound++;
@@ -290,18 +292,28 @@ namespace CostaLivre
                 art.Box("Gym post", pos + new Vector3(side * 4.4f, 1.55f, -3.4f), new Vector3(0.3f, 3.1f, 0.3f),
                     HarborBlockout.Amber, true);
             art.Box("Bench press", pos + new Vector3(-1.8f, 0.45f, 0f), new Vector3(0.8f, 0.5f, 1.8f),
-                new Color(0.65f, 0.24f, 0.20f), true);
+                new Color(.22f,.43f,.40f), true);
             art.Box("Barbell", pos + new Vector3(-1.8f, 1.05f, -0.5f), new Vector3(2.1f, 0.08f, 0.08f),
                 new Color(0.75f, 0.77f, 0.79f), finish: HarborBlockout.Finish.Metal);
-            art.MontarNaRua("CidadePassarela", "CavaletesDeSupino", pos + new Vector3(-1.8f, 0f, 0f),
-                new Color(.26f, .32f, .38f));
+            if(!art.MontarNaRua("CidadePassarela","CavaletesDeSupino",pos+new Vector3(-1.8f,0f,0f),
+                new Color(.26f,.32f,.38f)))
+            {
+                // As anilhas pertencem ao fallback do aparelho, sem duplicar
+                // o conjunto da autoria nem adicionar massa/colisão.
+                for(int lado=-1;lado<=1;lado+=2)
+                {
+                    var eixo=pos+new Vector3(-1.8f+lado*.83f,1.05f,-.5f);
+                    art.DiscoDoSupino(eixo,.21f,.085f,new Color(.16f,.19f,.20f));
+                    art.DiscoDoSupino(eixo+Vector3.right*lado*.065f,.072f,.038f,new Color(.65f,.69f,.70f));
+                }
+            }
             art.Sign("ACADEMIA FERRO & MAR", pos + new Vector3(0f, 3.1f, -3.85f), 0.15f, HarborBlockout.Amber);
             nodes.Add(new Node
             {
                 Id = "gym_mirante", Kind = NodeKind.Gym, Position = pos + new Vector3(-1.8f, 0f, -1.6f),
                 Radius = 2.6f, OpenHour = 6, CloseHour = 23,
                 TitleEn = "Iron & Sea Gym", TitlePt = "Academia Ferro & Mar",
-                ActionEn = "Train strength (Minigame)", ActionPt = "Treinar força (Minigame)",
+                ActionEn = "Train strength · Crouch to practice", ActionPt = "Treinar força · Agache para praticar",
                 OnInteract = onStartGym
             });
         }
@@ -437,23 +449,44 @@ namespace CostaLivre
             return hour >= node.OpenHour || hour < node.CloseHour;
         }
 
-        internal Node FindNearby(Vector3 playerPos, bool driving)
+        internal Node FindNearby(Vector3 playerPos,bool driving)=>
+            cacheDaBusca.Buscar(nodes,versaoDosNos,playerPos,driving);
+
+        // Dois observadores podem alternar pedidos no mesmo quadro. A posição
+        // é a chave exata e toda coleta/inclusão invalida o resultado anterior.
+        internal struct CacheDaBusca
         {
-            Node best = null;
-            float bestDist = float.PositiveInfinity;
-            for (int i = 0; i < nodes.Count; i++)
+            private struct Entrada
             {
-                Node n = nodes[i];
-                if (n.Collected || n.RequiresVehicle != driving)
-                    continue;
-                float d = (playerPos - n.Position).sqrMagnitude;
-                if (d <= n.Radius * n.Radius && d < bestDist)
-                {
-                    bestDist = d;
-                    best = n;
-                }
+                internal bool Valida,Dirigindo;
+                internal int Quantidade,Versao;
+                internal Vector3 Posicao;
+                internal Node Resultado;
+                internal bool Corresponde(int quantidade,int versao,Vector3 pos,bool dirigindo)=>
+                    Valida&&Quantidade==quantidade&&Versao==versao&&Dirigindo==dirigindo&&Posicao.Equals(pos);
             }
-            return best;
+            private Entrada recente,anterior;
+            internal Node Buscar(List<Node> nos,int versao,Vector3 pos,bool dirigindo)
+            {
+                if(recente.Corresponde(nos.Count,versao,pos,dirigindo))return recente.Resultado;
+                if(anterior.Corresponde(nos.Count,versao,pos,dirigindo))
+                {
+                    (recente,anterior)=(anterior,recente);
+                    return recente.Resultado;
+                }
+                Node best=null;
+                float bestDist=float.PositiveInfinity;
+                for(int i=0;i<nos.Count;i++)
+                {
+                    Node no=nos[i];
+                    if(no.Collected||no.RequiresVehicle!=dirigindo)continue;
+                    float d=(pos-no.Position).sqrMagnitude;
+                    if(d<=no.Radius*no.Radius&&d<bestDist){bestDist=d;best=no;}
+                }
+                anterior=recente;
+                recente=new Entrada{Valida=true,Quantidade=nos.Count,Versao=versao,Dirigindo=dirigindo,Posicao=pos,Resultado=best};
+                return best;
+            }
         }
 
         internal string Prompt(Node node, string useKey, float hour, int preco = 0)

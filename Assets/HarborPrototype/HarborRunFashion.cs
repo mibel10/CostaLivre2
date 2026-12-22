@@ -336,7 +336,7 @@ namespace CostaLivre
                 change(1);
         }
 
-        private bool RewardFashionActivity(int cash, string message, CostaFashion.Source source)
+        private bool RewardFashionActivity(int cash, string message, CostaFashion.Source source, Vector3? localDaAtividade=null)
         {
             if (cash <= 0)
                 return true;
@@ -344,7 +344,7 @@ namespace CostaLivre
             // retorna true sem nova escrita): uma nova tentativa não paga o dinheiro em dobro.
             if (CostaFashion.Rewards(source) != 0 && !jobs.Ledger.GrantFashion(jobs.Account, source))
                 return false;
-            return TryRewardWorldActivity(cash, message);
+            return TryRewardWorldActivity(cash, message,localDaAtividade);
         }
     }
 }

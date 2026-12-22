@@ -11,13 +11,23 @@ namespace CostaLivre
         private static readonly Color Muted = new(0.77f, 0.83f, 0.83f);
         private static readonly Color Amber = new(1f, 0.72f, 0.45f);
         private readonly bool comArte;
+        private static readonly (string En,string Pt)[] Dicas =
+        {
+            ("Tip · Use the map to set a route.", "Dica · Use o mapa para marcar um destino."),
+            ("Tip · Collect your own vehicles at a garage.", "Dica · Retire seus carros numa garagem."),
+            ("Tip · Explore local activities in Free Roam.", "Dica · Explore as atividades no Modo Livre."),
+            ("Tip · Adjust controls and graphics in Options.", "Dica · Ajuste controles e gráficos em Opções."),
+            ("Tip · Use the same game version to join a friend.","Dica · Use a mesma versão para entrar com amigos."),
+            ("Tip · Drive gently for passenger comfort ratings.","Dica · Dirija suavemente para ganhar nota de conforto."),
+            ("Tip · A warning means your car needs attention.","Dica · Ao receber aviso do carro, pare em segurança.")
+        };
         private ResourceRequest imageRequest;
 
         internal HarborLoadingScreen(bool comArte = true) => this.comArte = comArte;
         private Texture2D fade, previa;
         private GUIStyle title, label, button;
         private float started;
-        private int ultimoSegundoVisivel = -1;
+        private int ultimoSegundoVisivel = -1, ultimoProgressoVisivel = -1;
         private bool idiomaDoTempo;
         private string tempoDecorrido;
         private string localDaFoto;
@@ -33,12 +43,12 @@ namespace CostaLivre
         internal void Begin(int slot = -1, CostaCheckpoint ponto = null)
         {
             started = Time.unscaledTime;
-            ultimoSegundoVisivel = -1;
+            ultimoSegundoVisivel = ultimoProgressoVisivel = -1;
             if (previa != null)
                 UnityEngine.Object.Destroy(previa);
             previa = null;
-            slotDaPrevia = slot;
-            pontoDaPrevia = ponto;
+            slotDaPrevia=comArte?slot:-1;
+            pontoDaPrevia=comArte?ponto:null;
             quadroDaPrevia = Time.frameCount;
             quadroPintado = -1;
             destino = ponto != null ? CostaCity.RegionName(ponto.position) : "";
@@ -58,10 +68,12 @@ namespace CostaLivre
         {
             if (title == null)
                 CreateStyles();
+            bool repintar = Event.current.type == EventType.Repaint;
+            progresso = float.IsFinite(progresso) ? Mathf.Clamp01(progresso) : 0f;
 
             Rect screen = new(0, 0, Screen.width, Screen.height);
             Paint(screen, Night);
-            if (slotDaPrevia >= 0 && previa == null)
+            if (repintar && !failed && slotDaPrevia >= 0 && previa == null)
             {
                 if (quadroPintado < 0)
                     quadroPintado = Time.frameCount;
@@ -81,7 +93,7 @@ namespace CostaLivre
             Texture2D artwork = previa ?? (imageRequest is { isDone: true } ? imageRequest.asset as Texture2D : null);
             float decorrido = Mathf.Max(0f, Time.unscaledTime - started);
             float tempo = reduzirMovimento ? 0f : decorrido;
-            if (artwork != null)
+            if (artwork != null && repintar)
             {
                 float travel = reduzirMovimento ? 0f : Mathf.SmoothStep(0, 1, tempo / 24f);
                 float overscan = .035f * travel * screen.width;
@@ -92,8 +104,18 @@ namespace CostaLivre
                     ScaleMode.ScaleAndCrop);
                 GUI.color = previous;
             }
-            Paint(screen, new Color(0.012f, 0.033f, 0.047f, 0.24f));
-            GUI.DrawTexture(new Rect(0, screen.height * 0.31f, screen.width, screen.height * 0.69f), fade);
+            if(artwork!=null)
+            {
+                Paint(screen,new Color(.021f,.032f,.043f,.24f));
+                if(repintar)GUI.DrawTexture(new Rect(0,screen.height*.31f,screen.width,screen.height*.69f),fade);
+            }
+            else
+            {
+                // Capa leve: horizonte de duas cores sólidas, sem requisitar
+                // foto, shader adicional ou sombra. Mantém o título legível.
+                Paint(new Rect(0,0,screen.width,screen.height*.37f),new Color(.065f,.16f,.21f));
+                Paint(new Rect(0,screen.height*.37f,screen.width,screen.height*.004f),new Color(.30f,.58f,.59f));
+            }
 
             Rect safe = SafeAreaFitter.AreaDaTela;
             if (safe.width <= 0 || safe.height <= 0)
@@ -159,21 +181,39 @@ namespace CostaLivre
                     else if (progresso <= 0f)
                         Paint(faixa, new Color(Amber.r, Amber.g, Amber.b, pulso * .44f));
                 }
-                MostrarTempoDecorrido(new Rect(margin, top + 141f, panelWidth, 24f), decorrido);
+                MostrarTempoDecorrido(new Rect(margin, top + 141f, panelWidth, 24f), decorrido, progresso);
+                if (repintar && decorrido >= 8f && height >= 340f && panelWidth >= 430f)
+                {
+                    int i = reduzirMovimento ? 0 : Mathf.FloorToInt((decorrido - 8f) / 9f) % Dicas.Length;
+                    Rect cartao = new(margin, top - 40f, panelWidth, 34f);
+                    Paint(cartao,new Color(Night.r,Night.g,Night.b,.82f));
+                    Paint(new Rect(cartao.x,cartao.y,2f,cartao.height),Amber);
+                    GUI.Label(new Rect(cartao.x + 8f,cartao.y+2f,cartao.width-16f,cartao.height-4f),
+                        L(Dicas[i].En,Dicas[i].Pt),label);
+                }
             }
 
             GUI.matrix = matrix;
         }
 
-        private void MostrarTempoDecorrido(Rect area, float decorrido)
+        internal static int PercentualDeEtapas(float progresso) =>
+            !float.IsFinite(progresso) || progresso <= 0f ? -1 : progresso >= 1f ? 100 :
+                Mathf.Min(99, Mathf.FloorToInt(progresso * 100f));
+
+        private void MostrarTempoDecorrido(Rect area, float decorrido, float progresso)
         {
-            if (decorrido < 8f || Event.current.type != EventType.Repaint) return;
-            int segundos = Mathf.FloorToInt(decorrido);
-            if (ultimoSegundoVisivel != segundos || idiomaDoTempo != Portuguese)
+            if (Event.current.type != EventType.Repaint) return;
+            int percentual = PercentualDeEtapas(progresso);
+            int segundos = decorrido >= 8f ? Mathf.FloorToInt(decorrido) : -1;
+            if (segundos < 0 && percentual < 0) return;
+            if (ultimoSegundoVisivel != segundos || ultimoProgressoVisivel != percentual || idiomaDoTempo != Portuguese)
             {
                 ultimoSegundoVisivel = segundos;
+                ultimoProgressoVisivel = percentual;
                 idiomaDoTempo = Portuguese;
-                tempoDecorrido = L("Time elapsed: ", "Tempo decorrido: ") + $"{segundos / 60}:{segundos % 60:00}";
+                tempoDecorrido = segundos < 0 ? "" : L("Time elapsed: ", "Tempo decorrido: ") + $"{segundos / 60}:{segundos % 60:00}";
+                if (percentual >= 0)
+                    tempoDecorrido += (segundos >= 0 ? "  ·  " : "") + L($"Stages: {percentual}%", $"Etapas: {percentual}%");
             }
             GUI.Label(area, tempoDecorrido, label);
         }
@@ -194,6 +234,7 @@ namespace CostaLivre
             label = Style(16, Muted, TextAnchor.MiddleLeft);
             label.wordWrap = true;
             button = Style(15, Night, TextAnchor.MiddleCenter);
+            if(!comArte)return; // a capa leve não amostra textura de gradiente.
             fade = new Texture2D(1, 32, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp
@@ -219,6 +260,7 @@ namespace CostaLivre
 
         private static void Paint(Rect bounds, Color color)
         {
+            if (Event.current.type != EventType.Repaint) return;
             Color previous = GUI.color;
             GUI.color = color;
             GUI.DrawTexture(bounds, Texture2D.whiteTexture);

@@ -115,8 +115,11 @@ namespace CostaLivre
                     for (int j=0; j<n; j++)
                     {
                         float w = 1.6f - j*1.46f/n;
+                        // Faixa náutica no terço superior; usa as mesmas peças e cores do monumento.
+                        float fracao = (j + .5f) / n;
+                        Color pano = fracao >= .62f && fracao < .86f ? (i == 0 ? Brisa : Stone) : (i == 0 ? Stone : Brisa);
                         art.BatchDecoration(vela+new Vector3(lado*(.115f+w*.5f),.90f+(j+.5f)*altura/n,0),
-                            new(w,altura/n,.245f),i==0 ? Stone : Brisa);
+                            new(w,altura/n,.245f),pano);
                     }
                 }
                 CanteiroBaixo(new(-112.8f,0,90.95f),filete);

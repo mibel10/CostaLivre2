@@ -595,6 +595,9 @@ namespace CostaLivre
             Vector2 giro = new(lookInput.x * 150f * delta, lookInput.y * 108f * delta);
             if (aiming)
                 giro = AplicarAssistenciaMira(giro, secondCamera.transform);
+            giro=EntradaFinita(giro);
+            if (!float.IsFinite(secondYaw)) secondYaw=0f;
+            if (!float.IsFinite(secondPitch)) secondPitch=12f;
             secondYaw += giro.x;
             secondPitch = Mathf.Clamp(secondPitch - giro.y, -25f, 55f);
             Quaternion heading = Quaternion.Euler(0f, secondYaw, 0f);
@@ -793,12 +796,15 @@ namespace CostaLivre
                 {
                     if (MostrarShowroomUltraP2(vista,local)) return;
                     int loja = carroP2 == null ? CostaRobberies.PertoDoBalcao(local, incluirLegados: true) : -1;
-                    if (turnoP2?.Ativo != true && (lojaP2 >= 0 || NaFrenteDoSaque(local, loja) ||
+                    if (carroP2?.FuelBurning != true && turnoP2?.Ativo != true &&
+                        (lojaP2 >= 0 || NaFrenteDoSaque(local, loja) ||
                         Time.unscaledTime < avisoDaLojaP2Ate)) DesenharRouboLojaP2(vista);
                     else DesenharProfissaoP2(vista);
                 }
-                else DesenharDicaDeSaqueLocal(vista, Carga21Ativa ? StatusCarga21() : Servico21Ativo ? StatusServico21() :
-                    sideJobs?.Active == true ? sideJobs.HudStatus : RachaEmCurso ? StatusDoRacha(compacto: true) : DicaRouboDeLojaP1());
+                else DesenharDicaDeSaqueLocal(vista, car?.FuelBurning == true ? AvisoDeIncendio(car) :
+                    Carga21Ativa ? StatusCarga21() : Servico21Ativo ? StatusServico21() :
+                    sideJobs?.Active == true ? sideJobs.HudStatus : RachaEmCurso ? StatusDoRacha(compacto: true) : DicaSaqueOuAvariaP1(),
+                    urgente: car?.FuelBurning == true);
             }
         }
         private struct OclusaoDoParceiro

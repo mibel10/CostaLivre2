@@ -34,6 +34,7 @@ namespace CostaLivre
         internal void RetirarDoFluxo(bool retirar)
         {
             RetiradoDoFluxo = retirar;
+            IluminarFreio(0f);
             condutorDoTrafego?.SetActive(false);
             VerCabineDoTrafego(retirar);
             if (!retirar) ResetCombat();
@@ -82,9 +83,10 @@ namespace CostaLivre
             pessoa.transform.SetParent(cabine, false);
             pessoa.AddComponent<MeshFilter>().sharedMesh = bustoDoTransito;
             var r = pessoa.AddComponent<MeshRenderer>();
-            Color tecido = (perfil % 3) switch
+            Color tecido = (perfil % 5) switch
             {
-                0 => new(.07f,.12f,.17f), 1 => new(.16f,.08f,.07f), _ => new(.08f,.16f,.16f)
+                0 => new(.07f,.12f,.17f), 1 => new(.16f,.08f,.07f),
+                2 => new(.08f,.16f,.16f), 3 => new(.34f,.27f,.16f), _ => new(.16f,.24f,.32f)
             };
             Color peleDoPerfil = (perfil % 4) switch
             {

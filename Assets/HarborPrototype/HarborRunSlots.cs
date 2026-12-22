@@ -14,6 +14,12 @@ namespace CostaLivre
         private bool leituraAssincronaIndisponivel;
         private CostaCheckpoint previaDoCheckpoint;
         private CostaCheckpoint previaEmGravacao;
+        private CostaLedger.Account contaDaPreviaEmGravacao, contaDaPreviaDoCheckpoint;
+        private int slotDaPreviaEmGravacao, slotDaPreviaDoCheckpoint;
+
+        private bool ContextoDaPreviaValido(int slot, CostaLedger.Account conta, CostaCheckpoint ponto) =>
+            CostaFotografia.MesmoContextoDeImagem(conta, slot, ponto, jobs?.Account, CostaSlots.Atual,
+                CostaSlots.Continuacao(jobs?.Account).Ponto, trocandoSlot);
         private System.Threading.Tasks.Task<bool> gravacaoDaPrevia;
         private int revisaoDoAvisoDeGravacao;
         private float mostrarGravacaoAte;
@@ -108,7 +114,9 @@ namespace CostaLivre
                         "Falha na seleção. O outro espaço abrirá ao reiniciar."));
                 return false;
             }
-            loadingScreen ??= new HarborLoadingScreen();
+            // Também na troca de slot, o Dev Mode não disputa uma
+            // decodificação de foto com a recarga da cena.
+            loadingScreen ??= new HarborLoadingScreen(comArte:!XboxDevMode);
             loadingScreen.Begin();
             loadingPhase = relerSelecao ? L("Checking selected save", "Relendo o save selecionado")
                 : L("Opening save slot", "Abrindo o slot de save");
@@ -218,10 +226,13 @@ namespace CostaLivre
             {
                 if (!gravacaoDaPrevia.IsCompleted)
                     return;
-                if (gravacaoDaPrevia.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && gravacaoDaPrevia.Result)
+                if (gravacaoDaPrevia.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && gravacaoDaPrevia.Result &&
+                    ContextoDaPreviaValido(slotDaPreviaEmGravacao, contaDaPreviaEmGravacao, previaEmGravacao))
                 {
                     previaDoCheckpoint = previaEmGravacao;
-                    menu?.NotificarPreviaPublicada(CostaSlots.Atual, previaEmGravacao);
+                    contaDaPreviaDoCheckpoint = contaDaPreviaEmGravacao;
+                    slotDaPreviaDoCheckpoint = slotDaPreviaEmGravacao;
+                    menu?.NotificarPreviaPublicada(slotDaPreviaEmGravacao, previaEmGravacao);
                     proximaPreviaDoSlot = Time.unscaledTime + 20f;
                 }
                 else
@@ -231,28 +242,32 @@ namespace CostaLivre
                 }
                 gravacaoDaPrevia = null;
                 previaEmGravacao = null;
+                contaDaPreviaEmGravacao = null;
             }
-            if (!IsSinglePlayer || inMenu || !enteredRun || pausedForFocus || overlay != FieldOverlay.None ||
+            if (!IsSinglePlayer || photoActive || inMenu || !enteredRun || pausedForFocus || overlay != FieldOverlay.None ||
                 Time.unscaledTime < proximaPreviaDoSlot || menu.AdiarPreviaDoSave || Application.isBatchMode ||
                 cinematics?.Active == true || CampaignShowcaseActive || deathScreen.Active ||
                 wantedLevel > 0 || !Application.isFocused || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 return;
 
-            CostaCheckpoint checkpoint = CostaSlots.Continuacao(jobs.Account).Ponto;
-            if (checkpoint == null || checkpoint.gravadoEmUtc <= 0 || checkpoint == previaDoCheckpoint ||
+            CostaLedger.Account conta = jobs?.Account;
+            CostaCheckpoint checkpoint = CostaSlots.Continuacao(conta).Ponto;
+            if (checkpoint == null || checkpoint.gravadoEmUtc <= 0 ||
+                CostaFotografia.MesmoContextoDeImagem(contaDaPreviaDoCheckpoint, slotDaPreviaDoCheckpoint,
+                    previaDoCheckpoint, conta, CostaSlots.Atual, checkpoint, trocandoSlot) ||
                 (checkpoint.position - player.transform.position).sqrMagnitude > 100f)
                 return;
 
             proximaPreviaDoSlot = Time.unscaledTime + 4f;
-            StartCoroutine(CapturarPreviaDoSlot(CostaSlots.Atual, checkpoint));
+            StartCoroutine(CapturarPreviaDoSlot(CostaSlots.Atual, conta, checkpoint));
         }
 
-        private IEnumerator CapturarPreviaDoSlot(int slot, CostaCheckpoint checkpoint)
+        private IEnumerator CapturarPreviaDoSlot(int slot, CostaLedger.Account conta, CostaCheckpoint checkpoint)
         {
             yield return new WaitForEndOfFrame();
-            if (trocandoSlot || slot != CostaSlots.Atual || !IsSinglePlayer ||
-                inMenu || overlay != FieldOverlay.None || !Application.isFocused ||
-                Screen.width < 1 || Screen.height < 1 || CostaSlots.Continuacao(jobs.Account).Ponto != checkpoint ||
+            if (!ContextoDaPreviaValido(slot, conta, checkpoint) || !IsSinglePlayer || photoActive ||
+                inMenu || overlay != FieldOverlay.None || !Application.isFocused || player == null ||
+                !CostaFotografia.AreaDeCapturaValida(Screen.width, Screen.height) ||
                 (checkpoint.position - player.transform.position).sqrMagnitude > 100f)
                 yield break;
 
@@ -287,7 +302,9 @@ namespace CostaLivre
                         var leitura = SolicitarLeituraRgba(pequena);
                         pequena = null; // The callback owns it, even if this scene is unloaded.
                         previaEmGravacao = checkpoint;
-                        gravacaoDaPrevia = GravarPreviaQuandoPronta(slot, checkpoint, leitura, (uint)largura, (uint)altura);
+                        contaDaPreviaEmGravacao = conta;
+                        slotDaPreviaEmGravacao = slot;
+                        gravacaoDaPrevia = GravarPreviaQuandoPronta(slot, conta, checkpoint, leitura, (uint)largura, (uint)altura);
                     }
                     catch (System.Exception erro) when (erro is UnityException or System.ArgumentException or System.InvalidOperationException)
                     {
@@ -303,7 +320,9 @@ namespace CostaLivre
                     // Copia só a prévia reduzida; o encoder de array é seguro fora da thread principal.
                     byte[] pixels = imagem.GetRawTextureData();
                     previaEmGravacao = checkpoint;
-                    gravacaoDaPrevia = CodificarPreviaDoSlot(slot, checkpoint, pixels, imagem.graphicsFormat,
+                    contaDaPreviaEmGravacao = conta;
+                    slotDaPreviaEmGravacao = slot;
+                    gravacaoDaPrevia = CodificarPreviaDoSlot(slot, conta, checkpoint, pixels, imagem.graphicsFormat,
                         (uint)largura, (uint)altura);
                 }
             }
@@ -347,7 +366,7 @@ namespace CostaLivre
         }
 
         private async System.Threading.Tasks.Task<bool> GravarPreviaQuandoPronta(int slot,
-            CostaCheckpoint checkpoint, System.Threading.Tasks.Task<byte[]> leitura, uint largura, uint altura)
+            CostaLedger.Account conta, CostaCheckpoint checkpoint, System.Threading.Tasks.Task<byte[]> leitura, uint largura, uint altura)
         {
             byte[] pixels = await leitura;
             if (this == null) return false;
@@ -356,22 +375,20 @@ namespace CostaLivre
                 leituraAssincronaIndisponivel = true;
                 return false;
             }
-            if (trocandoSlot || slot != CostaSlots.Atual || jobs == null ||
-                CostaSlots.Continuacao(jobs.Account).Ponto != checkpoint)
+            if (!ContextoDaPreviaValido(slot, conta, checkpoint))
                 return false;
-            return await CodificarPreviaDoSlot(slot, checkpoint, pixels,
+            return await CodificarPreviaDoSlot(slot, conta, checkpoint, pixels,
                 UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, largura, altura);
         }
 
         private async System.Threading.Tasks.Task<bool> CodificarPreviaDoSlot(int slot,
-            CostaCheckpoint checkpoint, byte[] pixels, UnityEngine.Experimental.Rendering.GraphicsFormat formato,
+            CostaLedger.Account conta, CostaCheckpoint checkpoint, byte[] pixels, UnityEngine.Experimental.Rendering.GraphicsFormat formato,
             uint largura, uint altura)
         {
             byte[] jpeg = await System.Threading.Tasks.Task.Run(() =>
                 ImageConversion.EncodeArrayToJPG(pixels, formato, largura, altura, quality:72));
             // O await retorna ao contexto Unity da chamada; checkpoint trocado não recebe prévia antiga.
-            if (this == null || trocandoSlot || slot != CostaSlots.Atual ||
-                jobs == null || CostaSlots.Continuacao(jobs.Account).Ponto != checkpoint || jpeg == null)
+            if (this == null || !ContextoDaPreviaValido(slot, conta, checkpoint) || jpeg == null)
                 return false;
             return await CostaSlots.GravarPrevia(slot, checkpoint, jpeg);
         }

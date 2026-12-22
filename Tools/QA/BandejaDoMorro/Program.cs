@@ -60,4 +60,81 @@ foreach (float x in new[] { -119f, -75f })
     Ok(Bandeja.Perto(alto, alto.x, alto.y, alto.z, 2.23f), "terminal exato");
     Ok(!Bandeja.Perto(alto, alto.x, .0f, alto.z, 2.23f), "o piso de baixo não entrega");
 }
+var rng = new Random(77);
+for (int j=0;j<1000;j++)
+{
+    Bandeja pago=default, treino=default;
+    pago.Iniciar(); treino.Iniciar(true);
+    for(int k=0;k<120 && pago.Ativa;k++)
+    {
+        float dt=(float)rng.NextDouble()*.12f;
+        float vx=(float)rng.NextDouble()*4f-.5f,vz=(float)rng.NextDouble()*5f-3f;
+        bool agitou=rng.Next(50)==0;
+        Ok(pago.Avancar(dt,vx,vz,agitou)==treino.Avancar(dt,vx,vz,agitou),"mesma física do treino");
+        Ok(pago.Copos==treino.Copos&&pago.Risco==treino.Risco&&pago.Ativa==treino.Ativa,"mesma bandeja");
+        Ok(treino.Gorjeta==0,"treino não paga");
+    }
+    bool tem=treino.Ativa;int chamadas=0;
+    Ok(treino.Entregar(_=>{chamadas++;return true;})==tem,"treino encerra");
+    Ok(chamadas==0,"treino nunca chama prêmio");
+    treino.Iniciar();
+    Ok(!treino.Treino&&treino.Gorjeta==90,"voltar ao trabalho pago");
+}
+var coresDeTelha=new int[3];
+var marquises=new int[3];
+var caixasEscuras=0;
+for(int faixa=0;faixa<CostaLivre.CostaPlantaAltoDaMare.TotalFaixas;faixa++)
+for(int i=0;i<CostaLivre.CostaPlantaAltoDaMare.CasasPorFaixa;i++)
+{
+    var casa=CostaLivre.CostaPlantaAltoDaMare.Casa(faixa,i);
+    if(casa.pavimentos==0) continue;
+    int indice=i+faixa*CostaLivre.CostaPlantaAltoDaMare.CasasPorFaixa;
+    for(int p=0;p<casa.pavimentos;p++)
+    {
+        int cor=CostaLivre.CostaPlantaAltoDaMare.Cobertura(indice,p);
+        Ok(cor>=0&&cor<=2&&(cor==1)==((indice+p)%6==1),"zinco preservado, paleta limitada");
+        coresDeTelha[cor]++;
+        var m=CostaLivre.CostaPlantaAltoDaMare.MarquiseDaJanela(indice,p);
+        Ok(m.tipo>=0&&m.tipo<3&&m.altura>=.05f&&m.altura<=.15f&&m.fundo>=.20f&&m.fundo<=.30f,"marquise cabe sem novo volume");
+        Ok(Math.Abs((.44f+m.altura*.5f)-m.altura*.5f-.44f)<.000001f&&
+            Math.Abs((m.fundo-.20f)*.5f-m.fundo*.5f+.10f)<.000001f,"bordas de apoio preservadas");
+        marquises[m.tipo]++;
+
+    }
+    int mascara=0;
+    for(int pos=-1;pos<=1;pos++)
+        mascara|=1<<CostaLivre.CostaPlantaAltoDaMare.RoupaDoVaral(indice,pos);
+    Ok(mascara==7,"varal mantém as três cores, só varia posição");
+    if(CostaLivre.CostaPlantaAltoDaMare.CaixaEscura(indice))
+    { caixasEscuras++; Ok(indice%3!=1,"cisterna escura apenas em laje com caixa"); }
+}
+Ok(coresDeTelha[0]>coresDeTelha[1] && coresDeTelha[1]>0 && coresDeTelha[2]>0 && caixasEscuras>0,
+    "predomínio de concreto e azul, variedade presente");
+Ok(marquises[0]>0&&marquises[1]>0&&marquises[2]>0,"três tipos na cidade real");
+int[] estilos=new int[3];
+for(int faixa=0;faixa<CostaLivre.CostaPlantaAltoDaMare.TotalFaixas;faixa++)
+for(int casa=0;casa<CostaLivre.CostaPlantaAltoDaMare.CasasPorFaixa;casa++)
+for(int andar=0;andar<CostaLivre.CostaPlantaAltoDaMare.Casa(faixa,casa).pavimentos;andar++)
+{
+    int estilo=CostaLivre.CostaPlantaAltoDaMare.EstiloJanela(casa+faixa*CostaLivre.CostaPlantaAltoDaMare.CasasPorFaixa,andar);
+    Ok(estilo>=0&&estilo<3,"estilo dentro da paleta");
+    estilos[estilo]++;
+    for(int peca=-1;peca<=1;peca++)
+    {
+        var grade=CostaLivre.CostaPlantaAltoDaMare.GradeDaJanela(estilo,peca);
+        Ok(Math.Abs(grade.X)+grade.Largura*.5f<=.395f&&Math.Abs(grade.Y)+grade.Altura*.5f<=.35f,"grade dentro do vão");
+        if(peca==0&&estilo==0)Ok(grade.X==0f&&grade.Y==0f&&grade.Largura==.034f&&grade.Altura==.67f,"estilo original preservado");
+    }
+}
+Ok(estilos[0]>0&&estilos[1]>0&&estilos[2]>0,"três estilos nas casas reais");
+int portasBaixas=0;
+for(int i=0;i<128;i++)
+{
+    int mascara=0;
+    for(int j=0;j<3;j++)
+        mascara|=1<<CostaLivre.CostaPlantaAltoDaMare.JanelaDaCasaBaixa(i,j);
+    Ok(mascara==7,"três aberturas de serralheria sem repetição");
+    portasBaixas|=1<<CostaLivre.CostaPlantaAltoDaMare.PortaDaCasaBaixa(i);
+}
+Ok(portasBaixas==31,"variantes de porta existentes");
 Console.WriteLine($"{testes:N0} verificações da Bandeja do Morro passaram.");

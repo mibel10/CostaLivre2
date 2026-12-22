@@ -11,6 +11,7 @@ namespace CostaLivre
     {
         internal void AbrirAmigosOnline()
         {
+            LimparSelecaoDeSala();
             tab = LobbyTab.Friends;
             friendsTab = FriendsTab.Friends;
             filtroDeAmigos = FiltroDeAmigos.EmPartida;
@@ -21,10 +22,10 @@ namespace CostaLivre
             CostaFriends.BeginInitialize();
         }
 
-        internal void LimparErroAnterior() => inputError = "";
+        internal void LimparErroAnterior() { inputError = ""; feedbackAberto = null; }
         private enum LobbyTab { Matches, Lan, Create, Manual, Friends }
         private enum FriendsTab { Friends, Requests, Invites }
-        private enum FiltroDeAmigos { Todos, Online, EmPartida }
+        private enum FiltroDeAmigos { Todos, Online, EmPartida, Favoritos, ComVagas }
 
         internal delegate void ConnectHandler(string playerName, string address, int port, bool host,
             string relay, string roomName, bool publicRoom, string password, CostaChaosMode chaosMode,
@@ -36,22 +37,38 @@ namespace CostaLivre
         private readonly CostaRoomBrowser browser = new();
         private readonly List<CostaRoomBrowser.RoomEntry> discovered = new();
         private readonly List<CostaRoomBrowser.RoomEntry> salasVisiveis = new();
-        private CostaRoomBrowser.RoomEntry salaEmPrevia;
+        private CostaRoomBrowser.RoomEntry salaEmPrevia, salaAtualMemorizada;
+        private int versaoDaPrevia = -2;
+        private string chaveDaPrevia;
         private CostaFriends.Person amigoEmPrevia, tentativaComAmigo;
         private bool buscaLan;
+        private int filtroDeVagas,filtroDeVagasMemorizado;
+        private int modoMemorizadoDasSalas;
+        private int totalDaRede;
         private bool amigosVeemSala;
         internal bool CompartilharSalaAoHospedar => internet && (publicRoom || amigosVeemSala);
 
         private bool AbaComSalas => tab is LobbyTab.Matches or LobbyTab.Lan;
+
+        private void LimparSelecaoDeSala()
+        {
+            if (pendingLockedRoom != null || passwordRetryInvite != null || amigoEmPrevia != null)
+                joinPassword = "";
+            pendingLockedRoom = null;
+            passwordRetryInvite = null;
+            salaEmPrevia = null;
+            amigoEmPrevia = null;
+            senhaDaPreviaBloqueada = null;
+            feedbackAberto = null;
+        }
         private void MostrarAba(LobbyTab destino)
         {
             if (tab == destino) return;
             tab = destino;
             inputError = "";
-            salaEmPrevia = null;
-            amigoEmPrevia = null;
+            LimparSelecaoDeSala();
             listPage = 0;
-            if (AbaComSalas) browser.Poll(ConfiguredRelay);
+            if(AbaComSalas){quadroDaLista=-1;browser.Poll(ConfiguredRelay);}
             else if (destino == LobbyTab.Friends) CostaFriends.BeginInitialize();
         }
 
@@ -80,7 +97,7 @@ namespace CostaLivre
         private bool mixerIndividual;
         private int paginaDaVoz;
         private string idDaModeracao, nomeDaModeracao;
-        private bool dadosDeModeracaoCopiados;
+        private bool dadosDeModeracaoCopiados, falhouCopiarModeracao;
         private readonly List<CostaVivoxVoice.PessoaNaVoz> pessoasNaVoz = new();
 #endif
         private string friendId = "";
@@ -88,6 +105,65 @@ namespace CostaLivre
         private readonly List<CostaFriends.Person> socialFriends = new();
         private readonly List<CostaFriends.Person> amigosOnline = new();
         private readonly List<CostaFriends.Person> amigosEmPartida = new();
+        private readonly List<CostaFriends.Person> amigosFavoritos = new();
+        private readonly List<CostaFriends.Person> amigosComVagas=new();
+        private readonly CostaFavoritosAmigos favoritosAmigos = new();
+        private string chaveFavoritos;
+        private string donoFavoritos;
+        private bool favoritoMudou, favoritoMarcado, favoritoSomenteSessao;
+        private float avisoFavoritoAte;
+
+        private void LerFavoritos(string dono)
+        {
+            if (donoFavoritos == dono) return;
+            if (CostaFavoritosAmigos.TrocaDePerfil(donoFavoritos, dono))
+            {
+                bool conviteAnterior = pendingRoomInvite != null || passwordRetryInvite != null ||
+                    tentativaComAmigo != null || amigoEmPrevia != null;
+                socialFriends.Clear();
+                amigosOnline.Clear(); amigosEmPartida.Clear(); amigosFavoritos.Clear(); amigosComVagas.Clear();
+                previaAmigoValida=false;
+                incomingFriendRequests.Clear(); outgoingFriendRequests.Clear(); receivedRoomInvites.Clear();
+                friendsListPage = 0;
+                amigoEmPrevia = tentativaComAmigo = null;
+                senhaDaPreviaBloqueada = null;
+                pendingRoomInvite = passwordRetryInvite = null;
+                if (conviteAnterior)
+                {
+                    joiningListedRoom = pendingLockedRoom = null;
+                    joinPassword = "";
+                }
+                if (TextEntryOpen && (editing == 9 || conviteAnterior && editing == 7))
+                    CancelControllerText();
+                friendId = "";
+                inputError = "";
+                favoritoMudou = false;
+                feedbackAberto = feedbackCopiadoTexto = null;
+            }
+            donoFavoritos = dono;
+            chaveFavoritos = CostaFavoritosAmigos.Chave(dono);
+            favoritosAmigos.Carregar(chaveFavoritos == null ? "" : CostaPreferencias.GetString(chaveFavoritos));
+            proximaLeituraAmigos = 0;
+        }
+
+        private void AlternarFavorito(CostaFriends.Person pessoa, string dono)
+        {
+            if (chaveFavoritos == null || dono != donoFavoritos || dono != CostaFriends.PlayerId ||
+                !CostaFriends.Ready || !socialFriends.Contains(pessoa)) return;
+            if (!favoritosAmigos.Alternar(pessoa.Id))
+            {
+                inputError = L("Favorites are full (32) or ID invalid.", "Favoritos cheios (32) ou ID inválido.");
+                return;
+            }
+            CostaPreferencias.SetString(chaveFavoritos, favoritosAmigos.Serializar());
+            inputError = "";
+            favoritoMudou = true;
+            favoritoMarcado = favoritosAmigos.Tem(pessoa.Id);
+            favoritoSomenteSessao = CostaPreferencias.SomenteNestaSessao;
+            avisoFavoritoAte = Time.unscaledTime + 2.5f;
+            proximaLeituraAmigos = 0;
+        }
+
         private FiltroDeAmigos filtroDeAmigos;
         private bool amigosEmPortugues;
         private float proximaLeituraAmigos;
@@ -109,6 +185,7 @@ namespace CostaLivre
         private string roomName = PlayerPrefs.GetString("CostaRoomName", "");
         private string roomPassword = "";
         private string joinPassword = "";
+        private bool? senhaDaPreviaBloqueada;
         private CostaRoomBrowser.RoomEntry pendingLockedRoom;
         private CostaRoomBrowser.RoomEntry joiningListedRoom;
         private bool passwordRejectionHandled;
@@ -122,7 +199,50 @@ namespace CostaLivre
         private string ConfiguredRelay => string.IsNullOrWhiteSpace(relay) ? DefaultRelay : relay.Trim();
         private bool showServer;
         private string inputError = "";
+        private string feedbackAberto;
+        private string feedbackCopiadoTexto;
+        private bool feedbackCopiado;
+        private float feedbackCopiadoAte;
+        private GUIStyle feedbackWrap;
+        private readonly GUIContent medidaDoFeedback = new();
+        private string textoMedidoFeedback;
+        private float larguraMedidaFeedback;
         private string invite = "";
+        private bool codigoCopiado, linkCopiado;
+
+        private enum ColagemConvite { Aceita, Vazia, Longa, Indisponivel }
+
+        private static ColagemConvite LerConviteDaArea(Func<string> ler, out string texto)
+        {
+            texto = "";
+            try
+            {
+                string valor = (ler() ?? "").Trim();
+                if (valor.Length == 0) return ColagemConvite.Vazia;
+                if (valor.Length > 270) return ColagemConvite.Longa;
+                texto = valor;
+                return ColagemConvite.Aceita;
+            }
+            catch (Exception) { return ColagemConvite.Indisponivel; }
+        }
+
+        private static bool CopiarParaArea(string texto, Action<string> escrever, Func<string> ler)
+        {
+            if (string.IsNullOrEmpty(texto)) return false;
+            try
+            {
+                escrever(texto);
+                string recebido = ler();
+                return string.Equals(recebido, texto, StringComparison.Ordinal) ||
+                    (recebido != null && texto.IndexOf('\n') >= 0 &&
+                     string.Equals(recebido.Replace("\r\n", "\n"), texto.Replace("\r\n", "\n"), StringComparison.Ordinal));
+            }
+            catch (Exception) { return false; }
+        }
+
+        internal static bool CopiarTextoLocal(string texto) =>
+            CopiarParaArea(texto, valor => GUIUtility.systemCopyBuffer = valor, () => GUIUtility.systemCopyBuffer);
+
         private float copiedUntil;
         private float linkCopiedUntil;
         private string versaoDoLauncher = "";
@@ -164,7 +284,8 @@ namespace CostaLivre
             controllerText = null;
             var teclado = keyboard;
             keyboard = null;
-            if (teclado != null) teclado.active = false;
+            editing=0;
+            if(teclado!=null)teclado.active=false;
         }
 
         internal int Outfit { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaOutfit", 0), 0, 242);
@@ -437,6 +558,7 @@ namespace CostaLivre
 
         internal void Draw(float x, float y, float height, Action play)
         {
+            LerFavoritos(CostaFriends.PlayerId);
             ReadKeyboard();
             if (labels == null)
             {
@@ -458,6 +580,27 @@ namespace CostaLivre
                 Label(new Rect(x + 8, y + 4, 159, 42), L("Online", "Online"), title, Text);
             if (NativeKeyboardOpen)
                 return;
+            if (session?.Online == true || session?.Connecting == true || session?.EmRetomada == true)
+                feedbackAberto = null;
+            if (feedbackAberto != null)
+            {
+                feedbackWrap ??= new GUIStyle(labels) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+                Label(new Rect(x + 8, y + 50, 390, 26), L("Connection message", "Mensagem de conexão"), labels, Muted);
+                float altura = Mathf.Max(1f, panelHeight - 126f);
+                Label(new Rect(x + 8, y + 81, 390, altura), feedbackAberto, feedbackWrap, Gold);
+                bool voltou = Button(new Rect(x + 8, y + panelHeight - 40, 177, 30), L("Back", "Voltar"), true);
+                bool mostrarCopia = feedbackCopiadoTexto == feedbackAberto && Time.unscaledTime < feedbackCopiadoAte;
+                string textoCopia = mostrarCopia ? (feedbackCopiado ? L("Copied", "Copiada") :
+                    L("Copy failed · retry", "Falhou · tentar copiar")) : L("Copy message", "Copiar mensagem");
+                if (Button(new Rect(x + 213, y + panelHeight - 40, 185, 30), textoCopia, true))
+                {
+                    feedbackCopiado = CopiarTextoLocal(feedbackAberto);
+                    feedbackCopiadoTexto = feedbackAberto;
+                    feedbackCopiadoAte = Time.unscaledTime + 2f;
+                }
+                if (voltou) { feedbackAberto = null; feedbackCopiadoTexto = null; }
+                return;
+            }
             float row = y + 50;
             bool online = session?.Online == true;
             bool connecting = session?.Connecting == true || session?.EmRetomada == true;
@@ -595,7 +738,21 @@ namespace CostaLivre
                     feedback = session?.Migrating == true ? L("Migrating room…", "Migrando a sala…")
                         : connecting ? L("Connecting…", "Conectando…") :
                             L("Offline · join a match or create a room", "Offline · entre numa partida ou crie uma sala");
-                Label(new Rect(x + 8, footerY, podeVoltar ? 206 : connecting ? 262 : 390, 30), feedback, labels, Gold);
+                Rect areaFeedback = new(x + 8, footerY, podeVoltar ? 206 : connecting ? 262 : 390, 30);
+                if (!connecting && textoMedidoFeedback != feedback)
+                {
+                    textoMedidoFeedback = medidaDoFeedback.text = feedback;
+                    larguraMedidaFeedback = labels.CalcSize(medidaDoFeedback).x;
+                }
+                if (!connecting && !string.IsNullOrEmpty(feedback) && larguraMedidaFeedback > areaFeedback.width)
+                {
+                    if (Button(areaFeedback, L("Read full message", "Ver mensagem completa"), true))
+                    {
+                        feedbackAberto = feedback;
+                        feedbackCopiadoTexto = null;
+                    }
+                }
+                else Label(areaFeedback, feedback, labels, Gold);
                 return;
             }
 
@@ -690,16 +847,16 @@ namespace CostaLivre
                 bool podeCopiarLink = versaoDoLauncher.Length > 0 && CodigoDeLauncherValido(session.RoomInvite);
                 Label(new Rect(x + 8, row + 70, podeCopiarLink ? 140 : 224, 25), L("ROOM ", "SALA ") + (CostaMpsRooms.TryCode(session.RoomInvite, out _) ? session.RoomInvite : session.RoomCode), labels, Gold);
                 if (podeCopiarLink && Button(new Rect(x + 152, row + 69, 98, 28),
-                    Time.unscaledTime < linkCopiedUntil ? L("Copied", "Copiado") : L("Copy link", "Copiar link"), true))
+                    Time.unscaledTime < linkCopiedUntil ? (linkCopiado ? L("Copied", "Copiado") : L("Failed", "Falhou")) : L("Copy link", "Copiar link"), true))
                 {
                     long expira = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 30 * 60;
-                    GUIUtility.systemCopyBuffer = LinkDoLauncher(session.RoomInvite, versaoDoLauncher, expira);
+                    linkCopiado = CopiarTextoLocal(LinkDoLauncher(session.RoomInvite, versaoDoLauncher, expira));
                     linkCopiedUntil = Time.unscaledTime + 2f;
                 }
                 if (Button(new Rect(x + (podeCopiarLink ? 256 : 242), row + 69, podeCopiarLink ? 142 : 156, 28),
-                    Time.unscaledTime < copiedUntil ? L("Copied", "Copiado") : L("Copy code", "Copiar código"), true))
+                    Time.unscaledTime < copiedUntil ? (codigoCopiado ? L("Copied", "Copiado") : L("Failed", "Falhou")) : L("Copy code", "Copiar código"), true))
                 {
-                    GUIUtility.systemCopyBuffer = session.RoomInvite;
+                    codigoCopiado = CopiarTextoLocal(session.RoomInvite);
                     copiedUntil = Time.unscaledTime + 2f;
                 }
             }
@@ -808,7 +965,7 @@ namespace CostaLivre
                 {
                     idDaModeracao = pessoa.Id;
                     nomeDaModeracao = nome;
-                    dadosDeModeracaoCopiados = false;
+                    dadosDeModeracaoCopiados = falhouCopiarModeracao = false;
                 }
                 Label(new Rect(x + 8, linha + 20, 170, 18), pessoa.Mudo ? L("Muted", "Silenciado") :
                     pessoa.Falando ? L("Speaking", "Falando") : L("Quiet", "Em silêncio"), labels, Muted);
@@ -847,11 +1004,11 @@ namespace CostaLivre
             Label(new Rect(x + 8, y + 138, 390, 24), L("Reports are not sent from this build.", "Esta versão não envia denúncias."), labels, Text);
             if (Button(new Rect(x + 8, y + 169, 224, 29), dadosDeModeracaoCopiados
                     ? L("Details copied", "Dados copiados")
+                    : falhouCopiarModeracao ? L("Copy failed · retry", "Falha ao copiar · tentar de novo")
                     : L("Copy details for a report", "Copiar dados para denunciar"), true))
             {
-                GUIUtility.systemCopyBuffer =
-                    $"Costa Livre 2\nVivox ID: {id}\nUTC: {DateTime.UtcNow:O}";
-                dadosDeModeracaoCopiados = true;
+                dadosDeModeracaoCopiados = CopiarTextoLocal($"Costa Livre 2\nVivox ID: {id}\nUTC: {DateTime.UtcNow:O}");
+                falhouCopiarModeracao = !dadosDeModeracaoCopiados;
             }
         }
 #endif
@@ -885,6 +1042,8 @@ namespace CostaLivre
             {
                 FiltroDeAmigos.EmPartida => L("In match", "Em partida"),
                 FiltroDeAmigos.Online => L("Online only", "Só online"),
+                FiltroDeAmigos.Favoritos => L("Favorites", "Favoritos"),
+                FiltroDeAmigos.ComVagas => L("Open slots","Com vagas"),
                 _ => L("All friends", "Todos os amigos")
             };
             if (friendsTab == FriendsTab.Friends && CostaFriends.Ready &&
@@ -894,6 +1053,8 @@ namespace CostaLivre
                 {
                     FiltroDeAmigos.Todos => FiltroDeAmigos.Online,
                     FiltroDeAmigos.Online => FiltroDeAmigos.EmPartida,
+                    FiltroDeAmigos.EmPartida => FiltroDeAmigos.ComVagas,
+                    FiltroDeAmigos.ComVagas => FiltroDeAmigos.Favoritos,
                     _ => FiltroDeAmigos.Todos
                 };
                 friendsListPage = 0;
@@ -902,19 +1063,20 @@ namespace CostaLivre
                 CostaFriends.Refresh();
 
             string ownId = CostaFriends.PlayerId;
+            LerFavoritos(ownId);
             string ownName = CostaFriends.PlayerName;
             if (!string.IsNullOrEmpty(ownName))
             {
                 Label(new Rect(x + 8, top + 25, 196, 22), L("You: ", "Você: ") + ownName, labels, Text);
                 if (Button(new Rect(x + 208, top + 24, 102, 25), L("Copy Name", "Copiar Nome"), true))
                 {
-                    GUIUtility.systemCopyBuffer = ownName;
-                    copiedUntil = Time.unscaledTime + 2f;
+                    inputError = CopiarTextoLocal(ownName) ? L("Name copied.", "Nome copiado.") :
+                        L("Clipboard unavailable.", "Área de transferência indisponível.");
                 }
                 if (ownId.Length > 0 && Button(new Rect(x + 314, top + 24, 84, 25), L("Copy ID", "Copiar ID"), true))
                 {
-                    GUIUtility.systemCopyBuffer = ownId;
-                    copiedUntil = Time.unscaledTime + 2f;
+                    inputError = CopiarTextoLocal(ownId) ? L("ID copied.", "ID copiado.") :
+                        L("Clipboard unavailable.", "Área de transferência indisponível.");
                 }
             }
             else
@@ -924,8 +1086,8 @@ namespace CostaLivre
                     labels, Muted);
                 if (ownId.Length > 0 && Button(new Rect(x + 286, top + 24, 112, 25), L("Copy ID", "Copiar ID"), true))
                 {
-                    GUIUtility.systemCopyBuffer = ownId;
-                    copiedUntil = Time.unscaledTime + 2f;
+                    inputError = CopiarTextoLocal(ownId) ? L("ID copied.", "ID copiado.") :
+                        L("Clipboard unavailable.", "Área de transferência indisponível.");
                 }
             }
 
@@ -944,12 +1106,14 @@ namespace CostaLivre
                 }
             }
 
+            string mensagemFavorito = favoritoMudou && CostaFavoritosAmigos.MostrarMensagem(Time.unscaledTime, avisoFavoritoAte)
+                ? CostaFavoritosAmigos.Mensagem(favoritoMarcado, favoritoSomenteSessao || CostaPreferencias.SomenteNestaSessao, Portuguese) : "";
             Label(new Rect(x + 8, top + 86, 390, 20),
                 inputError.Length > 0 ? inputError : CostaFriends.RoomInviteStatus.Length > 0
                     ? CostaFriends.RoomInviteStatus : CostaLauncherSocial.LinkStatus.Length > 0
                     ? CostaLauncherSocial.LinkStatus : accountLinkUnavailable
                         ? L("Unity account linking is not configured in this build.", "Vínculo da conta Unity não configurado nesta versão.")
-                        : CostaFriends.Status,
+                        : !string.IsNullOrEmpty(CostaFriends.Status) ? CostaFriends.Status : mensagemFavorito,
                 labels, inputError.Length > 0 ? Gold : Muted);
 
             float tabsY = top + 108;
@@ -996,10 +1160,14 @@ namespace CostaLivre
                 CostaFriends.CopyRoomInvites(receivedRoomInvites, includeClosed: true);
                 amigosOnline.Clear();
                 amigosEmPartida.Clear();
+                amigosFavoritos.Clear();amigosComVagas.Clear();
+                long agoraDasVagas=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 foreach (var amigo in socialFriends)
                 {
                     if (amigo.Online) amigosOnline.Add(amigo);
                     if (amigo.EmPartida) amigosEmPartida.Add(amigo);
+                    if (favoritosAmigos.Tem(amigo.Id)) amigosFavoritos.Add(amigo);
+                    if(amigo.FriendsRoom.TemVagas(agoraDasVagas))amigosComVagas.Add(amigo);
                 }
             }
             if (friendsTab == FriendsTab.Friends)
@@ -1008,6 +1176,8 @@ namespace CostaLivre
                 {
                     FiltroDeAmigos.EmPartida => amigosEmPartida,
                     FiltroDeAmigos.Online => amigosOnline,
+                    FiltroDeAmigos.Favoritos => amigosFavoritos,
+                    FiltroDeAmigos.ComVagas => amigosComVagas,
                     _ => socialFriends
                 };
                 int pages = Mathf.Max(1, (lista.Count + rowsPerPage - 1) / rowsPerPage);
@@ -1025,18 +1195,28 @@ namespace CostaLivre
                     bool podeRetirar = enviado.Length > 0;
                     var salaVisivel = person.FriendsRoom;
                     bool exibirSala = !connected && !string.IsNullOrEmpty(salaVisivel.Code) && salaVisivel.ExpiresUtcMs > agoraUtc;
-                    float largura = canInvite || podeRetirar || exibirSala ? 205 : 292;
-                    Label(new Rect(x + 16, yy, largura, 17), person.Name, labels, Text);
-                    string descricao = podeRetirar ? L("Invite pending", "Convite pendente") : exibirSala
-                        ? !salaVisivel.Compatible ? L("Different version", "Versão diferente")
-                            : salaVisivel.Full ? L("Room full", "Sala cheia") : $"{salaVisivel.Title} · {salaVisivel.Players}/{salaVisivel.MaxPlayers}"
+                    float largura = canInvite || podeRetirar || exibirSala ? 173 : 260;
+                    bool favorito = favoritosAmigos.Tem(person.Id);
+                    if (Button(new Rect(x + 13, yy + 3, 30, 28), favorito ? "★" : "☆",
+                        chaveFavoritos != null && !connecting, HashCode.Combine(person.Id, "favorite")))
+                    {
+                        AlternarFavorito(person, ownId);
+                        return;
+                    }
+                    Label(new Rect(x + 48, yy, largura, 17), person.Name, labels, Text);
+                    string descricao = podeRetirar ? L("Invite pending","Convite pendente") : exibirSala
+                        ? !salaVisivel.Compatible ? L("Version differs","Versão diferente")
+                        : salaVisivel.Full ? L($"Room full · {salaVisivel.Players}/{salaVisivel.MaxPlayers}",$"Sala cheia · {salaVisivel.Players}/{salaVisivel.MaxPlayers}")
+                        : salaVisivel.Locked ? L($"Password · {salaVisivel.Players}/{salaVisivel.MaxPlayers}",$"Senha · {salaVisivel.Players}/{salaVisivel.MaxPlayers}")
+                        : $"{salaVisivel.Title} · {salaVisivel.Players}/{salaVisivel.MaxPlayers}"
                         : person.Availability;
-                    Label(new Rect(x + 16, yy + 16, largura, 17), descricao, labels,
+                    Label(new Rect(x + 48, yy + 16, largura, 17), descricao, labels,
                         podeRetirar || person.Online ? Turquoise : Muted);
                     if (exibirSala && !podeRetirar && Button(new Rect(x + 226, yy + 3, 82, 28), L("Open", "Abrir"),
                         !connecting, HashCode.Combine(person.Id, "friend-room")))
                     {
                         amigoEmPrevia = person;
+                        senhaDaPreviaBloqueada = null;
                         joinPassword = "";
                         inputError = "";
                         return;
@@ -1066,6 +1246,8 @@ namespace CostaLivre
                         {
                             FiltroDeAmigos.EmPartida => L("No friends in a match", "Nenhum amigo em partida"),
                             FiltroDeAmigos.Online => L("No friends online", "Nenhum amigo online"),
+                            FiltroDeAmigos.Favoritos => L("No favorites. Star a friend first.", "Sem favoritos. Marque a estrela de um amigo."),
+                            FiltroDeAmigos.ComVagas => L("No compatible friend room with slots.","Nenhuma sala compatível de amigo com vaga."),
                             _ => L("No friends yet. Add a player using their ID.", "Ainda sem amigos. Adicione alguém pelo ID.")
                         },
                         labels, Muted);
@@ -1141,8 +1323,8 @@ namespace CostaLivre
                         HashCode.Combine(roomInvite.SenderId, roomInvite.EventId, "copy")) &&
                         CostaFriends.TryCopyRoomInvite(roomInvite, out string codigo))
                     {
-                        GUIUtility.systemCopyBuffer = codigo;
-                        inputError = L("Invite code copied.", "Código do convite copiado.");
+                        inputError = CopiarTextoLocal(codigo) ? L("Invite code copied.", "Código do convite copiado.") :
+                            L("Clipboard unavailable.", "Área de transferência indisponível.");
                     }
                     if (Button(new Rect(x + 320, yy + 3, 72, 28), ativo ? L("Decline", "Recusar") : L("Clear", "Limpar"), true,
                         HashCode.Combine(roomInvite.SenderId, roomInvite.EventId, "dismiss")))
@@ -1164,38 +1346,97 @@ namespace CostaLivre
             }
         }
 
+        private enum EstadoPreviaAmigo { Liberada, Fechada, Mudou, Versao, Cheia }
+
+        private static EstadoPreviaAmigo PreviaAmigo(string esperado, CostaFriends.VisibleRoom atual)
+        {
+            if (string.IsNullOrEmpty(atual.Code)) return EstadoPreviaAmigo.Fechada;
+            if (!string.Equals(esperado, atual.Code, StringComparison.Ordinal)) return EstadoPreviaAmigo.Mudou;
+            if (!atual.Compatible) return EstadoPreviaAmigo.Versao;
+            if (atual.Full) return EstadoPreviaAmigo.Cheia;
+            return EstadoPreviaAmigo.Liberada;
+        }
+
+        private static string MotivoPreviaAmigo(EstadoPreviaAmigo estado, bool senha) => estado switch
+        {
+            EstadoPreviaAmigo.Fechada => L("Your friend is no longer sharing this room.", "Seu amigo não está mais compartilhando essa sala."),
+            EstadoPreviaAmigo.Mudou => L("Your friend opened another room. Go back to select it.", "Seu amigo abriu outra sala. Volte para selecioná-la."),
+            EstadoPreviaAmigo.Versao => L("Different game version.", "Versão do jogo diferente."),
+            EstadoPreviaAmigo.Cheia => L("The room is full.", "A sala está cheia."),
+            _ => senha ? L("Compatible · Password required", "Compatível · Precisa de senha") :
+                L("Compatible · Open slots", "Compatível · Tem vaga")
+        };
+
+        private (int Quadro,string Dono,string Amigo,string Codigo) chaveDaPreviaAmigo;
+        private bool previaAmigoValida,previaAmigoPodeEntrar;
+        private CostaFriends.VisibleRoom salaDaPrevia;
         private void DesenharPreviaDeAmigo(float x, float y, bool connecting)
         {
             var escolhido = amigoEmPrevia;
-            bool atual = CostaFriends.CurrentFriendsRoom(escolhido.Id, escolhido.FriendsRoom.Code, out var sala);
-            if (string.IsNullOrEmpty(sala.Code) || sala.Code != escolhido.FriendsRoom.Code)
+            var chave=(Time.frameCount,donoFavoritos,escolhido.Id,escolhido.FriendsRoom.Code);
+            // Input/Layout/Repaint não repetem a leitura da presença. Entrar
+            // continua fazendo a consulta fresca abaixo, nunca usa este cache.
+            if(!previaAmigoValida||chaveDaPreviaAmigo!=chave)
+            {
+                previaAmigoPodeEntrar=CostaFriends.CurrentFriendsRoom(escolhido.Id,escolhido.FriendsRoom.Code,out salaDaPrevia);
+                chaveDaPreviaAmigo=chave;previaAmigoValida=true;
+            }
+            bool atual=previaAmigoPodeEntrar;
+            var sala=salaDaPrevia;
+            var estado = PreviaAmigo(escolhido.FriendsRoom.Code, sala);
+            if (estado is EstadoPreviaAmigo.Fechada or EstadoPreviaAmigo.Mudou)
                 sala = escolhido.FriendsRoom;
+            if (!atual || senhaDaPreviaBloqueada != sala.Locked)
+            {
+                joinPassword = "";
+                senhaDaPreviaBloqueada = atual ? sala.Locked : null;
+            }
+            feedbackWrap ??= new GUIStyle(labels) { wordWrap = true, alignment = TextAnchor.UpperLeft };
             Fill(new Rect(x + 8, y, 390, 221), RowBg);
             Label(new Rect(x + 18, y + 9, 370, 26), sala.Title, labels, Text);
             Label(new Rect(x + 18, y + 40, 370, 22),
                 $"{L("Host", "Anfitrião")}: {escolhido.Name}   ·   {sala.Players}/{sala.MaxPlayers}", labels, Muted);
-            string motivo = !sala.Compatible ? L("Different game version.", "Versão do jogo diferente.") :
-                sala.Full ? L("The room is full.", "A sala está cheia.") :
-                !atual ? L("Your friend is no longer sharing this room.", "Seu amigo não está mais compartilhando essa sala.") :
-                sala.Locked ? L("Compatible · Password required", "Compatível · Precisa de senha") :
-                L("Compatible · Open slots", "Compatível · Tem vaga");
-            Label(new Rect(x + 18, y + 68, 370, 22), motivo, labels, Gold);
+            if(Event.current.type==EventType.Repaint&&estado is not (EstadoPreviaAmigo.Fechada or EstadoPreviaAmigo.Mudou)&&
+                sala.MaxPlayers>0&&sala.Players>=0&&sala.Players<=sala.MaxPlayers)
+            {
+                // Barra de ocupação abaixo dos números, sem ampliar a ficha.
+                var trilho=new Rect(x+18,y+62,370,4);
+                Fill(trilho,new Color(.12f,.20f,.24f));
+                trilho.width*=Mathf.Clamp01((float)sala.Players/sala.MaxPlayers);
+                if(trilho.width>0)Fill(trilho,estado==EstadoPreviaAmigo.Cheia?Gold:
+                    estado==EstadoPreviaAmigo.Versao?Muted:Turquoise);
+            }
+            Label(new Rect(x + 18, y + 68, 370, 36), MotivoPreviaAmigo(estado, sala.Locked), feedbackWrap, Gold);
             if (atual && sala.Locked)
                 joinPassword = Input(new Rect(x + 18, y + 104, 370, 32), joinPassword, 16, 7, TouchScreenKeyboardType.Default);
-            if (inputError.Length > 0)
-                Label(new Rect(x + 18, y + 142, 370, 22), inputError, labels, Gold);
-            if (Button(new Rect(x + 18, y + 174, 174, 32), L("Join room", "Entrar na sala"), atual && !connecting) &&
-                CostaFriends.CurrentFriendsRoom(escolhido.Id, escolhido.FriendsRoom.Code, out sala))
+            if (atual && inputError.Length > 0)
+                Label(new Rect(x + 18, y + 140, 370, 32), inputError, feedbackWrap, Gold);
+            if (Button(new Rect(x + 18, y + 174, 174, 32), L("Join room", "Entrar na sala"), atual && !connecting))
             {
+                if (!CostaFriends.CurrentFriendsRoom(escolhido.Id, escolhido.FriendsRoom.Code, out var confirmada))
+                {
+                    joinPassword = "";
+                    inputError = MotivoPreviaAmigo(PreviaAmigo(escolhido.FriendsRoom.Code, confirmada), confirmada.Locked);
+                    return;
+                }
+                if (sala.Locked != confirmada.Locked)
+                {
+                    joinPassword = "";
+                    inputError = L("Room password changed. Check it before joining.", "A senha da sala mudou. Confira antes de entrar.");
+                    return;
+                }
                 tentativaComAmigo = escolhido;
                 amigoEmPrevia = null;
+                senhaDaPreviaBloqueada = null;
                 inputError = "";
-                ConectarComoVisitante(sala.Code, 0, CostaMpsRooms.Service, sala.Title, false, joinPassword);
+                ConectarComoVisitante(confirmada.Code, 0, CostaMpsRooms.Service, confirmada.Title, false,
+                    confirmada.Locked ? joinPassword : "");
                 return;
             }
             if (Button(new Rect(x + 213, y + 174, 175, 32), L("Back", "Voltar"), true))
             {
                 amigoEmPrevia = null;
+                senhaDaPreviaBloqueada = null;
                 joinPassword = "";
                 inputError = "";
             }
@@ -1323,22 +1564,36 @@ namespace CostaLivre
 
         private void FiltrarSalas(bool lan)
         {
-            if (temFiltroDeSalas && versaoDasSalasVisiveis == discoveredVersion && filtroDeSalasLan == lan)
+            if(temFiltroDeSalas&&versaoDasSalasVisiveis==discoveredVersion&&filtroDeSalasLan==lan&&
+                modoMemorizadoDasSalas==modoDaBusca&&filtroDeVagasMemorizado==filtroDeVagas)
                 return;
             temFiltroDeSalas = true;
             versaoDasSalasVisiveis = discoveredVersion;
-            filtroDeSalasLan = lan;
+            filtroDeSalasLan=lan;
+            modoMemorizadoDasSalas=modoDaBusca;filtroDeVagasMemorizado=filtroDeVagas;
+            totalDaRede=0;
             salasVisiveis.Clear();
-            for (int i = 0; i < discovered.Count; i++)
-                if (discovered[i].IsLan == lan)
-                    salasVisiveis.Add(discovered[i]);
+            for(int i=0;i<discovered.Count;i++)
+            {
+                var sala=discovered[i];
+                if(sala==null||sala.IsLan!=lan)continue;
+                totalDaRede++;
+                if(CostaRoomBrowser.ExibirSala(sala,lan,modoDaBusca,filtroDeVagas>0,filtroDeVagas==2))salasVisiveis.Add(sala);
+            }
         }
 
+        private int quadroDaLista=-1;
         private void DrawMatchesBrowser(float x, float y, bool connecting)
         {
-            bool lan = tab == LobbyTab.Lan;
-            browser.Poll(ConfiguredRelay);
-            browser.GetRooms(discovered, ref discoveredVersion);
+            bool lan=tab==LobbyTab.Lan;
+            // Layout/Repaint e o clique usam uma amostra por quadro da lista.
+            // Na entrada de fato JoinDiscoveredRoom continua lendo novamente.
+            if(quadroDaLista!=Time.frameCount)
+            {
+                quadroDaLista=Time.frameCount;
+                browser.Poll(ConfiguredRelay);
+                browser.GetRooms(discovered,ref discoveredVersion);
+            }
             FiltrarSalas(lan);
 
             Label(new Rect(x + 8, y, 120, 22), L("PLAYER NAME", "SEU NOME"), labels, Muted);
@@ -1391,14 +1646,25 @@ namespace CostaLivre
                 }
                 return;
             }
-            if (Button(new Rect(x + 8, listY, 186, 32), L("Mode: ", "Modo: ") + NomeDoModo(modoDaBusca),
+            if (Button(new Rect(x+8,listY,145,32),NomeDoModo(modoDaBusca),
                 !connecting && buscarAte <= 0f))
             {
-                modoDaBusca = (modoDaBusca + 1) % 4;
-                inputError = "";
+                modoDaBusca=(modoDaBusca+1)%4;
+                listPage=0;
+                FiltrarSalas(lan);
+                inputError="";
             }
-            if (Button(new Rect(x + 200, listY, 198, 32), buscarAte > 0f ?
-                L("Cancel search", "Cancelar busca") : L("Quick match", "Partida rápida"), !connecting))
+            string vagas=filtroDeVagas switch
+            {1=>L("Spots ✓","Vagas ✓"),2=>L("No password","Sem senha"),_=>L("All rooms","Todas")};
+            if(Button(new Rect(x+159,listY,99,32),vagas,!connecting&&buscarAte<=0f))
+            {
+                filtroDeVagas=(filtroDeVagas+1)%3;
+                listPage=0;
+                FiltrarSalas(lan);
+                inputError="";
+            }
+            if (Button(new Rect(x+264,listY,134,32), buscarAte > 0f ?
+                L("Cancel", "Cancelar") : L("Quick match", "Partida rápida"), !connecting))
             {
                 inputError = "";
                 if (buscarAte > 0f)
@@ -1415,6 +1681,19 @@ namespace CostaLivre
             if (salasVisiveis.Count == 0)
             {
                 Fill(new Rect(x + 8, listY, 390, 168), RowBg);
+                if(totalDaRede>0&&(modoDaBusca!=0||filtroDeVagas!=0))
+                {
+                    Label(new Rect(x+18,listY+34,370,26),L("No rooms match these filters.","Nenhuma sala corresponde aos filtros."),labels,Text);
+                    string dica=filtroDeVagas==2?L("No compatible open rooms without password.","Sem salas compatíveis livres e sem senha."):
+                        L("Show all modes and room status.","Veja todos os modos e estados de sala.");
+                    Label(new Rect(x+18,listY+66,370,24),dica,labels,Muted);
+                    if(Button(new Rect(x+18,listY+128,370,30),L("Clear filters","Limpar filtros"),!connecting&&buscarAte<=0f))
+                    {
+                        modoDaBusca=0;filtroDeVagas=0;listPage=0;
+                        FiltrarSalas(lan);
+                    }
+                    return;
+                }
                 Label(new Rect(x + 18, listY + 34, 370, 26),
                     lan ? L("No rooms on this network yet.", "Nenhuma sala nesta rede por enquanto.")
                         : L("No public rooms found yet.", "Nenhuma sala pública encontrada."), labels, Text);
@@ -1448,7 +1727,7 @@ namespace CostaLivre
                 var room = salasVisiveis[i];
                 float ry = listY + (i - start) * 48;
                 Fill(new Rect(x + 8, ry, 390, 42), RowBg);
-                Fill(new Rect(x + 8, ry, 4, 42), room.IsLan ? Turquoise : Gold);
+                Fill(new Rect(x + 8, ry, 4, 42), !room.DadosValidos || room.Incompativel || room.Lotada ? Muted : room.IsLan ? Turquoise : Gold);
                 ref var texto = ref textosDasSalas[i - start];
                 var cultura = System.Globalization.CultureInfo.CurrentCulture;
                 if (!ReferenceEquals(texto.Sala, room) || texto.Pt != Portuguese || !Equals(texto.Cultura, cultura))
@@ -1460,8 +1739,15 @@ namespace CostaLivre
                 }
                 Label(new Rect(x + 18, ry + 2, 210, 20), texto.Titulo, labels, Text);
                 Label(new Rect(x + 18, ry + 21, 210, 18), texto.Host, labels, Muted);
-                Label(new Rect(x + 236, ry + 10, 62, 22), texto.Lotacao, labels, Gold);
-                string acao = room.Incompativel ? L("Version", "Versão") :
+                Label(new Rect(x+236,ry+3,62,23),texto.Lotacao,labels,Gold);
+                if(Event.current.type==EventType.Repaint&&room.DadosValidos)
+                {
+                    var barra=new Rect(x+239,ry+29,50,4);
+                    Fill(barra,new Color(.12f,.20f,.24f));
+                    barra.width*=Mathf.Clamp01((float)room.Players/room.MaxPlayers);
+                    if(barra.width>0f)Fill(barra,room.Incompativel?Muted:room.Lotada?Gold:Turquoise);
+                }
+                string acao = !room.DadosValidos||room.Protocol<0 ? L("Details", "Dados") : room.Incompativel ? L("Version", "Versão") :
                     room.Lotada ? L("Full", "Lotada") : L("Open", "Abrir");
                 if (Button(new Rect(x + 306, ry + 6, 84, 30), acao, !connecting, HashCode.Combine(room.Key, "preview")))
                 {
@@ -1485,13 +1771,15 @@ namespace CostaLivre
         private void DesenharPreviaDaSala(float x, float y, bool connecting)
         {
             var anterior = salaEmPrevia;
-            CostaRoomBrowser.RoomEntry atual = null;
-            foreach (var sala in discovered)
-                if (sala.Key == anterior.Key)
-                {
-                    atual = sala;
-                    break;
-                }
+            if (versaoDaPrevia != discoveredVersion || chaveDaPrevia != anterior.Key)
+            {
+                versaoDaPrevia = discoveredVersion;
+                chaveDaPrevia = anterior.Key;
+                salaAtualMemorizada = null;
+                foreach (var sala in discovered)
+                    if (sala.Key == anterior.Key) { salaAtualMemorizada = sala; break; }
+            }
+            var atual = salaAtualMemorizada;
             bool mudou = atual == null || atual.Address != anterior.Address || atual.Port != anterior.Port ||
                 atual.RelayEndpoint != anterior.RelayEndpoint || atual.LegacyCode != anterior.LegacyCode ||
                 atual.LegacyRelay != anterior.LegacyRelay || !atual.ValidaEm(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -1507,7 +1795,8 @@ namespace CostaLivre
             Label(new Rect(x + 18, y + 54, 370, 20),
                 $"{L("Host", "Anfitrião")}: {exibida.HostName ?? "?"}", labels, Muted);
             string estado = mudou ? L("Room no longer listed.", "A sala não está mais disponível.") :
-                exibida.Incompativel ? L("Different game version.", "Versão do jogo diferente.") :
+                !exibida.DadosValidos ? L("Incomplete room details. Refresh the list.", "Dados da sala incompletos. Atualize a lista.") :
+                exibida.Incompativel ? CostaRoomBrowser.DiagnosticoDeVersao(exibida.Protocol, Portuguese) :
                 exibida.Lotada ? L("The room is full.", "A sala está cheia.") :
                 exibida.Protocol == 0 ? exibida.Locked
                     ? L("Password required · version checked on entry", "Precisa de senha · versão conferida na entrada")
@@ -1515,8 +1804,17 @@ namespace CostaLivre
                 exibida.Locked ? L("Compatible · Password required", "Compatível · Precisa de senha") :
                 L("Compatible · Open slots", "Compatível · Tem vaga");
             Label(new Rect(x + 18, y + 78, 370, 22), estado, labels, Gold);
-            bool livre = !connecting && !mudou && !exibida.Lotada && !exibida.Incompativel;
-            if (Button(new Rect(x + 18, y + 110, 177, 33), L("Join room", "Entrar na sala"), livre))
+            bool livre = !connecting && !mudou && exibida.DadosValidos && !exibida.Lotada && !exibida.Incompativel;
+            if (mudou || !exibida.DadosValidos || exibida.Incompativel)
+            {
+                if (Button(new Rect(x + 18, y + 110, 177, 33), L("Refresh list", "Atualizar lista"), !connecting))
+                {
+                    salaEmPrevia = null;
+                    browser.Poll(ConfiguredRelay, force: true);
+                    return;
+                }
+            }
+            else if (Button(new Rect(x + 18, y + 110, 177, 33), L("Join room", "Entrar na sala"), livre))
             {
                 salaEmPrevia = null;
                 if (exibida.Locked)
@@ -1606,10 +1904,15 @@ namespace CostaLivre
                     invite = Input(new Rect(x + 8, y + 66, 300, 34), invite, 270, 5, TouchScreenKeyboardType.URL);
                     if (Button(new Rect(x + 316, y + 66, 82, 34), L("Paste", "Colar"), !connecting))
                     {
-                        string clipboard = (GUIUtility.systemCopyBuffer ?? "").Trim();
-                        if (clipboard.Length <= 270)
-                            invite = clipboard;
-                        inputError = "";
+                        var colagem = LerConviteDaArea(() => GUIUtility.systemCopyBuffer, out string clipboard);
+                        if (colagem == ColagemConvite.Aceita) invite = clipboard;
+                        inputError = colagem switch
+                        {
+                            ColagemConvite.Vazia => L("Clipboard is empty. Existing code kept.", "Área vazia. Código anterior mantido."),
+                            ColagemConvite.Longa => L("Clipboard exceeds code length. Existing code kept.", "Texto longo demais. Código anterior mantido."),
+                            ColagemConvite.Indisponivel => L("Clipboard unavailable. Type the code.", "Área indisponível. Digite o código."),
+                            _ => ""
+                        };
                     }
                 }
                 Label(new Rect(x + 8, y + 106, 220, 20), L("PASSWORD (OPTIONAL)", "SENHA (OPCIONAL)"), labels, Muted);
@@ -1655,6 +1958,7 @@ namespace CostaLivre
 
         internal bool JoinFriendRoom(CostaFriends.RoomInvite roomInvite)
         {
+            LerFavoritos(CostaFriends.PlayerId);
             if (!CanJoinFromLauncher) return false;
             if (!CostaFriends.CurrentInvite(roomInvite))
             {
@@ -1700,10 +2004,21 @@ namespace CostaLivre
             if (selectedInvite == null)
             {
                 browser.GetRooms(discovered, ref discoveredVersion);
-                room = CostaRoomBrowser.Revalidar(discovered, room, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                room = CostaRoomBrowser.Revalidar(discovered, room, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    out var falha);
                 if (room == null)
                 {
-                    inputError = L("Room changed. Pick again.", "A sala mudou. Escolha novamente.");
+                    inputError = falha switch
+                    {
+                        CostaRoomBrowser.FalhaDaRevalidacao.Expirada => L("Room listing expired. Refresh the list.", "Anúncio expirado. Atualize a lista."),
+                        CostaRoomBrowser.FalhaDaRevalidacao.Dados => L("Incomplete or conflicting room details. Refresh the list.", "Dados incompletos ou conflitantes. Atualize a lista."),
+                        CostaRoomBrowser.FalhaDaRevalidacao.Rota => L("The room route changed. Pick again.", "A conexão da sala mudou. Escolha novamente."),
+                        CostaRoomBrowser.FalhaDaRevalidacao.Versao => L("The room protocol changed. Check the host's build.", "O protocolo da sala mudou. Confira a build do host."),
+                        CostaRoomBrowser.FalhaDaRevalidacao.Lotada => L("The room filled up before you joined.", "A sala lotou antes de você entrar."),
+                        CostaRoomBrowser.FalhaDaRevalidacao.Modo => L("Room mode changed. Pick again.", "O modo da sala mudou. Escolha novamente."),
+                        CostaRoomBrowser.FalhaDaRevalidacao.Senha => L("Room password status changed. Reopen it.", "A exigência de senha mudou. Reabra a sala."),
+                        _ => L("Room is no longer listed. Refresh the list.", "Sala não está mais na lista. Atualize.")
+                    };
                     return;
                 }
             }
@@ -1847,21 +2162,33 @@ namespace CostaLivre
             PlayerPrefs.Save();
         }
 
+        // Senhas da sala nunca viram rótulo, clipboard ou texto público.
+        // O controle já as ocultava; desktop e teclado nativo também devem.
+        internal static bool CampoDeSenha(int campo)=>campo is 7 or 8;
+        private static readonly string[] MascarasDeSenha=System.Array.ConvertAll(
+            new int[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},n=>new string('•',n));
+        internal static string RotuloDeCampo(string valor,int campo)
+        {
+            if(!CampoDeSenha(campo))return valor??"";
+            return MascarasDeSenha[Math.Min(valor?.Length??0,MascarasDeSenha.Length-1)];
+        }
+
         private string Input(Rect rect, string value, int limit, int field, TouchScreenKeyboardType type)
         {
-            const int fieldFocus = 0x5F000000;
-            if (TouchScreenKeyboard.isSupported)
+            const int fieldFocus=0x5F000000;
+            bool senha=CampoDeSenha(field);
+            if(TouchScreenKeyboard.isSupported)
             {
-                if (CostaUi.Button(rect, value, GUI.skin.textField, focusId: fieldFocus + field))
+                if(CostaUi.Button(rect,RotuloDeCampo(value,field),GUI.skin.textField,focusId:fieldFocus+field))
                 {
-                    keyboard = TouchScreenKeyboard.Open(value, type, false, false, false, false, "", limit);
+                    keyboard=TouchScreenKeyboard.Open(value,type,false,false,senha,false,"",limit);
                     editing = field;
                     if (keyboard == null && CostaUi.NavigatingWithPad)
                         OpenControllerKeyboard(value, limit, field);
                 }
                 return value;
             }
-            string result = GUI.TextField(rect, value, limit);
+            string result=senha?GUI.PasswordField(rect,value,'•',limit):GUI.TextField(rect,value,limit);
             if (CostaUi.FocusArea(rect, fieldFocus + field))
                 OpenControllerKeyboard(result, limit, field);
             return result;
@@ -1883,10 +2210,11 @@ namespace CostaLivre
         private void DrawControllerKeyboard(float x, float y)
         {
             Fill(new Rect(x - 9, y, 424, 310), Board);
-            Label(new Rect(x + 8, y + 8, 390, 34), L("Enter text", "Digite o texto"), title, Text);
+            Label(new Rect(x+8,y+8,390,34),CampoDeSenha(editing)?
+                L("Room password","Senha da sala"):L("Enter text","Digite o texto"),title,Text);
             Rect valueArea = new(x + 8, y + 50, 390, 33);
             Fill(valueArea, RowBg);
-            string shown = editing is 7 or 8 ? new string('•', controllerText.Length) : controllerText;
+            string shown=RotuloDeCampo(controllerText,editing);
             Label(new Rect(valueArea.x + 8, valueArea.y, valueArea.width - 16, valueArea.height),
                 shown.Length > 38 ? "…" + shown.Substring(shown.Length - 37) : shown, labels, Text);
             for (int row = 0; row < ControllerKeys.Length; row++)
@@ -1923,9 +2251,8 @@ namespace CostaLivre
         {
             if (keyboard == null || keyboard.status == TouchScreenKeyboard.Status.Visible)
                 return;
-            if (keyboard.status == TouchScreenKeyboard.Status.Done)
-                ApplyText(keyboard.text);
-            keyboard = null;
+            if(keyboard.status==TouchScreenKeyboard.Status.Done)ApplyText(keyboard.text);
+            keyboard=null;editing=0;
         }
 
         private void ApplyText(string text)
@@ -2020,6 +2347,7 @@ namespace CostaLivre
 
         private static void Fill(Rect area, Color color)
         {
+            if (Event.current.type != EventType.Repaint) return;
             Color old = GUI.color;
             GUI.color = color;
             GUI.DrawTexture(area, Texture2D.whiteTexture);

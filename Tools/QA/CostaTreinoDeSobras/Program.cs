@@ -66,6 +66,32 @@ static class Program
             b.Acionar();
             Eq(!b.Treino && b.Total==0 && b.Rodada==1 && b.Restantes==10);
         }
+        foreach (int w in new[]{320,480,720,1280,1920,3840})
+        foreach (int h in new[]{200,320,480,720,1080,2160})
+        foreach (float scale in new[]{.35f,.6f,1f,1.5f,2f})
+        foreach (bool compact in new[]{false,true})
+        foreach (bool touch in new[]{false,true})
+        {
+            var p=B.Posicionar(13,19,w,h,scale,compact,touch);
+            var exit=p.Sair; var action=p.Acao;
+            Eq(p.X>=13 && p.Y>=19 && p.W>0 && p.H>0 &&
+                p.X+p.W<=13+w+.001f && p.Y+p.H<=19+h+.001f);
+            Eq(exit.X>=p.X && exit.Y>=p.Y && exit.X+exit.W<action.X &&
+                action.X+action.W<=p.X+p.W+.001f && action.Y+action.H<=p.Y+p.H+.001f);
+            Eq(exit.H==action.H && p.Faixa(.04f,.56f,.92f,.05f).Y+p.H*.05f<action.Y);
+        }
+        var quadro=new B.QuadroDosPinos();
+        for (ushort mask=0; mask<1024; mask++)
+        {
+            Eq(quadro.RequerPose(mask,false));
+            Eq(!quadro.RequerPose(mask,false));
+            Eq(quadro.RequerPose(mask,true));
+            Eq(quadro.RequerPose(mask,true));
+            Eq(quadro.RequerPose(mask,false));
+            Eq(!quadro.RequerPose(mask,false));
+        }
+        Eq(!B.AvancaAposImpacto(.8f) && !B.AvancaAposImpacto(.0001f) &&
+            B.AvancaAposImpacto(0f) && B.AvancaAposImpacto(-.001f));
         Console.WriteLine($"{n} exact bowling engine checks passed");
     }
 }

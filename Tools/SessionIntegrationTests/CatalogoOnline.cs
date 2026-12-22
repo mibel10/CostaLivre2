@@ -8,6 +8,37 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarIdentidadeLocalInvalida()
+        {
+            const string chave="CostaResumeIdentity";
+            int anterior=PlayerPrefs.jogador;
+            PlayerPrefs.jogador=73131;
+            try
+            {
+                using var antiga=new System.Security.Cryptography.RSACryptoServiceProvider(1024);
+                using var publica=new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+                int caso=0;
+                foreach(string entrada in new[]{
+                    "<RSAKeyValue><Modulus>%%</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>",
+                    "<RSAKeyValue>",antiga.ToXmlString(true),publica.ToXmlString(false)})
+                {
+                    caso++;
+                    PlayerPrefs.SetString(chave,entrada);
+                    using var sessao=new CostaSession(new[]{new CostaVehicle()});
+                    sessao.Start("Perfil QA","127.0.0.1",7777,false,publicRoom:false);
+                    Verificar(!sessao.Online&&!sessao.Connecting&&sessao.Status.Contains("CL2-06")&&
+                        PlayerPrefs.GetString(chave,"")==entrada,$"identidade inválida (caso {caso}, status {sessao.Status}, online {sessao.Online}, connecting {sessao.Connecting}) não derruba menu nem é substituída");
+                }
+                string correta=publica.ToXmlString(true);
+                PlayerPrefs.SetString(chave,correta);
+                using var valido=new CostaSession(new[]{new CostaVehicle()});
+                valido.LoadIdentity();
+                Verificar(valido.clientIdentity.KeySize==2048&&PlayerPrefs.GetString(chave,"")==correta,
+                    "identidade antiga válida permanece byte a byte");
+            }
+            finally{PlayerPrefs.DeleteKey(chave);PlayerPrefs.jogador=anterior;}
+        }
+
         private static void TestarCatalogoOnlineKcp()
         {
             using var rede = new RedeKcp(60, 2, 5201);
@@ -102,6 +133,9 @@ namespace CostaLivre
             var a = new CostaVehicle { VisualStyle = global::CostaLivre.CostaVehicle.Style.Vento };
             var b = new CostaVehicle { VisualStyle = global::CostaLivre.CostaVehicle.Style.Flecha, IsBike = true };
             string assinatura = AssinarFrota(new[] { a, b }, false);
+            Verificar(RotuloDaFrota(assinatura).Length == 8 && RotuloDaFrota(assinatura) != "?" &&
+                RotuloDaFrota(new string('X',44))=="?" && RotuloDaFrota("texto não confiável")=="?" &&
+                RotuloDaFrota(null)=="?", "rótulo curto canônico, nunca conteúdo arbitrário");
             a.Home = Vector3.forward * 9f;
             Verificar(AssinarFrota(new[] { a, b }, false) == assinatura &&
                 AssinarFrota(new[] { b, a }, false) != assinatura &&
@@ -119,8 +153,8 @@ namespace CostaLivre
                 l.Passo();
                 cliente.Tick(null);
             }
-            Verificar(!cliente.Online && cliente.Status == L("Vehicle catalog differs [CL2-01]. Check the host's build.",
-                "Frota diferente [CL2-01]. Confira a build do host.") && l.Host.nextIdentity == 1,
+            Verificar(!cliente.Online && cliente.Status == L($"Vehicle catalog differs [CL2-01] · Yours {RotuloDaFrota(cliente.assinaturaDaFrota)} · Host {RotuloDaFrota(l.Host.assinaturaDaFrota)}",
+                $"Frota diferente [CL2-01] · Sua {RotuloDaFrota(cliente.assinaturaDaFrota)} · Host {RotuloDaFrota(l.Host.assinaturaDaFrota)}") && l.Host.nextIdentity == 1,
                 "diferença de frota avisa e não admite jogador");
 
             // O cliente legado recebe o desafio com versão nova; mesmo se
@@ -133,9 +167,45 @@ namespace CostaLivre
             Verificar(frame.type == "challenge" && frame.protocol == Protocol && frame.frota?.Length == 44,
                 "host anuncia a versão e a assinatura da frota");
             legado.Send(JsonUtility.ToJson(new Frame { type = "hello", protocol = Protocol - 1, frota = frame.frota }));
-            l.Esperar(() => legado.Receive(out string texto) && Parse(texto)?.type == "incompatible",
-                "versão antiga é recusada pelo anfitrião");
+            l.Esperar(() => legado.Receive(out string texto) && Parse(texto) is {type:"incompatible",index:2},
+                "versão antiga é recusada pelo anfitrião com CL2-02");
             Verificar(l.Host.CountPlayers() == 1 && l.Host.nextIdentity == 1, "nenhuma conta ou vaga indevida");
+
+            using (var outroTcp=new TcpClient("127.0.0.1",port))
+            using (var outro=new CostaWire(outroTcp))
+            {
+                l.Esperar(()=>outro.Receive(out string texto) && Parse(texto)?.type=="challenge",
+                    "desafio para catálogo incorreto");
+                outro.Send(JsonUtility.ToJson(new Frame { type="hello",protocol=Protocol,frota="catalogo-diferente" }));
+                l.Esperar(()=>outro.Receive(out string texto) && Parse(texto) is {type:"incompatible",index:1} recusa &&
+                    recusa.frota == l.Host.assinaturaDaFrota, "catálogo divergente no hello recebe CL2-01 e hash público");
+            }
+            using (var outroTcp=new TcpClient("127.0.0.1",port))
+            using (var outro=new CostaWire(outroTcp))
+            {
+                l.Esperar(()=>outro.Receive(out string texto) && Parse(texto)?.type=="challenge",
+                    "desafio para identidade inválida");
+                outro.Send(JsonUtility.ToJson(new Frame { type="hello",protocol=Protocol,frota=frame.frota }));
+                l.Esperar(()=>outro.Receive(out string texto) && Parse(texto) is {type:"auth_failed"},
+                    "identidade inválida não recebe vaga nem detalhes da chave");
+            }
+            Verificar(l.Host.CountPlayers()==1 && l.Host.nextIdentity==1,"falhas não abrem conta");
+            Verificar(l.Host.IncompatibilidadeDeEntrada(new Frame {type="incompatible",protocol=Protocol,index=1})==1 &&
+                l.Host.IncompatibilidadeDeEntrada(new Frame {type="incompatible",protocol=Protocol,index=2})==2 &&
+                l.Host.IncompatibilidadeDeEntrada(new Frame {type="incompatible",protocol=Protocol})==3,
+                "diagnóstico distingue frota, versão e host legado de mesmo protocolo");
+            PlayerPrefs.jogador=0;
+            using (var duplicado=new CostaSession(l.Host.sceneVehicles,traffic:l.Host.traffic))
+            {
+                duplicado.Start("Perfil repetido","127.0.0.1",port,false,publicRoom:false);
+                for(int i=0;i<180 && duplicado.Connecting;i++)
+                { l.Passo(); duplicado.Tick(null); }
+                Verificar(!duplicado.Online && duplicado.Status==L(
+                    "This profile is already connected [CL2-05]. Close the previous session.",
+                    "Este perfil já está conectado [CL2-05]. Feche a sessão anterior.") &&
+                    l.Host.CountPlayers()==1 && l.Host.nextIdentity==1,
+                    "o mesmo perfil autenticado recebe CL2-05 e não ganha outra vaga");
+            }
 
             // No caminho inverso, o cliente novo não manda dados de entrada
             // a um anfitrião 53 (desafio legítimo no formato anterior).
@@ -153,8 +223,8 @@ namespace CostaLivre
                 l.Passo();
                 novo.Tick(null);
             }
-            Verificar(!novo.Online && novo.Status == L("Game version differs [CL2-02]. Match the host's build.",
-                "Versão diferente [CL2-02]. Use a build do host.") && !antigo.Receive(out _),
+            Verificar(!novo.Online && novo.Status == L($"Game version differs [CL2-02] · Yours {Protocol} · Host {Protocol-1}",
+                $"Versão diferente [CL2-02] · Seu jogo {Protocol} · Host {Protocol-1}") && !antigo.Receive(out _),
                 "cliente novo pede versão igual sem transmitir hello");
         }
     }

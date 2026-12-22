@@ -9,10 +9,30 @@ namespace CostaLivre
         private Guiada travessiaGuiada;
         private CostaLedger.Account contaDaTravessiaGuiada;
         private int slotDaTravessiaGuiada;
+        private int segundosGuiadaHud = -1;
+        private bool idiomaGuiadaHud, panoramicaGuiadaHud;
+        private string textoGuiadaHud;
+        private string StatusTravessiaGuiada()
+        {
+            int segundos = Mathf.CeilToInt(travessiaGuiada.Restante);
+            bool panorama = travessiaGuiada.Panoramica;
+            if (textoGuiadaHud == null || segundosGuiadaHud != segundos || idiomaGuiadaHud != Portuguese ||
+                panoramicaGuiadaHud != panorama)
+            {
+                segundosGuiadaHud = segundos;
+                idiomaGuiadaHud = Portuguese;
+                panoramicaGuiadaHud = panorama;
+                textoGuiadaHud = panorama ? L($"Scenic crossing · {segundos}s · Steer to take over",
+                    $"Passeio · {segundos}s · Vire para assumir") :
+                    L($"Guided crossing · {segundos}s · Steer to take over",
+                        $"Travessia · {segundos}s · Vire para assumir");
+            }
+            return textoGuiadaHud;
+        }
         internal static readonly Vector3 PontoGuiadaNaMarina = new(81.7f, .08f, 58.65f);
         internal static readonly Vector3 PontoGuiadaNaIlha = new(139.8f, .08f, 62.75f);
 
-        private bool ContextoGuiadaNoCais => Lazer22Livre && car == null && grounded &&
+        private bool ContextoGuiadaNoCais => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Travessia) && car == null && grounded &&
             !photoActive && !AberturaAtiva && !vehicleMotion.Active && !Sliding && rollClock <= 0 &&
             !pursuit && wantedLevel == 0 && CinematicasDaGuiadaLivres && jobs?.Account != null && !usandoJet &&
             !MareAltaLocalEmAndamento && !BecoAtivo && !EventoSantaLuzAtivo && !pipasDasVelas.Ativa &&
@@ -28,12 +48,12 @@ namespace CostaLivre
 
         private void MontarSinaisDaTravessiaGuiada()
         {
-            Placa(PontoGuiadaNaMarina + new Vector3(.30f, 0f, .65f), 0f);
-            Placa(PontoGuiadaNaIlha + new Vector3(.30f, 0f, .65f), 0f);
+            Placa(PontoGuiadaNaMarina + new Vector3(.30f, 0f, .65f), 0f, false);
+            Placa(PontoGuiadaNaIlha + new Vector3(.30f, 0f, .65f), 0f, true);
 
-            void Placa(Vector3 p, float giro)
+            void Placa(Vector3 p, float giro, bool ilha)
             {
-                var escura = new Color(.10f, .26f, .29f);
+                var escura = ilha ? new Color(.12f,.31f,.25f) : new Color(.10f, .26f, .29f);
                 harbor.Part(transform, PrimitiveType.Cube, "Poste da travessia", p + Vector3.up * .58f,
                     new(.10f, 1.16f, .10f), escura);
                 harbor.Part(transform, PrimitiveType.Cube, "Placa da lancha guiada", p + Vector3.up * 1.13f,
@@ -55,8 +75,11 @@ namespace CostaLivre
         {
             int lado = EntradaDaTravessiaGuiada(p);
             if (lado < 0 || !ContextoGuiadaNoCais) return "";
-            return textoConducao.Acao(usar, lado == 0 ? L("Guided crossing to Heron Island", "Travessia guiada até a Ilha das Garças")
-                : L("Guided crossing to the marina", "Travessia guiada até a marina"));
+            if (travessiaGuiada.Ativa || barcoSolo == null || barcoSolo.piloto != 0 || barcoSolo.passageiro != 0)
+                return L("Guided boat unavailable.", "Lancha guiada indisponível.");
+            return textoConducao.Acao(usar, crouching ? L("Scenic crossing", "Travessia panorâmica") :
+                lado == 0 ? L("To Heron Island · Crouch for scenic", "Ilha das Garças · Agache para passeio")
+                : L("To marina · Crouch for scenic", "Marina · Agache para passeio"));
         }
 
         private bool UsarTravessiaGuiada()
@@ -64,13 +87,14 @@ namespace CostaLivre
             int lado = EntradaDaTravessiaGuiada(player.transform.position);
             if (lado < 0 || !ContextoGuiadaNoCais || travessiaGuiada.Ativa || barcoSolo == null ||
                 barcoSolo.piloto != 0 || barcoSolo.passageiro != 0) return false;
+            bool panoramica = crouching;
             Vector3 cais = lado == 0 ? CostaArquipelago.Porto : CostaArquipelago.Atracadouro;
             // Mesma política de embarque solo do cais, partindo de um segundo
             // ponto validado no píer. Não tocar na réplica nem criar outra lancha.
             if (!CostaArquipelago.Embarcar(barcoSolo, MeuAssento, cais)) return false;
             Vector3 inicio = barcoSolo.pos;
             Vector3 fim = lado == 0 ? CostaArquipelago.AmarraDaIlha : CostaArquipelago.AmarraDaMarina;
-            if (!travessiaGuiada.Iniciar(inicio.x, inicio.z, fim.x, fim.z, barcoSolo.rumo))
+            if (!travessiaGuiada.Iniciar(inicio.x, inicio.z, fim.x, fim.z, barcoSolo.rumo, panoramica))
             {
                 CostaArquipelago.Liberar(barcoSolo, MeuAssento);
                 return false;
@@ -123,6 +147,7 @@ namespace CostaLivre
         {
             travessiaGuiada.Cancelar();
             contaDaTravessiaGuiada = null;
+            textoGuiadaHud = null;
         }
     }
 }

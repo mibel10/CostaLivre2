@@ -8,6 +8,16 @@ namespace CostaLivre
     {
         internal static Vector3 MarcoDoEixoCorporativoAntutu =>
             CostaAntutuRemake.PortaNorte(Districts[1].Center);
+        internal static Vector3 PlacaParaPostalAntutu
+        {
+            get
+            {
+                float z=Districts[1].Center;
+                float x=(CostaAntutuRemake.PortaNorte(z).x+CostaAntutuRemake.PortaSul(z).x)*.5f;
+                return new Vector3(x,2.98f,z-31.54f);
+            }
+        }
+
 
         // Três blocos genéricos da fileira sul são substituídos, não duplicados.
         // O eixo fica do lado leste da rodovia e recebe o pedestre por trás da
@@ -73,8 +83,13 @@ namespace CostaLivre
                         new(3.77f,altura,.124f), CostaAntutuRemake.Bronze, fine: !leve);
                 }
             }
-            var portal = new Vector3(caminho.x,2.98f,z-31.54f);
+            var portal = PlacaParaPostalAntutu;
             art.BatchDecoration(portal,new(3.22f,.40f,.151f),CostaAntutuRemake.Estrutura);
+            // Régua de bronze em cima e embaixo, sem aumentar o vão nem
+            // encobrir as duas inscrições fotografáveis do pórtico.
+            for(int lado=-1;lado<=1;lado+=2)
+                art.BatchDecoration(portal+Vector3.up*(lado*.183f),
+                    new(3.22f,.036f,.165f),CostaAntutuRemake.Bronze);
             art.Sign("GALERIA DO EIXO",portal + new Vector3(0,0,.084f),.133f,LinenSign,180f);
             art.Sign("PÁTIO DO BRASIL",portal + new Vector3(0,0,-.084f),.133f,LinenSign);
 

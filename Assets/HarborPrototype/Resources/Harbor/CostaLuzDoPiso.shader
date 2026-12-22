@@ -40,9 +40,16 @@ Shader "CostaLivre/LuzDoPiso"
             {
                 float2 distancia = (i.xz - _Fachada.xy) * _Fachada.zw;
                 half profundidade = saturate(1 - distancia.y);
-                half lateral = 1 - .48h * saturate(abs(distancia.x));
+                // A abertura espalha a luz suavemente no piso: centro sem
+                // quina, penumbra contínua junto aos pilares e paredes laterais.
+                half lateral = 1 - .48h * (half)smoothstep(0.0, 1.0, abs(distancia.x));
                 half3 dia = _CorDaFachada.rgb * (profundidade * profundidade * lateral);
-                return half4(Resposta(i.xz, _LampadaA) * _CorA.rgb + Resposta(i.xz, _LampadaB) * _CorB.rgb + dia, 0);
+                // Com a lâmpada desligada, a resposta era multiplicada por
+                // zero. Ramo uniforme por sala, sem perder o termo diurno.
+                half3 a = 0, b = 0;
+                UNITY_BRANCH if (any(_CorA.rgb != 0)) a = Resposta(i.xz, _LampadaA) * _CorA.rgb;
+                UNITY_BRANCH if (any(_CorB.rgb != 0)) b = Resposta(i.xz, _LampadaB) * _CorB.rgb;
+                return half4(a + b + dia, 0);
             }
             ENDHLSL
         }

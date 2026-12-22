@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace CostaLivre
 {
@@ -9,6 +10,32 @@ namespace CostaLivre
         internal static int CarrosOriginais(bool mobile, bool xbox) => mobile ? 18 : xbox ? 26 : 38;
         internal static int Pedestres(bool mobile, bool xbox) => mobile ? 34 : xbox ? 52 : 76;
         internal static int Carros(bool mobile, bool xbox) => mobile ? 26 : xbox ? 38 : 54;
+
+        // Automático conserva exatamente o comportamento anterior.
+        // Base só desativa a população adicional; Cheia ainda respeita
+        // a memória, o perfil leve e o controle de pressão de Folego.
+        internal static bool ExtrasPermitidos(int modo,int preset,bool perfilLeve,bool memoriaPressionada)
+        {
+            if(perfilLeve||memoriaPressionada||modo==1)return false;
+            return modo==2||preset>0;
+        }
+
+        internal enum EtapaDeFluxo { Carro, Ocorrencia, Semaforo, Rede, Resgate, Finalizar }
+
+        // A sequência mantém todos os slots de rede e locais na ordem de
+        // construção existente; só muda o limite entre quadros do loading.
+        internal static IEnumerable<(EtapaDeFluxo Etapa,int Indice,float Fracao)> Preparacao(
+            int carrosOriginais,int ocorrencias)
+        {
+            if (carrosOriginais<0 || ocorrencias<0) throw new ArgumentOutOfRangeException();
+            int total=carrosOriginais+ocorrencias+4, feito=0;
+            for (int i=0;i<carrosOriginais;i++) yield return (EtapaDeFluxo.Carro,i,++feito/(float)total);
+            for (int i=0;i<ocorrencias;i++) yield return (EtapaDeFluxo.Ocorrencia,i,++feito/(float)total);
+            yield return (EtapaDeFluxo.Semaforo,0,++feito/(float)total);
+            yield return (EtapaDeFluxo.Rede,0,++feito/(float)total);
+            yield return (EtapaDeFluxo.Resgate,0,++feito/(float)total);
+            yield return (EtapaDeFluxo.Finalizar,0,1f);
+        }
 
         // O extra some da meta sob carga/memória. O dono atual de um corpo
         // visível não é expulso: o pool recicla apenas fora das duas câmeras.

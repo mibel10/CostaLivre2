@@ -6,6 +6,31 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarHostComPacotePendente()
+        {
+            using var lab=new Laboratorio(2);
+            var par=lab.Par(1);
+            var cliente=lab.salas[1];
+            // O relógio do host avança durante a pausa, mas o socket pode
+            // já ter recebido um quadro válido. A bancada acelera só o prazo.
+            System.Threading.Thread.Sleep(25);
+            while(par.Wire.Receive(out _)){}
+            cliente.Request("ping",18271);
+            Verificar(System.Threading.SpinWait.SpinUntil(()=>par.Wire.TemEntradaCompleta,2000),"ping recebido pelo TCP sem tick do host");
+            par.LastPacket=lab.Agora-10.1f;
+            lab.Passo();
+            Verificar(lab.Host.peers.Contains(par)&&par.Wire!=null&&!par.Wire.Closed&&par.LastPacket>=lab.Agora-.1f,
+                "host expirou participante com quadro completo aguardando leitura");
+            lab.Esperar(()=>par.Snapshot.pong==18271,"ping pendente validado");
+            System.Threading.Thread.Sleep(25);
+            while(par.Wire.Receive(out _)){}
+            par.LastPacket=lab.Agora-10.1f;
+            cliente.connection.Send("{\"protocol\":-1,\"type\":\"ping\"}");
+            Verificar(System.Threading.SpinWait.SpinUntil(()=>par.Wire.TemEntradaCompleta,2000),"quadro inválido recebido pelo TCP");
+            lab.Passo();
+            Verificar(!lab.Host.peers.Contains(par),"quadro inválido não permite manter vaga");
+        }
+
         private enum ChegadaTcp { Normal, Senha, Cancela, ExpiraCliente, Retoma, ExpiramDesafios }
 
         private sealed class ChegadasTcp : IDisposable
@@ -173,7 +198,7 @@ namespace CostaLivre
                 extra.Tick(null);
             }
             Verificar(!extra.Online && !extra.Connecting && !extra.identitySent &&
-                extra.Status is ("The room is full." or "A sala está cheia.") && l.Host.CountPlayers() == MaxPlayers &&
+                extra.Status.Contains("[CL2-28]") && l.Host.CountPlayers() == MaxPlayers &&
                 l.Host.peers.All(p => p.Ready) && l.Host.nextIdentity == MaxPlayers, "a lotação verdadeira não admite outro jogador");
         }
     }

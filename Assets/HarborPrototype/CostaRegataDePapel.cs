@@ -12,18 +12,21 @@ namespace CostaLivre
         private float acumulo, velocidade;
         internal bool Ativa { get; private set; }
         internal bool Terminou { get; private set; }
+        internal bool Treino { get; private set; }
+        internal float MeiaPortaAtual => Treino ? .315f : MeiaPorta;
         internal float X { get; private set; }
         internal float Avanco { get; private set; }
         internal int Portas { get; private set; }
         internal int Pontos { get; private set; }
         internal int MelhorSerie { get; private set; }
         internal int Serie { get; private set; }
-        internal int Medalha => !Terminou ? 0 : Pontos == Total ? 3 : Pontos >= 8 ? 2 : Pontos >= 5 ? 1 : 0;
+        internal int Medalha => !Terminou || Treino ? 0 : Pontos == Total ? 3 : Pontos >= 8 ? 2 : Pontos >= 5 ? 1 : 0;
         internal float Vento => Corrente(passos * Ritmo);
 
-        internal void Iniciar(bool espelhar)
+        internal void Iniciar(bool espelhar, bool treino = false)
         {
             this = default;
+            Treino = treino;
             lado = espelhar ? -1 : 1;
             Ativa = true;
         }
@@ -50,11 +53,11 @@ namespace CostaLivre
                 X = Math.Clamp(X + velocidade * Ritmo, -.93f, .93f);
                 if (X == -.93f && velocidade < 0 || X == .93f && velocidade > 0) velocidade = 0;
                 float antes = Avanco;
-                Avanco += (freio ? .53f : 1f) * Ritmo;
+                Avanco += (freio ? .53f : 1f) * (Treino ? .77f : 1f) * Ritmo;
                 float porta = AlturaDaPorta(Portas);
                 if (Avanco < porta) continue;
                 float cruzou = anterior + (X - anterior) * ((porta - antes) / (Avanco - antes));
-                bool dentro = Math.Abs(cruzou - CentroDaPorta(Portas)) <= MeiaPorta;
+                bool dentro = Math.Abs(cruzou - CentroDaPorta(Portas)) <= MeiaPortaAtual;
                 Portas++;
                 if (dentro)
                 {

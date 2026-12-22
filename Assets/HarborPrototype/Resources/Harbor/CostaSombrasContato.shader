@@ -32,7 +32,14 @@ Shader "CostaLivre/SombrasContato"
             {
                 float2 d = i.uv * 2.0 - 1.0;
                 half peso = saturate(1.0 - dot(d, d));
-                half opacidade = saturate(peso * peso * _CostaAlfa);
+                // Blend Zero SrcColor: RGB=1 deixa o destino intacto.
+                // Não calcular a absorção nos cantos fora da elipse.
+                UNITY_BRANCH if(peso<=0.0h||_CostaAlfa<=0.0h)
+                    return half4(1.0h,1.0h,1.0h,1.0h);
+                // Penumbra um pouco mais larga sem aumentar o alcance da
+                // malha, a opacidade central ou a quantidade de sombras.
+                half penumbra=peso*peso*(1.18h-.18h*peso);
+                half opacidade=saturate(penumbra*_CostaAlfa);
                 // Manter a leve separação fria no asfalto de meio-tom
                 // (aproximadamente .105 linear), agora sem adicionar luz.
                 #if defined(UNITY_COLORSPACE_GAMMA)

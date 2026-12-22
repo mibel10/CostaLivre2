@@ -14,6 +14,7 @@ namespace CostaLivre
             TestarPavimentos();
             TestarFachadasDeTijolo();
             TestarMixagem();
+            TestarFiltrosLocais();
             TestarEscutaDaCidade();
             TestarBalcao();
         }
@@ -130,6 +131,92 @@ namespace CostaLivre
                 }
             }
 
+            Verificar(CostaReguaVisual.Modulo("CaisMadeiraExposta") == CostaReguaVisual.Modulo("CaisMadeira"),
+                "deck e madeira interna partilham as mesmas réguas métricas");
+            foreach (bool mascara in new[]{false,true})
+            foreach (bool detalhe in new[]{false,true})
+            foreach (bool android in new[]{false,true})
+            {
+                Color tinta = new(.82f,.79f,.74f,1f);
+                var seca = CostaReguaVisual.Filme(CostaReguaVisual.Piso.Madeira,tinta,0f,mascara,detalhe,android);
+                var molhada = CostaReguaVisual.Filme(CostaReguaVisual.Piso.Madeira,tinta,1f,mascara,detalhe,android);
+                Verificar(seca.Cor == tinta && molhada.Cor.grayscale < seca.Cor.grayscale &&
+                    molhada.Brilho > seca.Brilho && molhada.Relevo < seca.Relevo &&
+                    (!mascara ? molhada.Brilho <= .65f : molhada.Brilho <= 1f),
+                    "madeira de deck absorve chuva, limita reflexo e reduz relevo");
+            }
+
+            int antigoSetters=0, novosSetters=0;
+            foreach (var piso in Enum.GetValues<CostaReguaVisual.Piso>())
+            foreach (bool android in new[]{false,true})
+            foreach (bool mapa in new[]{false,true})
+            {
+                var registro = new CostaReguaVisual.RegistroFilme();
+                (Color Cor,float Brilho,float Relevo) aplicado=default;
+                for (int quadro=0; quadro<500; quadro++)
+                {
+                    bool forcar = quadro%79==0;
+                    var estado = CostaReguaVisual.Filme(piso,new Color(.82f,.79f,.74f,1f),
+                        (quadro/4%65 <= 32 ? quadro/4%65 : 64-quadro/4%65)/32f,
+                        mapa, (quadro/79%2)==0,android);
+                    int bits=registro.Mudancas(estado,forcar);
+                    if(forcar) Verificar(bits==7,"troca de perfil reaplica as três propriedades");
+                    if((bits&1)!=0) {aplicado.Cor=estado.Cor; novosSetters++;}
+                    if((bits&2)!=0) {aplicado.Brilho=estado.Brilho; novosSetters++;}
+                    if((bits&4)!=0) {aplicado.Relevo=estado.Relevo; novosSetters++;}
+                    antigoSetters+=3;
+                    Verificar(aplicado.Cor.Equals(estado.Cor) && aplicado.Brilho==estado.Brilho &&
+                        aplicado.Relevo==estado.Relevo,"cache de chuva preserva cada valor exato");
+                }
+            }
+            Verificar(novosSetters<antigoSetters,"evita envios redundantes");
+            Console.WriteLine($"Materiais molhados: {antigoSetters} → {novosSetters} setters em simulação.");
+
+            foreach(bool traseira in new[]{false,true})
+            for(int noite=0;noite<=16;noite++)
+            for(int avaria=0;avaria<=16;avaria++)
+            for(int freio=0;freio<=8;freio++)
+            {
+                var lente=new Color((noite/16f+freio/8f)*(1-avaria/16f),.2f*noite/16f,0f,1f);
+                var filete=CostaLuzDetalhe.EmissaoDoFilete(lente,traseira);
+                float fator=traseira?.68f:.54f;
+                Verificar(filete.Equals(lente*fator)&&filete.grayscale<=lente.grayscale,
+                    "filete acompanha o sinal e não amplia intensidade");
+            }
+
+            var caminho = new CostaLuzDetalhe.RoteamentoDeLentes();
+            int envios = 0, omitidos = 0;
+            for (int ciclo=0;ciclo<1000;ciclo++)
+            {
+                Verificar(caminho.DeveEnviarOriginais(),"lentes de fábrica ativas");
+                caminho.AtivarSubstitutas();
+                if(ciclo%3==0)
+                {
+                    Verificar(!caminho.RetirarSubstitutas(),"tirar HD sem mudança não repinta");
+                    continue;
+                }
+                for(int i=0;i<30;i++)
+                {
+                    if(caminho.DeveEnviarOriginais()) envios++; else omitidos++;
+                }
+                Verificar(caminho.RetirarSubstitutas()&&caminho.DeveEnviarOriginais(),
+                    "retirar HD restaura emissões mesmo sem mudança de hora");
+                Verificar(!caminho.RetirarSubstitutas(),"retirada idempotente");
+            }
+            Verificar(envios==0&&omitidos==19980,"nenhum envio para lente escondida");
+            Console.WriteLine($"Ópticas: {omitidos} atualizações de lentes ocultas evitadas na simulação.");
+
+            foreach(bool mobile in new[]{false,true})
+            foreach(bool detalhe in new[]{false,true})
+            {
+                Color areia = new(.87f,.75f,.53f);
+                var seca = CostaReguaVisual.Filme(CostaReguaVisual.Piso.Areia, areia, 0f,false,detalhe,mobile);
+                var molhada = CostaReguaVisual.Filme(CostaReguaVisual.Piso.Areia, areia, 1f,false,detalhe,mobile);
+                Verificar(seca.Cor == areia && molhada.Cor.grayscale < seca.Cor.grayscale &&
+                    molhada.Brilho <= .36f && molhada.Brilho > seca.Brilho && molhada.Relevo < seca.Relevo,
+                    "areia permanece difusa mesmo molhada");
+            }
+
             // Quatro placas reais, com emendas no porto em x=-25 e z=±22.
             var modulo = CostaReguaVisual.Modulo("Asphalt");
             Verificar(modulo.x == 8 && modulo.y == 8, "escala métrica do asfalto");
@@ -221,6 +308,49 @@ namespace CostaLivre
                 formas++;
             }
             Console.WriteLine($"Serras: {formas} malhas, {faces} faces com normais externas e arestas fechadas.");
+        }
+
+        private static void TestarFiltrosLocais()
+        {
+            int verificacoes=0;
+            var rand=new System.Random(721);
+            foreach(bool chuva in new[]{false,true})
+            foreach(int fps in new[]{15,30,60,120,240})
+            {
+                float corte=5000f; bool ligado=false;
+                var estado=new CostaAudioMix.FiltroLocal();
+                estado.Ler(corte,ligado);
+                for(int i=0;i<6000;i++)
+                {
+                    float intensidade=(float)rand.NextDouble();
+                    float alvo=Mathf.Lerp(20000f,2450f,intensidade);
+                    float blend=1f-Mathf.Exp(-6f/fps);
+                    bool ativo=i%79<45;
+                    int esperado=0;
+                    if(chuva)
+                    {
+                        if(ativo)
+                        {
+                            float novo=ligado?Mathf.Lerp(corte,alvo,blend):alvo;
+                            if(!ligado||novo!=corte){corte=novo;esperado|=1;}
+                        }
+                        if(ligado!=ativo){ligado=ativo;esperado|=2;}
+                    }
+                    else
+                    {
+                        float novo=Mathf.Lerp(corte,alvo,blend);
+                        if(Mathf.Abs(corte-novo)>1f){corte=novo;esperado|=1;}
+                        bool filtrar=intensidade>.025f||novo<19400f;
+                        if(ligado!=filtrar){ligado=filtrar;esperado|=2;}
+                    }
+                    int obtido=chuva?estado.Chuva(ativo,alvo,blend):estado.Rua(alvo,intensidade,blend);
+                    Verificar(obtido==esperado&&estado.Corte==corte&&estado.Ligado==ligado,
+                        "cache reproduz filtro anterior exatamente");
+                    if(i%211==0){estado.Invalidar();Verificar(!estado.Valido,"suspensão invalida leitura");estado.Ler(corte,ligado);}
+                    verificacoes++;
+                }
+            }
+            Console.WriteLine($"Filtros: {verificacoes} quadros de mixagem idêntica sem consultar o filtro a cada quadro.");
         }
 
         private static void TestarMixagem()

@@ -167,6 +167,10 @@ namespace CostaLivre
                 var parametros = gotas.main;
                 parametros.maxParticles = limite;
             }
+            var aguaNoturna = CostaClimaVisual.TomDoSpray(noite, areia: false);
+            var areiaNoturna = CostaClimaVisual.TomDoSpray(noite, areia: true);
+            Color gotaDaMarquise = new(.78f * aguaNoturna.R, .87f * aguaNoturna.G, .93f * aguaNoturna.B, .70f);
+            Color sprayDePneu = new(.69f * aguaNoturna.R, .77f * aguaNoturna.G, .81f * aguaNoturna.B);
             if (chuvaLocal > .18f && (observador - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f ||
                 chuvaP2 > .18f && observador2.HasValue && (observador2.Value - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f)
             {
@@ -179,7 +183,7 @@ namespace CostaLivre
                         velocity = new Vector3(0, -Valor(2.1f, 3.1f), -.13f),
                         startLifetime = .53f,
                         startSize = Valor(.024f, .052f),
-                        startColor = new Color(.78f, .87f, .93f, .70f)
+                        startColor = gotaDaMarquise
                     }, 1);
                 }
             }
@@ -204,7 +208,7 @@ namespace CostaLivre
                             velocity = new Vector3(4f + 5f * ventoLocal, Valor(1.1f, 2.1f), 1.2f),
                             startLifetime = .48f,
                             startSize = Valor(.12f, .33f),
-                            startColor = new Color(.88f, .73f, .48f, .42f * ventoLocal)
+                            startColor = new Color(.88f * areiaNoturna.R, .73f * areiaNoturna.G, .48f * areiaNoturna.B, .42f * ventoLocal)
                         }, 1);
                 }
             }
@@ -236,7 +240,7 @@ namespace CostaLivre
                     (!observador2.HasValue || (ponto - observador2.Value).sqrMagnitude > 32f * 32f))
                     return false;
                 float agua = CostaClimaVisual.ChuvaNaRua(molhado, reservaOrla, ponto.x, ponto.z);
-                return agua > .13f && carro.EmitirSpray(gotas, avenida, ruas, agua, economico, acasoDasGotas);
+                return agua > .13f && carro.EmitirSpray(gotas, avenida, ruas, agua, economico, sprayDePneu, acasoDasGotas);
             }
         }
 

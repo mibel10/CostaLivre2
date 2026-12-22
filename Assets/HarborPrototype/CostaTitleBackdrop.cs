@@ -54,15 +54,15 @@ namespace CostaLivre
                 : new Shot(baseShot.Start, baseShot.End, baseShot.Focus, perfil.Hora, perfil.Lente);
         }
 
-        internal void Position(Camera camera)
+        internal void Position(Camera camera,bool reduzirMovimento=false,bool reduzirClaroes=false)
         {
-            float elapsed = Mathf.Max(0, Time.unscaledTime - start);
-            float local = elapsed % ShotLength;
-            Shot shot = enquadramento;
-            Hour = shot.Hour + local * .013f;
-            Enquadrar(camera, shot, local / ShotLength);
-            darkness = 1 - Mathf.Min(Mathf.SmoothStep(0, 1, local / .8f),
-                Mathf.SmoothStep(0, 1, (ShotLength - local) / .55f));
+            float elapsed=Mathf.Max(0,Time.unscaledTime-start);
+            float local=reduzirMovimento?ShotLength*.26f:elapsed%ShotLength;
+            Shot shot=enquadramento;
+            Hour=shot.Hour+local*.013f;
+            Enquadrar(camera,shot,local/ShotLength);
+            darkness=reduzirMovimento||reduzirClaroes?0f:1-Mathf.Min(Mathf.SmoothStep(0,1,local/.8f),
+                Mathf.SmoothStep(0,1,(ShotLength-local)/.55f));
         }
 
         internal static void EnquadrarCalado(Camera camera) => Enquadrar(camera, CartaoDeCalado, .26f);

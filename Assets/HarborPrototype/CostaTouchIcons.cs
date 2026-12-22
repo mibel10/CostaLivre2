@@ -15,7 +15,7 @@ namespace CostaLivre
         private Texture2D rim;
         private const int Size = 128;
 
-        internal Texture2D Round => round ??= Make("Control disk", point => point.magnitude - 9.8f);
+        internal Texture2D Round=>round??=Make("Control disk",point=>point.magnitude-9.8f,relevo:true);
         internal Texture2D Rim => rim ??= Make("Control rim", point => Mathf.Abs(point.magnitude - 9.4f) - 0.36f);
         internal Texture2D Icon(int index) => icons[index] ??= CriarIcone(index);
 
@@ -45,7 +45,7 @@ namespace CostaLivre
                 Object.Destroy(icon);
         }
 
-        private static Texture2D Make(string name, System.Func<Vector2, float> distance)
+        private static Texture2D Make(string name,System.Func<Vector2,float> distance,bool relevo=false)
         {
             var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
             {
@@ -60,7 +60,10 @@ namespace CostaLivre
                 {
                     Vector2 point = new((x + 0.5f) * 20f / Size - 10f, (y + 0.5f) * 20f / Size - 10f);
                     byte alpha = (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f - distance(point) * 3.8f) * 255f);
-                    pixels[y * Size + x] = new Color32(255, 255, 255, alpha);
+                    // Um relevo discreto na base do botão (mesma textura,
+                    // mesmo alpha e hitbox). Não escurecer os ícones brancos.
+                    byte cinza=relevo?(byte)Mathf.RoundToInt(255f*(1f-.065f*Mathf.Clamp01(point.sqrMagnitude/96f))):(byte)255;
+                    pixels[y*Size+x]=new Color32(cinza,cinza,cinza,alpha);
                 }
             }
             texture.Apply(false, true);

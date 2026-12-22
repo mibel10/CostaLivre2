@@ -102,9 +102,9 @@ namespace CostaLivre
                 // duas vezes a mesma mola. Limite o curso em saltos/colisões.
                 float curso = CursoDoCubo(mola.Apoio, raio, y, unidade);
                 Vector3 local = wheelRest[i] + Vector3.up * curso;
-                if (orientarRodas)
-                    wheels[i].SetLocalPositionAndRotation(local, giro.Proxima(wheelSpin[i], wheelRest[i].z > 0f));
-                else wheels[i].localPosition = local;
+                posesDasRodas[i].Aplicar(wheels[i], local,
+                    orientarRodas ? giro.Proxima(wheelSpin[i], wheelRest[i].z > 0f) : (Quaternion?)null);
+                PosarPincaDaReserva(i, local);
             }
         }
     }

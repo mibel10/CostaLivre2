@@ -13,6 +13,9 @@ namespace CostaLivre
         private GameObject paraquedas22;
         private Vector3 partidaCeu22;
         private CostaVehicle carroDaManobra22;
+        private CostaAcrobacia22.Recorde recordeDeSalto;
+        private CostaLedger.Account contaDoRecordeDeSalto;
+        private int slotDoRecordeDeSalto=-1;
         internal static readonly Vector3 PontoDoParaquedismo22 = new(-37f, 0f, -45f);
 
         // Integrar em construção do mundo e no atlas; não cria colisor nem
@@ -27,7 +30,7 @@ namespace CostaLivre
 
         private bool PodeUsarCeu22(Vector3 local) =>
             (local - PontoDoParaquedismo22).sqrMagnitude < 3.3f * 3.3f &&
-            Lazer22Livre && !ceu22.Ativo && !boliche22.Ativo && !AberturaAtiva &&
+            Lazer22Livre && LazerExclusivoDisponivel() && !BecoAtivo && !EventoSantaLuzAtivo && !AberturaAtiva &&
             !UsandoPlanoSolo && !photoActive && !Sliding && car == null && grounded;
 
         private string DicaDoCeu22(Vector3 local, string usar)
@@ -233,7 +236,19 @@ namespace CostaLivre
             var estado = manobra22.Passo(naRampa, veiculo.PousoPendente,
                 veiculo.Wrecked || veiculo.FuelBurning, p.x, p.z, Mathf.Max(dano.x, dano.y), delta);
             if (estado == CostaAcrobacia22.Resultado.Pouso)
-                ShowWorldNotice(L("Stunt landed!", "Acrobacia concluída!"));
+            {
+                if (!ReferenceEquals(contaDoRecordeDeSalto,jobs?.Account) || slotDoRecordeDeSalto!=CostaSlots.Atual)
+                {
+                    recordeDeSalto=default;
+                    contaDoRecordeDeSalto=jobs?.Account;
+                    slotDoRecordeDeSalto=CostaSlots.Atual;
+                }
+                float metros=manobra22.DistanciaDoVoo, segundos=manobra22.DuracaoDoVoo;
+                bool recorde=recordeDeSalto.Registrar(metros);
+                string resultado=L($"Clean jump · {metros:0.0} m · {segundos:0.0} s airborne",
+                    $"Salto limpo · {metros:0.0} m · {segundos:0.0} s no ar");
+                ShowWorldNotice(recorde ? resultado+L(" · Session best"," · Recorde da sessão") : resultado);
+            }
             else if (estado == CostaAcrobacia22.Resultado.Impacto)
                 ShowWorldNotice(L("Rough landing", "Pouso com impacto"));
         }

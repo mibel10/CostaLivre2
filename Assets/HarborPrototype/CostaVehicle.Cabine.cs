@@ -108,10 +108,18 @@ namespace CostaLivre
             style == Style.Kombi ? .55f : style == Style.Duna || style == Style.Serra ? .30f : CabineBaixa ? .01f : .08f,
             style == Style.Kombi ? 1.19f : IsSportsBody ? .10f : .055f);
 
+        // Uma amostra da rotação da suspensão serve tanto para centralizar
+        // a pessoa como para orientá-la. Não altera offsets/protocolo.
+        internal (Vector3 Posicao,Quaternion Rotacao) PoseOcupanteDaMoto(int lugar)
+        {
+            Quaternion rumo=RotacaoMoto;
+            return (shell.TransformPoint(GetSeatLocalOffset(lugar))-rumo*Vector3.up*.94f,rumo);
+        }
+
         internal Vector3 RaizOcupante(int lugar)
         {
             if (IsBike)
-                return shell.TransformPoint(GetSeatLocalOffset(lugar)) - RotacaoMoto * Vector3.up * .94f;
+                return PoseOcupanteDaMoto(lugar).Posicao;
             if (lugar >= 2)
                 return Root.TransformPoint(GetSeatLocalOffset(lugar)) - Vector3.up * .94f;
             return shell.TransformPoint(RaizNoBanco(lugar));

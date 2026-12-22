@@ -29,7 +29,7 @@ namespace CostaLivre
         private static readonly Vector3 OrigemDoDespacho = new(26.9f, .025f, CostaCity.PatioTerminalCalado.yMin + .29f);
         private static Vector3 PontoDoDespacho(int cel) =>
             OrigemDoDespacho + new Vector3(cel % Despacho.Largura * EspacoDespacho, 0f, cel / Despacho.Largura * EspacoDespacho);
-        private bool ContextoDoDespacho => Lazer22Livre && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
+        private bool ContextoDoDespacho => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Despacho) && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
             cinematics?.Active != true && car == null && !usandoJet && !BecoAtivo && !EventoSantaLuzAtivo &&
             !circuitoDoMorro31.Ativo && !mototaxiDaMare.Ativo && !pipasDasVelas.Ativa && !bandejaDoMorro.Ativa &&
             !mostrandoRegata && !boliche22.Ativo && !ceu22.Ativo && copaDaMare == null && !pursuit &&
@@ -249,9 +249,13 @@ namespace CostaLivre
         {
             portuguesDoDespacho = Portuguese;
             int n = despachoDeCalado.Nivel + 1, acoes = despachoDeCalado.Acoes;
-            textoDoDespacho = despachoDeCalado.Estado == Despacho.Fase.Manobra ?
-                L($"Dispatch · Lot {n}/3 · {acoes} moves", $"Despacho · Lote {n}/3 · {acoes} movimentos")
-                : L($"Dispatch · Return to the desk · {acoes} moves", $"Despacho · Volte ao balcão · {acoes} movimentos");
+            textoDoDespacho = despachoDeCalado.Estado switch
+            {
+                Despacho.Fase.Manobra => L($"Dispatch · Lot {n}/{Despacho.Total} · {acoes} moves", $"Despacho · Lote {n}/{Despacho.Total} · {acoes} movimentos"),
+                Despacho.Fase.Mesa => L($"Next lot at the desk · {acoes} moves", $"Próximo lote no balcão · {acoes} movimentos"),
+                Despacho.Fase.Premio => L($"Claim at the desk · {acoes} moves", $"Retire o prêmio no balcão · {acoes} movimentos"),
+                _ => ""
+            };
         }
 
         private string StatusDoDespacho()

@@ -60,6 +60,8 @@ namespace CostaLivre
         private long valorDoAcabamento = long.MinValue;
         private EstadoEscultura esculturaDoAcabamento;
 
+        internal Color CorDaPrevia(long build)=>CorDaCarroceria(build,false);
+
         private Color CorDaCarroceria(long build, bool perolaAngular)
         {
             int rgb = CostaBuildTuning.Option(build,BuildPart.Color);
@@ -81,7 +83,7 @@ namespace CostaLivre
         {
             if (!PodeDetalharAcabamento) return;
             lentesDePerto = new(runningLights.Length);
-            foreach (var (peca,_) in runningLights)
+            foreach (var (peca,_,_,_) in runningLights)
                 lentesDePerto.Add((peca,peca.sharedMaterial));
         }
 
@@ -137,8 +139,9 @@ namespace CostaLivre
                 esculturaDoAcabamento = estadoEscultura;
                 return;
             }
-            acabamentoPerto = ativo;
-            acabamentoEmHd = hd;
+            if(Wrecked)RestaurarPinturaDaAvaria();
+            acabamentoPerto=ativo;
+            acabamentoEmHd=hd;
             valorDoAcabamento = appliedBuild;
             esculturaDoAcabamento = estadoEscultura;
             bool optica = ativo && art.VernizVeicularDisponivel;
@@ -169,6 +172,7 @@ namespace CostaLivre
                     if (peca != null)
                         peca.sharedMaterial = optica ? art.VernizVeicular(hdAtual.OriginalDaLente,true) : hdAtual.OriginalDaLente;
             }
+            if(Wrecked)AplicarFuligemDaAvaria();
             void AplicarVerniz(Renderer peca,Material original,Color rgb,bool perolaAtiva,bool repintar)
             {
                 if (peca == null || original == null) return;

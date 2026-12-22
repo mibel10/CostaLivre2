@@ -26,10 +26,13 @@ namespace CostaLivre
 
             internal BancoVisual(CostaVehicle carro, int banco, bool lerVolante)
             {
-                Centro = carro.RaizOcupante(banco);
-                Rumo = carro.IsBike
-                    ? carro.RotacaoMoto
-                    : banco >= 2 ? carro.Root.rotation : carro.RotacaoCabine;
+                if(carro.IsBike)
+                    (Centro,Rumo)=carro.PoseOcupanteDaMoto(banco);
+                else
+                {
+                    Centro=carro.RaizOcupante(banco);
+                    Rumo=banco>=2?carro.Root.rotation:carro.RotacaoCabine;
+                }
                 Esquerda = Direita = default;
                 TemVolante = banco == 0 && lerVolante && carro.TryGetSteeringHands(out Esquerda, out Direita);
                 Piloto = TemVolante ? carro.PosturaDoPiloto : default;
@@ -71,6 +74,9 @@ namespace CostaLivre
         internal void Begin(CostaVehicle target, bool enter, int doorSide, Vector3 transitionStart,
             Vector3 stand, Vector3 vehicleCenter, float yaw, float secondsLeft, int banco = 0, bool portaAberta = false)
         {
+            // A representação pode desaparecer durante streaming/migração.
+            // Não criar ou continuar uma animação contra uma raiz destruída.
+            if(target?.Root==null){Clear();return;}
             vehicle = target;
             entering = enter;
             retirando = enter && target?.RetiradoDoFluxo == true && secondsLeft > EnterTime;
@@ -120,6 +126,7 @@ namespace CostaLivre
         {
             if (!Active)
                 return false;
+            if(vehicle.Root==null){vehicle=null;return false;}
             float remaining = tempoRestante ?? (endsAt - Time.realtimeSinceStartup);
             if (retirando)
             {
@@ -234,7 +241,7 @@ namespace CostaLivre
 
         internal void Clear()
         {
-            vehicle?.PoseDoor(side, 0);
+            if(vehicle?.Root!=null)vehicle.PoseDoor(side,0);
             vehicle = null;
         }
 

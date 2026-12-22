@@ -139,7 +139,7 @@ namespace CostaLivre
                     ? L("The archive will seal the witness name.", "O arquivo vai manter a identidade da testemunha sob sigilo.")
                     : L("The public report will credit the witness.", "O relatório público vai identificar a testemunha.")
             };
-            GUI.Label(new Rect(22, 91, 574, 30), texto);
+            GUI.Label(new Rect(22, 91, 574, 46), texto, serviceButton);
             string primeiro = c.etapa switch
             {
                 0 => L("Accept case", "Aceitar caso"),

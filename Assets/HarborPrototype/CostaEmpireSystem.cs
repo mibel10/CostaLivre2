@@ -52,6 +52,7 @@ namespace CostaLivre
         private readonly CostaRaidContact[] contatos = new CostaRaidContact[RaidEnemies];
         private float proximoImpacto, proximoAviso;
         internal Vector3? AvisoDeMira { get; private set; }
+        internal bool VidroProtegeu{get;private set;}
         internal Vector3? OrigemDoDano { get; private set; }
 
         private readonly float[] proximoCaminhoEm = new float[RaidEnemies];
@@ -254,8 +255,8 @@ namespace CostaLivre
             return false;
         }
 
-        internal bool TickRuntime(float dt, Vector3 playerPos, Vector3 miraNoJogador, Collider jogador, CostaVehicle veiculo,
-            bool protegido, CostaEmpireSave save, bool hasHacker,
+        internal bool TickRuntime(float dt,Vector3 playerPos,Vector3 miraNoJogador,Collider jogador,CostaVehicle veiculo,
+            CostaEffects efeitos,bool protegido,CostaEmpireSave save,bool hasHacker,
             Func<CostaEmpireSave, int, bool> registrar, out int cleanGain, out int raidStarted, out int raidEnded, out bool raidDefended, out int raidBonus,
             out int damageToPlayer)
         {
@@ -265,7 +266,7 @@ namespace CostaLivre
             raidDefended = false;
             raidBonus = 0;
             damageToPlayer = 0;
-            AvisoDeMira = OrigemDoDano = null;
+            AvisoDeMira=OrigemDoDano=null;VidroProtegeu=false;
 
             if (save == null || save.ownedMask == 0) return false;
 
@@ -330,8 +331,14 @@ namespace CostaLivre
                         case CostaRaidContact.Sinal.Disparo when now >= proximoImpacto:
                             if (CostaRaidContact.AplicarImpacto(now, protegido, UnityEngine.Random.value < .45f, ref proximoImpacto))
                             {
-                                damageToPlayer = 6;
-                                OrigemDoDano = origem;
+                                if(CostaDanoVeicular.CabineProtegePrimeiroImpacto(veiculo!=null,
+                                    veiculo?.IsBike==true,veiculo?.Wrecked==true,veiculo?.GlassMask??0))
+                                {
+                                    veiculo.QuebrarJanelaDoCondutor(efeitos);
+                                    VidroProtegeu=true;AvisoDeMira=origem;
+                                    proximoImpacto=now+1.15f;
+                                }
+                                else{damageToPlayer=6;OrigemDoDano=origem;}
                             }
                             break;
                     }

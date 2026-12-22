@@ -99,9 +99,9 @@ namespace CostaLivre
             displayedFlagOwner = state.flagOwner;
         }
 
-        private void ReadGameplayLook(bool recapturing)
+        private Vector2 LerEntradaDaCamera(bool recapturing,bool assistencia)
         {
-            Vector2 cameraInput = look.ReadValue<Vector2>();
+            Vector2 cameraInput = EntradaFinita(look.ReadValue<Vector2>());
             StickControl stick = look.activeControl as StickControl;
             if (stick == null && cameraInput == Vector2.zero)
                 stick = P1VinculadoLocal
@@ -113,13 +113,31 @@ namespace CostaLivre
                 cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue(), menu.ZonaCamera);
                 cameraInput = Vector2.Scale(cameraInput, menu.GanhoCamera);
                 cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
-                if (aimingPose && touch.Look == Vector2.zero)
+                if(assistencia&&aimingPose&&touch.Look==Vector2.zero)
                     cameraInput = AplicarAssistenciaMira(cameraInput, followCamera.transform);
             }
             else
                 cameraInput *= look.activeControl?.device is not Touchscreen &&
                     Cursor.lockState == CursorLockMode.Locked && !recapturing ? .14f * menu.Sensitivity : 0;
-            cameraInput += touch.Look * (100f / Mathf.Max(1, Screen.height)) * menu.Sensitivity;
+            Vector2 deslize=touch.Look*(100f/Mathf.Max(1,Screen.height));
+            Vector2 olharToque=CostaHudLayout.Atual==CostaHudLayout.Plataforma.Android?
+                Vector2.Scale(deslize,menu.GanhoCameraToque):deslize*menu.Sensitivity;
+            return EntradaFinita(cameraInput+olharToque);
+        }
+
+        private void ReadGameplayLook(bool recapturing)
+        {
+            Vector2 cameraInput=LerEntradaDaCamera(recapturing,true);
+            if (!float.IsFinite(yaw)) yaw=0f;
+            if (!float.IsFinite(pitch)) pitch=12f;
+            if (!float.IsFinite(olharCabine.x) || !float.IsFinite(olharCabine.y)) olharCabine=Vector2.zero;
+            if(touch.RecentrarCamera&&car!=null&&!car.Wrecked&&!car.AcrobaciaPendente&&
+                !EntradaDeMira()&&!touch.Down(CostaTouch.Control.Fire)&&cameraInput.sqrMagnitude<=.0001f)
+            {
+                yaw=car.Root.eulerAngles.y;pitch=12f;
+                olharCabine=Vector2.zero;olharCabineAte=vehicleLookUntil=0f;
+                return;
+            }
             if (UsaCameraDaCabine && !EntradaDeMira())
             {
                 if (car.SignedSpeed >= -.6f && cameraInput.sqrMagnitude > .0001f)
@@ -137,11 +155,19 @@ namespace CostaLivre
             pitch = Mathf.Clamp(pitch - cameraInput.y, -25f, 55f);
         }
 
+        private static Vector2 EntradaFinita(Vector2 v)
+        {
+            var segura=CostaControlesHud.EntradaFinita(v.x,v.y);
+            return new Vector2(segura.X,segura.Y);
+        }
+
         private static Vector2 ShapeGamepadLook(Vector2 stick, float inner)
         {
             const float outer = .96f;
+            stick=EntradaFinita(stick);
+            if (!float.IsFinite(inner)) inner=.16f;
             float magnitude = stick.magnitude;
-            if (magnitude <= inner)
+            if (!float.IsFinite(magnitude) || magnitude <= inner)
                 return Vector2.zero;
             float range = Mathf.InverseLerp(inner, outer, magnitude);
             float gain = Mathf.SmoothStep(.34f, 1f, range);

@@ -782,7 +782,11 @@ namespace CostaLivre
                 peDePivo = ApoioVisual(0) >= ApoioVisual(1) ? 0 : 1;
             }
 
-            if (IsGait(activeMotion) && !locomotion.IsValid())
+            // Os eixos pertencem à raiz; girar coxa/peito não gira a raiz.
+            Vector3 frenteDaRaiz = Root.forward, direitaDaRaiz = Root.right;
+            bool aplicarPassada = IsGait(activeMotion) && !locomotion.IsValid();
+            Vector3 cimaDaRaiz = aplicarPassada || pivotTime > 0f ? Root.up : default;
+            if (aplicarPassada)
             {
                 float contactPhase = 2 * Mathf.PI * Clock;
                 float stride = Mathf.Sin(contactPhase);
@@ -790,23 +794,23 @@ namespace CostaLivre
                 float forward = Mathf.Clamp(travelBlend.y * 2.5f, -1, 1);
                 float strideYaw = Mathf.Atan2(sideways, .1f + Mathf.Abs(forward)) * Mathf.Rad2Deg * .40f;
                 float reverse = Mathf.Max(0, -forward) * 2;
-                leftThigh.rotation = Quaternion.AngleAxis(strideYaw, Root.up) *
-                    Quaternion.AngleAxis(stride * (sideways * 11 + reverse * 15), Root.forward) * leftThigh.rotation;
-                rightThigh.rotation = Quaternion.AngleAxis(strideYaw, Root.up) *
-                    Quaternion.AngleAxis(-stride * (sideways * 11 - reverse * 15), Root.forward) * rightThigh.rotation;
+                leftThigh.rotation = Quaternion.AngleAxis(strideYaw, cimaDaRaiz) *
+                    Quaternion.AngleAxis(stride * (sideways * 11 + reverse * 15), frenteDaRaiz) * leftThigh.rotation;
+                rightThigh.rotation = Quaternion.AngleAxis(strideYaw, cimaDaRaiz) *
+                    Quaternion.AngleAxis(-stride * (sideways * 11 - reverse * 15), frenteDaRaiz) * rightThigh.rotation;
             }
 
             float apoioLateral = Mathf.Clamp(travelBlend.x, -1f, 1f);
-            Chest.rotation = Quaternion.AngleAxis(-brakingPose * 12f, Root.right) *
-                Quaternion.AngleAxis(-apoioLateral * 6.5f, Root.forward) * Chest.rotation;
+            Chest.rotation = Quaternion.AngleAxis(-brakingPose * 12f, direitaDaRaiz) *
+                Quaternion.AngleAxis(-apoioLateral * 6.5f, frenteDaRaiz) * Chest.rotation;
             if (pivotTime <= 0)
                 return;
             pivotTime = Mathf.Max(0, pivotTime - dt);
             float pose = Mathf.Sin(Mathf.PI * (1 - pivotTime / pivotLength));
             Transform lead = peDePivo == 0 ? rightThigh : leftThigh;
-            lead.rotation = Quaternion.AngleAxis(pivotAngle * pose * .19f, Root.up) *
-                Quaternion.AngleAxis(-pose * 12, Root.right) * lead.rotation;
-            Chest.rotation = Quaternion.AngleAxis(-pivotAngle * pose * .14f, Root.up) * Chest.rotation;
+            lead.rotation = Quaternion.AngleAxis(pivotAngle * pose * .19f, cimaDaRaiz) *
+                Quaternion.AngleAxis(-pose * 12, direitaDaRaiz) * lead.rotation;
+            Chest.rotation = Quaternion.AngleAxis(-pivotAngle * pose * .14f, cimaDaRaiz) * Chest.rotation;
             meshVisual.localPosition += Vector3.down * (pose * .036f);
         }
 
@@ -814,9 +818,9 @@ namespace CostaLivre
             new (Vector3, Vector3, int)[2];
 
         internal bool LerContatoDeSombra(int indice, out Vector3 ponto, out Vector3 normal,
-            out Vector3 frente, out float folga)
+            out float folga)
         {
-            ponto = normal = frente = default;
+            ponto = normal = default;
             folga = 0f;
             if ((uint)indice >= 2 || Root == null || !objetoDaRaiz.activeInHierarchy || !temAmostraDosPes)
                 return false;
@@ -827,7 +831,6 @@ namespace CostaLivre
             Vector3 pos = pe - contato.Ponto;
             if (pos.sqrMagnitude > .16f) return false;
             normal = contato.Normal;
-            frente = Root.forward;
             float vertical = Vector3.Dot(pos, normal);
             if (vertical < -.08f) return false;
             ponto = pe - vertical * normal;
@@ -938,8 +941,9 @@ namespace CostaLivre
             float compressao = (landing * .135f + apoio + compressaoDeMovimento) * (1f - .86f * posturaBaixa.Peso);
             meshVisual.localPosition = Vector3.down * (crouchDrop + compressao) + Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
-            Quaternion inclinacao = Root.rotation * Quaternion.Euler(
-                pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) * Quaternion.Inverse(Root.rotation);
+            Quaternion rotacaoDaRaiz = Root.rotation;
+            Quaternion inclinacao = rotacaoDaRaiz * Quaternion.Euler(
+                pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) * Quaternion.Inverse(rotacaoDaRaiz);
             if (pesoLocal) Rig.Inclinar(inclinacao);
             else Chest.rotation = inclinacao * Chest.rotation;
 

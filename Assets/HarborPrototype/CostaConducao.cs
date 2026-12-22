@@ -5,6 +5,168 @@ namespace CostaLivre
     // Cálculos em m/s e graus, sem depender da cena, de buffers nem do FPS.
     internal static class CostaConducao
     {
+        // Avaliação opcional de conforto do táxi normal, independente de
+        // pagamento, tempo da missão ou rede. Amostra a velocidade física.
+        internal struct AvaliacaoTaxi
+        {
+            private float anterior, janela;
+            private double emMovimento, suave;
+            private bool observou;
+            internal void Observar(float velocidade,float dt,float limiteVelocidade=20f,float limiteAceleracao=7.5f)
+            {
+                if (!float.IsFinite(velocidade) || !float.IsFinite(dt) || dt <= 0f || dt > .25f ||
+                    Math.Abs(velocidade) > 200f)
+                {
+                    janela = 0f;
+                    observou = false;
+                    return;
+                }
+                velocidade = Math.Abs(velocidade);
+                if (!observou)
+                {
+                    anterior = velocidade;
+                    observou = true;
+                    return;
+                }
+                janela += dt;
+                if (janela < .12f) return;
+                if (Math.Max(velocidade, anterior) > .5f)
+                {
+                    emMovimento += janela;
+                    float aceleracao = Math.Abs(velocidade - anterior) / janela;
+                    if(Math.Max(velocidade,anterior)<=limiteVelocidade&&aceleracao<=limiteAceleracao)
+                        suave += janela;
+                }
+                anterior = velocidade;
+                janela = 0f;
+            }
+
+            internal void PausarAmostra(){janela=0f;observou=false;}
+
+            internal readonly int Nota
+            {
+                get
+                {
+                    if (emMovimento < 4d) return 0;
+                    double proporcao = suave / emMovimento;
+                    return proporcao >= .90d ? 5 : proporcao >= .75d ? 4 :
+                        proporcao >= .55d ? 3 : proporcao >= .30d ? 2 : 1;
+                }
+            }
+        }
+
+        // Ajuda de estacionamento apenas no HUD, sem interferir na física.
+        internal static bool SensorReAtivo(float velocidade, float acelerador, bool freando) =>
+            float.IsFinite(velocidade) && float.IsFinite(acelerador) &&
+            !freando && acelerador < -.15f && velocidade >= -3.6f && velocidade <= .2f;
+
+        // A frente usa a mesma sonda quando o manobreiro avança devagar;
+        // nenhum feixe é lançado ao frear ou ao cruzar o limiar de velocidade.
+        internal static int LadoDoSensor(float velocidade, float acelerador, bool freando, bool frentePermitida)
+        {
+            if (SensorReAtivo(velocidade, acelerador, freando)) return -1;
+            return frentePermitida && float.IsFinite(velocidade) && float.IsFinite(acelerador) &&
+                !freando && acelerador > .15f && velocidade >= -.2f && velocidade <= 2f ? 1 : 0;
+        }
+
+        internal static int DistanciaSensorRe(float metros) =>
+            float.IsFinite(metros) && metros >= 0f && metros <= 2.5f
+                ? Math.Max(1, (int)Math.Ceiling(metros * 10f)) : -1;
+
+        internal static bool SensorUrgente(int distanciaEmDecimos) =>
+            distanciaEmDecimos is >= 1 and <= 5;
+
+        internal struct RitmoDoEstacionamento
+        {
+            private bool soou;
+            private float ultimo;
+            internal static float Intervalo(int decimos) => decimos is <1 or >20 ? float.PositiveInfinity :
+                decimos<=5?.19f:decimos<=10?.32f:decimos<=15?.50f:.72f;
+
+            internal bool Tocar(float agora,int lado,int distancia,bool permitido)
+            {
+                if(!permitido||lado is not(-1 or 1)||!float.IsFinite(agora)||agora<0f)return false;
+                float intervalo=Intervalo(distancia);
+                if(!float.IsFinite(intervalo))return false;
+                float decorrido=agora-ultimo;
+                if(soou&&decorrido>=0f&&decorrido<intervalo)return false;
+                ultimo=agora;
+                soou=true;
+                return true;
+            }
+        }
+
+        internal struct SensorDeRe
+        {
+            private float proxima, validade;
+            private int distancia;
+            private bool ativo;
+            internal int Lado { get; private set; }
+            internal bool Amostrar(float agora, bool elegivel) => Amostrar(agora, elegivel ? -1 : 0);
+            internal bool Amostrar(float agora, int lado)
+            {
+                if (!float.IsFinite(agora)) { this = default; return false; }
+                if (lado is not (-1 or 1)) { Lado = 0; distancia = -1; return false; }
+                if (Lado != lado) { Lado = lado; distancia = -1; }
+                // Troca de direção invalida leitura, mas não o orçamento.
+                if (ativo && agora < proxima && agora >= proxima - .13f) return false;
+                ativo = true;
+                proxima = agora + .12f;
+                validade = agora + .24f;
+                distancia = -1;
+                return true;
+            }
+            internal const int LeituraIncompleta=-2;
+            internal void Medir(float metros,bool confiavel=true)
+                => distancia=confiavel?DistanciaSensorRe(metros):LeituraIncompleta;
+            internal readonly int Ler(float agora) =>
+                ativo && Lado != 0 && float.IsFinite(agora) && agora <= validade && agora >= validade - .25f
+                    ? distancia : -1;
+        }
+
+        internal struct RitmoLimpador
+        {
+            internal const float Volta = 2f * MathF.PI;
+            private float fase, espera;
+
+            internal float Avancar(float chuva, float dt, bool vidroInteiro)
+            {
+                if (!vidroInteiro) { this = default; return 0f; }
+                if (!float.IsFinite(dt) || dt <= 0f) return fase;
+                dt = Math.Min(dt, .12f);
+                chuva = float.IsFinite(chuva) ? Math.Clamp(chuva, 0f, 1f) : 0f;
+                if (chuva <= .06f)
+                {
+                    espera = 0f;
+                    // Completar o movimento até o repouso em vez de saltar.
+                    if (fase > 0f)
+                    {
+                        fase += dt * (Volta * 3f);
+                        if (fase >= Volta) fase = 0f;
+                    }
+                    return fase;
+                }
+                bool intermitente = chuva < .24f;
+                if (!intermitente) espera = 0f;
+                if (espera > 0f)
+                {
+                    espera = Math.Max(0f, espera - dt);
+                    return fase;
+                }
+                fase += dt * (3f + chuva * 6f);
+                if (fase >= Volta)
+                {
+                    if (intermitente)
+                    {
+                        fase = 0f;
+                        espera = Math.Clamp(1.35f - chuva * 3.8f, .48f, 1.12f);
+                    }
+                    else fase -= Volta * MathF.Floor(fase / Volta);
+                }
+                return fase;
+            }
+        }
+
         // Cronômetro concedido apenas ao concluir a animação de entrada.
         internal static float PrazoDeEscolta(float metros) =>
             Math.Clamp(25f + .42f * metros, 45f, 420f);

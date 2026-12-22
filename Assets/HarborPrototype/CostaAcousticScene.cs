@@ -78,6 +78,11 @@ namespace CostaLivre
             internal float TopoMin, TopoMax;
         }
         private readonly List<BlocoDePisos> blocosDePisos = new();
+        // Física, poeira e som frequentemente consultam a mesma pegada.
+        // O piso base continua vindo do collider naquele instante; só o
+        // acabamento geométrico imutável/cacheável é reutilizado.
+        private readonly (Vector3 Ponto,int Quantidade,Floor Base,Floor Resultado)[] cacheDaRoda =
+            new (Vector3,int,Floor,Floor)[128];
         private readonly HashSet<Collider> asphalt = new();
         private readonly Dictionary<PhysicsMaterial, Floor?> materialFloors = new();
 
@@ -172,6 +177,19 @@ namespace CostaLivre
 
         internal Floor AcabamentoDaRoda(Vector3 contato, Floor piso)
         {
+            int quantidade=pisos.Count;
+            if(quantidade==0)return piso;
+            Floor original=piso;
+            int indiceCache=-1;
+            if(float.IsFinite(contato.x)&&float.IsFinite(contato.y)&&float.IsFinite(contato.z))
+            {
+                indiceCache=(int)(unchecked((uint)(contato.GetHashCode()*397^(int)piso))% (uint)cacheDaRoda.Length);
+                var mem=cacheDaRoda[indiceCache];
+                // A contagem muda na inclusão de qualquer novo piso,
+                // inclusive quando termina uma fatia de streaming.
+                if(mem.Quantidade==quantidade&&mem.Base==piso&&mem.Ponto.Equals(contato))
+                    return mem.Resultado;
+            }
             float topo = contato.y - .005f, teto = contato.y + .13f;
             ulong mascara = Mascara(contato);
             for (int b = 0; b < blocosDePisos.Count; ++b)
@@ -189,6 +207,7 @@ namespace CostaLivre
                     piso = p.Piso;
                 }
             }
+            if(indiceCache>=0)cacheDaRoda[indiceCache]=(contato,quantidade,original,piso);
             return piso;
         }
 

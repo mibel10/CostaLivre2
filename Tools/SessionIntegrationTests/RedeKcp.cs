@@ -103,6 +103,7 @@ namespace CostaLivre
                 internal Func<byte[], int, int, int> enviar;
                 internal readonly CostaWire wire = new();
                 internal int ultimo;
+                internal long prazoRecusa;
             }
 
             internal readonly Queue<CostaWire> fila = new();
@@ -167,7 +168,8 @@ namespace CostaLivre
                     {
                         if (p.wire.Closed) continue;
                         var canal = p.canal;
-                        if (canal.state < 0 || agora - p.ultimo > 12000 || canal.WaitSnd > 256)
+                        if (canal.state < 0 || agora - p.ultimo > 12000 || canal.WaitSnd > 256 ||
+                            Transporte.EncerrarRecusa(p.wire,canal,agora,ref p.prazoRecusa))
                         {
                             p.wire.Dispose();
                             continue;
@@ -201,6 +203,175 @@ namespace CostaLivre
                 fila.Clear();
                 pendentes.Clear();
             }
+        }
+
+        private static void TestarEstadoCompactoKcp()
+        {
+            using var host=new CostaWire();using var cliente=new CostaWire();using var antigo=new CostaWire();
+            string comum="{\"type\":\"state\",\"protocol\":"+Protocol+",\"dados\":\""+new string('a',16000)+"\"}";
+            string pessoal="{\"id\":7}";
+            string esperado=comum[..^1]+","+pessoal[1..];
+            var bytes=System.Text.Encoding.UTF8.GetBytes(comum);
+            byte[] pacote=null;
+            int Enviar(byte[] b,int inicio,int n){pacote=b.AsSpan(inicio,n).ToArray();return n;}
+            host.SendState(bytes,pessoal);
+            Verificar(host.EnviarDatagrama(Enviar)&&pacote.Length>16000&&antigo.ReceiveDatagram(pacote,pacote.Length),
+                "cliente antigo recebe estado original sem negociação");
+            Verificar(antigo.Receive(out var txt)&&txt==esperado,"bytes originais");
+            Verificar(cliente.PermitirRecepcaoCompacta(),"convidado KCP negocia leitura");
+            host.PermitirEnvioCompacto(true);
+            host.SendState(bytes,pessoal);
+            Verificar(host.EnviarDatagrama(Enviar)&&pacote.Length<2000&&(pacote[0]&128)!=0,
+                "quadro repetitivo toma menos segmentos KCP");
+            Verificar(!antigo.ReceiveDatagram(pacote,pacote.Length),"cliente não negociado recusa framing novo");
+            Verificar(cliente.ReceiveDatagram(pacote,pacote.Length)&&cliente.Receive(out txt,out int tamanho)&&
+                txt==esperado&&tamanho==pacote.Length,"descompactação idêntica e métrica de bytes real");
+            byte[] menor=pacote.ToArray();
+            menor[0]=menor[1]=menor[2]=255;menor[3]=255; // pede expansão de apenas 1 byte
+            Verificar(!cliente.ReceiveDatagram(menor,menor.Length),"expansão maior que o cabeçalho rejeitada");
+            byte[] grande=pacote.ToArray();grande[0]=128;grande[1]=grande[2]=grande[3]=0;
+            Verificar(!cliente.ReceiveDatagram(grande,grande.Length),"comprimento mínimo int rejeitado sem overflow");
+            Verificar(!cliente.ReceiveDatagram(pacote,5),"quadro truncado rejeitado");
+            Console.WriteLine($"  Estado repetitivo: {System.Text.Encoding.UTF8.GetByteCount(esperado)+4} -> {pacote.Length} bytes.");
+            byte[] pequeno=System.Text.Encoding.UTF8.GetBytes("""{"type":"state"}""");
+            host.SendState(pequeno,pessoal);
+            Verificar(host.EnviarDatagrama(Enviar)&&(pacote[0]&128)==0&&cliente.ReceiveDatagram(pacote,pacote.Length)&&
+                cliente.Receive(out txt)&&txt=="""{"type":"state","id":7}""",
+                "quadros pequenos continuam originais no par negociado");
+
+            // Medida local de custo e volume de uma estrutura de estado sintética
+            // com chaves repetidas e valores variáveis; não é FPS do aparelho.
+            var sb=new System.Text.StringBuilder("""{"type":"state","players":[""");
+            for(int i=0;i<120;i++)
+            {
+                if(i>0)sb.Append(',');
+                sb.Append("""{"id":""").Append(i).Append(""","pos":{"x":""").Append((i*1.23f).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(""","y":0,"z":""")
+                    .Append((i*3.71f).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("""},"health":100,"playing":true,"vehicle":-1,"seatIndex":-1}""");
+            }
+            sb.Append("]}");
+            var amostra=System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+            using var semCodec=new CostaWire();
+            (long bytes,double ms,long alloc) Medir(CostaWire wire)
+            {
+                long enviados=0;int Contar(byte[] _,int __,int n){enviados+=n;return n;}
+                for(int k=0;k<30;k++){wire.SendState(amostra,pessoal);wire.EnviarDatagrama(Contar);}
+                enviados=0;
+                long antes=GC.GetAllocatedBytesForCurrentThread();
+                var sw=System.Diagnostics.Stopwatch.StartNew();
+                for(int k=0;k<500;k++){wire.SendState(amostra,pessoal);wire.EnviarDatagrama(Contar);}
+                sw.Stop();
+                return(enviados,sw.Elapsed.TotalMilliseconds,GC.GetAllocatedBytesForCurrentThread()-antes);
+            }
+            var sem=Medir(semCodec);var compacto=Medir(host);
+            Verificar(compacto.bytes<sem.bytes,"estado sintético variável comprime");
+            Console.WriteLine($"  500 estados sintéticos: {sem.bytes} -> {compacto.bytes} B; {sem.ms:F1} -> {compacto.ms:F1} ms e {sem.alloc} -> {compacto.alloc} B gerenciados, bancada.");
+        }
+
+        private static void TestarEstadoCompactoLimites()
+        {
+            var aleatorio=new System.Random(6022);
+            var helloLegado=Parse("""{"type":"hello","protocol":59}""");
+            Verificar(helloLegado!=null&&!helloLegado.estadoCompactoKcp,
+                "hello de cliente anterior sem campo não negocia compressão");
+            using var remetente=new CostaWire();using var destino=new CostaWire();
+            Verificar(destino.PermitirRecepcaoCompacta(),"negociação na bancada");
+            remetente.PermitirEnvioCompacto(true);
+            byte[] pacote=null;
+            int Enviar(byte[] b,int inicio,int n){pacote=b.AsSpan(inicio,n).ToArray();return n;}
+            const string pessoal="{\"id\":7}";
+            string prefixo="{\"type\":\"state\",\"dados\":\"";
+            const string fim="\"}";
+            // UTF-8 variável e bordas do tamanho, sempre comparando o JSON
+            // inteiro reconstruído. A aplicação não recebe uma string truncada.
+            foreach(int tamanho in new[]{100,2047,2048,4095,4096,16384,CostaWire.Limit})
+            {
+                string baseTexto=prefixo+fim;
+                string esperadoBase=baseTexto[..^1]+","+pessoal[1..];
+                int preencher=tamanho-System.Text.Encoding.UTF8.GetByteCount(esperadoBase);
+                string dados=new string('a',preencher);
+                string comum=prefixo+dados+fim;
+                string esperado=comum[..^1]+","+pessoal[1..];
+                Verificar(System.Text.Encoding.UTF8.GetByteCount(esperado)==tamanho,"fronteira exata de tamanho");
+                remetente.SendState(System.Text.Encoding.UTF8.GetBytes(comum),pessoal);
+                Verificar(remetente.EnviarDatagrama(Enviar)&&destino.ReceiveDatagram(pacote,pacote.Length)&&
+                    destino.Receive(out var recebido)&&recebido==esperado,"quadro máximo reconstituído byte a byte");
+            }
+            var palavras=new[]{"São","ç","♪","rua","🌴"};
+            for(int i=0;i<100;i++)
+            {
+                string dados=string.Concat(Enumerable.Range(0,2000).Select(_=>palavras[aleatorio.Next(palavras.Length)]));
+                string comum=prefixo+dados+fim;
+                string esperado=comum[..^1]+","+pessoal[1..];
+                remetente.SendState(System.Text.Encoding.UTF8.GetBytes(comum),pessoal);
+                Verificar(remetente.EnviarDatagrama(Enviar)&&destino.ReceiveDatagram(pacote,pacote.Length)&&
+                    destino.Receive(out var recebido)&&recebido==esperado,"UTF-8 multibyte preservado");
+            }
+            for(int i=0;i<3000;i++)
+            {
+                byte[] ruído=new byte[aleatorio.Next(5,400)];
+                aleatorio.NextBytes(ruído);
+                int n=-aleatorio.Next(1,CostaWire.Limit+1);
+                ruído[0]=(byte)(n>>24);ruído[1]=(byte)(n>>16);ruído[2]=(byte)(n>>8);ruído[3]=(byte)n;
+                // Algumas sequências aleatórias podem ser deflate legítimo;
+                // o que importa é que nenhuma ultrapasse o tamanho prometido.
+                if(destino.ReceiveDatagram(ruído,ruído.Length))
+                    Verificar(destino.Receive(out var _,out int bytes)&&bytes==ruído.Length,
+                        "entrada válida mantém o tamanho recebido");
+            }
+            Verificar(!destino.Receive(out _),"nenhum resíduo após rejeições");
+            string ultimo=prefixo+new string('b',5000)+fim;
+            remetente.SendState(System.Text.Encoding.UTF8.GetBytes(ultimo),pessoal);
+            Verificar(remetente.EnviarDatagrama(Enviar)&&destino.ReceiveDatagram(pacote,pacote.Length)&&
+                destino.Receive(out var valido)&&valido==ultimo[..^1]+","+pessoal[1..],"reservas são devolvidas após erros");
+            Console.WriteLine("  Codec: 7 fronteiras, 100 estados UTF-8 e 3000 datagramas variáveis sem fila residual.");
+        }
+
+        private static void TestarRecusaExplicitaKcp(RedeKcp rede)
+        {
+            for(int total=-1;total<=MaxPlayers+4;total++)
+            for(int ativos=-1;ativos<=total+1;ativos++)
+            {
+                var acao=Transporte.ClassificarAnuncio(ativos,total);
+                var esperada=ativos<0||total<ativos||total>=MaxPlayers+1?
+                    Transporte.AcaoDoAnuncio.Ignorar:ativos<MaxPlayers-1?
+                    Transporte.AcaoDoAnuncio.Aceitar:Transporte.AcaoDoAnuncio.RecusarLotada;
+                Verificar(acao==esperada,"limite de conexões reais e recusas não se confunde");
+            }
+            using var l=new Laboratorio(1,rede:rede,senha:"Senha-certa-ensaio");
+            using var rejeitado=new CostaSession(new[]{new CostaVehicle{
+                Home=new Vector3(-35,0,39),VisualStyle=CostaVehicle.EstiloServico21(0,true)}});
+            PlayerPrefs.jogador=1;
+            rejeitado.Start("Convidado recusado","LOCAL",l.Host.hostedTcpPort,false,
+                relayAddress:CostaNorayRoom.Service,publicRoom:false,password:"Senha-errada-ensaio");
+            for(int k=0;k<320&&!rejeitado.PasswordRejected;k++)
+            {
+                l.Passo();
+                PlayerPrefs.jogador=1;
+                rejeitado.Tick(null);
+            }
+            Verificar(rejeitado.PasswordRejected&&!rejeitado.Online&&
+                rejeitado.Status.Contains("Senha")&&rejeitado.Status.Contains("[CL2-29]")&&l.Host.CountPlayers()==1,
+                "KCP entrega o motivo exato: senha incorreta, sem conceder vaga");
+            // Também cobre uma recusa de lotação antes da autenticação.
+            using var remoto=rede.Conectar();
+            using var local=rede.fila.Dequeue();
+            _=local.Reject(JsonUtility.ToJson(new Frame{type="full",protocol=Protocol}));
+            string motivo=null;
+            for(int k=0;k<160&&motivo==null;k++)
+            {
+                rede.Avancar(.05f);
+                if(remoto.Receive(out var texto))motivo=Parse(texto)?.type;
+            }
+            Verificar(motivo=="full","KCP entrega o código de sala cheia antes de fechar");
+            for(int k=0;k<140&&!local.Closed;k++)rede.Avancar(.05f);
+            Verificar(local.Closed,"recusa confirmada não deixa transporte fantasma");
+            using var silencioso=rede.Conectar();
+            using var recusante=rede.fila.Dequeue();
+            rede.ReterDatagramas=()=>true;
+            _=recusante.Reject(JsonUtility.ToJson(new Frame{type="full",protocol=Protocol}));
+            for(int k=0;k<140&&!recusante.Closed;k++)rede.Avancar(.05f);
+            Verificar(recusante.Closed,"recusa sem ACK tem encerramento limitado");
+            rede.ReterDatagramas=null;
         }
 
         private static void TestarPrimeiroEstadoAtrasado(RedeKcp rede)

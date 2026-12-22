@@ -58,12 +58,19 @@ namespace CostaLivre
     internal sealed class CostaCitizenVisibility
     {
         private readonly CostaCitizenObserver[] views = new CostaCitizenObserver[CostaCitizenRules.MaxObservers];
+        private readonly int[] perseguidores = new int[CostaCitizenRules.MaxObservers];
+        private int totalPerseguidores;
         // Classificação recente de colisores: .name e GetComponentInParent custam por canto.
         private readonly Collider[] coberturaCache = new Collider[CostaCitizenRules.MaxObservers];
-        private readonly bool[] coberturaMovel = new bool[CostaCitizenRules.MaxObservers];
+        private readonly CostaCitizenRules.ClassificacaoDeCobertura[] coberturaMovel =
+            new CostaCitizenRules.ClassificacaoDeCobertura[CostaCitizenRules.MaxObservers];
         private readonly Plane[][] planes = new Plane[CostaCitizenRules.MaxObservers][];
         private readonly bool[] calculados = new bool[CostaCitizenRules.MaxObservers];
+        private readonly bool[] alcanceCalculado = new bool[CostaCitizenRules.MaxObservers];
+        private readonly float[] alcanceQuadrado = new float[CostaCitizenRules.MaxObservers];
+        private CostaCitizenRules.ProvaDaVisibilidade prova;
         internal int Count { get; private set; }
+        internal void Invalidar() => prova.Invalidar();
         internal CostaCitizenObserver this[int index] => views[index];
 
         internal CostaCitizenVisibility()
@@ -74,23 +81,31 @@ namespace CostaLivre
         internal bool Set(CostaCitizenObserver[] observers, int count)
         {
             if (count < 0 || count > views.Length || (count > 0 && (observers == null || count > observers.Length)))
-                return false;
-            for (int i = 0; i < count; i++) if (!observers[i].Valid) return false;
-            Count = count;
+            { prova.Invalidar(); return false; }
+            for (int i=0;i<count;i++)
+                if(!observers[i].Valid) { prova.Invalidar();return false; }
+            Count=count;
+            totalPerseguidores=0;
+            prova.Confirmar(count);
             for (int i = 0; i < count; i++) Set(i, observers[i]);
             return true;
         }
 
         internal void Solo(Vector3 position, Camera camera)
         {
-            Count = 1;
-            Set(0, new CostaCitizenObserver(position, camera));
+            var observador=new CostaCitizenObserver(position,camera);
+            if (!observador.Valid) { prova.Invalidar();return; }
+            Count=1;
+            totalPerseguidores=0;
+            prova.Confirmar(1);
+            Set(0,observador);
         }
 
         private void Set(int index, CostaCitizenObserver observer)
         {
             views[index] = observer;
-            calculados[index] = false;
+            if(observer.EmPerseguicao)perseguidores[totalPerseguidores++]=index;
+            calculados[index] = alcanceCalculado[index] = false;
         }
 
         internal float DistanceSquared(Vector3 point)
@@ -107,13 +122,17 @@ namespace CostaLivre
             float melhor = 24f * 24f;
             bool encontrou = false;
             origem = default;
-            for (int i = 0; i < Count; i++)
+            // O conjunto é montado uma vez por snapshot, na mesma ordem.
+            // Em sala cheia normalmente apenas poucos jogadores são perseguidos.
+            for (int i = 0; i < totalPerseguidores; i++)
             {
-                if (!views[i].EmPerseguicao) continue;
-                Vector3 delta = views[i].Feet - ponto;
-                if (Mathf.Abs(delta.y) > 4f || delta.sqrMagnitude >= melhor) continue;
-                melhor = delta.sqrMagnitude;
-                origem = views[i].Feet;
+                var observador=views[perseguidores[i]];
+                Vector3 delta = observador.Feet - ponto;
+                if (Mathf.Abs(delta.y) > 4f) continue;
+                float distancia=delta.sqrMagnitude;
+                if(distancia>=melhor)continue;
+                melhor=distancia;
+                origem=observador.Feet;
                 encontrou = true;
             }
             return encontrou;
@@ -121,16 +140,30 @@ namespace CostaLivre
 
         internal bool CanChange(Vector3 point, Transform own = null, float minimumDistance = 18f, Vector3? size = null)
         {
-            if (Count == 0) return false; // Sem visão conhecida, não provar invisibilidade por engano.
-            Vector3 extent = size ?? new Vector3(1f, 2f, 1f);
-            var bounds = new Bounds(point + Vector3.up * extent.y * .5f, extent);
-            for (int i = 0; i < Count; i++)
+            if (!prova.Atual || Count==0 || !CostaCitizenNavigation.Finite(point)) return false;
+            Vector3 extent=size??new Vector3(1f,2f,1f);
+            if (!CostaCitizenNavigation.Finite(extent) || !CostaCitizenRules.Finite(minimumDistance)) return false;
+            // Em dupla/sala, um jogador próximo basta para impedir a troca.
+            // Teste todos antes de calcular frustum e fazer oito raycasts de outro observador.
+            Span<float> distancias=stackalloc float[CostaCitizenRules.MaxObservers];
+            float minimo2=minimumDistance*minimumDistance;
+            for(int i=0;i<Count;i++)
             {
-                CostaCitizenObserver observer = views[i];
-                float distance = (observer.Feet - point).sqrMagnitude;
-                if (distance < minimumDistance * minimumDistance) return false;
-                float far = observer.Camera != null ? Mathf.Max(180f, observer.Camera.farClipPlane) : float.PositiveInfinity;
-                if (distance > far * far) continue;
+                float d=distancias[i]=(views[i].Feet-point).sqrMagnitude;
+                if(float.IsNaN(d) || d<minimo2) return false;
+            }
+            var bounds=new Bounds(point+Vector3.up*extent.y*.5f,extent);
+            for (int i=0;i<Count;i++)
+            {
+                CostaCitizenObserver observer=views[i];
+                float distance=distancias[i];
+                if (!alcanceCalculado[i])
+                {
+                    float far = observer.Camera != null ? Mathf.Max(180f, observer.Camera.farClipPlane) : float.PositiveInfinity;
+                    alcanceQuadrado[i] = far * far;
+                    alcanceCalculado[i] = true;
+                }
+                if (distance > alcanceQuadrado[i]) continue;
                 if (observer.Camera != null)
                 {
                     // Gameplay usa a distância com frequência. Só consulte a
@@ -156,7 +189,7 @@ namespace CostaLivre
                     }
                     // O próprio ator e objetos móveis não são cobertura segura para um spawn.
                     Collider colisor = hit.collider;
-                    if ((own != null && colisor.transform.IsChildOf(own)) || CoberturaMovel(colisor))
+                    if (colisor==null || (own != null && colisor.transform.IsChildOf(own)) || CoberturaMovel(colisor))
                     {
                         covered = false;
                         break;
@@ -170,12 +203,15 @@ namespace CostaLivre
         private bool CoberturaMovel(Collider colisor)
         {
             int faixa = (int)((uint)colisor.GetInstanceID() % (uint)coberturaCache.Length);
-            if (coberturaCache[faixa] == colisor) return coberturaMovel[faixa];
-            bool movel = colisor.attachedRigidbody != null || colisor.name == "Vehicle collision" ||
-                colisor.GetComponentInParent<CostaNpcReactions>() != null;
-            coberturaCache[faixa] = colisor;
-            coberturaMovel[faixa] = movel;
-            return movel;
+            bool temCorpo=colisor.attachedRigidbody!=null;
+            if (coberturaCache[faixa] == colisor) return coberturaMovel[faixa].MovelAgora(temCorpo);
+            // Não grava um corpo transitório como parte da identidade.
+            if(temCorpo)return true;
+            bool identidadeMovel=colisor.name=="Vehicle collision"||
+                colisor.GetComponentInParent<CostaNpcReactions>()!=null;
+            coberturaCache[faixa]=colisor;
+            coberturaMovel[faixa]=new CostaCitizenRules.ClassificacaoDeCobertura(identidadeMovel);
+            return coberturaMovel[faixa].MovelAgora(temCorpo);
         }
 
         internal bool Blocks(Vector3 from, Vector3 to, float radius, float height)
@@ -412,7 +448,7 @@ namespace CostaLivre
                     direction = Quaternion.Euler(0f, anguloDePassagem, 0f) * direction;
                 }
                 if (!TentarPasso(position, direction, distance, own, physical, observers, traffic,
-                        out Vector3 next, out waitingTraffic))
+                        out Vector3 next, out waitingTraffic, out float percorrido))
                 {
                     // Um sinal ou pessoa na faixa não autoriza contornar pela pista.
                     if (waitingTraffic || !physical || desvios >= 4) break;
@@ -426,14 +462,15 @@ namespace CostaLivre
                         float angle = (turn < 2 ? 38f : 88f) * lado;
                         Vector3 lateral = Quaternion.Euler(0f, angle, 0f) * direction;
                         if (!TentarPasso(position, lateral, distance, own, true, observers, traffic,
-                            out next, out _)) continue;
+                            out next, out _, out percorrido)) continue;
                         preferencia = lado;
                         livre = true;
                         break;
                     }
                     if (!livre) break;
                 }
-                travel -= Mathf.Max(distance, (next - position).magnitude);
+                // TentarPasso já mediu o segmento aceito para a cápsula.
+                travel -= Mathf.Max(distance, percorrido);
                 position = next;
             }
             return (position - before).sqrMagnitude > .000001f;
@@ -441,10 +478,11 @@ namespace CostaLivre
 
         private bool TentarPasso(Vector3 origem, Vector3 direcao, float distancia, Transform corpo,
             bool fisico, CostaCitizenVisibility observadores, CostaTraffic transito,
-            out Vector3 destino, out bool esperar)
+            out Vector3 destino, out bool esperar, out float percorrido)
         {
             destino = origem;
             esperar = false;
+            percorrido = 0f;
             Vector3 alvo = origem + direcao * distancia;
             if (NavMesh.Raycast(origem, alvo, out _, NavMesh.AllAreas) ||
                 !NavMesh.SamplePosition(alvo, out NavMeshHit amostra, .24f, NavMesh.AllAreas) ||
@@ -453,7 +491,11 @@ namespace CostaLivre
             if (Mathf.Abs(correcao.y) > .20f || correcao.x*correcao.x + correcao.z*correcao.z > .035f*.035f)
                 return false;
             destino = amostra.position;
-            if (!fisico) return true;
+            if (!fisico)
+            {
+                percorrido = (destino - origem).magnitude;
+                return true;
+            }
             // A cápsula e a visão do trânsito seguem o segmento efetivamente
             // amostrado no piso, inclusive nas rampas e em desvios laterais.
             if (transito?.ShouldWaitForTraffic(origem, destino, Radius) == true ||
@@ -463,8 +505,8 @@ namespace CostaLivre
                 return false;
             }
             Vector3 trecho = destino - origem;
-            float tamanho = trecho.magnitude;
-            return tamanho > .0001f && Sweep(origem, trecho / tamanho, tamanho, corpo) && Free(destino, corpo);
+            percorrido = trecho.magnitude;
+            return percorrido > .0001f && Sweep(origem, trecho / percorrido, percorrido, corpo) && Free(destino, corpo);
         }
 
         private bool Sweep(Vector3 position, Vector3 direction, float distance, Transform own)

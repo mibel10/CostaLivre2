@@ -27,7 +27,8 @@ namespace CostaLivre
         private static readonly int[] workshopColors =
             { 0, 0xe8ebeb, 0x12151b, 0xda4538, 0xefb630, 0x167dd8, 0x159b82, 0x7e50ad };
         private bool workshopBank = true;
-        private bool mostrarInstaladoNaOficina;
+        private bool mostrarInstaladoNaOficina, zoomDaOficina, ultimoZoomDaOficina;
+        private int quadroDaOficina = -2;
         private float cameraOrbit;
         private float lastWorkshopHeading = float.NaN;
         private Part lastWorkshopPart;
@@ -60,6 +61,8 @@ namespace CostaLivre
             }
             workshopMessage = "";
             mostrarInstaladoNaOficina = false;
+            zoomDaOficina = ultimoZoomDaOficina = false;
+            quadroDaOficina = -2;
             workshopCategory = 0;
             selectedPart = Part.Color;
             selectedValue = CostaBuildTuning.Option(car.Build,selectedPart);
@@ -77,7 +80,7 @@ namespace CostaLivre
             cameraData.renderShadows = false;
             lastWorkshopHeading = float.NaN;
             workshopCamera.clearFlags = CameraClearFlags.SolidColor;
-            workshopCamera.backgroundColor = new(.07f,.105f,.11f);
+            workshopCamera.backgroundColor = new(.075f,.09f,.105f);
             workshopCamera.nearClipPlane = .08f;
             workshopCamera.farClipPlane = 14;
             workshopCamera.fieldOfView = 42;
@@ -101,9 +104,12 @@ namespace CostaLivre
                 Part.Seats or Part.CabinLight or Part.Pingente => 105,
                 _ => 36
             };
-            cameraOrbit = Mathf.LerpAngle(cameraOrbit,heading,1-Mathf.Exp(-Time.unscaledDeltaTime*8));
-            if (Mathf.Abs(Mathf.DeltaAngle(cameraOrbit,heading)) < .1f)
-                cameraOrbit = heading;
+            if (menu.ReduzirMovimento) cameraOrbit = heading;
+            else if (cameraOrbit != heading)
+            {
+                cameraOrbit = Mathf.LerpAngle(cameraOrbit,heading,1-Mathf.Exp(-Time.unscaledDeltaTime*8));
+                if (Mathf.Abs(Mathf.DeltaAngle(cameraOrbit,heading)) < .1f) cameraOrbit = heading;
+            }
             long atual = cars[workshopCar].Build;
             long build = BuildVisualDaOficina(atual, CostaBuildTuning.Change(atual, selectedPart, selectedValue));
             // A textura da GPU pode sumir ao retornar ao aplicativo, mesmo
@@ -126,14 +132,16 @@ namespace CostaLivre
                 proximaRecuperacaoDaOficina = 0f;
             }
             bool redraw = recuperarImagem || lastWorkshopHeading != cameraOrbit ||
-                lastWorkshopPart != selectedPart || lastWorkshopBuild != build;
-            workshopCamera.enabled = redraw;
+                lastWorkshopPart != selectedPart || lastWorkshopBuild != build || ultimoZoomDaOficina != zoomDaOficina;
+            if (redraw) quadroDaOficina = Time.frameCount;
+            workshopCamera.enabled = redraw || Time.frameCount <= quadroDaOficina + 1;
             if (!redraw)
                 return;
             bool styleChanged = float.IsNaN(lastWorkshopHeading) || lastWorkshopBuild != build;
             lastWorkshopHeading = cameraOrbit;
             lastWorkshopPart = selectedPart;
             lastWorkshopBuild = build;
+            ultimoZoomDaOficina = zoomDaOficina;
             Vector3 focus = PreviewSite + (selectedPart switch
             {
                 Part.Exhaust or Part.Wing => new Vector3(0,.65f,-.86f),
@@ -165,6 +173,7 @@ namespace CostaLivre
             }
             else
                 workshopCamera.fieldOfView = 42;
+            if (zoomDaOficina) workshopCamera.fieldOfView = Mathf.Max(22f, workshopCamera.fieldOfView * .76f);
         }
 
         private static void SetWorkshopLayer(Transform node)
@@ -186,10 +195,17 @@ namespace CostaLivre
             bool hd = harbor.PacoteHdAtivo;
             workshopImage = new RenderTexture(hd ? 896 : 496, hd ? 504 : 280, 16) { antiAliasing = 1 };
             proximaRecuperacaoDaOficina = 0f;
-            if (!hd) return;
-            palcoDaVitrineHd = new GameObject("Vitrine HD").transform;
-            palcoDaVitrineHd.SetParent(transform, false);
-            palcoDaVitrineHd.position = PreviewSite;
+            palcoDaVitrineHd=new GameObject(hd?"Vitrine HD":"Vitrine leve").transform;
+            palcoDaVitrineHd.SetParent(transform,false);
+            palcoDaVitrineHd.position=PreviewSite;
+            if(!hd)
+            {
+                // O modelo não fica flutuando na prévia mobile. Só uma
+                // superfície fosca, sem luz/sombra/textura adicional.
+                harbor.MontarPisoDaVitrineLeve(palcoDaVitrineHd);
+                SetWorkshopLayer(palcoDaVitrineHd);
+                return;
+            }
             harbor.MontarPisoDaVitrineHd(palcoDaVitrineHd);
             MontarLuz("Luz suave da vitrine", new(-3f, 4.0f, 2.7f), new(1f, .87f, .70f), 5.7f);
             MontarLuz("Recorte frio da vitrine", new(3.1f, 2.2f, -2.7f), new(.63f, .81f, 1f), 4.7f);
@@ -211,6 +227,7 @@ namespace CostaLivre
 
         private void ReleaseWorkshop()
         {
+            arrastaVitrine=arrastaVitrineMouse=false;
             ReflexoDaVitrineCosta(false);
             if (workshopCamera != null)
             {
@@ -287,7 +304,15 @@ namespace CostaLivre
             }
             if (workshopImage != null)
             {
-                GUI.DrawTexture(new Rect(215, 89, 385, 188), workshopImage, ScaleMode.ScaleToFit);
+                if (workshopImage.IsCreated())
+                    GUI.DrawTexture(new Rect(215, 89, 385, 188), workshopImage, ScaleMode.ScaleToFit);
+                else GUI.Label(new Rect(223, 158, 355, 30), L("Restoring preview…", "Restaurando prévia…"));
+                if (CostaUi.Button(new Rect(219, 93, 120, 31), zoomDaOficina ? L("Zoom out", "Afastar") :
+                    L("Zoom in", "Aproximar"), serviceButton, focusId: 0x3D2204))
+                {
+                    zoomDaOficina = !zoomDaOficina;
+                    UpdateWorkshopCamera();
+                }
                 long atual = vehicle.Build;
                 long previa = CostaBuildTuning.Change(atual, selectedPart, selectedValue);
                 if (PodeCompararVisualDaOficina(atual, previa) &&

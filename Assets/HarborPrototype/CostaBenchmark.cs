@@ -18,10 +18,16 @@ namespace CostaLivre
         private int ultimaJanela;
         private Vector3 posicaoAnterior, posicaoAnteriorP2;
         private Resultado resultado;
+        private Resultado anteriorCompleto;
+        private string comparacaoCurta;
+        private bool comparacaoPt;
+        private NumberFormatInfo formatoComparacao;
         private Task<string> exportacao;
         private string retorno;
         private string resumo;
-        private NumberFormatInfo formatoDoResumo;
+        private string detalhe;
+        private bool idiomaDoDetalhe;
+        private NumberFormatInfo formatoDoResumo, formatoDoDetalhe;
         private ProfilerRecorder drawCalls, gcBytes, memoriaDoProcesso, memoriaGrafica, heapGerenciado;
         private long totalDesenhos, totalGc;
         private int amostrasDesenhos, amostrasGc;
@@ -32,6 +38,7 @@ namespace CostaLivre
                 if (exportacao?.IsCompleted == true)
                 {
                     retorno = exportacao.Status == TaskStatus.RanToCompletion ? exportacao.Result : "";
+                    _ = exportacao.Exception;
                     exportacao = null;
                 }
                 return retorno;
@@ -88,7 +95,10 @@ namespace CostaLivre
         {
             public string versao, momentoUtc, plataforma, gpu, api, cpu, unity, sessao, buildGuid;
             public int formato = 2;
-            public int perfilPorTrecho = 1;
+            public bool completa;
+            public string estado;
+            public double segundosMedidos;
+            public int perfilPorTrecho = 2; // inclui contagens de quadros dentro do alvo e de 60 FPS
             public int perfilDeMemoria = 1;
             public int perfilDaDupla = 1;
             // Estimativa da Unity; não mede VRAM física dedicada.
@@ -165,7 +175,7 @@ namespace CostaLivre
                 // O resultado é imutável até Armar. Não formatar de novo a cada
                 // evento IMGUI, exceto se a cultura mudou ou permite alteração.
                 var formato = NumberFormatInfo.CurrentInfo;
-                if (!ReferenceEquals(formatoDoResumo, formato))
+                if (resumo == null || !ReferenceEquals(formatoDoResumo, formato))
                 {
                     resumo = $"{resultado.fpsMedio:0.0} FPS · P99 {resultado.p99Ms:0.0} ms · n={resultado.amostras}";
                     formatoDoResumo = formato.IsReadOnly ? formato : null;
@@ -173,7 +183,86 @@ namespace CostaLivre
                 return resumo;
             }
         }
-        internal bool PodeExportar => Estado == Etapa.Resultado && exportacao == null;
+        internal string DetalheDaMedicao(bool portugues)
+        {
+            if (resultado == null || Estado is not (Etapa.Resultado or Etapa.Interrompido)) return "";
+            var formato = NumberFormatInfo.CurrentInfo;
+            if (detalhe == null || idiomaDoDetalhe != portugues || !ReferenceEquals(formatoDoDetalhe, formato))
+            {
+                idiomaDoDetalhe = portugues;
+                var atrasos = resultado.atrasos;
+                string janela = resultado.completa ? $"{resultado.fpsMedio:0.0} FPS · P99 {resultado.p99Ms:0.#} ms" :
+                    portugues ? $"Parcial {resultado.segundosMedidos:0.0}s" : $"Partial {resultado.segundosMedidos:0.0}s";
+                detalhe = portugues
+                    ? $"{janela} · ≥50 ms: {atrasos.acima50ms} · pico {atrasos.picoMs:0.#} ms"
+                    : $"{janela} · ≥50 ms: {atrasos.acima50ms} · peak {atrasos.picoMs:0.#} ms";
+                formatoDoDetalhe = formato.IsReadOnly ? formato : null;
+            }
+            return detalhe;
+        }
+
+        private static bool MesmoPerfil(Resultado a,Resultado b)=>
+            a!=null&&b!=null&&a.buildGuid==b.buildGuid&&a.versao==b.versao&&
+            a.cpu==b.cpu&&a.gpu==b.gpu&&a.api==b.api&&a.plataforma==b.plataforma&&a.sessao==b.sessao&&
+            a.largura==b.largura&&a.altura==b.altura&&a.preset==b.preset&&a.texturas==b.texturas&&a.sombras==b.sombras&&
+            a.alvoFps==b.alvoFps&&a.escalaSolicitada==b.escalaSolicitada&&a.adaptativo==b.adaptativo&&
+            a.escalaTravada==b.escalaTravada&&a.mundoTravado==b.mundoTravado&&a.extremo==b.extremo&&
+            a.fsrSolicitado==b.fsrSolicitado&&a.distancia==b.distancia&&a.desfoque==b.desfoque&&
+            a.telaDividida==b.telaDividida&&a.ladoALado==b.ladoALado&&
+            a.escalaMin==b.escalaMin&&a.escalaMax==b.escalaMax&&
+            a.percursoP1==b.percursoP1&&a.percursoP2==b.percursoP2;
+
+        private string CompararUltimas(bool pt,bool longa)
+        {
+            if(Estado!=Etapa.Resultado||resultado?.completa!=true||anteriorCompleto?.completa!=true)return "";
+            return CostaExportacaoBenchmark.Comparacao(pt,anteriorCompleto.fpsMedio,resultado.fpsMedio,
+                MesmoPerfil(anteriorCompleto,resultado),longa);
+        }
+        internal string ComparacaoDasMedicoes(bool pt)
+        {
+            var formato=NumberFormatInfo.CurrentInfo;
+            if(comparacaoCurta==null||comparacaoPt!=pt||!ReferenceEquals(formatoComparacao,formato))
+            {
+                comparacaoPt=pt;formatoComparacao=formato.IsReadOnly?formato:null;
+                comparacaoCurta=CompararUltimas(pt,false);
+            }
+            return comparacaoCurta;
+        }
+
+        internal string CaminhoUltimoArquivo => UltimoArquivo is string nome && nome.Length > 0
+            ? Path.Combine(Application.persistentDataPath, "Benchmarks", nome) : null;
+
+        internal bool PodeCopiarResumo=>resultado!=null&&resultado.amostras>0&&
+            (Estado==Etapa.Resultado||Estado==Etapa.Interrompido&&
+                CostaAmostraDesempenho.ParcialExportavel(resultado.amostras,resultado.atrasos));
+        internal bool PodeExportar=>PodeCopiarResumo&&exportacao==null;
+        internal string ResumoCompartilhavel(bool pt)
+        {
+            if(!PodeCopiarResumo)return null;
+            string dados=CostaExportacaoBenchmark.Resumo(pt,resultado.completa,resultado.amostras,resultado.segundosMedidos,
+                resultado.fpsMedio,resultado.fpsPior1,resultado.p95Ms,resultado.p99Ms,resultado.atrasos.acima50ms,
+                resultado.atrasos.picoMs,resultado.versao,resultado.plataforma,resultado.cpu,resultado.gpu,
+                resultado.largura,resultado.altura,resultado.preset,resultado.escalaMin,resultado.escalaMax,
+                resultado.alvoFps,resultado.atrasos.dentroDoAlvo,resultado.atrasos.dentroDe60);
+            string diferenca=CompararUltimas(pt,true);
+            if(string.IsNullOrEmpty(dados))return dados;
+            if(resultado.completa)
+            {
+                double pior=double.PositiveInfinity;int trecho=-1;
+                for(int i=0;i<resultado.trechos.Length;i++)
+                {
+                    var janela=resultado.trechos[i].medicao;
+                    // Não eleger um fragmento curto como pior trecho.
+                    if(janela.tempoMs<750d)continue;
+                    double fps=CostaAmostraDesempenho.FpsDaJanela(janela);
+                    if(fps>0d&&fps<pior){pior=fps;trecho=i;}
+                }
+                if(trecho>=0)
+                    dados+="\n"+(pt?$"Pior janela iniciada aos {trecho}s: {pior:0.0} FPS":
+                        $"Worst window starting at {trecho}s: {pior:0.0} FPS");
+            }
+            return diferenca.Length>0?dados+"\n"+diferenca:dados;
+        }
 
         // O percurso automático empresta uma área exclusiva até o fim da janela.
         // Não a guardamos no resultado: Resumir lê apenas as n amostras novas.
@@ -181,13 +270,15 @@ namespace CostaLivre
         {
             if (areaDoPercurso != null && areaDoPercurso.Length != CostaAmostraDesempenho.Capacidade)
                 throw new ArgumentException("Capacidade de medição inválida.", nameof(areaDoPercurso));
+            if(Estado==Etapa.Resultado&&resultado?.completa==true)anteriorCompleto=resultado;
+            comparacaoCurta=null;formatoComparacao=null;
             SoltarContadores();
             Estado = Etapa.NaFila;
             quadros = areaDoPercurso;
             // O JSON anterior ainda pode terminar de gravar, mas não pertence a esta medição.
             exportacao = null;
-            retorno = resumo = null;
-            formatoDoResumo = null;
+            retorno = resumo = detalhe = null;
+            formatoDoResumo = formatoDoDetalhe = null;
             n = 0;
             resultado = null;
         }
@@ -197,8 +288,19 @@ namespace CostaLivre
             SoltarContadores();
             if (Estado is Etapa.NaFila or Etapa.Aquecendo or Etapa.Gravando)
             {
+                if (Estado == Etapa.Gravando && resultado != null && CostaAmostraDesempenho.ParcialExportavel(n, resultado.atrasos))
+                {
+                    // Interromper após um engasgo conserva as amostras reais,
+                    // sem apresentar um FPS médio como se fossem 30 segundos.
+                    resultado.estado = "interrompido";
+                    resultado.completa = false;
+                    resultado.amostras = n;
+                    resultado.segundosMedidos = resultado.atrasos.tempoMs * .001;
+                    detalhe = resumo = null;
+                    formatoDoResumo = formatoDoDetalhe = null;
+                }
+                else resultado = null;
                 Estado = Etapa.Interrompido;
-                resultado = null;
             }
             quadros = null;
         }
@@ -374,6 +476,9 @@ namespace CostaLivre
             if (!terminou) return;
             var m = CostaAmostraDesempenho.Resumir(quadros, n);
             resultado.amostras = n;
+            resultado.estado = "completo";
+            resultado.completa = true;
+            resultado.segundosMedidos = resultado.atrasos.tempoMs * .001;
             resultado.mediaMs = m.Media;
             resultado.fpsMedio = m.Media > 0 ? 1000 / m.Media : 0;
             resultado.p95Ms = m.P95;
@@ -396,6 +501,7 @@ namespace CostaLivre
             if (amostrasGc > 0) resultado.gcBytesPorQuadro = (double)totalGc / amostrasGc;
             SoltarContadores();
             quadros = null;
+            comparacaoCurta=null;formatoComparacao=null;
             Estado = Etapa.Resultado;
         }
 

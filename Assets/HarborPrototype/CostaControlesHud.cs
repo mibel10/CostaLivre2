@@ -5,6 +5,37 @@ namespace CostaLivre
     // Resposta espacial: a cadência do toque não altera o curso do analógico.
     internal static class CostaControlesHud
     {
+        // Margem externa inclui a legenda inteira e a animação de bob.
+        internal static bool RotuloPodeTocarTela(float x,float y,float largura,float altura,float margemX,float margemY)=>
+            float.IsFinite(x)&&float.IsFinite(y)&&x>=-margemX&&x<=largura+margemX&&
+            y>=-margemY&&y<=altura+margemY;
+
+        internal enum PreviaCamera { Oculta, Solo, Online }
+        // Limite de passeio, não piloto automático. Só reduz o pedal
+        // positivo; não toca no freio, ré, carga de nitro ou direção.
+        internal static int LimiteDePasseioKmh(int indice)=>indice switch
+        {1=>40,2=>60,3=>90,_=>0};
+        internal static float PedalDePasseio(float pedal,float final,int indice,bool nitro)
+        {
+            int kmh=LimiteDePasseioKmh(indice);
+            if(kmh==0||nitro||!(pedal>0f)||!float.IsFinite(pedal)||
+                !float.IsFinite(final)||!(final>0f))return pedal;
+            return Math.Min(pedal,(kmh/3.6f)/final);
+        }
+
+        internal static PreviaCamera ProximaPreviaCamera(PreviaCamera previa) => previa switch
+        {
+            PreviaCamera.Oculta => PreviaCamera.Solo,
+            PreviaCamera.Solo => PreviaCamera.Online,
+            _ => PreviaCamera.Oculta
+        };
+
+        // Só uma sala com chat/PTT precisa reservar a coluna auxiliar.
+        // O modo livre local não sacrifica essa faixa de câmera.
+        internal static bool BloqueioDaColunaSocial(float x, float y, bool canhoto, bool online)
+            => online && float.IsFinite(x) && float.IsFinite(y) && y >= .60f && y <= .93f &&
+                Math.Abs(x - (canhoto ? .714f : .286f)) <= .045f;
+
         internal struct EntradaDeDupla
         {
             internal const int Teclado = -1;
@@ -94,8 +125,48 @@ namespace CostaLivre
             }
         }
 
+        // Dois toques breves na área livre centralizam apenas a câmera
+        // do carro. Deslocamento e duração são medidos, sem gesto automático.
+        internal struct DuploToqueCamera
+        {
+            private bool contato,primeiro,moveu;
+            private int dedo;
+            private double inicio,fimPrimeiro;
+            private float x,y,primeiroX,primeiroY;
+            internal void Cancelar()=>this=default;
+            internal void Comecar(int id,double agora,float px,float py)
+            {
+                if(id<0||!double.IsFinite(agora)||agora<0d||!float.IsFinite(px)||!float.IsFinite(py))
+                {Cancelar();return;}
+                if(contato||primeiro&&(agora<fimPrimeiro||agora-fimPrimeiro>.34d))primeiro=false;
+                contato=true;dedo=id;inicio=agora;x=px;y=py;moveu=false;
+            }
+            internal void Mover(int id,float px,float py)
+            {
+                if(!contato||id!=dedo)return;
+                float dx=px-x,dy=py-y;
+                if(!float.IsFinite(dx)||!float.IsFinite(dy)||dx*dx+dy*dy>.025f*.025f)
+                {moveu=true;primeiro=false;}
+            }
+            internal bool Terminar(int id,double agora,float px,float py)
+            {
+                if(!contato||id!=dedo)return false;
+                Mover(id,px,py);
+                contato=false;
+                if(moveu||!double.IsFinite(agora)||agora<inicio||agora-inicio>.20d)
+                {primeiro=false;return false;}
+                float dx=px-primeiroX,dy=py-primeiroY;
+                if(primeiro&&agora>fimPrimeiro&&agora-fimPrimeiro<=.34d&&dx*dx+dy*dy<=.06f*.06f)
+                {primeiro=false;return true;}
+                primeiro=true;fimPrimeiro=agora;primeiroX=px;primeiroY=py;return false;
+            }
+        }
+
         // Só um novo pressionamento pode abrir a voz. Segurar um botão durante
         // uma pausa/troca de canal, ou arrastar outro dedo, não transfere o gesto.
+        internal static bool DeveMutarMicrofone(bool canal,bool mudo,bool ptt,bool pressionado,bool suspenso)=>
+            !canal||mudo||suspenso||ptt&&!pressionado;
+
         internal struct GestoPtt
         {
             internal bool Capturado { get; private set; }
@@ -138,6 +209,53 @@ namespace CostaLivre
             internal readonly float X, Y, W, H;
             internal CaixaGuia(float x, float y, float w, float h) => (X, Y, W, H) = (x, y, w, h);
         }
+
+        internal struct PausaDeAtividade
+        {
+            private float anterior;
+            internal bool Ativa { get; private set; }
+            internal bool Tomar(float escala)
+            {
+                if(Ativa || !float.IsFinite(escala) || escala<=0f) return false;
+                anterior=escala;Ativa=true;return true;
+            }
+            internal float Soltar(float atual)
+            {
+                if(!Ativa) return atual;
+                Ativa=false;return anterior;
+            }
+        }
+
+        internal enum DicaDeGuia { Nenhuma, Usar, Agachar, Mirar, Atirar, Recarregar, Sair, Frear }
+
+        // Máximo três linhas. A saída nunca desaparece no banco de passageiro;
+        // recarga só aparece quando pode agir e agachar volta no contexto a pé.
+        internal static (DicaDeGuia A,DicaDeGuia B,DicaDeGuia C) GuiaDeComandos(
+            bool veiculo,bool piloto,bool arma,bool recarregando,bool vazio,bool recarga,bool p2)
+        {
+            if (veiculo)
+            {
+                if (piloto) return (DicaDeGuia.Frear,DicaDeGuia.Sair,DicaDeGuia.Nenhuma);
+                if (!arma || recarregando) return (DicaDeGuia.Sair,DicaDeGuia.Nenhuma,DicaDeGuia.Nenhuma);
+                return (DicaDeGuia.Sair,DicaDeGuia.Mirar,vazio ? DicaDeGuia.Recarregar : DicaDeGuia.Atirar);
+            }
+            var util=p2 ? DicaDeGuia.Usar : DicaDeGuia.Agachar;
+            if (!arma || recarregando) return (DicaDeGuia.Usar,p2?DicaDeGuia.Nenhuma:util,DicaDeGuia.Nenhuma);
+            if (vazio) return (DicaDeGuia.Recarregar,DicaDeGuia.Mirar,util);
+            return (DicaDeGuia.Mirar,DicaDeGuia.Atirar,recarga?DicaDeGuia.Recarregar:util);
+        }
+
+        internal static CaixaGuia PainelDeMinijogo(CaixaGuia area,float escala,bool basquete,bool pesca)
+        {
+            float w=Math.Min(area.W*.96f,Math.Max(360f*escala,area.W*.50f));
+            float h=basquete ? Math.Min(area.H*.52f,Math.Max(112f,176f*escala)):
+                Math.Min(area.H*.90f,Math.Max(184f,(pesca?272f:230f)*escala));
+            float y=basquete ? area.Y+area.H-h : area.Y+(area.H-h)*.5f;
+            return new CaixaGuia(area.X+(area.W-w)*.5f,y,w,h);
+        }
+
+        internal static CaixaGuia FaixaDeMinijogo(CaixaGuia p,float x,float y,float w,float h) =>
+            new(p.X+p.W*x,p.Y+p.H*y,p.W*w,p.H*h);
 
         // Procure junto à borda, avançando para dentro apenas se isso evitar
         // subir muito. Cada salto vertical vai direto à borda de um obstáculo.
@@ -182,6 +300,19 @@ namespace CostaLivre
             return float.IsFinite(menorCusto);
         }
 
+        internal static (float X, float Y) EntradaFinita(float x, float y) =>
+            float.IsFinite(x) && float.IsFinite(y) ? (x,y) : default;
+
+        // Uma amostra deslocada por troca de dispositivo/orientação pode
+        // saltar para fora de toda a tela. Não converta isso em um giro.
+        // Aceita o percurso legítimo inteiro do dedo, mesmo em um único quadro.
+        internal static float GanhoDeCameraValido(float valor,float reserva=1f)=>
+            Math.Clamp(float.IsFinite(valor)?valor:float.IsFinite(reserva)?reserva:1f,.35f,2.1f);
+
+        internal static (float X,float Y) DeltaDeToque(float x,float y,float largura,float altura) =>
+            largura>0f && altura>0f && float.IsFinite(largura) && float.IsFinite(altura) &&
+            Math.Abs(x)<=2f*largura && Math.Abs(y)<=2f*altura ? EntradaFinita(x,y) : default;
+
         internal static (float X, float Y) CurvaAPe(float x, float y, float zona, float curva)
         {
             if (!float.IsFinite(x) || !float.IsFinite(y)) return default;
@@ -193,6 +324,8 @@ namespace CostaLivre
             float forca = t * (1f - curva + curva * t);
             return (x / distancia * forca, y / distancia * forca);
         }
+
+        internal static float EspelharCentro(float x) => 1f - x;
 
         internal struct AmostraAnalogica
         {
@@ -324,6 +457,26 @@ namespace CostaLivre
             float inicio = altura * (campanha ? .36f : .445f);
             if (android && !campanha) inicio = fim - linhas * passo;
             return (x, Math.Max(minimo, Math.Min(inicio, fim - linhas * passo)), w, passo);
+        }
+
+        internal struct ConfirmacaoEncerrarLazer
+        {
+            private int alvo, slot;
+            private double inicio;
+            internal bool Pendente(int atual, int perfil, double agora) =>
+                atual > 0 && alvo == atual && slot == perfil && double.IsFinite(agora) &&
+                agora >= inicio && agora - inicio <= 4d;
+
+            internal bool Pressionar(int atual, int perfil, double agora)
+            {
+                bool valido = atual > 0 && (atual & (atual - 1)) == 0 && perfil >= 0 && double.IsFinite(agora);
+                if (!valido) { this = default; return false; }
+                if (Pendente(atual, perfil, agora)) { this = default; return true; }
+                alvo = atual; slot = perfil; inicio = agora;
+                return false;
+            }
+
+            internal void Limpar() => this = default;
         }
 
         internal readonly struct FolhaDePausa

@@ -51,6 +51,12 @@ namespace CostaLivre
                 new(-32.25f, 0, 537), new(-32.25f, 0, 506), new(-49, 0, 497.25f), new(-81, 0, 497.25f))
         };
 
+        internal static int? DiferencaParcial(int atual, int anterior) =>
+            atual is > 0 and <= 100000 && anterior is > 0 and <= 100000 ? atual - anterior : null;
+
+        internal static int DecimosDaParcial(int diferencaMs) =>
+            (int)Math.Round(diferencaMs / 100d, MidpointRounding.AwayFromZero);
+
         internal static bool Valida(int i) => (uint)i < (uint)Pistas.Length;
         internal static bool Aberta(Pista pista, float hora) => !pista.Noturna || hora >= 20f || hora < 5f;
         internal static int QuiosqueProximo(Vector3 ponto)
@@ -82,13 +88,33 @@ namespace CostaLivre
             internal bool Pago { get; private set; }
             internal int Resultado { get; private set; }
             internal int Recompensa { get; private set; }
+            private int[] parciais;
+            private bool medirParciais;
+            internal int Parcial(int portaoMedido) => medirParciais && parciais != null &&
+                (uint)portaoMedido < (uint)portao && (uint)portaoMedido < (uint)parciais.Length
+                ? parciais[portaoMedido] : 0;
+
+            internal int[] CopiarParciaisCompletas()
+            {
+                if (!medirParciais || Estado != Fase.Concluida || parciais == null ||
+                    portao != parciais.Length || parciais[^1] != Resultado) return null;
+                int anterior = 0;
+                foreach (int tempo in parciais)
+                {
+                    if (tempo <= 0 || tempo < anterior) return null;
+                    anterior = tempo;
+                }
+                return (int[])parciais.Clone();
+            }
+
             private int portao, combo;
             private float ate, sinal, anteriorEm, foraDesde, deslizeEm, deslizeDist, pontos, dano;
             private Vector3 anterior;
 
-            internal bool Iniciar(int id, int carro, Vector3 pos, float agora, float hora)
+            internal bool Iniciar(int id, int carro, Vector3 pos, float agora, float hora, bool registrarParciais = false)
             {
                 if (Ativa || PagamentoPendente || !Valida(id) || carro < 0 ||
+                    !float.IsFinite(agora) || agora < 0f || !float.IsFinite(hora) ||
                     !Perto(pos, Pistas[id].Quiosque, 6.1f) || !Aberta(Pistas[id], hora))
                     return false;
                 Id = id;
@@ -97,6 +123,13 @@ namespace CostaLivre
                 Falha = Motivo.Nenhum;
                 Pago = false;
                 Resultado = Recompensa = portao = combo = 0;
+                medirParciais = registrarParciais && Pistas[id].Modo == Modalidade.Rua;
+                if (medirParciais)
+                {
+                    int total = Pistas[id].Portoes.Length;
+                    if (parciais == null || parciais.Length != total) parciais = new int[total];
+                    else Array.Clear(parciais, 0, parciais.Length);
+                }
                 foraDesde = deslizeEm = -1f;
                 deslizeDist = pontos = dano = 0f;
                 sinal = 0f;
@@ -137,7 +170,14 @@ namespace CostaLivre
                 float danoAtual, float agora, bool freioDeMao = false)
             {
                 if (!Ativa) return;
-                if (!valido || carro != Carro || float.IsNaN(pos.sqrMagnitude) || float.IsInfinity(pos.sqrMagnitude))
+                // Não converter relógio inválido ou regressivo em recorde.
+                if (!float.IsFinite(agora) || agora < anteriorEm)
+                {
+                    Encerrar(Motivo.Tempo);
+                    return;
+                }
+                if (!valido || carro != Carro || !float.IsFinite(pos.sqrMagnitude) ||
+                    !float.IsFinite(rumo) || !float.IsFinite(velocidade) || !float.IsFinite(danoAtual))
                 {
                     Encerrar(Motivo.Carro);
                     return;
@@ -221,10 +261,13 @@ namespace CostaLivre
                     Vector3 sentido = (gate - desde).normalized;
                     if (EmFaixa(anterior, pos, gate, sentido, 6.75f))
                     {
+                        bool chegou = portao + 1 == pista.Portoes.Length;
+                        int tempo = medirParciais || chegou ? Mathf.Max(1, Mathf.RoundToInt((agora - sinal) * 1000f)) : 0;
+                        if (medirParciais) parciais[portao] = tempo;
                         portao++;
-                        if (portao == pista.Portoes.Length)
+                        if (chegou)
                         {
-                            Completar(Mathf.Max(1, Mathf.RoundToInt((agora - sinal) * 1000f)), pista);
+                            Completar(tempo, pista);
                             return;
                         }
                     }
@@ -293,6 +336,7 @@ namespace CostaLivre
 
             internal void Preencher(Vista vista, float agora, int melhor)
             {
+                if (!float.IsFinite(agora) || agora < anteriorEm) agora = anteriorEm;
                 vista.id = Id;
                 vista.f = (int)Estado;
                 vista.g = portao;

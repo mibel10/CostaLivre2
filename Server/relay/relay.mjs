@@ -21,6 +21,10 @@ const claimMaxPerWindow = 6;
 const migrateMs = 12000;
 const ticketWaitMs = 8000;
 const heartbeatMs = 25000;
+// O host anuncia a cada 12 s. Três intervalos deixam tolerância
+// para congelamento transitório, mas não exibem para sempre um jogo
+// congelado cujo socket ainda responde ao ping.
+const listingLeaseMs=36000;
 
 const rooms = new Map();
 const tickets = new Map();
@@ -112,8 +116,10 @@ function untrackIpConnection(ip) {
 
 function publicRoomsPayload() {
     const list = [];
+    const now=performance.now();
     for (const [code, room] of rooms) {
-        if (!room.isPublic || room.migrating || room.host.readyState !== WebSocket.OPEN || room.guests.size >= maxGuests)
+        if (!room.isPublic || room.migrating || room.host.readyState !== WebSocket.OPEN || room.guests.size >= maxGuests ||
+            !Number.isFinite(room.lastMetaAt)||now-room.lastMetaAt>=listingLeaseMs)
             continue;
         list.push({
             code,
@@ -200,6 +206,8 @@ function attachHostHandlers(code, room, host, ip) {
     log('info', 'room_ready', { code, ip, guests: room.guests.size, migrating: false });
 
     host.on('message', (data, binary) => {
+        // Metadados atrasados de um controle substituído nunca reabrem a sala.
+        if (room.host !== host || room.migrating) return;
         if (binary || data.length > 512) {
             log('warn', 'host_bad_message', { code, ip, binary, size: data.length });
             safeTerminate(host);
@@ -242,6 +250,9 @@ function attachHostHandlers(code, room, host, ip) {
             const cap = Number(meta.maxPlayers);
             if (Number.isInteger(cap) && cap >= 2 && cap <= maxGuests + 1)
                 room.maxPlayers = cap;
+            // Só uma atualização válida do controle vigente renova o lease.
+            // A descoberta expira, não o código ou o transporte em andamento.
+            room.lastMetaAt=performance.now();
         } catch {
             log('warn', 'host_meta_invalid_json', { code, ip });
         }
@@ -249,14 +260,19 @@ function attachHostHandlers(code, room, host, ip) {
 
     host.on('close', () => {
         if (room.host !== host) return;
-        const hadGuests = room.guests.size > 0;
+        // A conexão ainda à espera de um peer não é uma sessão que possa migrar.
+        // Só um par de transporte realmente formado pode manter o código vivo.
+        const hadGuests = room.migTokens.size > 0;
         // Retém os tokens de migração: os closes dos guests abaixo não podem apagá-los.
         const retainedMigTokens = room.migTokens;
+        // Marcar antes de terminar pares: os callbacks de close são livres
+        // para chegar imediatamente. Não perca os tokens de migração.
+        room.migrating = hadGuests;
+        room.isPublic = false;
         for (const guest of room.guests) safeTerminate(guest);
         room.guests.clear();
         if (hadGuests) {
             room.migTokens = retainedMigTokens || new Set();
-            room.migrating = true;
             room.migrateTimer = setTimeout(() => {
                 if (room.migrating) {
                     if (room.migTokens) room.migTokens.clear();
@@ -289,6 +305,7 @@ function createRoom(host, ip) {
         players: 1,
         maxPlayers: 12,
         migrating: false,
+        lastMetaAt: -Infinity,
         migrateTimer: null
     };
     rooms.set(code, room);
@@ -305,6 +322,15 @@ function claimRoom(code, newHost, ip, token) {
     }
     room.migTokens.delete(token);
     room.migTokens.clear();
+    // Claim não contém metadados do novo host. O anúncio anterior não é
+    // prova de consentimento para anunciar a sala promovida.
+    room.isPublic = false;
+    room.name = 'Santa Luz';
+    room.hostName = 'Jogador';
+    room.players = 1;
+    room.lastMetaAt=-Infinity;
+    room.protocol = 0;
+    room.mode = 0;
     log('info', 'room_claimed', { code, ip });
     attachHostHandlers(code, room, newHost, ip);
 }
@@ -313,7 +339,8 @@ function addGuest(room, guest, ip) {
     const ticket = randomBytes(16).toString('hex');
     const token = randomBytes(16).toString('hex');
     if (!room.migTokens) room.migTokens = new Set();
-    room.migTokens.add(token);
+    // O token é anunciado cedo para manter o protocolo do cliente, mas
+    // só se torna utilizável depois de parear o transporte com o anfitrião.
     guest._migToken = token;
     room.guests.add(guest);
     const waiting = setTimeout(() => {
@@ -322,7 +349,7 @@ function addGuest(room, guest, ip) {
         log('warn', 'ticket_timeout', { ip });
         safeTerminate(guest);
     }, ticketWaitMs);
-    tickets.set(ticket, { guest, waiting, ip });
+    tickets.set(ticket, { guest, waiting, ip, room, host: room.host });
     guest.on('message', rejectEarlyData);
     guest.on('close', () => {
         tickets.delete(ticket);
@@ -359,10 +386,17 @@ function pair(ticket, hostPeer, ip) {
         safeTerminate(hostPeer);
         return;
     }
-    const { guest, waiting } = entry;
+    const { guest, waiting, room, host } = entry;
     tickets.delete(ticket);
     clearTimeout(waiting);
+    if (room.migrating || room.host !== host || host.readyState !== WebSocket.OPEN ||
+        guest.readyState !== WebSocket.OPEN) {
+        safeTerminate(guest);
+        safeTerminate(hostPeer);
+        return;
+    }
     guest.off('message', rejectEarlyData);
+    room.migTokens.add(guest._migToken);
 
     let closed = false;
     const closeBoth = () => {

@@ -84,7 +84,7 @@ namespace CostaLivre
         internal readonly float X, Y, Scale, Width, Height, BodyX, BodyY;
         private static readonly int[] Larguras = { 103, 97, 61, 75, 83, 139 };
 
-        internal FolhaDaOrla(float width, float height, bool compact, bool android, bool xbox, bool pause)
+        internal FolhaDaOrla(float width, float height, bool compact, bool android, bool xbox, bool pause, float extra=0f)
         {
             float left = pause || compact ? 10 : 230;
             float top = pause || !compact ? 10 : android ? 39 : 85;
@@ -96,7 +96,7 @@ namespace CostaLivre
             BodyX = Sidebar ? 202 : 16;
             BodyY = Sidebar ? 77 : DuasLinhas ? 173 : 123;
             Width = BodyX + 604;
-            Height = BodyY + 404;
+            Height = BodyY + 404 + (float.IsFinite(extra)?Math.Clamp(extra,0f,48f):0f);
             Scale = Math.Min(1.28f, Math.Min(w / Width, h / Height));
             X = left + (w - Width * Scale) * .5f;
             Y = top + (h - Height * Scale) * .5f;

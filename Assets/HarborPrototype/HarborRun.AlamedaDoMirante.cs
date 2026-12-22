@@ -7,6 +7,55 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+        private static readonly Vector3[] PontosDosMonumentos =
+            { CostaCity.VisitaDaAlameda(1), CostaCity.VisitaDaAlameda(2) };
+
+        private int MonumentoPerto(Vector3 pos)
+        {
+            int perto = -1;
+            for (int i = 0; i < PontosDosMonumentos.Length; ++i)
+            {
+                Vector3 d = pos - PontosDosMonumentos[i];
+                if (Mathf.Abs(d.y) <= .8f && d.x * d.x + d.z * d.z <= 1.25f * 1.25f)
+                { perto = i; break; }
+            }
+            if (perto < 0 || !ContextoDaAlameda || !grounded || Sliding || rollClock > 0f ||
+                !LazerExclusivoDisponivel() || BecoAtivo || EventoSantaLuzAtivo) return -1;
+            return perto;
+        }
+
+        private string DicaDoMonumento(Vector3 pos, string usar) => MonumentoPerto(pos) < 0 ? "" :
+            textoConducao.Acao(usar, crouching ? L("Route to the other park", "GPS outro parque") :
+                L("Read landmark · Crouch for route", "Ler placa · Agache p/ GPS"));
+
+        private bool UsarMonumento()
+        {
+            int marco = MonumentoPerto(player.transform.position);
+            if (marco < 0) return false;
+            if (!crouching)
+            {
+                ShowWorldNotice(marco == 0
+                    ? L("Salt Astrolabe · Bronze rings evoke the coastal sailors' navigation.",
+                        "Astrolábio do Sal · Anéis de bronze lembram a navegação da costa.")
+                    : L("Sunset Sails · The folded sails celebrate Santa Luz's maritime heritage.",
+                        "Velas do Poente · Velas dobradas celebram a história marítima de Santa Luz."));
+                return true;
+            }
+            if (cityMap == null) return true;
+            var rota = RotaVisualDaPartida(null);
+            if (!CostaConversaDaRua.PodeMarcarDica(true, cityMap.Waypoint.HasValue,
+                rota.Obrigatorio.HasValue, rota.Missao.HasValue))
+            {
+                ShowWorldNotice(L("Current route kept.", "Rota atual mantida."));
+                return true;
+            }
+            int outro = 1 - marco;
+            cityMap.Marcar(PontosDosMonumentos[outro]);
+            ShowWorldNotice(outro == 0 ? L("Salt Astrolabe · Marked on the map.", "Astrolábio do Sal · Marcado no mapa.") :
+                L("Sunset Sails · Marked on the map.", "Velas do Poente · Marcado no mapa."));
+            return true;
+        }
+
         private Transform caminhoDoMirante;
         private float apagarAlamedaEm;
         private CostaLedger.Account contaDaAlameda;

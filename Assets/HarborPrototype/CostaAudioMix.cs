@@ -24,6 +24,37 @@ namespace CostaLivre
     {
         internal enum Canal { Geral, Musica, Veiculos, Personagem, Efeitos, Ambiente, Interface, Dialogo, Radio }
 
+        internal struct FiltroLocal
+        {
+            internal bool Valido { get; private set; }
+            internal float Corte { get; private set; }
+            internal bool Ligado { get; private set; }
+            internal void Ler(float corte, bool ligado) => (Corte, Ligado, Valido) = (corte, ligado, true);
+            internal void Invalidar() => Valido = false;
+
+            internal int Rua(float alvo, float abafamento, float blend)
+            {
+                float novo = Mathf.Lerp(Corte, alvo, blend);
+                int mudancas = 0;
+                if (Mathf.Abs(Corte - novo) > 1f) { Corte = novo; mudancas |= 1; }
+                bool ligar = abafamento > .025f || novo < 19400f;
+                if (Ligado != ligar) { Ligado = ligar; mudancas |= 2; }
+                return mudancas;
+            }
+
+            internal int Chuva(bool ativo, float alvo, float blend)
+            {
+                int mudancas = 0;
+                if (ativo)
+                {
+                    float novo = Ligado ? Mathf.Lerp(Corte, alvo, blend) : alvo;
+                    if (!Ligado || novo != Corte) { Corte = novo; mudancas |= 1; }
+                }
+                if (Ligado != ativo) { Ligado = ativo; mudancas |= 2; }
+                return mudancas;
+            }
+        }
+
         private static readonly string[] Nomes =
             { "Master", "Music", "Vehicles", "Character", "Effects", "Ambience", "Interface", "Dialogue", "Radio" };
         private static readonly string[] Preferencias =

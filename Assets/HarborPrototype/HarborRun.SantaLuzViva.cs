@@ -34,7 +34,7 @@ namespace CostaLivre
         private bool OutroTrabalhoSantaLuzAtivo => TemProfissaoAtiva || RachaEmCurso || FreteAtivo ||
             MareAltaLocalEmAndamento ||
             AberturaAtiva || harborJob || jobs.InProgress || encounter.Active || chamado.Ativo ||
-            circuitoDoMorro31.Ativo || bandejaDoMorro.Ativa || MissaoCriada23Ativa || CorridaCriada23Ativa || ceu22.Ativo || boliche22.Ativo ||
+            !LazerExclusivoDisponivel() || MissaoCriada23Ativa || CorridaCriada23Ativa ||
             football != null || minigames?.BlocksWorld == true || CheckpointDaTemporada.HasValue ||
             CheckpointDaProva.HasValue || ParkourActive;
 
@@ -124,7 +124,7 @@ namespace CostaLivre
 
         private bool UsarEventoSantaLuz()
         {
-            if (cenografiaSantaLuz == null || !PodeEventoSantaLuz) return false;
+            if (cenografiaSantaLuz == null || !PodeEventoSantaLuz || BecoAtivo) return false;
             Regras.Ponto p = LocalSantaLuz(LocalDaProvaSantaLuz);
             bool aPe = APeSantaLuz, dirige = DirigeSantaLuz;
             float velocidade = car?.SignedSpeed ?? 0f;
@@ -187,7 +187,7 @@ namespace CostaLivre
 
         private string DicaEventoSantaLuz(string usar)
         {
-            if (cenografiaSantaLuz == null || !PodeEventoSantaLuz) return "";
+            if (cenografiaSantaLuz == null || !PodeEventoSantaLuz || BecoAtivo) return "";
             var p = LocalSantaLuz(LocalDaProvaSantaLuz);
             if (EventoSantaLuzAtivo && provaSantaLuz.Pagamento) return "";
             TipoSantaLuzEvento tipo = EventoSantaLuzAtivo ? provaSantaLuz.Tipo : agendaSantaLuz;

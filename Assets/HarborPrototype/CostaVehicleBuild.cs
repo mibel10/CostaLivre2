@@ -101,6 +101,8 @@ namespace CostaLivre
         {
             if (!customizable || build == appliedBuild)
                 return;
+            // Os acabamentos novos são a base restaurável do destroço.
+            if(Wrecked)RestaurarPinturaDaAvaria();
             int paint = Option(build,BuildPart.Paint);
             int rgb = Option(build,BuildPart.Color);
             Color bodyColor = CorDaCarroceria(build,acabamentoPerto && workshopArt.VernizVeicularDisponivel);
@@ -130,7 +132,7 @@ namespace CostaLivre
                         });
                         // Na prévia a hora não muda. Escreva a emissão nova no mesmo
                         // bloco da lente antes de trocar o código de montagem.
-                        AplicarLuzNaLente(paintBlock, mesh, false, CostaLuzDetalhe.TomDoFarol(level).Emissao);
+                        AplicarLuzNaLente(paintBlock, mesh.localPosition.x, false, CostaLuzDetalhe.TomDoFarol(level).Emissao);
                         break;
                     case BuildPart.Mirrors: mesh.localScale = target.Scale * (1 + level*.11f); break;
                     case BuildPart.Volante:
@@ -239,13 +241,17 @@ namespace CostaLivre
             AplicarNeonDaOficina(Option(build, BuildPart.Underglow));
             // Pintar ou instalar outra peça não descarrega a turbina ativa.
             turbina.Reconfigurar(Option(build, BuildPart.Engine));
+            int farolAnterior = NivelDoFarol;
             appliedBuild = build;
             SincronizarEsculturaHd();
+            if (farolAnterior != NivelDoFarol && estadoEscultura == null)
+                AtualizarFarois();
             DefinirAcabamentoDePerto(workshopArt,acabamentoPerto);
             multiplicadorPneu = 1f + Option(build, BuildPart.Tires) * .028f;
             ApoiarPneus(0f);
             AtualizarLuzPainel();
             AtualizarEscalaDosParaChoques();
+            if(Wrecked)AplicarFuligemDaAvaria();
         }
 
         internal float BrakePower => BrakePowerForBuild(appliedBuild);

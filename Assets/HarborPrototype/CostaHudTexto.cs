@@ -50,7 +50,7 @@ namespace CostaLivre
             if (string.IsNullOrEmpty(text)) return TipoAviso.Info;
             bool Tem(string part) => text.IndexOf(part, System.StringComparison.OrdinalIgnoreCase) >= 0;
             if (Tem("não foi possível") || Tem("not enough") || Tem("insuficiente") ||
-                Tem("could not") || Tem("couldn't") || Tem("failed") || Tem("falhou") || Tem("explodiu") || Tem("exploded"))
+                Tem("could not") || Tem("couldn't") || Tem("failed") || Tem("falhou") || Tem("explodiu") || Tem("exploded") || Tem("pegando fogo") || Tem("car on fire"))
                 return TipoAviso.Erro;
             if (Tem("completed") || Tem("concluí") || Tem("unlocked") || Tem("desbloque") ||
                 Tem("police evaded") || Tem("polícia despistada") || Tem("recompensa recebida") || Tem("reward received"))

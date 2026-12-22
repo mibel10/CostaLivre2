@@ -88,12 +88,26 @@ namespace CostaLivre
             };
         }
 
+        private static readonly Color32[] CoresDaCapa =
+        {
+            new(217,166,31,255), new(32,110,127,255), new(173,66,40,255),
+            new(58,77,105,255), new(132,156,87,255)
+        };
+
+        internal void VestirCapaDeChuva(Renderer costas, Renderer capuz, int tom)
+        {
+            Color cor = CoresDaCapa[tom];
+            costas.sharedMaterial = SolidMaterial(cor, Finish.Tecido);
+            // O capuz recolhido destaca a costura e separa as formas.
+            capuz.sharedMaterial = SolidMaterial(new Color(cor.r*.78f,cor.g*.78f,cor.b*.78f), Finish.Tecido);
+        }
+
         internal void VestirMorador(SilhuetaDeRua visual, int id)
         {
             if (visual == null) return;
             int estilo = CostaPessoasDaRua.Cabelo(id);
             var paleta = estilo is < 7 or >= 12 ? TonsDeCabelo : TonsDeLona;
-            var cor = paleta[(int)(CostaCitizenRules.Hash(id) % (uint)paleta.Length)];
+            var cor = paleta[CostaPessoasDaRua.TomPorPerfil(id, paleta.Length, 17)];
             Mesh malha = MalhaDoAtelie("Moradores", Silhuetas[estilo]);
             visual.Forma.sharedMesh = malha;
             visual.Cor.sharedMaterial = malha == null ? null : SolidMaterial(cor, Finish.Tecido);
@@ -101,7 +115,7 @@ namespace CostaLivre
 
             var traje = ConsultarAtelie(Application.isMobilePlatform ? "TrajesRuaLeve" : "TrajesRua",
                 TrajePorPerfil(id));
-            Color tecido = TonsDeLona[(int)(CostaCitizenRules.Hash(id + 71) % (uint)TonsDeLona.Length)];
+            Color tecido = TonsDeLona[CostaPessoasDaRua.TomPorPerfil(id, TonsDeLona.Length, 71)];
             for (int i = 0; i < visual.Tecido.Length; i++)
             {
                 var superficie = visual.Tecido[i];

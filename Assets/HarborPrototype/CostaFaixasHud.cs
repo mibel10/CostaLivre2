@@ -61,6 +61,13 @@ namespace CostaLivre
             return fim + (procurado ? 27f : 8f);
         }
 
+        internal static float TopoCartaoLocal(float fundo, float alturaVista, float alturaCartao)
+        {
+            float teto = fundo - alturaVista + 6f;
+            float limite = Math.Max(teto, fundo - alturaCartao - 6f);
+            return Math.Clamp(fundo - alturaVista * .23f, teto, limite);
+        }
+
         // Se há pouco espaço, a orientação de curva é a primeira a ceder.
         // A mensagem de interação nunca perde o lugar para uma dica de rota.
         internal static bool CabeCurva(float y, float limite, float alturaObjetivo,
@@ -81,10 +88,21 @@ namespace CostaLivre
             private string atual, pendente, ultimaEntrada;
             private double ate, pendenteAte;
             private int prioridadeAtual, prioridadePendente;
+            private bool urgente;
 
-            internal string Apresentar(string entrada, int prioridade, double agora)
+            internal string Apresentar(string entrada, int prioridade, double agora, bool imediato = false)
             {
                 entrada ??= "";
+                // Relógios críticos (incêndio no carro ocupado) não são
+                // recados comuns: mostrar a amostra atual em vez de atrasar
+                // segundos na fila e não conservar aviso depois de sair.
+                if (imediato)
+                {
+                    this = default;
+                    urgente = true;
+                    return entrada;
+                }
+                if (urgente) this = default;
                 if (pendente != null && agora >= pendenteAte) pendente = null;
                 bool mudou = !string.Equals(ultimaEntrada, entrada, StringComparison.Ordinal);
                 ultimaEntrada = entrada;

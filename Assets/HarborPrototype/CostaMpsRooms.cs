@@ -35,12 +35,13 @@ namespace CostaLivre
             new(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
                 VisibilityPropertyOptions.Public);
 
-        internal static async Task AtualizarPulso(IHostSession session)
+        internal static async Task AtualizarPulso(IHostSession session, bool disponivel = true)
         {
             try
             {
                 if (session?.IsHost != true) return;
-                session.SetProperties(new Dictionary<string, SessionProperty> { [HostPulseProperty] = PulsoAtual() });
+                session.SetProperties(new Dictionary<string, SessionProperty> {
+                    [HostPulseProperty] = disponivel ? PulsoAtual() : new SessionProperty("0", VisibilityPropertyOptions.Public) });
                 await session.SavePropertiesAsync();
             }
             catch (Exception)
@@ -49,19 +50,26 @@ namespace CostaLivre
             }
         }
 
-        internal static async Task EncerrarAnfitriao(IHostSession session)
+        // Transições rápidas de pause/retomar não deixam o último save do
+        // pulso correr na frente de um pedido mais antigo.
+        internal static async Task PulsoApos(Task anterior, IHostSession session, bool disponivel)
         {
-            if (session == null) return;
-            try
+            if (anterior != null)
+                try { await anterior; } catch (Exception) { }
+            await AtualizarPulso(session, disponivel);
+        }
+
+        internal static Task EncerrarAnfitriao(IHostSession session)=>EncerrarAnfitriao(session,null);
+
+        internal static Task EncerrarAnfitriao(IHostSession session,Task pulso)
+        {
+            if(session==null)return Task.CompletedTask;
+            return CostaPosseDaSala.EncerrarAnuncio(pulso,async()=>
             {
-                // LeaveAsync por si só pode promover outro membro no MPS, mas o jogo não migra esse host.
-                if (session.IsHost) { await session.DeleteAsync(); return; }
-            }
-            catch (Exception)
-            {
-                // O pulso público de Costa Livre deixa de ser renovado mesmo se o serviço falhar.
-            }
-            await Leave(session);
+                if(!session.IsHost)return false;
+                await session.DeleteAsync();
+                return true;
+            },()=>AtualizarPulso(session,false),()=>Leave(session));
         }
 
         private static readonly SemaphoreSlim initialization = new(1, 1);

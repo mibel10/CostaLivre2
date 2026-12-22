@@ -246,7 +246,7 @@ namespace CostaLivre
             art.BatchDecoration(p+new Vector3(0,.176f,-.35f),new(.41f,.079f,.021f),Marinho,fine:true);
             int colunas = RuaLeve ? 3 : 4;
             for(int f=0;f<colunas;f++)
-                art.BatchDecoration(p + new Vector3((f-(colunas-1)*.5f)*.208f,.33f, f%2==0 ? -.107f : .092f),
+                art.FrutaDaFeira(p + new Vector3((f-(colunas-1)*.5f)*.208f,.33f, f%2==0 ? -.107f : .092f),
                     new(.185f,.192f,.19f),produto);
         }
 

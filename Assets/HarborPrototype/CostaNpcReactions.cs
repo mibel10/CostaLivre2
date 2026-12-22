@@ -594,6 +594,7 @@ namespace CostaLivre
             // Death, launch, recovery, active intimidation and police calls retain full rate.
             if (staggerTimer <= 0f && recoverTimer <= 0f && Intimidation <= 0f
                 && Surrender == SurrenderState.None && sharedEffects != null
+                && ((Time.frameCount + scheduleBias) & 7) != 0
                 && sharedEffects.WorldAudio.TryGetListener(out Vector3 listener))
             {
                 float distanceSquared = (transform.position - listener).sqrMagnitude;

@@ -887,6 +887,18 @@ namespace CostaLivre
                 cortarDetalhe: Extreme || PressaoGrafica > 0);
         }
 
+        private CostaFotografia.Estilo estiloDaFoto;
+        internal bool PodeEstiloDaFoto=>volume!=null&&cameraData!=null&&cameraData.renderPostProcessing&&worldHour.HasValue;
+        internal bool MudarEstiloDaFoto(CostaFotografia.Estilo estilo)
+        {
+            if((uint)estilo>3u)estilo=CostaFotografia.Estilo.Natural;
+            if(estilo!=CostaFotografia.Estilo.Natural&&!PodeEstiloDaFoto)return false;
+            if(estiloDaFoto==estilo)return true;
+            estiloDaFoto=estilo;
+            if(volume!=null&&cameraData!=null)ApplyWeatherVolume(worldHour);
+            return true;
+        }
+
         private void ApplyWeatherVolume(float? hour)
         {
             ultimoReduzirClaroes = CostaTvSettings.ReduzirClaroes;
@@ -937,11 +949,12 @@ namespace CostaLivre
             weatherBloom.clamp.Override(4.6f);
             weatherBloom.highQualityFiltering.Override(cor.FiltragemFina);
             weatherBloom.maxIterations.Override(cor.FiltragemFina ? 4 : 2);
-            weatherColor.contrast.Override(cor.Contraste);
-            weatherColor.saturation.Override(cor.Saturacao);
+            var estilo=CostaFotografia.CorDoEstilo(estiloDaFoto,cor.Contraste,cor.Saturacao,cor.Temperatura,cor.Matiz);
+            weatherColor.contrast.Override(estilo.Contraste);
+            weatherColor.saturation.Override(estilo.Saturacao);
             weatherColor.colorFilter.Override(Color.white);
-            balancoDeBranco.temperature.Override(cor.Temperatura);
-            balancoDeBranco.tint.Override(cor.Matiz);
+            balancoDeBranco.temperature.Override(estilo.Temperatura);
+            balancoDeBranco.tint.Override(estilo.Matiz);
             tonsDaCosta.shadows.Override(cor.Sombras);
             tonsDaCosta.highlights.Override(cor.Luzes);
             tonsDaCosta.balance.Override(cor.Balanco);

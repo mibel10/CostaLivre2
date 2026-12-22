@@ -7,6 +7,19 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private Circuito circuitoDoMorro31;
+        private CostaCronometroDoMorro cronometroDoMorro31;
+        private CostaLedger.Account contaDoCronometro31;
+        private int slotDoCronometro31=-1;
+
+        private bool DonoDoCronometro31=>ReferenceEquals(contaDoCronometro31,jobs?.Account)&&
+            contaDoCronometro31!=null&&slotDoCronometro31==CostaSlots.Atual;
+        private void PrepararCronometro31()
+        {
+            if(DonoDoCronometro31)return;
+            cronometroDoMorro31=default;
+            contaDoCronometro31=jobs?.Account;slotDoCronometro31=CostaSlots.Atual;
+        }
+
 
         private Vector3? AlvoDoCircuito31 => circuitoDoMorro31.Ativo ? MarcoDoCircuito31(circuitoDoMorro31.Proximo) : null;
 
@@ -26,7 +39,7 @@ namespace CostaLivre
         private static bool PertoMarcoCircuito31(int indice, Vector3 pos) =>
             Circuito.Perto(indice, pos.x, pos.y, pos.z);
 
-        private bool PodeUsarCircuito31 => Lazer22Livre && !ceu22.Ativo && !boliche22.Ativo &&
+        private bool PodeUsarCircuito31 => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Circuito) && !BecoAtivo && !EventoSantaLuzAtivo && !ceu22.Ativo && !boliche22.Ativo &&
             !AberturaAtiva && !pursuit && wantedLevel == 0 && car == null && grounded &&
             rollClock <= 0f && !Sliding;
 
@@ -34,7 +47,7 @@ namespace CostaLivre
         {
             if (!circuitoDoMorro31.Ativo) return;
             // Abrir mapa ou pausa não perde carimbos; troca de contexto, sim.
-            if (!IsSinglePlayer || !CampanhaPrincipalPausada || CenaLocalIsolada ||
+            if (!DonoDoCronometro31 || !IsSinglePlayer || !CampanhaPrincipalPausada || CenaLocalIsolada ||
                 !enteredRun || secondPlayer != null || deathScreen.BlocksGameplay ||
                 trocandoSlot || worldLoadFailed || pursuit || wantedLevel > 0 ||
                 car != null || TemProfissaoAtiva || RachaEmCurso || FreteAtivo ||
@@ -44,14 +57,18 @@ namespace CostaLivre
                 CheckpointDaTemporada.HasValue || CheckpointDaProva.HasValue ||
                 (player.transform.position - MarcoDoCircuito31(0)).sqrMagnitude > 105f * 105f)
             {
-                circuitoDoMorro31.Cancelar();
+                circuitoDoMorro31.Cancelar();cronometroDoMorro31.Cancelar();
                 ShowWorldNotice(L("Hill walk ended.", "Circuito do Morro encerrado."));
+                return;
             }
+            cronometroDoMorro31.Avancar(Time.unscaledDeltaTime,Lazer22Livre&&!photoActive&&Application.isFocused&&Time.timeScale>0f);
         }
 
         private bool UsarCircuito31()
         {
             if (!PodeUsarCircuito31) return false;
+            if(circuitoDoMorro31.Ativo&&!DonoDoCronometro31){circuitoDoMorro31.Cancelar();cronometroDoMorro31.Cancelar();}
+            PrepararCronometro31();
             Vector3 pos = player.transform.position;
             if (!PertoMarcoCircuito31(0, pos) &&
                 (!circuitoDoMorro31.Ativo || !PertoMarcoCircuito31(circuitoDoMorro31.Proximo, pos)))
@@ -59,6 +76,7 @@ namespace CostaLivre
             switch (circuitoDoMorro31.Usar(pos.x, pos.y, pos.z, GuardarCircuito31))
             {
                 case Circuito.Resultado.Iniciou:
+                    cronometroDoMorro31.Iniciar();
                     ShowWorldNotice(L("Hill walk started · Visit the square", "Circuito do Morro iniciado · Vá até a praça"));
                     return true;
                 case Circuito.Resultado.Carimbou:
@@ -70,6 +88,7 @@ namespace CostaLivre
                     return true;
                 }
                 case Circuito.Resultado.Cancelou:
+                    cronometroDoMorro31.Cancelar();
                     ShowWorldNotice(L("Hill walk cancelled.", "Circuito do Morro cancelado."));
                     return true;
                 case Circuito.Resultado.Concluiu:
@@ -81,8 +100,20 @@ namespace CostaLivre
             }
         }
 
-        private bool GuardarCircuito31() => TryRewardWorldActivity(Circuito.Recompensa,
-            L($"Hill walk completed · +${Circuito.Recompensa}", $"Circuito do Morro concluído · +${Circuito.Recompensa}"));
+        private bool GuardarCircuito31()
+        {
+            if(circuitoDoMorro31.Ativo&&!DonoDoCronometro31)return false;
+            bool registrar=DonoDoCronometro31&&cronometroDoMorro31.Registravel;
+            string mensagem=L($"Hill walk completed · +${Circuito.Recompensa}", $"Circuito do Morro concluído · +${Circuito.Recompensa}");
+            if(registrar)
+            {
+                string tempo=$"{cronometroDoMorro31.Tempo:0.0}s";
+                mensagem+=cronometroDoMorro31.NovoRecorde?L($" · Best {tempo}",$" · Recorde {tempo}"):" · "+tempo;
+            }
+            if(!TryRewardWorldActivity(Circuito.Recompensa,mensagem))return false;
+            if(registrar)cronometroDoMorro31.Confirmar();else cronometroDoMorro31.Cancelar();
+            return true;
+        }
 
         private string DicaCircuito31(Vector3 pos, string usar)
         {
@@ -116,11 +147,22 @@ namespace CostaLivre
         }
 #endif
 
+        private string textoDoCircuito31;
+        private int etapaDoCircuitoHud,segundoDoCircuitoHud;
+        private bool idiomaDoCircuitoHud;
         private string StatusCircuito31()
         {
-            int etapa = circuitoDoMorro31.Proximo;
-            return L($"Hill walk · {etapa}/{Circuito.Total} · {NomeMarcoCircuito31(etapa)}",
-                $"Circuito do Morro · {etapa}/{Circuito.Total} · {NomeMarcoCircuito31(etapa)}");
+            int etapa=circuitoDoMorro31.Proximo;
+            int segundo=DonoDoCronometro31&&cronometroDoMorro31.Marcando?(int)cronometroDoMorro31.Tempo:-1;
+            if(textoDoCircuito31==null||etapaDoCircuitoHud!=etapa||segundoDoCircuitoHud!=segundo||idiomaDoCircuitoHud!=Portuguese)
+            {
+                etapaDoCircuitoHud=etapa;segundoDoCircuitoHud=segundo;idiomaDoCircuitoHud=Portuguese;
+                string ponto=NomeMarcoCircuito31(etapa);
+                textoDoCircuito31=L($"Hill walk · {etapa}/{Circuito.Total} · {ponto}",
+                    $"Circuito do Morro · {etapa}/{Circuito.Total} · {ponto}");
+                if(segundo>=0)textoDoCircuito31+=$" · {segundo/60}:{segundo%60:00}";
+            }
+            return textoDoCircuito31;
         }
     }
 }

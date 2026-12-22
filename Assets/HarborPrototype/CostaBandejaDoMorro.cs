@@ -10,9 +10,10 @@ namespace CostaLivre
         private float risco, vxAnterior, vzAnterior;
         private bool agitando, virando;
         internal bool Ativa { get; private set; }
+        internal bool Treino { get; private set; }
         internal int Copos { get; private set; }
         internal float Risco => risco;
-        internal int Gorjeta => Copos switch { 4 => 90, 3 => 65, 2 => 40, 1 => 20, _ => 0 };
+        internal int Gorjeta => Treino ? 0 : Copos switch { 4 => 90, 3 => 65, 2 => 40, 1 => 20, _ => 0 };
 
         internal static (float x, float y, float z) Saida => (-96f, .0f, -32f);
         internal static (float x, float y, float z) Destino =>
@@ -37,9 +38,10 @@ namespace CostaLivre
             return Math.Abs(p.y - y) <= .76f && dx * dx + dz * dz <= raio * raio;
         }
 
-        internal void Iniciar()
+        internal void Iniciar(bool treino = false)
         {
             this = default;
+            Treino = treino;
             Ativa = true;
             Copos = Total;
         }
@@ -87,7 +89,8 @@ namespace CostaLivre
 
         internal bool Entregar(Func<int, bool> creditar)
         {
-            if (!Ativa || Gorjeta <= 0 || creditar == null || !creditar(Gorjeta)) return false;
+            if (!Ativa || Copos <= 0) return false;
+            if (!Treino && (Gorjeta <= 0 || creditar == null || !creditar(Gorjeta))) return false;
             Cancelar();
             return true;
         }

@@ -124,6 +124,42 @@ namespace CostaLivre
             PlayerPrefs.Save();
         }
 
+        private static int CasaMaisProximaDaSede(Vector3 pos, int propriedades)
+        {
+            if (!float.IsFinite(pos.x) || !float.IsFinite(pos.y) || !float.IsFinite(pos.z)) return -1;
+            int escolhida = -1;
+            float melhor = float.PositiveInfinity;
+            for (int i = 0; i < CostaCity.Estate.Length; i++)
+            {
+                if ((propriedades & (1 << i)) == 0) continue;
+                float distancia = (pos - CostaSede.EntradaDoImovel(i)).sqrMagnitude;
+                if (distancia < melhor)
+                {
+                    melhor = distancia;
+                    escolhida = i;
+                }
+            }
+            return escolhida;
+        }
+
+        private int CasaParaMarcarNaSede() =>
+            overlay == FieldOverlay.Sede && ContextoCriativo23 && grounded && !inMenu && !worldLoadFailed &&
+            !photoActive && !pausedForFocus && !aplicativoSuspenso && Application.isFocused &&
+            !pursuit && wantedLevel == 0 && !linha02.Ativa && !BecoAtivo && !EventoSantaLuzAtivo &&
+            jobs?.Account != null && cityMap != null && player != null && TelaDaSede(player.transform.position) == 1
+            ? CasaMaisProximaDaSede(player.transform.position, jobs.Account.properties) : -1;
+
+        private bool MarcarCasaDaSede()
+        {
+            int casa = CasaParaMarcarNaSede();
+            if (casa < 0 || cityMap.Waypoint.HasValue) return false;
+            // Sem mexer no objetivo, no imóvel ou no save: só usa o marcador
+            // normal, até o jogador chegar à entrada ou apagar pelo mapa.
+            cityMap.Marcar(CostaSede.EntradaDoImovel(casa), L($"Home · Villa {casa + 1:00}", $"Minha casa · Vila {casa + 1:00}"));
+            CloseOverlay();
+            return true;
+        }
+
         private void DesenharSede()
         {
             DrawServiceFrame(CostaSede.Nome(ClubeAtual.nome), 430);
@@ -177,11 +213,22 @@ namespace CostaLivre
                     StartSoloFootball();
                 }
             }
+            int casaDaSede = CasaParaMarcarNaSede();
             if (overlay == FieldOverlay.Sede &&
-                CostaUi.Button(new Rect(22, 337, 564, 34), L("Mark the waterfront bar", "Marcar o Boteco da Orla"), serviceButton))
+                CostaUi.Button(new Rect(22, 337, casaDaSede < 0 ? 564 : 274, 34), L("Mark the waterfront bar", "Marcar o Boteco da Orla"), serviceButton))
             {
                 cityMap.MarcarBoteco();
                 CloseOverlay();
+            }
+            if (overlay == FieldOverlay.Sede && casaDaSede >= 0)
+            {
+                bool gpsOcupado = cityMap.Waypoint.HasValue;
+                GUI.enabled = habilitado && !gpsOcupado;
+                if (CostaUi.Button(new Rect(312, 337, 274, 34), gpsOcupado
+                    ? L("Clear GPS to route home", "Limpe o GPS para marcar casa")
+                    : L($"Mark home · Villa {casaDaSede + 1:00}", $"Marcar casa · Vila {casaDaSede + 1:00}"), serviceButton))
+                    MarcarCasaDaSede();
+                GUI.enabled = habilitado;
             }
             if (overlay == FieldOverlay.Sede &&
                 CostaUi.Button(new Rect(22, 381, 564, 34), L("Band rehearsal and concerts", "Ensaio e shows"), serviceButton))

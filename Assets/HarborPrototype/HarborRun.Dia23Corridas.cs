@@ -24,10 +24,11 @@ namespace CostaLivre
             {
                 if (!CorridaCriada23Ativa) return "";
                 var prova = corridaCriada23;
+                string sentido = prova.Invertida ? L("Reverse · ", "Inversa · ") : "";
                 if (prova.Estado == EditorCorridas.Corrida.Resultado.Aguardando)
-                    return L("Custom race · Drive through the start", "Corrida criada · Passe pela largada");
+                    return sentido + L("Custom race · Drive through the start", "Corrida criada · Passe pela largada");
                 int proximo = prova.Indice + 1;
-                return L($"Lap {prova.Volta}/{prova.Voltas} · Gate {proximo}/{prova.Total} · {prova.Tempo:F1}s",
+                return sentido + L($"Lap {prova.Volta}/{prova.Voltas} · Gate {proximo}/{prova.Total} · {prova.Tempo:F1}s",
                     $"Volta {prova.Volta}/{prova.Voltas} · Ponto {proximo}/{prova.Total} · {prova.Tempo:F1}s");
             }
         }
@@ -132,9 +133,24 @@ namespace CostaLivre
             farolCorridaCriada23 = null;
         }
 
+        private void IniciarCorridaDoCriador23(EditorCorridas.Pista pista, bool invertida)
+        {
+            if (overlay != FieldOverlay.Corridas23 || CorridaCriada23Ativa || !PodeCorridaCriada23 ||
+                !(Mathf.Abs(car.SignedSpeed) <= 1f) || pista?.Jogavel != true ||
+                (invertida && leituraCorridas23Bloqueada)) return;
+            corridaCriada23 = new EditorCorridas.Corrida(pista, invertida);
+            veiculoCriadorCorrida23 = car;
+            slotConfirmarLimpeza23 = -1;
+            ShowWorldNotice(invertida
+                ? L("Reverse run · Follow the blue start gate. Saved track unchanged.",
+                    "Corrida inversa · Vá até a largada azul. A pista salva não mudou.")
+                : L("Find the blue start gate. No cash or online stats.", "Encontre a largada azul. Sem dinheiro ou estatísticas online."));
+            CloseOverlay();
+        }
+
         private void DesenharCriadorDeCorridas23()
         {
-            DrawServiceFrame(L("CUSTOM RACES · SOLO", "CORRIDAS CRIADAS · SOLO"), 328, rodape: true);
+            DrawServiceFrame(L("CUSTOM RACES · SOLO", "CORRIDAS CRIADAS · SOLO"), 371, rodape: true);
             bool habilitado = GUI.enabled;
             try
             {
@@ -204,14 +220,7 @@ namespace CostaLivre
                     L("Cancel race", "Cancelar corrida") : L("Drive this track", "Correr nesta pista"), serviceButton, focusId: 0x6B2237))
                 {
                     if (CorridaCriada23Ativa) CancelarCorridaCriada23();
-                    else
-                    {
-                        corridaCriada23 = new EditorCorridas.Corrida(pista);
-                        veiculoCriadorCorrida23 = car;
-                        slotConfirmarLimpeza23 = -1;
-                        ShowWorldNotice(L("Find the blue start gate. No cash or online stats.", "Encontre a largada azul. Sem dinheiro ou estatísticas online."));
-                        CloseOverlay();
-                    }
+                    else IniciarCorridaDoCriador23(pista, invertida: false);
                 }
                 GUI.enabled = editar && pista.Pontos.Count > 0;
                 if (CostaUi.Button(new Rect(312, 223, 284, 41), slotConfirmarLimpeza23 == slotCorridaCriada23 ?
@@ -225,8 +234,13 @@ namespace CostaLivre
                     }
                     else slotConfirmarLimpeza23 = slotCorridaCriada23;
                 }
+                GUI.enabled = habilitado && overlay == FieldOverlay.Corridas23 && !CorridaCriada23Ativa &&
+                    parado && pista.Jogavel && !leituraCorridas23Bloqueada;
+                if (CostaUi.Button(new Rect(20, 272, 277, 37), L("Drive in reverse order", "Correr no sentido inverso"),
+                    serviceButton, focusId: 0x6B2239))
+                    IniciarCorridaDoCriador23(pista, invertida: true);
                 GUI.enabled = habilitado;
-                GUI.Label(new Rect(20, 276, 585, 34), CorridaCriada23Ativa ? StatusCorridaCriada23 : mensagemCorridaCriada23);
+                GUI.Label(new Rect(20, 320, 585, 34), CorridaCriada23Ativa ? StatusCorridaCriada23 : mensagemCorridaCriada23);
             }
             finally
             {

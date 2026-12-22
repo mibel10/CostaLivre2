@@ -94,7 +94,7 @@ namespace CostaLivre
                 ocupante.Pose.revision++;
                 int dano = CostaVehicle.DanoDaEjecao(ej);
                 bool fatal = dano >= ocupante.Pose.health;
-                ApplyFallDamage(ocupante, dano, agora);
+                ApplyFallDamage(ocupante,dano,agora,FonteDanoSala.Ejecao);
                 if (fatal) continue;
                 ocupante.Pose.ejetado = true;
                 ocupante.Pose.standing = false;
@@ -126,7 +126,9 @@ namespace CostaLivre
                 pose.standing = true;
                 pose.moving = pose.running = pose.aiming = pose.crouched = pose.boosting = pose.braking = false;
                 pose.bikeLean = 0;
-                pose.health -= CostaDanoVeicular.DanoAoEvacuar(pose.health);
+                int perda=CostaDanoVeicular.DanoAoEvacuar(pose.health);
+                pose.health-=perda;
+                RegistrarDanoNaSala(ocupante,perda,perda,carro.pos,FonteDanoSala.Evacuacao,agora);
                 pose.revision++;
                 ocupante.LastPose = agora;
             }

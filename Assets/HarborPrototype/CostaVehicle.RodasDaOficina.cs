@@ -261,11 +261,15 @@ namespace CostaLivre
             void Raio(float a, float desvio, float curva, float largura)
             {
                 float raiz = a + desvio, ponta = a + curva;
-                const float fora = .89f, dentro = -.89f;
-                Vector3 a0 = P(fora, .267f, raiz - largura * .8f), b0 = P(fora, .84f, ponta - largura);
-                Vector3 c0 = P(fora, .84f, ponta + largura), d0 = P(fora, .267f, raiz + largura * .8f);
+                // Frente forjada com prato côncavo. O cubo cobre a raiz e
+                // o anel recebe a ponta, sem faces adicionais ou mudar o pneu.
+                float frenteRaiz = nivel==1?.83f:nivel==2?.68f:.58f;
+                const float frentePonta = .89f;
+                Vector3 a0 = P(frenteRaiz, .267f, raiz - largura * .8f), b0 = P(frentePonta, .84f, ponta - largura);
+                Vector3 c0 = P(frentePonta, .84f, ponta + largura), d0 = P(frenteRaiz, .267f, raiz + largura * .8f);
                 Vector3 a1 = a0, b1 = b0, c1 = c0, d1 = d0;
-                a1.x = b1.x = c1.x = d1.x = dentro;
+                a1.x = d1.x = -frenteRaiz;
+                b1.x = c1.x = -frentePonta;
                 Face(a0, b0, c0, d0, Vector3.right);
                 Face(a1, b1, c1, d1, Vector3.left);
                 Vector3 tangente = P(0, 1, (raiz + ponta) * .5f + Mathf.PI * .5f);

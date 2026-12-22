@@ -351,7 +351,7 @@ namespace CostaLivre
                 hazard.SetColor(EmissionColorId, new Color(1f,.05f,.07f) * pulso);
                 sinalDeResgate.SetPropertyBlock(hazard);
             }
-            ambulancia.SetRunningLights(night);
+            ambulancia.SetRunningLightsLevel(nivelDeLuzDaFrota);
             if (resgate == Resgate.EntregaHospitalar)
             {
                 Vector3 porta = CostaInteriorPlan.Hospital.Entrance;

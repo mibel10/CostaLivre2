@@ -88,7 +88,8 @@ namespace CostaLivre
                             break;
                         }
                     if (naTravessia) continue;
-                    art.BatchDecoration(new(x, .029f, z), new(.13f, .007f, 2.1f), tinta);
+                    // A faixa segue a borda que dá acesso aos abrigos, longe da pista.
+                    art.BatchDecoration(new(x + lado * .72f, .029f, z), new(.22f, .007f, 2.1f), tinta);
                     if ((++total & 7) == 0 && fatia.Exhausted)
                     {
                         yield return lado < 0 ? .20f * (z - InicioPasseioRemake) / (FimPasseioRemake - InicioPasseioRemake) :

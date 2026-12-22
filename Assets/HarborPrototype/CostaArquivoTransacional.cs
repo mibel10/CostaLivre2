@@ -21,6 +21,12 @@ namespace CostaLivre
             PublicacaoIndeterminada
         }
 
+        // Não repetir a mesma escrita quando a base ou a publicação ficaram
+        // incertas. Só uma nova leitura (ou correção dos dados) pode decidir.
+        internal static bool ExigeReleitura(Gravacao resultado) => resultado is
+            Gravacao.ConflitoDeBase or Gravacao.LeituraAnteriorInsegura or
+            Gravacao.PublicacaoIndeterminada or Gravacao.LimiteDeRevisao or Gravacao.DadosInvalidos;
+
         private const int Limite = 64 * 1024 * 1024;
         private const int HashSize = 32;
         private const int Header = sizeof(long) + HashSize;

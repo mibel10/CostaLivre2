@@ -63,8 +63,14 @@ namespace CostaLivre
         }
 
         internal void RestoreHealth(int amount) => Health = Mathf.Clamp(Health + amount, 0, MaximumHealth);
-        internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, MaximumHealth);
-        internal void TakeDamage(int amount) => Health = Mathf.Max(0, Health - amount);
+        private CostaUltimoDanoSolo ultimoDano;
+        internal CostaUltimoDanoSolo UltimoDano=>ultimoDano;
+        internal void SetHealth(int value){Health=Mathf.Clamp(value,1,MaximumHealth);ultimoDano.Limpar();}
+        internal void TakeDamage(int amount,FonteDanoSolo fonte=FonteDanoSolo.Desconhecida)
+        {
+            if(amount<=0||Health<=0)return;
+            Health=ultimoDano.Aplicar(Health,amount,fonte,Time.unscaledTimeAsDouble);
+        }
         internal bool Active => jobs.Active >= CostaJobs.OriginalCount && !jobs.RegistroDePremioPendente;
         internal void BuscarAlvoDeMira(ref CostaAssistenciaMira mira)
         {
@@ -91,8 +97,9 @@ namespace CostaLivre
         internal void Reset()
         {
             ClearFleeingDriver();
-            Health = MaximumHealth;
-            CarryingLoot = false;
+            Health=MaximumHealth;
+            ultimoDano.Limpar();
+            CarryingLoot=false;
             // Reconstrução adiada: quem chama pode dese-selecionar o job logo
             // após (morte em contrato faz Select(-1) depois do Reset). Se o job
             // continuar ativo, o próximo Advance reconstrói a cena.
@@ -102,6 +109,7 @@ namespace CostaLivre
 
         internal void SetOnline(bool online)
         {
+            ultimoDano.Limpar();
             root.gameObject.SetActive(!online);
             if (!online)
                 UpdateDriver();
@@ -499,8 +507,8 @@ namespace CostaLivre
                 else
                 {
                     int amount = Mathf.Min(Health, 6);
-                    Health -= amount;
-                    DamageTaken += amount;
+                    TakeDamage(amount,FonteDanoSolo.Contrato);
+                    DamageTaken+=amount;
                     CombatSource = enemy.position + Vector3.up;
                 }
             }

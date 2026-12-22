@@ -35,6 +35,8 @@ namespace CostaLivre
         private float acumulado, trocaAlvo;
         private int fora, vez, esquerda = -1, direita = -1, passes, alvo, alvoId, pontosDaTacada, ultimaPeca = -1;
         private bool bolando;
+        private Vista vistaSolo;
+        private uint revisaoDaMaoSolo, revisaoDaVistaSolo;
         internal readonly int Id;
         internal readonly Jogo Tipo;
         internal Estado Fase { get; private set; }
@@ -116,6 +118,28 @@ namespace CostaLivre
                 JogarDomino(lado, valor, extra, agora);
         }
 
+        // Só consulta a mão da casa e as pontas abertas; a compra ou
+        // jogada passa pelas mesmas regras da mesa compartilhada.
+        internal bool JogarDominoDaCasa(int lado, float agora)
+        {
+            if (Tipo != Jogo.Domino || lado is < 0 or > 1 || Fase != Estado.Jogando ||
+                vez != lado || !float.IsFinite(agora) || agora >= Ate) return false;
+            int escolhida = -1, ponta = 0, maior = -1;
+            foreach (int peca in maos[lado])
+            {
+                int a = peca / 7, b = peca % 7;
+                bool serveNaEsquerda = esquerda < 0 || a == esquerda || b == esquerda;
+                if (!serveNaEsquerda && a != direita && b != direita) continue;
+                int peso = a + b;
+                if (peso <= maior) continue;
+                maior = peso;
+                escolhida = peca;
+                ponta = serveNaEsquerda ? 0 : 1;
+            }
+            Jogar(lado, escolhida, ponta, agora);
+            return true;
+        }
+
         private bool Encaixa(int peca) => esquerda < 0 || peca / 7 == esquerda || peca % 7 == esquerda ||
             peca / 7 == direita || peca % 7 == direita;
 
@@ -145,6 +169,7 @@ namespace CostaLivre
                 direita = a == direita ? b : a;
             else return;
             mao.Remove(peca);
+            if(lado==0)revisaoDaMaoSolo++;
             ultimaPeca = peca;
             passes = 0;
             if (mao.Count == 0) Encerrar(agora, lado);
@@ -163,12 +188,16 @@ namespace CostaLivre
         {
             int i = sorte.Next(monte.Count);
             maos[lado].Add(monte[i]);
+            if(lado==0)revisaoDaMaoSolo++;
             monte.RemoveAt(i);
         }
 
         private void RotacionarAlvo(float agora)
         {
-            alvo = sorte.Next(9);
+            // O mesmo botão aceso em dois alvos seguidos escondia a
+            // renovação visual. Sorteio uniforme entre os outros oito.
+            bool primeiro=alvoId==0;
+            alvo=CostaArcadeTreino.ProximoAlvo(alvo,sorte.Next(primeiro?9:8),primeiro);
             alvoId++;
             trocaAlvo = agora + .85f;
         }
@@ -257,13 +286,77 @@ namespace CostaLivre
             return votos[0] && votos[1];
         }
 
-        internal Vista Para(int lado, float agora, string rivalNome) => new Vista
+        // O servidor ainda recebe uma captura nova de cada mão, sem
+        // compartilhar a vista mutável usada exclusivamente pelo painel solo.
+        internal Vista Para(int lado,float agora,string rivalNome)
         {
-            id = Id, jogo = Tipo, estado = Fase, lado = lado, vez = vez, vencedor = Vencedor,
-            tempo = MesaLivre ? 0f : Mathf.Max(0, Ate - agora), a = placar[0], b = placar[1], bolando = bolando, fora = fora,
-            bolas = Tipo == Jogo.Sinuca ? bolas : null, mao = Tipo == Jogo.Domino ? maos[lado].ToArray() : null,
-            esquerda = esquerda, direita = direita, monte = monte.Count, rival = maos[1 - lado].Count, ultimaPeca = ultimaPeca,
-            alvo = alvo, alvoId = alvoId, votou = votos[lado], votos = (votos[0] ? 1 : 0) + (votos[1] ? 1 : 0), adversario = rivalNome
-        };
+            var vista=new Vista();
+            vista.mao=Tipo==Jogo.Domino?maos[lado].ToArray():null;
+            PreencherVista(vista,lado,agora,rivalNome);
+            return vista;
+        }
+
+        internal Vista ParaSolo(float agora,string rivalNome)
+        {
+            if(vistaSolo==null)
+            {
+                vistaSolo=new Vista();
+                revisaoDaVistaSolo=~revisaoDaMaoSolo;
+            }
+            if(Tipo==Jogo.Domino && revisaoDaVistaSolo!=revisaoDaMaoSolo)
+            {
+                vistaSolo.mao=maos[0].ToArray();
+                revisaoDaVistaSolo=revisaoDaMaoSolo;
+            }
+            PreencherVista(vistaSolo,0,agora,rivalNome);
+            return vistaSolo;
+        }
+
+        private void PreencherVista(Vista vista,int lado,float agora,string rivalNome)
+        {
+            vista.id=Id; vista.jogo=Tipo; vista.estado=Fase; vista.lado=lado;
+            vista.vez=vez; vista.vencedor=Vencedor; vista.tempo=MesaLivre?0f:Mathf.Max(0,Ate-agora);
+            vista.a=placar[0]; vista.b=placar[1]; vista.bolando=bolando; vista.fora=fora;
+            vista.bolas=Tipo==Jogo.Sinuca?bolas:null;
+            vista.esquerda=esquerda;vista.direita=direita;vista.monte=monte.Count;
+            vista.rival=maos[1-lado].Count;vista.ultimaPeca=ultimaPeca;
+            vista.alvo=alvo;vista.alvoId=alvoId;vista.votou=votos[lado];
+            vista.votos=(votos[0]?1:0)+(votos[1]?1:0);vista.adversario=rivalNome;
+        }
+
+        // O treino usa o mesmo alvo/ID e a mesma regra de um toque por alvo.
+        internal int AlvoArcadeAtual => Tipo==Jogo.Fliperama?alvoId:0;
+        internal bool ArcadeSoloPodeTocar => Tipo==Jogo.Fliperama && Fase==Estado.Jogando && toques[0]!=alvoId;
+
+        internal bool TocarArcadeSolo(int valor,int id,float agora,out bool acertou)
+        {
+            acertou=false;
+            if(!ArcadeSoloPodeTocar || id!=alvoId || valor is <0 or >=9 ||
+                !float.IsFinite(agora)||agora>=Ate)return false;
+            Jogar(0,valor,id,agora);
+            acertou=valor==alvo;
+            return toques[0]==id;
+        }
+
+        internal bool CasaPodeTacar => Tipo==Jogo.Sinuca && !MesaLivre && Fase==Estado.Jogando && vez==1 && !bolando;
+
+        internal bool JogarSinucaDaCasa(float agora)
+        {
+            if(!CasaPodeTacar || !float.IsFinite(agora) || agora>=Ate)return false;
+            Vector2 branca=bolas[0],melhor=Vector2.zero;
+            float menor=float.PositiveInfinity;
+            for(int i=1;i<bolas.Length;i++)
+            {
+                if((fora&(1<<i))!=0)continue;
+                Vector2 delta=bolas[i]-branca;
+                float d=delta.sqrMagnitude;
+                if(d<menor&&d>.0001f){menor=d;melhor=delta;}
+            }
+            if(float.IsPositiveInfinity(menor))return false;
+            int direcao=Mathf.RoundToInt(Mathf.Atan2(melhor.y,melhor.x)*36f/Mathf.PI);
+            direcao=(direcao%72+72)%72;
+            Jogar(1,direcao,2,agora);
+            return true;
+        }
     }
 }

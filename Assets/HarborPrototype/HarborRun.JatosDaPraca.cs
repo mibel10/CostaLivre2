@@ -12,6 +12,7 @@ namespace CostaLivre
         private CostaLedger.Account contaDosJatos;
         private int slotDosJatos;
         private float inicioDosJatos;
+        private bool espelhoDosJatos;
 
         private bool JatosDaPracaAtivos => cenaDosJatos != null && cenaDosJatos.gameObject.activeSelf;
         private bool ContextoJatosDaPraca => Lazer22Livre && car == null && !photoActive && !usandoJet &&
@@ -23,7 +24,9 @@ namespace CostaLivre
 
         private string DicaJatosDaPraca(Vector3 p, string usar) => !PodeUsarJatos(p) ? "" :
             textoConducao.Acao(usar, JatosDaPracaAtivos
-                ? L("Stop fountain", "Parar jatos da fonte") : L("Start fountain", "Acionar jatos da fonte"));
+                ? L("Stop fountain", "Parar jatos da fonte")
+                : crouching ? L("Mirror fountain show", "Espetáculo espelhado da fonte")
+                : L("Start fountain · Crouch for mirror", "Acionar jatos · Agache para espelhar"));
 
         private bool UsarJatosDaPraca()
         {
@@ -38,6 +41,7 @@ namespace CostaLivre
             contaDosJatos = jobs.Account;
             slotDosJatos = CostaSlots.Atual;
             inicioDosJatos = Time.unscaledTime;
+            espelhoDosJatos = crouching;
             cenaDosJatos.gameObject.SetActive(true);
             DesenharJatosDaPraca(0f);
             return true;
@@ -65,10 +69,11 @@ namespace CostaLivre
 
         private void DesenharJatosDaPraca(float t)
         {
+            float envelope = Fonte.Envelope(t);
             for (int i = 0; i < Fonte.Total; ++i)
             {
                 Transform jato = jatosDaPraca[i];
-                float h = Fonte.Altura(t, i);
+                float h = Fonte.AlturaComEnvelope(t, i, envelope, espelhoDosJatos);
                 float metade = Mathf.Max(.001f, h * .5f);
                 Vector3 pos = jato.localPosition;
                 pos.y = Fonte.AguaY + metade;
@@ -96,6 +101,7 @@ namespace CostaLivre
         {
             if (JatosDaPracaAtivos) cenaDosJatos.gameObject.SetActive(false);
             contaDosJatos = null;
+            espelhoDosJatos = false;
         }
     }
 }

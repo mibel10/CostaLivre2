@@ -209,6 +209,8 @@ namespace CostaLivre
             graphics.UpdateFocus(false, Vector3.zero);
         }
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
+        internal bool PodeEstiloDaFoto=>graphics.PodeEstiloDaFoto;
+        internal bool MudarEstiloDaFoto(CostaFotografia.Estilo estilo)=>graphics.MudarEstiloDaFoto(estilo);
         internal float AlcanceDosDetalhes => graphics.AlcanceDosDetalhes;
         internal int MetaPraticaDeQuadros => graphics.PracticalTarget;
 
@@ -298,6 +300,14 @@ namespace CostaLivre
         internal int SelectedWeapon { get; private set; }
         internal int SelectionVersion { get; private set; }
         private float zonaToqueAPe = Mathf.Clamp(PlayerPrefs.GetFloat("CostaToqueZonaAPe", .12f), .03f, .35f);
+        private static float LerGanhoDeToque(string chave)
+        {
+            float anterior=CostaControlesHud.GanhoDeCameraValido(PlayerPrefs.GetFloat("HarborSensitivity",1f));
+            return CostaControlesHud.GanhoDeCameraValido(PlayerPrefs.GetFloat(chave,anterior),anterior);
+        }
+        private float cameraToqueHorizontal=LerGanhoDeToque("CostaToqueCameraH");
+        private float cameraToqueVertical=LerGanhoDeToque("CostaToqueCameraV");
+        internal Vector2 GanhoCameraToque=>new(cameraToqueHorizontal,cameraToqueVertical);
         private float curvaControleAPe = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaControleCurvaAPe", .35f));
         internal float ZonaToqueAPe => zonaToqueAPe;
         internal float CurvaControleAPe => curvaControleAPe;
@@ -331,12 +341,15 @@ namespace CostaLivre
         internal float EscalaHudP2 => escalaHudP2;
         internal float AssistenciaMira => assistenciaMira;
         internal float BalancoCamera => CostaTvSettings.ConfortoVisual ? 0f : balancoCamera;
+        internal bool AvisoSonoroEstacionamento { get; private set; } = PlayerPrefs.GetInt("CostaSomEstacionamento",1)!=0;
+
         internal bool VibracaoAderencia { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoAderencia", 1) == 1;
 
         internal bool VibracaoColisao { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoColisao",
             PlayerPrefs.GetInt("CostaVibracaoAderencia", 1)) == 1;
 
-        internal float Sensitivity { get; private set; } = Mathf.Clamp(PlayerPrefs.GetFloat("HarborSensitivity", 1f), .35f, 2.1f);
+        internal float Sensitivity { get; private set; } =
+            CostaControlesHud.GanhoDeCameraValido(PlayerPrefs.GetFloat("HarborSensitivity",1f));
         private int chaseLens = Mathf.Clamp(PlayerPrefs.GetInt("CostaChaseLens", 0), 0, 4);
         internal float LenteDePerseguicao => ReduzirMovimento ? 0f : chaseLens * .25f;
         internal bool ReduzirMovimento => CostaTvSettings.MovimentoReduzido(reduzirMovimentoMenu);
@@ -1386,7 +1399,8 @@ namespace CostaLivre
 
         private void DrawOptions(MenuFrame frame, bool pause)
         {
-            var area = new FolhaDaOrla(frame.Width, frame.Height, frame.Compact, MenuAndroid, MenuXbox, pause);
+            var area = new FolhaDaOrla(frame.Width, frame.Height, frame.Compact, MenuAndroid, MenuXbox, pause,
+                settings==SettingsPage.Audio?40f:settings==SettingsPage.Display&&!editarHudFixo?42f:0f);
             var matriz = GUI.matrix;
             bool enabled = GUI.enabled;
             CostaUi.FocusOffsetY = 0;
@@ -1529,9 +1543,22 @@ namespace CostaLivre
                         {
                             AjusteControle(x, y + 62, L("Walking stick deadzone", "Zona morta do analógico a pé"),
                                 "CostaToqueZonaAPe", ref zonaToqueAPe, .03f, .35f);
-                            Text(new Rect(x, y + 116, 560, 58),
+                            AjusteControle(x,y+120,L("Touch look horizontal","Toque · Câmera horizontal"),
+                                "CostaToqueCameraH",ref cameraToqueHorizontal,.35f,2.1f);
+                            AjusteControle(x+262,y+120,L("Touch look vertical","Toque · Câmera vertical"),
+                                "CostaToqueCameraV",ref cameraToqueVertical,.35f,2.1f);
+                            Text(new Rect(x,y+180,560,58),
                                 L("Select the stick in Touch layout to change its size.",
-                                    "Selecione o analógico no Layout de toque para mudar o tamanho."), label, Grey);
+                                    "Selecione o analógico no Layout de toque para mudar o tamanho."),label,Grey);
+                            if(MenuButton(new Rect(x,y+246,228,38),L("Reset touch look","Restaurar câmera"),false,true))
+                            {
+                                cameraToqueHorizontal=cameraToqueVertical=1f;
+                                PlayerPrefs.SetFloat("CostaToqueCameraH",1f);
+                                PlayerPrefs.SetFloat("CostaToqueCameraV",1f);
+                                PlayerPrefs.Save();
+                            }
+                            Text(new Rect(x+262,y+246,322,38),
+                                L("Double-tap free area to center car view.","Duplo toque livre: centraliza a câmera do carro."),label,Grey);
                         }
                         break;
                     }
@@ -2212,8 +2239,21 @@ namespace CostaLivre
             }
             if (!MenuSimplificado && CostaPacoteHd.Plataforma)
                 BotaoSsrPiso(new Rect(options + 128, y + 289, 134, 29));
+            int densidade=CostaTvSettings.DensidadeSolo;
+            string modo=densidade switch {1=>L("Base","Base"),2=>L("Full when safe","Cheia com folga"),_=>L("Automatic","Automática")};
+            if(MenuButton(new Rect(x,y+325,285,34),L("Population · ","População · ")+modo,densidade!=0,true,7918))
+                CostaTvSettings.MudarDensidadeSolo();
+            int agoraDensidade=CostaTvSettings.DensidadeSolo;
+            bool limitado=HarborGraphics.PerfilLeveDoLauncher||MemoriaPressionada;
+            string detalhe=agoraDensidade!=1&&limitado?
+                L("Solo · Device/memory limit","Solo · Limite do aparelho/memória"):
+                CostaDensidadeDaCidade.ExtrasPermitidos(agoraDensidade,GraphicsPreset,false,false)?
+                    L("Solo · Extra when safe","Solo · Extras quando há folga"):
+                    L("Solo · Base, graphics unchanged","Solo · Base, gráficos intactos");
+            Text(new Rect(x+298,y+325,288,34),detalhe,label,Grey);
         }
 
+        internal string UltimaEtapaXbox{get;set;}="";
         private void DrawGraphicsDiagnostics(float x, float y)
         {
             Text(new Rect(x + 165, y, 420, 40), L("Diagnostics", "Diagnóstico"), subhead, Paper);
@@ -2230,13 +2270,23 @@ namespace CostaLivre
             if (mostrarDiagnostico)
                 Text(new Rect(x + 296, y + (MenuSimplificado ? 112 : 278), 292, 42),
                     L("Unity MiB · DC: draw calls", "MiB da Unity · DC: draw calls"), label, Grey);
+            string comparacao=benchmark.ComparacaoDasMedicoes(Portuguese);
             if (MenuSimplificado)
+            {
+                if(comparacao.Length>0)
+                    Text(new Rect(x,y+160f,588,24),comparacao,label,Grey);
+                else if(MenuXbox&&UltimaEtapaXbox.Length>0)
+                    Text(new Rect(x,y+160f,588,24),AjustarLinha(
+                        L("Previous boot · ","Arranque anterior · ")+UltimaEtapaXbox,label,588f),label,Grey);
                 return;
+            }
 
             Fill(new Rect(x, y + 112, 588, 159), Rail);
             string desempenho = graphics.DiagnosticoDisponivel
                 ? $"{1000f / graphics.MeanFrame:0} FPS · P95 {graphics.Frame95:0.#} / P99 {graphics.Frame99:0.#} ms"
-                : L("Play to sample performance", "Jogue para medir o desempenho");
+                : MenuXbox&&UltimaEtapaXbox.Length>0?AjustarLinha(
+                    L("Previous boot · ","Arranque anterior · ")+UltimaEtapaXbox,label,560f):
+                    L("Play to sample performance","Jogue para medir o desempenho");
             string memoria = graphics.ReservedMiB > 0
                 ? $"Unity {graphics.AllocatedMiB:0}/{graphics.ReservedMiB:0} MiB" : L("Memory N/A", "Memória N/D");
             string cpu = graphics.CpuMs > 0 ? $"{graphics.CpuMs:0.0} ms" : "—";
@@ -2248,8 +2298,12 @@ namespace CostaLivre
                 (graphics.ScaleLocked ? L(" · Fixed scale", " · Escala fixa") : L(" · Auto scale", " · Escala auto")) +
                 (graphics.WorldLocked ? L(" · Fixed world", " · Mundo fixo") : L(" · Auto world", " · Mundo auto"));
             Text(new Rect(x + 12, y + 217, 560, 29), graphics.AdaptiveStatus + travas, label, Grey);
+            if(comparacao.Length>0)
+                Text(new Rect(x+12,y+247,564,20),comparacao,label,Grey);
         }
 
+        private string caminhoBenchmarkCopiado, caminhoBenchmarkFalha;
+        private bool? resumoBenchmarkCopiado;
         private void DesenharBenchmark(float x, float y)
         {
             _ = benchmark.UltimoArquivo; // Recolhe a escrita concluída antes de habilitar Exportar.
@@ -2258,10 +2312,16 @@ namespace CostaLivre
                 L("Benchmark · 30s", "Medição · 30 s"), ativo, true))
             {
                 falhouCompartilhar = false;
+                caminhoBenchmarkCopiado = caminhoBenchmarkFalha = null;
+                resumoBenchmarkCopiado=null;
                 if (ativo) benchmark.Cancelar(); else benchmark.Armar();
             }
             if (benchmark.PodeExportar && MenuButton(new Rect(x + 186, y, 133, 28), L("Export JSON", "Exportar JSON"), false, true))
+            {
+                falhouCompartilhar = false;
+                caminhoBenchmarkCopiado = caminhoBenchmarkFalha = null;
                 benchmark.Exportar();
+            }
             string arquivo = benchmark.UltimoArquivo;
             string texto = arquivo != null ? (arquivo.Length == 0 ? L("Export failed", "Falha ao exportar") :
                 L("Saved in Benchmarks", "Salvo em Benchmarks")) : benchmark.Estado switch
@@ -2271,15 +2331,46 @@ namespace CostaLivre
                 CostaBenchmark.Etapa.Resultado => benchmark.ResultadoCurto,
                 _ => ""
             };
-            if (MenuAndroid && benchmark.PodeExportar && arquivo != null)
+            bool resumoDisponivel=!MenuXbox&&benchmark.PodeCopiarResumo;
+            if (MenuAndroid && benchmark.PodeExportar)
             {
-                if (MenuButton(new Rect(x + 325, y, 137, 28), L("Share JSON", "Compartilhar"), false, true))
+                // Compartilhar o diagnóstico não requer exportar primeiro nem
+                // procurar Android/data no gerenciador de arquivos.
+                if (MenuButton(new Rect(x+325,y,137,28),falhouCompartilhar?L("Retry share","Tentar compartilhar"):
+                    L("Share JSON","Compartilhar"),false,true))
                     falhouCompartilhar = !benchmark.Compartilhar();
-                Text(new Rect(x + 466, y, 126, 28), falhouCompartilhar ? L("Cannot share", "Sem destino") :
-                    arquivo.Length == 0 ? L("Failed", "Falhou") : L("Saved", "Salvo"), label, Grey);
+                if(!resumoDisponivel)Text(new Rect(x + 466, y, 126, 28), falhouCompartilhar ? L("Cannot share", "Sem destino") :
+                    arquivo == null ? "" : arquivo.Length == 0 ? L("Failed", "Falhou") : L("Saved", "Salvo"), label, Grey);
+            }
+            else if (!MenuSimplificado && arquivo != null && arquivo.Length > 0)
+            {
+                string caminho = benchmark.CaminhoUltimoArquivo;
+                string rotuloCaminho=caminhoBenchmarkCopiado==caminho?L("Path copied","Caminho copiado"):
+                    caminhoBenchmarkFalha==caminho?L("Retry copy path","Tentar caminho"):L("Copy path","Copiar caminho");
+                if (MenuButton(new Rect(x+325,y,137,28),rotuloCaminho,false,true))
+                {
+                    bool ok = CostaOnlinePanel.CopiarTextoLocal(caminho);
+                    caminhoBenchmarkCopiado = ok ? caminho : null;
+                    caminhoBenchmarkFalha = ok ? null : caminho;
+                }
+                if(!resumoDisponivel)Text(new Rect(x + 466, y, 126, 28), !string.IsNullOrEmpty(caminho) && caminhoBenchmarkCopiado == caminho ?
+                    L("Copied", "Copiado") : !string.IsNullOrEmpty(caminho) && caminhoBenchmarkFalha == caminho ?
+                    L("Copy failed", "Falha na cópia") : L("Saved", "Salvo"), label, Grey);
             }
             else
-                Text(new Rect(x + 325, y, 267, 28), texto, label, Grey);
+                Text(new Rect(x+325,y,resumoDisponivel?137:267,28),resumoDisponivel?
+                    (arquivo!=null&&arquivo.Length==0?L("Export failed","Falha ao exportar"):
+                    benchmark.Estado==CostaBenchmark.Etapa.Interrompido?L("Partial","Parcial"):L("Result","Resultado")):texto,label,Grey);
+            string rotuloResumo=resumoBenchmarkCopiado==true?L("Stats copied","Dados copiados"):
+                resumoBenchmarkCopiado==false?L("Retry copy","Tentar cópia"):L("Copy stats","Copiar dados");
+            if(resumoDisponivel&&MenuButton(new Rect(x+466,y,126,28),rotuloResumo,false,true))
+            {
+                string dados=benchmark.ResumoCompartilhavel(Portuguese);
+                resumoBenchmarkCopiado=!string.IsNullOrEmpty(dados)&&CostaOnlinePanel.CopiarTextoLocal(dados);
+            }
+            string detalhe = benchmark.DetalheDaMedicao(Portuguese);
+            if (detalhe.Length > 0)
+                Text(new Rect(x, y + 29f, 588, 19), detalhe, label, Grey);
         }
 
         private void SetGraphicsPreset(int preset)
@@ -2488,6 +2579,20 @@ namespace CostaLivre
                     ? L("Manual", "Manual")
                     : $"{CostaTvSettings.RetornoCameraSegundos:0.##} s",
                 CostaTvSettings.RetornoCameraIndice, CostaTvSettings.MaximoRetornoCamera, CostaTvSettings.MudarRetornoCamera);
+            int limitePasseio=CostaControlesHud.LimiteDePasseioKmh(CostaTvSettings.LimitePasseio);
+            DrawTvStep(x,hudY+123,L("Car limit · Free Roam solo","Limite do carro · Livre solo"),
+                limitePasseio==0?L("Off","Não"):$"{limitePasseio} km/h",
+                CostaTvSettings.LimitePasseio,3,CostaTvSettings.MudarLimitePasseio);
+            if(limitePasseio>0)
+                Text(new Rect(x+481,hudY+123,107,34),L("Nitro bypass","Nitro libera"),label,Grey);
+            int radar=CostaTvSettings.LenteDoRadar;
+            DrawTvStep(x,hudY+165,L("Minimap view","Visão do minimapa"),
+                radar==1?L("Near","Perto"):radar==2?L("Wide","Amplo"):L("Auto","Auto"),
+                radar,2,CostaTvSettings.MudarLenteDoRadar);
+            // A régua continua indicando metros reais em todas as lentes.
+            Text(new Rect(x+481,hudY+165,107,34),
+                radar==1?L("Details","Detalhes"):radar==2?L("More area","Mais área"):L("By speed","Por velocidade"),
+                label,Grey);
         }
 
         private void DesenharHudFixo(float x, float y)
@@ -2556,6 +2661,15 @@ namespace CostaLivre
                 DesenharSintoniaFM(x + 300f, y + 300f, estacao);
             else
                 DesenharResumoDoAudio(x + 300f, y + 300f);
+            if(MenuButton(new Rect(x,y+375f,288f,36f),AvisoSonoroEstacionamento?
+                L("Parking beep · On","Sensor sonoro · Ligado"):
+                L("Parking beep · Off","Sensor sonoro · Desligado"),AvisoSonoroEstacionamento,true))
+            {
+                AvisoSonoroEstacionamento=!AvisoSonoroEstacionamento;
+                PlayerPrefs.SetInt("CostaSomEstacionamento",AvisoSonoroEstacionamento?1:0);
+                PlayerPrefs.Save();
+            }
+            Text(new Rect(x+300f,y+375f,288f,36f),L("Visual warning stays on.","O aviso visual continua."),label,Grey);
         }
 
         internal Func<int> ConsultarEstacaoFM;
@@ -2564,11 +2678,16 @@ namespace CostaLivre
         private void DesenharSintoniaFM(float x, float y, int estacao)
         {
             Cartao(new Rect(x, y, 288, 71), Rail);
-            Text(new Rect(x + 12, y + 1, 264, 26), L("Vehicle FM station", "Estação FM do veículo"), label, Paper);
-            string atual = estacao == 0 ? L("Off", "Desligado") : CostaRadio.StationNames[estacao];
-            Text(new Rect(x + 58, y + 31, 177, 34), atual, label, Espuma);
+            Text(new Rect(x+12,y+1,264,26),estacao==0?L("Vehicle FM · Off","Rádio FM · Desligado"):
+                L("FM · center toggles power","FM · centro liga/desliga"),label,Paper);
+            string atual=estacao==0?L("Turn on last FM","Ligar última FM"):CostaRadio.StationNames[estacao];
+            // A estação desligada deve continuar legível, sem sugerir que está tocando.
+            if (Event.current.type == EventType.Repaint)
+                Fill(new Rect(x + 51, y + 36, 3, 23), estacao == 0 ? Grey : Espuma);
             if (MenuButton(new Rect(x + 8, y + 28, 40, 38), "‹", false, centered: true))
                 SintonizarFM?.Invoke(-1);
+            if(MenuButton(new Rect(x+58,y+28,177,38),atual,estacao>0,centered:true))
+                SintonizarFM?.Invoke(0);
             if (MenuButton(new Rect(x + 240, y + 28, 40, 38), "›", false, centered: true))
                 SintonizarFM?.Invoke(1);
         }
@@ -2735,11 +2854,12 @@ namespace CostaLivre
             else Cartao(area, cor, painelPrincipal ? 14f : 8f);
         }
 
-        internal void GaragemTexto(Rect area, string texto, bool destaque = false)
+        internal void GaragemTexto(Rect area,string texto,bool destaque=false,bool alerta=false)
         {
-            if (headline == null) CreateStyles();
-            var estilo = destaque ? subhead : label;
-            Text(area, AjustarLinha(texto, estilo, area.width), estilo, destaque ? Paper : Grey);
+            if(headline==null)CreateStyles();
+            var estilo=destaque?subhead:label;
+            Text(area,AjustarLinha(texto,estilo,area.width),estilo,
+                alerta?new Color(1f,.79f,.52f):destaque?Paper:Grey);
         }
 
         internal bool GaragemBotao(Rect area, string texto, int foco, bool destaque = false, bool centralizar = false)
@@ -2801,22 +2921,30 @@ namespace CostaLivre
             float available = Mathf.Max(1f, bounds.width - style.padding.horizontal - 2f);
             MeasureContent.text = name;
             float required = style.CalcSize(MeasureContent).x;
-            if (required > available)
-                style.fontSize = Mathf.Max(MenuXbox ? 13 : 11, Mathf.FloorToInt(fontSize * available / required));
-            MeasureContent.text = name;
+            // A medida já obtida continua válida se o tamanho não mudou.
+            // No caminho comum não escrever GUIStyle nem cruzar o limite
+            // managed/nativo para medir exatamente o mesmo rótulo outra vez.
+            int ajustado=required>available
+                ? Mathf.Max(MenuXbox ? 13 : 11,Mathf.FloorToInt(fontSize*available/required)):fontSize;
+            bool tamanhoMudou=ajustado!=fontSize;
+            if(tamanhoMudou)
+            {
+                style.fontSize=ajustado;
+                required=style.CalcSize(MeasureContent).x;
+            }
             // A identidade da ação não muda quando seu rótulo passa de ligado a desligado.
             if (folhaAtiva && !foco.HasValue)
                 foco = unchecked(0x30000000 ^ (int)bounds.x * 8192 ^ Mathf.RoundToInt(bounds.y - CostaUi.FocusOffsetY));
-            if (style.CalcSize(MeasureContent).x > bounds.width)
+            if (required > bounds.width)
             {
                 // Em vez de cortar o final do rótulo em telas pequenas, preserve uma linha útil.
-                string reduzido = AjustarLinha(name, style, bounds.width);
+                string reduzido = AjustarLinha(name, style, bounds.width,required);
                 foco ??= unchecked(name.GetHashCode() * 397 ^ (int)bounds.x * 31 ^
                     Mathf.RoundToInt(bounds.y - CostaUi.FocusOffsetY) * 17);
                 name = reduzido;
             }
             bool pressed = CostaUi.Button(bounds, name, style, focusId: foco, animarEscala: false);
-            style.fontSize = fontSize;
+            if(tamanhoMudou)style.fontSize=fontSize;
             GUI.contentColor = before;
             return pressed;
         }
@@ -2854,10 +2982,10 @@ namespace CostaLivre
             };
         }
 
-        private static string AjustarLinha(string texto, GUIStyle estilo, float largura)
+        private static string AjustarLinha(string texto, GUIStyle estilo, float largura,float? larguraMedida=null)
         {
             MeasureContent.text = texto;
-            if (estilo.CalcSize(MeasureContent).x <= largura)
+            if ((larguraMedida??estilo.CalcSize(MeasureContent).x) <= largura)
                 return texto;
             if (largura <= 0 || string.IsNullOrEmpty(texto))
                 return "";

@@ -10,6 +10,35 @@ namespace CostaLivre
     {
         private readonly CostaRacha.Tentativa rachaSolo = new();
         private readonly CostaRacha.Vista vistaRachaSolo = new() { id = -1 };
+        private readonly System.Collections.Generic.Dictionary<(int Pista,int Carro), int[]> parciaisDaSessao = new();
+        private CostaLedger.Account contaDasParciais;
+        private int slotDasParciais = -1, carroDasParciais = -1;
+        private bool parciaisRegistradas;
+
+        private void PrepararParciaisRacha(int carro)
+        {
+            if (!ReferenceEquals(contaDasParciais, jobs.Account) || slotDasParciais != CostaSlots.Atual)
+            {
+                parciaisDaSessao.Clear();
+                contaDasParciais = jobs.Account;
+                slotDasParciais = CostaSlots.Atual;
+            }
+            carroDasParciais = carro;
+            parciaisRegistradas = false;
+        }
+
+        private void RegistrarParciaisConcluidas()
+        {
+            if (parciaisRegistradas || carroDasParciais < 0 || rachaSolo.Estado != Fase.Concluida ||
+                !ReferenceEquals(contaDasParciais, jobs?.Account) || slotDasParciais != CostaSlots.Atual) return;
+            parciaisRegistradas = true;
+            var parciais = rachaSolo.CopiarParciaisCompletas();
+            if (parciais == null) return;
+            var chave = (rachaSolo.Id, carroDasParciais);
+            if (!parciaisDaSessao.TryGetValue(chave, out var anterior) || parciais[^1] < anterior[^1])
+                parciaisDaSessao[chave] = parciais;
+        }
+
         private CostaVehicle veiculoDoRacha;
         private CostaLedger livroDoRacha;
         private CostaLedger.Account contaDoRacha;
@@ -80,7 +109,11 @@ namespace CostaLivre
                 session.Request("racha_entrar", id);
             else
             {
-                if (!rachaSolo.Iniciar(id, 0, car.Root.position, Time.time, InteriorHour))
+                int modelo = System.Array.IndexOf(cars, car);
+                bool medirParciais = IsSinglePlayer && CampanhaPrincipalPausada && secondPlayer == null &&
+                    modelo >= 0 && modelo < CostaVehicle.GarageSize && PossuiNaColecao(jobs.Account.ownedVehicles, modelo) &&
+                    CostaRacha.Pistas[id].Modo == CostaRacha.Modalidade.Rua;
+                if (!rachaSolo.Iniciar(id, 0, car.Root.position, Time.time, InteriorHour, medirParciais))
                 {
                     // Não apagar o GPS para uma prova que não começou.
                     ShowWorldNotice(rachaSolo.PagamentoPendente
@@ -89,6 +122,7 @@ namespace CostaLivre
                         : L("Return to this race kiosk to start.", "Volte ao quiosque da prova para começar."));
                     return;
                 }
+                PrepararParciaisRacha(medirParciais ? modelo : -1);
                 veiculoDoRacha = car;
                 contaDoRacha = jobs.Account;
                 livroDoRacha = jobs.Ledger;
@@ -111,6 +145,7 @@ namespace CostaLivre
                 rachaSolo.Avancar(0, valida, valida ? car.Root.position : default,
                     valida ? car.Root.eulerAngles.y : 0f, valida ? car.SignedSpeed : 0f, dano.x + dano.y, Time.time, vehicleBraking);
             }
+            if (!session.Online) RegistrarParciaisConcluidas();
             if (!session.Online && rachaSolo.PagamentoPendente && Time.unscaledTime >= tentarPagarRachaEm)
             {
                 tentarPagarRachaEm = Time.unscaledTime + 2.5f;
@@ -198,10 +233,26 @@ namespace CostaLivre
                     L($"{pontos} pts · x{Mathf.Max(1, vista.cb)} · {unidade}s", $"{pontos} pts · x{Mathf.Max(1, vista.cb)} · {unidade}s"),
                 _ when pista.Modo == CostaRacha.Modalidade.Arrancada =>
                     L($"GO · hold your lane · {unidade / 10f:F1}s", $"VAI · fique na faixa · {unidade / 10f:F1}s"),
-                _ => $"Checkpoint {vista.g + 1}/{pista.Portoes.Length} · {unidade / 10f:F1}s"
+                _ => L($"Checkpoint {vista.g + 1}/{pista.Portoes.Length} · {unidade / 10f:F1}s",
+                    $"Portão {vista.g + 1}/{pista.Portoes.Length} · {unidade / 10f:F1}s")
             };
-            textoRacha = pista.Nome + " · " + objetivo;
-            textoRachaCompacto = objetivo;
+            string parcial = "";
+            if (!session.Online && fase == Fase.Correndo && carroDasParciais >= 0 && vista.g > 0 &&
+                ReferenceEquals(contaDasParciais, jobs?.Account) && slotDasParciais == CostaSlots.Atual &&
+                parciaisDaSessao.TryGetValue((vista.id, carroDasParciais), out var best) && vista.g <= best.Length)
+            {
+                int? dif = CostaRacha.DiferencaParcial(rachaSolo.Parcial(vista.g - 1), best[vista.g - 1]);
+                if (dif.HasValue)
+                {
+                    // Empate na precisão exibida não vira falso +0,0/−0,0.
+                    float segundos = CostaRacha.DecimosDaParcial(dif.Value) / 10f;
+                    parcial = segundos.ToString("+0.0;-0.0;=0.0") + "s";
+                }
+            }
+            textoRacha = pista.Nome + " · " + objetivo +
+                (parcial.Length > 0 ? " · " + L("Split ", "Parcial ") + parcial : "");
+            // No HUD estreito não tomar uma segunda linha para o mesmo dado.
+            textoRachaCompacto = objetivo + (parcial.Length > 0 ? " · " + parcial : "");
             return compacto ? textoRachaCompacto : textoRacha;
         }
     }

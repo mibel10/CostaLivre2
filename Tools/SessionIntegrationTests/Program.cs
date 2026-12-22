@@ -22,8 +22,16 @@ namespace CostaLivre
             Console.WriteLine("Integração .NET/CostaSession, protocolo " + Protocol +
                 ", processo único; TCP privado e KCP em memória. Sem Player, cena, física ou JsonUtility da Unity.");
             Rodar("migracao", TestarMigracaoDaHistoria);
+            Rodar("postaisPersistentes", TestarPostaisPersistentes);
+            Rodar("mesaSoloVista", TestarVistaSoloDoBoteco);
+            Rodar("visuaisRemotos", TestarGuardasDosVisuaisRemotos);
+            Rodar("audioEstacionamento", TestarFolhaDoSomEstacionamento);
+            Rodar("pisoRodaCache", TestarCacheDoPisoDaRoda);
+            Rodar("nosDaRuaCache", TestarCacheDosNosDaRua);
             Rodar("consenso", TestarVotacaoDeCena);
             Rodar("busca", TestarBuscaDeSala);
+            Rodar("encerramentoLanLocal",TestarEncerramentoLanLocal);
+            Rodar("disposeLan",TestarDisposeLan);
             Rodar("linklauncher", CostaOnlinePanel.TestarLinksDoLauncher);
             Rodar("centralOnline", CostaOnlinePanel.TestarCentralOnline);
             Rodar("argslauncher", CostaOnlinePanel.TestarArgumentosDoLauncher);
@@ -33,6 +41,7 @@ namespace CostaLivre
             Rodar("mareAlta", () => TestarMareAltaDaSala());
             Rodar("mareAltaKcp", () => TestarRede(80, 2, 1220, TestarMareAltaDaSala));
 #endif
+            Rodar("encerramentoMps", TestarEncerramentoMpsOrdenado);
             Rodar("vagasvisuais", TestarVagasVisuais);
             if (Array.IndexOf(filtro, "vagasvisuaisLotes") >= 0)
                 Rodar("vagasvisuaisLotes", () => TestarVagasVisuais(true));
@@ -43,6 +52,7 @@ namespace CostaLivre
             Rodar("entradaTcpRetoma", () => TestarEntradaTcpEmEspera(ChegadaTcp.Retoma));
             Rodar("entradaTcpExpiramDesafios", () => TestarEntradaTcpEmEspera(ChegadaTcp.ExpiramDesafios));
             Rodar("entradaTcpCheia", TestarSalaTcpRealmenteCheia);
+            Rodar("hostPacotePendente", TestarHostComPacotePendente);
             Rodar("leiturainsegura", TestarLeituraInseguraDaSala);
             Rodar("retomadaKcp", () => TestarRede(100, 0, 719, TestarPrimeiroEstadoAtrasado));
             Rodar("historia", TestarHistoriaColetiva);
@@ -59,6 +69,8 @@ namespace CostaLivre
             Rodar("imperio", () => TestarTodaHistoriaEmEquipe(1));
             Rodar("queda", () => TestarTodaHistoriaEmEquipe(2));
             Rodar("garagens", TestarGaragensRegionais);
+            Rodar("retiradaSegura",()=>TestarRetiradaSegura());
+            Rodar("retiradaSeguraKcp",()=>TestarRede(60,2,5933,TestarRetiradaSegura));
             Rodar("imoveis30", () => TestarImoveisDaSala30());
             Rodar("imoveis30kcp", () => TestarRede(60, 2, 3030, TestarImoveisDaSala30));
             Rodar("servicos21", TestarServicos21);
@@ -76,6 +88,8 @@ namespace CostaLivre
             Rodar("guardaroupa30", TestarGuardaRoupa30);
             Rodar("combate28", () => TestarDisparoERecarga28());
             Rodar("combate28kcp", () => TestarRede(60, 2, 2819, TestarDisparoERecarga28));
+            Rodar("marcadorBaixa",()=>TestarMarcadorDaBaixa());
+            Rodar("marcadorBaixaKcp",()=>TestarRede(80,2,5997,TestarMarcadorDaBaixa));
             Rodar("locomocao", () => TestarDeslocamentoAPe(null));
             Rodar("locomocaokcp", () => TestarRede(30, 1, 719, TestarDeslocamentoAPe));
             Rodar("recantos", TestarRelicarios);
@@ -88,8 +102,36 @@ namespace CostaLivre
             Rodar("incendioHost", () => TestarIncendioNoHost());
             Rodar("incendioKcp", () => TestarRede(100, 5, 719, TestarIncendioNoHost));
             Rodar("incendioRetorno", TestarRetornoNoIncendio);
+            Rodar("incendioVidaBaixa",()=>TestarIncendioVidaBaixa());
+            Rodar("incendioVidaBaixaKcp",()=>TestarRede(80,2,5960,TestarIncendioVidaBaixa));
+            Rodar("raspadasEVirado",()=>TestarRaspadasECarroVirado());
+            Rodar("raspadasEViradoKcp",()=>TestarRede(80,2,5996,TestarRaspadasECarroVirado));
+            Rodar("motivoDanoOnline",()=>TestarMotivoDeDanoOnline());
+            Rodar("motivoDanoOnlineKcp",()=>TestarRede(80,2,6000,TestarMotivoDeDanoOnline));
             Rodar("alturaonline", TestarQuedaEmPisoElevado);
             Rodar("rampas", TestarRampaPorAmostras);
+            Rodar("entradaTrafegoFrio",()=>TestarEntradaComTransitoFrio());
+            Rodar("entradaTrafegoFrioKcp",()=>TestarRede(60,2,5922,TestarEntradaComTransitoFrio));
+            Rodar("salaCheiaTrafegoFrio",()=>TestarSalaCheiaComTransitoFrio());
+            Rodar("salaCheiaTrafegoFrioKcp",()=>TestarRede(80,2,5935,TestarSalaCheiaComTransitoFrio));
+            Rodar("salaCheiaSenhaKcp",()=>TestarRede(160,5,5976,r=>TestarSalaCheiaComTransitoFrio(r,"Feira-da-Mare-ensaio")));
+            // Caracterização de convergência extrema: a versão anterior não atingiu o alvo de 9s por lote.
+            // 15s é o limite apenas deste ensaio de recuperação; não afirmar ganho de latência.
+            Rodar("salaCheiaRedeAdversaKcp",()=>TestarRede(250,7,5977,r=>TestarSalaCheiaComTransitoFrio(r,"Feira-da-Mare-ensaio",300)));
+            Rodar("retomadasRepetidasSenha",()=>TestarRetomadasRepetidasComSenha());
+            Rodar("retomadasRepetidasSenhaKcp",()=>TestarRede(100,5,5978,TestarRetomadasRepetidasComSenha));
+            Rodar("recusaExplicitaKcp",()=>TestarRede(100,5,5979,TestarRecusaExplicitaKcp));
+            Rodar("estadoCompactoKcp",TestarEstadoCompactoKcp);
+            Rodar("estadoCompactoLimites",TestarEstadoCompactoLimites);
+            Rodar("salaCheiaRedeAdversaKcp9s",()=>TestarRede(250,7,5977,r=>
+                TestarSalaCheiaComTransitoFrio(r,"Feira-da-Mare-ensaio",180)));
+            if(Array.IndexOf(filtro,"stressCompactoA")>=0)
+                Rodar("stressCompactoA",()=>TestarRede(160,5,6020,r=>TestarSalaCheiaComTransitoFrio(r,"Litoral-ensaio",180)));
+            if(Array.IndexOf(filtro,"stressCompactoB")>=0)
+                Rodar("stressCompactoB",()=>TestarRede(250,7,6021,r=>TestarSalaCheiaComTransitoFrio(r,"Litoral-ensaio",180)));
+            if(Array.IndexOf(filtro,"stressCompactoC")>=0)
+                Rodar("stressCompactoC",()=>TestarRede(250,7,6022,r=>TestarSalaCheiaComTransitoFrio(r,"Litoral-ensaio",180)));
+            Rodar("recusaExplicitaKcpAdversa",()=>TestarRede(250,10,6009,TestarRecusaExplicitaKcp));
             Rodar("transito", TestarDisputaDeCarro);
             Rodar("comandoscurtos", TestarComandosCurtos);
             Rodar("relevancia", () => TestarRelevancia());
@@ -141,6 +183,8 @@ namespace CostaLivre
             Rodar("udpNoray", CostaLivre.CostaNorayRoom.TestarRecepcao);
             if (Array.IndexOf(filtro, "custoNoray") >= 0) Rodar("custoNoray", CostaLivre.CostaNorayRoom.MedirRecepcao);
             Rodar("carona", () => TestarCarona());
+            Rodar("caronaDisponibilidade",()=>TestarCaronaDisponibilidade());
+            Rodar("caronaDisponibilidadeKcp",()=>TestarRede(60,2,5953,TestarCaronaDisponibilidade));
             Rodar("retomadaporta", () => TestarRetomadaComPortaOcupada());
             Rodar("retomadaportaKcp", () => TestarRede(100, 5, 719, TestarRetomadaComPortaOcupada));
             Rodar("concorrenciaporta", TestarConcorrenciaNaPorta);
@@ -189,6 +233,7 @@ namespace CostaLivre
             Rodar("racha20Kcp", () => TestarRede(60, 2, 2020, TestarRacha20NaSala));
             Rodar("catálogo-online-tcp", () => TestarCatalogoOnline(null));
             Rodar("catálogo-online-kcp", TestarCatalogoOnlineKcp);
+            Rodar("identidadeLocal", TestarIdentidadeLocalInvalida);
             Rodar("catálogo-online-versões", TestarFrotaIncompativel);
             Rodar("vicesystems", TestarSistemasViceNaSala);
             Rodar("leonida", TestarSistemasLeonidaNaSala);

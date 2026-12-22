@@ -6,8 +6,109 @@ namespace CostaLivre
     // Mantém a iluminação indireta barata, sem novas luzes no celular.
     internal static class CostaClimaVisual
     {
+        // Causticas suaves e periódicas para o espelho ornamental. Só na
+        // pequena textura gerada ao montar o resort, nunca em Update.
+        internal struct EnvelopeDoVento
+        {
+            private ulong geracao;
+            private bool pronto,fora;
+            private float fade;
+            internal bool Ler(ulong revisao,out bool distante,out float peso)
+            {
+                distante=fora;peso=fade;
+                return pronto&&geracao==revisao;
+            }
+            internal void Gravar(ulong revisao,bool distante,float peso)
+            {
+                geracao=revisao;fora=distante;fade=peso;pronto=true;
+            }
+        }
+
+        internal static bool BancoPodeAparecer(float corpo,float limite,float detalhe,bool desktop)
+        {
+            float camada=Math.Min(1f,detalhe);
+            float maximo=corpo+.0805f*Math.Max(0f,camada);
+            if(desktop)maximo+=.0455f*Math.Max(0f,detalhe-1f);
+            return maximo+.0002f>limite-.052f;
+        }
+
+        internal static float BordaPrateada(float densidade,float a8,float chuva,float ocaso,float luar)
+        {
+            float d=Unidade(densidade);
+            return Unidade(4f*d*(1f-d))*Unidade(a8)*(1f-Unidade(chuva))*
+                (1f-.65f*Unidade(ocaso))*(1f-Unidade(luar));
+        }
+
+        internal static float TramaDaBandeirola(float u,float v)
+        {
+            if(!float.IsFinite(u)||!float.IsFinite(v))return .93f;
+            u-=MathF.Floor(u);v-=MathF.Floor(v);
+            float t=2f*MathF.PI;
+            float urdidura=.5f+.5f*MathF.Cos(t*u*4f);
+            float costura=.5f+.5f*MathF.Cos(t*(v*3f+u));
+            return Math.Clamp(.84f+.11f*urdidura+.05f*costura,.84f,1f);
+        }
+
+        internal static float CausticaDaPiscina(float u,float v)
+        {
+            if(!float.IsFinite(u)||!float.IsFinite(v))return .78f;
+            u-=MathF.Floor(u);v-=MathF.Floor(v);
+            float t=2f*MathF.PI;
+            float a=MathF.Sin(t*(3f*u+.24f*MathF.Sin(t*2f*v)));
+            float b=MathF.Sin(t*(4f*v+.19f*MathF.Sin(t*(u+v))));
+            float aresta=Math.Max(1f-Math.Min(1f,Math.Abs(a)*5.5f),1f-Math.Min(1f,Math.Abs(b)*5.5f));
+            float baseDaAgua=.76f+.10f*MathF.Sin(t*(u-v));
+            return Math.Clamp(baseDaAgua+.22f*aresta*aresta,.62f,1f);
+        }
+
         internal static float Unidade(float valor) =>
             float.IsFinite(valor) ? Math.Min(1f, Math.Max(0f, valor)) : 0f;
+
+        // A cabine não prova que o espaço acima está descoberto. A consulta
+        // de reserva só aceita contatos externos, no mesmo alcance da sonda.
+        internal static bool TetoMaisProximo(float distancia, float melhor, bool proprio, bool valido) =>
+            valido && !proprio && float.IsFinite(distancia) && distancia >= 0f &&
+            distancia <= 7f && distancia < melhor;
+
+        // Valores exclusivos da cortina: sem aproximação, sem perder
+        // transições. Em recriação o primeiro envio é sempre obrigatório.
+        internal struct ValorVisual<T> where T : struct, IEquatable<T>
+        {
+            private T anterior;
+            private bool valido;
+            internal bool Mudou(T valor)
+            {
+                if (valido && anterior.Equals(valor)) return false;
+                anterior = valor;
+                valido = true;
+                return true;
+            }
+            internal void Invalidar() => valido = false;
+        }
+
+        // O mesmo veículo pode estar na frota da sessão e na de tráfego.
+        // Uma leitura de contato por quadro conserva a trilha entre amostras.
+        internal struct QuadroDeSpray
+        {
+            private int quadro;
+            private bool amostrou;
+            internal bool Iniciar(int atual)
+            {
+                if (amostrou && quadro == atual) return false;
+                quadro = atual;
+                amostrou = true;
+                return true;
+            }
+        }
+
+        // Partículas de spray e areia usam shader sem iluminação. Escurecer
+        // pelo mesmo ciclo da cidade; a cor diurna e a cobertura alfa não mudam.
+        internal static (float R,float G,float B) TomDoSpray(float noite, bool areia)
+        {
+            float n = Unidade(noite);
+            return areia ? (1f - .40f*n, 1f - .49f*n, 1f - .54f*n)
+                : (1f - .48f*n, 1f - .42f*n, 1f - .30f*n);
+        }
 
         internal static float Hora(float valor, float anterior)
         {

@@ -29,7 +29,17 @@ namespace CostaLivre
         private readonly Dictionary<(string, Color, Vector2, CostaPacoteHd.Grupo), Material> surfaces = new();
         private readonly Dictionary<Material, Material> runningLightMaterials = new();
         private readonly Dictionary<string, (Texture2D Color, Texture2D Normal, Texture2D Response)> maps = new();
-        private readonly List<(Color Tinta, Material Material, CostaReguaVisual.Piso Piso, bool Mascara)> pavimentos = new();
+        private struct PavimentoMolhado
+        {
+            internal Color Tinta;
+            internal Material Material;
+            internal CostaReguaVisual.Piso Piso;
+            internal bool Mascara;
+            internal CostaReguaVisual.RegistroFilme Registro;
+        }
+        private readonly List<PavimentoMolhado> pavimentos = new();
+        private readonly int brilhoDoPiso = Shader.PropertyToID("_Smoothness");
+        private readonly int relevoDoPiso = Shader.PropertyToID("_BumpScale");
         private float wetness;
         private readonly List<Mesh> models = new();
         // Só peças avulsas criadas por FinishedModel podem sair antes do cenário.
@@ -96,7 +106,12 @@ namespace CostaLivre
         private bool detailedSurfaces;
         private float ventoDaOrla, proximoVentoDaCidade;
         private readonly CostaRondaDoVento rondaDoVento = new();
-        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase, float Deriva, bool EmMovimento)> cityWind = new(180);
+        private readonly List<(Transform Part,Vector3 Ponto,Quaternion Base,float Strength,float Phase,float Deriva,
+            bool EmMovimento,CostaClimaVisual.EnvelopeDoVento Envelope)> cityWind=new(180);
+        private Vector3 observadorDoVento;
+        private Vector3? segundaVistaDoVento;
+        private bool observadorDoVentoValido;
+        private ulong revisaoDoEnvelopeDoVento;
 
         internal HarborBlockout(Transform root, Shader shader)
         {
@@ -638,10 +653,12 @@ namespace CostaLivre
             pack.transform.SetParent(wearer, false);
             pack.transform.localPosition = new Vector3(0, 1.13f, -0.17f);
             pack.transform.SetParent(chest, true);
+            // Lona fosca e bolso de lona mais clara, sem brilho de plástico.
+            // As duas peças existentes usam o microrelevo compartilhado do tecido.
             Part(pack.transform, PrimitiveType.Capsule, "Canvas shell", new(0, 0.02f, -0.04f),
-                new(0.32f, 0.25f, 0.21f), canvas);
+                new(0.32f, 0.25f, 0.21f), canvas,finish:Finish.Tecido);
             Part(pack.transform, PrimitiveType.Cube, "Front pocket", new(0, -0.072f, -0.14f),
-                new(0.24f, 0.18f, 0.07f), new Color(0.24f, 0.27f, 0.22f));
+                new(0.24f, 0.18f, 0.07f), new Color(0.32f,0.33f,0.25f),finish:Finish.Tecido);
             return pack;
         }
 
@@ -788,12 +805,15 @@ namespace CostaLivre
             paletaHd.Clear();
             RestaurarTexturasDaPista();
             LiberarConsoleEsportivo();
+            LiberarLaminaDePiscina();
+            LiberarBandeirolas();
             LiberarVisuaisDaOficina();
             LiberarArosDaOficina();
             LiberarPlacaDaEquipe();
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();
+            modelosDeRuaValidados.Clear();
             foreach (var malha in malhasAvulsas)
                 Object.Destroy(malha);
             malhasAvulsas.Clear();
@@ -1038,18 +1058,26 @@ namespace CostaLivre
         // Apenas malhas opacas e legíveis. Todas as posições continuam no espaço de root.
         private readonly List<(Vector3 Centro, Mesh Forma, Matrix4x4 Mundo, Material Cor)> modulosUrbanos = new();
 
+        // Os arrays do catálogo são imutáveis durante a construção. Só guarda
+        // resultados válidos da fase de montagem; módulos tardios mantêm a validação.
+        private readonly HashSet<PecaDoAtelie[]> modelosDeRuaValidados = new();
+
         internal bool MontarNaRua(string album, string nome, Vector3 centro, Color tinta,
             bool inverter = false, Vector3 escala = default)
         {
             if (!album.StartsWith("Cidade", System.StringComparison.Ordinal)) return false;
             var partes = ConsultarAtelie(album, nome);
             if (partes == null || partes.Length == 0) return false;
-            foreach (var p in partes)
-                if (!p.Malha || !p.Malha.isReadable || VidroTransparente(p.Acabamento) || p.Eixo != 0 || p.Pivo != Vector3.zero)
-                    return false;
+            if (decorationFinished || !modelosDeRuaValidados.Contains(partes))
+            {
+                foreach (var p in partes)
+                    if (!p.Malha || !p.Malha.isReadable || VidroTransparente(p.Acabamento) || p.Eixo != 0 || p.Pivo != Vector3.zero)
+                        return false;
+                if (!decorationFinished) modelosDeRuaValidados.Add(partes);
+            }
             if (escala == default) escala = Vector3.one;
             var giro = inverter ? Quaternion.Euler(0, 180, 0) : Quaternion.identity;
-            var matriz = Matrix4x4.TRS(centro, giro, escala);
+            var matriz = decorationFinished ? default : Matrix4x4.TRS(centro, giro, escala);
             foreach (var p in partes)
             {
                 var material = SolidMaterial(p.Cor.a == 0 ? tinta : (Color)p.Cor, p.Acabamento);
@@ -1079,7 +1107,7 @@ namespace CostaLivre
             // As folhas, bandeiras e placas são montadas em estruturas fixas.
             rondaDoVento.Inserir(position.x, position.z);
             cityWind.Add((part, position, part.localRotation, strength, phase,
-                CostaAderecosVivos.DerivaDoVento(position), false));
+                CostaAderecosVivos.DerivaDoVento(position),false,default));
         }
 
         private void RecolherDoVento(int indice)
@@ -1099,7 +1127,14 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform;
             proximoVentoDaCidade = tick + (mobile ? .029f : .022f);
             float now = title ? tick : Time.time;
+            float faseLenta = now * .53f, faseRapida = now * 1.34f, faseVibracao = now * 3.23f;
             float gust = 1f + 1.6f * ventoDaOrla;
+            if(!observadorDoVentoValido||!observadorDoVento.Equals(observer)||
+                !System.Nullable.Equals(segundaVistaDoVento,segundo))
+            {
+                observadorDoVentoValido=true;observadorDoVento=observer;
+                segundaVistaDoVento=segundo;revisaoDoEnvelopeDoVento++;
+            }
             rondaDoVento.Atualizar(observer.x, observer.z, segundo?.x, segundo?.z);
             for (int i = 0; i < rondaDoVento.Saidas; ++i)
                 RecolherDoVento(rondaDoVento.IndiceQueSaiu(i));
@@ -1108,23 +1143,65 @@ namespace CostaLivre
             {
                 int indice = rondaDoVento.Proximo();
                 var item = cityWind[indice];
-                Vector3 p = item.Ponto;
-                float dist2 = (p - observer).sqrMagnitude;
-                if (segundo.HasValue) dist2 = Mathf.Min(dist2, (p - segundo.Value).sqrMagnitude);
-                if (dist2 >= CostaRondaDoVento.Raio * CostaRondaDoVento.Raio)
+                // O pivô e as coordenadas dos observadores são a chave exata.
+                // A fase temporal/rajada continua sendo calculada por quadro.
+                if(!item.Envelope.Ler(revisaoDoEnvelopeDoVento,out bool fora,out float fade))
                 {
-                    RecolherDoVento(indice);
-                    continue;
+                    Vector3 p=item.Ponto;
+                    float dist2=(p-observer).sqrMagnitude;
+                    if(segundo.HasValue)dist2=Mathf.Min(dist2,(p-segundo.Value).sqrMagnitude);
+                    fora=dist2>=CostaRondaDoVento.Raio*CostaRondaDoVento.Raio;
+                    fade=fora?0f:dist2<=28f*28f?1f:
+                        1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(28f*28f,48f*48f,dist2));
+                    item.Envelope.Gravar(revisaoDoEnvelopeDoVento,fora,fade);
+                    cityWind[indice]=item;
                 }
-                if (item.Part == null) continue;
-                if (!item.EmMovimento) { item.EmMovimento = true; cityWind[indice] = item; }
-                // Perto da câmera o InverseLerp já devolveria zero.
-                float fade = dist2 <= 28f * 28f ? 1f
-                    : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
-                float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(item.Deriva, now) +
-                    .24f * Mathf.Sin(now * 3.23f + item.Phase));
+                if(fora){RecolherDoVento(indice);continue;}
+                if(item.Part==null)continue;
+                if(!item.EmMovimento){item.EmMovimento=true;cityWind[indice]=item;}
+                float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(item.Deriva, faseLenta, faseRapida) +
+                    .24f * Mathf.Sin(faseVibracao + item.Phase));
                 item.Part.localRotation = item.Base * Quaternion.Euler(wind, wind * .32f, wind * .58f);
             }
+        }
+
+        private Texture2D tramaDasBandeirolas;
+        private readonly Dictionary<Color,Material> paletaDeBandeirolas=new();
+        private Material MaterialDaBandeirola(Color cor)
+        {
+            if(paletaDeBandeirolas.TryGetValue(cor,out Material pronto))return pronto;
+            Material baseTecido=SolidMaterial(cor,Finish.Tecido);
+            if(!baseTecido.HasProperty("_BaseMap")&&!baseTecido.HasProperty("_MainTex"))return baseTecido;
+            if(tramaDasBandeirolas==null)
+            {
+                const int lado=32;
+                tramaDasBandeirolas=new Texture2D(lado,lado,TextureFormat.RGBA32,true)
+                {
+                    name="Bandeirola · trama tingida",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear
+                };
+                var tex=tramaDasBandeirolas.GetPixelData<Color32>(0).AsSpan();
+                for(int y=0;y<lado;y++)
+                for(int x=0;x<lado;x++)
+                {
+                    byte c=(byte)Mathf.RoundToInt(CostaClimaVisual.TramaDaBandeirola((x+.5f)/lado,(y+.5f)/lado)*255f);
+                    tex[y*lado+x]=new Color32(c,c,c,255);
+                }
+                tramaDasBandeirolas.Apply(true,true);
+            }
+            pronto=NovaSuperficie(baseTecido);
+            // Preserva a repetição do normal e o acabamento fosco originais.
+            pronto.SetTexture(pronto.HasProperty("_BaseMap")?"_BaseMap":"_MainTex",tramaDasBandeirolas);
+            pronto.name="Lona tingida · bandeirola";
+            paletaDeBandeirolas.Add(cor,pronto);
+            return pronto;
+        }
+
+        private void LiberarBandeirolas()
+        {
+            foreach(Material m in paletaDeBandeirolas.Values)Object.Destroy(m);
+            paletaDeBandeirolas.Clear();
+            Object.Destroy(tramaDasBandeirolas);
+            tramaDasBandeirolas=null;
         }
 
         internal void FaixaDeTecido(Vector3 top, Color canvas)
@@ -1135,8 +1212,10 @@ namespace CostaLivre
             var hinge = new GameObject("Eixo da bandeirola").transform;
             hinge.SetParent(root, false);
             hinge.localPosition = top + Vector3.right * .45f;
-            Part(hinge, PrimitiveType.Cube, "Bandeirola de lona", new(0f,-.23f,0f), new(.79f,.45f,.028f),
-                canvas, finish: Finish.Tecido).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            var lona=Part(hinge,PrimitiveType.Cube,"Bandeirola de lona",new(0f,-.23f,0f),
+                new(.79f,.45f,.028f),canvas,finish:Finish.Tecido).GetComponent<MeshRenderer>();
+            lona.sharedMaterial=MaterialDaBandeirola(canvas);
+            lona.shadowCastingMode=ShadowCastingMode.Off;
             RegistrarVento(hinge, 5.7f);
         }
 
@@ -1656,6 +1735,7 @@ namespace CostaLivre
         {
             collectingCity = false;
             decorationFinished = true;
+            modelosDeRuaValidados.Clear();
             LotesDePostes?.Finalizar();
             var groups = new Dictionary<(Vector2Int Cell, Material Material, ShadowCastingMode Shadow, bool ReceiveShadows,
                 ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), CostaLotesDeCenario.Grupo>();
@@ -1888,9 +1968,10 @@ namespace CostaLivre
                 return material;
 
             bool pedraDePerto = surface == "BordaDeConcreto";
+            bool areiaExposta = surface == "AreiaExposta";
             string textureSet = pedraDePerto ? "Concrete" : surface == "Acostamento" ? "Asphalt" :
                 surface is "ExposedPaving" or "LadrilhoInterno" ? "CaisCalcada" :
-                surface == "ConcretoExposto" ? "Concrete" : surface;
+                surface is "ConcretoExposto" or "AreiaExposta" ? "Concrete" : surface == "CaisMadeiraExposta" ? "CaisMadeira" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
@@ -1898,23 +1979,26 @@ namespace CostaLivre
                     CarregarResposta(textureSet) ? Resources.Load<Texture2D>($"Harbor/{textureSet}Response") : null);
                 maps.Add(textureSet, textures);
             }
-            material = NovaSuperficie(textures.Response != null ? responseTemplate : surfaceTemplate);
+            // A areia usa somente o microrelevo do concreto que já está em
+            // memória; não pinta placas de cimento nem lê máscara de concreto.
+            bool mascara = !areiaExposta && textures.Response != null;
+            material = NovaSuperficie(mascara ? responseTemplate : surfaceTemplate);
             material.color = color;
-            material.SetTexture("_BaseMap", textures.Color);
+            material.SetTexture("_BaseMap", areiaExposta ? null : textures.Color);
             material.SetTextureScale("_BaseMap", tiling);
             // URP/Lit multiplica A da máscara por _Smoothness. O mesmo
             // ladrilho é poroso na fachada e polido no piso interno.
-            bool mascara = textures.Response != null;
             float brilho = surface switch
             {
+                "AreiaExposta" => .19f,
                 "LadrilhoInterno" => mascara ? .49f : .35f,
                 "TijoloDaOrla" => mascara ? .54f : .18f,
-                "CaisMadeira" => mascara ? 1f : .29f,
+                "CaisMadeira" or "CaisMadeiraExposta" => mascara ? 1f : .29f,
                 "Steel" => mascara ? 1f : .48f,
                 _ => mascara ? 1f : .16f
             };
             material.SetFloat("_Smoothness", brilho);
-            if (textures.Response != null)
+            if (mascara)
             {
                 material.SetTexture("_MetallicGlossMap", textures.Response);
                 material.SetTexture("_OcclusionMap", textures.Response);
@@ -1922,11 +2006,25 @@ namespace CostaLivre
                 material.EnableKeyword("_OCCLUSIONMAP");
                 material.SetFloat("_OcclusionStrength", 0.8f);
             }
-            if (textures.Normal != null)
+            if (areiaExposta)
+            {
+                material.SetTexture("_MetallicGlossMap", null);
+                material.SetTexture("_OcclusionMap", null);
+                material.DisableKeyword("_METALLICSPECGLOSSMAP");
+                material.DisableKeyword("_OCCLUSIONMAP");
+            }
+            bool normalDaAreia = !areiaExposta || !Application.isMobilePlatform &&
+                !HarborGraphics.PerfilLeveDoLauncher;
+            if (textures.Normal != null && normalDaAreia)
             {
                 material.SetTexture("_BumpMap", textures.Normal);
                 material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, false));
                 material.EnableKeyword("_NORMALMAP");
+            }
+            else if (areiaExposta)
+            {
+                material.SetTexture("_BumpMap", null);
+                material.DisableKeyword("_NORMALMAP");
             }
             if (pedraDePerto)
             {
@@ -1944,21 +2042,24 @@ namespace CostaLivre
             surfaces.Add(key, material);
             if (detailedSurfaces)
                 ApplySurfaceDetail(surface, material);
-            if (surface is "Asphalt" or "Acostamento" or "TintaViaria" or "ExposedPaving" or "ConcretoExposto")
+            if (surface is "Asphalt" or "Acostamento" or "TintaViaria" or "ExposedPaving" or "ConcretoExposto" or "CaisMadeiraExposta" or "AreiaExposta")
             {
                 var tipo = surface switch
                 {
                     "TintaViaria" => CostaReguaVisual.Piso.Faixa,
                     "ExposedPaving" => CostaReguaVisual.Piso.Passeio,
                     "ConcretoExposto" => CostaReguaVisual.Piso.Concreto,
+                    "CaisMadeiraExposta" => CostaReguaVisual.Piso.Madeira,
+                    "AreiaExposta" => CostaReguaVisual.Piso.Areia,
                     _ => CostaReguaVisual.Piso.Asfalto
                 };
                 // O albedo já contém o betume escuro. Reaplicar a cor inteira
                 // da antiga caixa achatava os meios-tons em luz linear.
                 if (tipo == CostaReguaVisual.Piso.Asfalto && textures.Color != null)
                     color = surface == "Acostamento" ? new Color(1f, .965f, .89f) : Color.Lerp(Color.white, color, .12f);
-                pavimentos.Add((color, material, tipo, mascara));
-                MolharPiso(color, material, tipo, mascara);
+                var pavimento = new PavimentoMolhado { Tinta = color, Material = material, Piso = tipo, Mascara = mascara };
+                MolharPiso(ref pavimento, true);
+                pavimentos.Add(pavimento);
             }
             if (grupoHd != CostaPacoteHd.Grupo.Nenhum) PacoteHd.Registrar(material, grupoHd);
             else if (surface == "Asphalt") RegistrarMaterialUltra(material, CostaPacoteUltra.Grupo.Asfalto);
@@ -1966,21 +2067,28 @@ namespace CostaLivre
             return material;
         }
 
-        internal void SetSurfaceWetness(float value)
+        internal void SetSurfaceWetness(float value, bool forcar = false)
         {
+            bool mudou = wetness != value;
             wetness = value;
+            if (!mudou && !forcar) return;
             if (impressaoRua != null) impressaoRua.SetFloat(ChuvaNaRua, value);
-            foreach (var p in pavimentos)
-                MolharPiso(p.Tinta, p.Material, p.Piso, p.Mascara);
+            for (int i = 0; i < pavimentos.Count; i++)
+            {
+                var p = pavimentos[i];
+                MolharPiso(ref p, forcar);
+                pavimentos[i] = p;
+            }
         }
 
-        private void MolharPiso(Color tinta, Material material, CostaReguaVisual.Piso piso, bool mascara)
+        private void MolharPiso(ref PavimentoMolhado p, bool forcar)
         {
-            var estado = CostaReguaVisual.Filme(piso, tinta, wetness, mascara, detailedSurfaces,
+            var estado = CostaReguaVisual.Filme(p.Piso, p.Tinta, wetness, p.Mascara, detailedSurfaces,
                 CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android);
-            material.color = estado.Cor;
-            material.SetFloat("_Smoothness", estado.Brilho);
-            material.SetFloat("_BumpScale", estado.Relevo);
+            int mudancas = p.Registro.Mudancas(estado, forcar);
+            if ((mudancas & 1) != 0) p.Material.color = estado.Cor;
+            if ((mudancas & 2) != 0) p.Material.SetFloat(brilhoDoPiso, estado.Brilho);
+            if ((mudancas & 4) != 0) p.Material.SetFloat(relevoDoPiso, estado.Relevo);
         }
 
         internal void SetUltraVisuals(bool enabled, bool fullTextures)
@@ -1998,8 +2106,11 @@ namespace CostaLivre
             AmostraMicrorelevo? amostra = null;
             foreach (var entry in surfaces)
                 ApplySurfaceDetail(entry.Key.Item1, entry.Value, ref amostra);
-            SetSurfaceWetness(wetness);
+            SetSurfaceWetness(wetness, forcar: true);
         }
+
+        // A mesma maré que chegou ao shader, não a hora estimada.
+        internal float DeslocamentoDaMareVisual=>water!=null&&waterInitialized?lastCoast.x:0f;
 
         internal void SetWaterDaylight(float hour, float rain, int preset, CostaClimaVisual.CenaDaAgua cena)
         {
@@ -2083,8 +2194,9 @@ namespace CostaLivre
             "BordaDeConcreto" => Application.isMobilePlatform ? .76f : .97f,
             "Steel" => detalhe ? .70f : .53f,
             "TijoloDaOrla" => .74f,
+            "AreiaExposta" => .32f,
             "LadrilhoInterno" => detalhe ? .67f : .51f,
-            "CaisMadeira" => detalhe ? .89f : .75f,
+            "CaisMadeira" or "CaisMadeiraExposta" => detalhe ? .89f : .75f,
             _ => detalhe ? .91f : .72f
         };
 
@@ -2111,7 +2223,7 @@ namespace CostaLivre
         private void ApplySurfaceDetail(string surface, Material material, ref AmostraMicrorelevo? amostra)
         {
             // O barro já traz seu microrelevo. Não sobrepor detalhe de concreto.
-            if (surface is "Walker" or "Convidados" or "TijoloDaOrla")
+            if (surface is "Walker" or "Convidados" or "TijoloDaOrla" or "AreiaExposta")
                 return;
 
             if (detailedSurfaces)

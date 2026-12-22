@@ -43,12 +43,18 @@ namespace CostaLivre
             return -1;
         }
 
+        internal static int FimDaChuvaPrevista(int inicio, Func<float, float> chuvaNoRelogio) =>
+            (uint)inicio < 1440u ? ProximaMudanca(inicio / 60f, true, chuvaNoRelogio) : -1;
+
         internal static bool LeituraLocal(float chuvaReal, float chuvaDoRelogio) =>
             float.IsFinite(chuvaReal) && float.IsFinite(chuvaDoRelogio) &&
             Math.Abs(chuvaReal - chuvaDoRelogio) <= .06f;
 
-        internal static bool Avisar(float chuvaReal, float inicioSeco, float agora) =>
-            float.IsFinite(chuvaReal) && chuvaReal <= LimiarSeco && float.IsFinite(inicioSeco) &&
+        internal static bool CondicaoDoAviso(float chuvaReal, bool chegada) =>
+            float.IsFinite(chuvaReal) && (chegada ? chuvaReal > LimiarSeco : chuvaReal <= LimiarSeco);
+
+        internal static bool Avisar(float chuvaReal, float inicioSeco, float agora, bool chegada = false) =>
+            CondicaoDoAviso(chuvaReal, chegada) && float.IsFinite(inicioSeco) &&
             float.IsFinite(agora) && agora - inicioSeco >= .8f;
     }
 }

@@ -779,7 +779,8 @@ namespace CostaLivre
             {
                 // Reconhecer a silhueta não permite acertar quem está atrás do
                 // primeiro vidro intacto. A próxima rajada ainda pode ferir.
-                if (veiculo != null && !veiculo.IsBike && veiculo.GlassMask == 0)
+                if(CostaDanoVeicular.CabineProtegePrimeiroImpacto(veiculo!=null,veiculo?.IsBike==true,
+                    veiculo?.Wrecked==true,veiculo?.GlassMask??0))
                 {
                     veiculo.QuebrarJanelaDoCondutor(effects);
                     proximoImpacto = agora + 1.15f;

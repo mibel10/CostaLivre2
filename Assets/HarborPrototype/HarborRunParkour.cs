@@ -789,7 +789,7 @@ namespace CostaLivre
             int damage = CostaParkour.FallDamage(fall, rolled);
             if (damage == 0)
                 return;
-            encounter.TakeDamage(damage);
+            encounter.TakeDamage(damage,FonteDanoSolo.Queda);
             ShowWorldNotice(L($"Fall damage · {damage}", $"Dano de queda · {damage}"));
             if (encounter.Health <= 0)
                 TriggerSoloDeath(fromContract: encounter.Active);

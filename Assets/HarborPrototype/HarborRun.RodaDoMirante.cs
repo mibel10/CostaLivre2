@@ -7,7 +7,8 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private static readonly Vector3 EmbarqueDaRoda = CostaCity.ParkWheel + new Vector3(1.8f, .046f, -4f);
-        private bool passeioNaRoda, rumoAlternativoDaRoda;
+        private bool passeioNaRoda;
+        private int vistaDaRoda;
         private int cabineDaRoda, slotDaRoda;
         private CostaLedger.Account contaDaRoda;
         private CostaVoltaNaRoda voltaNaRoda;
@@ -35,7 +36,7 @@ namespace CostaLivre
             contaDaRoda = jobs.Account;
             slotDaRoda = CostaSlots.Atual;
             voltaNaRoda = default;
-            rumoAlternativoDaRoda = false;
+            vistaDaRoda = 0;
             touch.ResetInput();
             EnquadrarGondola(0f, true);
             return true;
@@ -54,7 +55,7 @@ namespace CostaLivre
                 EndPhotoMode();
                 return;
             }
-            Quaternion rumo = Quaternion.Euler(8f, CostaVoltaNaRoda.Rumo(rumoAlternativoDaRoda), 0f);
+            Quaternion rumo = Quaternion.Euler(8f, CostaVoltaNaRoda.Rumo(vistaDaRoda), 0f);
             Transform vista = followCamera.transform;
             vista.SetPositionAndRotation(p + new Vector3(0f,.66f,-.62f),
                 inicial || menu.ReduzirMovimento ? rumo :
@@ -62,8 +63,11 @@ namespace CostaLivre
             followCamera.fieldOfView = 58f;
         }
 
-        private static Rect BotaoDaRoda(Rect a, bool sair) => new(
-            sair ? a.xMax - 100f : a.x + 12f, Screen.height - a.yMax + 12f, 88f, 44f);
+        private static Rect BotaoDaRoda(Rect a, bool sair)
+        {
+            float w = CostaVoltaNaRoda.LarguraBotao(a.width);
+            return new Rect(sair ? a.xMax - 12f - w : a.x + 12f, Screen.height - a.yMax + 12f, w, 44f);
+        }
 
         private bool AtualizarPasseioNaRoda()
         {
@@ -83,7 +87,7 @@ namespace CostaLivre
                     trocar |= BotaoDaRoda(seguros, false).Contains(p);
                 }
             if (sair) { EndPhotoMode(); return true; }
-            rumoAlternativoDaRoda ^= trocar;
+            if (trocar) vistaDaRoda = CostaVoltaNaRoda.ProximaVista(vistaDaRoda);
             EnquadrarGondola(voltaNaRoda.Passo(Time.unscaledDeltaTime), false);
             if (voltaNaRoda.Completa) EndPhotoMode();
             return true;
@@ -96,7 +100,12 @@ namespace CostaLivre
             rotuloDaRoda ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14,
                 fontStyle = FontStyle.Bold, clipping = TextClipping.Clip };
             rotuloDaRoda.normal.textColor = Color.white;
-            string vista = rumoAlternativoDaRoda ? L("View · Coast", "Vista · Litoral") : L("View · Santa Luz", "Vista · Santa Luz");
+            string vista = vistaDaRoda switch
+            {
+                1 => L("View · Coast", "Vista · Litoral"),
+                2 => L("View · Mirante Park", "Vista · Parque Mirante"),
+                _ => L("View · Santa Luz", "Vista · Santa Luz")
+            };
             if (CostaTouch.Available)
             {
                 DesenharRotuloDaRoda(BotaoDaRoda(a, false), L("View", "Vista"));
@@ -111,7 +120,21 @@ namespace CostaLivre
             }
             float titulo = Mathf.Min(206f, a.width - 204f);
             if (titulo > 78f)
-                DesenharRotuloDaRoda(new Rect(a.center.x-titulo*.5f, Screen.height-a.yMax+12f, titulo, 44f), vista);
+            {
+                Rect placa = new(a.center.x-titulo*.5f, Screen.height-a.yMax+12f, titulo, 44f);
+                DesenharRotuloDaRoda(placa, vista);
+                if (a.height >= 66f)
+                {
+                    Color anterior = GUI.color;
+                    Rect trilho = new(placa.x + 8f, placa.yMax - 5f, placa.width - 16f, 2f);
+                    GUI.color = new Color(.28f,.35f,.39f,.85f);
+                    GUI.DrawTexture(trilho, Texture2D.whiteTexture);
+                    GUI.color = new Color(.37f,.86f,.72f,.95f);
+                    trilho.width *= voltaNaRoda.Progresso;
+                    GUI.DrawTexture(trilho, Texture2D.whiteTexture);
+                    GUI.color = anterior;
+                }
+            }
         }
 
         private void DesenharRotuloDaRoda(Rect r, string legenda)

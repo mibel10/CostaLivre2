@@ -49,7 +49,7 @@ namespace CostaLivre
                     if (entry.Key.Item4 == CostaPacoteHd.Grupo.Nenhum &&
                         entry.Key.Item1 is ("Asphalt" or "LadrilhoInterno"))
                         ApplySurfaceDetail(entry.Key.Item1, entry.Value, ref amostra);
-                SetSurfaceWetness(wetness);
+                SetSurfaceWetness(wetness, forcar: true);
             }
             menu.PacoteUltraEstado = pacoteUltra?.Status ?? CostaPacoteUltra.Estado.Desligado;
             menu.PacoteUltraMapas = pacoteUltra?.MapasProntos ?? 0;

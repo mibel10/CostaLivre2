@@ -32,7 +32,7 @@ namespace CostaLivre
             private readonly RedeKcp rede;
 
             internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null, bool transito = false,
-                bool entradaEmLotes = false, string senha = "", bool profissoes = false)
+                bool entradaEmLotes = false, string senha = "", bool profissoes = false,bool trafegoFrio=true,int limiteEntrada=180)
             {
                 Inicio = quadros;
                 this.rede = CostaNorayRoom.Rede = rede;
@@ -59,7 +59,8 @@ namespace CostaLivre
                             {
                                 int total = i;
                                 Esperar(() => salas.Take(total).All(s => s.Online && s.Local.playing && s.HumanCount == total),
-                                    $"entrada confirmada de {total} perfis antes do próximo lote");
+                                    $"entrada confirmada de {total} perfis antes do próximo lote",limiteEntrada);
+                                if(limiteEntrada>180) Console.WriteLine($"  Rede adversa: lote {total} convergiu em {Time.realtimeSinceStartup-1:F2}s simulados cumulativos.");
                             }
                             ausente[i] = false;
                         }
@@ -75,7 +76,7 @@ namespace CostaLivre
                         if (transito)
                         {
                             int fim = profissoes ? CostaVehicle.PrimeiroServicoOnline : totalDeCarros;
-                            trafego = new CostaTraffic(carros[CostaVehicle.NetworkGarageSize..fim]);
+                            trafego = new CostaTraffic(carros[CostaVehicle.NetworkGarageSize..fim]){MenuFrio=trafegoFrio&&i>0};
                         }
                         salas[i] = new CostaSession(carros, traffic: trafego);
                         PlayerPrefs.jogador = i;
@@ -93,7 +94,8 @@ namespace CostaLivre
                         });
                     }
                     Esperar(() => salas.All(s => s.Online && s.Local.playing && s.HumanCount == quantidade),
-                        "todos os perfis autenticados e jogando");
+                        "todos os perfis autenticados e jogando",limiteEntrada);
+                    if(limiteEntrada>180) Console.WriteLine($"  Rede adversa: {quantidade} perfis convergiram em {Time.realtimeSinceStartup-1:F2}s simulados cumulativos.");
                     for (int i = 0; i < quantidade; i++) ids[i] = salas[i].Local.id;
                     Verificar(ids.Distinct().Count() == quantidade && Host.peers.Select(p => p.ResumeKey).Distinct().Count() == quantidade,
                         "perfis isolados");

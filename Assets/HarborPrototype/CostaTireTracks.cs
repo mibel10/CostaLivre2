@@ -44,7 +44,8 @@ namespace CostaLivre
             float intervalo = agora - amostra;
             bool forte = carro.Drifting || carro.NitroActive || carro.RiscandoAoFrear;
             bool mesmo = anterior == carro;
-            var local = transform.worldToLocalMatrix;
+            Matrix4x4 local=default;
+            bool comMatriz=false;
             for (int i = 0; i < pontas.Length; i++)
             {
                 // Eixo traseiro em rolamento; ambos na freada e no impulso.
@@ -57,6 +58,9 @@ namespace CostaLivre
                 if (mesmo && ponta.NoChao && Vector3.Dot(ponta.Lado, lado) > 0f &&
                     CostaConducao.EmendarPneu(intervalo, (centro - ponta.Centro).sqrMagnitude, carro.Speed))
                 {
+                    // Roda no ar ou posição repetida não desenha nada; nesse
+                    // caso não consulte a matriz nativa do lote.
+                    if(!comMatriz){local=transform.worldToLocalMatrix;comMatriz=true;}
                     int slot = proximoTrecho;
                     proximoTrecho = (slot + 1) % trechos.Length;
                     trechos[slot] = new Trecho { Inicio = agora, Forte = forte, Visivel = true };

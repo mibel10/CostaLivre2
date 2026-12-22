@@ -13,9 +13,10 @@ namespace CostaLivre
         // Só o carro que está sendo dirigido alterna o mapa, sem material por instância.
         private readonly List<Renderer> faixas = new(64);
 
-        internal void Depositar(Transform carro, MaterialPropertyBlock bloco, int camada)
+        internal int Depositar(Transform carro, MaterialPropertyBlock bloco, int camada)
         {
-            if (estrada == null) return;
+            if (estrada == null || carro == null) return 0;
+            int aplicados=0;
             Texture textura = camada == 0 ? Texture2D.whiteTexture : camada == 1 ? estrada : barro;
             carro.GetComponentsInChildren<Renderer>(true, faixas);
             try
@@ -24,11 +25,13 @@ namespace CostaLivre
                 {
                     // Só componentes CLV1 mapeados em UvTerra. Nada no teto,
                     // adesivos, interior, luzes, vidro ou pinturas do modelo anterior.
+                    if(r==null)continue;
                     Material m = r.sharedMaterial;
                     if (m == null || !m.HasProperty("_BaseMap") || m.GetTexture("_BaseMap") != estrada) continue;
                     r.GetPropertyBlock(bloco);
                     bloco.SetTexture("_BaseMap", textura);
                     r.SetPropertyBlock(bloco);
+                    aplicados++;
                 }
             }
             finally
@@ -36,7 +39,9 @@ namespace CostaLivre
                 faixas.Clear();
                 bloco.Clear();
             }
+            return aplicados;
         }
+        internal bool TemRevestimentoDePoeira => estrada!=null;
         private readonly Dictionary<(Material, bool), Material> revestimentos = new();
 
         internal void Revestir(Transform peca, bool borracha)
@@ -296,12 +301,23 @@ namespace CostaLivre
             carga >= .78f || (anterior == 2 && carga > .61f) ? 2 :
             carga <= .22f || (anterior == 0 && carga < .36f) ? 0 : 1;
 
+        internal bool PodeLavarPintura => camadaDePo!=0 && pinturaDaRua?.Orla.TemRevestimentoDePoeira==true;
+        internal bool LavarPintura()
+        {
+            if(!PodeLavarPintura||Wrecked||FuelBurning)return false;
+            if(pinturaDaRua.Orla.Depositar(shell,paintBlock,0)==0)return false;
+            cargaDePo=0f;
+            metrosDePo=0f;
+            camadaDePo=0;
+            return true;
+        }
+
         private void AplicarPo(int camada)
         {
             metrosDePo = 0;
             if (camada == camadaDePo) return;
-            camadaDePo = camada;
-            pinturaDaRua?.Orla.Depositar(shell, paintBlock, camada);
+            if(pinturaDaRua?.Orla.Depositar(shell,paintBlock,camada)>0)
+                camadaDePo=camada;
         }
     }
 }

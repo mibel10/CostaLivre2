@@ -66,10 +66,11 @@ namespace CostaLivre
                     foreach (var v in cars)
                     {
                         if (v == null || v.Wrecked || v.IsBike || !v.Root.gameObject.activeInHierarchy || v.Speed >= 3f) continue;
-                        float d = (pe - v.Root.position).sqrMagnitude;
+                        Vector3 pos = v.Root.position;
+                        float d = (pe - pos).sqrMagnitude;
                         if (d >= melhor) continue;
                         melhor = d;
-                        perto = v.Root.position;
+                        perto = pos;
                     }
                     if (perto.HasValue) return perto;
                 }

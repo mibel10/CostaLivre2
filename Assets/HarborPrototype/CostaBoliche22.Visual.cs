@@ -21,6 +21,7 @@ namespace CostaLivre
         private readonly Transform[] pinosVisuais = new Transform[10];
         private float impactoRestante;
         private ushort pinosAntesImpacto, pinosDepoisImpacto;
+        private QuadroDosPinos quadroDosPinos;
 
         private static Transform CriarPeca(string nome, PrimitiveType forma, Transform pai, Color cor)
         {
@@ -80,6 +81,7 @@ namespace CostaLivre
             cameraBoliche=null; visualBoliche=null; bolaVisual=null;
             for(int i=0;i<pinosVisuais.Length;i++) pinosVisuais[i]=null;
             impactoRestante=0f;
+            quadroDosPinos=default;
         }
 
         partial void RegistrarImpactoVisual(ushort antes, ushort depois)
@@ -93,22 +95,26 @@ namespace CostaLivre
         {
             if(visualBoliche == null) return;
             if(float.IsFinite(delta) && delta>0) impactoRestante=Mathf.Max(0,impactoRestante-delta);
-            ushort visiveis=impactoRestante>0 ? pinosAntesImpacto : pinos;
-            float queda=impactoRestante>0 ? 1f-impactoRestante/.8f : 0f;
-            for(int i=0;i<pinosVisuais.Length;i++)
+            bool impacto=impactoRestante>0;
+            ushort visiveis=impacto ? pinosAntesImpacto : pinos;
+            if (quadroDosPinos.RequerPose(visiveis,impacto))
             {
-                var tr=pinosVisuais[i]; if(tr == null) continue;
-                bool visivel=(visiveis & (1<<i))!=0;
-                tr.gameObject.SetActive(visivel);
-                if(!visivel) continue;
-                bool caiu=impactoRestante>0 && (pinosDepoisImpacto & (1<<i))==0;
-                float x=-140f+posicoes[i].x;
-                float z=6.591667f+2.583333f*posicoes[i].y;
-                tr.position=new Vector3(x,caiu?Mathf.Lerp(.20f,.08f,queda):.20f,z);
-                tr.rotation=caiu?Quaternion.Euler(queda*85f,0,((i%2)*2-1)*queda*20f):Quaternion.identity;
+                float queda=impacto ? 1f-impactoRestante/.8f : 0f;
+                for(int i=0;i<pinosVisuais.Length;i++)
+                {
+                    var tr=pinosVisuais[i]; if(tr == null) continue;
+                    bool visivel=(visiveis & (1<<i))!=0;
+                    if (tr.gameObject.activeSelf!=visivel) tr.gameObject.SetActive(visivel);
+                    if(!visivel) continue;
+                    bool caiu=impacto && (pinosDepoisImpacto & (1<<i))==0;
+                    float x=-140f+posicoes[i].x;
+                    float z=6.591667f+2.583333f*posicoes[i].y;
+                    tr.position=new Vector3(x,caiu?Mathf.Lerp(.20f,.08f,queda):.20f,z);
+                    tr.rotation=caiu?Quaternion.Euler(queda*85f,0,((i%2)*2-1)*queda*20f):Quaternion.identity;
+                }
             }
-            bool bolaEmPista=Estado==Fase.Bola || impactoRestante>0;
-            bolaVisual.gameObject.SetActive(true);
+            if (bolaVisual==null) return;
+            bool bolaEmPista=Estado==Fase.Bola || impacto;
             float progresso=Estado==Fase.Bola ? Mathf.Clamp01(tempo/1.05f) : impactoRestante>0 ? 1f : 0f;
             float xBola=bolaEmPista ? (Estado==Fase.Bola?bolaX:bolaFim) : Mira;
             bolaVisual.position=new Vector3(-140f+xBola,.23f,Mathf.Lerp(16.1f,8.2f,progresso));

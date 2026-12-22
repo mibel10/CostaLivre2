@@ -6,6 +6,9 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private CostaJogosDeBairro sinucaSolo22;
+        private CostaSerieDeMesa serieDoBoteco;
+        private CostaArcadeTreino arcadeDoBoteco;
+        private int recordeArcadeDoBoteco;
         private float botSinucaApos22, sinucaTempo22;
         internal static readonly Vector3 EntradaFutebol22 = new(68.5f, 0f, 16f);
 
@@ -21,13 +24,30 @@ namespace CostaLivre
                 .09f, new Color(.94f, .91f, .77f));
         }
 
-        private bool PodeIniciarSinucaSolo22 => IsSinglePlayer && !session.Online &&
-            secondPlayer == null && CampanhaPrincipalPausada && !harborJob && !FreteAtivo &&
-            !jobs.InProgress && cinematics?.Active != true && !deathScreen.BlocksGameplay;
+        private bool PodeIniciarSinucaSolo22 =>
+            CostaSerieDeMesa.ContextoValido(overlay==FieldOverlay.JogosBairro, IsSinglePlayer,
+                worldReady && enteredRun && !worldLoading && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot,
+                player!=null && car==null && CostaSede.Perto(player.transform.position,CostaSede.Boteco),
+                LazerExclusivoDisponivel() && !BecoAtivo && !EventoSantaLuzAtivo && secondPlayer==null &&
+                CampanhaPrincipalPausada && !harborJob && !FreteAtivo && jobs!=null && !jobs.InProgress &&
+                cinematics?.Active!=true && !deathScreen.BlocksGameplay);
 
-        private void IniciarSinucaSolo22(bool mesaLivre = false)
+        private void LimparMesaSolo22()
+        {
+            sinucaSolo22=null;
+            serieDoBoteco=default;
+            arcadeDoBoteco=default;
+            recordeArcadeDoBoteco=0;
+        }
+
+        private void IniciarSinucaSolo22(bool mesaLivre = false, bool continuarSerie = false)
         {
             if (!PodeIniciarSinucaSolo22) return;
+            if (continuarSerie)
+            {
+                if (mesaLivre || !serieDoBoteco.AbrirRodada(false)) return;
+            }
+            else serieDoBoteco=default;
             sinucaTempo22 = 0f;
             sinucaSolo22 = mesaLivre ? CostaJogosDeBairro.CriarMesaLivre(2201, sinucaTempo22) :
                 new CostaJogosDeBairro(2201, CostaJogosDeBairro.Jogo.Sinuca, sinucaTempo22);
@@ -38,50 +58,102 @@ namespace CostaLivre
             botSinucaApos22 = .8f;
         }
 
+        private void IniciarDominoSolo22(bool continuarSerie = false)
+        {
+            if (!PodeIniciarSinucaSolo22 || overlay != FieldOverlay.JogosBairro) return;
+            if (continuarSerie)
+            {
+                if (!serieDoBoteco.AbrirRodada(true)) return;
+            }
+            else serieDoBoteco=default;
+            sinucaTempo22 = 0f;
+            sinucaSolo22 = new CostaJogosDeBairro(2202, CostaJogosDeBairro.Jogo.Domino, sinucaTempo22);
+            sinucaSolo22.Iniciar(sinucaTempo22);
+            ladoDomino = 0;
+            mesaAnterior = 2202;
+            botSinucaApos22 = .55f;
+        }
+
+        private void IniciarArcadeSolo22()
+        {
+            if(!PodeIniciarSinucaSolo22)return;
+            serieDoBoteco=default;
+            arcadeDoBoteco=default;
+            sinucaTempo22=0f;
+            sinucaSolo22=new CostaJogosDeBairro(2203,CostaJogosDeBairro.Jogo.Fliperama,sinucaTempo22);
+            sinucaSolo22.Iniciar(sinucaTempo22);
+            mesaAnterior=2203;
+        }
+
+        private void TocarArcadeDoBoteco(int valor,int id)
+        {
+            if(PodeIniciarSinucaSolo22 && sinucaSolo22!=null &&
+                sinucaSolo22.TocarArcadeSolo(valor,id,sinucaTempo22,out bool acertou))
+                arcadeDoBoteco.Registrar(id,acertou);
+        }
+
+        private void IniciarSerieDoBoteco(bool domino)
+        {
+            if (!PodeIniciarSinucaSolo22 || overlay != FieldOverlay.JogosBairro || sinucaSolo22 != null) return;
+            serieDoBoteco.Iniciar(domino);
+            if(domino) IniciarDominoSolo22(continuarSerie:true);
+            else IniciarSinucaSolo22(continuarSerie:true);
+        }
+
+        private void RegistrarResultadoDoBoteco()
+        {
+            if (serieDoBoteco.Ativa && sinucaSolo22?.Fase==CostaJogosDeBairro.Estado.Resultado)
+                serieDoBoteco.Registrar(sinucaSolo22.Vencedor);
+        }
+
+        private string PlacarDaSerieDoBoteco() => L(
+            $"Series {serieDoBoteco.Rodadas}/{CostaSerieDeMesa.Total} · You {serieDoBoteco.Vitorias} × {serieDoBoteco.Derrotas} House · Draws {serieDoBoteco.Empates}",
+            $"Série {serieDoBoteco.Rodadas}/{CostaSerieDeMesa.Total} · Você {serieDoBoteco.Vitorias} × {serieDoBoteco.Derrotas} Casa · Empates {serieDoBoteco.Empates}");
+
         // Chamar a cada frame antes de o Update retornar pelo painel. A UI e
         // o mesmo motor de sinuca online continuam sendo a única fonte da bola.
         private void AtualizarSinucaSolo22()
         {
             if (sinucaSolo22 == null) return;
-            if (overlay != FieldOverlay.JogosBairro || !IsSinglePlayer || session.Online)
-            {
-                sinucaSolo22 = null;
-                return;
-            }
-            if (!Application.isFocused || pausedForFocus) return;
+            // Sinuca, mesa livre e dominó devem validar antes de Tick: antes
+            // só o dominó verificava depois de avançar o relógio.
+            bool contexto = PodeIniciarSinucaSolo22;
+            if (!contexto) { LimparMesaSolo22(); return; }
+            if (!CostaSerieDeMesa.PodeAvancar(contexto,Application.isFocused && !pausedForFocus,aplicativoSuspenso)) return;
             float passo = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .1f);
             sinucaTempo22 += passo;
             float agora = sinucaTempo22;
             sinucaSolo22.Tick(agora, passo);
-            if (sinucaSolo22.MesaLivre) return;
-            var v = sinucaSolo22.Para(0, agora, "Treino");
-            if (v.estado != CostaJogosDeBairro.Estado.Jogando || v.vez != 1 || v.bolando)
+            RegistrarResultadoDoBoteco();
+            if(sinucaSolo22.Tipo==CostaJogosDeBairro.Jogo.Fliperama)
             {
-                botSinucaApos22 = agora + .8f;
+                arcadeDoBoteco.AtualizarAlvo(sinucaSolo22.AlvoArcadeAtual);
+                if(sinucaSolo22.Fase==CostaJogosDeBairro.Estado.Resultado)
+                    recordeArcadeDoBoteco=Mathf.Max(recordeArcadeDoBoteco,arcadeDoBoteco.Acertos);
                 return;
             }
-            if (agora < botSinucaApos22 || v.bolas == null || v.bolas.Length != 7) return;
-            Vector2 branca = v.bolas[0], melhor = Vector2.zero;
-            float menor = float.PositiveInfinity;
-            for (int i = 1; i < v.bolas.Length; i++)
+            if (sinucaSolo22.Tipo == CostaJogosDeBairro.Jogo.Domino)
             {
-                if ((v.fora & (1 << i)) != 0) continue;
-                Vector2 delta = v.bolas[i] - branca;
-                if (delta.sqrMagnitude < menor && delta.sqrMagnitude > .0001f)
-                { menor = delta.sqrMagnitude; melhor = delta; }
+                if (agora >= botSinucaApos22 && sinucaSolo22.JogarDominoDaCasa(1, agora))
+                    botSinucaApos22 = agora + .55f;
+                RegistrarResultadoDoBoteco();
+                return;
             }
-            if (float.IsPositiveInfinity(menor)) return;
-            int direcao = Mathf.RoundToInt(Mathf.Atan2(melhor.y, melhor.x) * 36f / Mathf.PI);
-            direcao = (direcao % 72 + 72) % 72;
-            sinucaSolo22.Jogar(1, direcao, 2, agora);
-            botSinucaApos22 = agora + .8f;
+            if (sinucaSolo22.MesaLivre) return;
+            if(!sinucaSolo22.CasaPodeTacar)
+            {
+                botSinucaApos22=agora+.8f;
+                return;
+            }
+            if(agora>=botSinucaApos22 && sinucaSolo22.JogarSinucaDaCasa(agora))
+                botSinucaApos22=agora+.8f;
         }
 
         private bool PodeJogarFutebolDaPraia22(Vector3 posicao)
         {
             Vector3 delta = posicao - EntradaFutebol22; delta.y = 0f;
             return Mathf.Abs(posicao.y - EntradaFutebol22.y) < .85f && delta.sqrMagnitude <= 2.25f * 2.25f &&
-                Lazer22Livre && !boliche22.Ativo && !ceu22.Ativo && car == null && grounded &&
+                Lazer22Livre && LazerExclusivoDisponivel() && !BecoAtivo && !EventoSantaLuzAtivo && car == null && grounded &&
                 cinematics?.Active != true && CanStartSoloFootball;
         }
 

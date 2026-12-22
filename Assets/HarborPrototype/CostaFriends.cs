@@ -52,6 +52,8 @@ namespace CostaLivre
             internal readonly bool Locked;
             internal bool Full => MaxPlayers > 0 && Players >= MaxPlayers;
             internal bool Compatible => Protocol == CostaSession.Protocol;
+            internal bool TemVagas(long agora)=>!string.IsNullOrEmpty(Code)&&ExpiresUtcMs>agora&&Compatible&&
+                MaxPlayers>=2&&MaxPlayers<=CostaSession.MaxPlayers&&Players>0&&Players<MaxPlayers;
             internal VisibleRoom(string code, string title, int players, int max, int protocol, long expires, bool locked) =>
                 (Code, Title, Players, MaxPlayers, Protocol, ExpiresUtcMs, Locked) =
                 (code, title, players, max, protocol, expires, locked);
@@ -254,11 +256,15 @@ namespace CostaLivre
                 var data = ReadActivity(presence);
                 var room = acceptedFriends
                     ? ReadFriendsRoom(member.Id, presence, data, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) : default;
-                bool playing = presence?.Availability == Availability.Busy && (data?.version == 1 ? data.slots >= 0 :
-                    !string.IsNullOrEmpty(data?.status) && data.status != "Busy");
+                bool anuncioIndisponivel = acceptedFriends && data?.version == 1 &&
+                    !string.IsNullOrEmpty(data.roomCode) && string.IsNullOrEmpty(room.Code) &&
+                    presence?.Availability is Availability.Online or Availability.Busy;
+                bool playing = EmPartidaComPresenca(presence?.Availability == Availability.Busy,
+                    data?.version ?? 0, data?.slots ?? -1, data?.status, anuncioIndisponivel);
                 output.Add(new Person
                 {
-                    Id = member.Id, Name = displayName, Availability = FormatPresence(presence, data, playing, room.Full),
+                    Id = member.Id, Name = displayName, Availability = anuncioIndisponivel
+                        ? L("Room unavailable", "Sala indisponível") : FormatPresence(presence, data, playing, room.Full),
                     Online = presence?.Availability is Availability.Online or Availability.Busy or Availability.Away,
                     EmPartida = playing, FriendsRoom = room
                 });
@@ -278,6 +284,13 @@ namespace CostaLivre
             try { return presence?.GetActivity<PresenceActivity>(); }
             catch (Exception) { return null; }
         }
+
+        // O serviço pode conservar a atividade Busy após o anfitrião sumir.
+        // Um anúncio explicitamente inválido não sustenta "Amigos em partida".
+        // Sessões privadas e visitantes sem anúncio continuam usando a atividade.
+        internal static bool EmPartidaComPresenca(bool ocupado, int versao, int vagas, string estado,
+            bool anuncioIndisponivel) => ocupado && !anuncioIndisponivel &&
+            (versao == 1 ? vagas >= 0 : !string.IsNullOrEmpty(estado) && estado != "Busy");
 
         private static string FormatPresence(Presence presence, PresenceActivity data, bool playing, bool full) =>
             presence?.Availability switch
@@ -472,6 +485,25 @@ namespace CostaLivre
         internal static void CancelFriendRequest(string playerId) =>
             Run(async current => { await current.DeleteOutgoingFriendRequestAsync(playerId); }, L("Request canceled.", "Pedido cancelado."));
 
+        internal static (Availability Disponibilidade, string Atividade, int Vagas) PresencaSemSala(bool ausente) =>
+            ausente ? (Availability.Away, "", -1) : (Availability.Online, "Menu", -1);
+
+        internal static void LimparPresencaDaSala(bool ausente)
+        {
+            var alvo = PresencaSemSala(ausente);
+            bool mudou = friendsRoomCode.Length != 0 || friendsRoomOwner.Length != 0 ||
+                friendsRoomTitle.Length != 0 || friendsRoomPlayers != 0 || friendsRoomMax != 0 || friendsRoomLocked ||
+                desiredAvailability != alvo.Disponibilidade || desiredActivity != alvo.Atividade || desiredSlots != alvo.Vagas;
+            if (!mudou) return;
+            // Um único envio: não publicar primeiro Busy sem sala e só
+            // depois Away, pois o SO pode suspender entre os dois awaits.
+            friendsRoomCode = friendsRoomTitle = friendsRoomOwner = "";
+            friendsRoomPlayers = friendsRoomMax = 0;
+            friendsRoomLocked = false;
+            (desiredAvailability, desiredActivity, desiredSlots) = alvo;
+            if (mode == "auto") QueuePresence(); // não altera a privacidade manual.
+        }
+
         internal static void SetPresence(Availability availability, string activityText, int livres = -1)
         {
             string clean = (activityText ?? "").Trim();
@@ -595,9 +627,14 @@ namespace CostaLivre
 
         internal static void RetirarConvitesDaSala(string room)
         {
-            if (!LauncherReady || !TryInviteCode(room, out string codigo)) return;
+            if(!TryInviteCode(room,out string codigo))return;
+            string encerrada=CostaMpsRooms.InvitePrefix+codigo;
+            // Um envio assíncrono pode ainda estar aguardando confirmação
+            // quando o host fecha. Marque-o antes de retirar os já confirmados.
+            sent.MarcarSalaFechada(encerrada);
+            if(!LauncherReady)return;
             var pendentes = new List<(string Friend, string Event)>();
-            sent.CopyForRoom(CostaMpsRooms.InvitePrefix + codigo, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), pendentes);
+            sent.CopyForRoom(encerrada, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), pendentes);
             if (pendentes.Count > 0) _ = RetirarConvitesDaSalaAsync(service, serviceOwner, pendentes);
         }
 
@@ -655,6 +692,7 @@ namespace CostaLivre
             IFriendsService current = service;
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             busy = true;
+            RoomInviteMessage emEnvio=null;
             try
             {
                 if (!string.IsNullOrEmpty(cancelId))
@@ -677,14 +715,36 @@ namespace CostaLivre
                     code = CostaMpsRooms.InvitePrefix + code,
                     roomName = string.IsNullOrWhiteSpace(roomName) ? "Costa Livre 2" : roomName.Trim()
                 };
+                emEnvio=msg;
+                sent.IniciarEnvio(msg.eventId,msg.code);
                 await current.MessageAsync(playerId, msg);
                 if (!LauncherReady || owner != PlayerId || current != service) return "unconfirmed";
-                sent.Record(playerId, msg.eventId, now, msg.code);
+                if(!sent.ConcluirEnvio(msg.eventId,out bool fechada))return "unconfirmed";
+                sent.Record(playerId,msg.eventId,now,msg.code);
+                if(fechada)
+                {
+                    await RetirarConvitesDaSalaAsync(current,owner,new(){(playerId,msg.eventId)});
+                    return LauncherReady&&owner==PlayerId&&current==service&&
+                        sent.Active(playerId,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())!=msg.eventId?"unavailable":"unconfirmed";
+                }
                 return "sent";
             }
-            catch (Exception) { return "unconfirmed"; }
+            catch (Exception)
+            {
+                // Falha de confirmação não prova que o convite não saiu.
+                // Se a sala fechou enquanto enviava, tente retirar só aquele
+                // evento e só na mesma conta/serviço.
+                if(emEnvio!=null&&sent.ConcluirEnvio(emEnvio.eventId,out bool fechou)&&fechou&&
+                    LauncherReady&&owner==PlayerId&&current==service)
+                {
+                    sent.Record(playerId,emEnvio.eventId,now,emEnvio.code);
+                    await RetirarConvitesDaSalaAsync(current,owner,new(){(playerId,emEnvio.eventId)});
+                }
+                return "unconfirmed";
+            }
             finally
             {
+                if(emEnvio!=null)sent.AbandonarEnvio(emEnvio.eventId);
                 busy = false;
                 if (presencePending) _ = PublishPresenceAsync();
             }

@@ -218,7 +218,7 @@ namespace CostaLivre
             if (prisao.HackAtivo) SetCursor(false);
             if (prisao.DanoDoGuarda > 0)
             {
-                encounter.TakeDamage(prisao.DanoDoGuarda);
+                encounter.TakeDamage(prisao.DanoDoGuarda,FonteDanoSolo.Prisao);
                 effects.CombatFeedback(prisao.PosicaoDoGuarda, prisao.DanoDoGuarda);
                 if (encounter.Health <= 0) TriggerSoloDeath(fromContract: false);
             }

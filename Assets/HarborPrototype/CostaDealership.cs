@@ -106,6 +106,13 @@ namespace CostaLivre
             Color cream = new(0.94f, 0.89f, 0.80f);
             Color teal = new(0.14f, 0.64f, 0.66f);
             art.Box("Dealership platform", p + new Vector3(0f, 0.08f, 0f), new Vector3(6.4f, 0.16f, 4.6f), cream, true);
+            // Uma moldura de piso acetinada dá leitura ao tablado em todos os
+            // presets, sem novo colisor, textura ou iluminação.
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                art.BatchDecoration(p + new Vector3(lado * 3.03f,.164f,0f),new(.075f,.006f,4.04f),teal);
+                art.BatchDecoration(p + new Vector3(0f,.164f,lado * 2.06f),new(6.135f,.006f,.075f),teal);
+            }
             art.Box("Dealership awning", p + new Vector3(0f, 3.15f, 0.2f), new Vector3(6.2f, 0.22f, 4.2f), teal);
             for (int side = -1; side <= 1; side += 2)
                 art.Box("Dealership pillar", p + new Vector3(side * 2.8f, 1.58f, 1.9f), new Vector3(0.24f, 3.16f, 0.24f), coral, true);

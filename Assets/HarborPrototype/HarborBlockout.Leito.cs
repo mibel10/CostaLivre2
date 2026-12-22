@@ -13,8 +13,8 @@ namespace CostaLivre
         // As faixas pertencem ao mesmo perfil das bordas da praia. O material
         // pertence à cena e a publicação ocorre só na montagem, não por frame.
         private readonly Vector4[] faixasDoMar = new Vector4[8];
-        private static readonly int CostaFaixasDoMar = Shader.PropertyToID("_CostaFaixasDoMar");
-        private static readonly int CostaTotalDoMar = Shader.PropertyToID("_CostaTotalDoMar");
+        private readonly int CostaFaixasDoMar = Shader.PropertyToID("_CostaFaixasDoMar");
+        private readonly int CostaTotalDoMar = Shader.PropertyToID("_CostaTotalDoMar");
         private int totalDeFaixasDoMar;
 
         private void PublicarFaixasDoMar()

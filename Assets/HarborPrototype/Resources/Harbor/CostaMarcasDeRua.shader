@@ -48,6 +48,9 @@ Shader "CostaLivre/MarcasDeRua"
             }
             half4 Frag(Saida i) : SV_Target
             {
+                // O pass usa SrcAlpha/OneMinusSrcAlpha e não escreve depth:
+                // fora do fade a contribuição dos quatro canais é zero.
+                UNITY_BRANCH if (i.fatores.z <= 0.0h) return half4(0,0,0,0);
                 float2 p = i.uvTipo.xy;
                 float tipo = i.uvTipo.z;
                 float2 a = abs(p);
@@ -64,9 +67,21 @@ Shader "CostaLivre/MarcasDeRua"
                     half filme = _ChuvaNaRua;
                     UNITY_BRANCH if (_CostaAguaRegional.x > 0.0h)
                         filme = max(filme, _CostaAguaRegional.x * CostaFrenteDeAgua(i.mundo.xz));
+                    // Abaixo da margem do halo, chuva e halo eram zero.
+                    UNITY_BRANCH if (filme <= .045) return half4(0,0,0,0);
                     half chuva = smoothstep(.24,.95,filme);
                     float r = dot(p,p) + .106 * sin(p.y * 11 + p.x * 6) + .074 * sin(p.x * 17 - p.y * 4);
                     half area = 1 - smoothstep(.63 * chuva, .08 + .73 * chuva, r);
+                    // A margem porosa retém um halo escuro sem mudar a
+                    // meia-borda da água usada pela física dos respingos.
+                    half halo = (1 - smoothstep(.24 + .62 * chuva, .38 + .64 * chuva, r)) *
+                        smoothstep(.045, .27, filme) * (1 - area) *
+                        (1 - smoothstep(.82, 1.0, max(a.x, a.y)));
+                    half alfaAgua = area * chuva * .74;
+                    half alfaHalo = halo * .30;
+                    // Nos intervalos secos entre manchas não há reflexão a
+                    // compor, nem amostra de sonda/atlas a fazer.
+                    UNITY_BRANCH if (alfaAgua + alfaHalo <= 0.0h) return half4(0,0,0,0);
                     half reflexo = i.fatores.y * i.fatores.y;
                     half3 agua = lerp(half3(.045,.064,.071),half3(.42,.54,.65),reflexo);
                     agua = lerp(agua,half3(.047,.069,.10),n);
@@ -110,21 +125,19 @@ Shader "CostaLivre/MarcasDeRua"
                             agua *= 1 + (fundo.x * .35h + fundo.y * .18h) * (1 - reflexo);
                         }
                     #endif
-                    // A margem porosa retém um halo escuro sem mudar a
-                    // meia-borda da água usada pela física dos respingos.
-                    half halo = (1 - smoothstep(.24 + .62 * chuva, .38 + .64 * chuva, r)) *
-                        smoothstep(.045, .27, filme) * (1 - area) *
-                        (1 - smoothstep(.82, 1.0, max(a.x, a.y)));
-                    half alfaAgua = area * chuva * .74;
-                    half alfaHalo = halo * .30;
+
                     marca = half4(lerp(half3(.057,.059,.064), agua,
                         alfaAgua / max(.001h, alfaAgua + alfaHalo)), alfaAgua + alfaHalo);
                 }
                 else if (tipo < 2.5)
                 {
                     float borda = max(a.x,a.y) + .039 * sin(p.x * 31 + p.y * 22) + .03 * sin(p.y * 17);
-                    marca = half4(.018,.019,.025, (.32 + .17 * smoothstep(.74,.86,borda)) *
-                        (1 - smoothstep(.86,.99,borda)));
+                    half grao = smoothstep(.74,.86,borda);
+                    // A emenda seca mostra o agregado na borda; quando a pista
+                    // molha o contraste diminui. Mesma máscara e mesma malha.
+                    half detalhe = grao * (1.0h - .62h * saturate(_ChuvaNaRua)) * (1.0h - .65h * n);
+                    half3 remendo = half3(.018h,.019h,.025h) + half3(.035h,.031h,.025h) * detalhe;
+                    marca = half4(remendo, (.32 + .17 * grao) * (1 - smoothstep(.86,.99,borda)));
                 }
                 else if (tipo < 3.5)
                 {

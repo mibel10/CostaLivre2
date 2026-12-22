@@ -60,6 +60,26 @@ namespace CostaLivre
         private readonly float originalBias;
         private readonly float originalNormalBias;
         private Material skybox;
+        // Globals exclusivos de uma instância do ciclo diurno. Não
+        // reenvie valores iguais na hora estática, fotos ou menu pausado.
+        private CostaClimaVisual.ValorVisual<float> janelaNoiteMemo, horaJanelaMemo;
+        private CostaClimaVisual.ValorVisual<Vector4> vidroCeuMemo, vidroFaixaMemo, vidroSolMemo,
+            luaMarMemo, ocasoMemo, nevoaMemo, marHorizonteMemo, marZeniteMemo;
+        private CostaClimaVisual.ValorVisual<Color> corNevoaMemo;
+
+        private static void Global(int id, Vector4 valor, ref CostaClimaVisual.ValorVisual<Vector4> memo)
+        {
+            if (memo.Mudou(valor)) Shader.SetGlobalVector(id, valor);
+        }
+
+        private void InvalidarGlobais()
+        {
+            janelaNoiteMemo.Invalidar(); horaJanelaMemo.Invalidar(); vidroCeuMemo.Invalidar();
+            vidroFaixaMemo.Invalidar(); vidroSolMemo.Invalidar(); luaMarMemo.Invalidar();
+            ocasoMemo.Invalidar(); nevoaMemo.Invalidar(); corNevoaMemo.Invalidar();
+            marHorizonteMemo.Invalidar(); marZeniteMemo.Invalidar();
+        }
+
         private bool worldActive;
         private bool temCamadasDoCeu;
         private Vector4 camadasDoCeuAtuais;
@@ -137,6 +157,13 @@ namespace CostaLivre
 
         internal static float CityNight(float hour)
         {
+            if (hour <= 5f || hour >= 20f) return 1f;
+            if (hour >= 7.2f && hour <= 17.7f) return 0f;
+            if (hour > 5f && hour < 7.2f)
+                return Mathf.Max(0f, 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(5f, 7.2f, hour)));
+            if (hour > 17.7f && hour < 20f)
+                return Mathf.Max(Mathf.SmoothStep(0, 1, Mathf.InverseLerp(17.7f, 20f, hour)), 0f);
+            // Keep legacy behavior for non-finite inputs.
             float evening = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(17.7f, 20f, hour));
             float morning = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(5f, 7.2f, hour));
             return Mathf.Max(evening, morning);
@@ -242,10 +269,11 @@ namespace CostaLivre
             float time = Mathf.Repeat(hour.Value, 24f);
             float azul = HoraAzul(time) * caladoBlend * (1f - weather.Rain * .32f);
             float noite = CityNight(time);
-            Shader.SetGlobalFloat(JanelaNoite, noite);
+            if (janelaNoiteMemo.Mudou(noite)) Shader.SetGlobalFloat(JanelaNoite, noite);
             // O mesmo relógio do mundo, inclusive em duas vistas e online.
             // Horas após meia-noite seguem a noite anterior sem salto.
-            Shader.SetGlobalFloat(HoraDasJanelas, time < 12f ? time + 24f : time);
+            float horaJanela = time < 12f ? time + 24f : time;
+            if (horaJanelaMemo.Mudou(horaJanela)) Shader.SetGlobalFloat(HoraDasJanelas, horaJanela);
             float angle = (time - 6f) * (Mathf.PI / 12f);
             float height = SolarHeight(time);
             float skyLight = SmoothRange(-0.27f, 0.34f, height);
@@ -284,6 +312,9 @@ namespace CostaLivre
             Color ceuDifuso = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
                 Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight) * regionSky;
             Color horizonteDifuso = Color.Lerp(new Color(.171f, .198f, .25f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
+            // Na aurora seca, um leve pêssego junto ao horizonte, sem luz ou passe adicional.
+            horizonteDifuso = Color.Lerp(horizonteDifuso, new Color(.84f,.61f,.44f) * regionSky,
+                dourada.Aurora * (1f - weather.Clouds) * (1f - weather.Rain) * .13f);
             Color haze = Color.Lerp(new Color(0.55f, 0.77f, 0.86f), new Color(0.43f, 0.54f, 0.62f), weather.Clouds);
             haze = Color.Lerp(new Color(0.11f, 0.16f, 0.27f),
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
@@ -313,7 +344,7 @@ namespace CostaLivre
             Color faixaDaCidade = haloRegional * regionSun;
             haze = Color.Lerp(haze, faixaDaCidade, halo * .48f);
             horizonteDifuso = Color.Lerp(horizonteDifuso,
-                faixaDaCidade, halo * .36f);
+                faixaDaCidade, halo * (.36f + .075f * weather.Wet));
             var ambiente = CostaLuzDaRua.Indireta(ceuDifuso, horizonteDifuso, solDaRua, skyLight, sunset,
                 weather.Clouds, Mathf.Max(weather.Wet, weather.Rain), noite, nightBoost, halo, reboteRegional);
             RenderSettings.ambientSkyColor = ambiente.Ceu;
@@ -323,14 +354,14 @@ namespace CostaLivre
             // Vetores já ponderados, sem captura extra ou leitura do framebuffer.
             Color alto = ambiente.Ceu * Mathf.Lerp(.38f, .69f, skyLight);
             Color faixa = Color.Lerp(ambiente.Parede, haze, .36f) * Mathf.Lerp(.43f, .72f, skyLight);
-            Shader.SetGlobalVector(VidroCeu, new Vector4(alto.r, alto.g, alto.b, Mathf.Max(weather.Rain, .58f * weather.Wet)));
-            Shader.SetGlobalVector(VidroFaixa, new Vector4(faixa.r, faixa.g, faixa.b, 1f));
+            Global(VidroCeu, new Vector4(alto.r, alto.g, alto.b, Mathf.Max(weather.Rain, .58f * weather.Wet)), ref vidroCeuMemo);
+            Global(VidroFaixa, new Vector4(faixa.r, faixa.g, faixa.b, 1f), ref vidroFaixaMemo);
             float disco = SmoothRange(.01f, .17f, height) * (1f - weather.Clouds) * (1f - weather.Rain);
-            Shader.SetGlobalVector(VidroSol, new Vector4(direcao.x, direcao.y, direcao.z, disco));
+            Global(VidroSol, new Vector4(direcao.x, direcao.y, direcao.z, disco), ref vidroSolMemo);
             // O disco na cúpula está em -_SunDirection, mesmo quando a luz
             // direcional muda de orientação para sustentar as sombras da rua.
             float luarNoMar = CostaClimaVisual.TrilhaDoLuar(moonlight, weather.Clouds, weather.Rain, weather.Flash);
-            Shader.SetGlobalVector(LuaNoMar, new Vector4(-direcao.x, -direcao.y, -direcao.z, luarNoMar));
+            Global(LuaNoMar, new Vector4(-direcao.x, -direcao.y, -direcao.z, luarNoMar), ref luaMarMemo);
             // A primeira luz colore a faixa baixa antes de acender a rua.
             // A névoa e o reflexo do mar seguem a cúpula; manter o ambiente,
             // a exposição e as sombras da jogabilidade como já eram.
@@ -349,13 +380,13 @@ namespace CostaLivre
             float ocaso = SmoothRange(16.65f, 17.72f, time) * (1f - SmoothRange(18.30f, 18.90f, time));
             float alturaDoCorte = Mathf.Lerp(3f, 25f, SmoothRange(17.32f, 18.48f, time));
             float ceuAberto = Mathf.Clamp01(1f - weather.Clouds * .86f - weather.Rain * .5f);
-            Shader.SetGlobalVector(OcasoPorAltitude,
-                new Vector4(volumetric ? ocaso * ceuAberto : 0f, alturaDoCorte, alturaDoCorte + 8f, 0f));
+            Global(OcasoPorAltitude,
+                new Vector4(volumetric ? ocaso * ceuAberto : 0f, alturaDoCorte, alturaDoCorte + 8f, 0f), ref ocasoMemo);
             if (RenderSettings.fog == volumetric)
                 RenderSettings.fog = !volumetric;
-            Shader.SetGlobalColor(MistColor, haze);
-            Shader.SetGlobalVector(Mist, new Vector4(volumetric ? 1 : 0, Mathf.Lerp(.00075f, .0045f, humidity),
-                CostaClimaVisual.QuedaVerticalDaNevoa(brumaRegional), 6f));
+            if (corNevoaMemo.Mudou(haze)) Shader.SetGlobalColor(MistColor, haze);
+            Global(Mist, new Vector4(volumetric ? 1 : 0, Mathf.Lerp(.00075f, .0045f, humidity),
+                CostaClimaVisual.QuedaVerticalDaNevoa(brumaRegional), 6f), ref nevoaMemo);
             RenderSettings.reflectionIntensity = originalReflections *
                 CostaClimaVisual.Reflexo(skyLight, weather.Wet, weather.Clouds);
 
@@ -414,8 +445,8 @@ namespace CostaLivre
                     float peso = Mathf.Lerp(.72f, .86f, cobertura);
                     float faixaSolar = (dourada.Poente + .65f * dourada.Aurora) *
                         (1f - cobertura) * (1f - weather.Rain);
-                    Shader.SetGlobalVector(MarHorizonte, new Vector4(baixa.r, baixa.g, baixa.b, peso));
-                    Shader.SetGlobalVector(MarZenite, new Vector4(alta.r, alta.g, alta.b, faixaSolar));
+                    Global(MarHorizonte, new Vector4(baixa.r, baixa.g, baixa.b, peso), ref marHorizonteMemo);
+                    Global(MarZenite, new Vector4(alta.r, alta.g, alta.b, faixaSolar), ref marZeniteMemo);
                 }
                 else temCamadasDoCeu = false;
                 SetFloat(CloudCover, cobertura);
@@ -451,6 +482,7 @@ namespace CostaLivre
         private void Restore()
         {
             worldActive = false;
+            InvalidarGlobais();
             temCamadasDoCeu = false;
             horaDaDirecao = float.NaN;
             RenderSettings.sun = originalSun;

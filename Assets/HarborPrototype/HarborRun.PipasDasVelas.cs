@@ -28,7 +28,7 @@ namespace CostaLivre
                 new Color(.96f, .91f, .72f), yaw: 180f);
         }
 
-        private bool ContextoDasPipas => Lazer22Livre && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
+        private bool ContextoDasPipas => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Pipas) && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
             cinematics?.Active != true && car == null && !EstouNaLancha && !usandoJet && !Sliding && !BecoAtivo &&
             !EventoSantaLuzAtivo && !circuitoDoMorro31.Ativo && !boliche22.Ativo && !ceu22.Ativo && copaDaMare == null &&
             !pursuit && wantedLevel == 0 && !trocandoSlot && !worldLoadFailed && jobs?.Account != null;
@@ -47,20 +47,29 @@ namespace CostaLivre
                     EncerrarPipas();
                     return false;
                 }
+                if (pipasDasVelas.VooLivre && crouching)
+                {
+                    EncerrarPipas();
+                    ShowWorldNotice(L("Kite reeled in.", "Pipa recolhida."));
+                    return true;
+                }
                 ResponderPipa(pipasDasVelas.Puxar());
                 return true;
             }
             if (!grounded || !PertoDasPipas(player.transform.position, 1.75f)) return false;
             contaDaPipa = jobs.Account;
             slotDaPipa = CostaSlots.Atual;
-            pipasDasVelas.Iniciar();
+            pipasDasVelas.Iniciar(vooLivre: crouching);
             AtualizarTextoDaPipa();
             if (modeloDaPipa == null) MontarModeloDaPipa();
             modeloDaPipa.gameObject.SetActive(true);
             linhaDaPipa.gameObject.SetActive(true);
             PosicionarPipa();
-            ShowWorldNotice(L("Kite flying · Pull when the needle crosses the bright band.",
-                "Pipas da Praia · Puxe quando o cursor passar pela faixa clara."));
+            ShowWorldNotice(pipasDasVelas.VooLivre
+                ? L("Free flight · Stand up to change altitude, crouch to reel in.",
+                    "Voo livre · Em pé, mude a altura; agache para recolher.")
+                : L("Kite flying · Pull when the needle crosses the bright band.",
+                    "Pipas da Praia · Puxe quando o cursor passar pela faixa clara."));
             return true;
         }
 
@@ -70,7 +79,13 @@ namespace CostaLivre
             // só a de começar depende da posição e de estar no chão.
             bool ativa = pipasDasVelas.Ativa;
             if ((!ativa && (!grounded || !PertoDasPipas(local, 1.75f))) || !ContextoDasPipas) return "";
-            return textoConducao.Acao(usar, ativa ? L("Pull kite line", "Puxar a linha") : L("Fly a kite", "Soltar pipa"));
+            string acao = ativa
+                ? pipasDasVelas.VooLivre
+                    ? crouching ? L("Reel in kite", "Recolher pipa") : L("Change kite altitude", "Mudar altura da pipa")
+                    : L("Pull kite line", "Puxar a linha")
+                : crouching ? L("Free kite flight", "Voo livre de pipa") :
+                    L("Fly a kite · Crouch for free flight", "Soltar pipa · Agache para voo livre");
+            return textoConducao.Acao(usar, acao);
         }
 
         private void AtualizarPipas()
@@ -78,7 +93,7 @@ namespace CostaLivre
             if (!pipasDasVelas.Ativa) return;
             if (!ReferenceEquals(contaDaPipa, jobs?.Account) || slotDaPipa != CostaSlots.Atual)
             { EncerrarPipas(); return; }
-            if ((inMenu && pauseMenu) || photoActive || pausedForFocus || aplicativoSuspenso) return;
+            if ((inMenu && pauseMenu) || photoActive || pausedForFocus || aplicativoSuspenso || overlay == FieldOverlay.Map) return;
             if (!ContextoDasPipas || !PertoDasPipas(player.transform.position, 3.1f))
             {
                 bool saiu = ContextoDasPipas;
@@ -136,7 +151,14 @@ namespace CostaLivre
             float fase = Mathf.Max(0f, pipasDasVelas.Ponteiro);
             Vector3 ponta = PontoDasPipas + new Vector3(Mathf.Sin(fase * 8f + pipasDasVelas.Rajadas) * 1.4f,
                 2.8f + pipasDasVelas.Pontos * .072f + fase * .75f, -6.6f);
-            modeloDaPipa.SetPositionAndRotation(ponta, Quaternion.Euler(-16f, 0f, 16f * Mathf.Sin(fase * 8f)));
+            float rolamento = 16f * Mathf.Sin(fase * 8f);
+            if (pipasDasVelas.VooLivre)
+            {
+                float onda = Mathf.Sin(pipasDasVelas.FaseDoVoo * 2f * Mathf.PI);
+                ponta = PontoDasPipas + new Vector3(onda * 1.35f, 2.85f + pipasDasVelas.AlturaNoVoo * 1.65f + .12f * onda, -6.6f);
+                rolamento = onda * 12f;
+            }
+            modeloDaPipa.SetPositionAndRotation(ponta, Quaternion.Euler(-16f, 0f, rolamento));
             Vector3 mao = player.transform.position + Vector3.up * 1.18f;
             Vector3 dir = ponta - mao;
             linhaDaPipa.SetPositionAndRotation(mao + dir * .5f, Quaternion.FromToRotation(Vector3.up, dir.normalized));
@@ -146,6 +168,12 @@ namespace CostaLivre
         private void AtualizarTextoDaPipa()
         {
             portuguesDaPipa = Portuguese;
+            if (pipasDasVelas.VooLivre)
+            {
+                textoDaPipa = L($"Free flight · Altitude {pipasDasVelas.AlturaEscolhida + 1}/3",
+                    $"Voo livre · Altura {pipasDasVelas.AlturaEscolhida + 1}/3");
+                return;
+            }
             int proxima = Mathf.Min(Pipa.Total, pipasDasVelas.Rajadas + 1);
             string ult = pipasDasVelas.Ultima switch
             {
@@ -183,7 +211,13 @@ namespace CostaLivre
             Bloco(caixa, new(.026f, .08f, .10f, .90f));
             GUI.Label(new Rect(caixa.x, caixa.y + 2f * escala, caixa.width, 25f * escala), textoDaPipa, rotuloDaPipa);
             float ponteiro = pipasDasVelas.Ponteiro;
-            if (ponteiro < 0f)
+            if (pipasDasVelas.VooLivre)
+            {
+                Bloco(grafico, new(.23f, .32f, .34f, 1f));
+                Bloco(new Rect(grafico.x, grafico.y, grafico.width * (.20f + pipasDasVelas.AlturaNoVoo * .40f),
+                    grafico.height), MentaDaPipa);
+            }
+            else if (ponteiro < 0f)
                 GUI.Label(new Rect(grafico.x, caixa.y + 27f * escala, grafico.width, 18f * escala),
                     L("Wait for the next gust", "Aguarde a próxima rajada"), rotuloDaPipa);
             else

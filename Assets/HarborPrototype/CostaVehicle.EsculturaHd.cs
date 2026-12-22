@@ -22,7 +22,7 @@ namespace CostaLivre
 
         private sealed class EstadoEscultura
         {
-            internal readonly List<(Renderer Peca, bool Traseira, Transform Ancoragem)> Luzes = new();
+            internal readonly List<(Renderer Peca, bool Traseira, float Lateral)> Luzes = new();
             internal readonly List<(Renderer Peca, bool Oculta)> LentesOriginais = new();
             internal readonly List<(Renderer Peca, bool Oculta)> ArosOriginais = new();
             internal readonly List<Transform> Aros = new();
@@ -30,21 +30,25 @@ namespace CostaLivre
             internal Material OriginalDaPintura, OriginalDaLente;
             internal Transform Ponteiro, Frente;
             internal long Configuracao = long.MinValue;
-            internal float Fracao = -1f, CentroDoMostrador;
+            internal float Fracao = -1f, CentroDoMostrador, DanoDaFrente = float.NaN;
             internal bool ArosTrocados;
         }
 
         internal void DefinirEsculturaHd(HarborBlockout art, bool ativo)
         {
             if (!podeEsculturaHd || Root == null) return;
-            if (!ativo)
+            if(!ativo)
             {
+                if(estadoEscultura==null)return;
+                if(Wrecked)RestaurarPinturaDaAvaria();
                 RetirarEsculturaHd();
+                if(Wrecked)AplicarFuligemDaAvaria();
                 return;
             }
             if (estadoEscultura != null) return;
             if (!Escultura.Obter(style.ToString(), out var m)) return;
-            estadoEscultura = new();
+            if(Wrecked)RestaurarPinturaDaAvaria();
+            estadoEscultura=new();
             esculturaHd = Root.GetComponent<CostaMalhasVeiculoHd>() ?? Root.gameObject.AddComponent<CostaMalhasVeiculoHd>();
             try
             {
@@ -57,6 +61,7 @@ namespace CostaLivre
                 podeEsculturaHd = false;
                 Debug.LogWarning($"Escultura veicular HD indisponível: {falha.Message}");
             }
+            finally{if(Wrecked)AplicarFuligemDaAvaria();}
         }
 
         private void RetirarEsculturaHd()
@@ -66,6 +71,9 @@ namespace CostaLivre
             RestaurarOriginais(atual.LentesOriginais);
             RestaurarOriginais(atual.ArosOriginais);
             estadoEscultura = null;
+            // As lentes escondidas não receberam os updates enquanto a
+            // óptica HD estava visível. Repintar antes de voltar ao modelo.
+            if (caminhoDasLentes.RetirarSubstitutas()) AtualizarFarois();
             if (esculturaHd == null) return;
             esculturaHd.Limpar(); // desliga antes de Destroy diferido do Unity.
             esculturaHd = null;
@@ -111,7 +119,7 @@ namespace CostaLivre
 
             if (portasDaOrla)
             {
-                foreach (var (peca, _) in runningLights)
+                foreach (var (peca, _, _, _) in runningLights)
                 {
                     e.LentesOriginais.Add((peca,peca.forceRenderingOff));
                     peca.forceRenderingOff = true;
@@ -123,6 +131,8 @@ namespace CostaLivre
                     PosicionarOptica(lado,false,new(lado*(m.LarguraFrente-.10f),frenteY,2.216f));
                     PosicionarOptica(lado,true,new(lado*.561f,trasY,-2.224f));
                 }
+                // Só desviar o trabalho depois de montar as quatro ópticas.
+                caminhoDasLentes.AtivarSubstitutas();
             }
 
             for (int i=0; i<wheels.Length; i++)
@@ -193,7 +203,7 @@ namespace CostaLivre
                 esculturaHd.Malha(conjunto,"HD · alojamento",caixa,escuro);
                 esculturaHd.Malha(conjunto,"HD · refletor profundo",refletor,claro);
                 var ilumina=esculturaHd.Malha(conjunto,"HD · lente segmentada",lente,emissor);
-                e.Luzes.Add((ilumina,traseira,conjunto));
+                e.Luzes.Add((ilumina,traseira,centro.x));
             }
         }
 
@@ -255,12 +265,16 @@ namespace CostaLivre
             var e=estadoEscultura;
             if (e == null) return;
             // A peça opcional não mascara a frente original em colisões graves.
-            e.Frente.localPosition = new(0, -.013f * frontDamage, -.053f * frontDamage);
-            foreach(var (lente,tras,ancoragem) in e.Luzes)
+            if (e.DanoDaFrente != frontDamage)
             {
-                if (soTraseiras && !tras) continue;
+                e.DanoDaFrente=frontDamage;
+                e.Frente.localPosition = new(0, -.013f * frontDamage, -.053f * frontDamage);
+            }
+            foreach(var (lente,tras,lateral) in e.Luzes)
+            {
+                if (soTraseiras && !tras || lente==null) continue;
                 lente.GetPropertyBlock(lampProperties);
-                AplicarLuzNaLente(lampProperties,ancoragem,tras,farol);
+                AplicarLuzNaLente(lampProperties,lateral,tras,farol);
                 lampProperties.SetColor(BaseColor,tras ? new(.62f,.070f,.043f) :
                     Color.Lerp(new(.66f,.72f,.68f),farol,.40f));
                 lente.SetPropertyBlock(lampProperties);

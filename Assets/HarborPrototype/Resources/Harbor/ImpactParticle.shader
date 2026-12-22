@@ -34,6 +34,21 @@ Shader "CostaLivre/ImpactParticle"
                 float2 p = input.uv * 2 - 1;
                 // O perfil vale para a chamada inteira, não muda com o fade.
                 // Sem textura, luz, leitura de profundidade ou passe extra.
+                // A chama tem núcleo quente e ponta afunilada, não a
+                // silhueta circular da fumaça. Mesma partícula, sem textura.
+                UNITY_BRANCH
+                if (_CostaForma > 3.5)
+                {
+                    float y = saturate(input.uv.y);
+                    float largura = lerp(.74, .13, y);
+                    float deslocamento = .11 * p.y * (1 - abs(p.y));
+                    float eixo = abs(p.x - deslocamento);
+                    float margem = 1 - smoothstep(largura * .58, largura + .04, eixo);
+                    float vida = smoothstep(0, .11, y) * (1 - smoothstep(.78, 1, y));
+                    float nucleo = (1 - smoothstep(.07, .29, eixo)) * (1 - smoothstep(.38, .80, y));
+                    half3 quente = lerp(input.color.rgb, half3(1.0h,.83h,.37h), (half)(nucleo*.75));
+                    return half4(quente, input.color.a * margem * vida);
+                }
                 UNITY_BRANCH
                 if (_CostaForma > 2.5)
                 {

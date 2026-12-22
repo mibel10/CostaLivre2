@@ -6,7 +6,71 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private CostaVehicle carroSinalizado;
+        private CostaVehicle carroSinalizado, carroComSinalDeParada;
+        private CostaLedger.Account contaDoSinalDeParada;
+        private int slotDoSinalDeParada;
+        private float inicioDoSinalDeParada;
+
+        private bool ContextoSinalDeParada =>
+            Lazer22Livre && car == null && player != null && jobs?.Account != null && grounded &&
+            !photoActive && !usandoJet && !trocandoSlot && !worldLoadFailed && !pursuit && wantedLevel == 0 &&
+            !Sliding && rollClock <= 0f && cars != null;
+
+        private bool PodeSinalizarNaRua(CostaVehicle v)
+        {
+            if (v?.Root == null || !v.Root.gameObject.activeInHierarchy || v.IsBike ||
+                v.Wrecked || v.FuelBurning || v.AcrobaciaPendente || v == RebocadoGuinchoRealSolo ||
+                !CostaSinalDeParada.Parado(v.SignedSpeed)) return false;
+            int i = System.Array.IndexOf(cars, v);
+            return CostaPostosVeiculares.Civil(i) && PossuiNaColecao(jobs.Account.ownedVehicles, i);
+        }
+
+        private bool DoLadoParaSinalizar(CostaVehicle v, Vector3 pos)
+        {
+            if (!ContextoSinalDeParada || !PodeSinalizarNaRua(v)) return false;
+            Vector3 d = v.Root.InverseTransformPoint(pos);
+            return CostaSinalDeParada.AoLado(d.x, d.y, d.z, v.MeiasDimensoes.x + .015f, v.BodyLength);
+        }
+
+        private bool UsarSinalDeParada(CostaVehicle v)
+        {
+            if (!crouching || !DoLadoParaSinalizar(v, player.transform.position)) return false;
+            bool ligando = v != carroComSinalDeParada;
+            EncerrarSinalDeParada();
+            if (ligando)
+            {
+                carroComSinalDeParada = v;
+                contaDoSinalDeParada = jobs.Account;
+                slotDoSinalDeParada = CostaSlots.Atual;
+                inicioDoSinalDeParada = Time.unscaledTime;
+                AtualizarSinalDeParada();
+            }
+            ShowWorldNotice(ligando ? L("Parking warning on", "Sinal de parada ligado") :
+                L("Parking warning off", "Sinal de parada apagado"));
+            return true;
+        }
+
+        private void AtualizarSinalDeParada()
+        {
+            if (carroComSinalDeParada == null) return;
+            float t = Time.unscaledTime - inicioDoSinalDeParada;
+            if (!ContextoSinalDeParada || !PodeSinalizarNaRua(carroComSinalDeParada) ||
+                !ReferenceEquals(contaDoSinalDeParada, jobs.Account) || CostaSlots.Atual != slotDoSinalDeParada ||
+                !float.IsFinite(t) || t >= CostaSinalDeParada.Duracao ||
+                (carroComSinalDeParada.Root.position - player.transform.position).sqrMagnitude > 30f * 30f)
+            {
+                EncerrarSinalDeParada();
+                return;
+            }
+            carroComSinalDeParada.DefinirLuzDeParada(CostaSinalDeParada.Nivel(t, CostaTvSettings.ReduzirClaroes));
+        }
+
+        private void EncerrarSinalDeParada()
+        {
+            if (carroComSinalDeParada?.Root != null) carroComSinalDeParada.DefinirLuzDeParada(0);
+            carroComSinalDeParada = null;
+            contaDoSinalDeParada = null;
+        }
         private CostaLedger.Account contaDoCarroSinalizado;
         private int slotDoCarroSinalizado;
         private float inicioDoCarroSinalizado;

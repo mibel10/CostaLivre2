@@ -193,13 +193,17 @@ namespace CostaLivre
             DesenharDicaDeSaqueLocal(vista, dica);
         }
 
-        private void DesenharDicaDeSaqueLocal(Rect vista, string dica)
+        private void DesenharDicaDeSaqueLocal(Rect vista, string dica, bool urgente = false)
         {
             if (dica.Length == 0 || vista.width < 120f || vista.height < 100f) return;
             estiloRouboLocal ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
-            estiloRouboLocal.fontSize = vista.height >= 400f ? 17 : 14;
+            estiloRouboLocal.wordWrap = urgente;
+            estiloRouboLocal.fontSize = urgente && vista.width < 220f ? 12 : vista.height >= 400f ? 17 : 14;
+            estiloRouboLocal.normal.textColor = urgente ? new Color(1f,.90f,.80f) : Color.white;
+            float altura = urgente ? 43f : 29f;
             var caixa = new Rect(vista.center.x - Mathf.Min(160f, (vista.width - 14f) * .5f),
-                Screen.height - vista.yMin - vista.height * .23f, Mathf.Min(320f, vista.width - 14f), 29f);
+                CostaFaixasHud.TopoCartaoLocal(Screen.height - vista.yMin, vista.height, altura),
+                Mathf.Min(320f, vista.width - 14f), altura);
             var anterior = GUI.color;
             GUI.color = new(.055f, .077f, .097f, .94f);
             GUI.DrawTexture(caixa, Texture2D.whiteTexture);

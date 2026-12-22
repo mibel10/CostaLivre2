@@ -43,6 +43,19 @@ namespace CostaLivre
             art.BatchDecoration(placaMoto + Vector3.down * .61f, new Vector3(.10f, 1.68f, .10f), FerroDoMorro);
             art.BatchDecoration(placaMoto, new Vector3(2.12f, .43f, .075f), FerroDoMorro);
             art.Sign("MOTOTÁXI", placaMoto + Vector3.forward * .045f, .17f, amareloMoto, 180f);
+            // Marcas nos patamares de encontro, planas e sem colisores. A
+            // mais alta está após o fim da última rampa, não sobre a inclinação.
+            foreach(Vector3 ponto in new[]{new Vector3(-75f,.016f,-4f),
+                new Vector3(-75f,7.266f,-72.3f)})
+            {
+                for(int lado=-1;lado<=1;lado+=2)
+                {
+                    art.BatchDecoration(ponto+new Vector3(lado*1.42f,0f,0f),
+                        new(.10f,.014f,2.22f),amareloMoto);
+                    art.BatchDecoration(ponto+new Vector3(lado*1.18f,0f,1.06f),
+                        new(.56f,.014f,.10f),amareloMoto);
+                }
+            }
             if (fatia.Exhausted) { yield return .10f; fatia.BeginFrame(); }
             foreach (float parte in MontarQuadraDoMorro(fatia, leve)) yield return parte;
             if (fatia.Exhausted) { yield return .20f; fatia.BeginFrame(); }
@@ -201,7 +214,8 @@ namespace CostaLivre
             float fundo = 3.39f + (indice % 2) * .26f;
             float altura = 2.64f + indice % 3 * .19f;
             Color cor = CasasDoMorro[(indice * 7 + indice / 3) % CasasDoMorro.Length];
-            Color telhado = (indice & 3) == 2 ? TerracotaDoMorro : Zinco;
+            bool telhaDeBarro = (indice & 3) == 2;
+            Color telhado = telhaDeBarro ? TerracotaDoMorro : Zinco;
             bool puxadinho = (indice % 4) is 1 or 2;
             VolumesDoMorro("Casa térrea · Morro da Maré", pe + Vector3.up * altura * .5f,
                 new Vector3(largura, altura, fundo), cor, indice % 3 == 0 ? "TijoloDaOrla" : null);
@@ -211,20 +225,31 @@ namespace CostaLivre
             // composição própria em cada casa sem recorrer ao material de vidro caro.
             float cara = pe.z + frente * (fundo * .5f + .028f);
             float portaX = pe.x + (indice % 2 == 0 ? -.29f : .28f) * largura;
+            Color porta= CostaPlantaAltoDaMare.PortaDaCasaBaixa(indice) switch
+            {
+                1 => TerracotaDoMorro, 2 => AzulDaQuadra, 3 => PedraDoMorro,
+                _ => FerroDoMorro
+            };
             art.BatchDecoration(new Vector3(portaX, pe.y + .99f, cara),
-                new Vector3(.91f, 1.94f, .081f), FerroDoMorro);
+                new Vector3(.91f, 1.94f, .081f), porta);
             art.BatchDecoration(new Vector3(portaX, pe.y + 2.01f, cara),
                 new Vector3(1.20f, .18f, .24f), RebocoDoMorro);
             for (int j = 0; j < 2; j++)
             {
                 float xx = portaX < pe.x ? pe.x + j * 1.34f : pe.x - j * 1.34f;
-                JanelaDoMorro(new Vector3(xx, pe.y + 1.56f, cara), frente, leve);
+                JanelaDoMorro(new Vector3(xx, pe.y + 1.56f, cara), frente, leve,
+                    CostaPlantaAltoDaMare.JanelaDaCasaBaixa(indice,j));
             }
             if ((indice % 5) == 3)
                 art.BatchDecoration(new Vector3(pe.x - .35f, pe.y + 2.21f, cara + frente * .28f),
                     new Vector3(largura * .64f, .12f, .70f), TerracotaDoMorro);
-            art.BatchDecoration(pe + Vector3.up * (altura + .04f),
-                new Vector3(largura + .34f, .17f, fundo + .38f), telhado);
+            // O beiral protege a frente; a laje do puxadinho reaproveita a outra cobertura do bairro.
+            var centroDoBeiral=pe+new Vector3(0f,altura+.04f,frente*.12f);
+            var medidaDoBeiral=new Vector3(largura+.34f,.17f,fundo+.38f);
+            // O zinco do Morro baixo recebe a mesma malha frisada já
+            // compartilhada pelo Alto. Não aumenta o volume nem o colisor.
+            if(!leve&&!telhaDeBarro)art.ChapaFrisadaDaMare(centroDoBeiral,medidaDoBeiral,telhado);
+            else art.BatchDecoration(centroDoBeiral,medidaDoBeiral,telhado);
 
             if (puxadinho)
             {
@@ -234,8 +259,12 @@ namespace CostaLivre
                 VolumesDoMorro("Puxadinho sobre a laje", alto + Vector3.up * 1.03f,
                     new Vector3(medida, 2.06f, fundo * .84f), CasasDoMorro[(indice + 2) % CasasDoMorro.Length],
                     indice % 3 == 0 ? "TijoloDaOrla" : null);
-                art.BatchDecoration(alto + Vector3.up * 2.14f, new Vector3(medida + .3f, .21f, fundo * .84f + .26f), telhado);
-                JanelaDoMorro(alto + new Vector3(-.32f, 1.23f, frente * (fundo * .42f + .047f)), frente, leve);
+                var centroDoPuxadinho=alto+Vector3.up*2.14f;
+                var medidaDoPuxadinho=new Vector3(medida+.3f,.21f,fundo*.84f+.26f);
+                if(!leve&&telhaDeBarro)art.ChapaFrisadaDaMare(centroDoPuxadinho,medidaDoPuxadinho,Zinco);
+                else art.BatchDecoration(centroDoPuxadinho,medidaDoPuxadinho,telhaDeBarro?Zinco:TerracotaDoMorro);
+                JanelaDoMorro(alto+new Vector3(-.32f,1.23f,frente*(fundo*.42f+.047f)),frente,leve,
+                    CostaPlantaAltoDaMare.JanelaDaCasaBaixa(indice,2));
                 if (indice % 3 == 0)
                     art.Cisterna(alto + new Vector3(.66f, 2.25f, -.31f), .74f, AzulDaQuadra);
             }
@@ -254,17 +283,21 @@ namespace CostaLivre
             }
         }
 
-        private void JanelaDoMorro(Vector3 vidro, int frente, bool leve)
+        private void JanelaDoMorro(Vector3 vidro, int frente, bool leve, int estilo=0)
         {
-            art.BatchDecoration(vidro, new Vector3(1.01f, .91f, .10f), RebocoDoMorro);
+            Color moldura=estilo==1?CalDaLaje:estilo==2?Zinco:RebocoDoMorro;
+            art.BatchDecoration(vidro, new Vector3(1.01f, .91f, .10f), moldura);
             art.BatchDecoration(vidro + Vector3.forward * (.058f * frente),
                 new Vector3(.79f, .70f, .046f), FerroDoMorro);
             art.BatchDecoration(vidro + new Vector3(0, -.43f, .086f * frente),
                 new Vector3(1.09f, .13f, .21f), PedraDoMorro);
             if (!leve)
                 for (int i = -1; i <= 1; i++)
-                    art.BatchDecoration(vidro + new Vector3(i * .19f, 0, frente * .088f),
-                        new Vector3(.034f, .67f, .047f), Zinco, fine: true);
+                {
+                    var p=CostaPlantaAltoDaMare.GradeDaJanela(estilo,i);
+                    art.BatchDecoration(vidro + new Vector3(p.X,p.Y,frente*.088f),
+                        new Vector3(p.Largura,p.Altura,.047f),Zinco,fine:true);
+                }
         }
 
         private IEnumerable<float> MontarQuadraDoMorro(CostaWorldBuildSlice fatia, bool leve)

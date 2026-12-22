@@ -92,11 +92,36 @@ namespace CostaLivre
         public int epoch, sequence;
         public double time;
         public CostaCitizenSnapshot[] citizens;
+
+        // Só a captura do host reutiliza este objeto. O snapshot é
+        // serializado sincronamente para bytes antes da próxima captura.
+        internal static CostaCitizenFrame PrepararCaptura(CostaCitizenFrame anterior,
+            int epoca,int sequencia,double agora,int quantidade)
+        {
+            if(quantidade<0||quantidade>CostaCitizenRules.MaxVisible)throw new ArgumentOutOfRangeException(nameof(quantidade));
+            var f=anterior??new CostaCitizenFrame();
+            f.schema=1;f.epoch=epoca;f.sequence=sequencia;f.time=agora;
+            if(f.citizens?.Length!=quantidade)
+                f.citizens=quantidade==0?Array.Empty<CostaCitizenSnapshot>():new CostaCitizenSnapshot[quantidade];
+            return f;
+        }
     }
 
     internal static class CostaCitizenRules
     {
+        // Posições anteriores continuam disponíveis à colisão; só uma
+        // amostra confirmada pode autorizar um corpo a desaparecer.
+        internal struct ProvaDaVisibilidade
+        {
+            internal bool Atual { get; private set; }
+            internal void Confirmar(int quantidade)=>Atual=quantidade>0;
+            internal void Invalidar()=>Atual=false;
+        }
+
         internal const int MaxVisible = 32, HostCapacity = 16, MaxIdentities = 64, MaxObservers = 16;
+
+        internal static bool EventoAcessivel(bool solo, bool ativo, bool recebido, float distancia2) =>
+            solo && ativo && !recebido && Finite(distancia2) && distancia2 >= 0f && distancia2 <= 2.8f * 2.8f;
 
         internal static bool Finite(float n) => !float.IsNaN(n) && !float.IsInfinity(n);
         internal static bool Finite(double n) => !double.IsNaN(n) && !double.IsInfinity(n);
@@ -220,6 +245,58 @@ namespace CostaLivre
 
         // Mantém o passo integrado de cada carro, mas tira os primeiros
         // passos distantes do mesmo quadro quando todo o bairro muda de LOD.
+        // O dono da entidade controla sua visibilidade. Atualizar o
+        // GameObject só quando o valor realmente muda, inclusive no reset.
+        // O alvo angular fica constante entre quadros da rede, enquanto a
+        // interpolação continua em todos os frames de apresentação.
+        // Comparação por componentes, não o operador aproximado de Quaternion.
+        // Uma rotação nova nunca herda Euler do último cidadão da vaga.
+        internal struct OrientacaoPublicada
+        {
+            private float x,y,z,w;
+            private bool definida;
+            internal bool Mudou(float qx,float qy,float qz,float qw)
+            {
+                if(definida&&x==qx&&y==qy&&z==qz&&w==qw)return false;
+                x=qx;y=qy;z=qz;w=qw;definida=true;
+                return true;
+            }
+        }
+
+        internal struct AngulosReplica
+        {
+            private float pitch, yaw, roll;
+            private bool valido;
+            internal bool Mudou(float p, float y, float r)
+            {
+                if (valido && pitch == p && yaw == y && roll == r) return false;
+                pitch = p; yaw = y; roll = r;
+                valido = true;
+                return true;
+            }
+        }
+
+        // A identidade (carro/NPC) é estável. Um poste em pé, porém,
+        // pode ganhar Rigidbody ao cair. O estado físico nunca é cacheado.
+        internal readonly struct ClassificacaoDeCobertura
+        {
+            private readonly bool identidadeMovel;
+            internal ClassificacaoDeCobertura(bool identidadeMovel) => this.identidadeMovel=identidadeMovel;
+            internal bool MovelAgora(bool temCorpo) => temCorpo || identidadeMovel;
+        }
+
+        internal struct ExibicaoLocal
+        {
+            internal bool Ativa { get; private set; }
+            internal void ObservarInicial(bool ativa) => Ativa = ativa;
+            internal bool Mudar(bool ativa)
+            {
+                if (Ativa == ativa) return false;
+                Ativa = ativa;
+                return true;
+            }
+        }
+
         internal struct RitmoDoTrafego
         {
             private float credito;
@@ -266,6 +343,14 @@ namespace CostaLivre
 
         // Após validar o domínio 1..64, o bit 0 representa o morador 1 e o 63 o 64.
         // A máscara pertence ao lote, não à sessão ou à geração do corpo.
+        // O catálogo solo tem mais perfis que o protocolo de rede.
+        // Validar o ID antes de indexar o histórico fixo da réplica.
+        internal static bool GeracaoDaReplicaValida(int id,int geracao,ReadOnlySpan<int> anteriores)
+        {
+            if(id<1||id>MaxIdentities||id>=anteriores.Length||geracao<=0)return false;
+            return geracao==anteriores[id]||GenerationIsNewer(geracao,anteriores[id]);
+        }
+
         internal static bool RegistrarIdValidado(ref ulong vistos, int id)
         {
             ulong bit = 1UL << (id - 1);

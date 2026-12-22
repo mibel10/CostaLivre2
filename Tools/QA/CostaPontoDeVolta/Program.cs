@@ -18,4 +18,10 @@ Check(V.JaChegou(3f,0,0));
 foreach(bool tem in new[]{false,true})
 foreach(bool gps in new[]{false,true})
 foreach(bool objetivo in new[]{false,true})Check(V.PodeTrazerGps(tem,gps,objetivo)==(tem&&!gps&&!objetivo));
+// The return marker must not disappear from the floor above/below.
+for(int y=-200;y<=200;y++)
+{
+    float dy=y/100f;
+    Check(V.JaChegou(0,dy,0)==(Math.Abs(y)<=65));
+}
 Console.WriteLine($"{n} targeted return-point assertions passed.");

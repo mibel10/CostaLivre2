@@ -185,7 +185,7 @@ namespace CostaLivre
                 portico ? MaterialNeon(cor) : SolidMaterial(cor, Finish.Standard)));
         }
 
-        private static readonly int EmissaoDoHorizonte = Shader.PropertyToID("_EmissionColor");
+        private readonly int EmissaoDoHorizonte = Shader.PropertyToID("_EmissionColor");
         private readonly Material[] janelasDoHorizonte = new Material[3];
         private float noiteDoHorizonte;
 

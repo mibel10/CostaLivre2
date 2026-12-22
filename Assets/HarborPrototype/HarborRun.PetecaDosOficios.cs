@@ -12,7 +12,7 @@ namespace CostaLivre
         private CostaLedger.Account contaDaPeteca;
         private int slotDaPeteca;
 
-        private bool MundoDaPeteca => Lazer22Livre && car == null && !photoActive && !usandoJet &&
+        private bool MundoDaPeteca => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Peteca) && !BecoAtivo && !EventoSantaLuzAtivo && car == null && !photoActive && !usandoJet &&
             !AberturaAtiva && !UsandoPlanoSolo && !trocandoSlot && !worldLoadFailed && !pursuit &&
             wantedLevel == 0 && arsenal?.Armed == false && jobs?.Account != null;
 

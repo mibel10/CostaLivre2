@@ -28,6 +28,21 @@ namespace CostaLivre
             return distancia <= margem || !humano && ++tentativasIa % 4 == 0;
         }
 
+        // Três curvas fechadas na esfera, sem arte externa ou arquivo extra.
+        internal static float CosturaDaBola(float u,float v)
+        {
+            if(!float.IsFinite(u)||!float.IsFinite(v))return 0f;
+            u-=MathF.Floor(u);v=Math.Clamp(v,0f,1f);
+            float lon=u*(2f*MathF.PI),lat=v*MathF.PI;
+            float raio=MathF.Sin(lat),x=raio*MathF.Cos(lon),z=raio*MathF.Sin(lon),y=MathF.Cos(lat);
+            float d=Math.Min(Math.Abs(y),Math.Min(Math.Abs((x+z)*.70710678f),Math.Abs((x-z)*.70710678f)));
+            float t=Math.Clamp((d-.019f)/.050f,0f,1f);
+            return 1f-t*t*(3f-2f*t);
+        }
+
+        internal static bool PausaPorControle(bool dupla,bool suspensoP1,bool suspensoP2)=>
+            dupla&&(suspensoP1||suspensoP2);
+
         internal static float AlturaDaCamera(float aspecto) =>
             Math.Max(20f, 28f / Math.Max(.62f, float.IsFinite(aspecto) ? aspecto : 1f));
     }

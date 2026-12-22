@@ -104,6 +104,35 @@ namespace CostaLivre
 
         internal enum FaseDeComercio { Fechado, Abrindo, Aberto, Fechando, Plantao }
 
+        internal struct FasePorHora
+        {
+            private bool valida;
+            private int bits,abre,fecha;
+            private FaseDeComercio fase;
+            internal FaseDeComercio Ler(float hora,int abertura,int fechamento)
+            {
+                int valor=System.BitConverter.SingleToInt32Bits(hora);
+                if(!valida || bits!=valor || abre!=abertura || fecha!=fechamento)
+                {
+                    fase=Comercio(hora,abertura,fechamento);
+                    (bits,abre,fecha,valida)=(valor,abertura,fechamento,true);
+                }
+                return fase;
+            }
+        }
+
+        // Temperatura de cor por tipo de balcão; nenhum ponto de luz adicional.
+        internal static (float R,float G,float B) CorDePendente(int local)=>local switch
+        {
+            0 => (1f,.80f,.60f), // hotel, acolhedor
+            1 => (1f,.94f,.83f), // joalheria
+            2 => (1f,.85f,.69f), // museu
+            3 => (.83f,.93f,1f), // eletrônicos, neutro-frio
+            4 => (.94f,.96f,1f), // atendimento público
+            5 => (1f,.76f,.52f), // café
+            _ => (1f,.80f,.60f)
+        };
+
         internal static FaseDeComercio Comercio(float hora, int abre, int fecha)
         {
             if (abre == fecha) return FaseDeComercio.Plantao;

@@ -15,12 +15,13 @@ namespace CostaLivre
         private Transform visualDaBandeja;
         private readonly GameObject[] coposDaBandeja = new GameObject[Bandeja.Total];
         private string textoDaBandeja;
-        private bool portuguesDaBandeja, bandejaAgitouNoAr;
+        private bool portuguesDaBandeja, bandejaAgitouNoAr, alertaDaBandeja;
+        private float ultimoTremorDaBandeja;
         private static readonly Vector3 BaseDaBandeja = ComoVetor(Bandeja.Saida);
         private static readonly Vector3 BalcaoDaBandeja = ComoVetor(Bandeja.Destino);
         private static Vector3 ComoVetor((float x, float y, float z) p) => new(p.x, p.y, p.z);
 
-        private bool ContextoDaBandeja => Lazer22Livre && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
+        private bool ContextoDaBandeja => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Bandeja) && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
             cinematics?.Active != true && car == null && !usandoJet && !BecoAtivo && !EventoSantaLuzAtivo &&
             !circuitoDoMorro31.Ativo && !mototaxiDaMare.Ativo && !pipasDasVelas.Ativa && !mostrandoRegata &&
             !boliche22.Ativo && !ceu22.Ativo && copaDaMare == null && !pursuit && wantedLevel == 0 &&
@@ -67,7 +68,8 @@ namespace CostaLivre
                 return bandejaDoMorro.Ativa
                     ? textoConducao.Acao(usar, L("Put the tray back", "Devolver a bandeja"))
                     : arsenal.Armed ? L("Broth run · Holster your weapon first", "Caldo da Maré · Guarde a arma")
-                    : textoConducao.Acao(usar, L("Carry the broth tray", "Pegar a bandeja de caldo"));
+                    : crouching ? textoConducao.Acao(usar,L("Tray practice","Treino da bandeja"))
+                    : textoConducao.Acao(usar, L("Carry tray · Crouch to practice", "Pegar bandeja · Agache para treinar"));
             return textoConducao.Acao(usar, L("Hand over the tray", "Entregar a bandeja"));
         }
 
@@ -89,7 +91,14 @@ namespace CostaLivre
                     ShowWorldNotice(L("Holster your weapon to take the tray.", "Guarde a arma para pegar a bandeja."));
                     return true;
                 }
-                bandejaDoMorro.Iniciar();
+                bool treino = crouching;
+                if (!treino && (CostaSlots.SelecaoInsegura || !jobs.PodeAbrirSlot))
+                {
+                    ShowWorldNotice(L("Confirm a save slot before paid deliveries.", "Confirme um espaço salvo antes de entregar por dinheiro."));
+                    return true;
+                }
+                bandejaDoMorro.Iniciar(treino);
+                alertaDaBandeja = false;
                 sprintToggled = false;
                 contaDaBandeja = jobs.Account;
                 slotDaBandeja = CostaSlots.Atual;
@@ -98,14 +107,21 @@ namespace CostaLivre
                 AtualizarCoposDaBandeja();
                 visualDaBandeja.gameObject.SetActive(true);
                 AtualizarTextoDaBandeja();
-                ShowWorldNotice(L("Deliver 4 cups to the lookout · Walk, no jumps or sprints.",
+                ShowWorldNotice(treino ? L("Practice · Carry 4 cups to the lookout, no reward.",
+                    "Treino · Leve 4 copos ao mirante, sem recompensa.") :
+                    L("Deliver 4 cups to the lookout · Walk, no jumps or sprints.",
                     "Leve 4 copos ao mirante · Caminhe, sem pular nem correr."));
                 return true;
             }
             if (bandejaDoMorro.Ativa && UsarApoioDaBandeja(pos)) return true;
             if (!BandejaNasMaos || !PertoDoBalcao(pos)) return false;
             int copos = bandejaDoMorro.Copos;
-            if (bandejaDoMorro.Entregar(ReceberGorjeta)) EncerrarBandeja();
+            bool treinoAtivo = bandejaDoMorro.Treino;
+            if (bandejaDoMorro.Entregar(ReceberGorjeta))
+            {
+                EncerrarBandeja();
+                if (treinoAtivo) ShowWorldNotice(L($"Practice complete · {copos}/4 cups", $"Treino concluído · {copos}/4 copos"));
+            }
             return true;
 
             bool ReceberGorjeta(int premio) => TryRewardWorldActivity(premio,
@@ -160,8 +176,10 @@ namespace CostaLivre
         private void AtualizarTextoDaBandeja()
         {
             portuguesDaBandeja = Portuguese;
-            textoDaBandeja = L($"Broth run · {bandejaDoMorro.Copos}/4 cups · Lookout",
-                $"Caldo da Maré · {bandejaDoMorro.Copos}/4 copos · Mirante");
+            textoDaBandeja = bandejaDoMorro.Treino
+                ? L($"Practice · {bandejaDoMorro.Copos}/4 cups · Lookout", $"Treino · {bandejaDoMorro.Copos}/4 copos · Mirante")
+                : L($"Broth run · {bandejaDoMorro.Copos}/4 cups · Lookout", $"Caldo da Maré · {bandejaDoMorro.Copos}/4 copos · Mirante");
+            if (alertaDaBandeja) textoDaBandeja += L(" · Slow down"," · Vá devagar");
         }
 
         private string textoRetiradaDaBandeja;
@@ -181,7 +199,12 @@ namespace CostaLivre
                 }
                 return textoRetiradaDaBandeja;
             }
-            if (portuguesDaBandeja != Portuguese) AtualizarTextoDaBandeja();
+            bool alerta = alertaDaBandeja ? bandejaDoMorro.Risco > .50f : bandejaDoMorro.Risco >= .70f;
+            if (alerta != alertaDaBandeja || portuguesDaBandeja != Portuguese)
+            {
+                alertaDaBandeja = alerta;
+                AtualizarTextoDaBandeja();
+            }
             return textoDaBandeja;
         }
 
@@ -197,7 +220,7 @@ namespace CostaLivre
             {
                 Vector3 p = new((i % 2 - .5f) * .205f, .061f, (i / 2 - .5f) * .12f);
                 coposDaBandeja[i] = harbor.Part(visualDaBandeja, PrimitiveType.Cylinder, "Copo de caldo", p,
-                    new(.087f, .054f, .087f), new Color(.91f, .84f, .63f));
+                    new(.087f, .054f, .087f), i % 2 == 0 ? new Color(.91f, .84f, .63f) : new Color(.80f,.87f,.80f));
             }
         }
 
@@ -213,8 +236,13 @@ namespace CostaLivre
                 !aplicativoSuspenso && !arsenal.Armed && !deathScreen.BlocksGameplay && car == null;
             if (visualDaBandeja.gameObject.activeSelf != pronta) visualDaBandeja.gameObject.SetActive(pronta);
             if (!pronta || apoioDaBandeja.Ativo) return;
-            float tremor = Mathf.Sin(Time.time * 14.5f) * 12f * bandejaDoMorro.Risco;
-            visualDaBandeja.localRotation = Quaternion.Euler(0f, 0f, tremor);
+            float risco = bandejaDoMorro.Risco;
+            float tremor = risco == 0f ? 0f : Mathf.Sin(Time.time * 14.5f) * 12f * risco;
+            if (ultimoTremorDaBandeja != tremor)
+            {
+                visualDaBandeja.localRotation = Quaternion.Euler(0f, 0f, tremor);
+                ultimoTremorDaBandeja = tremor;
+            }
             playerBody.PosaParaBandeja(visualDaBandeja.TransformPoint(new Vector3(-.2f, -.031f, -.055f)),
                 visualDaBandeja.TransformPoint(new Vector3(.2f, -.031f, -.055f)));
         }
@@ -224,6 +252,7 @@ namespace CostaLivre
             visualDaBandeja.SetParent(playerModel,false);
             visualDaBandeja.localPosition = AlturaBandejaNasMaos;
             visualDaBandeja.localRotation = Quaternion.identity;
+            ultimoTremorDaBandeja = 0f;
         }
 
         private bool UsarApoioDaBandeja(Vector3 p)

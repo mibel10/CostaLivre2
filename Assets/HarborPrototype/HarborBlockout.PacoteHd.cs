@@ -59,6 +59,40 @@ namespace CostaLivre
 
         internal bool PacoteHdAtivo => pacoteHd?.Status == CostaPacoteHd.Estado.Ligado;
 
+        private Mesh aroDaVitrineHd;
+        private Mesh AroDaVitrineHd()
+        {
+            if(aroDaVitrineHd!=null)return aroDaVitrineHd;
+            const int lados=64;
+            var v=new Vector3[(lados+1)*2];
+            var uv=new Vector2[v.Length];
+            var tris=new int[lados*6];
+            for(int i=0;i<=lados;i++)
+            {
+                float ang=2*Mathf.PI*(i%lados)/lados;
+                var d=new Vector3(Mathf.Cos(ang),0,Mathf.Sin(ang));
+                int k=i*2;
+                v[k]=d*3.18f;v[k+1]=d*3.22f;
+                uv[k]=new Vector2((float)i/lados,0);uv[k+1]=new Vector2((float)i/lados,1);
+                if(i==lados)continue;
+                int j=i*6;tris[j]=k;tris[j+1]=k+2;tris[j+2]=k+3;
+                tris[j+3]=k;tris[j+4]=k+3;tris[j+5]=k+1;
+            }
+            aroDaVitrineHd=new Mesh{name="Vitrine · embutido circular",vertices=v,uv=uv,triangles=tris};
+            aroDaVitrineHd.RecalculateNormals();aroDaVitrineHd.RecalculateBounds();
+            models.Add(aroDaVitrineHd);
+            return aroDaVitrineHd;
+        }
+
+        internal void MontarPisoDaVitrineLeve(Transform palco)
+        {
+            var basePiso=Part(palco,PrimitiveType.Cylinder,"Vitrine leve · base fosca",
+                new(0,-.09f,0),new(7.7f,.085f,7.7f),new Color(.17f,.22f,.24f));
+            var r=basePiso.GetComponent<Renderer>();
+            r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows=false;
+        }
+
         internal void MontarPisoDaVitrineHd(Transform palco)
         {
             // O palco é só da câmera da vitrine: sem colisores, sem spawn
@@ -71,6 +105,15 @@ namespace CostaLivre
                 new(0, -.21f, 0), new(7.93f, .13f, 7.93f), new(.71f,.72f,.74f));
             moldura.GetComponent<Renderer>().sharedMaterial = Surface("Steel", new(.71f,.72f,.74f),
                 new(3.1f,1f), Grupo.MetalGaragem);
+            // Friso de metal embutido no piso. Uma malha por mundo, apenas
+            // uma chamada adicional na câmera HD já existente.
+            var faixa=new GameObject("Vitrine · friso do piso");
+            faixa.transform.SetParent(palco,false);
+            faixa.transform.localPosition=new Vector3(0,.003f,0);
+            faixa.AddComponent<MeshFilter>().sharedMesh=AroDaVitrineHd();
+            var visual=faixa.AddComponent<MeshRenderer>();
+            visual.sharedMaterial=SolidMaterial(new Color(.18f,.24f,.27f),Finish.Metal);
+            visual.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         internal void AtualizarPacoteHd(HarborMenu menu, bool pausado)
@@ -89,7 +132,7 @@ namespace CostaLivre
                 foreach (var entry in surfaces)
                     if (entry.Key.Item4 != Grupo.Nenhum)
                         ApplySurfaceDetail(entry.Key.Item1, entry.Value, ref amostra);
-                SetSurfaceWetness(wetness);
+                SetSurfaceWetness(wetness, forcar: true);
             }
             menu.PacoteHdEstado = pacoteHd.Status;
             AtualizarPacoteUltra(menu, pausado);

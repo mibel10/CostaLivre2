@@ -29,11 +29,16 @@ namespace CostaLivre
 
         internal static bool Correndo(float t) => float.IsFinite(t) && t >= 0f && t < Duracao;
 
-        internal static float Altura(float t, int i)
+        internal static float Envelope(float t) => Correndo(t)
+            ? Suave(t / .9f) * Suave((Duracao - t) / 1.1f) : 0f;
+        internal static float Altura(float t, int i) => AlturaComEnvelope(t, i, Envelope(t), false);
+
+        internal static float AlturaComEnvelope(float t, int i, float env, bool espelho)
         {
-            if (!Correndo(t)) return 0f;
-            float env = Suave(t / .9f) * Suave((Duracao - t) / 1.1f);
-            float onda = .5f + .5f * MathF.Sin(t * 2.7f - i * MathF.PI * .5f);
+            if (env == 0f) return 0f;
+            // O espetáculo alternativo sincroniza os lados opostos.
+            int fase = espelho ? i % 2 * 2 : i;
+            float onda = .5f + .5f * MathF.Sin(t * 2.7f - fase * MathF.PI * .5f);
             return env * (.14f + .63f * onda);
         }
 

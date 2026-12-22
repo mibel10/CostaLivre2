@@ -17,6 +17,23 @@ namespace CostaLivre
             _ => Papel.Morador
         };
 
+        // As paletas de cinco e sete tons são reutilizadas por blocos.
+        // Cada grupo visita todos os tons antes de repetir, em ordem
+        // determinística; IDs e papéis continuam iguais na réplica.
+        internal static int TomPorPerfil(int id, int total, int sal)
+        {
+            if (id < 1 || total is not (5 or 7)) return 0;
+            int n = id - 1, grupo = n / total, posicao = n % total;
+            uint ordem = CostaCitizenRules.Hash(unchecked(grupo + sal));
+            int inicio = (int)(ordem % (uint)total);
+            int passo = 1 + (int)((ordem >> 12) % (uint)(total - 1));
+            return (inicio + passo * posicao) % total;
+        }
+
+        // Apenas perfis pares usam esta capa; dividir por dois evita
+        // alias entre a seleção de usuários e a sequência de cores.
+        internal static int TomDaCapa(int id) => TomPorPerfil(id > 0 ? (id >> 1) + (id & 1) : 1, 5, 83);
+
         internal static int Cabelo(int id)
         {
             int n = id - 1;

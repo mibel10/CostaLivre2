@@ -34,7 +34,7 @@ namespace CostaLivre
             {
                 Rect r = Areais[i];
                 var piso = art.Box("Praia das Velas", new(r.center.x,-.25f,r.center.y),
-                    new(r.width,.5f,r.height), AreiaQuente, true);
+                    new(r.width,.5f,r.height), AreiaQuente, true, "AreiaExposta");
                 art.MarkFootFloor(piso, Floor.Sand);
                 art.LeitoDeAreia(new(r.xMin, 0, r.yMin), new(r.xMax, 0, r.yMin), Vector3.back, AreiaUmida);
                 BordaDaPraia(new(r.xMin,0,limite), new(r.xMin,0,r.yMin));
@@ -85,7 +85,7 @@ namespace CostaLivre
         private void Passadeira(Vector3 centro, float largura, float fundo)
         {
             art.MarkFootFloor(art.Box("Estrado do litoral",centro + Vector3.up*.027f,
-                new(largura,.054f,fundo), LinenSign, surface:"CaisMadeira",
+                new(largura,.054f,fundo), LinenSign, surface:"CaisMadeiraExposta",
                 tiling:new Vector2(largura*.52f,fundo*.52f)), Floor.Wood);
         }
 
@@ -121,7 +121,7 @@ namespace CostaLivre
             var p = new Vector3(x,0,z);
             art.Box("Haste do guarda-sol",p+Vector3.up*1.14f,new(.11f,2.28f,.11f),Argila,true);
             art.FusteLitoral(p+Vector3.up*2.24f,1.42f,.40f,lona,Perfil.Tenda);
-            art.FusteLitoral(p+Vector3.up*2.16f,1.42f,.08f,LinenSign);
+            art.FusteLitoral(p+Vector3.up*2.09f,1.42f,.15f,LinenSign,Perfil.SaiaTenda);
             art.PisoLiso(x+.74f,z,.76f,1.9f,lona,9f);
             if (RuaLeve) return;
             for (int i=0;i<5;i++)

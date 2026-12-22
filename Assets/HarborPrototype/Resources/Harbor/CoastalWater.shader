@@ -105,7 +105,13 @@ Shader "CostaLivre/CoastalWater"
                 half3 azul = lerp(_Deep.rgb, half3(.074h,.211h,.305h), temporal * .56h);
                 half3 plataformaAzul = lerp(azul, half3(.06h,.45h,.40h), .7h * plataforma);
                 half3 raso = lerp(_Shallow.rgb, half3(.13h,.485h,.525h), temporal * .5h);
-                return lerp(plataformaAzul, raso, baixio) * matiz;
+                half3 cor = lerp(plataformaAzul, raso, baixio);
+                // A faixa de transição recebe a claridade turquesa do baixio
+                // em dia limpo, sem clarear todo o mar profundo nem a areia seca.
+                half transluz = baixio * (1.0h - baixio) * saturate(_Daylight) *
+                    (1.0h - saturate(temporal));
+                cor += half3(.035h,.14h,.12h) * transluz;
+                return cor * matiz;
             }
 
             half CostaTrilhaDaLua(float3 raio, float3 vista, float2 ondas, half fresnel)
@@ -118,7 +124,11 @@ Shader "CostaLivre/CoastalWater"
                 UNITY_BRANCH if (paralelo <= 0.003) return 0.0h;
                 float lado = dot(faixa, float2(-lua.y,lua.x));
                 float inclinacao = abs(vista.y - _CostaLuaNoMar.y);
+                // Alcance e leito eram exatamente zero fora destas regiões.
+                // Não normalizar/refinar a cintilação lunar nesses pixels.
+                UNITY_BRANCH if (inclinacao >= .81) return 0.0h;
                 float largura = .026 + .19 * inclinacao + 1.43 * length(ondas);
+                UNITY_BRANCH if (abs(lado) >= largura) return 0.0h;
                 half leito = (half)(1 - smoothstep(.012, largura, abs(lado)));
                 half alcance = (half)(1 - smoothstep(.095, .81, inclinacao));
                 half luz = (half)saturate(dot(raio, _CostaLuaNoMar.xyz));
@@ -186,11 +196,18 @@ Shader "CostaLivre/CoastalWater"
                     slope += distanceFade * float2(0.064, -0.028) * cos(dot(waterPosition, float2(4.8, -2.1)) + time * 2.45);
                 slope *= lerp(0.8, 2.45, _Coast.y);
                 float3 normal = normalize(input.normalWS + float3(slope.x, 0, slope.y));
-                half fresnel = 0.04h + 0.87h * pow(1.0h - saturate(dot(normal, view)), 4.0h);
+                half bordaFresnel=1.0h-saturate(dot(normal,view));
+                half borda2=bordaFresnel*bordaFresnel;
+                half fresnel=.04h+.87h*borda2*borda2;
                 Light sun = GetMainLight();
                 float3 refletido = reflect(-view, normal);
                 half alignment = (half)saturate(dot(refletido, sun.direction));
-                half sparkle = 0.32h * pow(alignment, 32.0h) + 0.52h * pow(alignment, 110.0h);
+                // Chuva espalha a luz pelas ondulações, em vez de manter
+                // o mesmo ponto de brilho de mar calmo. Mesmas duas lobas e
+                // mesma intensidade no centro, sem mais amostras do céu.
+                half dispersao = (half)saturate(_Coast.y) * .28h;
+                half sparkle = (0.32h + dispersao) * pow(alignment, 32.0h) +
+                    (0.52h - dispersao) * pow(alignment, 110.0h);
                 half tint = 0.92h + 0.10h * sin(dot(waterPosition, float2(0.44, -0.23)) + time * 0.35);
                 float z = waterPosition.y;
                 float costa = lerp(78.0, 25.0, 1.0 - smoothstep(20.0, 26.0, z));
@@ -237,6 +254,13 @@ Shader "CostaLivre/CoastalWater"
                         // A máscara costeira já existe e evita tingir o fundo do cais.
                         half3 corDoLeito = lerp(half3(.42h,.41h,.30h), half3(.65h,.533h,.302h),
                             (half)usarAreia * (1.0h - (half)_Coast.y));
+                        // Caustica suave no fundo raso, usando as mesmas
+                        // fases já calculadas para o movimento das cristas.
+                        // A chuva e a noite apagam a diferença no leito.
+                        half cabeca=(half)smoothstep(.52,.94,trace);
+                        half brilhoDaAreia=cabeca*cabeca*_Daylight*
+                            saturate((half)usarAreia)*(1.0h-saturate((half)_Coast.y));
+                        corDoLeito+=half3(.055h,.065h,.034h)*brilhoDaAreia;
                         waterBase = lerp(waterBase, corDoLeito * sedimento, leito * .68h * pesoGeometria);
                         espuma = (1.0h - smoothstep(0.10, 1.34 + _Coast.y * 1.20, abs(d - quebra)))
                             * smoothstep(-0.42, 0.70, trace);
@@ -292,13 +316,19 @@ Shader "CostaLivre/CoastalWater"
                     // A imagem real do fundo tem absorção RGB e perde
                     // contraste com a profundidade; nos ângulos rasantes
                     // preserva o reflexo do céu, em vez de espelhar o fundo.
-                    float3 transmitida = exp(-coluna * float3(1.48, .54, .34));
-                    float3 leitoReal = max(0, SampleSceneColor(uv));
                     float visibilidade = (1 - smoothstep(.46, 3.5, coluna)) * perfilCosteiro *
                         smoothstep(.09, .57, anguloDaAgua) * (1 - fresnel) *
-                        (1 - _Coast.y * .46) * (1 - espuma * .73);
-                    color = (half3)lerp(color, leitoReal * transmitida +
-                        _Shallow.rgb * (1 - transmitida) * (_Daylight * .50 + .09), visibilidade);
+                        // Duas cristas podem somar espuma acima de 1.
+                        // A transmissão não pode virar subtração do fundo.
+                        (1 - _Coast.y * .46) * max(0.0, 1 - espuma * .73);
+                    // Em zero o lerp não usa a textura opaca ou exp RGB.
+                    UNITY_BRANCH if(visibilidade!=0.0)
+                    {
+                        float3 transmitida=exp(-coluna*float3(1.48,.54,.34));
+                        float3 leitoReal=max(0,SampleSceneColor(uv));
+                        color=(half3)lerp(color,leitoReal*transmitida+
+                            _Shallow.rgb*(1-transmitida)*(_Daylight*.50+.09),visibilidade);
+                    }
                 }
                 #endif
                 return half4(MixFog(color, input.fogECiclo.x), 1.0h);

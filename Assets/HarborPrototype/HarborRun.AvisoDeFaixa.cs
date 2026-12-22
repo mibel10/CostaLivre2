@@ -31,25 +31,36 @@ namespace CostaLivre
         {
             int canto = CantoDoSinal(player.transform.position, 1.02f);
             if (canto < 0 || !ContextoDoAvisoDaFaixa || !grounded || Sliding || rollClock > 0f) return false;
-            if (cantoDoAvisoDaFaixa == canto) EncerrarAvisoDaFaixa();
-            else if (traffic.VerdeEmTempoDaOrla()) TocarAvisoDaFaixa(canto);
-            else
+            switch (Faixa.Escolher(canto, cantoDoAvisoDaFaixa, traffic.VerdeEmTempoDaOrla()))
             {
-                cantoDoAvisoDaFaixa = canto;
-                inicioDoAvisoDaFaixa = Time.unscaledTime;
-                slotDoAvisoDaFaixa = CostaSlots.Atual;
-                contaDoAvisoDaFaixa = jobs.Account;
-                ShowWorldNotice(L("Crossing alert on · Wait for the next green.", "Aviso ligado · Aguarde o próximo verde."));
+                case Faixa.Acao.Cancelar:
+                    EncerrarAvisoDaFaixa();
+                    ShowWorldNotice(L("Crossing alert cancelled.", "Aviso de travessia cancelado."));
+                    break;
+                case Faixa.Acao.Avisar:
+                    EncerrarAvisoDaFaixa();
+                    TocarAvisoDaFaixa(canto);
+                    break;
+                case Faixa.Acao.Armar:
+                    cantoDoAvisoDaFaixa = canto;
+                    inicioDoAvisoDaFaixa = Time.unscaledTime;
+                    slotDoAvisoDaFaixa = CostaSlots.Atual;
+                    contaDoAvisoDaFaixa = jobs.Account;
+                    ShowWorldNotice(L("Crossing alert on · Wait for the next green.", "Aviso ligado · Aguarde o próximo verde."));
+                    break;
+                default: return false;
             }
             return true;
         }
 
         private void TocarAvisoDaFaixa(int canto)
         {
-            if (Time.unscaledTime < novaCampainhaDaFaixa) return;
-            novaCampainhaDaFaixa = Time.unscaledTime + 1.25f;
-            var p = Faixa.Ponto(canto, CostaOrlaPorto.FaixaPortoX, CostaOrlaPorto.FaixaLesteZ);
-            effects?.PlayAt(CostaEffects.Cue.LiftChime, new(p.x,1.12f,p.z), .25f);
+            // Limita o som repetido, não a confirmação visual ao jogador.
+            if (Faixa.PodeSoar(Time.unscaledTime, ref novaCampainhaDaFaixa))
+            {
+                var p = Faixa.Ponto(canto, CostaOrlaPorto.FaixaPortoX, CostaOrlaPorto.FaixaLesteZ);
+                effects?.PlayAt(CostaEffects.Cue.LiftChime, new(p.x,1.12f,p.z), .25f);
+            }
             ShowWorldNotice(L("Walk signal is green · Check the road.", "Verde para pedestres · Confira a via."));
         }
 

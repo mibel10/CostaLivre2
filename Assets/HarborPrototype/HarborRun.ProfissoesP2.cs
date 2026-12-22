@@ -156,7 +156,12 @@ namespace CostaLivre
         private void VistaCarroP2(CostaVehicle veiculo, bool cortar = false)
         {
             secondPlayer.transform.position = veiculo.Root.position;
-            secondBody.Root.SetPositionAndRotation(veiculo.RaizOcupante(0), veiculo.IsBike ? veiculo.RotacaoMoto : veiculo.RotacaoCabine);
+            if(veiculo.IsBike)
+            {
+                var poseDaMoto=veiculo.PoseOcupanteDaMoto(0);
+                secondBody.Root.SetPositionAndRotation(poseDaMoto.Posicao,poseDaMoto.Rotacao);
+            }
+            else secondBody.Root.SetPositionAndRotation(veiculo.RaizOcupante(0),veiculo.RotacaoCabine);
             secondBody.PosaAoVolante(veiculo);
             var assinatura = AssinaturaDaCamera(veiculo);
             Quaternion rotacao = Quaternion.Euler(secondPitch, secondYaw, 0f);
@@ -174,14 +179,25 @@ namespace CostaLivre
 
         private void DirigirCarroP2(float delta, bool suspenso)
         {
+            suspenso|=!CostaUi.PadValido(secondPad);
             var veiculo = carroP2;
             if (!ProfissoesDaDuplaDisponiveis || veiculo.Wrecked || !veiculo.Root.gameObject.activeInHierarchy)
             {
                 ReiniciarProfissoesP2();
                 return;
             }
+            if(CostaDanoVeicular.PriorizarSaidaDeIncendio(veiculo.FuelBurning,!suspenso,false,
+                !suspenso&&secondPad.buttonWest.wasPressedThisFrame,false))
+            {
+                if(veiculo.TryBestExit(-1,out _,out Vector3 emergencial))SairDoCarroP2(emergencial);
+                else AvisarProfissaoP2(L("No safe space to exit.","Sem espaço seguro para sair."));
+                return;
+            }
             Vector2 giro = suspenso ? Vector2.zero : Vector2.Scale(
                 ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2), menu.GanhoCameraP2);
+            giro=EntradaFinita(giro);
+            if (!float.IsFinite(secondYaw)) secondYaw=veiculo.Root.eulerAngles.y;
+            if (!float.IsFinite(secondPitch)) secondPitch=12f;
             if (giro.sqrMagnitude > .015f)
             {
                 secondYaw += giro.x * 135f * delta;
@@ -193,6 +209,7 @@ namespace CostaLivre
             Vector2 comando = suspenso ? Vector2.zero : new(
                 Mathf.Clamp(MoldarCaminhadaDoControle(secondPad.leftStick.ReadUnprocessedValue()).x * menu.GanhoDirecaoP2, -1f, 1f),
                 secondPad.rightTrigger.ReadValue() - secondPad.leftTrigger.ReadValue());
+            comando=EntradaFinita(comando);
             bool frear = suspenso || secondPad.leftShoulder.isPressed;
             bool civil = CostaPostosVeiculares.Civil(indiceCarroP2);
             var condicao = civil ? CostaLedger.EstadoDaFrota(jobs.Account, indiceCarroP2) : default;
@@ -221,8 +238,6 @@ namespace CostaLivre
             }
             livingWorld?.ReagirAVeiculo(veiculo);
             VistaCarroP2(veiculo);
-            if (veiculo.FuelBurning && Time.unscaledTime >= avisoProfissaoP2Ate)
-                AvisarProfissaoP2(L("Car on fire! Get out.", "Carro pegando fogo! Saia do veículo."));
 
             bool usar = !suspenso && secondPad.buttonWest.wasPressedThisFrame;
             if (AtualizarProfissaoP2(delta, usar, apoiado: false) || !usar) return;
@@ -251,6 +266,8 @@ namespace CostaLivre
                 if (turnoP2?.Ativo == true) ReiniciarProfissoesP2();
                 return false;
             }
+            bool controleAtivo=!entradaP2Suspensa&&CostaUi.PadValido(secondPad);
+            acao&=controleAtivo;
             var veiculo = carroP2;
             Vector3 ponto = veiculo != null ? veiculo.Root.position : secondPlayer.transform.position;
             bool dirigindo = veiculo != null && !veiculo.Wrecked && !veiculo.FuelBurning && !veiculo.AcrobaciaPendente;
@@ -261,7 +278,7 @@ namespace CostaLivre
 
             if (turnoP2?.Ativo == true)
             {
-                if (secondPad.buttonEast.wasPressedThisFrame && !turnoP2.Pendente)
+                if(controleAtivo&&secondPad.buttonEast.wasPressedThisFrame&&!turnoP2.Pendente)
                 {
                     turnoP2.Cancelar();
                     apontamentoP2 = null;
@@ -293,6 +310,9 @@ namespace CostaLivre
                 return false;
             }
 
+            // Sem turno, não ler dpad de aparelho desconectado ou
+            // suspenso. Com turno, a simulação acima continua sem comandos.
+            if(!controleAtivo)return false;
             int direcao = secondPad.dpad.left.wasPressedThisFrame ? -1 : secondPad.dpad.right.wasPressedThisFrame ? 1 : 0;
             if (direcao != 0)
             {
@@ -389,7 +409,8 @@ namespace CostaLivre
 
         private string EstadoProfissaoP2()
         {
-            if (!ProfissoesDaDuplaDisponiveis) return "";
+            if (carroP2?.FuelBurning == true) return AvisoDeIncendio(carroP2, segundo: true);
+            if(!ProfissoesDaDuplaDisponiveis)return AvisoDeAvariaRecente(segundo:true);
             if (Time.unscaledTime < avisoProfissaoP2Ate) return avisoProfissaoP2;
             if (turnoP2?.Pendente == true) return L("P2 · Saving payment…", "P2 · Gravando pagamento…");
             if (turnoP2?.Transporte.Active == true) return turnoP2.Transporte.HudStatus;
@@ -420,6 +441,8 @@ namespace CostaLivre
                     : etapa == 0 ? L("X · Assess the patient", "X · Avaliar paciente") :
                         etapa == 1 ? L("X · Assist patient aboard", "X · Embarcar paciente") : L("X · Deliver at hospital", "X · Entregar ao hospital");
             }
+            string avaria=AvisoDeAvariaRecente(segundo:true);
+            if(avaria.Length>0)return avaria;
             Vector3 ponto = carroP2 != null ? carroP2.Root.position : secondPlayer.transform.position;
             int posto = PostoProfissaoP2(ponto);
             if (posto >= 0 && (carroP2 != null || posto == Tipo.Entrega))
@@ -437,16 +460,18 @@ namespace CostaLivre
             {
                 clipping = TextClipping.Clip, wordWrap = true, alignment = TextAnchor.MiddleCenter
             };
-            oficioP2Style.normal.textColor = Color.white;
+            oficioP2Style.normal.textColor = carroP2?.FuelBurning == true ? new Color(1f,.90f,.80f) : Color.white;
             oficioP2Style.fontSize = vista.height >= 320f && vista.width > 360f ? 15 : 12;
-            bool gestor = turnoP2?.Ativo == true;
+            bool incendio = carroP2?.FuelBurning == true;
+            bool gestor = !incendio && turnoP2?.Ativo == true;
             float segundos = gestor ? (turnoP2.Transporte.Active ? turnoP2.Transporte.Timer :
                 turnoP2.Carga.Ativo ? turnoP2.VistaCarga(Time.time).s :
                 turnoP2.Plantao.Estado == FaseServico.EmCurso ? turnoP2.VistaPlantao(Time.time).s : -1f) : -1f;
-            var dica = gestor ? (segundos >= 0f ? L($"{Mathf.CeilToInt(segundos)}s · B End shift", $"{Mathf.CeilToInt(segundos)}s · B Encerrar turno") : "") :
+            var dica = incendio ? L("X · Exit", "X · Sair") : gestor ? (segundos >= 0f ? L($"{Mathf.CeilToInt(segundos)}s · B End shift", $"{Mathf.CeilToInt(segundos)}s · B Encerrar turno") : "") :
                 seguindoProfissaoP2 ? L("← → Choose · ↑ Hide", "← → Escolher · ↑ Ocultar") : carroP2 != null ? L("X · Exit", "X · Sair") : "";
             float largura = Mathf.Min(vista.width - 20f, 400f);
-            Rect caixa = new(vista.center.x - largura / 2f, Screen.height - vista.yMin - vista.height * .23f, largura, 47f);
+            Rect caixa = new(vista.center.x - largura / 2f,
+                CostaFaixasHud.TopoCartaoLocal(Screen.height - vista.yMin, vista.height, 47f), largura, 47f);
             Color antes = GUI.color;
             GUI.color = new Color(.035f, .065f, .075f, .94f);
             GUI.DrawTexture(caixa, Texture2D.whiteTexture);

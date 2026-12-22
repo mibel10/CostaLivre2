@@ -15,12 +15,14 @@ namespace CostaLivre
         internal readonly struct Vista
         {
             internal readonly float X, Z, FuturoX, FuturoZ, Alcance;
-            private readonly bool futuroFinito;
+            private readonly bool temPrevisao;
 
             internal Vista(float x, float z, float futuroX, float futuroZ, float alcance)
             {
+                bool futuroFinito=float.IsFinite(futuroX)&&float.IsFinite(futuroZ);
+                if (!futuroFinito) { futuroX=x; futuroZ=z; }
                 (X, Z, FuturoX, FuturoZ, Alcance) = (x, z, futuroX, futuroZ, alcance);
-                futuroFinito = float.IsFinite(futuroX) && float.IsFinite(futuroZ);
+                temPrevisao=futuroFinito && (futuroX!=x || futuroZ!=z);
             }
 
             internal bool Igual(Vista outra) => X == outra.X && Z == outra.Z &&
@@ -31,10 +33,12 @@ namespace CostaLivre
                 float limite = Alcance + raio + (residente ? 64f : 32f);
                 float dx = x - X, dz = z - Z;
                 float atual2 = dx * dx + dz * dz, limite2 = limite * limite;
-                // Uma posição prevista finita não invalida um lote que já está no alcance atual.
-                if (futuroFinito && atual2 <= limite2) return true;
+                // Uma previsão inválida nunca descarta uma peça que a câmera
+                // atual vê. Em repouso a segunda distância seria idêntica.
+                if (atual2 <= limite2) return true;
+                if (!temPrevisao || float.IsNaN(atual2)) return false;
                 float fx = x - FuturoX, fz = z - FuturoZ;
-                return Math.Min(atual2, fx * fx + fz * fz) <= limite2;
+                return fx * fx + fz * fz <= limite2;
             }
 
             internal float DistanciaAtual2(float x, float z)

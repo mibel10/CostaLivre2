@@ -115,6 +115,8 @@ namespace CostaLivre
         private int basePay;
         private float confortoExato, velocidadeAnterior, esperaDeEntrega;
         private bool mediuVelocidade;
+        private CostaConducao.AvaliacaoTaxi avaliacaoTaxi;
+        private int notaTaxiConfirmada;
         private int ultimoDestino = -1, penultimoDestino = -1;
         private readonly int[] candidatosDeRota = new int[CityStops.Length];
         private CostaLedger.PagamentoServico pagamento;
@@ -283,6 +285,7 @@ namespace CostaLivre
             confortoExato = particular ? 100f : 0f;
             Current.conforto = (int)confortoExato;
             mediuVelocidade = false;
+            avaliacaoTaxi = default;
         }
 
         private Vector3 destinoHistoria;
@@ -324,6 +327,8 @@ namespace CostaLivre
             taxi = null;
             acesso = null;
             TempoEsgotado = false;
+            avaliacaoTaxi = default;
+            notaTaxiConfirmada = 0;
             // Desvincula apenas a apresentação. O ledger mantém o crédito já conquistado.
             pagamento = null;
             falhaAvisada = false;
@@ -453,7 +458,7 @@ namespace CostaLivre
 
         internal (Notice notice, int pay) Update(float dt, Vector3 point, bool inCar, bool taxiDriver, float speed,
             CostaLedger ledger, CostaLedger.Account account, ICostaAcessoAoCarro veiculo = null,
-            bool podeEntregar = true)
+            bool podeEntregar = true, bool avaliarTaxi = false)
         {
             if (!Active || !float.IsFinite(dt) || dt <= 0f)
                 return default;
@@ -518,6 +523,8 @@ namespace CostaLivre
             }
 
             bool parado = speed < .45f && distancia2 <= 4.5f * 4.5f;
+            if (avaliarTaxi && Current.job == JobType.Taxi && !Current.historia && Current.boarded)
+                avaliacaoTaxi.Observar(speed, dt);
             if (Current.job == JobType.PrivateDriver && !AjustarConforto(dt, speed))
             {
                 Cancel();
@@ -617,6 +624,7 @@ namespace CostaLivre
             }
 
             int pay = pagamento.Valor;
+            notaTaxiConfirmada = Current.job == JobType.Taxi && !Current.historia ? avaliacaoTaxi.Nota : 0;
             pagamento = null;
             falhaAvisada = false;
             Current.paymentPending = false;
@@ -673,10 +681,15 @@ namespace CostaLivre
                 : L("Confirming payment…", "Confirmando pagamento…");
         }
 
-        internal string AvisoNoSolo(Notice notice, int pay) =>
-            notice == Notice.SaveFailed && pagamento != null
-                ? AvisoPagamentoPendente(pagamento)
-                : FormatNotice(notice, pay, Current.streak);
+        internal string AvisoNoSolo(Notice notice, int pay)
+        {
+            if (notice == Notice.SaveFailed && pagamento != null)
+                return AvisoPagamentoPendente(pagamento);
+            string aviso = FormatNotice(notice, pay, Current.streak);
+            if (notice == Notice.Paid && notaTaxiConfirmada > 0)
+                aviso += L($" · Comfort {notaTaxiConfirmada}/5", $" · Conforto {notaTaxiConfirmada}/5");
+            return aviso;
+        }
 
         internal static string FormatNotice(Notice notice, int pay = 0, int streak = 0) => notice switch
         {

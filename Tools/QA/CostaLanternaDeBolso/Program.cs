@@ -28,4 +28,25 @@ C(L.LimitarPelaParede(3.7f,float.PositiveInfinity)==3.7f);
 C(L.LimitarPelaParede(3.7f,0f)==.16f);
 C(L.LimitarPelaParede(3.7f,20f)==3.7f);
 C(L.Intensidade(float.NaN,false,false)==0);
+foreach(bool economia in new[]{false,true})
+foreach(bool leve in new[]{false,true})
+foreach(bool conforto in new[]{false,true})
+foreach(int fps in new[]{20,30,60,120})
+{
+    float usado=0f, dt=1f/fps, dura=L.DuracaoAtual(economia);
+    for(int f=0;f<fps*180;f++)
+    {
+        bool acesa=f%400<300;
+        float anterior=usado;
+        usado=L.Consumir(usado,dt,acesa,economia);
+        C(usado>=anterior&&usado<=dura);
+        if(!acesa)C(usado==anterior);
+        float luz=L.Intensidade(usado,leve,conforto,economia);
+        C(luz>=0f&&luz<=(leve?1.22f:1.72f)*(economia?.60f:1f));
+        if(usado>=dura)C(luz==0f);
+    }
+    C(L.Consumir(usado,float.NaN,true,economia)==usado);
+    C(L.Alcance(leve,true)<L.Alcance(leve,false));
+}
+C(L.DuracaoAtual(true)==150f && L.DuracaoAtual(false)==95f);
 Console.WriteLine($"{n} targeted pocket-flashlight assertions passed.");

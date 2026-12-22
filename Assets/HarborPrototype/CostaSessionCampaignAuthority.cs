@@ -216,8 +216,7 @@ namespace CostaLivre
                     run.Execution.Fail();
                     if (peer.Pose.vehicle >= 0) ReleaseVehicle(peer);
                 }
-                ApplyFallDamage(peer, damage, now);
-                peer.Snapshot.harmSource = run.Execution.DamageSource;
+                ApplyFallDamage(peer,damage,now,FonteDanoSala.Campanha,run.Execution.DamageSource);
             }
             SaveCampaignAuthority(peer, run, now, force: run.Grupo != null && dados.revision != revisao);
             if (run.Grupo == null && !run.ConcluirPeloDiario && run.Execution.Ready && !run.Execution.Dirty && capitulo?.avancoAutomatico == true &&

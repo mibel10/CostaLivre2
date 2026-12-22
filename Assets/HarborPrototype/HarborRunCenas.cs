@@ -10,9 +10,13 @@ namespace CostaLivre
         private HarborLoadingScreen loadingScreen;
         private CostaPrazoDaCidade prazoDaTextura, prazoDaNavegacao;
 
+        private CostaRastroDeCarga rastroDeCargaXbox;
         private void MarcaCargaXbox(string etapa)
         {
-            if (XboxDevMode) Debug.Log("[Costa Xbox] " + etapa);
+            if(!XboxDevMode)return;
+            Debug.Log("[Costa Xbox] "+etapa);
+            rastroDeCargaXbox??=new CostaRastroDeCarga(Application.persistentDataPath);
+            rastroDeCargaXbox.Registrar(etapa,Time.realtimeSinceStartupAsDouble);
         }
         private System.Action recarregarCena;
         private string loadingPhase, avisoDaRecarga;
@@ -53,6 +57,7 @@ namespace CostaLivre
 
         private void MostrarFalhaDaCidade(bool jaExibiaCarga)
         {
+            if(XboxDevMode)MarcaCargaXbox("Falha na montagem · "+(cicloDaCena.Erro?.GetType().Name??"sem detalhe"));
             Debug.LogException(cicloDaCena.Erro);
             SetCursor(false);
             touch?.ResetInput();

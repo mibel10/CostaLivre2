@@ -155,6 +155,7 @@ namespace CostaLivre
         private Transform wheel;
         internal CostaInteriors Interiors { get; }
         private float wheelAngle;
+        private float wheelAngleApplied = float.NaN;
         private readonly Transform[] gondolas = new Transform[8];
 
         internal readonly List<Rect> Footprints = new();
@@ -780,8 +781,9 @@ namespace CostaLivre
             for (int side = -1; side <= 1; side += 2)
             {
                 art.BancoDaPraca(BancoDaPracaRegional(point, side), accent);
-                art.BatchDecoration(point + new Vector3(0, 0.063f, side * 5.8f),
-                    new Vector3(22f, 0.014f, 0.10f), accent);
+                // Embute a base e deixa o topo do friso visível sobre a paginação da praça.
+                art.BatchDecoration(point + new Vector3(0, .079f, side * 5.8f),
+                    new Vector3(22f, .014f, .36f), accent);
             }
         }
 
@@ -828,6 +830,8 @@ namespace CostaLivre
 
         private void AplicarAnguloDaRoda()
         {
+            if (wheelAngle == wheelAngleApplied) return;
+            wheelAngleApplied = wheelAngle;
             wheel.localRotation = Quaternion.AngleAxis(wheelAngle, Vector3.forward);
             foreach (Transform gondola in gondolas)
                 if (gondola != null) gondola.rotation = Quaternion.identity;
@@ -1554,6 +1558,7 @@ namespace CostaLivre
 
             // Sem pausa dentro do loop das gôndolas: Animate lê gondolas[] cheio ou wheel nulo.
             wheel = new GameObject("Ferris wheel").transform;
+            wheelAngleApplied = float.NaN;
             wheel.SetParent(root, false);
             wheel.position = ParkWheel + Vector3.up * 8.9f;
             Color steel = new(0.39f, 0.42f, 0.42f);
@@ -1574,7 +1579,7 @@ namespace CostaLivre
                 Rail(root, ParkWheel + new Vector3(side * 4.5f, 0.3f, 1.2f),
                     ParkWheel + new Vector3(0, 8.9f, 0.4f), 0.35f, steel);
                 art.Box("Wheel footing", ParkWheel + new Vector3(side * 4.5f, 0.37f, 1.2f),
-                    new Vector3(1.4f, 0.74f, 1.3f), Stone, true);
+                    new Vector3(1.4f, 0.74f, 1.3f), side < 0 ? Stone : Pavement, true);
             }
 
             if (fatia.Exhausted) { yield return .85f; fatia.BeginFrame(); }

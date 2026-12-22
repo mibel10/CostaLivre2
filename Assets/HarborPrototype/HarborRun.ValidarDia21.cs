@@ -208,6 +208,17 @@ namespace CostaLivre
                 Verificar21(!entradaP1Suspensa && entradaP2Suspensa && Time.timeScale == escala &&
                     secondPlayer == pessoaP2 && duplaP1Teclado && primeiroPad == null,
                     "Dia07: perda do controle não isolou a dupla corretamente");
+                // Exercita o serviço do P2 sem dispositivo depois da
+                // perda. O Player anterior lia dpad/face mesmo suspenso.
+                Verificar21(ProfissoesDaDuplaDisponiveis,"Dia07: profissões locais não disponíveis no ensaio");
+                var tipoAntes=orientacaoP2;
+                try
+                {
+                    secondPad=null;
+                    Verificar21(!AtualizarProfissaoP2(.02f,true,false)&&orientacaoP2==tipoAntes,
+                        "Dia07: comando de pad ausente alterou profissão do P2");
+                }
+                finally{secondPad=pad;}
                 InputSystem.EnableDevice(pad);
                 InputSystem.QueueStateEvent(pad, new UnityEngine.InputSystem.LowLevel.GamepadState()
                     .WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.South));
@@ -330,6 +341,26 @@ namespace CostaLivre
                     ExisteRota($"rodovia · entrada {cidade}, lado {lado}", acesso,
                         new Vector3(CostaCity.EixoPasseioRemake(lado), 0f, acesso.z - 17f));
                 }
+            int terminais=0;
+            for(int i=0;i<CostaCity.MarcosRemakeLigacoes.Length;i++)
+            {
+                if(!CostaLinhaDosAbrigos.TerminalValido(i))continue;
+                Vector3 ponto=CostaCity.MarcosRemakeLigacoes[i].Ponto;
+                bool pisoCaminhavel=false;
+                // Verifica dados físicos, não somente a coordenada do pin.
+                for(int tentativa=0;tentativa<5;tentativa++)
+                {
+                    Vector3 p=ponto+Vector3.forward*(tentativa==0?0f:tentativa%2==0?tentativa*.45f:-((tentativa+1)/2)*.9f);
+                    if(NavMesh.SamplePosition(p,out var navega,.65f,NavMesh.AllAreas)&&
+                        TemPisoDeRetomada(navega.position+Vector3.up*.25f,out var piso)&&
+                        piso.collider.attachedRigidbody==null&&Mathf.Abs(piso.point.y-ponto.y)<=.65f)
+                    {pisoCaminhavel=true;break;}
+                }
+                Verificar21(pisoCaminhavel,"Linha da Costa: abrigo sem piso navegável "+CostaCity.MarcosRemakeLigacoes[i].Nome);
+                terminais++;
+            }
+            Verificar21(terminais==5,"Linha da Costa: cinco abrigos no atlas");
+            Debug.Log("COSTA_LINHA_DA_COSTA_RUNTIME_OK: cinco destinos possuem piso estático e NavMesh.");
             Debug.Log("COSTA_WORLD_REMAKE_RUNTIME_OK: quatro áreas e seis acessos ligados ao NavMesh.");
 
             void ExisteRota(string nome, Vector3 origem, Vector3 destino)

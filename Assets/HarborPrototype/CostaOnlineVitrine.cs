@@ -15,19 +15,22 @@ namespace CostaLivre
         private (string ping, int kib, int entidades, int variacao) ultimaRede;
         private string textoDaRede;
         private GUIStyle rotuloDaVitrine;
+        private (CostaSession.EstadoDaCarona Estado,int Ocupados,int Capacidade,bool Pt) chaveDaCarona;
+        private string textoDaCarona;
 
         internal void PrepararVitrine(HarborBlockout arte, Transform dono) =>
             vitrine = new CostaSalaVitrine(arte, dono);
 
         internal bool VoltarVitrine()
         {
+            if (feedbackAberto != null) { feedbackAberto = null; return true; }
             if (!verVitrine)
                 return false;
             verVitrine = false;
             return true;
         }
 
-        internal void AtualizarVitrine(bool paginaMultiplayer, bool memoria = false)
+        internal void AtualizarVitrine(bool paginaMultiplayer, bool memoria = false, bool reduzirMovimento = false)
         {
             if (vitrine == null)
                 return;
@@ -36,7 +39,7 @@ namespace CostaLivre
                 vitrine.Ocultar(memoria);
                 return;
             }
-            vitrine.Atualizar(session, paginaDaSala, verGaragem);
+            vitrine.Atualizar(session, paginaDaSala, verGaragem, reduzirMovimento);
             paginaDaSala = vitrine.Pagina;
         }
 
@@ -116,6 +119,8 @@ namespace CostaLivre
             rotuloDaVitrine ??= Style(13, TextAnchor.MiddleCenter);
             if (preparada && vitrine.Total == 0)
                 Label(area, L("No participants in this room", "Nenhum participante nesta sala"), rotuloDaVitrine, Muted);
+            else if (preparada && !vitrine.Suportada)
+                Label(area, L("3D preview unavailable on this device", "Prévia 3D indisponível neste aparelho"), rotuloDaVitrine, Muted);
             else if (preparada && verGaragem && !vitrine.TemAlgumVisual)
                 Label(area, L("Select a player who is driving", "Selecione quem estiver dirigindo"), rotuloDaVitrine, Muted);
             else if (preparada && !vitrine.TemAlgumVisual)
@@ -143,7 +148,7 @@ namespace CostaLivre
                     : pessoa.id == session.IdAnfitriao ? L("Host", "Anfitrião")
                     : pessoa.playing ? L("Playing", "Em jogo") : L("In lobby", "Na sala");
                 if (Button(new Rect(esquerda + 3, area.yMax + 2, coluna - 6, 24),
-                        vitrine.Focado(i) ? "◉ " + nome : nome, verGaragem ? vitrine.Suportada && pessoa.veiculoEmUsoMaisUm > 0 :
+                        vitrine.Focado(i) ? "◉ " + nome : nome, verGaragem ? pessoa.veiculoEmUsoMaisUm > 0 :
                             vitrine.TemVisual(i) && vitrine.Quadro != null))
                     vitrine.AlternarFoco(i);
                 if (verGaragem)
@@ -162,12 +167,29 @@ namespace CostaLivre
             float linha = area.yMax + (moderarTexto ? 78f : 52f);
             if (verGaragem && selecionado != null && selecionado.id != local)
             {
-                bool perto = session.PodePedirCarona(selecionado);
-                if (Button(new Rect(x + 8, linha, 145, 28), L("Ride as passenger", "Pegar carona"), perto))
+                var situacao=session.SituacaoDaCarona(selecionado,out int ocupados,out int capacidade);
+                bool perto=situacao==CostaSession.EstadoDaCarona.Disponivel;
+                if(Button(new Rect(x+8,linha,145,28),L("Ride as passenger","Pegar carona"),perto))
                     session.PedirCarona(selecionado);
-                Label(new Rect(x + 161, linha, 234, 28),
-                    perto ? L("The host checks the seat", "O anfitrião confere a vaga")
-                        : L("Approach the stopped car", "Aproxime-se do carro parado"), labels, Muted);
+                var chave=(situacao,ocupados,capacidade,Portuguese);
+                if(textoDaCarona==null||chaveDaCarona!=chave)
+                {
+                    chaveDaCarona=chave;
+                    textoDaCarona=situacao switch
+                    {
+                    CostaSession.EstadoDaCarona.Disponivel=>L($"{ocupados}/{capacidade} seats · Host checks",
+                        $"{ocupados}/{capacidade} bancos · Host confere"),
+                    CostaSession.EstadoDaCarona.Incendio=>L("Car on fire · Stay clear","Carro em chamas · Afaste-se"),
+                    CostaSession.EstadoDaCarona.Avariado=>L("Car destroyed","Carro destruído"),
+                    CostaSession.EstadoDaCarona.Lotado=>L("All observed seats occupied","Bancos observados ocupados"),
+                    CostaSession.EstadoDaCarona.EmMovimento=>L("Wait for the car to stop","Espere o carro parar"),
+                    CostaSession.EstadoDaCarona.PrepareSe=>L("Stand outside a vehicle","Fique a pé e em pé"),
+                    CostaSession.EstadoDaCarona.SemMotorista=>L("No driver selected","Sem motorista selecionado"),
+                    _=>L("Approach the stopped car","Aproxime-se do carro parado")
+                    };
+                }
+                Label(new Rect(x+161,linha,234,28),textoDaCarona,labels,
+                    situacao is CostaSession.EstadoDaCarona.Incendio or CostaSession.EstadoDaCarona.Avariado?Gold:Muted);
                 linha += 33f;
             }
             if (!preparada || vitrine.Paginas <= 1)

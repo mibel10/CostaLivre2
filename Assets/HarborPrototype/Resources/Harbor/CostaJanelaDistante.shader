@@ -75,6 +75,17 @@ Shader "CostaLivre/JanelaDistante"
                 return SAMPLE_TEXTURE2D(_CostaVitrines, sampler_CostaVitrines, atlasUV);
             }
 
+            // Um caixilho estreito ocupa uma fração do pixel à distância.
+            // A derivada acompanha o eixo perpendicular à borda, inclusive
+            // na vista oblíqua do carro, sem novas amostras de textura.
+            half CaixilhoDaJanela(float2 uv, float2 pixel, float largura)
+            {
+                float2 borda = min(uv, 1.0 - uv);
+                float2 cobertura = (1 - smoothstep(largura - pixel, largura + pixel, borda)) *
+                    saturate((2 * largura) / max(2 * largura, pixel));
+                return max(cobertura.x, cobertura.y);
+            }
+
             half3 Vitrine(Varyings i, half night)
             {
                 float coluna = clamp(round(i.roomLight.y) - 1, 0, 2);
@@ -119,8 +130,7 @@ Shader "CostaLivre/JanelaDistante"
                 half3 reflexo = Lamina(lerp(half3(.24,.37,.43),half3(.052,.081,.144),night), ray.y);
                 half3 vidro = lerp(room, reflexo, .085h + .54h * grazing * grazing);
                 float2 aa = clamp(fwidth(i.uv), .002, .16);
-                float borda = min(min(i.uv.x,i.uv.y),min(1-i.uv.x,1-i.uv.y));
-                half moldura = (1 - smoothstep(.025-aa.y,.025+aa.y,borda)) * saturate(.05 / aa.y);
+                half moldura = CaixilhoDaJanela(i.uv, aa, .025);
                 half travessa = (1 - smoothstep(.008-aa.x,.008+aa.x,abs(i.uv.x-.5))) * saturate(.016 / aa.x);
                 return lerp(vidro, half3(.071,.095,.105), max(moldura, travessa));
             }
@@ -144,8 +154,7 @@ Shader "CostaLivre/JanelaDistante"
                 half3 reflexo = Lamina(lerp(half3(.23h,.37h,.42h), half3(.038h,.062h,.116h), night), raio.y);
                 half lado = 1 - abs(raio.z);
                 half3 vidro = lerp(sombra + luz, reflexo, .08h + .53h * lado * lado);
-                float borda = min(1-abs(centro.x), 1-abs(centro.y));
-                half caixilho = 1 - smoothstep(.023 - pix.y, .023 + pix.y, borda);
+                half caixilho = CaixilhoDaJanela(i.uv, pix, .0115);
                 half meio = (1 - smoothstep(.009 - pix.x, .009 + pix.x, abs(i.uv.x - .5))) *
                     saturate(.024 / max(.024,pix.x));
                 return lerp(vidro, half3(.066h,.088h,.104h), max(caixilho, meio));

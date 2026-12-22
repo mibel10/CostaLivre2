@@ -161,11 +161,14 @@ namespace CostaLivre
             Caixa("Faixa de circulação clara",new(0,.053f,-3.23f),new(10.1f,.010f,1.46f),linho);
             Caixa("Cobertura flutuante Costa Motors",new(0,3.87f,.13f),new(11.03f,.16f,8.65f),preto,Finish.Metal);
             Caixa("Fáscia de nogueira",new(0,3.72f,-4.10f),new(10.85f,.31f,.18f),nogueira);
+            // Ritmo de marcenaria sob o teto preto: peças largas e estreitas
+            // alternam simetricamente, mesma contagem e altura livre.
             for(int i=-4;i<=4;i++)
-                Caixa("Ripa do forro",new(i*1.02f,3.76f,0),new(.17f,.05f,8.06f),nogueira);
+                Caixa("Ripa do forro",new(i*1.02f,3.76f,0),new(i%2==0?.36f:.24f,.05f,8.06f),nogueira);
             Caixa("Parede expositora de nogueira",new(0,1.73f,4.08f),new(10.48f,3.37f,.23f),nogueira);
+            Color veio = new(.225f,.112f,.059f);
             for(int i=-5;i<=5;i++)
-                Caixa("Relevo vertical da nogueira",new(i*.78f,1.73f,3.938f),new(.052f,3.29f,.065f),preto);
+                Caixa("Relevo vertical da nogueira",new(i*.78f,1.73f,3.938f),new(i%2==0?.075f:.045f,3.29f,.065f),veio);
             Lum("Assinatura de entrada",new(0,3.545f,-4.22f),new(10.48f,.024f,.042f),quente);
             for(int lado=-1;lado<=1;lado+=2)
             {

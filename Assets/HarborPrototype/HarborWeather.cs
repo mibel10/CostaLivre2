@@ -26,8 +26,36 @@ namespace CostaLivre
                 FrenteDaOrla = CostaClimaVisual.Unidade(frenteDaOrla);
             }
 
+            // O mesmo horário costuma ser consultado pela apresentação, IA,
+            // tráfego e anfitrião. Dois resultados exatos por thread acomodam a
+            // alternância de relógio/preview e não compartilham estado mutável.
+            internal static Conditions At(float hour)=>MemoClima.Resolver(hour);
+
+            // Classe separada evita ciclo de layout do struct e não inicia
+            // recursos gráficos quando só a simulação consulta o clima.
+            private static class MemoClima
+            {
+                [System.ThreadStatic] private static AmostraClima recente,anterior;
+                private struct AmostraClima
+                {
+                    internal bool Valida;
+                    internal int Chave;
+                    internal Conditions Valor;
+                }
+                internal static Conditions Resolver(float hour)
+                {
+                    int chave=System.BitConverter.SingleToInt32Bits(hour);
+                    if(recente.Valida&&recente.Chave==chave)return recente.Valor;
+                    if(anterior.Valida&&anterior.Chave==chave)
+                    {var tmp=recente;recente=anterior;anterior=tmp;return recente.Valor;}
+                    Conditions valor=Calcular(hour);
+                    anterior=recente;recente=new AmostraClima{Valida=true,Chave=chave,Valor=valor};
+                    return valor;
+                }
+            }
+
             // Use the same continuous clock as the sun on the host and every guest.
-            internal static Conditions At(float hour)
+            internal static Conditions Calcular(float hour)
             {
                 float mist = Window(hour, 2f, 5f, 6.2f, 8f);
                 float clouds = Window(hour, 11f, 14f, 17.6f, 21f);
@@ -42,6 +70,13 @@ namespace CostaLivre
 
             internal static Conditions TransicaoDaLuz(Conditions de, Conditions para, float segundos)
             {
+                // Céu estável ou foto com relógio parado: o lerp de quatro
+                // grandezas idênticas dá o mesmo resultado. Só retornar o
+                // pacote pronto quando os canais regionais também coincidem
+                // com a construção original desta transição de luz.
+                if(float.IsFinite(segundos)&&segundos>=0f&&de.Rain==para.Rain&&de.Mist==para.Mist&&
+                    de.Clouds==para.Clouds&&de.Wet==para.Wet&&para.ChuvaGlobal==para.Rain&&
+                    para.UmidadeGlobal==para.Wet&&para.FrenteDaOrla==0f)return para;
                 float t = 1f - Mathf.Exp(-2.6f * segundos);
                 // Relâmpagos não devem se arrastar além da duração original.
                 return new Conditions(Mathf.Lerp(de.Rain, para.Rain, t), Mathf.Lerp(de.Mist, para.Mist, t),
@@ -60,9 +95,17 @@ namespace CostaLivre
                 new(Mathf.Max(Rain, i), Mathf.Max(Mist, i * .30f), Mathf.Max(Clouds, i * .91f),
                     Mathf.Max(Wet, i * .92f), Flash);
 
-            private static float Window(float hour, float start, float peak, float hold, float end) =>
-                Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, peak, hour)) *
-                (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(hold, end, hour)));
+            private static float Window(float hour, float start, float peak, float hold, float end)
+            {
+                if (hour <= start || hour >= end) return 0f;
+                if (hour >= peak && hour <= hold) return 1f;
+                if (hour > start && hour < peak)
+                    return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, peak, hour));
+                if (hour > hold && hour < end)
+                    return 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(hold, end, hour));
+                return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, peak, hour)) *
+                    (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(hold, end, hour)));
+            }
 
             private static float Pulse(float hour, float start)
             {
@@ -90,6 +133,16 @@ namespace CostaLivre
             internal int Preset = -1, Tier = -1, Level = -1, Cap = -1;
             internal float Fracao = -1f, ProximaSonda, Cobertura, Abrigo;
             internal Vector3 CentroAnterior, SondaAnterior;
+            internal CostaClimaVisual.ValorVisual<(float X,float Z)> Vento;
+            internal CostaClimaVisual.ValorVisual<Vector4> Temporal, Teto, Rua, Outro, Alturas;
+            internal CostaClimaVisual.ValorVisual<Vector4> BaseDaCabine, TetoDaCabine;
+            internal CostaClimaVisual.ValorVisual<Matrix4x4> MatrizDaCabine;
+            internal void InvalidarMaterial()
+            {
+                Vento.Invalidar(); Temporal.Invalidar(); Teto.Invalidar();
+                Rua.Invalidar(); Outro.Invalidar(); Alturas.Invalidar();
+                BaseDaCabine.Invalidar(); TetoDaCabine.Invalidar(); MatrizDaCabine.Invalidar();
+            }
         }
         private readonly CortinaDaVista cortinaP1 = new(), cortinaP2 = new();
         private float chuvaP2;
@@ -120,6 +173,7 @@ namespace CostaLivre
         private static readonly int TetoShader = Shader.PropertyToID("_CostaAlturas");
         private static readonly int AbrigoShader = Shader.PropertyToID("_CostaAbrigoChuva");
         internal float AbrigoDaChuva => cortinaP1.Abrigo;
+        private readonly RaycastHit[] sondaDeAbrigo = new RaycastHit[12];
 
         private void AtualizarAbrigo(CortinaDaVista cortina, HarborBlockout art, Vector3 observador, Vector3 olho, CostaVehicle carro, bool ativo)
         {
@@ -134,22 +188,47 @@ namespace CostaLivre
                 bool abriga = art.AbrigosDaRua(cabeca, olho, out Bounds rua, out Bounds outro);
                 Bounds teto = default;
                 if (Physics.Raycast(cabeca, Vector3.up, out RaycastHit hit, 7f, Physics.DefaultRaycastLayers,
-                        QueryTriggerInteraction.Ignore) && (carro == null || !carro.OwnsCollider(hit.collider)))
-                    teto = hit.collider.bounds;
+                        QueryTriggerInteraction.Ignore))
+                {
+                    if (carro == null || !carro.OwnsCollider(hit.collider))
+                        teto = hit.collider.bounds;
+                    else
+                    {
+                        // O primeiro contato pode ser o próprio teto do
+                        // carro; procurar a cobertura real acima dele.
+                        int n = Physics.RaycastNonAlloc(cabeca, Vector3.up, sondaDeAbrigo, 7f,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                        float melhor = float.PositiveInfinity;
+                        Collider colisor = null;
+                        for (int i = 0; i < n; i++)
+                        {
+                            var candidato = sondaDeAbrigo[i];
+                            bool valido = candidato.collider != null;
+                            if (!CostaClimaVisual.TetoMaisProximo(candidato.distance, melhor,
+                                valido && carro.OwnsCollider(candidato.collider), valido)) continue;
+                            melhor = candidato.distance;
+                            colisor = candidato.collider;
+                        }
+                        if (colisor != null) teto = colisor.bounds;
+                    }
+                }
                 cortina.Cobertura = abriga || CostaEntregaOrla.AbrigoDaColeta.Contains(cabeca) ||
                     teto.size.x > 0f ? .85f : 0f;
                 if (cortina.Material != null)
                 {
-                    cortina.Material.SetVector(AbrigoShader, HarborBlockout.Planta(teto));
-                    cortina.Material.SetVector(SegundoAbrigo, HarborBlockout.Planta(rua));
-                    cortina.Material.SetVector(TerceiroAbrigo, HarborBlockout.Planta(outro));
-                    cortina.Material.SetVector(TetoShader, new Vector4(teto.max.y, rua.max.y, outro.max.y, 0));
+                    Vector4 a = HarborBlockout.Planta(teto), b = HarborBlockout.Planta(rua), c = HarborBlockout.Planta(outro);
+                    Vector4 alturas = new(teto.max.y, rua.max.y, outro.max.y, 0);
+                    if (cortina.Teto.Mudou(a)) cortina.Material.SetVector(AbrigoShader, a);
+                    if (cortina.Rua.Mudou(b)) cortina.Material.SetVector(SegundoAbrigo, b);
+                    if (cortina.Outro.Mudou(c)) cortina.Material.SetVector(TerceiroAbrigo, c);
+                    if (cortina.Alturas.Mudou(alturas)) cortina.Material.SetVector(TetoShader, alturas);
                 }
             }
             float cabine = carro != null && !carro.IsBike ? (carro.GlassMask == 0 ? 1f : .55f) : 0f;
             float alvo = ativo ? Mathf.Max(cabine, cortina.Cobertura) : 0f;
             cortina.Abrigo = Mathf.MoveTowards(cortina.Abrigo, alvo, Time.unscaledDeltaTime * 4.8f);
-            if (cortina.Material != null) CostaVehicle.AbrigarCabine(cortina.Material, carro);
+            if (cortina.Material != null) CostaVehicle.AbrigarCabine(cortina.Material, carro,
+                ref cortina.BaseDaCabine, ref cortina.TetoDaCabine, ref cortina.MatrizDaCabine);
         }
 
         internal void TickThunder(float? hour, Conditions conditions, CostaEffects effects, CostaHaptics haptics)
@@ -397,11 +476,14 @@ namespace CostaLivre
                 if ((center - estado.CentroAnterior).sqrMagnitude > RainRange * RainRange)
                     rain.Clear();
                 estado.CentroAnterior = center;
-                var vento = rain.velocityOverLifetime;
-                vento.x = cortina.X;
-                vento.z = cortina.Z;
-                estado.Material.SetVector(Temporal, new Vector4(chuva, cortina.Rajada, noite,
-                    Mathf.Clamp01(bruma + chuva * .77f)));
+                if (estado.Vento.Mudou((cortina.X, cortina.Z)))
+                {
+                    var vento = rain.velocityOverLifetime;
+                    vento.x = cortina.X;
+                    vento.z = cortina.Z;
+                }
+                Vector4 temporal = new(chuva, cortina.Rajada, noite, Mathf.Clamp01(bruma + chuva * .77f));
+                if (estado.Temporal.Mudou(temporal)) estado.Material.SetVector(Temporal, temporal);
                 Vector3 frente = vista.forward;
                 frente.y = 0f;
                 Vector3 antecipa = carro == null ? Vector3.zero :
@@ -429,6 +511,10 @@ namespace CostaLivre
                 { layer = camada };
             emitter.SetActive(false);
             emitter.transform.SetParent(root, false);
+            estado.InvalidarMaterial();
+            // A última sonda pode ter ocorrido sem material; não começar
+            // com uma cortina que ainda desconhece os tetos daquela vista.
+            estado.ProximaSonda = 0f;
             var rain = estado.Rain = emitter.AddComponent<ParticleSystem>();
             var main = rain.main;
             main.playOnAwake = false;

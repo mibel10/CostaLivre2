@@ -29,7 +29,7 @@ namespace CostaLivre
         private readonly Dictionary<string, Valor> valores;
         private bool alterado, bloqueado;
         private float proximaGravacao;
-        private Task<bool> gravacao;
+        private Task<CostaArquivoTransacional.Gravacao> gravacao;
 
         private CostaPreferencias(bool avisar = true)
         {
@@ -144,19 +144,35 @@ namespace CostaLivre
         internal static void Save() => Atual.Tick(false);
         internal static void Atualizar(bool interrompendo = false) => instancia?.Tick(interrompendo);
 
+        private static CostaArquivoTransacional.Gravacao Resultado(Task<CostaArquivoTransacional.Gravacao> escrita)
+        {
+            if (escrita.Status == TaskStatus.RanToCompletion) return escrita.Result;
+            // Observar a exceção sem mostrar caminho de save. Uma tarefa que
+            // falhou antes de devolver diagnóstico não prova ausência de commit.
+            _ = escrita.Exception;
+            return CostaArquivoTransacional.Gravacao.PublicacaoIndeterminada;
+        }
+
         private void Tick(bool interrompendo)
         {
             if (bloqueado)
                 return;
             if (gravacao?.IsCompleted == true)
             {
-                if (!gravacao.GetAwaiter().GetResult())
+                var resultado = Resultado(gravacao);
+                gravacao = null;
+                if (resultado != CostaArquivoTransacional.Gravacao.Confirmada)
                 {
                     alterado = true;
+                    if (CostaArquivoTransacional.ExigeReleitura(resultado))
+                    {
+                        bloqueado = true;
+                        Debug.LogWarning("Preferências somente nesta sessão. A base ou publicação precisa ser relida.");
+                        return;
+                    }
                     proximaGravacao = Time.realtimeSinceStartup + 6f;
                     Debug.LogWarning("Não foi possível gravar as preferências de Costa Livre.");
                 }
-                gravacao = null;
             }
             if (!alterado || !interrompendo && (gravacao != null || Time.realtimeSinceStartup < proximaGravacao))
                 return;
@@ -164,8 +180,13 @@ namespace CostaLivre
             valores.Values.CopyTo(itens, 0);
             byte[] bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new Dados { valores = itens }));
             alterado = false;
-            gravacao = gravacao == null ? Task.Run(() => arquivo.Gravar(bytes))
-                : gravacao.ContinueWith(_ => arquivo.Gravar(bytes), TaskScheduler.Default);
+            gravacao = gravacao == null ? Task.Run(() => arquivo.GravarComDiagnostico(bytes))
+                : gravacao.ContinueWith(anterior =>
+                {
+                    var resultado = Resultado(anterior);
+                    return CostaArquivoTransacional.ExigeReleitura(resultado)
+                        ? resultado : arquivo.GravarComDiagnostico(bytes);
+                }, TaskScheduler.Default);
         }
 
         internal static void Encerrar()
@@ -173,7 +194,11 @@ namespace CostaLivre
             if (instancia == null)
                 return;
             instancia.Tick(true);
-            instancia.gravacao?.Wait(250);
+            // A cena pode ser trocada ou o sistema pode suspender o app;
+            // não transformar uma exceção de tarefa em falha na interface.
+            try { instancia.gravacao?.Wait(250); }
+            catch (AggregateException) { }
+            if (instancia.gravacao?.IsCompleted == true) instancia.Tick(false);
         }
     }
 }

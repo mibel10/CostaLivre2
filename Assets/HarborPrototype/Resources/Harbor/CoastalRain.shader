@@ -70,6 +70,15 @@ Shader "CostaLivre/CoastalRain"
 
             half4 Fragment(Varyings input) : SV_Target
             {
+                // Os pixels já transparentes ficam fora das sondas de teto e
+                // cabine. ZWrite Off e SrcAlpha preservam exatamente a imagem.
+                UNITY_BRANCH if(input.depth.y<=0.0h)return half4(0,0,0,0);
+                half depth = input.depth.x;
+                // A chuva próxima não vira uma cortina; ao fundo, fios finos mantêm a leitura da rajada.
+                half edge = (half)saturate(1 - abs(input.uv.x * 2 - 1) * lerp(1.0h,1.54h,depth));
+                half lengthFade = (half)(smoothstep(0, 0.28, input.uv.y) * smoothstep(0, 0.32, 1 - input.uv.y));
+                half alpha = edge * lengthFade * input.depth.y * (half)lerp(.65h,.375h,depth);
+                UNITY_BRANCH if(alpha<=0.0h)return half4(0,0,0,0);
                 // Recorte em metros: deixa a água cair à frente e atrás da janela
                 // e nas beiradas da marquise, sem bolha seca ao redor da câmera.
                 float3 p = input.positionWS;
@@ -84,12 +93,12 @@ Shader "CostaLivre/CoastalRain"
                     if (abs(input.local.x) <= perfil.x && input.local.z >= perfil.z && input.local.z <= perfil.w)
                         return 0;
                 }
-                half depth = input.depth.x;
-                // A chuva próxima não vira uma cortina; ao fundo, fios finos mantêm a leitura da rajada.
-                half edge = (half)saturate(1 - abs(input.uv.x * 2 - 1) * lerp(1.0h,1.54h,depth));
-                half lengthFade = (half)(smoothstep(0, 0.28, input.uv.y) * smoothstep(0, 0.32, 1 - input.uv.y));
-                half alpha = edge * lengthFade * input.depth.y * (half)lerp(.65h,.375h,depth);
-                return half4(input.cor, saturate(alpha * (1 + input.feixe * .64h)));
+
+                // O fio tem um núcleo sutilmente mais claro que sua borda.
+                // A silhueta/alfa e a contagem de gotas não mudam.
+                half nucleo = edge * edge;
+                half3 chuva = input.cor * (.94h + .12h * nucleo);
+                return half4(chuva, saturate(alpha * (1 + input.feixe * .64h)));
             }
             ENDHLSL
         }

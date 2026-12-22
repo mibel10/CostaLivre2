@@ -65,6 +65,30 @@ namespace CostaLivre
             CorridaAutomaticaTouch = !CorridaAutomaticaTouch;
             Salvar(ChaveCorridaTouch, CorridaAutomaticaTouch ? 1 : 0);
         }
+        private const string ChaveLimitePasseio="CostaLimitePasseioLivre";
+        internal static int LimitePasseio {get;private set;}=Mathf.Clamp(PlayerPrefs.GetInt(ChaveLimitePasseio,0),0,3);
+        internal static void MudarLimitePasseio(int delta)
+        {
+            LimitePasseio=Mathf.Clamp(LimitePasseio+delta,0,3);
+            Salvar(ChaveLimitePasseio,LimitePasseio);
+        }
+
+        private const string ChaveDensidade="CostaDensidadeSolo";
+        internal static int DensidadeSolo{get;private set;}=Mathf.Clamp(PlayerPrefs.GetInt(ChaveDensidade,0),0,2);
+        internal static void MudarDensidadeSolo()
+        {
+            DensidadeSolo=(DensidadeSolo+1)%3;
+            Salvar(ChaveDensidade,DensidadeSolo);
+        }
+
+        private const string ChaveLenteDoRadar="CostaRadarAbertura";
+        internal static int LenteDoRadar {get;private set;}=Mathf.Clamp(PlayerPrefs.GetInt(ChaveLenteDoRadar,0),0,2);
+        internal static void MudarLenteDoRadar(int delta)
+        {
+            LenteDoRadar=Mathf.Clamp(LenteDoRadar+delta,0,2);
+            Salvar(ChaveLenteDoRadar,LenteDoRadar);
+        }
+
         private const string ChavePassoLeve = "CostaPassoLeveNoModoLivre";
         internal static bool PassoLeve { get; private set; } = PlayerPrefs.GetInt(ChavePassoLeve, 0) != 0;
         internal static void MudarPassoLeve()

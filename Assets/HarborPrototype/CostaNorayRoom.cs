@@ -42,6 +42,7 @@ namespace CostaLivre
             internal Func<byte[], int, int, int> Enviar;
             internal CostaWire Wire;
             internal long LastPacket;
+            internal long PrazoRecusa;
             internal long NextHandshake;
         }
 
@@ -203,6 +204,25 @@ namespace CostaLivre
         // Até duas janelas, com piso para comandos e o teto anterior de 64.
         internal static int LimiteDaFila(Kcp channel) => (int)Math.Min(64u, Math.Max(8u, 2u * channel.cwnd));
 
+        // Sem nova admissão após a recusa: só aguarda o ACK confiável ou
+        // prazo curto. Um cliente silencioso não retém o transporte.
+        internal static bool EncerrarRecusa(CostaWire wire,Kcp canal,long agora,ref long prazo)
+        {
+            if(!wire.RecusandoDatagrama)return false;
+            if(prazo==0)prazo=agora+6000;
+            return wire.RecusaDatagramaEnviada&&canal.WaitSnd==0||agora>=prazo;
+        }
+
+        internal enum AcaoDoAnuncio { Ignorar,Aceitar,RecusarLotada }
+        // Até 15 transportes úteis e dois temporários para entregar
+        // a recusa. Não cria uma vaga extra nem envia o par à sessão.
+        internal static AcaoDoAnuncio ClassificarAnuncio(int ativos,int total)
+        {
+            int max=CostaSession.MaxPlayers-1;
+            if(ativos<0||total<ativos||total>=max+2)return AcaoDoAnuncio.Ignorar;
+            return ativos<max?AcaoDoAnuncio.Aceitar:AcaoDoAnuncio.RecusarLotada;
+        }
+
         private Peer AddPeer(int port)
         {
             var endpoint = new IPEndPoint(address, port);
@@ -240,9 +260,18 @@ namespace CostaLivre
                     long now = clock.ElapsedMilliseconds;
                     while (announced.TryDequeue(out int port))
                     {
-                        if (peers.Count >= CostaSession.MaxPlayers - 1 || peers.ContainsKey(port))
-                            continue;
-                        guests.Enqueue(AddPeer(port).Wire);
+                        if(peers.ContainsKey(port))continue;
+                        int ativos=0;
+                        foreach(var p in peers.Values)
+                            if(!p.Wire.Closed&&!p.Wire.RecusandoDatagrama)ativos++;
+                        var acao=ClassificarAnuncio(ativos,peers.Count);
+                        if(acao==AcaoDoAnuncio.Ignorar)continue;
+                        var novo=AddPeer(port);
+                        if(acao==AcaoDoAnuncio.Aceitar)guests.Enqueue(novo.Wire);
+                        else
+                            _=novo.Wire.Reject("{\"type\":\"full\",\"protocol\":"+
+                                CostaSession.Protocol.ToString(System.Globalization.CultureInfo.InvariantCulture)+"}");
+
                     }
                     for (int count = 0; count < 128 && udp.Available > 0; count++)
                     {
@@ -266,7 +295,8 @@ namespace CostaLivre
                     foreach (var entry in peers)
                     {
                         Peer peer = entry.Value;
-                        if (peer.Wire.Closed || peer.Channel.state < 0 || now - peer.LastPacket > 12000 || peer.Channel.WaitSnd > 256)
+                        if (peer.Wire.Closed || peer.Channel.state < 0 || now - peer.LastPacket > 12000 || peer.Channel.WaitSnd > 256 ||
+                            EncerrarRecusa(peer.Wire,peer.Channel,now,ref peer.PrazoRecusa))
                         {
                             peer.Wire.Dispose();
                             expired.Add(entry.Key);

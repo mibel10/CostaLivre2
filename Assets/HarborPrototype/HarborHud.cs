@@ -22,7 +22,24 @@ namespace CostaLivre
         internal static readonly Color Danger = new(1f, .49f, .39f);
         private static readonly Color MissionOverlay = new(0.03f, 0.045f, 0.046f, 0.58f);
         private static readonly Color ResultOverlay = new(0.03f, 0.045f, 0.046f, 0.71f);
-        private static float FadeDamping => 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) * 15f);
+        private static bool fadeKnown;
+        private static int fadeKey;
+        private static float fadeValue;
+        private static float FadeDamping
+        {
+            get
+            {
+                float arg = -Mathf.Min(Time.unscaledDeltaTime, .08f) * 15f;
+                int key = System.BitConverter.SingleToInt32Bits(arg);
+                if (!fadeKnown || key != fadeKey)
+                {
+                    fadeKnown = true;
+                    fadeKey = key;
+                    fadeValue = 1f - Mathf.Exp(arg);
+                }
+                return fadeValue;
+            }
+        }
 
         private readonly CostaMap map;
         private readonly CostaHudMeters meters;
@@ -78,7 +95,7 @@ namespace CostaLivre
         }
 
         internal void UpdateMeters(float speed, float stamina, int health, int armor, Mode mode,
-            bool danger, bool touch, int velocimetro)
+            bool danger, bool touch, int velocimetro, int limitePasseio=0)
         {
             float damping = FadeDamping;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
@@ -87,7 +104,8 @@ namespace CostaLivre
                 mode == Mode.Full, mode == Mode.Contextual && (navegando || danger), HudFixo.Mapa);
             mapVisibility = Approach(mapVisibility, mapa, damping);
             bool fixarMedidores = adaptativo && CostaHudContexto.Fixado(HudFixo.Medidores);
-            meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping, velocimetro, fixarMedidores);
+            meters.Update(speed,stamina,health,armor,mode,danger,touch,mapVisibility,damping,velocimetro,fixarMedidores,
+                limitePasseio);
         }
 
         private GUIStyle fonteDiagnostico;
@@ -287,7 +305,8 @@ namespace CostaLivre
             (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f,
             bool reduzirMovimento = false, int dirtyCash = 0, bool procuraOnline = false,
             FaseProcura faseDaBusca = FaseProcura.Nenhuma,
-            CostaPerseguicaoCinema.Tom beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum)
+            CostaPerseguicaoCinema.Tom beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum,
+            bool avisoUrgente = false)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -295,7 +314,16 @@ namespace CostaLivre
             float width = safe.Width;
             float height = safe.Height;
             prompt ??= "";
-            notice = PresentNotice(notice);
+            notice = PresentNotice(notice, avisoUrgente);
+            if (avisoUrgente && layout.Android)
+            {
+                // A faixa estreita acima dos controles reserva espaço ao
+                // perigo em vez de perder o cartão atrás de um objetivo longo.
+                objective = "";
+                timer = -1f;
+                prompt = "";
+                beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum;
+            }
             Vector3? destination = navegacao.Principal;
             Rect mapa = layout.MiniMapa(mapVisibility);
             float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : layout.Xbox ? 208f : 178f;
@@ -402,7 +430,7 @@ namespace CostaLivre
 
             // Uma linha de direção acoplada ao objetivo. A distância sem curva
             // permanece no mapa; o relógio não muda de coluna quando a via muda.
-            if (mode != Mode.Minimal && !aiming && destination is Vector3 destino &&
+            if (!avisoUrgente && mode != Mode.Minimal && !aiming && destination is Vector3 destino &&
                 CostaFaixasHud.CabeCurva(topo, layout.Android ? faixaToque : 118f,
                     temTexto ? caixa.Altura : segundos >= 0 ? 28f : 0f,
                     layout.Android && prompt.Length > 0, layout.Android && notice.Length > 0) &&
@@ -711,20 +739,22 @@ namespace CostaLivre
         private CostaFaixasHud.Avisos avisos;
         private string noticePresented, ultimoAvisoRecebido;
         private int noticeFrame = -1, prioridadeRecebida;
+        private bool noticeUrgenteNoFrame;
         private string lastNoticeStyle;
         private CostaHudTexto.TipoAviso noticeKind;
 
-        private string PresentNotice(string incoming)
+        private string PresentNotice(string incoming, bool urgente)
         {
-            if (noticeFrame == Time.frameCount)
+            if (noticeFrame == Time.frameCount && noticeUrgenteNoFrame == urgente)
                 return noticePresented ?? "";
             noticeFrame = Time.frameCount;
+            noticeUrgenteNoFrame = urgente;
             if (incoming != ultimoAvisoRecebido)
             {
                 ultimoAvisoRecebido = incoming;
                 prioridadeRecebida = (int)CostaHudTexto.ClassificarAviso(incoming);
             }
-            return noticePresented = avisos.Apresentar(incoming, prioridadeRecebida, Time.unscaledTimeAsDouble);
+            return noticePresented = avisos.Apresentar(incoming, prioridadeRecebida, Time.unscaledTimeAsDouble, urgente);
         }
 
         internal void LimparAvisos()

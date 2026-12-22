@@ -9,7 +9,7 @@ namespace CostaLivre
         private Material impressaoRua;
         private readonly Mesh[] recortes = new Mesh[5];
         private bool buscouImpressao;
-        private Mesh reservatorio, cinta, pneu, rampa;
+        private Mesh reservatorio, cinta, aroDaTampa, pneu, rampa;
         private Transform cortinaDeAco;
         private float ultimaAbertura = -1;
         private readonly int ChuvaNaRua = Shader.PropertyToID("_ChuvaNaRua");
@@ -89,7 +89,21 @@ namespace CostaLivre
             }
             MeshDaCidade("Reservatório", reservatorio, baseDaCaixa, Vector3.one * escala,
                 Quaternion.identity, SolidMaterial(cor, Finish.Standard));
-            MeshDaCidade("Faixa pintada", cinta, baseDaCaixa, Vector3.one * escala,
+            // Nas caixas plásticas dos telhados, a segunda faixa já
+            // existente vira a borda azul-escura da tampa. A grande torre
+            // do porto conserva o anel claro pelo qual é reconhecida.
+            if (escala <= 1f)
+            {
+                if (aroDaTampa == null)
+                {
+                    aroDaTampa = CostaMesh.PerfilCircular("Aro da tampa de caixa", 16,
+                        new(1.055f, 1.222f), new(1.055f, 1.298f));
+                    models.Add(aroDaTampa);
+                }
+                MeshDaCidade("Aro da tampa", aroDaTampa, baseDaCaixa, Vector3.one * escala,
+                    Quaternion.identity, SolidMaterial(new(.115f,.19f,.265f),Finish.Standard));
+            }
+            else MeshDaCidade("Faixa pintada", cinta, baseDaCaixa, Vector3.one * escala,
                 Quaternion.identity, SolidMaterial(new(.88f,.81f,.63f),Finish.Standard));
         }
 

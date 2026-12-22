@@ -12,10 +12,11 @@ Shader "CostaLivre/RastroPneus"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             struct Entrada { float3 pos : POSITION; half4 cor : COLOR; float2 uv : TEXCOORD0; };
-            struct Saida { float4 pos : SV_POSITION; half4 cor : COLOR; float largura : TEXCOORD0; };
+            struct Saida { float4 pos : SV_POSITION; half4 cor : COLOR; float largura : TEXCOORD0; half neblina : TEXCOORD1; };
 
             Saida Vert(Entrada v)
             {
@@ -23,6 +24,7 @@ Shader "CostaLivre/RastroPneus"
                 o.pos = TransformObjectToHClip(v.pos);
                 o.cor = v.cor;
                 o.largura = v.uv.x;
+                o.neblina = ComputeFogFactor(o.pos.z);
                 return o;
             }
 
@@ -34,7 +36,9 @@ Shader "CostaLivre/RastroPneus"
                 half borda = 1 - smoothstep(.4 - aa, .50 + aa, d);
                 half sulco = 1 - smoothstep(.025, .04 + aa, abs(d - .17));
                 half tinta = borda * (1 - .48h * sulco * (1 - smoothstep(.01, .16, aa)));
-                return half4(i.cor.rgb, i.cor.a * tinta);
+                // A borracha distante recebe a mesma bruma da pista.
+                // Mantém a marca e o fade de perto, sem textura ou novo passe.
+                return half4(MixFog(i.cor.rgb,i.neblina), i.cor.a * tinta);
             }
             ENDHLSL
         }

@@ -1,6 +1,7 @@
 using UnityEngine;
 using static CostaLivre.CostaText;
 using Controle = CostaLivre.CostaTouch.Control;
+using Dica = CostaLivre.CostaControlesHud.DicaDeGuia;
 
 namespace CostaLivre
 {
@@ -42,29 +43,28 @@ namespace CostaLivre
                     if (CostaArquipelago.Atracado(barco, out _))
                         Linha(L("Disembark", "Desembarcar"), usar, Controle.Use);
                 }
+                // O atalho existente agora é a visão alta na água,
+                // sem ocupar mais que o terceiro espaço da guia.
+                if(linhas<3&&!MareAltaLocalEmAndamento)
+                    Linha(vistaDaMarina.Alta?L("Chase view","Vista de trás"):L("High view","Vista alta"),
+                        controle?padBindings.Name(14):bindings.NameByKey("CarCamera"),Controle.Shoulder);
                 if (linhas == 0) return;
             }
-            else if (noVeiculo && piloto)
-            {
-                Linha(L("Brake", "Frear"), freio, Controle.Jump);
-                Linha(L("Exit vehicle", "Sair do veículo"), sair, Controle.Use);
-            }
-            else if (arma?.HasFirearm == true && (!tocando || !noVeiculo || DisparoNoHudTouch))
-            {
-                Linha(L("Aim", "Mirar"), controle ? segundo ? lt : padBindings.Name(6) : bindings.NameByKey("Aim"), Controle.Aim);
-                Linha(L("Fire", "Atirar"), controle ? segundo ? rt : padBindings.Name(5) : bindings.NameByKey("Shoot"), Controle.Fire);
-                if (!arma.Reloading && (!tocando || !noVeiculo))
-                    Linha(segundo ? L("Reload / use", "Recarregar/usar") : L("Reload", "Recarregar"),
-                        controle ? segundo ? usar : padBindings.Name(4) : bindings.Name(4), Controle.Reload);
-            }
-            else if (!noVeiculo)
-            {
-                Linha(L("Interact", "Interagir"), usar, Controle.Use);
-                if (!segundo)
-                    Linha(L("Crouch", "Agachar"), controle ? padBindings.Name(9) : bindings.NameByKey("Crouch"), Controle.Crouch);
-            }
             else
-                Linha(L("Exit vehicle", "Sair do veículo"), sair, Controle.Use);
+            {
+                bool armaDisponivel=arma?.HasFirearm==true;
+                bool armaNoBanco=!segundo && noVeiculo && !piloto &&
+                    arma!=null && (arma.Owned(0)||arma.Owned(2));
+                bool slotDoBanco=arma!=null && arma.Slot is 0 or 2;
+                if (noVeiculo && !piloto) armaDisponivel=armaNoBanco;
+                bool ammoConhecida=arma!=null && (!noVeiculo || slotDoBanco);
+                var dicas=CostaControlesHud.GuiaDeComandos(noVeiculo,piloto,armaDisponivel,
+                    ammoConhecida&&arma.Reloading,ammoConhecida&&arma.Loaded<=0,
+                    ammoConhecida&&arma.Loaded<arma.Capacity,segundo);
+                Adicionar(dicas.A);
+                Adicionar(dicas.B);
+                Adicionar(dicas.C);
+            }
 
             float escala = Mathf.Clamp(Mathf.Min(area.width / 850f, area.height / 480f), .70f, 1.30f);
             if (secondPlayer != null) escala *= segundo ? menu.EscalaHudP2 : CostaTvSettings.EscalaHud;
@@ -82,17 +82,20 @@ namespace CostaLivre
                 {
                     // No layout carregado, atirar/recarregar importam mais que
                     // lembrar a mira. Não cubra os botões só para mostrar três linhas.
-                    if (linhas != 3 || iconesGuiaControle[0] != Controle.Aim)
-                        return;
+                    if (linhas != 3) return;
+                    int retirar=iconesGuiaControle[0]==Controle.Aim ? 0 :
+                        iconesGuiaControle[2]==Controle.Crouch ? 2 :
+                        iconesGuiaControle[1]==Controle.Aim ? 1 : 2;
                     altura -= 16f * escala;
                     if (!touch.PosicionarGuia(area, largura, altura, 7f * escala,
                         noVeiculo || lancha, lancha, TouchNitro, TouchVehicleHop, MostrarReinicioFrete,
                         PassageiroNoHudTouch, DisparoNoHudTouch, out posicao))
                         return;
-                    for (int i = 0; i < 2; i++)
+                    for (int i=retirar;i<2;i++)
                     {
-                        acoesGuiaControle[i] = acoesGuiaControle[i + 1];
-                        iconesGuiaControle[i] = iconesGuiaControle[i + 1];
+                        acoesGuiaControle[i]=acoesGuiaControle[i+1];
+                        teclasGuiaControle[i]=teclasGuiaControle[i+1];
+                        iconesGuiaControle[i]=iconesGuiaControle[i+1];
                     }
                     linhas = 2;
                 }
@@ -131,6 +134,24 @@ namespace CostaLivre
                 }
             }
             GUI.color = anterior;
+
+            void Adicionar(Dica dica)
+            {
+                switch (dica)
+                {
+                    case Dica.Usar: Linha(L("Interact","Interagir"),usar,Controle.Use);break;
+                    case Dica.Agachar: Linha(L("Crouch","Agachar"),
+                        controle ? padBindings.Name(9) : bindings.NameByKey("Crouch"),Controle.Crouch);break;
+                    case Dica.Mirar: Linha(L("Aim","Mirar"),
+                        controle ? segundo ? lt : padBindings.Name(6) : bindings.NameByKey("Aim"),Controle.Aim);break;
+                    case Dica.Atirar: Linha(L("Fire","Atirar"),
+                        controle ? segundo ? rt : padBindings.Name(5) : bindings.NameByKey("Shoot"),Controle.Fire);break;
+                    case Dica.Recarregar: Linha(segundo ? L("Reload / use","Recarregar/usar") : L("Reload","Recarregar"),
+                        controle ? segundo ? usar : padBindings.Name(4) : bindings.Name(4),Controle.Reload);break;
+                    case Dica.Sair: Linha(L("Exit vehicle","Sair do veículo"),sair,Controle.Use);break;
+                    case Dica.Frear: Linha(L("Brake","Frear"),freio,Controle.Jump);break;
+                }
+            }
 
             void Linha(string acao, string tecla, Controle icone)
             {

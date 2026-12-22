@@ -216,7 +216,7 @@ namespace CostaLivre
             for(int i=0;i<2;i++)
             {
                 var v = patio.Cobertas[i];
-                art.NeonTrim(new(v.X,3.15f,v.Z),new(.14f,.09f,5.36f),NeonGold);
+                art.NeonTrim(new(v.X,3.15f,v.Z),new(.14f,.09f,5.36f),i == 0 ? VerdeDosPostos : NeonGold);
                 art.Sign(i==0?"A":"B",new(v.X,2.24f,s.Fundo+.019f),.37f,Marinho,180f);
                 for(int lado=-1;lado<=1;lado+=2)
                     art.BatchDecoration(new(v.X+lado*1.73f,.02f,v.Z),new(.106f,.029f,6.91f),LinenSign);
@@ -241,6 +241,8 @@ namespace CostaLivre
                 var placa = new Vector3(vaga.X-comprimento*.5f-.28f, .51f, vaga.Z);
                 art.BatchDecoration(placa, new(.13f, 1.02f, .74f), Marinho);
                 art.Sign(i == 1 ? "R1" : "R2", placa + new Vector3(.072f, .24f, 0), .118f, LinenSign, 90f);
+                art.Sign(i==2?"LAVAR":"TREINO",placa+new Vector3(.073f,-.03f,0),.077f,
+                    i==2?new Color(.40f,.88f,.89f):new Color(.98f,.76f,.34f),90f);
             }
             // Nenhum poste no corredor que liga o acesso da rua às vagas.
             var totem = new Vector3(-102.1f,1.40f,centro.z+21f);
@@ -269,7 +271,7 @@ namespace CostaLivre
             art.BatchDecoration(ilha + new Vector3(.25f, .83f, .626f), new(.088f, .72f, .086f), Marinho);
             art.BatchDecoration(ilha + new Vector3(.25f, .47f, .57f), new(.092f, .088f, .18f), Marinho);
             art.Sign("COSTA", ilha + new Vector3(.454f, 1.43f, 0f), .105f, Marinho, 270f);
-            art.Sign("ABASTECER", ilha + new Vector3(.422f, 1.10f, 0f), .054f, LinenSign, 270f);
+            art.Sign("ABASTECER", ilha + new Vector3(.422f, 1.10f, 0f), .069f, LinenSign, 270f);
             art.BatchDecoration(abastecimento + new Vector3(-limite + .22f, .039f, 0f),
                 new(.12f, .017f, 2.56f), jade);
             art.BatchDecoration(new(manutencao.x, 2.91f, frente + .09f), new(2.72f, .39f, .13f), Marinho);
@@ -297,8 +299,17 @@ namespace CostaLivre
                 for (int n=-1;n<=1;n++)
                 {
                     float x = s.X + n*3.1f;
-                    art.BatchDecoration(new(x,4.78f,z),new(2.45f,1.26f,.12f),Glass);
-                    art.BatchDecoration(new(x,4.14f,z),new(2.68f,.10f,.32f),tinta);
+                    float alturaJanela = regiao switch { 0 => 1.16f, 1 => 1.59f, _ => .82f };
+                    float larguraJanela = regiao switch
+                    {
+                        0 => n == 0 ? 2.70f : 2.15f,
+                        1 => 1.64f,
+                        _ => n == 0 ? 2.78f : 2.31f
+                    };
+                    art.BatchDecoration(new(x, 4.15f + alturaJanela * .5f, z),
+                        new(larguraJanela, alturaJanela, .12f), Glass);
+                    art.BatchDecoration(new(x, 4.14f, z),
+                        new(larguraJanela + .23f, .10f, .32f), tinta);
                 }
             }
             art.BatchDecoration(new(s.X-5.11f,.766f,s.Z),new(.19f,.76f,3.81f),tinta);

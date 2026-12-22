@@ -12,7 +12,7 @@ namespace CostaLivre
             if (peso <= 0f || acao.Equipado || activeMotion != Motion.Idle || ultimoContato == AmostraVisual) return;
             ultimoContato = AmostraVisual;
             float aceno = Mathf.Sin(t*12.5f)*.075f;
-            Vector3 palma = Root.TransformPoint(new Vector3(.43f+aceno,1.54f+meshVisual.localPosition.y,.25f));
+            Vector3 palma = Root.TransformPoint(new Vector3(.43f+aceno,1.54f+meshVisual.localPosition.y+Mathf.Abs(aceno)*.46f,.25f));
             PalmaNoObjeto(true,palma,peso,Root.up+Root.forward*.15f,-Root.right,.07f);
         }
 

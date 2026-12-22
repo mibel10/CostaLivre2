@@ -348,12 +348,21 @@ namespace CostaLivre
                 ResponderGaragem(peer, msg, false);
                 return;
             }
-            bool noGuiche = CostaDealership.AtGarage(piloto.pos, null, true);
-            if ((!noGuiche && (oficina || !AtBank(piloto.pos))) || oficina &&
-                (!sceneVehicles[idx].Customizable || hostCars[idx].wrecked || hostCars[idx].fuelBurning ||
-                OcupadoPorPessoa(idx) || relogioDaSessao < doorBusyUntil[idx] || piloto.health <= 0 ||
-                piloto.mergulhando || barcoHost.ABordo(piloto.id) || piloto.sliding || piloto.crouched || piloto.rollPose >= 0 ||
-                piloto.parkour != CostaParkour.Move.None || !Supported(piloto.pos)))
+            if(hostCars[idx].fuelBurning)
+            {
+                if(oficina)ResponderGaragem(peer,msg,false);
+                else SetNotice(peer,1090);
+                return;
+            }
+            bool noGuiche=CostaDealership.AtGarage(piloto.pos,null,true);
+            // A retirada comum tem os mesmos cuidados de segurança da
+            // oficina: nada de levar um incêndio a outra pessoa nem deslocar
+            // um carro durante a abertura/fechamento da porta.
+            if((!noGuiche&&(oficina||!AtBank(piloto.pos)||hostCars[idx].wrecked))||
+                hostCars[idx].fuelBurning||OcupadoPorPessoa(idx)||relogioDaSessao<doorBusyUntil[idx]||
+                piloto.health<=0||piloto.mergulhando||barcoHost.ABordo(piloto.id)||
+                oficina&&(!sceneVehicles[idx].Customizable||hostCars[idx].wrecked||piloto.sliding||
+                    piloto.crouched||piloto.rollPose>=0||piloto.parkour!=CostaParkour.Move.None||!Supported(piloto.pos)))
             {
                 ResponderGaragem(peer, msg, false);
                 return;
@@ -390,8 +399,19 @@ namespace CostaLivre
                 ResponderGaragem(peer, msg, false);
                 return;
             }
+            var estado=hostCars[idx];
+            bool recuperado=CostaProntidaoDaGaragem.RecuperarPerdaTotal(estado.wrecked,estado.fuelBurning,
+                noGuiche,oficina);
+            if(recuperado)
+            {
+                estado.wrecked=estado.fuelBurning=false;
+                estado.frontDamage=estado.rearDamage=0f;
+                estado.tireMask=estado.glassMask=0;
+                sceneVehicles[idx].ResetCombat();
+                sceneVehicles[idx].SetDamage(Vector2.zero);
+            }
             hostCars[idx].GeracaoDeUso++;
-            hostCars[idx].pos = spot;
+            hostCars[idx].pos=spot;
             hostCars[idx].yaw = heading;
             hostCars[idx].speed = 0f;
             hostCars[idx].tune = peer.Account.mods[idx];
@@ -415,7 +435,8 @@ namespace CostaLivre
                 piloto.standing = false;
                 piloto.revision++;
             }
-            ResponderGaragem(peer, msg, true);
+            if(recuperado)SetNotice(peer,1091);
+            else ResponderGaragem(peer,msg,true);
         }
 
         private void ReceiveCollectVault(Peer peer, Frame msg)

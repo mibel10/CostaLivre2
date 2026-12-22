@@ -81,9 +81,14 @@ namespace CostaLivre
         private bool complete, failed, escapeStarted, sawWanted;
         private int health = 100;
         private string cachedStatus;
-        private int cachedStatusNode;
+        private string cachedStatusNode;
+        private string[] cachedStatusDecisions;
+        private int cachedStatusFlags, cachedStatusMare;
         private int cachedStatusStage;
         private int cachedStatusKills;
+        private string cachedEscortStatus, cachedEscortNode;
+        private int cachedEscortStage, cachedEscortSeconds;
+        private bool cachedEscortPortuguese;
         private bool cachedStatusComplete;
         private bool cachedStatusPortuguese;
         internal Func<bool> ReplicaOnline;
@@ -456,7 +461,8 @@ namespace CostaLivre
         {
             get
             {
-                CostaCampaign.Node node = Current;
+                CostaCampaign.Progress progressoAtual = progress?.Invoke();
+                CostaCampaign.Node node = campaign?.Current(progressoAtual);
                 if (AguardandoExecucao(node))
                     return L("Waiting for the host's campaign state", "Aguardando a campanha validada pelo anfitrião");
                 if (failed)
@@ -492,15 +498,18 @@ namespace CostaLivre
                 if (viagem.seconds >= 0f)
                 {
                     int restante = Mathf.CeilToInt(viagem.seconds);
-                    if (cachedStatus == null || segundosExibidos != restante || cachedStatusPortuguese != pt)
+                    if (cachedEscortStatus == null || cachedEscortNode != node.id || cachedEscortStage != clampedStage ||
+                        cachedEscortSeconds != restante || cachedEscortPortuguese != pt)
                     {
-                        segundosExibidos = restante;
-                        cachedStatusPortuguese = pt;
+                        cachedEscortNode = node.id;
+                        cachedEscortStage = clampedStage;
+                        cachedEscortSeconds = restante;
+                        cachedEscortPortuguese = pt;
                         string destino = node.id == CostaCampaignDefinition.InicioLiberdade
                             ? L("Take her to the square", "Leve a passageira à praça") : currentStage.Title;
-                        cachedStatus = $"{restante}s · {destino}";
+                        cachedEscortStatus = $"{restante}s · {destino}";
                     }
-                    return cachedStatus;
+                    return cachedEscortStatus;
                 }
             }
             if (!complete && nodeId == node.id && CostaCampaignExecution.PatamarDiscreto(node, currentStage, out _))
@@ -532,9 +541,17 @@ namespace CostaLivre
                     "Despiste a patrulha antes de chegar à redação");
             int segundos = !complete && currentStage?.timeLimit > 0f
                 ? Mathf.CeilToInt(Mathf.Max(0f, currentStage.timeLimit - elapsed)) : -1;
-            if (cachedStatus != null && segundos == segundosExibidos && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
+            // Temporizadores da escolta e do objetivo não compartilham o
+            // mesmo texto. A placa confirmada e decisões persistidas também
+            // fazem parte da chave: etapa/número de segundos não bastam.
+            int mare = node.id == "mare_15" && clampedStage == 1
+                ? placaConfirmada ? 2 : tempoLocalMare > 0f ? 1 : 0 : 0;
+            int flags = progressoAtual?.flags ?? 0;
+            string[] decisoes = progressoAtual?.decisions;
+            if (cachedStatus != null && segundos == segundosExibidos && cachedStatusNode == node.id
                     && cachedStatusStage == clampedStage && cachedStatusComplete == complete
-                    && cachedStatusPortuguese == pt
+                    && cachedStatusPortuguese == pt && cachedStatusMare == mare &&
+                    cachedStatusFlags == flags && ReferenceEquals(cachedStatusDecisions, decisoes)
                     && (currentStage?.type != CostaCampaign.StageType.CombatEliminate || cachedStatusKills == kills))
                     return cachedStatus;
             string result;
@@ -546,25 +563,28 @@ namespace CostaLivre
                 result = node.Title;
             else
             {
-                result = currentStage.type == CostaCampaign.StageType.CombatEliminate
-                    ? $"{currentStage.Title} · {Mathf.Min(Mathf.Max(0, kills), CostaCampaignConsequences.GuardCount(node, currentStage, progress?.Invoke()))}/{CostaCampaignConsequences.GuardCount(node, currentStage, progress?.Invoke())}"
-                    : currentStage.type == CostaCampaign.StageType.DriveGate && currentStage.alternateFlag != 0 &&
-                        ((progress?.Invoke()?.flags ?? 0) & currentStage.alternateFlag) != 0
+                if (currentStage.type == CostaCampaign.StageType.CombatEliminate)
+                {
+                    int totalGuardas = CostaCampaignConsequences.GuardCount(node, currentStage, progressoAtual);
+                    result = $"{currentStage.Title} · {Mathf.Min(Mathf.Max(0, kills), totalGuardas)}/{totalGuardas}";
+                }
+                else result = currentStage.type == CostaCampaign.StageType.DriveGate && currentStage.alternateFlag != 0 &&
+                    (flags & currentStage.alternateFlag) != 0
                         ? L("Intercept them · driver's bridge shortcut available", "Intercepte · atalho do piloto pela ponte disponível")
                         : currentStage.Title;
-                if (node.id == "mare_15" && clampedStage == 1)
-                {
-                    if (placaConfirmada)
-                        result = L("Car identified · cross the waterfront gate", "Carro identificado · cruze o portão da orla");
-                    else if (tempoLocalMare > 0f)
-                        result = L("Reading the plate · keep following", "Lendo a placa · continue seguindo");
-                }
+                if (mare == 2)
+                    result = L("Car identified · cross the waterfront gate", "Carro identificado · cruze o portão da orla");
+                else if (mare == 1)
+                    result = L("Reading the plate · keep following", "Lendo a placa · continue seguindo");
             }
                 if (segundos >= 0)
                     result = $"{segundos}s · {result}";
                 segundosExibidos = segundos;
                 cachedStatus = result;
-                cachedStatusNode = node.id?.GetHashCode() ?? 0;
+                cachedStatusNode = node.id;
+                cachedStatusDecisions = decisoes;
+                cachedStatusFlags = flags;
+                cachedStatusMare = mare;
                 cachedStatusStage = clampedStage;
                 cachedStatusKills = kills;
                 cachedStatusComplete = complete;

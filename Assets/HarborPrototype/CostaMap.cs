@@ -249,6 +249,17 @@ namespace CostaLivre
         private bool legendaDeSinais;
         private readonly string chaveVisitas = CostaSlots.ChaveProgresso("CostaMapVisits-v1");
         private readonly bool[] visitado = new bool[Points.Length];
+        private Vector3 ancoraDeVisita;
+        private float raioSeguroDeVisita2;
+        private bool buscaDeVisitaValida;
+        private int revisaoDasVisitas;
+        private struct RecomendacaoTuristica
+        {
+            internal bool Valida;
+            internal Vector3 Jogador;
+            internal int Revisao, Proximo, Vistos, Total, Faltam;
+        }
+        private RecomendacaoTuristica ultimaRecomendacaoTuristica;
         private static readonly string[] TeclasDeToque = { "←", "→", "↑", "↓" };
         private string tituloDoMarcador;
         private int selected = -1;
@@ -258,6 +269,9 @@ namespace CostaLivre
         private GUIStyle button;
         private Vector3? destinoDaFaixa;
         private string tituloDaFaixa, rumoDaFaixa, faixaDestinoCache;
+        private Vector3 deltaDoRumoCache;
+        private bool idiomaDoRumoCache;
+        private string textoDoRumoCache;
         private int distanciaDaFaixa = -1;
         private bool idiomaDaFaixa;
         private int alarmesAgrupadosCache = -1;
@@ -265,13 +279,14 @@ namespace CostaLivre
         private readonly GUIContent medidaDistancia = new();
 
         internal Vector3? Waypoint { get; private set; }
+        // A baliza pessoal não assume o papel das missões ou eventos.
+        internal Vector3? PontoDaBalizaPessoal=>!marcadorDaEtapaSolo&&!marcacaoEvento31.Marcado?Waypoint:null;
         private bool marcadorDoPontoDeVolta;
         internal bool GpsDoPontoDeVolta => marcadorDoPontoDeVolta;
 
         internal void MarcarPontoDeVolta(Vector3 ponto)
         {
-            Marcar(ponto);
-            marcadorDoPontoDeVolta = true;
+            if (Marcar(ponto)) marcadorDoPontoDeVolta = true;
         }
 
         internal void LimparGpsDoPontoDeVolta()
@@ -279,8 +294,17 @@ namespace CostaLivre
             if (marcadorDoPontoDeVolta) ClearWaypoint();
         }
         private bool marcadorDaEtapaSolo;
-        internal void Marcar(Vector3 ponto, string titulo = null, bool etapaSolo = false)
+        private float avisoDestinoInvalidoAte;
+        internal bool Marcar(Vector3 ponto, string titulo = null, bool etapaSolo = false)
         {
+            // Um dado de evento/GPS inválido nunca apaga uma rota boa nem
+            // contamina as projeções da bússola ou o NavMesh com NaN.
+            if (!CostaRadar.DestinoRepresentavel(ponto.x,ponto.y,ponto.z))
+            {
+                avisoDestinoInvalidoAte = Time.unscaledTime + 2.5f;
+                return false;
+            }
+            avisoDestinoInvalidoAte = 0f;
             marcacaoEvento31.LimparMarcacao();
             selected = System.Array.FindIndex(Points, pin => (pin.Position - ponto).sqrMagnitude < .25f);
             InvalidarCaminho();
@@ -288,6 +312,13 @@ namespace CostaLivre
             marcadorDoPontoDeVolta = false;
             tituloDoMarcador = titulo;
             marcadorDaEtapaSolo = etapaSolo;
+            return true;
+        }
+
+        private void MarcarPin(int indice)
+        {
+            if ((uint)indice < (uint)Points.Length && Marcar(Points[indice].Position))
+                selected = indice; // preserva título do pin específico, inclusive se outro ocupa o mesmo ponto
         }
 
         internal void LimparMarcadorDaEtapaSolo()
@@ -313,6 +344,14 @@ namespace CostaLivre
             }
         }
 
+        internal bool MarcoVisitado(Vector3 ponto)
+        {
+            for(int i=0;i<Points.Length;i++)
+                if(Points[i].Type==Kind.Landmark&&(Points[i].Position-ponto).sqrMagnitude<.04f)
+                    return visitado[i];
+            return false;
+        }
+
         private static string IdDeVisita(Pin pin) => IdDeVisita(pin.Type, pin.Position);
 
         private static string IdDeVisita(Kind tipo, Vector3 ponto) => $"{(int)tipo}:{Mathf.RoundToInt(ponto.x * 10f)}:" +
@@ -320,17 +359,29 @@ namespace CostaLivre
 
         private void VisitarPontos(Vector3 local)
         {
-            if (Session?.Online == true)
+            if (Session?.Online == true || !CostaRadar.DestinoRepresentavel(local.x,local.y,local.z))
+                return;
+            if (buscaDeVisitaValida && (local-ancoraDeVisita).sqrMagnitude < raioSeguroDeVisita2)
                 return;
             bool mudou = false;
+            float menor = float.PositiveInfinity;
             for (int i = 0; i < visitado.Length; i++)
-                if (!visitado[i] && (Points[i].Position - local).sqrMagnitude <= RaioDeVisita * RaioDeVisita)
+            {
+                if (visitado[i]) continue;
+                float d = (Points[i].Position-local).sqrMagnitude;
+                if (d <= RaioDeVisita*RaioDeVisita)
                 {
                     visitado[i] = true;
                     mudou = true;
                 }
+                else if (d < menor) menor = d;
+            }
+            ancoraDeVisita = local;
+            raioSeguroDeVisita2 = CostaRadar.RaioSeguroDeVisita2(menor);
+            buscaDeVisitaValida = true;
             if (!mudou)
                 return;
+            unchecked { revisaoDasVisitas++; }
             var ids = new List<string>();
             for (int i = 0; i < visitado.Length; i++)
                 if (visitado[i])
@@ -340,48 +391,146 @@ namespace CostaLivre
             PlayerPrefs.Save();
         }
 
+        // Recomenda só um ponto real do mapa, ainda não descoberto, na
+        // mesma massa de terra. Nunca substitui destino atual nem missão.
+        private int ProximoMarcoTuristico(Vector3 jogador, out int vistos, out int total, out int faltamNaMargem)
+        {
+            if (ultimaRecomendacaoTuristica.Valida && ultimaRecomendacaoTuristica.Revisao == revisaoDasVisitas &&
+                ultimaRecomendacaoTuristica.Jogador.Equals(jogador))
+            {
+                vistos=ultimaRecomendacaoTuristica.Vistos;
+                total=ultimaRecomendacaoTuristica.Total;
+                faltamNaMargem=ultimaRecomendacaoTuristica.Faltam;
+                return ultimaRecomendacaoTuristica.Proximo;
+            }
+            vistos = total = faltamNaMargem = 0;
+            bool ilha = CostaArquipelago.Ilha.Contains(new Vector2(jogador.x,jogador.z));
+            int melhor = -1;
+            float distancia = float.PositiveInfinity;
+            for (int i=0;i<Points.Length;i++)
+            {
+                var pin = Points[i];
+                if (pin.Type != Kind.Landmark) continue;
+                total++;
+                if (visitado[i]) vistos++;
+                bool mesmaMargem = ilha == CostaArquipelago.Ilha.Contains(new Vector2(pin.Position.x,pin.Position.z));
+                if (mesmaMargem && !visitado[i]) faltamNaMargem++;
+                Vector3 d = pin.Position-jogador;
+                float custo = CostaRadar.DistanciaNovoMarco(d.x,d.y,d.z,visitado[i],mesmaMargem);
+                if (custo >= distancia) continue;
+                distancia = custo;
+                melhor = i;
+            }
+            ultimaRecomendacaoTuristica = new RecomendacaoTuristica {
+                Valida = true, Jogador = jogador, Revisao = revisaoDasVisitas, Proximo = melhor,
+                Vistos = vistos, Total = total, Faltam = faltamNaMargem
+            };
+            return melhor;
+        }
+
         private static readonly Rect MapBounds = Rect.MinMaxRect(-154, -79, CostaArquipelago.Ilha.xMax + 4, CostaCity.HighwayEnd + 4);
 
-        internal void Prepare()
+        private void CriarBaseDoMapa()
         {
-            const int width = 512, height = 1536;
-            mapBase = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            const int width=512,height=1536;
+            mapBase=new Texture2D(width,height,TextureFormat.RGBA32,false)
             {
-                name = "Costa Livre minimap geometry", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                name="Costa Livre minimap geometry",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear
             };
-            // RGBA32 sem mipmaps: o buffer da própria textura já tem um Color32
-            // por texel. Só o usamos nesta pintura síncrona, antes de Apply.
-            var dados = mapBase.GetRawTextureData<Color32>();
-            dados.AsSpan().Fill(Water);
-            DrawMapGeometry(buildings, (area, color) =>
+            mapBase.GetRawTextureData<Color32>().AsSpan().Fill(Water);
+        }
+
+        private static (int X0,int X1,int Y0,int Y1) LimitesDaBase(Rect area)
+        {
+            const int width=512,height=1536;
+            int x0 = Mathf.Clamp(Mathf.RoundToInt((area.xMin - MapBounds.xMin) / MapBounds.width * width), 0, width);
+            int x1 = Mathf.Clamp(Mathf.RoundToInt((area.xMax - MapBounds.xMin) / MapBounds.width * width), 0, width);
+            int y0 = Mathf.Clamp(Mathf.RoundToInt((area.yMin - MapBounds.yMin) / MapBounds.height * height), 0, height);
+            int y1 = Mathf.Clamp(Mathf.RoundToInt((area.yMax - MapBounds.yMin) / MapBounds.height * height), 0, height);
+            return (x0,x1,y0,y1);
+        }
+
+        private void PintarBase(int x0,int x1,int y0,int y1,Color color)
+        {
+            const int width=512;
+            if(x0>=x1||y0>=y1)return;
+            Color32 paint=color;
+            Color32 destino=new(paint.r,paint.g,paint.b,255);
+            var pixels=mapBase.GetRawTextureData<Color32>().AsSpan();
+            for (int y = y0; y < y1; y++)
             {
-                int x0 = Mathf.Clamp(Mathf.RoundToInt((area.xMin - MapBounds.xMin) / MapBounds.width * width), 0, width);
-                int x1 = Mathf.Clamp(Mathf.RoundToInt((area.xMax - MapBounds.xMin) / MapBounds.width * width), 0, width);
-                int y0 = Mathf.Clamp(Mathf.RoundToInt((area.yMin - MapBounds.yMin) / MapBounds.height * height), 0, height);
-                int y1 = Mathf.Clamp(Mathf.RoundToInt((area.yMax - MapBounds.yMin) / MapBounds.height * height), 0, height);
-                if (x0 == x1 || y0 == y1)
-                    return;
-                Color32 paint = color;
-                var pixels = dados.AsSpan();
-                for (int y = y0; y < y1; y++)
+                int index = y * width + x0;
+                if (paint.a == 255)
+                    pixels.Slice(index, x1 - x0).Fill(paint);
+                else
+                    for (int x = x0; x < x1; x++, index++)
+                        pixels[index]=Color32.Lerp(pixels[index],destino,color.a);
+            }
+        }
+
+        internal IEnumerable<float> Prepare(CostaWorldBuildSlice fatia,System.Action<string> marcar=null)
+        {
+            if(mapBase!=null)throw new System.InvalidOperationException("Mapa já em preparação.");
+            bool terminou=false;
+            try
+            {
+                CriarBaseDoMapa();
+                // Preserve a ordem dos retângulos e o mesmo buffer RGBA32.
+                // Só guardamos descrição pequena, nunca duplicamos pixels.
+                var operacoes=new List<(Rect Area,Color Cor)>(buildings.Count+100);
+                DrawMapGeometry(buildings,(area,cor)=>operacoes.Add((area,cor)));
+                long piorTrecho=0;
+                bool diagnosticar=marcar!=null;
+                for(int i=0;i<operacoes.Count;i++)
                 {
-                    int index = y * width + x0;
-                    if (paint.a == 255)
-                        pixels.Slice(index, x1 - x0).Fill(paint);
-                    else
-                        for (int x = x0; x < x1; x++, index++)
-                            pixels[index] = Color32.Lerp(pixels[index], new Color32(paint.r, paint.g, paint.b, 255), color.a);
+                    var op=operacoes[i];
+                    var limites=LimitesDaBase(op.Area);
+                    int linha=limites.Y0;
+                    // Uma operação grande não monopoliza o quadro inteiro.
+                    // Ordem por operação e por linha é rigorosamente a mesma.
+                    while(linha<limites.Y1)
+                    {
+                        int fim=Mathf.Min(linha+32,limites.Y1);
+                        long inicio=diagnosticar?System.Diagnostics.Stopwatch.GetTimestamp():0L;
+                        PintarBase(limites.X0,limites.X1,linha,fim,op.Cor);
+                        if(diagnosticar)piorTrecho=System.Math.Max(piorTrecho,
+                            System.Diagnostics.Stopwatch.GetTimestamp()-inicio);
+                        linha=fim;
+                        // Nenhum NativeArray/Span atravessa um yield.
+                        if(fatia.Exhausted)
+                        {
+                            float parte=(linha-limites.Y0)/(float)(limites.Y1-limites.Y0);
+                            yield return .83f*(i+parte)/operacoes.Count;
+                            fatia.BeginFrame();
+                        }
+                    }
                 }
-            });
-            mapBase.Apply(false, true);
+                operacoes=null; // a descrição já não é necessária durante upload/ícones.
+                if(diagnosticar)marcar($"Mapa costeiro: CPU pronta; maior bloco de raster {piorTrecho*1000d/System.Diagnostics.Stopwatch.Frequency:F2}ms; upload");
+                mapBase.Apply(false,true);
+                marcar?.Invoke("Mapa costeiro: textura pronta; ícones");
+                yield return .85f;fatia.BeginFrame();
 
-            pinTexture = BuildPinTexture(false);
-            ringTexture = BuildPinTexture(true);
-            arrowTexture = BuildArrowTexture(false);
-            olharTexture = BuildArrowTexture(true);
-            objectiveTexture = BuildObjectiveTexture();
-            kindIcons = BuildKindIcons();
-
+                pinTexture=BuildPinTexture(false);
+                ringTexture=BuildPinTexture(true);
+                if(fatia.Exhausted){yield return .90f;fatia.BeginFrame();}
+                arrowTexture=BuildArrowTexture(false);
+                olharTexture=BuildArrowTexture(true);
+                objectiveTexture=BuildObjectiveTexture();
+                if(fatia.Exhausted){yield return .94f;fatia.BeginFrame();}
+                kindIcons=new Texture2D[System.Enum.GetValues(typeof(Kind)).Length];
+                foreach(float f in BuildKindIcons(kindIcons,fatia))
+                    yield return Mathf.Lerp(.94f,1f,f);
+                terminou=true;
+                yield return 1f;
+                fatia.BeginFrame();
+            }
+            finally
+            {
+                // Cancelamento/erro de textura não conserva atlas e ícones
+                // parciais até uma segunda tentativa de carregar a cidade.
+                if(!terminou)Release();
+            }
         }
 
         internal void Release()
@@ -392,16 +541,18 @@ namespace CostaLivre
             Object.Destroy(arrowTexture);
             Object.Destroy(olharTexture);
             Object.Destroy(objectiveTexture);
-            foreach (Texture2D icon in kindIcons ?? System.Array.Empty<Texture2D>())
-                if (icon != null)
-                    Object.Destroy(icon);
+            foreach(Texture2D icon in kindIcons??System.Array.Empty<Texture2D>())
+                if(icon!=null)Object.Destroy(icon);
+            mapBase=pinTexture=ringTexture=arrowTexture=olharTexture=objectiveTexture=null;
+            kindIcons=null;
         }
 
         internal void CheckWaypoint(Vector3 position)
         {
             VisitarPontos(position);
-            if (Waypoint is Vector3 point && CostaJobs.Near(position, point, 3.0f)
-                && Mathf.Abs(position.y - point.y) <= 2f
+            if (Waypoint is Vector3 point && (marcadorDoPontoDeVolta
+                ? CostaPontoDeVolta.JaChegou(position.x - point.x, position.y - point.y, position.z - point.z)
+                : CostaJobs.Near(position, point, 3.0f) && Mathf.Abs(position.y - point.y) <= 2f)
                 && !Physics.Linecast(position + Vector3.up, point + Vector3.up, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 ClearWaypoint();
         }
@@ -424,8 +575,7 @@ namespace CostaLivre
         {
             if (EventoPonto31 is not Vector3 destino)
                 return;
-            Marcar(destino);
-            marcacaoEvento31.Marcar();
+            if (Marcar(destino)) marcacaoEvento31.Marcar();
         }
 
         internal Vector3? PoliceSearchCenter { get; set; }
@@ -439,6 +589,13 @@ namespace CostaLivre
         private static readonly string[] CompassLabels = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
         private static readonly string[] CompassLabelsPt = { "N", "NE", "L", "SE", "S", "SO", "O", "NO" };
         private const int CompassSlots = 11;
+        private bool lenteBussolaValida, catalogoBussolaValido;
+        private float fovBussola, aspectoBussola, meioCampoBussola;
+        private (float yaw, float meioCampo, Vector3 observador) chaveCatalogoBussola;
+        private readonly float[] distanciasCatalogoBussola = new float[CompassSlots];
+        private readonly float[] posicoesCatalogoBussola = new float[CompassSlots];
+        private readonly Color[] coresCatalogoBussola = new Color[CompassSlots];
+
 
         internal void DrawCompass(Rect area, Camera view, float yaw, Vector3 observer,
             Vector3? objective, bool gps)
@@ -448,8 +605,16 @@ namespace CostaLivre
 
             EnsureStyles();
             float halfWidth = area.width * .5f - 12f;
-            float halfFov = Mathf.Clamp(Mathf.Atan(Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) *
-                view.aspect) * Mathf.Rad2Deg, 1f, 89.9f);
+            float cameraFov = view.fieldOfView, aspect = view.aspect;
+            if (!lenteBussolaValida || fovBussola != cameraFov || aspectoBussola != aspect)
+            {
+                lenteBussolaValida = true;
+                fovBussola = cameraFov;
+                aspectoBussola = aspect;
+                meioCampoBussola = Mathf.Clamp(Mathf.Atan(Mathf.Tan(cameraFov * .5f * Mathf.Deg2Rad) *
+                    aspect) * Mathf.Rad2Deg, 1f, 89.9f);
+            }
+            float halfFov = meioCampoBussola;
             float middle = area.center.x;
             Fill(area, CostaTvSettings.ContrasteNaTv ? Color.black : new Color(.035f, .085f, .12f, .83f));
             Fill(new Rect(middle - 5f, area.y, 10f, 2f), HarborHud.Foam);
@@ -464,12 +629,26 @@ namespace CostaLivre
                     index == 0 ? HarborHud.Foam : Text);
             }
 
+            var chave = (yaw, halfFov, observer);
+            // Equals no ValueTuple usa Vector3.Equals (exato), diferente de
+            // Vector3 == (aproximado). Nunca reaproveitar projeção em outro ponto.
+            if (!catalogoBussolaValido || !chaveCatalogoBussola.Equals(chave))
+            {
+                catalogoBussolaValido = true;
+                chaveCatalogoBussola = chave;
+                System.Array.Fill(distanciasCatalogoBussola, float.PositiveInfinity);
+                foreach (Pin pin in Points)
+                    TrackCompassPoint(yaw, halfFov, observer, pin.Position, ColorFor(pin.Type), false,
+                        distanciasCatalogoBussola, posicoesCatalogoBussola, coresCatalogoBussola);
+            }
+            // Objetivos/eventos podem mudar mesmo com câmera imóvel; nunca
+            // guardar estes marcadores no catálogo estático.
             System.Span<float> distances = stackalloc float[CompassSlots];
             System.Span<float> positions = stackalloc float[CompassSlots];
             System.Span<Color> inks = stackalloc Color[CompassSlots];
-            distances.Fill(float.PositiveInfinity);
-            foreach (Pin pin in Points)
-                TrackCompassPoint(yaw, halfFov, observer, pin.Position, ColorFor(pin.Type), false, distances, positions, inks);
+            new System.ReadOnlySpan<float>(distanciasCatalogoBussola).CopyTo(distances);
+            new System.ReadOnlySpan<float>(posicoesCatalogoBussola).CopyTo(positions);
+            new System.ReadOnlySpan<Color>(coresCatalogoBussola).CopyTo(inks);
             if (EventPoint is Vector3 eventPoint)
                 TrackCompassPoint(yaw, halfFov, observer, eventPoint, EventColor, false, distances, positions, inks);
             if (EventoPonto31 is Vector3 urbano)
@@ -497,7 +676,7 @@ namespace CostaLivre
                 return;
             int index = Mathf.RoundToInt((x + 1f) * .5f * (CompassSlots - 1));
             float distance = delta.sqrMagnitude;
-            if (!priority && distance >= distances[index]) return;
+            if (!priority && (!float.IsFinite(distance) || distance >= distances[index])) return;
             distances[index] = priority ? -1f : distance;
             positions[index] = x;
             inks[index] = ink;
@@ -507,7 +686,9 @@ namespace CostaLivre
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, int wantedLevel, float escalaHud,
             bool veiculo, bool reduzirMovimento, bool segundo = false, Vector3? parceiro = null)
         {
-            if (Event.current.type != EventType.Repaint || rect.width < 92f || rect.height < 65f)
+            if (Event.current.type != EventType.Repaint || rect.width < 92f || rect.height < 65f ||
+                !float.IsFinite(rect.width)||!float.IsFinite(rect.height)||
+                !CostaRadar.DestinoRepresentavel(player.x,player.y,player.z))
                 return;
             EnsureStyles();
             var leitura = segundo ? ocupadoP2 ??= new CanalMini() : ocupadoP1;
@@ -528,7 +709,7 @@ namespace CostaLivre
             float rodape = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 19f : 16f;
             Vector2 size = new(rect.width, rect.height - rodape);
             var planta = leitura.Lente.Amostrar(player.x, player.z, Time.unscaledTimeAsDouble,
-                veiculo, reduzirMovimento, size.x, size.y);
+                veiculo, reduzirMovimento, size.x, size.y,CostaTvSettings.LenteDoRadar);
             var projection = new Projection(planta);
             Vector2 centro = projection.Point(player);
             Vector3? goal = navegacao.Principal;
@@ -715,6 +896,7 @@ namespace CostaLivre
             // em pilha: não ordenar nem alocar uma lista por pessoa/quadro.
             const int candidatos = 16;
             System.Span<int> ids = stackalloc int[candidatos];
+            System.Span<Vector2> projetados = stackalloc Vector2[candidatos];
             System.Span<float> distancias = stackalloc float[candidatos];
             int n = 0;
             for (int i = 0; i < Points.Length; i++)
@@ -728,17 +910,19 @@ namespace CostaLivre
                 {
                     distancias[j] = distancias[j - 1];
                     ids[j] = ids[j - 1];
+                    projetados[j] = projetados[j - 1];
                     j--;
                 }
                 distancias[j] = d;
                 ids[j] = i;
+                projetados[j] = p;
                 if (n < candidatos) n++;
             }
             int maximo = size.x <= 145f ? 5 : 8;
             for (int i = 0, exibidos = 0; i < n && exibidos < maximo; i++)
             {
                 Pin pin = Points[ids[i]];
-                Vector2 p = projection.Point(pin.Position);
+                Vector2 p = projetados[i];
                 if (!ReserveMiniIcon(p, 14f, slots, ref ocupados)) continue;
                 PinIcon(p, pin.Type, 10f);
                 exibidos++;
@@ -862,8 +1046,10 @@ namespace CostaLivre
         internal void DrawFull(Vector3 player, float heading, Vector3? obrigatorio, Vector3? objective, System.Action close,
             System.Action journal = null, System.Action provas = null, string tituloObjetivo = null,
             System.Action achados = null, bool mostrarGps = true,
-            (System.Action guardar,System.Action voltar,string aviso) pontoDeVoltaLivre = default,
-            float velocidadeDaCaminhada = 0f)
+            (System.Action guardar,System.Action voltar,System.Action apagar,Vector3? salvo,string aviso) pontoDeVoltaLivre = default,
+            float velocidadeDaCaminhada = 0f, (System.Action acao,bool manutencao) rotaDePosto = default,
+            (System.Action acao, bool confirmar) encerrarLazer = default, bool explorarLivre = false,
+            (System.Action acao,bool confirmar,string aviso,bool sugerir) linhaDosAbrigos=default)
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
@@ -887,14 +1073,34 @@ namespace CostaLivre
             if (achados != null && Button(new Rect(width - 486, 18, 105, 29), L("Discoveries", "Achados"), false))
                 achados();
             DesenharFiltros(width);
-            int botoesDaVolta = pontoDeVoltaLivre.guardar == null ? 0 : pontoDeVoltaLivre.voltar == null ? 1 : 2;
+            int botoesDaVolta = pontoDeVoltaLivre.guardar == null ? 0 : pontoDeVoltaLivre.apagar != null ? 3 :
+                pontoDeVoltaLivre.voltar == null ? 1 : 2;
+            bool tresBotoes = botoesDaVolta == 3;
             if (pontoDeVoltaLivre.guardar != null &&
-                Button(new Rect(width - (botoesDaVolta == 2 ? 264f : 142f), 57, 115, 28),
+                Button(new Rect(width - (tresBotoes ? 354f : botoesDaVolta == 2 ? 264f : 142f), 57, tresBotoes ? 102f : 115f, 28),
                     L("Save this spot", "Guardar ponto"), false))
                 pontoDeVoltaLivre.guardar();
             if (pontoDeVoltaLivre.voltar != null &&
-                Button(new Rect(width - 142f, 57, 115, 28), L("Route back", "Voltar ao ponto"), marcadorDoPontoDeVolta))
+                Button(new Rect(width - (tresBotoes ? 245f : 142f), 57, tresBotoes ? 102f : 115f, 28),
+                    tresBotoes ? L("Route back", "Voltar") : L("Route back", "Voltar ao ponto"), marcadorDoPontoDeVolta))
                 pontoDeVoltaLivre.voltar();
+            if (pontoDeVoltaLivre.apagar != null &&
+                Button(new Rect(width - 136f, 57, 109f, 28), L("Clear saved", "Apagar ponto"), false))
+                pontoDeVoltaLivre.apagar();
+            if (encerrarLazer.acao != null && botoesDaVolta == 0)
+            {
+                if (Button(new Rect(width - 142f, 57f, 115f, 28f), encerrarLazer.confirmar
+                    ? L("Confirm end", "Confirmar saída") : L("End activity", "Encerrar lazer"), encerrarLazer.confirmar))
+                    encerrarLazer.acao();
+                botoesDaVolta = 1;
+            }
+            else if (rotaDePosto.acao != null && botoesDaVolta == 0)
+            {
+                if (Button(new Rect(width - 142f, 57, 115, 28), rotaDePosto.manutencao ? L("Route to service", "GPS revisão") :
+                    L("Route to fuel", "GPS do posto"), false))
+                    rotaDePosto.acao();
+                botoesDaVolta = 1; // Reserve the same header space used by a single return button.
+            }
             bool toque = CostaUi.DicasDeToque;
             float footer = height - 52f;
             Rect board = new(27, 127, width - (legendaAberta ? 299 : 54), footer - 131f);
@@ -909,7 +1115,7 @@ namespace CostaLivre
             {
                 int distancia = Mathf.RoundToInt(Vector3.Distance(player, alvo));
                 string rumo = obrigatorio.HasValue && mostrarGps && Waypoint.HasValue
-                    ? L("GPS saved · objective first", "GPS guardado · objetivo primeiro") : Rumo(alvo - player);
+                    ? L("GPS saved · objective first", "GPS guardado · objetivo primeiro") : RumoDaFaixa(alvo - player);
                 if (faixaDestinoCache == null || destinoDaFaixa != destino || tituloDaFaixa != tituloDestino ||
                     distanciaDaFaixa != distancia || rumoDaFaixa != rumo || idiomaDaFaixa != Portuguese)
                 {
@@ -935,14 +1141,23 @@ namespace CostaLivre
                 if (medindoCaminhada)
                     ocupadoP1.UltimaBusca = -1; // Uma nova leitura pelo fluxo normal do mapa.
             }
+            bool temLinha=linhaDosAbrigos.acao!=null;
+            if(temLinha&&Button(new Rect(width-(temEvento31?(podeEstimar?579:471):(podeEstimar?405:297)),90,101,34),
+                linhaDosAbrigos.confirmar?L("Confirm","Confirmar"):linhaDosAbrigos.sugerir?
+                    L("Shelter","Abrigo"):L("Shuttle","Transporte"),linhaDosAbrigos.confirmar))
+                linhaDosAbrigos.acao();
             if (medindoCaminhada && destino is Vector3 alvoAPe)
             {
                 if (Event.current.type == EventType.Repaint)
                     RefreshRoute(player, alvoAPe, ocupadoP1, paraEstimarCaminhada: true);
                 faixaDestino = MedirCaminhada(player, alvoAPe, velocidadeDaCaminhada);
             }
-            Label(new Rect(27, 91, width - (temEvento31 ? 397 : 230) - (podeEstimar ? 104 : 0), 33),
-                pontoDeVoltaLivre.aviso ?? faixaDestino, small, Text);
+            Label(new Rect(27,91,width-(temEvento31?397:230)-(podeEstimar?104:0)-(temLinha?108:0),33),
+                encerrarLazer.confirmar ? L("Press again to discard unclaimed activity progress.",
+                    "Pressione novamente para perder o progresso não recebido.") :
+                linhaDosAbrigos.aviso ?? pontoDeVoltaLivre.aviso ?? (Time.unscaledTime < avisoDestinoInvalidoAte
+                    ? L("Can't mark here. Try another spot.", "Não dá para marcar aqui. Tente outro ponto.") : faixaDestino),
+                small,encerrarLazer.confirmar||linhaDosAbrigos.confirmar?Accent:Text);
             if (temEvento31 && Button(new Rect(width - 357, 90, 156, 34),
                 L("Track city event", "Marcar evento"), marcacaoEvento31.Marcado))
                 MarcarEvento31();
@@ -1018,7 +1233,9 @@ namespace CostaLivre
             DrawTerritories(projection, size);
             if (destino is Vector3 pinned)
                 DrawRoute(player, pinned, projection, navegacao.Gps ? Route : Accent, size, ocupadoP1);
-            for (int i = 0; i < Points.Length; i++)
+            // Somente decoração, sem controles interativos: não reprojetar
+            // o catálogo inteiro durante Layout, ScrollWheel ou MouseDown.
+            for (int i = 0; input.type == EventType.Repaint && i < Points.Length; i++)
             {
                 Pin pin = Points[i];
                 if (i != selected && !VisivelNoFiltro(pin.Type))
@@ -1027,26 +1244,30 @@ namespace CostaLivre
                 if (!Inside(center, size, 7))
                     continue;
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
+                if (selected == i && Inside(center, size, 11f))
+                    PinDot(center, Route, 21f, ring: true);
                 PinIcon(center, pin.Type, selected == i || hit.Contains(input.mousePosition) ? 13 : 10);
                 if (selected == i || zoom > 4.7f || pin.Type == Kind.Golpe)
                     Label(new Rect(center.x - 21, center.y - 16, 15, 16), visitado[i] ? "✓" : "◇", markerText, Text);
-                bool isDistrict = pin.Title is "Calado City" or "Antutu City" or "Vice City";
+                string nome = pin.Title;
+                bool isDistrict = nome is "Calado City" or "Antutu City" or "Vice City";
                 if (pin.Type == Kind.Golpe)
                 {
-                    medidaDistancia.text = pin.Title;
+                    medidaDistancia.text = nome;
                     float largura = Mathf.Ceil(markerText.CalcSize(medidaDistancia).x + 10f);
                     float x = center.x + 9f + largura <= size.x - 2f ? center.x + 9f : center.x - largura - 9f;
                     Rect rotulo = new(Mathf.Clamp(x, 2f, Mathf.Max(2f, size.x - largura - 2f)), center.y - 8f, largura, 17f);
                     Fill(rotulo, Frame);
                     rotulo.xMin += 4f;
-                    Label(rotulo, pin.Title, markerText, ColorFor(Kind.Golpe));
+                    Label(rotulo, nome, markerText, ColorFor(Kind.Golpe));
                 }
                 else if (isDistrict || filtro == Filtro.Travessias || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
                 {
                     float altura = pin.Type != Kind.Travessia ? -8f :
                         pin.Position == CostaArquipelago.Porto ? -27f :
                         pin.Position == CostaArquipelago.Atracadouro ? 2f : 18f;
-                    Label(new Rect(center.x + 8, center.y + altura, 168, 16), pin.Title, markerText, Text);
+                    float x = center.x + 8f + 168f <= size.x ? center.x + 8f : Mathf.Max(2f, center.x - 176f);
+                    Label(new Rect(x, center.y + altura, 168f, 16f), nome, markerText, Text);
                 }
             }
             if (EventPoint is Vector3 eventPoint)
@@ -1103,6 +1324,15 @@ namespace CostaLivre
             DrawSquad(projection, size);
             if ((obrigatorio ?? objective) is Vector3 etapa)
                 DesenharSimbolo(projection.Point(etapa), Accent, 16f, false);
+            if (mostrarGps && pontoDeVoltaLivre.salvo is Vector3 salvo && !marcadorDoPontoDeVolta)
+            {
+                Vector2 marca = projection.Point(salvo);
+                if (Inside(marca, size, 9f))
+                {
+                    PinDot(marca, Accent, 12f, ring: true);
+                    Label(new Rect(marca.x + 10f, marca.y - 9f, 140f, 18f), L("Saved spot", "Ponto salvo"), markerText, Accent);
+                }
+            }
             if (mostrarGps && Waypoint is Vector3 marcado)
                 DesenharSimbolo(projection.Point(marcado), Route, 16f, true);
             if (cursorDoControle)
@@ -1130,13 +1360,17 @@ namespace CostaLivre
 
             if (legendaAberta)
                 DesenharLegenda(legend);
-            DesenharControlesDoMapa(player, width, footer, toque, pixelsPerMeter);
-            DesenharDicaDoMapa(width, footer, toque);
+            bool explorar = explorarLivre && mostrarGps && !obrigatorio.HasValue && !objective.HasValue &&
+                !Waypoint.HasValue && Session?.Online != true;
+            int vistos = 0, total = 0, faltamNaMargem = 0;
+            int proximo = explorar ? ProximoMarcoTuristico(player,out vistos,out total,out faltamNaMargem) : -1;
+            DesenharControlesDoMapa(player, destino, width, footer, toque, pixelsPerMeter, explorar, proximo, vistos, total, faltamNaMargem);
+            DesenharDicaDoMapa(width, footer, toque, explorar);
             DesenharIndicadorDoZoom(width, botoesDaVolta);
             GUI.matrix = previous;
         }
 
-        private void DesenharControlesDoMapa(Vector3 jogador, float largura, float y, bool toque, float pixelsPorMetro)
+        private void DesenharControlesDoMapa(Vector3 jogador, Vector3? destino, float largura, float y, bool toque, float pixelsPorMetro, bool explorar, int proximo, int vistos, int total, int faltamNaMargem)
         {
             float x = 27f;
             if (toque)
@@ -1157,19 +1391,42 @@ namespace CostaLivre
                 zoom = Mathf.Max(ZoomMinimo, zoom / 1.25f);
             if (Button(new Rect(x + 49, y, 45, 43), "+", false))
                 zoom = Mathf.Min(ZoomMaximo, zoom * 1.25f);
-            if (Button(new Rect(x + 101, y, 140, 43), L("Center player", "Centralizar"), false))
+            bool focarDestino = CostaRadar.FocarDestino(mapCenter.x, mapCenter.y, jogador.x, jogador.z,
+                destino?.x, destino?.z, -151f, CostaArquipelago.Ilha.xMax, -64f, CostaCity.HighwayEnd);
+            if (Button(new Rect(x + 101, y, 140, 43), focarDestino
+                ? L("Center destination", "Ver destino") : L("Center player", "Centralizar"), false))
             {
-                mapCenter = new Vector2(jogador.x, jogador.z);
+                Vector3 alvo = focarDestino ? destino.Value : jogador;
+                mapCenter = new Vector2(alvo.x, alvo.z);
                 ClampCenter();
             }
-            if (Waypoint.HasValue && Button(new Rect(largura - 192f, y, 165, 43), L("Clear waypoint", "Limpar marcador"), false))
-                ClearWaypoint();
+            if (Waypoint.HasValue)
+            {
+                if (Button(new Rect(largura - 192f, y, 165, 43), L("Clear waypoint", "Limpar marcador"), false))
+                    ClearWaypoint();
+            }
+            else if (explorar)
+            {
+                Rect area = new(largura - 192f,y,165,43);
+                if (proximo >= 0)
+                {
+                    if (Button(area,L($"Explore · {vistos}/{total}", $"Explorar · {vistos}/{total}"),false))
+                        MarcarPin(proximo);
+                }
+                else
+                    Label(area, CostaRadar.StatusSemNovoMarco(vistos,total,faltamNaMargem) switch
+                    {
+                        CostaRadar.FimDaExploracao.Completa => L("All explored ✓", "Tudo explorado ✓"),
+                        CostaRadar.FimDaExploracao.OutraMargem => L("Other shore", "Outra margem"),
+                        _ => L("Visit nearby", "Visite este local")
+                    },small,Muted);
+            }
         }
 
-        private void DesenharDicaDoMapa(float largura, float y, bool toque)
+        private void DesenharDicaDoMapa(float largura, float y, bool toque, bool explorar)
         {
             float esquerda = toque ? 484f : 285f;
-            float direita = largura - (Waypoint.HasValue ? 201f : 27f);
+            float direita = largura - (Waypoint.HasValue || explorar ? 201f : 27f);
             string dica;
             if (toque)
                 dica = L("Tap to mark · Drag to pan", "Toque: marcar · Arraste: mover");
@@ -1190,7 +1447,8 @@ namespace CostaLivre
         private void DesenharIndicadorDoZoom(float largura, int botoesDaVolta)
         {
             if (Event.current.type != EventType.Repaint) return;
-            float fim = largura - (botoesDaVolta == 2 ? 272f : botoesDaVolta == 1 ? 150f : 27f);
+            float fim = largura - (botoesDaVolta == 3 ? 362f : botoesDaVolta == 2 ? 272f : botoesDaVolta == 1 ? 150f : 27f);
+            if (fim - 537f < 48f) return;
             var leitura = (Decimos: Mathf.RoundToInt(zoom * 10f),
                 Limite: zoom <= ZoomMinimo ? -1 : zoom >= ZoomMaximo ? 1 : 0, Pt: Portuguese,
                 Compacta: fim - 537f < 170f);
@@ -1292,6 +1550,19 @@ namespace CostaLivre
                 }
         }
 
+        private string RumoDaFaixa(Vector3 delta)
+        {
+            bool pt = Portuguese;
+            if (textoDoRumoCache == null || pt != idiomaDoRumoCache ||
+                delta.x != deltaDoRumoCache.x || delta.y != deltaDoRumoCache.y || delta.z != deltaDoRumoCache.z)
+            {
+                textoDoRumoCache = Rumo(delta);
+                deltaDoRumoCache = delta;
+                idiomaDoRumoCache = pt;
+            }
+            return textoDoRumoCache;
+        }
+
         private static string Rumo(Vector3 delta)
         {
             if (delta.x * delta.x + delta.z * delta.z < 1f)
@@ -1358,9 +1629,20 @@ namespace CostaLivre
 
         private static void DrawMapGeometry(IReadOnlyList<Rect> buildings, System.Action<Rect, Color> paint)
         {
+            // Distinga águas rasas do atlas sem alterar a geografia. As
+            // superfícies terrestres/píer abaixo ainda cobrem seus limites.
+            var aguaDaBeira=new Color(.055f,.185f,.235f);
+            paint(new Rect(78f,22f,6f,146f),aguaDaBeira);
+            Rect ilhaRasa=CostaArquipelago.Ilha;
+            paint(new Rect(ilhaRasa.xMin-2f,ilhaRasa.yMin-2f,ilhaRasa.width+4f,ilhaRasa.height+4f),aguaDaBeira);
             paint(new Rect(-152, 22, 230, 146), Land);
             paint(new Rect(-152, -64, 177, 86), Land);
             paint(CostaArquipelago.Ilha, Land);
+            // A faixa de praia oriental existe no bloco da ilha. A indicação
+            // permanece dentro do solo real, sem acrescentar área caminhável.
+            Rect ilha=CostaArquipelago.Ilha;
+            paint(new Rect(ilha.xMax-2f,ilha.yMin,2f,ilha.height),new Color(.46f,.40f,.30f));
+            paint(new Rect(ilha.xMax-.9f,ilha.yMin,.9f,ilha.height),new Color(.35f,.32f,.27f));
             paint(CostaArquipelago.PierDaMarina, Street);
             paint(CostaArquipelago.Passarela, Street);
             paint(new Rect(26, 97, 40, 47), new Color(0.21f, 0.28f, 0.24f));
@@ -1392,7 +1674,12 @@ namespace CostaLivre
             paint(new Rect(CostaCity.HighwayX - CostaCity.MeiaPista, CostaCity.HighwayStart,
                 CostaCity.MeiaPista * 2, CostaCity.HighwayEnd - CostaCity.HighwayStart), Street);
             foreach (Rect areia in CostaCity.Areais)
-                paint(areia, new Color(.47f, .39f, .28f));
+            {
+                paint(areia,new Color(.47f,.39f,.28f));
+                // Mesmo limite da areia úmida em CostaCity.Praias: a borda
+                // aparece no atlas sem sombrear rua, rota ou marcadores.
+                paint(new Rect(areia.xMin,areia.yMin,areia.width,2.04f),new Color(.36f,.31f,.25f));
+            }
 
             // O atlas e a paisagem usam a mesma planta dos novos acessos.
             var espacoPublico = new Color(.26f, .40f, .37f);
@@ -1626,7 +1913,7 @@ namespace CostaLivre
             float closest = 13 * 13;
             for (int i = 0; i < Points.Length; i++)
             {
-                if (!VisivelNoFiltro(Points[i].Type))
+                if (i != selected && !VisivelNoFiltro(Points[i].Type))
                     continue;
                 Vector2 pin = projection.Point(Points[i].Position);
                 float distance = (pin - mouse).sqrMagnitude;
@@ -1650,8 +1937,7 @@ namespace CostaLivre
             if (pinIndex >= 0)
             {
                 // Sem título: WaypointTitle relê Points[selected].Title, sempre no idioma atual.
-                Marcar(Points[pinIndex].Position);
-                selected = pinIndex;
+                MarcarPin(pinIndex);
                 return;
             }
 
@@ -1666,6 +1952,7 @@ namespace CostaLivre
                     NavMesh.SamplePosition(piso.point, out var acesso, 1.4f, NavMesh.AllAreas) &&
                     CostaCity.AltoDaMare.Contains(new Vector2(acesso.position.x, acesso.position.z)))
                     Marcar(acesso.position);
+                else avisoDestinoInvalidoAte = Time.unscaledTime + 2.5f;
                 return;
             }
             if (OnLand(destination) && !Physics.CheckCapsule(destination + Vector3.up * 0.4f,
@@ -1673,6 +1960,7 @@ namespace CostaLivre
             {
                 Marcar(destination);
             }
+            else avisoDestinoInvalidoAte = Time.unscaledTime + 2.5f;
         }
 
         private void PinDot(Vector2 position, Color color, float size, bool ring = false)
@@ -1702,45 +1990,58 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
-        private static Texture2D[] BuildKindIcons()
+        private static IEnumerable<float> BuildKindIcons(Texture2D[] icons,CostaWorldBuildSlice fatia)
         {
-            var icons = new Texture2D[System.Enum.GetValues(typeof(Kind)).Length];
+            int concluidos=0;
             icons[(int)Kind.Landmark] = BuildShape("place", p =>
                 Mathf.Abs(p.magnitude - .27f) - .087f);
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Parkour] = BuildShape("gate", p =>
                 Mathf.Max(Mathf.Abs(Mathf.Abs(p.x) - .23f) - .075f, Mathf.Abs(p.y) - .36f));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Travessia] = BuildShape("ferry", p => Mathf.Min(
                 Box(p - new Vector2(0f, -.16f), new Vector2(.35f, .09f), .04f),
                 Box(p - new Vector2(-.07f, .13f), new Vector2(.17f, .12f), .03f)));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Shop] = BuildShape("shop", p => Box(p, new Vector2(.36f, .36f), .08f));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Robbery] = BuildShape("robbery",
                 p => Mathf.Max(-p.y - .30f, Mathf.Abs(p.x) * .873f + p.y * .488f - .185f));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Home] = BuildShape("home", p => Mathf.Min(
                 Box(p - new Vector2(0f, -.1f), new Vector2(.27f, .2f), 0f),
                 Mathf.Max(.1f - p.y, Mathf.Abs(p.x) * .6f + p.y * .8f - .32f)));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Safehouse] = BuildShape("safehouse", p => Mathf.Min(
                 Box(p, new Vector2(.38f, .12f), .03f), Box(p, new Vector2(.12f, .38f), .03f)));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Vendor] = BuildShape("vendor", p => (Mathf.Abs(p.x) + Mathf.Abs(p.y) - .4f) * .7071f);
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Golpe] = BuildShape("golpe", p => Mathf.Min(
                 Box(p - new Vector2(-.16f, -.02f), new Vector2(.055f, .23f), .025f),
                 Mathf.Min(Box(p, new Vector2(.055f, .34f), .025f),
                     Box(p - new Vector2(.16f, -.02f), new Vector2(.055f, .23f), .025f))));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Police] = BuildShape("police", p => Mathf.Max(
                 Mathf.Abs(p.x) - (.34f - .9f * Mathf.Max(0f, -.05f - p.y)), Mathf.Abs(p.y) - .4f));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Corrida] = BuildShape("finish flag", p => Mathf.Min(
                 Box(p - new Vector2(-.26f, 0f), new Vector2(.053f, .39f), .025f),
                 Mathf.Min(Box(p - new Vector2(-.09f, .26f), new Vector2(.11f, .11f), .02f),
                     Mathf.Min(Box(p - new Vector2(.12f, .06f), new Vector2(.12f, .11f), .02f),
                         Box(p - new Vector2(.31f, .26f), new Vector2(.10f, .11f), .02f)))));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Manutencao] = BuildShape("fuel pump", p => Mathf.Min(
                 Mathf.Max(Box(p - new Vector2(-.09f, -.02f), new Vector2(.26f, .35f), .055f),
                     -Box(p - new Vector2(-.09f, .12f), new Vector2(.14f, .10f), .03f)),
                 Mathf.Min(Box(p - new Vector2(.29f, -.11f), new Vector2(.06f, .19f), .035f),
                     Box(p - new Vector2(.32f, .09f), new Vector2(.10f, .054f), .025f))));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Profissao] = BuildShape("work briefcase", p => Mathf.Min(
                 Box(p - new Vector2(0f, -.07f), new Vector2(.38f, .25f), .045f),
                 Mathf.Max(Box(p - new Vector2(0f, .2f), new Vector2(.185f, .15f), .035f),
                     -Box(p - new Vector2(0f, .21f), new Vector2(.11f, .095f), .02f))));
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
             icons[(int)Kind.Encontro] = BuildShape("two parked cars", p =>
             {
                 var a = p - new Vector2(-.11f, .15f);
@@ -1751,7 +2052,8 @@ namespace CostaLivre
                     Mathf.Min(Box(b, new Vector2(.29f, .095f), .046f),
                         Box(b - new Vector2(.025f, .107f), new Vector2(.16f, .067f), .028f)));
             });
-            return icons;
+            if(fatia.Exhausted){yield return ++concluidos/(float)icons.Length;fatia.BeginFrame();}else concluidos++;
+            yield return 1f;
         }
 
         private static float Box(Vector2 p, Vector2 half, float round)
@@ -1999,6 +2301,7 @@ namespace CostaLivre
 
         internal void ClearWaypoint()
         {
+            avisoDestinoInvalidoAte = 0f;
             InvalidarCaminho();
             Waypoint = null;
             marcadorDoPontoDeVolta = false;

@@ -35,7 +35,30 @@ static class Program
                 Eq(gym.Atualizar(dt, false, false) == S.Repeticao);
                 Eq(!gym.Baixando && gym.Cursor == 0);
             }
+            Window(ref gym,dt);
+            int espera=0;
+            while(espera++<1000 && gym.Atualizar(dt,false,true)!=S.SoltarAgora){}
+            Eq(gym.Baixando && espera<1000);
+            gym.InterromperRepeticao();
+            Eq(!gym.Baixando && gym.Cursor==0);
+            Eq(gym.Atualizar(0,false,false)==S.Nenhum);
+            Window(ref gym,dt);
+            Eq(gym.Atualizar(1.2,false,true)==S.SegurouDemais);
             Eq(gym.Atualizar(double.NaN, true, true) == S.Nenhum);
+        }
+        for(int hz=15;hz<=300;hz++)
+        {
+            var gym=new CostaSupinoDeRitmo();gym.IniciarTreinoProgressivo();
+            double dt=1d/hz;
+            for(int rep=1;rep<=5;rep++)
+            {
+                Eq(gym.ProximaRepeticao==rep&&gym.Largura==(rep<=2?.42:rep<=4?.36:.30));
+                Window(ref gym,dt);
+                int guard=0;
+                while(guard++<1000&&gym.Atualizar(dt,false,true)!=S.SoltarAgora){}
+                Eq(guard<1000&&gym.Baixando);
+                Eq(gym.Atualizar(dt,false,false)==S.Repeticao);
+            }
         }
         Console.WriteLine($"{count} gym checks passed");
     }

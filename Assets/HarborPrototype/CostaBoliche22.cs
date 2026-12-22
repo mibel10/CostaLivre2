@@ -35,6 +35,33 @@ namespace CostaLivre
             new(-.28f,.46f), new(0,.46f), new(.28f,.46f),
             new(-.42f,.34f), new(-.14f,.34f), new(.14f,.34f), new(.42f,.34f)
         };
+        // Layout em pixels dentro da área segura. O mesmo retângulo serve
+        // a desenho e toque, inclusive quando a câmera 3D não está disponível.
+        internal readonly struct AreaBoliche
+        {
+            internal readonly float X, Y, W, H;
+            internal AreaBoliche(float x, float y, float w, float h)
+            { X=x; Y=y; W=w; H=h; }
+            internal AreaBoliche Faixa(float x, float y, float w, float h) =>
+                new(X+x*W, Y+y*H, w*W, h*H);
+            internal AreaBoliche Sair => Faixa(.04f,.75f,.26f,.21f);
+            internal AreaBoliche Acao => Faixa(.34f,.75f,.62f,.21f);
+        }
+
+        internal static AreaBoliche Posicionar(float x, float y, float w, float h, float escala,
+            bool compacto, bool toque)
+        {
+            if (compacto)
+            {
+                float cw=Math.Min(w*(toque ? .58f:.48f),340f*escala);
+                float ch=Math.Min(h*(toque ? .54f:.44f),210f*escala);
+                float margem=Math.Min(8f*escala,Math.Min(w-cw,h-ch)*.5f);
+                return new(x+w-cw-margem,y+margem,cw,ch);
+            }
+            float largura=Math.Min(w*.94f,660f*escala), altura=Math.Min(h*.88f,440f*escala);
+            return new(x+(w-largura)*.5f,y+(h-altura)*.5f,largura,altura);
+        }
+
         internal void Iniciar(bool treino = false)
         {
             Treino=treino; AcertosDoTreino=0; DerrubadosUltima=0;
@@ -54,6 +81,22 @@ namespace CostaLivre
             }
             if (Estado==Fase.Resultado) Iniciar(Treino);
         }
+        // Uma nova mira só começa depois que os pinos da jogada anterior
+        // terminam de cair; nos testes/câmera 2D não há animação pendente.
+        internal static bool AvancaAposImpacto(float restante) => restante <= 0f;
+
+        internal struct QuadroDosPinos
+        {
+            private bool valido, emImpacto;
+            private ushort mascara;
+            internal bool RequerPose(ushort visiveis, bool impacto)
+            {
+                bool mudou=!valido || mascara!=visiveis || impacto || emImpacto;
+                valido=true; mascara=visiveis; emImpacto=impacto;
+                return mudou;
+            }
+        }
+
         internal void Passo(float dt)
         {
             if (!float.IsFinite(dt) || dt<=0) return;

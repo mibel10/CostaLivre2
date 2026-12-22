@@ -34,6 +34,35 @@ namespace CostaLivre
             return mascara;
         }
 
+        // O relógio da simulação permanece idêntico entre subpassos físicos.
+        // Comparação bit a bit: não aproxima fases nem desloca a troca da luz.
+        internal struct QuadroSemaforo
+        {
+            private long segundoBits;
+            private int sinais,mascara;
+            private bool solo,valido;
+            internal bool Resolver(double segundos,int total,bool emSolo,out int valor)
+            {
+                long chave=BitConverter.DoubleToInt64Bits(segundos);
+                if(valido&&chave==segundoBits&&sinais==total&&solo==emSolo)
+                {valor=mascara;return false;}
+                mascara=Mascara(segundos,total,emSolo);
+                valido=true;segundoBits=chave;sinais=total;solo=emSolo;valor=mascara;
+                return true;
+            }
+        }
+
+        internal static float LimitarBrilhoFreio(float intensidade, bool conforto) =>
+            float.IsFinite(intensidade) ? Math.Clamp(intensidade, 0f, conforto ? .375f : 1f) : 0f;
+
+        internal static float LuzDeFreio(float antes, float agora, float dt, bool retendo)
+        {
+            if (!float.IsFinite(antes) || !float.IsFinite(agora) || !float.IsFinite(dt) || dt <= 0f ||
+                antes < 0f || agora < 0f) return 0f;
+            if (agora < .35f && retendo) return .75f;
+            return Math.Clamp(((antes - agora) / Math.Max(.025f, dt) - .2f) / 3.5f, 0f, 1f);
+        }
+
         // Em vez de acelerar até o último instante, antecipa a retenção se
         // nem acelerando continuamente o carro alcançaria a linha no verde.
         internal static bool AlcancaVerde(float fase, bool lesteOeste, float ateLinha, float velocidade, float chuva)
@@ -83,6 +112,15 @@ namespace CostaLivre
             float corrigir = Math.Clamp(lateral * .48f, -.55f, .55f);
             float virar = Math.Clamp(1f - restante / 2.65f, 0f, 1f);
             return Math.Clamp(corrigir + virar * proximoLado * 1.2f, -1.1f, 1.1f);
+        }
+
+        // Reusa a distância quadrada do mesmo teste de fuga. Fora da
+        // rampa 4–17 m, a interpolação já está saturada e dispensa raiz.
+        internal static float LimiteDaPerseguicao(float distancia2)
+        {
+            if (distancia2 <= 16f) return 0f;
+            if (distancia2 >= 289f) return 4f;
+            return 4f * Math.Clamp((MathF.Sqrt(distancia2) - 4f) / 13f, 0f, 1f);
         }
 
         internal static float VelocidadeDaCurva(float restante, float chuva)

@@ -194,7 +194,15 @@ namespace CostaLivre
         private static Vector3 ServicePoint(CostaInteriorPlan p) =>
             new(p.Entry.x+2.8f, p.Y(0), p.Front+p.Depth*.34f);
 
-        internal bool Use(int key, float now, float hour, ref Vector3 position, ref int seat, out Action action, out int notice)
+        internal static bool AcaoDeLuz(int key) => key >= 0 && (Action)(key & 7) is Action.LightLeft or Action.LightRight;
+        internal static int AlternarLuzesDoAndar(int luzes, int andar)
+        {
+            if ((uint)andar >= 16u) return luzes;
+            int mascara = 3 << (andar * 2);
+            return (luzes & mascara) == mascara ? luzes & ~mascara : luzes | mascara;
+        }
+
+        internal bool Use(int key, float now, float hour, ref Vector3 position, ref int seat, out Action action, out int notice, bool ambasLuzes = false)
         {
             action = (Action)(key & 7);
             notice = 0;
@@ -248,7 +256,8 @@ namespace CostaLivre
                     int zone = action == Action.LightLeft ? 0 : 1;
                     if (level >= p.Levels || !Near3(position,p.Service(level,zone),1.38f))
                         return false;
-                    state.lights ^= 1 << (level*2+zone);
+                    state.lights = ambasLuzes && !networkWorld ? AlternarLuzesDoAndar(state.lights, level) :
+                        state.lights ^ (1 << (level*2+zone));
                     return true;
                 case Action.Computer:
                     if (level >= p.Levels || !Near3(position,p.Computer(level),1.12f))

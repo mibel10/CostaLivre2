@@ -11,11 +11,17 @@ namespace CostaLivre
             const int carro = 4;
             var vista = new CostaRacha.Vista();
             var drag = CostaRacha.Pistas[2];
+            for (int delta = -10000; delta <= 10000; delta++)
+            {
+                int d = CostaRacha.DecimosDaParcial(delta);
+                Verificar(d == Math.Sign(delta) * ((Math.Abs(delta) + 50) / 100), "parcial arredondada sem falsa diferença");
+            }
+
             var teste = new CostaRacha.Tentativa();
             void Alinhar(int id, float agora)
             {
                 var pista = CostaRacha.Pistas[id];
-                Verificar(teste.Iniciar(id, carro, pista.Quiosque, agora, 21f), "quiosque correto");
+                Verificar(teste.Iniciar(id, carro, pista.Quiosque, agora, 21f, registrarParciais: true), "quiosque correto");
                 teste.Avancar(carro, true, pista.Largada, pista.Rumo, 0, 0, agora + 1f);
                 Verificar(teste.Estado == CostaRacha.Fase.Largada, "grid alinhado");
             }
@@ -23,6 +29,19 @@ namespace CostaLivre
             Verificar(!teste.Iniciar(0, carro, CostaRacha.Pistas[0].Quiosque, 0f, 16f) &&
                 !teste.Iniciar(2, carro, drag.Quiosque + Vector3.right * 20, 0, 21) &&
                 !teste.Iniciar(-1, carro, drag.Quiosque, 0, 21), "clandestina à noite e interação conferida");
+
+            Verificar(!teste.Iniciar(2, carro, drag.Quiosque, float.NaN, 21) &&
+                !teste.Iniciar(2, carro, drag.Quiosque, 0, float.PositiveInfinity), "rejeita relógio/hora inválidos");
+            var relogio = new CostaRacha.Tentativa();
+            Verificar(relogio.Iniciar(2, carro, drag.Quiosque, 10, 21), "início válido");
+            relogio.Avancar(carro, true, drag.Largada, drag.Rumo, 0, 0, 11);
+            relogio.Preencher(vista, float.NaN, 0);
+            Verificar(vista.ms==3000, "HUD não apresenta tempo inválido");
+            relogio.Avancar(carro, true, drag.Largada, drag.Rumo, 0, 0, 10);
+            Verificar(relogio.Falha == CostaRacha.Motivo.Tempo && !relogio.PagamentoPendente, "relógio regressivo não cria recorde");
+            Verificar(relogio.Iniciar(2, carro, drag.Quiosque, 20, 21), "pode tentar novamente");
+            relogio.Avancar(carro,true,drag.Largada,drag.Rumo,float.NaN,0,21);
+            Verificar(relogio.Falha==CostaRacha.Motivo.Carro && !relogio.PagamentoPendente,"pose inválida não progride");
 
             Alinhar(2, 0f);
             teste.Avancar(carro, true, drag.Largada + Vector3.forward * 1.3f, drag.Rumo, 2.7f, 0, 1.5f);
@@ -64,10 +83,17 @@ namespace CostaLivre
                     }
                 }
                 Verificar(teste.PagamentoPendente && teste.Resultado > 0, "todos os portões em sequência no sprint: " + id);
+                var parciais = teste.CopiarParciaisCompletas();
+                Verificar(parciais != null && parciais.Length == pista.Portoes.Length &&
+                    parciais[^1] == teste.Resultado && parciais[0] > 0, "cada setor registrado no mesmo relógio");
+                for (int i = 1; i < parciais.Length; i++)
+                    Verificar(parciais[i] >= parciais[i - 1] && CostaRacha.DiferencaParcial(parciais[i], parciais[i] + 100) == -100,
+                        "setores acumulados e comparação de tempo");
+
                 teste.ConfirmarPagamento();
                 Alinhar(id, 60f);
                 teste.Avancar(carro + 1, true, pista.Largada, pista.Rumo, 0, 0, 61.2f);
-                Verificar(teste.Falha == CostaRacha.Motivo.Carro, "não troca de veículo");
+                Verificar(teste.Falha == CostaRacha.Motivo.Carro && teste.CopiarParciaisCompletas() == null, "não troca de veículo nem salva tentativa abortada");
             }
 
             Alinhar(1, 90f);

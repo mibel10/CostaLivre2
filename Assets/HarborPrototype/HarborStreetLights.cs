@@ -86,8 +86,16 @@ namespace CostaLivre
             alterada = true;
             if (group == 0)
                 return Diffuser;
-            return caladoDiffusers[group - 1] ??= new Material(Diffuser)
-                { name = $"Difusor da rua · {group}" };
+            Material diffuser = caladoDiffusers[group - 1];
+            if (diffuser == null)
+            {
+                diffuser = new Material(Diffuser) { name = $"Difusor da rua · {group}" };
+                // Uma fileira montada após a primeira atualização herda a
+                // emissão da rodovia na cópia. Aplique a própria fase imediatamente.
+                diffuser.SetColor(Emission, CorDosPostes[group] * (2.65f * groupGlows[group]));
+                caladoDiffusers[group - 1] = diffuser;
+            }
+            return diffuser;
         }
 
         internal static float Acendimento(float noite, int group)

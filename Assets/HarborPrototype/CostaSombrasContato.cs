@@ -13,7 +13,10 @@ namespace CostaLivre
         private struct Contato
         {
             internal MeshRenderer Desenho;
+            internal Transform Pose;
+            internal bool Visivel;
             internal float Alfa, Largura, Comprimento;
+            internal Vector3 Ponto, Normal, Frente;
         }
         private readonly Contato[] contatos = new Contato[4];
         private Material material;
@@ -34,20 +37,20 @@ namespace CostaLivre
             }
 
             float alcance = carro != null ? .115f : .16f;
+            Vector3 frente = ator.forward;
             if (leve)
             {
                 for (int i = 1; i < contatos.Length; i++) Ocultar(i);
-                Vector3 somaPonto = Vector3.zero, somaNormal = Vector3.zero, frente = default;
+                Vector3 somaPonto = Vector3.zero, somaNormal = Vector3.zero;
                 float pesoTotal = 0f;
                 int apoios = 0;
                 for (int i = 0; i < (carro != null ? contatos.Length : 2); i++)
                 {
-                    if (!Ler(i, pessoa, carro, out var ponto, out var normal, out var rumo, out var folga)) continue;
+                    if (!Ler(i, pessoa, carro, out var ponto, out var normal, out var folga)) continue;
                     float peso = CostaLuzDetalhe.SombraDeContato(folga, alcance, carro != null);
                     if (peso <= .005f) continue;
                     somaPonto += ponto * peso;
                     somaNormal += normal * peso;
-                    frente = rumo;
                     pesoTotal += peso;
                     apoios++;
                 }
@@ -62,7 +65,7 @@ namespace CostaLivre
 
             for (int i = 0; i < contatos.Length; i++)
             {
-                if (!Ler(i, pessoa, carro, out var ponto, out var normal, out var frente, out var folga))
+                if (!Ler(i, pessoa, carro, out var ponto, out var normal, out var folga))
                 { Ocultar(i); continue; }
                 float peso = CostaLuzDetalhe.SombraDeContato(folga, alcance, carro != null);
                 if (peso <= .005f) { Ocultar(i); continue; }
@@ -74,11 +77,11 @@ namespace CostaLivre
         }
 
         private static bool Ler(int i, HarborCharacter pessoa, CostaVehicle carro,
-            out Vector3 ponto, out Vector3 normal, out Vector3 frente, out float folga)
+            out Vector3 ponto, out Vector3 normal, out float folga)
         {
             if (carro != null)
-                return carro.LerContatoDeSombra(i, out ponto, out normal, out frente, out folga);
-            return pessoa.LerContatoDeSombra(i, out ponto, out normal, out frente, out folga);
+                return carro.LerContatoDeSombra(i, out ponto, out normal, out folga);
+            return pessoa.LerContatoDeSombra(i, out ponto, out normal, out folga);
         }
 
         private static bool Perto(Vector3 ponto, Transform vista, Transform vista2) =>
@@ -88,27 +91,44 @@ namespace CostaLivre
         private void Desenhar(int i, Transform pai, Vector3 ponto, Vector3 normal, Vector3 frente,
             Vector3 tamanho, float peso)
         {
-            Vector3 rumo = Vector3.ProjectOnPlane(frente, normal);
-            if (rumo.sqrMagnitude < .01f || !CriarRecursos()) { Ocultar(i); return; }
             ref Contato contato = ref contatos[i];
             MeshRenderer r = contato.Desenho;
+            bool mesmaPose = r != null && contato.Visivel && material != null &&
+                contato.Ponto.Equals(ponto) && contato.Normal.Equals(normal) && contato.Frente.Equals(frente);
+            Vector3 rumo = default;
+            if (!mesmaPose)
+            {
+                rumo = Vector3.ProjectOnPlane(frente, normal);
+                if (!(rumo.sqrMagnitude >= .01f) || !float.IsFinite(rumo.sqrMagnitude) ||
+                    !float.IsFinite(ponto.x) || !float.IsFinite(ponto.y) || !float.IsFinite(ponto.z) ||
+                    !CriarRecursos()) { Ocultar(i); return; }
+            }
             if (r == null)
             {
                 var go = new GameObject("Sombra de contato local");
-                go.transform.SetParent(pai, false);
+                Transform poseLocal = go.transform;
+                poseLocal.SetParent(pai, false);
                 go.AddComponent<MeshFilter>().sharedMesh = quad;
                 r = go.AddComponent<MeshRenderer>();
                 r.enabled = false;
-                contato = new Contato { Desenho = r };
+                contato = new Contato { Desenho = r, Pose = poseLocal };
                 r.sharedMaterial = material;
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
                 r.lightProbeUsage = LightProbeUsage.Off;
                 r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
-            Transform pose = r.transform;
-            pose.SetPositionAndRotation(ponto + normal * .012f, Quaternion.LookRotation(rumo, normal));
-            bool ativo = r.enabled;
+            Transform pose = contato.Pose;
+            // Contato imóvel mantém a mesma pose; não refazer a base
+            // ortogonal nem trafegar setters Unity em cada quadro.
+            if (!mesmaPose)
+            {
+                pose.SetPositionAndRotation(ponto + normal * .012f, Quaternion.LookRotation(rumo, normal));
+                contato.Ponto = ponto;
+                contato.Normal = normal;
+                contato.Frente = frente;
+            }
+            bool ativo = contato.Visivel;
             if (!ativo || contato.Largura != tamanho.x || contato.Comprimento != tamanho.z)
             {
                 pose.localScale = tamanho;
@@ -121,7 +141,11 @@ namespace CostaLivre
                 r.SetPropertyBlock(bloco);
                 contato.Alfa = peso;
             }
-            if (!ativo) r.enabled = true;
+            if (!ativo)
+            {
+                r.enabled = true;
+                contato.Visivel = true;
+            }
         }
 
         private bool CriarRecursos()
@@ -142,8 +166,11 @@ namespace CostaLivre
 
         private void Ocultar(int i)
         {
-            var r = contatos[i].Desenho;
-            if (r != null && r.enabled) r.enabled = false;
+            ref Contato contato = ref contatos[i];
+            if (!contato.Visivel) return;
+            var r = contato.Desenho;
+            if (r != null) r.enabled = false;
+            contato.Visivel = false;
         }
 
         internal void Ocultar()
@@ -161,13 +188,12 @@ namespace CostaLivre
 
     internal sealed partial class CostaVehicle
     {
-        internal bool LerContatoDeSombra(int i, out Vector3 ponto, out Vector3 normal, out Vector3 frente, out float folga)
+        internal bool LerContatoDeSombra(int i, out Vector3 ponto, out Vector3 normal, out float folga)
         {
-            ponto = normal = frente = default;
+            ponto = normal = default;
             folga = 0f;
             if (Wrecked || !LerCentroPegada(i, out ponto, out _, out float erro)) return false;
             normal = decliveDoPiso[i];
-            frente = Root.forward;
             folga = Mathf.Max(0f, erro);
             // LerPegada inclui o offset específico das marcas de derrapagem.
             ponto.y -= .014f;

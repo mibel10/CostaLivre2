@@ -60,4 +60,20 @@ foreach (float rumo in new[] { -720f, -9f, 0f, 25f, 90f, 165f, 270f, 359f, 721f 
     Ok(!a.Iniciar(float.NaN,0f,1f,1f,0f) && !a.Ativa, "origem inválida");
     Ok(!a.Iniciar(0f,0f,4f,1f,float.NegativeInfinity) && !a.Ativa, "rumo inválido");
 }
+foreach(int fps in new[]{10,20,30,60,120,240})
+foreach(bool ida in new[]{false,true})
+{
+    var p0=ida?marina:ilha;var p1=ida?ilha:marina;
+    Travessia a=default;
+    Ok(a.Iniciar(p0.x,p0.z,p1.x,p1.z,90f,true)&&a.Panoramica,"passeio");
+    int n=0;float antes=a.Restante;
+    while(a.Ativa&&n<20*fps){
+        a.Avancar(1f/fps,0,0);n++;
+        Ok(a.Restante<=antes&&a.Restante>=0f,"tempo regressivo");
+        Ok(a.X>=89.6f&&a.X<=132.1f&&a.Z>=58f&&a.Z<=62f,"mesmo corredor");
+        Ok(a.Velocidade>=0f&&a.Velocidade<=5f,"passeio mais lento");
+        antes=a.Restante;
+    }
+    Ok(!a.Ativa&&a.X==p1.x&&a.Z==p1.z&&Math.Abs(n/(float)fps-16.14f)<.15f,"chegada certa");
+}
 Console.WriteLine($"{testes:N0} verificações da Travessia Guiada passaram.");

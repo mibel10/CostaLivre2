@@ -6,7 +6,7 @@ namespace CostaLivre
     {
         internal const int Frases = 4, Teclas = 4;
         private const float Pulso = .86f, Brilho = .59f;
-        internal enum Fase { Inativa, Ouvindo, Tocando, Premio }
+        internal enum Fase { Inativa, Ouvindo, Tocando, Premio, Livre }
         internal enum Resposta { Ignorou, Acertou, Errou, Frase, Ganhou }
         internal Fase Estado { get; private set; }
         internal bool Ativo => Estado != Fase.Inativa;
@@ -14,7 +14,8 @@ namespace CostaLivre
         internal int Notas => Frase + 1;
         internal int Posicao { get; private set; }
         internal int Erros { get; private set; }
-        internal int Premio => Erros == 0 ? 100 : Erros <= 2 ? 70 : 35;
+        internal int Premio => Estado == Fase.Livre ? 0 : Erros == 0 ? 100 : Erros <= 2 ? 70 : 35;
+        internal bool PodeTocar => Estado is Fase.Tocando or Fase.Livre;
         private uint partitura;
         private int batida;
         private float relogio;
@@ -39,6 +40,7 @@ namespace CostaLivre
         }
 
         internal void Parar() => this = default;
+        internal void IniciarLivre() { this = default; Estado = Fase.Livre; }
         internal int Nota(int i) => (int)((partitura >> (i * 2)) & 3u);
 
         private void Demonstrar(float atraso)
@@ -59,7 +61,8 @@ namespace CostaLivre
 
         internal Resposta Tocar(int tecla)
         {
-            if (Estado != Fase.Tocando || tecla < 0 || tecla >= Teclas) return Resposta.Ignorou;
+            if (!PodeTocar || tecla < 0 || tecla >= Teclas) return Resposta.Ignorou;
+            if (Estado == Fase.Livre) return Resposta.Acertou;
             if (Nota(Posicao) != tecla)
             {
                 if (Erros < int.MaxValue) Erros++;

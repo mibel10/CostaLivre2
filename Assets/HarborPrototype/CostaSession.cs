@@ -23,6 +23,9 @@ namespace CostaLivre
         private const float CommandWindowSeconds = 1f;
         internal const int Protocol = 59; // As rampas e a superfície navegável do Alto da Maré precisam existir nos dois lados.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
+        // Campo opcional do snapshot. Um cliente anterior exibe o impacto de
+        // antes; quando ausente, não inventar a origem nem a quantidade de HP.
+        internal enum FonteDanoSala { Desconhecida, Queda, Ejecao, Campanha, Evacuacao, Combate }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
         internal CostaInvestigacao.Noticia[] NoticiasRecebidas { get; private set; }
@@ -184,6 +187,7 @@ namespace CostaLivre
             public string type;
             public int protocol;
             public string frota;
+            public bool estadoCompactoKcp;
             public int cv; // state: condição quantizada do carro para o piloto.
             public int index;
             public int pong;
@@ -269,6 +273,8 @@ namespace CostaLivre
             public int grupoHistoria, cenaHistoria, votoHistoria, atorHistoria;
             public int harmSequence;
             public int harmAmount;
+            public int harmLifeLost;
+            public FonteDanoSala harmKind;
             public Vector3 harmSource;
             public int pressureSequence;
             public int hitMarkerSequence;
@@ -426,6 +432,8 @@ namespace CostaLivre
             public int equipSequence;
             public int harmSequence;
             public int harmAmount;
+            public int harmLifeLost;
+            public FonteDanoSala harmKind;
             public Vector3 harmSource;
             public int pressureSequence;
             public Vector3 pressureSource;
@@ -749,6 +757,7 @@ namespace CostaLivre
         internal static float ProximaTentativa(float agora, float limite, int tentativa) =>
             Math.Min(agora + (tentativa == 2 ? 2f : tentativa == 3 ? 4f : 6f), Math.Max(agora, limite - 3f));
         private bool suspendeuConectado, retomandoConexao;
+        internal bool AnuncioSuspenso { get; private set; }
         private float janelaRetomada, proximaRetomada;
         private int tentativasRetomada;
         internal bool ReconectandoPorSuspensao => retomandoConexao;
@@ -765,6 +774,24 @@ namespace CostaLivre
 
         internal void SuspenderConexao(bool suspenso)
         {
+            if (Hosting)
+            {
+                if (AnuncioSuspenso == suspenso) return;
+                AnuncioSuspenso = suspenso;
+                lastListedPlayers = -1;
+                nextRoomBroadcast = 0f;
+                if (hostedPublicRoom && internetRoom != null && internetRoom.Code.Length > 0)
+                {
+                    internetRoom.UpdateListing(hostedRoomName, playerName, !suspenso,
+                        Math.Max(1, CountPlayers()), MaxPlayers, hostedPassword.Length > 0, Protocol, ModoAnunciado);
+                    if (suspenso) lastListedPlayers = -2;
+                }
+                if (suspenso) CostaFriends.SetFriendsRoom(null, null, 0, 0);
+                if (hostedPublicRoom && mpsAnuncioDoHost != null)
+                    pulsoDoHostMps = CostaMpsRooms.PulsoApos(pulsoDoHostMps, mpsAnuncioDoHost, !suspenso);
+                proximoPulsoDoHostMps = Time.realtimeSinceStartup + CostaMpsRooms.HostPulseIntervalSeconds;
+                return;
+            }
             if (suspenso)
             {
                 if (suspendeuConectado || retomandoConexao) return;
@@ -931,7 +958,7 @@ namespace CostaLivre
         internal bool SalaDeEntradaFechada { get; private set; }
         internal string Notice { get; private set; } = "";
         internal bool ReadImpact(out ImpactEvent impact) => surfaceEvents.TryDequeue(out impact);
-        internal (int Amount, Vector3 Source) Harm { get; private set; }
+        internal (int Amount,Vector3 Source,FonteDanoSala Fonte,int VidaPerdida) Harm {get;private set;}
         internal Vector3? Pressure { get; private set; }
         internal int LastHitMarker { get; private set; }
         internal bool HitMarkerKill { get; private set; }
@@ -993,8 +1020,35 @@ namespace CostaLivre
             return Convert.ToBase64String(sha.ComputeHash(dados));
         }
 
+        // A impressão é do catálogo público de modelos, não do perfil,
+        // da chave RSA ou de qualquer dado do jogador. Nunca ecoar texto cru.
+        internal static string RotuloDaFrota(string assinatura)
+        {
+            if (assinatura?.Length != 44) return "?";
+            try
+            {
+                byte[] bytes = Convert.FromBase64String(assinatura);
+                if (bytes.Length != 32 || Convert.ToBase64String(bytes) != assinatura) return "?";
+                return BitConverter.ToString(bytes, 0, 4).Replace("-", "");
+            }
+            catch (FormatException) { return "?"; }
+        }
+
         private bool FrotaCompativel(Frame frame) =>
             string.Equals(frame.frota, assinaturaDaFrota, StringComparison.Ordinal);
+
+        // O envelope já possui index: reservar 1/2 para o motivo da
+        // recusa de hello mantém o mesmo protocolo, inclusive clientes antigos.
+        private int IncompatibilidadeDeEntrada(Frame frame)
+        {
+            if (frame==null) return 0;
+            if (frame.type=="challenge")
+                return frame.protocol!=Protocol ? 2 : FrotaCompativel(frame) ? 0 : 1;
+            if (frame.type=="incompatible")
+                return frame.protocol!=Protocol ? 2 : frame.index is 1 or 2 ? frame.index : 3;
+            if (frame.type=="full" && frame.protocol!=Protocol) return 2;
+            return 0;
+        }
 
         internal CostaSession(CostaVehicle[] vehicles, CostaWorldDamage scenery = null, CostaTraffic traffic = null, CostaInteriors interiors = null)
         {
@@ -1076,6 +1130,7 @@ namespace CostaLivre
             // Um convite não comprova que a sala pode ser anunciada publicamente.
             // A confirmação chega só na mensagem de conta enviada pelo anfitrião.
             hostedPublicRoom = host && publicRoom;
+            AnuncioSuspenso = false;
             VoiceSession = host ? Guid.NewGuid().ToString("N") : "";
             idInstancia = host ? Guid.NewGuid().ToString("N") : null;
             GeracaoDaSala++;
@@ -1137,10 +1192,15 @@ namespace CostaLivre
             {
                 LoadIdentity();
             }
-            catch (Exception error) when (error is CryptographicException || error is PlatformNotSupportedException)
+            catch (Exception error) when (error is CryptographicException or FormatException or ArgumentException or
+                NotSupportedException or System.Xml.XmlException)
             {
                 Dispose();
-                status = L("Could not load the player identity.", "Não foi possível carregar a identidade do jogador.");
+                status=error is NotSupportedException
+                    ? L("Local identity provider unavailable [CL2-07]. Save kept.",
+                        "Provedor de identidade indisponível [CL2-07]. Save preservado.")
+                    : L("Local player identity is invalid [CL2-06]. Existing identity kept.",
+                        "Identidade local inválida [CL2-06]. Identidade anterior preservada.");
                 return;
             }
 
@@ -1314,14 +1374,14 @@ namespace CostaLivre
         private void TickMpsRoom()
         {
             if (mpsAnuncioDoHost != null && Hosting && connection?.Closed == false &&
-                (norayRoom?.Ended == false || internetRoom?.Ended == false) && hostedPublicRoom &&
+                (norayRoom?.Ended == false || internetRoom?.Ended == false) && hostedPublicRoom && !AnuncioSuspenso &&
                 (pulsoDoHostMps == null || pulsoDoHostMps.IsCompleted) &&
                 Time.realtimeSinceStartup >= proximoPulsoDoHostMps)
             {
                 proximoPulsoDoHostMps = Time.realtimeSinceStartup + CostaMpsRooms.HostPulseIntervalSeconds;
                 pulsoDoHostMps = CostaMpsRooms.AtualizarPulso(mpsAnuncioDoHost);
             }
-            if (requestedHost && internetRoom != null && connection != null && !mpsHostAttempted)
+            if (requestedHost && !AnuncioSuspenso && internetRoom != null && connection != null && !mpsHostAttempted)
             {
                 mpsHostAttempted = true;
                 mpsCancellation = new CancellationTokenSource();
@@ -1334,6 +1394,8 @@ namespace CostaLivre
             if (creatingMpsSession.Status == TaskStatus.RanToCompletion)
             {
                 mpsSession = mpsAnuncioDoHost = creatingMpsSession.Result;
+                if (AnuncioSuspenso && hostedPublicRoom)
+                    pulsoDoHostMps = CostaMpsRooms.PulsoApos(pulsoDoHostMps, mpsAnuncioDoHost, false);
                 proximoPulsoDoHostMps = Time.realtimeSinceStartup + CostaMpsRooms.HostPulseIntervalSeconds;
             }
             else if (mpsCancellation == null || !mpsCancellation.IsCancellationRequested)
@@ -1452,7 +1514,7 @@ namespace CostaLivre
                     status = recusada == MotivoSalaMps.Fechada
                         ? L("The room has closed or its code expired.", "A sala fechou ou o código expirou.")
                         : recusada == MotivoSalaMps.Lotada
-                            ? L("The room is full.", "A sala está cheia.")
+                            ? L("Room full [CL2-28]. Wait for a slot.","Sala cheia [CL2-28]. Aguarde uma vaga.")
                         : semRede || indisponivel
                         ? L("No network route. Check Wi-Fi or mobile data.", "Sem acesso à rede. Confira o Wi-Fi ou os dados móveis.")
                         : expirou ? L("The room did not answer in time. Try again.", "A sala demorou para responder. Tente de novo.")
@@ -1472,15 +1534,30 @@ namespace CostaLivre
             {
                 TrackNetwork(bytesRecebidos,now);
                 Frame frame = Parse(text);
-                if (Local == null && frame != null &&
-                    (frame.type == "challenge" && (frame.protocol != Protocol || !FrotaCompativel(frame)) ||
-                     frame.type == "incompatible" || frame.type == "full" && frame.protocol != Protocol))
+                int incompatibilidade=Local==null ? IncompatibilidadeDeEntrada(frame) : 0;
+                if (incompatibilidade!=0)
                 {
-                    bool frota = frame.type == "challenge" && frame.protocol == Protocol && !FrotaCompativel(frame);
                     Dispose();
-                    status = frota
-                        ? L("Vehicle catalog differs [CL2-01]. Check the host's build.", "Frota diferente [CL2-01]. Confira a build do host.")
-                        : L("Game version differs [CL2-02]. Match the host's build.", "Versão diferente [CL2-02]. Use a build do host.");
+                    status = incompatibilidade switch {
+                        1 => L($"Vehicle catalog differs [CL2-01] · Yours {RotuloDaFrota(assinaturaDaFrota)} · Host {RotuloDaFrota(frame.frota)}",
+                            $"Frota diferente [CL2-01] · Sua {RotuloDaFrota(assinaturaDaFrota)} · Host {RotuloDaFrota(frame.frota)}"),
+                        2 => L($"Game version differs [CL2-02] · Yours {Protocol} · Host {frame.protocol}",
+                            $"Versão diferente [CL2-02] · Seu jogo {Protocol} · Host {frame.protocol}"),
+                        _ => L("Room rejected the handshake [CL2-03]. Create a fresh room.", "Sala recusou a entrada [CL2-03]. Crie uma sala nova.")
+                    };
+                    return;
+                }
+                if (Local==null && frame?.protocol==Protocol && frame.type is "auth_failed" or "identity_active")
+                {
+                    bool outroDispositivo=frame.type=="identity_active";
+                    if (outroDispositivo && retomandoConexao && TentarReconectarDaSuspensao(now))
+                        return;
+                    Dispose();
+                    status=outroDispositivo
+                        ? L("This profile is already connected [CL2-05]. Close the previous session.",
+                            "Este perfil já está conectado [CL2-05]. Feche a sessão anterior.")
+                        : L("The host could not verify the profile [CL2-04]. Restart the game and try again.",
+                            "O host não conseguiu verificar o perfil [CL2-04]. Reinicie o jogo e tente novamente.");
                     return;
                 }
                 if (retomandoConexao && frame?.type == "resume_expired" && frame.protocol == Protocol)
@@ -1496,7 +1573,7 @@ namespace CostaLivre
                     if (retomandoConexao && TentarReconectarDaSuspensao(now))
                         return;
                     Dispose();
-                    status = L("The room is full.", "A sala está cheia.");
+                    status = L("Room full [CL2-28]. Wait for a slot.","Sala cheia [CL2-28]. Aguarde uma vaga.");
                     return;
                 }
                 if (Local == null && frame != null && frame.protocol == Protocol && frame.type == "challenge")
@@ -1516,7 +1593,8 @@ namespace CostaLivre
                     if (!SendIdentity(frame.challenge))
                     {
                         Dispose();
-                        status = L("Could not authenticate the session.", "Não foi possível autenticar a sessão.");
+                        status = L("Could not sign the local challenge [CL2-08]. Identity kept.",
+                            "Não foi possível assinar o desafio [CL2-08]. Identidade preservada.");
                         return;
                     }
                     // A primeira réplica KCP pode depender de retransmissões. Depois
@@ -1531,7 +1609,7 @@ namespace CostaLivre
                     explicitLeave = true;
                     Dispose();
                     PasswordRejected = true;
-                    status = L("Incorrect room password.", "Senha da sala incorreta.");
+                    status = L("Incorrect password [CL2-29]. Check with the host.","Senha incorreta [CL2-29]. Confira com o anfitrião.");
                     return;
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "squad_ping")
@@ -1613,10 +1691,13 @@ namespace CostaLivre
                 FalhaDeEntrada falha = !identitySent ? FalhaDeEntrada.Identificacao : ValidarDadosDaSala(frame);
                 if (falha == FalhaDeEntrada.Nenhuma && retomandoConexao && !voltarSemReserva && frame.id != perfilRetomada)
                     falha = FalhaDeEntrada.Retomada;
-                if (falha != FalhaDeEntrada.Nenhuma)
+                if(falha!=FalhaDeEntrada.Nenhuma)
                 {
+                    // Capture somente contagens e índice público, antes de
+                    // Dispose limpar a cena/recorte. Não exponha o pacote.
+                    string detalhe=falha==FalhaDeEntrada.Trafego?DiagnosticoTrafego(frame):MensagemDeEntrada(falha);
                     Dispose();
-                    status = MensagemDeEntrada(falha);
+                    status=detalhe;
                     return;
                 }
 
@@ -1717,7 +1798,10 @@ namespace CostaLivre
                 if (frame.harmSequence != lastHarm)
                 {
                     lastHarm = frame.harmSequence;
-                    Harm = (Mathf.Clamp(frame.harmAmount, 1, 120), frame.harmSource);
+                    if(frame.harmAmount>0)
+                        Harm=(Mathf.Clamp(frame.harmAmount,1,120),frame.harmSource,
+                            (uint)frame.harmKind<=(uint)FonteDanoSala.Combate?frame.harmKind:FonteDanoSala.Desconhecida,
+                            Mathf.Clamp(frame.harmLifeLost,0,120));
                 }
                 if (frame.pressureSequence != lastPressure)
                 {
@@ -1781,6 +1865,7 @@ namespace CostaLivre
 
             if (connection.Closed || now >= nextWatchdog)
             {
+                bool transporteFechado=connection.Closed;
                 PrepararRetomadaDeConexao(now);
                 if (TentarReconectarDaSuspensao(now))
                     return;
@@ -1831,7 +1916,9 @@ namespace CostaLivre
                     return;
                 }
                 DisposeAfterConnectionLoss();
-                status = L("Room disconnected. Join a friend or create a new room.", "A sala caiu. Entre na sala de um amigo ou crie outra.");
+                status=transporteFechado
+                    ? L("Connection closed [CL2-25]. Rejoin the room or create another.","Conexão encerrada [CL2-25]. Volte à sala ou crie outra.")
+                    : L("No valid room update [CL2-26]. Check the connection and rejoin.","Sem atualização válida da sala [CL2-26]. Confira a conexão e volte.");
                 return;
             }
 
@@ -1865,7 +1952,7 @@ namespace CostaLivre
         {
             Nenhuma = 0, Identificacao = 10, Formato = 11, Jogadores = 12, JogadorLocal = 13,
             Veiculos = 14, Ocupacao = 15, Embarcacao = 16, Interiores = 17, Lojas = 18,
-            Equipamento = 19, Pedestres = 20, Policia = 21, Evento = 22, Atividade = 23, Retomada = 24
+            Equipamento = 19, Pedestres = 20, Policia = 21, Evento = 22, Atividade = 23, Retomada = 24, Trafego = 27
         }
 
         private static string MensagemDeEntrada(FalhaDeEntrada falha) => falha switch
@@ -1885,6 +1972,7 @@ namespace CostaLivre
             FalhaDeEntrada.Evento => L("Invalid city event data [CL2-22].", "Evento da cidade inválido [CL2-22]."),
             FalhaDeEntrada.Atividade => L("Invalid co-op activity data [CL2-23].", "Atividade cooperativa inválida [CL2-23]."),
             FalhaDeEntrada.Retomada => L("The room did not restore your player slot [CL2-24].", "A sala não recuperou tua vaga [CL2-24]."),
+            FalhaDeEntrada.Trafego=>L("Invalid shared traffic data [CL2-27].","Dados do trânsito compartilhado inválidos [CL2-27]."),
             _ => ""
         };
 
@@ -1955,8 +2043,9 @@ namespace CostaLivre
                         return FalhaDeEntrada.Veiculos;
                 }
             }
-            if (!MovimentosValidos(frame) || !OcupacaoDaSalaCoerente(frame))
+            if(!MovimentosDosAssentosValidos(frame)||!OcupacaoDaSalaCoerente(frame))
                 return FalhaDeEntrada.Ocupacao;
+            if(!TrafegoValido(frame))return FalhaDeEntrada.Trafego;
             if (interiors != null && !CostaInteriors.Valid(frame.interiors))
                 return FalhaDeEntrada.Interiores;
             int siteCount = CostaRobberies.LegacySites;
@@ -1989,7 +2078,7 @@ namespace CostaLivre
                 (v.transicao == 0f || v.lado is -1 or 1);
         }
 
-        private bool MovimentosValidos(Frame frame)
+        private bool MovimentosDosAssentosValidos(Frame frame)
         {
             if (!PassageiroValido(frame.sideJob)) return false;
             for (int j = 0; j < frame.vehicles.Length; j++)
@@ -2001,18 +2090,47 @@ namespace CostaLivre
                 foreach (var pessoa in frame.players)
                     if (pessoa.vehicle == frame.vehicleIds[j] && pessoa.seatIndex == 1) return false;
             }
-            if (frame.traffic == null || frame.traffic.Length == 0) return true;
-            if (traffic?.Cars == null || frame.traffic.Length != traffic.Cars.Length ||
-                frame.traffic.Length > sceneVehicles.Length - CostaVehicle.NetworkGarageSize) return false;
-            for (int i = 0; i < frame.traffic.Length; i++)
-            {
-                var npc = frame.traffic[i];
-                if (npc == null || !PosicaoFinita(npc.position) || !CostaQuadrosDaSessao.MovimentoRepresentavel(npc.yaw, npc.speed) ||
-                    !Finite(npc.tempoRetirada) || npc.tempoRetirada < 0 || npc.tempoRetirada > 6f ||
-                    !CostaQuadrosDaSessao.EstadoVisualValido(0, npc.frente, npc.tras, 1f) ||
-                    !npc.retirado && idsRecebidos[i + CostaVehicle.NetworkGarageSize]) return false;
-            }
             return true;
+        }
+
+        private enum FalhaTrafego { Nenhuma, Capacidade, Movimento, Duplicado }
+
+        private bool TrafegoValido(Frame frame)=>EstadoDoTrafego(frame,out _)==FalhaTrafego.Nenhuma;
+
+        private FalhaTrafego EstadoDoTrafego(Frame frame,out int indice)
+        {
+            indice=-1;
+            if(frame.traffic==null||frame.traffic.Length==0)return FalhaTrafego.Nenhuma;
+            // Cars só existe quando esta instância simulou o tráfego.
+            // Valide o contrato fixo da frota, não o estado do simulador.
+            if(traffic==null||frame.traffic.Length!=traffic.CapacidadeCompartilhada||
+                frame.traffic.Length>sceneVehicles.Length-CostaVehicle.NetworkGarageSize)return FalhaTrafego.Capacidade;
+            for(int i=0;i<frame.traffic.Length;i++)
+            {
+                var npc=frame.traffic[i];
+                if(npc==null||!PosicaoFinita(npc.position)||!CostaQuadrosDaSessao.MovimentoRepresentavel(npc.yaw,npc.speed)||
+                    !Finite(npc.tempoRetirada)||npc.tempoRetirada<0||npc.tempoRetirada>6f||
+                    !CostaQuadrosDaSessao.EstadoVisualValido(0,npc.frente,npc.tras,1f))
+                {indice=i;return FalhaTrafego.Movimento;}
+                if(!npc.retirado&&idsRecebidos[i+CostaVehicle.NetworkGarageSize])
+                {indice=i;return FalhaTrafego.Duplicado;}
+            }
+            return FalhaTrafego.Nenhuma;
+        }
+
+        private string DiagnosticoTrafego(Frame frame)
+        {
+            var falha=EstadoDoTrafego(frame,out int i);
+            return falha switch
+            {
+                FalhaTrafego.Capacidade=>L($"Traffic catalog [CL2-27] · Expected {traffic?.CapacidadeCompartilhada??0}, received {frame.traffic?.Length??0}",
+                    $"Catálogo de trânsito [CL2-27] · Esperado {traffic?.CapacidadeCompartilhada??0}, recebido {frame.traffic?.Length??0}"),
+                FalhaTrafego.Movimento=>L($"Invalid traffic snapshot [CL2-27] · Slot {i+1}",
+                    $"Estado do trânsito inválido [CL2-27] · Veículo {i+1}"),
+                FalhaTrafego.Duplicado=>L($"Conflicting vehicle state [CL2-27] · Slot {i+1}",
+                    $"Estado de veículo conflitante [CL2-27] · Veículo {i+1}"),
+                _=>MensagemDeEntrada(FalhaDeEntrada.Trafego)
+            };
         }
 
         private bool TryAcceptPeer(out CostaWire wire)
@@ -2041,8 +2159,9 @@ namespace CostaLivre
             criacoesContaSala.RemoveAll(momento => momento < limite);
         }
 
-        private bool RetirarConexoesEncerradas(float now)
+        private bool RetirarConexoesEncerradas(float now,bool permitirLeituraPendente,out bool adiou)
         {
+            adiou=false;
             expiredResumes.Clear();
             foreach (var entry in disconnected)
                 if (now >= entry.Value.Expires)
@@ -2057,6 +2176,16 @@ namespace CostaLivre
                 float packetTimeout = peer.Ready ? 10f : AuthTimeout;
                 if (peer.Wire.Closed || now - peer.LastPacket > packetTimeout)
                 {
+                    // O host pode estar voltando de um quadro longo. Se havia
+                    // um pacote COMPLETO na fila de um par já autenticado,
+                    // dê apenas a leitura normal deste tick antes de expulsar.
+                    // Desafios sem autenticar, sockets fechados e spam inválido
+                    // mantêm o mesmo prazo. A segunda passada não adia nada.
+                    if(permitirLeituraPendente&&peer.Ready&&!peer.Wire.Closed&&peer.Wire.TemEntradaCompleta)
+                    {
+                        adiou=true;
+                        continue;
+                    }
                     LeaveFootball(peer, now);
                     LeaveChaosRound(peer, now);
                     if (peer.Ready)
@@ -2087,18 +2216,23 @@ namespace CostaLivre
             return left;
         }
 
-        private void RecusarEntrada(Peer peer, string motivo)
+        private void RecusarEntrada(Peer peer, string motivo, int detalhe = 0)
         {
             CostaWire canal = peer.Wire;
             peers.Remove(peer);
-            _ = canal.Reject(JsonUtility.ToJson(new Frame { type = motivo, protocol = Protocol }));
+            // O host já anuncia este hash no challenge. Repeti-lo só na
+            // recusa de catálogo facilita investigar APKs supostamente iguais.
+            _ = canal.Reject(JsonUtility.ToJson(new Frame {
+                type = motivo, protocol = Protocol, index = detalhe,
+                frota = motivo == "incompatible" && detalhe == 1 ? assinaturaDaFrota : null
+            }));
         }
 
         private void TickHost(float now, float delta, float elapsed)
         {
             // Antes de contar vagas ou validar retomadas, retire também as conexões
             // encerradas que estavam no começo da lista (processada de trás para frente).
-            bool left = RetirarConexoesEncerradas(now);
+            bool left = RetirarConexoesEncerradas(now,true,out bool adiouExpiracao);
             for (int i = 0; i < 3 && TryAcceptPeer(out var wire); i++)
             {
                 if (!CabeConexaoPendente())
@@ -2126,6 +2260,7 @@ namespace CostaLivre
             }
             finally { EncerrarLeituraDoHost(leitura.total); }
 
+            if(adiouExpiracao)left|=RetirarConexoesEncerradas(now,false,out _);
             if (left)
                 Rebalance();
             AvancarFugaPrisao(now);
@@ -2144,7 +2279,18 @@ namespace CostaLivre
             AtualizarMergulho(now, delta);
             AtualizarMesas(now, delta);
             TickChaos(now, delta);
-            if (hostedPublicRoom)
+            if (hostedPublicRoom && AnuncioSuspenso)
+            {
+                // A abertura do controle pode ter terminado depois do pause.
+                // Não deixe o anúncio inicial reaparecer enquanto suspenso.
+                if (internetRoom != null && internetRoom.Code.Length != 0 && lastListedPlayers != -2)
+                {
+                    internetRoom.UpdateListing(hostedRoomName, playerName, false, Math.Max(1, CountPlayers()),
+                        MaxPlayers, hostedPassword.Length > 0, Protocol, ModoAnunciado);
+                    lastListedPlayers = -2;
+                }
+            }
+            else if (hostedPublicRoom)
             {
                 int count = Mathf.Max(1, CountPlayers());
                 bool locked = hostedPassword.Length > 0;
@@ -2160,7 +2306,8 @@ namespace CostaLivre
                 else if (norayRoom == null && hostedTcpPort > 0 && now >= nextRoomBroadcast)
                 {
                     nextRoomBroadcast = now + 1.5f;
-                    CostaRoomBrowser.BroadcastHost(hostedRoomName, playerName, hostedTcpPort, count, MaxPlayers, Protocol, locked, ModoAnunciado);
+                    CostaRoomBrowser.BroadcastHost(hostedRoomName,playerName,hostedTcpPort,count,MaxPlayers,Protocol,
+                        locked,ModoAnunciado,idInstancia);
                 }
             }
             TickInteriors(now, delta);
@@ -2526,7 +2673,7 @@ namespace CostaLivre
                 if (!peer.Ready && message?.type == "hello" &&
                     (message.protocol != Protocol || !FrotaCompativel(message)))
                 {
-                    RecusarEntrada(peer, "incompatible");
+                    RecusarEntrada(peer, "incompatible", message.protocol!=Protocol ? 2 : 1);
                     break;
                 }
                 if (message == null || message.protocol != Protocol ||
@@ -2540,7 +2687,8 @@ namespace CostaLivre
                 {
                     if (!VerifyIdentity(peer.Challenge, message, out string resumeKey))
                     {
-                        peer.Wire.Dispose();
+                        // Não informar qual campo/assinatura falhou nem copiar identidade.
+                        RecusarEntrada(peer,"auth_failed");
                         break;
                     }
                     // Vários desafios em andamento podem disputar a última vaga.
@@ -2549,7 +2697,7 @@ namespace CostaLivre
                     if (entrada != EntradaDaSala.Livre)
                     {
                         if (entrada == EntradaDaSala.Cheia) RecusarEntrada(peer, "full");
-                        else peer.Wire.Dispose();
+                        else RecusarEntrada(peer,"identity_active");
                         break;
                     }
                     LimparLimitesDaSessao(now);
@@ -2599,6 +2747,7 @@ namespace CostaLivre
                     peer.Bag.Replace(peer.Account.networkBag);
                     peer.Weapons = peer.Account.weapons;
                     peer.Challenge = null;
+                    peer.Wire.PermitirEnvioCompacto(message.estadoCompactoKcp);
                     if (disconnected.TryGetValue(peer.ResumeKey, out var resume))
                     {
                         disconnected.Remove(peer.ResumeKey);
@@ -4018,9 +4167,14 @@ namespace CostaLivre
                 Vector3 ray = (direction + right * scatter.x + up * scatter.y).normalized;
                 DamageAlongRay(shooter, origin, ray, rules.range, rules.damage, now, melee, ref retorno);
             }
-            if (shooter.Snapshot.hitMarkerSequence != sequenciaAnterior)
-                shooter.Snapshot.hitMarkerOutcome = retorno.baixa ? ResultadoDisparo.Baixa :
-                    retorno.acerto ? ResultadoDisparo.Acerto : ResultadoDisparo.Bloqueio;
+            if(shooter.Snapshot.hitMarkerSequence!=sequenciaAnterior)
+            {
+                // Uma única decisão por ação: um acerto que ainda deixa vida
+                // não dá baixa/XP, nem um acerto posterior apaga baixa real.
+                shooter.Snapshot.hitMarkerKill=retorno.baixa;
+                shooter.Snapshot.hitMarkerOutcome=retorno.baixa?ResultadoDisparo.Baixa:
+                    retorno.acerto?ResultadoDisparo.Acerto:ResultadoDisparo.Bloqueio;
+            }
             else if (retorno.bloqueio)
                 shooter.Snapshot.blockMarkerSequence++;
         }
@@ -4128,20 +4282,17 @@ namespace CostaLivre
                 return;
             int absorbed = Mathf.Min(victim.Pose.armor, (damage + 1) / 2);
             victim.Pose.armor -= absorbed;
-            int danoEfetivo = damage - absorbed;
-            victim.Pose.health -= danoEfetivo;
+            int danoEfetivo=damage-absorbed;
+            int perdaReal=Math.Min(Math.Max(0,victim.Pose.health),Math.Max(0,danoEfetivo));
+            victim.Pose.health-=danoEfetivo;
             if (!shooter.Pose.police)
                 RaiseHeat(shooter, now, true);
             shooter.Snapshot.hitMarkerSequence++;
-            shooter.Snapshot.hitMarkerKill = victim.Pose.health <= danoEfetivo;
+            shooter.Snapshot.hitMarkerKill = victim.Pose.health <= 0;
             retorno.acerto |= danoEfetivo > 0;
             retorno.baixa |= victim.Pose.health <= 0;
             var feedback = victim.Snapshot;
-            feedback.harmAmount = Mathf.Min(120, damage - absorbed / 2 +
-                (now - victim.LastHarm < .08f ? feedback.harmAmount : 0));
-            victim.LastHarm = now;
-            feedback.harmSource = origin;
-            feedback.harmSequence++;
+            RegistrarDanoNaSala(victim,perdaReal,damage-absorbed/2,origin,FonteDanoSala.Combate,now,agrupar:true);
             BeginGesture(victim, HarborCharacter.Gesture.Impact, now, origin);
             victim.Pose.impactStrength = Mathf.Clamp01(feedback.harmAmount / 55f);
             if (victim.Pose.health <= 0)
@@ -4188,6 +4339,20 @@ namespace CostaLivre
                 peer.Snapshot.pressureSequence++;
                 peer.Snapshot.pressureSource = closest;
             }
+        }
+
+        private static void RegistrarDanoNaSala(Peer peer,int vida,int impacto,Vector3 origem,
+            FonteDanoSala fonte,float agora,bool agrupar=false)
+        {
+            if(impacto<=0)return;
+            var f=peer.Snapshot;
+            bool junto=agrupar&&f.harmKind==fonte&&agora>=peer.LastHarm&&agora-peer.LastHarm<.08f;
+            f.harmAmount=Math.Min(120,Math.Clamp(impacto,0,120)+(junto?f.harmAmount:0));
+            f.harmLifeLost=Math.Min(120,Math.Clamp(vida,0,120)+(junto?f.harmLifeLost:0));
+            f.harmKind=fonte;
+            f.harmSource=origem;
+            peer.LastHarm=agora;
+            f.harmSequence++;
         }
 
         private void BroadcastImpact(RaycastHit hit, bool broken)
@@ -4609,6 +4774,8 @@ namespace CostaLivre
                 case 22: return L("Preparing the robbery. Stay near the display.", "Preparando o roubo. Fique perto da vitrine.");
                 case 36: return L("Transaction complete.", "Transação concluída.");
                 case 37: return L("Transaction declined.", "Transação recusada.");
+                case 1090:return L("Vehicle on fire. Wait before recovery.","Veículo em chamas. Aguarde a recuperação.");
+                case 1091:return L("Wreck recovered at your garage.","Veículo destruído recuperado na garagem.");
                 case 38: return L("Bank transfer received.", "Transferência bancária recebida.");
                 case 41: return L("Bank is saving another operation. Try again.", "O banco está salvando outra operação. Tente novamente.");
                 case 40: return L("Police salary deposited.","Salário policial depositado.");
@@ -4661,9 +4828,29 @@ namespace CostaLivre
             clientIdentity = new RSACryptoServiceProvider(2048);
             const string key = "CostaResumeIdentity";
             string saved = PlayerPrefs.GetString(key, "");
-            if (saved.Length != 0)
-                clientIdentity.FromXmlString(saved);
-            else
+            if(saved.Length!=0)clientIdentity.FromXmlString(saved);
+            var publica=clientIdentity.ExportParameters(false);
+            // O protocolo aceita exatamente RSA 2048, e expoente 65537.
+            // Arquivo incompatível NÃO deve ser trocado silenciosamente:
+            // saldos/saves online dependem da identidade original.
+            if(publica.Modulus?.Length!=256||publica.Exponent?.Length!=3||
+                publica.Exponent[0]!=1||publica.Exponent[1]!=0||publica.Exponent[2]!=1)
+                throw new CryptographicException("Invalid local identity format.");
+            // PublicOnly não é confiável em todos os provedores. Confirmar
+            // que a chave privada pode ser exportada, sem guardar outra cópia.
+            var privada=clientIdentity.ExportParameters(true);
+            try
+            {
+                if(privada.D is not {Length:>0}||privada.P is not {Length:>0}||privada.Q is not {Length:>0})
+                    throw new CryptographicException("Missing local private key.");
+            }
+            finally
+            {
+                Limpar(privada.D);Limpar(privada.P);Limpar(privada.Q);
+                Limpar(privada.DP);Limpar(privada.DQ);Limpar(privada.InverseQ);
+            }
+            static void Limpar(byte[] dados){if(dados!=null)Array.Clear(dados,0,dados.Length);}
+            if(saved.Length==0)
             {
                 PlayerPrefs.SetString(key, clientIdentity.ToXmlString(true));
                 PlayerPrefs.DeleteKey("CostaResumeKey");
@@ -4686,7 +4873,8 @@ namespace CostaLivre
                 Send(new Frame
                 {
                     type = "hello", protocol = Protocol, frota = assinaturaDaFrota, name = playerName, password = clientPassword,
-                    atividadesDaSala = true, rondasUrbanas = true, temLojasExtras = true, suporteMareAlta = true,
+                    atividadesDaSala=true,rondasUrbanas=true,temLojasExtras=true,suporteMareAlta=true,
+                    estadoCompactoKcp=connection?.PermitirRecepcaoCompacta()==true,
                     encontroDoConvite = this.encontroDoConvite && !retomandoConexao,
                     id = retomandoConexao && !voltarSemReserva ? perfilRetomada : 0,
                     instanciaDaSala = retomandoConexao ? idInstancia : null,
@@ -4695,7 +4883,7 @@ namespace CostaLivre
                 });
                 return true;
             }
-            catch (Exception error) when (error is FormatException || error is CryptographicException)
+            catch (Exception error) when (error is FormatException or CryptographicException or ArgumentException or NotSupportedException)
             {
                 return false;
             }
@@ -4722,7 +4910,7 @@ namespace CostaLivre
                 key = Convert.ToBase64String(modulus);
                 return true;
             }
-            catch (Exception error) when (error is FormatException || error is CryptographicException)
+            catch (Exception error) when (error is FormatException or CryptographicException or ArgumentException or NotSupportedException)
             {
                 return false;
             }
@@ -4817,36 +5005,57 @@ namespace CostaLivre
             bancoEncerrando = null;
         }
 
-        public void Dispose() => DisposeInternal(terminando: false);
+        // O fim definitivo também pode vir por descarte direto (troca de
+        // partida, erro de cena), não apenas pelo botão Sair do menu.
+        private string instanciaLanEncerrada;
+        private void EncerrarAnuncioLan()
+        {
+            if(!Hosting||!hostedPublicRoom||internetRoom!=null||norayRoom!=null||hostedTcpPort<=0||
+                string.IsNullOrEmpty(idInstancia)||instanciaLanEncerrada==idInstancia)return;
+            instanciaLanEncerrada=idInstancia;
+            CostaRoomBrowser.BroadcastClosedLan(hostedTcpPort,Protocol,idInstancia);
+        }
+
+        public void Dispose()
+        {
+            try{EncerrarAnuncioLan();}
+            finally{DisposeInternal(terminando:false);}
+        }
 
         internal void PrepararSaidaDaSala()
         {
+            EncerrarAnuncioLan();
             internetRoom?.PrepararSaidaVoluntaria();
             EncerrarAnuncioMps();
         }
 
         internal void DisposeForShutdown()
         {
-            PrepararSaidaDaSala();
-            EsquecerSalaAnterior();
-            DisposeInternal(terminando: true);
+            try{PrepararSaidaDaSala();}
+            finally
+            {
+                EsquecerSalaAnterior();
+                DisposeInternal(terminando:true);
+            }
         }
 
         internal void EncerrarAnuncioMps()
         {
-            var host = mpsAnuncioDoHost;
-            mpsAnuncioDoHost = null;
-            pulsoDoHostMps = null;
+            var host=mpsAnuncioDoHost;
+            var ultimoPulso=pulsoDoHostMps;
+            mpsAnuncioDoHost=null;
+            pulsoDoHostMps=null;
             if (host == null) return;
             if (ReferenceEquals(mpsSession, host)) mpsSession = null;
             CostaFriends.SetFriendsRoom(null, null, 0, 0);
             CostaFriends.RetirarConvitesDaSala(CostaMpsRooms.InvitePrefix + host.Code);
-            _ = CostaMpsRooms.EncerrarAnfitriao(host);
+            _=CostaMpsRooms.EncerrarAnfitriao(host,ultimoPulso);
         }
 
         private void DisposeInternal(bool terminando)
         {
             EncerrarAnuncioMps();
+            AnuncioSuspenso = false;
             migrationAt = -1f;
             migrationRetryUntil = 0f;
             possePendente = null;

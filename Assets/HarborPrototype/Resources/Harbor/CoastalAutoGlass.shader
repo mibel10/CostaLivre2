@@ -55,19 +55,25 @@ Shader "CostaLivre/CoastalAutoGlass"
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.fog = ComputeFogFactor(output.positionCS.z);
-                float2 p = output.positionWS.xz;
-                // Santa Luz: entre duas esquinas o bloco de sacadas encobre o
-                // horizonte. Na avenida da Orla predomina o reflexo aberto do mar.
-                half praia = smoothstep(33, 63, p.x);
-                float ateCruzamento = abs(frac((p.y - 29) / 47 + .5) - .5) * 47;
-                half fachadas = smoothstep(4, 13, ateCruzamento) * (1 - praia)
-                    * (1 - smoothstep(134, 166, p.y)) * smoothstep(12, 29, p.y);
+                half carro = 1.0h - saturate(_VidroFachada);
+                output.vidro = 0;
+                // Uniforme por material: a fachada nunca consome a faixa de
+                // contexto da carroceria, que antes era calculada e zerada.
+                UNITY_BRANCH if (carro > 0.0h)
+                {
+                    float2 p = output.positionWS.xz;
+                    half praia = smoothstep(33, 63, p.x);
+                    float ateCruzamento = abs(frac((p.y - 29) / 47 + .5) - .5) * 47;
+                    half fachadas = smoothstep(4, 13, ateCruzamento) * (1 - praia)
+                        * (1 - smoothstep(134, 166, p.y)) * smoothstep(12, 29, p.y);
+                    output.vidro = half4(input.laminado.xy, praia, fachadas) * carro;
+                }
                 half curso = input.laminado.z < 0 ? _CostaJanelas.x : _CostaJanelas.y;
                 output.vao = half2(input.positionOS.z, curso * abs(input.laminado.z) * 1.04h - (1.02h - input.laminado.w));
                 // Coordenadas da própria carroceria: gotas acompanham o carro e são
                 // iguais nas duas câmeras. Nenhuma textura impressa na tela.
                 output.vidroLocal = float2(input.positionOS.x * .71 + input.positionOS.z, input.positionOS.y);
-                output.vidro = half4(input.laminado.xy, praia, fachadas) * (1 - saturate(_VidroFachada));
+
                 return output;
             }
             half4 Fragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
@@ -95,6 +101,11 @@ Shader "CostaLivre/CoastalAutoGlass"
                     horizonte = lerp(horizonte, half3(.37h,.26h,.19h), fachadaBaixa);
                     reflexo = lerp(reflexo, horizonte, .78h * (1 - abs(reflected.y)));
                     reflexo *= lerp(1.0h, .26h, night);
+                    // À noite, a faixa baixa de fachadas guarda o reflexo
+                    // morno dos comércios. Sem textura, luz nova ou opacidade
+                    // adicional na visão interna da cabine.
+                    half luzDeRua = night * fachadaBaixa * (1.0h - abs(reflected.y)) * (interno ? 0.0h : 1.0h);
+                    reflexo += half3(.072h,.045h,.024h) * luzDeRua;
                 }
                 // Faixa quente na linha da costa e cúpula fria no contraluz.
                 // No salão/menu (w = 0) permanece a paleta original da vitrine.
@@ -103,9 +114,13 @@ Shader "CostaLivre/CoastalAutoGlass"
                 // Fachadas e outros vidros não usam essa marca.
                 bool cabine = interno && input.vidro.x < -.5h;
                 half molhado = _CostaVidroCeu.w * saturate(.45h + .55h * (cabine ? normalExterna.y : normal.y));
-                half3 faixa = CostaCeuNoReflexo(reflected.y, molhado);
-                half perfil = lerp(.58h, .91h, _VidroFachada) * _CostaVidroFaixa.w;
-                reflexo = lerp(reflexo, faixa, perfil * smoothstep(-.32h, .08h, reflected.y));
+                // O showroom/capa desliga a contribuição da faixa.
+                UNITY_BRANCH if (_CostaVidroFaixa.w != 0.0h)
+                {
+                    half3 faixa = CostaCeuNoReflexo(reflected.y, molhado);
+                    half perfil = lerp(.58h, .91h, _VidroFachada) * _CostaVidroFaixa.w;
+                    reflexo = lerp(reflexo, faixa, perfil * smoothstep(-.32h, .08h, reflected.y));
+                }
                 reflexo *= 1.0h - .52h * saturate(_CostaJanelaNoite) * _VidroFachada * (1 - skyWeight);
                 UNITY_BRANCH
                 if (_CostaReflexoVidro > 0.0h)
@@ -129,13 +144,18 @@ Shader "CostaLivre/CoastalAutoGlass"
                 }
                 // Reflexo solar de borda contínua. A luz não invade a vista de
                 // dentro do carro e o halo abre antes de sumir sob a chuva.
-                half alinhamento = saturate(dot(reflected, _CostaVidroSol.xyz));
-                half brilho = smoothstep(.955h - .035h * molhado, .999h, alinhamento);
-                half3 contraluz = lerp(half3(1,.55h,.29h), half3(1,.92h,.78h), saturate(_CostaVidroSol.y * 2));
-                reflexo += contraluz * (brilho * brilho * _CostaVidroSol.w *
-                    (interno ? 0.0h : .71h) * (1.0h - .64h * input.vidro.w));
+                // O termo interno é sempre zero, e à noite a intensidade
+                // solar pode ser exatamente zero. Nenhum reflexo é removido.
+                UNITY_BRANCH if(!interno&&_CostaVidroSol.w!=0.0h)
+                {
+                    half alinhamento=saturate(dot(reflected,_CostaVidroSol.xyz));
+                    half brilho=smoothstep(.955h-.035h*molhado,.999h,alinhamento);
+                    half3 contraluz=lerp(half3(1,.55h,.29h),half3(1,.92h,.78h),saturate(_CostaVidroSol.y*2));
+                    reflexo+=contraluz*(brilho*brilho*_CostaVidroSol.w*.71h*(1.0h-.64h*input.vidro.w));
+                }
                 half abrigo = CostaAbrigoDaGaleria(input.positionWS);
-                reflexo = lerp(reflexo, CostaTetoDaGaleria(reflected), abrigo);
+                UNITY_BRANCH if (abrigo > 0.0h)
+                    reflexo = lerp(reflexo, CostaTetoDaGaleria(reflected), abrigo);
                 half reflectivity = saturate(lerp(.13h, .08h, _VidroFachada) +
                     fresnel * lerp(.67h, .77h, _VidroFachada) * _Smoothness);
                 // Fachadas têm vidro mais espesso; o para-brisa permanece legível de frente.
@@ -151,7 +171,11 @@ Shader "CostaLivre/CoastalAutoGlass"
                 if (input.vidro.x > .5h)
                 {
                     half vinco = 1.0h - smoothstep(.03h, .20h, abs(input.vidro.y - .27h));
+                    // A borda cerâmica recebe um filete frio em ângulo
+                    // rasante, sem clarear a faixa nem alterar os vãos.
                     half3 laminado = lerp(half3(.014h,.052h,.055h), reflexo, .09h + .25h * vinco);
+                    half brilhoDoFilete=vinco*fresnel*(interno?0.12h:1.0h);
+                    laminado+=half3(.018h,.065h,.074h)*brilhoDoFilete;
                     return half4(MixFog(laminado, input.fog), .82h);
                 }
                 // A chuva dispersa o reflexo por dentro do vidro. Preserve a

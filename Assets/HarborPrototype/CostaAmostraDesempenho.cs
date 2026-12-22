@@ -13,6 +13,7 @@ namespace CostaLivre
         internal struct Intervalo
         {
             public int amostras, dobroDoOrcamento, acima50ms, acima100ms;
+            public int dentroDoAlvo,dentroDe60;
             public double tempoMs;
             public float picoMs;
 
@@ -21,11 +22,32 @@ namespace CostaLivre
                 amostras++;
                 tempoMs += ms;
                 if (ms > picoMs) picoMs = ms;
-                if (ms >= 2000f / fps) dobroDoOrcamento++;
+                // Contagem real por quadro; não confundir média de 60
+                // com todos os quadros chegando em 16,7 ms.
+                if(fps>0)
+                {
+                    float limite=1000f/fps;
+                    if(ms<=limite)dentroDoAlvo++;
+                    if(ms>=limite*2f)dobroDoOrcamento++;
+                }
+                if(ms<=1000f/60f)dentroDe60++;
                 if (ms >= 50f) acima50ms++;
                 if (ms >= 100f) acima100ms++;
             }
         }
+
+        internal static double PercentualNoOrcamento(int dentro,int total)=>
+            total>0&&dentro>=0&&dentro<=total?100d*dentro/total:-1d;
+
+        internal static bool ParcialExportavel(int n, Intervalo medicao) =>
+            n > 0 && n <= Capacidade && n == medicao.amostras &&
+            double.IsFinite(medicao.tempoMs) && medicao.tempoMs > 0d &&
+            float.IsFinite(medicao.picoMs) && medicao.picoMs > 0f;
+
+        // A janela corresponde ao segundo em que cada quadro COMEÇOU;
+        // um engasgo de três segundos continua sendo um quadro, não três.
+        internal static double FpsDaJanela(Intervalo i)=>
+            i.amostras>0&&double.IsFinite(i.tempoMs)&&i.tempoMs>0d?1000d*i.amostras/i.tempoMs:-1d;
 
         // Relógio absoluto do início de cada quadro. Não acumula erro de
         // float nem corta um travamento longo pelo limite do tempo de física.

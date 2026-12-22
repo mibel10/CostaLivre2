@@ -148,11 +148,16 @@ namespace CostaLivre
             internal int Voltas => pista.Voltas;
             internal int Total => pista.Pontos.Count;
             internal float Tempo { get; private set; }
-            internal Ponto Alvo => pista.Pontos[indice];
-            internal Corrida(Pista modelo)
+            internal readonly bool Invertida;
+            // Com voltas fechadas, o ponto 0 continua sendo largada e
+            // chegada. Em trajeto aberto, a antiga chegada vira a largada.
+            internal Ponto Alvo => pista.Pontos[!Invertida ? indice : Voltas == 1 ? Total - 1 - indice : (Total - indice) % Total];
+
+            internal Corrida(Pista modelo, bool invertida = false)
             {
                 if (modelo == null || !modelo.Jogavel) throw new ArgumentException("Pista incompleta", nameof(modelo));
                 pista = modelo.Copiar();
+                Invertida = invertida;
             }
 
             internal void PausarAmostra() => amostra = false;

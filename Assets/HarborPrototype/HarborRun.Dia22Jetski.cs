@@ -26,8 +26,15 @@ namespace CostaLivre
             var branco = new Color(.91f, .92f, .85f);
             void Parte(string nome, Vector3 pos, Vector3 escala, Color cor) =>
                 harbor.Part(modeloDoJet, PrimitiveType.Cube, nome, pos, escala, cor);
-            Parte("Casco", new(0,.31f,0), new(1.02f,.37f,2.28f), casco);
-            Parte("Proa", new(0,.35f,.96f), new(.72f,.33f,.62f), branco);
+            // Perfil afilado e chanfrado no mesmo envelope do modelo antigo.
+            // As duas malhas substituem os dois blocos, sem peças/colisores novos.
+            harbor.FinishedModel(modeloDoJet,"Casco",casco,HarborBlockout.Finish.Standard,
+                new(-1.14f,.46f,.15f,.46f),new(-.76f,.51f,.125f,.48f),
+                new(.35f,.48f,.14f,.48f),new(.95f,.36f,.19f,.50f),
+                new(1.27f,.08f,.28f,.47f));
+            harbor.FinishedModel(modeloDoJet,"Proa",branco,HarborBlockout.Finish.Standard,
+                new(.55f,.28f,.47f,.51f),new(.95f,.24f,.49f,.515f),
+                new(1.25f,.04f,.455f,.495f));
             Parte("Rabeta", new(0,.26f,-1.1f), new(.92f,.27f,.30f), preto);
             Parte("Assento", new(0,.58f,-.20f), new(.56f,.20f,1.10f), preto);
             Parte("Console", new(0,.73f,.52f), new(.30f,.35f,.26f), casco);
@@ -51,7 +58,7 @@ namespace CostaLivre
 
         private void MostrarJet()
         {
-            if (modeloDoJet == null) return;
+            if(modeloDoJet==null){poseJet.Invalidar();return;}
             if (jetNaIlhaLivre && (!MesmoDonoDoPasseioJet || JetEmRede || secondPlayer != null))
             {
                 EncerrarJet();
@@ -59,11 +66,14 @@ namespace CostaLivre
             }
             // O barco permanece visível e estacionado; o jet tem seu próprio estado.
             bool disponivel = !JetEmRede && secondPlayer == null;
-            if (modeloDoJet.gameObject.activeSelf != disponivel)
+            if(modeloDoJet.gameObject.activeSelf!=disponivel)
+            {
+                poseJet.Invalidar();
                 modeloDoJet.gameObject.SetActive(disponivel);
-            if (!disponivel) return;
-            modeloDoJet.position = jetSolo.pos + (usandoJet ? Vector3.zero : Vector3.back * 1.35f);
-            modeloDoJet.rotation = Quaternion.Euler(0, jetSolo.rumo, 0);
+            }
+            if(!disponivel)return;
+            AplicarPoseDaEmbarcacao(modeloDoJet,jetSolo.pos+(usandoJet?Vector3.zero:Vector3.back*1.35f),
+                jetSolo.rumo,ref poseJet);
         }
 
         private bool MesmoDonoDoPasseioJet => contaDoPasseioJet != null &&
@@ -84,7 +94,7 @@ namespace CostaLivre
         private string AvisoDoJet(string usar, Vector3 pos)
         {
             if (session == null || JetEmRede || secondPlayer != null || usandoJet || car != null ||
-                !PodeFazerServico21 || EstouNaLancha || Mergulhando || !grounded) return "";
+                !PodeFazerServico21 || !LazerExclusivoDisponivel() || BecoAtivo || EventoSantaLuzAtivo || EstouNaLancha || Mergulhando || !grounded) return "";
             return EntradaDoJet(pos) switch
             {
                 CostaJetPasseio.Entrada.Passeio => textoConducao.Acao(usar,L("Jet ski · Free ride","Jet ski · Passeio livre")),
@@ -99,7 +109,7 @@ namespace CostaLivre
         private bool UsarJet()
         {
             if (session == null || JetEmRede || secondPlayer != null || car != null || vehicleMotion.Active ||
-                Mergulhando || !grounded || usandoJet || EstouNaLancha || !PodeFazerServico21) return false;
+                Mergulhando || !grounded || usandoJet || EstouNaLancha || !PodeFazerServico21 || !LazerExclusivoDisponivel() || BecoAtivo || EventoSantaLuzAtivo) return false;
             var entrada = EntradaDoJet(player.transform.position);
             if (entrada == CostaJetPasseio.Entrada.Nenhuma) return false;
             bool retornando = entrada == CostaJetPasseio.Entrada.Retomar;

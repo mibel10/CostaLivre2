@@ -237,9 +237,9 @@ namespace CostaLivre
         private void DesenharUltimoFrete()
         {
             DrawServiceFrame(L("THE LAST DELIVERY OF THE NIGHT", "O ÚLTIMO FRETE DA NOITE"), 260);
-            GUI.Label(new Rect(22, 55, 566, 54), CostaVozFrete.Convite.Texto);
-            GUI.Label(new Rect(22, 82, 566, 30), L("Get the mixing desk to the crane on the pier.",
-                "Leve a mesa de som até o guindaste do píer."));
+            menu.GaragemTexto(new Rect(22, 53, 566, 27), CostaVozFrete.Convite.Texto);
+            menu.GaragemTexto(new Rect(22, 83, 566, 28), L("Get the mixing desk to the crane on the pier.",
+                "Leve a mesa de som até o guindaste do píer."), destaque: true);
             if (CostaUi.Button(new Rect(22, 118, 276, 42), L("Take the avenue", "Ir pela avenida"), serviceButton))
                 IniciarUltimoFrete(0);
             if (CostaUi.Button(new Rect(307, 118, 276, 42), L("Take the market shortcut", "Ir pelo atalho do mercado"), serviceButton))

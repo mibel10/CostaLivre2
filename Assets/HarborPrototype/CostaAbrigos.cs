@@ -94,11 +94,13 @@ namespace CostaLivre
         private static readonly int ChuvaLocal = Shader.PropertyToID("_CostaChuvaLocal");
 
         // Cintura e teto dos perfis CLV1 (meia largura, altura, coluna de trás e da frente).
-        internal static void AbrigarCabine(Material material, CostaVehicle carro)
+        internal static void AbrigarCabine(Material material, CostaVehicle carro,
+            ref CostaClimaVisual.ValorVisual<Vector4> baseMemo, ref CostaClimaVisual.ValorVisual<Vector4> tetoMemo,
+            ref CostaClimaVisual.ValorVisual<Matrix4x4> matrizMemo)
         {
             if (carro == null || carro.IsBike)
             {
-                material.SetVector(CabineDaChuva, Vector4.zero);
+                if (baseMemo.Mudou(Vector4.zero)) material.SetVector(CabineDaChuva, Vector4.zero);
                 return;
             }
             (Vector4 baseDoVidro, Vector4 teto) = carro.style switch
@@ -117,9 +119,10 @@ namespace CostaLivre
                 _ when carro.IsSportsBody => (new Vector4(.95f,.80f,-1.64f,1.11f), new Vector4(.61f,1.25f,-.78f,.16f)),
                 _ => (new Vector4(.94f,.94f,-1.54f,1.105f), new Vector4(.70f,1.458f,-.91f,.255f))
             };
-            material.SetMatrix(ChuvaLocal, carro.shell.worldToLocalMatrix);
-            material.SetVector(CabineDaChuva, baseDoVidro);
-            material.SetVector(TetoDaChuva, teto);
+            Matrix4x4 matriz = carro.shell.worldToLocalMatrix;
+            if (matrizMemo.Mudou(matriz)) material.SetMatrix(ChuvaLocal, matriz);
+            if (baseMemo.Mudou(baseDoVidro)) material.SetVector(CabineDaChuva, baseDoVidro);
+            if (tetoMemo.Mudou(teto)) material.SetVector(TetoDaChuva, teto);
         }
     }
 }

@@ -32,6 +32,9 @@ namespace CostaLivre
         private readonly AudioSource chuvaNaRua;
         private readonly AudioLowPassFilter filtroDaChuva;
         private readonly AudioLowPassFilter[] ambientFilters;
+        private readonly CostaAudioMix.FiltroLocal[] estadoDosFiltros = new CostaAudioMix.FiltroLocal[2];
+        private CostaAudioMix.FiltroLocal estadoDaChuva;
+        private bool zonaCalculada;
         private readonly CostaSpatialAudio.Voice siren;
         private readonly CostaSpatialAudio.Voice conversa;
         private readonly Motor[] motors;
@@ -167,13 +170,14 @@ namespace CostaLivre
         {
             float abafamento = Mathf.Max(saudeCritica, clausura);
             float corte = Mathf.Lerp(20000f, 2450f, abafamento);
-            foreach (AudioLowPassFilter filter in ambientFilters)
+            for (int i = 0; i < ambientFilters.Length; i++)
             {
-                float atual = filter.cutoffFrequency;
-                float alvo = Mathf.Lerp(atual, corte, blend);
-                if (Mathf.Abs(atual - alvo) > 1f) filter.cutoffFrequency = alvo;
-                bool filtrar = abafamento > .025f || alvo < 19400f;
-                if (filter.enabled != filtrar) filter.enabled = filtrar;
+                AudioLowPassFilter filter = ambientFilters[i];
+                ref var estado = ref estadoDosFiltros[i];
+                if (!estado.Valido) estado.Ler(filter.cutoffFrequency, filter.enabled);
+                int mudancas = estado.Rua(corte, abafamento, blend);
+                if ((mudancas & 1) != 0) filter.cutoffFrequency = estado.Corte;
+                if ((mudancas & 2) != 0) filter.enabled = estado.Ligado;
             }
         }
 
@@ -191,15 +195,20 @@ namespace CostaLivre
             // Geographic targets are sampled at 8 Hz; all audible levels keep fading each frame.
             if (now >= proximaAmostraDaZona || (player - ultimaZona).sqrMagnitude > 12f * 12f)
             {
-                ultimaZona = player;
                 proximaAmostraDaZona = now + .125f;
-                margem = AguaMaisProxima(player);
-                alvosDosBairros = ZonasDaRua(player, margem);
+                if (!zonaCalculada || !ultimaZona.Equals(player))
+                {
+                    zonaCalculada = true;
+                    ultimaZona = player;
+                    margem = AguaMaisProxima(player);
+                    alvosDosBairros = ZonasDaRua(player, margem);
+                    alvoDaRua = CityDensity(player);
+                    var regiao = CostaSomDeConducao.Bairro(player.z, CostaCity.Districts[0].Center,
+                        CostaCity.Districts[1].Center, CostaCity.Districts[2].Center);
+                    assinaturaDesejada = new Vector2(regiao.Vento, regiao.Rua);
+                }
+                // Ouvinte imóvel ainda percebe a passagem de hora e a chuva.
                 paisagem.Amostrar(player, margem, night, rain, now);
-                alvoDaRua = CityDensity(player);
-                var regiao = CostaSomDeConducao.Bairro(player.z, CostaCity.Districts[0].Center,
-                    CostaCity.Districts[1].Center, CostaCity.Districts[2].Center);
-                assinaturaDesejada = new Vector2(regiao.Vento, regiao.Rua);
             }
             float transicaoRegional = 1f - Mathf.Exp(-2.8f * dt);
             bairros = Vector3.Lerp(bairros, alvosDosBairros, transicaoRegional);
@@ -595,24 +604,29 @@ namespace CostaLivre
                 gain *= 1f + (afinacao.Presenca - 1f) * .29f * speed;
             }
             motor.Pitch = Mathf.Lerp(motor.Pitch, rotacao, blend);
-            if (keep && !motor.Voice.Playing)
+            bool tocando=motor.Voice.Playing;
+            if (keep && !tocando)
             {
                 AudioClip clip = AmostraDeMotor(car);
-                if (clip != null && clip.loadState == AudioDataLoadState.Loaded)
+                if (clip != null)
                 {
                     // A gravação pode chegar depois da seleção de tráfego:
                     // só abrir o ganho depois que a voz realmente começar.
                     motor.Gain = gain = 0f;
                     motor.Voice.Play(clip, point, 0f, 3.5f, 45, 144, motor.Pitch, true, space,
                         CostaAudioMix.Canal.Veiculos);
+                    // Só a tentativa de abrir uma voz pode alterar o estado
+                    // durante este trecho. Releia após Play, inclusive se falhar.
+                    tocando=motor.Voice.Playing;
                 }
             }
-            if (motor.Voice.Playing)
+            if (tocando)
             {
                 ouvinte ??= space.Listener;
-                motor.Voice.AtenuarPeloAr(Mathf.InverseLerp(8f, 45f, Vector3.Distance(point, ouvinte.Value)) * .72f);
+                float distanciaDoAr=keep&&ouvinte.Value.Equals(jogador)?distancia:Vector3.Distance(point,ouvinte.Value);
+                motor.Voice.AtenuarPeloAr(Mathf.InverseLerp(8f, 45f, distanciaDoAr) * .72f);
                 motor.Voice.Move(point, gain, motor.Pitch);
-                motor.Voice.Update(space, blend, .18f);
+                motor.Voice.AtualizarAtiva(space, blend, .18f,Time.unscaledTime);
             }
         }
 
@@ -728,6 +742,9 @@ namespace CostaLivre
                 PararCamada(wind);
                 PararCamada(streets);
                 PararCamada(chuvaNaRua);
+                for (int i=0; i<estadoDosFiltros.Length; i++) estadoDosFiltros[i].Invalidar();
+                estadoDaChuva.Invalidar();
+                zonaCalculada = false;
             }
             else
             {
@@ -771,16 +788,10 @@ namespace CostaLivre
             float corte = Mathf.Lerp(15200f, cabine ? 1250f : 3200f, abrigo);
             corte = Mathf.Lerp(corte, 1550f, space.Enclosure);
             bool ativo = chuvaNaRua.isPlaying || nivel * presenca > .003f;
-            bool ligado = filtroDaChuva.enabled;
-            if (ativo && ligado)
-            {
-                float anterior = filtroDaChuva.cutoffFrequency;
-                float novo = Mathf.Lerp(anterior, corte, blend);
-                if (novo != anterior) filtroDaChuva.cutoffFrequency = novo;
-            }
-            else if (ativo)
-                filtroDaChuva.cutoffFrequency = corte;
-            if (ligado != ativo) filtroDaChuva.enabled = ativo;
+            if (!estadoDaChuva.Valido) estadoDaChuva.Ler(filtroDaChuva.cutoffFrequency, filtroDaChuva.enabled);
+            int mudancas = estadoDaChuva.Chuva(ativo, corte, blend);
+            if ((mudancas & 1) != 0) filtroDaChuva.cutoffFrequency = estadoDaChuva.Corte;
+            if ((mudancas & 2) != 0) filtroDaChuva.enabled = estadoDaChuva.Ligado;
             MixBed(chuvaNaRua, clip, presenca * nivel, blend);
         }
 

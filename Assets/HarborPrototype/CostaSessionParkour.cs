@@ -230,13 +230,14 @@ namespace CostaLivre
         private static bool FiniteDirection(Vector3 point, float limit = 1.15f) =>
             Finite(point.x) && Finite(point.y) && Finite(point.z) && point.sqrMagnitude < limit * limit;
 
-        private void ApplyFallDamage(Peer peer, int damage, float now)
+        private void ApplyFallDamage(Peer peer,int damage,float now,
+            FonteDanoSala fonte=FonteDanoSala.Queda,Vector3? origem=null)
         {
-            Avatar avatar = peer.Pose;
-            avatar.health -= damage;
-            peer.Snapshot.harmAmount = damage;
-            peer.Snapshot.harmSource = avatar.pos;
-            peer.Snapshot.harmSequence++;
+            Avatar avatar=peer.Pose;
+            if(damage<=0||avatar.health<=0)return;
+            int perda=System.Math.Min(avatar.health,damage);
+            avatar.health-=damage;
+            RegistrarDanoNaSala(peer,perda,damage,origem??avatar.pos,fonte,now);
             if (avatar.health > 0)
                 return;
             FailCampaignAuthority(peer);

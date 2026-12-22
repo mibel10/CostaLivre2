@@ -74,4 +74,26 @@ foreach (int erros in new[] { 0, 2, 3 })
     c.Avancar(3600f);
     Ok(c.Estado == Carrilhao.Fase.Ouvindo && c.NotaAcesa == -1, "travada não come a melodia");
 }
+
+// O modo livre não avança frases nem gera recompensas; pode ser encerrado
+// e voltar ao desafio original sem saldo, erros ou partitura residual.
+for (uint rodada = 0; rodada < 2048; rodada++)
+{
+    Carrilhao c = default;
+    c.IniciarLivre();
+    Ok(c.Ativo && c.PodeTocar && c.Estado == Carrilhao.Fase.Livre, "entrada livre");
+    for (int i = 0; i < 32; i++)
+    {
+        int tecla = (int)((rodada + (uint)i) % 6u) - 1;
+        var resp = c.Tocar(tecla);
+        Ok(resp == (tecla >= 0 && tecla < 4 ? Carrilhao.Resposta.Acertou : Carrilhao.Resposta.Ignorou), "toque livre");
+        c.Avancar(i % 2 == 0 ? 0.25f : float.NaN);
+        Ok(c.Estado == Carrilhao.Fase.Livre && c.NotaAcesa == -1 && c.Erros == 0 && c.Posicao == 0, "estado livre invariável");
+        Ok(c.Premio == 0 && !c.Creditar(_ => throw new Exception("pagamento indevido")), "sem recompensa");
+    }
+    c.Parar();
+    Ok(!c.Ativo && !c.PodeTocar, "sai do modo livre");
+    c.Iniciar(rodada);
+    Ok(c.Estado == Carrilhao.Fase.Ouvindo && c.Frase == 1, "desafio após modo livre");
+}
 Console.WriteLine($"{testes:N0} verificações do Carrilhão da Brisa passaram.");

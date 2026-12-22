@@ -315,6 +315,57 @@ namespace CostaLivre
             finally { pasta.Delete(true); }
         }
 
+        private static void TestarPostaisPersistentes()
+        {
+            var pasta = Directory.CreateTempSubdirectory("cl2-postais-");
+            try
+            {
+                string caminho = Path.Combine(pasta.FullName, "solo.json");
+                var livro = new CostaLedger(caminho);
+                var conta = livro.Get("solo");
+                livro.MigrateSolo(conta, 0, 0, 0, new int[CostaBag.Catalog.Length]);
+                var visitante = livro.Get("visitante");
+                int saldo = conta.cash;
+                bool? resultado = null;
+                Verificar(!livro.IniciarRegistroPostais(visitante, 1, _ => { }), "não grava perfil online");
+                Verificar(!livro.IniciarRegistroPostais(conta, 256, _ => { }), "máscara inválida");
+                Verificar(livro.IniciarRegistroPostais(conta, 1, sucesso => resultado = sucesso), "início assíncrono");
+                Verificar(conta.postaisFoto == 0 && resultado == null, "não confirma antes de concluir gravação");
+                Verificar(!livro.IniciarRegistroPostais(conta, 2, _ => { }), "sem gravações concorrentes");
+                livro.FinishBank(true);
+                Verificar(resultado == true && conta.postaisFoto == 1 && conta.cash == saldo, "confirma álbum sem prêmio");
+                var reaberto = new CostaLedger(caminho);
+                var salvo = reaberto.Get("solo");
+                Verificar(salvo.postaisFoto == 1 && salvo.cash == saldo, "postal sobrevive a reabertura");
+                Verificar(reaberto.IniciarRegistroPostais(salvo, 6, null), "acrescenta postais");
+                reaberto.FinishBank(true);
+                Verificar(salvo.postaisFoto == 7, "mantém os carimbos anteriores");
+                Verificar(reaberto.IniciarRegistroPostais(salvo, 128, null), "novo postal do final da coleção");
+                reaberto.FinishBank(true);
+                Verificar(salvo.postaisFoto == 135, "cartões originais e novos coexistem");
+                var falha = new CostaLedger(caminho, _ => false);
+                var antes = falha.Get("solo");
+                resultado = null;
+                Verificar(falha.IniciarRegistroPostais(antes, 8, sucesso => resultado = sucesso), "falha simulada no disco");
+                falha.FinishBank(true);
+                Verificar(resultado == false && antes.postaisFoto == 135, "falha não confirma postal");
+                Verificar(!falha.IniciarRegistroPostais(antes, 8, null), "publicação indeterminada bloqueia novo write");
+                Verificar(new CostaLedger(caminho).Get("solo").postaisFoto == 135, "save anterior intacto");
+                Verificar(new CostaLedger(Path.Combine(pasta.FullName, "outro.json")).Get("solo").postaisFoto == 0,
+                    "outro slot não herda postais");
+                var danificado = new CostaLedger(Path.Combine(pasta.FullName,"danificado.json"));
+                var perfil = danificado.Get("solo");
+                danificado.MigrateSolo(perfil,0,0,0,new int[CostaBag.Catalog.Length]);
+                perfil.postaisFoto = -1;
+                Verificar(danificado.IniciarRegistroPostais(perfil,128,null),"álbum inválido ainda admite uma foto legítima");
+                danificado.FinishBank(true);
+                Verificar(perfil.postaisFoto==128 && new CostaLedger(Path.Combine(pasta.FullName,"danificado.json")).Get("solo").postaisFoto==128,
+                    "máscara negativa não inventa outros postais");
+
+            }
+            finally { pasta.Delete(true); }
+        }
+
         private static void TestarCatalogoDeGaragem()
         {
             var catalogo = CostaDealership.Catalog;

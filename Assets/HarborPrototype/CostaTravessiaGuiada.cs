@@ -6,16 +6,19 @@ namespace CostaLivre
     {
         internal const float Preparar = .64f, Navegar = 9.10f, Duracao = Preparar + Navegar;
         internal enum Resultado { Nenhum, Navegando, Atracou, Assumiu }
-        private float x0, z0, x1, z1, rumo0, variacaoRumo, distancia, tempo;
+        private float x0, z0, x1, z1, rumo0, variacaoRumo, rumoFinal, distancia, tempo;
         private bool lemeArmado;
 
         internal bool Ativa { get; private set; }
+        internal bool Panoramica { get; private set; }
+        internal float TempoDeNavegacao => Panoramica ? 15.5f : Navegar;
+        internal float Restante => Math.Max(0f, Preparar + TempoDeNavegacao - tempo);
         internal float X { get; private set; }
         internal float Z { get; private set; }
         internal float Rumo { get; private set; }
         internal float Velocidade { get; private set; }
 
-        internal bool Iniciar(float inicioX, float inicioZ, float fimX, float fimZ, float rumo)
+        internal bool Iniciar(float inicioX, float inicioZ, float fimX, float fimZ, float rumo, bool panoramica = false)
         {
             this = default;
             if (!float.IsFinite(inicioX) || !float.IsFinite(inicioZ) ||
@@ -27,9 +30,11 @@ namespace CostaLivre
             rumo0 = Giro(rumo);
             float alvo = MathF.Atan2(dx, dz) * (180f / MathF.PI);
             variacaoRumo = Giro(alvo - rumo0 + 180f) - 180f;
+            rumoFinal = Giro(rumo0 + variacaoRumo * Suave(1f));
             x0 = X = inicioX; z0 = Z = inicioZ;
             x1 = fimX; z1 = fimZ;
             Rumo = rumo0;
+            Panoramica = panoramica;
             Ativa = true;
             return true;
         }
@@ -49,9 +54,10 @@ namespace CostaLivre
                 Ativa = false;
                 return Resultado.Assumiu;
             }
-            tempo = Math.Min(Duracao, tempo + Math.Min(.10f, dt));
-            Rumo = Giro(rumo0 + variacaoRumo * Suave(Math.Clamp(tempo / Preparar, 0f, 1f)));
-            if (tempo >= Duracao)
+            float navegar = TempoDeNavegacao, total = Preparar + navegar;
+            tempo = Math.Min(total, tempo + Math.Min(.10f, dt));
+            Rumo = tempo >= Preparar ? rumoFinal : Giro(rumo0 + variacaoRumo * Suave(Math.Clamp(tempo / Preparar, 0f, 1f)));
+            if (tempo >= total)
             {
                 X = x1;
                 Z = z1;
@@ -60,10 +66,10 @@ namespace CostaLivre
                 return Resultado.Atracou;
             }
 
-            float u = Math.Clamp((tempo - Preparar) / Navegar, 0f, 1f), s = Suave(u);
+            float u = Math.Clamp((tempo - Preparar) / navegar, 0f, 1f), s = Suave(u);
             X = x0 + (x1 - x0) * s;
             Z = z0 + (z1 - z0) * s;
-            Velocidade = distancia * (6f * u * (1f - u)) / Navegar;
+            Velocidade = distancia * (6f * u * (1f - u)) / navegar;
             return Resultado.Navegando;
         }
 

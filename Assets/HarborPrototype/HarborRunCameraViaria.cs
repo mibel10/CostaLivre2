@@ -233,7 +233,12 @@ namespace CostaLivre
                     CostaText.L("Chase camera", "Câmera externa"));
             }
             else if (trocaOmbro)
+            {
                 shoulderSide = cameraAPe.Trocar(Time.unscaledTime, shoulderSide);
+                if (car == null && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando && !usandoJet)
+                    ShowWorldNotice(shoulderSide > 0f ? CostaText.L("Camera · Right shoulder", "Câmera · Ombro direito")
+                        : CostaText.L("Camera · Left shoulder", "Câmera · Ombro esquerdo"));
+            }
         }
 
         private void EnquadrarCabine(CostaVehicle veiculo, bool livre, ref Vector3 posicao,

@@ -22,6 +22,7 @@ namespace CostaLivre
             internal string FechadoEn, FechadoPt;
             internal CostaSantaLuzAgenda.FaseDeComercio? FaseDaPlaca;
             internal bool PlacaPt;
+            internal CostaSantaLuzAgenda.FasePorHora Horario;
         }
 
         private readonly Venue[] venues = new Venue[6];
@@ -62,12 +63,31 @@ namespace CostaLivre
         {
             this.root = root;
             this.art = art;
-            Add(0, CostaCity.Hotel, "Hotel directory", "Guia do hotel", -.9f, 2.9f);
-            Add(1, CostaCity.Jeweler, "Jewellery catalogue", "Catálogo da joalheria", .9f, 2.5f);
-            Add(2, CostaCity.Museum, "Exhibition guide", "Guia da exposição", -.85f, 3.5f);
-            Add(3, CostaCity.Electronics, "Stock terminal", "Terminal de estoque", -.9f, 2.8f);
-            Add(4, CostaCity.Station, "Public information", "Informações ao público", -.9f, 2.65f);
-            Add(5, new Vector3(-113, 0, 67), "Café menu", "Cardápio do café", .85f, 1.9f);
+        }
+
+        private bool iniciouPreparacao, preparacaoConcluida;
+        internal System.Collections.Generic.IEnumerable<float> PrepararEmFatias()
+        {
+            if(preparacaoConcluida) yield break;
+            if(iniciouPreparacao) throw new System.InvalidOperationException("Preparação dos estabelecimentos interrompida.");
+            iniciouPreparacao=true;
+            bool leve=Application.isMobilePlatform || CostaHudLayout.Atual==CostaHudLayout.Plataforma.Xbox;
+            var fatia=new CostaWorldBuildSlice(leve);
+            for(int i=0;i<venues.Length;i++)
+            {
+                switch(i)
+                {
+                    case 0: Add(0,CostaCity.Hotel,"Hotel directory","Guia do hotel",-.9f,2.9f);break;
+                    case 1: Add(1,CostaCity.Jeweler,"Jewellery catalogue","Catálogo da joalheria",.9f,2.5f);break;
+                    case 2: Add(2,CostaCity.Museum,"Exhibition guide","Guia da exposição",-.85f,3.5f);break;
+                    case 3: Add(3,CostaCity.Electronics,"Stock terminal","Terminal de estoque",-.9f,2.8f);break;
+                    case 4: Add(4,CostaCity.Station,"Public information","Informações ao público",-.9f,2.65f);break;
+                    case 5: Add(5,new Vector3(-113,0,67),"Café menu","Cardápio do café",.85f,1.9f);break;
+                }
+                if(leve || fatia.Exhausted || i==venues.Length-1)
+                { yield return (i+1f)/venues.Length; fatia.BeginFrame(); }
+            }
+            preparacaoConcluida=true;
         }
 
         private void Add(int index, Vector3 entry, string en, string pt, float side, float depth)
@@ -90,7 +110,8 @@ namespace CostaLivre
             lamp.range = 7f;
             lamp.spotAngle = 91;
             lamp.innerSpotAngle = 65;
-            lamp.color = new Color(1f, .80f, .60f);
+            var cor=CostaSantaLuzAgenda.CorDePendente(index);
+            lamp.color=new Color(cor.R,cor.G,cor.B);
             lamp.shadows = LightShadows.None;
 
             Vector3 clerkStart = kiosk + new Vector3(-.46f, .03f, .90f);
@@ -215,7 +236,7 @@ namespace CostaLivre
             {
                 Venue local = venues[i];
                 if (local.Plan != null &&
-                    CostaSantaLuzAgenda.Comercio(hour, local.Plan.Opens, local.Plan.Closes) is
+                    local.Horario.Ler(hour, local.Plan.Opens, local.Plan.Closes) is
                         CostaSantaLuzAgenda.FaseDeComercio.Fechado or CostaSantaLuzAgenda.FaseDeComercio.Fechando)
                     continue;
                 Vector3 ponto = local.Threshold + deslocamento;
@@ -257,7 +278,7 @@ namespace CostaLivre
                 float distSqr = Mathf.Min(d1, d2);
                 bool nearby = distSqr < 42 * 42;
                 var plan = venue.Plan;
-                var fase = CostaSantaLuzAgenda.Comercio(hour, plan?.Opens ?? 0, plan?.Closes ?? 0);
+                var fase=venue.Horario.Ler(hour,plan?.Opens??0,plan?.Closes??0);
                 float open = fase != CostaSantaLuzAgenda.FaseDeComercio.Fechado ? 1f : 0f;
                 if (rethink)
                 {

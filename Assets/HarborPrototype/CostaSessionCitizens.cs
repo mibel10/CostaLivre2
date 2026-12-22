@@ -61,7 +61,7 @@ namespace CostaLivre
                 sequenciaDosCidadaos = 0;
                 cidadaosDaSessao.SetMode(CostaCitizenSimulationMode.Host, epocaDosCidadaos);
             }
-            return quadroDosCidadaos = cidadaosDaSessao.CaptureSnapshot(++sequenciaDosCidadaos, now);
+            return quadroDosCidadaos=cidadaosDaSessao.CaptureSnapshot(++sequenciaDosCidadaos,now,quadroDosCidadaos);
         }
 
         private void ApplyCitizens(CostaCitizenFrame frame)

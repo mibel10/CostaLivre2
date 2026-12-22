@@ -54,4 +54,32 @@ namespace CostaLivre
             return Resultado.Concluiu;
         }
     }
+    // Recorde local, sem exigir tempo para receber os carimbos ou o prêmio.
+    // O cronômetro só corre quando há controle real; não usa relógio do sistema.
+    internal struct CostaCronometroDoMorro
+    {
+        internal bool Ativo {get;private set;}
+        private bool invalido;
+        internal double Tempo {get;private set;}
+        internal double Melhor {get;private set;}
+        internal bool Marcando=>Ativo&&!invalido;
+        internal bool Registravel=>Marcando&&Tempo>=1d&&Tempo<=10800d;
+        internal bool NovoRecorde=>Registravel&&(Melhor<=0d||Tempo<Melhor);
+
+        internal void Iniciar(){Ativo=true;invalido=false;Tempo=0d;}
+        internal void Cancelar(){Ativo=false;invalido=false;Tempo=0d;}
+        internal void Avancar(double delta,bool livre)
+        {
+            if(!Ativo||!livre||delta==0d)return;
+            if(!double.IsFinite(delta)||delta<0d||delta>2d){invalido=true;return;}
+            Tempo+=delta;
+            if(Tempo>10800d)invalido=true;
+        }
+        internal bool Confirmar()
+        {
+            bool recorde=NovoRecorde;
+            if(recorde)Melhor=Tempo;
+            Cancelar();return recorde;
+        }
+    }
 }

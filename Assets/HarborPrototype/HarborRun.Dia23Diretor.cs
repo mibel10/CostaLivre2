@@ -56,6 +56,7 @@ namespace CostaLivre
 
         private void AlternarDiretor23()
         {
+            timerDaFoto.Cancelar();
             diretor23 = !diretor23;
             if (diretor23) photoHelp = false;
             else
@@ -179,9 +180,11 @@ namespace CostaLivre
 
         private void IniciarCapturaDiretor23()
         {
-            if (photoCapturePending || !photoActive) return;
+            if(photoCapturePending||!photoActive||!isActiveAndEnabled||!IsSinglePlayer||
+                !Application.isFocused||aplicativoSuspenso||pausedForFocus||!fotoPendente.Iniciar())return;
             photoCapturePending = photoFramePending = true;
-            StartCoroutine(CapturePhotoFrame());
+            quadroDaFoto = StartCoroutine(CapturePhotoFrame());
+            if (quadroDaFoto == null) CancelarQuadroDaFoto();
         }
 
         private Rect PainelDiretor23(Rect area)
@@ -206,6 +209,16 @@ namespace CostaLivre
             }
             Rect area = Screen.safeArea;
             Rect painel = PainelDiretor23(area);
+            bool donoMoverVivo = false, donoOlharVivo = false;
+            foreach (var dedo in Touchscreen.current.touches)
+            {
+                if (!dedo.press.isPressed || dedo.press.wasPressedThisFrame) continue;
+                int id = dedo.touchId.ReadValue();
+                donoMoverVivo |= id == dedoMover23;
+                donoOlharVivo |= id == dedoOlhar23;
+            }
+            if (!donoMoverVivo) dedoMover23 = -1;
+            if (!donoOlharVivo) dedoOlhar23 = -1;
             bool moveVivo = false, olhaVivo = false;
             foreach (var dedo in Touchscreen.current.touches)
             {
@@ -213,8 +226,11 @@ namespace CostaLivre
                 int id = dedo.touchId.ReadValue();
                 Vector2 pos = dedo.position.ReadValue();
                 // Os dedos dos botões nunca viram um gesto de altura ao serem arrastados.
-                if (!diretor23 && AcaoNaFaixaFoto23(area, CostaTouch.ScreenPoint(dedo.startPosition.ReadValue())) >= 0)
-                    continue;
+                Vector2 inicioToque=CostaTouch.ScreenPoint(dedo.startPosition.ReadValue());
+                if(!diretor23&&(AcaoNaFaixaFoto23(area,inicioToque)>=0||
+                    BotaoAbrirDiretor23(area).Contains(inicioToque)||
+                    ExisteBotaoEstiloFoto(area)&&BotaoEstiloFoto(area).Contains(inicioToque)||
+                    ExisteBotaoTimerDaFoto(area)&&BotaoTimerDaFoto(area).Contains(inicioToque)))continue;
                 if (dedo.press.wasPressedThisFrame &&
                     !painel.Contains(new Vector2(pos.x, Screen.height - pos.y)) &&
                     pos.y < area.yMax - 130f && pos.y > area.yMin + 56f)
@@ -240,6 +256,12 @@ namespace CostaLivre
 
         private static Rect BotaoAbrirDiretor23(Rect area) =>
             new(area.xMax - 138f, Screen.height - area.yMax + 12f, 126f, 40f);
+        private static bool ExisteBotaoEstiloFoto(Rect area)=>area.width>=290f&&area.height>=180f;
+        private static bool ExisteBotaoTimerDaFoto(Rect area)=>area.width>=430f&&area.height>=180f;
+        private static Rect BotaoTimerDaFoto(Rect area)=>
+            new(area.xMin+12f,Screen.height-area.yMax+12f,126f,40f);
+        private static Rect BotaoEstiloFoto(Rect area)=>
+            new(area.xMax-270f,Screen.height-area.yMax+12f,126f,40f);
 
         private static Rect BotaoDiretor23(Rect p, int i)
         {
@@ -254,10 +276,10 @@ namespace CostaLivre
                 Screen.height - area.yMin - 48f, largura, 38f);
         }
 
-        private static int BotoesDaFaixaFoto23(Rect faixa) => faixa.width >= 230f ? 5 : 4;
+        private static int BotoesDaFaixaFoto23(Rect faixa) => faixa.width >= 360f ? 6 : faixa.width >= 230f ? 5 : 4;
 
         private static int ComandoDaFaixaFoto23(int indice, int botoes) =>
-            botoes == 4 && indice == 3 ? 4 : indice;
+            botoes == 4 && indice == 3 ? 4 : botoes == 6 && indice >= 4 ? (indice == 4 ? 5 : 4) : indice;
 
         private static Rect BotaoDaFaixaFoto23(Rect faixa, int indice)
         {
@@ -291,13 +313,17 @@ namespace CostaLivre
                         PickPhotoSubject(view.position, view.rotation);
                     }
                     break;
-                case 1: photoGrid = !photoGrid; break;
-                case 2: IniciarCapturaDiretor23(); break;
+                case 1: AlternarGradeDaFoto(); break;
+                case 2:
+                    if(timerDaFoto.Ativo)AlternarTimerDaFoto();
+                    else IniciarCapturaDiretor23();
+                    break;
                 case 3:
                     Quaternion rotacao = followCamera.transform.rotation;
                     AlternarOrbitaDaFoto(ref rotacao);
                     break;
                 case 4: EndPhotoMode(); break;
+                case 5: ReporEnquadramentoDaFoto(); break;
                 default: return false;
             }
             return true;
@@ -314,6 +340,10 @@ namespace CostaLivre
                 Vector2 pos = CostaTouch.ScreenPoint(dedo.position.ReadValue());
                 if (!diretor23)
                 {
+                    if(ExisteBotaoTimerDaFoto(area)&&BotaoTimerDaFoto(area).Contains(pos))
+                    {AlternarTimerDaFoto();return true;}
+                    if(ExisteBotaoEstiloFoto(area)&&BotaoEstiloFoto(area).Contains(pos))
+                    {AlternarEstiloFoto();return true;}
                     if (BotaoAbrirDiretor23(area).Contains(pos))
                     {
                         AlternarDiretor23();
@@ -345,25 +375,63 @@ namespace CostaLivre
             }
         }
 
+        private GUIStyle estiloBotaoDaFoto,estiloAtivoDaFoto;
+        private GUISkin skinBotaoDaFoto;
+        // A faixa mobile é só apresentação; os toques são validados em
+        // Update. Fundo explícito evita a placa branca de skins padrão.
+        private void DesenharPlacaFoto(Rect area,string texto,bool ativa=false)
+        {
+            if(Event.current.type!=EventType.Repaint||area.width<=0||area.height<=0)return;
+            if(estiloBotaoDaFoto==null||!ReferenceEquals(skinBotaoDaFoto,GUI.skin))
+            {
+                skinBotaoDaFoto=GUI.skin;
+                estiloBotaoDaFoto=new GUIStyle(GUI.skin.label)
+                {
+                    fontSize=14,alignment=TextAnchor.MiddleCenter,wordWrap=true,
+                    clipping=TextClipping.Clip,padding=new RectOffset(4,4,0,0)
+                };
+                estiloBotaoDaFoto.normal.textColor=Color.white;
+                estiloAtivoDaFoto=new GUIStyle(estiloBotaoDaFoto);
+                estiloAtivoDaFoto.normal.textColor=new Color(.035f,.065f,.085f);
+            }
+            Color cor=GUI.color,conteudo=GUI.contentColor;
+            try
+            {
+                GUI.color=GUI.contentColor=Color.white;
+                bool contraste=CostaTvSettings.ContrasteNaTv;
+                Color fundo=ativa?(contraste?Color.white:new Color(.34f,.86f,.79f,.96f)):
+                    contraste?Color.black:new Color(.035f,.09f,.13f,.92f);
+                GUI.DrawTexture(area,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,fundo,0,5f);
+                GUI.Label(area,texto,ativa?estiloAtivoDaFoto:estiloBotaoDaFoto);
+            }
+            finally{GUI.color=cor;GUI.contentColor=conteudo;}
+        }
+
         private void DesenharDiretor23()
         {
             if (photoFramePending) return;
             Rect area = Screen.safeArea;
             if (CostaTouch.Available && !diretor23)
             {
-                GUI.Box(BotaoAbrirDiretor23(area), L("Director", "Diretor"));
+                DesenharPlacaFoto(BotaoAbrirDiretor23(area),L("Director","Diretor"));
+                if(ExisteBotaoTimerDaFoto(area))
+                    DesenharPlacaFoto(BotaoTimerDaFoto(area),timerDaFoto.Ativo?L("Cancel 3s","Cancelar 3s"):L("Timer 3s","Foto em 3s"),timerDaFoto.Ativo);
+                if(ExisteBotaoEstiloFoto(area))
+                    DesenharPlacaFoto(BotaoEstiloFoto(area),L("Style: ","Estilo: ")+CostaFotografia.NomeDoEstilo(estiloFoto,Portuguese),estiloFoto!=CostaFotografia.Estilo.Natural);
                 Rect faixa = FaixaFoto23(area);
                 int botoes = BotoesDaFaixaFoto23(faixa);
                 if (area.height >= 180f && faixa.width >= 184f)
                     for (int i = 0; i < botoes; i++)
-                        GUI.Box(BotaoDaFaixaFoto23(faixa, i), ComandoDaFaixaFoto23(i, botoes) switch
+                        DesenharPlacaFoto(BotaoDaFaixaFoto23(faixa,i),ComandoDaFaixaFoto23(i,botoes) switch
                         {
                             0 => L("Focus", "Foco"),
                             1 => L("Grid", "Grade"),
                             2 => L("Shot", "Foto"),
                             3 => L("Orbit", "Órbita"),
-                            _ => L("Exit", "Sair")
-                        });
+                            5 => L("Reset", "Repor"),
+                            _=>L("Exit","Sair")
+                        },ComandoDaFaixaFoto23(i,botoes)==1&&photoGrid!=CostaFotografia.Grade.Nenhuma||
+                            ComandoDaFaixaFoto23(i,botoes)==3&&photoOrbit);
                 return;
             }
             if (!diretor23) return;

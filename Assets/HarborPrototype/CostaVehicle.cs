@@ -41,7 +41,30 @@ namespace CostaLivre
         private float wheelVisualAngle;
         private readonly Transform[] doors = new Transform[2];
         private readonly float[] doorUpdated = new float[2];
+        private int portasParaFechar;
         private CostaAberturaDaPorta portaEsquerda, portaDireita;
+        private Transform[] pincasDaReserva;
+        private (Vector3 Centro, Quaternion Direcao, bool Valida)[] poseDasPincas;
+        private Quaternion estercoDasPincas = Quaternion.identity;
+
+        private struct PoseDaRoda
+        {
+            internal Vector3 Posicao;
+            internal Quaternion Rotacao;
+
+            internal void Aplicar(Transform roda, Vector3? posicao, Quaternion? rotacao)
+            {
+                bool p = posicao.HasValue && !Posicao.Equals(posicao.Value);
+                bool r = rotacao.HasValue && !Rotacao.Equals(rotacao.Value);
+                if (p && r) roda.SetLocalPositionAndRotation(posicao.Value, rotacao.Value);
+                else if (p) roda.localPosition = posicao.Value;
+                else if (r) roda.localRotation = rotacao.Value;
+                if (p) Posicao = posicao.Value;
+                if (r) Rotacao = rotacao.Value;
+            }
+        }
+        private readonly PoseDaRoda[] posesDasRodas;
+
         private readonly Vector3[] wheelRest;
         private readonly RaycastHit[] contacts = new RaycastHit[6];
         private readonly Transform frontPanel;
@@ -58,9 +81,11 @@ namespace CostaLivre
         private readonly float[] wheelSpin;
         internal bool Drifting { get; private set; }
         internal bool RiscandoAoFrear { get; private set; }
-        private enum GrupoVisual : byte { Outro, Vidro, Farol, Lanterna }
-        private readonly (Renderer Peca, bool Traseira)[] runningLights;
+        private enum GrupoVisual : byte { Outro, Vidro, Farol, Lanterna, FileteFrontal, FileteTraseiro }
+        private readonly (Renderer Peca, bool Traseira, float Lateral, bool Filete)[] runningLights;
         private readonly MaterialPropertyBlock lampProperties = new();
+        private CostaLuzDetalhe.RoteamentoDeLentes caminhoDasLentes;
+        private readonly int lampEmissionId = Shader.PropertyToID("_EmissionColor");
         private int lampsLevel = -1;
         internal float Grip { get; set; } = 1;
         private Collider apoioDePneu;
@@ -173,9 +198,43 @@ namespace CostaLivre
         internal float Slip => Mathf.Abs(slip);
         internal Vector2 Damage => new(frontDamage, rearDamage);
         internal float Speed => Mathf.Abs(speed);
+        internal Vector3 DimensoesNaVaga => collisionSize;
+        internal Vector2 AvariaAtual =>new(frontDamage,rearDamage);
         internal float SignedSpeed => speed;
         internal float DirecaoAtual => steeringInput;
         internal float BodyLength => collisionSize.z;
+        // Três raios curtos reutilizam o buffer físico. A informação é
+        // aproximada; não altera colisões, velocidade ou controle.
+        internal (float Distancia,bool Confiavel) ObstaculoDeManobra(int lado)
+        {
+            if (lado is not (-1 or 1) || Root==null) return (float.PositiveInfinity,false);
+            Vector3 tras = lado < 0 ? -Root.forward : Root.forward;
+            tras.y = 0f;
+            if (tras.sqrMagnitude < .6f) return (float.PositiveInfinity,false);
+            tras.Normalize();
+            Vector3 transversal = Vector3.Cross(Vector3.up, tras);
+            Vector3 meio = Root.position + tras * (collisionSize.z * .5f + .02f) +
+                Vector3.up * Mathf.Min(.66f, collisionSize.y * .5f);
+            float minimo = float.PositiveInfinity;
+            for (int i = -1; i <= 1; i++)
+            {
+                int n = Physics.RaycastNonAlloc(meio + transversal * (i * collisionSize.x * .33f), tras,
+                    contacts, 2.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                // Unity não garante que os hits mais próximos cabem em um
+                // buffer cheio. Não exibir uma folga falsa ou tocar um aviso
+                // de distância inventada quando a leitura foi truncada.
+                if(n>=contacts.Length)return (float.PositiveInfinity,false);
+                for (int j = 0; j < n; j++)
+                {
+                    var hit = contacts[j];
+                    if (hit.collider == null || hit.collider.transform.IsChildOf(Root) ||
+                        Mathf.Abs(hit.normal.y) > .7f) continue;
+                    minimo = Mathf.Min(minimo, hit.distance + .02f);
+                }
+            }
+            return (minimo,true);
+        }
+
         internal Collider ColisorDaCarroceria => body;
         internal Vector3 CentroDeColisao => body.center;
         internal Quaternion RotacaoDeColisao => body.transform.rotation;
@@ -323,8 +382,12 @@ namespace CostaLivre
             pontoDoPiso = new Vector3[wheels.Length];
             contatoDeRoda = new Collider[wheels.Length];
             decliveDoPiso = new Vector3[wheels.Length];
+            posesDasRodas = new PoseDaRoda[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
+            {
                 wheelRest[i] = wheels[i].localPosition;
+                posesDasRodas[i] = new PoseDaRoda { Posicao = wheelRest[i], Rotacao = wheels[i].localRotation };
+            }
             float width = IsBike ? .26f : style is Style.Vertice or Style.Arraia ? 1.60f : style == Style.Voluta ? 1.28f : 1.48f;
             float nose = IsBike ? 1.02f : BespokeSuper ? 2.13f : 2.18f;
             float frontHeight = IsBike ? .54f : BespokeSuper ? .33f : .38f;
@@ -372,7 +435,7 @@ namespace CostaLivre
             if (preview && art.PacoteHdAtivo) DefinirEsculturaHd(art, true);
         }
 
-        private (Renderer Peca, bool Traseira)[] CatalogarPecas(bool preview)
+        private (Renderer Peca, bool Traseira, float Lateral, bool Filete)[] CatalogarPecas(bool preview)
         {
             // A leitura de Object.name atravessa o limite nativo. Todas as
             // classificações usam o mesmo nome, sem manter as strings na frota.
@@ -395,9 +458,15 @@ namespace CostaLivre
                 }
                 else if (nome is "Mirror" or "Planar mirror glass")
                     RegistrarRetrovisor(peca, nome);
-                else if (nome is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp")
+                else if (nome is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp" or "DRL" or "Rear LED")
                 {
-                    grupos[i] = nome is "Tail light" or "Tail lamp" ? GrupoVisual.Lanterna : GrupoVisual.Farol;
+                    grupos[i] = nome switch
+                    {
+                        "DRL" => GrupoVisual.FileteFrontal,
+                        "Rear LED" => GrupoVisual.FileteTraseiro,
+                        "Tail light" or "Tail lamp" => GrupoVisual.Lanterna,
+                        _ => GrupoVisual.Farol
+                    };
                     luzes++;
                 }
 
@@ -409,13 +478,15 @@ namespace CostaLivre
             // Tamanho exato sem listas auxiliares. Preserve a ordem da hierarquia:
             // o primeiro vidro define o material e as sombras do trânsito.
             glassRenderers = vidros == 0 ? System.Array.Empty<Renderer>() : new Renderer[vidros];
-            var farois = luzes == 0 ? System.Array.Empty<(Renderer, bool)>() : new (Renderer, bool)[luzes];
+            var farois = luzes == 0 ? System.Array.Empty<(Renderer, bool, float, bool)>() : new (Renderer, bool, float, bool)[luzes];
             int v = 0, l = 0;
             for (int i = 0; i < pecas.Length; i++)
             {
                 if (grupos[i] == GrupoVisual.Vidro) glassRenderers[v++] = pecas[i];
-                else if (grupos[i] is GrupoVisual.Farol or GrupoVisual.Lanterna)
-                    farois[l++] = (pecas[i], grupos[i] == GrupoVisual.Lanterna);
+                else if (grupos[i] is GrupoVisual.Farol or GrupoVisual.Lanterna or GrupoVisual.FileteFrontal or GrupoVisual.FileteTraseiro)
+                    farois[l++] = (pecas[i], grupos[i] is GrupoVisual.Lanterna or GrupoVisual.FileteTraseiro,
+                        pecas[i].transform.localPosition.x,
+                        grupos[i] is GrupoVisual.FileteFrontal or GrupoVisual.FileteTraseiro);
             }
             return farois;
         }
@@ -484,7 +555,11 @@ namespace CostaLivre
                     wheels[count++] = wheel;
                     Part(art, wheel, PrimitiveType.Cylinder, "Tire", Vector3.zero, new(0.70f, 0.14f, 0.70f), rubber, 90);
                     if (detailed)
-                        BuildWheelDetails(art, wheel, side, HasTrackHardware);
+                    {
+                        pincasDaReserva ??= new Transform[wheels.Length];
+                        poseDasPincas ??= new (Vector3, Quaternion, bool)[wheels.Length];
+                        pincasDaReserva[count - 1] = BuildWheelDetails(art, wheel, side, HasTrackHardware);
+                    }
                     else
                         Part(art, wheel, PrimitiveType.Cylinder, "Alloy rim", new(side * 0.146f, 0, 0),
                         new(0.42f, 0.018f, 0.42f), new Color(0.51f, 0.53f, 0.54f), 90);
@@ -621,6 +696,7 @@ namespace CostaLivre
         private Renderer luzPainel;
         private Vector3 inicioDoIndicador;
         private float cursoDoIndicador, faseLimpador;
+        private CostaConducao.RitmoLimpador ritmoLimpador;
         private float fracaoNoPainel = -1f;
         private Vector3 EspelhoInterno => Servico21(style) ? PivoServico21(style) + new Vector3(.55f, .45f, .24f) : style == Style.Kombi ? new(0, 1.71f, 1.77f) :
             style == Style.Duna || style == Style.Serra ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
@@ -678,8 +754,7 @@ namespace CostaLivre
         {
             if (limpador == null)
                 return;
-            bool ativo = chuva > .06f && (GlassMask & 1) == 0 && !Wrecked;
-            float fase = ativo ? Mathf.Repeat(faseLimpador + Time.deltaTime * (3f + chuva * 6f), 2f * Mathf.PI) : 0f;
+            float fase = ritmoLimpador.Avancar(chuva, Time.deltaTime, (GlassMask & 1) == 0 && !Wrecked);
             // O painel é filho da cabine. Só as poses locais mudam aqui, inclusive
             // o primeiro repouso e o retorno da palheta ao parar de chover.
             if (fase != faseLimpador || fracaoNoPainel < 0f)
@@ -766,7 +841,7 @@ namespace CostaLivre
             pipe.localRotation = Quaternion.Euler(90, 0, 0);
         }
 
-        private static void BuildWheelDetails(HarborBlockout art, Transform wheel, int side, bool track)
+        private static Transform BuildWheelDetails(HarborBlockout art, Transform wheel, int side, bool track)
         {
             Color alloy = new(.51f, .54f, .57f);
             Part(art, wheel, PrimitiveType.Cylinder, "Brake rotor", new(side * .13f, 0, 0),
@@ -780,9 +855,9 @@ namespace CostaLivre
                 var spoke = Part(art, wheel, PrimitiveType.Cube, "Alloy spoke", center, new(.021f, .19f, .027f), alloy);
                 spoke.transform.localRotation = rotation;
             }
-            Part(art, wheel.parent, PrimitiveType.Cube, "Brake caliper",
+            return Part(art, wheel.parent, PrimitiveType.Cube, "Brake caliper",
                 wheel.localPosition + new Vector3(side * .148f, .10f, -.12f), new(.034f, .12f, .075f),
-                track ? new Color(.79f, .08f, .05f) : new Color(.22f, .24f, .26f));
+                track ? new Color(.79f, .08f, .05f) : new Color(.22f, .24f, .26f)).transform;
         }
 
         private void BuildSuperBody(HarborBlockout art, Color paint, Color glass, HarborBlockout.Finish vidro)
@@ -903,6 +978,7 @@ namespace CostaLivre
             door.localRotation = style == Style.Arraia
                 ? Quaternion.Euler(64f * open, -side * 18f * Mathf.SmoothStep(0f,1f,open), 0f)
                 : Quaternion.Euler(0f, -side * 62f * open, 0f);
+            portasParaFechar |= 1 << DoorIndex(side);
             RecolherJanela(DoorIndex(side), open);
         }
 
@@ -915,14 +991,29 @@ namespace CostaLivre
 
         internal void CloseIdleDoors()
         {
+            if (portasParaFechar == 0) return; // As dobradiças nascem fechadas; PoseDoor marca as usadas.
             for (int i = 0; i < doors.Length; i++)
-                if (doors[i] != null && Time.unscaledTime - doorUpdated[i] > 0.08f
-                    && doors[i].localRotation != Quaternion.identity)
+            {
+                int bit = 1 << i;
+                if ((portasParaFechar & bit) == 0) continue;
+                Transform door = doors[i];
+                if (door == null)
                 {
-                    doors[i].localRotation = Quaternion.RotateTowards(doors[i].localRotation, Quaternion.identity,
-                        300f * Time.unscaledDeltaTime);
-                    RecolherJanela(i, Quaternion.Angle(doors[i].localRotation, Quaternion.identity) / 62f);
+                    portasParaFechar &= ~bit;
+                    continue;
                 }
+                if (!(Time.unscaledTime - doorUpdated[i] > .08f)) continue;
+                Quaternion anterior = door.localRotation;
+                if (anterior == Quaternion.identity)
+                {
+                    portasParaFechar &= ~bit;
+                    continue;
+                }
+                door.localRotation = Quaternion.RotateTowards(anterior, Quaternion.identity, 300f * Time.unscaledDeltaTime);
+                Quaternion aplicada = door.localRotation; // Mantém a leitura pós-normalização do Transform da Unity.
+                RecolherJanela(i, Quaternion.Angle(aplicada, Quaternion.identity) / 62f);
+                if (aplicada == Quaternion.identity) portasParaFechar &= ~bit;
+            }
         }
 
         internal bool TryBoard(Vector3 from, Vector3 position, Quaternion rotation, out int side, out Vector3 step)
@@ -1016,6 +1107,7 @@ namespace CostaLivre
         internal float TopSpeed => SpeedForBuild(appliedBuild);
         internal float Acceleration => AccelerationForBuild(appliedBuild);
         private float SpeedForBuild(long build) => topSpeed * CostaBuildTuning.Gearbox(build);
+        internal float VelocidadeDaPrevia(long build)=>SpeedForBuild(build)*3.6f;
         private float AccelerationForBuild(long build) => engine * CostaBuildTuning.Engine(build);
 
         // Valores de referência em piso seco, sem dano nem nitro, usando a física de condução.
@@ -1228,12 +1320,14 @@ namespace CostaLivre
             pitImpulso = default;
             NitroCharge = 1;
             ResetCombat();
+            ritmoLimpador = default;
+            AtualizarPainel(0f);
             SetDamage(Vector2.zero);
             npcReactionsCache.Clear();
             RestaurarSuspensao();
             System.Array.Clear(wheelSpin, 0, wheelSpin.Length);
             for (int i = 0; i < wheels.Length; i++)
-                wheels[i].localRotation = Quaternion.identity;
+                posesDasRodas[i].Aplicar(wheels[i], null, Quaternion.identity);
             AjustarAtritoDePiso(null, 0f, 0f);
             Root.SetPositionAndRotation(posicao, Quaternion.Euler(0, homeYaw, 0));
             FollowPresentation();
@@ -1244,6 +1338,7 @@ namespace CostaLivre
             foreach (Transform door in doors)
                 if (door != null)
                     door.localRotation = Quaternion.identity;
+            portasParaFechar = 0;
         }
 
         // O resgate de missão não repara danos nem repõe combustível/nitro.
@@ -1383,7 +1478,7 @@ namespace CostaLivre
 
         internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false,
             float elapsed = -1f, float nitroMultiplier = 1f, bool predicaoDeRede = false, bool acrobacias = false,
-            CostaCondicaoVeicular.Estado condicao = default)
+            CostaCondicaoVeicular.Estado condicao = default, int limitePasseio = 0)
         {
             PercorreuNoDrive = false;
             DriveObstacle = null;
@@ -1405,7 +1500,8 @@ namespace CostaLivre
                 ImpactSpeed = ImpactNormalSpeed = 0f;
                 float fatia = dt / passos;
                 bool plano = PassoDeConducao(input, braking, nitro, infiniteNitro, fatia, nitroMultiplier,
-                    acrobacias, predicaoDeRede, condicao, out float turno, out float aceleracao, out bool orientar, out bool amostrarPlano);
+                    acrobacias, predicaoDeRede, condicao, predicaoDeRede?0:limitePasseio,
+                    out float turno, out float aceleracao, out bool orientar, out bool amostrarPlano);
                 moveu |= plano;
                 bool vertical = acrobacias && SimularAcrobacias(input.x, fatia);
                 if (vertical) PercorreuNoDrive = moveu = true;
@@ -1431,7 +1527,7 @@ namespace CostaLivre
 
         private bool PassoDeConducao(Vector2 input, bool braking, bool nitro, bool infiniteNitro,
             float dt, float nitroMultiplier, bool acrobacias, bool predicaoDeRede, CostaCondicaoVeicular.Estado condicao,
-            out float turnoVisual, out float aceleracaoVisual, out bool orientarRodas, out bool amostrarPlano)
+            int limitePasseio, out float turnoVisual, out float aceleracaoVisual, out bool orientarRodas, out bool amostrarPlano)
         {
             turnoVisual = aceleracaoVisual = 0f;
             orientarRodas = true;
@@ -1463,6 +1559,8 @@ namespace CostaLivre
             }
             AtualizarContatoDosEixos(dt);
             float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor * condicao.Velocidade;
+            if(limitePasseio!=0&&!braking)
+                input.y=CostaControlesHud.PedalDePasseio(input.y,effectiveTop,limitePasseio,boosting);
             int nivelTurbo = condicao.TemNitro ? CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) : 0;
             turbina.Avancar(nivelTurbo, speed, effectiveTop, input.y, braking, dt);
             float respostaDoMotor = input.y > 0f && speed >= 0f ? EntregaDoMotor(nivelTurbo, turbina.Pressao) : 1f;
@@ -2046,9 +2144,12 @@ namespace CostaLivre
                 new Vector3(1f - .12f * traseira, 1f - .09f * traseira, 1f + .29f * traseira));
         }
 
-        internal void SetRunningLights(float night)
+        internal static int NivelDasLuzes(float night)=>Mathf.RoundToInt(CostaClimaVisual.Unidade(night)*16);
+
+        internal void SetRunningLights(float night)=>SetRunningLightsLevel(NivelDasLuzes(night));
+
+        internal void SetRunningLightsLevel(int level)
         {
-            int level = Mathf.RoundToInt(night * 16);
             if (level == lampsLevel)
                 return;
             lampsLevel = level;
@@ -2056,7 +2157,15 @@ namespace CostaLivre
             AtualizarFarois();
         }
 
-        private int nivelFreio, nivelDaChave;
+        private int nivelFreio, nivelDaChave, nivelDaParada;
+
+        internal void DefinirLuzDeParada(int nivel)
+        {
+            nivel = Mathf.Clamp(nivel, 0, 3);
+            if (nivelDaParada == nivel) return;
+            nivelDaParada = nivel;
+            AtualizarFarois();
+        }
 
         internal void DefinirLuzDaChave(int nivel)
         {
@@ -2068,7 +2177,8 @@ namespace CostaLivre
 
         internal void IluminarFreio(float intensidade)
         {
-            int nivel = Mathf.RoundToInt(intensidade * 8f);
+            int nivel = Mathf.RoundToInt(CostaFluxoViario.LimitarBrilhoFreio(intensidade,
+                CostaTvSettings.ReduzirClaroes) * 8f);
             if (nivel == nivelFreio) return;
             nivelFreio = nivel;
             AtualizarFarois(soTraseiras: true);
@@ -2077,21 +2187,24 @@ namespace CostaLivre
         private void AtualizarFarois(bool soTraseiras = false)
         {
             Color farol = soTraseiras ? default : CostaLuzDetalhe.TomDoFarol(NivelDoFarol).Emissao;
-            foreach (var (renderer, tras) in runningLights)
+            if (caminhoDasLentes.DeveEnviarOriginais())
             {
-                if (soTraseiras && !tras) continue;
-                renderer.GetPropertyBlock(lampProperties);
-                AplicarLuzNaLente(lampProperties, renderer.transform, tras, farol);
-                renderer.SetPropertyBlock(lampProperties);
-                lampProperties.Clear();
+                foreach (var (renderer, tras, lateral, filete) in runningLights)
+                {
+                    if (soTraseiras && !tras || renderer == null) continue;
+                    renderer.GetPropertyBlock(lampProperties);
+                    AplicarLuzNaLente(lampProperties, lateral, tras, farol, filete);
+                    renderer.SetPropertyBlock(lampProperties);
+                    lampProperties.Clear();
+                }
             }
             EsculturaFarois(soTraseiras, farol);
         }
 
-        private void AplicarLuzNaLente(MaterialPropertyBlock bloco, Transform lente, bool tras, Color farol)
+        private void AplicarLuzNaLente(MaterialPropertyBlock bloco, float lateral, bool tras, Color farol, bool filete = false)
         {
             float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
-                tras ? ladoTraseiro : ladoFrontal, lente.localPosition.x);
+                tras ? ladoTraseiro : ladoFrontal, lateral);
             Color cor = tras ? new Color(.90f,.06f,.025f) : farol;
             Color luz = cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao);
             // A segunda intensidade é visível também de dia. A mesma avaria
@@ -2101,7 +2214,9 @@ namespace CostaLivre
             if (nivelDaChave > 0)
                 luz += (tras ? new Color(.91f,.16f,.04f) : new Color(.92f,.74f,.51f)) *
                     (nivelDaChave * .12f * emissao);
-            bloco.SetColor("_EmissionColor", luz);
+            if (nivelDaParada > 0)
+                luz += new Color(.93f, .46f, .045f, 0f) * (nivelDaParada * .16f * emissao);
+            bloco.SetColor(lampEmissionId, filete ? CostaLuzDetalhe.EmissaoDoFilete(luz, tras) : luz);
         }
 
         private void AtualizarLuzPainel()
@@ -2114,7 +2229,7 @@ namespace CostaLivre
                 3 => new(.76f, .19f, .95f),
                 _ => new(.14f, .83f, .64f)
             };
-            lampProperties.SetColor("_EmissionColor", cor * (.42f + Mathf.Max(0, lampsLevel) * .065f));
+            lampProperties.SetColor(lampEmissionId, cor * (.42f + Mathf.Max(0, lampsLevel) * .065f));
             luzPainel.SetPropertyBlock(lampProperties);
             if (estadoEscultura?.Mostrador is Renderer painelHd)
             {
@@ -2159,9 +2274,23 @@ namespace CostaLivre
             }
         }
 
+        // A pinça gira com o cubo ao esterçar e acompanha a suspensão, mas
+        // não acompanha o giro axial do disco. Não altera física/collider.
+        private void PosarPincaDaReserva(int i, Vector3 centro)
+        {
+            if (pincasDaReserva == null || pincasDaReserva[i] == null) return;
+            Quaternion direcao = wheelRest[i].z > 0f ? estercoDasPincas : Quaternion.identity;
+            ref var anterior = ref poseDasPincas[i];
+            if (anterior.Valida && anterior.Centro.Equals(centro) && anterior.Direcao.Equals(direcao)) return;
+            anterior = (centro, direcao, true);
+            Vector3 offset = new(Mathf.Sign(wheelRest[i].x) * .148f, .10f, -.12f);
+            pincasDaReserva[i].SetLocalPositionAndRotation(centro + direcao * offset, direcao);
+        }
+
         private GiroDasRodas PosarVolante()
         {
             Quaternion frente = Quaternion.Euler(0f, wheelVisualAngle, 0f);
+            estercoDasPincas = frente;
             if (steeringPivot != null)
                 steeringPivot.localRotation = IsBike ? frente : Quaternion.Euler(0f, 0f, -wheelVisualAngle * 2.9f);
             return wheelSpin == null ? default : new GiroDasRodas(frente, wheelSpin[0]);
@@ -2173,7 +2302,10 @@ namespace CostaLivre
             if (wheelSpin == null)
                 return;
             for (int i = 0; i < wheels.Length; i++)
-                wheels[i].localRotation = giro.Proxima(wheelSpin[i], wheelRest[i].z > 0f);
+            {
+                posesDasRodas[i].Aplicar(wheels[i], null, giro.Proxima(wheelSpin[i], wheelRest[i].z > 0f));
+                if (pincasDaReserva != null) PosarPincaDaReserva(i, posesDasRodas[i].Posicao);
+            }
         }
 
         private static GameObject Part(HarborBlockout art, Transform parent, PrimitiveType type, string name,

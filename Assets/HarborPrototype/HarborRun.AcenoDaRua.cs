@@ -8,7 +8,7 @@ namespace CostaLivre
     {
         private CostaNpcReactions pessoaSelecionadaParaAceno;
         private int idAcenoCandidato, geracaoAcenoCandidato, idAcenoAtivo, geracaoAcenoAtivo;
-        private uint corpoAcenoAtivo;
+        private uint corpoAcenoAtivo, corpoAcenoCandidato;
         private float procurarAcenoDepoisDe, inicioDoAceno, proximoAceno;
         private int slotDoAceno, vidaAntesDoAceno;
         private CostaLedger.Account contaDoAceno;
@@ -37,20 +37,43 @@ namespace CostaLivre
             if (!confirmando && Time.unscaledTime < procurarAcenoDepoisDe)
             {
                 CostaNpcReactions anterior = pessoaSelecionadaParaAceno;
-                if (anterior == null) return null;
+                if (anterior == null || !anterior.isActiveAndEnabled || !anterior.Alive ||
+                    anterior.RevisaoDoCorpo != corpoAcenoCandidato) return null;
                 Vector3 d = anterior.transform.position-p;
                 return float.IsFinite(Aceno.DistanciaElegivel(d.x,d.y,d.z,frente.x,frente.z)) ? anterior : null;
             }
             procurarAcenoDepoisDe = Time.unscaledTime + .22f;
             pessoaSelecionadaParaAceno = livingWorld.AlvoCalmoParaAceno(p, frente, out idAcenoCandidato, out geracaoAcenoCandidato);
             if (!LinhaParaAceno(p,pessoaSelecionadaParaAceno)) pessoaSelecionadaParaAceno = null;
+            corpoAcenoCandidato = pessoaSelecionadaParaAceno != null ? pessoaSelecionadaParaAceno.RevisaoDoCorpo : 0;
             return pessoaSelecionadaParaAceno;
         }
 
         private string DicaAcenoDaRua(Vector3 p,string usar)
         {
             if (PodePedirDicaAoMorador(p,false))
-                return textoConducao.Acao(usar,L("Ask for a local tip","Pedir uma dica do bairro"));
+            {
+                string mensagem;
+                if(dicaParaMarcarNaRua is DicaDeMorador dica)
+                {
+                    if(cityMap==null)mensagem=L("Map unavailable","Mapa indisponível");
+                    else if(!dica.Aberta(InteriorHour))
+                        mensagem=L("Shop closed","Local fechado");
+                    else
+                    {
+                        var rota=RotaVisualDaPartida(null);
+                        bool pode=CostaConversaDaRua.PodeMarcarDica(true,cityMap.Waypoint.HasValue,
+                            rota.Obrigatorio.HasValue,rota.Missao.HasValue);
+                        mensagem=!pode?L("Keep current route","Manter rota atual"):
+                            dica.Cuidado?L("Mark recovery spot","Marcar local de recuperação"):
+                                L("Mark this tip on map","Marcar dica no mapa");
+                    }
+                }
+                else mensagem=encounter!=null&&CostaConversaDaRua.PrecisaDeCuidados(encounter.Health,encounter.MaximumHealth)?
+                    L("Ask where to recover health","Perguntar onde recuperar vida"):
+                    L("Ask for a local tip","Pedir uma dica do bairro");
+                return textoConducao.Acao(usar,mensagem);
+            }
             return EscolherPessoaParaAceno(p,false) == null ? "" :
                 textoConducao.Acao(usar,L("Wave hello","Cumprimentar"));
         }

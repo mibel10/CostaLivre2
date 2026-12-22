@@ -6,6 +6,26 @@ namespace CostaLivre
     // Não há singletons nem callbacks estáticos retendo o mundo da cena anterior.
     internal sealed class CostaCicloDeCena : IDisposable
     {
+        // Mesmo se um recurso opcional falhar ao ser destruído, a sessão
+        // tem chance de sair voluntariamente. A limpeza normal continua
+        // escolhendo a posição do encerramento e ele ocorre uma só vez.
+        internal static void EncerrarComSessao(Action preparar,Action<Action> limpar,Action encerrar)
+        {
+            bool encerrou=false;
+            void Fechar()
+            {
+                if(encerrou)return;
+                encerrou=true;
+                encerrar?.Invoke();
+            }
+            try
+            {
+                try{preparar?.Invoke();}
+                finally{limpar?.Invoke(Fechar);}
+            }
+            finally{Fechar();}
+        }
+
         private enum Fase { Menu, PreCarga, Entrada, Pronta, Falha, Saida, Encerrada }
         private Fase fase;
         private CostaPreparacaoDaCidade etapas;

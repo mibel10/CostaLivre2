@@ -164,13 +164,24 @@ namespace CostaLivre
         private bool editorPassageiro;
         private Disposicao edicaoAnteriorAPe, edicaoAnteriorCarro;
         private int contextoAnterior = -1;
+        private CostaControlesHud.DuploToqueCamera gestoCentralizar;
+        private bool gestoCameraHabilitado;
+        internal bool RecentrarCamera {get;private set;}
+        private Vector2 NormalizarGestoCamera(Vector2 ponto)
+        {
+            float divisor=Mathf.Max(1f,Mathf.Min(layoutArea.width,layoutArea.height));
+            return (ponto-layoutArea.position)/divisor;
+        }
+
         private int telaAnterior = -1;
+        private bool entradaResetada;
         private bool editorToolbarBottom = !Android;
+        private CostaControlesHud.PreviaCamera previaAreaDaCamera;
 
         private readonly CostaTouchIcons icons = new();
         private Vector2 stickOffset;
         private Rect layoutArea, areaDosControles;
-        private (Rect Area, Rect Controles) recorteDaCaptura;
+        private (Rect Area, Rect Controles, ulong Revisao) recorteDaCaptura;
         private (Rect Area, int Largura, int Altura, float Escala) entradaDoRecorte;
         private bool recorteCalculado;
         private ulong revisaoDoRecorte;
@@ -238,7 +249,7 @@ namespace CostaLivre
 
         internal bool AnalogoNaDireita(bool dirigindo) =>
             Bounds((int)Control.Move, dirigindo).center.x > layoutArea.center.x;
-        internal bool DedoOcupado(int id) => id == lookFinger || Array.IndexOf(fingers, id) >= 0;
+        internal bool DedoOcupado(int id) => id >= 0 && (id == lookFinger || Array.IndexOf(fingers, id) >= 0);
 
         internal bool Down(Control control) => down[(int)control];
         internal bool Pressed(Control control) => pressed[(int)control];
@@ -249,6 +260,9 @@ namespace CostaLivre
 
         internal void ResetInput()
         {
+            if (entradaResetada) return;
+            entradaResetada = true;
+            gestoCentralizar.Cancelar();RecentrarCamera=false;
             Array.Fill(fingers, -1);
             Array.Clear(down, 0, down.Length);
             Array.Clear(pressed, 0, pressed.Length);
@@ -258,7 +272,7 @@ namespace CostaLivre
         }
 
         // Mesma visibilidade na captura e no desenho. As posições salvas nunca mudam com o contexto.
-        private bool ocultarArmaGuardada, ocultarRecarga;
+        private bool ocultarArmaGuardada, ocultarRecarga, reservarChatNaCamera;
         internal bool ContextoDaCopa { get; set; }
         private bool DisponivelNoContexto(int indice) =>
             ContextoDaCopa ? (Control)indice is Control.Move or Control.Jump or Control.Use or Control.Roll or Control.Menu :
@@ -282,34 +296,49 @@ namespace CostaLivre
             var slots = tela.touches;
             int total = 0;
             Array.Clear(down, 0, down.Length);
-            bool manterOlhar = false;
+            bool manterOlhar=false,terminouOlhar=false;
+            int donoAnterior=lookFinger;
             for (int i = 0; i < slots.Count; i++)
             {
                 var dedo = slots[i];
                 bool ativo = dedo.press.isPressed;
                 bool iniciou = dedo.press.wasPressedThisFrame;
+                if(gestoCameraHabilitado&&donoAnterior>=0&&dedo.touchId.ReadValue()==donoAnterior&&
+                    !ativo&&dedo.phase.ReadValue()==UnityEngine.InputSystem.TouchPhase.Ended&&!iniciou)
+                {
+                    Vector2 p=NormalizarGestoCamera(dedo.position.ReadValue());
+                    RecentrarCamera|=gestoCentralizar.Terminar(donoAnterior,Time.unscaledTimeAsDouble,p.x,p.y);
+                    terminouOlhar=true;
+                }
                 // Um toque muito curto pode chegar e terminar no mesmo quadro.
                 if (!ativo && !(iniciou && dedo.press.wasReleasedThisFrame &&
                     dedo.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended)) continue;
                 int id = dedo.touchId.ReadValue();
+                if (id < 0) continue; // Não confundir o ID inválido com uma vaga livre.
                 amostras[total++] = (i, id, iniciou, !ativo);
                 if (iniciou) continue;
                 if (lookFinger == id) manterOlhar = true;
                 int indice = Array.IndexOf(fingers, id);
                 if (indice >= 0) down[indice] = true;
             }
-            if (!manterOlhar) lookFinger = -1;
+            if(!manterOlhar)
+            {
+                if(donoAnterior>=0&&!terminouOlhar)gestoCentralizar.Cancelar();
+                lookFinger=-1;
+            }
             for (int i = 0; i < fingers.Length; i++)
                 if (!down[i]) fingers[i] = -1;
             return total;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false, bool recargaNecessaria = true)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false, bool recargaNecessaria = true, bool chatOnline = false)
         {
-            ocultarArmaGuardada = Android && armaGuardada && (!driving || !disparoNoVeiculo) && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
+            RecentrarCamera=false;
+            reservarChatNaCamera = chatOnline;
+            ocultarArmaGuardada = !navegando && Android && armaGuardada && (!driving || !disparoNoVeiculo) && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             ocultarRecarga = !recargaNecessaria && (driving || Android && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate));
-            var screen = Touchscreen.current;
-            if (!Available || !gameplay || !Application.isFocused || screen is not { added: true, enabled: true })
+            var screen = Available && gameplay && Application.isFocused ? Touchscreen.current : null;
+            if (screen is not { added: true, enabled: true })
             {
                 ResetInput();
                 return;
@@ -317,15 +346,18 @@ namespace CostaLivre
 
             int contexto = retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
             FitLayout();
-            var recorteAtual = (layoutArea, areaDosControles);
+            var recorteAtual = (layoutArea, areaDosControles, revisaoDoRecorte);
             // Draw também reajusta a geometria, mas só Update possui os dedos.
             // Compare com o recorte que capturou o gesto, não com o último desenho.
             if (telaAnterior != screen.deviceId || Android && contexto != contextoAnterior ||
                 recorteDaCaptura != recorteAtual)
                 ResetInput();
             recorteDaCaptura = recorteAtual;
+            entradaResetada = false;
             telaAnterior = screen.deviceId;
             contextoAnterior = contexto;
+            gestoCameraHabilitado=Android&&driving&&!navegando&&!passageiro&&!retry&&!ContextoDaCopa;
+            if(!gestoCameraHabilitado)gestoCentralizar.Cancelar();
             var slots = screen.touches;
             const int limitePilha = 64;
             if (slots.Count > limitePilha && (espacoExtra == null || espacoExtra.Length < slots.Count))
@@ -340,6 +372,11 @@ namespace CostaLivre
             if (total == 0)
                 return;
             Array.Clear(down, 0, down.Length);
+            bool? moverNaDireitaDaAmostra = null;
+            uint? visiveisDaAmostra = null;
+            Span<Rect> alvosDaAmostra=stackalloc Rect[fingers.Length];
+            bool disposicaoDaAmostra=driving&&!navegando&&!retry;
+            bool android = Android;
             for (int contato = 0; contato < total; contato++)
             {
                 var (slot, id, iniciou, toqueBreve) = amostras[contato];
@@ -351,16 +388,28 @@ namespace CostaLivre
                     Vector2 origem = PontoDoRecorte(inicio);
                     bool sobreBotao = false;
                     float melhor = float.PositiveInfinity;
+                    if (!visiveisDaAmostra.HasValue)
+                    {
+                        uint mascara = 0;
+                        Disposicao disposicao=DisposicaoAtual(disposicaoDaAmostra);
+                        for(int i=0;i<fingers.Length;i++)
+                            if(DisponivelNoContexto(i)&&Visible(i,driving,retry,nitro,hop,navegando,
+                                reinicioMissao,passageiro,disparoNoVeiculo))
+                            {
+                                mascara|=1u<<i;
+                                alvosDaAmostra[i]=Bounds(i,disposicao);
+                            }
+                        visiveisDaAmostra=mascara;
+                    }
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
-                        if (!DisponivelNoContexto(i) || !Visible(i, driving, retry, nitro, hop, navegando,
-                                reinicioMissao, passageiro, disparoNoVeiculo)) continue;
-                        Rect alvo = Bounds(i, driving && !navegando && !retry);
+                        if ((visiveisDaAmostra.Value & (1u << i)) == 0) continue;
+                        Rect alvo=alvosDaAmostra[i];
                         if (!alvo.Contains(origem)) continue;
                         float distancia = (alvo.center - origem).sqrMagnitude / Mathf.Max(1f, alvo.width * alvo.width);
                         // As quinas transparentes não roubam a câmera. O manche
                         // mantém sua área quadrada para facilitar encontrá-lo pelo tato.
-                        if (Android && i != (int)Control.Move && distancia > .25f) continue;
+                        if (android && i != (int)Control.Move && distancia > .25f) continue;
                         sobreBotao = true;
                         // Alguns layouts antigos preservam sobreposições:
                         // outro botão visível e livre ainda pode receber o toque.
@@ -368,7 +417,7 @@ namespace CostaLivre
                             toqueBreve && (Control)i is Control.Move or Control.Accelerate or Control.Reverse) continue;
                         button = i;
                         melhor = distancia;
-                        if (!Android) break;
+                        if (!android) break;
                     }
                     if (button >= 0)
                     {
@@ -377,13 +426,33 @@ namespace CostaLivre
                     }
                     // Um dedo iniciado sobre um botão sem vaga não se torna
                     // uma entrada de câmera, nem ao sair arrastando do botão.
-                    if (!toqueBreve && !sobreBotao && lookFinger < 0 && !retry)
+                    if(sobreBotao&&gestoCameraHabilitado)
                     {
-                        bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
-                        float x = (inicio.x - layoutArea.xMin) / Mathf.Max(1f, layoutArea.width);
-                        if (Android ? AreaLivreDaCamera(layoutArea, areaDosControles, inicio, moverNaDireita, escalaHudDoRecorte) :
-                            moverNaDireita ? x < .67f : x > .33f)
-                            lookFinger = id;
+                        // Se o outro toque aciona um botão no mesmo quadro,
+                        // prefira esse comando. Uma confirmação já levantada
+                        // pela captura anterior não pode mover a câmera junto.
+                        gestoCentralizar.Cancelar();RecentrarCamera=false;
+                    }
+                    if((!toqueBreve||gestoCameraHabilitado)&&!sobreBotao&&lookFinger<0&&!retry)
+                    {
+                        bool moverNaDireita=moverNaDireitaDaAmostra??=AnalogoNaDireita(driving&&!navegando);
+                        float x=(inicio.x-layoutArea.xMin)/Mathf.Max(1f,layoutArea.width);
+                        if(Android?AreaLivreDaCamera(layoutArea,areaDosControles,inicio,moverNaDireita,escalaHudDoRecorte,reservarChatNaCamera):
+                            moverNaDireita?x<.67f:x>.33f)
+                        {
+                            if(!toqueBreve)lookFinger=id;
+                            if(gestoCameraHabilitado)
+                            {
+                                Vector2 p=NormalizarGestoCamera(inicio);
+                                gestoCentralizar.Comecar(id,Time.unscaledTimeAsDouble,p.x,p.y);
+                                if(toqueBreve)
+                                {
+                                    p=NormalizarGestoCamera(finger.position.ReadValue());
+                                    RecentrarCamera|=gestoCentralizar.Terminar(id,Time.unscaledTimeAsDouble,p.x,p.y);
+                                }
+                            }
+                        }
+                        else if(gestoCameraHabilitado)gestoCentralizar.Cancelar();
                     }
                 }
                 if (button >= 0 && (DisponivelNoContexto(button) || (Control)button == Control.Holster) && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
@@ -392,7 +461,8 @@ namespace CostaLivre
                     if (button == (int)Control.Move)
                     {
                         Vector2 p = PontoDoRecorte(finger.position.ReadValue());
-                        Rect area = Bounds(button, driving && !navegando && !retry);
+                        Rect area=visiveisDaAmostra.HasValue&&(visiveisDaAmostra.Value&(1u<<button))!=0?
+                            alvosDaAmostra[button]:Bounds(button,disposicaoDaAmostra);
                         float travel = area.width * .32f;
                         var eixo = analogoDaVista.Ler(p.x - area.center.x, area.center.y - p.y,
                             travel, driving || navegando, ZonaAPe);
@@ -403,14 +473,23 @@ namespace CostaLivre
                 if (button >= 0 && toqueBreve)
                     fingers[button] = -1;
                 if (lookFinger == id)
-                    Look = finger.delta.ReadValue();
+                {
+                    if(gestoCameraHabilitado)
+                    {
+                        Vector2 p=NormalizarGestoCamera(finger.position.ReadValue());
+                        gestoCentralizar.Mover(id,p.x,p.y);
+                    }
+                    Vector2 delta = finger.delta.ReadValue();
+                    var seguro=CostaControlesHud.DeltaDeToque(delta.x,delta.y,Screen.width,Screen.height);
+                    Look=new Vector2(seguro.X,seguro.Y);
+                }
             }
             for (int i = 0; i < fingers.Length; i++)
                 if (!down[i])
                     fingers[i] = -1;
         }
 
-        internal static bool AreaLivreDaCamera(Rect segura, Rect faixaDosBotoes, Vector2 inicio, bool canhoto, float escalaHud = 1f)
+        internal static bool AreaLivreDaCamera(Rect segura, Rect faixaDosBotoes, Vector2 inicio, bool canhoto, float escalaHud = 1f, bool reservarChat = true)
         {
             if (!segura.Contains(inicio) || !(segura.width > 0f && segura.height > 0f)) return false;
             float x = (inicio.x - segura.xMin) / segura.width;
@@ -420,17 +499,69 @@ namespace CostaLivre
             // e dos indicadores intocadas e excluir a faixa de gestos do SO.
             if (!faixaDosBotoes.Contains(inicio))
             {
-                if (!float.IsFinite(escalaHud) || escalaHud <= 0f) return false;
-                float tamanhoDoMapa = Mathf.Clamp(segura.width / escalaHud * .222f, 102f, 140f);
-                float margem = CostaHudLayout.MargemAndroid + 14f;
-                float esquerda = Mathf.Max(.18f, (tamanhoDoMapa + margem) * escalaHud / segura.width);
-                float direita = Mathf.Min(.82f, 1f - (CostaHudLayout.LarguraMedidor + margem) * escalaHud / segura.width);
+                if (!FaixaSuperiorDaCamera(segura, escalaHud, out float esquerda, out float direita)) return false;
                 return x >= esquerda && x <= direita;
             }
             // A coluna de chat/PTT fica ao lado do manche (x=.286 ou .714).
-            if (y >= .60f && y <= .93f &&
-                Mathf.Abs(x - (canhoto ? .714f : .286f)) <= .045f) return false;
+            if (CostaControlesHud.BloqueioDaColunaSocial(x, y, canhoto, reservarChat)) return false;
             return canhoto ? x <= .75f : x >= .25f;
+        }
+
+        private static bool FaixaSuperiorDaCamera(Rect segura, float escalaHud, out float esquerda, out float direita)
+        {
+            esquerda = direita = 0f;
+            if (!float.IsFinite(escalaHud) || escalaHud <= 0f || segura.width <= 0f) return false;
+            float tamanhoDoMapa = Mathf.Clamp(segura.width / escalaHud * .222f, 102f, 140f);
+            float margem = CostaHudLayout.MargemAndroid + 14f;
+            esquerda = Mathf.Max(.18f, (tamanhoDoMapa + margem) * escalaHud / segura.width);
+            direita = Mathf.Min(.82f, 1f - (CostaHudLayout.LarguraMedidor + margem) * escalaHud / segura.width);
+            return esquerda <= direita;
+        }
+
+        // Só no editor. Mostra as zonas em que um gesto pode começar;
+        // os botões continuam desenhados por cima e têm prioridade na entrada.
+        private void DesenharAreaDaCamera()
+        {
+            Rect segura = layoutArea;
+            if (segura.width <= 0f || segura.height <= 0f) return;
+            bool canhoto = AnalogoNaDireita(editorDrivingPreview);
+            float X(float x) => segura.xMin + segura.width * x;
+            float Y(float y) => segura.yMax - segura.height * y;
+            Rect Caixa(float esq,float baixo,float dir,float alto) =>
+                Rect.MinMaxRect(esq, baixo, Mathf.Max(esq,dir), Mathf.Max(baixo,alto));
+            Rect Intersecao(Rect a,Rect b) => Caixa(Mathf.Max(a.xMin,b.xMin), Mathf.Max(a.yMin,b.yMin),
+                Mathf.Min(a.xMax,b.xMax), Mathf.Min(a.yMax,b.yMax));
+            void Pintar(Rect r)
+            {
+                if (r.width <= 0f || r.height <= 0f) return;
+                var tela=new Rect(r.x,AlturaDoRecorte-r.yMax,r.width,r.height);
+                GUI.DrawTexture(tela,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0f,
+                    new Color(.21f,.83f,.68f,.17f),0f,0f);
+                // Uma borda baixa mostra exatamente a zona de início do
+                // gesto no editor; não adiciona painel na partida.
+                float e=Mathf.Min(2f,Mathf.Min(tela.width,tela.height)*.12f);
+                Color borda=new(.31f,.96f,.79f,.46f);
+                GUI.DrawTexture(new Rect(tela.x,tela.y,tela.width,e),Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill,true,0f,borda,0f,0f);
+                GUI.DrawTexture(new Rect(tela.x,tela.yMax-e,tela.width,e),Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill,true,0f,borda,0f,0f);
+            }
+            void PintarFora(Rect r,Rect bloqueio)
+            {
+                Rect corte = Intersecao(r,bloqueio);
+                if (corte.width <= 0f || corte.height <= 0f) { Pintar(r); return; }
+                Pintar(Caixa(r.xMin,r.yMin,corte.xMin,r.yMax));
+                Pintar(Caixa(corte.xMax,r.yMin,r.xMax,r.yMax));
+                Pintar(Caixa(corte.xMin,r.yMin,corte.xMax,corte.yMin));
+                Pintar(Caixa(corte.xMin,corte.yMax,corte.xMax,r.yMax));
+            }
+            if (FaixaSuperiorDaCamera(segura,escalaHudDoRecorte,out float esq,out float dir))
+                PintarFora(Caixa(X(esq),Y(.98f),X(dir),Y(.08f)),areaDosControles);
+            Rect interna = Intersecao(areaDosControles,Caixa(X(canhoto ? 0f : .25f),Y(.98f),
+                X(canhoto ? .75f : 1f),Y(.08f)));
+            float chat = canhoto ? .714f : .286f;
+            if (previaAreaDaCamera == CostaControlesHud.PreviaCamera.Online) PintarFora(interna,Caixa(X(chat-.045f),Y(.93f),X(chat+.045f),Y(.60f)));
+            else Pintar(interna);
         }
 
         internal static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
@@ -439,7 +570,7 @@ namespace CostaLivre
             if (retry)
                 return control == Control.Retry || control == Control.Menu;
             if (navegando)
-                return control is Control.Move or Control.Jump or Control.Use or Control.Map or Control.Bag or Control.Menu;
+                return control is Control.Move or Control.Jump or Control.Use or Control.Map or Control.Bag or Control.Menu or Control.Shoulder;
             if (control == Control.Retry)
                 return reinicioMissao;
             if (control is Control.Accelerate or Control.Reverse)
@@ -535,10 +666,12 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
             FitLayout();
-            for (int i = 0; i < fingers.Length; i++)
-                if ((DisponivelNoContexto(i) || down[i] && (Control)i == Control.Holster) &&
-                    Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
-                    DrawButton(i, down[i], driving && !navegando && !retry, false, conversar);
+            bool disponivelCarro=driving&&!navegando&&!retry;
+            var disposicao=DisposicaoAtual(disponivelCarro);
+            for(int i=0;i<fingers.Length;i++)
+                if((DisponivelNoContexto(i)||down[i]&&(Control)i==Control.Holster)&&
+                    Visible(i,driving,retry,nitro,hop,navegando,reinicioMissao,passageiro,disparoNoVeiculo))
+                    DrawButton(i,down[i],disponivelCarro,false,conversar,disposicao:disposicao);
         }
 
         private static int IconeDoBotao(int i, bool dirigindo, bool conversar) =>
@@ -649,10 +782,12 @@ namespace CostaLivre
             return true;
         }
 
-        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode, bool conversar = false, bool sobreposto = false)
+        private void DrawButton(int i,bool highlighted,bool driving,bool editorMode,bool conversar=false,bool sobreposto=false,
+            Disposicao disposicao=null)
         {
-            Rect area = Bounds(i, driving);
-            float opacity = DisposicaoAtual(driving).Opacidades[i];
+            disposicao??=DisposicaoAtual(driving);
+            Rect area=Bounds(i,disposicao);
+            float opacity=disposicao.Opacidades[i];
             float a = editorMode ? Mathf.Max(0.45f, opacity) : opacity;
             // Ícone legível, mas fundo discreto quando o polegar não está nele.
             bool discreto = Android && !editorMode && !highlighted;
@@ -663,7 +798,7 @@ namespace CostaLivre
                 : new Color(0.05f, 0.08f, 0.11f, (discreto ? .39f : .65f) * a);
             GUI.DrawTexture(area, icons.Round);
             GUI.color = highlighted
-                ? new Color(1f, 0.85f, 0.35f, 0.98f)
+                ? editorMode ? new Color(Menta.r, Menta.g, Menta.b, 1f) : new Color(1f, 0.85f, 0.35f, 0.98f)
                 : new Color(tint.r, tint.g, tint.b, (discreto ? .53f : .78f) * a);
             GUI.DrawTexture(area, icons.Rim);
 
@@ -726,18 +861,21 @@ namespace CostaLivre
             Vector2[] centers = disposicao.Centros;
             float[] sizes = disposicao.Tamanhos;
             float[] alphas = disposicao.Opacidades;
+            if (preset == 3)
+            {
+                // Trocar as mãos preserva o tamanho, a opacidade e os ajustes
+                // do usuário, em vez de aplicar o layout padrão novamente.
+                for (int i = 0; i < centers.Length; i++)
+                    centers[i].x = CostaControlesHud.EspelharCentro(centers[i].x);
+                return;
+            }
             for (int i = 0; i < centers.Length; i++)
             {
                 centers[i] = CentroPadrao(i, editorDrivingPreview);
                 sizes[i] = DefaultSize(i);
                 alphas[i] = 0.85f;
             }
-            if (preset == 3)
-            {
-                for (int i = 0; i < centers.Length; i++)
-                    centers[i].x = 1f - centers[i].x;
-            }
-            else if (preset == 1 && Android)
+            if (preset == 1 && Android)
             {
                 // A faixa superior é do HUD. Reutilizar a grade de cada modo em vez de
                 // empilhar controles ao limitar Y pela área segura (inclui recortes).
@@ -901,8 +1039,9 @@ namespace CostaLivre
         internal bool DrawEditor()
         {
             Rect anterior = layoutArea;
+            ulong revisaoAnterior = revisaoDoRecorte;
             FitLayout();
-            if (anterior != layoutArea || !Application.isFocused) draggingIndex = dragFingerId = -1;
+            if (anterior != layoutArea || revisaoAnterior != revisaoDoRecorte || !Application.isFocused) draggingIndex = dragFingerId = -1;
             edicaoAnteriorAPe ??= new Disposicao(aPe);
             if (carro != null)
                 edicaoAnteriorCarro ??= new Disposicao(carro);
@@ -917,6 +1056,7 @@ namespace CostaLivre
 
             if (Event.current.type == EventType.Repaint)
             {
+                if (Android && previaAreaDaCamera != CostaControlesHud.PreviaCamera.Oculta) DesenharAreaDaCamera();
                 var visual = PrimeiroConflito();
                 for (int i = 0; i < fingers.Length; i++)
                     if (VisivelNoEditor(i))
@@ -940,6 +1080,15 @@ namespace CostaLivre
             };
             Cartao(toolbar, Fundo);
 
+            string areaDaCamera = previaAreaDaCamera switch
+            {
+                CostaControlesHud.PreviaCamera.Solo => L("Camera: solo", "Câmera: solo"),
+                CostaControlesHud.PreviaCamera.Online => L("Camera: online", "Câm.: online"),
+                _ => L("Camera area", "Área câmera")
+            };
+            if (Android && BotaoEditor(new Rect(x + 224, y, 119, 38),
+                areaDaCamera, 10, previaAreaDaCamera != CostaControlesHud.PreviaCamera.Oculta))
+                previaAreaDaCamera = CostaControlesHud.ProximaPreviaCamera(previaAreaDaCamera);
             string previa = editorPassageiro ? L("Passenger  ›", "Passageiro  ›") :
                 editorDrivingPreview ? L("Driver  ›", "Motorista  ›") : L("On foot  ›", "A pé  ›");
             if (BotaoEditor(new Rect(x + 350, y, 158, 38), previa, 0))
@@ -976,7 +1125,7 @@ namespace CostaLivre
             if (BotaoEditor(new Rect(x, y + 87, 163, 40), L("2 fingers", "2 dedos"), 2)) ApplyPreset(0);
             if (BotaoEditor(new Rect(x + 171, y + 87, 163, 40), L("4-finger claw", "Garra 4 dedos"), 3)) ApplyPreset(1);
             if (BotaoEditor(new Rect(x + 342, y + 87, 163, 40), L("Compact", "Compacto"), 4)) ApplyPreset(2);
-            if (BotaoEditor(new Rect(x + 513, y + 87, 163, 40), L("Left-handed", "Canhoto"), 5)) ApplyPreset(3);
+            if (BotaoEditor(new Rect(x + 513, y + 87, 163, 40), L("Mirror layout", "Espelhar layout"), 5)) ApplyPreset(3);
 
             if (BotaoEditor(new Rect(x, y + 135, 163, 41), L("Reset button", "Restaurar botão"), 6))
             {
@@ -992,14 +1141,14 @@ namespace CostaLivre
             if (conflito is { } par)
             {
                 string a = Title(par.A, par.Dirigir), b = Title(par.B, par.Dirigir);
-                GUI.Label(new Rect(x, y - 1, 343, 21), par.Dirigir ? L("Overlap · Driver", "Sobreposição · Motorista")
+                GUI.Label(new Rect(x, y - 1, Android ? 216 : 343, 21), par.Dirigir ? L("Overlap · Driver", "Sobreposição · Motorista")
                     : L("Overlap · On foot", "Sobreposição · A pé"), editorTitleStyle);
-                GUI.Label(new Rect(x, y + 19, 343, 20), $"{a} / {b}", editorDetalhe);
+                GUI.Label(new Rect(x, y + 19, Android ? 216 : 343, 20), $"{a} / {b}", editorDetalhe);
             }
             else
             {
-                GUI.Label(new Rect(x, y - 1, 343, 21), Title(selected, editorDrivingPreview), editorTitleStyle);
-                GUI.Label(new Rect(x, y + 19, 343, 20), L("Drag to reposition", "Arraste o botão para mover"), editorDetalhe);
+                GUI.Label(new Rect(x, y - 1, Android ? 216 : 343, 21), Title(selected, editorDrivingPreview), editorTitleStyle);
+                GUI.Label(new Rect(x, y + 19, Android ? 216 : 343, 20), L("Drag to reposition", "Arraste o botão para mover"), editorDetalhe);
             }
             bool habilitado = GUI.enabled;
             GUI.enabled &= conflito == null;

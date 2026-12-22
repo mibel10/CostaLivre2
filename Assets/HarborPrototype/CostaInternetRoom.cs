@@ -23,6 +23,8 @@ namespace CostaLivre
         private bool disposed;
         private int ended;
         private byte[] ocultarAnuncio;
+        private byte[] anuncioPendente;
+        private bool enviandoAnuncio;
         private bool saidaVoluntaria;
 
         private readonly SemaphoreSlim guestSlots = new(CostaSession.MaxPlayers - 1);
@@ -306,11 +308,23 @@ namespace CostaLivre
 
         internal void UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked, int protocol = 0, int mode = 0)
         {
-            if (Code.Length != 0 && !disposed && !Ended && control.State == WebSocketState.Open)
+            bool iniciarEnvio = false;
+            lock (gate)
             {
-                ocultarAnuncio = isPublic ? Listing(roomName, hostName, false, players, maxPlayers, locked, protocol, mode) : null;
-                _ = SendControlAsync(Listing(roomName, hostName, isPublic, players, maxPlayers, locked, protocol, mode));
+                if (Code.Length == 0 || disposed || Ended || control.State != WebSocketState.Open) return;
+                byte[] payload = Listing(roomName, hostName, isPublic, players, maxPlayers, locked, protocol, mode);
+                // Guardar só a atualização mais recente. Se o envio anterior
+                // estiver ocupado, a nova visibilidade não pode ser descartada.
+                anuncioPendente = payload;
+                ocultarAnuncio = isPublic
+                    ? Listing(roomName, hostName, false, players, maxPlayers, locked, protocol, mode) : payload;
+                if (!enviandoAnuncio)
+                {
+                    enviandoAnuncio = true;
+                    iniciarEnvio = true;
+                }
             }
+            if (iniciarEnvio) _ = SendControlAsync();
         }
 
         private static byte[] Listing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked, int protocol, int mode)
@@ -333,24 +347,43 @@ namespace CostaLivre
             return Encoding.UTF8.GetBytes("meta " + json);
         }
 
-        private async Task SendControlAsync(byte[] payload)
+        private async Task SendControlAsync()
         {
+            bool entrou = false;
             try
             {
-                if (!await controlSend.WaitAsync(0, close.Token).ConfigureAwait(false))
-                    return;
-                try
+                await controlSend.WaitAsync(close.Token).ConfigureAwait(false);
+                entrou = true;
+                while (true)
                 {
-                    if (!disposed && control.State == WebSocketState.Open)
-                        await control.SendAsync(new ArraySegment<byte>(payload), WebSocketMessageType.Text, true, close.Token).ConfigureAwait(false);
-                }
-                finally
-                {
-                    controlSend.Release();
+                    byte[] payload;
+                    lock (gate)
+                    {
+                        if (disposed || Ended || control.State != WebSocketState.Open || anuncioPendente == null)
+                        {
+                            anuncioPendente = null;
+                            enviandoAnuncio = false;
+                            return;
+                        }
+                        payload = anuncioPendente;
+                        anuncioPendente = null;
+                    }
+                    await control.SendAsync(new ArraySegment<byte>(payload), WebSocketMessageType.Text, true, close.Token)
+                        .ConfigureAwait(false);
                 }
             }
-            catch (Exception exception) when (CostaWire.NetworkException(exception) || exception is ObjectDisposedException)
+            catch (Exception exception) when (CostaWire.NetworkException(exception) ||
+                exception is ObjectDisposedException or InvalidOperationException)
             {
+                lock (gate)
+                {
+                    anuncioPendente = null;
+                    enviandoAnuncio = false;
+                }
+            }
+            finally
+            {
+                if (entrou) controlSend.Release();
             }
         }
 
@@ -385,6 +418,7 @@ namespace CostaLivre
                 if (disposed)
                     return;
                 disposed = true;
+                anuncioPendente = null;
                 while (incoming.TryDequeue(out var wire))
                     wire.Dispose();
             }

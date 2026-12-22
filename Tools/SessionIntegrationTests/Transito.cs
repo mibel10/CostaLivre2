@@ -33,14 +33,20 @@ namespace CostaLivre
                 if (coletar && !Incident.interceptado) throw new InvalidOperationException("coleta antes da parada");
             }
             internal CityEvent Incident { get; set; }
-            internal readonly Car[] Cars;
+            private readonly Car[] estado;
+            // Reproduz a propriedade do componente real: no menu, o
+            // convidado preparou toda a frota, mas ainda não simulou tráfego.
+            internal bool MenuFrio;
+            private bool rodando;
+            internal Car[] Cars=>MenuFrio&&!rodando?null:estado;
+            internal int CapacidadeCompartilhada=>estado.Length;
             private readonly CostaVehicle[] veiculos;
             internal CostaTraffic(params CostaVehicle[] carros)
             {
                 veiculos = carros;
-                Cars = new Car[carros.Length];
-                for (int i = 0; i < Cars.Length; ++i)
-                    Cars[i] = new Car { position = new Vector3(-35f - i * 6f, 0, 48f) };
+                estado = new Car[carros.Length];
+                for(int i=0;i<estado.Length;++i)
+                    estado[i]=new Car{position=new Vector3(-35f-i*6f,0,48f)};
             }
             public static implicit operator CostaTraffic(global::CostaLivre.CostaTraffic original) =>
                 throw new NotSupportedException();
@@ -51,11 +57,12 @@ namespace CostaLivre
                 veiculos[i].RetiradoDoFluxo = Cars[i].retirado = false;
                 return true;
             }
-            internal void Simulate(float delta, float hora, Vector3? alvo, float tempo) { }
+            internal void Simulate(float delta,float hora,Vector3? alvo,float tempo){if(delta>0f)rodando=true;}
             internal void UpdateSignals(float hora) { }
             internal void AnimarRetiradas(Car[] quadro) { }
             internal void Reset()
             {
+                rodando=false;
                 foreach (var veiculo in veiculos) veiculo.RetiradoDoFluxo = false;
             }
             internal void Transferir(int i) => veiculos[i].RetiradoDoFluxo = Cars[i].retirado = true;
@@ -74,6 +81,89 @@ namespace CostaLivre
                 for (int i = 0; i < Math.Min(quadro.Length, veiculos.Length); ++i)
                     veiculos[i].RetiradoDoFluxo = quadro[i].retirado;
             }
+        }
+
+        private static void TestarEntradaComTransitoFrio(RedeKcp rede=null)
+        {
+            using var l=new Laboratorio(2,rede:rede,transito:true,profissoes:true,trafegoFrio:true);
+            var guest=l.salas[1];
+            Verificar(guest.traffic.Cars==null&&l.Host.traffic.Cars?.Length==10&&guest.Online,
+                "cliente entrou direto do menu, sem simular trânsito");
+            for(int i=0;i<20;i++)l.Passo();
+            Verificar(guest.Online&&guest.trafficTarget?.Length==10&&guest.traffic.Cars==null,
+                "continua conectado e recebe dez carros sem precisar rodar simulacao local");
+            var frame=new Frame{vehicles=Array.Empty<Vehicle>(),vehicleIds=Array.Empty<int>(),traffic=guest.trafficTarget};
+            Verificar(guest.TrafegoValido(frame),"trânsito válido do servidor no cliente frio");
+            frame.traffic=new CostaTraffic.Car[9];
+            Verificar(!guest.TrafegoValido(frame),"tamanho errado rejeitado mesmo no cliente frio");
+            Verificar(guest.EstadoDoTrafego(frame,out int indice)==FalhaTrafego.Capacidade&&indice==-1&&
+                guest.DiagnosticoTrafego(frame).Contains("10")&&guest.DiagnosticoTrafego(frame).Contains("9"),
+                "diagnóstico informa capacidade esperada e recebida");
+            frame.traffic=guest.trafficTarget.ToArray();
+            frame.traffic[0]=new CostaTraffic.Car{position=new Vector3(float.NaN,0,0)};
+            Verificar(!guest.TrafegoValido(frame),"posição inválida continua rejeitada");
+            Verificar(guest.EstadoDoTrafego(frame,out indice)==FalhaTrafego.Movimento&&indice==0&&
+                guest.DiagnosticoTrafego(frame).Contains("CL2-27"),"diagnóstico identifica primeiro slot inválido");
+            frame.traffic=guest.trafficTarget.ToArray();
+            int slot=CostaVehicle.NetworkGarageSize;
+            bool anterior=guest.idsRecebidos[slot];
+            guest.idsRecebidos[slot]=true;
+            Verificar(guest.EstadoDoTrafego(frame,out indice)==FalhaTrafego.Duplicado&&indice==0,
+                "trânsito e veículo particular não podem ocupar a mesma vaga");
+            guest.idsRecebidos[slot]=anterior;
+            Verificar(MensagemDeEntrada(FalhaDeEntrada.Trafego).Contains("CL2-27")&&
+                MensagemDeEntrada(FalhaDeEntrada.Ocupacao).Contains("CL2-15"),"diagnósticos distinguem assento de trânsito");
+            l.Cair(1);l.Voltar(1);
+            Verificar(guest.Online&&guest.traffic.Cars==null,"retomada preserva autoridade sem exigir simulação local");
+        }
+
+        private static void TestarSalaCheiaComTransitoFrio(RedeKcp rede=null)=>
+            TestarSalaCheiaComTransitoFrio(rede,"");
+
+        private static void TestarSalaCheiaComTransitoFrio(RedeKcp rede,string senha,int limiteEntrada=180)
+        {
+            using var l=new Laboratorio(MaxPlayers,rede:rede,transito:true,entradaEmLotes:true,profissoes:true,senha:senha,limiteEntrada:limiteEntrada);
+            Verificar(l.salas.Skip(1).All(g=>g.traffic.Cars==null&&g.trafficTarget?.Length==10&&
+                g.Online&&g.HumanCount==MaxPlayers),"16 perfis entram direto do menu com tráfego");
+            // Duas margens, recortes distintos e uma retomada em cada lado.
+            for(int i=0;i<MaxPlayers;i++)
+                l.Posicionar(i,i%2==0?new Vector3(-40f+i*.5f,0f,40f):new Vector3(-40f+i*.5f,0f,480f));
+            // O host usa sua própria simulação, nunca o buffer de apresentação de convidado.
+            l.Esperar(()=>l.Host.traffic.Cars?.Length==10&&l.salas.All(g=>g.Online&&
+                (g.Hosting||g.trafficTarget?.Length==10)&&g.SquadRoster.Length==MaxPlayers),
+                "trânsito, recorte e roster permanecem completos",360);
+            for(int k=0;k<25;k++)l.Passo();
+            Verificar(l.salas.Skip(1).All(g=>g.Online&&g.trafficTarget?.Length==10&&
+                g.SquadRoster.Length==MaxPlayers),"estado estável após lote");
+            foreach(int id in new[]{1,MaxPlayers-2,MaxPlayers-1})
+            {
+                l.Cair(id);
+                l.Voltar(id);
+                Verificar(l.salas[id].traffic.Cars==null&&l.salas[id].trafficTarget?.Length==10,
+                    "retomada de perfil no menu não exige simulação local");
+            }
+            Verificar(l.Host.CountPlayers()==MaxPlayers&&l.salas.All(s=>s.Online),
+                "três reconexões restauram lotação sem criar perfis duplicados");
+        }
+
+        private static void TestarRetomadasRepetidasComSenha(RedeKcp rede=null)
+        {
+            using var l=new Laboratorio(4,rede:rede,transito:true,profissoes:true,senha:"Feira-da-Mare-ensaio");
+            for(int i=0;i<l.salas.Length;i++)
+                l.Posicionar(i,new Vector3(-41f+i*1.3f,0f,40f+i*.5f));
+            int[] ids=l.salas.Select(s=>s.Local.id).ToArray();
+            for(int k=0;k<30;k++)
+            {
+                int i=1+k%3;
+                l.Cair(i);l.Voltar(i);
+                l.Esperar(()=>l.salas.All(g=>g.Online&&g.HumanCount==4&&g.SquadRoster.Length==4),
+                    "lista completa depois da retomada repetida");
+                Verificar(l.Host.disconnected.Count==0&&l.Host.peers.Count(p=>p.Ready)==4&&
+                    l.salas.Select(g=>g.Local.id).SequenceEqual(ids)&&
+                    l.salas.Skip(1).All(g=>g.traffic.Cars==null&&g.trafficTarget?.Length==10),
+                    $"retomada {k+1}: sem identidade nova, vaga fantasma ou estado de tráfego ausente");
+            }
+            Verificar(l.retornos.Skip(1).All(n=>n==10),"cada convidado retomou dez vezes");
         }
 
         private static void TestarEmbarqueDaEscolta()

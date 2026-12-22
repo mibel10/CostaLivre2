@@ -8,6 +8,7 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private CostaCopaDaMare copaDaMare;
+        private bool copaAguardandoControle;
         private float escalaAntesDaCopa;
         private bool jogadorVisivelAntesDaCopa, segundoVisivelAntesDaCopa;
         private const float CopaRaio = 2.15f;
@@ -16,7 +17,7 @@ namespace CostaLivre
         private bool PodeCopaDaMare => worldReady && enteredRun && !inMenu && overlay == FieldOverlay.None &&
             !session.Online && !session.Hosting && !session.Connecting && car == null && carroP2 == null &&
             CampanhaPrincipalPausada && !CenaLocalIsolada && !vehicleMotion.Active && !pursuit && wantedLevel == 0 &&
-            !OutroTrabalhoSantaLuzAtivo && !BecoAtivo && !EventoSantaLuzAtivo && !EstouNaLancha && !Mergulhando &&
+            !OutroTrabalhoSantaLuzAtivo && LazerExclusivoDisponivel() && !BecoAtivo && !EventoSantaLuzAtivo && !EstouNaLancha && !Mergulhando &&
             CurrentSeat < 0 && CurrentLift < 0 && !photoActive && !deathScreen.BlocksGameplay && !pausedForFocus;
         private string DicaCopaDaMare(Vector3 p, string usar) => PertoDaCopaDaMare(p) && PodeCopaDaMare
             ? textoConducao.Acao(usar, L("Play Maré Cup · 2v2", "Jogar Copa da Maré · 2x2")) : "";
@@ -49,6 +50,7 @@ namespace CostaLivre
             if (copaDaMare == null) return;
             copaDaMare.Liberar();
             copaDaMare = null;
+            copaAguardandoControle=false;
             touch.ContextoDaCopa = false;
             touch.ResetInput();
             Time.timeScale = escalaAntesDaCopa;
@@ -62,16 +64,24 @@ namespace CostaLivre
             var copa = copaDaMare;
             if (copa == null) return false;
             if (pausedForFocus || aplicativoSuspenso || !Application.isFocused) return true;
+            // O retorno antecipado da Copa no Update normal não passa pelo
+            // vínculo de controles. Atualize-o também aqui, antes de ler input.
+            if(copa.Dupla)AtualizarControlesLocais();
             AtualizarOrigemDosAtalhos();
             touch.ZonaAPe = menu.ZonaToqueAPe;
             touch.Update(!entradaP1Suspensa, false, false, armaGuardada: true, recargaNecessaria: false);
             CostaUi.Update(false, confirmTouchOnRelease: true, scope: 763);
-            if ((copa.Dupla && (secondPad?.added != true || secondPlayer == null)) || session.Online ||
-                Pressed(openMenu, TouchControl.Menu) || (copa.Dupla && secondPad.buttonEast.wasPressedThisFrame))
+            bool p2Pronto=copa.Dupla&&!entradaP2Suspensa&&CostaUi.PadValido(secondPad);
+            if((copa.Dupla&&secondPlayer==null)||session.Online||
+                Pressed(openMenu,TouchControl.Menu)||(p2Pronto&&secondPad.buttonEast.wasPressedThisFrame))
             {
                 EncerrarCopaDaMare();
                 return true;
             }
+            copaAguardandoControle=Regras.PausaPorControle(copa.Dupla,entradaP1Suspensa,!p2Pronto);
+            // Nenhum relógio, posse, IA ou arremesso avança enquanto um dos
+            // jogadores reconecta e solta os botões. O placar não é perdido.
+            if(copaAguardandoControle)return true;
             var p1 = new CostaCopaDaMare.Jogada(MovementInput(), Pressed(jump, TouchControl.Jump),
                 Pressed(interact, TouchControl.Use), Pressed(roll, TouchControl.Roll));
             CostaCopaDaMare.Jogada p2 = copa.Dupla ? new(secondPad.leftStick.ReadValue(),
@@ -84,7 +94,12 @@ namespace CostaLivre
         private void DesenharCopaDaMare()
         {
             copaDaMare.Desenhar(CostaTouch.Available);
-            if (CostaTouch.Available) touch.Draw(false, false);
+            if(CostaTouch.Available)touch.Draw(false,false);
+            if(copaAguardandoControle)
+            {
+                if(entradaP1Suspensa)MostrarReconexaoControles(false);
+                if(entradaP2Suspensa||!CostaUi.PadValido(secondPad))MostrarReconexaoControles(true);
+            }
             float x = SafeAreaFitter.AreaDaTela.xMin + 12f;
             float y = Screen.height - SafeAreaFitter.AreaDaTela.yMax + 12f;
             if (CostaUi.Button(new Rect(x, y, 94f, 39f), L("Leave", "Sair"), GUI.skin.button)) EncerrarCopaDaMare();
@@ -105,6 +120,8 @@ namespace CostaLivre
         private readonly HarborCharacter[] equipe = new HarborCharacter[4];
         private readonly HarborCharacter[] torcida = new HarborCharacter[8];
         private readonly float[] passos = new float[4];
+        private Texture2D peleDaBola;
+        private Material materialDaBola;
         private readonly Vector2[] pos = new Vector2[4];
         private readonly Camera[] cameras;
         private readonly Vector3[] cameraPos;
@@ -117,6 +134,8 @@ namespace CostaLivre
         private Vector3 origem, alvo;
         private string aviso = "";
         private GUIStyle placa, letra, placaDeAtleta;
+        private (int Azul,int Laranja,int Segundos,bool Pt) chaveDoPlacar;
+        private string textoDoPlacar;
         internal bool Dupla => cameras.Length == 2;
 
         internal CostaCopaDaMare(Transform pai, HarborBlockout arte, Camera p1, Camera p2, bool conheceFeira)
@@ -148,8 +167,32 @@ namespace CostaLivre
                 torcida[i].Root.gameObject.SetActive(false);
             }
             bola = arte.Part(raiz, PrimitiveType.Sphere, "Bola da Copa", centro, Vector3.one * .40f, new(.97f, .44f, .10f)).transform;
+            PintarBola();
             indicador = arte.Part(raiz, PrimitiveType.Cylinder, "Posse da bola", centro, new(1.05f, .008f, 1.05f), turquesa).transform;
             IniciarEtapa(0);
+        }
+
+        private void PintarBola()
+        {
+            var render=bola.GetComponent<Renderer>();
+            if(render?.sharedMaterial==null)return;
+            var origem=render.sharedMaterial;
+            string mapa=origem.HasProperty("_BaseMap")?"_BaseMap":origem.HasProperty("_MainTex")?"_MainTex":null;
+            if(mapa==null)return;
+            const int w=128,h=64;
+            peleDaBola=new Texture2D(w,h,TextureFormat.RGBA32,true)
+            {name="Maré · costuras da bola",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp,
+                filterMode=FilterMode.Bilinear};
+            var pixels=peleDaBola.GetRawTextureData<Color32>();
+            Color32 laranja=new(247,112,26,255),costura=new(58,30,19,255);
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+                pixels[y*w+x]=Color32.Lerp(laranja,costura,Regras.CosturaDaBola((x+.5f)/w,(y+.5f)/h));
+            peleDaBola.Apply(true,true);
+            materialDaBola=new Material(origem){name="Maré · material da bola"};
+            materialDaBola.SetTexture(mapa,peleDaBola);
+            if(materialDaBola.HasProperty("_BaseColor"))materialDaBola.SetColor("_BaseColor",Color.white);
+            if(materialDaBola.HasProperty("_Color"))materialDaBola.SetColor("_Color",Color.white);
+            render.sharedMaterial=materialDaBola;
         }
 
         private Vector3 PontoDaTorcida(int i) => centro + new Vector3((i - 3.5f) * 1.6f, 0, 8.05f);
@@ -323,8 +366,9 @@ namespace CostaLivre
                     var c = cameras[i];
                     if (c == null) continue;
                     Vector3 foco = centro + new Vector3(pos[i].x, 0f, pos[i].y) * .15f;
-                    c.transform.SetPositionAndRotation(foco + new Vector3(0f, Regras.AlturaDaCamera(c.aspect), -10f),
-                        Quaternion.LookRotation(new Vector3(0f, -Regras.AlturaDaCamera(c.aspect), 10f)));
+                    float altura=Regras.AlturaDaCamera(c.aspect);
+                    c.transform.SetPositionAndRotation(foco+new Vector3(0f,altura,-10f),
+                        Quaternion.LookRotation(new Vector3(0f,-altura,10f)));
                 }
             if (etapa == 1)
                 for (int i = 0; i < torcida.Length; i++)
@@ -343,7 +387,14 @@ namespace CostaLivre
             placa ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperCenter };
             letra ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontSize = 15, fontStyle = FontStyle.Bold };
             GUI.Box(new Rect(x, y, w, 105f), "", placa);
-            GUI.Label(new Rect(x, y, w, 36), $"{L("MARÉ CUP", "COPA DA MARÉ")}   {azul} × {laranja}   {(relogio > 0 ? Mathf.CeilToInt(relogio) + "s" : L("next basket", "próxima cesta"))}", letra);
+            var chave=(azul,laranja,Mathf.CeilToInt(Mathf.Max(0f,relogio)),Portuguese);
+            if(textoDoPlacar==null||chave!=chaveDoPlacar)
+            {
+                chaveDoPlacar=chave;
+                textoDoPlacar=$"{L("MARÉ CUP","COPA DA MARÉ")}   {azul} × {laranja}   "+
+                    (chave.Item3>0?chave.Item3+"s":L("next basket","próxima cesta"));
+            }
+            GUI.Label(new Rect(x,y,w,36),textoDoPlacar,letra);
             GUI.Label(new Rect(x + 5, y + 34f, w - 10f, 35f), aviso, letra);
             string controles = etapaTerminou ? (etapa == 0 && azul > laranja ? L("Shoot to play the final", "Arremesse pra jogar a final") :
                 L("Shoot for a rematch", "Arremesse pra revanche")) :
@@ -373,6 +424,8 @@ namespace CostaLivre
                 }
             foreach (var p in equipe) p?.Release();
             foreach (var p in torcida) p?.Release();
+            if(materialDaBola!=null)Object.Destroy(materialDaBola);
+            if(peleDaBola!=null)Object.Destroy(peleDaBola);
             if (raiz != null) Object.Destroy(raiz.gameObject);
         }
     }

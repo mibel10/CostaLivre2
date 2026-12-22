@@ -151,13 +151,55 @@ namespace CostaLivre
         }
 
         private readonly Renderer[,] sinalPedestre = new Renderer[CruzamentosComSinal.Length, 2];
-        private readonly GameObject semaforoOrla;
+        private GameObject semaforoOrla;
+        private bool iniciouPreparacao, preparacaoConcluida;
         private static int RotaDaOrla => LocalRoutes.Length - 1;
         private int carroDaParada = -1;
         private double proximaParada, sairDaParada;
         // Solo: relógio da simulação, independente de cenas de campanha.
         // Anfitrião: a mesma hora mundial que a sessão envia às réplicas.
-        private float HoraDosSinais => localPopulation ? HarborDaylight.Advance(6f, simulationTime) : motorHour;
+        private bool horaSinalValida;
+        private long tempoSinalBits;
+        private float horaSinalMemo;
+        private int chaveDasFases, fasesCalculadas;
+        private float[] fasesDoSinal;
+
+        private float HoraDosSinais
+        {
+            get
+            {
+                if (!localPopulation) return motorHour;
+                long tempo = BitConverter.DoubleToInt64Bits(simulationTime);
+                if (!horaSinalValida || tempoSinalBits != tempo)
+                {
+                    horaSinalValida = true;
+                    tempoSinalBits = tempo;
+                    horaSinalMemo = HarborDaylight.Advance(6f, simulationTime);
+                }
+                return horaSinalMemo;
+            }
+        }
+
+        private float FaseAtual(int indice)
+        {
+            float hora = HoraDosSinais;
+            if ((uint)indice >= (uint)CruzamentosComSinal.Length || indice >= 32)
+                return FasePedestre(indice, hora);
+            int chave = BitConverter.SingleToInt32Bits(hora);
+            if (chave != chaveDasFases)
+            {
+                chaveDasFases = chave;
+                fasesCalculadas = 0;
+            }
+            int bit = 1 << indice;
+            if ((fasesCalculadas & bit) == 0)
+            {
+                fasesDoSinal ??= new float[CruzamentosComSinal.Length];
+                fasesDoSinal[indice] = FasePedestre(indice, hora);
+                fasesCalculadas |= bit;
+            }
+            return fasesDoSinal[indice];
+        }
         private const float EntradaParada = -68f, PontoParada = -58f, SaidaParada = -48f;
         private readonly Renderer[,,] lamps = new Renderer[CruzamentosComSinal.Length, 2, 3];
         private readonly HarborCharacter[] streetCrew = new HarborCharacter[3];
@@ -176,6 +218,8 @@ namespace CostaLivre
         internal void ClimaDoTrafego(float chuva) => chuvaLocal = CostaCitizenRules.Finite(chuva) ? Mathf.Clamp01(chuva) : 0f;
         private bool running;
         private Car[] lastTrafficFrame;
+        private readonly float[] freioReplica = new float[SharedCars];
+        private float horaDoUltimoQuadroDeTrafego = -1f;
         private CityEvent lastEventFrame;
         private readonly CostaCitizenVisibility observers = new();
         private readonly CostaCitizenProgress[] progress;
@@ -248,6 +292,7 @@ namespace CostaLivre
         private double simulationTime;
 
         internal bool SetObservers(CostaCitizenObserver[] views, int count) => observers.Set(views, count);
+        internal void InvalidarObservadores()=>observers.Invalidar();
         internal void SetCitizenObstacles(ICostaCitizenObstacles provider) => citizens = provider;
 
         // Protocol 35 derives the first ten styles by index. Only local slots can
@@ -313,6 +358,13 @@ namespace CostaLivre
         private readonly HarborBlockout arteDoFluxo;
         private readonly Transform raizDoFluxo;
         private readonly HarborCharacter[] condutores = new HarborCharacter[SharedCars];
+        private readonly CostaCitizenRules.ExibicaoLocal[] exibicaoDosCondutores = new CostaCitizenRules.ExibicaoLocal[SharedCars];
+
+        private void ExibirCondutor(int i, bool ativo)
+        {
+            if (exibicaoDosCondutores[i].Mudar(ativo) && condutores[i]?.Root != null)
+                condutores[i].Root.gameObject.SetActive(ativo);
+        }
 
         internal void AnimarRetiradas(Car[] quadro)
         {
@@ -323,12 +375,17 @@ namespace CostaLivre
                 if (movimento?.retirado != true || movimento.tempoRetirada >= 6f ||
                     !cars[i].Root.gameObject.activeSelf)
                 {
-                    condutores[i]?.Root.gameObject.SetActive(false);
+                    ExibirCondutor(i, false);
                     continue;
                 }
-                var corpo = condutores[i] ??= arteDoFluxo.Person("Motorista", raizDoFluxo,
-                    movimento.position, HarborBlockout.Mint);
-                corpo.Root.gameObject.SetActive(true);
+                var corpo = condutores[i];
+                if (corpo?.Root == null)
+                {
+                    corpo = condutores[i] = arteDoFluxo.Person("Motorista", raizDoFluxo,
+                        movimento.position, HarborBlockout.Mint);
+                    exibicaoDosCondutores[i].ObservarInicial(corpo.Root.gameObject.activeSelf);
+                }
+                ExibirCondutor(i, true);
                 float t = movimento.tempoRetirada;
                 Quaternion rumo = Quaternion.Euler(0, movimento.yaw, 0);
                 Vector3 queda = movimento.position + rumo * new Vector3(-2.4f, 0, -1.1f);
@@ -355,7 +412,6 @@ namespace CostaLivre
         {
             arteDoFluxo = art;
             raizDoFluxo = root;
-            Current = this;
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
@@ -375,42 +431,77 @@ namespace CostaLivre
             detourSide = new int[capacity];
             colisaoAte = new double[capacity];
             creditoDeSimulacao = new CostaCitizenRules.RitmoDoTrafego[capacity];
-            for (int i = 0; i < cars.Length; i++)
-            {
-                localState[i] = new Car();
-                if (i < capacidadeAnterior) MaterializarCarroDoFluxo(i);
-            }
+            for (int i=0;i<localState.Length;i++) localState[i]=new Car();
+        }
 
-            for (int i = 0; i < EventSites.Length; i++)
+        internal IEnumerable<float> PrepararFluxo()
+        {
+            if (preparacaoConcluida) yield break;
+            if (iniciouPreparacao) throw new InvalidOperationException("Preparação do fluxo interrompida.");
+            iniciouPreparacao=true;
+            var fatia=new CostaWorldBuildSlice(constrained || HarborGraphics.PerfilLeveDoLauncher);
+            foreach (var (etapa,i,fracao) in CostaDensidadeDaCidade.Preparacao(capacidadeAnterior,EventSites.Length))
             {
-                Vector3 site = EventSites[i];
-                float x = i == 0 ? -30 : i == 1 ? 18 : -79;
-                float z = i == 0 ? 76 : 123;
-                BuildSignal(art, i, 0, new Vector3(x - 4.4f, 0, z + 4.4f));
-                BuildSignal(art, i, 1, new Vector3(x + 4.4f, 0, z - 4.4f));
-                eventProps[i, 0] = EventProp(art, site, "Temporary roadwork", new Color(.84f, .42f, .15f), new(1.25f, .68f, .45f));
-                Color acabamento = new(.34f, .29f, .25f);
-                GameObject pane = EventProp(art, site, "Stranded vehicle", acabamento, new(1.78f, 1.25f, 3.62f));
-                eventProps[i, 1] = pane;
-                // O objeto pai mantém a colisão e o sinal luminoso da ocorrência.
-                if (art.ExporAtelie(pane.transform, "Pane", "Pane", acabamento))
-                    pane.GetComponent<Renderer>().enabled = false;
-                eventProps[i, 2] = EventProp(art, site, "Delivery trolley", new Color(.29f, .56f, .47f), new(.98f, .83f, .95f));
-                streetCrew[i] = art.Person("City service worker", root, site + new Vector3(.85f, 0, 2), new Color(.73f,.64f,.44f));
-                streetCrew[i].Root.rotation = Quaternion.Euler(0, 180, 0);
-                streetCrew[i].Root.gameObject.SetActive(false);
-                for (int kind = 0; kind < 3; kind++)
+                switch (etapa)
                 {
-                    GameObject prop = eventProps[i, kind];
-                    var beacon = art.Part(prop.transform, PrimitiveType.Cube, "Reflective incident marker",
-                        new(0, .56f, 0), new(.55f, .15f, .8f), new Color(.92f, .68f, .25f));
-                    Renderer marker = beacon.GetComponent<Renderer>();
-                    marker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    marker.sharedMaterial = art.RunningLightMaterial(marker.sharedMaterial);
-                    beacons[i, kind] = marker;
-                    prop.SetActive(false);
+                    case CostaDensidadeDaCidade.EtapaDeFluxo.Carro: MaterializarCarroDoFluxo(i); break;
+                    case CostaDensidadeDaCidade.EtapaDeFluxo.Ocorrencia: PrepararOcorrencia(i); break;
+                    case CostaDensidadeDaCidade.EtapaDeFluxo.Semaforo: PrepararSemaforoDaOrla(); break;
+                    case CostaDensidadeDaCidade.EtapaDeFluxo.Rede: MontarRedeViaria(); break;
+                    case CostaDensidadeDaCidade.EtapaDeFluxo.Resgate: PrepararAmbulancia(arteDoFluxo,raizDoFluxo); break;
+                    case CostaDensidadeDaCidade.EtapaDeFluxo.Finalizar:
+                        Reset();
+                        preparacaoConcluida=true;
+                        Current=this;
+                        break;
+                }
+                // No celular/Xbox, cada carro (modelo e motorista) é um limite
+                // indivisível. PC também cede ao esgotar o orçamento de CPU.
+                if (constrained || fatia.Exhausted || preparacaoConcluida)
+                {
+                    yield return fracao;
+                    fatia.BeginFrame();
                 }
             }
+        }
+
+        private void PrepararOcorrencia(int i)
+        {
+            var art=arteDoFluxo;
+            var root=raizDoFluxo;
+            Vector3 site = EventSites[i];
+            float x = i == 0 ? -30 : i == 1 ? 18 : -79;
+            float z = i == 0 ? 76 : 123;
+            BuildSignal(art, i, 0, new Vector3(x - 4.4f, 0, z + 4.4f));
+            BuildSignal(art, i, 1, new Vector3(x + 4.4f, 0, z - 4.4f));
+            eventProps[i, 0] = EventProp(art, site, "Temporary roadwork", new Color(.84f, .42f, .15f), new(1.25f, .68f, .45f));
+            Color acabamento = new(.34f, .29f, .25f);
+            GameObject pane = EventProp(art, site, "Stranded vehicle", acabamento, new(1.78f, 1.25f, 3.62f));
+            eventProps[i, 1] = pane;
+            // O objeto pai mantém a colisão e o sinal luminoso da ocorrência.
+            if (art.ExporAtelie(pane.transform, "Pane", "Pane", acabamento))
+                pane.GetComponent<Renderer>().enabled = false;
+            eventProps[i, 2] = EventProp(art, site, "Delivery trolley", new Color(.29f, .56f, .47f), new(.98f, .83f, .95f));
+            streetCrew[i] = art.Person("City service worker", root, site + new Vector3(.85f, 0, 2), new Color(.73f,.64f,.44f));
+            streetCrew[i].Root.rotation = Quaternion.Euler(0, 180, 0);
+            streetCrew[i].Root.gameObject.SetActive(false);
+            for (int kind = 0; kind < 3; kind++)
+            {
+                GameObject prop = eventProps[i, kind];
+                var beacon = art.Part(prop.transform, PrimitiveType.Cube, "Reflective incident marker",
+                    new(0, .56f, 0), new(.55f, .15f, .8f), new Color(.92f, .68f, .25f));
+                Renderer marker = beacon.GetComponent<Renderer>();
+                marker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                marker.sharedMaterial = art.RunningLightMaterial(marker.sharedMaterial);
+                beacons[i, kind] = marker;
+                prop.SetActive(false);
+            }
+        }
+
+        private void PrepararSemaforoDaOrla()
+        {
+            var art=arteDoFluxo;
+            var root=raizDoFluxo;
             // A nova esquina só recebe tráfego e sinalização no solo.
             semaforoOrla = new GameObject("Travessia da Linha 02");
             semaforoOrla.transform.SetParent(root, false);
@@ -418,9 +509,6 @@ namespace CostaLivre
             BuildSignal(art, CostaVidaDaOrla.IndiceSinal, 0, esquina + new Vector3(-4.4f,0,4.4f), semaforoOrla.transform);
             BuildSignal(art, CostaVidaDaOrla.IndiceSinal, 1, esquina + new Vector3(4.4f,0,-4.4f), semaforoOrla.transform);
             semaforoOrla.SetActive(false);
-            MontarRedeViaria();
-            PrepararAmbulancia(art, root);
-            Reset();
         }
 
         private void MaterializarCarroDoFluxo(int i)
@@ -591,7 +679,7 @@ namespace CostaLivre
             desvioAte = 0d;
             carroDaParada = -1;
             proximaParada = sairDaParada = 0d;
-            foreach (var corpo in condutores) corpo?.Root.gameObject.SetActive(false);
+            for (int i=0; i<condutores.Length; i++) ExibirCondutor(i, false);
             RecolherComboio();
             running = false;
             localPopulation = false;
@@ -609,6 +697,8 @@ namespace CostaLivre
             for (int i = 0; i < viagens.Length; i++) LimparViagem(i);
             EncerrarResgate();
             lastTrafficFrame = null;
+            horaDoUltimoQuadroDeTrafego = -1f;
+            Array.Clear(freioReplica, 0, freioReplica.Length);
             lastEventFrame = null;
             nextEvent = 24;
             SetIncident(-1, 0);
@@ -618,6 +708,7 @@ namespace CostaLivre
                 localState[i].cedendoAosPedestres = false;
                 if (cars[i] == null) continue;
                 if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
+                cars[i].IluminarFreio(0f);
                 cars[i].FollowPresentation();
                 cars[i].Root.gameObject.SetActive(false);
                 if (i >= SharedCars)
@@ -680,10 +771,14 @@ namespace CostaLivre
                     pessoa.ApplyThreat(.48f, false, state[i].position);
         }
 
+        // A simulação é do anfitrião. O cliente que está no menu
+        // conhece a capacidade mesmo se Cars ainda é nulo.
+        internal int CapacidadeCompartilhada=>state.Length;
         internal Car[] Cars => running ? state : null;
         internal CostaVehicle[] VehiclesForAudio => cars;
         internal CityEvent Incident => incident;
         private CostaVehicle guia, escolta;
+        private CostaCitizenRules.ExibicaoLocal exibicaoDoComboio;
         private double comboioAte;
         private float bloqueioDoComboio;
 
@@ -707,6 +802,7 @@ namespace CostaLivre
                 escolta.PrepararCondutor(arteDoFluxo, 3);
                 guia.Root.gameObject.SetActive(false);
                 escolta.Root.gameObject.SetActive(false);
+                exibicaoDoComboio.ObservarInicial(false);
             }
         }
 
@@ -726,7 +822,7 @@ namespace CostaLivre
 
         private void RecolherComboio()
         {
-            if (guia != null)
+            if (exibicaoDoComboio.Mudar(false) && guia != null)
             {
                 guia.Root.gameObject.SetActive(false);
                 escolta.Root.gameObject.SetActive(false);
@@ -738,13 +834,16 @@ namespace CostaLivre
 
         private void ExibirComboio(Vector3 ponto, float velocidade, float noite, bool replicaComboio = false)
         {
-            bool novo = !guia.Root.gameObject.activeSelf;
-            guia.Root.gameObject.SetActive(true);
-            escolta.Root.gameObject.SetActive(true);
+            bool novo = exibicaoDoComboio.Mudar(true);
+            if (novo)
+            {
+                guia.Root.gameObject.SetActive(true);
+                escolta.Root.gameObject.SetActive(true);
+            }
             guia.ApplyNetwork(ponto + Vector3.forward * 10, 0, velocidade, novo || !replicaComboio);
             escolta.ApplyNetwork(ponto, 0, velocidade, novo || !replicaComboio);
-            guia.SetRunningLights(noite);
-            escolta.SetRunningLights(noite);
+            guia.SetRunningLightsLevel(nivelDeLuzDaFrota);
+            escolta.SetRunningLightsLevel(nivelDeLuzDaFrota);
         }
 
         private bool MoverComboio(float dt, float noite)
@@ -755,7 +854,7 @@ namespace CostaLivre
                 RecolherComboio();
                 return true;
             }
-            if (incident.interceptado || !guia.Root.gameObject.activeSelf)
+            if (incident.interceptado || !exibicaoDoComboio.Ativa)
             {
                 ExibirComboio(incident.escolta, 0, noite);
                 return true;
@@ -855,6 +954,7 @@ namespace CostaLivre
             accumulator -= dt;
             if (!localPopulation) chuvaLocal = HarborWeather.Conditions.At(hour).Rain;
             float night = HarborDaylight.CityNight(hour);
+            nivelDeLuzDaFrota=CostaVehicle.NivelDasLuzes(night);
             bool collidersChanged = MoverComboio(dt, night);
             using (FleetStepMarker.Auto())
             {
@@ -904,27 +1004,30 @@ namespace CostaLivre
             Array.Clear(ocupacaoDeRota, 0, ocupacaoDeRota.Length);
             for (int n = 0; n < active; n++)
                 ocupacaoDeRota[localRoute[indicesAtivosLocais[n]]]++;
-            for (int i = 0; i < cars.Length; i++)
+            for (int n = 0; n < totalAtivosLocais;)
             {
-                if (!activeLocal[i])
-                    continue;
-                if (cars[i].RetiradoDoFluxo)
+                // A lista densa está em ordem de índice. Se uma vaga sair,
+                // recuar o cursor para não perder a sucessora que ocupou o lugar.
+                int i = indicesAtivosLocais[n++];
+                bool retirado = cars[i].RetiradoDoFluxo;
+                if (retirado)
                 {
                     localState[i].position = cars[i].Root.position;
                     localState[i].yaw = cars[i].Root.eulerAngles.y;
                     localState[i].speed = cars[i].SignedSpeed;
                     localState[i].cedendoAosPedestres = false;
-                    cars[i].SetRunningLights(night);
-                    if (observers.DistanceSquared(localState[i].position) <= DespawnDistance * DespawnDistance)
-                        continue;
+                    cars[i].SetRunningLightsLevel(nivelDeLuzDaFrota);
                 }
                 float d = observers.DistanceSquared(localState[i].position);
+                if (retirado && d <= DespawnDistance * DespawnDistance) continue;
                 if ((d > DespawnDistance * DespawnDistance || (active > target && (d > SpawnOuter * SpawnOuter ||
                         i >= vagasQuePodemSurgir && d > 29f * 29f))) &&
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
                     if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
                     DefinirVagaLocal(i, false);
+                    n--;
+                    cars[i].IluminarFreio(0f);
                     if (carroDaParada == i) LiberarParada();
                     LimparViagem(i);
                     ocupacaoDeRota[localRoute[i]]--;
@@ -933,7 +1036,7 @@ namespace CostaLivre
                     active--;
                     continue;
                 }
-                if (cars[i].RetiradoDoFluxo) continue;
+                if (retirado) continue;
                 float intervalo = CostaCitizenRules.IntervaloDeTrafego(d, framePressure, constrained);
                 float passo = creditoDeSimulacao[i].Passo(i, intervalo, dt);
                 if (passo > 0f)
@@ -1055,7 +1158,7 @@ namespace CostaLivre
             // No host e nas réplicas o relógio vem de WorldHour. Converter
             // para segundos evita amarelos quatro vezes mais breves à noite.
             Car atual = localPopulation ? localState[index] : state[index];
-            if (!CostaFluxoViario.AlcancaVerde(FasePedestre(signal, HoraDosSinais),
+            if (!CostaFluxoViario.AlcancaVerde(FaseAtual(signal),
                 Mathf.Abs(rumo.x) > .5f, restante - linha, atual.speed, chuvaLocal)) return true;
 
             // Consulta só as posições autoritativas da frota, inclusive movimentos
@@ -1106,13 +1209,15 @@ namespace CostaLivre
         private bool StepCar(int index, Car car, int idRota, float dt, float night, Vector3? pursuit)
         {
             CostaVehicle vehicle = cars[index];
+            float velocidadeAntes = car.speed;
             Vector3[] route = LocalRoutes[idRota];
             int a = segment[index], b = (a + 1) % route.Length;
             ref readonly TrechoFixo trecho = ref TrechosFixos[idRota][a];
             Vector3 direction = trecho.Rumo;
             Vector3 right = trecho.Direita;
             float distance = Vector3.Dot(trecho.Alvo - car.position, direction);
-            bool flee = pursuit.HasValue && (pursuit.Value - car.position).sqrMagnitude < 24 * 24;
+            float distanciaDaPerseguicao2 = pursuit.HasValue ? (pursuit.Value - car.position).sqrMagnitude : float.PositiveInfinity;
+            bool flee = distanciaDaPerseguicao2 < 24 * 24;
             float targetSpeed = Mathf.Lerp(index % 2 == 0 ? 8.1f : 6.7f, index % 2 == 0 ? 6.4f : 3.7f, night);
             bool resgatePerto = localPopulation && ambulancia.Root.gameObject.activeSelf &&
                 (ambulancia.Root.position - car.position).sqrMagnitude < 16f * 16f;
@@ -1122,10 +1227,7 @@ namespace CostaLivre
             if (resgatePerto || aviso)
                 targetSpeed = Mathf.Min(targetSpeed, resgatePerto ? 2.25f : 3.6f);
             if (flee)
-            {
-                float separation = Vector3.Distance(pursuit.Value, car.position);
-                targetSpeed = Mathf.Min(targetSpeed, Mathf.Lerp(0, 4f, Mathf.InverseLerp(4, 17, separation)));
-            }
+                targetSpeed = Mathf.Min(targetSpeed, CostaFluxoViario.LimiteDaPerseguicao(distanciaDaPerseguicao2));
 
             bool red = ReterNaEsquina(index, trecho.Alvo, direction, trecho.Saida, distance, trecho.Sinal, out float stopLine);
             if (localPopulation)
@@ -1316,7 +1418,9 @@ namespace CostaLivre
             bool activated = !vehicle.Root.gameObject.activeSelf;
             if (activated) vehicle.Root.gameObject.SetActive(true);
             bool poseChanged = vehicle.ApplyNetwork(car.position, car.yaw, car.speed, true);
-            vehicle.SetRunningLights(night);
+            vehicle.SetRunningLightsLevel(nivelDeLuzDaFrota);
+            vehicle.IluminarFreio(CostaFluxoViario.LuzDeFreio(velocidadeAntes, car.speed, dt,
+                targetSpeed < .35f || red || aguardarFila || car.cedendoAosPedestres));
             return activated || poseChanged;
         }
 
@@ -1391,7 +1495,7 @@ namespace CostaLivre
             if (!running) return false;
             int sinais = localPopulation ? CruzamentosComSinal.Length : EventSites.Length;
             for (int sinal = 0; sinal < sinais; sinal++)
-                if (EntrandoNaTravessia(from, to, CruzamentosComSinal[sinal]) && !PodeIniciarTravessia(sinal, HoraDosSinais))
+                if (EntrandoNaTravessia(from, to, CruzamentosComSinal[sinal]) && CostaFluxoViario.Pedestre(FaseAtual(sinal)) != 1)
                     return true;
             int count = localPopulation ? totalAtivosLocais : SharedCars;
             float width = 1.12f + radius;
@@ -1470,13 +1574,17 @@ namespace CostaLivre
             if (localPopulation)
                 Reset();
             bool receivedTraffic = remote != lastTrafficFrame;
+            float agora = Time.unscaledTime;
+            float intervalo = horaDoUltimoQuadroDeTrafego >= 0f ? agora - horaDoUltimoQuadroDeTrafego : .2f;
             bool receivedEvent = worldEvent != lastEventFrame;
             bool collisionChanged = false;
             float night = HarborDaylight.CityNight(hour);
+            nivelDeLuzDaFrota=CostaVehicle.NivelDasLuzes(night);
             for (int i = 0; i < SharedCars; i++)
             {
                 if (remote[i]?.retirado == true)
                 {
+                    freioReplica[i] = 0f;
                     if (!cars[i].RetiradoDoFluxo)
                     {
                         // O colisor do trânsito seguia a pose recebida separadamente.
@@ -1493,6 +1601,8 @@ namespace CostaLivre
                 if (voltou) cars[i].RetirarDoFluxo(false);
                 if (remote[i].oculto)
                 {
+                    freioReplica[i] = 0f;
+                    cars[i].IluminarFreio(0f);
                     if (cars[i].Root.gameObject.activeSelf)
                     {
                         cars[i].FollowPresentation();
@@ -1509,7 +1619,18 @@ namespace CostaLivre
                     collisionChanged |= cars[i].SetAuthoritativePose(remote[i].position, remote[i].yaw) || spawn;
                 cars[i].ApplyNetwork(remote[i].position, remote[i].yaw, remote[i].speed,
                     spawn || (cars[i].Root.position - remote[i].position).sqrMagnitude > 12f * 12f);
-                cars[i].SetRunningLights(night);
+                cars[i].SetRunningLightsLevel(nivelDeLuzDaFrota);
+                if (spawn || receivedTraffic)
+                {
+                    // Sem alterar protocolo: cada réplica usa dois quadros de
+                    // velocidade e conserva a sinalização durante a espera.
+                    float atual = remote[i].speed;
+                    float anterior = lastTrafficFrame?[i]?.speed ?? atual;
+                    freioReplica[i] = spawn || lastTrafficFrame?[i] == null ? 0f :
+                        CostaFluxoViario.LuzDeFreio(anterior, atual, intervalo,
+                            atual < .35f && (anterior >= .35f || freioReplica[i] > 0f));
+                    cars[i].IluminarFreio(freioReplica[i]);
+                }
             }
             if (receivedEvent && worldEvent != null)
             {
@@ -1529,6 +1650,7 @@ namespace CostaLivre
                     collisionChanged = true;
                 }
             }
+            if (receivedTraffic) horaDoUltimoQuadroDeTrafego = agora;
             lastTrafficFrame = remote;
             lastEventFrame = worldEvent;
             UpdateSignals(hour);
@@ -1537,11 +1659,13 @@ namespace CostaLivre
         }
 
         private int previousSignalMask = -1;
+        private int nivelDeLuzDaFrota;
+        private CostaFluxoViario.QuadroSemaforo quadroSemaforo;
         internal void UpdateSignals(float hour)
         {
             if (localPopulation) hour = HoraDosSinais;
             int total = localPopulation ? CruzamentosComSinal.Length : EventSites.Length;
-            int mask = CostaFluxoViario.Mascara(HarborDaylight.CycleSecondsFromHour(hour), total, localPopulation);
+            quadroSemaforo.Resolver(HarborDaylight.CycleSecondsFromHour(hour),total,localPopulation,out int mask);
             if (incident.site >= 0)
             {
                 float pulse = .16f + Mathf.Pow(.5f + .5f * Mathf.Sin(Time.unscaledTime * 9f), 4) * 1.15f;
@@ -1663,7 +1787,7 @@ namespace CostaLivre
         internal bool VerdeEmTempoDaOrla()
         {
             if (!localPopulation || !semaforoOrla.activeInHierarchy) return false;
-            float fase = FasePedestre(CostaVidaDaOrla.IndiceSinal, HoraDosSinais);
+            float fase = FaseAtual(CostaVidaDaOrla.IndiceSinal);
             return CostaAvisoDeFaixa.PodeAnunciar(CostaFluxoViario.Pedestre(fase),
                 CostaFluxoViario.Pedestre(fase + CostaAvisoDeFaixa.MargemVerde));
         }

@@ -48,10 +48,28 @@ namespace CostaLivre
             internal readonly CostaCitizenLife DetachedLife = new(55);
             internal Citizen Citizen;
             internal GameObject RainCape;
+            internal Renderer CostasDaCapa, CapuzDaCapa;
+            internal int TomDaCapa = -1;
             internal HarborBlockout.SilhuetaDeRua Visual;
             internal int ReplicaId, Generation;
             internal CitizenSnapshot Target;
+            internal CostaCitizenRules.AngulosReplica AngulosDoAlvo;
+            internal Quaternion RotacaoDoAlvo;
+            internal CostaCitizenRules.OrientacaoPublicada OrientacaoDaCaptura;
+            internal Vector3 EulerDaCaptura;
             internal double RecebidoEm;
+            private CostaCitizenRules.ExibicaoLocal exibicao, capa;
+            internal bool CapaVisivel => capa.Ativa;
+            internal void Exibir(bool ativa)
+            {
+                // OwnsDespawn: a vida e a visibilidade deste corpo pertencem
+                // ao pool; a réplica não precisa reativá-lo a cada snapshot.
+                if (exibicao.Mudar(ativa)) Body.Root.gameObject.SetActive(ativa);
+            }
+            internal void ExibirCapa(bool ativa)
+            {
+                if (RainCape != null && capa.Mudar(ativa)) RainCape.SetActive(ativa);
+            }
         }
 
         [Serializable]
@@ -116,6 +134,14 @@ namespace CostaLivre
         private float eventEndsAt;
         private int ultimoLocalDeEvento = -1, ultimoTipoDeEvento = -1;
         private GameObject eventProp;
+        private Renderer eventRenderer;
+        private string chavePromptEvento, tituloPromptEvento, textoPromptEvento;
+        private bool detalhePromptEvento, idiomaPromptEvento;
+        private static readonly Color[] CoresDeEvento =
+        {
+            new(.21f,.63f,.48f), new(.22f,.58f,.82f), new(.95f,.64f,.26f),
+            new(.73f,.47f,.85f), new(.94f,.45f,.61f)
+        };
         private static readonly Vector3[] EventSites =
         {
             // O ponto antigo (-56,41) caía dentro da fonte. Cada largo
@@ -134,7 +160,7 @@ namespace CostaLivre
         internal Vector3? ActiveEventPoint { get; private set; }
         // O evento opcional só informa presença; não controla objetivo, dinheiro ou save.
         internal Vector3? FeiraDaOrlaAtiva { get; set; }
-        internal string ActiveEventTitle { get; private set; } = "";
+        internal string ActiveEventTitle => ActiveEventPoint.HasValue ? TituloEvento(CurrentEvent) : "";
         internal EventType CurrentEvent { get; private set; }
         internal bool EventClaimed { get; private set; }
 
@@ -142,7 +168,8 @@ namespace CostaLivre
         private bool habilitarDensidadeSolo;
         private int tetoDaVez;
 
-        internal CostaLivingWorld(HarborBlockout art, Transform parent)
+        private bool populacaoPreparada;
+        internal CostaLivingWorld(HarborBlockout art, Transform parent, bool adiarPreparacao = false)
         {
             this.art = art;
             bool mobile = Application.isMobilePlatform;
@@ -158,18 +185,41 @@ namespace CostaLivre
             citizens = new Citizen[CostaDailyRoutines.Profiles.Length];
             root = new GameObject("Living urban population").transform;
             root.SetParent(parent, false);
+            if (!adiarPreparacao)
+                foreach (float _ in PrepararPopulacaoInicial(false)) { }
+        }
 
+        // Xbox/mobile: manter todas as mesmas pessoas, atlas e ordem. Cada
+        // carga/construtor Unity continua indivisível, mas não agrupamos vinte
+        // personagens seguidos num quadro de carregamento.
+        internal System.Collections.Generic.IEnumerable<float> PrepararPopulacaoInicial(bool emFatias = true)
+        {
+            if (populacaoPreparada) yield break;
+            int feitas = 0, total = wardrobe.Length + baselineCapacity + 2;
             for (int i = 0; i < wardrobe.Length; i++)
+            {
                 wardrobe[i] = Resources.Load<Texture2D>($"Harbor/Wardrobe/rua-{i + 1:00}") ??
                     Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{i + 1}");
+                feitas++;
+                if (emFatias) yield return (float)feitas / total;
+            }
             var consultas = new CostaCitizenNavigation.Consultas();
             for (int i = 0; i < citizens.Length; i++)
                 citizens[i] = new Citizen(consultas) { Profile = CostaDailyRoutines.Profiles[i] };
-            for (int i = 0; i < baselineCapacity; i++) EnsureBody(i);
-
+            feitas++;
+            if (emFatias) yield return (float)feitas / total;
+            for (int i = 0; i < baselineCapacity; i++)
+            {
+                EnsureBody(i);
+                feitas++;
+                if (emFatias) yield return (float)feitas / total;
+            }
             eventProp = art.Box("Dynamic event crate", Vector3.zero, new Vector3(1.1f, 0.7f, 1.1f),
                 new Color(0.84f, 0.56f, 0.96f), solid: false, bake: false);
+            eventRenderer = eventProp.GetComponent<Renderer>();
             eventProp.SetActive(false);
+            populacaoPreparada = true;
+            if (emFatias) yield return 1f;
         }
 
         internal void BindCallbacks(System.Func<int, bool> onCashDropped, System.Action onPoliceCalled)
@@ -445,9 +495,14 @@ namespace CostaLivre
             int count, CostaCitizenWeather weather, CostaTraffic traffic = null, bool dangerActive = false,
             int orcamentoDoMundo = 0, double? segundosDoDiaSalvo = null)
         {
-            if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled ||
+            if (!populacaoPreparada || mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled ||
                 !CostaCitizenRules.Finite(delta) || delta <= 0 || !CostaCitizenRules.Finite(now) || now < 0 ||
-                !CostaCitizenRules.Finite(hour) || now <= simulationNow || !observers.Set(views, count)) return;
+                !CostaCitizenRules.Finite(hour) || now <= simulationNow) return;
+            if (!observers.Set(views,count))
+            {
+                traffic?.InvalidarObservadores();
+                return;
+            }
             using var profiling = PedestriansMarker.Auto();
             simulationNow = now;
             delta = Mathf.Min(delta, .1f);
@@ -484,14 +539,22 @@ namespace CostaLivre
             int paths = mode == CostaCitizenSimulationMode.Solo && orcamentoDoMundo >= 3 && !dangerActive ? 1 : 2;
             bool podeSondarRetorno = true;
             int indiceLogico = logicalCursor;
+            bool extrasPermitidos = mode == CostaCitizenSimulationMode.Solo && habilitarDensidadeSolo && !(framePressure >= .48f);
             for (int n = 0; n < citizens.Length; n++)
             {
                 Citizen c = citizens[indiceLogico];
                 if (++indiceLogico == citizens.Length) indiceLogico = 0;
-                if (c.Profile.Id > CostaDensidadeDaCidade.PerfisOriginais && c.Slot < 0 &&
-                    (mode != CostaCitizenSimulationMode.Solo || !habilitarDensidadeSolo || framePressure >= .48f ||
-                    observers.DistanceSquared(c.Initialized ? c.Position : c.Profile.Home) > 120f * 120f))
-                    continue;
+                float distanciaExtra = 0f;
+                bool distanciaExtraCalculada = false;
+                if (c.Profile.Id > CostaDensidadeDaCidade.PerfisOriginais && c.Slot < 0)
+                {
+                    if (!extrasPermitidos) continue;
+                    distanciaExtra = observers.DistanceSquared(c.Initialized ? c.Position : c.Profile.Home);
+                    if (distanciaExtra > 120f * 120f) continue;
+                    // Um corpo ainda não inicializado pode adquirir outra
+                    // posição em FindPoint; somente o já existente é idêntico.
+                    distanciaExtraCalculada = c.Initialized;
+                }
                 BodySlot slot = c.Slot >= 0 ? bodies[c.Slot] : null;
                 const double passoLogico = 1d;
                 if (slot != null)
@@ -565,7 +628,7 @@ namespace CostaLivre
                     }
                     continue;
                 }
-                float distance = observers.DistanceSquared(c.Position);
+                float distance = distanciaExtraCalculada ? distanciaExtra : observers.DistanceSquared(c.Position);
                 // Encerrar a esquiva mesmo se já havia outra ameaça. Não
                 // permanecer na borda da rua com o antigo destino concluído.
                 if (c.SairAte > 0 && now >= c.SairAte)
@@ -1155,7 +1218,10 @@ namespace CostaLivre
         private static CitizenSnapshot CaptureBody(BodySlot slot, Citizen citizen)
         {
             Transform body = slot.Body.Root;
-            Vector3 angles = slot.Reactions.RotacaoPublicada.eulerAngles;
+            Quaternion publicada=slot.Reactions.RotacaoPublicada;
+            if(slot.OrientacaoDaCaptura.Mudou(publicada.x,publicada.y,publicada.z,publicada.w))
+                slot.EulerDaCaptura=publicada.eulerAngles;
+            Vector3 angles=slot.EulerDaCaptura;
             return new CitizenSnapshot { id = citizen.Profile.Id, generation = citizen.Generation,
                 position = body.position, yaw = angles.y, pitch = angles.x, roll = angles.z,
                 health = citizen.Life.Health, speed = citizen.Speed,
@@ -1188,8 +1254,7 @@ namespace CostaLivre
             for (int i = 0; i < quantidade; i++)
             {
                 int id = states[i].id;
-                if ((uint)(id - 1) >= CostaCitizenRules.MaxIdentities) return false;
-                presentes |= 1UL << (id - 1);
+                if(!CostaCitizenRules.RegistrarIdValidado(ref presentes,id))return false;
             }
             Span<int> vagaPorId = stackalloc int[CostaCitizenRules.MaxIdentities + 1];
             vagaPorId.Clear();
@@ -1201,7 +1266,7 @@ namespace CostaLivre
                 if ((uint)(id - 1) >= CostaCitizenRules.MaxIdentities ||
                     (presentes & (1UL << (id - 1))) == 0)
                 {
-                    slot.Body.Root.gameObject.SetActive(false);
+                    slot.Exibir(false);
                     slot.ReplicaId = 0;
                 }
                 else if (vagaPorId[id] == 0)
@@ -1229,10 +1294,12 @@ namespace CostaLivre
                 slot.Reactions.OnCashDropped = null;
                 slot.Reactions.OnPoliceCalled = null;
                 slot.Reactions.ApplyReplica(state.health, (CostaCitizenVital)state.vital, state.reaction);
-                if (slot.RainCape?.activeSelf == true) slot.RainCape.SetActive(false);
+                slot.ExibirCapa(false);
                 slot.ReplicaId = state.id;
                 slot.Generation = state.generation;
                 slot.Target = state;
+                if (slot.AngulosDoAlvo.Mudou(state.pitch, state.yaw, state.roll))
+                    slot.RotacaoDoAlvo = Quaternion.Euler(state.pitch, state.yaw, state.roll);
                 slot.RecebidoEm = recebidoEm;
                 generations[state.id] = state.generation;
                 if (spawn)
@@ -1247,10 +1314,10 @@ namespace CostaLivre
                 }
                 if (spawn || reposicao)
                 {
-                    slot.Body.Root.SetPositionAndRotation(state.position, Quaternion.Euler(state.pitch, state.yaw, state.roll));
+                    slot.Body.Root.SetPositionAndRotation(state.position, slot.RotacaoDoAlvo);
                     slot.Body.ClearFootContacts();
                 }
-                slot.Body.Root.gameObject.SetActive(true);
+                slot.Exibir(true);
             }
             return true;
         }
@@ -1262,8 +1329,7 @@ namespace CostaLivre
             for (int i = 0; i < states.Length; i++)
             {
                 CitizenSnapshot c = states[i];
-                if (c.id < 1 || c.id > citizens.Length || c.generation <= 0 ||
-                    (c.generation != generations[c.id] && !CostaCitizenRules.GenerationIsNewer(c.generation, generations[c.id])) ||
+                if (!CostaCitizenRules.GeracaoDaReplicaValida(c.id,c.generation,generations) ||
                     !CostaCitizenNavigation.Finite(c.position) || c.position.x < -512 || c.position.x > 512 ||
                     c.position.z < -256 || c.position.z > 1200 || c.position.y < -256 || c.position.y > 100 ||
                     !CostaCitizenRules.Finite(c.yaw) || !CostaCitizenRules.Finite(c.pitch) || !CostaCitizenRules.Finite(c.roll) ||
@@ -1277,22 +1343,26 @@ namespace CostaLivre
             return true;
         }
 
-        internal CostaCitizenFrame CaptureSnapshot(int sequence, double now)
+        internal CostaCitizenFrame CaptureSnapshot(int sequence,double now,CostaCitizenFrame reutilizar=null)
         {
-            int count = MaterializedCount();
-            var frame = new CostaCitizenFrame { epoch = epoch, sequence = sequence, time = now,
-                citizens = count == 0 ? Array.Empty<CostaCitizenSnapshot>() : new CostaCitizenSnapshot[count] };
+            int count=MaterializedCount();
+            var frame=CostaCitizenFrame.PrepararCaptura(reutilizar,epoch,sequence,now,count);
             if (count == 0) return frame;
             int index = 0;
-            foreach (BodySlot slot in bodies)
+            // A lista materializada já é mantida ordenada pelo índice
+            // do pool. A ordem de captura continua igual à varredura total.
+            for(int v=0;v<count;v++)
             {
-                if (slot?.Citizen is not Citizen citizen) continue;
-                CitizenSnapshot c = CaptureBody(slot, citizen);
+                var slot=bodies[vagasComMorador[v]];
+                if(slot?.Citizen is not Citizen citizen)continue;
+                CitizenSnapshot c=CaptureBody(slot,citizen);
                 frame.citizens[index++] = new CostaCitizenSnapshot { id = c.id, generation = c.generation,
                     x = c.position.x, y = c.position.y, z = c.position.z, yaw = c.yaw, pitch = c.pitch, roll = c.roll,
                     speed = c.speed, health = c.health, vital = (CostaCitizenVital)c.vital,
                     activity = (CostaCitizenActivity)c.activity, surrender = c.reaction };
             }
+            // Se o contador do pool divergir, nunca mandar linhas antigas.
+            if(index<count)Array.Resize(ref frame.citizens,index);
             return frame;
         }
 
@@ -1311,8 +1381,7 @@ namespace CostaLivre
             for (int i = 0; i < frame.citizens.Length; i++)
             {
                 CostaCitizenSnapshot c = frame.citizens[i];
-                if (c.id < 1 || c.id > citizens.Length || c.generation <= 0 ||
-                    (c.generation != generations[c.id] && !CostaCitizenRules.GenerationIsNewer(c.generation, generations[c.id])))
+                if (!CostaCitizenRules.GeracaoDaReplicaValida(c.id,c.generation,generations))
                     return false;
                 states[i] = new CitizenSnapshot { id = c.id, generation = c.generation,
                     position = new Vector3(c.x, c.y, c.z), yaw = c.yaw, pitch = c.pitch, roll = c.roll,
@@ -1335,8 +1404,7 @@ namespace CostaLivre
                 if (slot == null || slot.ReplicaId == 0) continue;
                 CitizenSnapshot state = slot.Target;
                 slot.Body.Root.position = Vector3.Lerp(slot.Body.Root.position, state.position, blend);
-                slot.Body.Root.rotation = Quaternion.Slerp(slot.Body.Root.rotation,
-                    Quaternion.Euler(state.pitch, state.yaw, state.roll), blend);
+                slot.Body.Root.rotation = Quaternion.Slerp(slot.Body.Root.rotation, slot.RotacaoDoAlvo, blend);
                 // Só apresentação: sem física, dano, callback ou segundo relógio
                 // de recuperação. Um pacote repetido nunca reinicia uma queda.
                 if (state.vital is (int)CostaCitizenVital.Dead or (int)CostaCitizenVital.Launched ||
@@ -1421,7 +1489,8 @@ namespace CostaLivre
             body.Root.gameObject.SetActive(false);
             return bodies[index] = new BodySlot
             {
-                Body = body, Reactions = reactions, RainCape = MakeRainCape(body),
+                Body = body, Reactions = reactions, RainCape = MakeRainCape(body, out var costas, out var capuz),
+                CostasDaCapa = costas, CapuzDaCapa = capuz,
                 Visual = body.Head != null ? new HarborBlockout.SilhuetaDeRua(body) : null
             };
         }
@@ -1450,6 +1519,15 @@ namespace CostaLivre
                 slot.Body.LimparMorador();
                 slot.Body.WearTexture(wardrobe[CostaPessoasDaRua.AtlasIndex(c.Profile.Id)]);
                 art.VestirMorador(slot.Visual, c.Profile.Id);
+                if ((c.Profile.Id & 1) == 0)
+                {
+                    int tom = CostaPessoasDaRua.TomDaCapa(c.Profile.Id);
+                    if (tom != slot.TomDaCapa)
+                    {
+                        art.VestirCapaDeChuva(slot.CostasDaCapa, slot.CapuzDaCapa, tom);
+                        slot.TomDaCapa = tom;
+                    }
+                }
                 ApplyRainCape(c, slot, mode == CostaCitizenSimulationMode.Solo ? currentWeather.RainAt(c.Position) : 0f);
                 slot.Citizen = c;
                 c.Slot = i;
@@ -1457,29 +1535,28 @@ namespace CostaLivre
                 c.MoveAt = simulationNow;
                 c.VelocidadeDeRua = default;
                 c.Progress = default;
-                slot.Body.Root.gameObject.SetActive(true);
+                slot.Exibir(true);
                 collisionDirty = true;
                 return true;
             }
             return false;
         }
 
-        private GameObject MakeRainCape(HarborCharacter body)
+        private GameObject MakeRainCape(HarborCharacter body, out Renderer costas, out Renderer capuz)
         {
             var cape = new GameObject("Capa de chuva dobrada");
             body.Rig.Fixar(cape.transform, body.Chest, new Vector3(0f, 1.26f, -.14f));
             Color tecido = new(.85f,.65f,.12f);
-            art.Part(cape.transform, PrimitiveType.Capsule, "Waterproof back", new(0,-.10f,-.03f), new(.44f,.31f,.15f), tecido);
-            art.Part(cape.transform, PrimitiveType.Capsule, "Folded hood", new(0,.13f,-.047f), new(.27f,.12f,.17f), tecido);
+            costas = art.Part(cape.transform, PrimitiveType.Capsule, "Waterproof back", new(0,-.10f,-.03f), new(.44f,.31f,.15f), tecido).GetComponent<Renderer>();
+            capuz = art.Part(cape.transform, PrimitiveType.Capsule, "Folded hood", new(0,.13f,-.047f), new(.27f,.12f,.17f), tecido).GetComponent<Renderer>();
             cape.SetActive(false);
             return cape;
         }
 
         private static void ApplyRainCape(Citizen c, BodySlot slot, float rain)
         {
-            bool usingCape = slot.RainCape.activeSelf;
-            bool needed = rain >= (usingCape ? .42f : .56f) && (c.Profile.Id & 1) == 0;
-            if (usingCape != needed) slot.RainCape.SetActive(needed);
+            bool needed = rain >= (slot.CapaVisivel ? .42f : .56f) && (c.Profile.Id & 1) == 0;
+            slot.ExibirCapa(needed);
         }
 
         private void IncluirVagaComMorador(int vaga)
@@ -1506,7 +1583,7 @@ namespace CostaLivre
             BodySlot slot = bodies[indice];
             c.Reactions = slot.Reactions.CaptureMemory();
             c.Conversa = null;
-            slot.Body.Root.gameObject.SetActive(false);
+            slot.Exibir(false);
             collisionDirty = true;
             slot.Citizen = null;
             RemoverVagaComMorador(indice);
@@ -1529,7 +1606,7 @@ namespace CostaLivre
                     RemoverVagaComMorador(i);
                 }
                 slot.ReplicaId = 0;
-                slot.Body.Root.gameObject.SetActive(false);
+                slot.Exibir(false);
             }
             nextPoolCheck = 0f;
             testemunha = null;
@@ -1601,34 +1678,48 @@ namespace CostaLivre
             ActiveEventPoint = chosen;
             EventClaimed = false;
             eventEndsAt = now + 75f;
-            ActiveEventTitle = CurrentEvent switch
-            {
-                EventType.StreetFair => L("Street Market Pop-up", "Feira Relâmpago"),
-                EventType.CarMeet => L("Underground Car Meet", "Encontro Automotivo"),
-                EventType.LostPackage => L("Lost Courier Crate", "Caixa de Carga Perdida"),
-                EventType.MysteryMerchant => L("Mystery Merchant", "Comerciante Misterioso"),
-                _ => L("Late Night Block Party", "Festa de Rua Noturna")
-            };
-
+            if (eventRenderer != null)
+                eventRenderer.sharedMaterial = art.MaterialDeCena(CoresDeEvento[sorteio]);
             eventProp.transform.position = chosen + Vector3.up * 0.35f;
             eventProp.SetActive(true);
             return true;
         }
 
+        private static string TituloEvento(EventType tipo) => tipo switch
+        {
+            EventType.StreetFair => L("Street Market Pop-up", "Feira Relâmpago"),
+            EventType.CarMeet => L("Underground Car Meet", "Encontro Automotivo"),
+            EventType.LostPackage => L("Lost Courier Crate", "Caixa de Carga Perdida"),
+            EventType.MysteryMerchant => L("Mystery Merchant", "Comerciante Misterioso"),
+            _ => L("Late Night Block Party", "Festa de Rua Noturna")
+        };
+
+        private int RecompensaDoEvento => CurrentEvent switch
+        {
+            EventType.LostPackage => 450,
+            EventType.MysteryMerchant => 320,
+            EventType.CarMeet => 400,
+            _ => 280
+        };
+
+        private bool EventoPerto(Vector3 pos) =>
+            CostaCitizenRules.EventoAcessivel(mode == CostaCitizenSimulationMode.Solo,
+                ActiveEventPoint.HasValue, EventClaimed,
+                ActiveEventPoint is Vector3 ponto ? (pos - ponto).sqrMagnitude : float.PositiveInfinity);
+
+        internal bool TentarLerEvento(Vector3 pos, out string texto)
+        {
+            texto = "";
+            if (!EventoPerto(pos)) return false;
+            texto = L($"{ActiveEventTitle} · Reward: ${RecompensaDoEvento} · Stand and use to collect.",
+                $"{ActiveEventTitle} · Recompensa: ${RecompensaDoEvento} · Levante e use para receber.");
+            return true;
+        }
+
         internal bool TryClaimEvent(Vector3 playerPos, System.Func<int, string, bool> claim)
         {
-            if (!ActiveEventPoint.HasValue || EventClaimed)
-                return false;
-            if ((playerPos - ActiveEventPoint.Value).sqrMagnitude > 2.8f * 2.8f)
-                return false;
-
-            int cashReward = CurrentEvent switch
-            {
-                EventType.LostPackage => 450,
-                EventType.MysteryMerchant => 320,
-                EventType.CarMeet => 400,
-                _ => 280
-            };
+            if (!EventoPerto(playerPos) || claim == null) return false;
+            int cashReward = RecompensaDoEvento;
             if (!claim(cashReward, $"{ActiveEventTitle}: +${cashReward}"))
                 return true;
             EventClaimed = true;
@@ -1644,19 +1735,26 @@ namespace CostaLivre
             UnityEngine.Object.Destroy(root.gameObject);
         }
 
-        internal string EventPrompt(Vector3 playerPos, string useKey)
+        internal string EventPrompt(Vector3 playerPos, string useKey, bool detalhes)
         {
-            if (!ActiveEventPoint.HasValue || EventClaimed)
-                return "";
-            if ((playerPos - ActiveEventPoint.Value).sqrMagnitude > 2.8f * 2.8f)
-                return "";
-            return $"{useKey} {ActiveEventTitle}";
+            if (!EventoPerto(playerPos)) return "";
+            string titulo = ActiveEventTitle;
+            if (textoPromptEvento == null || chavePromptEvento != useKey || tituloPromptEvento != titulo ||
+                detalhePromptEvento != detalhes || idiomaPromptEvento != Portuguese)
+            {
+                chavePromptEvento = useKey;
+                tituloPromptEvento = titulo;
+                detalhePromptEvento = detalhes;
+                idiomaPromptEvento = Portuguese;
+                textoPromptEvento = detalhes ? L($"{useKey} Event details", $"{useKey} Ver detalhes") :
+                    $"{useKey} {titulo}";
+            }
+            return textoPromptEvento;
         }
 
         private void ClearEvent(float now)
         {
             ActiveEventPoint = null;
-            ActiveEventTitle = "";
             eventEndsAt = 0f;
             nextEventAt = now + 55f;
             eventProp.SetActive(false);

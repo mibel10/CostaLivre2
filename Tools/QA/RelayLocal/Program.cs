@@ -97,11 +97,30 @@ try
     primeiro.UpdateListing("Privada", "Ana", false, 2, CostaSession.MaxPlayers, true);
     await AguardarLista(codigo, null, 0, false);
 
+    fase = "atualização concorrente do anúncio";
+    // Simula o envio anterior congestionado sem depender de timing de rede.
+    // O anúncio definitivo deve chegar assim que o controle for liberado.
+    var controle = (SemaphoreSlim)typeof(CostaInternetRoom)
+        .GetField("controlSend", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+        .GetValue(primeiro)!;
+    await controle.WaitAsync(cancelamento);
+    try
+    {
+        primeiro.UpdateListing("Obsoleta", "Ana", true, 1, CostaSession.MaxPlayers, false, 59, 1);
+        primeiro.UpdateListing("Intermediária", "Ana", false, 2, CostaSession.MaxPlayers, true, 59, 1);
+        primeiro.UpdateListing("Final", "Ana", true, 2, CostaSession.MaxPlayers, false, 59, 2);
+    }
+    finally { controle.Release(); }
+    await AguardarLista(codigo, "Final", 2, false, 59, 2);
+
     fase = "saída do anfitrião";
     var posse = visitante.Posse;
     Exigir(posse != null, "Autorização de migração ausente");
     primeiro.Dispose();
     while (!visitante.Closed || !primeiro.Ended) await Task.Delay(10, cancelamento);
+    // A sala era pública no instante da falha; a migração não pode deixá-la
+    // disponível na lista enquanto ninguém é anfitrião.
+    await AguardarLista(codigo, null, 0, false);
 
     fase = "migração";
     using var segundo = new CostaInternetRoom(destino);
@@ -110,6 +129,10 @@ try
     Exigir(segundo.Code == codigo && posse.Tomar(destino, codigo) == null, "Posse não consumida");
     promovida.Send("host promovido");
     await Receber(promovidaNoServidor, "host promovido");
+
+    fase = "migração sem anúncio do novo anfitrião";
+    // Claim não envia metadados. Nunca mostrar nome/vagas do host antigo.
+    await AguardarLista(codigo, null, 0, false);
 
     fase = "reentrada";
     segundo.UpdateListing("Ponte", "Bia", true, 1, CostaSession.MaxPlayers, false);
@@ -124,7 +147,15 @@ try
     segundo.Dispose();
     await AguardarLista(codigo, null, 0, false);
 
-    Console.WriteLine($"Relay local OK: host, convite, listagem, privacidade, migração e reentrada; {entregas} quadros TCP/WebSocket.");
+    fase = "remoção de sala vazia após saída abrupta";
+    using var vazia = new CostaInternetRoom(destino);
+    using var canalVazio = await vazia.Host(Porta(local), "Vazia", "Cris", true, false, cancelamento);
+    using var canalVazioLocal = new CostaWire(await local.AcceptTcpClientAsync(cancelamento));
+    await AguardarLista(vazia.Code, "Vazia", 1, false);
+    vazia.Dispose();
+    await AguardarLista(vazia.Code, null, 0, false);
+
+    Console.WriteLine($"Relay local OK: host, convite, listagem concorrente, privacidade, saída abrupta, migração e reentrada; {entregas} quadros TCP/WebSocket.");
 }
 catch (Exception e)
 {

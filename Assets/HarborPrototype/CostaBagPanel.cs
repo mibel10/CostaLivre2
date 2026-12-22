@@ -69,7 +69,7 @@ namespace CostaLivre
         private static int Category(int index) => index switch { 2 or 3 or 10 => 2, 6 or 7 or 8 => 3, _ => 1 };
 
         internal void Draw(CostaBag bag, int cash, bool vendor, Action<int> sell, Action close,
-            Action lanterna = null, bool lanternaLigada = false)
+            Action lanterna = null, bool lanternaLigada = false, Action lanternaEconomica = null)
         {
             if (heading == null)
             {
@@ -94,7 +94,7 @@ namespace CostaLivre
             Rect bounds = new((width - 700) * .5f, (height - 485) * .5f + (1-opening)*12, 700, 485);
             Box(bounds, Background);
             Box(new Rect(bounds.x, bounds.y, bounds.width, 3), Gold);
-            Text(new Rect(bounds.x + 23, bounds.y + 9, 440, 42),
+            Text(new Rect(bounds.x + 23, bounds.y + 9, lanternaEconomica != null ? 260 : 440, 42),
                 vendor ? L("Loot exchange", "Posto de venda") : L("Backpack", "Mochila"), heading, Ink);
             if (Button(new Rect(bounds.xMax - 98, bounds.y + 15, 75, 29), L("Close", "Fechar"), true))
             {
@@ -107,6 +107,13 @@ namespace CostaLivre
             {
                 GUI.matrix = before;
                 lanterna();
+                return;
+            }
+            if (!vendor && lanternaEconomica != null && Button(new Rect(bounds.xMax-392,bounds.y+11,132,38),
+                L("Economy light", "Lanterna eco"),true))
+            {
+                GUI.matrix = before;
+                lanternaEconomica();
                 return;
             }
             if (textoSaldo == null || ultimoSaldo != (bag.Count, cash, Portuguese))

@@ -62,6 +62,36 @@ namespace CostaLivre
             Verificar(carro.driver == l.Id(1), "passageiro não remove o piloto ao sair");
         }
 
+        private static void TestarCaronaDisponibilidade(RedeKcp rede=null)
+        {
+            using var l=new Laboratorio(5,rede:rede);
+            var h=l.Host;var carro=h.hostCars[0];var cliente=l.salas[4];
+            for(int i=0;i<4;i++)OcuparBancoNoEnsaio(l,i,i,posicionar:true);
+            l.Posicionar(4,carro.pos+Vector3.right*2.2f);
+            l.Esperar(()=>cliente.CarRelevant(0)&&cliente.Players.Count(p=>p.vehicle==0)==4,
+                "quatro bancos visíveis");
+            CostaSession.RosterEntry Motorista()=>cliente.SquadRoster.Single(r=>r.id==l.Id(0));
+            Verificar(Motorista().veiculoEmUsoMaisUm==1,"vitrine recebe motorista");
+            bool bloqueouLotado=!cliente.PodePedirCarona(Motorista())&&
+                cliente.SituacaoDaCarona(Motorista(),out int lotacao,out int capacidade)==EstadoDaCarona.Lotado&&
+                lotacao==4&&capacidade==4;
+            l.salas[3].ExitVehicle(1);
+            l.Esperar(()=>cliente.Players.Count(p=>p.vehicle==0)==3&&l.Agora>h.doorBusyUntil[0],
+                "um banco liberado");
+            Verificar(cliente.PodePedirCarona(Motorista()),"vitrine torna a carona disponível quando um banco libera");
+            carro.yaw=0f;carro.frontDamage=.75f;
+            h.AvariarFrota(0,carro.pos+Vector3.forward*2f,27f,l.Agora,false);
+            Verificar(carro.fuelBurning&&h.sceneVehicles[0].FuelBurning,"incêndio real no modelo autoritativo");
+            l.Esperar(()=>cliente.CarRelevant(0)&&cliente.Cars[0].fuelBurning,"incêndio apresentado ao convidado");
+            bool bloqueouFogo=!cliente.PodePedirCarona(Motorista())&&
+                cliente.SituacaoDaCarona(Motorista(),out _,out _)==EstadoDaCarona.Incendio;
+            // Mesmo pedido atrasado ou manipulado não supera a autoridade.
+            cliente.Send(new Frame{type="garagem_carona",index=0,amount=l.Id(0)});
+            for(int i=0;i<15;i++)l.Passo();
+            Verificar(l.Par(4).Pose.vehicle<0&&cliente.Local.vehicle<0,"host recusa entrada em chamas");
+            Verificar(bloqueouLotado&&bloqueouFogo,$"vitrine recusa estado sem vaga e em chamas (lotado={bloqueouLotado},fogo={bloqueouFogo})");
+        }
+
         private static void OcuparBancoNoEnsaio(Laboratorio l, int pessoa, int banco, bool posicionar)
         {
             if (posicionar)
@@ -89,7 +119,7 @@ namespace CostaLivre
                     prepararPose: (i, pose) => { if (i == 2) pose.playing = false; });
                 l.Esperar(() => l.Par(2).Pose.playing, "primeira pose de jogo após retorno");
                 Verificar(l.Agora < l.Host.doorBusyUntil[0] && !l.Host.SeatOccupied(0, 2),
-                    "a primeira pose chegou durante a animação sem tomar o banco");
+                    $"a primeira pose chegou durante a animação sem tomar o banco (agora={l.Agora:F2}, porta={l.Host.doorBusyUntil[0]:F2}, ocupado={l.Host.SeatOccupied(0,2)}, vez={vez})");
                 l.Esperar(() => l.salas.All(s => s.Players.Any(p => p.id == l.Id(2) && p.vehicle == 0 && p.seatIndex == 2)),
                     "o anfitrião não retomou o mesmo banco quando a outra porta liberou");
                 Verificar(carro.driver == l.Id(0) && !l.Host.SeatOccupied(0, 1) &&

@@ -48,6 +48,7 @@ namespace CostaLivre
             internal readonly GameObject[] WeaponModels = new GameObject[3];
             internal readonly int[] WeaponIds = { -1, -1, -1 };
             internal GameObject ActiveWeapon;
+            internal CostaClimaVisual.ValorVisual<bool> MochilaAtiva, SuporteAtivo, ClaraoAtivo;
             internal readonly CostaVehicleMotion VehicleMotion = new();
             internal CostaEffects.Footfalls Footfalls;
         }
@@ -77,8 +78,15 @@ namespace CostaLivre
             this.effects = effects;
         }
 
+        internal static CostaVehicle CarroVisual(CostaVehicle[] carros,int indice) =>
+            carros!=null && (uint)indice<(uint)carros.Length ? carros[indice] : null;
+
+        internal static bool ClaraoTemPrazo(float agora,float ate,bool reduzir) =>
+            !reduzir&&float.IsFinite(agora)&&float.IsFinite(ate)&&agora<ate;
+
         internal void Refresh(CostaSession session, CostaVehicle[] cars, Camera camera)
         {
+            cars ??= System.Array.Empty<CostaVehicle>();
             double instante = Time.unscaledTimeAsDouble;
             float now = (float)instante;
             atualizacao++;
@@ -120,6 +128,8 @@ namespace CostaLivre
                 if (!continuous)
                 {
                     LimparImpulsos(model);
+                    model.FlashUntil=model.KnifeSwingUntil=0f;
+                    DefinirClarao(model,false);
                     model.ReloadConfirmed.Sincronizar(avatar.reloadNumber);
                     model.Reload.Interromper();
                     model.ReloadProgress = -1f;
@@ -146,6 +156,12 @@ namespace CostaLivre
                     }
                 }
                 model.State = avatar;
+                // Alguns estados não chegam a DrawWeapon (assento, parkour,
+                // fora da câmera). O efeito expirado deve terminar mesmo assim.
+                if(!ClaraoTemPrazo(Time.time,model.FlashUntil,CostaTvSettings.ReduzirClaroes))
+                    DefinirClarao(model,false);
+                CostaVehicle carroRemoto=CarroVisual(cars,avatar.vehicle);
+                bool carroDisponivel=carroRemoto?.Root!=null;
                 Vector3 ouvinte = posicaoDaCamera ??= camera.transform.position;
                 if (model.ReloadConfirmed.Receber(avatar.reloadNumber))
                 {
@@ -158,8 +174,9 @@ namespace CostaLivre
                         effects.PlayAt(CostaEffects.Cue.ReloadDone, fonte, .46f);
                 }
                 model.Look.AplicarOnline(avatar.visualSlot, avatar.id, avatar.outfit, avatar.police, avatar.fashion);
-                model.Pack.SetActive(avatar.carryingLoot && !avatar.police && (avatar.vehicle < 0 ||
-                    avatar.vehicle < cars.Length && cars[avatar.vehicle].IsBike));
+                bool mochila=avatar.carryingLoot && !avatar.police && (avatar.vehicle < 0 ||
+                    carroDisponivel && carroRemoto.IsBike);
+                if(model.MochilaAtiva.Mudou(mochila))model.Pack.SetActive(mochila);
                 const float doorAudioRange = 31f;
                 bool nearbyDoor = (avatar.doorCenter - ouvinte).sqrMagnitude < doorAudioRange * doorAudioRange;
                 bool transitioning = model.VehicleMotion.Sample(model.Body, nearbyDoor ? effects : null);
@@ -171,15 +188,15 @@ namespace CostaLivre
                     model.BlendDuration = .075f;
                 }
                 model.WasTransitioning = transitioning;
-                model.Mount.gameObject.SetActive(!transitioning && avatar.vehicle < 0 && avatar.seat < 0);
+                bool suporte=!transitioning && avatar.vehicle < 0 && avatar.seat < 0;
+                if(model.SuporteAtivo.Mudou(suporte))model.Mount.gameObject.SetActive(suporte);
                 if (transitioning)
                 {
                     model.WasVisible = InView(model.Body.Root.position);
                     continue;
                 }
-                bool veiculoAtivo = avatar.vehicle >= 0 && avatar.vehicle < cars.Length &&
-                    cars[avatar.vehicle].Root.gameObject.activeInHierarchy;
-                bool bike = veiculoAtivo && cars[avatar.vehicle].IsBike;
+                bool veiculoAtivo = carroDisponivel && carroRemoto.Root.gameObject.activeInHierarchy;
+                bool bike = veiculoAtivo && carroRemoto.IsBike;
                 bool openPassenger = veiculoAtivo && !bike && avatar.seatIndex >= 2;
                 GameObject corpo = model.Body.Root.gameObject;
                 bool ativo = corpo.activeSelf;
@@ -188,20 +205,22 @@ namespace CostaLivre
                 {
                     float alcance = Application.isMobilePlatform ? 18f : 29f;
                     if (ativo) alcance += 4f;
-                    cabine = (cars[avatar.vehicle].Root.position - ouvinte).sqrMagnitude < alcance * alcance;
+                    cabine = (carroRemoto.Root.position - ouvinte).sqrMagnitude < alcance * alcance;
                 }
                 bool mostrar = avatar.vehicle < 0 || bike || openPassenger || cabine;
                 if (ativo != mostrar) corpo.SetActive(mostrar);
+                if(avatar.vehicle>=0&&!carroDisponivel)model.WasVisible=false;
 
-                if (avatar.vehicle >= 0 && avatar.vehicle < cars.Length)
+                if (carroDisponivel)
                 {
-                    CostaVehicle car = cars[avatar.vehicle];
+                    CostaVehicle car = carroRemoto;
                     PlayShot(model, avatar, ouvinte);
                     if (bike)
                     {
                         // O veículo já foi interpolado. Um segundo filtro deixava
                         // o piloto para trás em curvas e após retornar à relevância.
-                        model.Body.Root.SetPositionAndRotation(car.RaizOcupante(avatar.seatIndex), car.RotacaoMoto);
+                        var poseDaMoto=car.PoseOcupanteDaMoto(avatar.seatIndex);
+                        model.Body.Root.SetPositionAndRotation(poseDaMoto.Posicao,poseDaMoto.Rotacao);
                         bool inView = InView(model.Body.Root.position);
                         model.WasVisible = inView;
                         if (inView)
@@ -483,7 +502,12 @@ namespace CostaLivre
             if (!model.Reload.Apply(model.ReloadProgress, model.Body, model.Mount, effects, poseDeRecarga, poseDeRecarga))
                 model.Mount.SetPositionAndRotation(model.Body.WeaponHand,
                     model.Body.Root.rotation * Quaternion.Euler(knife ? 20f : model.AimPitch, 0, 0));
-            model.Flash.gameObject.SetActive(!CostaTvSettings.ReduzirClaroes && Time.time < model.FlashUntil);
+            DefinirClarao(model,ClaraoTemPrazo(Time.time,model.FlashUntil,CostaTvSettings.ReduzirClaroes));
+        }
+
+        private static void DefinirClarao(Rendered model,bool ativo)
+        {
+            if(model.ClaraoAtivo.Mudou(ativo))model.Flash.gameObject.SetActive(ativo);
         }
 
         private static void SyncVehicleMotion(Rendered model, CostaSession.Avatar avatar, CostaVehicle[] cars, bool force)
@@ -497,7 +521,7 @@ namespace CostaLivre
             }
             // O mesmo snapshot pode ficar visível depois de o cronômetro visual
             // zerar. Uma revisão de porta já consumida não reinicia a animação.
-            if ((avatar.doorSide == -1 || avatar.doorSide == 1) && cars[avatar.doorCar] != null &&
+            if ((avatar.doorSide == -1 || avatar.doorSide == 1) && cars[avatar.doorCar]?.Root != null &&
                 model.DoorRevision.TryBegin(avatar.revision, avatar.doorTime))
                 model.VehicleMotion.Begin(avatar, cars);
         }
@@ -522,6 +546,11 @@ namespace CostaLivre
             model.NameWidth = 0;
             model.NameInPortuguese = false;
             model.State = null;
+            // O pool pode entregar a hierarquia a outro jogador. Reaplicar
+            // o primeiro estado de cada filho à nova identidade.
+            model.MochilaAtiva.Invalidar();
+            model.SuporteAtivo.Invalidar();
+            model.ClaraoAtivo.Invalidar();
             model.Body.Root.SetPositionAndRotation(avatar.pos, Quaternion.Euler(0, avatar.yaw, 0));
         }
 
@@ -549,7 +578,7 @@ namespace CostaLivre
             foreach (Rendered model in models.Values)
             {
                 CostaSession.Avatar other = model.State;
-                if (other.police || other.vehicle >= 0 || other.doorTime > 0 || other.held > 0
+                if (other==null || other.police || other.vehicle >= 0 || other.doorTime > 0 || other.held > 0
                     || other.rollPose >= 0 || other.arrestProtected)
                     continue;
                 float separation = Vector3.Distance(other.pos, position);
@@ -565,6 +594,7 @@ namespace CostaLivre
 
         internal void DrawNames(Camera camera)
         {
+            if(camera==null)return;
             if (nameTag == null)
             {
                 nameTag = new GUIStyle(GUI.skin.label)
@@ -575,10 +605,13 @@ namespace CostaLivre
             }
 
             Vector3? posicaoDaCamera = null;
+            int larguraTela=Screen.width,alturaTela=Screen.height;
+            float larguraMaxima=larguraTela*.78f,esquerdaUtil=larguraTela*.04f,direitaUtil=larguraTela*.96f;
+            bool inPortuguese=Portuguese;
             foreach (Rendered model in models.Values)
             {
                 var state = model.State;
-                if (!state.standing || state.crouched || state.vehicle >= 0 || !InView(model.Body.Root.position))
+                if (state==null || !state.standing || state.crouched || state.vehicle >= 0 || !InView(model.Body.Root.position))
                     continue;
                 Vector3 head = model.Body.Head.position;
                 Vector3 origem = posicaoDaCamera ??= camera.transform.position;
@@ -590,7 +623,6 @@ namespace CostaLivre
                 if (Physics.Linecast(origem, head, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     continue;
 
-                bool inPortuguese = Portuguese;
                 if (model.NameWidth <= 0 || model.NameInPortuguese != inPortuguese)
                 {
                     model.NameInPortuguese = inPortuguese;
@@ -599,11 +631,10 @@ namespace CostaLivre
                     model.NameWidth = Mathf.Max(63, nameTag.CalcSize(model.Name).x + 14);
                 }
                 float chipWidth = model.Identity.text.Length == 0 ? 0f : 36f;
-                float width = Mathf.Min(model.NameWidth + chipWidth, Screen.width * .78f);
-                if (width < 60f) continue;
-                float left = Mathf.Clamp(view.x * Screen.width - width * .5f, Screen.width * .04f,
-                    Screen.width * .96f - width);
-                Rect rect = new(left, (1 - view.y) * Screen.height - 12, width, 22);
+                float width=Mathf.Min(model.NameWidth+chipWidth,larguraMaxima);
+                if(width<60f)continue;
+                float left=Mathf.Clamp(view.x*larguraTela-width*.5f,esquerdaUtil,direitaUtil-width);
+                Rect rect=new(left,(1-view.y)*alturaTela-12,width,22);
                 Color before = GUI.color;
                 GUI.color = new Color(0.055f, 0.075f, 0.083f, 0.92f);
                 GUI.DrawTexture(rect, Texture2D.whiteTexture);
@@ -672,7 +703,7 @@ namespace CostaLivre
             model.ActiveWeapon = null;
             model.Weapon = -1;
             model.ReloadProgress = -1;
-            model.Flash.gameObject.SetActive(false);
+            DefinirClarao(model,false);
             model.FlashUntil = model.KnifeSwingUntil = 0;
             model.WasTransitioning = false;
             model.Velocity = Vector3.zero;

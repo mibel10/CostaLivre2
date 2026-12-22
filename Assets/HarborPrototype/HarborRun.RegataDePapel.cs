@@ -30,32 +30,34 @@ namespace CostaLivre
                 new Color(.95f, .89f, .72f), yaw: 180f);
         }
 
-        private bool ContextoDaRegata => Lazer22Livre && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
+        private bool ContextoDaRegata => Lazer22Livre && LazerExclusivoDisponivel(LazerAtividade.Regata) && !AberturaAtiva && !UsandoPlanoSolo && !photoActive &&
             cinematics?.Active != true && car == null && !usandoJet && !Sliding && !BecoAtivo &&
             !EventoSantaLuzAtivo && !circuitoDoMorro31.Ativo && !mototaxiDaMare.Ativo && !pipasDasVelas.Ativa &&
             !boliche22.Ativo && !ceu22.Ativo && copaDaMare == null && !pursuit && wantedLevel == 0 &&
             !trocandoSlot && !worldLoadFailed;
         private static bool PertoDaRegata(Vector3 pos) => (pos - EntradaDaRegata).sqrMagnitude <= 1.65f * 1.65f;
-        private string DicaRegata(Vector3 pos, string usar) => PertoDaRegata(pos) && grounded && ContextoDaRegata
-            ? textoConducao.Acao(usar, L("Paper Boat Regatta", "Regata de Papel")) : "";
+        private string DicaRegata(Vector3 pos, string usar) => PertoDaRegata(pos) && grounded && rollClock <= 0f && ContextoDaRegata
+            ? textoConducao.Acao(usar, crouching ? L("Regatta practice", "Treino da regata") :
+                L("Paper Boat Regatta · Crouch for practice", "Regata de Papel · Agache para treinar")) : "";
 
         private bool TentarRegata()
         {
-            if (mostrandoRegata || !ContextoDaRegata || !grounded || !PertoDaRegata(player.transform.position)) return false;
+            if (mostrandoRegata || !ContextoDaRegata || !grounded || rollClock > 0f || !PertoDaRegata(player.transform.position)) return false;
+            bool treino = crouching;
             mostrandoRegata = true;
             escalaAntesDaRegata = Time.timeScale;
             Time.timeScale = 0f;
             ClearFootInput();
             touch.ResetInput();
             SetCursor(false);
-            IniciarRegata(false);
+            IniciarRegata(false, treino);
             return true;
         }
 
-        private void IniciarRegata(bool espelhar)
+        private void IniciarRegata(bool espelhar, bool treino)
         {
             pistaEspelhada = espelhar;
-            regataDePapel.Iniciar(espelhar);
+            regataDePapel.Iniciar(espelhar, treino);
             largadaRegata = .90f;
             retornoRegata = 0f;
             ultimoSinalRegata = 0;
@@ -94,26 +96,28 @@ namespace CostaLivre
                 bool esq = false, dir = false;
                 foreach (var dedo in Touchscreen.current.touches)
                 {
-                    if (!dedo.press.isPressed) continue;
+                    bool segurando = dedo.press.isPressed;
+                    bool pressionou = dedo.press.wasPressedThisFrame;
+                    if (!segurando && !(pressionou && dedo.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended)) continue;
                     Vector2 onde = CostaTouch.ScreenPoint(dedo.position.ReadValue());
-                    if (dedo.press.wasPressedThisFrame && layout.Sair.Contains(onde))
+                    if (pressionou && layout.Sair.Contains(onde))
                     {
                         EncerrarRegata();
                         return true;
                     }
-                    esq |= layout.Esquerda.Contains(onde);
-                    dir |= layout.Direita.Contains(onde);
+                    esq |= segurando && layout.Esquerda.Contains(onde);
+                    dir |= segurando && layout.Direita.Contains(onde);
                     if (layout.Freio.Contains(onde))
                     {
-                        freio = true;
-                        repetir |= dedo.press.wasPressedThisFrame;
+                        freio |= segurando;
+                        repetir |= pressionou;
                     }
                 }
                 if (esq || dir) leme = (dir ? 1f : 0f) - (esq ? 1f : 0f);
             }
             if (regataDePapel.Terminou)
             {
-                if (repetir) IniciarRegata(!pistaEspelhada);
+                if (repetir) IniciarRegata(!pistaEspelhada, regataDePapel.Treino);
                 return true;
             }
             if (largadaRegata > 0f) { largadaRegata -= dt; return true; }
@@ -123,7 +127,7 @@ namespace CostaLivre
             {
                 ultimoSinalRegata = sinal;
                 retornoRegata = .42f;
-                if (regataDePapel.Terminou)
+                if (regataDePapel.Terminou && !regataDePapel.Treino)
                     recordeRegata = Mathf.Max(recordeRegata, regataDePapel.Pontos);
                 AtualizarPlacarDaRegata();
                 if (sinal > 0) effects?.Play(regataDePapel.Terminou ? CostaEffects.Cue.Reward : CostaEffects.Cue.Lock, .32f);
@@ -139,6 +143,14 @@ namespace CostaLivre
                 3 => L("Gold", "Ouro"), 2 => L("Silver", "Prata"), 1 => L("Bronze", "Bronze"),
                 _ => L("Finished", "Concluída")
             };
+            if (regataDePapel.Treino)
+            {
+                placarRegata = regataDePapel.Terminou
+                    ? L($"Practice complete · {pontos}/{total}", $"Treino concluído · {pontos}/{total}")
+                    : L($"Practice · {pontos} hits · Gate {Mathf.Min(total, portas + 1)}/{total}",
+                        $"Treino · {pontos} acertos · Boia {Mathf.Min(total, portas + 1)}/{total}");
+                return;
+            }
             placarRegata = regataDePapel.Terminou
                 ? L($"{medalha} · {pontos}/{total} · Best {recordeRegata}/{total} · Streak {regataDePapel.MelhorSerie}",
                     $"{medalha} · {pontos}/{total} · Recorde {recordeRegata}/{total} · Série {regataDePapel.MelhorSerie}")
@@ -227,12 +239,15 @@ namespace CostaLivre
         {
             float meia = canal.width * .45f, posBarco = canal.yMax - 22f;
             Bloco(canal, retornoRegata > 0f && ultimoSinalRegata < 0 ? new(.13f, .26f, .31f, 1f) : new(.08f, .27f, .34f, 1f), 4f);
+            float ventoVisual = regataDePapel.Vento;
             for (int i = 0; i < 6; i++)
             {
                 float fase = Mathf.Repeat(i / 6f + regataDePapel.Avanco * .25f, 1f);
                 float y = Mathf.Lerp(canal.y + 4f, canal.yMax - 4f, fase);
-                float onda = canal.center.x + Mathf.Sin(i * 2.3f + regataDePapel.Vento * .9f) * meia * .64f;
-                Bloco(new Rect(onda - 13f, y, 26f, 2f), new(.46f, .81f, .88f, .28f), 1f);
+                float onda = canal.center.x + Mathf.Sin(i * 2.3f + ventoVisual * .9f) * meia * .64f;
+                float brilho = i % 2 == 0 ? 17f : 10f;
+                Bloco(new Rect(onda - brilho, y, brilho * 2f, 2f),
+                    i % 2 == 0 ? new(.51f,.85f,.93f,.32f) : new(.46f,.81f,.88f,.22f), 1f);
             }
             for (int i = regataDePapel.Portas; i < Regata.Total; i++)
             {
@@ -241,7 +256,7 @@ namespace CostaLivre
                 float y = Mathf.Lerp(posBarco, canal.y + 12f, adiante / Regata.PassoDaVista);
                 float x = canal.center.x + regataDePapel.CentroDaPorta(i) * meia;
                 Color c = i == regataDePapel.Portas ? MentaRegata : new(.48f, .82f, .81f, .72f);
-                float raio = Regata.MeiaPorta * meia;
+                float raio = regataDePapel.MeiaPortaAtual * meia;
                 Bloco(new Rect(x - raio, y - 3f, raio * 2f, 6f), new(.49f, .92f, .79f, .17f), 2f);
                 Bloco(new Rect(x - raio - 4f, y - 4f, 8f, 8f), c, 4f);
                 Bloco(new Rect(x + raio - 4f, y - 4f, 8f, 8f), c, 4f);
@@ -258,6 +273,7 @@ namespace CostaLivre
                 Rect faixa = new(canal.x, canal.center.y - 15, canal.width, 30);
                 Bloco(faixa, new(.03f, .10f, .14f, .88f), 2f);
                 GUI.Label(faixa, largadaRegata > 0f ? L("Get ready · Sail between the buoys", "Prepare-se · Passe entre as boias")
+                    : regataDePapel.Treino ? L("Practice complete!", "Treino concluído!")
                     : L("Race complete!", "Regata concluída!"), regataControle);
             }
         }

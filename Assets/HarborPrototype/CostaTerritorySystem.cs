@@ -46,7 +46,8 @@ namespace CostaLivre
             internal int Faction;
             internal bool Active;
             internal bool IsBoss;
-            internal float FireCooldown;
+            internal CostaRaidContact Contato;
+            internal float ProximaLeitura;
             internal float ThinkAt;
             internal float NextRecoveryAt;
         }
@@ -118,6 +119,9 @@ namespace CostaLivre
         internal bool WarActive => warZone >= 0;
         internal int DamageThisFrame { get; private set; }
         internal Vector3? DamageSource { get; private set; }
+        private float proximoImpacto,proximoAviso;
+        internal Vector3? AvisoDeMira{get;private set;}
+        internal bool VidroProtegeu{get;private set;}
         internal string Banner { get; private set; } = "";
         private int bannerOutsideSec = int.MinValue;
         private int bannerWarZone = -1;
@@ -252,8 +256,8 @@ namespace CostaLivre
 
         internal void ResetActiveWar()
         {
-            resultadoPendente = null;
-            salvarResultadoEm = 0f;
+            resultadoPendente=null;
+            salvarResultadoEm=0f;proximoImpacto=proximoAviso=0f;
             warZone = -1;
             defenseZone = -1;
             warWave = 0;
@@ -281,13 +285,12 @@ namespace CostaLivre
             return true;
         }
 
-        internal void Update(Vector3 playerPos, bool rolling, bool online,
-            Func<int, int, string, bool> onTerritoryChanged,
+        internal void Update(Vector3 playerPos,bool protegido,bool online,Collider jogador,CostaVehicle veiculo,
+            CostaEffects efeitos,Func<int,int,string,bool> onTerritoryChanged,
             Func<int, string, bool> onPassiveIncome,
             Action<string> onNotice)
         {
-            DamageThisFrame = 0;
-            DamageSource = null;
+            DamageThisFrame=0;DamageSource=AvisoDeMira=null;VidroProtegeu=false;
             if (online)
             {
                 if (!wasOnline)
@@ -490,9 +493,9 @@ namespace CostaLivre
             {
                 Member m = pool[i];
                 if (!m.Active) continue;
-                if (m.Reactions.IsLaunched) continue;
-                if (!m.Reactions.Alive) { Deactivate(m); continue; }
-                if (m.Reactions.IsRecovering) continue;
+                if(m.Reactions.IsLaunched){m.Contato=default;continue;}
+                if(!m.Reactions.Alive){Deactivate(m);continue;}
+                if(m.Reactions.IsRecovering){m.Contato=default;continue;}
                 Vector3 pos = m.Body.Root.position;
                 Vector3 toPlayer = playerPos - pos;
                 float distSq = toPlayer.sqrMagnitude;
@@ -548,18 +551,34 @@ namespace CostaLivre
                         m.Body.Root.rotation = Quaternion.RotateTowards(m.Body.Root.rotation,
                             Quaternion.LookRotation(flat), dt * 360f);
 
-                    m.FireCooldown -= dt;
-                    if (m.FireCooldown <= 0f)
+                    if(protegido)m.Contato=default;
+                    else if(now>=m.ProximaLeitura)
                     {
-                        m.FireCooldown = m.IsBoss ? 0.65f : UnityEngine.Random.Range(0.85f, 1.35f);
-                        if (!rolling && !Physics.Linecast(pos + Vector3.up * 1.4f, playerPos + Vector3.up * 1.1f,
-                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        // Uma consulta espaçada por agente. Só há dano quando
+                        // essa própria consulta confirma visibilidade.
+                        m.ProximaLeitura=now+.12f;
+                        Vector3 origem=pos+Vector3.up*1.4f;
+                        bool livre=!Physics.Linecast(origem,playerPos+Vector3.up*1.1f,out var hit,
+                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                            hit.collider==jogador||veiculo!=null&&veiculo.OwnsCollider(hit.collider);
+                        switch(m.Contato.Tick(now,livre,m.IsBoss ? .65f:1.10f))
                         {
-                            DamageThisFrame += m.IsBoss ? 14 : 9;
-                            DamageSource = pos + Vector3.up * 1.3f;
+                            case CostaRaidContact.Sinal.Aviso when now>=proximoAviso:
+                                AvisoDeMira=origem;proximoAviso=now+2.5f;break;
+                            case CostaRaidContact.Sinal.Disparo:
+                                if(!CostaRaidContact.AplicarImpacto(now,protegido,true,ref proximoImpacto))break;
+                                if(CostaDanoVeicular.CabineProtegePrimeiroImpacto(veiculo!=null,
+                                    veiculo?.IsBike==true,veiculo?.Wrecked==true,veiculo?.GlassMask??0))
+                                {
+                                    veiculo.QuebrarJanelaDoCondutor(efeitos);
+                                    VidroProtegeu=true;AvisoDeMira=origem;proximoImpacto=now+1.15f;
+                                }
+                                else{DamageThisFrame=m.IsBoss?14:9;DamageSource=origem;}
+                                break;
                         }
                     }
                 }
+                else m.Contato=default;
 
                 float speedSq = m.Agent.isActiveAndEnabled && m.Agent.isOnNavMesh ? m.Agent.velocity.sqrMagnitude : 0;
                 HarborCharacter.Motion motion = speedSq > 9f ? HarborCharacter.Motion.Run
@@ -666,7 +685,8 @@ namespace CostaLivre
             slot.Faction = faction;
             slot.IsBoss = boss;
             slot.Reactions.ResetForSpawn(boss ? 140 : 65);
-            slot.FireCooldown = UnityEngine.Random.Range(0.7f, 1.4f);
+            slot.Contato=default;
+            slot.ProximaLeitura=Time.time+UnityEngine.Random.Range(.02f,.12f);
             slot.ThinkAt = 0f;
             slot.NextRecoveryAt = 0f;
             slot.Body.Root.position = spawn;

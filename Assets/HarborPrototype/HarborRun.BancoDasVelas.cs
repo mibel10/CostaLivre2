@@ -46,6 +46,8 @@ namespace CostaLivre
         {
             int banco = BancoParaSentar(p);
             if (banco < -1 || !ContextoBancoDasVelas) return "";
+            if (!sentadoNoLargo && groundVelocity.sqrMagnitude > .16f)
+                return L("Stop to sit", "Pare para sentar");
             return textoConducao.Acao(usar, sentadoNoLargo ? L("Stand up", "Levantar") :
                 banco < 0 ? L("Sit on bench", "Sentar no banco") : L("Sit under the shelter", "Sentar no abrigo"));
         }

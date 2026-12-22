@@ -17,7 +17,11 @@ namespace CostaLivre
             "Santa Luz News"
         };
 
-        internal int Station { get; private set; } = 1;
+        internal int Station { get; private set; }
+        private const string PreferenciaEstacao = "CostaRadioEstacao";
+        private const string PreferenciaUltima = "CostaRadioUltimaLigada";
+        internal int UltimaLigada { get; private set; }
+        private bool pausado, audivel;
         private readonly AudioSource source;
         private readonly AudioClip[] clips = new AudioClip[StationNames.Length];
         private float nextNewsAt;
@@ -54,7 +58,11 @@ namespace CostaLivre
             source = go.AddComponent<AudioSource>();
             source.loop = true;
             source.spatialBlend = 0f;
-            AjustarVolume(1f);
+            Station = CostaSintoniaDaOrla.EstacaoSalva(CostaPreferencias.GetInt(PreferenciaEstacao, 1), StationNames.Length);
+            UltimaLigada=Station>0?Station:CostaSintoniaDaOrla.UltimaLigada(
+                CostaPreferencias.GetInt(PreferenciaUltima,1),StationNames.Length);
+            CurrentTicker = Station == 0 ? L("Radio Off", "Rádio Desligado") : StationNames[Station];
+            AjustarVolume(0f);
         }
 
         internal void AjustarVolume(float ganhoDeFundo)
@@ -63,30 +71,58 @@ namespace CostaLivre
             const CostaAudioMix.Canal canal = CostaAudioMix.Canal.Radio;
             float volume = .22f * CostaAudioMix.ComFoco(canal, CostaAudioMix.Nivel(canal), ganhoDeFundo);
             if (source.volume != volume) source.volume = volume;
+            bool eraAudivel = audivel;
+            audivel = volume > .0001f && CostaAudioMix.Nivel(CostaAudioMix.Canal.Geral) > .0001f;
+            if (audivel || eraAudivel) AtualizarReproducao();
         }
 
-        internal void CycleStation(int dir, bool tocarAgora = true)
+        private void AtualizarReproducao()
         {
-            int estacao = CostaSintoniaDaOrla.Proxima(Station, dir, StationNames.Length);
+            bool mesmaFaixa = Station > 0 && Station < clips.Length && clips[Station] != null &&
+                source.clip == clips[Station];
+            var acao = CostaSintoniaDaOrla.Reproducao(Station, audivel, source.isPlaying, pausado, mesmaFaixa);
+            switch (acao)
+            {
+                case CostaSintoniaDaOrla.AcaoAudio.Parar:
+                    source.Stop(); pausado = false; break;
+                case CostaSintoniaDaOrla.AcaoAudio.Pausar:
+                    source.Pause(); pausado = true; break;
+                case CostaSintoniaDaOrla.AcaoAudio.Retomar:
+                    source.UnPause(); pausado = false; break;
+                case CostaSintoniaDaOrla.AcaoAudio.Iniciar:
+                    EnsureClip(Station);
+                    if (clips[Station] == null) return;
+                    source.clip = clips[Station];
+                    source.Play(); pausado = false; break;
+            }
+        }
+
+        internal void CycleStation(int dir, bool tocarAgora = true) =>
+            Sintonizar(CostaSintoniaDaOrla.Proxima(Station,dir,StationNames.Length),tocarAgora);
+
+        internal void AlternarEnergia(bool tocarAgora=true)=>
+            Sintonizar(CostaSintoniaDaOrla.AlternarEnergia(Station,UltimaLigada,StationNames.Length),tocarAgora);
+
+        private void Sintonizar(int estacao,bool tocarAgora)
+        {
             if (estacao == Station) return;
             desvioAte = 0f;
+            nextNewsAt=0f;
+            UltimaLigada=CostaSintoniaDaOrla.MemoriaDaTroca(Station,estacao,UltimaLigada,StationNames.Length);
             Station = estacao;
+            CostaPreferencias.SetInt(PreferenciaEstacao, Station);
+            CostaPreferencias.SetInt(PreferenciaUltima,UltimaLigada);
+            source.Stop();
+            pausado = false;
             if (Station == 0)
             {
                 boletimDaCampanhaAte = 0f;
-                source.Stop();
                 CurrentTicker = L("Radio Off", "Rádio Desligado");
             }
             else
             {
-                if (tocarAgora)
-                {
-                    EnsureClip(Station);
-                    source.clip = clips[Station];
-                    source.Play();
-                }
-                else
-                    source.Stop(); // Tick inicia a nova estação só quando voltar ao jogo.
+                if (tocarAgora && audivel) AtualizarReproducao();
+                // LateUpdate inicia a nova estação só quando voltar ao jogo.
                 CurrentTicker = StationNames[Station];
             }
         }
@@ -99,15 +135,10 @@ namespace CostaLivre
             if (!inVehicle || Station == 0)
             {
                 boletimDaCampanhaAte = 0f;
-                if (source.isPlaying) source.Pause();
                 return;
             }
-            if (!source.isPlaying)
-            {
-                EnsureClip(Station);
-                if (source.clip != clips[Station]) source.clip = clips[Station];
-                source.Play();
-            }
+            // Som segue a disponibilidade real em AjustarVolume (inclui menu,
+            // foco, volume geral e cinematográficas), não só a posse de um carro.
 
             if (wantedLevel > 0 || storming || desfechoNaOrla != desfechoAnunciado)
                 boletimDaCampanhaAte = 0f;
@@ -160,16 +191,18 @@ namespace CostaLivre
         {
             if (station <= 0 || station >= clips.Length || clips[station] != null) return;
             const int sr = 11025;
-            const int samples = sr * 2; // 2s loop leve (~44 KB)
+            const int samples = sr * 2; // 2s loop PCM mono (~86 KiB)
             var clip = AudioClip.Create($"Radio_{station}", samples, 1, sr, false);
             var data = new float[samples];
             float baseHz = station switch { 1 => 110f, 2 => 73.4f, 3 => 130.8f, _ => 196f };
+            float omegaBass = 2f * Mathf.PI * baseHz;
+            float omegaLead = omegaBass * (station == 2 ? 2.5f : 1.5f);
             for (int i = 0; i < samples; i++)
             {
                 float t = i / (float)sr;
                 float beat = Mathf.Sin(t * Mathf.PI * 4f) > 0f ? 1f : 0.45f;
-                float bass = Mathf.Sin(2f * Mathf.PI * baseHz * t) * 0.25f;
-                float lead = Mathf.Sin(2f * Mathf.PI * baseHz * (station == 2 ? 2.5f : 1.5f) * t) * 0.12f * beat;
+                float bass = Mathf.Sin(omegaBass * t) * 0.25f;
+                float lead = Mathf.Sin(omegaLead * t) * 0.12f * beat;
                 data[i] = (bass + lead) * 0.35f;
             }
             clip.SetData(data, 0);

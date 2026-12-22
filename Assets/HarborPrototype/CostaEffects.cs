@@ -12,7 +12,7 @@ namespace CostaLivre
             Jump = 3, Land, Roll, Lock, DoorOpen, DoorShut, Mount, Brake,
             Equip, PanelOpen, PanelClose, Loot, Sale, Purchase, Alert, Cuffs, Reward, CarEngine, BikeEngine,
             Concrete, MetalHit, Wood, Glass, Earth, Blast, Incoming, Hurt, ReloadOut, ReloadIn, ReloadDone, LiftChime,
-            Wasted, Discovery, Thunder, Buzina, Batimento, ValvulaTurbo, RadioMareRecebido, RadioMareErro
+            Wasted, Discovery, Thunder, Buzina, Batimento, ValvulaTurbo, RadioMareRecebido, RadioMareErro, Estacionamento, BoatEngine
         }
 
         internal struct Footfalls
@@ -22,8 +22,13 @@ namespace CostaLivre
             internal float Ciclo => passada.Ciclo;
 
             internal bool Update(CostaEffects effects, Transform character, float meters, bool grounded,
-                bool running, bool crouched, float speed)
+                bool running, bool crouched, float speed) =>
+                Update(effects,character,meters,grounded,running,crouched,speed,out _);
+
+            internal bool Update(CostaEffects effects, Transform character, float meters, bool grounded,
+                bool running, bool crouched, float speed,out Piso? pisoContato)
             {
+                pisoContato=null;
                 if (!grounded)
                 {
                     passada = default;
@@ -31,13 +36,13 @@ namespace CostaLivre
                 }
                 if (!passada.Avancar(meters, speed, running, crouched) || effects == null) return false;
                 Vector3 foot = character.position + character.right * (passada.Esquerdo ? -.13f : .13f);
-                effects.Step(foot, crouched ? .24f : running ? .54f : .39f, ref variant);
+                pisoContato=effects.Step(foot, crouched ? .24f : running ? .54f : .39f, ref variant);
                 return true;
             }
         }
 
         private const int Rate = 22050;
-        private const int TotalDeCues = (int)Cue.RadioMareErro + 1;
+        private const int TotalDeCues = (int)Cue.BoatEngine + 1;
         private readonly AudioClip[] bank = new AudioClip[TotalDeCues];
         private readonly AudioClip[] amostras = new AudioClip[TotalDeCues];
         private readonly bool[] consultouAmostra = new bool[TotalDeCues];
@@ -55,6 +60,7 @@ namespace CostaLivre
         private float engineGain;
         private float enginePitch = .75f;
         private CostaVehicle motorEmUso;
+        private Transform barcoEmUso;
         private CostaSomDeConducao somDaVia;
         private CostaVehicle rodasEmUso;
         private int rodaSonora, varianteDoPneu;
@@ -149,17 +155,18 @@ namespace CostaLivre
             particles.SlideDust(point, direction, strength, Application.isMobilePlatform);
         }
 
-        private void Step(Vector3 foot, float volume, ref int variant)
+        private Piso? Step(Vector3 foot, float volume, ref int variant)
         {
             const float far = 23f;
             if ((foot - spatialAudio.Listener).sqrMagnitude >= far * far)
-                return;
+                return null;
             var floor = acousticScene.FloorAt(foot, surfaces, out Vector3 contact, out Vector3 normal);
             float pitch = variation.Next(ref volume);
             spatialAudio.Play(footsteps.Pick(floor, ref variant), contact + Vector3.up * .17f, volume, 3.3f, far,
                 117, pitch, CostaAudioMix.Canal.Personagem);
             if (normal.y > .30f && (contact - spatialAudio.Listener).sqrMagnitude < 12f * 12f)
                 particles.Footfall(floor, contact, normal, Application.isMobilePlatform);
+            return floor;
         }
 
         internal void Play(Cue cue, float volume = CostaFeelConfig.VolumeAssinatura) =>
@@ -173,7 +180,8 @@ namespace CostaLivre
             if (!(volume > 0f) || !float.IsFinite(volume))
                 return;
             bool resultado = cue is Cue.Purchase or Cue.Loot or Cue.Sale or Cue.Reward;
-            int prioridade = cue is Cue.Wasted or Cue.Hurt or Cue.Alert or Cue.Batimento ? 75 : resultado ? 89 : 96;
+            int prioridade = cue==Cue.Estacionamento?127:
+                cue is Cue.Wasted or Cue.Hurt or Cue.Alert or Cue.Batimento ? 75 : resultado ? 89 : 96;
             AudioSource disponivel = null;
             foreach (AudioSource fonte in feedback)
             {
@@ -246,7 +254,7 @@ namespace CostaLivre
         private static CostaAudioMix.Canal CanalDoCue(Cue cue) => cue switch
         {
             Cue.Jump or Cue.Land or Cue.Roll or Cue.Mount => CostaAudioMix.Canal.Personagem,
-            Cue.Brake or Cue.CarEngine or Cue.BikeEngine or Cue.Buzina or Cue.ValvulaTurbo => CostaAudioMix.Canal.Veiculos,
+            Cue.Brake or Cue.CarEngine or Cue.BikeEngine or Cue.BoatEngine or Cue.Buzina or Cue.ValvulaTurbo or Cue.Estacionamento => CostaAudioMix.Canal.Veiculos,
             Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.Reward or Cue.Discovery
                 or Cue.RadioMareRecebido or Cue.RadioMareErro
                 => CostaAudioMix.Canal.Interface,
@@ -494,6 +502,7 @@ namespace CostaLivre
             engineClip = exhaustClip = null;
             engineGain = exhaustGain = 0f;
             motorEmUso = rodasEmUso = null;
+            barcoEmUso=null;
             somDaVia = default;
         }
 
@@ -512,6 +521,37 @@ namespace CostaLivre
                 driveBlendValue = 1f - Mathf.Exp(exponent);
             }
             return driveBlendValue;
+        }
+
+        // Reutiliza a mesma voz do motor terrestre. Som só do piloto/
+        // passageiro local, roteado ao volume Veículos, sem motor duplicado.
+        internal void DriveBoat(Transform barco,float velocidade,bool jet)
+        {
+            if(barco==null||!barco.gameObject.activeInHierarchy||!spatialAudio.TryGetListener(out _))
+            {Drive(null,0f,null,false,false);return;}
+            float dt=Mathf.Clamp(Time.unscaledDeltaTime,0f,.10f),blend=DriveBlend(dt);
+            if(barcoEmUso!=barco)
+            {
+                PararVeiculo();
+                barcoEmUso=barco;
+            }
+            var alvo=CostaSomDaLancha.Parametros(velocidade,jet);
+            engineGain=Mathf.Lerp(engineGain,alvo.Ganho,blend);
+            enginePitch=engine.Playing?Mathf.Lerp(enginePitch,alvo.Tom,blend):alvo.Tom;
+            AudioClip clip=Get(Cue.BoatEngine);
+            if(clip==null)
+            {
+                if(engine.Playing)engine.Stop();
+                engineClip=null;engineGain=0f;return;
+            }
+            Vector3 pos=barco.TransformPoint(new Vector3(0f,.36f,-.95f));
+            if(!engine.Playing||engineClip!=clip)
+                engine.Play(clip,pos,engineGain,4f,26f,84,enginePitch,true,spatialAudio,CostaAudioMix.Canal.Veiculos);
+            engineClip=clip;
+            engine.AtenuarPeloAr(spatialAudio.Enclosure*.15f);
+            engine.EnviarParaSala(0f);
+            engine.Move(pos,engineGain,enginePitch);
+            engine.Update(spatialAudio,blend,.12f);
         }
 
         internal void Drive(CostaVehicle vehicle, float throttle, AudioClip amostra, bool nitroActive, bool drifting)
@@ -546,6 +586,7 @@ namespace CostaLivre
                 if (exhaustClip != null) exhaust?.Stop();
                 engineClip = exhaustClip = null;
                 motorEmUso = vehicle;
+                barcoEmUso=null;
                 somDaVia = default;
                 proximaFaisca = engineGain = exhaustGain = 0f;
             }
@@ -780,7 +821,8 @@ namespace CostaLivre
             if (!consultouAmostra[index])
             {
                 consultouAmostra[index] = true;
-                amostras[index] = Resources.Load<AudioClip>("Harbor/Foley2026/" + cue);
+                amostras[index]=cue is not (Cue.Estacionamento or Cue.BoatEngine)?
+                    Resources.Load<AudioClip>("Harbor/Foley2026/"+cue):null;
                 if (amostras[index] == null && (cue is Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.DoorOpen or Cue.DoorShut
                     or Cue.Lock or Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Thunder
                     or Cue.Blast or Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone))
@@ -819,6 +861,7 @@ namespace CostaLivre
                 Cue.ValvulaTurbo => .22f,
                 Cue.RadioMareRecebido => .28f,
                 Cue.RadioMareErro => .24f,
+                Cue.Estacionamento => .095f,
                 Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone => .13f,
                 _ => 1f
             };
@@ -831,6 +874,7 @@ namespace CostaLivre
                 float noise = (float)(random.NextDouble() * 2 - 1);
                 low += (noise - low) * 0.12f;
                 float high = noise - low;
+                if(cue==Cue.BoatEngine){samples[i]=CostaSomDaLancha.Amostra(time);continue;}
                 if (cue is Cue.CarEngine or Cue.BikeEngine)
                 {
                     // Integer fundamentals and harmonics finish at the same phase as they start.
@@ -873,6 +917,7 @@ namespace CostaLivre
                     // Chiado curto de portadora, seguido por dois sinais opostos.
                     Cue.RadioMareRecebido => .17f * high * Fade(time, 62f)
                         + .66f * Tone(time - .022f, 692f) + .78f * Tone(time - .106f, 945f),
+                    Cue.Estacionamento => .65f * Wave(time,930f) * Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/.095f)),
                     Cue.RadioMareErro => .22f * high * Fade(time, 55f)
                         + .65f * Tone(time - .018f, 602f) + .52f * Tone(time - .082f, 388f),
                     Cue.Buzina => (.44f * Wave(time, 381f) + .36f * Wave(time, 454f) +

@@ -12,6 +12,7 @@ namespace CostaLivre
         internal static Rect AreaResortVice => new(-13.8f, EixoDoResortVice + 48.35f, 48.1f, 14.05f);
         internal static Rect ConexaoParqueResortVice => new(30.8f, EixoDoResortVice + 52.45f, 11.9f, 2.8f);
         internal static Vector3 EntradaResortVice => new(19.85f, 0f, EixoDoResortVice + 49.2f);
+        internal static Vector3 PlacaParaPostalVice => new(-7.35f,3.16f,EixoDoResortVice+52.54f);
         private static Rect EntradaSulResortVice => new(18.15f, EixoDoResortVice + 45.8f, 3.4f, 4.35f);
 
         private IEnumerable<float> MontarRemakeVice(CostaWorldBuildSlice fatia)
@@ -25,6 +26,10 @@ namespace CostaLivre
             Color marfim = new(.95f, .90f, .78f);
             Color madeira = new(.38f, .235f, .155f);
             Color madeiraClara = new(.61f, .44f, .27f);
+            // O mapa já tem a cor das réguas. Na superfície texturizada a
+            // tinta suave varia só a temperatura (não escurece cinco faixas).
+            Color deckEscuro = Color.Lerp(Color.white, madeira, .28f);
+            Color deckClaro = Color.Lerp(Color.white, madeiraClara, .28f);
             Color coral = new(.92f, .49f, .47f);
             Color azul = new(.12f, .48f, .58f);
             Color piscina = new(.13f, .60f, .67f);
@@ -37,7 +42,7 @@ namespace CostaLivre
             {
                 float passo = deck.width / 5f;
                 Assentar(new Rect(deck.xMin + passo * i, deck.yMin, passo, deck.height),
-                    (i & 1) == 0 ? madeiraClara : madeira, true);
+                    (i & 1) == 0 ? deckClaro : deckEscuro, true);
                 // Linha de latão embutida só na borda sul, sem obstáculo.
                 Enfeite(deck.xMin + passo * (i + .5f), .029f, 49.05f, passo - .04f, .012f, .07f, Brass);
                 if (fatia.Exhausted) { yield return .06f + .025f * i; fatia.BeginFrame(); }
@@ -65,8 +70,8 @@ namespace CostaLivre
             }
             // Acabamento opaco de vidro usado no chafariz, sem transparência
             // ordenada ou reflection probe exclusivo. Reflexos apenas estáticos.
-            art.BatchDecoration(Pos(piscinaX, .508f, piscinaZ),
-                new(larguraPiscina - 2f * borda, .023f, fundoPiscina - 2f * borda), piscina, Acabamento.Glass);
+            art.LaminaDePiscina(Pos(piscinaX, .508f, piscinaZ),
+                new(larguraPiscina - 2f * borda, .023f, fundoPiscina - 2f * borda), piscina);
             if (!RuaLeve)
                 for (int i = 0; i < 6; i++)
                     Enfeite(piscinaX - 6.7f + i * 2.55f, .521f, piscinaZ + (i % 3 - 1) * 1.45f,
@@ -90,8 +95,10 @@ namespace CostaLivre
                 Solido("Cobertura da galeria Nácar", x, 3.28f, 56.3f, 8.94f, .26f, 7.31f, marfim);
                 Enfeite(x, 3.42f, 56.3f, 8.32f, .13f, 6.97f, coral);
                 Enfeite(x, 3.54f, 56.3f, 7.95f, .16f, 6.4f, pedra);
-                Enfeite(x, 3.102f, 52.66f, 8.91f, .16f, .19f, madeira);
-                art.NeonTrim(Pos(x, 3.067f, 52.55f), new(5.9f, .035f, .023f), j == 0 ? NeonPink : NeonGold);
+                // Testeira de madeira cobre toda a altura das letras; a
+                // assinatura luminosa passa por baixo e não divide o nome.
+                Enfeite(x, 3.13f, 52.66f, 8.91f, .32f, .19f, madeira);
+                art.NeonTrim(Pos(x, 2.982f, 52.55f), new(5.9f, .035f, .023f), j == 0 ? NeonPink : NeonGold);
                 art.MarcarAbrigo(Pos(x, 3.26f, 56.3f), 8.82f, 7.1f);
 
                 // Vazio longitudinal em cada pavilhão, com banco voltado ao
@@ -121,7 +128,7 @@ namespace CostaLivre
             // Um único poste usa os mesmos limites de distância, sombras e
             // orçamento noturno do resto do mapa; as sancas não criam luzes.
             Lamp(Pos(31.98f, 0f, 61.0f), Vector3.left);
-            art.Sign("RESORT NÁCAR", Pos(-7.35f, 3.16f, 52.54f), .285f, LinenSign);
+            art.Sign("RESORT NÁCAR", PlacaParaPostalVice, .285f, LinenSign);
             art.Sign("GALERIA DO MAR", Pos(26.10f, 3.16f, 52.54f), .238f, LinenSign);
             Enfeite(8.6f, .028f, 60.95f, 17.8f, .014f, .073f, metal);
             yield return 1f;
@@ -148,7 +155,7 @@ namespace CostaLivre
                 var peca = art.Box(madeiraDoDeck ? "Deck do Resort Nácar" : "Acesso ao Resort Nácar",
                     new(plano.center.x, madeiraDoDeck ? .012f : .016f, plano.center.y),
                     new(plano.width, .024f, plano.height), cor, false,
-                    madeiraDoDeck ? "CaisMadeira" : "ExposedPaving", new(plano.width * .44f, plano.height * .56f));
+                    madeiraDoDeck ? "CaisMadeiraExposta" : "ExposedPaving", new(plano.width * .44f, plano.height * .56f));
                 art.MarkFootFloor(peca, madeiraDoDeck ? Piso.Wood : Piso.Stone);
             }
 

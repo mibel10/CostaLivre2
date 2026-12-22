@@ -86,9 +86,13 @@ namespace CostaLivre
             }
         }
 
+        private static Vector3 BaseDoMarco(Rect area) => new(area.center.x-4.38f,0,area.yMin+25);
+        internal static Vector3 MarcoParaPostal(int indice) => BaseDoMarco(ParqueRegional(indice)) +
+            Vector3.up*(indice==1?3.22f:3.93f);
+
         private void MarcoDoParque(Rect area, bool bosque)
         {
-            Vector3 baseDaObra = new(area.center.x-4.38f,0,area.yMin+25);
+            Vector3 baseDaObra = BaseDoMarco(area);
             art.Box("Base do monumento",baseDaObra+Vector3.up*.42f,new(1.91f,.84f,2.43f),AreiaQuente,true);
             art.BatchDecoration(baseDaObra+Vector3.up*.902f,new(2.04f,.13f,2.55f),Marinho);
             PlacaDaMare(bosque ? "ASTROLÁBIO DO SAL" : "VELAS DO POENTE",
@@ -104,15 +108,21 @@ namespace CostaLivre
             art.FusteLitoral(centro-Vector3.up*.31f,.396f,.62f,Brass);
             art.TravessaLitoral(Equador(0),Equador(Mathf.PI),.115f,.122f,Marinho);
             int n = RuaLeve ? 12 : 24;
+            Vector3 meridiano = Meridiano(0f), equador = Equador(0f);
             for (int i=0;i<n;i++)
             {
-                float a = i*2f*Mathf.PI/n, b = (i+1)*2f*Mathf.PI/n;
-                art.TravessaLitoral(Meridiano(a),Meridiano(b),.163f,.163f,Marinho);
-                art.TravessaLitoral(Equador(a),Equador(b),.106f,.106f,Brisa);
+                float b = (i+1)*2f*Mathf.PI/n;
+                Vector3 proximoMeridiano = Meridiano(b), proximoEquador = Equador(b);
                 bool cardinal = i%(n/4)==0;
+                // As juntas cardeais ganham latão natural, usando a mesma
+                // paleta e sem novos vértices ou efeitos de luz.
+                art.TravessaLitoral(meridiano,proximoMeridiano,.163f,.163f,Marinho);
+                art.TravessaLitoral(equador,proximoEquador,.106f,.106f,cardinal ? Brass : Brisa);
                 if (cardinal || (n==24 && i%2==0))
-                    art.TravessaLitoral(Meridiano(a),Vector3.Lerp(centro,Meridiano(a),cardinal ? .77f : .89f),
+                    art.TravessaLitoral(meridiano,Vector3.Lerp(centro,meridiano,cardinal ? .77f : .89f),
                         cardinal ? .116f : .071f,.089f,Brass);
+                meridiano = proximoMeridiano;
+                equador = proximoEquador;
             }
             // Agulha em diagonal: o mostrador continua legível sem depender
             // da cor; o equador oval não vira um risco visto da alameda.
@@ -149,7 +159,7 @@ namespace CostaLivre
                     var cabeca = Vector3.Lerp(topo,avancada,t);
                     bool borda = i==0 || i==n;
                     art.TravessaLitoral(nervura,cabeca,borda ? .135f : .098f,borda ? .132f : leve ? .115f : .081f,
-                        borda ? Marinho : lado<0 ? Terracotta : Brisa);
+                        borda ? Marinho : i==n/2 ? Brass : lado<0 ? Terracotta : Brisa);
                 }
                 art.TravessaLitoral(topo,avancada,.129f,.122f,Brass);
             }

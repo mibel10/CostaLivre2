@@ -69,6 +69,9 @@ namespace CostaLivre
         private bool outputMuted;
         private bool pushToTalk = true;
         private bool pttHeld;
+        private bool capturaSemFoco,capturaAplicativoPausado,capturaComponenteDesligado;
+        private float proximaTentativaDeMudo;
+        internal bool CapturaSuspensa=>capturaSemFoco||capturaAplicativoPausado||capturaComponenteDesligado;
         private bool? appliedInputMuted;
         private bool? appliedOutputMuted;
         private bool proximityMode;
@@ -93,7 +96,7 @@ namespace CostaLivre
         internal bool OutputMuted => outputMuted;
         internal bool PushToTalk => pushToTalk;
         internal bool PushToTalkActive => !pushToTalk || pttHeld;
-        internal bool IsTransmitting => IsInChannel && !inputMuted && PushToTalkActive;
+        internal bool IsTransmitting=>IsInChannel&&!inputMuted&&!CapturaSuspensa&&PushToTalkActive&&appliedInputMuted==false;
         internal bool ProximityMode => proximityMode;
         internal int ParticipantCount => participants.Count;
         internal bool FalandoAgora
@@ -114,6 +117,7 @@ namespace CostaLivre
 
         private void Awake()
         {
+            capturaSemFoco=!Application.isFocused;
             pushToTalk = PlayerPrefs.GetInt(PttPrefKey, 1) != 0;
             PttNoControle = PlayerPrefs.GetInt(PttPadKey, 0) == 1;
             if (State == VoiceState.Disabled)
@@ -409,9 +413,8 @@ namespace CostaLivre
                 VivoxParticipant p = kvp.Value;
                 if (p == null || !p.SpeechDetected)
                     continue;
-                if (p.IsSelf && inputMuted)
-                    continue;
-                if (!p.IsSelf && p.IsMuted)
+                if(p.IsSelf&&!IsTransmitting)continue;
+                if(!p.IsSelf&&(outputMuted||p.IsMuted))
                     continue;
                 string speaker = string.IsNullOrWhiteSpace(p.DisplayName) ? "Player" : p.DisplayName.Trim();
                 output.Add(speaker);
@@ -757,18 +760,50 @@ namespace CostaLivre
             if (interromper || appliedInputMuted == false) ApplyMuteState();
         }
 
+        private void AtualizarSuspensaoDaCaptura(bool antes)
+        {
+            if(antes==CapturaSuspensa||destroyed)return;
+            GeracaoPtt++;
+            pttHeld=false;
+            ApplyMuteState();
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            bool antes=CapturaSuspensa;
+            capturaSemFoco=!focused;
+            AtualizarSuspensaoDaCaptura(antes);
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            bool antes=CapturaSuspensa;
+            capturaAplicativoPausado=paused;
+            AtualizarSuspensaoDaCaptura(antes);
+        }
+
+        private void OnEnable()
+        {
+            bool antes=CapturaSuspensa;
+            capturaComponenteDesligado=false;
+            capturaSemFoco=!Application.isFocused;
+            AtualizarSuspensaoDaCaptura(antes);
+        }
+
         private void OnDisable()
         {
-            // Invalida gestos segurados mesmo se o componente voltar no mesmo quadro.
-            GeracaoPtt++;
-            CancelarPtt();
+            bool antes=CapturaSuspensa;
+            capturaComponenteDesligado=true;
+            AtualizarSuspensaoDaCaptura(antes);
+            // Mesmo em mic aberto, desativar o componente deve fechar entrada.
+            if(!destroyed&&appliedInputMuted!=true)ApplyMuteState();
         }
 
         internal void SetPushToTalkHeld(bool held)
         {
             // No LateUpdate, o botão costuma continuar no mesmo estado. Se o mute
             // falhou ao soltar, ainda precisamos tentar novamente neste quadro.
-            if (destroyed || !pushToTalk || inputMuted) return;
+            if (destroyed || !pushToTalk || inputMuted || CapturaSuspensa) return;
             if (pttHeld == held && (held || appliedInputMuted == true)) return;
             if (!IsInChannel || !isActiveAndEnabled) return;
             pttHeld = held;
@@ -798,7 +833,7 @@ namespace CostaLivre
                 pttHeld = false;
                 if (!Available) return;
             }
-            bool effectiveInputMute = !noCanal || inputMuted || (pushToTalk && !PushToTalkActive);
+            bool effectiveInputMute=CostaControlesHud.DeveMutarMicrofone(noCanal,inputMuted,pushToTalk,pttHeld,CapturaSuspensa);
             bool effectiveOutputMute = !noCanal || outputMuted;
             if (appliedInputMuted != effectiveInputMute)
             {
@@ -808,7 +843,11 @@ namespace CostaLivre
                     else VivoxService.Instance.UnmuteInputDevice();
                     appliedInputMuted = effectiveInputMute;
                 }
-                catch (Exception e) { Debug.LogWarning("[Vivox] Mic mute failed: " + e.Message); }
+                catch (Exception e)
+                {
+                    proximaTentativaDeMudo=Time.unscaledTime+.25f;
+                    Debug.LogWarning("[Vivox] Mic mute failed: "+e.Message);
+                }
             }
             if (appliedOutputMuted != effectiveOutputMute)
             {
@@ -832,6 +871,8 @@ namespace CostaLivre
 
         private void Update()
         {
+            if(CapturaSuspensa&&appliedInputMuted!=true&&Available&&Time.unscaledTime>=proximaTentativaDeMudo)
+                ApplyMuteState();
             if (destroyed) return;
 
             if (joining && !joinTimeoutReported && Time.unscaledTime - joinStartedAt > JoinTimeoutSeconds)
@@ -874,7 +915,9 @@ namespace CostaLivre
         internal void Shutdown()
         {
             if (destroyed) return;
-            CancelarPtt();
+            capturaComponenteDesligado=true;
+            pttHeld=false;
+            ApplyMuteState();
             destroyed = true;
             pendingJoin = false;
             desiredChannel = null;
@@ -983,6 +1026,7 @@ namespace CostaLivre
         internal void CancelarPtt() { }
         internal bool PushToTalkActive => false;
         internal bool IsTransmitting => false;
+        internal bool CapturaSuspensa => true;
         internal bool ProximityMode => false;
         internal int ParticipantCount => 0;
         internal VoiceState State => VoiceState.Disabled;

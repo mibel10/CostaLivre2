@@ -71,7 +71,7 @@ namespace CostaLivre
 
             Vector3 Em(float x, float y, float z) => new(x, y, origem + z);
 
-            void Pavimento(Rect faixa, string nome, Color cor, PisoCalado piso, float y)
+            void Pavimento(Rect faixa, string nome, Color cor, PisoCalado piso, float y, string material)
             {
                 // O piso largo divide-se em pedaços que o agrupador consegue
                 // retirar de cena. A base física já é a laje de Calado.
@@ -83,7 +83,7 @@ namespace CostaLivre
                     {
                         Vector3 pos = new(faixa.xMin + (ix + .5f) * w, y, faixa.yMin + (iz + .5f) * p);
                         art.MarkFootFloor(art.Box(nome, pos, new(w, .016f, p), cor,
-                            surface: "ExposedPaving", tiling: new(w / 2.8f, p / 2.8f)), piso);
+                            surface: material, tiling: new(w / 2.8f, p / 2.8f)), piso);
                     }
             }
 
@@ -102,14 +102,17 @@ namespace CostaLivre
             void Pinta(float x, float z, float w, float p, Color cor, bool leve = false) =>
                 art.BatchDecoration(Em(x, .039f, z), new(w, .012f, p), cor, fine: leve);
 
-            Pavimento(AcessoOesteTerminalCalado, "Calado · acesso do banco ao terminal", corPiso, PisoCalado.Stone, .014f);
-            Pavimento(AcessoLesteTerminalCalado, "Calado · passeio industrial da orla", corPiso, PisoCalado.Stone, .014f);
-            Pavimento(PatioTerminalCalado, "Calado · pátio pavimentado de manobra", corPatio, PisoCalado.Stone, .016f);
+            Pavimento(AcessoOesteTerminalCalado, "Calado · acesso do banco ao terminal", corPiso, PisoCalado.Stone, .014f, "ExposedPaving");
+            Pavimento(AcessoLesteTerminalCalado, "Calado · passeio industrial da orla", corPiso, PisoCalado.Stone, .014f, "ExposedPaving");
+            // Concreto de carga sem a malha quadriculada de calçadão. A
+            // superfície descoberta responde à chuva; sob a cobertura fica seca.
+            Pavimento(PatioTerminalCalado, "Calado · pátio pavimentado de manobra",
+                corPatio, PisoCalado.Stone, .016f, "ConcretoExposto");
             if (fatia.Exhausted) { yield return .15f; fatia.BeginFrame(); }
 
             Pavimento(new Rect(esquerda, origem + sul, direita - esquerda, norte - sul),
-                "Calado · piso coberto do entreposto", corPiso, PisoCalado.Stone, .019f);
-            Pavimento(FaixaTerminalCalado, "Calado · travessia coberta e permeável", marola, PisoCalado.Stone, .026f);
+                "Calado · piso coberto do entreposto", corPiso, PisoCalado.Stone, .019f, "Concrete");
+            Pavimento(FaixaTerminalCalado, "Calado · travessia coberta e permeável", marola, PisoCalado.Stone, .026f, "Concrete");
 
             for (int i = 0; i < 4; i++)
             {
@@ -166,9 +169,20 @@ namespace CostaLivre
                 art.BatchDecoration(Em(x, 4.75f, sul - .34f), new(7.39f, .06f, .055f), sinal);
                 for (int k = 0; k < (RuaLeve ? 3 : 6); k++)
                 {
-                    float px = x + (k - (RuaLeve ? 1f : 2.5f)) * (RuaLeve ? 2.0f : 1.10f);
-                    art.BatchDecoration(Em(px, 4.84f, sul - .356f), new(.10f, .32f, .07f), marinho,
-                        fine: !RuaLeve);
+                    if ((i & 1) == 0)
+                    {
+                        float px = x + (k - (RuaLeve ? 1f : 2.5f)) * (RuaLeve ? 2.0f : 1.10f);
+                        art.BatchDecoration(Em(px, 4.84f, sul - .356f), new(.10f, .32f, .07f), marinho,
+                            fine: !RuaLeve);
+                    }
+                    else
+                    {
+                        // Alternar veneziana industrial com os montantes.
+                        // O filete amarelo fica legível entre as réguas.
+                        float py=RuaLeve?k switch { 0=>4.63f,1=>4.82f,_=>4.92f }:
+                            k<3?4.615f+k*.045f:4.81f+(k-3)*.05f;
+                        art.BatchDecoration(Em(x,py,sul-.356f),new(7.18f,.022f,.07f),marinho,fine:!RuaLeve);
+                    }
                 }
                 if (fatia.Exhausted) { yield return .50f + i * .06f; fatia.BeginFrame(); }
             }

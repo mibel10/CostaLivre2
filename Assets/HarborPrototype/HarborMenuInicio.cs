@@ -57,7 +57,31 @@ namespace CostaLivre
             PlayerPrefs.GetInt("CostaGaragemCapa", 1) == 1;
         internal string ModeloDaCapa { get; set; }
         internal int VeiculoExibido { get; set; } = -1;
-        internal int FavoritoDaCapa { get; private set; } = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), -1);
+        private int slotDoFavorito = -1, favoritoDaCapa = -1;
+        internal int FavoritoDaCapa
+        {
+            get
+            {
+                if (slotDoFavorito != CostaSlots.Atual)
+                {
+                    slotDoFavorito = CostaSlots.Atual;
+                    favoritoDaCapa = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), -1);
+                }
+                return favoritoDaCapa;
+            }
+        }
+
+        internal bool MarcarFavoritoDaCapa(CostaLedger.Account conta, int indice)
+        {
+            if (conta == null || !CostaProntidaoDaGaragem.FavoritoValido(conta.ownedVehicles, indice,
+                CostaVehicle.GarageSize) || !CostaDealership.FindListing(indice, out _))
+                return false;
+            // Carrega o slot atual mesmo se a capa ainda não foi desenhada.
+            if (FavoritoDaCapa == indice) return true;
+            favoritoDaCapa = indice;
+            PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), indice);
+            return true;
+        }
 
         private void ProximoFavorito(CostaLedger.Account conta)
         {
@@ -67,9 +91,7 @@ namespace CostaLivre
             {
                 int indice = CostaDealership.Catalog[(inicio + i) % CostaDealership.Catalog.Length].VehicleIndex;
                 if ((conta.ownedVehicles & (1 << indice)) == 0) continue;
-                FavoritoDaCapa = indice;
-                PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), indice);
-                return;
+                if (MarcarFavoritoDaCapa(conta, indice)) return;
             }
         }
 
@@ -277,7 +299,6 @@ namespace CostaLivre
             int slotAtivo = CostaSlots.Atual;
             if (slotAtivo != slotNaCapa)
             {
-                FavoritoDaCapa = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), -1);
                 if (slotNaCapa >= 0)
                     avisoDosSlots = "";
                 slotNaCapa = slotAtivo;

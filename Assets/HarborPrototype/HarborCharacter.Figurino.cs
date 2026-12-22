@@ -56,10 +56,12 @@ namespace CostaLivre
         internal Transform Joelho(bool direito) => direito ? rightCalf : leftCalf;
         private List<Dobra> dobras;
 
-        private readonly struct Dobra
+        private struct Dobra
         {
             internal readonly Transform Faixa, Acima, Junta, Abaixo;
             internal readonly float Raio, Altura;
+            internal CostaClimaVisual.ValorVisual<(Vector3 Acima,Vector3 Centro,Vector3 Abaixo)> UltimaPose;
+            internal bool Ativa;
             internal Dobra(Transform faixa, Transform acima, Transform junta, Transform abaixo, float raio, float altura)
             {
                 Faixa = faixa;
@@ -68,6 +70,8 @@ namespace CostaLivre
                 Abaixo = abaixo;
                 Raio = raio;
                 Altura = altura;
+                UltimaPose=default;
+                Ativa=false;
             }
         }
 
@@ -88,9 +92,23 @@ namespace CostaLivre
             for (int i = 0; i < dobras.Count; i++)
             {
                 var d = dobras[i];
-                if (!d.Faixa.gameObject.activeInHierarchy) continue;
-                Vector3 centro = d.Junta.position;
-                float cosseno = Vector3.Dot((d.Acima.position - centro).normalized, (centro - d.Abaixo.position).normalized);
+                if (!d.Faixa.gameObject.activeInHierarchy)
+                {
+                    if(d.Ativa)
+                    {
+                        d.UltimaPose.Invalidar();
+                        d.Ativa=false;
+                        dobras[i]=d;
+                    }
+                    continue;
+                }
+                Vector3 centro=d.Junta.position, acima=d.Acima.position, abaixo=d.Abaixo.position;
+                // Várias fases de pose podem pedir a mesma dobra. A amostra
+                // é exata, sem quantização e sem mudar cadência do movimento.
+                if(!d.UltimaPose.Mudou((acima,centro,abaixo)))continue;
+                d.Ativa=true;
+                dobras[i]=d;
+                float cosseno=Vector3.Dot((acima-centro).normalized,(centro-abaixo).normalized);
                 float pressao = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.97f, .04f, cosseno));
                 float raio = d.Raio * (1f + .085f * pressao);
                 // A costura prende no extremo superior. O punho sobe ao dobrar o

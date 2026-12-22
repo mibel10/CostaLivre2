@@ -45,7 +45,7 @@ namespace CostaLivre
         private bool TitleContinuing => titleContinueAt >= 0f;
 
         private float TitleContinueProgress =>
-            Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - titleContinueAt) / TitleBlendSeconds);
+            menu.ReduzirMovimento?1f:Mathf.SmoothStep(0f,1f,(Time.unscaledTime-titleContinueAt)/TitleBlendSeconds);
 
         private void PrepareTitleCheckpoint()
         {
@@ -114,14 +114,17 @@ namespace CostaLivre
 
         private void PositionSavedTitleCamera()
         {
-            if (car == null)
-                playerBody.Animate(HarborCharacter.Motion.Idle);
+            if(car==null)
+            {
+                if(menu.ReduzirMovimento)playerBody.Animate(HarborCharacter.Motion.Idle,progress:0f,cycleSpeed:0f);
+                else playerBody.Animate(HarborCharacter.Motion.Idle);
+            }
             else if (car.IsBike)
                 PositionBikeRider(0);
             Vector3 focus = car == null || car.IsBike ? playerBody.Chest.position + Vector3.up * .17f
                 : car.Root.position + Vector3.up * 1.16f;
             int capitulo = CapituloDoFundo;
-            float arc = Mathf.Sin((Time.unscaledTime - titleShownAt) * .31f) * 9f;
+            float arc=menu.ReduzirMovimento?0f:Mathf.Sin((Time.unscaledTime-titleShownAt)*.31f)*9f;
             float angulo = capitulo switch { 2 => 36f, 3 => 68f, 4 => 43f, _ => 55f };
             Vector3 offset = Quaternion.Euler(0, yaw + angulo + arc, 0) *
                 new Vector3(0, .60f, car == null ? -3.4f : -6.3f);

@@ -15,6 +15,29 @@ namespace CostaLivre
             _ => (new Color(.91f, .79f, .58f), new Color(1f, .923f, .795f))
         };
 
+        // Os filetes existentes acompanham a lente principal sem duplicar
+        // o brilho do bloom; o dano, o freio e o conforto já estão no sinal.
+        internal static Color EmissaoDoFilete(Color lente, bool traseira) =>
+            lente * (traseira ? .68f : .54f);
+
+        internal struct RoteamentoDeLentes
+        {
+            private bool substituidas, originaisSujas;
+            internal void AtivarSubstitutas() => substituidas = true;
+            internal bool DeveEnviarOriginais()
+            {
+                if (!substituidas) return true;
+                originaisSujas = true;
+                return false;
+            }
+            internal bool RetirarSubstitutas()
+            {
+                bool precisa = substituidas && originaisSujas;
+                substituidas = originaisSujas = false;
+                return precisa;
+            }
+        }
+
         // O eixo contrário primeiro freia até parar (CostaVehicle.Integrar).
         // Engatar a ré já parado ou apenas soltar o acelerador não é frear.
         internal static bool PedidoDeFreio(bool botao, float eixo, float velocidade) =>

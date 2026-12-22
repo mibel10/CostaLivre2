@@ -121,9 +121,13 @@ namespace CostaLivre
                     }
                     break;
                 default:
-                    if (IsSinglePlayer && livingWorld?.ActiveEventPoint is Vector3 evento)
+                    if (!IsSinglePlayer)
+                        menu.GaragemTexto(new Rect(18, 170, 561, 28),
+                            L("City events are listed in solo play.", "Os eventos da cidade aparecem no modo solo."));
+                    else if (livingWorld?.ActiveEventPoint is Vector3 evento)
                     {
-                        GUI.Label(new Rect(18, 170, 561, 28), L("Active city event", "Evento ativo na cidade"));
+                        menu.GaragemTexto(new Rect(18, 170, 561, 28),
+                            L("Active city event · Mark it below", "Evento ativo · Marque o local abaixo"), destaque: true);
                         MarcarPeloDiario(216, evento, livingWorld.ActiveEventTitle);
                     }
                     else
@@ -1096,6 +1100,14 @@ namespace CostaLivre
                     VoltarPaginaDoDiario();
                     EndServiceFrame();
                     return;
+                }
+                int totalEtapas = node?.stages?.Length ?? 0;
+                if (totalEtapas > 0)
+                {
+                    int feitas = Mathf.Clamp(campaignRunner?.NoEmExecucao == node.id
+                        ? campaignRunner.CompletedStages : progress?.stage ?? 0, 0, totalEtapas);
+                    menu.GaragemTexto(new Rect(240, 54, 351, 33),
+                        L($"{feitas}/{totalEtapas} stages completed", $"{feitas}/{totalEtapas} etapas concluídas"), destaque: true);
                 }
                 campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
                 campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);

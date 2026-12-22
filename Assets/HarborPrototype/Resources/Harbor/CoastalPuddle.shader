@@ -91,10 +91,18 @@ Shader "CostaLivre/CoastalPuddle"
                     float2 passo = fwidth(p);
                     nitidez = 1 - smoothstep(.026, .105, max(passo.x, passo.y));
                 }
-                // Com SrcAlpha/OneMinusSrcAlpha e ZWrite Off, alfa zero
-                // mantém a tela intacta, sem ondas nem leitura de sondas.
-                UNITY_BRANCH if (mascara == 0.0h || molhado == 0.0h)
+                // A margem absorve água no asfalto antes de virar lâmina.
+                // Só o núcleo usa onda, sonda ou SSR; não estender a máscara
+                // física dos pneus e não acender uma quina do quad.
+                UNITY_BRANCH if (molhado == 0.0h)
                     return half4(0, 0, 0, 0);
+                half halo = (1 - smoothstep(.68h + molhado * .27h, .84h + molhado * .29h, borda))
+                    * smoothstep(.06h, .35h, molhado) * (1 - mascara)
+                    * (1 - smoothstep(.82, 1.0, max(abs(oval.x), abs(oval.y))));
+                half alfaHalo = halo * .24h;
+                half3 margem = lerp(half3(.055h,.06h,.067h), half3(.026h,.029h,.04h), saturate(_Noite));
+                UNITY_BRANCH if (mascara == 0.0h)
+                    return alfaHalo > 0 ? half4(MixFog(margem, input.fog), alfaHalo) : half4(0,0,0,0);
                 half3 normal = half3(0, 1, 0);
                 UNITY_BRANCH if (nitidez > 0 && chuva > .1h)
                 {
@@ -169,7 +177,10 @@ Shader "CostaLivre/CoastalPuddle"
                         (1.0h - smoothstep(0.6h, 8.0h, distPoste.y)));
                     agua += (half3)(half3(0.48h, 0.31h, 0.13h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
                 }
-                return half4(MixFog(agua, input.fog), mascara * molhado * (0.44h + fresnel * 0.49h));
+                half alfaAgua = mascara * molhado * (0.44h + fresnel * 0.49h);
+                half alfa = alfaAgua + alfaHalo;
+                half3 cor = lerp(margem, agua, alfaAgua / max(.001h, alfa));
+                return half4(MixFog(cor, input.fog), alfa);
             }
             ENDHLSL
         }

@@ -12,9 +12,9 @@ namespace CostaLivre
 
         internal enum Sinal { Nada, Aviso, Disparo }
 
-        internal Sinal Tick(float agora, bool linhaLivre)
+        internal Sinal Tick(float agora,bool linhaLivre,float intervalo=IntervaloDeTiro)
         {
-            if (!linhaLivre)
+            if(!linhaLivre||!float.IsFinite(agora))
             {
                 this = default;
                 return Sinal.Nada;
@@ -27,7 +27,7 @@ namespace CostaLivre
             }
             if (agora < proximoDisparo)
                 return Sinal.Nada;
-            proximoDisparo = agora + IntervaloDeTiro;
+            proximoDisparo=agora+(float.IsFinite(intervalo)?System.Math.Clamp(intervalo,.65f,2f):IntervaloDeTiro);
             return Sinal.Disparo;
         }
 

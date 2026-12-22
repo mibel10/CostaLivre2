@@ -88,20 +88,29 @@ namespace CostaLivre
                 // Lajes de concreto e pequenas placas de zinco sem vidro caro,
                 // luz em tempo real ou uma malha avulsa por tijolo.
                 Vector3 cara = pe + Vector3.forward * (d * .5f + .029f);
-                Color laje = (indice + pavimento) % 6 == 1 ? Zinco : CalDaLaje;
-                art.BatchDecoration(pe + Vector3.up * (h + .042f), new(w + .23f, .11f, d + .22f), laje);
+                int cobertura=Planta.Cobertura(indice,pavimento);
+                Color laje = cobertura switch
+                {
+                    1 => Zinco,
+                    2 => RebocoDeCimento,
+                    _ => CalDaLaje
+                };
+                var centroLaje=pe+Vector3.up*(h+.042f);
+                var medidaLaje=new Vector3(w+.23f,.11f,d+.22f);
+                if(cobertura==1)art.ChapaFrisadaDaMare(centroLaje,medidaLaje,laje);
+                else art.BatchDecoration(centroLaje,medidaLaje,laje);
                 if (pavimento == 0)
                 {
                     float lado = indice % 2 == 0 ? -1f : 1f;
                     art.BatchDecoration(cara + new Vector3(lado * .87f, 1.04f, 0),
                         new(.81f, 2.04f, .088f), FerroDoMorro);
-                    FachadaAltoDetalhe(cara + new Vector3(-lado * .68f, 1.46f, 0), leve);
+                    FachadaAltoDetalhe(cara + new Vector3(-lado * .68f, 1.46f, 0), indice, pavimento, leve);
                     if (nivel == 0 && i is 5 or 9 or 14)
                         ComercioDasLajes(cara, i == 5 ? 0 : i == 9 ? 1 : 2, reboco, leve);
                 }
                 else
                 {
-                    FachadaAltoDetalhe(cara + new Vector3(w * .18f, 1.22f, 0), leve);
+                    FachadaAltoDetalhe(cara + new Vector3(w * .18f, 1.22f, 0), indice, pavimento, leve);
                     if (indice % 3 == 0)
                     {
                         var sacada = cara + new Vector3(-w * .17f, .105f, .30f);
@@ -118,7 +127,7 @@ namespace CostaLivre
                     float cota = pe.y + h;
                     if (indice % 3 != 1)
                         art.Cisterna(new Vector3(pe.x + w * .22f, cota + .135f, pe.z - d * .21f),
-                            .63f + indice % 3 * .105f, AzulDeCaixa);
+                            .63f + indice % 3 * .105f, Planta.CaixaEscura(indice) ? FerroDoMorro : AzulDeCaixa);
                     if (!leve && (indice & 1) == 0)
                     {
                         // Um varal curto e assimétrico evita repetir a silhueta.
@@ -128,7 +137,7 @@ namespace CostaLivre
                         {
                             art.BatchDecoration(varal + new Vector3(k * .405f, -.18f + k * .021f, 0),
                                 new(.28f + k * .025f, .37f, .023f),
-                                k == -1 ? CremeDoMirante : k == 0 ? reboco : AzulDaQuadra,
+                                Planta.RoupaDoVaral(indice,k) switch { 0=>CremeDoMirante,1=>reboco,_=>AzulDaQuadra },
                                 HarborBlockout.Finish.Tecido, fine: true);
                         }
                     }
@@ -143,10 +152,14 @@ namespace CostaLivre
 
         private static readonly Color CremeDoMirante = new(.88f, .83f, .70f);
 
-        private void FachadaAltoDetalhe(Vector3 janela, bool leve)
+        private void FachadaAltoDetalhe(Vector3 janela, int indice, int pavimento, bool leve)
         {
-            JanelaDoMorro(janela, 1, leve);
-            art.BatchDecoration(janela + Vector3.up * .50f, new(1.18f, .12f, .20f), CalDaLaje);
+            JanelaDoMorro(janela, 1, leve, Planta.EstiloJanela(indice,pavimento));
+            var m = Planta.MarquiseDaJanela(indice,pavimento);
+            Color cor = m.tipo == 1 ? Zinco : m.tipo == 2 ? RebocoDeCimento : CalDaLaje;
+            // Preserva a borda inferior e a face de apoio no reboco.
+            art.BatchDecoration(janela + new Vector3(0f,.44f+m.altura*.5f,(m.fundo-.20f)*.5f),
+                new(1.18f,m.altura,m.fundo), cor);
         }
 
         private void ComercioDasLajes(Vector3 frente, int tipo, Color cor, bool leve)

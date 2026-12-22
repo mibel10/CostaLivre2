@@ -96,7 +96,13 @@ namespace CostaLivre
             art.Sign("VARANDA DA QUADRA",letreiro+Vector3.back*.043f,.108f,LinenSign);
             // Desenho de rosa-dos-ventos ao nível do tablado, não um objeto de colisão.
             foreach (float angulo in new[] { 0f,45f,90f,135f })
-                art.MosaicoUrbano(new(x,alto+.009f+angulo*.000008f,z),.12f,1.16f,CalDoPasseio,angulo);
+            {
+                bool eixoDoMar = angulo == 90f;
+                bool cardinal = eixoDoMar || angulo == 0f;
+                float alcance = eixoDoMar ? 3.42f : cardinal ? 1.96f : 1.32f;
+                art.MosaicoUrbano(new(x + (eixoDoMar ? .37f : 0f), alto + .009f + angulo * .000008f, z),
+                    cardinal ? .165f : .105f, alcance, CalDoPasseio, angulo);
+            }
         }
 
         private void MosaicoDasAvenidas(float avenida, int lado, float de, float ate, float largura, bool leve)

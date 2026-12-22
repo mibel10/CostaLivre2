@@ -252,10 +252,12 @@ namespace CostaLivre
                 LiberarLinhasDoChat(drawn);
             }
 
-            if (vivoxVoice != null && session.Online && (chatOpen || vivoxVoice.IsInChannel))
+            // O selo não recebe eventos de entrada. Só precisa amostrar os
+            // participantes e formatar texto no passe que realmente o desenha.
+            if (Event.current.type==EventType.Repaint&&vivoxVoice!=null&&session.Online&&(chatOpen||vivoxVoice.IsInChannel))
             {
                 vivoxVoice.CopyActiveSpeakers(activeSpeakers);
-                if (activeSpeakers.Count > 0 || chatOpen || vivoxVoice.InputMuted || vivoxVoice.PushToTalk)
+                if (activeSpeakers.Count>0||chatOpen||vivoxVoice.IsInChannel)
                 {
                     string pttBind = CostaUi.DicasDeToque ? L("Hold", "Segurar") :
                         CostaUi.DicasDeControle ? !vivoxVoice.PttNoControle ? L("Enable in Voice", "Ative em Voz") :
@@ -264,17 +266,24 @@ namespace CostaLivre
                         pushToTalkBindingIndex >= 0 && bindings != null ? bindings.Name(pushToTalkBindingIndex) : "B";
                     string micTag = !vivoxVoice.IsInChannel
                         ? vivoxVoice.Status
+                        : vivoxVoice.CapturaSuspensa
+                            ? L("MIC PAUSED","MIC PAUSADO")
                         : vivoxVoice.InputMuted
                             ? L("MIC MUTED", "MIC MUDO")
                             : vivoxVoice.PushToTalk
                                 ? (vivoxVoice.IsTransmitting ? L("TRANSMITTING", "TRANSMITINDO") : EtiquetaPtt(pttBind))
-                                : L("VOICE ON", "VOZ ATIVA");
+                                : vivoxVoice.IsTransmitting?L("MIC OPEN","MIC ABERTO"):
+                                    L("MIC UNAVAILABLE","MIC INDISPONÍVEL");
                     string pillText = EtiquetaDeVoz(micTag);
                     float pillY = (showFeed ? feedTopY : bottomY - 10f) - 24f;
                     Color old = GUI.color;
                     GUI.color = new Color(0.04f, 0.08f, 0.11f, 0.78f);
                     GUI.DrawTexture(new Rect(x, pillY, boxW, 20f), Texture2D.whiteTexture);
-                    voicePillStyle.normal.textColor = (vivoxVoice.IsTransmitting && vivoxVoice.PushToTalk) || activeSpeakers.Count > 0
+                    // Mesmo com microfone aberto e silêncio, indique o estado.
+                    GUI.color=vivoxVoice.InputMuted||vivoxVoice.CapturaSuspensa?new Color(.96f,.56f,.42f,.9f):
+                        vivoxVoice.IsTransmitting?new Color(.24f,.92f,.78f,.9f):new Color(.45f,.54f,.57f,.7f);
+                    GUI.DrawTexture(new Rect(x,pillY,3f,20f),Texture2D.whiteTexture);
+                    voicePillStyle.normal.textColor = vivoxVoice.IsTransmitting || activeSpeakers.Count > 0
                         ? new Color(0.24f, 0.92f, 0.78f)
                         : vivoxVoice.InputMuted
                             ? new Color(0.96f, 0.56f, 0.42f)
@@ -323,6 +332,17 @@ namespace CostaLivre
                     GUI.DrawTexture(pttRect, Texture2D.whiteTexture);
                     GUI.color = old;
                     GUI.Label(pttRect, held ? L("On Air", "No ar") : "PTT", voicePillStyle);
+                }
+                else if(!chatOpen&&vivoxVoice is {IsInChannel:true,CapturaSuspensa:false}&&(!vivoxVoice.PushToTalk||vivoxVoice.InputMuted))
+                {
+                    // A posição é a mesma do PTT. Não acrescente uma coluna
+                    // à tela de toque quando a voz está aberta ou silenciada.
+                    Rect micRect=new(chatRect.x,chatRect.yMax+6f,chatRect.width,chatRect.height);
+                    if(CostaUi.Button(micRect,vivoxVoice.InputMuted?L("Mic on","Ativar mic"):L("Mute","Silenciar"),chatInputStyle))
+                    {
+                        InterromperPtt();
+                        vivoxVoice.ToggleMicMute();
+                    }
                 }
             }
 

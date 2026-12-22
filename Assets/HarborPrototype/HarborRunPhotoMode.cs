@@ -10,7 +10,44 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private bool photoActive, photoOrbit, photoHelp, photoDepthOfField, photoGrid;
+        private bool photoActive, photoOrbit, photoDepthOfField;
+        private bool photoHelp, photoHelpPreferida = true;
+        private CostaFotografia.Grade photoGrid;
+        private CostaFotografia.Estilo estiloFoto;
+
+        private void ReporEstiloFoto()
+        {
+            estiloFoto=CostaFotografia.Estilo.Natural;
+            menu?.MudarEstiloDaFoto(estiloFoto);
+        }
+        private void AlternarEstiloFoto()
+        {
+            if(!photoActive||diretor23||lunetaAtiva||passeioNaRoda||photoCapturePending||
+                !Application.isFocused||pausedForFocus||aplicativoSuspenso)return;
+            var proximo=CostaFotografia.ProximoEstilo(estiloFoto);
+            if(menu?.MudarEstiloDaFoto(proximo)!=true)
+            {
+                AvisarCaptura(L("Photo styles unavailable in this preset.","Estilos de foto indisponíveis neste perfil."));
+                return;
+            }
+            estiloFoto=proximo;
+            AvisarCaptura(L("Photo style: ","Estilo da foto: ")+CostaFotografia.NomeDoEstilo(estiloFoto,Portuguese));
+        }
+
+        private CostaFotografia.Temporizador timerDaFoto;
+        private bool PodeTemporizarFoto=>photoActive&&!diretor23&&!lunetaAtiva&&!passeioNaRoda&&
+            !photoCapturePending&&!pausedForFocus&&!aplicativoSuspenso&&Application.isFocused&&IsSinglePlayer;
+        private void AlternarTimerDaFoto()
+        {
+            if(timerDaFoto.Ativo)
+            {
+                timerDaFoto.Cancelar();
+                AvisarCaptura(L("Photo timer canceled.","Temporizador cancelado."));
+            }
+            else if(timerDaFoto.Iniciar(Time.unscaledTimeAsDouble,PodeTemporizarFoto))
+                AvisarCaptura(L("Photo in three seconds.","Foto em três segundos."));
+        }
+
         private bool photoCapturePending, photoFramePending, splitScreenSuspendedForPhoto;
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
         private bool capturandoComparacao;
@@ -21,6 +58,9 @@ namespace CostaLivre
         private GUIStyle photoHelpBox;
         private readonly GUIContent photoHelpContent = new();
         private string photoHelpTitle, photoHelpInstructions;
+        private (bool Xbox, bool Pad, bool Cinema, bool Pt) chaveDaAjudaFoto;
+        private bool chaveDaAjudaFotoValida;
+        private GUISkin skinDaAjudaFoto;
         private float photoHelpWidth, photoHelpMeasured;
         private float photoCaptureNoticeUntil;
         private Pose photoRestorePose;
@@ -29,6 +69,162 @@ namespace CostaLivre
         private bool photoRestoreCursorVisible;
         private Vector3 photoPivot;
         private float photoYaw, photoPitch, photoRoll, photoRadius, photoSpeed, photoAperture;
+
+        private readonly CostaFotografia.CapturaPendente fotoPendente = new();
+        private Coroutine quadroDaFoto;
+        private CostaLedger.Account contaDaFoto;
+        private int postalDaFoto = -1, slotDaFoto = -1;
+        private int temaDaFoto=-1,mascaraDoTempoDaFoto;
+        private (int Tema,bool Pt) chaveDoTemaDaFoto;
+        private string textoDoTemaDaFoto;
+        private CostaLedger.Account contaDoTempoDaFoto;
+        private int slotDoTempoDaFoto=-1;
+        private bool PodeColecionarTempoDaFoto=>PodeColecionarPostais&&!diretor23&&!lunetaAtiva&&!passeioNaRoda;
+        private int MascaraDoTempoDaFoto
+        {
+            get
+            {
+                if(!PodeColecionarPostais)return 0;
+                if(!ReferenceEquals(contaDoTempoDaFoto,jobs.Account)||slotDoTempoDaFoto!=CostaSlots.Atual)
+                {
+                    contaDoTempoDaFoto=jobs.Account;slotDoTempoDaFoto=CostaSlots.Atual;
+                    mascaraDoTempoDaFoto=0;
+                }
+                return mascaraDoTempoDaFoto;
+            }
+        }
+
+
+        private void CancelarQuadroDaFoto()
+        {
+            timerDaFoto.Cancelar();
+            if (quadroDaFoto != null)
+            {
+                StopCoroutine(quadroDaFoto);
+                quadroDaFoto = null;
+            }
+            if (fotoPendente.CancelarAntesDoQuadro())
+                photoFramePending = photoCapturePending = false;
+        }
+
+        private CostaLedger.Account contaDosPostais;
+        private int slotDosPostais, postaisDaSessao;
+        private bool guardarPostais;
+        private CostaFotografia.DicaDeEnquadramentoPostal dicaPostalDaFoto;
+        private (int Id,bool Pt) chaveDicaPostalDaFoto;
+        private string textoDicaPostalDaFoto;
+        private GUIStyle estiloDicaPostalDaFoto;
+
+        private bool PodeSugerirPostalNaFoto => photoActive && photoHelp && !diretor23 && !lunetaAtiva &&
+            !passeioNaRoda && !photoCapturePending && !pausedForFocus && !aplicativoSuspenso &&
+            Application.isFocused && PodeColecionarPostais;
+
+        private void AtualizarDicaPostalDaFoto()
+        {
+            if(dicaPostalDaFoto.Amostrar(Time.unscaledTime,PodeSugerirPostalNaFoto))
+                dicaPostalDaFoto.Registrar(PostalEnquadrado(prepararRegistro:false));
+        }
+
+        private string DicaPostalDaFoto()
+        {
+            int id=dicaPostalDaFoto.Ler(Time.unscaledTime,MascaraDosPostaisDaConta,PodeSugerirPostalNaFoto);
+            if(id<0)return null;
+            var chave=(id,Portuguese);
+            if(textoDicaPostalDaFoto==null||chaveDicaPostalDaFoto!=chave)
+            {
+                chaveDicaPostalDaFoto=chave;
+                textoDicaPostalDaFoto=L("Postcard ready: ","Postal pronto: ")+NomeDoPostal(id)+
+                    L(" · Save photo"," · Salvar foto");
+            }
+            return textoDicaPostalDaFoto;
+        }
+
+
+        private void TentarGuardarPostais()
+        {
+            if (!guardarPostais || !PodeColecionarPostais) return;
+            if (!ReferenceEquals(contaDosPostais, jobs.Account) || slotDosPostais != CostaSlots.Atual)
+            { guardarPostais = false; return; }
+            if (jobs.Ledger.GravacaoOcupada) return;
+            guardarPostais = false;
+            var conta = contaDosPostais;
+            int slot = slotDosPostais;
+            void Resultado(bool salvo)
+            {
+                if (this == null || !PodeColecionarPostais || !ReferenceEquals(conta, jobs.Account) ||
+                    slot != CostaSlots.Atual || !photoActive || photoCapturePending) return;
+                AvisarCaptura(salvo
+                    ? L("Postcard saved to collection.", "Postal gravado na coleção.")
+                    : L("Photo saved; postcard is session-only.", "Foto salva; postal disponível só nesta sessão."));
+            }
+            if (!jobs.Ledger.IniciarRegistroPostais(conta, postaisDaSessao, Resultado)) Resultado(false);
+        }
+
+        private bool PodeColecionarPostais => IsSinglePlayer && CampanhaPrincipalPausada &&
+            secondPlayer == null && !CenaLocalIsolada && worldReady && !worldLoadFailed &&
+            CostaFotografia.ContaDosPostaisValida(jobs?.Account?.key) && !trocandoSlot;
+
+        private static (Vector3 Ponto, float Minimo, float Maximo, float Raio) MarcoDoPostal(int id) => id switch
+        {
+            0 => (new Vector3(174.6f, 7.5f, 71.5f), 4f, 65f, 1.5f),
+            1 => (CostaCity.ParkWheel + Vector3.up * 8.9f, 9f, 75f, 2f),
+            2 => (CostaCity.MiranteDasLajes + new Vector3(0, .65f, -4.19f), 2f, 22f, .6f),
+            3 => (new Vector3(20.24f, 3.57f, CostaCity.Districts[CostaCity.RegiaoCalado].Center + 51.59f), 4f, 30f, .7f),
+            4 => (CostaCity.MarcoParaPostal(1), 4f, 35f, 2.6f),
+            5 => (CostaCity.MarcoParaPostal(2), 5f, 38f, 2.5f),
+            6 => (CostaCity.PlacaParaPostalAntutu, 3f, 25f, .8f),
+            7 => (CostaCity.PlacaParaPostalVice, 3f, 26f, .9f),
+            _ => default
+        };
+
+        private int PostalEnquadrado(bool prepararRegistro=true)
+        {
+            if (!PodeColecionarPostais || followCamera == null)
+                return -1;
+            if (prepararRegistro && (!ReferenceEquals(contaDosPostais, jobs.Account) || slotDosPostais != CostaSlots.Atual))
+            {
+                contaDosPostais = jobs.Account;
+                slotDosPostais = CostaSlots.Atual;
+                postaisDaSessao = 0;
+                guardarPostais = false;
+            }
+            Vector3 origem = followCamera.transform.position;
+            int melhor = -1;
+            float centro = float.PositiveInfinity;
+            int mascara=MascaraDosPostaisDaConta;
+            for (int id = 0; id < CostaFotografia.TotalPostais; id++)
+            {
+                if ((mascara & (1 << id)) != 0) continue;
+                var (ponto, minimo, maximo, raio) = MarcoDoPostal(id);
+                float distancia2=(ponto-origem).sqrMagnitude;
+                // Fora do alcance de qualquer foto válida: não consultar a
+                // projeção nativa. A captura usa a mesma validação que antes.
+                if(!CostaFotografia.DistanciaPostalValida(distancia2,minimo,maximo))continue;
+                Vector3 tela = followCamera.WorldToViewportPoint(ponto);
+                if (!CostaFotografia.CartaoVisivel(tela.x,tela.y,tela.z,distancia2,minimo,maximo,false)) continue;
+                float distanciaCentro = (tela.x - .5f) * (tela.x - .5f) + (tela.y - .5f) * (tela.y - .5f);
+                if (distanciaCentro >= centro) continue;
+                if (Physics.Linecast(origem, ponto, out var hit, Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore) && (hit.point - ponto).sqrMagnitude > raio * raio)
+                    continue;
+                melhor = id;
+                centro = distanciaCentro;
+            }
+            return melhor;
+        }
+
+        private static string NomeDoPostal(int id) => id switch
+        {
+            0 => L("Copper Lighthouse", "Farol do Cobre"),
+            1 => L("Ferris wheel", "Roda-gigante"),
+            2 => L("Rooftops Lookout", "Mirante das Lajes"),
+            3 => L("Calado depot", "Entreposto Calado"),
+            4 => L("Salt Astrolabe", "Astrolábio do Sal"),
+            5 => L("Sunset Sails", "Velas do Poente"),
+            6 => L("Axis Gallery", "Galeria do Eixo"),
+            7 => L("Nácar Resort", "Resort Nácar"),
+            _ => ""
+        };
 
         private bool IsSinglePlayer => session != null && !session.Online &&
             !session.Hosting && !session.Connecting && !session.EmRetomada && !wasOnline && !soloConnectionPending;
@@ -49,6 +245,9 @@ namespace CostaLivre
             }
             if (photoActive && !Application.isFocused)
             {
+                timerDaFoto.Cancelar();
+                dicaPostalDaFoto=default;
+                ReporEstiloFoto();
                 RestaurarQualidadeDaFoto();
                 LiberarToqueFoto23();
                 return true;
@@ -76,7 +275,12 @@ namespace CostaLivre
                 return true;
             if (photoActive && !photoCapturePending && !roteiroDiretor23.Rodando && keys?.f8Key.wasPressedThisFrame == true)
             {
-                if (FotoCinematica)
+                // Comparação e foto temporizada não são a mesma ação.
+                timerDaFoto.Cancelar();
+                if(estiloFoto!=CostaFotografia.Estilo.Natural)
+                    AvisarCaptura(L("Use Natural style for a fair graphics comparison.",
+                        "Use o estilo Natural para comparar os gráficos."));
+                else if (FotoCinematica)
                     AvisarCaptura(L("Turn off cinematic quality before comparing presets.",
                         "Desligue a qualidade cinematográfica antes de comparar perfis."));
                 else if (Screen.width > 1280 || Screen.height > 720)
@@ -98,11 +302,25 @@ namespace CostaLivre
                 BeginPhotoMode();
                 return true;
             }
-            float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            float dt = CostaFotografia.EscalarSeguro(Time.unscaledDeltaTime, 0f, .05f);
+            if(estiloFoto!=CostaFotografia.Estilo.Natural&&menu?.PodeEstiloDaFoto!=true)
+                ReporEstiloFoto();
             if (FotoCinematica && (menu?.PerfilCinematico ?? -1) < perfilAtivoDaFoto)
                 RestaurarQualidadeDaFoto();
             if (AtualizarDiretor23(keys, pad, dt)) return true;
+            bool comandoTimer=keys?.vKey.wasPressedThisFrame==true||pad!=null&&
+                pad.leftTrigger.ReadValue()>.75f&&pad.rightTrigger.ReadValue()>.75f&&pad.buttonWest.wasPressedThisFrame;
+            if(comandoTimer){AlternarTimerDaFoto();return true;}
             bool padTilt = pad != null && pad.leftShoulder.isPressed && pad.rightShoulder.isPressed;
+            if(!diretor23&&!photoCapturePending&&(keys?.tKey.wasPressedThisFrame==true||
+                !padTilt&&pad?.buttonEast.wasPressedThisFrame==true))
+            {AlternarEstiloFoto();return true;}
+            if (!photoCapturePending && (keys?.homeKey.wasPressedThisFrame == true ||
+                padTilt && pad.buttonNorth.wasPressedThisFrame))
+            {
+                ReporEnquadramentoDaFoto();
+                return true;
+            }
             if (!photoCapturePending && (keys?.f9Key.wasPressedThisFrame == true ||
                 (padTilt && pad.dpad.down.wasPressedThisFrame)))
                 AlternarQualidadeDaFoto();
@@ -119,6 +337,13 @@ namespace CostaLivre
             ControlesToqueFoto23(ref tocarMovimento, ref cameraInput, ref alturaToque);
             if (pad != null)
                 cameraInput += pad.rightStick.ReadValue() * (145f * dt);
+            cameraInput=EntradaFinita(cameraInput);
+            if (!float.IsFinite(photoYaw)) photoYaw = 0f;
+            if (!float.IsFinite(photoPitch)) photoPitch = 0f;
+            photoRoll = CostaFotografia.EscalarSeguro(photoRoll, -45f, 45f);
+            photoSpeed = CostaFotografia.EscalarSeguro(photoSpeed, .5f, 36f, 5f);
+            photoRadius = CostaFotografia.EscalarSeguro(photoRadius, 1f, 40f, 5f);
+            photoAperture = CostaFotografia.EscalarSeguro(photoAperture, 1f, 16f, 4f);
             photoYaw = Mathf.Repeat(photoYaw + cameraInput.x, 360f);
             photoPitch = Mathf.Clamp(photoPitch - cameraInput.y, -85f, 85f);
             bool tiltLeftKey = keys?.zKey.isPressed == true;
@@ -131,15 +356,19 @@ namespace CostaLivre
                 photoRoll = Mathf.Clamp(photoRoll + tilt * 70f * dt, -45f, 45f);
             Quaternion rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
 
-            float speedChange = (Mouse.current?.scroll.ReadValue().y ?? 0f) / 120f;
+            float speedChange = CostaFotografia.EscalarSeguro((Mouse.current?.scroll.ReadValue().y ?? 0f) / 120f, -64f, 64f);
             if (!padTilt && pad?.dpad.up.wasPressedThisFrame == true)
                 speedChange++;
             if (!padTilt && pad?.dpad.down.wasPressedThisFrame == true)
                 speedChange--;
-            photoSpeed = Mathf.Clamp(photoSpeed * Mathf.Pow(1.25f, speedChange), .5f, 36f);
+            if (speedChange != 0f)
+                photoSpeed = Mathf.Clamp(photoSpeed * Mathf.Pow(1.25f, speedChange), .5f, 36f);
 
-            Vector2 input = (pad?.leftStick.ReadValue() ?? Vector2.zero) + tocarMovimento;
-            float rise = alturaToque;
+            Vector2 analogico = EntradaFinita(pad?.leftStick.ReadValue() ?? Vector2.zero);
+            analogico.x = Mathf.Clamp(analogico.x, -1f, 1f);
+            analogico.y = Mathf.Clamp(analogico.y, -1f, 1f);
+            Vector2 input = analogico + EntradaFinita(tocarMovimento);
+            float rise = CostaFotografia.EscalarSeguro(alturaToque, -1f, 1f);
             if (keys != null)
             {
                 input.x += PhotoAxis(keys.dKey.isPressed, keys.aKey.isPressed);
@@ -147,7 +376,8 @@ namespace CostaLivre
                 rise += PhotoAxis(keys.eKey.isPressed, keys.qKey.isPressed);
             }
             if (pad != null)
-                rise += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
+                rise += CostaFotografia.EscalarSeguro(pad.rightTrigger.ReadValue(), 0f, 1f) -
+                    CostaFotografia.EscalarSeguro(pad.leftTrigger.ReadValue(), 0f, 1f);
 
             if (keys?.oKey.wasPressedThisFrame == true || pad?.rightStickButton.wasPressedThisFrame == true)
                 AlternarOrbitaDaFoto(ref rotation);
@@ -177,21 +407,45 @@ namespace CostaLivre
 
             float fovAxis = PhotoAxis(keys?.rightBracketKey.isPressed == true || (!padTilt && pad?.dpad.right.isPressed == true),
                 keys?.leftBracketKey.isPressed == true || (!padTilt && pad?.dpad.left.isPressed == true));
-            followCamera.fieldOfView = Mathf.Clamp(followCamera.fieldOfView + fovAxis * 42f * dt, 20f, 100f);
+            float fovAnterior = followCamera.fieldOfView;
+            float fovBase = CostaFotografia.EscalarSeguro(fovAnterior, 20f, 100f, 60f);
+            float fovNovo = Mathf.Clamp(fovBase + fovAxis * 42f * dt, 20f, 100f);
+            if (fovNovo != fovAnterior) followCamera.fieldOfView = fovNovo;
             float apertureAxis = PhotoAxis(keys?.periodKey.isPressed == true || pad?.rightShoulder.isPressed == true,
                 keys?.commaKey.isPressed == true || pad?.leftShoulder.isPressed == true);
             photoAperture = Mathf.Clamp(photoAperture + apertureAxis * 8f * dt, 1f, 16f);
             if (keys?.fKey.wasPressedThisFrame == true || pad?.buttonNorth.wasPressedThisFrame == true)
                 photoDepthOfField = !photoDepthOfField;
             if (keys?.hKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true)
-                photoHelp = !photoHelp;
+                photoHelpPreferida = photoHelp = !photoHelp;
             if (keys?.gKey.wasPressedThisFrame == true || (pad?.leftStickButton.wasPressedThisFrame == true &&
                 !pad.rightStickButton.isPressed))
-                photoGrid = !photoGrid;
-            TentarCapturaDiretor23(keys, pad);
+                AlternarGradeDaFoto();
+            AtualizarDicaPostalDaFoto();
+            if(timerDaFoto.Ativo&&(keys?.pKey.wasPressedThisFrame==true||pad?.buttonWest.wasPressedThisFrame==true))
+                AlternarTimerDaFoto();
+            else if(timerDaFoto.Avancar(Time.unscaledTimeAsDouble,PodeTemporizarFoto))
+                IniciarCapturaDiretor23();
+            else TentarCapturaDiretor23(keys,pad);
             return true;
         }
 
+
+        private void ReporEnquadramentoDaFoto()
+        {
+            if (!photoActive || followCamera == null || photoFramePending || diretor23 || lunetaAtiva || passeioNaRoda) return;
+            dicaPostalDaFoto=default;
+            followCamera.transform.SetPositionAndRotation(photoRestorePose.position, photoRestorePose.rotation);
+            followCamera.fieldOfView = photoRestoreFov;
+            var angulos = photoRestorePose.rotation.eulerAngles;
+            photoYaw = angulos.y;
+            photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angulos.x), -85f, 85f);
+            photoRoll = Mathf.Clamp(Mathf.DeltaAngle(0f, angulos.z), -45f, 45f);
+            photoOrbit = false;
+            photoPivot = playerBody != null && playerBody.Head != null ? playerBody.Head.position : photoRestorePose.position;
+            LiberarToqueFoto23();
+            AvisarCaptura(L("Framing reset.", "Enquadramento restaurado."));
+        }
 
         private void AlternarOrbitaDaFoto(ref Quaternion rotation)
         {
@@ -231,6 +485,7 @@ namespace CostaLivre
 
         private void BeginPhotoMode()
         {
+            ReporEstiloFoto();
             Transform view = followCamera.transform;
             photoRestorePose = new Pose(view.position, view.rotation);
             photoRestoreFov = followCamera.fieldOfView;
@@ -246,9 +501,13 @@ namespace CostaLivre
             photoRoll = 0f;
             ClearFootInput();
             photoOrbit = false;
-            photoHelp = true;
+            // A escolha explícita de ocultar a ajuda é mantida ao reabrir a foto.
+            photoHelp = photoHelpPreferida;
             photoCaptureMessage = null;
+            if (PodeColecionarPostais && MascaraDosPostaisDaConta == 0)
+                AvisarCaptura(L("Postcards: photograph eight city landmarks.", "Postais: fotografe oito marcos da cidade."));
             photoActive = true;
+            dicaPostalDaFoto=default;
             ReiniciarDiretor23();
             photoDepthOfField = false;
             if (secondPlayer != null)
@@ -269,6 +528,9 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
+            CancelarQuadroDaFoto();
+            ReporEstiloFoto();
+            dicaPostalDaFoto=default;
             if (passeioNaRoda)
             {
                 passeioNaRoda = false;
@@ -340,8 +602,8 @@ namespace CostaLivre
             string destino = Path.Combine(Application.persistentDataPath, "Fotos",
                 (fsr ? $"Par-FSR-{escala}-" : "Comparacao-") + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]);
             string temporaria = destino + ".tmp";
-            bool Valida() => comparacaoAtiva == temporaria && photoActive && IsSinglePlayer && Application.isFocused &&
-                largura == Screen.width && altura == Screen.height && largura <= 1280 && altura <= 720 &&
+            bool Valida()=>comparacaoAtiva==temporaria&&photoActive&&IsSinglePlayer&&Application.isFocused&&
+                !aplicativoSuspenso&&!pausedForFocus&&largura == Screen.width && altura == Screen.height && largura <= 1280 && altura <= 720 &&
                 (!fsr || (followCamera != null && posicao == followCamera.transform.position &&
                     Mathf.Approximately(fov, followCamera.fieldOfView) && menu.GraphicsPreset == qualidade));
             comparacaoAtiva = temporaria;
@@ -452,15 +714,26 @@ namespace CostaLivre
             Texture2D captura = null;
             RenderTexture tela = null;
             Task<bool> gravacao = null;
+            int postal=-1,slot=-1,tema=-1;
+            CostaLedger.Account conta=null;
             try
             {
-                if (!photoActive || !IsSinglePlayer)
+                if(!photoActive||!IsSinglePlayer||!Application.isFocused||aplicativoSuspenso||pausedForFocus)
                     yield break;
-                if ((long)Screen.width * Screen.height > 9_000_000L)
+                if (!CostaFotografia.AreaDeCapturaValida(Screen.width, Screen.height))
                 {
                     AvisarCaptura(L("Choose a resolution up to 9 megapixels for photo capture.",
                         "Escolha uma resolução de até 9 megapixels para fotografar."));
                     yield break;
+                }
+                postal=PostalEnquadrado();
+                // Classifique as condições na captura, não na conclusão
+                // assíncrona do PNG (o mundo pode ter mudado).
+                if(PodeColecionarTempoDaFoto)
+                    tema=CostaFotografia.TemaDaCaptura(InteriorHour,worldWeather.Rain);
+                if(postal>=0||tema>=0)
+                {
+                    conta=jobs.Account;slot=CostaSlots.Atual;
                 }
                 string pasta = Path.Combine(Application.persistentDataPath, "Fotos");
                 uint largura = (uint)Screen.width, altura = (uint)Screen.height;
@@ -474,9 +747,12 @@ namespace CostaLivre
                         tela = null;
                         gravacao = GravarFotoAposLeitura(leitura, largura, altura, pasta);
                     }
-                    catch (Exception e) when (e is ArgumentException or InvalidOperationException or UnityException)
+                    catch (Exception e) when (e is ArgumentException or InvalidOperationException or UnityException or NotSupportedException)
                     {
-                        leituraAssincronaIndisponivel = true;
+                        leituraAssincronaIndisponivel=true;
+                        // A leitura falhou antes da transferência de posse:
+                        // devolva a RT grande antes da captura síncrona.
+                        if(tela!=null){RenderTexture.ReleaseTemporary(tela);tela=null;}
                     }
                 }
                 if (gravacao == null)
@@ -490,10 +766,12 @@ namespace CostaLivre
                     gravacao = Task.Run(() => GravarFoto(pixels, formato, w, h, pasta));
                 }
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException ||
-                e is InvalidOperationException || e is UnityException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or
+                InvalidOperationException or UnityException or NotSupportedException or ArgumentException)
             {
-                AvisarFalhaDaFoto();
+                if(e is NotSupportedException)
+                    AvisarCaptura(L("Photo capture unavailable on this device.","Captura de foto indisponível neste aparelho."));
+                else AvisarFalhaDaFoto();
             }
             finally
             {
@@ -501,23 +779,53 @@ namespace CostaLivre
                     Destroy(captura);
                 if (tela != null)
                     RenderTexture.ReleaseTemporary(tela);
+                quadroDaFoto = null;
                 photoFramePending = false;
-                if (gravacao == null)
-                    photoCapturePending = false;
+                fotoPendente.EntregarQuadro(gravacao);
+                photoCapturePending = fotoPendente.Ocupada;
+                if (gravacao != null)
+                {
+                    contaDaFoto = conta;
+                    slotDaFoto = slot;
+                    postalDaFoto=postal;
+                    temaDaFoto=tema;
+                }
             }
+        }
 
-            if (gravacao == null)
-                yield break;
-            while (!gravacao.IsCompleted)
-                yield return null;
+        // A gravação não depende de uma corrotina que o Unity possa descartar
+        // ao desativar o GameObject. O callback mantém a RT; Update observa a tarefa.
+        private void ConcluirGravacaoDaFoto()
+        {
+            if (!fotoPendente.Concluir(out bool salvo)) return;
             photoCapturePending = false;
-            if (gravacao.Status == TaskStatus.RanToCompletion && gravacao.Result)
-                AvisarCaptura(L("Photo saved in Fotos.", "Foto salva na pasta Fotos."));
-            else
+            if (salvo)
             {
-                _ = gravacao.Exception;
-                AvisarFalhaDaFoto();
+                string novoTema="";
+                if(temaDaFoto>=0&&PodeColecionarPostais&&ReferenceEquals(contaDaFoto,jobs.Account)&&slotDaFoto==CostaSlots.Atual)
+                {
+                    int antes=MascaraDoTempoDaFoto;
+                    if(ReferenceEquals(contaDaFoto,contaDoTempoDaFoto)&&slotDaFoto==slotDoTempoDaFoto)
+                        mascaraDoTempoDaFoto=CostaFotografia.RegistrarTema(antes,temaDaFoto);
+                    if(antes!=mascaraDoTempoDaFoto)
+                    {
+                        int totalTemas=CostaFotografia.TemasVisitados(mascaraDoTempoDaFoto);
+                        novoTema=L($" · Weather {totalTemas}/4",$" · Climas {totalTemas}/4");
+                    }
+                }
+                if (postalDaFoto >= 0 && PodeColecionarPostais && ReferenceEquals(contaDaFoto, jobs.Account) &&
+                    CostaSlots.Atual == slotDaFoto && ReferenceEquals(contaDaFoto, contaDosPostais) && slotDaFoto == slotDosPostais)
+                {
+                    postaisDaSessao = CostaFotografia.RegistrarPostal(postaisDaSessao, postalDaFoto);
+                    guardarPostais = true;
+                    AvisarCaptura(L("Photo saved in Fotos", "Foto salva em Fotos") + " · " + NomeDoPostal(postalDaFoto) +
+                        $" · {CostaFotografia.ContarPostais(MascaraDosPostaisDaConta)}/{CostaFotografia.TotalPostais}"+novoTema);
+                }
+                else AvisarCaptura(L("Photo saved in Fotos.", "Foto salva na pasta Fotos.")+novoTema);
             }
+            else AvisarFalhaDaFoto();
+            contaDaFoto = null;
+            postalDaFoto=slotDaFoto=temaDaFoto=-1;
         }
 
         private async Task<bool> GravarFotoAposLeitura(Task<byte[]> leitura, uint largura, uint altura, string pasta)
@@ -558,7 +866,7 @@ namespace CostaLivre
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException ||
-                e is InvalidOperationException || e is ArgumentException || e is UnityException)
+                e is InvalidOperationException || e is ArgumentException || e is UnityException || e is NotSupportedException)
             {
                 return false;
             }
@@ -570,6 +878,18 @@ namespace CostaLivre
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
                 }
             }
+        }
+
+        private void AlternarGradeDaFoto()
+        {
+            photoGrid = CostaFotografia.ProximaGrade(photoGrid);
+            AvisarCaptura(photoGrid switch
+            {
+                CostaFotografia.Grade.Tercos => L("Rule of thirds · Guide only", "Regra dos terços · Só guia"),
+                CostaFotografia.Grade.Aurea => L("Golden ratio · Guide only", "Proporção áurea · Só guia"),
+                CostaFotografia.Grade.Vertical=>L("Vertical 9:16 · Framing guide only","Vertical 9:16 · Só guia de enquadramento"),
+                _ => L("Grid off", "Grade desligada")
+            });
         }
 
         private void AvisarCaptura(string aviso)
@@ -599,13 +919,48 @@ namespace CostaLivre
             if (photoFramePending) return;
 
             Rect area = Screen.safeArea;
-            if (photoGrid)
-                DrawPhotoGrid(followCamera.pixelRect);
+            if (photoGrid != CostaFotografia.Grade.Nenhuma)
+                DrawPhotoGrid(followCamera.pixelRect, photoGrid);
             bool faixaToque = CostaTouch.Available && !diretor23 && area.height >= 180f && FaixaFoto23(area).width >= 184f;
-            bool captureNoticeVisible = photoCapturePending || (photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil);
-            if (captureNoticeVisible)
-                GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - (faixaToque ? 88 : 47),
-                    Mathf.Min(area.width - 24, 480), 34), photoCapturePending ? L("Saving photo…", "Salvando foto…") : photoCaptureMessage);
+            int segundosTimer=timerDaFoto.Restante(Time.unscaledTimeAsDouble);
+            bool captureNoticeVisible=segundosTimer>0||photoCapturePending||(photoCaptureMessage!=null&&Time.unscaledTime<photoCaptureNoticeUntil);
+            string dicaPostal=captureNoticeVisible?null:DicaPostalDaFoto();
+            if(dicaPostal==null&&!captureNoticeVisible&&photoHelp&&PodeColecionarTempoDaFoto)
+            {
+                int tema=CostaFotografia.TemaDaCaptura(InteriorHour,worldWeather.Rain);
+                if(tema>=0&&(MascaraDoTempoDaFoto&(1<<tema))==0)
+                {
+                    var chaveClima=(tema,Portuguese);
+                    if(textoDoTemaDaFoto==null||chaveDoTemaDaFoto!=chaveClima)
+                    {
+                        chaveDoTemaDaFoto=chaveClima;
+                        textoDoTemaDaFoto=L("Weather album · ","Álbum do clima · ")+
+                            CostaFotografia.NomeDoTema(tema,Portuguese)+L(" · Save a photo"," · Salve uma foto");
+                    }
+                    dicaPostal=textoDoTemaDaFoto;
+                }
+            }
+            Rect faixaInferior=new(area.x+12,Screen.height-area.yMin-(faixaToque?88:47),Mathf.Min(area.width-24,480),34);
+            if(captureNoticeVisible)
+                DesenharPlacaFoto(faixaInferior,segundosTimer>0?L($"Photo in {segundosTimer}s",$"Foto em {segundosTimer}s"):
+                    photoCapturePending?L("Saving photo…","Salvando foto…"):photoCaptureMessage,segundosTimer>0);
+            else if(dicaPostal!=null && faixaInferior.width>=120f)
+            {
+                // Mesma pequena posição dos avisos, sem criar outro HUD.
+                // Texto explícito evita fundo branco da skin em aparelhos móveis.
+                estiloDicaPostalDaFoto??=new GUIStyle(GUI.skin.label)
+                {
+                    fontSize=14,alignment=TextAnchor.MiddleCenter,wordWrap=true,clipping=TextClipping.Clip,
+                    padding=new RectOffset(8,8,0,0)
+                };
+                estiloDicaPostalDaFoto.normal.textColor=Color.white;
+                Color cor=CostaTvSettings.ContrasteNaTv?Color.black:new Color(.035f,.112f,.14f,.90f);
+                Color anterior=GUI.color;
+                GUI.color=Color.white;
+                GUI.DrawTexture(faixaInferior,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,cor,0,6f);
+                GUI.Label(faixaInferior,dicaPostal,estiloDicaPostalDaFoto);
+                GUI.color=anterior;
+            }
             if (!photoOrbit && (faixaToque || photoHelp && !diretor23))
                 DrawPhotoTargetReticle(followCamera.pixelRect);
             if (!photoHelp || diretor23)
@@ -613,43 +968,68 @@ namespace CostaLivre
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             bool pad = CostaUi.MenuPad != null && (gamepad || Keyboard.current == null);
             if (faixaToque && !pad) return; // Os atalhos de toque já são visíveis.
-            string instructions = xbox
-                ? L("Sticks: move / look   LT / RT: height   RS: orbit   D-pad: speed / FOV\nY: depth of field   LB / RB: aperture   X: save photo   View: exit\nA: pick subject   LS: framing grid   Menu: help\nHold LB + RB and use D-pad ← / → to tilt; ↑ to level",
-                    "Analógicos: mover / olhar   LT / RT: altura   RS: órbita   Direcional: velocidade / FOV\nY: desfoque   LB / RB: abertura   X: salvar foto   Exibir (View): sair\nA: escolher alvo   LS: grade   Menu: ajuda\nSegure LB + RB e use ← / → para inclinar; ↑ para nivelar")
-                : pad
-                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: framing grid   Start: help\nHold LB + RB and press D-pad ← / → to tilt; ↑ to level",
-                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda\nSegure LB + RB e use D-pad ← / → para inclinar; ↑ para nivelar")
-                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F7 / Esc: exit\nR: pick target   G: framing grid   H: help\nHold Z / C to tilt; Z + C to level",
-                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F7 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
-#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
-            if (!pad)
-                instructions += L("\nF8: compare presets   Shift+F8: compare FSR in motion", "\nF8: comparar perfis   Shift+F8: comparar FSR em movimento");
-#endif
-            if (menu?.PerfilCinematicoDisponivel == true || FotoCinematica)
-                instructions += pad ? L("\nLB + RB + ↓: cinematic quality", "\nLB + RB + ↓: qualidade cinematográfica") :
-                    L("\nF9: cinematic quality", "\nF9: qualidade cinematográfica");
-            instructions += L("\nF6 / LB+RB + X: director", "\nF6 / LB+RB + X: modo diretor");
+            bool cinema = menu?.PerfilCinematicoDisponivel == true || FotoCinematica;
+            var chave = (xbox, pad, cinema, Portuguese);
+            bool instrucoesMudaram = !chaveDaAjudaFotoValida || chaveDaAjudaFoto != chave;
+            if (instrucoesMudaram)
+            {
+                chaveDaAjudaFotoValida = true;
+                chaveDaAjudaFoto = chave;
+                photoHelpInstructions = MontarAjudaDaFoto(xbox, pad, cinema);
+                photoHelpWidth = -1f;
+            }
             string titulo = !FotoCinematica ? L("Photo mode", "Modo foto") : perfilAtivoDaFoto == 4
                 ? L("Cinematic photo · Ultra", "Foto cinematográfica · Ultra")
                 : L("Cinematic photo · High", "Foto cinematográfica · Alta");
             float width = Mathf.Min(area.width - 24f, 720f);
-            float heightLimit = area.height - (captureNoticeVisible ? 65f : 24f);
+            float heightLimit = area.height - (captureNoticeVisible||dicaPostal!=null ? 65f : 24f);
             if (width <= 0f || heightLimit <= 0f) return;
-            photoHelpBox ??= new GUIStyle(GUI.skin.box)
+            bool skinMudou = !ReferenceEquals(skinDaAjudaFoto, GUI.skin);
+            if (photoHelpBox == null || skinMudou)
             {
-                alignment = TextAnchor.UpperLeft, wordWrap = true, fixedHeight = 0f
-            };
-            if (photoHelpWidth != width || photoHelpTitle != titulo || photoHelpInstructions != instructions)
+                skinDaAjudaFoto = GUI.skin;
+                photoHelpBox = new GUIStyle(GUI.skin.box)
+                {
+                    alignment = TextAnchor.UpperLeft, wordWrap = true, fixedHeight = 0f
+                };
+            }
+            if (photoHelpWidth != width || photoHelpTitle != titulo || instrucoesMudaram || skinMudou)
             {
                 photoHelpWidth = width;
                 photoHelpTitle = titulo;
-                photoHelpInstructions = instructions;
-                photoHelpContent.text = titulo + "\n" + instructions;
+                photoHelpContent.text = titulo + "\n" + photoHelpInstructions;
                 photoHelpMeasured = Mathf.Ceil(photoHelpBox.CalcHeight(photoHelpContent, width));
             }
             float height = Mathf.Min(heightLimit, photoHelpMeasured);
             GUI.Box(new Rect(area.x + 12f, Screen.height - area.yMax + 12f, width, height),
                 photoHelpContent, photoHelpBox);
+        }
+
+        private static string MontarAjudaDaFoto(bool xbox, bool pad, bool cinema)
+        {
+            string instructions = xbox
+                ? L("Sticks: move / look   LT / RT: height   RS: orbit   D-pad: speed / FOV\nY: depth of field   LB / RB: aperture   X: save photo   View: exit\nA: pick subject   LS: cycle grids   Menu: help\nHold LB + RB and use D-pad ← / → to tilt; ↑ to level",
+                    "Analógicos: mover / olhar   LT / RT: altura   RS: órbita   Direcional: velocidade / FOV\nY: desfoque   LB / RB: abertura   X: salvar foto   Exibir (View): sair\nA: escolher alvo   LS: alternar grades   Menu: ajuda\nSegure LB + RB e use ← / → para inclinar; ↑ para nivelar")
+                : pad
+                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: cycle grids   Start: help\nHold LB + RB and press D-pad ← / → to tilt; ↑ to level",
+                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: alternar grades   Start: ajuda\nSegure LB + RB e use D-pad ← / → para inclinar; ↑ para nivelar")
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F7 / Esc: exit\nR: pick target   G: cycle grids   H: help\nHold Z / C to tilt; Z + C to level",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F7 / Esc: sair\nR: escolher alvo   G: alternar grades   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
+            if (!pad)
+                instructions += L("\nF8: compare presets   Shift+F8: compare FSR in motion", "\nF8: comparar perfis   Shift+F8: comparar FSR em movimento");
+#endif
+            if (cinema)
+                instructions += pad ? L("\nLB + RB + ↓: cinematic quality", "\nLB + RB + ↓: qualidade cinematográfica") :
+                    L("\nF9: cinematic quality", "\nF9: qualidade cinematográfica");
+            instructions += pad ? L("\nLB+RB + Y: reset framing", "\nLB+RB + Y: repor enquadramento") :
+                L("\nHome: reset framing", "\nHome: repor enquadramento");
+            instructions += L("\nF6 / LB+RB + X: director", "\nF6 / LB+RB + X: modo diretor");
+            instructions += pad?L("  B: photo style","  B: estilo da foto"):
+                L("  T: photo style","  T: estilo da foto");
+            instructions+=pad?L("\nLT+RT + X: 3s timer","\nLT+RT + X: foto em 3s"):
+                L("\nV: 3s timer","\nV: foto em 3s");
+            return instructions;
         }
 
         private static void DrawPhotoTargetReticle(Rect viewport)
@@ -664,19 +1044,43 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
-        private static void DrawPhotoGrid(Rect viewport)
+        private static void DrawPhotoGrid(Rect viewport, CostaFotografia.Grade grade)
         {
             Color oldColor = GUI.color;
             float top = Screen.height - viewport.yMax;
             float thickness = Mathf.Clamp(Mathf.Round(viewport.height / 720f), 1f, 3f);
+            if(grade==CostaFotografia.Grade.Vertical)
+            {
+                var g=CostaFotografia.GuiaVertical(viewport.width,viewport.height);
+                if(g.W<=0f||g.H<=0f)return;
+                var r=new Rect(viewport.xMin+g.X,top+g.Y,g.W,g.H);
+                GUI.color=new Color(0,0,0,.38f);
+                if(g.X>0f)
+                {
+                    GUI.DrawTexture(new Rect(viewport.xMin,top,g.X,viewport.height),Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(r.xMax,top,g.X,viewport.height),Texture2D.whiteTexture);
+                }
+                if(g.Y>0f)
+                {
+                    GUI.DrawTexture(new Rect(r.x,top,r.width,g.Y),Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(r.x,r.yMax,r.width,g.Y),Texture2D.whiteTexture);
+                }
+                GUI.color=new Color(.95f,.96f,.91f,.75f);
+                GUI.DrawTexture(new Rect(r.x,r.y,r.width,thickness),Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(r.x,r.yMax-thickness,r.width,thickness),Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(r.x,r.y,thickness,r.height),Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(r.xMax-thickness,r.y,thickness,r.height),Texture2D.whiteTexture);
+                GUI.color=oldColor;
+                return;
+            }
             for (int i = 1; i <= 2; i++)
             {
-                float x = Mathf.Round(viewport.xMin + viewport.width * i / 3f);
-                float y = Mathf.Round(top + viewport.height * i / 3f);
+                float x = Mathf.Round(viewport.xMin + CostaFotografia.PosicaoDaGrade(grade, viewport.width, i));
+                float y = Mathf.Round(top + CostaFotografia.PosicaoDaGrade(grade, viewport.height, i));
                 GUI.color = new Color(0f, 0f, 0f, .5f);
                 GUI.DrawTexture(new Rect(x - 1f, top, thickness + 2f, viewport.height), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(viewport.xMin, y - 1f, viewport.width, thickness + 2f), Texture2D.whiteTexture);
-                GUI.color = new Color(1f, 1f, 1f, .58f);
+                GUI.color = new Color(.95f, .96f, .91f, .56f);
                 GUI.DrawTexture(new Rect(x, top, thickness, viewport.height), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(viewport.xMin, y, viewport.width, thickness), Texture2D.whiteTexture);
             }

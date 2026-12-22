@@ -53,6 +53,10 @@ namespace CostaLivre
             // largura .88). Agora fica por dentro e a emissão forma uma faixa.
             art.FusteLitoral(eixo+Vector3.up*9.51f,.72f,1.92f,Marinho);
             art.NeonTrim(eixo+Vector3.up*10.5f,new(1.76f,1.25f,1.76f),NeonGold);
+            // Duas soleiras de cobre e quatro caixilhos ligam a lanterna
+            // à cobertura. A faixa emissiva e o feixe existente não mudam.
+            art.BatchDecoration(eixo+Vector3.up*9.86f,new(1.84f,.10f,1.84f),Brass);
+            art.BatchDecoration(eixo+Vector3.up*11.14f,new(1.84f,.10f,1.84f),Brass);
             int n = leve ? 4 : 8;
             Vector3 Guarda(int i)
             {
@@ -64,8 +68,10 @@ namespace CostaLivre
                 var topo = Guarda(i);
                 // Nos dois perfis os quatro cantos sustentam a cobertura.
                 // Na versão leve, o corrimão quadrado fica fora da lente.
-                float altura = (leve || i%2==1) ? 1.94f : .86f;
-                art.BatchDecoration(topo+Vector3.up*(altura*.5f-.84f),new(.075f,altura,.075f),Marinho);
+                bool canto = leve || i%2==1;
+                float altura = canto ? 1.94f : .86f;
+                float largura = canto ? .125f : .075f;
+                art.BatchDecoration(topo+Vector3.up*(altura*.5f-.84f),new(largura,altura,largura),Marinho);
                 art.TravessaLitoral(topo,Guarda(i+1),.065f,.063f,Brass);
             }
             art.FusteLitoral(eixo+Vector3.up*11.42f,1.43f,1.02f,Brisa,Perfil.Tenda);

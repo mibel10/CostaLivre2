@@ -54,14 +54,15 @@ namespace CostaLivre
             {
                 var g = gators[i];
                 if (g == null) continue;
-                Vector3 toPlayer = playerPos - g.position;
+                // Use a posição mundial deste tick, inclusive se o pai mudou.
+                Vector3 origem = g.position;
+                Vector3 toPlayer = playerPos - origem;
                 toPlayer.y = 0f;
                 float dSq = toPlayer.sqrMagnitude;
                 if (onFoot && dSq < 11f * 11f)
                 {
                     Vector3 dir = toPlayer.normalized;
-                    g.rotation = Quaternion.LookRotation(dir);
-                    g.position += dir * (3.6f * dt);
+                    g.SetPositionAndRotation(origem + dir * (3.6f * dt), Quaternion.LookRotation(dir));
                     if (dSq < 1.9f * 1.9f && now >= nextBiteAt)
                     {
                         nextBiteAt = now + 1.8f;
@@ -73,12 +74,11 @@ namespace CostaLivre
                 {
                     float ang = now * 0.45f + i * 2.1f;
                     Vector3 patrol = gatorHomes[i] + new Vector3(Mathf.Cos(ang) * 3.5f, 0f, Mathf.Sin(ang) * 3.5f);
-                    Vector3 dir = patrol - g.position;
+                    Vector3 dir = patrol - origem;
                     dir.y = 0f;
                     if (dir.sqrMagnitude > 0.05f)
                     {
-                        g.rotation = Quaternion.LookRotation(dir);
-                        g.position += dir.normalized * (1.1f * dt);
+                        g.SetPositionAndRotation(origem + dir.normalized * (1.1f * dt), Quaternion.LookRotation(dir));
                     }
                 }
             }
@@ -87,10 +87,11 @@ namespace CostaLivre
             {
                 var b = birds[i];
                 if (b == null) continue;
-                float dSq = (playerPos - b.position).sqrMagnitude;
-                if (dSq < 8f * 8f && b.position.y < 8f)
-                    b.position += new Vector3(0.8f * dt, 4.5f * dt, 1.2f * dt);
-                else if (dSq > 26f * 26f && b.position.y > 0.3f)
+                Vector3 origem = b.position;
+                float dSq = (playerPos - origem).sqrMagnitude;
+                if (dSq < 8f * 8f && origem.y < 8f)
+                    b.position = origem + new Vector3(0.8f * dt, 4.5f * dt, 1.2f * dt);
+                else if (dSq > 26f * 26f && origem.y > 0.3f)
                     b.position = new Vector3(36f + i * 2.4f, 0.25f, 22f + (i % 2) * 3f);
             }
             return damage;

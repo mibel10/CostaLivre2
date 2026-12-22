@@ -130,7 +130,12 @@ namespace CostaLivre
         internal static readonly Color Granito = new(.64f,.67f,.64f);
         internal static readonly Color Bronze = new(.63f,.46f,.232f);
         internal static readonly Color LuzQuente = new(.91f,.74f,.49f);
-        internal static readonly Color[] Vidro = { new(.128f,.265f,.343f),new(.176f,.345f,.441f),new(.263f,.419f,.487f) };
+        internal static readonly Color[] Vidro =
+        {
+            new(.105f,.317f,.286f), // Vértice: verde-petróleo
+            new(.155f,.302f,.47f),  // Prisma: azul das fachadas voltadas ao mar
+            new(.383f,.338f,.269f), // Horizonte: vidro fumê, pedra mais clara
+        };
         internal static readonly Torre[] Torres =
         {
             // Vértice: base estreita e topo aberto, com contraventamento branco.
@@ -228,7 +233,10 @@ namespace CostaLivre
                     {
                         float u0=(float)b/formato, u1=(float)(b+1)/formato;
                         float montante=u1-.0125f;
-                        int cor=(face*2 + andar*7 + b*3 + (b ^ andar)*2 + modelo)%3;
+                        // Cada torre tem uma tonalidade dominante, com as duas
+                        // vizinhas nas juntas. Conserva os três lotes de vidro.
+                        int painel = (face + andar + b) & 3;
+                        int cor = (painel & 1) == 0 ? modelo : (modelo + (painel == 1 ? 1 : 2)) % 3;
                         Pano(cor,face,u0,montante,beiral,v1);
                         Pano(3,face,montante,u1,beiral,v1);
                     }

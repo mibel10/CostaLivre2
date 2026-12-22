@@ -521,10 +521,18 @@ namespace CostaLivre
                         new(0.43f, 0.16f, 0.13f), new Color(0.45f, 0.075f, 0.060f));
                     if (detailed)
                     {
-                        Part(art, shell, PrimitiveType.Cube, "DRL", new(side * .60f, .61f, 2.187f),
-                            new(.30f, .028f, .016f), Color.white);
-                        Part(art, shell, PrimitiveType.Cube, "Rear LED", new(side * .60f, .69f, -2.22f),
-                            new(.35f, .026f, .016f), new Color(.90f, .10f, .08f));
+                        // Filetes encaixados nas lentes, com assinatura própria por carroceria.
+                        var (largura, altura, frenteY, traseiraL, traseiraY) = style switch
+                        {
+                            Style.Executive => (.332f, .022f, .628f, .370f, .712f),
+                            Style.Vila => (.280f, .033f, .602f, .310f, .696f),
+                            Style.Compact => (.244f, .030f, .573f, .285f, .672f),
+                            _ => (.300f, .028f, .610f, .350f, .690f)
+                        };
+                        Part(art, shell, PrimitiveType.Cube, "DRL", new(side * .60f, frenteY, 2.184f),
+                            new(largura, altura, .016f), Color.white);
+                        Part(art, shell, PrimitiveType.Cube, "Rear LED", new(side * .60f, traseiraY, -2.215f),
+                            new(traseiraL, .026f, .016f), new Color(.90f, .10f, .08f));
                     }
                 }
                 Part(art, shell, PrimitiveType.Sphere, "Mirror", new(side * 0.87f, 1.06f, 0.61f),

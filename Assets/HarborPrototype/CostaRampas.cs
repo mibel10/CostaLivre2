@@ -15,6 +15,34 @@ namespace CostaLivre
             (new(-88f, 0f, 73f), Vector3.right)
         };
 
+        // O controlador pergunta pela mesma superfície analítica, mas só precisa
+        // testar os locais na faixa Z que a rampa realmente pode ocupar.
+        private const float CelulaRampa = 16f;
+        private const int PrimeiraCelulaRampa = -2, TotalDeCelulasRampa = 16;
+        private static readonly int[] rampasPorCelula = IndexarRampas();
+
+        private static int[] IndexarRampas()
+        {
+            if (locais.Length > 31) return null;
+            var indice = new int[TotalDeCelulasRampa];
+            for (int i = 0; i < locais.Length; i++)
+            {
+                var (inicio, rumo) = locais[i];
+                // Se o autor acrescentar uma rampa fora das orientações atuais,
+                // mantenha a varredura analítica geral como caminho seguro.
+                if (rumo.y != 0f || !(Mathf.Abs(rumo.x) == 1f && rumo.z == 0f ||
+                    Mathf.Abs(rumo.z) == 1f && rumo.x == 0f) || !float.IsFinite(inicio.z))
+                    return null;
+                float fim = inicio.z + rumo.z * Comprimento;
+                const float margem = Largura * .5f + .01f;
+                int de = Mathf.FloorToInt((Mathf.Min(inicio.z, fim) - margem) / CelulaRampa) - PrimeiraCelulaRampa;
+                int ate = Mathf.FloorToInt((Mathf.Max(inicio.z, fim) + margem) / CelulaRampa) - PrimeiraCelulaRampa;
+                if ((uint)de >= (uint)indice.Length || (uint)ate >= (uint)indice.Length) return null;
+                for (int z = de; z <= ate; z++) indice[z] |= 1 << i;
+            }
+            return indice;
+        }
+
         internal static Vector3 PrimeiraRampa => locais[0].inicio;
 
         private readonly GameObject[] objetos;
@@ -104,8 +132,27 @@ namespace CostaLivre
 
         internal static bool Altura(Vector3 posicao, out float altura)
         {
-            foreach (var (inicio, rumo) in locais)
+            int mascara = -1;
+            if (rampasPorCelula != null && float.IsFinite(posicao.x) && float.IsFinite(posicao.y) &&
+                float.IsFinite(posicao.z))
             {
+                const float primeira = PrimeiraCelulaRampa * CelulaRampa;
+                if (posicao.z < primeira || posicao.z >= primeira + TotalDeCelulasRampa * CelulaRampa)
+                {
+                    altura = 0f;
+                    return false;
+                }
+                mascara = rampasPorCelula[Mathf.FloorToInt(posicao.z / CelulaRampa) - PrimeiraCelulaRampa];
+                if (mascara == 0)
+                {
+                    altura = 0f;
+                    return false;
+                }
+            }
+            for (int i = 0; i < locais.Length; i++)
+            {
+                if (mascara != -1 && (mascara & (1 << i)) == 0) continue;
+                var (inicio, rumo) = locais[i];
                 Vector3 delta = posicao - inicio;
                 float comprimento = Vector3.Dot(delta, rumo);
                 if (comprimento < 0f || comprimento > Comprimento ||

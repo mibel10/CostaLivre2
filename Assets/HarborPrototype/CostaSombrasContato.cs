@@ -165,11 +165,10 @@ namespace CostaLivre
         {
             ponto = normal = frente = default;
             folga = 0f;
-            if (Wrecked || !LerPegada(i, out ponto, out _)) return false;
+            if (Wrecked || !LerCentroPegada(i, out ponto, out _, out float erro)) return false;
             normal = decliveDoPiso[i];
             frente = Root.forward;
-            Vector3 sola = wheels[i].position - Vector3.up * (RaioDaRoda(i) * shell.localScale.y);
-            folga = Mathf.Max(0f, Vector3.Dot(sola - pontoDoPiso[i], normal));
+            folga = Mathf.Max(0f, erro);
             // LerPegada inclui o offset específico das marcas de derrapagem.
             ponto.y -= .014f;
             return true;

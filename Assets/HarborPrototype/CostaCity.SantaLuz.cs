@@ -307,6 +307,14 @@ namespace CostaLivre
                     new(.52f,7.5f,.52f),Stone);
             art.BatchDecoration(apoio+Vector3.up*3.52f,new(4f,.33f,4f),Zinco);
             art.BatchDecoration(apoio+Vector3.up*7.57f,new(5.57f,.41f,5.57f),Stone);
+            // Contraventos unem os pés aos tabuleiros sem fechar a silhueta.
+            for(int lado=-1;lado<=1;lado+=2)
+            {
+                art.TravessaLitoral(apoio+new Vector3(-lado*1.68f,3.64f,lado*1.68f),
+                    apoio+new Vector3(lado*1.68f,7.42f,lado*1.68f),.16f,.18f,Zinco);
+                art.TravessaLitoral(apoio+new Vector3(lado*1.68f,3.64f,lado*1.68f),
+                    apoio+new Vector3(lado*1.68f,7.42f,-lado*1.68f),.16f,.18f,Zinco);
+            }
             art.Cisterna(apoio+Vector3.up*7.76f,3.19f,Turquoise);
 
             // Placa e drenagem ao lado do estaleiro, fora das marcas de missão.

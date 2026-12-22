@@ -43,17 +43,25 @@ namespace CostaLivre
         // ao sair de uma rampa nem projeta a marca sobre o teto de outro carro.
         internal bool LerPegada(int i, out Vector3 centro, out Vector3 lado)
         {
-            centro = lado = default;
+            lado = default;
+            if (!LerCentroPegada(i, out centro, out Vector3 escala, out _)) return false;
+            lado = Root.right * ((IsBike ? .074f : .112f) * multiplicadorPneu * escala.x);
+            lado.y -= Vector3.Dot(decliveDoPiso[i], lado);
+            return true;
+        }
+
+        private bool LerCentroPegada(int i, out Vector3 centro, out Vector3 escala, out float erro)
+        {
+            centro = escala = default;
+            erro = 0f;
             if ((uint)i >= wheels.Length || decliveDoPiso[i].y < .5f) return false;
             Vector3 eixo = decliveDoPiso[i];
-            Vector3 escala = shell.localScale;
+            escala = shell.localScale;
             centro = wheels[i].position - Vector3.up * (RaioDaRoda(i) * escala.y);
             Vector3 passo = centro - pontoDoPiso[i];
-            float erro = Vector3.Dot(passo, eixo);
+            erro = Vector3.Dot(passo, eixo);
             if (passo.sqrMagnitude > 30f || Mathf.Abs(erro) > .115f) return false;
             centro.y += .014f - erro;
-            lado = Root.right * ((IsBike ? .074f : .112f) * multiplicadorPneu * escala.x);
-            lado.y -= Vector3.Dot(eixo, lado);
             return true;
         }
 

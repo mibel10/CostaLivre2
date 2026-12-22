@@ -34,7 +34,7 @@ namespace CostaLivre
         private bool OutroTrabalhoSantaLuzAtivo => TemProfissaoAtiva || RachaEmCurso || FreteAtivo ||
             MareAltaLocalEmAndamento ||
             AberturaAtiva || harborJob || jobs.InProgress || encounter.Active || chamado.Ativo ||
-            circuitoDoMorro31.Ativo || MissaoCriada23Ativa || CorridaCriada23Ativa || ceu22.Ativo || boliche22.Ativo ||
+            circuitoDoMorro31.Ativo || bandejaDoMorro.Ativa || MissaoCriada23Ativa || CorridaCriada23Ativa || ceu22.Ativo || boliche22.Ativo ||
             football != null || minigames?.BlocksWorld == true || CheckpointDaTemporada.HasValue ||
             CheckpointDaProva.HasValue || ParkourActive;
 

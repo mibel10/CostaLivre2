@@ -217,7 +217,24 @@ namespace CostaLivre
 
         // Caminho pela janela, não pelo centro do teto. O segundo teste de
         // obstrução do arco só existe durante o cruzamento da porta.
-        private bool UsaCameraDaCabine => car != null && (menu.CameraInterna || carFirstPerson) && !car.IsBike && CanUseDrivingControls;
+        private bool UsaCameraDaCabine => CanUseDrivingControls && !car.IsBike && menu.CameraInterna;
+
+        private void ProcessarAtalhosDeCamera(bool alterouSinalMareAlta)
+        {
+            bool trocaOmbro = !alterouSinalMareAlta &&
+                Pressed(shoulderSwap, CostaTouch.Control.Shoulder);
+            bool motoristaComCabine = CanUseDrivingControls && !car.IsBike;
+            bool teclaDaCabine = motoristaComCabine && cameraModeKey.WasPressedThisFrame();
+            if (motoristaComCabine && (teclaDaCabine || trocaOmbro))
+            {
+                // O atalho e as Opções alteram a mesma câmera, uma vez por quadro.
+                menu.AlternarCameraInterna();
+                ShowWorldNotice(UsaCameraDaCabine ? CostaText.L("Cabin camera", "Câmera 1ª pessoa") :
+                    CostaText.L("Chase camera", "Câmera externa"));
+            }
+            else if (trocaOmbro)
+                shoulderSide = cameraAPe.Trocar(Time.unscaledTime, shoulderSide);
+        }
 
         private void EnquadrarCabine(CostaVehicle veiculo, bool livre, ref Vector3 posicao,
             ref Quaternion rotacao, ref float fov)

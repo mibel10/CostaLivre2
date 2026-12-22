@@ -58,7 +58,6 @@ namespace CostaLivre
         private CostaArmoredTruck armoredTruck;
         private readonly CostaStreetEncounters streetEncounters = new();
         private CostaWildlife wildlife;
-        private bool carFirstPerson;
         private int CurrentDirtyCash => session?.Online == true ? session.DirtyCash : jobs?.Account?.dirtyCash ?? 0;
         // Delegados em cache (atribuídos uma vez no Awake) para não alocar lambdas por frame.
         private System.Action<string> avisoMundial;
@@ -550,6 +549,7 @@ namespace CostaLivre
             MontarEntradaFutebol22();
             MontarPlacaDasPipas();
             MontarPlacaDaRegata();
+            MontarPontosDaBandeja();
             MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
@@ -1870,6 +1870,7 @@ namespace CostaLivre
             EncerrarMototaxi();
             EncerrarPipas();
             EncerrarRegata();
+            EncerrarBandeja();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1913,6 +1914,7 @@ namespace CostaLivre
             EncerrarMototaxi();
             EncerrarPipas();
             EncerrarRegata();
+            EncerrarBandeja();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -2992,6 +2994,7 @@ namespace CostaLivre
             AtualizarCircuito31();
             AtualizarMototaxi();
             AtualizarPipas();
+            AtualizarBandejaDoMorro();
             AtualizarEventosSantaLuz();
             AtualizarDomingoDaMare();
             AtualizarFeiraDoBeco();
@@ -3184,11 +3187,6 @@ namespace CostaLivre
             {
                 if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay)
                 {
-                    if (car != null && cameraModeKey.WasPressedThisFrame())
-                    {
-                        carFirstPerson = !carFirstPerson;
-                        ShowWorldNotice(carFirstPerson ? L("Cabin camera", "Câmera 1ª pessoa") : L("Chase camera", "Câmera externa"));
-                    }
                     if (car != null)
                     {
                         if (radioNextKey.WasPressedThisFrame())
@@ -3653,13 +3651,7 @@ namespace CostaLivre
                 Mathf.Abs(pitch - pitchAntesDaMira) > .001f)
                 lastInputTime = Time.unscaledTime;
 
-            if (!alterouSinalMareAlta && Pressed(shoulderSwap, TouchControl.Shoulder))
-            {
-                if (CanUseDrivingControls && !car.IsBike)
-                    menu.AlternarCameraInterna();
-                else
-                    shoulderSide = cameraAPe.Trocar(Time.unscaledTime, shoulderSide);
-            }
+            ProcessarAtalhosDeCamera(alterouSinalMareAlta);
             AtualizarPorto();
             city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes,
                 segundo: secondCamera != null && secondCamera.isActiveAndEnabled ? secondCamera.transform.position : (Vector3?)null);
@@ -3793,6 +3785,7 @@ namespace CostaLivre
             if (interaction && TentarRegata()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
+            if (interaction && UsarBandeja()) return;
             if (interaction && UsarCircuito31()) return;
             if (interaction && UsarMototaxi()) return;
             if (interaction && UsarPipas()) return;
@@ -5161,6 +5154,7 @@ namespace CostaLivre
         private void LateUpdate()
         {
             PosicionarPassageiroDoMototaxi();
+            if (bandejaDoMorro.Ativa) ApresentarBandeja();
             AtualizarCameraDoTituloXbox();
             AtualizarLimpezaDeAssets();
             using var perfil = PerfilLateUpdate22.Auto();
@@ -5877,7 +5871,8 @@ namespace CostaLivre
             bool movePorToque = touch.Down(TouchControl.Move);
             bool candidatoAnalogico = movePorToque ? CostaTvSettings.CorridaAutomaticaTouch :
                 move.activeControl is UnityEngine.InputSystem.Controls.StickControl && move.activeControl.device is Gamepad;
-            bool querCorrer = corridaAPe.Ler(sprintToggled, candidatoAnalogico, input.sqrMagnitude, stamina);
+            // O joystick a fundo ainda permite caminhar com a bandeja.
+            bool querCorrer = corridaAPe.Ler(sprintToggled, candidatoAnalogico && !bandejaDoMorro.Ativa, input.sqrMagnitude, stamina);
             if (!sliding && TraverseParkour(direction, querCorrer && !crouching && !crouchToggled && stamina > 0,
                 now < jumpBufferedUntil, aiming, step))
                 return;
@@ -6037,6 +6032,8 @@ namespace CostaLivre
             Vector3 moved = player.transform.position - from;
             Vector3 planarMoved = new Vector3(moved.x, 0, moved.z);
             Vector3 actualVelocity = step > 0.0001f ? planarMoved / step : Vector3.zero;
+            if (bandejaDoMorro.Ativa)
+                PassoComBandeja(step, actualVelocity, sliding || rolling || knockbackWasActive);
             bool livre = !sliding && !knockbackWasActive && (hit & CollisionFlags.Sides) == 0 &&
                 CostaLocomocao.Livre(footStep.x, footStep.z, planarMoved.x, planarMoved.z);
             groundVelocity = rolling ? Vector3.zero : livre ? velocidadeFinal : Vector3.ClampMagnitude(actualVelocity, speed);
@@ -6747,6 +6744,7 @@ namespace CostaLivre
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
             hud?.LimparAvisos();
+            EncerrarBandeja();
             EncerrarDuplaLocal();
             EncerrarMareAltaLocal();
             interiorNotice = "";
@@ -7751,6 +7749,7 @@ namespace CostaLivre
             else if (CorridaCriada23Ativa) objective = StatusCorridaCriada23;
             else if (circuitoDoMorro31.Ativo) objective = StatusCircuito31();
             else if (mototaxiDaMare.Ativo) objective = StatusMototaxi();
+            else if (bandejaDoMorro.Ativa) objective = StatusDaBandeja();
             else if (EventoSantaLuzAtivo) objective = StatusEventoSantaLuz();
             else if (BecoAtivo) objective = StatusDoBeco;
             else if (usandoJet)
@@ -7899,7 +7898,7 @@ namespace CostaLivre
         private (Vector3? Interacao, Vector3? Obrigatorio, Vector3? Missao) RotaVisualDaPartida(Vector3? parkourCheckpoint)
         {
             Vector3? missionLocation = AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? AlvoDoMototaxi ?? PontoEventoSantaLuz ?? AlvoDoBeco ?? MissionLocation();
+                DestinoChamado ?? sideJobs?.Destination ?? AlvoDoCircuito31 ?? AlvoDoMototaxi ?? AlvoDaBandeja ?? PontoEventoSantaLuz ?? AlvoDoBeco ?? MissionLocation();
             Vector3? obrigatorio = DestinoFugaDaSala ?? DestinoMareAlta(0) ?? DestinoDaDupla(0) ?? DestinoDaBalsaTutorial ?? DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 AlvoCriativo23 ?? ObjetivoCarga21 ?? PontoServico21 ?? PontoDoRacha ?? parkourCheckpoint ?? DestinoChamado);
             // MissionLocation omite a campanha com GPS manual para não interferir
@@ -8057,6 +8056,8 @@ namespace CostaLivre
             if (santaLuzViva.Length != 0) return santaLuzViva;
             string pipa = DicaPipas(position, use);
             if (pipa.Length != 0) return pipa;
+            string bandeja = DicaBandeja(position, use);
+            if (bandeja.Length > 0) return bandeja;
             string mototaxi = DicaMototaxi(use);
             if (mototaxi.Length > 0) return mototaxi;
             string circuito31 = DicaCircuito31(position, use);

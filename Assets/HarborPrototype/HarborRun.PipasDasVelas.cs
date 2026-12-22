@@ -78,7 +78,7 @@ namespace CostaLivre
             if (!pipasDasVelas.Ativa) return;
             if (!ReferenceEquals(contaDaPipa, jobs?.Account) || slotDaPipa != CostaSlots.Atual)
             { EncerrarPipas(); return; }
-            if (pauseMenu || photoActive || pausedForFocus || aplicativoSuspenso) return;
+            if ((inMenu && pauseMenu) || photoActive || pausedForFocus || aplicativoSuspenso) return;
             if (!ContextoDasPipas || !PertoDasPipas(player.transform.position, 3.1f))
             {
                 bool saiu = ContextoDasPipas;

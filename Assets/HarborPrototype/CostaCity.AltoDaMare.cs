@@ -172,9 +172,16 @@ namespace CostaLivre
             // Praça de pedestres com pórtico e bancos; mantém as duas rotas
             // laterais, e uma faixa central de 4 m aberta até o mirante.
             art.BatchDecoration(centro + new Vector3(0, .025f, -.9f), new(14.2f, .05f, 4.4f), CremeDoMirante);
-            for (int i = -5; i <= 5; i++)
-                art.BatchDecoration(centro + new Vector3(i * 1.15f, .054f, -.16f),
-                    new(.59f, .018f, .59f), i % 2 == 0 ? TerracotaDoMorro : AzulDaQuadra);
+            // Azulejaria do Mirante: cruz azul emoldurada por barro queimado.
+            // As mesmas 11 peças e os mesmos materiais da fileira anterior;
+            // a estampa fica no lote visual, sem alterar o piso de colisão.
+            for (int linha = -1; linha <= 1; linha++)
+                for (int coluna = -1; coluna <= 1; coluna++)
+                    art.BatchDecoration(centro + new Vector3(coluna * .61f, .054f, -.92f + linha * .61f),
+                        new(.575f, .018f, .575f), linha == 0 || coluna == 0 ? AzulDaQuadra : TerracotaDoMorro);
+            for (int i = -1; i <= 1; i += 2)
+                art.BatchDecoration(centro + new Vector3(0, .054f, -.92f + i * 1.50f),
+                    new(11.8f, .018f, .12f), TerracotaDoMorro);
             for (int s = -1; s <= 1; s += 2)
             {
                 art.BancoDaPraca(centro + new Vector3(s * 4.55f, .049f, -.61f), AzulDaQuadra);

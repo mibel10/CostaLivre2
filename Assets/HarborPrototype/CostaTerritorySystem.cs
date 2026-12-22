@@ -57,7 +57,7 @@ namespace CostaLivre
             new(0.18f, 0.80f, 0.56f, 0.28f), // 0: Costa Livre (Jogador)
             new(0.12f, 0.52f, 0.68f, 0.28f), // 1: Tubarões do Cais
             new(0.88f, 0.58f, 0.18f, 0.28f), // 2: Sindicato Solar
-            new(0.86f, 0.26f, 0.50f, 0.28f)  // 3: Coroas de Vice
+            new(0.86f, 0.26f, 0.50f, 0.28f)  // 3: Coroas de Costa Rosa
         };
 
         private static readonly Color[] FactionSolidColors =
@@ -79,7 +79,7 @@ namespace CostaLivre
             0 => L("Costa Livre (Yours)", "Costa Livre (Seu)"),
             1 => L("Quay Sharks", "Tubarões do Cais"),
             2 => L("Solar Syndicate", "Sindicato Solar"),
-            _ => L("Vice Crowns", "Coroas de Vice")
+            _ => L("Costa Rosa Crowns", "Coroas de Costa Rosa")
         };
 
         private readonly Zone[] zones =
@@ -88,8 +88,8 @@ namespace CostaLivre
             new(1, "Historic Center",    "Centro Histórico",   new Rect(-108, 30, 82, 72),   2, 300),
             new(2, "Mirante Waterfront", "Orla do Mirante",    new Rect(-24, 30, 96, 108),   2, 320),
             new(3, "Calado Market",      "Mercado de Calado",  new Rect(-102, 204, 150, 122),1, 350),
-            new(4, "Antutu District",    "Distrito Antutu",    new Rect(-102, 434, 150, 122),2, 420),
-            new(5, "Vice Boulevard",     "Boulevard Vice",     new Rect(-102, 658, 76, 124), 3, 480),
+            new(4, "Vértice District",    "Distrito Vértice",    new Rect(-102, 434, 150, 122),2, 420),
+            new(5, "Boulevard Costa Rosa",     "Boulevard Costa Rosa",     new Rect(-102, 658, 76, 124), 3, 480),
             new(6, "North Mirante",      "Mirante Norte",      new Rect(-24, 658, 72, 124),  3, 550)
         };
 

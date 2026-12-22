@@ -18,7 +18,7 @@ namespace CostaLivre
             var guiche = Postos[indice].Retirada;
             return new(guiche.X,0,guiche.Z);
         }
-        // Índices da máscara de 12 relíquias. A de Antutu ficava DENTRO
+        // Índices da máscara de 12 relíquias. A de Vértice ficava DENTRO
         // do quarteirão maciço (+27.5 a +46.5); agora tem passagem por dois becos.
         internal static readonly CostaLugares.Recanto[] Recantos =
         {

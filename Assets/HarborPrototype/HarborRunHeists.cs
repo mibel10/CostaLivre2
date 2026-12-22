@@ -356,7 +356,7 @@ namespace CostaLivre
                 string[] opcoes = { L("Target", "Alvo"), L("Approach", "Abordagem"), L("Escape", "Fuga"), L("Transport", "Transporte") };
                 string[] valores = { CostaSession.NomeGolpe(run.alvo), run.abordagem == Abordagem.Furtiva ? L("Silent controls", "Controles furtivos") : L("Forced entry", "Entrada forçada"),
                     run.alvo == 3 ? (run.rota == 0 ? L("Return the cargo", "Devolver a carga") : L("Divert cargo (+$1100, +1 star)", "Desviar carga (+$1100, +1 estrela)")) :
-                    run.alvo == 2 ? (run.rota == 0 ? "Mirante" : "Antutu") :
+                    run.alvo == 2 ? (run.rota == 0 ? "Mirante" : "Vértice") :
                     run.rota == 0 ? L("Original safehouse", "Esconderijo original") : L("Fence / exchange", "Receptador / posto de venda"), run.transporte == 0 ? L("On foot", "A pé") : L("Reserved vehicle", "Veículo reservado") };
                 for (int i = 0; i < 4; i++)
                 {

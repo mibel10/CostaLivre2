@@ -34,14 +34,14 @@ namespace CostaLivre
                 new(0, 8, 36.5f, 31, Coroa.Farol), new(3, 9, 32, 29), new(11, 8, 23, 26),
                 new(15, 10, 22, 24), new(8, 9, 30, 27, Coroa.Proa)
             },
-            // Antutu: torres em pares, cortes espelhados dos dois lados da avenida.
+            // Vértice: torres em pares, cortes espelhados dos dois lados da avenida.
             new Lote[] {
                 new(14, 8, 27, 25), new(9, 10, 33, 29), new(2, 8, 39, 34, Coroa.Popa),
                 new(7, 9, 35, 30, Coroa.Proa), new(13, 10, 28, 27), new(4, 8, 42, 37, Coroa.Proa),
                 new(1, 8, 43.5f, 35, Coroa.Popa), new(11, 10, 32, 29), new(15, 9, 29, 27),
                 new(6, 8, 37, 32, Coroa.Proa), new(10, 10, 31, 28)
             },
-            // Vice: hotéis com terraços e dois coroamentos art déco.
+            // Costa Rosa: hotéis com terraços e dois coroamentos art déco.
             new Lote[] {
                 new(9, 10, 26, 24, Coroa.Terraco), new(12, 8, 22, 26), new(5, 10, 31, 28, Coroa.Terraco),
                 new(1, 9, 37.5f, 33, Coroa.Farol), new(7, 9, 30, 28), new(14, 8, 23, 25),
@@ -109,7 +109,7 @@ namespace CostaLivre
                     corpo = h - 3;
                     Volume(predios, x, z + 1.5f, 8, l - 4, corpo, h, h);
                 }
-                // Galpões baixos em Calado; torres mais recortadas em Antutu.
+                // Galpões baixos em Calado; torres mais recortadas em Vértice.
                 float corte = bairro == 0 ? 2.62f : bairro == 1 ? 5.85f : 4f;
                 float sul = corpo - (lote.Topo == Coroa.Proa ? corte : 0f);
                 float norte = corpo - (lote.Topo == Coroa.Popa ? corte : 0f);
@@ -131,7 +131,7 @@ namespace CostaLivre
             float margem = bairro == 1 ? .44f : .24f;
             for (int andar = 0; andar < (leve ? 1 : 4); andar++)
             {
-                // O último pavimento de Antutu já tem o friso; usar vergas mais baixas
+                // O último pavimento de Vértice já tem o friso; usar vergas mais baixas
                 // evita dobrar a área emissiva nas silhuetas de qualidade leve.
                 float altura = bairro switch
                 {
@@ -150,7 +150,7 @@ namespace CostaLivre
                 }
             }
 
-            // Friso sob a diagonal da cobertura das torres de Antutu.
+            // Friso sob a diagonal da cobertura das torres de Vértice.
             if (bairro == 1 && sul != norte)
             {
                 float a = z - largura * .4f, b = z + largura * .4f;

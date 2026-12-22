@@ -182,7 +182,7 @@ namespace CostaLivre
                     EncerrarPassarela();
                 else passarelaDoNacar.PedirRecolher();
             }
-            // Não congele a contagem de recolhimento quando P1 sai de Vice.
+            // Não congele a contagem de recolhimento quando P1 sai de Costa Rosa.
             // Uma travessia temporariamente usada por NPC/veículo também
             // só perde apoio quando sua própria área está livre.
             bool suporteRetidoAoLonge = !perto && passarelaDoNacar.Apoio && VerificarOcupacaoDaPassarela();

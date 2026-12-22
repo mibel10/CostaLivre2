@@ -31,7 +31,7 @@ namespace CostaLivre
         internal static string NameOf(int index) => index == 0 ? "Lúcia" : "Jason";
 
         internal static Color AccentOf(int index) => index == 0
-            ? new Color(0.95f, 0.36f, 0.54f)  // Lúcia: Vice Coral
+            ? new Color(0.95f, 0.36f, 0.54f)  // Lúcia: Costa Rosa Coral
             : new Color(0.24f, 0.78f, 0.88f); // Jason: Ciano Tático
 
         internal void Close()

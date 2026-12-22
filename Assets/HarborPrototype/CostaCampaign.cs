@@ -387,7 +387,7 @@ namespace CostaLivre
             "press" => L("the press office", "imprensa"),
             "safehouse" => L("the safehouse", "esconderijo"),
             "beco" => L("the alley", "beco"),
-            "vice" => "Vice City",
+            "vice" => "Costa Rosa",
             "marina" => L("the marina", "marina"),
             "favela" => L("the hill", "morro"),
             "rodovia" => L("the highway", "rodovia"),

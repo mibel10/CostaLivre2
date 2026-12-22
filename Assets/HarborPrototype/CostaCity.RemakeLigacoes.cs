@@ -40,7 +40,7 @@ namespace CostaLivre
             new("Portal de Vidro", "Glass Gateway", 1, 2, 421f),
             new("Parada do Ipê", "Ipê Stop", -1, 2, 575f),
             new("Pórtico do Sol", "Sun Shelter", 1, 3, 603f),
-            new("Varanda Vice", "Vice Shelter", -1, 3, 631f),
+            new("Varanda Rosa", "Rosa Shelter", -1, 3, 631f),
             new("Terraço das Palmas", "Palm Terrace", 1, 3, 645f)
         };
 
@@ -213,13 +213,13 @@ namespace CostaLivre
                         art.BatchDecoration(new(centro.x, altura + .14f, centro.z + r * .92f),
                             new(largura, .13f, .089f), estrutura, fine: true);
                     break;
-                case 2: // Antutu: segundo plano elevado azul sobre montagem metálica.
+                case 2: // Vértice: segundo plano elevado azul sobre montagem metálica.
                     art.BatchDecoration(new(centro.x + lado * .24f, altura + .20f, centro.z + .34f),
                         new(largura - .56f, .24f, comprimento - 1.16f), Glass);
                     art.BatchDecoration(new(traseira, altura - .23f, centro.z),
                         new(.10f, .13f, comprimento - .86f), tinta);
                     break;
-                default: // Vice: beiral duplo e friso noturno emissivo.
+                default: // Costa Rosa: beiral duplo e friso noturno emissivo.
                     art.BatchDecoration(new(centro.x + lado * .20f, altura + .115f, centro.z),
                         new(largura - .45f, .085f, comprimento + .10f), LinenSign);
                     art.NeonTrim(new(frente + lado * .05f, altura - .075f, centro.z),

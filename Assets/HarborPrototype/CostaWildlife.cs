@@ -3,7 +3,7 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
-    // Vida Selvagem Costeira (estilo Leonida / GTA 6):
+    // Vida Selvagem Costeira (litoral tropical):
     // jacarés nas margens da Ilha das Garças e bandos leves de aves na orla,
     // respeitando o orçamento de hardware (máximo 2 jacarés e 4 aves).
     internal sealed class CostaWildlife
@@ -22,7 +22,7 @@ namespace CostaLivre
 
         internal CostaWildlife(HarborBlockout art, Transform parent)
         {
-            var root = new GameObject("Leonida Wildlife").transform;
+            var root = new GameObject("Costa Wildlife").transform;
             root.SetParent(parent, false);
 
             for (int i = 0; i < GatorCount; i++)

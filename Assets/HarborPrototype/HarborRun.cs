@@ -500,8 +500,8 @@ namespace CostaLivre
                 ShowWorldNotice(message);
                 return true;
             };
-            gravarEncontroDeRua = valor => jobs.Ledger.ApplyLeonidaState(jobs.Account, valor, 0, CostaLedger.Operation.Reward);
-            gravarSaqueDoBlindado = valor => jobs.Ledger.ApplyLeonidaState(jobs.Account, valor, 0, CostaLedger.Operation.ArmoredLoot);
+            gravarEncontroDeRua = valor => jobs.Ledger.ApplyCoastalState(jobs.Account, valor, 0, CostaLedger.Operation.Reward);
+            gravarSaqueDoBlindado = valor => jobs.Ledger.ApplyCoastalState(jobs.Account, valor, 0, CostaLedger.Operation.ArmoredLoot);
             gravarCicloDoImperio = (estado, valor) =>
                 jobs.Ledger.ApplyEmpire(jobs.Account, estado, valor, 0, CostaLedger.Operation.Launder, toBank: true);
             deploy = () => WithWorld(StartRun);
@@ -721,7 +721,7 @@ namespace CostaLivre
                     RegistrarCompraDaCidade(0);
                     encounter.RestoreHealth(40);
                     worldInteractive.AddReputation(player.transform.position, 25);
-                    ShowWorldNotice(L("Vice Nights drink (+40 HP · +Rep)", "Drink na Vice Nights (+40 Vida · +Rep)"));
+                    ShowWorldNotice(L("Rosa Nights drink (+40 HP · +Rep)", "Drink na Rosa Nights (+40 Vida · +Rep)"));
                 },
                 () =>
                 {

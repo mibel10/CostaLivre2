@@ -87,7 +87,7 @@ namespace CostaLivre
         {
             internal Rect Area => new(-104f, Center - 65f, 154f, 130f);
         }
-        internal static District[] Districts={new("Calado",265),new("Antutu",495),new("Vice",721)};
+        internal static District[] Districts={new("Calado",265),new("Vértice",495),new("Costa Rosa",721)};
         internal const float HighwayX=-30;
         // Retângulos de recuperação usados pelo checkpoint; sem o mundo Unity.
         internal static Rect AreaMorroDaMare => new(-141f, -60f, 89f, 67f);

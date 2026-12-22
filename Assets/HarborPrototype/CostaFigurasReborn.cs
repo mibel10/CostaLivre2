@@ -57,7 +57,7 @@ namespace CostaLivre
                 "Lia · Beco" or "Lia · Porto" or "Lia · Museu" or "Lia · Hotel" or "Lia · Praça" => "Lia",
             "Duda" or "Duda · Mesa de som" or "Duda · Última balsa" or "Duda · Safehouse" => "Duda",
             "Rui" or "Rui · Apoio do píer" or "Rui · Rodovia" or "Rui · Oficina" or "Rui · Porto" => "Rui",
-            "Rafa" or "Rafa · Aguardando no portão" or "Rafa · Vice City" or "Rafa · Ponte" or
+            "Rafa" or "Rafa · Aguardando no portão" or "Rafa · Costa Rosa" or "Rafa · Ponte" or
                 "Rafa · Cais" or "Rafa · Marina" or "Rafa · Porto" or "Rafa · Praça" => "Rafa",
             "Varela" => "Varela",
             "Nando" or "Célia" or "Dona Luzia" or "Joana" or "Beto" or "Téo" => nome,

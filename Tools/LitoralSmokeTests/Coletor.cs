@@ -149,7 +149,7 @@ namespace CostaLivre
             internal Color Accent => new();
         }
         private static readonly District[] Districts =
-            { new(265,"Calado City"),new(495,"Antutu City"),new(721,"Vice City") };
+            { new(265,"Calado City"),new(495,"Vértice City"),new(721,"Costa Rosa") };
         private static readonly Color Argila=new(), LinenSign=new(), Pavement=new(), PedraDaSerra=new(), Brisa=new(),
             Turquoise=new(), Brass=new(), Terracotta=new(), NeonGold=new(), Zinco=new(), Marinho=new(), NeonPink=new(),
             Stone=new(), Musgo=new();

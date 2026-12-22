@@ -51,19 +51,19 @@ namespace CostaLivre
             new(42f,0,302f, "Bilhete de Carga", "Freight Slip",
                 "A trilha do leste conduz à área de carga.", "The eastern path leads to the freight yard.", 850),
 
-            // Antutu: corredores abertos e calçadas do eixo; nunca dentro de torres.
+            // Vértice: corredores abertos e calçadas do eixo; nunca dentro de torres.
             new(4f,0,470f, "Passe da Galeria", "Gallery Pass",
                 "No corredor entre as torres o chão aponta o caminho.", "Between the towers, the ground marks the way.", 900),
             new(21f,0,443f, "Esboço do Circuito", "Circuit Sketch",
                 "O pátio do sul guarda o desenho de um marco.", "The southern courtyard holds a landmark sketch.", 950),
             new(-64f,0,477f, "Cartão Perfurado", "Punch Card",
                 "Atravesse a avenida e procure na calçada sul.", "Cross the avenue and search the southern sidewalk.", 750),
-            new(-89f,0,512f, "Negativo de Antutu", "Antutu Negative",
+            new(-89f,0,512f, "Negativo de Vértice", "Vértice Negative",
                 "Um negativo foi esquecido no lado norte da avenida.", "A negative was left on the avenue's northern side.", 800),
             new(36f,0,513f, "Chave de Luz", "Light Key",
                 "Leste da avenida: o chão revela um pequeno brilho.", "East of the avenue, a small glint lies near the ground.", 850),
 
-            // Vice: acessos ao resort e rua; não colocar dentro do espelho d'água.
+            // Costa Rosa: acessos ao resort e rua; não colocar dentro do espelho d'água.
             new(25f,0,767.2f, "Postal de Nácar", "Nacre Postcard",
                 "A entrada sul do Nácar tem história para contar.", "Nacre's southern entrance has a story to tell.", 950),
             new(38f,0,776f, "Moeda do Jardim", "Garden Coin",
@@ -71,7 +71,7 @@ namespace CostaLivre
             new(-58f,0,704f, "Pulseira Neon", "Neon Wristband",
                 "O lado sul da avenida ainda lembra a última festa.", "The avenue's southern side remembers the last party.", 800),
             new(32f,0,739f, "Ficha da Orla", "Waterfront Token",
-                "A luz de Vice muda de cor no lado leste.", "Vice changes color on its eastern side.", 750)
+                "A luz de Costa Rosa muda de cor no lado leste.", "Costa Rosa changes color on its eastern side.", 750)
         };
 
         // Chama uma vez por ponto no carregamento, depois use SetActive(false)

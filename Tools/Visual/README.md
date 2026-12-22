@@ -47,7 +47,7 @@ recursos novos sem Unity, assets externos ou imagens de terceiros. O CLB1
 contém cinco respostas RGB lineares assadas de uma sala simplificada: piso
 e forro sob a marquise real de Costa Motors, os dois pisos e a face interna
 da parede de fundo da Oficina Costeira. O CLR2 guarda 4 cubos (marquise com
-teto turquesa, Oficina Costeira, skyline de Antutu e estúdio separado da
+teto turquesa, Oficina Costeira, skyline de Vértice e estúdio separado da
 prévia): seis faces e seis níveis de rugosidade, 32² a 1².
 
 Disponível no desktop Médio ou superior, sem instalar o pacote HD. A resposta
@@ -61,7 +61,7 @@ crus e não carregam no Super Batata.
 **Validação no Player:** em Santa Luz, compare a lataria a céu aberto e sob
 a marquise de Costa Motors (x −16, z 36). Abra a concessionária e gire a
 prévia do mesmo carro, depois compare com o piso sob o teto da Oficina
-Costeira. Em Antutu compare o Pátio e uma rua fora da zona. Repita de dia,
+Costeira. Em Vértice compare o Pátio e uma rua fora da zona. Repita de dia,
 à noite e no Super Batata. Em tela dividida, deixe P2 sob a marquise enquanto
 P1 fica na rua. Verifique bordas do piso, mudança de ambiente sem estalo,
 e o mesmo percurso para comparar FPS; a bancada não substitui esse teste.

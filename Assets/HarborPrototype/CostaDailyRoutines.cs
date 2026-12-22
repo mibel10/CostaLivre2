@@ -149,7 +149,7 @@ namespace CostaLivre
             {
                 if (bairro == 0) return CostaCity.ParkGate + new Vector3(lado, .04f, -2f - indice / 4 * 1.2f);
                 float z = CostaCity.Districts[bairro - 1].Center;
-                // Calado tem orla, enquanto Antutu e Vice possuem alamedas.
+                // Calado tem orla, enquanto Vértice e Costa Rosa possuem alamedas.
                 if (bairro == 1) return new Vector3(44.7f + indice % 2 * 1.2f, .08f, z + 7f + indice / 2 * 2.6f);
                 return new Vector3(42f + indice % 2, .04f, z + 14f + indice / 2 * 4.8f);
             }

@@ -50,8 +50,8 @@ namespace CostaLivre
         internal static readonly District[] Districts =
         {
             new("Calado City", 265, new Color(0.20f, 0.62f, 0.64f)),
-            new("Antutu City", 495, new Color(0.26f, 0.58f, 0.78f)),
-            new("Vice City", 721, new Color(0.92f, 0.40f, 0.60f))
+            new("Vértice City", 495, new Color(0.26f, 0.58f, 0.78f)),
+            new("Costa Rosa", 721, new Color(0.92f, 0.40f, 0.60f))
         };
         private BoxCollider limiteMaritimoDeCalado;
         internal const int RegiaoCalado = 0;
@@ -128,7 +128,7 @@ namespace CostaLivre
         private static readonly Color[] VicePalette =
         {
             new(0.92f, 0.60f, 0.70f), // Rosa flamingo Art Déco
-            new(0.52f, 0.83f, 0.79f), // Menta Vice
+            new(0.52f, 0.83f, 0.79f), // Menta Costa Rosa
             new(0.94f, 0.71f, 0.54f), // Pêssego pôr-do-sol
             new(0.94f, 0.90f, 0.82f), // Creme Art Déco
             new(0.76f, 0.66f, 0.84f)  // Lavanda tropical
@@ -595,7 +595,7 @@ namespace CostaLivre
                     else if (row == 1 && ((index == 0 && block == 3) || (index == 2 && block == 4)))
                         MontarAgencia(index == 0 ? 0 : 1);
                     else if ((row < 0 || block >= 2) && !(index == 1 && row < 0 && block >= 3))
-                        // As três fachadas genéricas do sul de Antutu dão lugar às
+                        // As três fachadas genéricas do sul de Vértice dão lugar às
                         // torres do novo eixo, dentro das pegadas originais.
                         Block(new Vector3(x, 0, z + row * 37), 11, depth, height, index);
                     Vector3 arvore = new(x + 5, 0, z + row * 13);
@@ -1373,7 +1373,7 @@ namespace CostaLivre
                 }
             }
 
-            // Vice City & commercial neon roof/facade accents (zero realtime lights)
+            // Costa Rosa & commercial neon roof/facade accents (zero realtime lights)
             if (district == 2)
             {
                 Color glow = (hash % 3) switch { 0 => NeonPink, 1 => NeonCyan, _ => NeonGold };

@@ -29,7 +29,7 @@ namespace CostaLivre
         internal static readonly MotelDef[] All =
         {
             new("Calm Tide Motel", "Motel Maré Mansa", new(-62f, 0f, 18f)),
-            new("Vice Palms Inn", "Pousada Vice", new(-84f, 0f, CostaCity.Districts[2].Center + 16f)),
+            new("Rosa Palms Inn", "Pousada Rosa", new(-84f, 0f, CostaCity.Districts[2].Center + 16f)),
             new("North Highway Motel", "Motel Rodovia Norte", new(26f, 0f, CostaCity.Districts[1].Center + 28f))
         };
 

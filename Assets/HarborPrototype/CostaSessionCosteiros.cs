@@ -36,7 +36,7 @@ namespace CostaLivre
                 return;
             }
             peer.Account.trunkMask = trunk;
-            if (!ledger.ApplyLeonidaState(peer.Account, 0, 0, CostaLedger.Operation.Workshop, msg.transaction))
+            if (!ledger.ApplyCoastalState(peer.Account, 0, 0, CostaLedger.Operation.Workshop, msg.transaction))
             {
                 SetNotice(peer, 37);
                 return;
@@ -60,7 +60,7 @@ namespace CostaLivre
                 SetNotice(peer, 37);
                 return;
             }
-            if (!ledger.ApplyLeonidaState(peer.Account, -CostaMotels.StayPrice, 0, CostaLedger.Operation.MotelStay, msg.transaction))
+            if (!ledger.ApplyCoastalState(peer.Account, -CostaMotels.StayPrice, 0, CostaLedger.Operation.MotelStay, msg.transaction))
             {
                 SetNotice(peer, 37);
                 return;
@@ -102,7 +102,7 @@ namespace CostaLivre
                 return;
             }
             int payout = CostaArmoredTruck.RollPayout(peer.Account.bodyStats?.respect ?? 10);
-            if (!ledger.ApplyLeonidaState(peer.Account, payout, 0, CostaLedger.Operation.ArmoredLoot, msg.transaction))
+            if (!ledger.ApplyCoastalState(peer.Account, payout, 0, CostaLedger.Operation.ArmoredLoot, msg.transaction))
             {
                 SetNotice(peer, 37);
                 return;

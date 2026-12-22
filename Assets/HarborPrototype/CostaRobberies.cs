@@ -47,19 +47,19 @@ namespace CostaLivre
             new(new Vector3(-13f, 0, 198f), "North Coast Gas Station", "Posto Costa Norte"),
             new(new Vector3(-69f, 0, 72f), "Central Pharmacy", "Farmácia Central"),
             new(new Vector3(-61f, 0, CostaCity.Districts[0].Center + 12f), "Calado Lottery", "Lotérica Calado"),
-            new(new Vector3(-58f, 0, CostaCity.Districts[2].Center + 14f), "Vice Restaurant", "Restaurante Vice"),
+            new(new Vector3(-58f, 0, CostaCity.Districts[2].Center + 14f), "Costa Rosa Restaurant", "Restaurante Costa Rosa"),
 
             // Novos pontos usam balcões já jogáveis, não criam prédios em cima da cidade.
             new(CostaCity.GunCounter, "Santa Luz armory", "Armaria Santa Luz", 8, 105, 7, 23, produtos: new[] { 7, 8 }),
             new(CostaFashion.ShopPoint(0), "Santa Luz apparel", "Vestuário de Santa Luz", 5, 70, 7, 23, produtos: new[] { 9 }),
             new(CostaFashion.ShopPoint(1), "Calado apparel", "Vestuário de Calado", 5, 70, 7, 23, produtos: new[] { 9, 1 }),
-            new(CostaFashion.ShopPoint(2), "Antutu apparel", "Vestuário de Antutu", 6, 70, 7, 23, produtos: new[] { 0 }),
-            new(CostaFashion.ShopPoint(3), "Vice apparel", "Vestuário Vice", 6, 80, 7, 23, produtos: new[] { 9, 9, 10 }),
+            new(CostaFashion.ShopPoint(2), "Vértice apparel", "Vestuário de Vértice", 6, 70, 7, 23, produtos: new[] { 0 }),
+            new(CostaFashion.ShopPoint(3), "Costa Rosa apparel", "Vestuário Costa Rosa", 6, 80, 7, 23, produtos: new[] { 9, 9, 10 }),
 
             new(CostaCity.Vendors[0], "Boardwalk vendor", "Vendedor do Calçadão", 5, 80, 0, 24, produtos: new[] { 1, 10 }),
             new(CostaCity.Vendors[1], "Market vendor", "Vendedor do Mercado", 5, 80, 0, 24, produtos: new[] { 1, 9 }),
             new(CostaDealership.SantaLuzShowroom, "Santa Luz dealership", "Concessionária Santa Luz", 8, 110, 7, 23, produtos: new[] { 8, 10 }),
-            new(CostaDealership.AntutuShowroom, "Antutu dealership", "Concessionária Antutu", 9, 110, 7, 23, produtos: new[] { 6, 10 }),
+            new(CostaDealership.AntutuShowroom, "Vértice dealership", "Concessionária Vértice", 9, 110, 7, 23, produtos: new[] { 6, 10 }),
             new(CostaBuildTuning.CityWorkshop + Vector3.back * 2.4f, "City workshop", "Oficina Santa Luz", 7, 95, 6, 23, produtos: new[] { 7, 7 }),
             new(CostaComercio.Pontos[0], "Waterfront snack bar", "Lanchonete da Orla", 5, 75, 6, 23, 0, new[] { 10 }),
             new(CostaComercio.Pontos[1], "Lookout market", "Mercado do Mirante", 5, 75, 6, 23, 1, new[] { 9, 10 }),
@@ -68,8 +68,8 @@ namespace CostaLivre
             ComercioDeRua(CostaEnderecos.Restaurante, "Calado Diner", "Restaurante Calado", 6, 80, new[] { 1, 9 }),
             ComercioDeRua(CostaEnderecos.Fliperama, "Neon Arcade", "Arcade Neon", 7, 95, new[] { 7, 10 }),
             new(CostaEnderecos.Guiche(0), "Calado service counter", "Guichê automotivo de Calado", 7, 100, 6, 23, produtos: new[] { 7, 10 }),
-            new(CostaEnderecos.Guiche(1), "Antutu service counter", "Guichê automotivo de Antutu", 7, 100, 6, 23, produtos: new[] { 7, 8 }),
-            new(CostaEnderecos.Guiche(2), "Vice service counter", "Guichê automotivo de Vice", 7, 100, 6, 23, produtos: new[] { 0, 10 })
+            new(CostaEnderecos.Guiche(1), "Vértice service counter", "Guichê automotivo de Vértice", 7, 100, 6, 23, produtos: new[] { 7, 8 }),
+            new(CostaEnderecos.Guiche(2), "Costa Rosa service counter", "Guichê automotivo de Costa Rosa", 7, 100, 6, 23, produtos: new[] { 0, 10 })
         };
 
         private const float LimiteDoIndice = 1048576f;
@@ -305,7 +305,7 @@ namespace CostaLivre
                 5 => "POSTO COSTA NORTE",
                 6 => "FARMACIA CENTRAL",
                 7 => "LOTERICA CALADO",
-                _ => "RESTAURANTE VICE"
+                _ => "RESTAURANTE COSTA ROSA"
             };
             art.MarkFootFloor(art.Box("Robbery shop floor", point + new Vector3(0, 0.03f, 0.4f), new Vector3(7.6f, 0.06f, 6.2f),
                 new Color(0.76f, 0.73f, 0.68f), true), CostaAcousticScene.Floor.Stone);

@@ -38,7 +38,7 @@ namespace CostaLivre
     internal static class CostaCity
     {
         internal readonly record struct District(string Name, float Center);
-        internal static readonly District[] Districts = { new("Calado",265), new("Antutu",495), new("Vice",721) };
+        internal static readonly District[] Districts = { new("Calado",265), new("Vértice",495), new("Costa Rosa",721) };
         internal const float HighwayX = -30;
         internal static readonly Vector3 Museum = new(-99,0,98), Hotel = new(-55,0,56), Station = new(-54,0,99);
         internal static readonly Vector3[] Vendors = { new(-23,0,45), new(-83,0,132) };

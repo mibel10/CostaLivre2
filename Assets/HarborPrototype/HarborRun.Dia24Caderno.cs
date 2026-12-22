@@ -163,8 +163,8 @@ namespace CostaLivre
             3 => L("In Calado, photograph the depot sign.", "Em Calado, fotografe a placa do entreposto."),
             4 => L("At the Breeze Grove, frame the bronze rings.", "No Bosque da Brisa, fotografe os anéis de latão."),
             5 => L("At Ribbon Park, look for the two giant sails.", "No Parque das Fitas, procure as duas velas gigantes."),
-            6 => L("In Antutu, frame the Axis Gallery entrance sign.", "Em Antutu, enquadre a placa da Galeria do Eixo."),
-            7 => L("In Vice, photograph the Nácar Resort sign.", "Em Vice, fotografe a placa do Resort Nácar."),
+            6 => L("In Vértice, frame the Axis Gallery entrance sign.", "Em Vértice, enquadre a placa da Galeria do Eixo."),
+            7 => L("In Costa Rosa, photograph the Nácar Resort sign.", "Em Costa Rosa, fotografe a placa do Resort Nácar."),
             _ => ""
         };
 

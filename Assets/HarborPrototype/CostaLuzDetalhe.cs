@@ -199,8 +199,8 @@ namespace CostaLivre
             Color tom = bairro switch
             {
                 0 => new Color(.75f, .53f, .28f), // cais de Calado
-                1 => new Color(.49f, .66f, .78f), // torres de Antutu
-                _ => new Color(.77f, .48f, .37f)  // hotéis de Vice
+                1 => new Color(.49f, .66f, .78f), // torres de Vértice
+                _ => new Color(.77f, .48f, .37f)  // hotéis de Costa Rosa
             };
             float inicio = bairro == 1 ? .27f : .10f;
             float acesa = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(inicio, .90f, noite));

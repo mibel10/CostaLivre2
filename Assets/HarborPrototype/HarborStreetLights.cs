@@ -22,7 +22,7 @@ namespace CostaLivre
         {
             new(1f, .72f, .36f),                         // rodovia
             new(.86f, .91f, .72f), new(.92f, .84f, .61f), new(1f, .75f, .48f), // Calado
-            new(.77f, .87f, 1f), new(1f, .72f, .61f),  // Antutu, Vice
+            new(.77f, .87f, 1f), new(1f, .72f, .61f),  // Vértice, Costa Rosa
             new(1f, .78f, .47f),                        // Santa Luz
         };
 

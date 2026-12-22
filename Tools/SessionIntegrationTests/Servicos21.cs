@@ -12,7 +12,7 @@ namespace CostaLivre
             Vector3 on = CostaServicos21.Base(CostaServicos21.Mecanica, 1);
             Verificar(!tr.Iniciar(CostaServicos21.Mecanica, 0, on + Vector3.up * 3f, 0f, 0f, 10f) &&
                 !tr.Iniciar(CostaServicos21.Mecanica, 0, on, 3f, 0f, 10f), "não aceita andar errado ou em movimento");
-            Verificar(tr.Iniciar(CostaServicos21.Mecanica, 0, on, 0f, 0f, 10f), "vaga B de Antutu abre diagnóstico");
+            Verificar(tr.Iniciar(CostaServicos21.Mecanica, 0, on, 0f, 0f, 10f), "vaga B de Vértice abre diagnóstico");
             Verificar(!tr.Interagir(0, 0, true, on, 0f), "inspeção requer estabilidade");
             float agora = 10f;
             Rodar(tr, on, 0f, 0f, 1f);

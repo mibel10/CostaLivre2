@@ -1438,8 +1438,8 @@ namespace CostaLivre
                 {
                     0 => new(.99f,.71f,.38f), // Santa Luz, lâmpada âmbar
                     1 => new(.93f,.77f,.53f), // Calado, creme
-                    2 => new(.44f,.85f,.98f), // Antutu, luz fria
-                    _ => new(.97f,.48f,.78f) // Vice, assinatura magenta
+                    2 => new(.44f,.85f,.98f), // Vértice, luz fria
+                    _ => new(.97f,.48f,.78f) // Costa Rosa, assinatura magenta
                 };
                 placa = placasNoturnas[estilo] = new Material(shaderDoLetreiro)
                     { name = "Letreiro comercial por região", color = cor };
@@ -1609,7 +1609,7 @@ namespace CostaLivre
                     }
                     else if (tile == 2)
                     {
-                        // Urban Vice/Rio diagonal street art with bold rings
+                        // Urban Costa Rosa/Rio diagonal street art with bold rings
                         c = new Color(0.14f, 0.16f, 0.22f);
                         float stripe = Mathf.Repeat(lx * 3.5f - ly * 2.2f, 1f);
                         if (stripe < 0.24f) c = new Color(0.92f, 0.34f, 0.56f);

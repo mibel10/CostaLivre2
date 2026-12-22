@@ -329,10 +329,10 @@ namespace CostaLivre
             var caminho = new NavMeshPath();
             ExisteRota("Santa Luz · chegada e quadra", CostaCity.EntradaMorroDaMare, CostaCity.QuadraDoMorroDaMare);
             ExisteRota("Calado · pátio e entreposto", CostaCity.EntradaTerminalCalado, CostaCity.PassagemTerminalCalado);
-            ExisteRota("Antutu · galeria norte–sul", CostaCity.MarcoDoEixoCorporativoAntutu,
+            ExisteRota("Vértice · galeria norte–sul", CostaCity.MarcoDoEixoCorporativoAntutu,
                 CostaAntutuRemake.PortaSul(CostaCity.Districts[1].Center));
             Vector2 conexao = CostaCity.ConexaoParqueResortVice.center;
-            ExisteRota("Vice · resort e saída para o parque", CostaCity.EntradaResortVice,
+            ExisteRota("Costa Rosa · resort e saída para o parque", CostaCity.EntradaResortVice,
                 new Vector3(conexao.x, 0f, conexao.y));
             for (int cidade = 1; cidade <= CostaCity.Districts.Length; cidade++)
                 for (int lado = -1; lado <= 1; lado += 2)

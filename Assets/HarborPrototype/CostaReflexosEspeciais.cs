@@ -37,7 +37,7 @@ namespace CostaLivre
             Vector3 escritorio=new(12f,4.4f,z+4.4f);
             CriarSePerto(CostaMotors,sala,new(6.24f,3.36f,4.18f),.88f,7,43f,interior:true);
             CriarSePerto(Oficina,oficina,new(12.54f,5.44f,8.78f),1.2f,6,51f,interior:true);
-            // Inclui Costa Motors de Antutu e o Pátio do Brasil. O perímetro
+            // Inclui Costa Motors de Vértice e o Pátio do Brasil. O perímetro
             // misturado devolve aos cubos de rua/orla quanto mais se afasta.
             CriarSePerto(Antutu,escritorio,new(61f,35f,135f),11f,4,112f,interior:false);
 

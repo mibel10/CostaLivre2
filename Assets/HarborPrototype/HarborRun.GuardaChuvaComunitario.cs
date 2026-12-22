@@ -6,7 +6,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        // Pórtico do Sol, Varanda Vice, Terraço das Palmas. Reusar os
+        // Pórtico do Sol, Varanda Costa Rosa, Terraço das Palmas. Reusar os
         // abrigos reais, com banco, cobertura e passagem na calçada.
         private static readonly int[] AbrigosDoGuardaChuva = { 6, 7, 8 };
         private static readonly Vector3[] PontosDoGuardaChuva = MontarPontosDoGuardaChuva();

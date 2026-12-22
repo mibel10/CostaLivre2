@@ -631,7 +631,7 @@ namespace CostaLivre
             Part.Color => selectedValue == 0 ? L("Original","Original") : $"#{selectedValue:X6}",
             Part.Paint => selectedValue switch { 1 => L("Metallic","Metálica"),2 => L("Matte","Fosca"),
                 3 => L("Pearl","Perolada"),_ => L("Original","Original") },
-            Part.Underglow => selectedValue switch { 1 => L("Vice Pink","Rosa Vice"), 2 => L("Tropical Cyan","Ciano Tropical"),
+            Part.Underglow => selectedValue switch { 1 => L("Flamingo Pink","Rosa Flamingo"), 2 => L("Tropical Cyan","Ciano Tropical"),
                 3 => L("Amber","Âmbar"), _ => L("Off","Desligado") },
             Part.WindowTint => selectedValue > 0 ? L("Dark tint","Fumê escuro") : L("Clear","Padrão"),
             Part.Nitro => selectedValue > 0 ? L("Nitrous boost","Impulso de nitro") : L("Stock","Padrão"),

@@ -76,7 +76,7 @@ internal static class Program
     private static void TestarImperioELavagem()
     {
         var imp = new CostaEmpireSave();
-        Assert(CostaEmpireSystem.TryBuyScheme(imp, 1, 25000, out int cost) && cost == 22000, "Deve comprar Boate Vice Nights.");
+        Assert(CostaEmpireSystem.TryBuyScheme(imp, 1, 25000, out int cost) && cost == 22000, "Deve comprar Boate Rosa Nights.");
         Assert(CostaEmpireSystem.TryUpgradeScheme(imp, 1, 2, 20000, out int upCost) && upCost > 0, "Deve evoluir lavanderia.");
         int dep = CostaEmpireSystem.DepositDirtyToScheme(imp, 1, 3000, 5000);
         Assert(dep == 3000 && imp.dirtyStock[1] == 3000, "Deve depositar dinheiro sujo no esquema.");

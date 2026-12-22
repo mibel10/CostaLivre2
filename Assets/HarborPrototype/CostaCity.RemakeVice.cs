@@ -17,7 +17,7 @@ namespace CostaLivre
 
         private IEnumerable<float> MontarRemakeVice(CostaWorldBuildSlice fatia)
         {
-            // Atrás dos blocos de Vice, dentro do chão existente. A entrada sul
+            // Atrás dos blocos de Costa Rosa, dentro do chão existente. A entrada sul
             // atravessa o vão entre banco e bloco leste; a lateral liga à trilha
             // do Parque das Fitas. O anel permite cruzar o resort sem atalhos
             // por cima da piscina, e nenhuma das frentes toca a avenida.

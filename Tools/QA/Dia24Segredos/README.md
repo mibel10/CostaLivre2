@@ -1,6 +1,6 @@
 # Dia 24 · Achados da Costa
 
-Em **Modo Livre solo**, abra **Mapa → Achados**. O caderno mostra pistas e quais locais você já descobriu, sem revelar a coordenada exata. São 20 achados novos, cinco em cada região: Santa Luz, Calado, Antutu e Vice. As 12 relíquias antigas continuam separadas. Para investigar, aproxime-se a pé, no mesmo nível e sem parede entre você e o achado.
+Em **Modo Livre solo**, abra **Mapa → Achados**. O caderno mostra pistas e quais locais você já descobriu, sem revelar a coordenada exata. São 20 achados novos, cinco em cada região: Santa Luz, Calado, Vértice e Costa Rosa. As 12 relíquias antigas continuam separadas. Para investigar, aproxime-se a pé, no mesmo nível e sem parede entre você e o achado.
 
 Três esconderijos liberam Arraia V12, Corvo e Flecha na garagem, além da recompensa em dinheiro. São carros do catálogo existente; a loja não perdeu nenhum deles. Se você já tem o carro, só recebe o dinheiro. O achado não muda o veículo ativo, carro já comprado, pintura, tuning ou os dados da sua sessão online.
 

@@ -15,7 +15,7 @@ namespace CostaLivre
             if (relevoDaTunagem == null)
             {
                 var forma = CostaTunagemVisual.Fachada();
-                relevoDaTunagem = new Mesh { name = "Tunagem Antutu · aço", vertices = forma.Pontos,
+                relevoDaTunagem = new Mesh { name = "Tunagem Vértice · aço", vertices = forma.Pontos,
                     uv = forma.Uvs, triangles = forma.Indices };
                 relevoDaTunagem.RecalculateNormals();
                 relevoDaTunagem.RecalculateBounds();

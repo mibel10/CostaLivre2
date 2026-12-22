@@ -34,7 +34,7 @@ namespace CostaLivre
         internal static readonly SchemeDef[] Schemes =
         {
             new("Quay Chop Yard", "Desmanche da Doca", new(-18f, 0f, -14f), 12000, 6000, 550),
-            new("Vice Nights Front", "Boate Vice Nights", new(-72f, 0f, CostaCity.Districts[2].Center - 14f), 22000, 12000, 1200),
+            new("Rosa Nights Front", "Boate Rosa Nights", new(-72f, 0f, CostaCity.Districts[2].Center - 14f), 22000, 12000, 1200),
             new("Cold Cargo Pier", "Doca de Carga Fria", new(CostaOrlaPorto.BalcaoFrio.X, 0f, CostaOrlaPorto.BalcaoFrio.Z), 30000, 18000, 1500),
             new("Clandestine Press", "Gráfica Clandestina", new(-74f, 0f, 62f), 18000, 9000, 850)
         };
@@ -165,7 +165,7 @@ namespace CostaLivre
                 if (hasHacker) rate = Mathf.RoundToInt(rate * 1.2f);
                 int processed = Mathf.Min(stock, rate);
                 save.dirtyStock[i] -= processed;
-                // Taxa de lavagem: 85% convertido em dinheiro limpo (92% na Boate Vice Nights).
+                // Taxa de lavagem: 85% convertido em dinheiro limpo (92% na Boate Costa Rosa Nights).
                 float efficiency = i == 1 ? 0.92f : 0.85f;
                 cleanGain += Mathf.Max(1, Mathf.RoundToInt(processed * efficiency));
 

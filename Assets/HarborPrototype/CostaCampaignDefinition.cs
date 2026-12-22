@@ -248,7 +248,7 @@ namespace CostaLivre
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
                     Via(4, "desvio_oeste", 3, "Blackout: use either parallel lane", "Apagão: passe por uma das vias laterais", "desvio_leste"),
-                    Levar(4, "antutu", "Bring the vault to Antutu", "Leve o cofre a Antutu"), Fuga(3)),
+                    Levar(4, "antutu", "Bring the vault to Vértice", "Leve o cofre a Vértice"), Fuga(3)),
                 Capitulo(9, "press", "Friend or Foe", "Amigo ou Inimigo", "Lia",
                     "Only our crew knew the detour. Find out who called Varela.", "Só a equipe sabia do desvio. Descubra quem ligou pro Varela.",
                     Loot("station", "Collect the call log", "Recolha o registro de chamadas"),
@@ -284,8 +284,8 @@ namespace CostaLivre
                     Proteger(Loot("enfermaria_hospital", "Find the witness on floor 2", "Encontre a testemunha na enfermaria do segundo andar"), "Testemunha"),
                     ExtrairTestemunha(),
                     Via(9, "saida_santa_luz", 4, "The team split up. Leave Santa Luz", "A equipe se dividiu. Saia de Santa Luz"),
-                    Levar(9, "regional", "Cross the Antutu checkpoint", "Passe pela barreira de Antutu"),
-                    Via(9, "divisa_vice", 4, "Lead the patrols towards Vice City", "Atraia as patrulhas para Vice City"), Fuga(4)),
+                    Levar(9, "regional", "Cross the Vértice checkpoint", "Passe pela barreira de Vértice"),
+                    Via(9, "divisa_vice", 4, "Lead the patrols towards Costa Rosa", "Atraia as patrulhas para Costa Rosa"), Fuga(4)),
                 Capitulo(14, "mirante", "Last Alliance", "Última Aliança", "Duda",
                     "The survivors are waiting. Decide who gets a seat.", "Quem sobrou está esperando. Escolha quem senta à mesa.",
                     Loot("exchange", "Recover the contact book", "Recupere a agenda"),
@@ -532,12 +532,12 @@ namespace CostaLivre
                         Choice("c11_livro", "Secure the black book (+$8,500)", "Garantir o livro preto (+$8.500)", "m12_cerco_vice", 8500)
                     }),
 
-                Mission("m12_cerco_vice", "vice", 3, "Siege of Vice City", "Cerco a Vice City", "Rafa · Vice City",
-                    "Varela retreated to Vice City with his last loyalists. Hit hard, break his escort, and force him into the open.",
-                    "Varela recuou para Vice City com seus últimos leais. Ataque forte, quebre a escolta dele e force-o a sair do esconderijo.",
+                Mission("m12_cerco_vice", "vice", 3, "Siege of Costa Rosa", "Cerco a Costa Rosa", "Rafa · Costa Rosa",
+                    "Varela retreated to Costa Rosa with his last loyalists. Hit hard, break his escort, and force him into the open.",
+                    "Varela recuou para Costa Rosa com seus últimos leais. Ataque forte, quebre a escolta dele e force-o a sair do esconderijo.",
                     new[]
                     {
-                        Reach("vice", "Reach Vice City", "Chegue a Vice City"),
+                        Reach("vice", "Reach Costa Rosa", "Chegue a Costa Rosa"),
                         Combat("vice", 8, "Break Varela's outer guard", "Quebre a guarda externa do Varela"),
                         Combat("vice", 6, "Crush the inner escort", "Destrua a escolta interna"),
                         Decision("vice", "Decide Varela's fate", "Decida o destino do Varela")

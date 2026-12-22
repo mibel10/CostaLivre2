@@ -38,7 +38,7 @@ namespace CostaLivre
         // A largada e as passagens são sobre o eixo pavimentado, não nos quiosques.
         internal static readonly Pista[] Pistas =
         {
-            new(Modalidade.Rua, "Midnight Run · Antutu", "Corrida Noturna · Antutu", new(-42, 0, 487),
+            new(Modalidade.Rua, "Midnight Run · Vértice", "Corrida Noturna · Vértice", new(-42, 0, 487),
                 new(-32.25f, 0, 468), 180, 92, true, new(-32.25f, 0, 425), new(-32.25f, 0, 365),
                 new(-32.25f, 0, 302), new(-31, 0, 268), new(-15, 0, 262.75f), new(28, 0, 262.75f)),
             new(Modalidade.Drift, "Harbour Drift · Calado", "Desafio de Drift · Calado", new(-20, 0, 257),
@@ -46,7 +46,7 @@ namespace CostaLivre
                 new(-26, 0, 267.25f), new(-47, 0, 265)),
             new(Modalidade.Arrancada, "120 m Dash · Highway", "Arrancada 120 m · Rodovia", new(-21.8f, 0, 350),
                 new(-27.75f, 0, 350), 0, 22, false, new Vector3(-27.75f, 0, 470)),
-            new(Modalidade.Rua, "Neon Sprint · Vice", "Sprint Neon · Vice", new(-41, 0, 699),
+            new(Modalidade.Rua, "Neon Sprint · Costa Rosa", "Sprint Neon · Costa Rosa", new(-41, 0, 699),
                 new(-32.25f, 0, 692), 180, 85, true, new(-32.25f, 0, 643), new(-32.25f, 0, 593),
                 new(-32.25f, 0, 537), new(-32.25f, 0, 506), new(-49, 0, 497.25f), new(-81, 0, 497.25f))
         };

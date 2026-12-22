@@ -5,8 +5,8 @@ O gerador de HarborRun agora monta cinco extensões físicas. A quadra da Maré 
 | --- | --- | --- |
 | Santa Luz | (-96, 4.15) | Da entrada, chegar à quadra e subir ambos os lados do morro, a pé e com o NPC. |
 | Calado City | (20.25, 313.7) | Cruzar o entreposto pelos dois portais; depois conferir o frete e o caminho à garagem. |
-| Antutu City | (4, 473.2) | Atravessar a Galeria do Eixo para o pátio; conferir a colisão ao redor das três torres. |
-| Vice City | (19.85, 770.2) | Ir do deck ao Parque das Fitas; tentar entrar no espelho ornamental e verificar a proteção da borda. |
+| Vértice City | (4, 473.2) | Atravessar a Galeria do Eixo para o pátio; conferir a colisão ao redor das três torres. |
+| Costa Rosa | (19.85, 770.2) | Ir do deck ao Parque das Fitas; tentar entrar no espelho ornamental e verificar a proteção da borda. |
 | Rodovia | (aprox. -38.34 ou -21.66, 164–773) | Verificar os dois passeios, nove paradas, cruzamentos e faixas de veículos nos três entroncamentos. |
 
 O perímetro do mundo, as distâncias entre centros e as coordenadas de objetivos, trânsito, fretes e garagens permanecem. A redução é dos intervalos entre lugares visitáveis, não da distância física dos destinos. A planta existente recebe as novas áreas e destinos marcáveis, não substitui o cenário 3D.

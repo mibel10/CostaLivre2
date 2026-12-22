@@ -37,7 +37,7 @@ namespace CostaLivre
             internal int PrecoBase, CategoriaPreco;
         }
 
-        private static readonly string[] CityNames = { "Santa Luz", "Calado City", "Antutu City", "Vice City" };
+        private static readonly string[] CityNames = { "Santa Luz", "Calado City", "Vértice City", "Costa Rosa" };
         private readonly List<Node> nodes = new();
         private readonly HarborBlockout art;
         private readonly Transform root;
@@ -134,13 +134,13 @@ namespace CostaLivre
             // 3. Academia "Ferro & Mar" (perto do Parque Mirante, Santa Luz)
             BuildGym(new Vector3(31f, 0f, 102f), onStartGym);
 
-            // 4. Fliperama "Arcade Neon" (Vice City)
+            // 4. Fliperama "Arcade Neon" (Costa Rosa)
             BuildArcade(onStartArcade);
 
-            // 5. Boate / Bar "Clube Noturno Vice" (Vice City - aberta principalmente à noite)
+            // 5. Boate / Bar "Clube Noturno Costa Rosa" (Costa Rosa - aberta principalmente à noite)
             BuildNightclub(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), onNightclubDrink);
 
-            // 6. Concessionária / Oficina Clandestina (Antutu City)
+            // 6. Concessionária / Oficina Clandestina (Vértice City)
             BuildDealer(new Vector3(18f, 0f, CostaCity.Districts[1].Center + 13f), onDealerUpgrade);
 
             // 7. Quadra de Basquete Pública (Parque Mirante)
@@ -338,12 +338,12 @@ namespace CostaLivre
                 new Color(0.16f, 0.14f, 0.20f), true);
             art.Box("Club bar", pos + new Vector3(0f, 0.62f, -2.2f), new Vector3(4.2f, 1.0f, 0.7f), club, true);
             art.MontarNaRua("CidadeBar", "BalcaoDaOrla", pos + new Vector3(0f, 1.12f, -2.2f), club);
-            art.Sign("BOATE VICE NIGHTS", pos + new Vector3(0f, 2.4f, -3.1f), 0.16f, club);
+            art.Sign("BOATE ROSA NIGHTS", pos + new Vector3(0f, 2.4f, -3.1f), 0.16f, club);
             nodes.Add(new Node
             {
                 Id = "club_vice", Kind = NodeKind.Bar, Position = pos + new Vector3(0f, 0f, -3.2f),
                 Radius = 2.7f, OpenHour = 19, CloseHour = 6,
-                TitleEn = "Vice Nights Club", TitlePt = "Boate Vice Nights",
+                TitleEn = "Rosa Nights Club", TitlePt = "Boate Rosa Nights",
                 PrecoBase = 45,
                 ActionEn = "Order club drink ($45 · +40 HP & Rep)", ActionPt = "Pedir drink ($45 · +40 Vida & Rep)",
                 OnInteract = onNightclubDrink
@@ -355,13 +355,13 @@ namespace CostaLivre
             var cabine = art.Box("Dealer booth", pos + new Vector3(0f, 1.4f, 0f), new Vector3(4.6f, 2.8f, 3.2f),
                 new Color(0.24f, 0.27f, 0.30f), true);
             bool revestida = art.RevestirCabineDaTunagem(cabine);
-            art.Sign("TUNAGEM ANTUTU", pos + new Vector3(0f, 2.45f, revestida ? -1.584f : -1.64f),
+            art.Sign("TUNAGEM VÉRTICE", pos + new Vector3(0f, 2.45f, revestida ? -1.584f : -1.64f),
                 revestida ? .20f : .14f, revestida ? new(.91f,.94f,.87f) : new(.22f,.68f,.62f));
             nodes.Add(new Node
             {
                 Id = "dealer_antutu", Kind = NodeKind.Dealer, Position = pos + new Vector3(0f, 0f, -2.5f),
                 Radius = 3.0f, OpenHour = 0, CloseHour = 24,
-                TitleEn = "Antutu Tuners", TitlePt = "Tunagem Antutu",
+                TitleEn = "Vértice Tuners", TitlePt = "Tunagem Vértice",
                 PrecoBase = 120, CategoriaPreco = 1,
                 ActionEn = "Repair and tune vehicle ($120)", ActionPt = "Reparar e ajustar veículo ($120)",
                 RequiresVehicle = true,

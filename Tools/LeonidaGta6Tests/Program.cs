@@ -217,8 +217,8 @@ internal static class Program
             var acc = ledger.ContaSoloExistente;
             Assert(acc.duo != null && acc.bodyStats != null && acc.orlaGram != null,
                 "Novos campos Leonida devem ser inicializados automaticamente.");
-            Assert(ledger.ApplyLeonidaState(acc, -CostaMotels.StayPrice, 0, CostaLedger.Operation.MotelStay),
-                "ApplyLeonidaState deve persistir estadia de motel.");
+            Assert(ledger.ApplyCoastalState(acc, -CostaMotels.StayPrice, 0, CostaLedger.Operation.MotelStay),
+                "ApplyCoastalState deve persistir estadia de motel.");
             Assert(acc.cash == 3000 - CostaMotels.StayPrice, "Saldo atualizado após estadia.");
         }
         finally

@@ -225,7 +225,7 @@ namespace CostaLivre
                         a.vehicleExtras = new int[CostaVehicle.GarageSize];
                     else if (a.vehicleExtras.Length != CostaVehicle.GarageSize)
                         Array.Resize(ref a.vehicleExtras, CostaVehicle.GarageSize);
-                    InicializarSistemasLeonida(a);
+                    InicializarSistemasCosteiros(a);
                     if (a.chopShopDay < 0) a.chopShopDay = 0;
                     if (a.chopShopMask < 0) a.chopShopMask = 0;
                     if (a.trunkMask < 0) a.trunkMask = 0;
@@ -294,7 +294,7 @@ namespace CostaLivre
         }
 
         // Um slot novo usa os mesmos defaults que um slot carregado do disco.
-        private static void InicializarSistemasLeonida(Account a)
+        private static void InicializarSistemasCosteiros(Account a)
         {
             a.empire = CostaEmpireSave.Validar(a.empire);
             a.crew = CostaCrewSave.Validar(a.crew);
@@ -313,7 +313,7 @@ namespace CostaLivre
                 if (a != null)
                     return a;
                 a = new Account { versaoNarrativa = 1, key = key, cash = Mathf.Clamp(initial, 0, Limit) };
-                if (key == "solo") InicializarSistemasLeonida(a);
+                if (key == "solo") InicializarSistemasCosteiros(a);
                 Array.Resize(ref book.accounts, book.accounts.Length + 1);
                 book.accounts[^1] = a;
                 return a;
@@ -943,7 +943,7 @@ namespace CostaLivre
             }
         }
 
-        internal bool ApplyLeonidaState(Account account, int cleanDelta, int dirtyDelta, Operation op, int serial = 0)
+        internal bool ApplyCoastalState(Account account, int cleanDelta, int dirtyDelta, Operation op, int serial = 0)
         {
             lock (gate)
             {

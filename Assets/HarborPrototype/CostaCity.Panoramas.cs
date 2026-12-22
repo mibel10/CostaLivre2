@@ -138,12 +138,16 @@ namespace CostaLivre
                 art.BatchDecoration(painel,new(2.19f,.56f,.025f),baseAzulejo);
                 for (int j=0;j<quant;j++)
                 {
-                    float dx=(j+.5f)*2.10f/quant-1.05f, dy=j%2==0 ? .101f : -.101f;
+                    float dx=(j+.5f)*2.10f/quant-1.05f;
+                    // No café, duas curvas de azulejo emolduram a faixa central.
+                    int doCentro = Mathf.Abs(j-quant/2);
+                    float dy = cafe ? .181f-doCentro*.16f/(quant-1) : j%2==0 ? .101f : -.101f;
+                    bool destaque = (cafe ? doCentro : j)%3==0;
                     art.BatchDecoration(painel+new Vector3(dx,dy,-.017f),
                         new(2.02f/quant,.181f,.010f),CalDoPasseio);
                     if (!RuaLeve)
                         art.BatchDecoration(painel+new Vector3(dx,-dy,-.019f),
-                            new(1.98f/quant,.18f,.009f), j%3==0 ? Brisa : baseAzulejo,fine:true);
+                            new(1.98f/quant,.18f,.009f), destaque ? Brisa : baseAzulejo,fine:true);
                 }
                 string nome = cafe ? (lado<0 ? "CAFÉ COADO" : "BOLO DA CASA")
                         : (lado<0 ? "FRUTA DA ÉPOCA" : "DIRETO DO CAIS");

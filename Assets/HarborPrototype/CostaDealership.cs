@@ -109,7 +109,14 @@ namespace CostaLivre
             art.Box("Dealership awning", p + new Vector3(0f, 3.15f, 0.2f), new Vector3(6.2f, 0.22f, 4.2f), teal);
             for (int side = -1; side <= 1; side += 2)
                 art.Box("Dealership pillar", p + new Vector3(side * 2.8f, 1.58f, 1.9f), new Vector3(0.24f, 3.16f, 0.24f), coral, true);
-            art.NeonTrim(p + new Vector3(0f, 3.30f, -1.92f), new Vector3(6.0f, 0.12f, 0.08f), new Color(0.18f, 0.86f, 0.86f));
+            // Moldura de concessionária: a placa creme fica sobre a testeira
+            // opaca em vez de disputar contraste com o céu atrás da marquise.
+            // Três cubos no lote existente, fora da área dos carros e sem luz real.
+            var neon = new Color(0.18f, 0.86f, 0.86f);
+            art.BatchDecoration(p + new Vector3(0f, 3.14f, -1.918f), new Vector3(6.0f, .37f, .06f), teal);
+            art.NeonTrim(p + new Vector3(0f, 3.30f, -1.92f), new Vector3(6.0f, 0.12f, 0.08f), neon);
+            for (int lado = -1; lado <= 1; lado += 2)
+                art.NeonTrim(p + new Vector3(lado * 2.955f, 3.13f, -1.92f), new Vector3(.09f, .22f, .08f), neon);
             art.Sign("COSTA MOTORS", p + new Vector3(0f, 3.12f, -1.96f), 0.14f, cream);
         }
 

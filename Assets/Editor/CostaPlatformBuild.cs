@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.Build;
@@ -70,9 +71,85 @@ namespace CostaLivre.Editor
                 Environment.GetEnvironmentVariable("COSTA_ANDROID_COMPACT_IL2CPP") == "1";
             var previousCodeGeneration = useCompactIl2Cpp
                 ? PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.Android) : default;
+            string previousVersion = PlayerSettings.bundleVersion;
+            int previousAndroidVersionCode = PlayerSettings.Android.bundleVersionCode;
+            bool previousUseCustomKeystore = PlayerSettings.Android.useCustomKeystore;
+            string previousKeystoreName = PlayerSettings.Android.keystoreName;
+            string previousKeystorePass = PlayerSettings.Android.keystorePass;
+            string previousKeyaliasName = PlayerSettings.Android.keyaliasName;
+            string previousKeyaliasPass = PlayerSettings.Android.keyaliasPass;
+            bool versaoAlterada = false;
+            bool codigoAndroidAlterado = false;
+            bool keystoreAlterada = false;
             StripCrossCompiledStp = target == BuildTarget.StandaloneWindows64 && Application.platform != RuntimePlatform.WindowsEditor;
             try
             {
+                string versao = Environment.GetEnvironmentVariable("COSTA_BUILD_VERSION");
+                if (string.IsNullOrWhiteSpace(versao))
+                    versao = Environment.GetEnvironmentVariable("VERSION");
+                if (!string.IsNullOrWhiteSpace(versao))
+                {
+                    versao = versao.Trim();
+                    if (versao != "none" && !Regex.IsMatch(versao, @"^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$"))
+                        throw new InvalidOperationException($"Versão de build inválida: {versao}");
+                    if (versao != "none")
+                    {
+                        PlayerSettings.bundleVersion = versao;
+                        versaoAlterada = true;
+                    }
+                }
+
+                if (target == BuildTarget.Android)
+                {
+                    string codigo = Environment.GetEnvironmentVariable("COSTA_ANDROID_VERSION_CODE");
+                    if (string.IsNullOrWhiteSpace(codigo))
+                        codigo = Environment.GetEnvironmentVariable("ANDROID_VERSION_CODE");
+                    if (!string.IsNullOrWhiteSpace(codigo))
+                    {
+                        if (!int.TryParse(codigo.Trim(), out int codigoNumerico) || codigoNumerico <= 0)
+                            throw new InvalidOperationException($"Código de versão Android inválido: {codigo}");
+                        PlayerSettings.Android.bundleVersionCode = codigoNumerico;
+                        codigoAndroidAlterado = true;
+                    }
+
+                    string caminhoKeystore = Environment.GetEnvironmentVariable("COSTA_ANDROID_KEYSTORE_PATH");
+                    if (string.IsNullOrWhiteSpace(caminhoKeystore))
+                        caminhoKeystore = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_NAME");
+                    if (!ensaio && !string.IsNullOrWhiteSpace(caminhoKeystore))
+                    {
+                        string senhaKeystore = Environment.GetEnvironmentVariable("COSTA_ANDROID_KEYSTORE_PASS");
+                        if (string.IsNullOrWhiteSpace(senhaKeystore))
+                            senhaKeystore = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_PASS");
+                        string alias = Environment.GetEnvironmentVariable("COSTA_ANDROID_KEYALIAS_NAME");
+                        if (string.IsNullOrWhiteSpace(alias))
+                            alias = Environment.GetEnvironmentVariable("ANDROID_KEYALIAS_NAME");
+                        string senhaAlias = Environment.GetEnvironmentVariable("COSTA_ANDROID_KEYALIAS_PASS");
+                        if (string.IsNullOrWhiteSpace(senhaAlias))
+                            senhaAlias = Environment.GetEnvironmentVariable("ANDROID_KEYALIAS_PASS");
+                        if (string.IsNullOrWhiteSpace(senhaKeystore) || string.IsNullOrWhiteSpace(alias) || string.IsNullOrWhiteSpace(senhaAlias))
+                            throw new InvalidOperationException(
+                                "Configure a keystore Android com caminho, senha, alias e senha do alias (COSTA_ANDROID_KEYSTORE_*/KEYALIAS_* ou ANDROID_KEYSTORE_*/KEYALIAS_*).");
+                        caminhoKeystore = caminhoKeystore.Trim();
+                        string projetoRaiz = Path.GetDirectoryName(Application.dataPath);
+                        string caminhoCompleto = Path.IsPathRooted(caminhoKeystore)
+                            ? Path.GetFullPath(caminhoKeystore)
+                            : Path.GetFullPath(Path.Combine(projetoRaiz, caminhoKeystore));
+                        if (!File.Exists(caminhoCompleto))
+                            throw new InvalidOperationException($"Keystore Android não encontrada: {caminhoCompleto}");
+                        PlayerSettings.Android.useCustomKeystore = true;
+                        PlayerSettings.Android.keystoreName = Path.IsPathRooted(caminhoKeystore) ? caminhoCompleto : caminhoKeystore;
+                        PlayerSettings.Android.keystorePass = senhaKeystore;
+                        PlayerSettings.Android.keyaliasName = alias;
+                        PlayerSettings.Android.keyaliasPass = senhaAlias;
+                        keystoreAlterada = true;
+                        Debug.Log("Android APK: assinatura de release configurada.");
+                    }
+                    else if (!ensaio && !PlayerSettings.Android.useCustomKeystore)
+                    {
+                        Debug.LogWarning("Android APK sem keystore de release: a build será assinada com a chave de debug. Configure os secrets Android no CI ou as variáveis COSTA_ANDROID_KEYSTORE_* antes de publicar.");
+                    }
+                }
+
                 if (target == BuildTarget.Android)
                     EditorUserBuildSettings.buildAppBundle = false;
                 if (useCompactIl2Cpp)
@@ -110,6 +187,18 @@ namespace CostaLivre.Editor
             {
                 if (useCompactIl2Cpp)
                     PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, previousCodeGeneration);
+                if (versaoAlterada)
+                    PlayerSettings.bundleVersion = previousVersion;
+                if (codigoAndroidAlterado)
+                    PlayerSettings.Android.bundleVersionCode = previousAndroidVersionCode;
+                if (keystoreAlterada)
+                {
+                    PlayerSettings.Android.useCustomKeystore = previousUseCustomKeystore;
+                    PlayerSettings.Android.keystoreName = previousKeystoreName;
+                    PlayerSettings.Android.keystorePass = previousKeystorePass;
+                    PlayerSettings.Android.keyaliasName = previousKeyaliasName;
+                    PlayerSettings.Android.keyaliasPass = previousKeyaliasPass;
+                }
                 StripCrossCompiledStp = false;
                 EditorUserBuildSettings.buildAppBundle = previousAppBundle;
             }

@@ -27,5 +27,11 @@
 .DS_Store
 Thumbs.db
 
+# Chaves/keystores locais de assinatura
+*.keystore
+*.jks
+*.p12
+*.pfx
+
 # Audit/agent temp artifacts
 .tmp_*

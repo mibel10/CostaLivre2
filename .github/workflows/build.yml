@@ -20,6 +20,16 @@ on:
           - Windows
           - Linux
           - Xbox
+      versao:
+        description: 'Versão da build (vazio = ProjectSettings/ProjectSettings.asset)'
+        type: string
+        required: false
+        default: ''
+      codigo_android:
+        description: 'Android versionCode (vazio = ProjectSettings/ProjectSettings.asset)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -74,6 +84,48 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      - name: Definir versão da build
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSAO: ${{ inputs.versao }}
+          INPUT_CODIGO_ANDROID: ${{ inputs.codigo_android }}
+        run: |
+          versao="$INPUT_VERSAO"
+          if [[ -z "$versao" ]]; then
+            versao="$(sed -n 's/^  bundleVersion: //p' ProjectSettings/ProjectSettings.asset | tr -d '\r')"
+          fi
+          if [[ ! "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Versão inválida: $versao"
+            exit 1
+          fi
+          codigo="$INPUT_CODIGO_ANDROID"
+          if [[ -z "$codigo" ]]; then
+            codigo="$(sed -n 's/^  AndroidBundleVersionCode: //p' ProjectSettings/ProjectSettings.asset | tr -d '\r')"
+          fi
+          if [[ ! "$codigo" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Android versionCode inválido: $codigo"
+            exit 1
+          fi
+          printf 'versao=%s\ncodigo_android=%s\n' "$versao" "$codigo" >> "$GITHUB_OUTPUT"
+          echo "Versão $versao (Android versionCode $codigo)"
+
+      - name: Conferir assinatura Android
+        if: matrix.platform == 'Android'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_ALIAS_PASSWORD: ${{ secrets.ANDROID_KEY_ALIAS_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD$ANDROID_KEY_ALIAS$ANDROID_KEY_ALIAS_PASSWORD" ]]; then
+            echo "::warning::Secrets da keystore Android ausentes; o APK será assinado com debug e não serve para release."
+          elif [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_ALIAS_PASSWORD" ]]; then
+            echo "::error::Configure todos os secrets Android: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_ALIAS_PASSWORD."
+            exit 1
+          fi
 
       - name: Restaurar cache de shaders da Unity
         id: shader_cache
@@ -241,7 +293,14 @@ jobs:
                 matrix.platform == 'Linux' && '-nographics -crash-report-folder /github/workspace/Library/CostaCI/Crashes' ||
                 matrix.platform == 'Xbox' && '-crash-report-folder C:/github/workspace/Library/CostaCI/Crashes' ||
                 '-nographics -logFile /github/workspace/Library/CostaCI/Editor.log -crash-report-folder /github/workspace/Library/CostaCI/Crashes' }}
-          versioning: None
+          versioning: Custom
+          version: ${{ steps.version.outputs.versao }}
+          androidVersionCode: ${{ steps.version.outputs.codigo_android }}
+          androidKeystoreName: ${{ matrix.platform == 'Android' && secrets.ANDROID_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
+          androidKeystoreBase64: ${{ matrix.platform == 'Android' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          androidKeystorePass: ${{ matrix.platform == 'Android' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          androidKeyaliasName: ${{ matrix.platform == 'Android' && secrets.ANDROID_KEY_ALIAS || '' }}
+          androidKeyaliasPass: ${{ matrix.platform == 'Android' && secrets.ANDROID_KEY_ALIAS_PASSWORD || '' }}
 
       - name: Salvar cache de shaders depois de compilar
         if: steps.unity_build.outcome == 'success' && steps.shader_cache.outputs.cache-hit != 'true' && hashFiles('Library/ShaderCache/**') != ''

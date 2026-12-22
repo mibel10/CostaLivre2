@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -51,10 +52,27 @@ namespace CostaLivre.Editor
             bool previousPrivateNetworkClientServer = PlayerSettings.WSA.GetCapability(PlayerSettings.WSACapability.PrivateNetworkClientServer);
             WSAUWPBuildType previousUwpBuildType = EditorUserBuildSettings.wsaUWPBuildType;
             string previousWsaArchitecture = EditorUserBuildSettings.wsaArchitecture;
+            string previousVersion = PlayerSettings.bundleVersion;
+            bool versaoAlterada = false;
 
             var savedProps = new List<(SerializedObject Obj, string PropName, int IntValue, bool BoolValue, bool IsBool)>();
             try
             {
+                string versao = Environment.GetEnvironmentVariable("COSTA_BUILD_VERSION");
+                if (string.IsNullOrWhiteSpace(versao))
+                    versao = Environment.GetEnvironmentVariable("VERSION");
+                if (!string.IsNullOrWhiteSpace(versao))
+                {
+                    versao = versao.Trim();
+                    if (versao != "none" && !Regex.IsMatch(versao, @"^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$"))
+                        throw new InvalidOperationException($"Versão de build inválida: {versao}");
+                    if (versao != "none")
+                    {
+                        PlayerSettings.bundleVersion = versao;
+                        versaoAlterada = true;
+                    }
+                }
+
                 if (EditorUserBuildSettings.activeBuildTarget != target)
                 {
                     bool switched = EditorUserBuildSettings.SwitchActiveBuildTarget(NamedBuildTarget.WindowsStoreApps, target);
@@ -184,6 +202,8 @@ namespace CostaLivre.Editor
 
                 try
                 {
+                    if (versaoAlterada)
+                        PlayerSettings.bundleVersion = previousVersion;
                     PlayerSettings.SetScriptingBackend(NamedBuildTarget.WindowsStoreApps, previousBackend);
                     PlayerSettings.WSA.packageName = previousPackageName;
                     PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.InternetClient, previousInternetClient);

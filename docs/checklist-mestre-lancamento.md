@@ -34,8 +34,9 @@ Regra: só marcar como concluído o que foi observado **na build real** da plata
 
 ### Pacote, distribuição e operação
 
-- [ ] Configurar `companyName`, versão `1.0.0`, versionamento e `AndroidBundleVersionCode`.
-- [ ] Criar e guardar com backup a **keystore de release**; gerar APK ARM64/IL2CPP assinado (sem Play Store, não é necessário AAB).
+- [x] Configurar `companyName` (`Costa Livre`), versão `1.0.0`, versionamento no CI (`versao`/`codigo_android` e `versioning: Custom`) e `AndroidBundleVersionCode` (`10000`). [Detalhes](configuracao-release.md).
+- [x] Preparar suporte a keystore de release no `CostaPlatformBuild` e no CI por secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_ALIAS_PASSWORD`).
+- [ ] Criar e guardar com backup a **keystore de release**, cadastrar os secrets e gerar APK ARM64/IL2CPP assinado (sem Play Store, não é necessário AAB). Passos em [configuracao-release.md](configuracao-release.md).
 - [ ] Estender o publicador para entregar Windows, Linux, APK e APPX no mesmo GitHub Release, com SHA-256 e notas.
 - [ ] Decidir o canal Xbox sem custo **até 10/01**: Dev Mode comunitário ou adiamento transparente se a distribuição a jogadores finais não for viável.
 - [ ] Preparar mitigação do SmartScreen no Windows: SHA-256 publicado, instruções claras e, se o projeto for aberto, avaliar SignPath Foundation.

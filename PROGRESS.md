@@ -1,5 +1,12 @@
 # PROGRESS — Costa Livre 2
 
+## 22/12 — Configuração de release (sem build)
+
+- `companyName` alterado para `Costa Livre`, `bundleVersion` para `1.0.0` e `AndroidBundleVersionCode` para `10000`; pacote `com.costalivre2.game`, ARM64 e IL2CPP preservados.
+- CI aceita `versao` e `codigo_android`, usa `versioning: Custom` do GameCI e tem secrets opcionais de keystore Android (falha se apenas alguns forem configurados; avisa e usa debug se nenhum). `CostaPlatformBuild` e `CostaUwpBuild` aceitam `COSTA_BUILD_VERSION`/`VERSION`; o Android aceita `COSTA_ANDROID_VERSION_CODE` e as variáveis `COSTA_ANDROID_KEYSTORE_*`/`KEYALIAS_*` localmente.
+- `.gitignore` cobre keystores e certificados. Instruções em [configuracao-release.md](docs/configuracao-release.md). Keystore real, secrets e builds das quatro plataformas seguem pendentes; nenhuma build disparada.
+- Atenção: a troca de `companyName` muda o `persistentDataPath` no Windows/Linux; saves antigos de `DefaultCompany` precisam ser copiados para a nova pasta.
+
 ## 22/12 — Fase 0: marcas visíveis e checklist mestre
 
 - Textos visíveis renomeados: `Antutu` → `Vértice`; `Vice City`/`Vice` → `Costa Rosa`, com `Rosa Nights`, `Rosa Palms Inn` e `Varanda Rosa`; `Leonida Wildlife`/métodos internos → `Costa Wildlife`/`Coastal`. IDs e chaves de save (`antutu`, `vice`, `dealer_antutu`, `club_vice` etc.) preservados; nomes de classes/ferramentas internas antigas permanecem onde não aparecem ao jogador.

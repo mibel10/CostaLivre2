@@ -3939,6 +3939,7 @@ namespace CostaLivre
                     return;
             }
             bool pendingVehicleSync = false;
+            bool evacuouVeiculoSolo = false;
             if (car?.FuelBurning == true)
                 ShowWorldNotice(L("Car on fire! Get out.", "Carro pegando fogo! Saia do veículo."));
             if (!session.Online)
@@ -3963,13 +3964,15 @@ namespace CostaLivre
                             car = null;
                             Vector3 safeExit = wreckedCar.SaidaDeEmergencia(harborJob
                                 ? HarborBlockout.Spawn : CostaCity.CitySpawn + Vector3.left * 2.8f);
-                            player.enabled = true;
+                            player.enabled = false;
                             player.transform.position = safeExit;
                             vehicleMotion.Clear();
                             playerModel.gameObject.SetActive(true);
                             arsenal.SetVisible(true);
                             ResetFootMotion();
                             ApplyVehiclePresentation();
+                            evacuouVeiculoSolo = true;
+                            aimingPose = false;
                             grounded = true;
                             verticalSpeed = -2.3f;
                             encounter.TakeDamage(CostaDanoVeicular.DanoAoEvacuar(encounter.Health));
@@ -3993,8 +3996,15 @@ namespace CostaLivre
             }
             // O atropelamento e a explosão podem zerar a vida sem contrato ativo.
             // Resolva antes do pagamento de serviços e das interações deste quadro.
-            if (InterromperPorDanoSolo(pendingVehicleSync))
+            if (InterromperPorDanoSolo(pendingVehicleSync || evacuouVeiculoSolo))
                 return;
+            if (evacuouVeiculoSolo)
+            {
+                // A ação que freava/atirava dentro do carro não vira comando a pé.
+                Physics.SyncTransforms();
+                PositionCamera(false, true);
+                return;
+            }
             bool mochila = (car == null || car.IsBike) && (CurrentBag.Count > 0 || state == RunState.Escape
                 || !session.Online && encounter.CarryingLoot || session.Online && session.LevandoCaixa ||
                 sideJobs?.LevandoEncomenda == true);
@@ -5087,7 +5097,7 @@ namespace CostaLivre
                 if (session.ChaosRule == CostaChaosRule.BouncyCars && car.Root.position.y > .14f)
                     return true;
                 int preferredSide = session.Online && session.Local?.seatIndex == 1 ? 1 : -1;
-                if (car.TryBestExit(preferredSide, out int side, out Vector3 exit))
+                if (EscolherSaidaDoCarro(preferredSide, out int side, out Vector3 exit))
                 {
                     if (session.Online)
                     {
@@ -8429,7 +8439,7 @@ namespace CostaLivre
             if (car != null)
             {
                 string sair = toque || controle ? use : bindings.NameByKey("Vehicle");
-                return textoConducao.Acao(sair, L("Exit", "Sair"));
+                return DicaDeSairDoCarro(sair);
             }
             if (!session.Online && encounter.Active)
             {

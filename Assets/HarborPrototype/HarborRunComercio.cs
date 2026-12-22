@@ -178,10 +178,15 @@ namespace CostaLivre
             else
             {
                 GUI.enabled = enabled && nivel < 3 && CurrentCash >= CostaComercio.Custo(conta, local);
-                if (CostaUi.Button(new Rect(22, 143, 270, 42), L($"Upgrade ${CostaComercio.Custo(conta, local)}", $"Melhorar ${CostaComercio.Custo(conta, local)}"), serviceButton))
+                string melhoria = nivel >= 3 ? L("Max level reached", "Nível máximo atingido") :
+                    L($"Upgrade ${CostaComercio.Custo(conta, local)}", $"Melhorar ${CostaComercio.Custo(conta, local)}");
+                if (CostaUi.Button(new Rect(22, 143, 270, 42), melhoria, serviceButton))
                     acao = 1;
-                GUI.enabled = enabled && agora >= conta.proximoAtendimento;
-                string atendimento = agora >= conta.proximoAtendimento ? L("Serve customers", "Atender clientes") : $"⏱ {conta.proximoAtendimento - agora}s";
+                bool atendimentoPronto = agora >= conta.proximoAtendimento;
+                GUI.enabled = enabled && atendimentoPronto;
+                string atendimento = atendimentoPronto ? L("Serve customers", "Atender clientes") :
+                    L($"Next customers in {conta.proximoAtendimento - agora}s",
+                        $"Próximos clientes em {conta.proximoAtendimento - agora}s");
                 if (CostaUi.Button(new Rect(314, 143, 270, 42), atendimento, serviceButton))
                     acao = 2;
             }

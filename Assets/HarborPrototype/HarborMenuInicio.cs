@@ -36,6 +36,12 @@ namespace CostaLivre
         private readonly Texture2D[] previasDosSlots = new Texture2D[CostaSlots.Quantidade];
         private readonly string[] resumosDosSlots = new string[CostaSlots.Quantidade];
         private readonly CostaCheckpoint[] pontosDosSlots = new CostaCheckpoint[CostaSlots.Quantidade];
+        private readonly (CostaSlots.Retomada Modo, long Utc)[] retomadasDosSlots =
+            new (CostaSlots.Retomada Modo, long Utc)[CostaSlots.Quantidade];
+        private readonly string[] etiquetasDosSlots = new string[CostaSlots.Quantidade];
+        private long minutoDasEtiquetasDosSlots = -1;
+        private bool idiomaDasEtiquetasDosSlots;
+        private GUIStyle detalheDosSlots;
         private readonly float[] brilhosDaCapa = new float[7];
         private readonly bool[] slotsDisponiveis = new bool[CostaSlots.Quantidade];
         private Func<int, bool> trocarSlot;
@@ -618,7 +624,9 @@ namespace CostaLivre
                 resumosDosSlots[i] = disponivel ? CostaSlots.Resumir(conta, campanhaDosSlots)
                     : incerto ? L("Read interrupted · save kept", "Leitura interrompida · save preservado")
                     : L("Could not read this save", "Não foi possível ler esta partida");
-                var ponto = conta != null && disponivel ? CostaSlots.Continuacao(conta).Ponto : null;
+                var retomada = conta != null && disponivel ? CostaSlots.Continuacao(conta) : default;
+                var ponto = retomada.Ponto;
+                retomadasDosSlots[i] = (retomada.Modo, retomada.Utc);
                 // Reaproveita a prévia quando o checkpoint é o mesmo; relê só na troca.
                 if (!ReferenceEquals(ponto, pontosDosSlots[i]) || previasDosSlots[i] == null)
                 {
@@ -628,9 +636,31 @@ namespace CostaLivre
                 }
                 pontosDosSlots[i] = ponto;
             }
+            minutoDasEtiquetasDosSlots = -1;
             avisoDosSlots = "";
             origemDosSlots = page;
             OpenPage(ScreenPage.Saves);
+        }
+
+        private void AtualizarEtiquetasDasPartidas()
+        {
+            long agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (minutoDasEtiquetasDosSlots == agora / 60 && idiomaDasEtiquetasDosSlots == Portuguese) return;
+            minutoDasEtiquetasDosSlots = agora / 60;
+            idiomaDasEtiquetasDosSlots = Portuguese;
+            for (int i = 0; i < etiquetasDosSlots.Length; i++)
+            {
+                var (modo, gravado) = retomadasDosSlots[i];
+                string nome = modo switch
+                {
+                    CostaSlots.Retomada.Campanha => L("Campaign", "Campanha"),
+                    CostaSlots.Retomada.Livre => L("Free roam", "Modo livre"),
+                    CostaSlots.Retomada.Frete => L("Last delivery", "Último frete"),
+                    _ => "",
+                };
+                etiquetasDosSlots[i] = nome.Length != 0 && gravado > 0 && gravado <= agora
+                    ? nome + " · " + CostaSlots.TempoDesdeGravacao(gravado, agora) : nome;
+            }
         }
 
         private void DesenharSlots(float x, float top, float altura)
@@ -640,6 +670,7 @@ namespace CostaLivre
             Text(new Rect(x, top, width, 62), L("Saved games", "Partidas salvas"), headline, Paper);
             bool selecaoIncerta = CostaSlots.SelecaoInsegura;
             bool recuperarSelecao = CostaSlots.SelecaoCorrompida;
+            AtualizarEtiquetasDasPartidas();
             for (int i = 0; i < CostaSlots.Quantidade; i++)
             {
                 float y = top + 69 + i * 76;
@@ -657,10 +688,18 @@ namespace CostaLivre
                 string titulo = reler ? L($"Slot {i + 1:00} · Provisional", $"Espaço {i + 1:00} · Provisório")
                     : atual ? L($"Slot {i + 1:00} · Active", $"Espaço {i + 1:00} · Ativo")
                     : L($"Slot {i + 1:00}", $"Espaço {i + 1:00}");
-                Text(new Rect(textoX, y + 6, width - (textoX - x) - 154, 28), titulo, subhead, Paper);
                 float disponivel = width - (textoX - x) - 154;
-                Text(new Rect(textoX, y + 33, disponivel, 27),
+                bool temEtiqueta = !reler && disponivel >= 155f && !string.IsNullOrEmpty(etiquetasDosSlots[i]);
+                Text(new Rect(textoX, y + (temEtiqueta ? 3f : 6f), disponivel, temEtiqueta ? 25f : 28f), titulo, subhead, Paper);
+                Text(new Rect(textoX, y + (temEtiqueta ? 28f : 33f), disponivel, temEtiqueta ? 19f : 27f),
                     AjustarLinha(resumosDosSlots[i], label, disponivel), label, Grey);
+                if (temEtiqueta)
+                {
+                    detalheDosSlots ??= Style(MenuXbox ? 15 : 13, FontStyle.Normal);
+                    Text(new Rect(textoX, y + 47, disponivel, 17),
+                        AjustarLinha(etiquetasDosSlots[i], detalheDosSlots, disponivel), detalheDosSlots,
+                        CostaTvSettings.ContrasteNaTv ? Color.white : VerdeDaCapa);
+                }
                 if (!slotsDisponiveis[i] && !atual)
                     continue;
                 bool reabrir = atual && !slotsDisponiveis[i];

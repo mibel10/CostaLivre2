@@ -187,12 +187,10 @@ namespace CostaLivre
                 art.FaixaDePedestres(CostaOrlaPorto.FaixaPortoX,29f + i*.98f,1.90f,.48f,LinenSign,ordem);
                 art.FaixaDePedestres(18f + i*1.04f,CostaOrlaPorto.FaixaLesteZ,.5f,1.68f,LinenSign,ordem);
             }
-            for (int j = 0; j < 3; j++)
+            for (int j = 0; j < CostaAvisoDeFaixa.Total; j++)
             {
-                float x = j == 2 ? 23.64f : 12.42f;
-                float z = j == 0 ? 23.41f : CostaOrlaPorto.FaixaLesteZ;
-                if (j == 0) x = CostaOrlaPorto.FaixaPortoX;
-                art.BatchDecoration(new(x,.106f,z),new(1.01f,.012f,.87f),Brass);
+                var p = CostaAvisoDeFaixa.Ponto(j, CostaOrlaPorto.FaixaPortoX, CostaOrlaPorto.FaixaLesteZ);
+                art.BatchDecoration(new(p.x,.106f,p.z),new(1.01f,.012f,.87f),Brass);
             }
             // Faixas de azulejo em duas cores: do vão norte até o mercado.
             for (int i = 0; i < 8; i++)

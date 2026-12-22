@@ -1641,6 +1641,14 @@ namespace CostaLivre
             return -1;
         }
 
+        internal bool VerdeEmTempoDaOrla()
+        {
+            if (!localPopulation || !semaforoOrla.activeInHierarchy) return false;
+            float fase = FasePedestre(CostaVidaDaOrla.IndiceSinal, HoraDosSinais);
+            return CostaAvisoDeFaixa.PodeAnunciar(CostaFluxoViario.Pedestre(fase),
+                CostaFluxoViario.Pedestre(fase + CostaAvisoDeFaixa.MargemVerde));
+        }
+
         private static float FasePedestre(int index, float hour) =>
             CostaFluxoViario.Fase(index, HarborDaylight.CycleSecondsFromHour(hour));
 

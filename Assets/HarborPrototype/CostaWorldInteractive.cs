@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
@@ -43,6 +44,8 @@ namespace CostaLivre
         private readonly int[] cityRep = new int[4];
         private int collectiblesFound;
         private const int TotalCollectibles = 12;
+        private ((string Rotulo, string Tecla, int Hora, int PrecoBase, int Preco,
+            bool Fechado, bool Pt, CultureInfo Cultura) Chave, string Texto) avisoAtual, avisoAnterior;
 
         internal int CollectiblesFound => collectiblesFound;
         internal int CollectiblesTotal => TotalCollectibles;
@@ -457,12 +460,33 @@ namespace CostaLivre
         {
             if (node == null)
                 return "";
-            if (!IsOpen(node, hour))
-                return L($"{node.TitleEn} (Opens {node.OpenHour:00}:00)", $"{node.TitlePt} (Abre às {node.OpenHour:00}:00)");
-            string rotulo = L(node.ActionEn, node.ActionPt);
-            if (node.PrecoBase > 0 && preco > 0 && preco != node.PrecoBase)
-                rotulo = rotulo.Replace($"${node.PrecoBase}", $"${preco}");
-            return $"{useKey} {rotulo}";
+            // Hora e preço são consultados sempre. Só a formatação do aviso é
+            // reaproveitada: IMGUI pode pedir o mesmo texto várias vezes por quadro.
+            bool fechado = !IsOpen(node, hour);
+            bool pt = Portuguese;
+            string rotulo = fechado ? (pt ? node.TitlePt : node.TitleEn) : (pt ? node.ActionPt : node.ActionEn);
+            int precoBase = !fechado && node.PrecoBase > 0 && preco > 0 && preco != node.PrecoBase ? node.PrecoBase : 0;
+            var chave = (rotulo, fechado ? null : useKey, fechado ? node.OpenHour : 0, precoBase,
+                precoBase != 0 ? preco : 0, fechado, pt, fechado || precoBase != 0 ? CultureInfo.CurrentCulture : null);
+            if (avisoAtual.Texto != null && avisoAtual.Chave == chave) return avisoAtual.Texto;
+            if (avisoAnterior.Texto != null && avisoAnterior.Chave == chave)
+            {
+                (avisoAtual, avisoAnterior) = (avisoAnterior, avisoAtual);
+                return avisoAtual.Texto;
+            }
+
+            string texto;
+            if (fechado)
+                texto = pt ? $"{rotulo} (Abre às {node.OpenHour:00}:00)" : $"{rotulo} (Opens {node.OpenHour:00}:00)";
+            else
+            {
+                if (precoBase != 0)
+                    rotulo = rotulo.Replace($"${precoBase}", $"${preco}");
+                texto = $"{useKey} {rotulo}";
+            }
+            avisoAnterior = avisoAtual;
+            avisoAtual = (chave, texto);
+            return texto;
         }
     }
 }

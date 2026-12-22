@@ -175,10 +175,11 @@ namespace CostaLivre
             if (!worldActive || hora == horaDaDirecao) return;
             float angulo = (hora - 6f) * (Mathf.PI / 12f);
             float altura = Mathf.Sin(angulo);
-            MoverSol(hora, CostaLuzDaRua.Direcao(angulo, altura), altura);
+            float cosseno = Mathf.Cos(angulo);
+            MoverSol(hora, CostaLuzDaRua.DirecaoPeloCosseno(cosseno, altura), altura, cosseno);
         }
 
-        private void MoverSol(float hora, Vector3 direcao, float altura)
+        private void MoverSol(float hora, Vector3 direcao, float altura, float cosseno)
         {
             if (hora == horaDaDirecao) return;
             horaDaDirecao = hora;
@@ -194,7 +195,6 @@ namespace CostaLivre
                 // Não escalonar o deslocamento como a atualização lenta da paleta.
                 if (skybox.HasProperty(DerivaDoCeu))
                 {
-                    float cosseno = Mathf.Cos((hora - 6f) * (Mathf.PI / 12f));
                     var deriva = CostaClimaVisual.DerivaDoCeu(altura, cosseno);
                     skybox.SetVector(DerivaDoCeu,
                         new Vector4(deriva.BaixaX, deriva.BaixaZ, deriva.AltaX, deriva.AltaZ));
@@ -241,7 +241,8 @@ namespace CostaLivre
             ultimoHaloRegional = haloRegional;
             float time = Mathf.Repeat(hour.Value, 24f);
             float azul = HoraAzul(time) * caladoBlend * (1f - weather.Rain * .32f);
-            Shader.SetGlobalFloat(JanelaNoite, CityNight(time));
+            float noite = CityNight(time);
+            Shader.SetGlobalFloat(JanelaNoite, noite);
             // O mesmo relógio do mundo, inclusive em duas vistas e online.
             // Horas após meia-noite seguem a noite anterior sem salto.
             Shader.SetGlobalFloat(HoraDasJanelas, time < 12f ? time + 24f : time);
@@ -250,8 +251,9 @@ namespace CostaLivre
             float skyLight = SmoothRange(-0.27f, 0.34f, height);
             float sunset = SmoothRange(-0.28f, 0.05f, height) * (1f - SmoothRange(0.07f, 0.62f, height));
             float moonlight = SmoothRange(0.01f, 0.36f, -height);
-            Vector3 direcao = CostaLuzDaRua.Direcao(angle, height);
-            MoverSol(time, direcao, height);
+            float cosseno = Mathf.Cos(angle);
+            Vector3 direcao = CostaLuzDaRua.DirecaoPeloCosseno(cosseno, height);
+            MoverSol(time, direcao, height, cosseno);
             var dourada = CostaClimaVisual.HorasDouradas(height, direcao.x, weather.Clouds);
             Color solDaRua = Color.Lerp(new Color(1f, .946f, .856f), new Color(1f, .62f, .38f), sunset);
             solDaRua = Color.Lerp(solDaRua, new Color(1f, .76f, .56f), dourada.Aurora * .58f) * regionSun;
@@ -307,13 +309,13 @@ namespace CostaLivre
             horizonteDifuso = Color.Lerp(horizonteDifuso, vaporDaOrla, aposChuva * .18f);
             // O solo molhado devolve o âmbar da rua à faixa baixa das nuvens,
             // sem colorir o zênite azul ou alterar a exposição de todos os objetos.
-            float halo = CostaClimaVisual.HaloUrbano(CityNight(time), weather.Clouds, weather.Wet, weather.Flash);
+            float halo = CostaClimaVisual.HaloUrbano(noite, weather.Clouds, weather.Wet, weather.Flash);
             Color faixaDaCidade = haloRegional * regionSun;
             haze = Color.Lerp(haze, faixaDaCidade, halo * .48f);
             horizonteDifuso = Color.Lerp(horizonteDifuso,
                 faixaDaCidade, halo * .36f);
             var ambiente = CostaLuzDaRua.Indireta(ceuDifuso, horizonteDifuso, solDaRua, skyLight, sunset,
-                weather.Clouds, Mathf.Max(weather.Wet, weather.Rain), CityNight(time), nightBoost, halo, reboteRegional);
+                weather.Clouds, Mathf.Max(weather.Wet, weather.Rain), noite, nightBoost, halo, reboteRegional);
             RenderSettings.ambientSkyColor = ambiente.Ceu;
             RenderSettings.ambientEquatorColor = ambiente.Parede;
             RenderSettings.ambientGroundColor = ambiente.Solo;

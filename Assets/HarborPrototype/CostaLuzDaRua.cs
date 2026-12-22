@@ -7,7 +7,10 @@ namespace CostaLivre
     internal static class CostaLuzDaRua
     {
         internal static Vector3 Direcao(float angulo, float altura) =>
-            new Vector3(-Mathf.Cos(angulo), altura * .92f, .36f).normalized;
+            DirecaoPeloCosseno(Mathf.Cos(angulo), altura);
+
+        internal static Vector3 DirecaoPeloCosseno(float cosseno, float altura) =>
+            new Vector3(-cosseno, altura * .92f, .36f).normalized;
 
         internal static (float Pitch, float Yaw) Orientacao(Vector3 direcao, float altura)
         {

@@ -127,8 +127,10 @@ namespace CostaLivre
             for (int i=0;i<5;i++)
             {
                 float t = i * (Mathf.PI * .4f);
-                art.TravessaLitoral(p+Vector3.up*2.69f,
-                    p+new Vector3(1.4f*Mathf.Cos(t),2.25f,1.4f*Mathf.Sin(t)),.06f,.032f,LinenSign);
+                // A costura acompanha um vinco do tecido em vez de flutuar acima do topo.
+                Vector3 eixo = new(Mathf.Cos(t), 0, Mathf.Sin(t));
+                art.TravessaLitoral(p + eixo * .174f + Vector3.up * 2.648f,
+                    p + eixo * 1.404f + Vector3.up * 2.248f, .06f, .032f, LinenSign);
             }
         }
     }

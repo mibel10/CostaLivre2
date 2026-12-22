@@ -99,6 +99,7 @@ namespace CostaLivre
                     new(.062f,.049f,.111f), acento, Acabamento.Rubber);
             }
             art.Sign("CALIBRAÇÃO / FERRAMENTAS", bancada+new Vector3(-.368f,2.25f,0),.098f,LinenSign,270f);
+            art.Sign("VISTORIA", bancada+new Vector3(.31f,1.45f,1.02f),.105f,LinenSign,270f);
             art.BatchDecoration(bancada+new Vector3(.05f,1.20f,1.02f),new(.51f,.24f,.43f),LatãoDosInteriores,Acabamento.Metal);
             art.BatchDecoration(centro+new Vector3(-5.48f,.070f,0.0f),
                 new(.06f,.013f,3.50f),acento);

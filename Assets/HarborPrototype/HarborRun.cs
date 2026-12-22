@@ -3825,6 +3825,7 @@ namespace CostaLivre
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && UsarShowroomUltra()) return;
+            if (interaction && UsarVistoria()) return;
             if (interaction && CanOpenWorkshop())
             {
                 OpenWorkshop();
@@ -8123,6 +8124,8 @@ namespace CostaLivre
             if (achado24.Length != 0) return achado24;
             string passarela = DicaPassarela(position, use);
             if (passarela.Length > 0) return passarela;
+            string vistoria = DicaVistoria(position, use);
+            if (vistoria.Length > 0) return vistoria;
             string guardaChuva = DicaGuardaChuva(position, use);
             if (guardaChuva.Length > 0) return guardaChuva;
             string luneta = DicaLuneta(position, use);

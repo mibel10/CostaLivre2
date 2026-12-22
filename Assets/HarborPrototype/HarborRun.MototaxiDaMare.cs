@@ -47,7 +47,9 @@ namespace CostaLivre
                 contaDoMototaxi = jobs?.Account;
             }
             if (!mototaxiDaMare.Ativo) return;
-            if ((inMenu && pauseMenu) || photoActive || pausedForFocus || aplicativoSuspenso) return;
+            // Consultar o mapa no meio da corrida só pausa a rota.
+            if ((inMenu && pauseMenu) || photoActive || pausedForFocus || aplicativoSuspenso ||
+                overlay == FieldOverlay.Map) return;
             if (!ContextoDoMototaxi || !MotoValida || car != motoDoTrabalho ||
                 (PosicaoDoMototaxi - PontoInicialDoMototaxi).sqrMagnitude > 112f * 112f)
             {

@@ -270,15 +270,7 @@ namespace CostaLivre
             if (selectedPart == Part.Color)
                 GUI.Label(new Rect(215, 379, 385, 23), L("Stock paint is always available.", "A pintura de fábrica sempre está disponível."));
             else
-            {
-                var antes = vehicle.WorkshopPerformance(old);
-                var depois = vehicle.WorkshopPerformance(next);
-                GUI.Label(new Rect(215, 347, 385, 18), L("Dry road · no damage or nitro", "Piso seco · sem dano nem nitro"));
-                GUI.Label(new Rect(215, 365, 195, 19), $"{L("Speed","Velocidade")} {antes.Kmh:0} → {depois.Kmh:0} km/h");
-                GUI.Label(new Rect(411, 365, 189, 19), $"{L("Launch","Saída")} {antes.Accel:0.0} → {depois.Accel:0.0} m/s²");
-                GUI.Label(new Rect(215, 384, 195, 18), $"{L("Braking","Frenagem")} {antes.Brake:0.0} → {depois.Brake:0.0} m/s²");
-                GUI.Label(new Rect(411, 384, 189, 18), $"{L("Corner","Curva")} {antes.Corner:0.0} → {depois.Corner:0.0} m/s²");
-            }
+                MostrarComparacaoOficina(vehicle, old, next);
 
             if (CostaUi.Button(new Rect(14, 409, 149, 34), workshopBank ? L("Bank account", "Conta bancária") :
                 L("Cash", "Dinheiro"), serviceButton, focusId: 0x3D2300))
@@ -334,6 +326,75 @@ namespace CostaLivre
                 BuyWorkshopExtra(vehicle, CostaBuildExtras.SetBulletproofTires(extras, true), CostaBuildExtras.BulletproofTiresPrice);
             GUI.enabled = enabled;
             EndServiceFrame();
+        }
+
+        private readonly string[] textosDaComparacaoOficina = new string[4];
+        private readonly int[] sentidoDaComparacaoOficina = new int[4];
+        private readonly int[] fonteDaComparacaoOficina = new int[4];
+        private readonly GUIContent medidaDaComparacaoOficina = new();
+        private (CostaVehicle veiculo, long atual, long previa, bool pt) chaveDaComparacaoOficina;
+        private GUIStyle textoComparacaoOficina;
+
+        private static (int Antes, int Depois, int Sentido) CompararMedidaOficina(float antes, float depois, bool inteiro)
+        {
+            int fator = inteiro ? 1 : 10;
+            int a = (int)System.Math.Round((double)antes * fator, System.MidpointRounding.AwayFromZero);
+            int b = (int)System.Math.Round((double)depois * fator, System.MidpointRounding.AwayFromZero);
+            // A seta e a tinta representam a mudança visível, não uma
+            // diferença menor que o mostrador consegue exibir.
+            return (a, b, b.CompareTo(a));
+        }
+
+        private void MostrarComparacaoOficina(CostaVehicle veiculo, long atual, long previa)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            textoComparacaoOficina ??= new GUIStyle(serviceButton)
+            {
+                alignment = TextAnchor.MiddleLeft, wordWrap = false, padding = new RectOffset(1, 1, 0, 0)
+            };
+            int fontePadrao = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 14 : 13;
+            var chave = (veiculo, atual, previa, Portuguese);
+            if (chaveDaComparacaoOficina != chave)
+            {
+                chaveDaComparacaoOficina = chave;
+                var antes = veiculo.WorkshopPerformance(atual);
+                var depois = atual == previa ? antes : veiculo.WorkshopPerformance(previa);
+                Guardar(0, L("Speed", "Velocidade"), antes.Kmh, depois.Kmh, "km/h", inteiro: true);
+                Guardar(1, L("Launch", "Arranque"), antes.Accel, depois.Accel, "m/s²");
+                Guardar(2, L("Brake", "Freio"), antes.Brake, depois.Brake, "m/s²");
+                Guardar(3, L("Corner", "Curva"), antes.Corner, depois.Corner, "m/s²");
+            }
+
+            bool contraste = CostaTvSettings.ContrasteNaTv;
+            textoComparacaoOficina.fontSize = 12;
+            textoComparacaoOficina.normal.textColor = contraste ? Color.white : HarborHud.Muted;
+            GUI.Label(new Rect(215, 346, 385, 18),
+                L("Current → Preview · Dry road, no damage/nitro", "Atual → Prévia · Piso seco, sem dano/nitro"),
+                textoComparacaoOficina);
+            for (int i = 0; i < textosDaComparacaoOficina.Length; i++)
+            {
+                int sentido = sentidoDaComparacaoOficina[i];
+                textoComparacaoOficina.fontSize = fonteDaComparacaoOficina[i];
+                textoComparacaoOficina.normal.textColor = contraste ? Color.white :
+                    sentido > 0 ? HarborHud.Foam : sentido < 0 ? HarborBlockout.Amber : HarborHud.Paper;
+                GUI.Label(new Rect(215f + (i % 2) * 195f, 365f + (i / 2) * 19f, 190f, 18f),
+                    textosDaComparacaoOficina[i], textoComparacaoOficina);
+            }
+
+            void Guardar(int i, string nome, float de, float para, string unidade, bool inteiro = false)
+            {
+                var valor = CompararMedidaOficina(de, para, inteiro);
+                sentidoDaComparacaoOficina[i] = valor.Sentido;
+                string Formatar(int n) => inteiro ? n.ToString() : (n / 10f).ToString("0.0");
+                string original = Formatar(valor.Antes);
+                textosDaComparacaoOficina[i] = valor.Sentido == 0 ? $"{nome}  {original} {unidade}" :
+                    $"{nome} {(valor.Sentido > 0 ? "↑" : "↓")}  {original} → {Formatar(valor.Depois)} {unidade}";
+                textoComparacaoOficina.fontSize = fontePadrao;
+                medidaDaComparacaoOficina.text = textosDaComparacaoOficina[i];
+                float necessario = Mathf.Max(1f, textoComparacaoOficina.CalcSize(medidaDaComparacaoOficina).x);
+                fonteDaComparacaoOficina[i] = Mathf.Clamp(Mathf.FloorToInt(fontePadrao * 187f / necessario),
+                    11, fontePadrao);
+            }
         }
 
         private void DrawWorkshopColors(Color original)

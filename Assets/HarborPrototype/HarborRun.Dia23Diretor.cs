@@ -212,6 +212,9 @@ namespace CostaLivre
                 if (!dedo.press.isPressed) continue;
                 int id = dedo.touchId.ReadValue();
                 Vector2 pos = dedo.position.ReadValue();
+                // Os dedos dos botões nunca viram um gesto de altura ao serem arrastados.
+                if (!diretor23 && AcaoNaFaixaFoto23(area, CostaTouch.ScreenPoint(dedo.startPosition.ReadValue())) >= 0)
+                    continue;
                 if (dedo.press.wasPressedThisFrame &&
                     !painel.Contains(new Vector2(pos.x, Screen.height - pos.y)) &&
                     pos.y < area.yMax - 130f && pos.y > area.yMin + 56f)
@@ -244,6 +247,52 @@ namespace CostaLivre
             return new Rect(p.x + 6f + i % 3 * w, p.y + 25f + i / 3 * 38f, w - 3f, 34f);
         }
 
+        private static Rect FaixaFoto23(Rect area)
+        {
+            float largura = Mathf.Min(448f, Mathf.Max(0f, area.width - 24f));
+            return new Rect(area.center.x - largura * .5f,
+                Screen.height - area.yMin - 48f, largura, 38f);
+        }
+
+        private static Rect BotaoDaFaixaFoto23(Rect faixa, int indice)
+        {
+            float largura = faixa.width * .25f;
+            return new Rect(faixa.x + largura * indice, faixa.y, Mathf.Max(0, largura - 4f), faixa.height);
+        }
+
+        private static int AcaoNaFaixaFoto23(Rect area, Vector2 pos)
+        {
+            Rect faixa = FaixaFoto23(area);
+            if (area.height < 180f || faixa.width < 184f || !faixa.Contains(pos)) return -1;
+            for (int i = 0; i < 4; i++)
+                if (BotaoDaFaixaFoto23(faixa, i).Contains(pos)) return i;
+            return -1;
+        }
+
+        private bool ExecutarAcaoFotoToque23(int indice)
+        {
+            if (!photoActive || diretor23 || lunetaAtiva || passeioNaRoda || photoFramePending ||
+                !IsSinglePlayer || aplicativoSuspenso || pausedForFocus || !Application.isFocused)
+                return false;
+            switch (indice)
+            {
+                case 0:
+                    if (photoOrbit)
+                        AvisarCaptura(L("Exit orbit to pick a new subject.", "Saia da órbita para escolher outro alvo."));
+                    else
+                    {
+                        Transform view = followCamera.transform;
+                        PickPhotoSubject(view.position, view.rotation);
+                    }
+                    break;
+                case 1: photoGrid = !photoGrid; break;
+                case 2: IniciarCapturaDiretor23(); break;
+                case 3: EndPhotoMode(); break;
+                default: return false;
+            }
+            return true;
+        }
+
         private bool ProcessarBotoesDiretorToque23()
         {
             if (!CostaTouch.Available || Touchscreen.current == null || photoFramePending) return false;
@@ -255,9 +304,13 @@ namespace CostaLivre
                 Vector2 pos = CostaTouch.ScreenPoint(dedo.position.ReadValue());
                 if (!diretor23)
                 {
-                    if (!BotaoAbrirDiretor23(area).Contains(pos)) continue;
-                    AlternarDiretor23();
-                    return true;
+                    if (BotaoAbrirDiretor23(area).Contains(pos))
+                    {
+                        AlternarDiretor23();
+                        return true;
+                    }
+                    if (ExecutarAcaoFotoToque23(AcaoNaFaixaFoto23(area, pos))) return true;
+                    continue;
                 }
                 for (int i = 0; i < 6; i++)
                 {
@@ -289,6 +342,16 @@ namespace CostaLivre
             if (CostaTouch.Available && !diretor23)
             {
                 GUI.Box(BotaoAbrirDiretor23(area), L("Director", "Diretor"));
+                Rect faixa = FaixaFoto23(area);
+                if (area.height >= 180f && faixa.width >= 184f)
+                    for (int i = 0; i < 4; i++)
+                        GUI.Box(BotaoDaFaixaFoto23(faixa, i), i switch
+                        {
+                            0 => L("Focus", "Foco"),
+                            1 => L("Grid", "Grade"),
+                            2 => L("Shot", "Foto"),
+                            _ => L("Exit", "Sair")
+                        });
                 return;
             }
             if (!diretor23) return;

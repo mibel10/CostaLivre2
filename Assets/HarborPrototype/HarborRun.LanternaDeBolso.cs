@@ -39,6 +39,7 @@ namespace CostaLivre
             {
                 ApagarLanternaDeBolso();
                 CloseOverlay();
+                ShowWorldNotice(L("Pocket flashlight off.", "Lanterna de bolso desligada."));
                 return;
             }
             if (!OrcamentoDaLanternaDeBolso) return;
@@ -65,10 +66,17 @@ namespace CostaLivre
             if (!lanternaDeBolsoLigada) return;
             float agora = Time.unscaledTime;
             float t = agora-ligouLanternaDeBolsoEm;
-            if (!ContextoDaLanternaDeBolso || t >= Bolso.Duracao ||
+            if (!ContextoDaLanternaDeBolso ||
                 !ReferenceEquals(contaDaLanternaDeBolso,jobs.Account) || CostaSlots.Atual != slotDaLanternaDeBolso)
             {
                 ApagarLanternaDeBolso();
+                return;
+            }
+            if (t >= Bolso.Duracao)
+            {
+                ApagarLanternaDeBolso();
+                if (overlay == FieldOverlay.None)
+                    ShowWorldNotice(L("Flashlight timed out. Turn it on in your backpack.", "Lanterna apagou pelo tempo. Religue pela mochila."));
                 return;
             }
             if (overlay != FieldOverlay.None || Sliding || rollClock > 0f || ParkourActive || !OrcamentoDaLanternaDeBolso)

@@ -598,16 +598,18 @@ namespace CostaLivre
             Rect area = Screen.safeArea;
             if (photoGrid)
                 DrawPhotoGrid(followCamera.pixelRect);
+            bool faixaToque = CostaTouch.Available && !diretor23 && area.height >= 180f && FaixaFoto23(area).width >= 184f;
             bool captureNoticeVisible = photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil;
             if (captureNoticeVisible)
-                GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - 47,
+                GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - (faixaToque ? 88 : 47),
                     Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
+            if (!photoOrbit && (faixaToque || photoHelp && !diretor23))
+                DrawPhotoTargetReticle(followCamera.pixelRect);
             if (!photoHelp || diretor23)
                 return;
-            if (!photoOrbit)
-                DrawPhotoTargetReticle(followCamera.pixelRect);
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             bool pad = CostaUi.MenuPad != null && (gamepad || Keyboard.current == null);
+            if (faixaToque && !pad) return; // Os atalhos de toque já são visíveis.
             string instructions = xbox
                 ? L("Sticks: move / look   LT / RT: height   RS: orbit   D-pad: speed / FOV\nY: depth of field   LB / RB: aperture   X: save photo   View: exit\nA: pick subject   LS: framing grid   Menu: help\nHold LB + RB and use D-pad ← / → to tilt; ↑ to level",
                     "Analógicos: mover / olhar   LT / RT: altura   RS: órbita   Direcional: velocidade / FOV\nY: desfoque   LB / RB: abertura   X: salvar foto   Exibir (View): sair\nA: escolher alvo   LS: grade   Menu: ajuda\nSegure LB + RB e use ← / → para inclinar; ↑ para nivelar")

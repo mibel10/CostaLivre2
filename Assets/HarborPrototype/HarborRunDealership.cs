@@ -395,7 +395,8 @@ namespace CostaLivre
                 if ((uint)i >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.ownedVehicles,i)) continue;
                 var carro = cars[i];
                 if (carro?.Root == null || !carro.Root.gameObject.activeInHierarchy || carro.Wrecked ||
-                    carro.FuelBurning || carro.AcrobaciaPendente || carro == RebocadoGuinchoRealSolo)
+                    carro.FuelBurning || carro.AcrobaciaPendente || carro == RebocadoGuinchoRealSolo ||
+                    VeiculoOcupadoPelaDupla(carro))
                     continue;
                 var estado = CostaLedger.EstadoDaFrota(jobs.Account,i);
                 Vector3 d = carro.Root.position-player.transform.position;
@@ -496,10 +497,12 @@ namespace CostaLivre
                 dealerMessage = L("Player 2 is driving this vehicle.", "O jogador 2 está dirigindo este veículo.");
                 return;
             }
-            if (enterAfter && (!vehicle.Customizable || vehicle.Wrecked || vehicle.FuelBurning))
+            if (vehicle.FuelBurning || enterAfter && (!vehicle.Customizable || vehicle.Wrecked))
             {
                 dealerMessage = vehicle.FuelBurning
-                    ? L("This vehicle is on fire. It cannot enter the workshop.", "O veículo está em chamas. Não pode entrar na oficina.")
+                    ? (enterAfter
+                        ? L("This vehicle is on fire. It cannot enter the workshop.", "O veículo está em chamas. Não pode entrar na oficina.")
+                        : L("This vehicle is on fire. You cannot collect it now.", "O veículo está em chamas. Não pode ser retirado agora."))
                     : L("This vehicle cannot enter the workshop.", "Este veículo não pode entrar na oficina.");
                 return;
             }

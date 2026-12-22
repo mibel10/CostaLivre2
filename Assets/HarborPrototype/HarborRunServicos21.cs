@@ -72,6 +72,7 @@ namespace CostaLivre
             int indice = CostaVehicle.IndiceServico21(CostaVehicle.Style.Ambulancia, session.Online);
             if ((uint)indice >= (uint)cars.Length || cars[indice] is not { } ambulancia ||
                 !ambulancia.Root.gameObject.activeInHierarchy || ambulancia.Wrecked || ambulancia.FuelBurning ||
+                !session.Online && VeiculoOcupadoPelaDupla(ambulancia) ||
                 ambulancia.Speed > 1f || !CostaServicos21.NaBaseDoHospital(ambulancia.Root.position) ||
                 (player.transform.position - ambulancia.Root.position).sqrMagnitude > 3.25f * 3.25f ||
                 session.Online && (!session.CarRelevant(indice) || session.Cars[indice].driver != 0))
@@ -148,9 +149,13 @@ namespace CostaLivre
             if (Servico21Ativo) return false;
             if (AmbulanciaDisponivel21() is { } emprestada)
             {
-                if (session.Online) session.Request("prof_ambulancia_pegar");
-                else if (BeginSoloBoarding(emprestada))
-                    ShowWorldNotice(L("Ambulance on loan · Start your shift here.", "Ambulância emprestada · Comece o plantão aqui."));
+                if (session.Online)
+                {
+                    session.Request("prof_ambulancia_pegar");
+                    return true;
+                }
+                if (!BeginSoloBoarding(emprestada)) return false;
+                ShowWorldNotice(L("Ambulance on loan · Start your shift here.", "Ambulância emprestada · Comece o plantão aqui."));
                 return true;
             }
             int tipo = Servico21NaBase();

@@ -62,8 +62,13 @@ namespace CostaLivre
                     ShowWorldNotice(L("Hill walk started · Visit the square", "Circuito do Morro iniciado · Vá até a praça"));
                     return true;
                 case Circuito.Resultado.Carimbou:
-                    ShowWorldNotice(L("Stop stamped!", "Parada carimbada!"));
+                {
+                    int proxima = circuitoDoMorro31.Proximo;
+                    string local = NomeMarcoCircuito31(proxima);
+                    ShowWorldNotice(L($"Stamped {proxima - 1}/{Circuito.Total} · Next: {local}",
+                        $"Carimbos {proxima - 1}/{Circuito.Total} · Próxima parada: {local}"));
                     return true;
+                }
                 case Circuito.Resultado.Cancelou:
                     ShowWorldNotice(L("Hill walk cancelled.", "Circuito do Morro cancelado."));
                     return true;

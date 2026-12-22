@@ -27,6 +27,7 @@ namespace CostaLivre
         private static readonly int[] workshopColors =
             { 0, 0xe8ebeb, 0x12151b, 0xda4538, 0xefb630, 0x167dd8, 0x159b82, 0x7e50ad };
         private bool workshopBank = true;
+        private bool mostrarInstaladoNaOficina;
         private float cameraOrbit;
         private float lastWorkshopHeading = float.NaN;
         private Part lastWorkshopPart;
@@ -58,6 +59,7 @@ namespace CostaLivre
                 return;
             }
             workshopMessage = "";
+            mostrarInstaladoNaOficina = false;
             workshopCategory = 0;
             selectedPart = Part.Color;
             selectedValue = CostaBuildTuning.Option(car.Build,selectedPart);
@@ -102,7 +104,8 @@ namespace CostaLivre
             cameraOrbit = Mathf.LerpAngle(cameraOrbit,heading,1-Mathf.Exp(-Time.unscaledDeltaTime*8));
             if (Mathf.Abs(Mathf.DeltaAngle(cameraOrbit,heading)) < .1f)
                 cameraOrbit = heading;
-            long build = CostaBuildTuning.Change(cars[workshopCar].Build,selectedPart,selectedValue);
+            long atual = cars[workshopCar].Build;
+            long build = BuildVisualDaOficina(atual, CostaBuildTuning.Change(atual, selectedPart, selectedValue));
             // A textura da GPU pode sumir ao retornar ao aplicativo, mesmo
             // sem mudar o carro, a peça ou a posição da câmera.
             bool recuperarImagem = workshopImage != null && !workshopImage.IsCreated();
@@ -223,11 +226,30 @@ namespace CostaLivre
             }
             if (workshopImage != null) { workshopImage.Release(); Destroy(workshopImage); }
             workshopCamera = null; workshopModel = null; workshopImage = null; workshopCar = -1;
+            mostrarInstaladoNaOficina = false;
+        }
+
+        private bool PodeCompararVisualDaOficina(long atual, long previa) =>
+            atual != previa && overlay == FieldOverlay.Workshop && IsSinglePlayer &&
+            CampanhaPrincipalPausada && secondPlayer == null && !trocandoSlot;
+
+        private bool MostraInstaladoNaOficina(long atual, long previa) =>
+            mostrarInstaladoNaOficina && PodeCompararVisualDaOficina(atual, previa);
+
+        private long BuildVisualDaOficina(long atual, long previa) =>
+            MostraInstaladoNaOficina(atual, previa) ? atual : previa;
+
+        private void AlternarVisualDaOficina(long atual, long previa)
+        {
+            if (!PodeCompararVisualDaOficina(atual, previa)) return;
+            mostrarInstaladoNaOficina = !mostrarInstaladoNaOficina;
+            CancelarConfirmacaoCompra();
         }
 
         private void SelecionarPecaOficina(CostaVehicle vehicle, Part part)
         {
             CancelarConfirmacaoCompra();
+            mostrarInstaladoNaOficina = false;
             selectedPart = part;
             selectedValue = CostaBuildTuning.Option(vehicle.Build, part);
         }
@@ -236,6 +258,7 @@ namespace CostaLivre
         {
             if (option == selectedValue) return;
             selectedValue = option;
+            mostrarInstaladoNaOficina = false;
             CancelarConfirmacaoCompra();
         }
 
@@ -263,7 +286,16 @@ namespace CostaLivre
                 }
             }
             if (workshopImage != null)
+            {
                 GUI.DrawTexture(new Rect(215, 89, 385, 188), workshopImage, ScaleMode.ScaleToFit);
+                long atual = vehicle.Build;
+                long previa = CostaBuildTuning.Change(atual, selectedPart, selectedValue);
+                if (PodeCompararVisualDaOficina(atual, previa) &&
+                    CostaUi.Button(new Rect(443, 242, 153, 31), MostraInstaladoNaOficina(atual, previa)
+                        ? L("Show preview", "Ver prévia") : L("Show installed", "Ver instalado"),
+                        serviceButton, focusId: 0x3D2203))
+                    AlternarVisualDaOficina(atual, previa);
+            }
             int linha = 0;
             foreach (Part part in workshopParts[workshopCategory])
             {
@@ -275,7 +307,10 @@ namespace CostaLivre
                     focusId: 0x3D2100 + (int)part) && part != selectedPart)
                     SelecionarPecaOficina(vehicle, part);
             }
-            GUI.Label(new Rect(215, 278, 385, 24), WorkshopLabel(selectedPart) + " · " + VariantName());
+            bool imagemInstalada = workshopImage != null && MostraInstaladoNaOficina(vehicle.Build,
+                CostaBuildTuning.Change(vehicle.Build, selectedPart, selectedValue));
+            GUI.Label(new Rect(215, 278, 385, 24), WorkshopLabel(selectedPart) + " · " +
+                (imagemInstalada ? L("Installed view", "Visual instalado") : VariantName()));
             if (selectedPart == Part.Color)
                 DrawWorkshopColors(vehicle.OriginalPaint);
             else
@@ -303,9 +338,10 @@ namespace CostaLivre
             }
             int preco = PrecoDaOficina(selectedPart, selectedValue);
             bool liberada = session.Online || CostaSession.CanTune(old, selectedPart, selectedValue, jobs.Account);
+            bool verInstalado = MostraInstaladoNaOficina(old, next);
             bool confirmar = CompraAguardando(CompraImportante.Oficina, workshopCar, next, workshopBank, preco);
-            GUI.enabled = enabled && old != next && liberada;
-            string acao = old == next ? L("Installed", "Instalado") : !liberada ? L("Previous tier first", "Instale o nível anterior") :
+            GUI.enabled = enabled && old != next && liberada && !verInstalado;
+            string acao = old == next ? L("Installed", "Instalado") : verInstalado ? L("Viewing installed", "Vendo instalado") : !liberada ? L("Previous tier first", "Instale o nível anterior") :
                 (confirmar ? L("Confirm", "Confirmar") : L("Buy", "Comprar")) + $"  ${preco:N0}";
             if (CostaUi.Button(new Rect(171, 409, 190, 34), acao, serviceButton, focusId: 0x3D2301)
                 && ConfirmarCompraImportante(CompraImportante.Oficina, workshopCar, next, workshopBank, preco))

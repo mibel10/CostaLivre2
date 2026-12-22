@@ -91,7 +91,7 @@ namespace CostaLivre
             // O modelo original do jogador nunca é deslocado para a cena da
             // partida; ExitFootball já retorna à posição através deste estado.
             futebolDaSedeSolo = true;
-            StartSoloFootball();
+            StartSoloFootball(crouching);
             if (football != null) return true;
             futebolDaSedeSolo = false;
             return false;

@@ -108,8 +108,9 @@ namespace CostaLivre
             {
                 ShowWorldNotice(tipo == CostaServicos21.Mecanica
                     ? L("Stop your own car in workshop bay B.", "Pare seu veículo próprio na vaga B da garagem.")
-                    : L("Borrow the ambulance at the hospital or bring a civil car.",
-                        "Use a ambulância do hospital ou leve um carro civil."));
+                    : ok ? L("Stop your vehicle at the hospital base.", "Pare o veículo na base do hospital.")
+                        : L("Use the hospital ambulance or an eligible civilian car.",
+                            "Use a ambulância do hospital ou um carro civil adequado."));
                 return;
             }
             if (tipo == CostaServicos21.Mecanica &&

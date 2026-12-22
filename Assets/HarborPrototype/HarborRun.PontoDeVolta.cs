@@ -75,7 +75,8 @@ namespace CostaLivre
         private void MarcarPontoDaVolta()
         {
             if (!ContextoPontoDeVolta || !DonoDoPontoDeVolta || cityMap == null || pontoDeVolta is not Vector3 destino) return;
-            if (!Volta.PodeTrazerGps(true,cityMap.Waypoint.HasValue,RotaVisualDaPartida(null).Obrigatorio.HasValue))
+            bool outroGps = cityMap.Waypoint.HasValue && !cityMap.GpsDoPontoDeVolta;
+            if (!Volta.PodeTrazerGps(true, outroGps, RotaVisualDaPartida(null).Obrigatorio.HasValue))
             {
                 AvisoDoPonto(L("Clear your current marker first.","Limpe o marcador atual primeiro."));
                 return;

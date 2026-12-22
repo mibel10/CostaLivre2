@@ -266,6 +266,7 @@ namespace CostaLivre
 
         internal Vector3? Waypoint { get; private set; }
         private bool marcadorDoPontoDeVolta;
+        internal bool GpsDoPontoDeVolta => marcadorDoPontoDeVolta;
 
         internal void MarcarPontoDeVolta(Vector3 ponto)
         {

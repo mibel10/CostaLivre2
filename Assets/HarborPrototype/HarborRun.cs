@@ -1382,13 +1382,15 @@ namespace CostaLivre
         private bool CanStartSoloFootball => !CostaSlots.SelecaoInsegura && jobs.PodeAbrirSlot && !worldLoading &&
             (session == null || !session.Online && !session.Hosting && !session.Connecting);
 
-        private void StartSoloFootball()
+        private void StartSoloFootball() => StartSoloFootball(false);
+
+        private void StartSoloFootball(bool treinoDeChutes)
         {
             if (football != null || !CanStartSoloFootball)
                 return;
             SetCursor(false);
             footballRewarded = false;
-            football = new CostaBeachFootball(harbor, followCamera);
+            football = new CostaBeachFootball(harbor, followCamera, treinoDeChutes: treinoDeChutes);
             AtualizarCameraDoTituloXbox();
         }
 
@@ -8291,7 +8293,8 @@ namespace CostaLivre
             string jet = AvisoDoJet(use, position);
             if (jet.Length > 0) return jet;
             if (PodeJogarFutebolDaPraia22(position))
-                return textoConducao.Acao(use, L("Beach football", "Futebol de areia"));
+                return textoConducao.Acao(use, crouching ? L("Shooting practice", "Treino de chutes") :
+                    L("Beach football · Crouch for practice", "Futebol de areia · Agache para treinar"));
             string boliche = DicaBoliche22(position, use);
             if (boliche.Length > 0) return boliche;
             string regata = DicaRegata(position, use);

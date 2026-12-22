@@ -60,8 +60,9 @@ namespace CostaLivre
             if (textoSensorDeRe == null || chaveSensorDeRe != chave)
             {
                 chaveSensorDeRe = chave;
-                string medida = distancia <= 1 ? L("≤0.1 m", "≤0,1 m") : $"~{(distancia / 10f).ToString("0.0", Portuguese ?
-                    System.Globalization.CultureInfo.GetCultureInfo("pt-BR") : System.Globalization.CultureInfo.InvariantCulture)} m";
+                string medida = distancia <= 1 ? L("≤0.1 m", "≤0,1 m") :
+                    "~" + (distancia / 10f).ToString("0.0", Portuguese ?
+                        System.Globalization.CultureInfo.GetCultureInfo("pt-BR") : System.Globalization.CultureInfo.InvariantCulture) + " m";
                 textoSensorDeRe = sensorDeRe.Lado < 0 ? L($"Reverse · obstacle {medida}", $"Ré · obstáculo {medida}") :
                     L($"Front · obstacle {medida}", $"Frente · obstáculo {medida}");
             }

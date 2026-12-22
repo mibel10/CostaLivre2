@@ -45,7 +45,9 @@ namespace CostaLivre
             }
         }
 
-        private Venue lit;
+        private Venue lit, ultimoLocal;
+        private Vector3 ultimaCamera, ultimoJogador;
+        private bool selecaoValida, ultimoDentro;
         private float exposure;
         private float nextUpdate;
         private float noiteAplicada, aberturaAplicada;
@@ -65,6 +67,7 @@ namespace CostaLivre
             venue.Key = Lamp(plate.transform, "Luz principal", new Vector3(-area.extents.x * .37f, ceiling, 0f), keyColor, area);
             venue.Fill = Lamp(plate.transform, "Luz de apoio", new Vector3(area.extents.x * .45f, ceiling, .4f), fillColor, area);
             venues.Add(venue);
+            selecaoValida = false;
         }
 
         private static Light Lamp(Transform parent, string name, Vector3 offset, Color color, Bounds area)
@@ -95,20 +98,35 @@ namespace CostaLivre
             if (hour.HasValue)
             {
                 AtualizarVitrines(hour.Value);
-                float best = 24f * 24f;
-                foreach (Venue venue in venues)
+                // Só reaproveite a escolha geométrica com posições idênticas.
+                // Horário, exposição, vitrine e luz continuam atualizados.
+                if (selecaoValida && ultimaCamera.Equals(camera) && ultimoJogador.Equals(player))
                 {
-                    if (venue.Area.Contains(player))
+                    nearest = ultimoLocal;
+                    inside = ultimoDentro;
+                }
+                else
+                {
+                    float best = 24f * 24f;
+                    foreach (Venue venue in venues)
                     {
+                        if (venue.Area.Contains(player))
+                        {
+                            nearest = venue;
+                            inside = true;
+                            break;
+                        }
+                        float distance = venue.Area.SqrDistance(camera);
+                        if (distance >= best)
+                            continue;
+                        best = distance;
                         nearest = venue;
-                        inside = true;
-                        break;
                     }
-                    float distance = venue.Area.SqrDistance(camera);
-                    if (distance >= best)
-                        continue;
-                    best = distance;
-                    nearest = venue;
+                    ultimaCamera = camera;
+                    ultimoJogador = player;
+                    ultimoLocal = nearest;
+                    ultimoDentro = inside;
+                    selecaoValida = true;
                 }
             }
             bool mudouLocal = lit != nearest;

@@ -16,7 +16,13 @@ namespace CostaLivre
             for(int i=-2;i<=2;i++)
                 art.BatchDecoration(new Vector3(-140+i*.78f,.075f,12f),new Vector3(.045f,.01f,9.8f),claro);
             art.BatchDecoration(new Vector3(-140,.08f,16.48f),new Vector3(4.25f,.012f,.08f),azul);
+            // Cinco setas de mira afunilam para os pinos; pintura plana, sem colisão.
+            for(int i=-2;i<=2;i++)
+            for(int lado=-1;lado<=1;lado+=2)
+                art.MosaicoUrbano(new Vector3(-140f+i*.49f+lado*.043f,.087f,13.26f+Mathf.Abs(i)*.27f),
+                    .058f,.19f,azul,lado*32f);
             art.BatchDecoration(new Vector3(-142.24f,1.55f,17.1f),new Vector3(.15f,3.1f,.15f),azul);
+            art.BatchDecoration(new Vector3(-137.76f,1.55f,17.1f),new Vector3(.15f,3.1f,.15f),azul);
             art.BatchDecoration(new Vector3(-140,2.9f,17.1f),new Vector3(4.5f,.45f,.15f),azul);
             art.Sign("BOLICHE DA COSTA",new Vector3(-140,2.93f,17.19f),.14f,claro,180f);
         }

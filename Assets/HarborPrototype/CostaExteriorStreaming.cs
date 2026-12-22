@@ -29,6 +29,8 @@ namespace CostaLivre
         private readonly CostaCorteDeQuadras<Visual>.Oclusor[] bloqueiosB = new CostaCorteDeQuadras<Visual>.Oclusor[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private readonly float[] distanciasDosBloqueios = new float[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private readonly int[] ordemDosBloqueios = new int[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
+        private const int MaxTintasPorConsulta = 16;
+        private readonly Dictionary<Material, bool> tintasDosBloqueios = new(MaxTintasPorConsulta);
         private float revisarCascasEm;
         private (Vector3 Pos, Vector3 Pos2, bool Dupla, float Raio, int Total) ultimaRevisaoDasCascas;
         private bool revisaoDasCascasValida;
@@ -248,12 +250,37 @@ namespace CostaLivre
                 int bloqueios1, bloqueios2;
                 using (BloqueiosMarcador.Auto())
                 {
-                    bloqueios1 = PrepararBloqueios(principal, planosA, bloqueiosA);
-                    bloqueios2 = dupla ? PrepararBloqueios(adicional, planosB, bloqueiosB) : 0;
+                    try
+                    {
+                        bloqueios1 = PrepararBloqueios(principal, planosA, bloqueiosA);
+                        bloqueios2 = dupla ? PrepararBloqueios(adicional, planosB, bloqueiosB) : 0;
+                    }
+                    finally
+                    {
+                        // Nada reaproveitado em outro callback, mesmo no mesmo
+                        // quadro: um material pode mudar antes da próxima câmera.
+                        tintasDosBloqueios.Clear();
+                    }
                 }
                 corte.Atualizar(planosA, dupla ? planosB : null,
                     bloqueiosA.AsSpan(0, bloqueios1), bloqueiosB.AsSpan(0, bloqueios2));
             }
+        }
+
+        private bool TintaOpacaDosBloqueios(Material tinta)
+        {
+            if (tinta == null) return false;
+            if (tintasDosBloqueios.TryGetValue(tinta, out bool aprovada)) return aprovada;
+            Shader shader = tinta.shader;
+            aprovada = shader != null && shader.name == "Universal Render Pipeline/Lit" && shader.isSupported &&
+                tinta.renderQueue <= (int)RenderQueue.GeometryLast &&
+                tinta.HasProperty(ZWrite) && tinta.GetFloat(ZWrite) == 1f &&
+                !tinta.IsKeywordEnabled("_ALPHATEST_ON") && !tinta.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT");
+            // Materiais da cidade são compartilhados; só reservar espaço para
+            // os primeiros. As provas do renderer e da caixa continuam por objeto.
+            if (tintasDosBloqueios.Count < MaxTintasPorConsulta)
+                tintasDosBloqueios.Add(tinta, aprovada);
+            return aprovada;
         }
 
         private int PrepararBloqueios(Camera vista, Plane[] planos, CostaCorteDeQuadras<Visual>.Oclusor[] destino)
@@ -297,10 +324,7 @@ namespace CostaLivre
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || r.forceRenderingOff ||
                     r.shadowCastingMode == ShadowCastingMode.ShadowsOnly || (camadas & (1 << r.gameObject.layer)) == 0 ||
                     casca.Filtro == null || casca.Filtro.sharedMesh != casca.MalhaPerto || r.HasPropertyBlock()) return;
-                Material tinta = r.sharedMaterial;
-                if (!SuportaTransicao(tinta) || !tinta.shader.isSupported || tinta.renderQueue > (int)RenderQueue.GeometryLast ||
-                    !tinta.HasProperty(ZWrite) || tinta.GetFloat(ZWrite) != 1f ||
-                    tinta.IsKeywordEnabled("_ALPHATEST_ON") || tinta.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")) return;
+                if (!TintaOpacaDosBloqueios(r.sharedMaterial)) return;
                 Matrix4x4 m = r.localToWorldMatrix;
                 // AABB só é sólida se o cubo continua alinhado aos eixos.
                 if (m.m01 != 0 || m.m02 != 0 || m.m10 != 0 || m.m12 != 0 || m.m20 != 0 || m.m21 != 0) return;

@@ -51,6 +51,10 @@ namespace CostaLivre
             Verificar(b.DuplaNaSala is { seguindo: true, fase: Fase.Cais } &&
                 b.DuplaNaSala.embarque >= percurso, "mesmo passageiro e checkpoint na reconexão");
 
+            int saldoA = a.Cash, saldoB = b.Cash;
+            Verificar(!PodeAcionarPlataforma(0f, .999f, false) &&
+                PodeAcionarPlataforma(0f, 1f, false) && PodeAcionarPlataforma(1f, 0f, false) &&
+                !PodeAcionarPlataforma(1f, 0f, true), "a ação só aparece quando o host pode mover a plataforma");
             for (int i = 0; i < Passageiros; i++)
             {
                 if (i > 0)
@@ -60,21 +64,29 @@ namespace CostaLivre
                     l.Esperar(() => a.DuplaNaSala.seguindo, "nova escolta");
                     a.AgirNaDupla(a.DuplaNaSala, Acao.Usar);
                 }
-                while (b.DuplaNaSala.embarque < .999f)
+                l.Esperar(() => a.DuplaNaSala is { plataforma: 0f, operadorAcionou: false },
+                    "plataforma baixou", 160, .12f);
+                while (b.DuplaNaSala.embarque < 1f)
                 {
                     float ponto = b.DuplaNaSala.embarque;
                     l.Posicionar(1, CostaDuplaMapa.Passageiro(i, Math.Min(1, ponto + .08f)));
-                    l.Esperar(() => b.DuplaNaSala.embarque > ponto + .025f || b.DuplaNaSala.embarque >= .999f,
+                    l.Esperar(() => b.DuplaNaSala.embarque > ponto + .025f || b.DuplaNaSala.embarque == 1f,
                         "caminhada observada pelo anfitrião", 100, .25f);
                 }
-                l.Esperar(() => a.DuplaNaSala.embarque >= .999f && a.DuplaNaSala.plataforma == 0, "passageiro na plataforma");
+                l.Esperar(() => a.DuplaNaSala is { embarque: 1f, plataforma: 0f, operadorAcionou: false },
+                    "passageiro na plataforma");
+                if (i == Passageiros - 1)
+                {
+                    // Os pontos do último embarque já estão próximos da despedida.
+                    // Provocar a falha de gravação antes que a partida alcance o pagamento.
+                    l.Posicionar(1, CostaDuplaMapa.Plataforma + Vector3.right * 2f);
+                    l.gravacoesRestantes = 0;
+                }
                 a.AgirNaDupla(a.DuplaNaSala, Acao.Usar);
                 l.Esperar(() => b.DuplaNaSala.passageiros == i + 1, "passageiro a bordo", 160, .12f);
             }
 
-            int saldoA = a.Cash, saldoB = b.Cash;
             l.Posicionar(0, CostaDuplaMapa.Despedida);
-            l.gravacoesRestantes = 0;
             l.Posicionar(1, CostaDuplaMapa.Despedida + Vector3.right);
             l.Esperar(() => l.errosDeDisco > 0, "gravação da balsa falhou");
             Verificar(l.Par(0).Credits == saldoA && l.Par(1).Credits == saldoB, "escrita desfeita para ambos");

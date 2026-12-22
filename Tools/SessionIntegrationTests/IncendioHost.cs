@@ -18,7 +18,7 @@ namespace CostaLivre
 
             // Um modelo defasado ainda não vê a nova avaria. A decisão
             // deve acessar a avaria do host já atualizada pelo impacto.
-            host.AvariarFrota(0, ponto, 21f, 100f, false);
+            host.AvariarFrota(0, ponto, 27f, 100f, false);
             Verificar(carro.frontDamage > .82f && carro.fuelBurning && carro.rearDamage == 0f,
                 "batida dianteira atualiza dano antes de avaliar incêndio");
 
@@ -26,7 +26,7 @@ namespace CostaLivre
             protegido.yaw = 0f;
             protegido.rearDamage = antes;
             protegido.extrasMask = CostaBuildExtras.SetArmor(0, 3);
-            host.AvariarFrota(1, protegido.pos + Vector3.back * 2f, 21f, 100f, false);
+            host.AvariarFrota(1, protegido.pos + Vector3.back * 2f, 27f, 100f, false);
             Verificar(protegido.frontDamage == 0f && protegido.rearDamage > antes &&
                 protegido.rearDamage < carro.frontDamage && !protegido.fuelBurning,
                 "blindagem do host reduz a avaria traseira e impede incêndio leve");
@@ -88,7 +88,7 @@ namespace CostaLivre
                     var host = l.Par(i).Pose;
                     Verificar(local.vehicle < 0 && local.doorTime == 0 && local.doorCar == -1 &&
                         local.revision == revisao[i] + 1 && local.revision == host.revision &&
-                        local.health == Math.Max(1, antes[i] - 45) && local.health == host.health &&
+                        local.health == (antes[i] - CostaDanoVeicular.DanoAoEvacuar(antes[i])) && local.health == host.health &&
                         (local.pos - host.pos).sqrMagnitude < .001f,
                         $"perfil {i}: banco {local.vehicle}, porta {local.doorTime}/{local.doorCar}, " +
                         $"revisão {local.revision}/{host.revision} antes {revisao[i]}, vida {local.health}/{host.health} " +

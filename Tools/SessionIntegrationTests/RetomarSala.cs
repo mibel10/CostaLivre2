@@ -204,7 +204,13 @@ namespace CostaLivre
             {
                 var s = l.salas[1];
                 Interromper(l);
-                l.Passo(25f);
+                l.Esperar(() => l.Host.disconnected.Values.Any(d => d.State.Pose.id == l.Id(1)),
+                    "anfitrião vivo reservou a vaga do convidado");
+                // Só o prazo do convidado expira. Saltar 25 s no relógio comum
+                // também derruba a conexão local do anfitrião por inatividade.
+                s.janelaRetomada = l.Agora + .10f;
+                l.Passo(.15f);
+                Verificar(l.Host.Hosting && l.Host.Online, "a sala continua aberta durante a queda do convidado");
                 Verificar(!s.EmRetomada && s.destinoRetomada == null && !s.Connecting && !s.Online &&
                     s.PodeVoltarMesmaSala, "timeout encerra o automático e conserva o destino manual");
                 int perfil = l.Id(1);

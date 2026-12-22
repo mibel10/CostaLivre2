@@ -125,7 +125,9 @@ namespace CostaLivre
                 if (Perto(pos, RadioB, 1.85f)) { acao = Acao.RotaB; return true; }
             }
             if (vista.fase == Fase.Cais)
-                return vista.papel == 0 ? Perto(pos, Comando, 2.4f) : !vista.seguindo &&
+                return vista.papel == 0
+                    ? Perto(pos, Comando, 2.4f) && PodeAcionarPlataforma(vista.plataforma, vista.embarque, vista.operadorAcionou)
+                    : !vista.seguindo &&
                     Perto(pos, Passageiro(vista.passageiros, 0f), 2.8f);
             return vista.fase == Fase.Caixas && (vista.entregas & (1 << jogador)) == 0 &&
                 Perto(pos, ObjetivoDaCaixa(jogador, vista.caixas), 2.5f);

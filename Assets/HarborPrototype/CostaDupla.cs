@@ -125,12 +125,12 @@ namespace CostaLivre
                     Rota = rota;
                     trechoAberto = 0f;
                     break;
-                case Acao.Usar when Etapa == Fase.Cais && principal && !motorLigado:
+                case Acao.Usar when Etapa == Fase.Cais && principal &&
+                    PodeAcionarPlataforma(Plataforma, CaminhoPassageiro, motorLigado):
                     if (Plataforma >= 1f)
                         subir = false;
-                    else if (Plataforma <= 0f && CaminhoPassageiro >= 1f)
+                    else
                         subir = true;
-                    else return false;
                     motorLigado = true;
                     break;
                 case Acao.Usar when Etapa == Fase.Cais && !principal && !seguindo:
@@ -234,6 +234,9 @@ namespace CostaLivre
                 Revisao++;
             }
         }
+
+        internal static bool PodeAcionarPlataforma(float altura, float embarque, bool motorAtivo) =>
+            !motorAtivo && (altura >= 1f || altura <= 0f && embarque >= 1f);
 
         private void AvancarCais(float dt, bool noComando, bool juntoDoPassageiro, float metros)
         {

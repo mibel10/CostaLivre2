@@ -64,6 +64,23 @@ namespace CostaLivre
             Verificar(canal.Receive(out string texto), "recebeu o quadro reduzido");
             var quadro = Parse(texto);
             Verificar(!sala.InvalidStateFrame(quadro), "mesmas validações do receptor");
+            Verificar(sala.ValidarDadosDaSala(null) == FalhaDeEntrada.Formato, "formato tem motivo próprio");
+            var elenco = quadro.roster;
+            quadro.roster = null;
+            Verificar(sala.ValidarDadosDaSala(quadro) == FalhaDeEntrada.Jogadores, "lista de jogadores tem motivo próprio");
+            quadro.roster = elenco;
+            var barcoCompleto = quadro.barco;
+            quadro.barco = null;
+            Verificar(sala.ValidarDadosDaSala(quadro) == FalhaDeEntrada.Embarcacao, "lancha tem motivo próprio");
+            quadro.barco = barcoCompleto;
+            int[] veiculosCompletos = quadro.vehicleIds;
+            quadro.vehicleIds = Array.Empty<int>();
+            Verificar(sala.ValidarDadosDaSala(quadro) == FalhaDeEntrada.Veiculos, "frota tem motivo próprio");
+            quadro.vehicleIds = veiculosCompletos;
+            Verificar(!sala.InvalidStateFrame(quadro), "a classificação não altera os quadros válidos");
+            var codigos = Enum.GetValues<FalhaDeEntrada>().Where(f => f != FalhaDeEntrada.Nenhuma).ToArray();
+            Verificar(codigos.All(f => MensagemDeEntrada(f).Contains($"[CL2-{(int)f:00}]")),
+                "cada motivo tem seu próprio código visível");
             Verificar(quadro.players.Any(a => a.id == 1) && quadro.players.Any(a => a.id == 2) &&
                 quadro.players.Any(a => a.id == 3) && quadro.vehicleIds.Contains(0) &&
                 quadro.vehicleIds.Contains(110) && quadro.vehicleIds.Contains(111), "local, próximos, piloto e carros obrigatórios");

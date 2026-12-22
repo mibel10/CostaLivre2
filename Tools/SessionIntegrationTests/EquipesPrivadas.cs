@@ -127,8 +127,8 @@ namespace CostaLivre
                 {
                     PlayerPrefs.jogador = 2;
                     expirado.Tick(null);
-                    return expirado.Status == CostaText.L("Your seat expired. Join the room again.",
-                        "Sua vaga expirou. Entre na sala de novo.");
+                    return expirado.Status == CostaText.L("Your seat expired. Return to the same room to start from its spawn.",
+                        "Sua vaga expirou. Volte pra mesma sala para entrar pelo ponto inicial.");
                 }, "o anfitrião rejeita a tentativa de retomar a própria reserva expirada");
                 Verificar(!expirado.Online && !l.Host.EsquadraoOcupado(grupo), "retomada expirada reabriu a equipe");
                 l.Formar(1, 0);

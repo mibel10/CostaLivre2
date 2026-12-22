@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         private static void TestarSistemasLeonidaNaSala()
         {
-            Verificar(Protocol == 56, "O cenário remodelado deve negociar o protocolo 56.");
+            Verificar(Protocol == 59, "O cenário remodelado deve negociar o protocolo 59.");
             using var l = new Laboratorio(2);
             var cliente = l.salas[1];
             var conta = l.Par(1).Account;

@@ -1433,8 +1433,11 @@ namespace CostaLivre
                     (frame.type == "challenge" && (frame.protocol != Protocol || !FrotaCompativel(frame)) ||
                      frame.type == "incompatible" || frame.type == "full" && frame.protocol != Protocol))
                 {
+                    bool frota = frame.type == "challenge" && frame.protocol == Protocol && !FrotaCompativel(frame);
                     Dispose();
-                    status = L("Update the game to match the host's version.", "Use a mesma versão do jogo que o anfitrião.");
+                    status = frota
+                        ? L("Vehicle catalog differs [CL2-01]. Check the host's build.", "Frota diferente [CL2-01]. Confira a build do host.")
+                        : L("Game version differs [CL2-02]. Match the host's build.", "Versão diferente [CL2-02]. Use a build do host.");
                     return;
                 }
                 if (retomandoConexao && frame?.type == "resume_expired" && frame.protocol == Protocol)
@@ -1564,10 +1567,13 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && ReceberComandoPitCliente(frame))
                     continue;
-                if (!identitySent || InvalidStateFrame(frame) || retomandoConexao && !voltarSemReserva && frame.id != perfilRetomada)
+                FalhaDeEntrada falha = !identitySent ? FalhaDeEntrada.Identificacao : ValidarDadosDaSala(frame);
+                if (falha == FalhaDeEntrada.Nenhuma && retomandoConexao && !voltarSemReserva && frame.id != perfilRetomada)
+                    falha = FalhaDeEntrada.Retomada;
+                if (falha != FalhaDeEntrada.Nenhuma)
                 {
                     Dispose();
-                    status = L("Incompatible session.", "Sessão incompatível.");
+                    status = MensagemDeEntrada(falha);
                     return;
                 }
 
@@ -1812,21 +1818,56 @@ namespace CostaLivre
             }
         }
 
-        private bool InvalidStateFrame(Frame frame)
+        private enum FalhaDeEntrada
         {
-            if (frame?.citizens != null && !CostaCitizenRules.Valid(frame.citizens)) return true;
-            if (frame?.police != null && !CostaPerseguicaoRegras.ValidarQuadroPolicial(frame.police)) return true;
-            if (frame?.eventoCidade != null && !CostaEventosCidadeRegras.ValidarQuadro(frame.eventoCidade)) return true;
+            Nenhuma = 0, Identificacao = 10, Formato = 11, Jogadores = 12, JogadorLocal = 13,
+            Veiculos = 14, Ocupacao = 15, Embarcacao = 16, Interiores = 17, Lojas = 18,
+            Equipamento = 19, Pedestres = 20, Policia = 21, Evento = 22, Atividade = 23, Retomada = 24
+        }
+
+        private static string MensagemDeEntrada(FalhaDeEntrada falha) => falha switch
+        {
+            FalhaDeEntrada.Identificacao => L("Room identification incomplete [CL2-10].", "Identificação da sala incompleta [CL2-10]."),
+            FalhaDeEntrada.Formato => L("Unrecognized room data [CL2-11].", "Dados da sala não reconhecidos [CL2-11]."),
+            FalhaDeEntrada.Jogadores => L("Invalid player list [CL2-12].", "Lista de jogadores inválida [CL2-12]."),
+            FalhaDeEntrada.JogadorLocal => L("Your player data is missing [CL2-13].", "Faltam os dados do teu jogador [CL2-13]."),
+            FalhaDeEntrada.Veiculos => L("Invalid vehicle data [CL2-14].", "Dados dos veículos inválidos [CL2-14]."),
+            FalhaDeEntrada.Ocupacao => L("Invalid seat or movement data [CL2-15].", "Assentos ou movimento inválidos [CL2-15]."),
+            FalhaDeEntrada.Embarcacao => L("Invalid boat data [CL2-16].", "Dados da lancha inválidos [CL2-16]."),
+            FalhaDeEntrada.Interiores => L("Invalid interior data [CL2-17].", "Dados dos interiores inválidos [CL2-17]."),
+            FalhaDeEntrada.Lojas => L("Invalid store data [CL2-18].", "Dados das lojas inválidos [CL2-18]."),
+            FalhaDeEntrada.Equipamento => L("Invalid equipment data [CL2-19].", "Dados do equipamento inválidos [CL2-19]."),
+            FalhaDeEntrada.Pedestres => L("Invalid pedestrian data [CL2-20].", "Dados dos pedestres inválidos [CL2-20]."),
+            FalhaDeEntrada.Policia => L("Invalid police data [CL2-21].", "Dados da polícia inválidos [CL2-21]."),
+            FalhaDeEntrada.Evento => L("Invalid city event data [CL2-22].", "Evento da cidade inválido [CL2-22]."),
+            FalhaDeEntrada.Atividade => L("Invalid co-op activity data [CL2-23].", "Atividade cooperativa inválida [CL2-23]."),
+            FalhaDeEntrada.Retomada => L("The room did not restore your player slot [CL2-24].", "A sala não recuperou tua vaga [CL2-24]."),
+            _ => ""
+        };
+
+        private bool InvalidStateFrame(Frame frame) => ValidarDadosDaSala(frame) != FalhaDeEntrada.Nenhuma;
+
+        private FalhaDeEntrada ValidarDadosDaSala(Frame frame)
+        {
+            if (frame?.citizens != null && !CostaCitizenRules.Valid(frame.citizens)) return FalhaDeEntrada.Pedestres;
+            if (frame?.police != null && !CostaPerseguicaoRegras.ValidarQuadroPolicial(frame.police)) return FalhaDeEntrada.Policia;
+            if (frame?.eventoCidade != null && !CostaEventosCidadeRegras.ValidarQuadro(frame.eventoCidade)) return FalhaDeEntrada.Evento;
             if (frame?.temGolpe == true && (frame.golpe == null || !frame.golpe.participante ||
                 frame.golpe.plano?.VistaValida(frame.golpe.membro, frame.golpe.equipe) != true ||
-                !PosicaoFinita(frame.golpe.ponto))) return true;
-            if (frame?.cashTokens?.Length > 32) return true;
-            if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
-                || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans ||
-                !ValidarBarco(frame.barco))
-                return true;
+                !PosicaoFinita(frame.golpe.ponto))) return FalhaDeEntrada.Atividade;
+            if (frame?.cashTokens?.Length > 32) return FalhaDeEntrada.Atividade;
+            if (frame == null || frame.type != "state" || frame.protocol != Protocol)
+                return FalhaDeEntrada.Formato;
+            if (frame.players == null || frame.players.Length > MaxPlayers + 1)
+                return FalhaDeEntrada.Jogadores;
+            if (!ValidVehicleSlice(frame))
+                return FalhaDeEntrada.Veiculos;
+            if (frame.roster?.Length != frame.humans)
+                return FalhaDeEntrada.Jogadores;
+            if (!ValidarBarco(frame.barco))
+                return FalhaDeEntrada.Embarcacao;
             if (frame.id <= 0 || !ListaDaSalaValida(frame))
-                return true;
+                return FalhaDeEntrada.Jogadores;
             bool temAvatarLocal = false;
             for (int i = 0; i < frame.players.Length; i++)
             {
@@ -1847,16 +1888,16 @@ namespace CostaLivre
                     || !CostaFashion.Valid(avatar.fashion)
                     || avatar.procuraFase is < FaseProcura.Nenhuma or > FaseProcura.Refugio || avatar.procuraSegundos is < 0 or > 40
                     || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
-                    return true;
+                    return FalhaDeEntrada.Jogadores;
                 for (int anterior = 0; anterior < i; anterior++)
                     if (frame.players[anterior].id == avatar.id ||
                         CostaQuadrosDaSessao.OcupacaoConflita(avatar.vehicle, avatar.seatIndex,
                             frame.players[anterior].vehicle, frame.players[anterior].seatIndex))
-                        return true;
+                        return FalhaDeEntrada.Ocupacao;
                 temAvatarLocal |= avatar.id == frame.id;
             }
             if (!temAvatarLocal)
-                return true;
+                return FalhaDeEntrada.JogadorLocal;
             if (frame.vehicles != null)
             {
                 for (int i = 0; i < frame.vehicles.Length; i++)
@@ -1868,30 +1909,30 @@ namespace CostaLivre
                         || !Finite(vehicle.grau) || vehicle.grau is < 0f or > 30f
                         || !CostaQuadrosDaSessao.EstadoVisualValido(vehicle.lean, vehicle.frontDamage,
                             vehicle.rearDamage, vehicle.nitroCharge))
-                        return true;
+                        return FalhaDeEntrada.Veiculos;
                 }
             }
             if (!MovimentosValidos(frame) || !OcupacaoDaSalaCoerente(frame))
-                return true;
+                return FalhaDeEntrada.Ocupacao;
             if (interiors != null && !CostaInteriors.Valid(frame.interiors))
-                return true;
+                return FalhaDeEntrada.Interiores;
             int siteCount = CostaRobberies.LegacySites;
             if (frame.sites?.Length != siteCount || frame.alarms?.Length != siteCount || frame.crewSlots?.Length != siteCount)
-                return true;
+                return FalhaDeEntrada.Lojas;
             if (frame.dispatch?.active == true && (frame.dispatch.site < 0 || frame.dispatch.site >= siteCount))
-                return true;
+                return FalhaDeEntrada.Lojas;
             if (frame.opportunity?.active == true && (frame.opportunity.site < 0 || frame.opportunity.site >= siteCount))
-                return true;
+                return FalhaDeEntrada.Lojas;
             int extras = frame.lojas?.Length ?? 0;
             if ((frame.alarmesLojas?.Length ?? 0) != extras || (frame.equipesLojas?.Length ?? 0) != extras ||
                 extras != 0 && extras != restock.Length - siteCount)
-                return true;
+                return FalhaDeEntrada.Lojas;
             if (frame.crew?.role > 0 && (frame.crew.role > 3 || frame.crew.site < 0 || frame.crew.site >= siteCount + extras))
-                return true;
+                return FalhaDeEntrada.Lojas;
             if (frame.loaded?.Length != HarborArsenal.WeaponNames.Length
                 || frame.reloading?.Length != HarborArsenal.WeaponNames.Length)
-                return true;
-            return false;
+                return FalhaDeEntrada.Equipamento;
+            return FalhaDeEntrada.Nenhuma;
         }
 
         private static bool PassageiroValido(CostaSideJobs.View v)

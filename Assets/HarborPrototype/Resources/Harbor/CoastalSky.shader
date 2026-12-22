@@ -159,7 +159,10 @@ Shader "CostaLivre/CoastalSky"
                     #endif
                     float densidade = smoothstep(limite - .052, limite + .19, corpo);
                     float borda = saturate(1.0 - densidade + relevo);
-                    float3 base = lerp(alto, faixa * _Exposure, .54) * (.81 - .39 * chuva + .36 * relevo);
+                    // A massa densa retém a sombra; o contorno devolve luz ao céu.
+                    // Reaproveita a densidade já calculada, inclusive em perfis leves.
+                    float3 base = lerp(alto, faixa * _Exposure, .54)
+                        * (.891 - .18 * densidade - .39 * chuva + .36 * relevo);
                     // Base cinza/fria no temporal, borda quente no ocaso.
                     // Reutiliza a densidade já calculada, inclusive no celular.
                     float chuvaDensa = chuva * saturate(densidade * 1.25 - .23);

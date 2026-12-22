@@ -5906,9 +5906,12 @@ namespace CostaLivre
             for (int i = 0; i < hitCount; i++)
             {
                 RaycastHit obstacle = hits[i];
+                float margem = obstacle.distance - .07f;
+                // Um contato mais distante não encurta o braço; não resolva o colisor.
+                if (margem > distance) continue;
                 var colisor = obstacle.collider;
                 if (colisor != player && !cameraVehicle.OwnsCollider(colisor))
-                    distance = Mathf.Min(distance, Mathf.Max(.02f, obstacle.distance - .07f));
+                    distance = Mathf.Min(distance, Mathf.Max(.02f, margem));
             }
             return distance;
         }

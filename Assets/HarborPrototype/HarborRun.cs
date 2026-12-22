@@ -548,6 +548,7 @@ namespace CostaLivre
             city = new CostaCity(harbor, transform);
             MontarEntradaFutebol22();
             MontarPlacaDasPipas();
+            MontarPlacaDasAves();
             MontarMarcaDoAviao();
             MontarPlacaDaRegata();
             MontarPontosDaBandeja();
@@ -3367,7 +3368,8 @@ namespace CostaLivre
                         if (wildlife != null)
                         {
                             int bite = wildlife.Tick(Time.deltaTime, Time.time, player.transform.position,
-                                car == null && !EstouNaLancha && !Mergulhando, out string gatorWarn);
+                                car == null && !EstouNaLancha && !Mergulhando, out string gatorWarn,
+                                aproximacaoSilenciosa: PassoSilenciosoParaAves(player.transform.position));
                             if (bite > 0 && !EsquivaProtegida)
                             {
                                 encounter.TakeDamage(bite);
@@ -3915,6 +3917,7 @@ namespace CostaLivre
             if (interaction && UsarCircuito31()) return;
             if (interaction && UsarMototaxi()) return;
             if (interaction && UsarPipas()) return;
+            if (interaction && UsarObservacaoDasAves()) return;
             if (interaction && UsarAviaoDasFitas()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
@@ -8298,6 +8301,8 @@ namespace CostaLivre
             if (santaLuzViva.Length != 0) return santaLuzViva;
             string aviao = DicaDoAviao(position, use);
             if (aviao.Length > 0) return aviao;
+            string aves = DicaDasAves(position, use);
+            if (aves.Length > 0) return aves;
             string pipa = DicaPipas(position, use);
             if (pipa.Length != 0) return pipa;
             string bandeja = DicaBandeja(position, use);

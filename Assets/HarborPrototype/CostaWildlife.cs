@@ -45,7 +45,27 @@ namespace CostaLivre
             }
         }
 
-        internal int Tick(float dt, float now, Vector3 playerPos, bool onFoot, out string warning)
+        // Consulta apenas perto do ponto de observação. Não atrai nem congela animais.
+        // -1 denota perigo: não incentive o jogador a ficar se houver jacaré por perto.
+        internal int AvesParaObservar(Vector3 pe)
+        {
+            foreach (Transform g in gators)
+            {
+                if (g == null) continue;
+                Vector3 d = pe - g.position;
+                if (d.x*d.x + d.z*d.z < 13f*13f) return -1;
+            }
+            int total = 0;
+            foreach (Transform b in birds)
+            {
+                if (b != null && b.position.y <= .36f && (b.position - pe).sqrMagnitude < 13f*13f)
+                    total++;
+            }
+            return total;
+        }
+
+        internal int Tick(float dt, float now, Vector3 playerPos, bool onFoot, out string warning,
+            bool aproximacaoSilenciosa = false)
         {
             warning = null;
             int damage = 0;
@@ -91,12 +111,67 @@ namespace CostaLivre
                 if (b == null) continue;
                 Vector3 origem = b.position;
                 float dSq = (playerPos - origem).sqrMagnitude;
-                if (dSq < 8f * 8f && origem.y < 8f)
+                float susto = onFoot && aproximacaoSilenciosa ? 2.9f : 8f;
+                if (dSq < susto * susto && origem.y < 8f)
                     b.position = origem + new Vector3(0.8f * dt, 4.5f * dt, 1.2f * dt);
                 else if (dSq > 26f * 26f && origem.y > 0.3f)
                     b.position = new Vector3(36f + i * 2.4f, 0.25f, 22f + (i % 2) * 3f);
             }
             return damage;
+        }
+    }
+}
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private static readonly Vector3 PontoDasAves = new(35.5f,.03f,25f);
+        private float proximaObservacaoDeAves;
+
+        private bool PassoSilenciosoParaAves(Vector3 p) =>
+            crouching && grounded && !Sliding && rollClock <= 0f && knockbackTimer <= 0f &&
+            groundVelocity.sqrMagnitude < 4.6f && (p - PontoDasAves).sqrMagnitude < 18f*18f &&
+            arsenal?.Armed == false && !pursuit && wantedLevel == 0 && Lazer22Livre;
+
+        private bool ObservacaoDasAvesAcessivel(Vector3 p) => wildlife != null &&
+            (p - PontoDasAves).sqrMagnitude < 1.90f*1.90f && Lazer22Livre && grounded &&
+            car == null && !pursuit && wantedLevel == 0 && !Sliding && rollClock <= 0f &&
+            arsenal?.Armed == false;
+
+        private string DicaDasAves(Vector3 p, string usar)
+        {
+            if (!ObservacaoDasAvesAcessivel(p)) return "";
+            if (!PassoSilenciosoParaAves(p))
+                return L("Birdwatch · Crouch and approach slowly", "Aves da orla · Agache e chegue devagar");
+            return textoConducao.Acao(usar,L("Observe shorebirds", "Observar aves da orla"));
+        }
+
+        private bool UsarObservacaoDasAves()
+        {
+            Vector3 p = player.transform.position;
+            if (!ObservacaoDasAvesAcessivel(p) || !PassoSilenciosoParaAves(p)) return false;
+            if (Time.unscaledTime < proximaObservacaoDeAves) return true;
+            proximaObservacaoDeAves = Time.unscaledTime + 1.5f;
+            int aves = wildlife.AvesParaObservar(p);
+            ShowWorldNotice(aves switch
+            {
+                < 0 => L("Alligator nearby · Move away", "Jacaré por perto · Afaste-se"),
+                0 => L("No birds on the ground. Come back later.", "Nenhuma ave no chão. Volte mais tarde."),
+                1 => L("One shorebird resting.", "Uma ave costeira descansando."),
+                _ => L($"{aves} shorebirds resting.", $"{aves} aves costeiras descansando.")
+            });
+            return true;
+        }
+
+        private void MontarPlacaDasAves()
+        {
+            Vector3 p = PontoDasAves + new Vector3(-.95f,.96f,-.43f);
+            harbor.Part(transform,PrimitiveType.Cube,"Painel Aves da Orla",p,new(1.05f,.34f,.08f),
+                new Color(.10f,.29f,.28f));
+            harbor.Part(transform,PrimitiveType.Cube,"Poste Aves da Orla",p + Vector3.down*.48f,new(.095f,.91f,.095f),
+                new Color(.24f,.31f,.27f));
+            harbor.Sign("AVES DA ORLA",p+Vector3.back*.049f,.080f,new Color(.95f,.90f,.72f));
         }
     }
 }

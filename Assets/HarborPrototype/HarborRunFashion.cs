@@ -20,7 +20,9 @@ namespace CostaLivre
         private float fashionReplyUntil;
         private string fashionNotice;
         private bool footballRewarded;
-        private GUIStyle fashionHeading;
+        private GUIStyle fashionHeading, fashionStatusCompact;
+        private readonly GUIContent fashionStatusContent = new();
+        private float fashionStatusWidth;
         private int OwnedFashion => session.Online ? session.FashionOwned : jobs.Account.fashionOwned;
         private long EquippedFashion => session.Online ? session.Local.fashion : jobs.Account.fashionEquipped;
 
@@ -187,8 +189,16 @@ namespace CostaLivre
             bool hasPiece = (owned & CostaFashion.Bit(piece.Id)) != 0;
             bool canBuy = !hasPiece && fashionShop == piece.City && piece.Unlock == CostaFashion.Source.Shop;
             string condition = hasPiece ? L("In your wardrobe", "No seu guarda-roupa") : FashionSource(piece);
-            GUI.Label(new Rect(inset, y + 135f, inner, 25f),
-                string.IsNullOrEmpty(fashionNotice) ? condition : fashionNotice, fashionHeading);
+            string estado = string.IsNullOrEmpty(fashionNotice) ? condition : fashionNotice;
+            if (fashionStatusContent.text != estado)
+            {
+                fashionStatusContent.text = estado;
+                fashionStatusWidth = fashionHeading.CalcSize(fashionStatusContent).x;
+            }
+            bool statusLongo = fashionStatusWidth > inner - 4f;
+            fashionStatusCompact ??= new GUIStyle(fashionHeading) { fontSize = 13, wordWrap = true, clipping = TextClipping.Clip };
+            GUI.Label(new Rect(inset, y + 135f, inner, 30f), fashionStatusContent,
+                statusLongo ? fashionStatusCompact : fashionHeading);
             float button = (inner - 10f) * .5f;
             for (int color = 0; color < CostaFashion.Colors; color++)
             {

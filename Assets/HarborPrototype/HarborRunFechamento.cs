@@ -9,6 +9,7 @@ namespace CostaLivre
         private string capituloDaRetomada;
         private CostaCheckpoint marcoDaRetomada;
         private int etapaNaConfirmacao;
+        private bool falhouRetomada;
         private bool SemRiscoParaRevisitar => IsSinglePlayer && worldReady && secondPlayer == null &&
             !CenaLocalIsolada && suspendedCampaign == null && !photoActive && cinematics?.Active != true &&
             !deathScreen.BlocksGameplay && !FalhaDaCampanhaAtiva && prisao?.Ativa != true &&
@@ -19,6 +20,7 @@ namespace CostaLivre
 
         private void AbrirConfirmacaoDaRetomada(CostaCampaign.Node no)
         {
+            falhouRetomada = false;
             capituloDaRetomada = no.id;
             marcoDaRetomada = jobs.Account.checkpoint;
             etapaNaConfirmacao = CostaCampaignExecution.EtapaDoMarco(no, marcoDaRetomada?.execution);
@@ -51,20 +53,20 @@ namespace CostaLivre
                 "O progresso depois desse checkpoint será descartado. O arquivo do save não será apagado."), campaignProse);
 
             bool ocupada = jobs.Ledger.GravacaoOcupada;
-            if (ocupada || !SemRiscoParaRevisitar)
-                GUI.Label(new Rect(18, 328, 576, 50), ocupada
-                    ? L("Wait for the current save.", "Aguarde a gravação atual.")
-                    : L("Stop in a safe place before reloading.", "Pare em um local seguro antes de recarregar."), campaignProse);
+            bool seguro = SemRiscoParaRevisitar && (car == null || Mathf.Abs(car.Speed) <= .8f);
+            string aviso = ocupada ? L("Wait for the current save.", "Aguarde a gravação atual.")
+                : !seguro ? L("Stop in a safe place before reloading.", "Pare em um local seguro antes de recarregar.")
+                : valido && falhouRetomada ? L("Could not reload the checkpoint. Your progress was kept.",
+                    "Não foi possível voltar ao checkpoint. Seu progresso foi mantido.") : null;
+            if (aviso != null) GUI.Label(new Rect(18, 328, 576, 50), aviso, campaignProse);
             bool antes = GUI.enabled;
-            GUI.enabled = antes && valido && !ocupada && SemRiscoParaRevisitar &&
-                (car == null || Mathf.Abs(car.Speed) <= .8f);
+            GUI.enabled = antes && valido && !ocupada && seguro;
             bool confirmar = menu.GaragemBotao(new Rect(18, 383, 576, 43),
                 L("Confirm checkpoint reload", "Confirmar retorno ao checkpoint"), 0xCA0711, destaque: true, centralizar: true);
             GUI.enabled = antes;
             if (!confirmar) return;
-            if (RestoreCheckpoint()) CloseOverlay();
-            else ShowWorldNotice(L("Could not reload the checkpoint. Your progress was kept.",
-                "Não foi possível voltar ao checkpoint. Seu progresso foi mantido."));
+            falhouRetomada = !RestoreCheckpoint();
+            if (!falhouRetomada) CloseOverlay();
         }
 
         private void DesenharDesfechoRegistrado(CostaCampaign.Node final, CostaCampaign.Progress progresso)

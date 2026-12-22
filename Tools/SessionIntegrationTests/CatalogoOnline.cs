@@ -119,8 +119,8 @@ namespace CostaLivre
                 l.Passo();
                 cliente.Tick(null);
             }
-            Verificar(!cliente.Online && cliente.Status == L("Update the game to match the host's version.",
-                "Use a mesma versão do jogo que o anfitrião.") && l.Host.nextIdentity == 1,
+            Verificar(!cliente.Online && cliente.Status == L("Vehicle catalog differs [CL2-01]. Check the host's build.",
+                "Frota diferente [CL2-01]. Confira a build do host.") && l.Host.nextIdentity == 1,
                 "diferença de frota avisa e não admite jogador");
 
             // O cliente legado recebe o desafio com versão nova; mesmo se
@@ -153,7 +153,8 @@ namespace CostaLivre
                 l.Passo();
                 novo.Tick(null);
             }
-            Verificar(!novo.Online && novo.Status == cliente.Status && !antigo.Receive(out _),
+            Verificar(!novo.Online && novo.Status == L("Game version differs [CL2-02]. Match the host's build.",
+                "Versão diferente [CL2-02]. Use a build do host.") && !antigo.Receive(out _),
                 "cliente novo pede versão igual sem transmitir hello");
         }
     }

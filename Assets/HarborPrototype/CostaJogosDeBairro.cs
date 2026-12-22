@@ -41,10 +41,20 @@ namespace CostaLivre
         internal float Ate { get; private set; }
         internal int Vencedor { get; private set; } = -1;
 
+        internal readonly bool MesaLivre;
+        internal int TacadasLivres { get; private set; }
+
         internal CostaJogosDeBairro(int id, Jogo tipo, float agora)
+            : this(id, tipo, agora, false) { }
+
+        private CostaJogosDeBairro(int id, Jogo tipo, float agora, bool mesaLivre)
         {
             Id = id; Tipo = tipo; Ate = agora + 35f;
+            MesaLivre = mesaLivre;
         }
+
+        internal static CostaJogosDeBairro CriarMesaLivre(int id, float agora) =>
+            new CostaJogosDeBairro(id, Jogo.Sinuca, agora, true);
 
         internal static string Nome(Jogo jogo) => jogo switch
         {
@@ -56,7 +66,7 @@ namespace CostaLivre
         internal void Iniciar(float agora)
         {
             Fase = Estado.Jogando;
-            Ate = agora + (Tipo == Jogo.Fliperama ? 30f : 150f);
+            Ate = MesaLivre ? float.PositiveInfinity : agora + (Tipo == Jogo.Fliperama ? 30f : 150f);
             if (Tipo == Jogo.Sinuca)
             {
                 bolas[0] = new(-.60f, 0);
@@ -99,6 +109,7 @@ namespace CostaLivre
                 float angulo = valor * Mathf.PI / 36f;
                 velocidades[0] = new Vector2(Mathf.Cos(angulo), Mathf.Sin(angulo)) * (.95f + extra * .51f);
                 pontosDaTacada = 0;
+                if (MesaLivre && TacadasLivres < int.MaxValue) TacadasLivres++;
                 bolando = true;
             }
             else if (Tipo == Jogo.Domino)
@@ -223,9 +234,9 @@ namespace CostaLivre
             {
                 fora &= ~1;
                 bolas[0] = new Vector2(-.7f, 0);
-                vez ^= 1;
+                if (!MesaLivre) vez ^= 1;
             }
-            else if (pontosDaTacada == 0)
+            else if (!MesaLivre && pontosDaTacada == 0)
                 vez ^= 1;
         }
 
@@ -249,7 +260,7 @@ namespace CostaLivre
         internal Vista Para(int lado, float agora, string rivalNome) => new Vista
         {
             id = Id, jogo = Tipo, estado = Fase, lado = lado, vez = vez, vencedor = Vencedor,
-            tempo = Mathf.Max(0, Ate - agora), a = placar[0], b = placar[1], bolando = bolando, fora = fora,
+            tempo = MesaLivre ? 0f : Mathf.Max(0, Ate - agora), a = placar[0], b = placar[1], bolando = bolando, fora = fora,
             bolas = Tipo == Jogo.Sinuca ? bolas : null, mao = Tipo == Jogo.Domino ? maos[lado].ToArray() : null,
             esquerda = esquerda, direita = direita, monte = monte.Count, rival = maos[1 - lado].Count, ultimaPeca = ultimaPeca,
             alvo = alvo, alvoId = alvoId, votou = votos[lado], votos = (votos[0] ? 1 : 0) + (votos[1] ? 1 : 0), adversario = rivalNome

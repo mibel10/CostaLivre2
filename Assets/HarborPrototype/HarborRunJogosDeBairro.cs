@@ -44,6 +44,7 @@ namespace CostaLivre
         {
             CostaJogosDeBairro.Vista vista = session.Online ? session.JogoDoBairro :
                 sinucaSolo22?.Para(0, sinucaTempo22, L("Practice", "Treino"));
+            bool mesaLivre = !session.Online && sinucaSolo22?.MesaLivre == true;
             DrawServiceFrame(vista == null ? L("WATERFRONT BAR", "BOTECO DA ORLA") : CostaJogosDeBairro.Nome(vista.jogo), 398);
             if (vista == null)
             {
@@ -56,6 +57,8 @@ namespace CostaLivre
                 {
                     if (CostaUi.Button(new Rect(23, 102, 220, 42), L("Practice pool", "Treinar sinuca"), serviceButton))
                         IniciarSinucaSolo22();
+                    if (CostaUi.Button(new Rect(252, 102, 285, 42), L("Open table · No timer", "Mesa livre · Sem cronômetro"), serviceButton))
+                        IniciarSinucaSolo22(mesaLivre: true);
                 }
                 if (session.Online)
                     for (int i = 0; i < 3; i++)
@@ -74,18 +77,23 @@ namespace CostaLivre
                 anguloTacada = ladoDomino = 0;
                 potenciaTacada = 2;
             }
-            GUI.Label(new Rect(22, 54, 570, 25), $"{Mathf.CeilToInt(vista.tempo)} s  ·  " +
+            if (mesaLivre)
+                GUI.Label(new Rect(22, 54, 570, 25),
+                    L($"Open table · {sinucaSolo22.TacadasLivres} shots", $"Mesa livre · {sinucaSolo22.TacadasLivres} tacadas"));
+            else GUI.Label(new Rect(22, 54, 570, 25), $"{Mathf.CeilToInt(vista.tempo)} s  ·  " +
                 (vista.estado == Estado.Espera ? L("Waiting for your friend", "Aguardando seu amigo") : vista.adversario ?? L("Opponent left", "Adversário saiu")));
             if (vista.estado == Estado.Resultado)
             {
                 string resultado = vista.vencedor < 0 ? L("Draw", "Empate") : vista.vencedor == vista.lado
                     ? L("You won", "Você venceu") : L("Your opponent won", "Seu adversário venceu");
-                GUI.Label(new Rect(22, 92, 570, 24), $"{resultado}  ·  {vista.a} × {vista.b}");
+                GUI.Label(new Rect(22, 92, 570, 24), mesaLivre ? L("Table cleared!", "Mesa limpa!") :
+                    $"{resultado}  ·  {vista.a} × {vista.b}");
                 if (sinucaSolo22 != null && !session.Online)
                 {
                     if (CostaUi.Button(new Rect(22, 134, 240, 42), L("Play again", "Jogar novamente"), serviceButton))
-                        IniciarSinucaSolo22();
-                    GUI.Label(new Rect(22, 182, 570, 24), L("Practice against the house", "Treino contra a casa"));
+                        IniciarSinucaSolo22(mesaLivre);
+                    GUI.Label(new Rect(22, 182, 570, 24), mesaLivre ? L("No opponent or timer", "Sem adversário nem cronômetro") :
+                        L("Practice against the house", "Treino contra a casa"));
                     EndServiceFrame();
                     return;
                 }
@@ -128,7 +136,9 @@ namespace CostaLivre
                 if ((vista.fora & (1 << i)) == 0)
                     MostrarBola(Ponto(vista.bolas[i]), i == 0 ? Color.white : Color.Lerp(new Color(.92f,.66f,.22f),
                         new Color(.71f,.29f,.30f), i / 7f), 21f);
-            GUI.Label(new Rect(22, 80, 560, 22), $"{vista.a} × {vista.b}  ·  " +
+            bool mesaLivre = !session.Online && sinucaSolo22?.MesaLivre == true;
+            GUI.Label(new Rect(22, 80, 560, 22), mesaLivre ? L($"Pocketed: {vista.a}/6", $"Encaçapadas: {vista.a}/6") :
+                $"{vista.a} × {vista.b}  ·  " +
                 (vista.vez == vista.lado ? L("Your turn", "Sua vez") : L("Waiting for opponent", "Vez do adversário")));
             bool habilitado = GUI.enabled;
             GUI.enabled = habilitado && vista.vez == vista.lado && !vista.bolando;
@@ -152,6 +162,8 @@ namespace CostaLivre
                     session.EnviarJogada(vista, anguloTacada, potenciaTacada);
             }
             GUI.enabled = habilitado;
+            if (mesaLivre && CostaUi.Button(new Rect(380, 368, 198, 28), L("Reset rack", "Remontar mesa"), serviceButton))
+                IniciarSinucaSolo22(mesaLivre: true);
             Vector2 Ponto(Vector2 p) => mesa.center + p * 215f;
         }
 

@@ -1379,7 +1379,7 @@ namespace CostaLivre
             ShowMenu();
         }
 
-        private bool CanStartSoloFootball => jobs.PodeAbrirSlot && !worldLoading &&
+        private bool CanStartSoloFootball => !CostaSlots.SelecaoInsegura && jobs.PodeAbrirSlot && !worldLoading &&
             (session == null || !session.Online && !session.Hosting && !session.Connecting);
 
         private void StartSoloFootball()

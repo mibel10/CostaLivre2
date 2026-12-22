@@ -25,11 +25,12 @@ namespace CostaLivre
             secondPlayer == null && CampanhaPrincipalPausada && !harborJob && !FreteAtivo &&
             !jobs.InProgress && cinematics?.Active != true && !deathScreen.BlocksGameplay;
 
-        private void IniciarSinucaSolo22()
+        private void IniciarSinucaSolo22(bool mesaLivre = false)
         {
             if (!PodeIniciarSinucaSolo22) return;
             sinucaTempo22 = 0f;
-            sinucaSolo22 = new CostaJogosDeBairro(2201, CostaJogosDeBairro.Jogo.Sinuca, sinucaTempo22);
+            sinucaSolo22 = mesaLivre ? CostaJogosDeBairro.CriarMesaLivre(2201, sinucaTempo22) :
+                new CostaJogosDeBairro(2201, CostaJogosDeBairro.Jogo.Sinuca, sinucaTempo22);
             sinucaSolo22.Iniciar(sinucaTempo22);
             anguloTacada = 0;
             potenciaTacada = 2;
@@ -52,6 +53,7 @@ namespace CostaLivre
             sinucaTempo22 += passo;
             float agora = sinucaTempo22;
             sinucaSolo22.Tick(agora, passo);
+            if (sinucaSolo22.MesaLivre) return;
             var v = sinucaSolo22.Para(0, agora, "Treino");
             if (v.estado != CostaJogosDeBairro.Estado.Jogando || v.vez != 1 || v.bolando)
             {

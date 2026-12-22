@@ -127,6 +127,7 @@ namespace CostaLivre
                 return;
             }
             var pos = player.transform.position;
+            int totalNoTeste = criadorMissao23.TotalEmTeste;
             var resultado = criadorMissao23.Passo(Time.deltaTime, pos.x, pos.y, pos.z,
                 car == null && grounded && CurrentSeat < 0 && !EstouNaLancha && !Mergulhando);
             farolMissaoCriada23?.Set(PontoMissaoCriada23, 2.5f);
@@ -135,7 +136,8 @@ namespace CostaLivre
                 ShowWorldNotice(L($"Created mission complete · {criadorMissao23.Decorrido:F1}s",
                     $"Missão criada concluída · {criadorMissao23.Decorrido:F1}s"));
             else if (resultado == CostaCriacaoMissoes23.Resultado.Esgotada)
-                ShowWorldNotice(L("Created mission · time expired", "Missão criada · tempo esgotado"));
+                ShowWorldNotice(L($"Time up · {criadorMissao23.Proximo}/{totalNoTeste} objectives completed",
+                    $"Tempo esgotado · {criadorMissao23.Proximo}/{totalNoTeste} objetivos concluídos"));
         }
 
         private void CancelarMissaoCriada23()

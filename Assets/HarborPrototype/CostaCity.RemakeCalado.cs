@@ -138,14 +138,28 @@ namespace CostaLivre
                     i == 1 ? ferrugem : marola, solid: true, surface: "Steel", tiling: new(1.8f, 1f));
                 Footprints.Add(new Rect(x - 2.05f, origem + 60.21f, 4.1f, 1.58f));
                 art.BatchDecoration(Em(x, 1.17f, 61.0f), new(4.16f, .12f, 1.65f), marinho);
-                for (int k = 0; k < (RuaLeve ? 2 : 4); k++)
-                {
-                    float px = x + (k - (RuaLeve ? .5f : 1.5f)) * .82f;
-                    art.BatchDecoration(Em(px, 1.55f + .08f * (k % 2), 60.98f), new(.67f, .59f, .78f),
-                        (i + k) % 2 == 0 ? ferrugem : zinco);
-                }
+                CargasNaEstante(x, i, RuaLeve);
             }
             if (fatia.Exhausted) { yield return .77f; fatia.BeginFrame(); }
+
+            void CargasNaEstante(float x, int estante, bool leve)
+            {
+                // Em vez de caixas soltas idênticas, cargas industriais sobre
+                // bases metálicas de transporte. O mesmo total de peças, nenhuma
+                // colisão extra, e base de cada carga apoiada na estante.
+                int total = leve ? 1 : 2;
+                for (int k = 0; k < total; k++)
+                {
+                    float px = x + (leve ? 0f : (k - .5f) * 1.74f);
+                    bool lataAlta = ((estante + k) & 1) == 0;
+                    float altura = lataAlta ? .66f : .49f;
+                    float largura = lataAlta ? .78f : .98f;
+                    art.BatchDecoration(Em(px, 1.29f, 60.98f), new(1.17f, .12f, 1.09f),
+                        lataAlta ? zinco : ferrugem);
+                    art.BatchDecoration(Em(px, 1.35f + altura * .5f, 60.98f), new(largura, altura, .82f),
+                        lataAlta ? ferrugem : zinco);
+                }
+            }
 
             // Pórtico de manutenção enclausurado num recuo a leste, não
             // palpita na avenida nem invade a passagem para o banco.

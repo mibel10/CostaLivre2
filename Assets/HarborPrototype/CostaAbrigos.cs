@@ -16,8 +16,45 @@ namespace CostaLivre
         internal static Vector4 Planta(Bounds teto) =>
             new(teto.min.x, teto.min.z, teto.max.x, teto.max.z);
 
-        internal bool AbrigosDaRua(Vector3 jogador, Vector3 olho, out Bounds primeiro, out Bounds segundo) =>
-            AbrigosProximos(tetosDeChuva, jogador, olho, out primeiro, out segundo);
+        private struct ConsultaDeAbrigo
+        {
+            internal bool Valida, Coberto;
+            internal int Quantidade;
+            internal Vector3 Jogador;
+            internal Vector2 OlhoXZ;
+            internal Bounds Primeiro, Segundo;
+
+            internal bool Confere(int quantidade, Vector3 jogador, Vector2 olho) =>
+                Valida && Quantidade == quantidade && Jogador.Equals(jogador) && OlhoXZ.Equals(olho);
+        }
+
+        private ConsultaDeAbrigo abrigoRecente, abrigoAnterior;
+
+        internal bool AbrigosDaRua(Vector3 jogador, Vector3 olho, out Bounds primeiro, out Bounds segundo)
+        {
+            // Só a seleção geométrica dos tetos estáticos é estável. O raycast
+            // de objetos móveis que o clima faz depois continua independente.
+            var plano = new Vector2(olho.x, olho.z);
+            int quantidade = tetosDeChuva.Count;
+            if (!abrigoRecente.Confere(quantidade, jogador, plano))
+            {
+                if (abrigoAnterior.Confere(quantidade, jogador, plano))
+                    (abrigoRecente, abrigoAnterior) = (abrigoAnterior, abrigoRecente);
+                else
+                {
+                    bool coberto = AbrigosProximos(tetosDeChuva, jogador, olho, out Bounds a, out Bounds b);
+                    abrigoAnterior = abrigoRecente;
+                    abrigoRecente = new ConsultaDeAbrigo
+                    {
+                        Valida = true, Quantidade = quantidade, Jogador = jogador, OlhoXZ = plano,
+                        Coberto = coberto, Primeiro = a, Segundo = b
+                    };
+                }
+            }
+            primeiro = abrigoRecente.Primeiro;
+            segundo = abrigoRecente.Segundo;
+            return abrigoRecente.Coberto;
+        }
 
         private static bool AbrigosProximos(List<Bounds> tetosDeChuva, Vector3 jogador, Vector3 olho,
             out Bounds primeiro, out Bounds segundo)

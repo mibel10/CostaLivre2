@@ -42,7 +42,8 @@ namespace CostaLivre
             // A película de água retira energia da componente difusa mesmo após
             // a chuva parar. O reflexo especular fica por conta das sondas.
             float aberto = 1f - nuvens;
-            Color albedo = Color.Lerp(new Color(.51f, .435f, .354f), new Color(.365f, .415f, .456f), nuvens);
+            // A luz clara devolve arenito quente; o céu encoberto devolve ardósia fria.
+            Color albedo = Color.Lerp(new Color(.58f, .424f, .263f), new Color(.304f, .421f, .56f), nuvens);
             if (reboteRegional.HasValue) albedo *= reboteRegional.Value;
             Color difusa = Color.Lerp(ceu, horizonte, .34f) * (.52f + .15f * nuvens);
             Color direta = sol * (aberto * dia * (.36f - .16f * ocaso));

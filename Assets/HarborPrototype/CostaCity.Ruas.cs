@@ -100,6 +100,8 @@ namespace CostaLivre
             // manter uma única peça de 48 m ativa dos dois lados do cruzamento.
             int n = Mathf.CeilToInt(extensao / 22f);
             float passo = extensao / n;
+            // Na chegada a Santa Luz, um filete largo identifica o primeiro quarteirão.
+            bool chegada = avenida && eixo == -30f && inicio < 40f;
             for (int i = 0; i < n; i++)
             {
                 float s = inicio + (i + .5f) * passo;
@@ -110,8 +112,8 @@ namespace CostaLivre
                 art.BatchDecoration(Pos(s,.054f,-.05f),Escala(passo,.108f,.10f),Zinco);
                 // Junta longitudinal de pedra escura. Todas as incrustações
                 // são quads no lote da quadra, sem colisão contra os pneus.
-                Vector3 linha = Escala(passo,0,.095f);
-                art.MosaicoUrbano(Pos(s,.106f,.25f),linha.x,linha.z,Marinho);
+                Vector3 linha = Escala(passo,0,chegada ? .25f : .095f);
+                art.MosaicoUrbano(Pos(s,.106f,chegada ? .23f : .25f),linha.x,linha.z,Marinho);
             }
             if (avenida && (eixo == 18f || eixo == 67f))
                 MosaicoDasAvenidas(eixo,lado,inicio,fim,largura,RuaLeve);

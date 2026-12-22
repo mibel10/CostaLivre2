@@ -44,7 +44,9 @@ namespace CostaLivre
             passo = Math.Min(passo, .12f);
             int n = Math.Max(1, (int)MathF.Ceiling(passo * 60f - .0001f));
             float dt = passo / n;
-            float ganhoPadrao = 1f / (1f + .5f * amortecedor * dt + .25f * mola * dt * dt);
+            float rigidez = .25f * mola * dt * dt;
+            float ganhoPadrao = progressiva ? 0f : 1f / (1f + .5f * amortecedor * dt + rigidez);
+            float? ganhoSemBatente = null, ganhoRetornoSemBatente = null;
             for (int i = 0; i < n; i++)
             {
                 float ganho = ganhoPadrao;
@@ -54,9 +56,19 @@ namespace CostaLivre
                     // batentes, sem adicionar energia nem mover o colisor.
                     // O ajuste da oficina e o perfil de cada carro continuam
                     // governando mola e amortecedor originais.
-                    float fim = Math.Clamp((Math.Abs(curso) - .12f) / .10f, 0f, 1f);
-                    float amortecimento = amortecedor * (velocidade < 0f ? 1.16f : 1f) * (1f + .65f * fim);
-                    ganho = 1f / (1f + .5f * amortecimento * dt + .25f * mola * dt * dt);
+                    float absCurso = Math.Abs(curso);
+                    bool retorno = velocidade < 0f;
+                    if (absCurso <= .12f)
+                    {
+                        ganho = retorno ? (ganhoRetornoSemBatente ??= 1f / (1f + .5f * (amortecedor * 1.16f) * dt + rigidez))
+                            : (ganhoSemBatente ??= 1f / (1f + .5f * amortecedor * dt + rigidez));
+                    }
+                    else
+                    {
+                        float fim = Math.Clamp((absCurso - .12f) / .10f, 0f, 1f);
+                        float amortecimento = amortecedor * (retorno ? 1.16f : 1f) * (1f + .65f * fim);
+                        ganho = 1f / (1f + .5f * amortecimento * dt + rigidez);
+                    }
                 }
                 float media = (velocidade + .5f * dt * mola * (alvo - curso)) * ganho;
                 velocidade = 2f * media - velocidade;

@@ -35,10 +35,25 @@ namespace CostaLivre
         private float arSolo, proximoNado;
         private bool Mergulhando => session?.Online == true ? session.Local.mergulhando : mergulhoSolo;
         private Etapa MissaoDaIlha => session?.Online == true ? session.NaufragioRecebido : naufragioSolo;
+        private bool MergulhoLivreSolo => mergulhoSolo && IsSinglePlayer && naufragioSolo == Etapa.Concluida;
+        private bool PodeIniciarMergulhoLivre => Lazer22Livre && grounded && !Sliding && rollClock <= 0f &&
+            !photoActive && !AberturaAtiva && !UsandoPlanoSolo && !trocandoSlot && !worldLoadFailed &&
+            !pursuit && wantedLevel == 0 && session?.Online != true && naufragioSolo == Etapa.Concluida;
+
+        private string DicaDeFolegoLivre()
+        {
+            if (!MergulhoLivreSolo) return "";
+            if (CostaFolegoLivre.NaSuperficie(player.transform.position.y))
+                return arSolo < CostaNaufragio.Folego ? L("At the surface · Recovering breath", "Na superfície · Recuperando o fôlego") :
+                    L("Free dive · Full breath", "Mergulho livre · Fôlego cheio");
+            string subir = NomeDoAtalho(1, "Ascend", "Subir");
+            return L($"{subir} · Ascend to breathe", $"{subir} · Suba para respirar");
+        }
         private Vector3? ObjetivoDoNaufragio => MissaoDaIlha switch
         {
             Etapa.Busca => Mergulhando ? CostaNaufragio.Caixa : CostaNaufragio.Cais,
             Etapa.Entrega => Mergulhando ? CostaNaufragio.Entrada : CostaNaufragio.Morador,
+            Etapa.Concluida when MergulhoLivreSolo => CostaNaufragio.Entrada,
             _ => null
         };
 
@@ -62,6 +77,8 @@ namespace CostaLivre
                     Etapa.Entrega => L($"{usar} Return the box to Dona Luzia", $"{usar} Devolver a caixa a Dona Luzia"),
                     _ => ""
                 };
+            if (PodeIniciarMergulhoLivre && CostaNaufragio.Perto(pe, CostaNaufragio.Cais, 1.8f))
+                return L($"{usar} Free dive", $"{usar} Mergulho livre");
             return (MissaoDaIlha is Etapa.Busca or Etapa.Entrega) && CostaNaufragio.Perto(pe, CostaNaufragio.Cais, 1.8f)
                 ? L($"{usar} Dive by the dock", $"{usar} Mergulhar junto ao cais") : "";
         }
@@ -105,6 +122,8 @@ namespace CostaLivre
                 mergulhoSolo = true;
                 player.enabled = false;
                 player.transform.position = CostaNaufragio.Entrada;
+                if (MergulhoLivreSolo) ShowWorldNotice(L("Free dive · Surface to recover breath.",
+                    "Mergulho livre · Suba até a superfície para recuperar o fôlego."));
             }
             return true;
         }
@@ -129,6 +148,16 @@ namespace CostaLivre
                 }
                 player.transform.position = session.Local.pos;
                 yaw = session.Local.yaw;
+            }
+            else if (MergulhoLivreSolo)
+            {
+                float dt = Mathf.Clamp(Time.deltaTime, 0f, .10f);
+                Vector3 antes = player.transform.position;
+                Vector3 destino = CostaNaufragio.Nadar(antes, comando, dt);
+                arSolo = CostaFolegoLivre.Atualizar(arSolo,CostaNaufragio.Folego,antes.y,destino.y,dt);
+                if (arSolo <= 0f) { VoltarDoMergulhoSolo(); return; }
+                player.transform.position = destino;
+                if (eixo.sqrMagnitude > .04f) yaw = Mathf.Atan2(eixo.x,eixo.y) * Mathf.Rad2Deg;
             }
             else
             {

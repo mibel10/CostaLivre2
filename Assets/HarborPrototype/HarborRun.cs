@@ -2290,7 +2290,10 @@ namespace CostaLivre
             session.InteriorListener = followCamera.transform.position;
             session.Tick(CaptureNetworkPose());
             if (!session.Online && wasOnline)
+            {
+                if (chatOpen || chatKeyboard != null) CloseChat(capturarCursor: false);
                 CostaFriends.SetFriendsRoom(null, null, 0, 0);
+            }
             if (session.Online && wasOnline)
                 AtualizarPresencaDaSala();
             SetChaosCourse(session.NeedsChaosCourse);
@@ -8222,8 +8225,10 @@ namespace CostaLivre
             string luneta = DicaLuneta(position, use);
             if (luneta.Length > 0) return luneta;
             string naufragio = AlvoNaufragio(use);
-            if (naufragio.Length > 0 || Mergulhando)
+            if (naufragio.Length > 0)
                 return naufragio;
+            if (Mergulhando)
+                return DicaDeFolegoLivre();
             if (car == null && OferecerFrete && !FreteEmReplay && CostaComercio.Perto(position) == 0)
                 return textoConducao.Acao(use, L("Snack bar / Last Delivery", "Lanchonete / Último Frete"));
             string frete = PromptUltimoFrete(use);

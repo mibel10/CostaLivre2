@@ -32,14 +32,20 @@ namespace CostaLivre
         {
             if (!session.Online)
             {
-                if (chatOpen)
-                    CloseChat();
+                if (chatOpen || chatKeyboard != null)
+                    CloseChat(capturarCursor: false);
                 return false;
+            }
+
+            if (chatOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            {
+                CloseChat();
+                return true;
             }
 
             if (chatKeyboard != null && chatKeyboard.status != TouchScreenKeyboard.Status.Visible)
             {
-                if (chatKeyboard.status == TouchScreenKeyboard.Status.Done && !string.IsNullOrWhiteSpace(chatKeyboard.text))
+                if (chatOpen && chatKeyboard.status == TouchScreenKeyboard.Status.Done && !string.IsNullOrWhiteSpace(chatKeyboard.text))
                     SendOnlineChat(chatKeyboard.text);
                 chatKeyboard = null;
                 CloseChat();
@@ -58,11 +64,6 @@ namespace CostaLivre
                 return false;
             }
 
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
-            {
-                CloseChat();
-                return true;
-            }
             if (Keyboard.current?.enterKey.wasPressedThisFrame == true
                 || Keyboard.current?.numpadEnterKey.wasPressedThisFrame == true)
             {
@@ -84,11 +85,17 @@ namespace CostaLivre
                 chatKeyboard = TouchScreenKeyboard.Open("", TouchScreenKeyboardType.Default, false, false, false, false, L("Message...", "Mensagem..."), 110);
         }
 
-        private void CloseChat()
+        private void CloseChat(bool capturarCursor = true)
         {
             chatOpen = false;
             chatDraft = "";
-            if (!inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay && Application.isFocused)
+            if (chatKeyboard != null)
+            {
+                var teclado = chatKeyboard;
+                chatKeyboard = null;
+                teclado.active = false;
+            }
+            if (capturarCursor && !inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay && Application.isFocused)
                 SetCursor(true);
         }
 

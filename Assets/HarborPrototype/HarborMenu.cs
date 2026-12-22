@@ -2546,6 +2546,26 @@ namespace CostaLivre
             DrawAudioLevel(x, y + 225, CostaAudioMix.Canal.Interface, L("Interface", "Interface"));
             DrawAudioLevel(x + 300, y + 225, CostaAudioMix.Canal.Dialogo, L("Dialogue", "Diálogo"));
             DrawAudioLevel(x, y + 300, CostaAudioMix.Canal.Radio, L("Radio", "Rádio"));
+            DesenharResumoDoAudio(x + 300f, y + 300f);
+        }
+
+        private GUIStyle detalheDoResumoDoAudio;
+
+        private void DesenharResumoDoAudio(float x, float y)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            bool mudo = CostaAudioMix.Nivel(CostaAudioMix.Canal.Geral) <= 0f;
+            detalheDoResumoDoAudio ??= Style(MenuXbox ? 15 : 14, FontStyle.Normal, true);
+            Cartao(new Rect(x, y, 288, 71), Rail);
+            Text(new Rect(x + 12, y + 1, 264, 26),
+                mudo ? L("Master volume is muted", "Volume geral no mudo") :
+                    L("Dialogue and alerts", "Falas e avisos"), label, mudo ? Copper : Paper);
+            Text(new Rect(x + 12, y + 28, 264, 36),
+                mudo ? L("Raise Master to hear the game. Channel levels stay the same.",
+                    "Aumente Geral para ouvir. Os níveis dos canais não mudam.") :
+                    L("Music and ambience can quiet down for dialogue and alerts.",
+                    "Música e ambiente podem baixar durante falas e avisos."),
+                detalheDoResumoDoAudio, Grey);
         }
 
         private void DrawAudioLevel(float x, float y, CostaAudioMix.Canal canal, string nome)

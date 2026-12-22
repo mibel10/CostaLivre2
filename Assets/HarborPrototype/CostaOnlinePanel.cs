@@ -1474,16 +1474,23 @@ namespace CostaLivre
             var exibida = mudou ? anterior : atual;
             Fill(new Rect(x + 8, y, 390, 163), RowBg);
             Label(new Rect(x + 18, y + 8, 370, 25), exibida.Name, labels, Text);
-            string vagas = exibida.MaxPlayers > 0 ? $"{exibida.Players}/{exibida.MaxPlayers}" : "?";
-            Label(new Rect(x + 18, y + 40, 370, 22),
-                $"{L("Host", "Anfitrião")}: {exibida.HostName ?? "?"}   ·   {vagas}", labels, Muted);
+            string vagas = exibida.MaxPlayers > 0 && exibida.Players >= 0
+                ? $"{exibida.Players}/{exibida.MaxPlayers}" : L("Player count unknown", "Jogadores: não informado");
+            string rede = exibida.IsLan ? "LAN" : "Internet";
+            string modo = exibida.ModeId is >= 1 and <= 3 ? NomeDoModo(exibida.ModeId) :
+                L("Mode not listed", "Modo não informado");
+            Label(new Rect(x + 18, y + 34, 370, 20), $"{rede} · {modo} · {vagas}", labels, Muted);
+            Label(new Rect(x + 18, y + 54, 370, 20),
+                $"{L("Host", "Anfitrião")}: {exibida.HostName ?? "?"}", labels, Muted);
             string estado = mudou ? L("Room no longer listed.", "A sala não está mais disponível.") :
                 exibida.Incompativel ? L("Different game version.", "Versão do jogo diferente.") :
                 exibida.Lotada ? L("The room is full.", "A sala está cheia.") :
-                exibida.Protocol == 0 ? L("Version will be checked on entry.", "A versão será conferida na entrada.") :
+                exibida.Protocol == 0 ? exibida.Locked
+                    ? L("Password required · version checked on entry", "Precisa de senha · versão conferida na entrada")
+                    : L("Version will be checked on entry.", "A versão será conferida na entrada.") :
                 exibida.Locked ? L("Compatible · Password required", "Compatível · Precisa de senha") :
                 L("Compatible · Open slots", "Compatível · Tem vaga");
-            Label(new Rect(x + 18, y + 72, 370, 22), estado, labels, Gold);
+            Label(new Rect(x + 18, y + 78, 370, 22), estado, labels, Gold);
             bool livre = !connecting && !mudou && !exibida.Lotada && !exibida.Incompativel;
             if (Button(new Rect(x + 18, y + 110, 177, 33), L("Join room", "Entrar na sala"), livre))
             {

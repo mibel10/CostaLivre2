@@ -374,6 +374,7 @@ namespace CostaLivre
         {
             VisitarPontos(position);
             if (Waypoint is Vector3 point && CostaJobs.Near(position, point, 3.0f)
+                && Mathf.Abs(position.y - point.y) <= 2f
                 && !Physics.Linecast(position + Vector3.up, point + Vector3.up, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 ClearWaypoint();
         }

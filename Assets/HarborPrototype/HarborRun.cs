@@ -557,6 +557,7 @@ namespace CostaLivre
             MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
+            MontarFaixasDoTreinoDeFreada();
             slice.BeginFrame();
             MarcaCargaXbox("Preparando fachadas e orla");
             loadingPhase = L("Dressing the coast and storefronts", "Preparando a orla e as fachadas");
@@ -1872,6 +1873,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarTreinoDeFreada();
             EncerrarPeteca();
             EncerrarAvisoDaFaixa();
             EncerrarBoletimDaRua();
@@ -1927,6 +1929,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarTreinoDeFreada();
             EncerrarPeteca();
             EncerrarAvisoDaFaixa();
             EncerrarBoletimDaRua();
@@ -2037,7 +2040,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
-            if (!focused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); }
+            if (!focused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
             if (!focused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (!focused)
@@ -2102,7 +2105,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
-            if (paused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); }
+            if (paused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
             if (paused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (paused && photoActive) LiberarToqueFoto23();
             if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
@@ -3022,6 +3025,7 @@ namespace CostaLivre
             AtualizarBoletimDaRua();
             AtualizarAvisoDaFaixa();
             AtualizarPetecaDosOficios();
+            ConferirTreinoDeFreada();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
             if (travessiaGuiada.Ativa && !ContextoGuiadaNaAgua) EncerrarTravessiaGuiada();
@@ -3846,6 +3850,7 @@ namespace CostaLivre
             if (interaction && UsarBoletimDaRua()) return;
             if (interaction && UsarAvisoDeFaixa()) return;
             if (interaction && UsarPeteca()) return;
+            if (interaction && UsarTreinoDeFreada()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -4105,7 +4110,9 @@ namespace CostaLivre
                     car.AtualizarGrau(!session.Online && steering.y > .25f && !braking && Held(roll, TouchControl.Roll), Time.deltaTime);
                     var condicaoDoCarro = CondicaoAtualDoVeiculo();
                     bool cobraRodagem = !session.Online && CondicaoVeicularAtiva;
-                    Vector3 inicioDaRodagem = cobraRodagem ? car.Root.position : default;
+                    bool medeFreada = treinoDeFreada.Atual != CostaTreinoDeFreada.Etapa.Inativa;
+                    float velocidadeAntesDaFreada = medeFreada ? car.SignedSpeed : 0f;
+                    Vector3 inicioDaRodagem = cobraRodagem || medeFreada ? car.Root.position : default;
                     if (car.Drive(steering, braking, nitro, infiniteNitro,
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f,
                             predicaoDeRede: session.Online && !session.UsesChaosRounds,
@@ -4113,6 +4120,7 @@ namespace CostaLivre
                         Physics.SyncTransforms();
                     if (cobraRodagem) RegistrarRodagemSolo(condicaoDoCarro, inicioDaRodagem);
                     ObservarManobra22(car, Time.deltaTime);
+                    if (medeFreada) ObservarTreinoDeFreada(inicioDaRodagem, velocidadeAntesDaFreada, braking, nitro);
                     // A predição recalcula o chassi e as rodas depois do snapshot.
                     // Reaplicar os ângulos da sala antes de posar piloto e câmera.
                     if (session.Online && !session.UsesChaosRounds && session.Local is { vehicle: >= 0 } piloto)
@@ -6813,6 +6821,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarTreinoDeFreada();
             EncerrarPeteca();
             EncerrarAvisoDaFaixa();
             EncerrarBoletimDaRua();
@@ -8165,6 +8174,8 @@ namespace CostaLivre
             if (passarela.Length > 0) return passarela;
             string vistoria = DicaVistoria(position, use);
             if (vistoria.Length > 0) return vistoria;
+            string freada = DicaTreinoDeFreada(use);
+            if (freada.Length > 0) return freada;
             string peteca = DicaPeteca(position, use);
             if (peteca.Length > 0) return peteca;
             string avisoDeFaixa = DicaAvisoDeFaixa(position, use);

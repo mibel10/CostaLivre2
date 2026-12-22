@@ -199,13 +199,16 @@ namespace CostaLivre
                 Botao(l.Sair, L("Leave", "Sair"));
                 Botao(l.Esquerda, "◀");
                 Botao(l.Direita, "▶");
-                Botao(l.Freio, regataDePapel.Terminou ? L("Retry", "Repetir") : L("Brake", "Frear"));
+                string repetir = pistaEspelhada ? L("Retry\nNormal", "Repetir\nNormal") : L("Retry\nMirror", "Repetir\nEspelho");
+                Botao(l.Freio, regataDePapel.Terminou ? repetir : L("Brake", "Frear"));
             }
             else
             {
                 if (CostaUi.Button(l.Sair, L("Leave", "Sair"), GUI.skin.button)) EncerrarRegata();
                 string usar = origemRegata == CostaUi.Origem.Controle ? padBindings.Badge(3) : bindings.Name(3);
-                string texto = regataDePapel.Terminou ? L($"{usar} · Retry mirrored", $"{usar} · Repetir espelhada") : orientacaoRegata;
+                string texto = !regataDePapel.Terminou ? orientacaoRegata : pistaEspelhada
+                    ? L($"{usar} · Retry normal track", $"{usar} · Repetir pista normal")
+                    : L($"{usar} · Retry mirrored", $"{usar} · Repetir espelhada");
                 GUI.Label(new Rect(l.Painel.x, l.Canal.yMax + 5, l.Painel.width, 25), texto, regataCorpo);
             }
             GUI.color = anterior;

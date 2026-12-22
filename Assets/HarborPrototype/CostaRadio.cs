@@ -65,10 +65,12 @@ namespace CostaLivre
             if (source.volume != volume) source.volume = volume;
         }
 
-        internal void CycleStation(int dir)
+        internal void CycleStation(int dir, bool tocarAgora = true)
         {
+            int estacao = CostaSintoniaDaOrla.Proxima(Station, dir, StationNames.Length);
+            if (estacao == Station) return;
             desvioAte = 0f;
-            Station = (Station + dir + StationNames.Length) % StationNames.Length;
+            Station = estacao;
             if (Station == 0)
             {
                 boletimDaCampanhaAte = 0f;
@@ -77,9 +79,14 @@ namespace CostaLivre
             }
             else
             {
-                EnsureClip(Station);
-                source.clip = clips[Station];
-                source.Play();
+                if (tocarAgora)
+                {
+                    EnsureClip(Station);
+                    source.clip = clips[Station];
+                    source.Play();
+                }
+                else
+                    source.Stop(); // Tick inicia a nova estação só quando voltar ao jogo.
                 CurrentTicker = StationNames[Station];
             }
         }

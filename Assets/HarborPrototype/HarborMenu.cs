@@ -2552,7 +2552,25 @@ namespace CostaLivre
             DrawAudioLevel(x, y + 225, CostaAudioMix.Canal.Interface, L("Interface", "Interface"));
             DrawAudioLevel(x + 300, y + 225, CostaAudioMix.Canal.Dialogo, L("Dialogue", "Diálogo"));
             DrawAudioLevel(x, y + 300, CostaAudioMix.Canal.Radio, L("Radio", "Rádio"));
-            DesenharResumoDoAudio(x + 300f, y + 300f);
+            if (ConsultarEstacaoFM?.Invoke() is int estacao && (uint)estacao < (uint)CostaRadio.StationNames.Length)
+                DesenharSintoniaFM(x + 300f, y + 300f, estacao);
+            else
+                DesenharResumoDoAudio(x + 300f, y + 300f);
+        }
+
+        internal Func<int> ConsultarEstacaoFM;
+        internal Action<int> SintonizarFM;
+
+        private void DesenharSintoniaFM(float x, float y, int estacao)
+        {
+            Cartao(new Rect(x, y, 288, 71), Rail);
+            Text(new Rect(x + 12, y + 1, 264, 26), L("Vehicle FM station", "Estação FM do veículo"), label, Paper);
+            string atual = estacao == 0 ? L("Off", "Desligado") : CostaRadio.StationNames[estacao];
+            Text(new Rect(x + 58, y + 31, 177, 34), atual, label, Espuma);
+            if (MenuButton(new Rect(x + 8, y + 28, 40, 38), "‹", false, centered: true))
+                SintonizarFM?.Invoke(-1);
+            if (MenuButton(new Rect(x + 240, y + 28, 40, 38), "›", false, centered: true))
+                SintonizarFM?.Invoke(1);
         }
 
         private GUIStyle detalheDoResumoDoAudio;

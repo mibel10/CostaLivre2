@@ -88,17 +88,20 @@ namespace CostaLivre
             bool antes = GUI.enabled;
             GUI.enabled = antes && seguro;
             bool repetir = menu.GaragemBotao(new Rect(18, 399, 576, 30),
-                L("Rewatch final cutscene", "Rever cena final"), 0xCA0721, destaque: true, centralizar: true);
+                L("Revisit ending", "Rever final"), 0xCA0721, destaque: true, centralizar: true);
             GUI.enabled = antes;
             if (!repetir) return;
             var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + final.id);
+            string fala = CostaCampaign.Dialogue(final, progresso);
+            CloseOverlay();
             if (cena?.lines is not { Length: > 0 })
             {
-                ShowWorldNotice(L("This cutscene is unavailable.", "Esta cena está indisponível."));
+                transitions.Begin(final.Title, 4.5f, .15f, fala);
+                if (cenaPendente?.id == final.id)
+                    cenaPendente = null;
                 return;
             }
-            CloseOverlay();
-            if (EncenaContato(cena, final.speaker, final.Title, CostaCampaign.Dialogue(final, progresso),
+            if (EncenaContato(cena, final.speaker, final.Title, fala,
                 CostaCampaignConsequences.ConsequenciaFinal(progresso)) && cenaPendente?.id == final.id)
                 cenaPendente = null;
         }

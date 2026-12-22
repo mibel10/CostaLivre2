@@ -805,6 +805,8 @@ namespace CostaLivre
             empireSystem = new CostaEmpireSystem(harbor, transform);
             crewSystem = new CostaCrewSystem(harbor, transform);
             radio = new CostaRadio(transform);
+            menu.ConsultarEstacaoFM = EstacaoFMNaPausa;
+            menu.SintonizarFM = SintonizarFMNaPausa;
             spikeStrips = new CostaSpikeStrips(harbor, transform);
             armoredTruck = new CostaArmoredTruck(harbor, transform);
             wildlife = new CostaWildlife(harbor, transform);
@@ -5087,6 +5089,17 @@ namespace CostaLivre
                 session.Request("buy", index);
             }
             return false;
+        }
+
+        private int EstacaoFMNaPausa() => radio != null && worldReady && enteredRun &&
+            inMenu && pauseMenu && !trocandoSlot && !pausedForFocus && !aplicativoSuspenso && IsSinglePlayer &&
+            CampanhaPrincipalPausada && car != null && !vehicleMotion.Active && secondPlayer == null &&
+            !FreteAtivo && !tutorialDaBalsaAtivo && !CenaLocalIsolada ? radio.Station : -1;
+
+        private void SintonizarFMNaPausa(int direcao)
+        {
+            if (EstacaoFMNaPausa() < 0 || direcao is not (-1 or 1)) return;
+            radio.CycleStation(direcao, tocarAgora: false);
         }
 
         private void StopPursuit()

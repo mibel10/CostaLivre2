@@ -179,17 +179,21 @@ namespace CostaLivre
                 }
                 if (!Visivel(surface, car)) continue;
 
-                Vector3 delta = cameraPosition - renderer.transform.position;
+                // Sem nenhum passo de simulação entre os testes: use o
+                // mesmo ponto para distância e visada, sem voltar ao motor.
+                Transform panel = renderer.transform;
+                Vector3 panelPosition = panel.position;
+                Vector3 delta = cameraPosition - panelPosition;
                 float dist = delta.sqrMagnitude;
                 float age = Mathf.Clamp(now - surface.Updated, .01f, 3);
                 bool interno = surface.Vehicle != null && surface.Posicao == 0;
                 float priority = dist / age;
                 float alcance = interno ? 2.3f : 10f;
-                if (dist > alcance * alcance || priority >= best || Vector3.Dot(delta, -renderer.transform.forward) < .045f ||
+                if (dist > alcance * alcance || priority >= best || Vector3.Dot(delta, -panel.forward) < .045f ||
                     !GeometryUtility.TestPlanesAABB(frustum, renderer.bounds))
                     continue;
                 if (maxRaycasts-- == 0) break;
-                if (Physics.Linecast(cameraPosition, renderer.transform.position, out RaycastHit hit,
+                if (Physics.Linecast(cameraPosition, panelPosition, out RaycastHit hit,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
                     (surface.Vehicle == null || !surface.Vehicle.OwnsCollider(hit.collider)))
                     continue;
@@ -285,9 +289,10 @@ namespace CostaLivre
             Vector3 position = panel.position;
             Matrix4x4 reflection = ReflectionMatrix(position, normal);
             Matrix4x4 view = viewer.worldToCameraMatrix * reflection;
-            reflected.transform.SetPositionAndRotation(reflection.MultiplyPoint(viewer.transform.position),
-                Quaternion.LookRotation(reflection.MultiplyVector(viewer.transform.forward),
-                    reflection.MultiplyVector(viewer.transform.up)));
+            Transform cameraTransform = viewer.transform;
+            reflected.transform.SetPositionAndRotation(reflection.MultiplyPoint(cameraTransform.position),
+                Quaternion.LookRotation(reflection.MultiplyVector(cameraTransform.forward),
+                    reflection.MultiplyVector(cameraTransform.up)));
             reflected.worldToCameraMatrix = view;
             reflected.fieldOfView = viewer.fieldOfView;
             reflected.aspect = viewer.aspect;
@@ -352,11 +357,12 @@ namespace CostaLivre
         internal static Matrix4x4 ReflectionMatrix(Vector3 point, Vector3 normal)
         {
             Matrix4x4 matrix = Matrix4x4.identity;
+            float plano = Vector3.Dot(normal, point);
             for (int row = 0; row < 3; row++)
             {
                 for (int col = 0; col < 3; col++)
                     matrix[row, col] -= 2 * normal[row] * normal[col];
-                matrix[row, 3] = 2 * normal[row] * Vector3.Dot(normal, point);
+                matrix[row, 3] = 2 * normal[row] * plano;
             }
             return matrix;
         }

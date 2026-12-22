@@ -85,10 +85,27 @@ namespace CostaLivre
             yield return .73f;
             // Área de encontro ao fundo, visível pelas duas alamedas.
             art.FusteLitoral(new(x,.021f,z+40),3.3f,.032f,Stone);
+            // O bosque emoldura os quatro sinos do carrilhão sem tocar nas
+            // bases. No Parque das Fitas, duas curvas opostas dão outro
+            // desenho ao piso. Os mesmos doze discos entram no lote cênico.
             for (int i=0;i<12;i++)
             {
-                float t = i*Mathf.PI/6;
-                art.FusteLitoral(new(x+2.82f*Mathf.Cos(t),.053f,z+40+2.82f*Mathf.Sin(t)),.16f,.006f,cor);
+                float t, distancia, raio;
+                if (bosque)
+                {
+                    int ponta = i % 3;
+                    t = (i / 3) * Mathf.PI * .5f + (ponta - 1) * .20f;
+                    distancia = ponta == 1 ? 2.94f : 2.78f;
+                    raio = ponta == 1 ? .18f : .14f;
+                }
+                else
+                {
+                    int trecho = i % 6;
+                    t = trecho * .36f + (i / 6) * Mathf.PI;
+                    distancia = 1.08f + trecho * .32f;
+                    raio = .13f + trecho * .012f;
+                }
+                art.FusteLitoral(new(x+distancia*Mathf.Cos(t),.053f,z+40+distancia*Mathf.Sin(t)),raio,.006f,cor);
             }
             yield return .81f;
             ArborizarParque(area,bosque);

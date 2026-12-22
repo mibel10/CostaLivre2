@@ -47,6 +47,7 @@ namespace CostaLivre
             internal Transform NucleoBanco;
             internal bool Ready;
             internal int Predio, Andar;
+            internal Vector3 CentroDeAtendimento;
             internal float LastNeeded, GuardadoAte;
         }
 
@@ -92,7 +93,7 @@ namespace CostaLivre
                     ? CostaInteriorPlan.All[i] : CostaInteriorPlan.Bancos[i - sincronizados];
                 buildings[i] = new Building { Plan = plan, Rooms = new RoomSet[plan.Levels] };
                 for (int j = 0; j < plan.Levels; j++)
-                    buildings[i].Rooms[j] = new RoomSet { Predio = i, Andar = j };
+                    buildings[i].Rooms[j] = new RoomSet { Predio = i, Andar = j, CentroDeAtendimento = plan.Service(j, 0) };
                 if (i < sincronizados)
                     States[i] = new State { lights = (1 << (plan.Levels * 2)) - 1, height = plan.Y(0) };
             }

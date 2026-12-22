@@ -367,16 +367,19 @@ namespace CostaLivre
             }
             VolumesDoMorro("Travessão da quadra", boca + Vector3.up * 1.91f,
                 new Vector3(.13f, .13f, 3.22f), TintaDaQuadra);
+            // A rede inclina do travessão aos pés, em vez de flutuar atrás do gol.
+            const float peDaRede = .155f, topoDaRede = 1.88f;
+            float FundoDaRede(float y) => sentido * Mathf.Lerp(1.10f, .062f, (y - peDaRede) / (topoDaRede - peDaRede));
             for (int i = 0; i <= (leve ? 5 : 12); i++)
             {
                 float z = -1.48f + i * 2.96f / (leve ? 5 : 12);
-                art.BatchDecoration(boca + new Vector3(sentido * 1.10f, .90f, z),
-                    new Vector3(.022f, 1.64f, .027f), RebocoDoMorro);
+                art.TravessaLitoral(boca + new Vector3(FundoDaRede(peDaRede), peDaRede, z),
+                    boca + new Vector3(FundoDaRede(topoDaRede), topoDaRede, z), .027f, .022f, RebocoDoMorro);
             }
             for (int i = 0; i < (leve ? 3 : 6); i++)
             {
                 float y = .21f + i * 1.48f / (leve ? 2 : 5);
-                art.BatchDecoration(boca + new Vector3(sentido * 1.1f, y, 0),
+                art.BatchDecoration(boca + new Vector3(FundoDaRede(y), y, 0),
                     new Vector3(.022f, .025f, 2.98f), RebocoDoMorro);
             }
         }

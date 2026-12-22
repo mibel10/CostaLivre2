@@ -169,24 +169,21 @@ namespace CostaLivre
                     continue;
                 int b = room.Predio, level = room.Andar;
                 Building building = buildings[b];
-                Vector3 centro = building.Plan.Service(level, 0);
-                Vector3 maisProximo = viewer;
-                float distance = (viewer - centro).sqrMagnitude;
-                if (segundo.HasValue)
+                Vector3 centro = room.CentroDeAtendimento, maisProximo = viewer;
+                float alcance2 = low ? 14 * 14 : 22 * 22;
+                float distance = running && Mathf.Abs(viewer.y - centro.y) < 2.2f
+                    ? (viewer - centro).sqrMagnitude : float.PositiveInfinity;
+                bool active = distance < alcance2;
+                if (running && segundo is Vector3 outro && Mathf.Abs(outro.y - centro.y) < 2.2f)
                 {
-                    float d2 = (segundo.Value - centro).sqrMagnitude;
-                    bool mesmoAndar = Mathf.Abs(segundo.Value.y - building.Plan.Y(level)) < 2.2f;
-                    bool principalNoAndar = Mathf.Abs(viewer.y - building.Plan.Y(level)) < 2.2f;
-                    bool ativo2 = mesmoAndar && d2 < (low ? 14 * 14 : 22 * 22);
-                    bool ativo1 = principalNoAndar && distance < (low ? 14 * 14 : 22 * 22);
-                    if (ativo2 && !ativo1 || ativo1 == ativo2 && d2 < distance)
+                    float d2 = (outro - centro).sqrMagnitude;
+                    if (d2 < alcance2 && (!active || d2 < distance))
                     {
-                        maisProximo = segundo.Value;
+                        maisProximo = outro;
                         distance = d2;
+                        active = true;
                     }
                 }
-                bool active = running && distance < (low ? 14 * 14 : 22 * 22)
-                    && Mathf.Abs(maisProximo.y - building.Plan.Y(level)) < 2.2f;
                 if (rethink)
                 {
                     State state = b < States.Length ? States[b] : null;
@@ -251,7 +248,7 @@ namespace CostaLivre
         private static void AtualizarLuzes(RoomSet room, CostaInteriorPlan plan, int switches, Vector3 viewer,
             bool active, bool economico, float hour, float noite, int level, float entradaDiurna, Color corDaFachada)
         {
-            if (economico && Mathf.Abs(viewer.y - plan.Y(level) - .05f) > CostaInteriorPlan.Rise * .5f)
+            if (active && economico && Mathf.Abs(viewer.y - plan.Y(level) - .05f) > CostaInteriorPlan.Rise * .5f)
                 active = false;
             if (!active || switches == 0)
             {

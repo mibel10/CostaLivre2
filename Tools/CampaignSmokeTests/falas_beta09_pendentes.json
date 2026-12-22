@@ -1,0 +1,76 @@
+{
+  "modelo": "pt_BR/faber/medium",
+  "versao_modelo": "v1.0.0",
+  "noise_scale": 0.51,
+  "noise_w_scale": 0.32,
+  "taxa_hz": 22050,
+  "canais": 1,
+  "bits": 16,
+  "filtro_passa_alta_hz": 65,
+  "fade_ms": 6,
+  "perfis": {
+    "duda": {
+      "formantes": 1.11,
+      "f0_hz": 188,
+      "length_scale": 1.01
+    }
+  },
+  "falas": {
+    "balsa_proxima": {
+      "personagem": "Duda",
+      "perfil": "duda",
+      "origem": "Assets/HarborPrototype/HarborRunTutorialDaBalsa.cs",
+      "linhas": [139],
+      "pt": "A gente vai na próxima. Ainda dá tempo.",
+      "en": "Next ferry, then. We can still make it."
+    },
+    "balsa_na_hora": {
+      "personagem": "Duda",
+      "perfil": "duda",
+      "origem": "Assets/HarborPrototype/HarborRunTutorialDaBalsa.cs",
+      "linhas": [140],
+      "pt": "Bem na hora. Te vejo no cais.",
+      "en": "Just in time. I'll see you at the quay."
+    },
+    "balsa_emprestado": {
+      "personagem": "Duda",
+      "perfil": "duda",
+      "origem": "Assets/HarborPrototype/HarborRunTutorialDaBalsa.cs",
+      "linhas": [200, 221],
+      "pt": "O emprestado tá de volta no começo.",
+      "en": "The loaner is back at the start."
+    },
+    "balsa_trajeto": {
+      "personagem": "Duda",
+      "perfil": "duda",
+      "origem": "Assets/HarborPrototype/HarborRunTutorialDaBalsa.cs",
+      "linhas": [242],
+      "pt": "De volta ao começo do trajeto. Sem penalidade.",
+      "en": "Back to the start of the route. No penalty."
+    },
+    "balsa_atraso": {
+      "personagem": "Duda",
+      "perfil": "duda",
+      "origem": "Assets/HarborPrototype/HarborRunTutorialDaBalsa.cs",
+      "linhas": [251],
+      "pt": "Essa saiu, mas a próxima serve.",
+      "en": "We missed this one. The next ferry is fine."
+    },
+    "balsa_curva": {
+      "personagem": "Duda",
+      "perfil": "duda",
+      "origem": "Assets/HarborPrototype/HarborRunTutorialDaBalsa.cs",
+      "linhas": [258],
+      "pt": "Relaxa, vira na próxima.",
+      "en": "Don't worry. Turn at the next corner."
+    },
+    "golpe_radio_sintonizado": {
+      "personagem": "Duda",
+      "perfil": "duda",
+      "origem": "Assets/HarborPrototype/CostaCampaignRunner.cs",
+      "linhas": [305, 306],
+      "pt": "Rádio sintonizado. Te vejo no píer.",
+      "en": "Signal locked. See you at the pier."
+    }
+  }
+}

@@ -58,6 +58,7 @@ namespace CostaLivre
                 Control.Use => new(.94f, .70f),
                 Control.Fire => new(.94f, .56f),
                 Control.Aim => new(.81f, .55f),
+                Control.Reload => new(.69f, .56f),
                 Control.Map => new(.68f, .42f),
                 Control.Bag => new(.54f, .42f),
                 Control.Menu => new(.56f, .59f),
@@ -293,7 +294,7 @@ namespace CostaLivre
         internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false, bool recargaNecessaria = true)
         {
             ocultarArmaGuardada = Android && armaGuardada && (!driving || !disparoNoVeiculo) && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
-            ocultarRecarga = Android && !recargaNecessaria && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
+            ocultarRecarga = !recargaNecessaria && (driving || Android && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate));
             var screen = Touchscreen.current;
             if (!Available || !gameplay || !Application.isFocused || screen is not { added: true, enabled: true })
             {
@@ -433,7 +434,7 @@ namespace CostaLivre
             if (!driving)
                 return true;
             return control is Control.Use or Control.Menu or Control.Map or Control.Bag
-                || disparoNoVeiculo && (control is Control.Fire or Control.Aim)
+                || disparoNoVeiculo && (control is Control.Fire or Control.Aim or Control.Reload)
                 || !passageiro && (control is Control.Move or Control.Jump
                     || nitro && control == Control.Sprint || hop && control == Control.Roll);
         }

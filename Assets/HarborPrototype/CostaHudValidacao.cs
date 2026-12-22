@@ -130,6 +130,13 @@ namespace CostaLivre
                 !CostaTouch.Visible((int)CostaTouch.Control.Fire, true, false, disparoNoVeiculo: false) &&
                 CostaTouch.Visible((int)CostaTouch.Control.Use, true, false, passageiro: true),
                 "HUD troca controles a pé, no banco do motorista e no banco do passageiro");
+            int recarregar = (int)CostaTouch.Control.Reload;
+            verificar(CostaTouch.Visible(recarregar, true, false) &&
+                CostaTouch.Visible(recarregar, true, false, passageiro: true) &&
+                !CostaTouch.Visible(recarregar, true, false, disparoNoVeiculo: false) &&
+                !CostaTouch.Visible(recarregar, true, false, navegando: true) &&
+                !CostaTouch.Visible(recarregar, true, true),
+                "recarga touch disponível no carro, inclusive de carona, mas não no barco ou na tela de resultado");
 
             verificar(!CostaHudContexto.DeveMostrar(true, true, false, false) &&
                 CostaHudContexto.DeveMostrar(true, false, true, false) &&

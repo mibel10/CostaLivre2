@@ -56,6 +56,34 @@ namespace CostaLivre
         private readonly CostaVehicle[] cars;
         private readonly int[] localRoute;
         private readonly bool[] activeLocal;
+        private readonly int[] indicesAtivosLocais;
+        private int totalAtivosLocais;
+
+        // As consultas de pedestres e de cruzamentos são repetidas muitas vezes
+        // entre surgimentos/retiradas. Densificar só nas mudanças do pool evita
+        // testar as vagas vazias, sem reordenar quais carros as sondas encontram.
+        private void DefinirVagaLocal(int vaga, bool ativa)
+        {
+            if (activeLocal[vaga] == ativa) return;
+            int pos = Array.BinarySearch(indicesAtivosLocais, 0, totalAtivosLocais, vaga);
+            if (ativa)
+            {
+                pos = ~pos;
+                int mover = totalAtivosLocais - pos;
+                if (mover != 0)
+                    Array.Copy(indicesAtivosLocais, pos, indicesAtivosLocais, pos + 1, mover);
+                indicesAtivosLocais[pos] = vaga;
+                totalAtivosLocais++;
+            }
+            else
+            {
+                totalAtivosLocais--;
+                int mover = totalAtivosLocais - pos;
+                if (mover != 0)
+                    Array.Copy(indicesAtivosLocais, pos + 1, indicesAtivosLocais, pos, mover);
+            }
+            activeLocal[vaga] = ativa;
+        }
         private readonly bool constrained;
         private readonly int capacidadeAnterior;
         private int vagasQuePodemSurgir;
@@ -324,6 +352,7 @@ namespace CostaLivre
             localState = new Car[capacity];
             localRoute = new int[capacity];
             activeLocal = new bool[capacity];
+            indicesAtivosLocais = new int[capacity];
             segment = new int[capacity];
             progress = new CostaCitizenProgress[capacity];
             detourSide = new int[capacity];
@@ -553,6 +582,7 @@ namespace CostaLivre
             nextModel = 0;
             framePressure = 0f;
             Array.Clear(activeLocal, 0, activeLocal.Length);
+            totalAtivosLocais = 0;
             Array.Clear(progress, 0, progress.Length);
             Array.Clear(detourSide, 0, detourSide.Length);
             Array.Clear(colisaoAte, 0, colisaoAte.Length);
@@ -853,14 +883,10 @@ namespace CostaLivre
                 CostaCity.RegionAt(observer), motorHour, chuvaLocal, incident.site >= 0 &&
                 (observer - EventSites[incident.site]).sqrMagnitude < 60f * 60f);
             target = CostaFluxoSantaLuz.AjustarAlvo(target, limite, bairro, motorHour, chuvaLocal, framePressure);
-            int active = 0;
+            int active = totalAtivosLocais;
             Array.Clear(ocupacaoDeRota, 0, ocupacaoDeRota.Length);
-            for (int i = 0; i < activeLocal.Length; i++)
-                if (activeLocal[i])
-                {
-                    active++;
-                    ocupacaoDeRota[localRoute[i]]++;
-                }
+            for (int n = 0; n < active; n++)
+                ocupacaoDeRota[localRoute[indicesAtivosLocais[n]]]++;
             for (int i = 0; i < cars.Length; i++)
             {
                 if (!activeLocal[i])
@@ -881,7 +907,7 @@ namespace CostaLivre
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
                     if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
-                    activeLocal[i] = false;
+                    DefinirVagaLocal(i, false);
                     if (carroDaParada == i) LiberarParada();
                     LimparViagem(i);
                     ocupacaoDeRota[localRoute[i]]--;
@@ -955,8 +981,8 @@ namespace CostaLivre
                 if (d < 25f * 25f || d > SpawnOuter * SpawnOuter)
                     continue;
                 bool spaced = true;
-                for (int i = 0; i < cars.Length; i++)
-                    if (activeLocal[i] && (localState[i].position - at).sqrMagnitude < 13f * 13f)
+                for (int n = 0; n < totalAtivosLocais; n++)
+                    if ((localState[indicesAtivosLocais[n]].position - at).sqrMagnitude < 13f * 13f)
                     {
                         spaced = false;
                         break;
@@ -985,7 +1011,7 @@ namespace CostaLivre
                 var vehicle = cars[slot];
                 vehicle.ApplyNetwork(car.position, car.yaw, car.speed, true);
                 vehicle.Root.gameObject.SetActive(true);
-                activeLocal[slot] = true;
+                DefinirVagaLocal(slot, true);
                 progress[slot] = default;
                 return true;
             }
@@ -1019,10 +1045,11 @@ namespace CostaLivre
             // deste passo ainda não enviados ao PhysX. Sem reserva órfã no pool.
             Vector3 proximo = saida - alvo;
             Vector3 via = proximo.sqrMagnitude >= 8f * 8f ? proximo.normalized : Vector3.zero;
-            int total = localPopulation ? cars.Length : SharedCars;
-            for (int i = 0; i < total; i++)
+            int total = localPopulation ? totalAtivosLocais : SharedCars;
+            for (int n = 0; n < total; n++)
             {
-                if (i == index || localPopulation && (!activeLocal[i] || cars[i].RetiradoDoFluxo)) continue;
+                int i = localPopulation ? indicesAtivosLocais[n] : n;
+                if (i == index || localPopulation && cars[i].RetiradoDoFluxo) continue;
                 Car outro = localPopulation ? localState[i] : state[i];
                 if (outro == null || outro.retirado || outro.oculto) continue;
                 Vector3 pos = outro.position - centro;
@@ -1347,12 +1374,12 @@ namespace CostaLivre
             for (int sinal = 0; sinal < sinais; sinal++)
                 if (EntrandoNaTravessia(from, to, CruzamentosComSinal[sinal]) && !PodeIniciarTravessia(sinal, HoraDosSinais))
                     return true;
-            int count = localPopulation ? cars.Length : SharedCars;
+            int count = localPopulation ? totalAtivosLocais : SharedCars;
             float width = 1.12f + radius;
             float width2 = width * width;
-            for (int i = 0; i < count; i++)
+            for (int n = 0; n < count; n++)
             {
-                if (localPopulation && !activeLocal[i]) continue;
+                int i = localPopulation ? indicesAtivosLocais[n] : n;
                 Car car = localPopulation ? localState[i] : state[i];
                 if (car == null || car.oculto || car.retirado || Mathf.Abs(car.position.y - from.y) > 2) continue;
                 // StepCar atualiza a cortesia tanto na frota solo quanto na frota autoritativa.

@@ -47,6 +47,20 @@ namespace CostaLivre
             return (x, y, w, h, Math.Min(escala, Math.Min(w / 620f, h / 170f)));
         }
 
+        // A faixa de status pode usar uma fonte maior sem aumentar o minimapa.
+        // 452 é a soma dos cartões (282 + 132), 14 de respiro e 24 de margens.
+        internal static float EscalaStatusDupla(float largura, float altura, float autorizada,
+            float escalaMapa) =>
+            Math.Min(autorizada, Math.Min(largura / 452f, Math.Min(altura / 170f, escalaMapa * 1.26f)));
+
+        internal static float ReservaMapaDupla(float escalaStatus, float escalaMapa, bool procurado)
+        {
+            // Os cartões terminam em y=42. A barra de procura usa a escala
+            // original do mapa. Sem procura, deixe a cidade sob a faixa livre.
+            float fim = escalaStatus * 42f / escalaMapa;
+            return fim + (procurado ? 27f : 8f);
+        }
+
         // Se há pouco espaço, a orientação de curva é a primeira a ceder.
         // A mensagem de interação nunca perde o lugar para uma dica de rota.
         internal static bool CabeCurva(float y, float limite, float alturaObjetivo,

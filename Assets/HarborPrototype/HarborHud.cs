@@ -229,31 +229,38 @@ namespace CostaLivre
             try
             {
                 Begin(safe);
-                GUI.matrix = Matrix4x4.TRS(new Vector3(faixa.Esquerda, faixa.Topo, 0), Quaternion.identity,
-                    new Vector3(faixa.Escala, faixa.Escala, 1f));
+                var origem = new Vector3(faixa.Esquerda, faixa.Topo, 0);
+                float escalaStatus = CostaFaixasHud.EscalaStatusDupla(faixa.Largura, faixa.Altura, safe.Scale, faixa.Escala);
+                GUI.matrix = Matrix4x4.TRS(origem, Quaternion.identity, new Vector3(escalaStatus, escalaStatus, 1));
                 ref LeituraLocal leitura = ref (segundo ? ref jogadorDois : ref jogadorUm);
                 leitura.Atualizar(vida, saldo);
                 float cheio = Mathf.Clamp01(vida / (float)Mathf.Max(1, maximo));
                 Color tinta = segundo ? HarborBlockout.Amber : Foam;
-                float direita = faixa.Largura / faixa.Escala - 12f;
-                Box(new Rect(12f, 8f, 264f, 32f), Panel);
-                Box(new Rect(15f, 11f, 34f, 26f), tinta);
-                Label(new Rect(15f, 11f, 34f, 26f), segundo ? "P2" : "P1", centered, Color.black);
-                Label(new Rect(53f, 9f, 92f, 22f), leitura.TextoVida, centered, cheio <= .25f ? Danger : Paper);
-                Box(new Rect(56f, 32f, 86f, 3f), Edge);
-                Box(new Rect(56f, 32f, 86f * cheio, 3f), cheio <= .25f ? Danger : tinta);
-                Label(new Rect(150f, 8f, 120f, 32f), equipamento, centered, Muted);
-                Box(new Rect(direita - 166f, 8f, 166f, 32f), Panel);
-                Label(new Rect(direita - 165f, 8f, 164f, 32f), leitura.TextoSaldo, centered, Paper);
+                float direita = faixa.Largura / escalaStatus - 12f;
+                Box(new Rect(12f, 8f, 282f, 34f), Panel);
+                Box(new Rect(15f, 11f, 36f, 28f), tinta);
+                Label(new Rect(15f, 11f, 36f, 28f), segundo ? "P2" : "P1", centered, Color.black);
+                Label(new Rect(55f, 9f, 78f, 24f), leitura.TextoVida, centered, cheio <= .25f ? Danger : Paper);
+                Box(new Rect(57f, 33f, 74f, 3f), Edge);
+                Box(new Rect(57f, 33f, 74f * cheio, 3f), cheio <= .25f ? Danger : tinta);
+                Box(new Rect(140f, 15f, 1f, 20f), Edge);
+                Label(new Rect(146f, 8f, 140f, 34f), equipamento, centered, Paper);
+                Box(new Rect(direita - 132f, 8f, 132f, 34f), Panel);
+                Label(new Rect(direita - 128f, 8f, 124f, 34f), leitura.TextoSaldo, centered, Paper);
+
+                // Volta à escala já usada pelo radar e pelos símbolos de busca.
+                GUI.matrix = Matrix4x4.TRS(origem, Quaternion.identity, new Vector3(faixa.Escala, faixa.Escala, 1f));
+                float topoMapa = CostaFaixasHud.ReservaMapaDupla(escalaStatus, faixa.Escala, busca > 0);
                 if (busca > 0)
-                    DesenharProcura(12f, 43f, 142f, 19f, busca, PerfilProcurado.MaxSolo,
+                    DesenharProcura(12f, topoMapa - 23f, 142f, 19f, busca, PerfilProcurado.MaxSolo,
                         faseDaBusca, 0f, ref procuraDuplaHud);
                 // O parceiro é um destino útil mesmo sem GPS. O modo mínimo
                 // só exibe o mapa quando ele foi explicitamente fixado.
                 if (modo != Mode.Minimal || CostaHudContexto.Fixado(HudFixo.Mapa))
                 {
-                    bool alto = faixa.Altura / faixa.Escala >= 196f;
-                    map.DrawMini(new Rect(12f, 65f, alto ? 160f : 142f, alto ? 116f : 96f),
+                    float alturaLivre = faixa.Altura / faixa.Escala - topoMapa - 6f;
+                    bool alto = alturaLivre >= 125f;
+                    map.DrawMini(new Rect(12f, topoMapa, alto ? 160f : 142f, alto ? 116f : Mathf.Min(96f, alturaLivre)),
                         local, rumo, olhar, navegacao, busca, faixa.Escala, veiculo, reduzirMovimento, segundo, parceiro);
                 }
             }

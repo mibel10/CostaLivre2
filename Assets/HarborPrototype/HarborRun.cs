@@ -548,6 +548,7 @@ namespace CostaLivre
 
             city = new CostaCity(harbor, transform);
             MontarEntradaFutebol22();
+            MontarPlacaDasPipas();
             MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
@@ -1866,6 +1867,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             EncerrarMototaxi();
+            EncerrarPipas();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1907,6 +1909,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             EncerrarMototaxi();
+            EncerrarPipas();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -2983,6 +2986,7 @@ namespace CostaLivre
                 CancelarAtividadesCriadas23();
             AtualizarCircuito31();
             AtualizarMototaxi();
+            AtualizarPipas();
             AtualizarEventosSantaLuz();
             AtualizarDomingoDaMare();
             AtualizarFeiraDoBeco();
@@ -3283,8 +3287,11 @@ namespace CostaLivre
                 TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
                 passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch,
                 armaGuardada: CostaHudContexto.Adaptativo(menu.HudMode) && arsenal?.Armed == false,
-                recargaNecessaria: !CostaHudContexto.Adaptativo(menu.HudMode) || arsenal?.HasFirearm == true ||
-                    (!session.Online && stealthHeist?.ContextoDeEntrada == true));
+                recargaNecessaria: car != null
+                    ? arsenal != null && arsenal.Slot is 0 or 2 && arsenal.Owned(arsenal.Slot) &&
+                        !arsenal.Reloading && arsenal.Loaded < arsenal.Capacity
+                    : !CostaHudContexto.Adaptativo(menu.HudMode) || arsenal?.HasFirearm == true ||
+                        (!session.Online && stealthHeist?.ContextoDeEntrada == true));
             bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
             bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));
@@ -3782,6 +3789,7 @@ namespace CostaLivre
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarCircuito31()) return;
             if (interaction && UsarMototaxi()) return;
+            if (interaction && UsarPipas()) return;
             if (interaction && TentarColetarAchado24()) return;
             if (interaction && UsarEncontroAutomotivo()) return;
             if (interaction && UsarShowroomUltra()) return;
@@ -4141,7 +4149,10 @@ namespace CostaLivre
                 if (!car.IsBike && !vehicleMotion.Active)
                     MostrarOcupante(localSeat);
 
-                if (canDriveBy && (driveByAiming || arsenal.Reloading))
+                // Touch Reload has its own button. Do not require a second
+                // finger holding Aim just to refill the magazine.
+                bool recarregarNoToque = !entradaP1Suspensa && touch.Pressed(TouchControl.Reload);
+                if (canDriveBy && (driveByAiming || arsenal.Reloading || recarregarNoToque))
                 {
                     bool dbFireEnabled = driveByAiming && !recapturing &&
                         (touch.Down(TouchControl.Fire) || Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
@@ -7663,6 +7674,7 @@ namespace CostaLivre
                 return;
 
             DesenharConviteLocal();
+            DesenharPipas();
             if (!CampanhaPrincipalPausada && campaignRunner?.BossHealth > 0)
                 hud.DrawBossHealth(campaignRunner.BossHealth, CostaCampaignRunner.BossMaxHealth);
             effects.DrawCombat(followCamera, player.transform.position);
@@ -8034,6 +8046,8 @@ namespace CostaLivre
             if (boliche.Length > 0) return boliche;
             string santaLuzViva = DicaEventoSantaLuz(use);
             if (santaLuzViva.Length != 0) return santaLuzViva;
+            string pipa = DicaPipas(position, use);
+            if (pipa.Length != 0) return pipa;
             string mototaxi = DicaMototaxi(use);
             if (mototaxi.Length > 0) return mototaxi;
             string circuito31 = DicaCircuito31(position, use);

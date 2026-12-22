@@ -4,7 +4,7 @@
 
 > **Status do projeto:** em fase final de polimento para o **Beta Público `v0.9` em 10/01/2027** (Windows e Android). Lançamento **v1.0.0** previsto para **10/02/2027** (Windows, Linux, Android e Xbox em Dev Mode). Distribuição direta e gratuita.
 >
-> 📄 Planos e acompanhamento: [Plano do Beta v0.9](docs/plano-beta-v09-10-01.md) · [Plano de Lançamento 2027](docs/plano-lancamento-2027.md) · [Checklist Mestre](docs/checklist-mestre-lancamento.md) · [Roadmap](ROADMAP.md)
+> 📄 Planos e acompanhamento: [Plano do Beta v0.9](docs/plano-beta-v09-10-01.md) · [Roadmap](ROADMAP.md)
 
 ---
 
@@ -122,7 +122,7 @@ CostaLivre2/
 ├── ProjectSettings/                 # Configuração do projeto (Unity 6000.3.29f1)
 ├── Server/relay/relay.mjs           # Servidor relay Node.js
 ├── Tools/                           # Bancadas de teste, validadores Python e QA
-├── docs/                            # Planos de lançamento, checklist e release
+├── docs/                            # Plano do Beta v0.9, release e amigos
 ├── .github/workflows/build.yml      # Builds automatizadas no GitHub Actions
 └── render.yaml                      # Configuração do relay no Render
 ```

@@ -4,8 +4,6 @@
 
 - Lançamento em **10/02/2027** para Windows, Linux, Android e Xbox, com distribuição direta e sem custo (sem Play Store e sem Steam), executado por desenvolvedor solo com apoio de agentes de IA.
 - Renomear "Vice City", "Antutu", "Leonida" e resíduos de KATSEYE antes de qualquer material público; congelar novas funcionalidades após 24/12 e validar tudo em build real.
-- [Cronograma completo, regras, metas de aceite e distribuição sem custo](docs/plano-lancamento-2027.md).
-- [Checklist mestre de bugs e validação por prioridade](docs/checklist-mestre-lancamento.md).
 
 ## Polimento de O Preço da Liberdade
 

@@ -1,9 +1,5 @@
 # PENDENCIAS — Costa Livre 2
 
-## Checklist mestre de lançamento
-
-- [Lista mestra por prioridade P0/P1/P2 e status da Fase 0](docs/checklist-mestre-lancamento.md). Usar esta lista para triagem; os blocos abaixo mantêm o detalhamento cronológico das validações pendentes.
-
 ## Polimento de O Preço da Liberdade
 
 - Conferir no Player a leitura do desfile, as duas rotas do hotel, as duas escolhas da evacuação, a volta à orla após os finais e a retomada dos checkpoints. Repetir as etapas compartilhadas com anfitrião e cliente na mesma revisão. Não houve nova build de distribuição.

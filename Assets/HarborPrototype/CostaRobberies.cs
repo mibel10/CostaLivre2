@@ -79,6 +79,9 @@ namespace CostaLivre
             Indexar(RaioDoBalcao, CelulaDoBalcao, Sites.Length);
         private static readonly Dictionary<Vector2Int, List<int>> indiceSeguranca =
             Indexar(RaioDaSeguranca, CelulaDaSeguranca, LegacySites);
+        private const float CelulaDosIcones = 32f;
+        private static readonly Dictionary<Vector2Int, List<int>> indiceIcones =
+            Indexar(20f, CelulaDosIcones, Sites.Length);
 
         private static int CelulaDeLoja(float n, float passo) => Mathf.FloorToInt(n / passo);
 
@@ -106,12 +109,21 @@ namespace CostaLivre
             return indice;
         }
 
-        private readonly struct Candidatos
+        internal readonly struct Candidatos
         {
             private readonly List<int> ids;
             internal readonly int Total;
             internal Candidatos(List<int> ids, int total) { this.ids = ids; Total = total; }
             internal int this[int i] => ids == null ? i : ids[i];
+        }
+
+        internal static Candidatos IconesProximos(Vector3 olho)
+        {
+            if (indiceIcones == null || !float.IsFinite(olho.x) || !float.IsFinite(olho.y) || !float.IsFinite(olho.z))
+                return new Candidatos(null, Sites.Length);
+            if (!(Mathf.Abs(olho.x) < LimiteDoIndice && Mathf.Abs(olho.z) < LimiteDoIndice)) return default;
+            return indiceIcones.TryGetValue(new Vector2Int(CelulaDeLoja(olho.x, CelulaDosIcones),
+                CelulaDeLoja(olho.z, CelulaDosIcones)), out var ids) ? new Candidatos(ids, ids.Count) : default;
         }
 
         private static Candidatos Locais(Vector3 posicao, bool seguranca)

@@ -233,9 +233,9 @@ Shader "CostaLivre/CoastalWater"
                             saturate(dot(normal, view)) * (.38h + _Daylight * .42h) *
                             (1.0h - _Coast.y * .67h) * distanceFade;
                         half sedimento = 0.94h + 0.06h * pulse;
-                        // Areia clara em Velas e na ilha, sedimento frio no porto.
+                        // Areia dourada em Velas e na ilha, sedimento frio no porto.
                         // A máscara costeira já existe e evita tingir o fundo do cais.
-                        half3 corDoLeito = lerp(half3(.42h,.41h,.30h), half3(.59h,.49h,.295h),
+                        half3 corDoLeito = lerp(half3(.42h,.41h,.30h), half3(.65h,.533h,.302h),
                             (half)usarAreia * (1.0h - (half)_Coast.y));
                         waterBase = lerp(waterBase, corDoLeito * sedimento, leito * .68h * pesoGeometria);
                         espuma = (1.0h - smoothstep(0.10, 1.34 + _Coast.y * 1.20, abs(d - quebra)))

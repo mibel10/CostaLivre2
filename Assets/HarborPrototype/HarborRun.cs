@@ -7673,16 +7673,18 @@ namespace CostaLivre
             floatingItemStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 10, fontStyle = FontStyle.Bold };
             Color previous = GUI.color;
             Vector3 camPos = followCamera.transform.position;
-            for (int i = 0; i < CostaRobberies.Sites.Length; i++)
+            var candidatos = CostaRobberies.IconesProximos(camPos);
+            for (int n = 0; n < candidatos.Total; n++)
             {
+                int i = candidatos[n];
                 var local = CostaRobberies.Sites[i];
-                if (local.Casual && (!LojasNoModoLivre || !local.Aberta(InteriorHour) ||
-                    local.DoJogador(session.Online ? session.ComercioRecebido : jobs.Account.comercio))) continue;
-                if (!robberies.Ready(i, session.Online ? session.Sites : null)) continue;
                 Vector3 point = local.Point + Vector3.up * 0.8f;
                 float sqrDistance = (camPos - point).sqrMagnitude;
                 if (sqrDistance > 400f)
                     continue;
+                if (local.Casual && (!LojasNoModoLivre || !local.Aberta(InteriorHour) ||
+                    local.DoJogador(session.Online ? session.ComercioRecebido : jobs.Account.comercio))) continue;
+                if (!robberies.Ready(i, session.Online ? session.Sites : null)) continue;
                 if (Physics.Linecast(camPos, point, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     continue;
                 Vector3 screen = followCamera.WorldToScreenPoint(point);

@@ -1873,6 +1873,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
             EncerrarPeteca();
@@ -1930,6 +1931,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
             EncerrarPeteca();
@@ -2042,6 +2044,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused) EncerrarChaveLocalizadora();
             if (!focused) RecolherAncoraDaMarina();
             if (!focused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
             if (!focused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
@@ -2108,6 +2111,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused) EncerrarChaveLocalizadora();
             if (paused) RecolherAncoraDaMarina();
             if (paused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
             if (paused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
@@ -3030,6 +3034,7 @@ namespace CostaLivre
             AtualizarAvisoDaFaixa();
             AtualizarPetecaDosOficios();
             ConferirTreinoDeFreada();
+            if (carroSinalizado != null) AtualizarChaveLocalizadora();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
             if (travessiaGuiada.Ativa && !ContextoGuiadaNaAgua) EncerrarTravessiaGuiada();
@@ -6826,6 +6831,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarChaveLocalizadora();
             RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
             EncerrarPeteca();

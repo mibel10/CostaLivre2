@@ -2043,7 +2043,15 @@ namespace CostaLivre
             AtualizarFarois();
         }
 
-        private int nivelFreio;
+        private int nivelFreio, nivelDaChave;
+
+        internal void DefinirLuzDaChave(int nivel)
+        {
+            nivel = Mathf.Clamp(nivel,0,8);
+            if (nivelDaChave == nivel) return;
+            nivelDaChave = nivel;
+            AtualizarFarois();
+        }
 
         internal void IluminarFreio(float intensidade)
         {
@@ -2077,6 +2085,9 @@ namespace CostaLivre
             // atenua o sinal de freio e a luz de posição da peça atingida.
             if (tras && nivelFreio > 0)
                 luz += new Color(1.02f, .195f, .075f, 0f) * (nivelFreio * .125f * emissao);
+            if (nivelDaChave > 0)
+                luz += (tras ? new Color(.91f,.16f,.04f) : new Color(.92f,.74f,.51f)) *
+                    (nivelDaChave * .12f * emissao);
             bloco.SetColor("_EmissionColor", luz);
         }
 

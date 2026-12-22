@@ -389,10 +389,14 @@ namespace CostaLivre
             bool painelCalculado = false;
             foreach (var finger in touchscreen.touches)
             {
-                if (!finger.press.isPressed)
+                bool ativo = finger.press.isPressed;
+                bool iniciou = finger.press.wasPressedThisFrame;
+                // Um toque rápido pode começar e terminar entre dois quadros.
+                if (!ativo && !(iniciou && finger.press.wasReleasedThisFrame &&
+                    finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended))
                     continue;
                 int id = finger.touchId.ReadValue();
-                if (finger.press.wasPressedThisFrame)
+                if (iniciou)
                 {
                     if (!painelCalculado)
                     {
@@ -404,10 +408,10 @@ namespace CostaLivre
                     if (ActionBounds(panel).Contains(point))
                     {
                         action = true;
-                        actionFinger = id;
+                        if (ativo) actionFinger = id;
                     }
                 }
-                held |= actionFinger == id;
+                held |= ativo && actionFinger == id;
             }
             if (!held)
                 actionFinger = -1;

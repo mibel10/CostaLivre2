@@ -360,10 +360,15 @@ namespace CostaLivre
                 return;
             }
             GUI.enabled = enabled && !busy;
-            if (menu.GaragemBotao(new Rect(233, 342, 183, 43), L("Collect", "Retirar veículo"), 0x3D0203, destaque: true, centralizar: true))
+            bool temChave = BuscarCarroParaChave(garageSelection, out _);
+            if (menu.GaragemBotao(new Rect(233, 342, temChave ? 116 : 183, 43),
+                temChave ? L("Collect", "Retirar") : L("Collect", "Retirar veículo"), 0x3D0203, destaque: true, centralizar: true))
                 SummonOwnedVehicle(garageSelection);
-            if (menu.GaragemBotao(new Rect(424, 342, 166, 43), L("Workshop", "Abrir oficina"), 0x3D0204, centralizar: true))
+            if (menu.GaragemBotao(new Rect(temChave ? 357 : 424, 342, temChave ? 107 : 166, 43),
+                temChave ? L("Workshop", "Oficina") : L("Workshop", "Abrir oficina"), 0x3D0204, centralizar: true))
                 SummonOwnedVehicle(garageSelection, enterAfter: true);
+            if (temChave && menu.GaragemBotao(new Rect(472,342,118,43), L("Locate car", "Sinalizar"),
+                0x3D0206, centralizar: true)) SinalizarCarroDaChave(garageSelection);
             GUI.enabled = enabled;
         }
 

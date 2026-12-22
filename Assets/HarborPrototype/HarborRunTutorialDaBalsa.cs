@@ -308,8 +308,19 @@ namespace CostaLivre
             string entrar = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? interagir : vehicleKey.GetBindingDisplayString();
             string mover = CostaUi.DicasDeToque ? L("Joystick", "Joystick") : CostaUi.DicasDeControle ?
                 L("Left stick", "Analógico esquerdo") : $"{bindings.Name(6)}/{bindings.Name(8)}/{bindings.Name(7)}/{bindings.Name(9)}";
-            string dirigir = CostaUi.DicasDeToque ? L("Driving stick", "Analógico de direção") : CostaUi.DicasDeControle ?
-                L("RT/LT and left stick", "RT/LT e analógico esquerdo") : mover;
+            bool toque = CostaUi.DicasDeToque;
+            bool controle = !toque && CostaUi.DicasDeControle;
+            string layoutDoControle = controle ? (promptGamepad ?? Gamepad.current)?.layout : null;
+            bool playStation = layoutDoControle != null &&
+                (layoutDoControle.Contains("DualShock") || layoutDoControle.Contains("DualSense"));
+            string dirigir = toque
+                ? CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android
+                    ? L("Accelerator pedal + stick", "Pedal de acelerar + analógico")
+                    : L("Driving stick", "Analógico de direção")
+                : controle
+                    ? playStation ? L("R2 + left stick", "R2 + analógico esquerdo")
+                        : L("RT + left stick", "RT + analógico esquerdo")
+                    : mover;
             string frear = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? NomeDoAtalho(1, "Brake", "Frear") : jump.GetBindingDisplayString(0);
             if (car == carroDaBalsa && Time.unscaledTime < blockedExitUntil)
                 return L("No room to get out · Move the car a little", "Sem espaço pra sair · Mova um pouco o carro");

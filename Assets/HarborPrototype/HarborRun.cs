@@ -2061,6 +2061,7 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (!focused && CostaTouch.Available) CostaUi.CancelarGestoDeToque();
             // Trocar o foco pode não disparar OnApplicationPause.
             prazoDaTextura.Reiniciar();
             prazoDaNavegacao.Reiniciar();
@@ -2135,6 +2136,7 @@ namespace CostaLivre
 
         private void OnApplicationPause(bool paused)
         {
+            if (paused && CostaTouch.Available) CostaUi.CancelarGestoDeToque();
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && (lunetaAtiva || passeioNaRoda)) EndPhotoMode();
             if (paused) ApagarLanternaDeBolso();
@@ -3960,7 +3962,7 @@ namespace CostaLivre
             if (interiorAction)
             {
                 interaction = false;
-                if (overlay == FieldOverlay.Elevator)
+                if (overlay == FieldOverlay.Elevator || soloLift >= 0)
                     return;
             }
             bool pendingVehicleSync = false;
@@ -4682,6 +4684,13 @@ namespace CostaLivre
                 worldWeather, menu.MemoriaPressionada, secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null);
         }
 
+        private bool ContextoElevadorExpresso(int cabine) =>
+            (uint)cabine < (uint)CostaInteriorPlan.All.Length &&
+            CostaInteriorPlan.All[cabine] == CostaInteriorPlan.Office &&
+            CostaInteriorPlan.Office.IsOpen(InteriorHour) && grounded && crouching == crouchToggled &&
+            !Sliding && rollClock <= 0f && knockbackTimer <= 0f && !pursuit && wantedLevel == 0 &&
+            !photoActive && !AberturaAtiva && !UsandoPlanoSolo && !trocandoSlot && Lazer22Livre;
+
         private bool TryInteriorInteraction()
         {
             Vector3 position = player.transform.position;
@@ -4690,6 +4699,12 @@ namespace CostaLivre
                 return false;
             if (picker >= 0)
             {
+                if (crouching && ContextoElevadorExpresso(picker) &&
+                    CostaInteriors.DestinoExpresso(key,picker,CostaInteriorPlan.Office.Levels) is int andarExpresso && andarExpresso >= 0)
+                {
+                    UseInterior(CostaInteriors.Encode(picker,CostaInteriors.Action.Travel,andarExpresso));
+                    return true;
+                }
                 liftPicker = picker;
                 OpenOverlay(FieldOverlay.Elevator);
                 return true;
@@ -8531,9 +8546,20 @@ namespace CostaLivre
 
             if (CostaSession.AtBank(position))
                 return textoConducao.Acao(use, L("Bank ATM", "Caixa eletrônico"));
-            city.Interiors.FindAction(position, CurrentSeat, CurrentLift, InteriorHour, out string interior, out _);
+            int acaoInterior = city.Interiors.FindAction(position, CurrentSeat, CurrentLift, InteriorHour,
+                out string interior, out int cabine);
             if (interior.Length > 0)
+            {
+                if (ContextoElevadorExpresso(cabine) &&
+                    CostaInteriors.DestinoExpresso(acaoInterior,cabine,CostaInteriorPlan.Office.Levels) is int expresso && expresso >= 0)
+                {
+                    string destino = expresso == 0 ? L("Express to ground","Expresso ao térreo")
+                        : L("Express to terrace","Expresso à cobertura");
+                    return textoConducao.Acao(use,crouching ? destino :
+                        L("Choose floors · Crouch for express","Escolher andar · Agache para expresso"));
+                }
                 return CurrentLift >= 0 ? interior : textoConducao.Acao(use, interior);
+            }
 
             if (!session.Online && stealthHeist != null && stealthHeist.Prompt.Length > 0)
                 return stealthHeist.Prompt;

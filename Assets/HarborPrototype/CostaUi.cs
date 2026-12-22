@@ -109,7 +109,8 @@ namespace CostaLivre
         private static int ultimoControle = -1;
         private static Vector2 telaDoGesto;
         private static Rect recorteDoGesto;
-        private static int dedoDoQuadro = -1;
+        private static int dedoDoQuadro = -1, dispositivoDoGesto = -1;
+        private static int quadroDoToqueCancelado = -1;
         private static Vector2 menuTouchStart;
         private static bool menuTouchClick, toqueIniciou, toqueTerminou;
         internal static bool TouchPointer { get; private set; }
@@ -129,6 +130,17 @@ namespace CostaLivre
         private static bool Xbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
 
         internal static bool EditandoSlider => sliderEmEdicao.HasValue;
+
+        internal static void CancelarGestoDeToque()
+        {
+            gesto = default;
+            sliderEmToque = null;
+            dedoDoQuadro = dispositivoDoGesto = -1;
+            menuTouchClick = toqueIniciou = toqueTerminou = false;
+            // O Input System ainda pode publicar os flags anteriores neste mesmo quadro.
+            quadroDoToqueCancelado = Time.frameCount;
+            if (TouchPointer) click = held = TouchPointer = active = false;
+        }
 
         internal static void BloquearConfirmacao()
         {
@@ -173,7 +185,7 @@ namespace CostaLivre
             if (TouchPointer)
                 active = false;
             click = held = TouchPointer = menuTouchClick = toqueIniciou = toqueTerminou = false;
-            if (Application.isFocused && CostaTouch.Available && Touchscreen.current is { } tela &&
+            if (Application.isFocused && CostaTouch.Available && Touchscreen.current is { added: true, enabled: true } tela &&
                 LerToque(tela, confirmTouchOnRelease))
             {
                 focoTeclado = false;
@@ -324,7 +336,8 @@ namespace CostaLivre
         {
             Vector2 tamanho = new(Screen.width, Screen.height);
             dedoDoQuadro = -1;
-            if (!naSoltura || telaDoGesto != tamanho || recorteDoGesto != Screen.safeArea)
+            if (!naSoltura || telaDoGesto != tamanho || recorteDoGesto != Screen.safeArea ||
+                dispositivoDoGesto != tela.deviceId)
             {
                 gesto = default;
                 sliderEmToque = null;
@@ -337,6 +350,11 @@ namespace CostaLivre
                 bool ativo = dedo.press.isPressed;
                 bool soltou = dedo.press.wasReleasedThisFrame;
                 if (!(inicio || ativo || soltou)) continue;
+                if (Time.frameCount == quadroDoToqueCancelado)
+                {
+                    toqueHerdado = true;
+                    continue;
+                }
                 Vector2 ponto = CostaTouch.ScreenPoint(dedo.position.ReadValue());
                 if (!naSoltura)
                 {
@@ -362,6 +380,7 @@ namespace CostaLivre
                 {
                     // O Android pode reciclar o ID sem apresentar uma amostra intermediária vazia.
                     gesto = default;
+                    dispositivoDoGesto = tela.deviceId;
                     telaDoGesto = tamanho;
                     recorteDoGesto = Screen.safeArea;
                     menuTouchStart = CostaTouch.ScreenPoint(dedo.startPosition.ReadValue());

@@ -84,7 +84,9 @@ namespace CostaLivre
             airbornePeak = noAr.y;
             verticalSpeed = 0f;
             ResetFootMotion();
-            ShowWorldNotice(L("Jump · Open parachute | Use · Cancel", "Pular · Abrir paraquedas | Usar · Cancelar"));
+            string abrir = NomeDoAtalho(1, "Jump", "Pular");
+            string sair = NomeDoAtalho(3, "Use", "Usar");
+            ShowWorldNotice(L($"Open parachute: {abrir} · Cancel: {sair}", $"Abrir paraquedas: {abrir} · Cancelar: {sair}"));
             PositionCamera(false, true);
             return true;
         }

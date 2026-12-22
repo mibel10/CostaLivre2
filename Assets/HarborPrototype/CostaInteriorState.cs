@@ -100,6 +100,17 @@ namespace CostaLivre
         }
         private static int FloorOf(int key) => key / 8 % 16;
 
+        // O botão só existe quando FindAction identificou uma cabine parada.
+        // Use/BeginTravel continuam verificando a cabine e movendo o elevador.
+        internal static int DestinoExpresso(int chave, int cabine, int andares)
+        {
+            if (chave < 0 || cabine < 0 || BuildingOf(chave) != cabine || andares is < 2 or > 15 ||
+                (Action)(chave & 7) != Action.Travel)
+                return -1;
+            int piso = FloorOf(chave);
+            return piso > andares ? -1 : piso == 0 ? andares : 0;
+        }
+
         internal int FindAction(Vector3 position, int seat, int lift, float hour, out string title, out int picker)
         {
             title = "";

@@ -189,6 +189,12 @@ namespace CostaLivre
             Bloco(new Rect(x - .75f, y + 3f, 1.5f, 9f), LinhaDaLuneta, 0f);
             if (CostaTouch.Available)
             {
+                float legendaY = l.Anterior.yMin - 23f;
+                if (legendaY >= l.Sair.yMax + 4f && l.Anterior.width >= 34f)
+                {
+                    Grupo(l.Anterior, l.Proxima, L("View", "Vista"));
+                    Grupo(l.Afastar, l.Aproximar, "Zoom");
+                }
                 Botao(l.Anterior, "‹");
                 Botao(l.Proxima, "›");
                 Botao(l.Afastar, "−");
@@ -202,6 +208,12 @@ namespace CostaLivre
             }
             GUI.color = anterior;
 
+            void Grupo(Rect primeiro, Rect ultimo, string texto)
+            {
+                Rect r = new(primeiro.xMin, primeiro.yMin - 23f, ultimo.xMax - primeiro.xMin, 20f);
+                Bloco(r, FundoDaLuneta, 6f);
+                GUI.Label(r, texto, subtituloDaLuneta);
+            }
             void Botao(Rect r, string s) { Bloco(r, FundoDaLuneta, 6f); GUI.Label(r, s, botaoDaLuneta); }
             static void Bloco(Rect r, Color c, float raio) => GUI.DrawTexture(r, Texture2D.whiteTexture,
                 ScaleMode.StretchToFill, true, 0, c, 0, raio);

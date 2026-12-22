@@ -8,7 +8,7 @@ using PlayerPrefs = CostaLivre.CostaPreferencias;
 
 namespace CostaLivre
 {
-    internal sealed class CostaMap
+    internal sealed partial class CostaMap
     {
         // Não reordenar: o número da categoria faz parte do histórico de visitas.
         private enum Kind
@@ -853,7 +853,8 @@ namespace CostaLivre
         internal void DrawFull(Vector3 player, float heading, Vector3? obrigatorio, Vector3? objective, System.Action close,
             System.Action journal = null, System.Action provas = null, string tituloObjetivo = null,
             System.Action achados = null, bool mostrarGps = true,
-            (System.Action guardar,System.Action voltar,string aviso) pontoDeVoltaLivre = default)
+            (System.Action guardar,System.Action voltar,string aviso) pontoDeVoltaLivre = default,
+            float velocidadeDaCaminhada = 0f)
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
@@ -915,7 +916,19 @@ namespace CostaLivre
             else
                 faixaDestino = L("No destination marked", "Sem destino marcado");
             bool temEvento31 = EventoPonto31.HasValue;
-            Label(new Rect(27, 91, width - (temEvento31 ? 397 : 230), 33),
+            bool podeEstimar = velocidadeDaCaminhada > 0f && navegacao.Gps && destino.HasValue;
+            if (!podeEstimar)
+                medindoCaminhada = false;
+            if (podeEstimar && Button(new Rect(width - (temEvento31 ? 471 : 297), 90, 101, 34),
+                L("On foot", "A pé"), medindoCaminhada))
+            {
+                medindoCaminhada = !medindoCaminhada;
+                if (medindoCaminhada)
+                    ocupadoP1.UltimaBusca = -1; // Uma nova leitura pelo fluxo normal do mapa.
+            }
+            if (medindoCaminhada && destino is Vector3 alvoAPe)
+                faixaDestino = MedirCaminhada(player, alvoAPe, velocidadeDaCaminhada);
+            Label(new Rect(27, 91, width - (temEvento31 ? 397 : 230) - (podeEstimar ? 104 : 0), 33),
                 pontoDeVoltaLivre.aviso ?? faixaDestino, small, Text);
             if (temEvento31 && Button(new Rect(width - 357, 90, 156, 34),
                 L("Track city event", "Marcar evento"), marcacaoEvento31.Marcado))

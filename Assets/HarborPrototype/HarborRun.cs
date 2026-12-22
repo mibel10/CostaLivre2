@@ -4093,7 +4093,7 @@ namespace CostaLivre
             if (car != null)
             {
                 sprintToggled = crouchToggled = false;
-                ClearFootInput();
+                ClearFootInput(preservarMira: !entradaP1Suspensa);
                 bool isPassenger = session.Online && session.Local.seatIndex > 0;
                 if (session.Online && Keyboard.current is { } tecladoDoBanco &&
                     bindings.AtalhoDaSala("<Keyboard>/h", tecladoDoBanco.hKey.wasPressedThisFrame,
@@ -7191,12 +7191,12 @@ namespace CostaLivre
             interiorNoticeUntil = Time.unscaledTime + 4.2f;
         }
 
-        private void ClearFootInput()
+        private void ClearFootInput(bool preservarMira = false)
         {
             jumpBufferedUntil = rollBufferedUntil = attackBufferedUntil = 0f;
             lastGroundedAt = -1f;
             pulsoAPe = default;
-            miraAlternada = false;
+            if (!preservarMira) miraAlternada = false;
             LimparCobertura();
             CancelSlide();
         }
@@ -7716,7 +7716,9 @@ namespace CostaLivre
                     CenaLocalIsolada || session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas),
                     tituloObjetivo: tituloCriativo, mostrarGps: !tutorialDaBalsaAtivo,
                     achados: PodeConsultarAchados24 ? AbrirCadernoDosAchados24 : null,
-                    pontoDeVoltaLivre: ControlesPontoDeVolta(rotaNoMapa.Obrigatorio.HasValue));
+                    pontoDeVoltaLivre: ControlesPontoDeVolta(rotaNoMapa.Obrigatorio.HasValue),
+                    velocidadeDaCaminhada: ContextoPontoDeVolta && arsenal != null
+                        ? HarborArsenal.WalkSpeed(arsenal.Slot, false) : 0f);
                 return;
             }
             if (overlay == FieldOverlay.Especiais)

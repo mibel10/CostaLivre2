@@ -15,8 +15,13 @@ namespace CostaLivre
         internal readonly struct Vista
         {
             internal readonly float X, Z, FuturoX, FuturoZ, Alcance;
-            internal Vista(float x, float z, float futuroX, float futuroZ, float alcance) =>
+            private readonly bool futuroFinito;
+
+            internal Vista(float x, float z, float futuroX, float futuroZ, float alcance)
+            {
                 (X, Z, FuturoX, FuturoZ, Alcance) = (x, z, futuroX, futuroZ, alcance);
+                futuroFinito = float.IsFinite(futuroX) && float.IsFinite(futuroZ);
+            }
 
             internal bool Igual(Vista outra) => X == outra.X && Z == outra.Z &&
                 FuturoX == outra.FuturoX && FuturoZ == outra.FuturoZ && Alcance == outra.Alcance;
@@ -25,8 +30,11 @@ namespace CostaLivre
             {
                 float limite = Alcance + raio + (residente ? 64f : 32f);
                 float dx = x - X, dz = z - Z;
+                float atual2 = dx * dx + dz * dz, limite2 = limite * limite;
+                // Uma posição prevista finita não invalida um lote que já está no alcance atual.
+                if (futuroFinito && atual2 <= limite2) return true;
                 float fx = x - FuturoX, fz = z - FuturoZ;
-                return Math.Min(dx*dx + dz*dz, fx*fx + fz*fz) <= limite*limite;
+                return Math.Min(atual2, fx * fx + fz * fz) <= limite2;
             }
 
             internal float DistanciaAtual2(float x, float z)

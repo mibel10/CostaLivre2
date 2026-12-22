@@ -22,6 +22,7 @@ namespace CostaLivre
         private float pendingWorkshopUntil;
         private int previewVehicleIndex = -1;
         private float previewSpin;
+        private Vector3 enquadramentoDaVitrine = new(.78f, 1.48f, 5.25f);
 
         private int CurrentOwnedVehicles => session.Online ? session.OwnedVehicles : jobs.Account.ownedVehicles;
 
@@ -152,6 +153,8 @@ namespace CostaLivre
             workshopCamera.fieldOfView = 42f;
             workshopCamera.allowHDR = false;
             workshopCamera.allowMSAA = false;
+            // Motos ocupam a vitrine sem recortar guidão ou rodas; carros preservam a lente.
+            enquadramentoDaVitrine = source.IsBike ? new(.72f, .96f, 4.36f) : new(.78f, 1.48f, 5.25f);
             previewSpin = 34f;
             UpdateShowroomCamera(animar: !preparoConfirmado.HasValue);
         }
@@ -161,8 +164,8 @@ namespace CostaLivre
             if (workshopCamera == null || workshopModel == null)
                 return;
             if (animar) previewSpin = Mathf.Repeat(previewSpin + Time.unscaledDeltaTime * 22f, 360f);
-            Vector3 focus = PreviewSite + new Vector3(0, 0.78f, 0);
-            Vector3 eye = focus + Quaternion.Euler(0, previewSpin, 0) * new Vector3(0, 1.48f, 5.25f);
+            Vector3 focus = PreviewSite + new Vector3(0, enquadramentoDaVitrine.x, 0);
+            Vector3 eye = focus + Quaternion.Euler(0, previewSpin, 0) * new Vector3(0, enquadramentoDaVitrine.y, enquadramentoDaVitrine.z);
             workshopCamera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye, Vector3.up));
             workshopCamera.enabled = true;
         }

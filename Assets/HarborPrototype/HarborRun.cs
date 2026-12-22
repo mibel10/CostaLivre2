@@ -4620,6 +4620,7 @@ namespace CostaLivre
         {
             if (overlay == FieldOverlay.Especiais) LiberarEspecial();
             if (overlay == FieldOverlay.Campaign) diario.Abrir(CostaInterfaceNativa.PaginaDiario.Inicio);
+            if (overlay == FieldOverlay.Corridas23) slotConfirmarLimpeza23 = -1;
             if (overlay == FieldOverlay.Frete) vozFrete?.Parar();
             if (overlay == FieldOverlay.Garage) pendingWorkshopVehicle = -1;
             CancelarConfirmacaoCompra();

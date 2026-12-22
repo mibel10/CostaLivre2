@@ -10,6 +10,8 @@ namespace CostaLivre
         private float desde;
         internal bool Ativo => placa != 0;
         internal int Indice => placa - 1;
+        internal int SegundosRestantes(float agora) => Ativo && float.IsFinite(agora)
+            ? (int)Math.Ceiling(Math.Clamp(Espera - (agora - desde), 0f, Espera)) : 0;
         internal static (float x,float y,float z) Parapeito(int i) =>
             i == 0 ? (-71.8f,1.9675f,-33.19f) : (-121.8f,3.4675f,-42.19f);
 

@@ -2,6 +2,35 @@ using System;
 
 namespace CostaLivre
 {
+    internal struct CostaAcolhidaDaFeira
+    {
+        internal enum Resultado { Recuperou, Cheio, Usado, Fechado }
+        private long ultimaNoite;
+
+        internal Resultado Tentar(long noite,int vida,int maximo,float folego,float maxFolego,out int cura,out float novoFolego)
+        {
+            cura = 0; novoFolego = folego;
+            if (noite <= 0 || vida <= 0 || maximo < vida || !float.IsFinite(folego) ||
+                !float.IsFinite(maxFolego) || maxFolego <= 0f || folego < 0f || folego > maxFolego)
+                return Resultado.Fechado;
+            if (noite <= ultimaNoite) return Resultado.Usado;
+            if (vida == maximo && maxFolego - folego < maxFolego*.04f) return Resultado.Cheio;
+            ultimaNoite = noite;
+            cura = Math.Min(24, maximo - vida);
+            novoFolego = Math.Min(maxFolego, folego + maxFolego*.45f);
+            return Resultado.Recuperou;
+        }
+
+        internal static long Noite(double atual,double faseInicial,double ciclo,double dia)
+        {
+            if (!double.IsFinite(atual) || !double.IsFinite(ciclo) || !double.IsFinite(dia) ||
+                !double.IsFinite(faseInicial) || atual < 0 || faseInicial < 0 || faseInicial >= ciclo ||
+                dia <= 0 || dia >= ciclo || atual > 1e12)
+                return 0;
+            return (long)Math.Floor((atual + faseInicial + (ciclo-dia))/ciclo);
+        }
+    }
+
     // Não concede dinheiro nem mexe na missão principal. Só a instalação
     // completa vira persistente; a caixa e o primeiro poste são temporários.
     internal struct CostaFeiraDoBeco

@@ -164,9 +164,23 @@ namespace CostaLivre
                 $"Caldo da Maré · {bandejaDoMorro.Copos}/4 copos · Mirante");
         }
 
+        private string textoRetiradaDaBandeja;
+        private int segundosRetiradaDaBandeja = -1;
+        private bool portuguesDaRetiradaDaBandeja;
+
         private string StatusDaBandeja()
         {
-            if (apoioDaBandeja.Ativo) return L("Broth run · Pick up your tray","Caldo da Maré · Pegue a bandeja de volta");
+            if (apoioDaBandeja.Ativo)
+            {
+                int segundos = apoioDaBandeja.SegundosRestantes(Time.time);
+                if (segundos != segundosRetiradaDaBandeja || portuguesDaRetiradaDaBandeja != Portuguese)
+                {
+                    segundosRetiradaDaBandeja = segundos;
+                    portuguesDaRetiradaDaBandeja = Portuguese;
+                    textoRetiradaDaBandeja = L($"Pick up your tray · {segundos}s left", $"Pegue a bandeja · Restam {segundos}s");
+                }
+                return textoRetiradaDaBandeja;
+            }
             if (portuguesDaBandeja != Portuguese) AtualizarTextoDaBandeja();
             return textoDaBandeja;
         }

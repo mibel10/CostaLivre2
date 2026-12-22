@@ -14,6 +14,8 @@ namespace CostaLivre
         private CostaCenaDoBeco feiraCena;
         private Func<bool> salvarFeira;
         private bool cumprimentouFeira;
+        private readonly CostaAcolhidaDaFeira[] acolhidasDoBeco = new CostaAcolhidaDaFeira[CostaSlots.Quantidade];
+        private static readonly Vector3 FrenteDaBancaDaBia = new(-116.72f, 0f, -19.0f);
         private static readonly Vector3 CentroDoBeco = PosicaoDaFeira(Feira.Etapa.Conversa);
         private static Vector3 PosicaoDaFeira(Feira.Etapa e)
         {
@@ -74,6 +76,8 @@ namespace CostaLivre
         {
             if (!PodeUsarFeiraDoBeco) return false;
             Vector3 pos = player.transform.position;
+            if (BecoAceso && PertoDaBia(pos))
+                return UsarAcolhidaDaBia();
             string aviso;
             switch (feiraDoBeco.Usar(pos.x, pos.y, pos.z, BecoAceso,
                 salvarFeira ??= GuardarFeiraDoBeco))
@@ -111,11 +115,47 @@ namespace CostaLivre
             return true;
         }
 
+        private static bool PertoDaBia(Vector3 p)
+        {
+            Vector3 d = p - FrenteDaBancaDaBia;
+            return Mathf.Abs(d.y) <= .80f && d.x*d.x + d.z*d.z <= 1.25f*1.25f;
+        }
+
+        private bool UsarAcolhidaDaBia()
+        {
+            int slot = CostaSlots.Atual;
+            if ((uint)slot >= (uint)acolhidasDoBeco.Length || encounter == null) return false;
+            long noite = CostaAcolhidaDaFeira.Noite(soloDaySeconds, HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour),
+                HarborDaylight.CycleSeconds, HarborDaylight.DaySeconds);
+            var resultado = acolhidasDoBeco[slot].Tentar(noite,encounter.Health,encounter.MaximumHealth,stamina,
+                MaxStamina,out int cura,out float descanso);
+            if (resultado == CostaAcolhidaDaFeira.Resultado.Recuperou)
+            {
+                encounter.RestoreHealth(cura);
+                stamina = descanso;
+            }
+            ShowWorldNotice(resultado switch
+            {
+                CostaAcolhidaDaFeira.Resultado.Recuperou => cura > 0
+                    ? L($"Bia: Take a breather. Thanks for helping! (+{cura} HP)",
+                        $"Bia: Toma um fôlego. Valeu pela ajuda! (+{cura} Vida)")
+                    : L("Bia: Take a breather. Stamina restored.", "Bia: Toma um fôlego. Fôlego recuperado."),
+                CostaAcolhidaDaFeira.Resultado.Cheio => L("Bia: You're doing fine. Come back if you need a rest.",
+                    "Bia: Você tá bem. Se precisar de uma pausa, volta aqui."),
+                CostaAcolhidaDaFeira.Resultado.Usado => L("Bia: One break a night. See you tomorrow!",
+                    "Bia: É uma pausa por noite. Até amanhã!"),
+                _ => L("Bia: Come back in a bit.", "Bia: Volta daqui a pouquinho.")
+            });
+            return true;
+        }
+
         private bool GuardarFeiraDoBeco() => jobs.Ledger.AcenderBecoDaMare(jobs.Account);
 
         private string DicaDaFeiraDoBeco(Vector3 pos, string usar)
         {
             if (!PodeUsarFeiraDoBeco) return "";
+            if (BecoAceso && PertoDaBia(pos))
+                return textoConducao.Acao(usar,L("Rest with Bia","Fazer uma pausa com a Bia"));
             var e = BecoAceso ? Feira.Etapa.Conversa : feiraDoBeco.Proximo;
             if (!Feira.Perto(e, pos.x, pos.y, pos.z)) return "";
             return textoConducao.Acao(usar, e switch

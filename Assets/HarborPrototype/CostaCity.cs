@@ -333,7 +333,11 @@ namespace CostaLivre
             Block(new Vector3(-12, 0, 139), 18, 18, 17);
             Block(new Vector3(5, 0, -43), 16, 14, 8);
             PlantarJuntoAoMercado();
-            Fountain(new Vector3(-56, 0, 39), Brass);
+            var fonteDasMares = new Vector3(CostaJatosDaPraca.FonteX, 0f, CostaJatosDaPraca.FonteZ);
+            Fountain(fonteDasMares, Brass);
+            var acionadorDaFonte = fonteDasMares + new Vector3(0f, .588f, 3.24f);
+            art.Box("Fountain push button casing", acionadorDaFonte, new(.32f, .10f, .16f), Turquoise);
+            art.Box("Fountain push button", acionadorDaFonte + Vector3.up * .069f, new(.13f, .044f, .09f), Brass);
             foreach (float etapa in RenovarSantaLuz())
                 yield return .53f + .045f * etapa;
             yield return 0.58f;

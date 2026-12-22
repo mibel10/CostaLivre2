@@ -767,7 +767,7 @@ namespace CostaLivre
                 DesenharVoltarXbox(frame);
         }
 
-        private GUIStyle detalhePausa;
+        private GUIStyle detalhePausa, detalhePausaCompacta;
         private string etapaDaPausa;
         private (int etapa, int total, bool pt) dadosDaPausa;
 
@@ -821,6 +821,28 @@ namespace CostaLivre
             Text(new Rect(x + 2, y, w - 4, 55), online ? L("Match menu", "Menu da partida") :
                 L("Paused", "Pausa"), pauseHeadline, Paper);
             Color destaque = online || servico ? Copper : Grey;
+            bool etapaValida = etapa >= 0 && etapa < total;
+            bool contextoCompacto = lateral <= 0f && (servico || contexto is
+                CostaPainelDaOrla.Contexto.Campanha or CostaPainelDaOrla.Contexto.Contrato);
+            if (contextoCompacto)
+            {
+                // Na pausa sem coluna lateral, mantenha a etapa/aviso acima de Continuar.
+                string tituloCurto = online ? situacao : titulo;
+                if (etapaValida && dadosDaPausa != (etapa, total, Portuguese))
+                {
+                    dadosDaPausa = (etapa, total, Portuguese);
+                    etapaDaPausa = Portuguese ? $"Etapa {etapa + 1} de {total}" : $"Stage {etapa + 1} of {total}";
+                }
+                detalhePausaCompacta ??= Style(MenuXbox ? 15 : 14, FontStyle.Normal);
+                float larguraTexto = w - 18f;
+                Fill(new Rect(x + 3, y + 61f, 6, 6), destaque);
+                Text(new Rect(x + 16, y + 55f, larguraTexto, 19f),
+                    AjustarLinha(tituloCurto, label, larguraTexto), label, Paper);
+                Text(new Rect(x + 16, y + 75f, larguraTexto, 18f),
+                    AjustarLinha(etapaValida ? etapaDaPausa + " · " + detalhe : detalhe, detalhePausaCompacta, larguraTexto),
+                    detalhePausaCompacta, destaque);
+                return;
+            }
             Fill(new Rect(x + 3, y + 65, 6, 6), destaque);
             Text(new Rect(x + 16, y + 54, w - 18, 28), AjustarLinha(situacao, label, w - 18), label, destaque);
             if (lateral <= 0f) return;

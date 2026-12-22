@@ -1872,6 +1872,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             EncerrarAlameda();
+            EncerrarJatosDaPraca();
             EncerrarMototaxi();
             EncerrarPipas();
             EncerrarRegata();
@@ -1922,6 +1923,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             EncerrarAlameda();
+            EncerrarJatosDaPraca();
             EncerrarMototaxi();
             EncerrarPipas();
             EncerrarRegata();
@@ -2026,7 +2028,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
-            if (!focused) { DobrarGuardaChuva(); EncerrarAlameda(); }
+            if (!focused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); }
             if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (!focused)
             {
@@ -2090,7 +2092,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
-            if (paused) { DobrarGuardaChuva(); EncerrarAlameda(); }
+            if (paused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); }
             if (paused && photoActive) LiberarToqueFoto23();
             if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (paused)
@@ -3004,6 +3006,7 @@ namespace CostaLivre
         {
             using var perfil = PerfilUpdate22.Auto();
             AtualizarAlameda();
+            AtualizarJatosDaPraca();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
             if (travessiaGuiada.Ativa && !ContextoGuiadaNaAgua) EncerrarTravessiaGuiada();
@@ -3820,6 +3823,7 @@ namespace CostaLivre
             if (interaction && UsarGuardaChuva()) return;
             if (interaction && UsarPassarela()) return;
             if (interaction && UsarAlameda()) return;
+            if (interaction && UsarJatosDaPraca()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -6785,6 +6789,7 @@ namespace CostaLivre
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
             EncerrarAlameda();
+            EncerrarJatosDaPraca();
             hud?.LimparAvisos();
             if (lunetaAtiva) EndPhotoMode();
             EncerrarBandeja();
@@ -8131,6 +8136,8 @@ namespace CostaLivre
             if (passarela.Length > 0) return passarela;
             string vistoria = DicaVistoria(position, use);
             if (vistoria.Length > 0) return vistoria;
+            string jatosDaPraca = DicaJatosDaPraca(position, use);
+            if (jatosDaPraca.Length > 0) return jatosDaPraca;
             string alameda = DicaAlameda(position, use);
             if (alameda.Length > 0) return alameda;
             string guardaChuva = DicaGuardaChuva(position, use);

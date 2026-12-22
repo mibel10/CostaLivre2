@@ -32,9 +32,21 @@ namespace CostaLivre
             modeloDaLancha.rotation = Quaternion.Slerp(modeloDaLancha.rotation, Quaternion.Euler(0, lancha.rumo, 0), blend);
         }
 
-        private Vector3? DestinoDaLancha => EstouNaLancha
-            ? Lancha.destinoIlha ? CostaArquipelago.Atracadouro : CostaArquipelago.Porto
-            : null;
+        private Vector3? DestinoDaLancha
+        {
+            get
+            {
+                if (!EstouNaLancha) return null;
+                if (!usandoJet)
+                    return Lancha.destinoIlha ? CostaArquipelago.Atracadouro : CostaArquipelago.Porto;
+
+                // Enquanto há boias, o percurso não segue a rota da lancha.
+                if (!circuitoJet.Ativo || (uint)circuitoJet.Portao >= CostaJetCircuito.Total)
+                    return CostaArquipelago.CaisMaisProximo(jetSolo.pos);
+                var alvo = CostaJetCircuito.Ponto(circuitoJet.Portao);
+                return new Vector3(alvo.x, 0f, alvo.z);
+            }
+        }
 
         private string AvisoDaLancha(string usar, Vector3 pos)
         {

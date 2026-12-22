@@ -12,7 +12,7 @@ namespace CostaLivre
         private float proximaCobertura;
         private int ladoDeEspiada;
         private CostaDeslizeCobertura preferenciaDaEspiada;
-        private Vector2 pesoDaEspiada;
+        private Vector2 pesoDaEspiadaDoTronco;
 
         private Vector3 LinhaDaCobertura(Vector3 movimento, Vector3 paraFrente, bool aiming)
         {
@@ -111,12 +111,12 @@ namespace CostaLivre
             }
             if (ladoDeEspiada == 0) preferenciaDaEspiada = default;
             if (!podeEspiar) espiadaDaCamera = Vector3.zero;
-            if (ladoDeEspiada == 0 && pesoDaEspiada == Vector2.zero) return;
+            if (ladoDeEspiada == 0 && pesoDaEspiadaDoTronco == Vector2.zero) return;
             Vector2 alvo = new(Vector3.Dot(espiada, playerModel.right), espiada.y);
-            pesoDaEspiada = Vector2.MoveTowards(pesoDaEspiada, alvo, 4.4f * Time.deltaTime);
+            pesoDaEspiadaDoTronco = Vector2.MoveTowards(pesoDaEspiadaDoTronco, alvo, 4.4f * Time.deltaTime);
             if (grounded && crouching && !Sliding && rollClock <= 0f &&
-                knockbackTimer <= 0f && pesoDaEspiada.sqrMagnitude > .0001f)
-                playerBody.InclinarNaCobertura(pesoDaEspiada);
+                knockbackTimer <= 0f && pesoDaEspiadaDoTronco.sqrMagnitude > .0001f)
+                playerBody.InclinarNaCobertura(pesoDaEspiadaDoTronco);
         }
 
         private bool SondarCobertura(Vector3 inicio, Vector3 direcao, out Vector3 normal) =>
@@ -137,7 +137,7 @@ namespace CostaLivre
             normalCobertura = normalSuaveDaCobertura = espiada = espiadaDaCamera = Vector3.zero;
             proximaCobertura = 0f;
             preferenciaDaEspiada = default;
-            pesoDaEspiada = Vector2.zero;
+            pesoDaEspiadaDoTronco = Vector2.zero;
             ladoDeEspiada = 0;
         }
     }

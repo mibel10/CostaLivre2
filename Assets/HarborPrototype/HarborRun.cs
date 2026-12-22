@@ -8355,7 +8355,8 @@ namespace CostaLivre
             if (Mergulhando)
                 return DicaDeFolegoLivre();
             if (car == null && OferecerFrete && !FreteEmReplay && CostaComercio.Perto(position) == 0)
-                return textoConducao.Acao(use, L("Snack bar / Last Delivery", "Lanchonete / Último Frete"));
+                return DicaDoAtendimentoNaRua(0, use, L("Snack bar / Last Delivery", "Lanchonete / Último Frete")) ??
+                    textoConducao.Acao(use, L("Snack bar / Last Delivery", "Lanchonete / Último Frete"));
             string frete = PromptUltimoFrete(use);
             if (frete.Length > 0)
                 return frete;
@@ -8375,7 +8376,7 @@ namespace CostaLivre
                 return textoConducao.Acao(use, L("Neighborhood games", "Jogos de bairro"));
             int comercio = car == null && !session.UsesChaosRounds ? CostaComercio.Perto(position) : -1;
             if (comercio >= 0)
-                return textoConducao.Acao(use, CostaComercio.Nome(comercio));
+                return DicaDoAtendimentoNaRua(comercio, use) ?? textoConducao.Acao(use, CostaComercio.Nome(comercio));
             if (PertoDaInvestigacao())
                 return CostaSede.Perto(position, CostaInvestigacao.Arquivo)
                     ? textoConducao.Acao(use, L("Waterfront archive", "Arquivo da Orla"))

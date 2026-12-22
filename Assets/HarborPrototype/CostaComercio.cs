@@ -33,6 +33,15 @@ namespace CostaLivre
         internal static int Nivel(Conta conta, int local) => conta.niveis >> (local * 2) & 3;
         internal static int Custo(Conta conta, int local) => 300 + (Nivel(conta, local) + local) * 180;
 
+        internal static int ValorAtendimento(Conta conta, int dinheiro, int local, long agora)
+        {
+            if (local < 0 || local >= Pontos.Length || agora < conta.proximoAtendimento || conta.clientes >= 1000000)
+                return 0;
+            int nivel = Nivel(conta, local);
+            int valor = 60 + nivel * 25 + local * 15;
+            return nivel > 0 && dinheiro <= CostaLedger.Limit - valor ? valor : 0;
+        }
+
         internal static bool Aplicar(ref Conta conta, ref int dinheiro, int local, int acao, long agora)
         {
             if (local < 0 || local >= Pontos.Length)
@@ -50,9 +59,9 @@ namespace CostaLivre
                     dinheiro -= Custo(conta, local);
                     conta.niveis += 1 << (2 * local);
                     return true;
-                case 2 when nivel > 0 && agora >= conta.proximoAtendimento && conta.clientes < 1000000:
-                    int valor = 60 + nivel * 25 + local * 15;
-                    if (dinheiro > CostaLedger.Limit - valor)
+                case 2:
+                    int valor = ValorAtendimento(conta, dinheiro, local, agora);
+                    if (valor <= 0)
                         return false;
                     dinheiro += valor;
                     conta.clientes += nivel;

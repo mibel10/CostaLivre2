@@ -132,6 +132,42 @@ namespace CostaLivre
             }
         }
 
+        // Atender pela rua usa exatamente a mesma venda e o mesmo cooldown global
+        // do balcão, sem remover o menu normal nem criar uma segunda fonte de renda.
+        private bool PodeAtenderNaRua(int local) => local >= 0 && Lazer22Livre && car == null &&
+            grounded && !Sliding && rollClock <= 0f && !photoActive && !trocandoSlot &&
+            !pursuit && wantedLevel == 0 && jobs?.Account != null &&
+            CostaComercio.Nivel(jobs.Account.comercio, local) > 0;
+
+        private string DicaDoAtendimentoNaRua(int local, string usar, string menu = null)
+        {
+            if (!PodeAtenderNaRua(local)) return null;
+            if (!crouching)
+                return textoConducao.Acao(usar, (menu ?? CostaComercio.Nome(local)) + L(" · Crouch to serve", " · Agache para atender"));
+            var conta = jobs.Account;
+            long agora = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            int valor = CostaComercio.ValorAtendimento(conta.comercio, conta.cash, local, agora);
+            return valor > 0 ? textoConducao.Acao(usar, L($"Serve at the counter · +${valor}", $"Atender no balcão · +${valor}")) :
+                agora < conta.comercio.proximoAtendimento ? L("Waiting for the next customers", "Esperando os próximos clientes") :
+                L("No service available", "Atendimento indisponível");
+        }
+
+        private bool TentarAtenderNaRua(int local)
+        {
+            if (!crouching || !PodeAtenderNaRua(local)) return false;
+            var conta = jobs.Account;
+            if (!jobs.Ledger.OperarComercio(conta, local, 2))
+            {
+                ShowWorldNotice(System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() < conta.comercio.proximoAtendimento
+                    ? L("Waiting for the next customers.", "Esperando os próximos clientes.")
+                    : L("Service could not be completed.", "Não foi possível atender."));
+                return true;
+            }
+            effects.Play(CostaEffects.Cue.Sale, .26f);
+            ShowWorldNotice(L("Customers served.", "Clientes atendidos."));
+            return true;
+        }
+
         private int bancasApresentadas;
         private bool UsarComercio()
         {
@@ -139,6 +175,7 @@ namespace CostaLivre
             if (comercioAberto < 0 || session.UsesChaosRounds)
                 return false;
             int indice = comercioAberto;
+            if (TentarAtenderNaRua(indice)) return true;
             if ((bancasApresentadas & (1 << indice)) == 0 &&
                 ConversarComMorador("banca_" + indice, moradoresDaBanca[2 * indice].corpo, () =>
                 {

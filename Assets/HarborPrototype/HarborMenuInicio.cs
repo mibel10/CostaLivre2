@@ -468,9 +468,11 @@ namespace CostaLivre
             Cartao(new Rect(x, y, 600, 398), Enseada, 14);
             Fill(new Rect(x + 22, y, 48, 3), VerdeDaCapa);
             Text(new Rect(x + 22, y + 12, 550, 45), L("Free roam", "Modo livre"), headline, Paper);
-            bool podeJogar = podeTrocarSlot?.Invoke() == true && jobs.PodeAbrirSlot;
+            bool selecaoIncerta = CostaSlots.SelecaoInsegura;
+            bool podeJogar = podeTrocarSlot?.Invoke() == true && jobs.PodeAbrirSlot && !selecaoIncerta;
             Text(new Rect(x + 22, y + 62, 555, 27), podeJogar ?
                 L("Choose a district · No campaign required", "Escolha um bairro · Sem missão obrigatória") :
+                selecaoIncerta ? L("Confirm a slot in Saved Games before playing", "Confirme um espaço em Partidas salvas antes de jogar") :
                 L("Save unavailable · Return and choose another", "Partida indisponível · Volte e escolha outra"),
                 label, podeJogar ? Grey : Coral);
             bool habilitado = GUI.enabled;

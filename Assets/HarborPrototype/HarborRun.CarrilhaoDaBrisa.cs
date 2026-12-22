@@ -172,12 +172,13 @@ namespace CostaLivre
                 return;
             }
             int frase = carrilhaoDaBrisa.Frase;
-            string dica = numeroDoCarrilhao >= 0 ? L($"Bell {NumerosDoCarrilhao[numeroDoCarrilhao]}",
-                $"Sino {NumerosDoCarrilhao[numeroDoCarrilhao]}") : L("Watch the bells", "Olhe os sinos");
+            string rodada = $"{frase}/{Carrilhao.Frases}";
+            string sino = numeroDoCarrilhao >= 0 ? L($" · Bell {NumerosDoCarrilhao[numeroDoCarrilhao]}",
+                $" · Sino {NumerosDoCarrilhao[numeroDoCarrilhao]}") : "";
             textoDoCarrilhao = carrilhaoDaBrisa.Estado == Carrilhao.Fase.Ouvindo
-                ? L($"Chimes · {frase}/4 · {dica}", $"Carrilhão · {frase}/4 · {dica}")
-                : L($"Chimes · {frase}/4 · Play note {carrilhaoDaBrisa.Posicao + 1}/{carrilhaoDaBrisa.Notas}",
-                    $"Carrilhão · {frase}/4 · Toque a nota {carrilhaoDaBrisa.Posicao + 1}/{carrilhaoDaBrisa.Notas}");
+                ? L($"Watch · {rodada}{sino}", $"Observe · {rodada}{sino}")
+                : L($"Your turn · {rodada} · Note {carrilhaoDaBrisa.Posicao + 1}/{carrilhaoDaBrisa.Notas}",
+                    $"Sua vez · {rodada} · Nota {carrilhaoDaBrisa.Posicao + 1}/{carrilhaoDaBrisa.Notas}");
         }
 
         private string StatusDoCarrilhao()

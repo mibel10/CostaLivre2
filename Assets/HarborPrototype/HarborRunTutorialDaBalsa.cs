@@ -305,7 +305,7 @@ namespace CostaLivre
             if (PodeChamarDudaDaBalsa)
                 return CostaUi.DicasDeToque ? L("Tap the speech bubble to call Duda", "Toque no balão para chamar a Duda") :
                     L($"{interagir} · Call Duda", $"{interagir} · Chame a Duda");
-            string entrar = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? interagir : vehicleKey.GetBindingDisplayString();
+            string entrar = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? interagir : bindings.NameByKey("Vehicle");
             string mover = CostaUi.DicasDeToque ? L("Joystick", "Joystick") : CostaUi.DicasDeControle ?
                 L("Left stick", "Analógico esquerdo") : $"{bindings.Name(6)}/{bindings.Name(8)}/{bindings.Name(7)}/{bindings.Name(9)}";
             bool toque = CostaUi.DicasDeToque;
@@ -321,7 +321,7 @@ namespace CostaLivre
                     ? playStation ? L("R2 + left stick", "R2 + analógico esquerdo")
                         : L("RT + left stick", "RT + analógico esquerdo")
                     : mover;
-            string frear = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? NomeDoAtalho(1, "Brake", "Frear") : jump.GetBindingDisplayString(0);
+            string frear = CostaUi.DicasDeToque || CostaUi.DicasDeControle ? NomeDoAtalho(1, "Brake", "Frear") : bindings.Name(1);
             if (car == carroDaBalsa && Time.unscaledTime < blockedExitUntil)
                 return L("No room to get out · Move the car a little", "Sem espaço pra sair · Mova um pouco o carro");
             return treinoDaBalsa.Etapa switch

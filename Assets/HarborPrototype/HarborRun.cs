@@ -8298,6 +8298,13 @@ namespace CostaLivre
             DesenharCartaoDeEstado(socialToastText, alpha);
         }
 
+        private readonly GUIContent cartaoEstadoConteudo = new();
+        private string cacheHopTecla, cacheHopTexto, cacheVilaUse, cacheVilaTexto, cacheDetidoTexto;
+        private string cacheRouboUse, cacheRouboTitulo, cacheRouboTexto, cacheReparoUse, cacheReparoTexto;
+        private string cacheRenderTecla, cacheRenderTexto;
+        private int cacheVilaIdx = -1, cacheDetidoSeg = -1, cacheRenderNivel = -1;
+        private bool cacheHopPt, cacheVilaPt, cacheDetidoPt, cacheRouboPt, cacheReparoPt, cacheRenderPt;
+
         private void DesenharCartaoDeEstado(string mensagem, float alpha, bool rodape = false)
         {
             socialToastStyle ??= new GUIStyle(GUI.skin.label)
@@ -8308,9 +8315,9 @@ namespace CostaLivre
                 wordWrap = true
             };
             Rect tela = SafeAreaFitter.AreaDaTela;
-            var texto = new GUIContent(mensagem);
-            float width = Mathf.Min(tela.width * .8f, Mathf.Max(205f, socialToastStyle.CalcSize(texto).x + 36f));
-            float height = Mathf.Max(34f, socialToastStyle.CalcHeight(texto, width - 24f) + 14f);
+            cartaoEstadoConteudo.text = mensagem;
+            float width = Mathf.Min(tela.width * .8f, Mathf.Max(205f, socialToastStyle.CalcSize(cartaoEstadoConteudo).x + 36f));
+            float height = Mathf.Max(34f, socialToastStyle.CalcHeight(cartaoEstadoConteudo, width - 24f) + 14f);
             float x = tela.center.x - width * .5f;
             float y = rodape ? Screen.height - tela.yMin - height - 16f : Screen.height - tela.yMax + 18f;
             Color old = GUI.color;
@@ -8320,7 +8327,7 @@ namespace CostaLivre
             GUI.DrawTexture(new Rect(x, y, width, 3f), Texture2D.whiteTexture);
             socialToastStyle.normal.textColor = new Color(0.96f, 0.95f, 0.90f, alpha);
             GUI.color = Color.white;
-            GUI.Label(new Rect(x + 12f, y + 3f, width - 24f, height - 4f), texto, socialToastStyle);
+            GUI.Label(new Rect(x + 12f, y + 3f, width - 24f, height - 4f), cartaoEstadoConteudo, socialToastStyle);
             GUI.color = old;
         }
 
@@ -8802,7 +8809,13 @@ namespace CostaLivre
             {
                 string hop = CostaUi.DicasDeToque ? L("Roll", "Rolar") :
                     CostaUi.DicasDeControle ? padBindings.Name(2) : bindings.Name(2);
-                prompt = L($"{hop}  Hop", $"{hop}  Quicar");
+                if (cacheHopTexto == null || cacheHopTecla != hop || cacheHopPt != Portuguese)
+                {
+                    cacheHopTecla = hop;
+                    cacheHopPt = Portuguese;
+                    cacheHopTexto = L($"{hop}  Hop", $"{hop}  Quicar");
+                }
+                prompt = cacheHopTexto;
             }
             // Sem destino o HUD não desenha o selo; não projetar o próprio jogador.
             Vector3 viewport = default;
@@ -8863,7 +8876,7 @@ namespace CostaLivre
                 {
                     CostaUi.Origem.Toque => "≫",
                     CostaUi.Origem.Controle => padBindings.Name(0),
-                    _ => sprint.GetBindingDisplayString(0)
+                    _ => bindings.Name(0)
                 };
                 notice = textoConducao.Nitro(ativo, car.NitroCharge, atalho);
             }
@@ -9120,8 +9133,17 @@ namespace CostaLivre
                 return banco;
             int imovelDaSala = ImovelDaSalaDisponivel(position);
             if (imovelDaSala >= 0)
-                return textoConducao.Acao(use, L($"Buy Vila {imovelDaSala + 1:00}", $"Comprar Vila {imovelDaSala + 1:00}") +
-                    "  ·  " + Money(CostaJobs.Prices[imovelDaSala]));
+            {
+                if (cacheVilaTexto == null || cacheVilaIdx != imovelDaSala || cacheVilaUse != use || cacheVilaPt != Portuguese)
+                {
+                    cacheVilaIdx = imovelDaSala;
+                    cacheVilaUse = use;
+                    cacheVilaPt = Portuguese;
+                    cacheVilaTexto = textoConducao.Acao(use, L($"Buy Vila {imovelDaSala + 1:00}", $"Comprar Vila {imovelDaSala + 1:00}") +
+                        "  ·  " + Money(CostaJobs.Prices[imovelDaSala]));
+                }
+                return cacheVilaTexto;
+            }
             int sede = TelaDaSede(position);
             if (sede == 1)
                 return textoConducao.Acao(use, L("Clubhouse", "Sede do clube"));
@@ -9155,7 +9177,16 @@ namespace CostaLivre
             if (promptDaSala.Length > 0)
                 return promptDaSala;
             if (session.Online && session.Local.held > 0)
-                return $"{L("Detained", "Detido")} · {session.Local.held}s";
+            {
+                int held = session.Local.held;
+                if (cacheDetidoTexto == null || cacheDetidoSeg != held || cacheDetidoPt != Portuguese)
+                {
+                    cacheDetidoSeg = held;
+                    cacheDetidoPt = Portuguese;
+                    cacheDetidoTexto = $"{L("Detained", "Detido")} · {held}s";
+                }
+                return cacheDetidoTexto;
+            }
             if (vehicleMotion.Active)
                 return vehicleMotion.Entering ? L("Getting in", "Entrando no veículo") : L("Getting out", "Saindo do veículo");
             string servicoVeicular = PromptServicoVeicular(use);
@@ -9196,17 +9227,42 @@ namespace CostaLivre
                 if (soloLootSite == robbery && !session.Online)
                     return L("Collecting loot…", "Coletando saque…");
                 string title = CostaRobberies.Sites[robbery].Name;
-                return use + L(" Start robbery · ", " Iniciar roubo · ") + title;
+                if (cacheRouboTexto == null || cacheRouboUse != use || cacheRouboTitulo != title || cacheRouboPt != Portuguese)
+                {
+                    cacheRouboUse = use;
+                    cacheRouboTitulo = title;
+                    cacheRouboPt = Portuguese;
+                    cacheRouboTexto = use + L(" Start robbery · ", " Iniciar roubo · ") + title;
+                }
+                return cacheRouboTexto;
             }
 
             if (CanOpenCampaign())
                 return textoConducao.Acao(use, L("Campaign", "Campanha"));
             if (PodeRepararFluxo())
-                return $"{use} {L("Repair", "Reparar")} · ${CostaSession.PrecoReparoFluxo}";
+            {
+                if (cacheReparoTexto == null || cacheReparoUse != use || cacheReparoPt != Portuguese)
+                {
+                    cacheReparoUse = use;
+                    cacheReparoPt = Portuguese;
+                    cacheReparoTexto = $"{use} {L("Repair", "Reparar")} · ${CostaSession.PrecoReparoFluxo}";
+                }
+                return cacheReparoTexto;
+            }
             if (!session.Online && car == null && policeSystem != null &&
                 policeSystem.PodeRenderSe(position, wantedLevel, true))
-                return Portuguese ? $"Segure {bindings.NameByKey("Holster")} Render-se (${wantedLevel * 200})" :
-                    $"Hold {bindings.NameByKey("Holster")} Surrender (${wantedLevel * 200})";
+            {
+                string holster = bindings.NameByKey("Holster");
+                if (cacheRenderTexto == null || cacheRenderTecla != holster || cacheRenderNivel != wantedLevel || cacheRenderPt != Portuguese)
+                {
+                    cacheRenderTecla = holster;
+                    cacheRenderNivel = wantedLevel;
+                    cacheRenderPt = Portuguese;
+                    cacheRenderTexto = Portuguese ? $"Segure {holster} Render-se (${wantedLevel * 200})" :
+                        $"Hold {holster} Surrender (${wantedLevel * 200})";
+                }
+                return cacheRenderTexto;
+            }
             if (CanDeliverChopShop())
                 return textoConducao.Acao(use, L("Deliver to Chop Shop", "Entregar no Desmanche"));
             if (!session.Online && car == null && CostaMotels.FindNearby(position) >= 0)

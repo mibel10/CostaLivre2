@@ -58,13 +58,33 @@ namespace CostaLivre
             return TipoAviso.Info;
         }
 
-        internal static string Distancia(int metros) => metros.ToString() + "\u00a0m";
+        private const int LimiteCacheDistancia = 512;
+        private static string[] cacheDist, cacheDistAcima, cacheDistAbaixo;
+
+        internal static string Distancia(int metros)
+        {
+            if ((uint)metros <= LimiteCacheDistancia)
+            {
+                cacheDist ??= new string[LimiteCacheDistancia + 1];
+                return cacheDist[metros] ??= string.Concat(metros.ToString(), "\u00a0m");
+            }
+            return string.Concat(metros.ToString(), "\u00a0m");
+        }
 
         internal static int NivelRelativo(float relative) => relative >= 2.25f ? 1 : relative <= -2.25f ? -1 : 0;
 
         internal static string NivelIcone(int nivel) => nivel > 0 ? "↑" : nivel < 0 ? "↓" : "";
 
-        internal static string DistanciaComNivel(int metros, int nivel) =>
-            nivel == 0 ? Distancia(metros) : NivelIcone(nivel) + "  " + Distancia(metros);
+        internal static string DistanciaComNivel(int metros, int nivel)
+        {
+            if (nivel == 0) return Distancia(metros);
+            if ((uint)metros <= LimiteCacheDistancia)
+            {
+                ref string[] tabela = ref (nivel > 0 ? ref cacheDistAcima : ref cacheDistAbaixo);
+                tabela ??= new string[LimiteCacheDistancia + 1];
+                return tabela[metros] ??= string.Concat(NivelIcone(nivel), "  ", Distancia(metros));
+            }
+            return string.Concat(NivelIcone(nivel), "  ", Distancia(metros));
+        }
     }
 }

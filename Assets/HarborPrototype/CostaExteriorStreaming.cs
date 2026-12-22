@@ -34,6 +34,7 @@ namespace CostaLivre
         private readonly int[] ordemDosBloqueios = new int[CostaCorteDeQuadras<Visual>.MaxOclusoresPorVista];
         private const int MaxTintasPorConsulta = 16;
         private readonly Dictionary<Material, bool> tintasDosBloqueios = new(MaxTintasPorConsulta);
+        private readonly Dictionary<Shader, bool> shadersLit = new(8);
         private float revisarCascasEm;
         private (Vector3 Pos, Vector3 Pos2, bool Dupla, float Raio, int Total) ultimaRevisaoDasCascas;
         private bool revisaoDasCascasValida;
@@ -275,7 +276,14 @@ namespace CostaLivre
             if (tinta == null) return false;
             if (tintasDosBloqueios.TryGetValue(tinta, out bool aprovada)) return aprovada;
             Shader shader = tinta.shader;
-            aprovada = shader != null && shader.name == "Universal Render Pipeline/Lit" && shader.isSupported &&
+            bool ehLit = false;
+            if (shader != null && !shadersLit.TryGetValue(shader, out ehLit))
+            {
+                ehLit = shader.name == "Universal Render Pipeline/Lit";
+                if (shadersLit.Count < 32)
+                    shadersLit.Add(shader, ehLit);
+            }
+            aprovada = ehLit && shader.isSupported &&
                 tinta.renderQueue <= (int)RenderQueue.GeometryLast &&
                 tinta.HasProperty(ZWrite) && tinta.GetFloat(ZWrite) == 1f &&
                 !tinta.IsKeywordEnabled("_ALPHATEST_ON") && !tinta.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT");
@@ -942,6 +950,7 @@ namespace CostaLivre
             macicosLongos.Clear();
             totalMacicos = 0;
             fachadasComTransicao = 0;
+            shadersLit.Clear();
             bytesResidentes = 0;
             Invalidar();
         }

@@ -1,5 +1,11 @@
 # ROADMAP — Costa Livre 2
 
+## Plano ativo de lançamento (22/12/2026 a 10/02/2027)
+
+- Lançamento em **10/02/2027** para Windows, Linux, Android e Xbox, com distribuição direta e sem custo (sem Play Store e sem Steam), executado por desenvolvedor solo com apoio de agentes de IA.
+- Renomear "Vice City", "Antutu", "Leonida" e resíduos de KATSEYE antes de qualquer material público; congelar novas funcionalidades após 24/12 e validar tudo em build real.
+- [Cronograma completo, regras, metas de aceite e distribuição sem custo](docs/plano-lancamento-2027.md).
+
 ## Polimento de O Preço da Liberdade
 
 - Polir a campanha existente em ondas, sem trocar trama, personagens, IDs ou finais. [Escopo, critérios e ordem](docs/campanha-preco-da-liberdade-polimento.md).

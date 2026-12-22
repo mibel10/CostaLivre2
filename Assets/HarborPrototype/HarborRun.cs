@@ -1873,6 +1873,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
             EncerrarPeteca();
             EncerrarAvisoDaFaixa();
@@ -1929,6 +1930,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
             EncerrarPeteca();
             EncerrarAvisoDaFaixa();
@@ -2040,6 +2042,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused) RecolherAncoraDaMarina();
             if (!focused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
             if (!focused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
@@ -2105,6 +2108,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused) RecolherAncoraDaMarina();
             if (paused) { EncerrarBoletimDaRua(); EncerrarAvisoDaFaixa(); EncerrarPeteca(); EncerrarTreinoDeFreada(); }
             if (paused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (paused && photoActive) LiberarToqueFoto23();
@@ -3029,6 +3033,7 @@ namespace CostaLivre
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
             if (travessiaGuiada.Ativa && !ContextoGuiadaNaAgua) EncerrarTravessiaGuiada();
+            if (ancoraDaMarina.Baixada) ConferirAncoraDaMarina();
             if (overlay != FieldOverlay.Especiais && audioEspecial != null)
                 LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
@@ -6821,6 +6826,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            RecolherAncoraDaMarina();
             EncerrarTreinoDeFreada();
             EncerrarPeteca();
             EncerrarAvisoDaFaixa();

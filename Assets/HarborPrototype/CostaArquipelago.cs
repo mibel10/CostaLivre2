@@ -42,6 +42,17 @@ namespace CostaLivre
 
         private static Vector3 Amarra(Vector3 cais) => cais == Porto ? AmarraDaMarina : AmarraDaIlha;
 
+        internal enum EstadoDaAtracacao { Longe, Reduzir, Atracado }
+
+        internal static EstadoDaAtracacao EstadoNoCais(Barco barco, out Vector3 cais)
+        {
+            cais = CaisMaisProximo(barco.pos);
+            if (!CostaJobs.Near(barco.pos, Amarra(cais), 2.2f))
+                return EstadoDaAtracacao.Longe;
+            return Mathf.Abs(barco.velocidade) <= 1.15f
+                ? EstadoDaAtracacao.Atracado : EstadoDaAtracacao.Reduzir;
+        }
+
         internal static bool Atracado(Barco barco, out Vector3 cais)
         {
             cais = CaisMaisProximo(barco.pos);

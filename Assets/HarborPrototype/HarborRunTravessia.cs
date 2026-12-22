@@ -56,11 +56,20 @@ namespace CostaLivre
             if (barco == null || LanchaBloqueadaNaTelaDividida || session?.UsesChaosRounds == true)
                 return "";
             if (barco.ABordo(MeuAssento))
-                return travessiaGuiada.Ativa ? L("Disembark once moored", "Desembarque quando atracar")
-                    : CostaArquipelago.Atracado(barco, out _)
-                    ? L($"{usar} Disembark", $"{usar} Desembarcar")
-                    : barco.piloto == MeuAssento ? L("Slow down at the dock to moor", "Reduza junto ao cais para atracar")
-                    : L("Passenger · Wait for the boat to dock", "Passageiro · Aguarde a atracação");
+            {
+                string ancora = DicaAncoraDaMarina(barco, usar);
+                if (ancora.Length > 0) return ancora;
+                if (travessiaGuiada.Ativa)
+                    return L("Disembark once moored", "Desembarque quando atracar");
+                var atracacao = CostaArquipelago.EstadoNoCais(barco, out _);
+                if (atracacao == CostaArquipelago.EstadoDaAtracacao.Atracado)
+                    return L($"{usar} Disembark", $"{usar} Desembarcar");
+                if (barco.piloto != MeuAssento)
+                    return L("Passenger · Wait for the boat to dock", "Passageiro · Aguarde a atracação");
+                return atracacao == CostaArquipelago.EstadoDaAtracacao.Reduzir
+                    ? L("Release the throttle to dock", "Solte a aceleração para atracar")
+                    : L("Get closer to the dock to disembark", "Aproxime-se do cais para desembarcar");
+            }
             Vector3 cais = CostaArquipelago.CaisMaisProximo(pos);
             if (car != null || !CostaArquipelago.Terra(pos) || Mathf.Abs(pos.y - cais.y) > .8f ||
                 !CostaJobs.Near(pos, cais, 2.45f))
@@ -82,6 +91,7 @@ namespace CostaLivre
                 return false;
             if (barco.ABordo(MeuAssento))
             {
+                if (UsarAncoraDaMarina(barco)) return true;
                 if (travessiaGuiada.Ativa || !CostaArquipelago.Atracado(barco, out Vector3 cais))
                     return true;
                 if (session.Online)
@@ -138,8 +148,9 @@ namespace CostaLivre
                     comando.y = 0f;
                 if (!session.Online)
                 {
-                    if (!AtualizarTravessiaGuiada(barco, comando))
-                        CostaArquipelago.Navegar(barco, comando.y, comando.x, Mathf.Min(Time.deltaTime, .1f));
+                    float deltaDoBarco = Mathf.Min(Time.deltaTime, .1f);
+                    if (!AplicarAncoraDaMarina(barco, comando, deltaDoBarco) && !AtualizarTravessiaGuiada(barco, comando))
+                        CostaArquipelago.Navegar(barco, comando.y, comando.x, deltaDoBarco);
                 }
                 else if (Time.unscaledTime >= proximoComandoBarco)
                 {

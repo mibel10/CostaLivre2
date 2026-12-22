@@ -237,6 +237,14 @@ namespace CostaLivre
             }
             else
             {
+                // Não deixe um arremesso novo sair após o fim do tempo.
+                // A bola que já estava no ar continua no ramo acima.
+                EncerrarSePronto();
+                if (etapaTerminou)
+                {
+                    Apresentar();
+                    return false;
+                }
                 Agir(0, p1); if (Dupla && lancador < 0) Agir(1, p2);
                 if (lancador < 0 && aiEm <= 0f)
                 {
@@ -251,7 +259,6 @@ namespace CostaLivre
                             Agir(i, new(default, false, false, true));
                     }
                 }
-                if (lancador < 0) EncerrarSePronto();
             }
             Apresentar();
             return false;

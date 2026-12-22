@@ -1562,9 +1562,9 @@ namespace CostaLivre
             if (luminariaLitoranea == null)
             {
                 luminariaLitoranea = CostaMesh.Loft("Luminária da orla • carenagem",
-                    new(-.044f, .071f, -.092f, .058f), new(.17f, .09f, -.078f, .09f),
-                    new(.33f, .156f, -.08f, .095f), new(.52f, .196f, -.078f, .10f),
-                    new(.94f, .185f, -.077f, .065f), new(1.115f, .123f, -.062f, .028f));
+                    new(-.044f, .071f, -.092f, .058f), new(.17f, .09f, -.078f, .099f),
+                    new(.33f, .183f, -.081f, .120f), new(.52f, .221f, -.083f, .133f),
+                    new(.94f, .218f, -.081f, .085f), new(1.115f, .126f, -.075f, .022f));
                 models.Add(luminariaLitoranea);
             }
             var shell = new GameObject("Luminária • liga pintada");

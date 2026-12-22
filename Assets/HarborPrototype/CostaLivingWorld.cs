@@ -1156,23 +1156,45 @@ namespace CostaLivre
         private bool ApresentarLote(CitizenSnapshot[] states, int quantidade)
         {
             double recebidoEm = Time.unscaledTimeAsDouble;
-            foreach (BodySlot slot in bodies)
+            ulong presentes = 0;
+            for (int i = 0; i < quantidade; i++)
             {
-                if (slot == null || slot.ReplicaId == 0) continue;
-                bool present = false;
-                for (int i = 0; i < quantidade; i++) if (states[i].id == slot.ReplicaId) { present = true; break; }
-                if (!present) { slot.Body.Root.gameObject.SetActive(false); slot.ReplicaId = 0; }
+                int id = states[i].id;
+                if ((uint)(id - 1) >= CostaCitizenRules.MaxIdentities) return false;
+                presentes |= 1UL << (id - 1);
             }
+            Span<int> vagaPorId = stackalloc int[CostaCitizenRules.MaxIdentities + 1];
+            vagaPorId.Clear();
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                BodySlot slot = bodies[i];
+                if (slot == null || slot.ReplicaId == 0) continue;
+                int id = slot.ReplicaId;
+                if ((uint)(id - 1) >= CostaCitizenRules.MaxIdentities ||
+                    (presentes & (1UL << (id - 1))) == 0)
+                {
+                    slot.Body.Root.gameObject.SetActive(false);
+                    slot.ReplicaId = 0;
+                }
+                else if (vagaPorId[id] == 0)
+                    vagaPorId[id] = i + 1;
+            }
+            // O cursor conserva a ordem original do pool, sem varrer as vagas usadas de novo.
+            int primeiraLivre = 0;
             for (int k = 0; k < quantidade; k++)
             {
                 CitizenSnapshot state = states[k];
-                BodySlot slot = null;
-                for (int i = 0; i < bodies.Length; i++)
-                    if (bodies[i]?.ReplicaId == state.id) { slot = bodies[i]; break; }
+                int vaga = vagaPorId[state.id];
+                BodySlot slot = vaga == 0 ? null : bodies[vaga - 1];
                 bool spawn = slot == null || slot.Generation != state.generation;
                 if (slot == null)
-                    for (int i = 0; i < bodies.Length; i++)
-                        if (bodies[i] == null || bodies[i].ReplicaId == 0) { slot = EnsureBody(i); break; }
+                {
+                    while (primeiraLivre < bodies.Length && bodies[primeiraLivre] != null &&
+                        bodies[primeiraLivre].ReplicaId != 0) primeiraLivre++;
+                    if (primeiraLivre == bodies.Length) return false;
+                    slot = EnsureBody(primeiraLivre);
+                    vagaPorId[state.id] = ++primeiraLivre;
+                }
                 bool reposicao = !spawn && CostaContinuidadeVisual.CortarMorador(recebidoEm - slot.RecebidoEm,
                     (state.position - slot.Target.position).sqrMagnitude, slot.Target.speed, state.speed);
                 slot.Reactions.SetReplica(true);

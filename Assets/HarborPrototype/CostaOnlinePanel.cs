@@ -97,6 +97,11 @@ namespace CostaLivre
         private CostaFriends.RoomInvite pendingRoomInvite;
         private CostaFriends.RoomInvite passwordRetryInvite;
         private int discoveredVersion = -1;
+        private bool temFiltroDeSalas, filtroDeSalasLan;
+        private int versaoDasSalasVisiveis;
+        private readonly (CostaRoomBrowser.RoomEntry Sala, bool Pt, System.Globalization.CultureInfo Cultura,
+            string Titulo, string Host, string Lotacao)[] textosDasSalas = new
+            (CostaRoomBrowser.RoomEntry, bool, System.Globalization.CultureInfo, string, string, string)[RoomsPerPage];
         private const string NameKey = "CostaMultiplayerName";
         private const string NameChosenKey = "CostaMultiplayerNameChosen";
         private string name;
@@ -1318,6 +1323,11 @@ namespace CostaLivre
 
         private void FiltrarSalas(bool lan)
         {
+            if (temFiltroDeSalas && versaoDasSalasVisiveis == discoveredVersion && filtroDeSalasLan == lan)
+                return;
+            temFiltroDeSalas = true;
+            versaoDasSalasVisiveis = discoveredVersion;
+            filtroDeSalasLan = lan;
             salasVisiveis.Clear();
             for (int i = 0; i < discovered.Count; i++)
                 if (discovered[i].IsLan == lan)
@@ -1439,11 +1449,18 @@ namespace CostaLivre
                 float ry = listY + (i - start) * 48;
                 Fill(new Rect(x + 8, ry, 390, 42), RowBg);
                 Fill(new Rect(x + 8, ry, 4, 42), room.IsLan ? Turquoise : Gold);
-                Label(new Rect(x + 18, ry + 2, 210, 20), (room.Locked ? L("[Locked] ", "[Senha] ") : "") + room.Name, labels, Text);
-                string modo = room.ModeId is >= 1 and <= 3 ? NomeDoModo(room.ModeId) + " · " : "";
-                Label(new Rect(x + 18, ry + 21, 210, 18),
-                    $"{(room.IsLan ? "LAN" : "NET")} · {modo}{room.HostName ?? L("Host not listed", "Sem nome")}", labels, Muted);
-                Label(new Rect(x + 236, ry + 10, 62, 22), room.Players >= 0 ? $"{room.Players}/{room.MaxPlayers}" : "—", labels, Gold);
+                ref var texto = ref textosDasSalas[i - start];
+                var cultura = System.Globalization.CultureInfo.CurrentCulture;
+                if (!ReferenceEquals(texto.Sala, room) || texto.Pt != Portuguese || !Equals(texto.Cultura, cultura))
+                {
+                    string modo = room.ModeId is >= 1 and <= 3 ? NomeDoModo(room.ModeId) + " · " : "";
+                    texto = (room, Portuguese, cultura, (room.Locked ? L("[Locked] ", "[Senha] ") : "") + room.Name,
+                        $"{(room.IsLan ? "LAN" : "NET")} · {modo}{room.HostName ?? L("Host not listed", "Sem nome")}",
+                        room.Players >= 0 ? $"{room.Players}/{room.MaxPlayers}" : "—");
+                }
+                Label(new Rect(x + 18, ry + 2, 210, 20), texto.Titulo, labels, Text);
+                Label(new Rect(x + 18, ry + 21, 210, 18), texto.Host, labels, Muted);
+                Label(new Rect(x + 236, ry + 10, 62, 22), texto.Lotacao, labels, Gold);
                 string acao = room.Incompativel ? L("Version", "Versão") :
                     room.Lotada ? L("Full", "Lotada") : L("Open", "Abrir");
                 if (Button(new Rect(x + 306, ry + 6, 84, 30), acao, !connecting, HashCode.Combine(room.Key, "preview")))

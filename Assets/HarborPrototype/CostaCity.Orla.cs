@@ -565,9 +565,9 @@ namespace CostaLivre
                 art.BatchDecoration(new(x,altura-.24f,z),new(.519f,.255f,.413f),Marinho);
             }
             art.BatchDecoration(new(HighwayX,altura,z),new(19.4f,.269f,.244f),Zinco);
-            art.BatchDecoration(new(HighwayX,altura,z),new(8.4f,1.086f,.311f),Marinho);
-            art.BatchDecoration(new(HighwayX,altura-.509f,z),new(8.4f,.077f,.352f),tinta);
-            art.Sign(nome,new(HighwayX,altura,z+(volta ? .182f : -.182f)),.28f,LinenSign,volta?180:0);
+            art.BatchDecoration(new(HighwayX,altura+.073f,z),new(8.84f,.94f,.311f),Marinho);
+            art.BatchDecoration(new(HighwayX,altura-.413f,z),new(9.18f,.086f,.352f),tinta);
+            art.Sign(nome,new(HighwayX,altura+.051f,z+(volta ? .182f : -.182f)),.28f,LinenSign,volta?180:0);
         }
 
         // Canteiros deliberadamente na borda *interna* da calçada; existe

@@ -12,7 +12,7 @@ namespace CostaLivre
         private int combustivelHud = -1, desgasteHud = -1;
         private bool idiomaCondicao;
         private string condicaoHud = "";
-        private (int Preco, bool Manutencao, bool Pt) chaveDaCotacaoVeicular;
+        private (int Preco, bool Manutencao, int Parcial, bool Pt) chaveDaCotacaoVeicular;
         private string textoDaCotacaoVeicular;
 
         private int IndiceCivilDaCondicao()
@@ -64,39 +64,52 @@ namespace CostaLivre
             return condicaoHud;
         }
 
-        private bool CotarServicoDoVeiculo(out bool manutencao, out int preco)
+        private bool PodeAbastecerParcial => IsSinglePlayer && secondPlayer == null && !session.Online;
+
+        private bool CotarServicoDoVeiculo(out bool manutencao, out int preco, out int parcial)
         {
             preco = 0;
+            parcial = -1;
             manutencao = false;
             if (!CondicaoVeicularAtiva || vehicleMotion.Active || car.Wrecked || car.FuelBurning ||
                 car.AcrobaciaPendente) return false;
             var estado = CondicaoAtualDoVeiculo();
             if (CostaPostosVeiculares.Cotar(car.Root.position, car.Speed, false, estado, out preco))
+            {
+                if (PodeAbastecerParcial && estado.CotarAbastecimentoParcial(jobs.Credits, out int custo, out var tanque))
+                {
+                    preco = custo;
+                    parcial = Mathf.RoundToInt(tanque.Combustivel * 100f);
+                }
                 return true;
+            }
             manutencao = true;
             return CostaPostosVeiculares.Cotar(car.Root.position, car.Speed, true, estado, out preco);
         }
 
         private string PromptServicoVeicular(string use)
         {
-            if (!CotarServicoDoVeiculo(out bool manutencao, out int preco)) return "";
-            var cotacao = (Preco: preco, Manutencao: manutencao, Pt: Portuguese);
+            if (!CotarServicoDoVeiculo(out bool manutencao, out int preco, out int parcial)) return "";
+            var cotacao = (Preco: preco, Manutencao: manutencao, Parcial: parcial, Pt: Portuguese);
             if (textoDaCotacaoVeicular == null || chaveDaCotacaoVeicular != cotacao)
             {
                 chaveDaCotacaoVeicular = cotacao;
                 string acao = manutencao ? L("Service · ", "Fazer revisão · ") : L("Refuel · ", "Abastecer · ");
-                textoDaCotacaoVeicular = acao + Money(preco);
+                textoDaCotacaoVeicular = parcial >= 0
+                    ? L($"Partial refuel · {Money(preco)} · Tank to {parcial}%",
+                        $"Abastecer parcial · {Money(preco)} · Tanque até {parcial}%")
+                    : acao + Money(preco);
             }
             return textoConducao.Acao(use, textoDaCotacaoVeicular);
         }
 
         private bool UsarServicoDoVeiculo()
         {
-            if (!CotarServicoDoVeiculo(out bool manutencao, out int preco)) return false;
+            if (!CotarServicoDoVeiculo(out bool manutencao, out int preco, out _)) return false;
             if (session.Online)
                 session.PedirServicoVeicular(manutencao);
             else if (jobs.Ledger.ComprarServicoVeicular(jobs.Account, IndiceCivilDaCondicao(),
-                CondicaoAtualDoVeiculo(), manutencao, 0, out var pronto))
+                CondicaoAtualDoVeiculo(), manutencao, 0, out var pronto, permitirParcialSolo: PodeAbastecerParcial))
             {
                 effects.Play(Cue.Purchase, .30f);
                 int percentual = Mathf.RoundToInt((manutencao ? pronto.desgaste : pronto.Combustivel) * 100f);

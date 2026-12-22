@@ -31,6 +31,21 @@ namespace CostaLivre
                 return (baseServico * falta + Escala - 1) / Escala;
             }
 
+            internal readonly bool CotarAbastecimentoParcial(int saldo, out int preco, out Estado abastecido)
+            {
+                abastecido = this;
+                preco = 0;
+                int cheio = Preco(manutencao: false);
+                if (saldo <= 0 || saldo >= cheio) return false;
+                const int baseAbastecimento = 95;
+                int falta = Quantizar(combustivelConsumido);
+                int compra = Math.Min(falta, saldo * Escala / baseAbastecimento);
+                if (compra <= 0 || compra >= falta) return false;
+                preco = (baseAbastecimento * compra + Escala - 1) / Escala;
+                abastecido.combustivelConsumido = (falta - compra) / (float)Escala;
+                return true;
+            }
+
             internal readonly Estado Servico(bool manutencao) => manutencao
                 ? new Estado { combustivelConsumido = combustivelConsumido }
                 : new Estado { desgaste = desgaste };

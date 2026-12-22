@@ -94,6 +94,9 @@ namespace CostaLivre
                 desvioGuinchoRealSolo = Mathf.DeltaAngle(car.Root.eulerAngles.y, cars[perto].Root.eulerAngles.y);
                 ShowWorldNotice(L("Attached · Keep below 45 km/h", "Engatado · Mantenha abaixo de 45 km/h"));
             }
+            else
+                ShowWorldNotice(L("Line up the tow truck with the vehicle and try again.",
+                    "Alinhe o guincho com o veículo e tente de novo."));
             return true;
         }
 
@@ -122,7 +125,9 @@ namespace CostaLivre
             if (RebocadoGuinchoRealSolo != null)
                 return car.Speed <= .55f ? textoConducao.Acao(use, L("Release the vehicle", "Soltar o veículo")) : "";
             if (car.Speed > .55f) return "";
-            return AlvoGuinchoReal(id) >= 0 ? textoConducao.Acao(use, L("Request tow", "Solicitar reboque")) : "";
+            return AlvoGuinchoReal(id) >= 0
+                ? textoConducao.Acao(use, session.Online ? L("Request tow", "Solicitar reboque") : L("Attach tow", "Engatar reboque"))
+                : "";
         }
 
         private void SoltarGuinchoRealSolo()

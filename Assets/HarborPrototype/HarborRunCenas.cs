@@ -117,7 +117,7 @@ namespace CostaLivre
             bool exibiaCarga = blockingWorldLoad;
             if (cicloDaCena.Espera is AsyncOperation { isDone: false } pedido)
             {
-                if (!XboxDevMode || !prazoDaTextura.Excedeu(pedido, pedido.progress,
+                if (!XboxDevMode || !Application.isFocused || !prazoDaTextura.Excedeu(pedido, pedido.progress,
                     Time.realtimeSinceStartupAsDouble, 45d))
                     return false;
 

@@ -523,7 +523,7 @@ namespace CostaLivre
 
         private void VerificarPrazoDaNavegacaoXbox()
         {
-            if (XboxDevMode && navigationBuild != null && !navigationBuild.isDone &&
+            if (XboxDevMode && Application.isFocused && navigationBuild != null && !navigationBuild.isDone &&
                 prazoDaNavegacao.Excedeu(navigationBuild, navigationBuild.progress,
                     Time.realtimeSinceStartupAsDouble, 75d))
                 throw new System.TimeoutException("Xbox: 75 s sem avanço ao preparar a navegação.");
@@ -2047,6 +2047,9 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            // Trocar o foco pode não disparar OnApplicationPause.
+            prazoDaTextura.Reiniciar();
+            prazoDaNavegacao.Reiniciar();
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
             if (!focused) ApagarLanternaDeBolso();

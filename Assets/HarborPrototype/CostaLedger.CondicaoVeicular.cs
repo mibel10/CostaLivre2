@@ -73,7 +73,7 @@ namespace CostaLivre
 
         internal bool ComprarServicoVeicular(Account conta, int veiculoPersistente,
             CostaCondicaoVeicular.Estado atual, bool manutencao, int transacao,
-            out CostaCondicaoVeicular.Estado pronto)
+            out CostaCondicaoVeicular.Estado pronto, bool permitirParcialSolo = false)
         {
             pronto = atual;
             lock (gate)
@@ -85,10 +85,16 @@ namespace CostaLivre
                 if (veiculoPersistente >= 0) atual = EstadoDaFrota(conta, veiculoPersistente);
                 atual = atual.Valido();
                 int custo = atual.Preco(manutencao);
+                var seguinte = atual.Servico(manutencao);
+                if (permitirParcialSolo && !manutencao && transacao == 0 && veiculoPersistente >= 0 &&
+                    atual.CotarAbastecimentoParcial(conta.cash, out int parcial, out var tanqueParcial))
+                {
+                    custo = parcial;
+                    seguinte = tanqueParcial;
+                }
                 if (custo <= 0 || conta.cash < custo) return false;
                 var dadosAnteriores = conta.condicaoVeicular;
                 var anterior = (conta.cash, conta.serial, conta.history);
-                var seguinte = atual.Servico(manutencao);
                 if (veiculoPersistente >= 0)
                 {
                     conta.condicaoVeicular ??= new CostaCondicaoVeicular.Estado[CostaVehicle.GarageSize];

@@ -91,13 +91,14 @@ namespace CostaLivre
                     if (fechouPelaChuva)
                         ShowWorldNotice(L("Rain closed the activity for now.", "A atividade fechou por causa da chuva."));
                 }
-                else if (PodeEventoSantaLuz && (!corrida || DirigeSantaLuz && car == carroDaVoltaSantaLuz))
+                else if (!provaSantaLuz.Pagamento && PodeEventoSantaLuz && (!corrida || DirigeSantaLuz && car == carroDaVoltaSantaLuz))
                 {
                     var result = provaSantaLuz.Passo(LocalSantaLuz(p), Time.deltaTime, true, corrida || APeSantaLuz);
                     AvisarResultadoSantaLuz(result);
-                    if (provaSantaLuz.Pagamento)
-                        AvisarResultadoSantaLuz(provaSantaLuz.Pagar(agora, pagarSantaLuz ??= GuardarProvaSantaLuz));
                 }
+                // Uma prova concluída não volta a exigir o carro para receber o prêmio.
+                if (provaSantaLuz.Pagamento)
+                    AvisarResultadoSantaLuz(provaSantaLuz.Pagar(agora, pagarSantaLuz ??= GuardarProvaSantaLuz));
             }
 
             TipoSantaLuzEvento tipo = EventoSantaLuzAtivo ? provaSantaLuz.Tipo : agendaSantaLuz;

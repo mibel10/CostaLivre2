@@ -149,16 +149,28 @@ namespace CostaLivre
             if (chaveCarga21 == chave) return ultimaLinhaCarga21;
             chaveCarga21 = chave;
             bool tow = vista.id == CostaCargas21.Guincho;
+            var rota = CostaCargas21.Rotas[vista.id];
+            int segundos = Mathf.Max(0, vista.s);
+            string tempo = segundos <= 15 ? $"! {segundos}s" :
+                segundos < 60 ? $"{segundos}s" : $"{segundos / 60}:{segundos % 60:00}";
+            int marcos = rota.Marcos.Length;
+            int marco = marcos > 0 ? Mathf.Clamp(vista.g, 0, marcos - 1) + 1 : 0;
             string instrucao = (Fase)vista.f switch
             {
-                Fase.Coleta => tow ? L("Reach the disabled car", "Vá ao carro avariado") : L("Reach pickup bay", "Vá ao ponto de carga"),
-                Fase.Preparar => tow ? L("Stay stopped · Coupling", "Fique parado · Acoplando") : L("Stay stopped · Loading", "Fique parado · Carregando"),
-                Fase.Transporte => L($"Checkpoint {vista.g + 1}/2 · Quality {vista.q}% · {(tow ? 49 : 65)} km/h",
-                    $"Ponto {vista.g + 1}/2 · Integridade {vista.q}% · {(tow ? 49 : 65)} km/h"),
+                Fase.Coleta => tow ? L("Reach the disabled car", "Vá ao carro avariado") : L("Reach the pickup bay", "Vá ao ponto de carga"),
+                Fase.Preparar => tow ? L("Stop for coupling", "Pare para acoplar") : L("Stop for loading", "Pare para carregar"),
+                Fase.Transporte => marcos > 0 ? L($"Gate {marco}/{marcos}", $"Ponto {marco}/{marcos}") :
+                    L("Follow the route", "Siga a rota"),
                 Fase.Entrega => L("Stop in the delivery bay", "Pare na baia de entrega"),
-                _ => L("Stay stopped · Inspecting", "Fique parado · Conferindo")
+                _ => L("Stay stopped: inspecting", "Fique parado: conferindo")
             };
-            return ultimaLinhaCarga21 = $"{CostaCargas21.Nome(vista.id)} · {instrucao} · {vista.s}s";
+            if (vista.f != (int)Fase.Transporte)
+                return ultimaLinhaCarga21 = $"{tempo} · {instrucao}";
+
+            int limite = Mathf.RoundToInt(rota.LimiteVelocidade * 3.6f);
+            int integridade = Mathf.Clamp(vista.q, 0, 100);
+            return ultimaLinhaCarga21 = L($"{tempo} · {instrucao} · Cargo {integridade}% · Limit {limite} km/h",
+                $"{tempo} · {instrucao} · Carga {integridade}% · Lim. {limite} km/h");
         }
 
         private void AtualizarCarga21()

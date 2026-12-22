@@ -1481,6 +1481,12 @@ namespace CostaLivre
                 if (fatia.Exhausted) { yield return side < 0 ? .3f : .55f; fatia.BeginFrame(); }
                 art.Box("Park entry post", ParkGate + new Vector3(side * 5.2f, 1.7f, 0),
                     new Vector3(0.4f, 3.4f, 0.5f), Brass, true);
+                if (side > 0)
+                {
+                    var placaDoPasseio = ParkGate + new Vector3(5.2f, 1.64f, .265f);
+                    art.Box("Park directions", placaDoPasseio, new(.99f, .26f, .055f), Turquoise);
+                    art.Sign("RODA-GIGANTE", placaDoPasseio + Vector3.forward * .03f, .092f, LinenSign, 180f);
+                }
                 PlantarNoParque(side);
                 for (int i = 0; i < 3; i++)
                     Lamp(new Vector3(47 + side * 13, 0.04f, 97 + i * 19), Vector3.left * side);

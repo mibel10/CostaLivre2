@@ -878,6 +878,8 @@ namespace CostaLivre
             Box("Shipping container", center + Vector3.up * 1.05f, new(2.2f, 2.1f, 4.1f),
                 color, true, "Steel", new(3, 1.6f));
             Color rails = color * 0.48f;
+            // A emenda vertical e os dois puxadores dão leitura às portas no cais.
+            BatchDecoration(center + new Vector3(0, 1.05f, -2.057f), new(.044f, 1.74f, .030f), rails);
             for (int side = -1; side <= 1; side += 2)
             {
                 Box("Container top rail", center + new Vector3(side * 1.1f, 2.05f, 0), new(0.1f, 0.13f, 4.14f), rails);
@@ -889,6 +891,8 @@ namespace CostaLivre
                 }
                 Box("Door locking bar", center + new Vector3(side * 0.7f, 1.03f, -2.055f),
                     new(0.035f, 1.8f, 0.035f), rails);
+                BatchDecoration(center + new Vector3(side * .55f, side < 0 ? .82f : .96f, -2.068f),
+                    new(.335f, .063f, .049f), new Color(.24f, .28f, .30f));
             }
         }
 

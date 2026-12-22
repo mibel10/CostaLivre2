@@ -1888,28 +1888,33 @@ namespace CostaLivre
                         int mascara = consulta == 0 ? Physics.DefaultRaycastLayers : 1 << 2;
                         int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
                             mascara, QueryTriggerInteraction.Ignore);
-                        for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
+                        int fimDosContatos = Mathf.Min(n, contacts.Length);
+                        for (int j = 0; j < fimDosContatos; j++)
                         {
                             RaycastHit hit = contacts[j];
+                            Vector3 normal = hit.normal;
+                            if (normal.y < .65f) continue;
+                            Vector3 ponto = hit.point;
+                            float h = ponto.y - altura;
+                            bool mudaRoda = h >= offset;
+                            // Piso abaixo do alcance não sustenta o carro.
+                            bool mudaApoio = h >= -.095f && ponto.y > pisoMaisAlto;
+                            if (!mudaRoda && !mudaApoio) continue;
                             Collider colisor = hit.collider;
-                            if (OwnsCollider(colisor) || hit.normal.y < .65f ||
-                                consulta == 1 && !CostaRampas.EhRampa(colisor))
+                            if (OwnsCollider(colisor) || (consulta == 1 && !CostaRampas.EhRampa(colisor)))
                                 continue;
-                            float h = hit.point.y - altura;
-                            if (h >= offset)
+                            if (mudaRoda)
                             {
                                 offset = h;
                                 contatoDeRoda[i] = colisor;
-                                pontoDoPiso[i] = hit.point;
-                                decliveDoPiso[i] = hit.normal / hit.normal.y;
+                                pontoDoPiso[i] = ponto;
+                                decliveDoPiso[i] = normal / normal.y;
                             }
-                            // Um piso abaixo do alcance da roda não sustenta o
-                            // carro, mesmo dentro do raio de consulta.
-                            if (h >= -.095f && hit.point.y > pisoMaisAlto)
+                            if (mudaApoio)
                             {
                                 apoioDePneu = colisor;
-                                pontoDePneu = hit.point;
-                                pisoMaisAlto = hit.point.y;
+                                pontoDePneu = ponto;
+                                pisoMaisAlto = ponto.y;
                             }
                         }
                     }

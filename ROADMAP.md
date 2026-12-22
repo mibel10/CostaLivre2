@@ -2,7 +2,7 @@
 
 ## Plano ativo de lançamento (22/12/2026 a 10/02/2027)
 
-- **Beta v0.9 (10/01/2027 · Windows + Android):** Ondas 1–5 fechadas em código e bancadas em 22/12/2026 (migração `DefaultCompany` → `Costa Livre`, verificador Dia 22, bancada Android `PerformanceSmokeTests`, manifesto/gerador Piper e builds Windows/Android disparadas no CI). Playtest real em PC/Android e síntese das falas com `piper` permanecem pendentes em `PENDENCIAS.md`.
+- **Beta v0.9 (10/01/2027 · Windows + Android):** Ondas 1–5 fechadas em código e bancadas em 22/12/2026 (Game Feel/mira no toque/PIT/SWAT/dano, streaming/oclusores/zero-GC no HUD, acabamento/lavagem/HUD/layout Android, relay/MPS/campanha/recados de voz da Duda, migração `DefaultCompany` → `Costa Livre`, verificador Dia 22 e novas builds Windows/Android no CI). Restam apenas a síntese externa dos WAVs com `piper` e o playtest real nos aparelhos físicos em `PENDENCIAS.md`.
 - Lançamento em **10/02/2027** para Windows, Linux, Android e Xbox, com distribuição direta e sem custo (sem Play Store e sem Steam), executado por desenvolvedor solo com apoio de agentes de IA.
 - Renomear "Vice City", "Antutu", "Leonida" e resíduos de KATSEYE antes de qualquer material público; congelar novas funcionalidades após 24/12 e validar tudo em build real.
 

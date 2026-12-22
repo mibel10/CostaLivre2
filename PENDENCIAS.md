@@ -2,9 +2,9 @@
 
 ## Beta v0.9 (Windows + Android)
 
-- **Playtest real pós-build do CI**: baixar as builds **Windows** e **Android** (`versao=0.9.0`) do mesmo SHA em `main` e validar em PC e celular físico (direção, combate, perseguição, campanha, FPS/temperatura, salvar/reabrir, migração `DefaultCompany` → `Costa Livre` e multiplayer real).
-- **Falas Piper pendentes**: em máquina com `piper-tts 1.3.0` e `pt_BR-faber-medium.onnx`, executar `python Tools/CampaignSmokeTests/gerar_falas_piper.py --modelo <onnx>` e integrar os 7 WAVs (8 pontos de chamada) com revisão de `validar_vozes.py`.
-- **Bancada com ManagedDir**: rodar `Tools/SessionIntegrationTests` apontando `-p:UnityManagedDir` para a pasta `Managed` de um Player compilado.
+- **Playtest real pós-build do CI**: baixar as builds **Windows** e **Android** (`versao=0.9.0`, SHA final após Ondas 1–4) em `main` e validar em PC e celular físico (direção, mira no toque, combate/PIT/SWAT, acabamento/lavagem, campanha, FPS/temperatura, salvar/reabrir, migração `DefaultCompany` → `Costa Livre` e multiplayer real).
+- **Falas Piper pendentes**: os 7 `CostaVozFrete.Recado` (8 pontos de chamada) já estão ligados ao `VozFrete.Tocar` com fallback seguro para legenda. Em máquina com `piper-tts 1.3.0` e `pt_BR-faber-medium.onnx`, executar `python Tools/CampaignSmokeTests/gerar_falas_piper.py --modelo <onnx>` e revisar `validar_vozes.py`.
+- **Bancadas que exigem DLLs Unity / stubs antigos**: rodar `Tools/SessionIntegrationTests` (`-p:UnityManagedDir`) e `Tools/QuadrasSmokeTests` (`UnityEngine.CoreModule.dll`) com um Player compilado; atualizar stubs antigos de `Tools/InterfaceRebornSmokeTests` (`Rect.position`, `Time.unscaledTimeAsDouble`, `TextAnchor.MiddleRight`).
 
 ## Polimento de O Preço da Liberdade
 

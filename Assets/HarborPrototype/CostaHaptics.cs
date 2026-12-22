@@ -6,14 +6,14 @@ namespace CostaLivre
 {
     internal sealed class CostaHaptics
     {
-        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact, Shot, DriveKick, RoughRoad }
+        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact, Shot, DriveKick, RoughRoad, Abs }
 
-        private const int CueCount = (int)Cue.RoughRoad + 1;
+        private const int CueCount = (int)Cue.Abs + 1;
         private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f, CostaSlide.Duration,
-            .13f, .16f, .19f, .33f, .10f, .18f, .08f };
+            .13f, .16f, .19f, .33f, .10f, .18f, .08f, .09f };
         private readonly Pulse[] pulses = new Pulse[CueCount];
         private Gamepad device;
-        private float nextBeat, proximoImpacto;
+        private float nextBeat, proximoImpacto, ladoDoImpacto;
         private int previousHealth = -1;
         private Vector2 motors;
         private bool mobile, pulsosPendentes;
@@ -40,7 +40,7 @@ namespace CostaLivre
             pulsosPendentes = true;
         }
 
-        internal void Colisao(float velocidade, float perda, float resposta = 1f)
+        internal void Colisao(float velocidade, float perda, float resposta = 1f, float lado = 0f)
         {
             float agora = Time.unscaledTime;
             if ((device?.added != true && !mobile) || agora < proximoImpacto)
@@ -49,6 +49,7 @@ namespace CostaLivre
             if (intensidade <= 0f)
                 return;
             proximoImpacto = agora + .42f;
+            ladoDoImpacto = float.IsFinite(lado) ? Mathf.Clamp(lado, -1f, 1f) : 0f;
             Play(Cue.VehicleImpact, Mathf.Clamp01(intensidade * resposta));
         }
 
@@ -133,6 +134,13 @@ namespace CostaLivre
                 }
                 pulsosPendentes = true;
                 Vector2 envelope = Envelope((Cue)i, age) * pulse.Strength;
+                // Controle padrão separa motor de baixa (x) e alta (y) frequência:
+                // aproximação direcional da batida sem exigir API de gatilho exclusiva.
+                if ((Cue)i == Cue.VehicleImpact && ladoDoImpacto != 0f)
+                {
+                    envelope.x = Mathf.Clamp01(envelope.x * (1f + .35f * Mathf.Max(0f, -ladoDoImpacto)));
+                    envelope.y = Mathf.Clamp01(envelope.y * (1f + .35f * Mathf.Max(0f, ladoDoImpacto)));
+                }
                 output = Vector2.Max(output, envelope);
             }
             output *= Mathf.Clamp01(intensidade);
@@ -168,6 +176,7 @@ namespace CostaLivre
                     Cue.Shot => .84f,
                     Cue.DriveKick => .57f,
                     Cue.RoughRoad => .50f,
+                    Cue.Abs => 0f,
                     Cue.Roll => .55f,
                     Cue.Thunder or Cue.Slide => .48f,
                     Cue.Heartbeat => .34f,
@@ -236,7 +245,7 @@ namespace CostaLivre
                 device.SetMotorSpeeds(0, 0);
             device = null;
             motors = Vector2.zero;
-            nextBeat = proximoImpacto = 0;
+            nextBeat = proximoImpacto = ladoDoImpacto = 0;
             previousHealth = -1;
             Array.Clear(pulses, 0, pulses.Length);
         }
@@ -261,6 +270,7 @@ namespace CostaLivre
                 Cue.Shot => new Vector2(decay * decay * .52f, decay * .76f),
                 Cue.DriveKick => new Vector2(decay * .63f, decay * decay * .26f),
                 Cue.RoughRoad => new Vector2(decay * .24f, decay * .50f),
+                Cue.Abs => new Vector2(.16f * decay, Mathf.Sin(t * Mathf.PI * 3f) > 0f ? .32f * decay : 0f),
                 Cue.VehicleImpact => new Vector2(decay * decay,
                     .69f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .48f, t)))),
                 _ => Vector2.zero

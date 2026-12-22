@@ -493,6 +493,7 @@ namespace CostaLivre
         }
 
         private float proximaFaisca;
+        internal bool EngateNoQuadro { get; private set; }
 
         internal void PararVeiculo()
         {
@@ -504,6 +505,7 @@ namespace CostaLivre
             motorEmUso = rodasEmUso = null;
             barcoEmUso=null;
             somDaVia = default;
+            EngateNoQuadro = false;
         }
 
         private bool driveBlendKnown;
@@ -556,6 +558,7 @@ namespace CostaLivre
 
         internal void Drive(CostaVehicle vehicle, float throttle, AudioClip amostra, bool nitroActive, bool drifting)
         {
+            EngateNoQuadro = false;
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .10f);
             if (vehicle == null || vehicle.Root == null || !vehicle.Root.gameObject.activeInHierarchy || vehicle.Wrecked ||
                 !spatialAudio.TryGetListener(out Vector3 ouvinte))
@@ -636,8 +639,11 @@ namespace CostaLivre
                 spatialAudio.Play(Get(Cue.ValvulaTurbo), motor, .115f * somDaVia.Valvula * (1f - .60f * cabine),
                     2.4f, 19f, 135, .81f + .27f * somDaVia.Valvula, CostaAudioMix.Canal.Veiculos);
             if (engate)
+            {
+                EngateNoQuadro = true;
                 spatialAudio.Play(Get(Cue.Lock), carro.TransformPoint(new Vector3(0f, .52f, 0f)),
                     .060f + .048f * cabine, 3f, 14f, 139, vehicle.IsBike ? 1.04f : .76f, CostaAudioMix.Canal.Veiculos);
+            }
 
             // O aviso de freio vem do chassi, não da perda de velocidade por
             // frame. Também cobre passageiro e corrida interpolada em rede.

@@ -4597,6 +4597,12 @@ namespace CostaLivre
                         if (car.IsBike && velocidade >= 15f && EjetarDaMoto(car, velocidade))
                             return;
                     }
+                    if (car.RiscandoAoFrear && car.Speed > 7f && !car.IsBike && menu.GanhoVibracaoPiso > 0f &&
+                        Time.unscaledTime >= absPulsoEm)
+                    {
+                        haptics.Play(CostaHaptics.Cue.Abs, .55f * menu.GanhoVibracaoPiso);
+                        absPulsoEm = Time.unscaledTime + .11f;
+                    }
                     if (motorPulsoEm <= Time.unscaledTime)
                     {
                         float acelerando = Mathf.InverseLerp(1.8f, 11f, -speedLoss / Mathf.Max(.016f, Time.deltaTime));
@@ -4626,7 +4632,8 @@ namespace CostaLivre
                     var assinatura = AssinaturaDaCamera(car);
                     float impactoDoContato = car.ImpactNormalSpeed;
                     if (menu.VibracaoColisao && car.DriveObstacle != null && impactoDoContato > 2.5f)
-                        haptics.Colisao(impactoDoContato, impactoDoContato, assinatura.Impacto * menu.GanhoVibracaoChoque);
+                        haptics.Colisao(impactoDoContato, impactoDoContato, assinatura.Impacto * menu.GanhoVibracaoChoque,
+                            lado: -Vector3.Dot(followCamera.transform.right, car.ImpactNormal));
                     if (car.DriveObstacle != null && impactoDoContato > 2.6f)
                     {
                         effects.VehicleContact(car, impactoDoContato);
@@ -5926,6 +5933,8 @@ namespace CostaLivre
             else effects.Drive(veiculoSonoro,veiculoSonoro!=null?engineThrottle:0f,
                 veiculoSonoro!=null?urbanAudio.AmostraDeMotor(veiculoSonoro):null,
                 veiculoSonoro?.NitroActive==true,veiculoSonoro?.Drifting==true);
+            if (veiculoSonoro != null && effects.EngateNoQuadro && menu.GanhoVibracaoMotor > 0f)
+                haptics.Play(CostaHaptics.Cue.DriveKick, .45f * menu.GanhoVibracaoMotor);
             float ambience = aplicativoSuspenso || inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
             sedeDaOrla?.AtualizarAmbiente(listenerArea, ambience > .65f && !fala && !palcoOcupado && heat < 3, ambience > 0f);
@@ -6188,6 +6197,7 @@ namespace CostaLivre
 
         private float aberturaDePerseguicao;
         private float motorPulsoEm;
+        private float absPulsoEm;
 
         private void PulsarDisparo()
         {

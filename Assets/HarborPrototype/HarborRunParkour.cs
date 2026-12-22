@@ -44,6 +44,8 @@ namespace CostaLivre
 
         private int NearbyParkourStart()
         {
+            if (!session.Online && (!IsSinglePlayer || soloParkourCity >= 0))
+                return -1;
             if (session.Online && (!session.CanJoinRooftopRace ||
                 session.RooftopRace?.phase is CostaSession.ParkourRacePhase.Running or CostaSession.ParkourRacePhase.Results))
                 return -1;

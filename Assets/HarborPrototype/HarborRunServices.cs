@@ -115,24 +115,57 @@ namespace CostaLivre
 
         private CostaLedger.Entry[] drawnBankHistory;
         private bool drawnBankLanguage;
-        private readonly string[] bankRows = new string[7];
+        private readonly (string Hora, string Operacao, string Valor, string Referencia)[] bankRows =
+            new (string Hora, string Operacao, string Valor, string Referencia)[7];
+        private int totalDeLinhasDoExtrato;
+        private GUIStyle cifraDoExtrato;
 
         private void CacheBankRows(CostaLedger.Entry[] history)
         {
-            if (ReferenceEquals(history,drawnBankHistory) && drawnBankLanguage == CostaText.Portuguese)
+            if (ReferenceEquals(history, drawnBankHistory) && drawnBankLanguage == Portuguese)
                 return;
             drawnBankHistory = history;
-            drawnBankLanguage = CostaText.Portuguese;
-            Array.Clear(bankRows,0,bankRows.Length);
-            if (history == null)
-                return;
-            for (int row = 0; row < bankRows.Length && row < history.Length; row++)
+            drawnBankLanguage = Portuguese;
+            totalDeLinhasDoExtrato = 0;
+            Array.Clear(bankRows, 0, bankRows.Length);
+            if (history == null) return;
+            for (int i = history.Length - 1; i >= 0 && totalDeLinhasDoExtrato < bankRows.Length; i--)
             {
-                var entry = history[history.Length-1-row];
+                var entry = history[i];
                 if (entry == null || string.IsNullOrEmpty(entry.id) || entry.utc is < 0 or > 253402300799L)
                     continue;
-                bankRows[row] = $"{DateTimeOffset.FromUnixTimeSeconds(entry.utc).ToLocalTime():HH:mm}  ·  "
-                    + BankLabel(entry.operation) + $"  ·  ${entry.amount:N0}  ·  {entry.id.Substring(0,Math.Min(7,entry.id.Length))}";
+                bankRows[totalDeLinhasDoExtrato++] = (DateTimeOffset.FromUnixTimeSeconds(entry.utc).ToLocalTime().ToString("HH:mm"),
+                    BankLabel(entry.operation), $"${entry.amount:N0}", entry.id.Substring(0, Math.Min(7, entry.id.Length)));
+            }
+        }
+
+        private void MostrarExtrato(CostaLedger.Entry[] history, bool temCofre)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            CacheBankRows(history);
+            float cabecalho = temCofre ? 266f : 245f;
+            float baseDaLista = temCofre ? 290f : 274f;
+            menu.GaragemTexto(new Rect(18, cabecalho, 365, 22), L("Recent transactions", "Transações recentes"), destaque: true);
+            if (totalDeLinhasDoExtrato == 0)
+            {
+                menu.GaragemTexto(new Rect(18, baseDaLista, 575, 24), L("No recent transactions.", "Nenhuma transação recente."));
+                return;
+            }
+            cifraDoExtrato ??= new GUIStyle(serviceButton)
+            {
+                alignment = TextAnchor.MiddleRight, wordWrap = false, padding = new RectOffset(0, 1, 0, 0)
+            };
+            GUI.Label(new Rect(389, cabecalho, 105, 22), L("Amount", "Valor"), cifraDoExtrato);
+            menu.GaragemTexto(new Rect(515, cabecalho, 78, 22), "Ref.");
+            for (int i = 0; i < totalDeLinhasDoExtrato; i++)
+            {
+                var linha = bankRows[i];
+                float y = baseDaLista + i * 19f;
+                if ((i & 1) == 0) menu.GaragemCartao(new Rect(14, y, 583, 19));
+                menu.GaragemTexto(new Rect(20, y, 66, 19), linha.Hora);
+                menu.GaragemTexto(new Rect(96, y, 282, 19), linha.Operacao);
+                GUI.Label(new Rect(389, y, 105, 19), linha.Valor, cifraDoExtrato);
+                menu.GaragemTexto(new Rect(515, y, 78, 19), linha.Referencia);
             }
         }
 
@@ -188,11 +221,7 @@ namespace CostaLivre
                     CollectTerritoryVault();
             }
             GUI.Label(new Rect(18, vault > 0 ? 240 : 214, 575, 24), online ? session.CurrentNotice : bankingMessage ?? "");
-            var history = online ? session.BankHistory : account.history;
-            GUI.Label(new Rect(18, vault > 0 ? 266 : 245, 575, 22), L("Recent transactions","Transações recentes"));
-            CacheBankRows(history);
-            for (int row = 0; row < bankRows.Length && bankRows[row] != null; row++)
-                GUI.Label(new Rect(18, (vault > 0 ? 290 : 274) + row * 19, 575, 19), bankRows[row]);
+            MostrarExtrato(online ? session.BankHistory : account.history, vault > 0);
             EndServiceFrame();
         }
 

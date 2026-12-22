@@ -9,6 +9,8 @@ namespace CostaLivre
     {
         private static Light coneAtual;
         private Light cone;
+        private (float Alcance, float Externo, float Interno, float Intensidade) fachoAplicado;
+        private bool temFachoAplicado, coneHabilitado;
         private int nivelDaLente = -1;
         private float mistura;
         private CostaVehicle anterior;
@@ -58,6 +60,7 @@ namespace CostaLivre
                 cone = objeto.AddComponent<Light>();
                 cone.type = LightType.Spot;
                 cone.shadows = LightShadows.None;
+                temFachoAplicado = coneHabilitado = false;
                 nivelDaLente = -1;
             }
             int nivel = veiculo.NivelDoFarol;
@@ -70,31 +73,51 @@ namespace CostaLivre
             // núcleo menor e o menor pitch mantêm o alto mais estreito e longo.
             cone.transform.SetPositionAndRotation(origem,
                 Quaternion.LookRotation(frente - raiz.up * ajuste.Inclinacao, raiz.up));
-            cone.range = ajuste.Alcance;
-            cone.spotAngle = ajuste.Externo;
-            cone.innerSpotAngle = ajuste.Interno;
-            cone.intensity = ajuste.Intensidade;
-            cone.enabled = true;
+            AplicarFacho(ajuste.Alcance, ajuste.Externo, ajuste.Interno, ajuste.Intensidade);
             coneAtual = cone;
+        }
+
+        private void AplicarFacho(float alcance, float externo, float interno, float intensidade)
+        {
+            // O emissor é privado. Evite reconfigurar a luz nativa com os
+            // mesmos valores; a medida e a pose continuam atuais neste quadro.
+            if (!temFachoAplicado || fachoAplicado.Alcance != alcance)
+                cone.range = alcance;
+            if (!temFachoAplicado || fachoAplicado.Externo != externo || fachoAplicado.Interno != interno)
+            {
+                // O ângulo externo pode limitar o interno na Unity.
+                // Continue publicando o par na mesma ordem ao mudar qualquer um.
+                cone.spotAngle = externo;
+                cone.innerSpotAngle = interno;
+            }
+            if (!temFachoAplicado || fachoAplicado.Intensidade != intensidade)
+                cone.intensity = intensidade;
+            fachoAplicado = (alcance, externo, interno, intensidade);
+            temFachoAplicado = true;
+            if (!coneHabilitado) cone.enabled = coneHabilitado = true;
         }
 
         internal static bool TryCone(out Vector4 posRange, out Vector4 dirCos, out Vector4 colorEnergy)
         {
             posRange = dirCos = colorEnergy = default;
-            if (coneAtual == null || !coneAtual.isActiveAndEnabled || coneAtual.intensity <= .01f)
-                return false;
-            Vector3 pos = coneAtual.transform.position;
-            Vector3 dir = coneAtual.transform.forward;
-            Color cor = coneAtual.color.linear;
-            posRange = new Vector4(pos.x, pos.y, pos.z, coneAtual.range);
-            dirCos = new Vector4(dir.x, dir.y, dir.z, Mathf.Cos(coneAtual.spotAngle * .5f * Mathf.Deg2Rad));
-            colorEnergy = new Vector4(cor.r, cor.g, cor.b, coneAtual.intensity);
+            Light luz = coneAtual;
+            if (luz == null || !luz.isActiveAndEnabled) return false;
+            float intensidade = luz.intensity;
+            if (intensidade <= .01f) return false;
+            Transform t = luz.transform;
+            Vector3 pos = t.position;
+            Vector3 dir = t.forward;
+            Color cor = luz.color.linear;
+            posRange = new Vector4(pos.x, pos.y, pos.z, luz.range);
+            dirCos = new Vector4(dir.x, dir.y, dir.z, Mathf.Cos(luz.spotAngle * .5f * Mathf.Deg2Rad));
+            colorEnergy = new Vector4(cor.r, cor.g, cor.b, intensidade);
             return true;
         }
 
         internal void Suspender()
         {
-            if (cone != null) cone.enabled = false;
+            if (cone != null && coneHabilitado) cone.enabled = false;
+            coneHabilitado = false;
             if (coneAtual == cone) coneAtual = null;
             anterior = null;
         }

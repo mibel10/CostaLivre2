@@ -209,7 +209,7 @@ namespace CostaLivre
         private void DrawSolo(float w, float h)
         {
             // 1. Brief white/crimson impact flash
-            float flash = Mathf.Clamp01(1f - elapsed / 0.28f);
+            float flash = CostaTvSettings.ReduzirClaroes ? 0f : Mathf.Clamp01(1f - elapsed / 0.28f);
             if (flash > 0.001f)
             {
                 GUI.color = new Color(0.95f, 0.22f, 0.18f, flash * 0.42f);
@@ -262,7 +262,7 @@ namespace CostaLivre
             float fadeOut = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(OnlineTotalDuration - 0.65f, OnlineTotalDuration, elapsed));
             float alpha = fadeIn * fadeOut;
 
-            float flash = Mathf.Clamp01(1f - elapsed / 0.22f);
+            float flash = CostaTvSettings.ReduzirClaroes ? 0f : Mathf.Clamp01(1f - elapsed / 0.22f);
             if (flash > 0.001f)
             {
                 GUI.color = new Color(0.95f, 0.22f, 0.18f, flash * 0.35f);
@@ -289,8 +289,9 @@ namespace CostaLivre
                 return;
 
             EnsureStyles(h);
+            float entradaVisual = CostaTvSettings.ConfortoVisual ? 1f : enterT;
 
-            float bandHeight = Mathf.Clamp(h * 0.20f, 96f, 210f) * Mathf.Lerp(0.72f, 1f, enterT);
+            float bandHeight = Mathf.Clamp(h * 0.20f, 96f, 210f) * Mathf.Lerp(0.72f, 1f, entradaVisual);
             float bandY = (h - bandHeight) * 0.5f;
 
             // Dark translucent GTA-style horizontal bar
@@ -304,7 +305,7 @@ namespace CostaLivre
             GUI.DrawTexture(new Rect(0f, bandY + bandHeight - lineHeight, w, lineHeight), Texture2D.whiteTexture);
 
             string title = L("WASTED", "MORTO");
-            float pop = Mathf.Lerp(1.16f, 1f, enterT);
+            float pop = Mathf.Lerp(1.16f, 1f, entradaVisual);
             Vector2 center = new(w * 0.5f, bandY + bandHeight * (subtitle.Length > 0 ? 0.42f : 0.50f));
             Matrix4x4 previousMatrix = GUI.matrix;
             GUIUtility.ScaleAroundPivot(new Vector2(pop, pop), center);

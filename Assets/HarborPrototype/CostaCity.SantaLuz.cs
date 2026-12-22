@@ -158,9 +158,11 @@ namespace CostaLivre
                 }
             }
             yield return .68f;
-            PontoDeOnibus(new(-84.89f,.10f,51f), "02   PORTO");
-            PontoDeOnibus(new(72.93f,.10f,97f), "04   ORLA");
-            PontoDeOnibus(new(-128.95f,.10f,139f), "11   MARÉ BAIXA");
+            for (int i = 0; i < CostaBoletimDeRua.Total; ++i)
+            {
+                var parada = CostaBoletimDeRua.Parada(i);
+                PontoDeOnibus(new(parada.x, parada.y, parada.z), parada.linha);
+            }
             art.PneusDaOficina(CostaBuildTuning.CityWorkshop + new Vector3(2.57f,.06f,-3.58f));
             art.PneusDaOficina(CostaBuildTuning.CityWorkshop + new Vector3(1.8f,.06f,-3.61f));
             for(int s=-1; s<=1; s+=2)
@@ -174,7 +176,7 @@ namespace CostaLivre
 
         private void PontoDeOnibus(Vector3 p, string linha)
         {
-            p.x += p.x < 0 ? -.72f : .72f;
+            p.x += CostaBoletimDeRua.DeslocamentoDoPoste(p.x);
             if (!art.MontarNaRua("CidadeOrla", "Ponto", p, Marinho))
             {
                 art.BatchDecoration(p + Vector3.up*1.32f,new(.094f,2.64f,.094f),Marinho);

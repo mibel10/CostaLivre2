@@ -1871,6 +1871,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarBoletimDaRua();
             LevantarDoBancoDasVelas();
             EncerrarAlameda();
             EncerrarJatosDaPraca();
@@ -1923,6 +1924,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            EncerrarBoletimDaRua();
             LevantarDoBancoDasVelas();
             EncerrarAlameda();
             EncerrarJatosDaPraca();
@@ -2030,6 +2032,7 @@ namespace CostaLivre
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (!focused && lunetaAtiva) EndPhotoMode();
+            if (!focused) EncerrarBoletimDaRua();
             if (!focused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (!focused)
@@ -2094,6 +2097,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && lunetaAtiva) EndPhotoMode();
+            if (paused) EncerrarBoletimDaRua();
             if (paused) { DobrarGuardaChuva(); EncerrarAlameda(); EncerrarJatosDaPraca(); LevantarDoBancoDasVelas(); }
             if (paused && photoActive) LiberarToqueFoto23();
             if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
@@ -3010,6 +3014,7 @@ namespace CostaLivre
             AtualizarAlameda();
             AtualizarJatosDaPraca();
             ConferirBancoDasVelas();
+            AtualizarBoletimDaRua();
             if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (lunetaAtiva && !SessaoDaLunetaValida) EndPhotoMode();
             if (travessiaGuiada.Ativa && !ContextoGuiadaNaAgua) EncerrarTravessiaGuiada();
@@ -3828,6 +3833,7 @@ namespace CostaLivre
             if (interaction && UsarAlameda()) return;
             if (interaction && UsarJatosDaPraca()) return;
             if (interaction && UsarBancoDasVelas()) return;
+            if (interaction && UsarBoletimDaRua()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarBandeja()) return;
@@ -6795,6 +6801,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarBoletimDaRua();
             LevantarDoBancoDasVelas();
             EncerrarAlameda();
             EncerrarJatosDaPraca();
@@ -7043,7 +7050,7 @@ namespace CostaLivre
         private void UpdateFootballControls()
         {
             bool focused = Application.isFocused && !leavingFootball;
-            touch.Update(focused, false, false);
+            touch.Update(focused, false, football.Finished && !football.Networked);
             if (focused && Pressed(openMenu, TouchControl.Menu))
             {
                 ExitFootball();
@@ -8144,6 +8151,8 @@ namespace CostaLivre
             if (passarela.Length > 0) return passarela;
             string vistoria = DicaVistoria(position, use);
             if (vistoria.Length > 0) return vistoria;
+            string boletim = DicaBoletim(position, use);
+            if (boletim.Length > 0) return boletim;
             string bancoDasVelas = DicaBancoDasVelas(position, use);
             if (bancoDasVelas.Length > 0) return bancoDasVelas;
             string jatosDaPraca = DicaJatosDaPraca(position, use);

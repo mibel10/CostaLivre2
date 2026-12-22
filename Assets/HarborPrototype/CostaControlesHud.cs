@@ -133,6 +133,55 @@ namespace CostaLivre
             return (largura * (direita ? .714f : .286f) - w * .5f, altura * .805f - h - 3f, w, h);
         }
 
+        internal readonly struct CaixaGuia
+        {
+            internal readonly float X, Y, W, H;
+            internal CaixaGuia(float x, float y, float w, float h) => (X, Y, W, H) = (x, y, w, h);
+        }
+
+        // Procure junto à borda, avançando para dentro apenas se isso evitar
+        // subir muito. Cada salto vertical vai direto à borda de um obstáculo.
+        internal static bool PosicaoDaGuia(CaixaGuia area, float largura, float altura, float folga,
+            ReadOnlySpan<CaixaGuia> obstaculos, out CaixaGuia resultado)
+        {
+            resultado = default;
+            if (!(largura > 0f && altura > 0f && folga > 0f && area.W >= largura + 2f * folga))
+                return false;
+            float yMin = area.Y + area.H * .48f;
+            float yMax = area.Y + area.H - altura - folga;
+            float xMax = area.X + area.W - largura - folga;
+            float passo = Math.Min(largura * .48f, area.W * .049f);
+            float xMin = area.X + area.W * .56f;
+            float menorCusto = float.PositiveInfinity;
+            for (int coluna = 0; coluna < 8; coluna++)
+            {
+                float x = xMax - passo * coluna;
+                if (coluna > 0 && x < xMin) break;
+                // Candidatos que já perdem para a melhor posição não precisam ser lidos.
+                float custoLateral = (xMax - x) * 1.10f;
+                if (custoLateral >= menorCusto) break;
+                for (float y = yMax; y >= yMin;)
+                {
+                    float subir = y;
+                    foreach (CaixaGuia b in obstaculos)
+                    {
+                        if (x < b.X + b.W + folga && x + largura > b.X - folga &&
+                            y < b.Y + b.H + folga && y > b.Y - folga - altura)
+                            subir = Math.Min(subir, b.Y - folga - altura);
+                    }
+                    if (subir < y) { y = subir; continue; }
+                    float custo = yMax - y + custoLateral;
+                    if (custo < menorCusto)
+                    {
+                        menorCusto = custo;
+                        resultado = new CaixaGuia(x, y, largura, altura);
+                    }
+                    break;
+                }
+            }
+            return float.IsFinite(menorCusto);
+        }
+
         internal static (float X, float Y) CurvaAPe(float x, float y, float zona, float curva)
         {
             if (!float.IsFinite(x) || !float.IsFinite(y)) return default;

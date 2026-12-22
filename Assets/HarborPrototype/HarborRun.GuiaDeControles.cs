@@ -57,18 +57,36 @@ namespace CostaLivre
 
             float escala = Mathf.Clamp(Mathf.Min(area.width / 850f, area.height / 480f), .70f, 1.30f);
             if (secondPlayer != null) escala *= segundo ? menu.EscalaHudP2 : CostaTvSettings.EscalaHud;
-            float largura = (tocando ? 142f : 184f) * escala;
-            float altura = (8f + linhas * 16f) * escala;
+            float largura = (tocando ? 118f : 184f) * escala;
+            float altura = ((tocando ? 6f : 8f) + linhas * 16f) * escala;
             float x = area.xMax - largura - 17f * escala;
             float y = area.yMax - altura - (secondPlayer != null ? 40f : 67f) * escala;
             if (tocando)
             {
-                y = area.yMax - altura - 12f * escala;
-                // Teste também layouts customizados; nunca desenhe sobre botão tocável.
-                while (y >= area.y + area.height * .28f &&
-                    !touch.EspacoLivreParaGuia(new Rect(x, y, largura, altura), noVeiculo || lancha, lancha))
-                    y -= 20f * escala;
-                if (y < area.y + area.height * .28f) return;
+                // O mesmo conjunto de alvos que o HUD realmente mostra, com
+                // respiro mesmo quando os botões foram movidos pelo usuário.
+                if (!touch.PosicionarGuia(area, largura, altura, 7f * escala,
+                    noVeiculo || lancha, lancha, TouchNitro, TouchVehicleHop, MostrarReinicioFrete,
+                    PassageiroNoHudTouch, DisparoNoHudTouch, out var posicao))
+                {
+                    // No layout carregado, atirar/recarregar importam mais que
+                    // lembrar a mira. Não cubra os botões só para mostrar três linhas.
+                    if (linhas != 3 || iconesGuiaControle[0] != Controle.Aim)
+                        return;
+                    altura -= 16f * escala;
+                    if (!touch.PosicionarGuia(area, largura, altura, 7f * escala,
+                        noVeiculo || lancha, lancha, TouchNitro, TouchVehicleHop, MostrarReinicioFrete,
+                        PassageiroNoHudTouch, DisparoNoHudTouch, out posicao))
+                        return;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        acoesGuiaControle[i] = acoesGuiaControle[i + 1];
+                        iconesGuiaControle[i] = iconesGuiaControle[i + 1];
+                    }
+                    linhas = 2;
+                }
+                x = posicao.x;
+                y = posicao.y;
             }
             if (x < area.xMin || y < area.yMin + 42f * escala) return;
 
@@ -81,21 +99,22 @@ namespace CostaLivre
             rotuloGuiaControle.fontSize = teclaGuiaControle.fontSize = Mathf.RoundToInt(12f * escala);
             Color anterior = GUI.color;
             GUI.color = Color.white;
+            bool contraste = CostaTvSettings.ContrasteNaTv;
             var cartao = new Rect(x, y, largura, altura);
             GUI.DrawTexture(cartao, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0,
-                new Color(.025f, .068f, .105f, .80f), 0, 6f * escala);
+                contraste ? Color.black : new Color(.025f, .068f, .105f, .82f), 0, 6f * escala);
             for (int i = 0; i < linhas; ++i)
             {
-                float yy = y + (4f + 16f * i) * escala;
+                float yy = y + ((tocando ? 3f : 4f) + 16f * i) * escala;
                 GUI.color = Color.white;
                 GUI.Label(new Rect(x + 8f * escala, yy, largura - (tocando ? 31f : 86f) * escala, 16f * escala),
                     acoesGuiaControle[i], rotuloGuiaControle);
                 if (tocando)
                     GUI.DrawTexture(new Rect(cartao.xMax - 22f * escala, yy + escala, 14f * escala, 14f * escala),
-                        touch.IconeDaGuia(iconesGuiaControle[i]), ScaleMode.ScaleToFit, true);
+                        touch.IconeDaGuia(iconesGuiaControle[i], noVeiculo && !lancha), ScaleMode.ScaleToFit, true);
                 else
                 {
-                    GUI.color = new Color(.70f, .95f, .89f);
+                    GUI.color = contraste ? Color.white : new Color(.70f, .95f, .89f);
                     GUI.Label(new Rect(cartao.xMax - 75f * escala, yy, 67f * escala, 16f * escala),
                         teclasGuiaControle[i], teclaGuiaControle);
                 }

@@ -514,7 +514,41 @@ namespace CostaLivre
                     DrawButton(i, down[i], driving && !navegando && !retry, false, conversar);
         }
 
-        internal Texture2D IconeDaGuia(Control controle) => icons.Icon((int)controle);
+        private static int IconeDoBotao(int i, bool dirigindo, bool conversar) =>
+            conversar && (Control)i == Control.Use ? CostaTouchIcons.Conversar :
+            !dirigindo ? i : (Control)i switch
+            {
+                Control.Jump => CostaTouchIcons.PedalFreio,
+                Control.Use when Android => CostaTouchIcons.SairDoVeiculo,
+                _ => i
+            };
+
+        internal Texture2D IconeDaGuia(Control controle, bool dirigindo) =>
+            icons.Icon(IconeDoBotao((int)controle, dirigindo, conversar: false));
+
+        private readonly CostaControlesHud.CaixaGuia[] obstaculosDaGuia =
+            new CostaControlesHud.CaixaGuia[DefaultCenters.Length];
+
+        internal bool PosicionarGuia(Rect area, float largura, float altura, float folga,
+            bool dirigindo, bool lancha, bool nitro, bool hop, bool reinicioMissao,
+            bool passageiro, bool disparoNoVeiculo, out Rect cartao)
+        {
+            FitLayout();
+            int n = 0;
+            for (int i = 0; i < DefaultCenters.Length; ++i)
+            {
+                if ((!DisponivelNoContexto(i) && !(down[i] && (Control)i == Control.Holster)) ||
+                    !Visible(i, dirigindo, false, nitro, hop, lancha, reinicioMissao, passageiro, disparoNoVeiculo))
+                    continue;
+                Rect b = Bounds(i, dirigindo && !lancha);
+                obstaculosDaGuia[n++] = new CostaControlesHud.CaixaGuia(b.x, b.y, b.width, b.height);
+            }
+            bool achou = CostaControlesHud.PosicaoDaGuia(
+                new CostaControlesHud.CaixaGuia(area.x, area.y, area.width, area.height), largura, altura, folga,
+                new System.ReadOnlySpan<CostaControlesHud.CaixaGuia>(obstaculosDaGuia, 0, n), out var posicao);
+            cartao = new Rect(posicao.X, posicao.Y, posicao.W, posicao.H);
+            return achou;
+        }
 
         internal bool EspacoLivreParaGuia(Rect candidato, bool dirigindo, bool lancha)
         {
@@ -580,14 +614,7 @@ namespace CostaLivre
             else
             {
                 GUI.color = new Color(0.97f, 0.98f, 0.96f, 0.95f * a);
-                int iconIndex = conversar && (Control)i == Control.Use ? CostaTouchIcons.Conversar :
-                    driving ? (Control)i switch
-                {
-                    Control.Jump => CostaTouchIcons.PedalFreio,
-                    Control.Use when Android => CostaTouchIcons.SairDoVeiculo,
-                    _ => i
-                } : i;
-                GUI.DrawTexture(area, icons.Icon(iconIndex));
+                GUI.DrawTexture(area, icons.Icon(IconeDoBotao(i, driving, conversar)));
             }
             GUI.color = previous;
         }

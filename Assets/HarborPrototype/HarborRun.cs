@@ -549,6 +549,7 @@ namespace CostaLivre
             city = new CostaCity(harbor, transform);
             MontarEntradaFutebol22();
             MontarPlacaDasPipas();
+            MontarPlacaDaRegata();
             MontarParaquedismo22();
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.61f, part);
@@ -1868,6 +1869,7 @@ namespace CostaLivre
         {
             EncerrarMototaxi();
             EncerrarPipas();
+            EncerrarRegata();
             EncerrarCopaDaMare();
             CancelarAtividadesCriadas23();
             EncerrarBoliche22();
@@ -1910,6 +1912,7 @@ namespace CostaLivre
         {
             EncerrarMototaxi();
             EncerrarPipas();
+            EncerrarRegata();
             EncerrarCopaDaMare();
             LiberarVitrineUltra();
             LiberarEspecial();
@@ -2004,7 +2007,7 @@ namespace CostaLivre
         private void OnApplicationFocus(bool focused)
         {
             if (focused) CostaPressaoDeQuadro.InvalidarRefresh();
-            if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); }
+            if (!focused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (!focused)
             {
                 if (!photoActive) SuspenderLanterna();
@@ -2045,7 +2048,9 @@ namespace CostaLivre
 
         private void PausarPorFoco()
         {
-            if (pausedForFocus)
+            // O modo foto já congela o jogo e controla seu próprio retorno.
+            // No Android, Pause(false) pode chegar antes de Focus(true).
+            if (pausedForFocus || photoActive)
                 return;
             escalaAntesDaSuspensao = Time.timeScale;
             pausedForFocus = true;
@@ -2065,7 +2070,7 @@ namespace CostaLivre
         {
             if (!paused) CostaPressaoDeQuadro.InvalidarRefresh();
             if (paused && photoActive) LiberarToqueFoto23();
-            if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); }
+            if (paused) { EncerrarCopaDaMare(); EncerrarBoliche22(); EncerrarRegata(); }
             if (paused)
             {
                 farolLocal.Suspender();
@@ -2976,7 +2981,7 @@ namespace CostaLivre
         private void Update()
         {
             using var perfil = PerfilUpdate22.Auto();
-            if (AtualizarCopaDaMare()) return;
+            if (AtualizarCopaDaMare() || AtualizarRegata()) return;
             if (overlay != FieldOverlay.Especiais && audioEspecial != null)
                 LiberarEspecial();
             float agoraDosEfeitos = Time.unscaledTime;
@@ -3785,6 +3790,7 @@ namespace CostaLivre
             if (interaction && IniciarFutebolDaPraia22()) return;
             if (interaction && EntrarNaCopaDaMare()) return;
             if (interaction && TentarBoliche22()) return;
+            if (interaction && TentarRegata()) return;
             if (interaction && UsarEventoSantaLuz()) return;
             if (interaction && UsarFeiraDoBeco()) return;
             if (interaction && UsarCircuito31()) return;
@@ -7166,6 +7172,7 @@ namespace CostaLivre
                 return;
             }
             if (copaDaMare != null) { DesenharCopaDaMare(); return; }
+            if (mostrandoRegata) { DesenharRegata(); return; }
             if (football != null)
             {
                 bool mobile = CostaUi.DicasDeToque;
@@ -8044,6 +8051,8 @@ namespace CostaLivre
                 return textoConducao.Acao(use, L("Beach football", "Futebol de areia"));
             string boliche = DicaBoliche22(position, use);
             if (boliche.Length > 0) return boliche;
+            string regata = DicaRegata(position, use);
+            if (regata.Length > 0) return regata;
             string santaLuzViva = DicaEventoSantaLuz(use);
             if (santaLuzViva.Length != 0) return santaLuzViva;
             string pipa = DicaPipas(position, use);

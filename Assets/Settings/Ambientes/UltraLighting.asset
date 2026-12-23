@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d7fd9488000d3734a9e00ee676215985, type: 3}
   m_Name: UltraLighting
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   components:
   - {fileID: 11400001}
   - {fileID: 11400002}
@@ -19,6 +19,7 @@ MonoBehaviour:
   - {fileID: 11400004}
   - {fileID: 11400005}
   - {fileID: 11400006}
+  - {fileID: 0}
 --- !u!114 &11400001
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -30,7 +31,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97c23e3b12dc18c42a140437e53d3951, type: 3}
   m_Name: Tonemapping
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   active: 1
   mode:
     m_OverrideState: 1
@@ -70,7 +71,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0b2db86121404754db890f4c8dfe81b2, type: 3}
   m_Name: Bloom
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   active: 1
   skipIterations:
     m_OverrideState: 1
@@ -93,6 +94,9 @@ MonoBehaviour:
   highQualityFiltering:
     m_OverrideState: 1
     m_Value: 1
+  filter:
+    m_OverrideState: 0
+    m_Value: 0
   downscale:
     m_OverrideState: 0
     m_Value: 0
@@ -117,7 +121,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66f335fb1ffd8684294ad653bf1c7564, type: 3}
   m_Name: ColorAdjustments
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   active: 1
   postExposure:
     m_OverrideState: 1
@@ -145,7 +149,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 221518ef91623a7438a71fef23660601, type: 3}
   m_Name: WhiteBalance
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   active: 1
   temperature:
     m_OverrideState: 1
@@ -164,17 +168,17 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 558a8e2b6826cf840aae193990ba9f2e, type: 3}
   m_Name: ShadowsMidtonesHighlights
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   active: 1
   shadows:
     m_OverrideState: 1
-    m_Value: {x: 0.95, y: 1.0, z: 1.06, w: 0.017}
+    m_Value: {x: 0.95, y: 1, z: 1.06, w: 0.017}
   midtones:
     m_OverrideState: 1
     m_Value: {x: 1, y: 1, z: 1, w: 0}
   highlights:
     m_OverrideState: 1
-    m_Value: {x: 1.045, y: 1.0, z: 0.96, w: 0}
+    m_Value: {x: 1.045, y: 1, z: 0.96, w: 0}
   shadowsStart:
     m_OverrideState: 1
     m_Value: 0
@@ -198,7 +202,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70afe9e12c7a7ed47911bb608a23a8ff, type: 3}
   m_Name: SplitToning
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   active: 1
   shadows:
     m_OverrideState: 1

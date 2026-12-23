@@ -217,6 +217,9 @@ namespace CostaLivre
             camera.targetTexture == null && !camera.stereoEnabled;
         internal bool FsrEnabled { get; private set; }
         internal bool FsrSupported => pipeline != null && !Extreme && SystemInfo.graphicsShaderLevel >= 45;
+        internal bool RayTracingEnabled { get; private set; }
+        internal bool PathTracingEnabled { get; private set; }
+        internal bool RayTracingSupported => SystemInfo.supportsRayTracing;
         internal bool AdaptiveResolution { get; private set; }
         internal bool AdaptiveSupported => pipeline != null;
         internal bool IsCustom => ShadowQuality != Preset || TextureQuality != Textures[Preset] ||
@@ -322,6 +325,9 @@ namespace CostaLivre
             desfoquePersonalizado = PlayerPrefs.HasKey(MotionBlurKey);
             MotionBlurPercent = Mathf.Clamp(PlayerPrefs.GetInt(MotionBlurKey), 0, 100);
             FsrEnabled = PlayerPrefs.GetInt(FsrKey, 0) != 0;
+            RayTracingEnabled = PlayerPrefs.GetInt("CostaRayTracing", 1) != 0;
+            PathTracingEnabled = PlayerPrefs.GetInt("CostaPathTracing", 1) != 0;
+            ApplyHdrpRayTracing();
             int adaptiveDefault = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && Preset == MaxPreset ? 0 : 1;
             AdaptiveResolution = PlayerPrefs.GetInt(AdaptiveKey, adaptiveDefault) != 0;
             Extreme = PlayerPrefs.GetInt("CostaExtremePotato",0)!=0;
@@ -536,6 +542,43 @@ namespace CostaLivre
             FsrEnabled = !FsrEnabled;
             ApplyUpscaling(renderPercent);
             QueueSave();
+        }
+
+        internal void ToggleRayTracing()
+        {
+            if (!RayTracingSupported)
+                return;
+            RayTracingEnabled = !RayTracingEnabled;
+            if (!RayTracingEnabled)
+                PathTracingEnabled = false;
+            ApplyHdrpRayTracing();
+            QueueSave();
+        }
+
+        internal void TogglePathTracing()
+        {
+            if (!RayTracingSupported)
+                return;
+            PathTracingEnabled = !PathTracingEnabled;
+            if (PathTracingEnabled)
+                RayTracingEnabled = true;
+            ApplyHdrpRayTracing();
+            QueueSave();
+        }
+
+        private void ApplyHdrpRayTracing()
+        {
+            var volumes = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                var v = volumes[i];
+                if (v == null || v.sharedProfile == null) continue;
+                if (v.sharedProfile.TryGet<UnityEngine.Rendering.HighDefinition.PathTracing>(out var pt))
+                {
+                    pt.enable.overrideState = true;
+                    pt.enable.value = RayTracingSupported && RayTracingEnabled && PathTracingEnabled;
+                }
+            }
         }
 
         internal void ToggleAdaptiveResolution()
@@ -1411,6 +1454,8 @@ namespace CostaLivre
             PlayerPrefs.SetInt(TextureKey, TextureQuality);
             PlayerPrefs.SetInt(ScaleKey, ResolutionPercent);
             PlayerPrefs.SetInt(FsrKey, FsrEnabled ? 1 : 0);
+            PlayerPrefs.SetInt("CostaRayTracing", RayTracingEnabled ? 1 : 0);
+            PlayerPrefs.SetInt("CostaPathTracing", PathTracingEnabled ? 1 : 0);
             PlayerPrefs.SetInt(AdaptiveKey, AdaptiveResolution ? 1 : 0);
             PlayerPrefs.SetInt(DistanceKey, Distance);
             saveAt = Time.realtimeSinceStartupAsDouble + 0.5;

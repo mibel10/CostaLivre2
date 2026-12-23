@@ -2093,9 +2093,11 @@ namespace CostaLivre
             Text(new Rect(x + 302, inicio + 35, 285, 32), imagem.Distancia, subhead, Paper);
             BotaoFsr(new Rect(x, inicio + 77, 285, 48), 7886);
             BotaoAdaptativo(new Rect(x + 302, inicio + 77, 285, 48), 7887, true);
-            if (MenuButton(new Rect(x, inicio + 140, 285, 48), L("Advanced settings", "Ajustes avançados"), false, true, 7822))
+            BotaoRayTracing(new Rect(x, inicio + 135, 285, 48), 7888);
+            BotaoPathTracing(new Rect(x + 302, inicio + 135, 285, 48), 7889);
+            if (MenuButton(new Rect(x, inicio + 193, 285, 48), L("Advanced settings", "Ajustes avançados"), false, true, 7822))
                 graphicsPage = GraphicsPage.Advanced;
-            if (MenuButton(new Rect(x + 302, inicio + 140, 285, 48), L("Diagnostics", "Diagnóstico"), false, true, 7823))
+            if (MenuButton(new Rect(x + 302, inicio + 193, 285, 48), L("Diagnostics", "Diagnóstico"), false, true, 7823))
                 graphicsPage = GraphicsPage.Diagnostics;
         }
 
@@ -2124,6 +2126,32 @@ namespace CostaLivre
             GUI.enabled = enabled && compatible;
             if (MenuButton(area, fsr, graphics.FsrEnabled && compatible, true, foco))
                 graphics.ToggleFsr();
+            GUI.enabled = enabled;
+        }
+
+        private void BotaoRayTracing(Rect area, int foco)
+        {
+            bool compatible = graphics.RayTracingSupported;
+            string labelRt = !compatible ? L("Ray Tracing · Unavailable", "Ray Tracing · Indisponível") :
+                graphics.RayTracingEnabled ? L("Ray Tracing · On", "Ray Tracing · Ligado") :
+                L("Ray Tracing · Off", "Ray Tracing · Desligado");
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && compatible;
+            if (MenuButton(area, labelRt, graphics.RayTracingEnabled && compatible, true, foco))
+                graphics.ToggleRayTracing();
+            GUI.enabled = enabled;
+        }
+
+        private void BotaoPathTracing(Rect area, int foco)
+        {
+            bool compatible = graphics.RayTracingSupported;
+            string labelPt = !compatible ? L("Path Tracing · Unavailable", "Path Tracing · Indisponível") :
+                graphics.PathTracingEnabled ? L("Path Tracing · On", "Path Tracing · Ligado") :
+                L("Path Tracing · Off", "Path Tracing · Desligado");
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && compatible;
+            if (MenuButton(area, labelPt, graphics.PathTracingEnabled && compatible, true, foco))
+                graphics.TogglePathTracing();
             GUI.enabled = enabled;
         }
 

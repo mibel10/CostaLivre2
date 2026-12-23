@@ -1,0 +1,2 @@
+D:\Costa2Antigravity\CostaLivre2\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\CMakeLists.txt
+D:\Costa2Antigravity\CostaLivre2\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\GameActivity\CMakeLists.txt

@@ -8,6 +8,17 @@ namespace CostaLivre
         // anterior antes de uma nova amostra impede a soma de rotações no LOD.
         private bool abaloAplicado;
         private Quaternion toraxSemAbalo, cabecaSemAbalo;
+        private CostaRecuperacaoFisica recuperacaoFisica;
+
+        internal bool EmRolamentoFisico => recuperacaoFisica.RolamentoAtivo;
+        internal float FatorAmortecimentoQueda => recuperacaoFisica.FatorAmortecimentoQueda > 0f
+            ? recuperacaoFisica.FatorAmortecimentoQueda : 1f;
+
+        internal void IniciarRecuperacao(float intensidade = 1f) => recuperacaoFisica.IniciarImpacto(intensidade);
+
+        internal bool AvaliarRolamentoQueda(float alturaQueda) => recuperacaoFisica.AvaliarQueda(alturaQueda);
+
+        internal void AvancarRecuperacao(float dt) => recuperacaoFisica.Avancar(dt);
 
         private bool quedaAplicada, poseDeReplica, quedaDetalhada;
         private Quaternion giroDaReplica;

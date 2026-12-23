@@ -18,6 +18,38 @@ namespace CostaLivre
         private readonly Vector3[] pontoDoPiso, decliveDoPiso;
         private float multiplicadorPneu = 1f;
         private CostaAssentamento assentamento;
+        private CostaTermicaFreio termicaFreio;
+        private CostaBackfireEscapamento backfire;
+        private CostaIgnicaoVeicular ignicao;
+
+        internal float BrilhoDiscoFreio => termicaFreio.Brilho;
+        internal float PulsoBackfire => backfire.Pulso;
+        internal float IntensidadeFaroisIgnicao => ignicao.IntensidadeFarois;
+
+        // Leitura segura do curso individual da mola para detalhes visuais sem alterar a física.
+        internal float CursoDaMola(int i) => (uint)i < (uint)suspensao.Length ? suspensao[i].Apoio : 0f;
+
+        internal void IniciarIgnicao()
+        {
+            if (!Application.isMobilePlatform)
+                ignicao.Iniciar();
+        }
+
+        // Atualiza freio incandescente, backfire e ignição apenas em PC/Xbox.
+        internal bool AtualizarDetalhesMecanicos(float dt, float freio, float acelerador)
+        {
+            if (Application.isMobilePlatform)
+            {
+                termicaFreio.Resetar();
+                backfire.Resetar();
+                ignicao.Resetar();
+                return false;
+            }
+            bool esportivo = IsSportsBody || style == Style.StreetBike || style == Style.Flecha;
+            termicaFreio.Avancar(dt, speed, freio, esportivo);
+            ignicao.Avancar(dt);
+            return backfire.Avancar(dt, speed, acelerador, esportivo);
+        }
 
         private float RaioDaRoda(int i) =>
             wheelRest[i].y * multiplicadorPneu * ((TireMask & (1 << i)) == 0 ? 1f : RaioFurado);
@@ -26,6 +58,9 @@ namespace CostaLivre
         {
             chassisPitch = chassisRoll = 0f;
             assentamento = default;
+            termicaFreio.Resetar();
+            backfire.Resetar();
+            ignicao.Resetar();
             shell.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             System.Array.Clear(suspensao, 0, suspensao.Length);
             System.Array.Clear(decliveDoPiso, 0, decliveDoPiso.Length);

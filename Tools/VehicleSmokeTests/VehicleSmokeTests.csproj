@@ -9,5 +9,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaAroDistante.cs" Link="CostaAroDistante.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaConducao.cs" Link="CostaConducao.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaMolaNumerica.cs" Link="CostaMolaNumerica.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMecanicaVeicular.cs" Link="CostaMecanicaVeicular.cs" />
   </ItemGroup>
 </Project>

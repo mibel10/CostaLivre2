@@ -1,5 +1,14 @@
 # PROGRESS — Costa Livre 2
 
+## 23/12 — Polimento AAA inédito (PC/Xbox) · Lote 2 (Ideias 3, 4, 5 e 6)
+
+- **Modelo puro C# (`CostaMecanicaVeicular.cs` + `.meta` GUID `fdba552356de4dbe98fb81f697509764`)**: criados `CostaTermicaFreio`, `CostaBackfireEscapamento`, `CostaIgnicaoVeicular` e `CostaRecuperacaoFisica` (independentes de FPS e seguros contra `NaN`/`Infinity`).
+- **Ideias 3 e 4 (Veículos & Embarque)**: exposto `CursoDaMola(int)` e integrados `BrilhoDiscoFreio`, `PulsoBackfire`, `IntensidadeFaroisIgnicao` e `AtualizarDetalhesMecanicos(...)` em `CostaVehicle.Suspensao.cs` (somente PC/Xbox); `CostaVehicleMotion.cs` dispara `IniciarIgnicao()` ao concluir o embarque do motorista (`entering && seat == 0`).
+- **Ideia 5 (Recuperação Física & Rolamento)**: integrado `CostaRecuperacaoFisica` em `HarborCharacter.Impacto.cs` (`IniciarRecuperacao`, `AvaliarRolamentoQueda`, `EmRolamentoFisico`, `FatorAmortecimentoQueda`, `AvancarRecuperacao`).
+- **Ideia 6 (Balística Visível)**: adicionados pool de **32 marcas de bala** orientadas pela normal (`bulletHoles`, cor por superfície + estilhaços extras em `Surface.Glass`), `SpawnShellCasing` e `SpawnBarrelSmoke` em `CostaImpactParticles.cs`, ligados via `CostaEffects.cs` (`SurfaceHit` e `EjetarCapsulaEFumaca`, ativos em PC/Xbox).
+- **Validação**: `VehicleSmokeTests` (53.395), `ChassiSmokeTests` (2.750.382; perda máx. `0,39938 m`), `LocomocaoSmokeTests` (56.427), `CombatSmokeTests` (249 + 3.129 + 256 + 2.889), `NetworkSmokeTests` (96.465), `validar_meta_unity.py` (1.375 GUIDs válidos e únicos). Protocolo multiplayer preservado.
+- **Limitações**: aparência visual de discos de freio/backfire/decals/cápsulas aguarda inspeção no Editor/build PC/Xbox; Lote 3 (Ideias 7, 8 e 9) segue pronto para execução.
+
 ## 23/12 — Polimento AAA inédito (PC/Xbox) · Lote 1 (Ideias 1, 2 e 10)
 
 - **Ideia 1 (Câmera Dinâmica & Stunt Cam)**: adicionados `Inclinacao` (roll sutil de horizonte em curvas até `±2,8°`), `FovExtra` (FOV progressivo até `+6,5°` em perfil PC/Xbox) e `CostaCameraStunt` (limiar `0,35 s`, `1,8 m`, `10 m/s`, slow-motion solo até `0,62x`) em `CostaCameraViaria.cs`, conectados em `HarborRunCameraViaria.cs` e `HarborRun.cs`.

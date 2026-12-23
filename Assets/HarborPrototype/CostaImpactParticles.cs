@@ -15,9 +15,13 @@ namespace CostaLivre
         private const float MarkLifetime = 12f;
         private readonly GameObject[] floorMarks;
         private readonly float[] floorMarkExpiry;
+        private readonly GameObject[] bulletHoles;
+        private readonly float[] bulletHoleExpiry;
+        private readonly MaterialPropertyBlock bulletHoleBlock = new();
         private readonly Mesh floorMarkMesh;
         private readonly RaycastHit[] floorMarkHits = new RaycastHit[12];
-        private int nextFloorMark;
+        private int nextFloorMark, nextBulletHole;
+        private static readonly int BaseColor = Shader.PropertyToID("_Color");
         // Marcas privadas do pool (12 no Android, 24 nas outras plataformas).
         // Só SpawnBlood e UpdateFloorMarks mudam activeSelf.
         private readonly uint mascaraDoPool;
@@ -67,6 +71,24 @@ namespace CostaLivre
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 floorMarks[i] = mark;
+            }
+            if (!Application.isMobilePlatform)
+            {
+                const int holeCapacity = 32;
+                bulletHoles = new GameObject[holeCapacity];
+                bulletHoleExpiry = new float[holeCapacity];
+                for (int i = 0; i < holeCapacity; i++)
+                {
+                    GameObject hole = new GameObject("Pooled bullet hole");
+                    hole.SetActive(false);
+                    hole.transform.SetParent(root, false);
+                    hole.AddComponent<MeshFilter>().sharedMesh = floorMarkMesh;
+                    MeshRenderer holeRenderer = hole.AddComponent<MeshRenderer>();
+                    holeRenderer.sharedMaterial = material;
+                    holeRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                    holeRenderer.receiveShadows = false;
+                    bulletHoles[i] = hole;
+                }
             }
         }
 
@@ -265,6 +287,67 @@ namespace CostaLivre
                     proximo = vence;
             }
             proximoVencimentoMarca = proximo;
+            if (bulletHoles != null)
+            {
+                for (int i = 0; i < bulletHoles.Length; i++)
+                {
+                    if (bulletHoles[i].activeSelf && now >= bulletHoleExpiry[i])
+                        bulletHoles[i].SetActive(false);
+                }
+            }
+        }
+
+        // Ideia 6 (PC/Xbox): marca de bala orientada pela normal do impacto.
+        internal void SpawnBulletHole(Vector3 point, Vector3 normal, Surface surface)
+        {
+            if (bulletHoles == null || bulletHoles.Length == 0 || normal.sqrMagnitude < .001f)
+                return;
+            Vector3 n = normal.normalized;
+            int slot = nextBulletHole;
+            nextBulletHole = (nextBulletHole + 1) % bulletHoles.Length;
+            GameObject hole = bulletHoles[slot];
+            float size = surface == Surface.Glass ? .13f : surface == Surface.Metal ? .065f : .085f;
+            hole.transform.SetPositionAndRotation(point + n * .012f,
+                Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0f, Random01() * 360f, 0f));
+            hole.transform.localScale = new Vector3(size, 1f, size);
+            Color tint = surface switch
+            {
+                Surface.Metal => new(.14f, .15f, .17f, .92f),
+                Surface.Wood => new(.20f, .13f, .08f, .88f),
+                Surface.Glass => new(.78f, .90f, .96f, .72f),
+                _ => new(.12f, .11f, .10f, .90f)
+            };
+            bulletHoleBlock.SetColor(BaseColor, tint);
+            hole.GetComponent<MeshRenderer>().SetPropertyBlock(bulletHoleBlock);
+            bulletHoleExpiry[slot] = Time.unscaledTime + 18f;
+            hole.SetActive(true);
+            if (surface == Surface.Glass && chips != null)
+                Emit(chips, 8, point, n, new Color(.78f, .92f, .98f, .88f), 4.6f, .048f, .75f, 0);
+        }
+
+        // Ideia 6 (PC/Xbox): ejeção física de cápsula metálica no disparo.
+        internal void SpawnShellCasing(Vector3 origin, Vector3 right)
+        {
+            if (chips == null || Application.isMobilePlatform)
+                return;
+            var p = new ParticleSystem.EmitParams
+            {
+                position = origin,
+                velocity = right * (1.8f + .6f * Random01()) + Vector3.up * (1.9f + .5f * Random01()),
+                startColor = new Color(.90f, .72f, .30f, 1f),
+                startSize = .028f,
+                startLifetime = 1.25f,
+                rotation = Random01() * 360f
+            };
+            chips.Emit(p, 1);
+        }
+
+        // Ideia 6 (PC/Xbox): filete sutil de fumaça saindo do cano após disparo.
+        internal void SpawnBarrelSmoke(Vector3 muzzle, Vector3 forward)
+        {
+            if (dust == null || Application.isMobilePlatform)
+                return;
+            Emit(dust, 2, muzzle, forward, new Color(.72f, .74f, .76f, .24f), .55f, .12f, .55f, 1);
         }
 
         internal void Blast(Vector3 position, bool mobile, bool reduzirClaroes)
@@ -348,6 +431,9 @@ namespace CostaLivre
             if (floorMarks != null)
                 foreach (GameObject mark in floorMarks)
                     Object.Destroy(mark);
+            if (bulletHoles != null)
+                foreach (GameObject hole in bulletHoles)
+                    Object.Destroy(hole);
             if (floorMarkMesh != null)
                 Object.Destroy(floorMarkMesh);
         }

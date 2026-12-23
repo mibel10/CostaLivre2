@@ -288,4 +288,40 @@ foreach (float carga in new[] { -8f, 0f, 3f, 8f, float.PositiveInfinity })
     else if (velocidade > 0f && carga > 0f && float.IsFinite(carga))
         Check(a.Pedal > 0f && a.Flexao > 0f, "pé e tronco em frenagem");
 }
+
+// Lote 2 AAA — Ideias 3, 4 e 5: CostaTermicaFreio, CostaBackfireEscapamento, CostaIgnicaoVeicular e CostaRecuperacaoFisica
+CostaTermicaFreio termica = default;
+for (int i = 0; i < 90; i++) termica.Avancar(1f / 60f, 34f, 1f, esportivo: true);
+Check(termica.Calor > .5f && termica.Brilho > .1f && termica.Brilho <= 1f, "disco de freio aquece e brilha em alta velocidade");
+float calorQuente = termica.Calor;
+for (int i = 0; i < 120; i++) termica.Avancar(1f / 60f, 10f, 0f, esportivo: true);
+Check(termica.Calor < calorQuente, "disco de freio resfria ao soltar freio");
+termica.Avancar(1f / 60f, float.NaN, 1f, true);
+Check(termica.Calor == 0f && termica.Brilho == 0f, "térmica de freio ignora NaN");
+
+CostaBackfireEscapamento bf = default;
+Check(!bf.Avancar(1f / 60f, 30f, 1f, true), "primeira amostra de backfire não dispara");
+Check(bf.Avancar(1f / 60f, 30f, 0f, true) && bf.Pulso == 1f, "backfire dispara ao soltar acelerador em esportivo");
+Check(!bf.Avancar(1f / 60f, 30f, 1f, true) && !bf.Avancar(1f / 60f, 30f, 0f, true), "backfire respeita cooldown mínimo");
+for (int i = 0; i < 60; i++) bf.Avancar(1f / 60f, 30f, 1f, true);
+Check(bf.Avancar(1f / 60f, 30f, 0f, true), "backfire volta a disparar após cooldown");
+
+CostaIgnicaoVeicular ign = default;
+ign.Iniciar();
+Check(ign.Ligando && ign.IntensidadeFarois < .6f, "ignição inicia com queda de tensão nos faróis");
+bool concluiuIgn = false;
+for (int i = 0; i < 40; i++) concluiuIgn |= ign.Avancar(1f / 60f);
+Check(concluiuIgn && !ign.Ligando && ign.IntensidadeFarois == 1f, "ignição conclui e acende faróis plenamente");
+
+CostaRecuperacaoFisica rec = default;
+rec.IniciarImpacto(1f);
+Check(rec.Ativo && rec.NoChao && !rec.Levantando, "impacto coloca personagem no chão");
+for (int i = 0; i < 40; i++) rec.Avancar(1f / 60f);
+Check(rec.Levantando && !rec.NoChao, "após tempo no chão inicia levantamento");
+for (int i = 0; i < 50; i++) rec.Avancar(1f / 60f);
+Check(!rec.Ativo, "recuperação encerra limpa");
+Check(rec.AvaliarQueda(3.5f) && rec.RolamentoAtivo && Math.Abs(rec.FatorAmortecimentoQueda - .55f) < .001f,
+    "queda média ativa rolamento com amortecimento");
+Check(!rec.AvaliarQueda(1.2f) && !rec.AvaliarQueda(8f), "quedas baixas ou extremas não ativam rolamento");
+
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

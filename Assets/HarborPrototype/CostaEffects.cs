@@ -267,7 +267,16 @@ namespace CostaLivre
             if ((listener - point).sqrMagnitude > 56 * 56)
                 return;
             particles.Burst(surface, point, normal, broken, Application.isMobilePlatform);
+            if (!broken && !Application.isMobilePlatform)
+                particles.SpawnBulletHole(point, normal, surface);
             PlayAt((Cue)((int)Cue.Concrete + (int)surface), point, broken ? .60f : .25f);
+        }
+
+        internal void EjetarCapsulaEFumaca(Vector3 origemCapsula, Vector3 direita, Vector3 bocaCano, Vector3 frente)
+        {
+            if (Application.isMobilePlatform) return;
+            particles.SpawnShellCasing(origemCapsula, direita);
+            particles.SpawnBarrelSmoke(bocaCano, frente);
         }
 
         internal void Explosion(Vector3 point)

@@ -236,7 +236,11 @@ namespace CostaLivre
             if (!jaAberta && previousProgress < open && progress >= open)
                 effects.PlayAt(CostaEffects.Cue.DoorOpen, emitter, .41f);
             if (previousProgress < 0.98f && progress >= 0.98f)
+            {
                 effects.PlayAt(CostaEffects.Cue.DoorShut, emitter, .53f);
+                if (entering && seat == 0)
+                    vehicle.IniciarIgnicao();
+            }
         }
 
         internal void Clear()

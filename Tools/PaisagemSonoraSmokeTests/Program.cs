@@ -50,6 +50,52 @@ for (Timbre som = 0; som < Timbre.Total; som++)
 if (amostras * sizeof(float) > 700000) throw new Exception("Excedeu o orçamento de PCM");
 Console.WriteLine($"OK, {amostras} amostras únicas, {amostras * sizeof(float)} bytes de PCM mono a {CostaSinteseDaOrla.Taxa} Hz.");
 
+// Lote 3 AAA — Ideias 7, 8 e 9: CostaJatoHidrante, CostaVolumetriaAtmosferica e CostaOclusaoCabine
+int checksLote3 = 0;
+void Verificar(bool ok, string msg)
+{
+    if (!ok) throw new Exception(msg);
+    checksLote3++;
+}
+
+CostaJatoHidrante hidrante = default;
+hidrante.Romper();
+Verificar(hidrante.Ativo && hidrante.Pressao > 0f, "hidrante inicia ativo com pressão");
+for (int i = 0; i < 60; i++) hidrante.Avancar(1f / 60f);
+Verificar(hidrante.Ativo && hidrante.Pressao == 1f && Math.Abs(hidrante.AlturaMetros - CostaJatoHidrante.AlturaMaxima) < .01f,
+    "hidrante atinge pressão e altura máximas");
+Verificar(CostaJatoHidrante.MolhaVeiculo(3f, hidrante.Pressao) && !CostaJatoHidrante.MolhaVeiculo(8f, hidrante.Pressao),
+    "raio molhado do hidrante");
+for (int i = 0; i < 500; i++) hidrante.Avancar(1f / 60f);
+Verificar(!hidrante.Ativo && hidrante.Pressao == 0f && hidrante.AlturaMetros == 0f,
+    "hidrante encerra suave aos 8s");
+hidrante.Romper();
+hidrante.Avancar(float.NaN);
+Verificar(!hidrante.Ativo, "hidrante ignora NaN");
+
+CostaVolumetriaAtmosferica vol = default;
+vol.Atualizar(18f, 0f, 0f, altaQualidade: true);
+Verificar(vol.IntensidadeRaiosSol > .9f, "raios solares fortes no pôr do sol PC/Xbox");
+vol.Atualizar(18f, 0f, 0f, altaQualidade: false);
+Verificar(vol.IntensidadeRaiosSol == 0f && vol.DensidadeConesNoturnos == 0f, "volumetria zerada em modo leve/mobile");
+vol.Atualizar(22f, 1f, .5f, altaQualidade: true);
+Verificar(vol.DensidadeConesNoturnos > .7f && vol.DensidadeConesNoturnos <= 1f, "cones noturnos amplificados por chuva e neblina");
+vol.Atualizar(float.NaN, 1f, 1f, altaQualidade: true);
+Verificar(vol.IntensidadeRaiosSol == 0f && vol.DensidadeConesNoturnos == 0f, "volumetria ignora NaN");
+
+CostaOclusaoCabine ocl = default;
+for (int i = 0; i < 60; i++) ocl.Avancar(1f / 60f, true, false, false, 0f);
+Verificar(ocl.CorteHz < 2000f, "cabine fechada abafa áudio externo");
+float corteFechado = ocl.CorteHz;
+for (int i = 0; i < 60; i++) ocl.Avancar(1f / 60f, true, false, true, 0f);
+Verificar(ocl.CorteHz > corteFechado && ocl.CorteHz < 12000f, "vidro quebrado abre parcialmente o espectro");
+for (int i = 0; i < 60; i++) ocl.Avancar(1f / 60f, true, true, false, .85f);
+Verificar(ocl.CorteHz > 18000f && ocl.EcoAmbiente > .75f, "porta aberta libera corte e túnel eleva eco");
+ocl.Avancar(1f / 60f, true, false, false, float.NaN);
+Verificar(ocl.CorteHz == CostaOclusaoCabine.CorteAbertoHz && ocl.EcoAmbiente == 0f, "oclusão ignora NaN");
+
+Console.WriteLine($"Lote 3 AAA (hidrante, volumetria, oclusão): {checksLote3} verificações OK.");
+
 int Gerar(Timbre som, float[] destino)
 {
     gerador.Iniciar(som);

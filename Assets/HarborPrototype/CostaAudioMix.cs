@@ -70,6 +70,14 @@ namespace CostaLivre
         private static int avisados;
         private static CostaConversasAmbientes conversas = new();
 
+        // Ideia 9: oclusão passa-baixa da cabine do veículo e eco de túnel/interior.
+        internal static (float CorteHz, float Eco) AtualizarOclusaoCabine(ref CostaOclusaoCabine estado,
+            float dt, bool dentroDoCarro, bool portaAberta, bool vidroQuebrado, float enclausuramentoSala)
+        {
+            estado.Avancar(dt, dentroDoCarro, portaAberta, vidroQuebrado, enclausuramentoSala);
+            return (estado.CorteHz, estado.EcoAmbiente);
+        }
+
         internal static bool TentarConversa(int numero, AudioClip clip, float tom = 1f) =>
             clip != null && clip.loadState == AudioDataLoadState.Loaded &&
             conversas.Reservar(numero, Time.unscaledTime, clip.length, tom);

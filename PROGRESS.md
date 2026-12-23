@@ -1,5 +1,14 @@
 # PROGRESS — Costa Livre 2
 
+## 23/12 — Polimento AAA inédito (PC/Xbox) · Lote 3 (Ideias 7, 8 e 9) — Plano Concluído
+
+- **Modelo puro C# (`CostaAtmosferaAcustica.cs` + `.meta` GUID `3d8e9c740d58429c9c6bd44f84a6ee2d`)**: criados `CostaJatoHidrante`, `CostaVolumetriaAtmosferica` e `CostaOclusaoCabine` (independentes de FPS, `NaN`-safe e com gating `altaQualidade` para PC/Xbox).
+- **Ideia 7 (Destruição Urbana Reativa)**: `TipoProp`, `MarcarTipo(...)` e evento estático `AoDerrubarProp` em `CostaKnockdownProp` (`CostaWorldDamage.cs`), `SpawnElectricalSparks` / `SpawnHydrantJet` em `CostaImpactParticles.cs`, assinatura e gerenciamento do jato em `CostaEffects.cs` (com desinscrição limpa em `Release()`).
+- **Ideia 8 (Luz Volumétrica & Neblina Atmosférica)**: `AtualizarVolumetria(...)` em `HarborAtmosphereFeature.cs` publicando `_CostaGodRayWeight` e `_CostaConeDensity` somente em perfis `altaQualidade && Enabled && !Reduced`.
+- **Ideia 9 (Acústica Espacial & Oclusão Sonora)**: `AtualizarOclusaoCabine(...)` em `CostaAudioMix.cs` para corte passa-baixa (`1450 Hz` fechado / `7800 Hz` vidro quebrado / `22000 Hz` aberto) e eco de túnel/interior.
+- **Validação**: `PaisagemSonoraSmokeTests` (174.000 amostras + 13), `PerfisVisuaisSmokeTests` (50.524), `AudioVeiculosSmokeTests` (195.947), `NetworkSmokeTests` (96.465), `validar_meta_unity.py` (1.376 GUIDs válidos e únicos). Protocolo multiplayer preservado.
+- **Fechamento**: todos os 3 lotes (10 ideias inéditas de polimento AAA PC/Xbox) concluídos em código e bancadas .NET/Python; validação visual/sonora final aguarda Editor/builds Windows e Xbox.
+
 ## 23/12 — Polimento AAA inédito (PC/Xbox) · Lote 2 (Ideias 3, 4, 5 e 6)
 
 - **Modelo puro C# (`CostaMecanicaVeicular.cs` + `.meta` GUID `fdba552356de4dbe98fb81f697509764`)**: criados `CostaTermicaFreio`, `CostaBackfireEscapamento`, `CostaIgnicaoVeicular` e `CostaRecuperacaoFisica` (independentes de FPS e seguros contra `NaN`/`Infinity`).

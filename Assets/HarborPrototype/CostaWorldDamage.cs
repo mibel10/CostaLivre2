@@ -285,11 +285,17 @@ namespace CostaLivre
         private static Camera[] camerasDeRetorno = new Camera[4];
         private static readonly List<CostaKnockdownProp> registrados = new();
 
+        internal enum TipoProp { Padrao, Poste, Hidrante, Mobiliario }
+        internal static event System.Action<TipoProp, Vector3, Vector3> AoDerrubarProp;
+
         internal bool IsKnocked { get; private set; }
+        internal TipoProp Tipo { get; private set; }
 
         private HarborStreetLights rede;
         private Renderer difusor;
         private int indiceDoPoste;
+
+        internal void MarcarTipo(TipoProp tipo) => Tipo = tipo;
 
         internal static CostaKnockdownProp Attach(GameObject propRoot, Collider collider)
         {
@@ -327,6 +333,7 @@ namespace CostaLivre
             rede = luzes;
             indiceDoPoste = id;
             difusor = emissor;
+            Tipo = TipoProp.Poste;
             difusor.transform.SetParent(transform, true);
         }
 
@@ -337,6 +344,7 @@ namespace CostaLivre
             IsKnocked = true;
             rede?.Alimentar(indiceDoPoste, false);
             if (difusor != null) difusor.enabled = false;
+            AoDerrubarProp?.Invoke(Tipo, hitPoint, Vector3.up);
             registrados.Add(this);
             enabled = true;
             float now = Time.time;

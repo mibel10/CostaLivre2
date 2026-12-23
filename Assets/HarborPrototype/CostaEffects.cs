@@ -96,7 +96,27 @@ namespace CostaLivre
             particles = new CostaImpactParticles(parent);
             criticalVignette = CostaDeathScreen.CreateVignette("Critical health vignette");
             CostaNpcReactions.BindEffects(this, particles);
+            CostaKnockdownProp.AoDerrubarProp += ReagirPropDerrubado;
             Get(Cue.Discovery);
+        }
+
+        private CostaJatoHidrante jatoHidrante;
+        private Vector3 pontoHidrante;
+
+        private void ReagirPropDerrubado(CostaKnockdownProp.TipoProp tipo, Vector3 ponto, Vector3 normal)
+        {
+            if (Application.isMobilePlatform) return;
+            if (tipo == CostaKnockdownProp.TipoProp.Poste)
+            {
+                particles.SpawnElectricalSparks(ponto + Vector3.up * .4f);
+                PlayAt(Cue.MetalHit, ponto, .45f);
+            }
+            else if (tipo == CostaKnockdownProp.TipoProp.Hidrante)
+            {
+                pontoHidrante = ponto;
+                jatoHidrante.Romper();
+                PlayAt(Cue.Glass, ponto, .42f);
+            }
         }
 
         internal CostaSpatialAudio WorldAudio => spatialAudio;
@@ -125,6 +145,12 @@ namespace CostaLivre
         {
             spatialAudio.Update(inWorld, ouvido);
             particles.UpdateFloorMarks();
+            if (jatoHidrante.Ativo)
+            {
+                jatoHidrante.Avancar(Time.unscaledDeltaTime);
+                if (jatoHidrante.Ativo)
+                    particles.SpawnHydrantJet(pontoHidrante, jatoHidrante.Pressao);
+            }
         }
 
         // A carga do mundo já cede um quadro entre os nove pisos. Distribua
@@ -805,6 +831,8 @@ namespace CostaLivre
 
         internal void Release()
         {
+            CostaKnockdownProp.AoDerrubarProp -= ReagirPropDerrubado;
+            jatoHidrante.Resetar();
             particles.Release();
             if (edgeFade != null) Object.Destroy(edgeFade);
             if (threatArc != null) Object.Destroy(threatArc);

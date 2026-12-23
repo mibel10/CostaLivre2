@@ -350,6 +350,24 @@ namespace CostaLivre
             Emit(dust, 2, muzzle, forward, new Color(.72f, .74f, .76f, .24f), .55f, .12f, .55f, 1);
         }
 
+        // Ideia 7 (PC/Xbox): faíscas elétricas ao derrubar poste de iluminação.
+        internal void SpawnElectricalSparks(Vector3 point)
+        {
+            if (sparks == null || Application.isMobilePlatform)
+                return;
+            Emit(sparks, 18, point, Vector3.up, new Color(.62f, .86f, 1f, .95f), 6.2f, .065f, .55f, 2);
+        }
+
+        // Ideia 7 (PC/Xbox): jato vertical pressurizado de hidrante derrubado.
+        internal void SpawnHydrantJet(Vector3 point, float pressao)
+        {
+            if (chips == null || Application.isMobilePlatform || pressao <= .05f)
+                return;
+            float p = Mathf.Clamp01(pressao);
+            Emit(chips, 3, point, Vector3.up, new Color(.72f, .88f, .98f, .78f * p),
+                Mathf.Lerp(2.8f, 8.2f, p), .055f, .68f, 0);
+        }
+
         internal void Blast(Vector3 position, bool mobile, bool reduzirClaroes)
         {
             if (chips == null)

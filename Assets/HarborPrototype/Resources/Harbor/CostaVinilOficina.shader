@@ -11,11 +11,11 @@ Shader "CostaLivre/VinilOficina"
     {
         // Um segundo acabamento só nos painéis modificados. A pintura original
         // conserva sua passada de sombras/profundidade e o material da lataria.
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-150" "RenderType"="Transparent" "DisableBatching"="True" }
+        Tags { "Queue"="Transparent-150" "RenderType"="Transparent" "DisableBatching"="True" }
         Pass
         {
             Name "Vinil"
-            Tags { "LightMode"="UniversalForwardOnly" }
+            Tags { "LightMode"="SRPDefaultUnlit" }
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
             Offset -1, -1

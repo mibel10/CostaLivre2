@@ -7,7 +7,7 @@ Shader "CostaLivre/RebotesLocaisAssados"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-55" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent-55" "RenderType"="Transparent" }
         Pass
         {
             Blend One One

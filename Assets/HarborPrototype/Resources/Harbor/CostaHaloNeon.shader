@@ -3,7 +3,7 @@ Shader "CostaLivre/HaloNeon"
     Properties { _CostaCorDoHalo("Cor do halo", Color) = (0, 0, 0, 1) }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-50" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent-50" "RenderType"="Transparent" }
         Pass
         {
             Blend One One

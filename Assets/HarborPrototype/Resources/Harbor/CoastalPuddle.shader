@@ -9,7 +9,7 @@ Shader "CostaLivre/CoastalPuddle"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-8" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent-8" "RenderType"="Transparent" }
         Pass
         {
             Blend SrcAlpha OneMinusSrcAlpha

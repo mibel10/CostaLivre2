@@ -3,7 +3,7 @@ Shader "Hidden/CostaLivre/CoastalHeat"
     Properties { _Calor ("Intensidade", Range(0, 1)) = 0 }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-4" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent-4" "RenderType"="Transparent" }
         Pass
         {
             Name "Mirage"

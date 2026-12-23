@@ -3,7 +3,7 @@ Shader "CostaLivre/CoastalSpray"
     Properties{[HideInInspector] _CostaFita("Fita de espuma",Float)=0}
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent" "RenderType"="Transparent" }
         Pass
         {
             Blend SrcAlpha OneMinusSrcAlpha

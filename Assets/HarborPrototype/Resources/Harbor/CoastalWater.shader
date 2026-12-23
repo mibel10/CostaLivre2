@@ -12,11 +12,11 @@ Shader "CostaLivre/CoastalWater"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
         Pass
         {
             Name "Forward"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode"="SRPDefaultUnlit" }
             ZWrite On
 
             HLSLPROGRAM

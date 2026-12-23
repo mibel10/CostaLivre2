@@ -129,6 +129,7 @@ namespace CostaLivre
 
         private void ReadGameplayLook(bool recapturing)
         {
+            if (rodaRadial.Aberta) return;
             Vector2 cameraInput=LerEntradaDaCamera(recapturing,true);
             if (!float.IsFinite(yaw)) yaw=0f;
             if (!float.IsFinite(pitch)) pitch=12f;

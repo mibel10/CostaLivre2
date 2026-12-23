@@ -5070,10 +5070,15 @@ namespace CostaLivre
                     }
                 }
             }
-            else if (escalaTempoRoda != 1f)
+            else
             {
-                escalaTempoRoda = 1f;
-                AtualizarEscalaTempoSolo();
+                if (rodaRadial.Visivel)
+                    rodaRadial.Atualizar(Time.unscaledDeltaTime, Vector2.zero, arsenal.Slot);
+                if (escalaTempoRoda != 1f)
+                {
+                    escalaTempoRoda = 1f;
+                    AtualizarEscalaTempoSolo();
+                }
             }
         }
 
@@ -8242,7 +8247,13 @@ namespace CostaLivre
                 city?.Interiors?.DesenharPassagem();
                 if (!inMenu && overlay == FieldOverlay.None)
                 {
-                    rodaRadial.Desenhar(Screen.width, Screen.height, radio?.CurrentTicker, arsenal.Heavy >= 0 && arsenal.Owned(arsenal.Heavy), PodeSlowMoSolo);
+                    int pesadaSlot = arsenal.Heavy;
+                    bool temPesada = pesadaSlot >= 0 && arsenal.Owned(pesadaSlot);
+                    string nomePesada = temPesada ? CostaText.Weapon(pesadaSlot) : null;
+                    string municaoPistola = arsenal.Slot == 0 ? $"{arsenal.Loaded}/{arsenal.Capacity}" : null;
+                    string municaoPesada = temPesada && arsenal.Slot == pesadaSlot ? $"{arsenal.Loaded}/{arsenal.Capacity}" : null;
+                    rodaRadial.Desenhar(Screen.width, Screen.height, radio?.CurrentTicker, temPesada, PodeSlowMoSolo,
+                        nomePesada, municaoPistola, municaoPesada);
                     cartaoMissao.Desenhar(Screen.width, Screen.height);
                 }
                 transitions.Draw();

@@ -10,7 +10,7 @@ Shader "CostaLivre/JanelaDistante"
 
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
         Cull Back ZWrite On
         Pass
         {

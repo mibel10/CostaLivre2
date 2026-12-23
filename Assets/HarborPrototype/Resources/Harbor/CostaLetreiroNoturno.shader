@@ -7,7 +7,7 @@ Shader "CostaLivre/LetreiroNoturno"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" "RenderType"="Opaque" }
+        Tags { "Queue"="Geometry" "RenderType"="Opaque" }
         Pass
         {
             HLSLPROGRAM

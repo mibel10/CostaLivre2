@@ -3,7 +3,7 @@ Shader "CostaLivre/SombrasContato"
     Properties { _CostaAlfa("Alfa", Range(0,1)) = 0.28 }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-40" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent-40" "RenderType"="Transparent" }
         Pass
         {
             ColorMask RGB

@@ -9,11 +9,11 @@ Shader "CostaLivre/PaletaAtelie"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
         Pass
         {
             Name "AtelieForward"
-            Tags { "LightMode"="UniversalForwardOnly" }
+            Tags { "LightMode"="SRPDefaultUnlit" }
             Cull [_Cull]
             HLSLPROGRAM
             #pragma target 3.0
@@ -80,8 +80,6 @@ Shader "CostaLivre/PaletaAtelie"
             }
             ENDHLSL
         }
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
-        UsePass "Universal Render Pipeline/Lit/DepthOnly"
     }
     FallBack Off
 }

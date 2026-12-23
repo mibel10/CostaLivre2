@@ -2,7 +2,7 @@ Shader "CostaLivre/RastroPneus"
 {
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-40" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent-40" "RenderType"="Transparent" }
         Pass
         {
             ZWrite Off

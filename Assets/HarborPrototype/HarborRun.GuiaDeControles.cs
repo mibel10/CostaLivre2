@@ -71,7 +71,8 @@ namespace CostaLivre
             float largura = (tocando ? 118f : 184f) * escala;
             float altura = ((tocando ? 6f : 8f) + linhas * 16f) * escala;
             float x = area.xMax - largura - 17f * escala;
-            float y = area.yMax - altura - (secondPlayer != null ? 40f : 67f) * escala;
+            float margemInferior = secondPlayer != null ? 40f : (!noVeiculo && !lancha ? 118f : 67f);
+            float y = area.yMax - altura - margemInferior * escala;
             if (tocando)
             {
                 // O mesmo conjunto de alvos que o HUD realmente mostra, com

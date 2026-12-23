@@ -16,6 +16,9 @@ namespace CostaLivre
             get
             {
                 if (!CostaPacoteHd.Plataforma) return false;
+                if (GraphicsSettings.currentRenderPipeline != null &&
+                    GraphicsSettings.currentRenderPipeline.GetType().Name.Contains("HDRenderPipeline"))
+                    return false;
                 if (!consultouVerniz)
                 {
                     consultouVerniz = true;

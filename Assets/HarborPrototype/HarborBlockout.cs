@@ -116,6 +116,11 @@ namespace CostaLivre
         internal HarborBlockout(Transform root, Shader shader)
         {
             this.root = root;
+            bool hdrp = GraphicsSettings.currentRenderPipeline != null &&
+                GraphicsSettings.currentRenderPipeline.GetType().Name.Contains("HDRenderPipeline");
+            if (hdrp && ModeloValido(surfaceTemplate) &&
+                (shader == null || !shader.isSupported || shader.name.StartsWith("Universal Render Pipeline/")))
+                shader = surfaceTemplate.shader;
             this.shader = shader;
         }
 
@@ -1486,6 +1491,8 @@ namespace CostaLivre
                 material.color = glow;
                 material.EnableKeyword("_EMISSION");
                 material.SetColor("_EmissionColor", glow * 2.1f);
+                if (material.HasProperty("_EmissiveColor"))
+                    material.SetColor("_EmissiveColor", glow * 2.1f);
                 neonMaterials.Add(glow, material);
             }
             return material;

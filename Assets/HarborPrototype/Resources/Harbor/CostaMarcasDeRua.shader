@@ -3,7 +3,7 @@ Shader "CostaLivre/MarcasDeRua"
     Properties { _ChuvaNaRua("Saturação da rua", Range(0,1)) = 0 }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-30" }
+        Tags { "RenderType"="Transparent" "Queue"="Transparent-30" }
         Pass
         {
             ZWrite Off Cull Back

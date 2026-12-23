@@ -123,7 +123,8 @@ namespace CostaLivre
         private static int FaixaDoOclusor(float z) => Mathf.FloorToInt(z / LadoDosOclusores);
 
         private static bool SuportaTransicao(Material material) => material != null &&
-            material.shader != null && material.shader.name == "Universal Render Pipeline/Lit";
+            material.shader != null &&
+            (material.shader.name == "Universal Render Pipeline/Lit" || material.shader.name == "HDRP/Lit");
 
         private static void AtualizarFaixaDaCasca(Casca casca, int alcance)
         {
@@ -279,7 +280,7 @@ namespace CostaLivre
             bool ehLit = false;
             if (shader != null && !shadersLit.TryGetValue(shader, out ehLit))
             {
-                ehLit = shader.name == "Universal Render Pipeline/Lit";
+                ehLit = shader.name == "Universal Render Pipeline/Lit" || shader.name == "HDRP/Lit";
                 if (shadersLit.Count < 32)
                     shadersLit.Add(shader, ehLit);
             }

@@ -480,7 +480,7 @@ MonoBehaviour:
   sun: {fileID: 410087040}
   volume: {fileID: 832575518}
   inputActions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  blockoutShader: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
+  blockoutShader: {fileID: 4800000, guid: 6e4ae4064600d784cac1e41a9e6f2e59, type: 3}
   footAcceleration:
     serializedVersion: 2
     m_Curve:

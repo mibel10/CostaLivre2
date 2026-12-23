@@ -2,7 +2,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
 {
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" }
+        Tags { }
         Cull Off ZWrite Off ZTest Always
         HLSLINCLUDE
         #pragma target 3.5

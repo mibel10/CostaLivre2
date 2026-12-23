@@ -7,12 +7,12 @@ Shader "Costa/PlanarMirror"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+16" }
+        Tags { "RenderType"="Opaque" "Queue"="Geometry+16" }
         Pass
         {
             Cull Back
             Name "PlanarMirror"
-            Tags { "LightMode"="UniversalForwardOnly" }
+            Tags { "LightMode"="SRPDefaultUnlit" }
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag

@@ -57,7 +57,7 @@ namespace CostaLivre
                 // cópias: cada fileira continua recebendo sua emissão noturna.
                 if (malha == null || malha.subMeshCount != 1 || tinta == null ||
                     tinta.shader == null || !tinta.shader.isSupported ||
-                    tinta.shader.name != "Universal Render Pipeline/Lit" ||
+                    (tinta.shader.name != "Universal Render Pipeline/Lit" && tinta.shader.name != "HDRP/Lit") ||
                     tinta.renderQueue > (int)RenderQueue.GeometryLast ||
                     r.forceRenderingOff || r.HasPropertyBlock() || r.isPartOfStaticBatch ||
                     r.lightmapIndex >= 0 || r.probeAnchor != null ||

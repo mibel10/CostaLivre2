@@ -92,7 +92,7 @@ namespace CostaLivre
             Vector3 pivot, ref Vector3 posicao, ref Quaternion rotacao, ref float fov)
         {
             bool ativaStunt = driving && veiculo != null && !CabineEmUso && PerfilPcXboxAlto &&
-                !aiming && secondPlayer == null && !inMenu && !pauseMenu;
+                cameraAim <= 0.01f && secondPlayer == null && !inMenu && !pauseMenu;
             if (ativaStunt)
             {
                 float alturaSolo = 0f;

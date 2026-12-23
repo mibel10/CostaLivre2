@@ -568,16 +568,22 @@ namespace CostaLivre
 
         private void ApplyHdrpRayTracing()
         {
+            bool rtAtivo = RayTracingSupported && RayTracingEnabled;
+            bool ptAtivo = rtAtivo && PathTracingEnabled;
+            daylight?.ConfigurarRayTracing(rtAtivo);
             var volumes = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
             for (int i = 0; i < volumes.Length; i++)
             {
                 var v = volumes[i];
                 if (v == null || v.sharedProfile == null) continue;
-                if (v.sharedProfile.TryGet<UnityEngine.Rendering.HighDefinition.PathTracing>(out var pt))
+                var profile = v.profile;
+                if (!profile.TryGet<UnityEngine.Rendering.HighDefinition.PathTracing>(out var pt))
                 {
-                    pt.enable.overrideState = true;
-                    pt.enable.value = RayTracingSupported && RayTracingEnabled && PathTracingEnabled;
+                    if (!ptAtivo) continue;
+                    pt = profile.Add<UnityEngine.Rendering.HighDefinition.PathTracing>(true);
                 }
+                pt.enable.overrideState = true;
+                pt.enable.value = ptAtivo;
             }
         }
 
@@ -1338,13 +1344,21 @@ namespace CostaLivre
             ApplyDynamic();
             if (volume != null)
                 volume.sharedProfile = originalVolume;
+            ApplyHdrpRayTracing();
             AtualizarAntisserrilhado(false, camera.rect.width < .99f || camera.rect.height < .99f);
         }
 
         private void ApplyShadows()
         {
             if (pipeline == null)
+            {
+                if (GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.HighDefinition.HDRenderPipelineAsset)
+                {
+                    bool hdrpLigada = !Extreme && !PerfilLeveDoLauncher && ShadowQuality > 0;
+                    daylight.ConfigurarSombras(hdrpLigada, true, hdrpLigada && ShadowQuality >= 4, SoftShadowQuality.Medium);
+                }
                 return;
+            }
             bool mobile = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             int gpuTier = GpuTierAtivo;
             int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;

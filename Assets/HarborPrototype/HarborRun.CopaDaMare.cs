@@ -177,7 +177,7 @@ namespace CostaLivre
             var render=bola.GetComponent<Renderer>();
             if(render?.sharedMaterial==null)return;
             var origem=render.sharedMaterial;
-            string mapa=origem.HasProperty("_BaseMap")?"_BaseMap":origem.HasProperty("_MainTex")?"_MainTex":null;
+            string mapa=origem.HasProperty("_BaseColorMap")?"_BaseColorMap":origem.HasProperty("_BaseMap")?"_BaseMap":origem.HasProperty("_MainTex")?"_MainTex":null;
             if(mapa==null)return;
             const int w=128,h=64;
             peleDaBola=new Texture2D(w,h,TextureFormat.RGBA32,true)

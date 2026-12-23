@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.Rendering.Universal;
 
 namespace CostaLivre
@@ -35,8 +37,10 @@ namespace CostaLivre
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
         private readonly bool coresLineares = QualitySettings.activeColorSpace == ColorSpace.Linear;
+        private readonly bool hdrpAtivo = GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset;
         private readonly Light sun;
         private readonly UniversalAdditionalLightData dadosDoSol;
+        private readonly HDAdditionalLightData hdDadosDoSol;
         private readonly SoftShadowQuality filtroOriginal;
         private readonly Light originalSun = RenderSettings.sun;
         private readonly Material originalSkybox = RenderSettings.skybox;
@@ -92,7 +96,16 @@ namespace CostaLivre
         {
             filtroDaRua = !ativa ? LightShadows.None : suave ? LightShadows.Soft : LightShadows.Hard;
             sombraDaLua = ativa && lua;
+            if (hdDadosDoSol != null) hdDadosDoSol.EnableShadows(ativa);
             if (dadosDoSol != null && dadosDoSol.softShadowQuality != filtro) dadosDoSol.softShadowQuality = filtro;
+        }
+
+        internal void ConfigurarRayTracing(bool ativo)
+        {
+            if (hdDadosDoSol == null)
+                return;
+            hdDadosDoSol.useScreenSpaceShadows = ativo;
+            hdDadosDoSol.useRayTracedShadows = ativo;
         }
 
         private float horaDaDirecao = float.NaN;
@@ -116,6 +129,15 @@ namespace CostaLivre
             this.sun = sun;
             if (sun != null)
             {
+                if (hdrpAtivo)
+                {
+                    if (!sun.TryGetComponent(out hdDadosDoSol))
+                    {
+                        hdDadosDoSol = sun.gameObject.AddComponent<HDAdditionalLightData>();
+                        HDAdditionalLightData.InitDefaultHDAdditionalLightData(hdDadosDoSol);
+                    }
+                    hdDadosDoSol.SetShadowResolution(2048);
+                }
                 dadosDoSol = sun.GetUniversalAdditionalLightData();
                 filtroOriginal = dadosDoSol.softShadowQuality;
                 originalRotation = sun.transform.rotation;
@@ -295,11 +317,14 @@ namespace CostaLivre
                 bool needsExposureLift = !volumetric;
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
                 float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
-                sun.intensity = direct * CostaClimaVisual.TransmissaoSolarDasNuvens(weather.Clouds) + 3.0f * weather.Flash;
+                float intensidade = direct * CostaClimaVisual.TransmissaoSolarDasNuvens(weather.Clouds) + 3.0f * weather.Flash;
+                sun.intensity = hdrpAtivo ? intensidade * 14f : intensidade;
                 float forca = filtroDaRua == LightShadows.None ? 0f :
                     CostaLuzDaRua.Sombra(height, weather.Clouds, weather.Rain, sombraDaLua, filtroDaRua == LightShadows.Soft);
                 sun.shadowStrength = forca;
                 LightShadows shadows = forca > .005f ? filtroDaRua : LightShadows.None;
+                if (hdrpAtivo && shadows == LightShadows.Hard)
+                    shadows = LightShadows.Soft;
                 if (sun.shadows != shadows)
                     sun.shadows = shadows;
             }

@@ -1159,6 +1159,7 @@ namespace CostaLivre
                 Quaternion.FromToRotation(Vector3.up, contato.Normal), contato.Peso) * orientacao;
         }
 
+        private static readonly int BaseColorMap = Shader.PropertyToID("_BaseColorMap");
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly int MainTex = Shader.PropertyToID("_MainTex");
         private MaterialPropertyBlock skinProperties;
@@ -1175,10 +1176,12 @@ namespace CostaLivre
                 for (int slot = 0; slot < materials.Length; slot++)
                 {
                     Material material = materials[slot];
-                    if (material == null || (!material.HasProperty(BaseMap) && !material.HasProperty(MainTex)))
+                    if (material == null || (!material.HasProperty(BaseColorMap) && !material.HasProperty(BaseMap) && !material.HasProperty(MainTex)))
                         continue;
 
                     renderer.GetPropertyBlock(skinProperties, slot);
+                    if (material.HasProperty(BaseColorMap))
+                        skinProperties.SetTexture(BaseColorMap, texture);
                     if (material.HasProperty(BaseMap))
                         skinProperties.SetTexture(BaseMap, texture);
                     if (material.HasProperty(MainTex))

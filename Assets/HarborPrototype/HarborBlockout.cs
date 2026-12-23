@@ -1176,7 +1176,7 @@ namespace CostaLivre
         {
             if(paletaDeBandeirolas.TryGetValue(cor,out Material pronto))return pronto;
             Material baseTecido=SolidMaterial(cor,Finish.Tecido);
-            if(!baseTecido.HasProperty("_BaseMap")&&!baseTecido.HasProperty("_MainTex"))return baseTecido;
+            if(!baseTecido.HasProperty("_BaseColorMap")&&!baseTecido.HasProperty("_BaseMap")&&!baseTecido.HasProperty("_MainTex"))return baseTecido;
             if(tramaDasBandeirolas==null)
             {
                 const int lado=32;
@@ -1195,7 +1195,7 @@ namespace CostaLivre
             }
             pronto=NovaSuperficie(baseTecido);
             // Preserva a repetição do normal e o acabamento fosco originais.
-            pronto.SetTexture(pronto.HasProperty("_BaseMap")?"_BaseMap":"_MainTex",tramaDasBandeirolas);
+            DefinirMapaBase(pronto,tramaDasBandeirolas);
             pronto.name="Lona tingida · bandeirola";
             paletaDeBandeirolas.Add(cor,pronto);
             return pronto;
@@ -1481,6 +1481,41 @@ namespace CostaLivre
             return ModeloValido(surfaceTemplate) ? new Material(surfaceTemplate) : new Material(shader);
         }
 
+        private static void DefinirMapaBase(Material material, Texture textura, Vector2? escala = null)
+        {
+            if (material == null) return;
+            if (material.HasProperty("_BaseColorMap"))
+            {
+                material.SetTexture("_BaseColorMap", textura);
+                if (escala.HasValue) material.SetTextureScale("_BaseColorMap", escala.Value);
+            }
+            if (material.HasProperty("_BaseMap"))
+            {
+                material.SetTexture("_BaseMap", textura);
+                if (escala.HasValue) material.SetTextureScale("_BaseMap", escala.Value);
+            }
+            if (material.HasProperty("_MainTex"))
+            {
+                material.SetTexture("_MainTex", textura);
+                if (escala.HasValue) material.SetTextureScale("_MainTex", escala.Value);
+            }
+        }
+
+        private static void DefinirEscalaNormal(Material material, float escala)
+        {
+            if (material == null) return;
+            if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", escala);
+            if (material.HasProperty("_NormalScale")) material.SetFloat("_NormalScale", escala);
+        }
+
+        private static void DefinirNormal(Material material, Texture textura, float escala)
+        {
+            if (material == null) return;
+            if (material.HasProperty("_BumpMap")) material.SetTexture("_BumpMap", textura);
+            if (material.HasProperty("_NormalMap")) material.SetTexture("_NormalMap", textura);
+            DefinirEscalaNormal(material, escala);
+        }
+
         internal Material MaterialNeon(Color glow)
         {
             if (!neonMaterials.TryGetValue(glow, out Material material))
@@ -1537,7 +1572,7 @@ namespace CostaLivre
                 muralMaterial = NovaSuperficie(surfaceTemplate);
                 muralMaterial.name = "Brazilian street mural atlas";
                 muralMaterial.color = Color.white;
-                muralMaterial.SetTexture("_BaseMap", muralTexture);
+                DefinirMapaBase(muralMaterial, muralTexture);
                 muralMaterial.SetFloat("_Smoothness", 0.14f);
             }
             if (muralMeshes[design] == null)
@@ -1991,8 +2026,7 @@ namespace CostaLivre
             bool mascara = !areiaExposta && textures.Response != null;
             material = NovaSuperficie(mascara ? responseTemplate : surfaceTemplate);
             material.color = color;
-            material.SetTexture("_BaseMap", areiaExposta ? null : textures.Color);
-            material.SetTextureScale("_BaseMap", tiling);
+            DefinirMapaBase(material, areiaExposta ? null : textures.Color, tiling);
             // URP/Lit multiplica A da máscara por _Smoothness. O mesmo
             // ladrilho é poroso na fachada e polido no piso interno.
             float brilho = surface switch
@@ -2024,14 +2058,15 @@ namespace CostaLivre
                 !HarborGraphics.PerfilLeveDoLauncher;
             if (textures.Normal != null && normalDaAreia)
             {
-                material.SetTexture("_BumpMap", textures.Normal);
-                material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, false));
+                DefinirNormal(material, textures.Normal, RelevoDaSuperficie(surface, false));
                 material.EnableKeyword("_NORMALMAP");
+                material.EnableKeyword("_NORMALMAP_TANGENT_SPACE");
             }
-            else if (areiaExposta)
+            else
             {
-                material.SetTexture("_BumpMap", null);
+                DefinirNormal(material, null, 1f);
                 material.DisableKeyword("_NORMALMAP");
+                material.DisableKeyword("_NORMALMAP_TANGENT_SPACE");
             }
             if (pedraDePerto)
             {
@@ -2044,7 +2079,7 @@ namespace CostaLivre
                 // largos em vez de microbrilho nos planos estilizados do rosto.
                 material.SetFloat("_Metallic", 0f);
                 material.SetFloat("_Smoothness", .40f);
-                material.SetFloat("_BumpScale", .42f);
+                DefinirEscalaNormal(material, .42f);
             }
             surfaces.Add(key, material);
             if (detailedSurfaces)
@@ -2242,7 +2277,7 @@ namespace CostaLivre
             if (useDetail) amostra ??= new AmostraMicrorelevo(detailTemplate);
             material.SetTexture(albedo, useDetail ? amostra.Value.Albedo : null);
             material.SetTexture(normal, useDetail ? amostra.Value.Normal : null);
-            material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, useDetail));
+            DefinirEscalaNormal(material, RelevoDaSuperficie(surface, useDetail));
             if (useDetail)
             {
                 Vector2 tiling = Vector2.one * (surface == "Steel" ? 2.5f : 3.2f);
@@ -2320,14 +2355,18 @@ namespace CostaLivre
                     detailTemplate = ModeloUltra();
                     if (detailTemplate != null)
                     {
-                        material.SetTexture("_BumpMap", detailTemplate.GetTexture("_DetailNormalMap"));
-                        material.SetTextureScale("_BaseMap", finish switch {
+                        var detailNormal = detailTemplate.GetTexture("_DetailNormalMap");
+                        Vector2 detailScale = finish switch {
                             Finish.Jeans => new Vector2(8f, 13f), Finish.Couro => new Vector2(4f, 4f),
-                            Finish.Paint or Finish.Tecido => Vector2.one * 6f, _ => Vector2.one * 2f });
-                        material.SetFloat("_BumpScale", finish switch {
+                            Finish.Paint or Finish.Tecido => Vector2.one * 6f, _ => Vector2.one * 2f };
+                        float detailBump = finish switch {
                             Finish.Paint => .085f, Finish.Metal => .17f, Finish.Tecido => .29f,
-                            Finish.Jeans => .36f, Finish.Couro => .16f, _ => .23f });
+                            Finish.Jeans => .36f, Finish.Couro => .16f, _ => .23f };
+                        DefinirNormal(material, detailNormal, detailBump);
+                        if (material.HasProperty("_BaseColorMap")) material.SetTextureScale("_BaseColorMap", detailScale);
+                        if (material.HasProperty("_BaseMap")) material.SetTextureScale("_BaseMap", detailScale);
                         material.EnableKeyword("_NORMALMAP");
+                        material.EnableKeyword("_NORMALMAP_TANGENT_SPACE");
                     }
                 }
                 materiais.Add(key, material);

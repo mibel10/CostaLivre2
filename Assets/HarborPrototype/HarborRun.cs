@@ -255,6 +255,8 @@ namespace CostaLivre
         private AsyncOperation navigationBuild;
         private NavMeshDataInstance navMeshInstance;
         private InputActionAsset controls;
+        private readonly CostaRodaRadial rodaRadial = new();
+        private readonly CostaCartaoMissao cartaoMissao = new();
         private InputAction move, dashKey, grappleKey, switchKey, cameraModeKey, radioNextKey, radioPrevKey;
         private InputAction sprint;
         private InputAction interact, buzina;
@@ -1749,7 +1751,10 @@ namespace CostaLivre
                 followCamera.fieldOfView = pauseViewFov;
             }
             else
+            {
                 PositionCamera(false, true);
+                if (deployFromMenu) IniciarTransicaoAerea();
+            }
             pauseViewStored = false;
             ApplyWorldHour();
             SetCursor(true);
@@ -3623,6 +3628,7 @@ namespace CostaLivre
                             ShowWorldNotice(radio?.CurrentTicker ?? "");
                         }
                     }
+                    AtualizarRodaRadialECartao();
                     bool emSolo = IsSinglePlayer && !CenaLocalIsolada;
                     bool noticiaSolo = emSolo && secondPlayer == null;
                     Vector3 pontoDesvio = default;
@@ -4999,11 +5005,81 @@ namespace CostaLivre
 
         private void CloseOverlay()
         {
+            bool fechandoMapa = overlay == FieldOverlay.Map;
             paineisAnteriores.Clear();
             FecharPainelAtual();
             overlay = FieldOverlay.None;
             Time.timeScale = 1;
             SetCursor(true);
+            if (fechandoMapa && !inMenu && !pauseMenu && !blockingWorldLoad)
+                IniciarTransicaoAerea(1.05f);
+        }
+
+        private void AtualizarRodaRadialECartao()
+        {
+            cartaoMissao.Atualizar(Time.unscaledDeltaTime);
+            bool podeAbrir = !inMenu && !pauseMenu && overlay == FieldOverlay.None &&
+                !deathScreen.BlocksGameplay && !blockingWorldLoad && !photoActive &&
+                minigames?.BlocksWorld != true && !CostaTouch.Available;
+            if (!podeAbrir)
+            {
+                if (rodaRadial.Aberta)
+                {
+                    rodaRadial.Cancelar();
+                    escalaTempoRoda = 1f;
+                    AtualizarEscalaTempoSolo();
+                }
+                return;
+            }
+            bool altPressionado = Keyboard.current != null && Keyboard.current.leftAltKey.isPressed;
+            if (altPressionado)
+            {
+                if (!rodaRadial.Aberta)
+                {
+                    rodaRadial.Abrir();
+                    effects?.Play(Cue.PanelOpen, .2f);
+                }
+                Vector2 delta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+                if (rodaRadial.Atualizar(Time.unscaledDeltaTime, delta, arsenal.Slot))
+                    effects?.Play(Cue.PanelOpen, .14f);
+                escalaTempoRoda = PodeSlowMoSolo ? rodaRadial.EscalaDesejada : 1f;
+                AtualizarEscalaTempoSolo();
+            }
+            else if (rodaRadial.Aberta)
+            {
+                bool confirmou = rodaRadial.Fechar(out CostaRodaRadial.Fatia escolhida);
+                escalaTempoRoda = 1f;
+                AtualizarEscalaTempoSolo();
+                if (confirmou)
+                {
+                    if (escolhida == CostaRodaRadial.Fatia.Radio)
+                    {
+                        radio?.CycleStation(1);
+                        ShowWorldNotice(radio?.CurrentTicker ?? "");
+                    }
+                    else
+                    {
+                        int slot = escolhida == CostaRodaRadial.Fatia.Pistola ? 0
+                            : escolhida == CostaRodaRadial.Fatia.Pesada ? arsenal.Heavy
+                            : HarborArsenal.Knife;
+                        if (slot >= 0 && arsenal.Owned(slot))
+                        {
+                            EquipWeapon(slot);
+                            effects?.Play(Cue.PanelOpen, .2f);
+                        }
+                    }
+                }
+            }
+            else if (escalaTempoRoda != 1f)
+            {
+                escalaTempoRoda = 1f;
+                AtualizarEscalaTempoSolo();
+            }
+        }
+
+        internal void ExibirCartaoMissaoConcluida(string titulo, string subtitulo)
+        {
+            cartaoMissao.Exibir(titulo, subtitulo);
         }
 
         private void FecharPainelAtual()
@@ -6365,15 +6441,20 @@ namespace CostaLivre
                 rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(alvo - posicao, Vector3.up), vistaAlta);
             }
             float walkingFov = menu.ReduzirMovimento ? 0f : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
-            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * ConfortoViario + viaria.Lente +
+            float fovExtraPc = PerfilPcXboxAlto ? viaria.FovExtra : 0f;
+            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * ConfortoViario + viaria.Lente + fovExtraPc +
                 aberturaDePerseguicao * 6f * CostaCameraViaria.FolgaDaLente(boomDistance, distance),
                 vehicleCameraBlend);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
             // Não realimente o filtro da câmera externa com a lente já misturada da cabine.
             if (!snap) fov = Mathf.Lerp(fovDaRua > 0f ? fovDaRua : followCamera.fieldOfView, fov, quick);
             fovDaRua = CabineEmUso ? fov : 0f;
+            if (externa && Mathf.Abs(viaria.Inclinacao) > .01f)
+                rotation *= Quaternion.Euler(0f, 0f, -viaria.Inclinacao);
             if (CabineEmUso && cameraVehicle != null)
                 EnquadrarCabine(cameraVehicle, cameraLivre, ref posicao, ref rotation, ref fov);
+            else
+                AvancarCameraStuntETransicao(dt, driving, cameraVehicle, pivot, ref posicao, ref rotation, ref fov);
             followCamera.transform.SetPositionAndRotation(posicao, rotation);
             followCamera.fieldOfView = fov;
         }
@@ -8159,6 +8240,11 @@ namespace CostaLivre
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();
                 city?.Interiors?.DesenharPassagem();
+                if (!inMenu && overlay == FieldOverlay.None)
+                {
+                    rodaRadial.Desenhar(Screen.width, Screen.height, radio?.CurrentTicker, arsenal.Heavy >= 0 && arsenal.Owned(arsenal.Heavy), PodeSlowMoSolo);
+                    cartaoMissao.Desenhar(Screen.width, Screen.height);
+                }
                 transitions.Draw();
                 deathScreen.Draw();
             }

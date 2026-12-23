@@ -189,10 +189,10 @@ namespace CostaLivre
             }
 
             if (reduzirMovimento) return;
-            float pull = Mathf.Lerp(5.1f, 3.45f, Mathf.SmoothStep(0f, 1f, t));
-            float lift = Mathf.Lerp(2.4f, 1.45f, t);
-            float driftYaw = yaw + t * 54f;
-            float dutch = Mathf.Sin(t * Mathf.PI * .65f) * 5f;
+            float pull = Mathf.Lerp(5.1f, 3.85f, Mathf.SmoothStep(0f, 1f, t));
+            float lift = Mathf.Lerp(2.4f, 3.2f, Mathf.SmoothStep(0f, 1f, t));
+            float driftYaw = yaw + t * 62f;
+            float dutch = Mathf.Sin(t * Mathf.PI * .65f) * 6.5f;
 
             Vector3 pivot = playerRoot.position + Vector3.up * 0.85f;
             Quaternion orbit = Quaternion.Euler(Mathf.Clamp(pitch + 14f * t, 6f, 44f), driftYaw, 0f);

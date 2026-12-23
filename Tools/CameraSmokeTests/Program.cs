@@ -338,4 +338,60 @@ foreach (TomCinema tom in Enum.GetValues<TomCinema>())
 Check(CostaPerseguicaoCinema.AlvoDaLente(15f, 1f, true, TomCinema.Busca) <
     CostaPerseguicaoCinema.AlvoDaLente(15f, 1f, true, TomCinema.Contato), "busca solta a pressão da lente");
 
+// Lote 1 AAA — Ideia 1: Inclinacao (roll), FovExtra e CostaCameraStunt
+var rollRef = Drive(60, 38f, 40f, 4f, 6f, .5f, 1f);
+Check(rollRef.Inclinacao > 0f && rollRef.Inclinacao <= 2.81f, "inclinação lateral em curva");
+Check(rollRef.FovExtra > 0f && rollRef.FovExtra <= 6.51f, "FOV extra em alta velocidade");
+foreach (int hz in new[] { 24, 30, 60, 120, 144 })
+{
+    var dir = Drive(hz, 38f, 40f, 4f, 6f, .5f, 1f);
+    var esq = Drive(hz, 38f, -40f, -4f, -6f, .5f, 1f);
+    Check(Near(dir.Inclinacao, rollRef.Inclinacao) && Near(dir.FovExtra, rollRef.FovExtra),
+        "inclinação e FOV extra independentes da taxa de quadros");
+    Check(Near(dir.Inclinacao, -esq.Inclinacao) && Near(dir.FovExtra, esq.FovExtra),
+        "inclinação simétrica esquerda/direita");
+}
+var semConforto = Drive(60, 45f, 40f, 4f, 6f, 1f, 0f);
+Check(semConforto.Inclinacao == 0f && semConforto.FovExtra == 0f, "conforto zero zera roll e FOV extra");
+float fovAnt = 0f;
+for (int v = 0; v <= 55; v++)
+{
+    var st = Drive(60, v, 0f, 0f, 0f, 1f, 1f);
+    Check(st.FovExtra >= fovAnt - .0001f && st.FovExtra <= 6.51f, "FOV extra monótono e limitado");
+    fovAnt = st.FovExtra;
+}
+
+CostaCameraStunt stunt = default;
+for (int i = 0; i < 18; i++) stunt.Avancar(1f / 60f, true, 3.2f, 20f, 1f);
+Check(!stunt.Ativa && Near(stunt.EscalaTempoSolo, 1f), "stunt aguarda limiar de 0.35s no ar");
+for (int i = 0; i < 30; i++) stunt.Avancar(1f / 60f, true, 3.2f, 20f, 1f);
+Check(stunt.Ativa && stunt.Peso > .5f && stunt.EscalaTempoSolo < .85f && stunt.EscalaTempoSolo >= .62f,
+    "stunt ativa em salto prolongado com slow-mo limitado");
+for (int i = 0; i < 60; i++) stunt.Avancar(1f / 60f, false, 0f, 20f, 1f);
+Check(!stunt.Ativa && stunt.Peso == 0f && Near(stunt.EscalaTempoSolo, 1f),
+    "stunt retorna suavemente ao pousar");
+stunt.Avancar(1f / 60f, true, float.NaN, 20f, 1f);
+Check(!stunt.Ativa && Near(stunt.EscalaTempoSolo, 1f), "stunt ignora valores não finitos");
+
+// Lote 1 AAA — Ideia 2: CostaTransicaoAerea (3 estágios estilo GTA V)
+CostaTransicaoAerea aerea = default;
+aerea.Iniciar(1.35f);
+Check(aerea.Ativa && aerea.Estagio == 0 && Near(aerea.Altura, CostaTransicaoAerea.AltitudeInicial),
+    "transição aérea inicia em altitude alta");
+float alturaAnt = aerea.Altura;
+bool viuEstagio1 = false, viuEstagio2 = false;
+for (int i = 0; i < 90; i++)
+{
+    aerea.Avancar(1f / 60f);
+    Check(aerea.Altura <= alturaAnt + .001f && aerea.Altura >= 0f, "descida aérea monótona");
+    alturaAnt = aerea.Altura;
+    if (aerea.Estagio == 1) viuEstagio1 = true;
+    if (aerea.Estagio == 2) viuEstagio2 = true;
+}
+Check(!aerea.Ativa && viuEstagio1 && viuEstagio2 && Near(aerea.Progresso, 1f) && aerea.Altura == 0f,
+    "transição aérea percorre os 3 estágios e encerra limpa");
+aerea.Iniciar(1.35f);
+aerea.Avancar(1f / 60f, instantaneo: true);
+Check(!aerea.Ativa && Near(aerea.Progresso, 1f), "modo instantâneo cancela transição aérea");
+
 Console.WriteLine($"Câmera: {checks} verificações ao todo, sem renderização.");

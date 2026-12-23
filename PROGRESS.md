@@ -1,5 +1,13 @@
 # PROGRESS — Costa Livre 2
 
+## 23/12 — Polimento AAA inédito (PC/Xbox) · Lote 1 (Ideias 1, 2 e 10)
+
+- **Ideia 1 (Câmera Dinâmica & Stunt Cam)**: adicionados `Inclinacao` (roll sutil de horizonte em curvas até `±2,8°`), `FovExtra` (FOV progressivo até `+6,5°` em perfil PC/Xbox) e `CostaCameraStunt` (limiar `0,35 s`, `1,8 m`, `10 m/s`, slow-motion solo até `0,62x`) em `CostaCameraViaria.cs`, conectados em `HarborRunCameraViaria.cs` e `HarborRun.cs`.
+- **Ideia 2 (Transição Aérea Estilo GTA V)**: adicionado `CostaTransicaoAerea` em 3 estágios (`85 m → 28 m → encaixe`, `1,35 s`, curva cúbica) acionado ao sair do menu (`deployFromMenu`) e ao fechar o mapa (`FieldOverlay.Map`), respeitando `menu.ReduzirMovimento` e perfil leve.
+- **Ideia 10 (Roda Radial, Cartão de Missão & Morte Cinematográfica)**: criado `CostaRodaRadial.cs` (+ `.meta` GUID `c7367c0ed86641c08e83e2f3edb372bd`) com roda de armas/rádio acionada por `LeftAlt` (slow-mo `0,25x` **exclusivamente em solo**, sempre `1,0x` em sessão online) e `CostaCartaoMissao` (faixa cinematográfica estilo Rockstar); ajustada órbita/elevação de câmera em `CostaDeathScreen.cs`.
+- **Validação**: `CameraSmokeTests` (79.072), `HudSmokeTests` (628.869 + 78 + 9), `NetworkSmokeTests` (96.465), `validar_meta_unity.py` (1.374 GUIDs válidos e únicos). Protocolo multiplayer preservado.
+- **Limitações**: `Time.timeScale` em solo, enquadramento visual de Stunt Cam/Transição Aérea e aparência da roda/faixa aguardam validação no Editor/build PC/Xbox; Lotes 2 e 3 seguem planejados em `implementation_plan.md`.
+
 ## 22/12 — Correções completas das Ondas 1–4 do Beta v0.9
 
 - **Onda 1 (`63022869` — Game Feel)**: assistência de mira aplicada também ao toque Android em `HarborRunChaos.cs`; blindado da SWAT preserva giroflex/sirene, freada suave e visão durante desembarque (`Desembarcando` em `CostaPoliceSystem.cs`/`CostaPoliceSystemSwat.cs`); impulso PIT derivado do lado real do contato (`CostaPoliceSystemPerseguicao.cs`); reset de `fuelTankDamage` após reparo e null-guard em `QuebrarJanelaDoCondutor` (`CostaVehicleCombat.cs`); classificação completa dos 25 estilos de veículo na faixa de busca policial. Bancadas: `Combat` (249+3.129+256+2.889), `Pursuit` (42.477+92.494), `Avaria` (54.659+157.953+4.466), `Vehicle` (53.381), `Chassi` (2.750.382; perda máxima preservada em `0,39938 m`), `Hud` (628.869+78+9).

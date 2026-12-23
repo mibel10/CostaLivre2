@@ -7,6 +7,10 @@ namespace CostaLivre
         private RaycastHit[] contatosDaCameraViaria;
         private CostaCameraViaria viaria;
         private CostaManobraViaria manobra;
+        private CostaCameraStunt stuntCam;
+        private CostaTransicaoAerea transicaoAerea;
+        private float escalaTempoStunt = 1f;
+        private float escalaTempoRoda = 1f;
         private int ultimoQuadroViario = -1;
         private float rumoViario, exposicaoDeReferencia, adaptacaoDoPortal;
         private float vistaDoPortal = float.NaN;
@@ -51,6 +55,91 @@ namespace CostaLivre
         }
 
         private float ConfortoViario => menu.ReduzirMovimento ? 0f : menu.BalancoCamera;
+        private bool PerfilPcXboxAlto => menu != null && !menu.ReduzirMovimento &&
+            !HarborGraphics.PerfilLeveDoLauncher && menu.GraphicsPreset >= 2;
+        private bool PodeSlowMoSolo => session?.Online != true && !inMenu && !pauseMenu &&
+            !blockingWorldLoad && deathScreen?.Active != true && !photoActive &&
+            !menu.ReduzirMovimento && secondPlayer == null;
+
+        private void IniciarTransicaoAerea(float duracao = CostaTransicaoAerea.DuracaoPadrao)
+        {
+            if (followCamera == null || secondPlayer != null || menu == null ||
+                menu.ReduzirMovimento || HarborGraphics.PerfilLeveDoLauncher || UsaCameraDaCabine)
+            {
+                transicaoAerea.Cancelar();
+                return;
+            }
+            transicaoAerea.Iniciar(duracao);
+            HarborAtmosphereFeature.ResetCameraHistory(followCamera);
+        }
+
+        private void AtualizarEscalaTempoSolo()
+        {
+            if (!PodeSlowMoSolo)
+            {
+                escalaTempoStunt = 1f;
+                escalaTempoRoda = 1f;
+                if (session?.Online == true && Time.timeScale != 1f)
+                    Time.timeScale = 1f;
+                return;
+            }
+            float desejada = Mathf.Min(escalaTempoStunt, escalaTempoRoda);
+            if (Mathf.Abs(Time.timeScale - desejada) > .005f)
+                Time.timeScale = desejada;
+        }
+
+        private void AvancarCameraStuntETransicao(float dt, bool driving, CostaVehicle veiculo,
+            Vector3 pivot, ref Vector3 posicao, ref Quaternion rotacao, ref float fov)
+        {
+            bool ativaStunt = driving && veiculo != null && !CabineEmUso && PerfilPcXboxAlto &&
+                !aiming && secondPlayer == null && !inMenu && !pauseMenu;
+            if (ativaStunt)
+            {
+                float alturaSolo = 0f;
+                bool noAr = !Physics.Raycast(veiculo.Root.position + Vector3.up * .4f, Vector3.down,
+                    out RaycastHit hit, 16f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (!noAr)
+                {
+                    alturaSolo = Mathf.Max(0f, hit.distance - .4f);
+                    noAr = alturaSolo >= CostaCameraStunt.AlturaMinima;
+                }
+                else alturaSolo = 16f;
+                stuntCam.Avancar(Time.unscaledDeltaTime, noAr, alturaSolo, veiculo.Speed, ConfortoViario);
+                if (stuntCam.Ativa)
+                {
+                    posicao += rotacao * new Vector3(stuntCam.DeslocamentoLateral, stuntCam.DeslocamentoVertical, 0f);
+                    Vector3 paraAlvo = pivot - posicao;
+                    if (paraAlvo.sqrMagnitude > .01f)
+                        rotacao = Quaternion.Slerp(rotacao, Quaternion.LookRotation(paraAlvo, Vector3.up), stuntCam.Peso * .65f);
+                }
+                escalaTempoStunt = PodeSlowMoSolo ? stuntCam.EscalaTempoSolo : 1f;
+            }
+            else
+            {
+                stuntCam.Resetar();
+                escalaTempoStunt = 1f;
+            }
+            AtualizarEscalaTempoSolo();
+
+            if (transicaoAerea.Ativa)
+            {
+                transicaoAerea.Avancar(Time.unscaledDeltaTime, menu.ReduzirMovimento || HarborGraphics.PerfilLeveDoLauncher);
+                if (transicaoAerea.Ativa)
+                {
+                    Vector3 tras = Vector3.ProjectOnPlane(rotacao * Vector3.back, Vector3.up);
+                    if (tras.sqrMagnitude < .001f) tras = Vector3.back;
+                    tras.Normalize();
+                    Vector3 aerea = pivot + tras * transicaoAerea.Afastamento + Vector3.up * transicaoAerea.Altura;
+                    posicao = Vector3.Lerp(posicao, aerea, Mathf.Clamp01(transicaoAerea.Altura / CostaTransicaoAerea.AltitudeInicial + .15f));
+                    Vector3 olhar = pivot - posicao;
+                    if (olhar.sqrMagnitude > .01f)
+                        rotacao = Quaternion.Slerp(rotacao, Quaternion.LookRotation(olhar, Vector3.up),
+                            Mathf.Clamp01(transicaoAerea.Inclinacao / 74f));
+                    fov = Mathf.Lerp(fov, DefaultFov + 10f, transicaoAerea.Desfoque * .5f);
+                    HarborAtmosphereFeature.SetObjectBlur(followCamera, transicaoAerea.Desfoque * .45f);
+                }
+            }
+        }
 
         private void LerTrajetoria(float dt, bool livre, float antecipacao)
         {

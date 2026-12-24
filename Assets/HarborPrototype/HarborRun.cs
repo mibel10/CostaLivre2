@@ -3141,6 +3141,13 @@ namespace CostaLivre
                 temporal = 0f;
             }
 #endif
+            if (!rede && TryObterOverrideBenchmarkVisual(out float horaBench, out bool chuvaBench))
+            {
+                hour = horaBench;
+                weather = HarborWeather.Conditions.At(horaBench);
+                if (chuvaBench) weather = weather.ComTemporalDaCampanha(1f);
+                temporal = 0f;
+            }
             float pista = rede ? naturalWet : weather.Wet;
             float temporalLocal = rede ? 0f : temporal;
             // Preservar a chuva de fundo antes de recortá-la pela posição da câmera.

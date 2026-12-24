@@ -25,7 +25,6 @@ namespace CostaLivre
 
         private readonly GameObject[] cenasCrimePool = new GameObject[2];
         private MaterialPropertyBlock blocoSujeiraVeiculo;
-        private static readonly int PropSujeiraPiso = Shader.PropertyToID("_SujeiraPiso");
         private float proximoEstaloMotor;
         private float proximoRangidoCaco;
         private float anguloOrbitaCinema;
@@ -211,7 +210,8 @@ namespace CostaLivre
             PerfilReverbAtual = regiao == 1 ? PerfilReverbUrbano.VerticeCorredor
                 : regiao == 4 ? PerfilReverbUrbano.SantaLuzPraia
                 : PerfilReverbUrbano.Interior;
-            GanhoRadioExternoAtual = CostaAudioMix.GanhoRadioExterno(car != null, portaAberta: false, 3.5f);
+            bool portaOuVidroAberto = car != null && (car.GlassMask != 0 || vehicleMotion?.Active == true);
+            GanhoRadioExternoAtual = CostaAudioMix.GanhoRadioExterno(car != null, portaAberta: portaOuVidroAberto, 3.5f);
 
             // Vida Noturna & Cultura de Rua
             float hora = InteriorHour;
@@ -225,8 +225,9 @@ namespace CostaLivre
                     CostaBodyStats.AddRespect(jobs?.Account?.bodyStats, 1);
             }
 
-            // Eye adaptation suave em túneis/interiores
-            bool emTunelOuInterior = false;
+            // Eye adaptation suave em túneis/interiores/abrigos reais
+            bool emTunelOuInterior = exposicaoDeReferencia > 0.05f ||
+                (atmosphere != null && atmosphere.AbrigoDaChuva > 0.5f);
             EyeAdaptationEv = CostaFotografia.AdaptacaoOcularSuave(EyeAdaptationEv, emTunelOuInterior, dt);
 
             AtualizarTourBenchmarkVisual(kb);
@@ -234,17 +235,32 @@ namespace CostaLivre
 
         private void AplicarSujeiraNoVeiculo(CostaVehicle v)
         {
-            if (v?.Root == null || blocoSujeiraVeiculo == null) return;
-            var r = v.Root.GetComponentInChildren<Renderer>();
-            if (r == null) return;
-            r.GetPropertyBlock(blocoSujeiraVeiculo);
-            blocoSujeiraVeiculo.SetFloat(PropSujeiraPiso, desgasteCarroAtual.Sujeira);
-            r.SetPropertyBlock(blocoSujeiraVeiculo);
+            if (v == null) return;
+            v.AplicarSujeiraPiso(desgasteCarroAtual.Sujeira, blocoSujeiraVeiculo);
+        }
+
+        internal bool TryObterOverrideBenchmarkVisual(out float horaBench, out bool chuvaBench)
+        {
+            if (benchTourAtivo && benchEtapaAnterior >= 0 && benchEtapaAnterior < CenasBenchmark.Length)
+            {
+                var cena = CenasBenchmark[benchEtapaAnterior];
+                horaBench = cena.Hora;
+                chuvaBench = cena.Chuva;
+                return true;
+            }
+            horaBench = 0f;
+            chuvaBench = false;
+            return false;
         }
 
         internal void IniciarTourBenchmarkVisual()
         {
             if (benchTourAtivo || player == null) return;
+            if (session?.Online == true || session?.Hosting == true)
+            {
+                ShowWorldNotice(L("Visual Benchmark runs in solo mode only.", "Benchmark visual funciona apenas no modo solo."));
+                return;
+            }
             benchTourAtivo = true;
             benchTourInicio = Time.unscaledTime;
             benchEtapaAnterior = -1;

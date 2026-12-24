@@ -21,10 +21,36 @@ namespace CostaLivre
         private CostaTermicaFreio termicaFreio;
         private CostaBackfireEscapamento backfire;
         private CostaIgnicaoVeicular ignicao;
+        private Renderer[] renderersCarroceria;
+        private MaterialPropertyBlock blocoCosmetico;
+        private static readonly int PropSujeiraPiso = Shader.PropertyToID("_SujeiraPiso");
+        private float sujeiraAplicada = -1f;
 
+        internal float SujeiraAtual { get; private set; }
         internal float BrilhoDiscoFreio => termicaFreio.Brilho;
         internal float PulsoBackfire => backfire.Pulso;
         internal float IntensidadeFaroisIgnicao => ignicao.IntensidadeFarois;
+
+        // Aplica sujeira de piso com cache de renderers e MaterialPropertyBlock (zero-GC por quadro).
+        internal void AplicarSujeiraPiso(float sujeira, MaterialPropertyBlock blocoExterno = null)
+        {
+            float valor = float.IsNaN(sujeira) || float.IsInfinity(sujeira) ? 0f : Mathf.Clamp01(sujeira);
+            SujeiraAtual = valor;
+            if (sujeiraAplicada >= 0f && Mathf.Abs(valor - sujeiraAplicada) <= 0.005f)
+                return;
+            if (shell == null) return;
+            renderersCarroceria ??= shell.GetComponentsInChildren<Renderer>(true);
+            var bloco = blocoExterno ?? (blocoCosmetico ??= new MaterialPropertyBlock());
+            for (int i = 0; i < renderersCarroceria.Length; i++)
+            {
+                var r = renderersCarroceria[i];
+                if (r == null) continue;
+                r.GetPropertyBlock(bloco);
+                bloco.SetFloat(PropSujeiraPiso, valor);
+                r.SetPropertyBlock(bloco);
+            }
+            sujeiraAplicada = valor;
+        }
 
         // Leitura segura do curso individual da mola para detalhes visuais sem alterar a física.
         internal float CursoDaMola(int i) => (uint)i < (uint)suspensao.Length ? suspensao[i].Apoio : 0f;
@@ -61,6 +87,20 @@ namespace CostaLivre
             termicaFreio.Resetar();
             backfire.Resetar();
             ignicao.Resetar();
+            SujeiraAtual = 0f;
+            sujeiraAplicada = -1f;
+            if (renderersCarroceria != null)
+            {
+                var bloco = blocoCosmetico ??= new MaterialPropertyBlock();
+                for (int i = 0; i < renderersCarroceria.Length; i++)
+                {
+                    var r = renderersCarroceria[i];
+                    if (r == null) continue;
+                    r.GetPropertyBlock(bloco);
+                    bloco.SetFloat(PropSujeiraPiso, 0f);
+                    r.SetPropertyBlock(bloco);
+                }
+            }
             shell.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             System.Array.Clear(suspensao, 0, suspensao.Length);
             System.Array.Clear(decliveDoPiso, 0, decliveDoPiso.Length);

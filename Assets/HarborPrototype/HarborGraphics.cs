@@ -86,7 +86,7 @@ namespace CostaLivre
         private SplitToning tonsDaCosta;
         private bool ultimoReduzirClaroes;
         private Vignette weatherVignette;
-        private float haloDoClima, vinhetaDoClima, pesoDaLente;
+        private float haloDoClima, vinhetaDoClima, pesoDaLente, adaptacaoOcularEv;
         private bool divididoNaLente;
         private MotionBlur motionBlur;
         private readonly bool janelaModerna, gpuDeHardware;
@@ -957,6 +957,8 @@ namespace CostaLivre
                     Mathf.Lerp(estilo.Saturacao, paleta.Saturacao, 0.25f),
                     Mathf.Lerp(estilo.Temperatura, paleta.Temperatura, 0.25f), estilo.Matiz);
             }
+            bool altaVolumetria = !Application.isMobilePlatform && !Extreme && Preset >= 2 && PressaoGrafica < 2;
+            HarborAtmosphereFeature.AtualizarVolumetria(hour.Value, weather.Rain, weather.Mist, altaVolumetria);
             weatherColor.contrast.Override(estilo.Contraste);
             weatherColor.saturation.Override(estilo.Saturacao);
             weatherColor.colorFilter.Override(Color.white);
@@ -1002,7 +1004,16 @@ namespace CostaLivre
             float baseEv = CostaFotografia.Exposicao(weatherColor.postExposure.value,
                 target, Time.unscaledDeltaTime, cena);
             if (!Extreme && !cena)
-                baseEv = CostaFotografia.AdaptacaoOcularSuave(baseEv, exposure > 0.01f, Time.unscaledDeltaTime);
+            {
+                // Mantém o alvo de Exposicao (inclusive negativo) e soma adaptação ocular suave em interiores/túneis.
+                adaptacaoOcularEv = CostaFotografia.AdaptacaoOcularSuave(adaptacaoOcularEv,
+                    exposure > 0.05f, Time.unscaledDeltaTime);
+                baseEv = Mathf.Clamp(baseEv + adaptacaoOcularEv * 0.25f, -0.24f, 0.26f);
+            }
+            else
+            {
+                adaptacaoOcularEv = 0f;
+            }
             weatherColor.postExposure.Override(baseEv);
         }
 

@@ -27,7 +27,7 @@ namespace CostaLivre
                 etapa.wantedStars = destino switch
                 {
                     "calado" or "delivery" => 2,
-                    "antutu" or "ponte" => 3,
+                    "vertice" or "antutu" or "ponte" => 3,
                     "regional" or "marina" => 4,
                     _ => 0
                 };
@@ -248,7 +248,7 @@ namespace CostaLivre
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
                     Via(4, "desvio_oeste", 3, "Blackout: use either parallel lane", "Apagão: passe por uma das vias laterais", "desvio_leste"),
-                    Levar(4, "antutu", "Bring the vault to Vértice", "Leve o cofre a Vértice"), Fuga(3)),
+                    Levar(4, "vertice", "Bring the vault to Vértice", "Leve o cofre a Vértice"), Fuga(3)),
                 Capitulo(9, "press", "Friend or Foe", "Amigo ou Inimigo", "Lia",
                     "Only our crew knew the detour. Find out who called Varela.", "Só a equipe sabia do desvio. Descubra quem ligou pro Varela.",
                     Loot("station", "Collect the call log", "Recolha o registro de chamadas"),

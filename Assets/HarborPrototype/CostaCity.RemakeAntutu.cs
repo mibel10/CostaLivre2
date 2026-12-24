@@ -34,11 +34,11 @@ namespace CostaLivre
                 Footprints.Add(torre.Pegada(z));
                 art.Box(torre.Nome + " · embasamento em pedra", centro + Vector3.up * 1.86f,
                     new(torre.L,3.72f,torre.P), CostaVerticeRemake.Pedra, true, "Concrete", new(4,2), macico: true);
-                art.DetalharPortariaAntutu(torre,centro,i);
+                art.DetalharPortariaVertice(torre,centro,i);
                 if (fatia.Exhausted) { yield return .14f * i + .042f; fatia.BeginFrame(); }
                 for (int corpo = 0; corpo < torre.Corpos.Length; corpo++)
                 {
-                    art.MontarVidroAntutu(torre.Nome,centro,torre.Corpos[corpo],i,leve);
+                    art.MontarVidroVertice(torre.Nome,centro,torre.Corpos[corpo],i,leve);
                     if (fatia.Exhausted) { yield return .14f * i + .078f + .036f * corpo; fatia.BeginFrame(); }
                 }
             }
@@ -126,7 +126,7 @@ namespace CostaLivre
             art.Box("Pátio do Brasil · Marco do Circuito",pedestal,new(1.54f,.80f,1.54f),
                 CostaVerticeRemake.Pedra,true);
             var monumento = pedestal + Vector3.up * .40f;
-            art.MarcoDeAntutu(monumento);
+            art.MarcoDeVertice(monumento);
             var placa = pedestal + new Vector3(0,.06f,.787f);
             art.BatchDecoration(placa,new(1.26f,.21f,.06f),CostaVerticeRemake.Estrutura);
             art.Sign("MARCO DO CIRCUITO",placa + Vector3.forward*.034f,.075f,LinenSign,180f);
@@ -285,7 +285,7 @@ namespace CostaLivre
 
     internal sealed partial class HarborBlockout
     {
-        private void ColisaoAntutu(string nome,Vector3 centro,Vector3 tamanho)
+        private void ColisaoVertice(string nome,Vector3 centro,Vector3 tamanho)
         {
             var bloco = new GameObject(nome);
             bloco.transform.SetParent(root,false);
@@ -295,12 +295,12 @@ namespace CostaLivre
             volumesFixos?.Add(caixa);
         }
 
-        internal void MontarVidroAntutu(string nome, Vector3 centro,CostaVerticeRemake.Corpo corpo,
+        internal void MontarVidroVertice(string nome, Vector3 centro,CostaVerticeRemake.Corpo corpo,
             int modelo,bool leve)
         {
             var paineis = CostaVerticeRemake.Paineis(corpo,modelo,leve);
             var caixa = corpo.CaixaInterna();
-            ColisaoAntutu(nome+" · corpo sólido",centro+caixa.center,caixa.size);
+            ColisaoVertice(nome+" · corpo sólido",centro+caixa.center,caixa.size);
             for (int i=0;i<paineis.Length;i++)
             {
                 var lote=paineis[i];
@@ -319,7 +319,7 @@ namespace CostaLivre
             }
         }
 
-        internal void DetalharPortariaAntutu(CostaVerticeRemake.Torre torre,Vector3 centro,int modelo)
+        internal void DetalharPortariaVertice(CostaVerticeRemake.Torre torre,Vector3 centro,int modelo)
         {
             // Só decoração e sombra de marquise, sem portas anunciadas como
             // interativas. A galeria central é inteiramente atravessável.
@@ -342,7 +342,7 @@ namespace CostaLivre
             }
         }
 
-        internal void MarcoDeAntutu(Vector3 pos)
+        internal void MarcoDeVertice(Vector3 pos)
         {
             // Escultura estática de três fitas. Uma só malha no lote urbano,
             // fora do eixo livre, apoiada no pedestal sólido.

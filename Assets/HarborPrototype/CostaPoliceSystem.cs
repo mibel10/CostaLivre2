@@ -414,6 +414,15 @@ namespace CostaLivre
             }
         }
 
+        internal bool EhElite(Collider hit)
+        {
+            if (hit == null) return false;
+            for (int i = 0; i < officers.Length; i++)
+                if (officers[i].Hitbox == hit)
+                    return officers[i].Elite;
+            return false;
+        }
+
         internal bool TryHit(Collider hit, int damage, out bool kill) =>
             TryHitComImpulso(hit, damage, Vector3.back * 4f, out kill);
 

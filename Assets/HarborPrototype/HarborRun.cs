@@ -7147,15 +7147,20 @@ namespace CostaLivre
             }
             if (armoredTruck?.TryDamageRear(hit.point, damage, effects) == true)
                 return;
-            if (HitGuard(hit.collider, damage))
+            if (HitGuard(hit.collider, damage, hit.point))
                 return;
             CostaNpcReactions npc = hit.collider != null ? hit.collider.GetComponentInParent<CostaNpcReactions>() : null;
             if (npc != null && npc.Alive)
             {
-                Vector3 impulse = (hit.point - player.transform.position).normalized * (arsenal.KnifeEquipped ? 4.5f : 7.5f);
+                var (multZona, reacaoZona) = AvaliarZonaPorHit(hit.point, npc.transform.position, comColete: false);
+                int danoFinal = Mathf.Max(1, Mathf.RoundToInt(damage * multZona));
+                float forcaImpulso = arsenal.KnifeEquipped ? 4.5f : reacaoZona == ReacaoAcerto.MancarPerna ? 9.5f : 7.5f;
+                Vector3 impulse = (hit.point - player.transform.position).normalized * forcaImpulso;
                 bool wasAlive = npc.Alive;
 
-                npc.TakeHit(damage, hit.point, hit.normal, impulse);
+                npc.TakeHit(danoFinal, hit.point, hit.normal, impulse);
+                if (reacaoZona == ReacaoAcerto.CriticoCabeca)
+                    haptics?.Play(CostaHaptics.Cue.CaliberHeavy, 0.35f);
                 CostaBodyStats.AddShooting(jobs?.Account?.bodyStats, 1);
                 RegisterCombatHit(wasAlive && !npc.Alive);
                 livingWorld?.AlertDanger(hit.point, 18f);
@@ -7214,24 +7219,32 @@ namespace CostaLivre
             }
         }
 
-        private bool HitGuard(Collider hit, int damage)
+        private bool HitGuard(Collider hit, int damage, Vector3 hitPoint)
         {
-            if (!session.Online && encounter.Hit(hit, damage, out bool contractKill))
+            if (hit == null) return false;
+            bool comColete = policeSystem?.EhElite(hit) == true;
+            var (multZona, reacaoZona) = AvaliarZonaPorHit(hitPoint, hit.transform.position, comColete);
+            int danoFinal = Mathf.Max(1, Mathf.RoundToInt(damage * multZona));
+            if (reacaoZona == ReacaoAcerto.ImpactoColete)
+                effects?.PlayAt(Cue.MetalHit, hitPoint, 0.28f);
+            else if (reacaoZona == ReacaoAcerto.CriticoCabeca)
+                haptics?.Play(CostaHaptics.Cue.CaliberHeavy, 0.35f);
+            if (!session.Online && encounter.Hit(hit, danoFinal, out bool contractKill))
             {
                 RegisterCombatHit(contractKill);
                 return true;
             }
-            if (campaignRunner != null && campaignRunner.TryHit(hit, damage, out bool campaignKill))
+            if (campaignRunner != null && campaignRunner.TryHit(hit, danoFinal, out bool campaignKill))
             {
                 RegisterCombatHit(campaignKill);
                 return true;
             }
-            if (policeSystem != null && policeSystem.TryHit(hit, damage, player.transform.position, out bool policeKill))
+            if (policeSystem != null && policeSystem.TryHit(hit, danoFinal, player.transform.position, out bool policeKill))
             {
                 arsenal.ShowHit(policeKill, comReacao: false);
                 return true;
             }
-            if (hostages != null && hostages.TryHit(hit, damage, player.transform.position, ShowWorldNotice, () => StartPursuit(0.25f, combat: true),
+            if (hostages != null && hostages.TryHit(hit, danoFinal, player.transform.position, ShowWorldNotice, () => StartPursuit(0.25f, combat: true),
                 out bool hostageKill))
             {
                 arsenal.ShowHit(hostageKill, comReacao: false);

@@ -588,6 +588,7 @@ namespace CostaLivre
             internal float RespawnProtection;
             internal readonly int[] UsedRounds = new int[HarborArsenal.WeaponNames.Length];
             internal readonly float[] ReloadEnds = new float[HarborArsenal.WeaponNames.Length];
+            internal readonly float[] ReloadDurations = new float[HarborArsenal.WeaponNames.Length];
             internal readonly CostaBag Bag = new();
             internal readonly PlayerSnapshot Snapshot = new();
             internal (ReservaDeVetor<Avatar> jogadores, ReservaDeVetor<Vehicle> carros, ReservaDeVetor<int> ids) ReservaFatia;
@@ -2500,8 +2501,10 @@ namespace CostaLivre
                 if (PodeRecarregar(heldWeapon))
                 {
                     ConcluirRecarga(peer, heldWeapon, now);
+                    float duracaoRecarga = peer.ReloadDurations[heldWeapon] > 0f
+                        ? peer.ReloadDurations[heldWeapon] : HarborArsenal.ShotRules(heldWeapon).reload;
                     peer.Pose.reloadProgress = CostaTempoRecarga.Progresso(
-                        peer.ReloadEnds[heldWeapon], now, HarborArsenal.ShotRules(heldWeapon).reload);
+                        peer.ReloadEnds[heldWeapon], now, duracaoRecarga);
                 }
                 else
                     peer.Pose.reloadProgress = -1f;
@@ -3200,7 +3203,12 @@ namespace CostaLivre
                     {
                         ConcluirRecarga(peer, msg.index, now);
                         if (peer.UsedRounds[msg.index] > 0)
-                            CostaTempoRecarga.Iniciar(ref peer.ReloadEnds[msg.index], now, HarborArsenal.ShotRules(msg.index).reload);
+                        {
+                            var rules = HarborArsenal.ShotRules(msg.index);
+                            float duracao = rules.reload * (peer.UsedRounds[msg.index] < rules.magazine ? 0.72f : 1f);
+                            if (CostaTempoRecarga.Iniciar(ref peer.ReloadEnds[msg.index], now, duracao))
+                                peer.ReloadDurations[msg.index] = duracao;
+                        }
                     }
                     break;
                 case "arrest":

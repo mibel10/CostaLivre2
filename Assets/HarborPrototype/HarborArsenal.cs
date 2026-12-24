@@ -345,7 +345,8 @@ namespace CostaLivre
         {
             if (!onlineWeapons.HasValue && HasFirearm && Current.Loaded < Current.Capacity)
             {
-                float duracao = Current.ReloadTime / Mathf.Max(.05f, ReloadSpeed);
+                float fatorTatico = Current.Loaded > 0 ? 0.72f : 1f;
+                float duracao = (Current.ReloadTime * fatorTatico) / Mathf.Max(.05f, ReloadSpeed);
                 if (CostaTempoRecarga.Iniciar(ref reloadedAt, Time.time, duracao))
                     duracaoDaRecarga = duracao;
             }

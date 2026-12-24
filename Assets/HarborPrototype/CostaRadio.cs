@@ -51,6 +51,12 @@ namespace CostaLivre
             desfechoAnunciado = null;
         }
 
+        internal void PublicarMancheteMemoria(string manchete)
+        {
+            if (!string.IsNullOrWhiteSpace(manchete))
+                CurrentTicker = manchete;
+        }
+
         internal CostaRadio(Transform parent)
         {
             var go = new GameObject("Santa Luz Radio");

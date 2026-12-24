@@ -410,5 +410,17 @@ namespace CostaLivre
             noticePt = pt;
             messageUntil = Time.time + 4.8f;
         }
+
+        private readonly CostaMemoriaCidade memoriaCidade = new();
+        internal CostaMemoriaCidade MemoriaCidade => memoriaCidade;
+
+        internal void InterditarTemporariamente(int siteIndex, string bairro, string descricaoCarro)
+        {
+            if ((uint)siteIndex < (uint)Sites.Length)
+                memoriaCidade.RegistrarCrime(siteIndex, bairro, descricaoCarro, Time.time, lojaAssaltada: true);
+        }
+
+        internal bool EstaInterditada(int siteIndex) =>
+            (uint)siteIndex < (uint)Sites.Length && memoriaCidade.LojaEstaInterditada(siteIndex, Time.time);
     }
 }

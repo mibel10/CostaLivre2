@@ -154,3 +154,50 @@ camA.AlternarModoCinema(true);
 Assert(!camA.ModoCinemaAtivo, "reduzir movimento bloqueia camera cinema");
 
 Console.WriteLine("Gta6AaaaSmokeTests Lote 3: PASS");
+
+// 16. Direção de Arte URP Tropical & Eye Adaptation
+var pDia = CostaArteUrpTropical.Para(12f, 0f, 4);
+var pNoite = CostaArteUrpTropical.Para(22f, 0.9f, 2);
+Assert(pNoite.ReflexoMolhado > pDia.ReflexoMolhado && pNoite.Bloom > pDia.Bloom, "noite chuvosa eleva reflexo molhado e bloom");
+float ev = CostaArteUrpTropical.AdaptacaoOcular(0f, true, 0.2f);
+Assert(ev > 0f && ev < 0.35f, "eye adaptation suave entrando em tunel");
+
+// 17. Combate & Balística Tátil
+var cabeca = CostaBalisticaTatil.AvaliarAcerto(ZonaAcerto.Cabeca, true);
+var colete = CostaBalisticaTatil.AvaliarAcerto(ZonaAcerto.Tronco, true);
+var perna = CostaBalisticaTatil.AvaliarAcerto(ZonaAcerto.Perna, false);
+Assert(cabeca.Reacao == ReacaoAcerto.Fatal && cabeca.MultiplicadorDano > 2f, "tiro na cabeca fatal");
+Assert(colete.Reacao == ReacaoAcerto.RecuoColete && colete.MultiplicadorDano < 1f, "colete absorve impacto");
+Assert(perna.Reacao == ReacaoAcerto.Mancar, "tiro na perna faz mancar");
+Assert(CostaBalisticaTatil.RespostaMaterial(MaterialImpacto.MetalRicochete).Ricochete, "metal gera ricochete");
+Assert(CostaBalisticaTatil.MultiplicadorRecarga(1) < CostaBalisticaTatil.MultiplicadorRecarga(0), "recarga tatica mais rapida");
+
+// 18. HUD Dinâmico + Minimapa 3D (Zero Smartphone)
+Assert(!CostaHudDinamico.SmartphoneAtivo, "smartphone removido completamente");
+var hud = new CostaHudDinamico();
+hud.Atualizar(false, 0.25f);
+Assert(hud.MinimapaVisivel && hud.OpacidadeBarras == 1f, "minimapa sempre visivel e barras iniciam cheias");
+for (int i = 0; i < 25; i++) hud.Atualizar(false, 0.25f);
+Assert(hud.OpacidadeBarras < 0.05f && hud.MinimapaVisivel, "barras recolhem apos 5s mantendo minimapa");
+hud.SempreVisivel = true;
+hud.Atualizar(false, 0.25f);
+Assert(hud.OpacidadeBarras == 1f, "toggle SempreVisivel mantem barras");
+Assert(CostaHudDinamico.InclinacaoMinimapa3D(30f) > 25f && CostaHudDinamico.IndicadorAltura(4f) == 1 && CostaHudDinamico.IndicadorAltura(-4f) == -1, "minimapa 3D e seta de altura");
+
+// 19. Memória & Consequências na Cidade
+var mem = new CostaMemoriaCidade();
+mem.RegistrarCrime(3, "Costa Rosa", "cupê vermelho", 100f, lojaAssaltada: true);
+Assert(mem.LojaEstaInterditada(3, 200f), "loja interditada dentro do ciclo");
+Assert(mem.UltimaManchete(200f, true).Contains("Costa Rosa"), "manchete cita bairro");
+Assert(!mem.LojaEstaInterditada(3, 1300f) && mem.ReabertaComSegurancaExtra(3, 1300f), "loja reabre com seguranca extra apos 1 ciclo");
+
+// 20. Haptics Ricos & Benchmark Visual
+Assert(CostaHapticsRicos.Perfil(PerfilHapticoAaaa.CalibrePesado, false).Duracao == 0f, "respeita vibracao desligada");
+Assert(CostaHapticsRicos.Perfil(PerfilHapticoAaaa.CalibrePesado, true).BaixaFreq > CostaHapticsRicos.Perfil(PerfilHapticoAaaa.CacoVidro, true).BaixaFreq, "calibre pesado mais grave que caco");
+var bench = new CostaBenchmarkVisual();
+bench.Iniciar();
+int etapas = 0;
+while (bench.AvancarEtapa(out _)) etapas++;
+Assert(etapas == CostaBenchmarkVisual.TotalEtapas - 1 && !bench.Ativo, "benchmark percorre etapas e finaliza");
+
+Console.WriteLine("Gta6AaaaSmokeTests Lote 4: PASS");

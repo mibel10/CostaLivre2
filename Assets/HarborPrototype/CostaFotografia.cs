@@ -362,5 +362,14 @@ namespace CostaLivre
             // A exposição simulada nunca ultrapassa uma fração do quadro.
             return Math.Clamp(percent, 0, 100) * (fps <= 33 ? .0036f : .0048f);
         }
+
+        internal static float AdaptacaoOcularSuave(float atualEv, bool interiorOuTunel, float delta)
+        {
+            float atual = float.IsFinite(atualEv) ? Math.Clamp(atualEv, -.6f, .8f) : 0f;
+            float alvo = interiorOuTunel ? .32f : 0f;
+            if (!float.IsFinite(delta) || delta <= 0f) return atual;
+            float taxa = interiorOuTunel ? 2.2f : 5.5f;
+            return atual + (alvo - atual) * (1f - MathF.Exp(-taxa * Math.Min(delta, .20f)));
+        }
     }
 }

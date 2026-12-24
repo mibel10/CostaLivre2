@@ -2270,6 +2270,14 @@ namespace CostaLivre
             if (mostrarDiagnostico)
                 Text(new Rect(x + 296, y + (MenuSimplificado ? 112 : 278), 292, 42),
                     L("Unity MiB · DC: draw calls", "MiB da Unity · DC: draw calls"), label, Grey);
+            string rotBenchVis = benchmarkVisual.Ativo
+                ? L("Visual Benchmark · Stop", "Benchmark visual · Parar")
+                : L("Visual Benchmark", "Benchmark visual");
+            if (MenuButton(new Rect(x + 296, y + (MenuSimplificado ? 112 : 326), 285, 34), rotBenchVis, benchmarkVisual.Ativo))
+            {
+                if (benchmarkVisual.Ativo) benchmarkVisual.Cancelar();
+                else benchmarkVisual.Iniciar();
+            }
             string comparacao=benchmark.ComparacaoDasMedicoes(Portuguese);
             if (MenuSimplificado)
             {
@@ -2301,6 +2309,9 @@ namespace CostaLivre
             if(comparacao.Length>0)
                 Text(new Rect(x+12,y+247,564,20),comparacao,label,Grey);
         }
+
+        private CostaBenchmarkVisual benchmarkVisual;
+        internal bool HudSempreVisivel => PlayerPrefs.GetInt("CostaHudSempreVisivel", 0) != 0;
 
         // Painel vertical do OrlaGram 2.0 integrado ao menu/diário (sem moldura de smartphone).
         internal void DesenharPainelOrlaGram(Rect area, CostaOrlaGram feed, CostaOrlaGramSave save)
@@ -2626,6 +2637,15 @@ namespace CostaLivre
             Text(new Rect(x+481,hudY+165,107,34),
                 radar==1?L("Details","Detalhes"):radar==2?L("More area","Mais área"):L("By speed","Por velocidade"),
                 label,Grey);
+            bool sempre = HudSempreVisivel;
+            if (MenuButton(new Rect(x, hudY + 207, 290, 34),
+                sempre ? L("Dynamic HUD · Always On", "HUD dinâmico · Sempre visível")
+                       : L("Dynamic HUD · Auto-hide", "HUD dinâmico · Recolher"),
+                sempre))
+            {
+                PlayerPrefs.SetInt("CostaHudSempreVisivel", sempre ? 0 : 1);
+                PlayerPrefs.Save();
+            }
         }
 
         private void DesenharHudFixo(float x, float y)

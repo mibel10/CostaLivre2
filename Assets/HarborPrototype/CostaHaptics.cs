@@ -6,11 +6,11 @@ namespace CostaLivre
 {
     internal sealed class CostaHaptics
     {
-        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact, Shot, DriveKick, RoughRoad, Abs }
+        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact, Shot, DriveKick, RoughRoad, Abs, GearShift, CaliberHeavy, CobbleRoad, GlassCrunch }
 
-        private const int CueCount = (int)Cue.Abs + 1;
+        private const int CueCount = (int)Cue.GlassCrunch + 1;
         private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f, CostaSlide.Duration,
-            .13f, .16f, .19f, .33f, .10f, .18f, .08f, .09f };
+            .13f, .16f, .19f, .33f, .10f, .18f, .08f, .09f, .07f, .14f, .06f, .08f };
         private readonly Pulse[] pulses = new Pulse[CueCount];
         private Gamepad device;
         private float nextBeat, proximoImpacto, ladoDoImpacto;

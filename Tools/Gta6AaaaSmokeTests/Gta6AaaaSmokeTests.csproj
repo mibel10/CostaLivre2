@@ -10,5 +10,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaTaticaGta6.cs" Link="CostaTaticaGta6.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaMundoVivoGta6.cs" Link="CostaMundoVivoGta6.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPolimentoAaaaCore.cs" Link="CostaPolimentoAaaaCore.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPolimentoAaaaFinal.cs" Link="CostaPolimentoAaaaFinal.cs" />
   </ItemGroup>
 </Project>

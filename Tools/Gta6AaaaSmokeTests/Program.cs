@@ -249,4 +249,35 @@ for (int i = 0; i < 10; i++) camInt.Atualizar(false, true, false, 0.1f);
 Assert(camInt.ModoCinemaAtivo && camInt.PesoOverShoulder > 0.8f, "camera cinema e over-the-shoulder ativos");
 Assert(camInt.ProcessarInputCamera(true) && !camInt.ModoCinemaAtivo, "analogico/mouse cede controle");
 
+// Volumetria atmosférica (PC/Xbox alto vs reduzido/mobile)
+var vol = new CostaVolumetriaAtmosferica();
+vol.Atualizar(17.5f, 0f, 0.2f, altaQualidade: true);
+Assert(vol.IntensidadeRaiosSol > 0f, "volumetria ativa no crepusculo em alta qualidade");
+vol.Atualizar(22f, 0.6f, 0.4f, altaQualidade: true);
+Assert(vol.DensidadeConesNoturnos > 0f, "cones noturnos ativos em alta qualidade");
+vol.Atualizar(17.5f, 0f, 0.2f, altaQualidade: false);
+Assert(vol.IntensidadeRaiosSol == 0f && vol.DensidadeConesNoturnos == 0f, "volumetria zerada em perfil reduzido/mobile");
+
+// Estágios de fumaça e avaria visual
+Assert(CostaAvariaVisual.EstagioDeFumaca(1f) == 0 && CostaAvariaVisual.EstagioDeFumaca(0.6f) == 1 &&
+    CostaAvariaVisual.EstagioDeFumaca(0.4f) == 2 && CostaAvariaVisual.EstagioDeFumaca(0.2f) == 3 &&
+    CostaAvariaVisual.EstagioDeFumaca(0.05f) == 4 && CostaAvariaVisual.EstagioDeFumaca(float.NaN) == 0,
+    "estagios de fumaca coerentes e NaN-safe");
+
+// Inclinação 3D do minimapa proporcional à velocidade real
+Assert(CostaRadar.Inclinacao3D(0f) == 0f && CostaRadar.Inclinacao3D(30f) > CostaRadar.Inclinacao3D(10f) &&
+    CostaRadar.Inclinacao3D(float.NaN) == 0f, "inclinacao 3D proporcional a velocidade");
+
+// Rolamento de queda física e amortecimento
+var rec = new CostaRecuperacaoFisica();
+Assert(rec.AvaliarQueda(3.5f) && rec.RolamentoAtivo && rec.FatorAmortecimentoQueda < 1f, "rolamento de queda media amortece dano");
+Assert(!rec.AvaliarQueda(1.0f), "queda curta nao aciona rolamento");
+
+// Jato de hidrante
+var jato = new CostaJatoHidrante();
+jato.Romper();
+Assert(jato.Ativo && jato.Pressao > 0f && CostaJatoHidrante.MolhaVeiculo(2f, jato.Pressao), "jato hidrante molha veiculo proximo");
+for (int i = 0; i < 100; i++) jato.Avancar(0.1f);
+Assert(!jato.Ativo && jato.Pressao == 0f, "jato hidrante encerra ao fim da duracao");
+
 Console.WriteLine("Gta6AaaaSmokeTests Integracoes: PASS");

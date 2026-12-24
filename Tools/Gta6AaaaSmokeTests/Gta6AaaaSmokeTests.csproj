@@ -11,5 +11,9 @@
     <Compile Include="../../Assets/HarborPrototype/CostaMundoVivoGta6.cs" Link="CostaMundoVivoGta6.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPolimentoAaaaCore.cs" Link="CostaPolimentoAaaaCore.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPolimentoAaaaFinal.cs" Link="CostaPolimentoAaaaFinal.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaAtmosferaAcustica.cs" Link="CostaAtmosferaAcustica.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaAvariaVisual.cs" Link="CostaAvariaVisual.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMecanicaVeicular.cs" Link="CostaMecanicaVeicular.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaRadar.cs" Link="CostaRadar.cs" />
   </ItemGroup>
 </Project>

@@ -189,6 +189,7 @@ namespace CostaLivre
                     pisoDir = Mathf.Clamp(hd.point.y - player.transform.position.y, -0.25f, 0.25f);
             }
             ikProtagonista.Atualizar(true, pisoEsq, pisoDir, curvatura, volante, alvoOlharYaw, pitch, dt);
+            if (playerBody != null) playerBody.AvancarRecuperacao(dt);
 
             // Desgaste & sujeira progressiva + estalos térmicos do motor
             if (car != null)

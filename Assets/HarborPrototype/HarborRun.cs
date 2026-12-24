@@ -6345,6 +6345,16 @@ namespace CostaLivre
                 if (replayHitThisShot) replayHits++;
                 replayHitThisShot = false;
             }
+            if (!Application.isMobilePlatform && arsenal.HasFirearm && arsenal.Slot != HarborArsenal.Knife &&
+                followCamera != null && effects != null)
+            {
+                Transform cam = followCamera.transform;
+                Vector3 direita = cam.right;
+                Vector3 frente = cam.forward;
+                Vector3 origemCapsula = cam.position + frente * 0.65f + direita * 0.18f - cam.up * 0.10f;
+                Vector3 bocaCano = cam.position + frente * 0.95f + direita * 0.14f - cam.up * 0.08f;
+                effects.EjetarCapsulaEFumaca(origemCapsula, direita, bocaCano, frente);
+            }
             if (!arsenal.HasFirearm || menu.GanhoVibracaoDisparo <= 0f)
                 return;
             float peso = arsenal.Slot switch { 1 => .92f, 4 => .85f, 3 => .66f, 2 => .37f, _ => .49f };

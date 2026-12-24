@@ -22,6 +22,7 @@ namespace CostaLivre
         private const string TextureKey = "CostaTextureQuality";
         private const string ScaleKey = "CostaRenderPercent";
         private const string FsrKey = "CostaFsr1Enabled";
+        private const string HdrpUpscalerKey = "CostaHdrpUpscaler";
         private const string AdaptiveKey = "CostaAdaptiveResolution";
         private const string DistanceKey = "CostaViewDistance";
         private const string PerfilCelularKey = "CostaPerfilVisualCelular";
@@ -31,6 +32,8 @@ namespace CostaLivre
         private static readonly int[] Scales = { 50, 70, 85, 95, 100 };
         private static readonly int[] Textures = { 0, 1, 2, 3, 3 };
         private static readonly int[] StreetLights = { 2, 4, 6, 8, 10 };
+        private static readonly int[] StreetLightsHdrp = { 6, 12, 18, 24, 32 };
+        private static readonly int[] StreetLightsHdrpRt = { 8, 16, 24, 32, 48 };
         private static readonly (int Distance, int Resolution, int Cascades)[] Shadows =
         {
             (0, 512, 1), (26, 512, 1), (48, 1024, 2), (72, 2048, 2), (130, 4096, 4)
@@ -120,6 +123,7 @@ namespace CostaLivre
         private VolumeFeatureMode featureMode;
         private enum VolumeFeatureMode { Off, Desktop }
         private UniversalRenderPipelineAsset pipeline;
+        private CostaHdrpRayTracing hdrpRayTracing;
         private CostaOclusaoPipelines oclusao;
         private double? saveAt;
         private bool canMeasureGpu;
@@ -195,7 +199,7 @@ namespace CostaLivre
         internal int OclusaoAtiva => CostaLuzDetalhe.OclusaoDaRua(OclusaoPedida, OclusaoDisponivel,
             Extreme || PerfilLeveDoLauncher, Mathf.Min(Preset, VisualTier), GpuTierAtivo,
             MemoriaPressionada, CostaOclusaoPipelines.CameraValida(camera, camera) && vistaSecundaria == null);
-        internal bool SombrasDePoste => pipeline != null && pipeline.supportsAdditionalLightShadows &&
+        internal bool SombrasDePoste => (HdrpAtivo || (pipeline != null && pipeline.supportsAdditionalLightShadows)) &&
             !Extreme && Preset >= 3 && ShadowQuality >= 3 && GpuTierAtivo < 2;
         internal int TextureQuality { get; private set; }
         internal int ResolutionPercent { get; private set; }
@@ -217,6 +221,8 @@ namespace CostaLivre
             camera.targetTexture == null && !camera.stereoEnabled;
         internal bool FsrEnabled { get; private set; }
         internal bool FsrSupported => pipeline != null && !Extreme && SystemInfo.graphicsShaderLevel >= 45;
+        internal bool HdrpAtivo => GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.HighDefinition.HDRenderPipelineAsset;
+        internal CostaHdrpRayTracing.HdrpUpscalerMode HdrpUpscaler { get; private set; }
         internal bool RayTracingEnabled { get; private set; }
         internal bool PathTracingEnabled { get; private set; }
         internal bool RayTracingSupported => SystemInfo.supportsRayTracing;
@@ -234,8 +240,14 @@ namespace CostaLivre
         {
             get
             {
-                int quality = StreetLights[VisualTier];
                 int gpuTier = GpuTierAtivo;
+                if (HdrpAtivo)
+                {
+                    if (RayTracingEnabled && RayTracingSupported)
+                        return Mathf.Max(8, StreetLightsHdrpRt[VisualTier] - gpuTier * 4);
+                    return Mathf.Max(4, StreetLightsHdrp[VisualTier] - gpuTier * 2);
+                }
+                int quality = StreetLights[VisualTier];
                 // Preserve the two nearest functional egress/road lights. Extra point
                 // lights are the first things to go under phone GPU pressure.
                 if (Application.isMobilePlatform)
@@ -325,8 +337,11 @@ namespace CostaLivre
             desfoquePersonalizado = PlayerPrefs.HasKey(MotionBlurKey);
             MotionBlurPercent = Mathf.Clamp(PlayerPrefs.GetInt(MotionBlurKey), 0, 100);
             FsrEnabled = PlayerPrefs.GetInt(FsrKey, 0) != 0;
+            HdrpUpscaler = (CostaHdrpRayTracing.HdrpUpscalerMode)Mathf.Clamp(
+                PlayerPrefs.GetInt(HdrpUpscalerKey, (int)CostaHdrpRayTracing.HdrpUpscalerMode.STP),
+                0, (int)CostaHdrpRayTracing.HdrpUpscalerMode.FSR2);
             RayTracingEnabled = PlayerPrefs.GetInt("CostaRayTracing", 1) != 0;
-            PathTracingEnabled = PlayerPrefs.GetInt("CostaPathTracing", 1) != 0;
+            PathTracingEnabled = PlayerPrefs.GetInt("CostaPathTracing", 0) != 0;
             ApplyHdrpRayTracing();
             int adaptiveDefault = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && Preset == MaxPreset ? 0 : 1;
             AdaptiveResolution = PlayerPrefs.GetInt(AdaptiveKey, adaptiveDefault) != 0;
@@ -544,6 +559,20 @@ namespace CostaLivre
             QueueSave();
         }
 
+        internal void CycleHdrpUpscaler()
+        {
+            if (!HdrpAtivo)
+                return;
+            HdrpUpscaler = HdrpUpscaler switch
+            {
+                CostaHdrpRayTracing.HdrpUpscalerMode.Off => CostaHdrpRayTracing.HdrpUpscalerMode.STP,
+                CostaHdrpRayTracing.HdrpUpscalerMode.STP => CostaHdrpRayTracing.HdrpUpscalerMode.FSR2,
+                _ => CostaHdrpRayTracing.HdrpUpscalerMode.Off,
+            };
+            ApplyHdrpRayTracing();
+            QueueSave();
+        }
+
         internal void ToggleRayTracing()
         {
             if (!RayTracingSupported)
@@ -570,20 +599,20 @@ namespace CostaLivre
         {
             bool rtAtivo = RayTracingSupported && RayTracingEnabled;
             bool ptAtivo = rtAtivo && PathTracingEnabled;
+            if (HdrpAtivo)
+                hdrpRayTracing ??= new CostaHdrpRayTracing();
             daylight?.ConfigurarRayTracing(rtAtivo);
+            hdrpRayTracing?.Aplicar(camera, rtAtivo, ptAtivo, Preset >= MaxPreset, HdrpUpscaler);
             var volumes = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
             for (int i = 0; i < volumes.Length; i++)
             {
                 var v = volumes[i];
-                if (v == null || v.sharedProfile == null) continue;
+                if (v == null || v.sharedProfile == null || hdrpRayTracing?.OwnsVolume(v) == true) continue;
                 var profile = v.profile;
                 if (!profile.TryGet<UnityEngine.Rendering.HighDefinition.PathTracing>(out var pt))
-                {
-                    if (!ptAtivo) continue;
-                    pt = profile.Add<UnityEngine.Rendering.HighDefinition.PathTracing>(true);
-                }
+                    continue;
                 pt.enable.overrideState = true;
-                pt.enable.value = ptAtivo;
+                pt.enable.value = false;
             }
         }
 
@@ -1323,6 +1352,8 @@ namespace CostaLivre
         {
             CostaEntradasDaCamera.Liberar(camera);
             oclusao?.Restaurar();
+            hdrpRayTracing?.Release();
+            hdrpRayTracing = null;
             QualitySettings.lodBias = originalLodBias;
             QualitySettings.globalTextureMipmapLimit = originalMipLimit;
             QualitySettings.anisotropicFiltering = originalAnisotropic;
@@ -1468,6 +1499,7 @@ namespace CostaLivre
             PlayerPrefs.SetInt(TextureKey, TextureQuality);
             PlayerPrefs.SetInt(ScaleKey, ResolutionPercent);
             PlayerPrefs.SetInt(FsrKey, FsrEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(HdrpUpscalerKey, (int)HdrpUpscaler);
             PlayerPrefs.SetInt("CostaRayTracing", RayTracingEnabled ? 1 : 0);
             PlayerPrefs.SetInt("CostaPathTracing", PathTracingEnabled ? 1 : 0);
             PlayerPrefs.SetInt(AdaptiveKey, AdaptiveResolution ? 1 : 0);

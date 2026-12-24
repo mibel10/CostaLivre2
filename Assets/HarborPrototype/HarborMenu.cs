@@ -2117,6 +2117,20 @@ namespace CostaLivre
 
         private void BotaoFsr(Rect area, int foco)
         {
+            if (graphics.HdrpAtivo)
+            {
+                var mode = graphics.HdrpUpscaler;
+                string labelUpscaler = mode switch
+                {
+                    CostaHdrpRayTracing.HdrpUpscalerMode.STP => L("Upscaler · STP", "Upscaler · STP"),
+                    CostaHdrpRayTracing.HdrpUpscalerMode.FSR2 => L("Upscaler · FSR 2", "Upscaler · FSR 2"),
+                    CostaHdrpRayTracing.HdrpUpscalerMode.FSR3External => L("Upscaler · FSR 3", "Upscaler · FSR 3"),
+                    _ => L("Upscaler · Off", "Upscaler · Desligado"),
+                };
+                if (MenuButton(area, labelUpscaler, mode != CostaHdrpRayTracing.HdrpUpscalerMode.Off, true, foco))
+                    graphics.CycleHdrpUpscaler();
+                return;
+            }
             bool compatible = graphics.FsrSupported;
             string fsr = !compatible ? L("FSR 1.0 · Unavailable", "FSR 1.0 · Indisponível") :
                 !graphics.FsrEnabled ? L("FSR 1.0 · Off", "FSR 1.0 · Desligado") :

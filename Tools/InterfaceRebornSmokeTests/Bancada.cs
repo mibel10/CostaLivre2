@@ -24,7 +24,7 @@ namespace UnityEngine
         public static int height { get { LeiturasDeAltura++; return altura; } set => altura = value; }
         public static Rect safeArea = new(0, 0, width, altura);
     }
-    static class Time { public static int frameCount; public static float unscaledTime, unscaledDeltaTime = .016f; }
+    static class Time { public static int frameCount; public static float unscaledTime, unscaledDeltaTime = .016f; public static double unscaledTimeAsDouble => unscaledTime; }
     public record struct Vector2(float x, float y)
     {
         public static Vector2 zero => default;
@@ -34,6 +34,7 @@ namespace UnityEngine
         public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.x+b.x,a.y+b.y);
         public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x-b.x,a.y-b.y);
         public static Vector2 operator *(Vector2 a, float b) => new(a.x*b,a.y*b);
+        public static Vector2 operator /(Vector2 a, float b) => new(a.x/b,a.y/b);
     }
     public record struct Vector3(float x, float y, float z)
     {
@@ -44,6 +45,7 @@ namespace UnityEngine
         public Rect(Vector2 a,Vector2 b):this(a.x,a.y,b.x,b.y) {}
         public float xMin => x; public float xMax => x+width;
         public float yMin => y; public float yMax => y+height;
+        public Vector2 position => new(x, y);
         public Vector2 center => new(x+width/2,y+height/2);
         public bool Contains(Vector2 p) => p.x>=x && p.x<xMax && p.y>=y && p.y<yMax;
         public bool Overlaps(Rect r) => r.x<xMax && r.xMax>x && r.y<yMax && r.yMax>y;
@@ -87,7 +89,7 @@ namespace UnityEngine
     }
     enum ScaleMode { StretchToFill }
     enum FontStyle { Bold }
-    enum TextAnchor { MiddleCenter, MiddleLeft }
+    enum TextAnchor { MiddleCenter, MiddleLeft, MiddleRight }
     enum TextClipping { Clip }
     enum EventType { Layout, Repaint, MouseDown, MouseUp, MouseDrag, ScrollWheel, Used }
     class Event

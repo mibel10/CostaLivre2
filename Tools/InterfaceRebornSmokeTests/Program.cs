@@ -548,7 +548,10 @@ static class Jornada
             GUI.rotulos.Clear();
             painel.Draw(bolsa, saldo, false, null, null);
             int i = 0;
-            Ver(GUI.rotulos[++i] == $"{bolsa.Count} / {CostaBag.Capacity}  {CostaText.L("spaces","espaços")}   ·   {CostaText.Money(saldo)}",
+            string ocupacao = bolsa.Count == CostaBag.Capacity
+                ? CostaText.L("Backpack full", "Mochila cheia")
+                : $"{bolsa.Count} / {CostaBag.Capacity}  {CostaText.L("spaces","espaços")}";
+            Ver(GUI.rotulos[++i] == $"{ocupacao}   ·   {CostaText.Money(saldo)}",
                 "espaços e saldo da mochila");
             for (int id = 0; id < bolsa.Amounts.Length; id++)
             {

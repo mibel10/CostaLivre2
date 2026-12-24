@@ -31,6 +31,9 @@ namespace CostaLivre
         private float temperaturaMotor01;
         private float proximoAvaliarTuning;
         private int marchaHapticaAnterior;
+        private float vSeguradoPor;
+        private bool vAlternouCinema;
+        private bool vToqueCurtoPendente;
         private bool benchHookVinculado;
         private bool benchTourAtivo;
         private float benchTourInicio;
@@ -133,12 +136,33 @@ namespace CostaLivre
             }
 
             var kb = Keyboard.current;
-            if (kb?.vKey.wasPressedThisFrame == true && !inMenu && overlay == FieldOverlay.None)
+            if (kb != null && !inMenu && overlay == FieldOverlay.None)
             {
-                cameraCinemaAaaa.AlternarModoCinema(menu?.ReduzirMovimento == true);
-                ShowWorldNotice(cameraCinemaAaaa.ModoCinemaAtivo
-                    ? L("Cinematic camera ON (move to release)", "Câmera cinema LIGADA (mova para liberar)")
-                    : L("Cinematic camera OFF", "Câmera cinema DESLIGADA"));
+                if (kb.vKey.isPressed)
+                {
+                    vSeguradoPor += Time.unscaledDeltaTime;
+                    if (!vAlternouCinema && vSeguradoPor > 0.30f)
+                    {
+                        vAlternouCinema = true;
+                        cameraCinemaAaaa.AlternarModoCinema(menu?.ReduzirMovimento == true);
+                        ShowWorldNotice(cameraCinemaAaaa.ModoCinemaAtivo
+                            ? L("Cinematic camera ON (move to release)", "Câmera cinema LIGADA (mova para liberar)")
+                            : L("Cinematic camera OFF", "Câmera cinema DESLIGADA"));
+                    }
+                }
+                else
+                {
+                    if (vSeguradoPor > 0f && !vAlternouCinema)
+                        vToqueCurtoPendente = true;
+                    vSeguradoPor = 0f;
+                    vAlternouCinema = false;
+                }
+            }
+            else
+            {
+                vSeguradoPor = 0f;
+                vAlternouCinema = false;
+                vToqueCurtoPendente = false;
             }
             if (Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 4f)
                 cameraCinemaAaaa.ProcessarInputCamera(true);
@@ -311,6 +335,13 @@ namespace CostaLivre
             ShowWorldNotice(cancelado
                 ? L("Visual Benchmark cancelled — state restored.", "Benchmark visual cancelado — estado restaurado.")
                 : L("Visual Benchmark finished — state restored.", "Benchmark visual concluído — estado restaurado."));
+        }
+
+        internal bool TryConsumirToqueCurtoV()
+        {
+            if (!vToqueCurtoPendente) return false;
+            vToqueCurtoPendente = false;
+            return true;
         }
 
         private void LiberarPolimentoAaaa()

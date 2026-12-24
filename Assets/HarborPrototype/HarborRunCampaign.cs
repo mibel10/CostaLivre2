@@ -824,6 +824,7 @@ namespace CostaLivre
             string recompensa = Money(jobs.Credits - saldoAnterior);
             ShowWorldNotice(L($"Mission complete · {capitulo.Title} · +{recompensa}",
                 $"Missão concluída · {capitulo.Title} · +{recompensa}"));
+            ExibirCartaoMissaoConcluida(L("Mission complete", "Missão concluída"), $"{capitulo.Title} · +{recompensa}");
             cenaPendente = CampanhaAtual.Current(CampaignProgress);
         }
 

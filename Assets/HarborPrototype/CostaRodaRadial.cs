@@ -45,7 +45,8 @@ namespace CostaLivre
             direcaoAcumulada = Vector2.zero;
         }
 
-        internal bool Atualizar(float dt, Vector2 deltaPonteiro, int armaAtual)
+        internal bool Atualizar(float dt, Vector2 deltaPonteiro, int armaAtual,
+            Vector2 eixoControle = default, bool usandoControle = false)
         {
             float alvo = Aberta ? 1f : 0f;
             abertura = Mathf.MoveTowards(abertura, alvo, Mathf.Max(0f, dt) * 8.5f);
@@ -54,24 +55,36 @@ namespace CostaLivre
             if (Selecionada < 0)
                 Selecionada = armaAtual == HarborArsenal.Knife ? 2 : armaAtual > 0 ? 1 : 0;
 
-            direcaoAcumulada += deltaPonteiro;
-            if (direcaoAcumulada.magnitude > 90f)
-                direcaoAcumulada = direcaoAcumulada.normalized * 90f;
-
-            if (direcaoAcumulada.sqrMagnitude < 196f) return false;
-
             int nova;
-            if (Mathf.Abs(direcaoAcumulada.y) >= Mathf.Abs(direcaoAcumulada.x))
-                nova = direcaoAcumulada.y < 0f ? (int)Fatia.Pesada : (int)Fatia.Radio;
+            if (usandoControle)
+            {
+                if (eixoControle.sqrMagnitude < 0.20f) return false;
+                if (Mathf.Abs(eixoControle.y) >= Mathf.Abs(eixoControle.x))
+                    nova = eixoControle.y > 0f ? (int)Fatia.Pesada : (int)Fatia.Radio;
+                else
+                    nova = eixoControle.x < 0f ? (int)Fatia.Pistola : (int)Fatia.Faca;
+            }
             else
-                nova = direcaoAcumulada.x < 0f ? (int)Fatia.Pistola : (int)Fatia.Faca;
+            {
+                direcaoAcumulada += deltaPonteiro;
+                if (direcaoAcumulada.magnitude > 90f)
+                    direcaoAcumulada = direcaoAcumulada.normalized * 90f;
+
+                if (direcaoAcumulada.sqrMagnitude < 196f) return false;
+
+                if (Mathf.Abs(direcaoAcumulada.y) >= Mathf.Abs(direcaoAcumulada.x))
+                    nova = direcaoAcumulada.y < 0f ? (int)Fatia.Pesada : (int)Fatia.Radio;
+                else
+                    nova = direcaoAcumulada.x < 0f ? (int)Fatia.Pistola : (int)Fatia.Faca;
+            }
 
             if (nova == Selecionada) return false;
             Selecionada = nova;
             return true;
         }
 
-        internal void Desenhar(float w, float h, string radioAtual, bool armaPesadaPossuida, bool soloSlowMo)
+        internal void Desenhar(float w, float h, string radioAtual, bool armaPesadaPossuida, bool soloSlowMo,
+            bool usandoControle = false)
         {
             if (abertura <= .01f || Event.current.type != EventType.Repaint) return;
 
@@ -110,9 +123,13 @@ namespace CostaLivre
             DesenharCartao(cx, cy + raio * .85f, L("Radio +", "Rádio +"), string.IsNullOrEmpty(radioAtual) ? "]" : radioAtual, Selecionada == 3, true);
 
             estiloSub.normal.textColor = new Color(.92f, .94f, .97f, abertura * .85f);
-            string dica = soloSlowMo
-                ? L("Release Alt to confirm · Slow-mo", "Solte Alt para confirmar · Câmera lenta")
-                : L("Release Alt to confirm", "Solte Alt para confirmar");
+            string dica = usandoControle
+                ? (soloSlowMo
+                    ? L("Release LB to confirm · Slow-mo", "Solte LB para confirmar · Câmera lenta")
+                    : L("Release LB to confirm", "Solte LB para confirmar"))
+                : (soloSlowMo
+                    ? L("Release Alt to confirm · Slow-mo", "Solte Alt para confirmar · Câmera lenta")
+                    : L("Release Alt to confirm", "Solte Alt para confirmar"));
             GUI.Label(new Rect(cx - 170f, cy - 14f, 340f, 28f), dica, estiloSub);
 
             GUI.color = anterior;
@@ -138,6 +155,15 @@ namespace CostaLivre
             GUI.color = Color.white;
             GUI.Label(new Rect(r.x, r.y + 8f, r.width, 24f), titulo, estiloTitulo);
             GUI.Label(new Rect(r.x, r.y + 32f, r.width, 18f), detalhe, estiloSub);
+        }
+
+        internal void Liberar()
+        {
+            if (fundoEscuro != null)
+            {
+                Object.Destroy(fundoEscuro);
+                fundoEscuro = null;
+            }
         }
     }
 
@@ -211,6 +237,15 @@ namespace CostaLivre
             GUI.Label(new Rect(0, cy - 30f, w, 36f), titulo.ToUpperInvariant(), estiloTitulo);
             GUI.Label(new Rect(0, cy + 8f, w, 24f), subtitulo, estiloSub);
             GUI.color = anterior;
+        }
+
+        internal void Liberar()
+        {
+            if (barra != null)
+            {
+                Object.Destroy(barra);
+                barra = null;
+            }
         }
     }
 }

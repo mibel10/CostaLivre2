@@ -105,6 +105,8 @@ namespace CostaLivre
                     _ => L("Custom race interrupted.", "Corrida interrompida.")
                 };
                 ShowWorldNotice(mensagemCorridaCriada23);
+                if (corridaCriada23.Estado == EditorCorridas.Corrida.Resultado.Concluida)
+                    ExibirCartaoMissaoConcluida(L("Race complete", "Corrida concluída"), mensagemCorridaCriada23);
                 veiculoCriadorCorrida23 = null;
                 farolCorridaCriada23?.Set(null);
                 return;

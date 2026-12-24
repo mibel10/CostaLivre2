@@ -9,6 +9,9 @@ namespace CostaLivre
         internal enum Mode { Full, Contextual, Minimal }
         private float mapVisibility = 1, kitVisibility;
         private CostaHudDinamico hudDinamico;
+        private float inclinacaoMinimapaSuave;
+        private float proximaLeituraPreferenciaHud = -1f;
+        private bool hudSempreVisivelCache;
         internal float InclinacaoMinimapaAtual { get; private set; }
         internal int AlturaAlvoAtual { get; private set; }
         private float equipmentUntil;
@@ -309,7 +312,8 @@ namespace CostaLivre
             bool reduzirMovimento = false, int dirtyCash = 0, bool procuraOnline = false,
             FaseProcura faseDaBusca = FaseProcura.Nenhuma,
             CostaPerseguicaoCinema.Tom beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum,
-            bool avisoUrgente = false)
+            bool avisoUrgente = false,
+            float velocidadeVeiculo = 0f)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -339,9 +343,16 @@ namespace CostaLivre
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
             float agoraSaldo = Time.unscaledTime;
             bool compraRecente = cash >= 0 && saldo.Restante(agoraSaldo) > 0f;
-            hudDinamico.SempreVisivel = CostaPreferencias.GetInt("CostaHudSempreVisivel", 0) != 0;
+            if (proximaLeituraPreferenciaHud < 0f || agoraSaldo >= proximaLeituraPreferenciaHud)
+            {
+                proximaLeituraPreferenciaHud = agoraSaldo + 0.5f;
+                hudSempreVisivelCache = CostaPreferencias.GetInt("CostaHudSempreVisivel", 0) != 0;
+            }
+            hudDinamico.SempreVisivel = hudSempreVisivelCache;
             hudDinamico.Atualizar(danger || compraRecente || arsenal.Reloading || Time.unscaledTime < equipmentUntil, Time.unscaledDeltaTime);
-            InclinacaoMinimapaAtual = CostaRadar.Inclinacao3D(driving ? 20f : 0f);
+            float alvoInclinacao = driving && !reduzirMovimento ? CostaRadar.Inclinacao3D(velocidadeVeiculo) : 0f;
+            inclinacaoMinimapaSuave = Approach(inclinacaoMinimapaSuave, alvoInclinacao, FadeDamping);
+            InclinacaoMinimapaAtual = inclinacaoMinimapaSuave;
             AlturaAlvoAtual = destination.HasValue ? CostaRadar.IndicadorDeAltura(destination.Value.y - player.y) : 0;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
             navegacaoAdaptada = exploracao.EmCurso(player.x, player.z, Time.unscaledTimeAsDouble) ||

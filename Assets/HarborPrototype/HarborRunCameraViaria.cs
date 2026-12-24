@@ -310,8 +310,10 @@ namespace CostaLivre
 
         private void ProcessarAtalhosDeCamera(bool alterouSinalMareAlta)
         {
+            bool vTecladoPressionado = UnityEngine.InputSystem.Keyboard.current?.vKey.wasPressedThisFrame == true;
+            bool toqueCurtoV = !alterouSinalMareAlta && TryConsumirToqueCurtoV();
             bool trocaOmbro = !alterouSinalMareAlta &&
-                Pressed(shoulderSwap, CostaTouch.Control.Shoulder);
+                (toqueCurtoV || (!vTecladoPressionado && Pressed(shoulderSwap, CostaTouch.Control.Shoulder)));
             bool motoristaComCabine = CanUseDrivingControls && !car.IsBike;
             bool teclaDaCabine = motoristaComCabine && cameraModeKey.WasPressedThisFrame();
             if (motoristaComCabine && (teclaDaCabine || trocaOmbro))

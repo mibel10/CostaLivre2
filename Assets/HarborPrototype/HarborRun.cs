@@ -257,6 +257,9 @@ namespace CostaLivre
         private InputActionAsset controls;
         private readonly CostaRodaRadial rodaRadial = new();
         private readonly CostaCartaoMissao cartaoMissao = new();
+        private float lbSeguradoPor;
+        private bool lbAbriuRoda;
+        private bool rodaAbertaPorControle;
         private InputAction move, dashKey, grappleKey, switchKey, cameraModeKey, radioNextKey, radioPrevKey;
         private InputAction sprint;
         private InputAction interact, buzina;
@@ -2264,6 +2267,9 @@ namespace CostaLivre
             LiberarCorridasCriadas23();
             LiberarMissaoCriada23();
             EncerrarBoliche22();
+            rodaRadial.Liberar();
+            cartaoMissao.Liberar();
+            LiberarPolimentoAaaa();
             CancelarMinigameDoMundo(capturar:false);
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             sombrasContato.Liberar();
@@ -5031,24 +5037,59 @@ namespace CostaLivre
                 minigames?.BlocksWorld != true && !CostaTouch.Available;
             if (!podeAbrir)
             {
+                lbSeguradoPor = 0f;
+                lbAbriuRoda = false;
                 if (rodaRadial.Aberta)
                 {
                     rodaRadial.Cancelar();
+                    rodaAbertaPorControle = false;
                     escalaTempoRoda = 1f;
                     AtualizarEscalaTempoSolo();
                 }
                 return;
             }
+            var pad = Gamepad.current;
             bool altPressionado = Keyboard.current != null && Keyboard.current.leftAltKey.isPressed;
-            if (altPressionado)
+            bool lbPressionado = pad != null && pad.leftShoulder.isPressed;
+            if (lbPressionado)
+            {
+                lbSeguradoPor += Time.unscaledDeltaTime;
+                if (!lbAbriuRoda && lbSeguradoPor > 0.22f)
+                {
+                    lbAbriuRoda = true;
+                    rodaAbertaPorControle = true;
+                }
+            }
+            else if (lbSeguradoPor > 0f)
+            {
+                bool foiToqueCurto = !lbAbriuRoda;
+                lbSeguradoPor = 0f;
+                lbAbriuRoda = false;
+                if (foiToqueCurto && !rodaRadial.Aberta && !entradaP1Suspensa)
+                {
+                    int anterior = arsenal.Slot;
+                    arsenal.Cycle(-1);
+                    if (anterior != arsenal.Slot)
+                    {
+                        effects.Play(Cue.Equip, 0.27f);
+                        if (session.Online) QueueOnlineEquip();
+                    }
+                }
+            }
+            bool manterAberta = altPressionado || lbAbriuRoda;
+            if (manterAberta)
             {
                 if (!rodaRadial.Aberta)
                 {
+                    rodaAbertaPorControle = lbAbriuRoda && !altPressionado;
                     rodaRadial.Abrir();
                     effects?.Play(Cue.PanelOpen, .2f);
                 }
+                else if (altPressionado && !lbAbriuRoda)
+                    rodaAbertaPorControle = false;
                 Vector2 delta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
-                if (rodaRadial.Atualizar(Time.unscaledDeltaTime, delta, arsenal.Slot))
+                Vector2 eixo = pad != null ? pad.rightStick.ReadValue() : Vector2.zero;
+                if (rodaRadial.Atualizar(Time.unscaledDeltaTime, delta, arsenal.Slot, eixo, rodaAbertaPorControle))
                     effects?.Play(Cue.PanelOpen, .14f);
                 escalaTempoRoda = PodeSlowMoSolo ? rodaRadial.EscalaDesejada : 1f;
                 AtualizarEscalaTempoSolo();
@@ -5056,6 +5097,7 @@ namespace CostaLivre
             else if (rodaRadial.Aberta)
             {
                 bool confirmou = rodaRadial.Fechar(out CostaRodaRadial.Fatia escolhida);
+                rodaAbertaPorControle = false;
                 escalaTempoRoda = 1f;
                 AtualizarEscalaTempoSolo();
                 if (confirmou)
@@ -6229,7 +6271,7 @@ namespace CostaLivre
             {
                 arsenal.Cycle(1);
             }
-            else if (previousWeapon.WasPressedThisFrame())
+            else if (previousWeapon.WasPressedThisFrame() && Gamepad.current?.leftShoulder.wasPressedThisFrame != true)
             {
                 arsenal.Cycle(-1);
             }
@@ -8310,7 +8352,7 @@ namespace CostaLivre
                 city?.Interiors?.DesenharPassagem();
                 if (!inMenu && overlay == FieldOverlay.None)
                 {
-                    rodaRadial.Desenhar(Screen.width, Screen.height, radio?.CurrentTicker, arsenal.Heavy >= 0 && arsenal.Owned(arsenal.Heavy), PodeSlowMoSolo);
+                    rodaRadial.Desenhar(Screen.width, Screen.height, radio?.CurrentTicker, arsenal.Heavy >= 0 && arsenal.Owned(arsenal.Heavy), PodeSlowMoSolo, rodaAbertaPorControle);
                     cartaoMissao.Desenhar(Screen.width, Screen.height);
                 }
                 transitions.Draw();
@@ -9047,7 +9089,8 @@ namespace CostaLivre
                 menu.ReduzirMovimento, CurrentDirtyCash, session.Online,
                 session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma,
                 overlay == FieldOverlay.None && !inMenu && !pausedForFocus && !photoActive ? batidaDaHistoria.Visivel : default,
-                avisoUrgente: car?.FuelBurning == true||perigoVizinho);
+                avisoUrgente: car?.FuelBurning == true||perigoVizinho,
+                velocidadeVeiculo: car != null ? Mathf.Abs(car.SignedSpeed) : 0f);
             if (!duoSystem.WheelOpen)
             {
                 Rect segura = SafeAreaFitter.AreaDaTela;

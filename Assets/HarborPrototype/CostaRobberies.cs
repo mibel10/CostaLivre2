@@ -341,6 +341,7 @@ namespace CostaLivre
         private bool Disponivel(int site, bool[] network, ref float? tempoDoQuadro)
         {
             if (network != null) return site < network.Length && network[site];
+            if (EstaInterditada(site)) return false;
             if (availableUtc[site] > 0)
                 return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= availableUtc[site];
             return (tempoDoQuadro ??= Time.time) >= available[site];
@@ -374,6 +375,11 @@ namespace CostaLivre
         internal bool Take(int site, CostaJobs account)
         {
             AplicarSaquePersistido(account);
+            if (EstaInterditada(site))
+            {
+                Message("Shop cordoned off by police.", "Loja interditada pela perícia.");
+                return false;
+            }
             if (!Ready(site))
                 return false;
             long restauraEmUtc = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + Sites[site].Reposicao;

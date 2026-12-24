@@ -4861,6 +4861,10 @@ namespace CostaLivre
                             progression.Award(150);
                             GestureAt(HarborCharacter.Gesture.PickUp, CostaRobberies.PickupTarget(completed));
                             cargoPack.SetActive(true);
+                            RegistrarSaqueBolsaTatica(0.45f);
+                            RegistrarCrimeMemoriaCidade(completed, CostaCity.RegionName(player.transform.position),
+                                car != null ? car.VisualStyle.ToString() : L("on foot", "a pé"),
+                                lojaAssaltada: true, pontoOcorrencia: CostaRobberies.Sites[completed].Point);
                             effects.Play(Cue.Loot);
                             StartPursuit(0.45f);
                         }

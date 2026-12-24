@@ -36,6 +36,8 @@ namespace CostaLivre
         private CostaNpcReactions npcSocialAlvo;
         private bool podeSaltarVeiculo;
         private float proximoScanSocial;
+        private bool pertoPortaMalasBolsa;
+        private bool pertoParceiroBolsa;
 
         internal CostaPosturaTatica PosturaTatica => posturaTatica;
         internal CostaBolsaTatica BolsaTatica => bolsaTatica;
@@ -165,6 +167,43 @@ namespace CostaLivre
                     ExecutarInteracaoSocial(IntencaoSocialNpc.Cumprimentar);
                 else if (kb.gKey.wasPressedThisFrame)
                     ExecutarInteracaoSocial(IntencaoSocialNpc.Provocar);
+            }
+
+            // 5b. Transferência interativa da Bolsa Tática 3D (porta-malas ou parceiro IA, tecla B).
+            pertoPortaMalasBolsa = false;
+            pertoParceiroBolsa = false;
+            if (car == null && bolsaTatica.Visivel)
+            {
+                var carroPerto = NearbyVehicle();
+                pertoPortaMalasBolsa = carroPerto != null && CostaTrunkSystem.IsAtTrunk(player.transform.position, carroPerto);
+                pertoParceiroBolsa = !pertoPortaMalasBolsa && duoSystem.ParceiroIa.Ativo &&
+                    parceiroIaCorpo?.Root != null && parceiroIaCorpo.Root.gameObject.activeInHierarchy &&
+                    (player.transform.position - parceiroIaCorpo.Root.position).sqrMagnitude <= 3.2f * 3.2f;
+                if (kb?.bKey.wasPressedThisFrame == true)
+                {
+                    if (pertoPortaMalasBolsa && CostaTrunkSystem.AlternarBolsaNoPortaMalas(ref bolsaTatica))
+                    {
+                        SincronizarPropBolsa3D();
+                        effects?.Play(Cue.Equip, 0.32f);
+                        ShowWorldNotice(bolsaTatica.Portador == PortadorBolsa.PortaMalas
+                            ? L("Tactical bag stowed in trunk", "Bolsa guardada no porta-malas")
+                            : L("Tactical bag taken from trunk", "Bolsa retirada do porta-malas"));
+                    }
+                    else if (pertoParceiroBolsa)
+                    {
+                        bool mudou = bolsaTatica.Portador == PortadorBolsa.Parceiro
+                            ? bolsaTatica.RecuperarDoParceiro()
+                            : bolsaTatica.PassarAoParceiro();
+                        if (mudou)
+                        {
+                            SincronizarPropBolsa3D();
+                            effects?.Play(Cue.Equip, 0.32f);
+                            ShowWorldNotice(bolsaTatica.Portador == PortadorBolsa.Parceiro
+                                ? L("Tactical bag handed to partner", "Bolsa passada ao parceiro")
+                                : L("Tactical bag retrieved from partner", "Bolsa recuperada do parceiro"));
+                        }
+                    }
+                }
             }
 
             // 6. Ação veicular extrema: inclinação 360° e salto contextual entre veículos.
@@ -415,6 +454,20 @@ namespace CostaLivre
             {
                 GUI.Label(new Rect(w * 0.5f - 170f, h * 0.74f, 340f, 24f),
                     L("[R] Surrender (bail, keep legal weapons)", "[R] Render-se (fiança, mantém armas)"));
+            }
+            else if (car == null && pertoPortaMalasBolsa)
+            {
+                GUI.Label(new Rect(w * 0.5f - 170f, h * 0.78f, 340f, 24f),
+                    bolsaTatica.Portador == PortadorBolsa.PortaMalas
+                        ? L("[B] Take tactical bag from trunk", "[B] Retirar bolsa do porta-malas")
+                        : L("[B] Stow tactical bag in trunk", "[B] Guardar bolsa no porta-malas"));
+            }
+            else if (car == null && pertoParceiroBolsa)
+            {
+                GUI.Label(new Rect(w * 0.5f - 170f, h * 0.78f, 340f, 24f),
+                    bolsaTatica.Portador == PortadorBolsa.Parceiro
+                        ? L("[B] Retrieve tactical bag from partner", "[B] Pegar bolsa com o parceiro")
+                        : L("[B] Pass tactical bag to partner", "[B] Passar bolsa ao parceiro"));
             }
             else if (StatusDisfarceAtual == StatusIdentidadePolicial.Disfarcado)
             {

@@ -28,6 +28,7 @@ namespace CostaLivre
         private static readonly int PropSujeiraPiso = Shader.PropertyToID("_SujeiraPiso");
         private float proximoEstaloMotor;
         private float proximoRangidoCaco;
+        private float anguloOrbitaCinema;
         private float temperaturaMotor01;
         private float proximoAvaliarTuning;
         private int marchaHapticaAnterior;
@@ -142,8 +143,12 @@ namespace CostaLivre
             }
             if (Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 4f)
                 cameraCinemaAaaa.ProcessarInputCamera(true);
+            if (Gamepad.current != null && Gamepad.current.rightStick.ReadValue().sqrMagnitude > 0.04f)
+                cameraCinemaAaaa.ProcessarInputCamera(true);
             cameraCinemaAaaa.Atualizar(transitions?.TransicaoZeroCorteAtiva == true, npcSocialAlvo != null,
                 menu?.ReduzirMovimento == true, dt);
+            if (cameraCinemaAaaa.ModoCinemaAtivo)
+                anguloOrbitaCinema = Mathf.Repeat(anguloOrbitaCinema + dt * 14f, 360f);
 
             // IK Procedural protagonista
             float volante = car != null ? MovementInput().x * 95f : 0f;

@@ -6465,6 +6465,26 @@ namespace CostaLivre
                 EnquadrarCabine(cameraVehicle, cameraLivre, ref posicao, ref rotation, ref fov);
             else
                 AvancarCameraStuntETransicao(dt, driving, cameraVehicle, pivot, ref posicao, ref rotation, ref fov);
+            if (cameraCinemaAaaa.ModoCinemaAtivo && !aiming && !CabineEmUso && !menu.ReduzirMovimento)
+            {
+                float rad = anguloOrbitaCinema * Mathf.Deg2Rad;
+                float distOrbita = driving ? 6.4f : 4.2f;
+                Vector3 dirOrbita = new Vector3(Mathf.Sin(rad), driving ? 0.14f : 0.10f, Mathf.Cos(rad)).normalized;
+                float distSegura = CameraClearance(pivot, dirOrbita, distOrbita + CameraWallCushion, cameraVehicle, RaioDaCamera);
+                posicao = pivot + dirOrbita * distSegura;
+                Vector3 alvoCinema = pivot + Vector3.up * 0.2f;
+                if ((alvoCinema - posicao).sqrMagnitude > 0.04f)
+                    rotation = Quaternion.LookRotation(alvoCinema - posicao, Vector3.up);
+                fov = Mathf.Lerp(fov, 54f, 0.35f);
+            }
+            else if (cameraCinemaAaaa.PesoOverShoulder > 0.01f && !driving && !aiming && !menu.ReduzirMovimento)
+            {
+                Vector3 offsetSocial = rotation * new Vector3(0.55f * shoulder, 0.08f, -1.95f);
+                float distSocial = offsetSocial.magnitude;
+                Vector3 dirSocial = offsetSocial / Mathf.Max(distSocial, 0.001f);
+                float distSegura = CameraClearance(pivot, dirSocial, distSocial + CameraWallCushion, cameraVehicle, RaioDaCamera);
+                posicao = Vector3.Lerp(posicao, pivot + dirSocial * distSegura, cameraCinemaAaaa.PesoOverShoulder * 0.45f);
+            }
             followCamera.transform.SetPositionAndRotation(posicao, rotation);
             followCamera.fieldOfView = fov;
         }

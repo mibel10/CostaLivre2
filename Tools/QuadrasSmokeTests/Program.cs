@@ -90,15 +90,18 @@ edif[0] = new Corte.Oclusor(new Vector3(18, 2, -10), parede);
 indice.Atualizar(vistaAmpla, null, edif);
 Exigir(!fundo.Oculta, "olho deslocado revela mesmo com os planos de teste estáveis");
 var alto = new Bounds(new Vector3(0, 8, 11), Vector3.one);
-Exigir(!bloqueador.Cobre(alto), "não esconder telhado que aparece");
-Exigir(!bloqueador.Cobre(parede), "não esconder o próprio bloqueador");
-Exigir(!new Corte.Oclusor(new Vector3(0, 2, 0), parede).Cobre(fundo.Caixa), "olho dentro do sólido não oclui");
+Exigir(!bloqueador.Cobre(alto.min, alto.max), "não esconder telhado que aparece");
+Exigir(!bloqueador.Cobre(parede.min, parede.max), "não esconder o próprio bloqueador");
+Exigir(!new Corte.Oclusor(new Vector3(0, 2, 0), parede).Cobre(fundo.Caixa.min, fundo.Caixa.max), "olho dentro do sólido não oclui");
+var caixaX = new Bounds(new Vector3(12, 2, 0), Vector3.one);
 Exigir(new Corte.Oclusor(new Vector3(-10, 2, 0), parede).Cobre(
-    new Bounds(new Vector3(12, 2, 0), Vector3.one)), "face no eixo X");
+    caixaX.min, caixaX.max), "face no eixo X");
+var caixaY = new Bounds(new Vector3(0, -6, 0), Vector3.one);
 Exigir(new Corte.Oclusor(new Vector3(0, 14, 0), parede).Cobre(
-    new Bounds(new Vector3(0, -6, 0), Vector3.one)), "face no eixo Y");
+    caixaY.min, caixaY.max), "face no eixo Y");
+var caixaZ = new Bounds(new Vector3(0, 2, -12), Vector3.one);
 Exigir(new Corte.Oclusor(new Vector3(0, 2, 10), parede).Cobre(
-    new Bounds(new Vector3(0, 2, -12), Vector3.one)), "face traseira");
+    caixaZ.min, caixaZ.max), "face traseira");
 bool Cruza(Vector3 inicio, Vector3 fim, Bounds b)
 {
     double entrada = 0, saida = 1;
@@ -126,7 +129,7 @@ for (int i = 0; i < 5000; i++)
     var camera = new Vector3(R(-12, 12), R(-3, 10), -R(6, 28));
     var alvo = new Bounds(new Vector3(R(-20, 20), R(-3, 10), R(6, 42)),
         new Vector3(R(.2f, 5), R(.2f, 5), R(.2f, 5)));
-    if (!new Corte.Oclusor(camera, parede).Cobre(alvo)) continue;
+    if (!new Corte.Oclusor(camera, parede).Cobre(alvo.min, alvo.max)) continue;
     provasOclusao++;
     for (int x = 0; x <= 2; x++)
         for (int y = 0; y <= 2; y++)

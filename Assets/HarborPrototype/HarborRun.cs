@@ -2166,6 +2166,7 @@ namespace CostaLivre
             LimparEsteirasDaMarina();
             CancelarQuadroDaFoto();
             if(estiloFoto!=CostaFotografia.Estilo.Natural)ReporEstiloFoto();
+            ResetBypassVeicular();
             EncerrarAviaoDasFitas();
             ApagarLanternaDeBolso();
             EncerrarAcenoDaRua();
@@ -5678,6 +5679,7 @@ namespace CostaLivre
 
             if (!nearby.RetiradoDoFluxo && traffic.ReservarCondutor(nearby))
             {
+                carrosDestravadosSessao.Add(nearby);
                 carroEmRetirada = nearby;
                 inicioDaRetirada = player.transform.position;
                 tempoDaRetirada = 0;
@@ -5686,6 +5688,16 @@ namespace CostaLivre
                 arsenal.SetVisible(false);
                 return true;
             }
+            if (PrecisaBypassVeicular(nearby, out int idxBypass, out bool luxoBypass))
+            {
+                if (!bypassVeicular.Ativo || carroEmBypass != nearby)
+                {
+                    carroEmBypass = nearby;
+                    bypassVeicular.Iniciar(idxBypass, luxoBypass, carroDoJogador: false);
+                }
+                return true;
+            }
+            carrosDestravadosSessao.Add(nearby);
             return BeginSoloBoarding(nearby);
         }
 
@@ -7546,6 +7558,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            ResetBypassVeicular();
             EncerrarAviaoDasFitas();
             LimparPontoDeVolta();
             ApagarLanternaDeBolso();

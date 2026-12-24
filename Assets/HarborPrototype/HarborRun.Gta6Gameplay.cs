@@ -23,6 +23,8 @@ namespace CostaLivre
         private CostaIdentidadeProcurada identidadeProcurada;
         private CostaPoliciaTatica policiaTatica;
 
+        private readonly System.Collections.Generic.HashSet<CostaVehicle> carrosDestravadosSessao = new();
+        private CostaVehicle carroEmBypass;
         private float tempoSegurandoAgachar;
         private float tempoSegurandoK;
         private bool kAbriuRoda;
@@ -116,18 +118,38 @@ namespace CostaLivre
             // 4. Bypass em carros estacionados de terceiros (0,8s popular / 1,6s luxo).
             if (bypassVeicular.Ativo)
             {
-                bool segurando = kb?.fKey.isPressed == true || kb?.eKey.isPressed == true;
-                bool quebrar = kb?.qKey.wasPressedThisFrame == true || Mouse.current?.leftButton.wasPressedThisFrame == true;
-                var res = bypassVeicular.Avancar(dt, segurando, quebrar, out bool alarme);
-                if (alarme)
+                if (carroEmBypass == null || car != null || carroEmBypass.Wrecked || carroEmBypass.FuelBurning ||
+                    !carroEmBypass.Root.gameObject.activeSelf ||
+                    (player.transform.position - carroEmBypass.Root.position).sqrMagnitude > 4.2f * 4.2f)
                 {
-                    effects?.Play(Cue.Glass, 0.5f);
-                    witnessPhone.OnCrimeCommitted(player.transform.position);
-                    StartPursuit(0.25f, combat: false);
+                    bypassVeicular.Cancelar();
+                    carroEmBypass = null;
                 }
-                else if (res == CostaBypassVeicular.Resultado.AbertoSilencioso)
+                else
                 {
-                    effects?.Play(Cue.DoorOpen, 0.35f);
+                    bool segurando = kb?.fKey.isPressed == true || kb?.eKey.isPressed == true ||
+                        (interact != null && interact.IsPressed());
+                    bool quebrar = kb?.qKey.wasPressedThisFrame == true || Mouse.current?.leftButton.wasPressedThisFrame == true;
+                    var res = bypassVeicular.Avancar(dt, segurando, quebrar, out bool alarme);
+                    if (alarme)
+                    {
+                        var alvo = carroEmBypass;
+                        carroEmBypass = null;
+                        carrosDestravadosSessao.Add(alvo);
+                        alvo.QuebrarJanelaDoCondutor(effects);
+                        effects?.Play(Cue.Glass, 0.5f);
+                        witnessPhone.OnCrimeCommitted(player.transform.position);
+                        StartPursuit(0.25f, combat: false);
+                        BeginSoloBoarding(alvo);
+                    }
+                    else if (res == CostaBypassVeicular.Resultado.AbertoSilencioso)
+                    {
+                        var alvo = carroEmBypass;
+                        carroEmBypass = null;
+                        carrosDestravadosSessao.Add(alvo);
+                        effects?.Play(Cue.DoorOpen, 0.35f);
+                        BeginSoloBoarding(alvo);
+                    }
                 }
             }
 
@@ -400,8 +422,33 @@ namespace CostaLivre
             }
         }
 
+        internal bool PrecisaBypassVeicular(CostaVehicle v, out int indice, out bool ehLuxo)
+        {
+            indice = -1;
+            ehLuxo = false;
+            if (v == null || v.IsBike || v.Wrecked || v.FuelBurning || v.Speed >= 0.8f) return false;
+            if (v == soloDrivenCar || v == prisao?.Carro || carrosDestravadosSessao.Contains(v)) return false;
+            indice = cars != null ? System.Array.IndexOf(cars, v) : -1;
+            if (indice == 0) return false;
+            if (jobs?.Account != null && indice is >= 0 and < 31 &&
+                (jobs.Account.ownedVehicles & (1 << indice)) != 0) return false;
+            ehLuxo = v.VisualStyle is CostaVehicle.Style.Super or CostaVehicle.Style.Track or
+                CostaVehicle.Style.Executive or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or
+                CostaVehicle.Style.Arraia or CostaVehicle.Style.Vento or CostaVehicle.Style.Furia or
+                CostaVehicle.Style.Corvo or CostaVehicle.Style.Falcao;
+            return true;
+        }
+
+        private void ResetBypassVeicular()
+        {
+            bypassVeicular.Cancelar();
+            carroEmBypass = null;
+            carrosDestravadosSessao.Clear();
+        }
+
         private void LiberarGameplayGta6()
         {
+            ResetBypassVeicular();
             if (bolsaProp3D != null) { Destroy(bolsaProp3D); bolsaProp3D = null; }
             if (parceiroIaCorpo?.Root != null) { Destroy(parceiroIaCorpo.Root.gameObject); parceiroIaCorpo = null; }
         }

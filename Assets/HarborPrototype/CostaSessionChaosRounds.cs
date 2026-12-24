@@ -246,6 +246,8 @@ namespace CostaLivre
             car.nitroCharge = 1;
             car.nitroActive = car.wrecked = car.fuelBurning = false;
             car.tireMask = car.glassMask = 0;
+            car.sujeira = car.brilhoDiscoFreio = car.pulsoBackfire = 0f;
+            car.intensidadeFaroisIgnicao = 1f;
             car.chaosVerticalSpeed = car.chaosNextHop = 0;
             car.chaosBraking = car.chaosRebounded = false;
             doorBusyUntil[index] = 0;

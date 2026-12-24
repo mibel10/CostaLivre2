@@ -2945,6 +2945,8 @@ namespace CostaLivre
                 cars[i].SetDamage(new Vector2(vehicle.frontDamage, vehicle.rearDamage));
                 cars[i].ApplyCombatState(vehicle.tireMask,vehicle.glassMask,vehicle.fuelBurning,vehicle.wrecked,effects,
                     estadoHistorico:!session.Hosting&&(joined||reapareceu));
+                cars[i].AplicarCosmeticoRemoto(vehicle.sujeira, vehicle.brilhoDiscoFreio,
+                    vehicle.pulsoBackfire, vehicle.intensidadeFaroisIgnicao, effects);
             }
 
             if (syncCars)

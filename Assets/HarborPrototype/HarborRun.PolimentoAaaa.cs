@@ -181,6 +181,7 @@ namespace CostaLivre
                 float saude01 = car.Wrecked ? 0.05f : (car.TireMask != 0 ? 0.45f : 1f);
                 desgasteCarroAtual.AtualizarEstrutura(saude01, vel, car.TireMask != 0, dt);
                 AplicarSujeiraNoVeiculo(car);
+                car.AplicarDetalhesMecanicosVisuais(effects);
 
                 if (vel < 0.8f && CostaAudioEspacialAaaa.EstaloTermicoMotor(temperaturaMotor01, ref proximoEstaloMotor, Time.time))
                     effects?.PlayAt(CostaEffects.Cue.MetalHit, car.Root.position + Vector3.up * 0.6f, 0.14f);

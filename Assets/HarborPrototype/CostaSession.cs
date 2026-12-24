@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 60; // Protocolo 60: postura tática (Prone), tiro 360° janela, bolsa estética e disfarce policial.
+        internal const int Protocol = 61; // Protocolo 61: estado cosmético veicular (sujeira, brilho de freio, backfire e ignição dos faróis).
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         // Campo opcional do snapshot. Um cliente anterior exibe o impacto de
         // antes; quando ausente, não inventar a origem nem a quantidade de HP.
@@ -142,6 +142,7 @@ namespace CostaLivre
             public long t;
             public bool f, w, na;
             public float nc = 1f;
+            public float sj, bf, bk, fi = 1f;
             public CostaSideJobs.View j;
 
             internal float yaw { get => y; set => y = value; }
@@ -162,6 +163,10 @@ namespace CostaLivre
             internal float nitroCharge { get => nc; set => nc = value; }
             internal bool nitroActive { get => na; set => na = value; }
             internal int extrasMask { get => ex; set => ex = value; }
+            internal float sujeira { get => sj; set => sj = value; }
+            internal float brilhoDiscoFreio { get => bf; set => bf = value; }
+            internal float pulsoBackfire { get => bk; set => bk = value; }
+            internal float intensidadeFaroisIgnicao { get => fi; set => fi = value; }
 
             [NonSerialized] internal int GeracaoDeUso;
             [NonSerialized] internal float abandonadoDesde, proximoImpacto, verificarEncaixe;
@@ -2098,7 +2103,11 @@ namespace CostaLivre
             for (int j = 0; j < frame.vehicles.Length; j++)
             {
                 var carro = frame.vehicles[j];
-                if (!PassageiroValido(carro.corrida) || (uint)carro.tireMask > 15 || (uint)carro.glassMask > 15)
+                if (!PassageiroValido(carro.corrida) || (uint)carro.tireMask > 15 || (uint)carro.glassMask > 15 ||
+                    !Finite(carro.sj) || carro.sj < 0f || carro.sj > 1f ||
+                    !Finite(carro.bf) || carro.bf < 0f || carro.bf > 1f ||
+                    !Finite(carro.bk) || carro.bk < 0f || carro.bk > 1f ||
+                    !Finite(carro.fi) || carro.fi < 0f || carro.fi > 1f)
                     return false;
                 if (carro.corrida == null || !CostaSideJobs.IsPassengerJob(carro.corrida.job)) continue;
                 foreach (var pessoa in frame.players)
@@ -2366,6 +2375,10 @@ namespace CostaLivre
                         DesembarcarAposIncendio(i, now);
                     }
                 }
+                vehicle.sujeira = Mathf.Clamp01(sceneVehicles[i].SujeiraAtual);
+                vehicle.brilhoDiscoFreio = Mathf.Clamp01(sceneVehicles[i].BrilhoDiscoFreio);
+                vehicle.pulsoBackfire = Mathf.Clamp01(sceneVehicles[i].PulsoBackfire);
+                vehicle.intensidadeFaroisIgnicao = Mathf.Clamp01(sceneVehicles[i].IntensidadeFaroisIgnicao);
                 if (vehicle.driver != 0 || Mathf.Abs(vehicle.speed) < 0.05f || EstaRebocado21(i))
                     continue;
 
@@ -3851,6 +3864,12 @@ namespace CostaLivre
                 RegistrarRodagemDaSala(peer, avatar.vehicle, car, car.pos - previousCarPosition, acceptedSpeed, car.nitroActive, car.yaw);
                 car.lean = sceneVehicles[avatar.vehicle].IsBike && Finite(pose.bikeLean)
                     ? Mathf.Clamp(pose.bikeLean, -24, 24) : 0;
+                sceneVehicles[avatar.vehicle].AtualizarDetalhesMecanicos(elapsed, pose.braking ? 1f : 0f,
+                    acceptedSpeed > oldSpeed + 0.1f ? 1f : 0f);
+                car.sujeira = Mathf.Clamp01(sceneVehicles[avatar.vehicle].SujeiraAtual);
+                car.brilhoDiscoFreio = Mathf.Clamp01(sceneVehicles[avatar.vehicle].BrilhoDiscoFreio);
+                car.pulsoBackfire = Mathf.Clamp01(sceneVehicles[avatar.vehicle].PulsoBackfire);
+                car.intensidadeFaroisIgnicao = Mathf.Clamp01(sceneVehicles[avatar.vehicle].IntensidadeFaroisIgnicao);
             }
             if (fallDamage > 0)
             {

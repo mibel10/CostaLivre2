@@ -334,6 +334,7 @@ namespace CostaLivre
             fuelTankDamage = 0;
             explosaoApresentada = false;
             EnsureFuelFlame(false);
+            ResetarCosmeticos();
             for (int i = 0; i < wheels.Length; i++)
                 ApplyWheelVisual(i, false);
             ApoiarPneus(0f);

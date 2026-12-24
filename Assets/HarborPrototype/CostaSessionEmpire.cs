@@ -91,6 +91,8 @@ namespace CostaLivre
             hostCars[i].tune = nextBuild;
             hostCars[i].frontDamage = hostCars[i].rearDamage = 0f;
             hostCars[i].tireMask = hostCars[i].glassMask = 0;
+            hostCars[i].sujeira = hostCars[i].brilhoDiscoFreio = hostCars[i].pulsoBackfire = 0f;
+            hostCars[i].intensidadeFaroisIgnicao = 1f;
             sceneVehicles[i].ApplyExtras(nextExtras);
             sceneVehicles[i].ApplyBuild(nextBuild);
             sceneVehicles[i].ResetCombat();

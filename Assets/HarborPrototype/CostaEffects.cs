@@ -305,6 +305,13 @@ namespace CostaLivre
             particles.SpawnBarrelSmoke(bocaCano, frente);
         }
 
+        internal void PulsoBackfire(Vector3 ponto)
+        {
+            if (Application.isMobilePlatform) return;
+            particles.SpawnElectricalSparks(ponto);
+            PlayAt(Cue.MetalHit, ponto, .18f);
+        }
+
         internal void Explosion(Vector3 point)
         {
             particles.Blast(point, Application.isMobilePlatform, CostaTvSettings.ReduzirClaroes);

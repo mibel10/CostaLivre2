@@ -1526,6 +1526,9 @@ namespace CostaLivre
             ImpactDirection = rumo;
             ImpactPoint = ponto;
             ImpactNormal = normal;
+            AtualizarDetalhesMecanicos(dt, braking ? 1f : 0f, Mathf.Max(0f, input.y));
+            float saude01 = Wrecked ? 0f : FuelBurning ? 0.10f : Mathf.Clamp01(1f - Mathf.Max(frontDamage, rearDamage) * 0.85f);
+            EstagioFumacaAtual = CostaAvariaVisual.EstagioDeFumaca(saude01);
             return moveu;
         }
 
@@ -2209,8 +2212,9 @@ namespace CostaLivre
         {
             float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
                 tras ? ladoTraseiro : ladoFrontal, lateral);
+            float fatorIgnicao = tras ? 1f : farolIgnicaoAplicado;
             Color cor = tras ? new Color(.90f,.06f,.025f) : farol;
-            Color luz = cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao);
+            Color luz = cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao * fatorIgnicao);
             // A segunda intensidade é visível também de dia. A mesma avaria
             // atenua o sinal de freio e a luz de posição da peça atingida.
             if (tras && nivelFreio > 0)

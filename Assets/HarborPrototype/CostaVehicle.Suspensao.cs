@@ -22,14 +22,20 @@ namespace CostaLivre
         private CostaBackfireEscapamento backfire;
         private CostaIgnicaoVeicular ignicao;
         private Renderer[] renderersCarroceria;
+        private Renderer[] renderersRodas;
         private MaterialPropertyBlock blocoCosmetico;
         private static readonly int PropSujeiraPiso = Shader.PropertyToID("_SujeiraPiso");
+        private static readonly int PropEmissionColor = Shader.PropertyToID("_EmissionColor");
         private float sujeiraAplicada = -1f;
+        private float brilhoFreioAplicado = -1f;
+        private float farolIgnicaoAplicado = 1f;
+        private float proximoBackfireVisual;
 
         internal float SujeiraAtual { get; private set; }
+        internal int EstagioFumacaAtual { get; private set; }
         internal float BrilhoDiscoFreio => termicaFreio.Brilho;
         internal float PulsoBackfire => backfire.Pulso;
-        internal float IntensidadeFaroisIgnicao => ignicao.IntensidadeFarois;
+        internal float IntensidadeFaroisIgnicao => ignicao.IntensidadeFarois > 0f ? ignicao.IntensidadeFarois : 1f;
 
         // Aplica sujeira de piso com cache de renderers e MaterialPropertyBlock (zero-GC por quadro).
         internal void AplicarSujeiraPiso(float sujeira, MaterialPropertyBlock blocoExterno = null)
@@ -50,6 +56,62 @@ namespace CostaLivre
                 r.SetPropertyBlock(bloco);
             }
             sujeiraAplicada = valor;
+        }
+
+        // Aplica efeitos visuais de disco de freio, backfire e ignição dos faróis (PC/Xbox).
+        internal void AplicarDetalhesMecanicosVisuais(CostaEffects efeitos, float? brilhoOverride = null,
+            float? backfireOverride = null, float? faroisOverride = null)
+        {
+            float farois = faroisOverride.HasValue
+                ? (float.IsFinite(faroisOverride.Value) && faroisOverride.Value > 0.001f ? Mathf.Clamp01(faroisOverride.Value) : 1f)
+                : IntensidadeFaroisIgnicao;
+            if (Mathf.Abs(farois - farolIgnicaoAplicado) > 0.03f)
+            {
+                farolIgnicaoAplicado = farois;
+                AtualizarFarois();
+            }
+            if (Application.isMobilePlatform) return;
+
+            float brilho = brilhoOverride.HasValue
+                ? (float.IsFinite(brilhoOverride.Value) ? Mathf.Clamp01(brilhoOverride.Value) : 0f)
+                : BrilhoDiscoFreio;
+            if (wheels != null && (brilhoFreioAplicado < 0f || Mathf.Abs(brilho - brilhoFreioAplicado) > 0.02f))
+            {
+                if (renderersRodas == null || renderersRodas.Length != wheels.Length)
+                {
+                    renderersRodas = new Renderer[wheels.Length];
+                    for (int i = 0; i < wheels.Length; i++)
+                        renderersRodas[i] = wheels[i] != null ? wheels[i].GetComponentInChildren<Renderer>(true) : null;
+                }
+                var bloco = blocoCosmetico ??= new MaterialPropertyBlock();
+                Color emissao = brilho > 0.02f ? new Color(1.0f, 0.34f, 0.06f) * (brilho * 1.4f) : Color.black;
+                for (int i = 0; i < renderersRodas.Length; i++)
+                {
+                    var r = renderersRodas[i];
+                    if (r == null) continue;
+                    r.GetPropertyBlock(bloco);
+                    bloco.SetColor(PropEmissionColor, emissao);
+                    r.SetPropertyBlock(bloco);
+                }
+                brilhoFreioAplicado = brilho;
+            }
+
+            float pulso = backfireOverride.HasValue
+                ? (float.IsFinite(backfireOverride.Value) ? Mathf.Clamp01(backfireOverride.Value) : 0f)
+                : PulsoBackfire;
+            if (pulso > 0.05f && efeitos != null && Root != null && Time.time >= proximoBackfireVisual)
+            {
+                proximoBackfireVisual = Time.time + 0.22f;
+                efeitos.PulsoBackfire(Root.TransformPoint(new Vector3(0f, 0.34f, -BodyLength * 0.5f)));
+            }
+        }
+
+        // Aplica estado cosmético recebido da rede (Protocolo 61).
+        internal void AplicarCosmeticoRemoto(float sujeira, float brilhoFreio, float pulsoBackfire,
+            float faroisIgnicao, CostaEffects efeitos)
+        {
+            AplicarSujeiraPiso(sujeira);
+            AplicarDetalhesMecanicosVisuais(efeitos, brilhoFreio, pulsoBackfire, faroisIgnicao);
         }
 
         // Leitura segura do curso individual da mola para detalhes visuais sem alterar a física.
@@ -80,18 +142,22 @@ namespace CostaLivre
         private float RaioDaRoda(int i) =>
             wheelRest[i].y * multiplicadorPneu * ((TireMask & (1 << i)) == 0 ? 1f : RaioFurado);
 
-        private void RestaurarSuspensao()
+        // Zera estados cosméticos e térmicos em reparo, lavagem ou reset de combate.
+        internal void ResetarCosmeticos()
         {
-            chassisPitch = chassisRoll = 0f;
-            assentamento = default;
             termicaFreio.Resetar();
             backfire.Resetar();
             ignicao.Resetar();
             SujeiraAtual = 0f;
+            EstagioFumacaAtual = 0;
             sujeiraAplicada = -1f;
+            brilhoFreioAplicado = -1f;
+            farolIgnicaoAplicado = 1f;
+            proximoBackfireVisual = 0f;
+            var bloco = blocoCosmetico;
             if (renderersCarroceria != null)
             {
-                var bloco = blocoCosmetico ??= new MaterialPropertyBlock();
+                bloco ??= (blocoCosmetico = new MaterialPropertyBlock());
                 for (int i = 0; i < renderersCarroceria.Length; i++)
                 {
                     var r = renderersCarroceria[i];
@@ -101,6 +167,25 @@ namespace CostaLivre
                     r.SetPropertyBlock(bloco);
                 }
             }
+            if (renderersRodas != null)
+            {
+                bloco ??= (blocoCosmetico = new MaterialPropertyBlock());
+                for (int i = 0; i < renderersRodas.Length; i++)
+                {
+                    var r = renderersRodas[i];
+                    if (r == null) continue;
+                    r.GetPropertyBlock(bloco);
+                    bloco.SetColor(PropEmissionColor, Color.black);
+                    r.SetPropertyBlock(bloco);
+                }
+            }
+        }
+
+        private void RestaurarSuspensao()
+        {
+            chassisPitch = chassisRoll = 0f;
+            assentamento = default;
+            ResetarCosmeticos();
             shell.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             System.Array.Clear(suspensao, 0, suspensao.Length);
             System.Array.Clear(decliveDoPiso, 0, decliveDoPiso.Length);

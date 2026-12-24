@@ -43,5 +43,12 @@ namespace CostaLivre
             float t = Math.Clamp((dano - .18f) / .72f, 0f, 1f);
             return 1f - t * t * (3f - 2f * t) * (Math.Abs(x) < .08f && lado != 0 ? .50f : .90f);
         }
+
+        internal static int EstagioDeFumaca(float saude01)
+        {
+            if (!float.IsFinite(saude01)) return 0;
+            float s = Math.Clamp(saude01, 0f, 1f);
+            return s <= .12f ? 4 : s <= .28f ? 3 : s <= .50f ? 2 : s <= .72f ? 1 : 0;
+        }
     }
 }

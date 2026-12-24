@@ -205,6 +205,14 @@ namespace CostaLivre
         internal static float Decibeis(float nivel, float margem)
             => nivel <= .0001f ? -80f : Mathf.Max(-80f, 20f * Mathf.Log10(nivel) + margem);
 
+        internal static float GanhoRadioExterno(bool dentroDoCarro, bool portaAberta, float distancia)
+        {
+            if (dentroDoCarro) return 1f;
+            float d = float.IsFinite(distancia) ? Mathf.Max(0f, distancia) : 99f;
+            float baseGanho = portaAberta ? .62f : .24f;
+            return baseGanho * Mathf.Clamp01(1f - d / 18f);
+        }
+
         internal static void Aplicar()
         {
             Carregar();

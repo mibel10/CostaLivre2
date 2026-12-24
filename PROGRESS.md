@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Plano GTA VI + Polimento AAAA (main/URP) · Lote 3 (Itens 11 a 15)
+
+- **Modelos puros (`CostaPolimentoAaaaCore.cs` + `.meta` GUID `c39e7f4a1d6b404ca805f2d7b31e0a64`)**: criados `CostaIkProcedural` (IK completo nos protagonistas; apenas olhar da cabeça em NPCs), `CostaDesgasteVeicular` (sujeira por piso `Areia`/`Lama`/`Respingo`, lavagem, balanço/desprendimento de peça solta, 4 estágios de fumaça/fogo e faíscas no aro), `CostaMicroFisicaMundo` (pool zero-GC `64` PC/Xbox / `16` Android para cacos, espirros em poça, folhas no vácuo e gotejamento), `CostaAudioEspacialAaaa` (reverb por zona/túnel, Doppler, vazamento de rádio pela porta e estalos térmicos do motor) e `CostaCameraCinematicaAaaa` (transições zero-corte, *over-the-shoulder* e câmera cinema sob demanda cedendo controle ao input e respeitando `ReduzirMovimento`).
+- **Integrações autocontidas (`main`/URP)**: `CostaAvariaVisual.cs` (`EstagioDeFumaca`), `CostaAudioMix.cs` (`GanhoRadioExterno`) e `CostaTransitions.cs` (`TransicaoZeroCorteAtiva`).
+- **Validação**: `Gta6AaaaSmokeTests` (Lotes 1–3: PASS), `RigSmokeTests` (17.149; 0 B), `AvariaSmokeTests` (54.659 + 157.953 + 4.466), `PaisagemSonoraSmokeTests` (174.000 + 13), `AudioVeiculosSmokeTests` (195.947; 0 B), `CameraSmokeTests` (79.072), `validar_meta_unity.py Assets` (1.367 GUIDs válidos e únicos). Limitação: `ContatoPesSmokeTests` requer `-p:UnityManagedDir`; sem compilação Unity local.
+
 ## 24/12 — Plano GTA VI + Polimento AAAA (main/URP) · Lote 2 (Itens 6 a 10)
 
 - **Modelos puros (`CostaMundoVivoGta6.cs` + `.meta` GUID `b28d6e3f0c5a493bb7f4e1c6a20d9f53`)**: criados `CostaBolsaTatica` (100% estética, `MultiplicadorVelocidade = 1f`, `PerdeSaqueAoCair = false`, guardar no porta-malas e passar ao parceiro), `CostaInteracaoSocialNpc` (`Cumprimentar`/`Provocar`/`Acalmar`/`Intimidar` + acalmar testemunhas), `CostaAcaoVeicularExtrema` (arco de tiro 360°, validação autoritativa de salto entre veículos e assalto a comboio), `CostaNoiteViral` (boates vivas com grave abafado + eventos virais noturnos/OrlaGram) e `CostaCulturaDeRua` (pontuação de tuning, comboio de motos na orla e drift espontâneo).

@@ -111,3 +111,46 @@ Assert(cultura.ComboioMotosAtivo, "comboio de motos ativo a noite na orla");
 Assert(cultura.RegistrarDriftEspontaneo(1500) && !cultura.RegistrarDriftEspontaneo(1000), "recorde de drift");
 
 Console.WriteLine("Gta6AaaaSmokeTests Lote 2: PASS");
+
+// 11. Animação Procedural & IK Vivo
+var ikNpc = new CostaIkProcedural();
+ikNpc.Atualizar(false, 0.3f, -0.2f, 1f, 90f, 30f, 10f, 0.5f);
+Assert(ikNpc.DeslocamentoPeEsq == 0f && ikNpc.AnguloMaosVolante == 0f && MathF.Abs(ikNpc.OlharYawGraus) > 10f, "NPC recebe apenas olhar da cabeca");
+var ikHero = new CostaIkProcedural();
+ikHero.Atualizar(true, 0.2f, -0.1f, 0.5f, 45f, 20f, 5f, 0.5f);
+Assert(MathF.Abs(ikHero.DeslocamentoPeEsq) > 0.05f && MathF.Abs(ikHero.AnguloMaosVolante) > 10f, "protagonista recebe IK completo");
+
+// 12. Desgaste & Sujeira Progressiva de Veículos
+var desg = new CostaDesgasteVeicular();
+desg.AcumularPiso(TipoSujeiraPiso.Lama, 18f, 0.2f);
+Assert(desg.Sujeira > 0f && desg.TipoSujeira == TipoSujeiraPiso.Lama, "acumula lama");
+desg.Lavar(2f, 0.2f, imediato: true);
+Assert(desg.Sujeira == 0f && desg.TipoSujeira == TipoSujeiraPiso.Limpo, "lavagem limpa sujeira");
+desg.AtualizarEstrutura(0.10f, 20f, true, 0.1f);
+Assert(desg.Fumaca == EstagioFumaca.Fogo && desg.TaxaFaiscaAro > 0.5f && desg.PecaDesprendida, "fogo, faisca e peca solta");
+
+// 13. Micro-Física & Detritos Persistentes
+var mfPc = new CostaMicroFisicaMundo(false);
+var mfAnd = new CostaMicroFisicaMundo(true);
+Assert(mfPc.Capacidade == 64 && mfAnd.Capacidade == 16 && !mfAnd.FolhasNoVacuoAtivas, "pools adaptativos PC/Android");
+mfPc.RegistrarCaco(5f, 5f);
+Assert(mfPc.RangidoAoPassar(5.4f, 5.2f) && !mfPc.RangidoAoPassar(20f, 20f), "rangido de cacos por distancia");
+Assert(CostaMicroFisicaMundo.EspirroPoca(22f, 1f) == 1f, "espirro proporcional em poca");
+mfPc.MolharCorpo(2f);
+Assert(mfPc.AvancarGotejamento(0.1f), "gotejamento ativo");
+
+// 14. Áudio AAAA
+Assert(CostaAudioEspacialAaaa.PerfilReverb(PerfilReverbUrbano.Tunel).MisturaReverb > CostaAudioEspacialAaaa.PerfilReverb(PerfilReverbUrbano.SantaLuzPraia).MisturaReverb, "tunel mais reverberante que praia");
+Assert(CostaAudioEspacialAaaa.Doppler(30f) > 1f && CostaAudioEspacialAaaa.Doppler(-30f) < 1f, "doppler correto");
+Assert(CostaAudioEspacialAaaa.VazamentoRadioExterno(false, true, 4f) > CostaAudioEspacialAaaa.VazamentoRadioExterno(false, false, 4f), "porta aberta vaza mais radio");
+float proxEstalo = 0f;
+Assert(CostaAudioEspacialAaaa.EstaloTermicoMotor(0.8f, ref proxEstalo, 1f), "estalo termico do motor");
+
+// 15. Transições Zero-Corte & Câmera Cinematográfica
+var camA = new CostaCameraCinematicaAaaa();
+camA.AlternarModoCinema(false);
+Assert(camA.ModoCinemaAtivo && camA.ProcessarInputCamera(true) && !camA.ModoCinemaAtivo, "camera cinema cede controle ao input");
+camA.AlternarModoCinema(true);
+Assert(!camA.ModoCinemaAtivo, "reduzir movimento bloqueia camera cinema");
+
+Console.WriteLine("Gta6AaaaSmokeTests Lote 3: PASS");

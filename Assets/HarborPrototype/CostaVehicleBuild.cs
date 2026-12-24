@@ -216,6 +216,15 @@ namespace CostaLivre
                 light.range = 1.7f;
                 light.intensity = .72f;
                 light.shadows = LightShadows.None;
+                if (CostaHdrpRayTracing.HdrpAtivo)
+                {
+                    var hd = light.gameObject.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
+                    UnityEngine.Rendering.HighDefinition.HDAdditionalLightData.InitDefaultHDAdditionalLightData(hd);
+                    light.lightUnit = UnityEngine.Rendering.LightUnit.Lumen;
+                    light.intensity = 180f;
+                    hd.affectsVolumetric = true;
+                    hd.volumetricDimmer = 0.6f;
+                }
             }
             if (HasNitro(build))
             {

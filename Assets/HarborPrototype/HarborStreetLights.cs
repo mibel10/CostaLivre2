@@ -1,12 +1,16 @@
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace CostaLivre
 {
     internal sealed class HarborStreetLights
     {
         private static readonly ProfilerMarker SelectMarker = new("Costa.City.SelectStreetLights");
-        private const int MaxLights = 10;
+        private const int MaxLights = 48;
+        private const int MaxHdrpRtShadows = 10;
+        private const float HdrpLumenScale = 320f;
         private const int ScatteringLights = 2;
         private const float Range = 18f;
         private const float Intensity = 11f;
@@ -31,7 +35,9 @@ namespace CostaLivre
         private readonly Material[] caladoDiffusers = new Material[CorDosPostes.Length - 1];
         private readonly float[] groupGlows = new float[CorDosPostes.Length];
         private readonly CostaIndiceDePostes.Amostra[] proximas = new CostaIndiceDePostes.Amostra[MaxLights + 1];
+        private readonly bool hdrpAtivo = GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset;
         private readonly Light[] lights = new Light[MaxLights];
+        private readonly HDAdditionalLightData[] hdLights = new HDAdditionalLightData[MaxLights];
         private readonly CostaLuzDetalhe.EscalarDoPoste[] intensidades = new CostaLuzDetalhe.EscalarDoPoste[MaxLights];
         private readonly CostaLuzDetalhe.EscalarDoPoste[] penumbras = new CostaLuzDetalhe.EscalarDoPoste[MaxLights];
         private readonly CostaIndiceDePostes.Amostra[] principais = new CostaIndiceDePostes.Amostra[MaxLights];
@@ -51,6 +57,7 @@ namespace CostaLivre
         private int previousBudget;
         private int posteComSombra = -1;
         private bool sombrasAntes;
+        private bool rtAntes;
         private int brightness = -1;
 
         internal Material Diffuser { get; }
@@ -136,7 +143,8 @@ namespace CostaLivre
             // Um segundo cronômetro aqui deixava os faróis quase 18 m para trás.
             bool segundaMudou = vista2.HasValue != ultimaVistaP2.HasValue ||
                 vista2.HasValue && (vista2.Value - ultimaVistaP2.GetValueOrDefault()).sqrMagnitude >= .0625f;
-            if (!alterada && !segundaMudou && sombrasAntes == sombrasDePoste && budget == previousBudget &&
+            bool rtAtivo = hdrpAtivo && CostaHdrpRayTracing.RayTracingAtivo;
+            if (!alterada && !segundaMudou && sombrasAntes == sombrasDePoste && rtAntes == rtAtivo && budget == previousBudget &&
                 (view - ultimaVista).sqrMagnitude < .0625f)
                 return;
             alterada = false;
@@ -144,6 +152,7 @@ namespace CostaLivre
             ultimaVistaP2 = vista2;
             previousBudget = budget;
             sombrasAntes = sombrasDePoste;
+            rtAntes = rtAtivo;
             int candidatos;
             bool dupla = vista2.HasValue && budget >= 2 && (vista2.Value - view).sqrMagnitude > 9f * 9f;
             using (SelectMarker.Auto())
@@ -177,15 +186,19 @@ namespace CostaLivre
             int sombra = mantido < 0 || primeiro >= 0 && CostaLuzDetalhe.TrocarPoste(
                 distancias[primeiro], distancias[mantido]) ? primeiro : mantido;
             posteComSombra = sombra >= 0 ? proximas[sombra].Id : -1;
+            bool rtSombras = rtAtivo && sombrasDePoste;
+            int sombrasRtAtivas = 0;
+            float escalaIntensidade = hdrpAtivo ? HdrpLumenScale : 1f;
             for (int i = 0; i < count; i++)
             {
                 if (lights[i] == null)
                 {
-                    lights[i] = CreateLight();
+                    lights[i] = CreateLight(out hdLights[i]);
                     intensidades[i] = default;
                     penumbras[i] = default;
                 }
                 Light light = lights[i];
+                HDAdditionalLightData hd = hdLights[i];
                 var p = proximas[i];
                 Vector3 ponto = new(p.X, p.Y, p.Z);
                 Transform suporte = light.transform;
@@ -193,13 +206,28 @@ namespace CostaLivre
                 float distancia = distancias[i];
                 Color cor = CorDosPostes[p.Grupo];
                 if (light.color != cor) light.color = cor;
-                float intensidade = Intensity * groupGlows[p.Grupo] * AtenuacaoDaTroca(distancia, limite);
+                float intensidade = Intensity * escalaIntensidade * groupGlows[p.Grupo] * AtenuacaoDaTroca(distancia, limite);
                 if (intensidades[i].DeveEnviar(intensidade)) light.intensity = intensidade;
-                var projetar = i == sombra ? LightShadows.Soft : LightShadows.None;
-                if (light.shadows != projetar) light.shadows = projetar;
-                if (i == sombra)
+                bool projetarSombra;
+                if (rtSombras)
                 {
-                    float forca = Mathf.SmoothStep(0f, .61f, (17f - distancia) / 6f) * groupGlows[p.Grupo];
+                    projetarSombra = sombrasRtAtivas < MaxHdrpRtShadows && groupGlows[p.Grupo] >= .25f && distancia <= 45f;
+                    if (projetarSombra) sombrasRtAtivas++;
+                }
+                else
+                    projetarSombra = i == sombra;
+                var projetar = projetarSombra ? LightShadows.Soft : LightShadows.None;
+                if (light.shadows != projetar) light.shadows = projetar;
+                if (hd != null)
+                {
+                    if (hd.useRayTracedShadows != (rtSombras && projetarSombra))
+                        hd.useRayTracedShadows = rtSombras && projetarSombra;
+                    if (!hd.affectsVolumetric)
+                        hd.affectsVolumetric = true;
+                }
+                if (projetarSombra)
+                {
+                    float forca = Mathf.SmoothStep(0f, .61f, (rtSombras ? 45f - distancia : 17f - distancia) / 6f) * groupGlows[p.Grupo];
                     if (penumbras[i].DeveEnviar(forca)) light.shadowStrength = forca;
                 }
                 if (!light.enabled)
@@ -247,8 +275,9 @@ namespace CostaLivre
                     }
                 }
                 // Cada halo segue a intensidade real, mesmo na troca de orçamento.
-                var pesos = new Vector4(lights[0].intensity / Intensity,
-                    count > 1 ? lights[1].intensity / Intensity : 0f, 0f, 0f);
+                float baseIntensidade = hdrpAtivo ? Intensity * HdrpLumenScale : Intensity;
+                var pesos = new Vector4(lights[0].intensity / baseIntensidade,
+                    count > 1 ? lights[1].intensity / baseIntensidade : 0f, 0f, 0f);
                 if (!mesmoDono || halosPublicados <= 0 || !pesosDosHalos.Equals(pesos))
                 {
                     Shader.SetGlobalVector(FogWeights, pesos);
@@ -266,7 +295,7 @@ namespace CostaLivre
         internal static float AtenuacaoDaTroca(float distancia, float limite) =>
             Mathf.SmoothStep(0f, 1f, Mathf.Min((ScanRange - distancia) / 9f, (limite - distancia) / 4f));
 
-        private Light CreateLight()
+        private Light CreateLight(out HDAdditionalLightData hd)
         {
             GameObject obj = new("Street lamp light");
             obj.transform.SetParent(root, false);
@@ -274,11 +303,24 @@ namespace CostaLivre
             Light light = obj.AddComponent<Light>();
             light.type = LightType.Spot;
             light.color = CorDosPostes[0];
-            light.intensity = Intensity;
+            light.intensity = hdrpAtivo ? Intensity * HdrpLumenScale : Intensity;
             light.range = Range;
             light.spotAngle = OuterCone;
             light.innerSpotAngle = InnerCone;
             light.shadows = LightShadows.None;
+            hd = null;
+            if (hdrpAtivo)
+            {
+                hd = obj.AddComponent<HDAdditionalLightData>();
+                HDAdditionalLightData.InitDefaultHDAdditionalLightData(hd);
+                light.lightUnit = LightUnit.Lumen;
+                light.intensity = Intensity * HdrpLumenScale;
+                hd.affectsVolumetric = true;
+                hd.volumetricDimmer = 1.4f;
+                hd.SetShadowResolution(512);
+                hd.numRayTracingSamples = 1;
+                hd.filterTracedShadow = true;
+            }
             return light;
         }
 

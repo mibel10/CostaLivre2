@@ -1,17 +1,21 @@
 using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace CostaLivre
 {
     internal sealed class CostaVenueLighting
     {
         private static readonly ProfilerMarker SelectMarker = new("Costa.City.SelectVenueLighting");
+        private const float HdrpLumenScale = 260f;
 
         private sealed class Venue
         {
             internal Bounds Area;
             internal Light Key, Fill;
+            internal HDAdditionalLightData KeyHd, FillHd;
             internal float Intensity;
             internal int Opens, Closes;
             internal Color Day, Evening;
@@ -51,7 +55,7 @@ namespace CostaLivre
         private float exposure;
         private float nextUpdate;
         private float noiteAplicada, aberturaAplicada;
-        private bool apoioLigado;
+        private bool apoioLigado, rtAplicado;
 
         internal void Add(Transform parent, Bounds area, Color keyColor, Color fillColor, float intensity,
             int opens = 0, int closes = 0)
@@ -64,13 +68,13 @@ namespace CostaLivre
                 Day = Color.Lerp(keyColor, new Color(.88f, .95f, 1f), .32f), Evening = keyColor,
                 FillDay = Color.Lerp(fillColor, new Color(.86f, .94f, 1f), .24f),
                 FillEvening = Color.Lerp(fillColor, keyColor, .12f) };
-            venue.Key = Lamp(plate.transform, "Luz principal", new Vector3(-area.extents.x * .37f, ceiling, 0f), keyColor, area);
-            venue.Fill = Lamp(plate.transform, "Luz de apoio", new Vector3(area.extents.x * .45f, ceiling, .4f), fillColor, area);
+            venue.Key = Lamp(plate.transform, "Luz principal", new Vector3(-area.extents.x * .37f, ceiling, 0f), keyColor, area, out venue.KeyHd);
+            venue.Fill = Lamp(plate.transform, "Luz de apoio", new Vector3(area.extents.x * .45f, ceiling, .4f), fillColor, area, out venue.FillHd);
             venues.Add(venue);
             selecaoValida = false;
         }
 
-        private static Light Lamp(Transform parent, string name, Vector3 offset, Color color, Bounds area)
+        private static Light Lamp(Transform parent, string name, Vector3 offset, Color color, Bounds area, out HDAdditionalLightData hd)
         {
             var fixture = new GameObject(name);
             fixture.transform.SetParent(parent, false);
@@ -83,6 +87,18 @@ namespace CostaLivre
             light.shadows = LightShadows.None;
             light.color = color;
             light.enabled = false;
+            hd = null;
+            if (CostaHdrpRayTracing.HdrpAtivo)
+            {
+                hd = fixture.AddComponent<HDAdditionalLightData>();
+                HDAdditionalLightData.InitDefaultHDAdditionalLightData(hd);
+                light.lightUnit = LightUnit.Lumen;
+                hd.affectsVolumetric = true;
+                hd.volumetricDimmer = 0.85f;
+                hd.SetShadowResolution(512);
+                hd.numRayTracingSamples = 1;
+                hd.filterTracedShadow = true;
+            }
             return light;
         }
 
@@ -152,9 +168,18 @@ namespace CostaLivre
                 bool apoio = open > .05f && preset >= 2 && !Application.isMobilePlatform;
                 bool mudouCor = mudouLocal || night != noiteAplicada;
                 bool mudouEnergia = mudouCor || open != aberturaAplicada;
+                bool hdrp = CostaHdrpRayTracing.HdrpAtivo;
+                bool rtAtivo = hdrp && CostaHdrpRayTracing.RayTracingAtivo;
+                float escala = hdrp ? HdrpLumenScale : 1f;
                 if (mudouLocal) lit.Key.enabled = true;
+                if (mudouLocal || rtAtivo != rtAplicado)
+                {
+                    lit.Key.shadows = rtAtivo ? LightShadows.Soft : LightShadows.None;
+                    if (lit.KeyHd != null)
+                        lit.KeyHd.useRayTracedShadows = rtAtivo;
+                }
                 if (mudouCor) lit.Key.color = Color.Lerp(lit.Day, lit.Evening, night);
-                float intensity = mudouEnergia ? lit.Intensity * Mathf.Lerp(.27f, Mathf.Lerp(.63f, 1f, night), open) : 0f;
+                float intensity = mudouEnergia ? lit.Intensity * escala * Mathf.Lerp(.27f, Mathf.Lerp(.63f, 1f, night), open) : 0f;
                 if (mudouEnergia) lit.Key.intensity = intensity;
                 if (mudouLocal || apoio != apoioLigado) lit.Fill.enabled = apoio;
                 if (mudouCor) lit.Fill.color = Color.Lerp(lit.FillDay, lit.FillEvening, night);
@@ -162,6 +187,7 @@ namespace CostaLivre
                 noiteAplicada = night;
                 aberturaAplicada = open;
                 apoioLigado = apoio;
+                rtAplicado = rtAtivo;
 
                 if (inside && lit.Area.Contains(camera))
                 {

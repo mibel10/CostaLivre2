@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace CostaLivre
 {
@@ -7,8 +9,10 @@ namespace CostaLivre
     // adicional no shader climático para iluminar a pista uma segunda vez.
     internal sealed class CostaFarolLocal
     {
+        private const float HdrpLumenScale = 420f;
         private static Light coneAtual;
         private Light cone;
+        private HDAdditionalLightData hdCone;
         private (float Alcance, float Externo, float Interno, float Intensidade) fachoAplicado;
         private bool temFachoAplicado, coneHabilitado;
         private int nivelDaLente = -1;
@@ -60,6 +64,17 @@ namespace CostaLivre
                 cone = objeto.AddComponent<Light>();
                 cone.type = LightType.Spot;
                 cone.shadows = LightShadows.None;
+                if (CostaHdrpRayTracing.HdrpAtivo)
+                {
+                    hdCone = objeto.AddComponent<HDAdditionalLightData>();
+                    HDAdditionalLightData.InitDefaultHDAdditionalLightData(hdCone);
+                    cone.lightUnit = LightUnit.Lumen;
+                    hdCone.affectsVolumetric = true;
+                    hdCone.volumetricDimmer = 1.35f;
+                    hdCone.SetShadowResolution(512);
+                    hdCone.numRayTracingSamples = 1;
+                    hdCone.filterTracedShadow = true;
+                }
                 temFachoAplicado = coneHabilitado = false;
                 nivelDaLente = -1;
             }
@@ -90,9 +105,18 @@ namespace CostaLivre
                 cone.spotAngle = externo;
                 cone.innerSpotAngle = interno;
             }
-            if (!temFachoAplicado || fachoAplicado.Intensidade != intensidade)
-                cone.intensity = intensidade;
-            fachoAplicado = (alcance, externo, interno, intensidade);
+            float intensidadeEfetiva = CostaHdrpRayTracing.HdrpAtivo ? intensidade * HdrpLumenScale : intensidade;
+            if (!temFachoAplicado || fachoAplicado.Intensidade != intensidadeEfetiva)
+                cone.intensity = intensidadeEfetiva;
+            if (hdCone != null)
+            {
+                bool rtSombra = CostaHdrpRayTracing.RayTracingAtivo;
+                LightShadows modo = rtSombra ? LightShadows.Soft : LightShadows.None;
+                if (cone.shadows != modo) cone.shadows = modo;
+                if (hdCone.useRayTracedShadows != rtSombra) hdCone.useRayTracedShadows = rtSombra;
+                if (!hdCone.affectsVolumetric) hdCone.affectsVolumetric = true;
+            }
+            fachoAplicado = (alcance, externo, interno, intensidadeEfetiva);
             temFachoAplicado = true;
             if (!coneHabilitado) cone.enabled = coneHabilitado = true;
         }
@@ -102,7 +126,7 @@ namespace CostaLivre
             posRange = dirCos = colorEnergy = default;
             Light luz = coneAtual;
             if (luz == null || !luz.isActiveAndEnabled) return false;
-            float intensidade = luz.intensity;
+            float intensidade = CostaHdrpRayTracing.HdrpAtivo ? luz.intensity / HdrpLumenScale : luz.intensity;
             if (intensidade <= .01f) return false;
             Transform t = luz.transform;
             Vector3 pos = t.position;

@@ -1526,8 +1526,21 @@ namespace CostaLivre
                 material.color = glow;
                 material.EnableKeyword("_EMISSION");
                 material.SetColor("_EmissionColor", glow * 2.1f);
-                if (material.HasProperty("_EmissiveColor"))
+                if (CostaHdrpRayTracing.HdrpAtivo)
+                {
+                    if (material.HasProperty("_UseEmissiveIntensity"))
+                        material.SetFloat("_UseEmissiveIntensity", 1f);
+                    if (material.HasProperty("_EmissiveIntensity"))
+                        material.SetFloat("_EmissiveIntensity", 28f);
+                    if (material.HasProperty("_EmissiveColorLDR"))
+                        material.SetColor("_EmissiveColorLDR", glow);
+                    if (material.HasProperty("_EmissiveColor"))
+                        material.SetColor("_EmissiveColor", glow * 28f);
+                }
+                else if (material.HasProperty("_EmissiveColor"))
+                {
                     material.SetColor("_EmissiveColor", glow * 2.1f);
+                }
                 neonMaterials.Add(glow, material);
             }
             return material;
@@ -2127,6 +2140,11 @@ namespace CostaLivre
         {
             var estado = CostaReguaVisual.Filme(p.Piso, p.Tinta, wetness, p.Mascara, detailedSurfaces,
                 CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android);
+            if (CostaHdrpRayTracing.HdrpAtivo && p.Piso == CostaReguaVisual.Piso.Asfalto && wetness > 0.05f)
+            {
+                float brilhoMolhado = Mathf.Lerp(0.78f, 0.90f, Mathf.Clamp01(wetness));
+                estado.Brilho = Mathf.Lerp(estado.Brilho, brilhoMolhado, Mathf.Clamp01(wetness * 1.4f));
+            }
             int mudancas = p.Registro.Mudancas(estado, forcar);
             if ((mudancas & 1) != 0) p.Material.color = estado.Cor;
             if ((mudancas & 2) != 0) p.Material.SetFloat(brilhoDoPiso, estado.Brilho);
@@ -2341,13 +2359,21 @@ namespace CostaLivre
                     material.SetFloat("_VidroFachada", finish == Finish.VidroPredio ? 1f : 0f);
                 }
                 material.color = color;
+                bool hdrp = CostaHdrpRayTracing.HdrpAtivo;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => .92f, Finish.Paint => .74f, Finish.Metal => .46f,
+                    Finish.Glass => hdrp ? .95f : .92f,
+                    Finish.Paint => hdrp ? .86f : .74f,
+                    Finish.Metal => hdrp ? .68f : .46f,
                     Finish.Rubber => .095f, Finish.Tecido => .16f, Finish.Jeans => .10f, Finish.Couro => .36f,
                     Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
                 };
                 material.SetFloat("_Smoothness", smoothness);
+                if (hdrp && finish == Finish.Paint && material.HasProperty("_CoatMask"))
+                {
+                    material.SetFloat("_CoatMask", 0.85f);
+                    material.EnableKeyword("_MATERIAL_FEATURE_CLEAR_COAT");
+                }
                 // Paint is a dielectric coating; its smoother outer surface still reflects the sky.
                 material.SetFloat("_Metallic", finish == Finish.Metal ? .93f : finish == Finish.Paint ? .10f : 0f);
                 if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber or Finish.Jeans or Finish.Couro)

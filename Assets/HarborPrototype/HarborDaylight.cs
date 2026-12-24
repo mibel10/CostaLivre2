@@ -64,6 +64,14 @@ namespace CostaLivre
         private readonly float originalBias;
         private readonly float originalNormalBias;
         private Material skybox;
+        private GameObject hdAtmosferaObjeto;
+        private Volume hdAtmosferaVolume;
+        private VolumeProfile hdAtmosferaProfile;
+        private VisualEnvironment hdVisualEnvironment;
+        private PhysicallyBasedSky hdSky;
+        private UnityEngine.Rendering.HighDefinition.Exposure hdExposure;
+        private Fog hdFog;
+        private VolumetricClouds hdClouds;
         // Globals exclusivos de uma instância do ciclo diurno. Não
         // reenvie valores iguais na hora estática, fotos ou menu pausado.
         private CostaClimaVisual.ValorVisual<float> janelaNoiteMemo, horaJanelaMemo;
@@ -106,6 +114,11 @@ namespace CostaLivre
                 return;
             hdDadosDoSol.useScreenSpaceShadows = ativo;
             hdDadosDoSol.useRayTracedShadows = ativo;
+            hdDadosDoSol.affectsVolumetric = true;
+            hdDadosDoSol.volumetricDimmer = 1.6f;
+            hdDadosDoSol.semiTransparentShadow = true;
+            hdDadosDoSol.numRayTracingSamples = 2;
+            hdDadosDoSol.filterTracedShadow = true;
         }
 
         private float horaDaDirecao = float.NaN;
@@ -137,6 +150,7 @@ namespace CostaLivre
                         HDAdditionalLightData.InitDefaultHDAdditionalLightData(hdDadosDoSol);
                     }
                     hdDadosDoSol.SetShadowResolution(2048);
+                    sun.lightUnit = LightUnit.Lux;
                 }
                 dadosDoSol = sun.GetUniversalAdditionalLightData();
                 filtroOriginal = dadosDoSol.softShadowQuality;
@@ -316,9 +330,20 @@ namespace CostaLivre
                 float nightFactor = 1f - skyLight;
                 bool needsExposureLift = !volumetric;
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
-                float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
-                float intensidade = direct * CostaClimaVisual.TransmissaoSolarDasNuvens(weather.Clouds) + 3.0f * weather.Flash;
-                sun.intensity = hdrpAtivo ? intensidade * 14f : intensidade;
+                if (hdrpAtivo)
+                {
+                    float solLux = Mathf.Lerp(4000f, 65000f, SmoothRange(0f, 0.55f, height))
+                        * SmoothRange(-0.08f, 0.08f, height)
+                        * CostaClimaVisual.TransmissaoSolarDasNuvens(weather.Clouds);
+                    float luaLux = Mathf.Lerp(25f, 180f, moonlight) * (1f - skyLight * 0.8f);
+                    sun.lightUnit = LightUnit.Lux;
+                    sun.intensity = solLux + luaLux + 25000f * weather.Flash;
+                }
+                else
+                {
+                    float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
+                    sun.intensity = direct * CostaClimaVisual.TransmissaoSolarDasNuvens(weather.Clouds) + 3.0f * weather.Flash;
+                }
                 float forca = filtroDaRua == LightShadows.None ? 0f :
                     CostaLuzDaRua.Sombra(height, weather.Clouds, weather.Rain, sombraDaLua, filtroDaRua == LightShadows.Soft);
                 sun.shadowStrength = forca;
@@ -415,6 +440,7 @@ namespace CostaLivre
             RenderSettings.reflectionIntensity = originalReflections *
                 CostaClimaVisual.Reflexo(skyLight, weather.Wet, weather.Clouds);
 
+            float coberturaAtmosfera = Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight));
             if (skybox != null)
             {
                 Color tropicalZenith = Color.Lerp(new Color(0.15f, 0.46f, 0.84f), new Color(0.36f, 0.46f, 0.58f), weather.Clouds);
@@ -440,7 +466,7 @@ namespace CostaLivre
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, rosaDaAlvorada, alvorada * .70f);
                 SetColor(SkyGround, ceuNoHorizonte);
                 SetColor(SunRadiance, solDaRua * CostaLuzDaRua.Radiancia(height, weather.Clouds, weather.Rain));
-                float cobertura = Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight));
+                float cobertura = coberturaAtmosfera;
                 float exposicao = Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds);
                 if (skybox.HasProperty(CamadasDoCeu))
                 {
@@ -478,7 +504,72 @@ namespace CostaLivre
                 SetFloat(Exposure, exposicao);
                 SetFloat(SunSize, Mathf.Lerp(0.016f, 0.044f, skyLight));
             }
+            if (hdrpAtivo)
+                AplicarAtmosferaHdrp(skyLight, sunset, weather, coberturaAtmosfera, humidity, corDaNevoa);
             RenderSettings.fogColor = corDaNevoa;
+        }
+
+        private void GarantirAtmosferaHdrp()
+        {
+            if (hdAtmosferaVolume != null && hdAtmosferaProfile != null)
+                return;
+            hdAtmosferaObjeto = new GameObject("Costa HDRP Atmosphere Volume")
+            {
+                hideFlags = HideFlags.DontSave
+            };
+            hdAtmosferaVolume = hdAtmosferaObjeto.AddComponent<Volume>();
+            hdAtmosferaVolume.isGlobal = true;
+            hdAtmosferaVolume.priority = 50f;
+            hdAtmosferaVolume.weight = 1f;
+
+            hdAtmosferaProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            hdAtmosferaProfile.name = "CostaHdrpAtmosphereProfile";
+            hdAtmosferaProfile.hideFlags = HideFlags.DontSave;
+            hdAtmosferaVolume.sharedProfile = hdAtmosferaProfile;
+
+            hdVisualEnvironment = hdAtmosferaProfile.Add<VisualEnvironment>(true);
+            hdSky = hdAtmosferaProfile.Add<PhysicallyBasedSky>(true);
+            hdExposure = hdAtmosferaProfile.Add<UnityEngine.Rendering.HighDefinition.Exposure>(true);
+            hdFog = hdAtmosferaProfile.Add<Fog>(true);
+            hdClouds = hdAtmosferaProfile.Add<VolumetricClouds>(true);
+        }
+
+        private void AplicarAtmosferaHdrp(float skyLight, float sunset, HarborWeather.Conditions weather,
+            float cobertura, float humidity, Color corDaNevoa)
+        {
+            GarantirAtmosferaHdrp();
+            hdAtmosferaVolume.weight = 1f;
+
+            hdVisualEnvironment.skyType.Override((int)SkyType.PhysicallyBased);
+            hdVisualEnvironment.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
+
+            Color zenithTint = Color.Lerp(new Color(0.75f, 0.85f, 1.0f), regionSky, 0.65f);
+            Color horizonTint = Color.Lerp(Color.Lerp(Color.white, new Color(1.0f, 0.72f, 0.56f), sunset * (1f - weather.Clouds)), regionSky, 0.45f);
+            hdSky.zenithTint.Override(zenithTint);
+            hdSky.horizonTint.Override(horizonTint);
+            hdSky.groundTint.Override(Color.Lerp(new Color(0.14f, 0.14f, 0.13f), reboteRegional * 0.25f, 0.5f));
+            hdSky.aerosolDensity.Override(Mathf.Clamp01(Mathf.Lerp(0.12f, 0.52f, humidity * 0.7f + weather.Clouds * 0.3f)));
+
+            hdExposure.mode.Override(ExposureMode.Automatic);
+            hdExposure.limitMin.Override(-2f);
+            hdExposure.limitMax.Override(14.5f);
+            hdExposure.compensation.Override(Mathf.Lerp(0.35f, 0.0f, skyLight));
+
+            hdFog.enabled.Override(true);
+            hdFog.enableVolumetricFog.Override(true);
+            hdFog.anisotropy.Override(0.65f);
+            hdFog.volumetricFogBudget = 0.5f;
+            hdFog.maxFogDistance.Override(450f);
+            hdFog.depthExtent.Override(Mathf.Lerp(120f, 220f, 1f - humidity));
+            hdFog.meanFreePath.Override(Mathf.Lerp(320f, 65f, humidity));
+            hdFog.albedo.Override(corDaNevoa);
+            hdFog.tint.Override(Color.Lerp(Color.white, corDaNevoa, 0.65f));
+
+            hdClouds.enable.Override(true);
+            hdClouds.cloudControl.Override(VolumetricClouds.CloudControl.Simple);
+            hdClouds.densityMultiplier.Override(Mathf.Clamp01(Mathf.Lerp(0.22f, 0.85f, cobertura)));
+            hdClouds.shapeFactor.Override(Mathf.Lerp(0.92f, 0.72f, weather.Clouds));
+            hdClouds.shadows.Override(true);
         }
 
         private void BeginWorld()
@@ -491,6 +582,8 @@ namespace CostaLivre
                 sun.useColorTemperature = false;
                 sun.shadowBias = 0.035f;
                 sun.shadowNormalBias = 0.23f;
+                if (hdrpAtivo)
+                    sun.lightUnit = LightUnit.Lux;
             }
             if (skybox == null)
             {
@@ -507,6 +600,8 @@ namespace CostaLivre
         private void Restore()
         {
             worldActive = false;
+            if (hdAtmosferaVolume != null)
+                hdAtmosferaVolume.weight = 0f;
             InvalidarGlobais();
             temCamadasDoCeu = false;
             horaDaDirecao = float.NaN;
@@ -550,6 +645,22 @@ namespace CostaLivre
         {
             if (dadosDoSol != null) dadosDoSol.softShadowQuality = filtroOriginal;
             Restore();
+            if (hdAtmosferaObjeto != null)
+            {
+                Object.Destroy(hdAtmosferaObjeto);
+                hdAtmosferaObjeto = null;
+            }
+            hdAtmosferaVolume = null;
+            if (hdAtmosferaProfile != null)
+            {
+                Object.Destroy(hdAtmosferaProfile);
+                hdAtmosferaProfile = null;
+            }
+            hdVisualEnvironment = null;
+            hdSky = null;
+            hdExposure = null;
+            hdFog = null;
+            hdClouds = null;
             Object.Destroy(skybox);
         }
 

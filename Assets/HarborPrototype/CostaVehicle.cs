@@ -2046,11 +2046,11 @@ namespace CostaLivre
                 // Acelerar levanta a frente, frear comprime a dianteira.
                 float transferencia = CostaConducao.Transferencia(eixo, acceleration, rolagem);
                 float lado = IsBike ? 0f : Mathf.Sign(rest.x);
-                float cargaLateral = lado * lateral * .003f;
+                float cargaLateral = lado * lateral * .0036f;
                 ref var mola = ref suspensao[i];
                 float piso = balanco.Apoio(mola.Piso, lado, rest.z > 0f ? desnivelFrontal : desnivelTraseiro);
                 float target = piso + transferencia + cargaLateral +
-                    (rest.z < 0 && NitroActive ? .045f : 0f);
+                    (rest.z < 0 && NitroActive ? .058f : 0f);
                 float suporteDoEixo = (IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f)
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
                 CostaMolaNumerica.Avancar(ref mola.Curso, ref mola.Velocidade, target, dt,
@@ -2061,8 +2061,8 @@ namespace CostaLivre
             }
             float alpha = 1 - Mathf.Exp(-dt * 9f);
             chassisPitch = Mathf.Lerp(chassisPitch, CostaConducao.Arfagem(rear - front, acceleration), alpha);
-            float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.85f, -24, 24)
-                : Mathf.Clamp(((right - left) * 11 + lateral * .13f) * rolagem, -9, 9);
+            float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.95f, -25, 25)
+                : Mathf.Clamp(((right - left) * 12f + lateral * .16f) * rolagem, -10, 10);
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             float compressao = assentamento.Avancar(dt, speed, acceleration, springRate, damping,
                 !corte && !IsBike && !PousoPendente && sentidoDoTombo == 0f && apoioDePneu != null);

@@ -204,7 +204,7 @@ def validar_naufragio(doca):
     print('Casco aberto e três travessas conferidos em escala;', len(v), 'vértices e', len(ids)//3, 'triângulos.')
 
 
-def validar_placa_de_antutu(saloes):
+def validar_placa_de_vertice(saloes):
     peca, = saloes['PlacaCorridaNoturna']
     assert peca[1] == peca[2] == peca[3][3] == 0 and not any(peca[4])
     assert caixa([peca]) == ((-500,500),)*3
@@ -219,8 +219,8 @@ def validar_placa_de_antutu(saloes):
     assert volume > 0 and all(n == 1 and arestas[b,a] == 1 for (a,b), n in arestas.items())
 
     fonte = (OUT.parents[1] / 'CostaWorldInteractive.cs').read_text(encoding='utf-8')
-    assert fonte.count('placaDeAntutu: true') == 1
-    assert re.search(r'OnInteract = onStartStreetRace\s*}, placaDeAntutu: true\);', fonte)
+    assert fonte.count('placaDeVertice: true') == 1
+    assert re.search(r'OnInteract = onStartStreetRace\s*}, placaDeVertice: true\);', fonte)
     quiosque = fonte.split('private void BuildRaceKiosk(', 1)[1].split('internal static bool IsOpen', 1)[0]
     def numeros(padrao):
         trecho = re.search(padrao, quiosque)
@@ -256,14 +256,14 @@ def validar_placa_de_antutu(saloes):
     toca_poste(cy)
     toca_poste(cy+.12)
     assert 'art.BatchDecoration(chapa, medida, marinho);' in quiosque
-    print('Antutu: placa opaca presa ao poste, separada do texto;', len(v), 'vértices e', len(ids)//3,'triângulos.')
+    print('Vértice: placa opaca presa ao poste, separada do texto;', len(v), 'vértices e', len(ids)//3,'triângulos.')
 
 
 def validar():
     grupos = reproduzir('CidadeCalado', 'CidadeFerragens', 'CidadeMobiliario', 'CidadeLoja', 'CidadeDoca', 'CidadeSaloes')
     validar_doca(grupos['CidadeDoca'])
     validar_naufragio(grupos['CidadeDoca'])
-    validar_placa_de_antutu(grupos['CidadeSaloes'])
+    validar_placa_de_vertice(grupos['CidadeSaloes'])
     validar_mobiliario(grupos)
     modelos = grupos['CidadeCalado']
     for nome in ('BriseDeSal', 'CobogoDaMare', 'VelasDoPorto', 'CoroaDaBaia'):

@@ -180,7 +180,7 @@ namespace CostaLivre
                         RequiresVehicle = true, TitleEn = pista.En, TitlePt = pista.Pt,
                         ActionEn = "Enter race (as driver)", ActionPt = "Inscrever na prova (motorista)",
                         OnInteract = () => onStartRacha(id)
-                    }, placaDeAntutu: id == 0);
+                    }, placaDeVertice: id == 0);
                 MarcarGridDaProva(pista);
             }
 
@@ -359,7 +359,7 @@ namespace CostaLivre
                 revestida ? .20f : .14f, revestida ? new(.91f,.94f,.87f) : new(.22f,.68f,.62f));
             nodes.Add(new Node
             {
-                Id = "dealer_antutu", Kind = NodeKind.Dealer, Position = pos + new Vector3(0f, 0f, -2.5f),
+                Id = "dealer_vertice", Kind = NodeKind.Dealer, Position = pos + new Vector3(0f, 0f, -2.5f),
                 Radius = 3.0f, OpenHour = 0, CloseHour = 24,
                 TitleEn = "Vértice Tuners", TitlePt = "Tunagem Vértice",
                 PrecoBase = 120, CategoriaPreco = 1,
@@ -423,10 +423,10 @@ namespace CostaLivre
             }
         }
 
-        private void BuildRaceKiosk(Vector3 pos, string title, Color accent, Node node, bool placaDeAntutu = false)
+        private void BuildRaceKiosk(Vector3 pos, string title, Color accent, Node node, bool placaDeVertice = false)
         {
             art.Box(title + " arch", pos + new Vector3(0f, 1.8f, 0f), new Vector3(0.4f, 3.6f, 0.4f), accent, true);
-            if (placaDeAntutu)
+            if (placaDeVertice)
             {
                 // A chapa abraça o poste existente, atrás do plano das letras.
                 // Faz parte do lote visual, sem colisor ou zona de interação nova.

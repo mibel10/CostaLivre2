@@ -77,14 +77,14 @@ namespace CostaLivre
 
         // Ganhos nas gravações já carregadas de vento e trânsito. Pontos
         // entre bairros voltam suavemente ao leito da orla.
-        internal static (float Vento, float Rua) Bairro(float z, float calado, float antutu, float vice)
+        internal static (float Vento, float Rua) Bairro(float z, float calado, float vertice, float costaRosa)
         {
             static float Peso(float distancia)
             {
                 float t = Normal(1f - (Math.Abs(distancia) - 22f) / 62f);
                 return t * t * (3f - 2f * t);
             }
-            float c = Peso(z - calado), a = Peso(z - antutu), v = Peso(z - vice);
+            float c = Peso(z - calado), a = Peso(z - vertice), v = Peso(z - costaRosa);
             return (1f - .10f * c - .22f * a + .21f * v, 1f + .15f * c + .22f * a - .20f * v);
         }
 

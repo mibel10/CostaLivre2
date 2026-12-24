@@ -12,6 +12,9 @@ namespace CostaLivre
 
         internal Kind ActiveKind { get; private set; }
         internal Vector3 ActivePoint { get; private set; }
+        internal EventoNoiteViral EventoViralAtivo { get; private set; }
+        internal string HashtagViral { get; private set; } = "#CostaLivre";
+        private CostaNoiteViral noiteViral;
         private float nextSpawnAt = 35f;
         private float expiresAt;
         private bool aguardandoGravacao;
@@ -35,6 +38,8 @@ namespace CostaLivre
             ActiveKind = (Kind)(roll + 1);
             ActivePoint = playerPos + new Vector3(roll % 2 == 0 ? 28f : -28f, 0f, 32f);
             expiresAt = now + 75f;
+            EventoViralAtivo = noiteViral.SortearEvento(now % 24f, roll, out string tagViral);
+            HashtagViral = tagViral;
             announcement = Description(ActiveKind);
         }
 

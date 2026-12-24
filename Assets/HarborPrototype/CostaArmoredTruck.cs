@@ -24,6 +24,7 @@ namespace CostaLivre
         private float proximaTentativa;
 
         internal bool Active => truck != null && truck.Root.gameObject.activeSelf && !looted;
+        internal bool EmMovimentoAssaltavel => Active && rearDamage < 100;
         internal Vector3 Position => truck != null ? truck.Root.position : Vector3.zero;
 
         internal CostaArmoredTruck(HarborBlockout art, Transform parent)

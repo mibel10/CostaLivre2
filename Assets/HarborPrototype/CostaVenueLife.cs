@@ -36,6 +36,10 @@ namespace CostaLivre
         private readonly CostaCitizenObserver[] observadoresLocais = new CostaCitizenObserver[2];
         private Camera viewerCamera;
         private bool replicated;
+        private CostaNoiteViral noiteViral;
+        internal CostaNoiteViral NoiteViral => noiteViral;
+        internal void AtualizarNoiteViral(float hora, bool dentro, float distanciaPorta) =>
+            noiteViral.AtualizarBoate(hora, dentro, distanciaPorta);
         // As únicas orientações da rotina são constantes. Inicializadas na
         // montagem do mundo, não durante a atualização de cada atendente.
         private readonly Quaternion rumoDireita = Quaternion.Euler(0, 90f, 0);

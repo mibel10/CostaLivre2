@@ -68,3 +68,46 @@ Assert(pol.AvaliarOpenCarry(0.01f, true, true, true, false), "apontar alerta ime
 Assert(!pol.AvaliarOpenCarry(float.NaN, true, false, true, false), "NaN seguro no open carry");
 
 Console.WriteLine("Gta6AaaaSmokeTests Lote 1: PASS");
+
+// 6. Bolsa Tática Estética (zero penalidade, zero perda ao cair)
+var bolsa = new CostaBolsaTatica();
+Assert(CostaBolsaTatica.MultiplicadorVelocidade == 1f && !CostaBolsaTatica.PerdeSaqueAoCair, "bolsa sem penalidade nem perda");
+bolsa.RegistrarSaque(0.45f);
+Assert(bolsa.Visivel && bolsa.GuardarNoPortaMalas() && bolsa.Portador == PortadorBolsa.PortaMalas, "guarda bolsa no porta-malas");
+Assert(bolsa.RetirarDoPortaMalas() && bolsa.PassarAoParceiro() && bolsa.Portador == PortadorBolsa.Parceiro, "passa bolsa ao parceiro");
+Assert(bolsa.RecuperarDoParceiro() && bolsa.Portador == PortadorBolsa.Jogador, "recupera bolsa do parceiro");
+
+// 7. Interação Social com Qualquer NPC
+Assert(CostaInteracaoSocialNpc.Resolver(IntencaoSocialNpc.Acalmar, 1, true, 10) == ReacaoSocialNpc.TestemunhaAcalmada, "acalma testemunha");
+Assert(CostaInteracaoSocialNpc.Resolver(IntencaoSocialNpc.Cumprimentar, 0, false, 50) == ReacaoSocialNpc.DicaCidade, "cumprimentar pode render dica");
+var rProv = CostaInteracaoSocialNpc.Resolver(IntencaoSocialNpc.Provocar, 2, false, 10);
+Assert(rProv == ReacaoSocialNpc.Briga || rProv == ReacaoSocialNpc.Fuga, "provocar gera briga ou fuga");
+
+// 8. Ação Veicular Extrema (360°, salto entre veículos, comboio)
+var acaoV = new CostaAcaoVeicularExtrema();
+acaoV.AtualizarInclinacao(true, 450f);
+Assert(acaoV.InclinadoJanela && MathF.Abs(acaoV.AnguloTiro360 - 90f) < 0.001f, "tiro 360 normalizado");
+Assert(CostaAcaoVeicularExtrema.PodeSaltarEntreVeiculos(3.0f, 5.0f, true), "salto seguro permitido");
+Assert(!CostaAcaoVeicularExtrema.PodeSaltarEntreVeiculos(6.0f, 5.0f, true), "salto longo bloqueado");
+Assert(!CostaAcaoVeicularExtrema.PodeSaltarEntreVeiculos(2.0f, 2.0f, true, anfitriaoAprovou: false), "host bloqueia salto invalido");
+bool comboioFim = false;
+for (int i = 0; i < 20 && !comboioFim; i++)
+    acaoV.AvancarAssaltoComboio(0.25f, true, out comboioFim);
+Assert(comboioFim, "assalto ao comboio conclui");
+
+// 9. Vida Noturna & Encontros Virais
+var noite = new CostaNoiteViral();
+noite.AtualizarBoate(22f, false, 5f);
+Assert(noite.VipAtivo && noite.GraveExternoAbafado > 0.3f, "boate viva com grave abafado fora");
+noite.AtualizarBoate(22f, true, 0f);
+Assert(noite.GraveExternoAbafado == 0f, "dentro da boate sem abafamento externo");
+Assert(noite.SortearEvento(23f, 0, out string tag) == EventoNoiteViral.ParedaoPraia && tag == "#ParedaoSantaLuz", "evento noturno paredao");
+
+// 10. Cultura de Rua de Vice/Leonida
+var cultura = new CostaCulturaDeRua();
+Assert(cultura.AvaliarTuning(2, 3, 4, 5, 3) > 200, "avaliacao de tuning");
+cultura.AtualizarOrla(21f, true);
+Assert(cultura.ComboioMotosAtivo, "comboio de motos ativo a noite na orla");
+Assert(cultura.RegistrarDriftEspontaneo(1500) && !cultura.RegistrarDriftEspontaneo(1000), "recorde de drift");
+
+Console.WriteLine("Gta6AaaaSmokeTests Lote 2: PASS");

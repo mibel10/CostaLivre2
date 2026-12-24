@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Plano GTA VI + Polimento AAAA (main/URP) · Lote 2 (Itens 6 a 10)
+
+- **Modelos puros (`CostaMundoVivoGta6.cs` + `.meta` GUID `b28d6e3f0c5a493bb7f4e1c6a20d9f53`)**: criados `CostaBolsaTatica` (100% estética, `MultiplicadorVelocidade = 1f`, `PerdeSaqueAoCair = false`, guardar no porta-malas e passar ao parceiro), `CostaInteracaoSocialNpc` (`Cumprimentar`/`Provocar`/`Acalmar`/`Intimidar` + acalmar testemunhas), `CostaAcaoVeicularExtrema` (arco de tiro 360°, validação autoritativa de salto entre veículos e assalto a comboio), `CostaNoiteViral` (boates vivas com grave abafado + eventos virais noturnos/OrlaGram) e `CostaCulturaDeRua` (pontuação de tuning, comboio de motos na orla e drift espontâneo).
+- **Integrações (`main`/URP)**: `CostaTrunkSystem.cs` (`AlternarBolsaNoPortaMalas`), `CostaWitnessPhone.cs` (`TentarAcalmar`), `CostaArmoredTruck.cs` (`EmMovimentoAssaltavel`), `CostaVenueLife.cs` (`AtualizarNoiteViral`) e `CostaStreetEncounters.cs` (sorteio de `EventoViralAtivo` + `HashtagViral`).
+- **Validação**: `Gta6AaaaSmokeTests` (Lotes 1 e 2: PASS), `VehicleSmokeTests` (53.395), `CityEventsSmokeTests` (3.500 + 3.509), `CitizenSmokeTests` (197.933 + 826.613), `validar_meta_unity.py Assets` (1.366 GUIDs válidos e únicos). Sem compilação Unity local.
+
 ## 24/12 — Plano GTA VI + Polimento AAAA (main/URP) · Lote 1 (Itens 1 a 5)
 
 - **Modelos puros (`CostaTaticaGta6.cs` + `.meta` GUID `a17c5d2e9b4f482aa6e3d0b5f19c8e42`)**: criados `CostaPosturaTatica` (`EmPe`/`Agachado`/`DeitadoProne` + troca de ombro), `CostaBypassVeicular` (luxo exige bypass `1,6 s` ou quebra de vidro com alarme), `CostaParceiroIa` (3 ordens, passageiro + *drive-by*, desativa com 2º jogador humano), `CostaIdentidadeProcurada` (`-60%` no raio ao trocar carro/repintar/disfarçar) e `CostaPoliciaTatica` (megafone/rendição com fiança em 1 estrela mantendo armas legais, cerco/negociação em loja com refém e *open carry* balanceado `3,5 s`).

@@ -71,5 +71,16 @@ namespace CostaLivre
             }
             return false;
         }
+
+        internal bool TentarAcalmar(bool sucesso, out string notice)
+        {
+            notice = null;
+            if (!Active || !sucesso) return false;
+            witness = null;
+            progress = 0f;
+            cooldownUntil = Time.time + 16f;
+            notice = L("Witness calmed down and stopped recording.", "Testemunha acalmada — parou de gravar.");
+            return true;
+        }
     }
 }

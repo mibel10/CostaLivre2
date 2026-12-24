@@ -117,7 +117,7 @@ namespace CostaLivre
             new(0.88f, 0.81f, 0.68f)  // Reboco solar
         };
 
-        private static readonly Color[] AntutuPalette =
+        private static readonly Color[] VerticePalette =
         {
             new(0.89f, 0.91f, 0.90f), // Branco costeiro moderno
             new(0.66f, 0.78f, 0.84f), // Vidro-azul claro
@@ -376,7 +376,7 @@ namespace CostaLivre
                 yield return Mathf.Lerp(.8345f, .8350f, parte);
             foreach (float parte in MontarRemakeCalado(fatia))
                 yield return Mathf.Lerp(.8350f, .8355f, parte);
-            foreach (float parte in MontarRemakeAntutu(fatia))
+            foreach (float parte in MontarRemakeVertice(fatia))
                 yield return Mathf.Lerp(.8355f, .8360f, parte);
             foreach (float parte in MontarRemakeVice(fatia))
                 yield return Mathf.Lerp(.8360f, .8365f, parte);
@@ -1282,7 +1282,7 @@ namespace CostaLivre
             Color[] palette = district switch
             {
                 0 => CaladoPalette,
-                1 => AntutuPalette,
+                1 => VerticePalette,
                 2 => VicePalette,
                 _ => SantaLuzPalette
             };
@@ -1390,7 +1390,7 @@ namespace CostaLivre
             {
                 string[] shopNames = district switch
                 {
-                    1 => LetreirosComerciaisAntutu,
+                    1 => LetreirosComerciaisVertice,
                     2 => LetreirosComerciaisMirante,
                     _ => StoreSigns
                 };
@@ -1442,7 +1442,7 @@ namespace CostaLivre
             Windows(center, width, depth, height, walkableRoof ? -1 : PartidoDaQuadra(center,district));
         }
 
-        private static readonly string[] LetreirosComerciaisAntutu =
+        private static readonly string[] LetreirosComerciaisVertice =
         {
             "ATELIÊ CIRCUITO", "LIVRARIA PIXEL", "CAFÉ TERMINAL", "ÓTICA VETOR", "OFICINA RADAR", "ESTÚDIO LINHA"
         };

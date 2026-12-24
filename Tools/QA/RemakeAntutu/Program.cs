@@ -29,9 +29,9 @@ internal static class ValidarAntutu
             new Rect(20,543,16,12),   // Frequência Zero
             new Rect(-1,472.5f,26,15) // Praça antiga inteira
         };
-        var norte=CostaAntutuRemake.PortaNorte(centro);
-        var sul=CostaAntutuRemake.PortaSul(centro);
-        var patio=CostaAntutuRemake.Patio(centro);
+        var norte=CostaVerticeRemake.PortaNorte(centro);
+        var sul=CostaVerticeRemake.PortaSul(centro);
+        var patio=CostaVerticeRemake.Patio(centro);
         var eixo=new Rect(norte.x-2.08f,sul.z,4.16f,norte.z-sul.z);
         var recuo=new Rect(patio.x-20f,patio.z-5.4f,40f,10.8f);
         Exigir(eixo.Overlaps(zonasProtegidas[^1]),"Eixo desconectado da Praça");
@@ -44,7 +44,7 @@ internal static class ValidarAntutu
             Exigir(!recuo.Overlaps(alvo),"Pátio invade endereço em uso");
         }
 
-        var torres=CostaAntutuRemake.Torres;
+        var torres=CostaVerticeRemake.Torres;
         Exigir(torres.Length==3,"Quantidade incorreta de substituições");
         int desktop=0,mobile=0;
         for(int i=0;i<torres.Length;i++)
@@ -73,7 +73,7 @@ internal static class ValidarAntutu
                 }
                 foreach(bool leve in new[] {false,true})
                 {
-                    var paineis=CostaAntutuRemake.Paineis(corpo,i,leve);
+                    var paineis=CostaVerticeRemake.Paineis(corpo,i,leve);
                     for(int lote=0;lote<paineis.Length;lote++)
                     {
                         var p=paineis[lote];

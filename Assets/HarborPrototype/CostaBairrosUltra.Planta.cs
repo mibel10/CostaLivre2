@@ -78,9 +78,9 @@ namespace CostaLivre
         internal static Lote Torres(float z)
         {
             var t=new Lote("Vértice Ultra · coroamentos e fachadas",EixoAntutu(z));
-            for(int i=0;i<CostaAntutuRemake.Torres.Length;i++)
+            for(int i=0;i<CostaVerticeRemake.Torres.Length;i++)
             {
-                var torre=CostaAntutuRemake.Torres[i];
+                var torre=CostaVerticeRemake.Torres[i];
                 var c=torre.Centro(z);
                 var ultimo=torre.Corpos[torre.Corpos.Length-1];
                 Vector3 topo=c+new Vector3(ultimo.X1,ultimo.Y1,ultimo.Z1);

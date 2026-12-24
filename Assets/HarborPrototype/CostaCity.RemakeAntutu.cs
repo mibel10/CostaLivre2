@@ -6,14 +6,14 @@ namespace CostaLivre
 {
     internal sealed partial class CostaCity
     {
-        internal static Vector3 MarcoDoEixoCorporativoAntutu =>
-            CostaAntutuRemake.PortaNorte(Districts[1].Center);
-        internal static Vector3 PlacaParaPostalAntutu
+        internal static Vector3 MarcoDoEixoCorporativoVertice =>
+            CostaVerticeRemake.PortaNorte(Districts[1].Center);
+        internal static Vector3 PlacaParaPostalVertice
         {
             get
             {
                 float z=Districts[1].Center;
-                float x=(CostaAntutuRemake.PortaNorte(z).x+CostaAntutuRemake.PortaSul(z).x)*.5f;
+                float x=(CostaVerticeRemake.PortaNorte(z).x+CostaVerticeRemake.PortaSul(z).x)*.5f;
                 return new Vector3(x,2.98f,z-31.54f);
             }
         }
@@ -22,18 +22,18 @@ namespace CostaLivre
         // Três blocos genéricos da fileira sul são substituídos, não duplicados.
         // O eixo fica do lado leste da rodovia e recebe o pedestre por trás da
         // praça atual. Não corta a avenida, a Tunagem, o Motel, o Centro ou o parque.
-        private IEnumerable<float> MontarRemakeAntutu(CostaWorldBuildSlice fatia)
+        private IEnumerable<float> MontarRemakeVertice(CostaWorldBuildSlice fatia)
         {
             float z = Districts[1].Center;
             bool leve = RuaLeve;
-            for (int i = 0; i < CostaAntutuRemake.Torres.Length; i++)
+            for (int i = 0; i < CostaVerticeRemake.Torres.Length; i++)
             {
                 if (fatia.Exhausted) { yield return .14f * i; fatia.BeginFrame(); }
-                var torre = CostaAntutuRemake.Torres[i];
+                var torre = CostaVerticeRemake.Torres[i];
                 var centro = torre.Centro(z);
                 Footprints.Add(torre.Pegada(z));
                 art.Box(torre.Nome + " · embasamento em pedra", centro + Vector3.up * 1.86f,
-                    new(torre.L,3.72f,torre.P), CostaAntutuRemake.Pedra, true, "Concrete", new(4,2), macico: true);
+                    new(torre.L,3.72f,torre.P), CostaVerticeRemake.Pedra, true, "Concrete", new(4,2), macico: true);
                 art.DetalharPortariaAntutu(torre,centro,i);
                 if (fatia.Exhausted) { yield return .14f * i + .042f; fatia.BeginFrame(); }
                 for (int corpo = 0; corpo < torre.Corpos.Length; corpo++)
@@ -43,15 +43,15 @@ namespace CostaLivre
                 }
             }
 
-            var norte = CostaAntutuRemake.PortaNorte(z);
-            var sul = CostaAntutuRemake.PortaSul(z);
+            var norte = CostaVerticeRemake.PortaNorte(z);
+            var sul = CostaVerticeRemake.PortaSul(z);
             var caminho = (norte + sul)*.5f;
             float comprimento = norte.z - sul.z;
             Piso("Passagem pública · Galeria do Eixo", caminho, 4.16f, comprimento,
-                CostaAntutuRemake.Granito, .034f);
+                CostaVerticeRemake.Granito, .034f);
             for (int lado = -1; lado <= 1; lado += 2)
                 art.BatchDecoration(caminho + new Vector3(lado*1.58f,.0365f,0),
-                    new(.10f,.008f,comprimento-.45f), CostaAntutuRemake.Bronze);
+                    new(.10f,.008f,comprimento-.45f), CostaVerticeRemake.Bronze);
             for (int guia = 0; guia < 3; guia++)
             {
                 if (fatia.Exhausted) { yield return .51f + .08f * guia; fatia.BeginFrame(); }
@@ -63,16 +63,16 @@ namespace CostaLivre
                     float x = caminho.x + lado * 1.94f;
                     for (int borda = -1; borda <= 1; borda += 2)
                         art.Box("Galeria do Eixo · coluna estrutural", new(x,1.61f,pz + borda * 1.6f),
-                            new(.19f,3.22f,.25f), CostaAntutuRemake.Estrutura, true);
+                            new(.19f,3.22f,.25f), CostaVerticeRemake.Estrutura, true);
                     art.BatchDecoration(new(x,3.09f,pz),new(.27f,.11f,3.54f),
-                        CostaAntutuRemake.Bronze);
+                        CostaVerticeRemake.Bronze);
                 }
                 var marquise = new Vector3(caminho.x,3.24f,pz);
                 art.Box("Galeria do Eixo · marquise", marquise, new(4.08f,.18f,3.7f),
-                    CostaAntutuRemake.Estrutura, true, bake: false);
+                    CostaVerticeRemake.Estrutura, true, bake: false);
                 art.MarcarAbrigo(marquise,4.08f,3.7f);
                 art.NeonTrim(marquise + new Vector3(0,-.11f,0),new(2.2f,.032f,.096f),
-                    CostaAntutuRemake.LuzQuente);
+                    CostaVerticeRemake.LuzQuente);
                 int ripas = leve ? 4 : 8;
                 for (int f = 0; f < ripas; f++)
                 {
@@ -80,24 +80,24 @@ namespace CostaLivre
                     // As nervuras entram na chapa e ganham perfil mais fundo nas extremidades.
                     float altura = .093f+.093f*Mathf.Abs(dz)/1.55f;
                     art.BatchDecoration(marquise + new Vector3(0,-.082f-altura*.5f,dz),
-                        new(3.77f,altura,.124f), CostaAntutuRemake.Bronze, fine: !leve);
+                        new(3.77f,altura,.124f), CostaVerticeRemake.Bronze, fine: !leve);
                 }
             }
-            var portal = PlacaParaPostalAntutu;
-            art.BatchDecoration(portal,new(3.22f,.40f,.151f),CostaAntutuRemake.Estrutura);
+            var portal = PlacaParaPostalVertice;
+            art.BatchDecoration(portal,new(3.22f,.40f,.151f),CostaVerticeRemake.Estrutura);
             // Régua de bronze em cima e embaixo, sem aumentar o vão nem
             // encobrir as duas inscrições fotografáveis do pórtico.
             for(int lado=-1;lado<=1;lado+=2)
                 art.BatchDecoration(portal+Vector3.up*(lado*.183f),
-                    new(3.22f,.036f,.165f),CostaAntutuRemake.Bronze);
+                    new(3.22f,.036f,.165f),CostaVerticeRemake.Bronze);
             art.Sign("GALERIA DO EIXO",portal + new Vector3(0,0,.084f),.133f,LinenSign,180f);
             art.Sign("PÁTIO DO BRASIL",portal + new Vector3(0,0,-.084f),.133f,LinenSign);
 
             if (fatia.Exhausted) { yield return .78f; fatia.BeginFrame(); }
             // A quadra existente acaba em z-65. O pátio (z-60..-48)
             // nunca encosta no limite; a praça e os dois acessos ficam em nível.
-            var patio = CostaAntutuRemake.Patio(z);
-            Piso("Pátio do Brasil · calçada de pedra", patio, 40f, 10.8f, CostaAntutuRemake.Granito, .024f);
+            var patio = CostaVerticeRemake.Patio(z);
+            Piso("Pátio do Brasil · calçada de pedra", patio, 40f, 10.8f, CostaVerticeRemake.Granito, .024f);
             // Dois espaços menores criam um caminho lateral pela ponta sul
             // da fileira de torres sem levar o pedestre para a rodovia.
             for (int lado = -1; lado <= 1; lado += 2)
@@ -105,30 +105,30 @@ namespace CostaLivre
                 float cx = patio.x + lado * 15.2f;
                 var canteiro = new Vector3(cx,.22f,patio.z - 2.48f);
                 art.Box("Pátio do Brasil · banco jardineira", canteiro,
-                    new(4.7f,.44f,1.7f), CostaAntutuRemake.Pedra, true);
+                    new(4.7f,.44f,1.7f), CostaVerticeRemake.Pedra, true);
                 art.BatchDecoration(canteiro + new Vector3(0,.236f,-.26f),
                     new(4.28f,.035f,.89f),Musgo);
                 art.BatchDecoration(canteiro + new Vector3(0,.237f,.55f),
-                    new(4.25f,.034f,.39f),CostaAntutuRemake.Bronze);
+                    new(4.25f,.034f,.39f),CostaVerticeRemake.Bronze);
                 art.NeonTrim(canteiro + new Vector3(0,-.095f,.86f),
-                    new(3.72f,.034f,.028f),CostaAntutuRemake.LuzQuente);
+                    new(3.72f,.034f,.028f),CostaVerticeRemake.LuzQuente);
             }
             for (int lado = -1; lado <= 1; lado += 2)
             {
                 float pz = patio.z + lado * 4.52f;
-                art.BatchDecoration(new(patio.x,.026f,pz),new(36f,.008f,.088f),CostaAntutuRemake.Bronze);
+                art.BatchDecoration(new(patio.x,.026f,pz),new(36f,.008f,.088f),CostaVerticeRemake.Bronze);
                 // Pedra portuguesa geométrica, sem collider, sem material novo por peça.
                 for (int faixa = -5; faixa <= 5; faixa++)
                     art.BatchDecoration(new(patio.x + faixa*3.13f,.028f,pz - lado*.33f),
-                        new(1.38f,.006f,.21f),CostaAntutuRemake.Pedra);
+                        new(1.38f,.006f,.21f),CostaVerticeRemake.Pedra);
             }
             var pedestal = new Vector3(patio.x+10f,.40f,patio.z+.66f);
             art.Box("Pátio do Brasil · Marco do Circuito",pedestal,new(1.54f,.80f,1.54f),
-                CostaAntutuRemake.Pedra,true);
+                CostaVerticeRemake.Pedra,true);
             var monumento = pedestal + Vector3.up * .40f;
             art.MarcoDeAntutu(monumento);
             var placa = pedestal + new Vector3(0,.06f,.787f);
-            art.BatchDecoration(placa,new(1.26f,.21f,.06f),CostaAntutuRemake.Estrutura);
+            art.BatchDecoration(placa,new(1.26f,.21f,.06f),CostaVerticeRemake.Estrutura);
             art.Sign("MARCO DO CIRCUITO",placa + Vector3.forward*.034f,.075f,LinenSign,180f);
             yield return 1;
 
@@ -143,7 +143,7 @@ namespace CostaLivre
         }
     }
 
-    internal static class CostaAntutuRemake
+    internal static class CostaVerticeRemake
     {
         internal static readonly Color Pedra = new(.81f,.82f,.76f);
         internal static readonly Color Estrutura = new(.079f,.168f,.221f);
@@ -295,10 +295,10 @@ namespace CostaLivre
             volumesFixos?.Add(caixa);
         }
 
-        internal void MontarVidroAntutu(string nome, Vector3 centro,CostaAntutuRemake.Corpo corpo,
+        internal void MontarVidroAntutu(string nome, Vector3 centro,CostaVerticeRemake.Corpo corpo,
             int modelo,bool leve)
         {
-            var paineis = CostaAntutuRemake.Paineis(corpo,modelo,leve);
+            var paineis = CostaVerticeRemake.Paineis(corpo,modelo,leve);
             var caixa = corpo.CaixaInterna();
             ColisaoAntutu(nome+" · corpo sólido",centro+caixa.center,caixa.size);
             for (int i=0;i<paineis.Length;i++)
@@ -312,14 +312,14 @@ namespace CostaLivre
                 mesh.RecalculateNormals();
                 mesh.RecalculateBounds();
                 models.Add(mesh);
-                Color cor = i < 3 ? CostaAntutuRemake.Vidro[i] :
-                    i == 4 || modelo == 2 ? CostaAntutuRemake.Pedra : CostaAntutuRemake.Estrutura;
+                Color cor = i < 3 ? CostaVerticeRemake.Vidro[i] :
+                    i == 4 || modelo == 2 ? CostaVerticeRemake.Pedra : CostaVerticeRemake.Estrutura;
                 var material=SolidMaterial(cor,i < 3 ? Finish.Glass : Finish.Standard);
                 modulosUrbanos.Add((centro,mesh,Matrix4x4.Translate(centro),material));
             }
         }
 
-        internal void DetalharPortariaAntutu(CostaAntutuRemake.Torre torre,Vector3 centro,int modelo)
+        internal void DetalharPortariaAntutu(CostaVerticeRemake.Torre torre,Vector3 centro,int modelo)
         {
             // Só decoração e sombra de marquise, sem portas anunciadas como
             // interativas. A galeria central é inteiramente atravessável.
@@ -327,18 +327,18 @@ namespace CostaLivre
             {
                 float zs = centro.z + lado*torre.P*.5f;
                 BatchDecoration(new(centro.x,1.62f,zs+lado*.029f),new(torre.L-.94f,2.32f,.06f),
-                    CostaAntutuRemake.Vidro[modelo],Finish.Glass);
+                    CostaVerticeRemake.Vidro[modelo],Finish.Glass);
                 for(int m=-2;m<=2;m++)
                     BatchDecoration(new(centro.x + 1.83f*m,1.61f,zs+lado*.076f),
-                        new(.082f,2.40f,.08f),CostaAntutuRemake.Estrutura);
+                        new(.082f,2.40f,.08f),CostaVerticeRemake.Estrutura);
                 BatchDecoration(new(centro.x,2.935f,zs+lado*.292f),
-                    new(torre.L-.40f,.13f,.60f),CostaAntutuRemake.Estrutura);
+                    new(torre.L-.40f,.13f,.60f),CostaVerticeRemake.Estrutura);
                 BatchDecoration(new(centro.x,3.27f,zs+lado*.065f),
-                    new(4.4f,.39f,.146f),CostaAntutuRemake.Estrutura);
+                    new(4.4f,.39f,.146f),CostaVerticeRemake.Estrutura);
                 Sign(torre.Nome,new(centro.x,3.264f,zs+lado*.142f),.149f,
-                    CostaAntutuRemake.Pedra,lado<0 ? 0 : 180);
+                    CostaVerticeRemake.Pedra,lado<0 ? 0 : 180);
                 NeonTrim(new(centro.x,2.85f,zs+lado*.557f),new(torre.L-.9f,.048f,.047f),
-                    CostaAntutuRemake.LuzQuente);
+                    CostaVerticeRemake.LuzQuente);
             }
         }
 
@@ -346,7 +346,7 @@ namespace CostaLivre
         {
             // Escultura estática de três fitas. Uma só malha no lote urbano,
             // fora do eixo livre, apoiada no pedestal sólido.
-            var lote=new CostaAntutuRemake.Placas();
+            var lote=new CostaVerticeRemake.Placas();
             for (int i=-1;i<=1;i++)
             {
                 float x=i*.309f;
@@ -367,7 +367,7 @@ namespace CostaLivre
             mesh.RecalculateBounds();
             models.Add(mesh);
             modulosUrbanos.Add((pos,mesh,Matrix4x4.Translate(pos),
-                SolidMaterial(CostaAntutuRemake.Bronze, Finish.Standard)));
+                SolidMaterial(CostaVerticeRemake.Bronze, Finish.Standard)));
         }
     }
 }

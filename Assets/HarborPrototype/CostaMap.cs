@@ -125,7 +125,7 @@ namespace CostaLivre
             new(CostaRampas.PrimeiraRampa, Kind.Landmark, "Stunt ramp", "Rampa de acrobacias"),
             new(CostaSede.Boteco, Kind.Landmark, "Billiards at the bar", "Sinuca no Boteco", idHistorico: "sinuca22"),
             new(CostaCity.EntradaTerminalCalado, Kind.Landmark, "Calado freight terminal", "Entreposto Calado"),
-            new(CostaCity.MarcoDoEixoCorporativoAntutu, Kind.Landmark, "Vértice business district", "Eixo Corporativo Vértice"),
+            new(CostaCity.MarcoDoEixoCorporativoVertice, Kind.Landmark, "Vértice business district", "Eixo Corporativo Vértice"),
             new(CostaCity.EntradaResortVice, Kind.Landmark, "Costa Rosa coastal resort", "Resort Costa Rosa"),
             MarcoDoPasseio(0), MarcoDoPasseio(2), MarcoDoPasseio(4), MarcoDoPasseio(6), MarcoDoPasseio(8),
             new(CostaCity.VisitaDaAlameda(1), Kind.Landmark, "Salt Astrolabe", "Astrolábio do Sal"),
@@ -1697,9 +1697,9 @@ namespace CostaLivre
             paint(CostaCity.AcessoLesteTerminalCalado, espacoPublico);
             paint(CostaCity.PatioTerminalCalado, espacoPublico);
             paint(CostaCity.FaixaTerminalCalado, espacoPublico);
-            float antutu = CostaCity.Districts[1].Center;
-            paint(new Rect(1.92f, antutu - 52f, 4.16f, 30.2f), espacoPublico);
-            paint(new Rect(-8f, antutu - 58.9f, 40f, 10.8f), espacoPublico);
+            float vertice = CostaCity.Districts[1].Center;
+            paint(new Rect(1.92f, vertice - 52f, 4.16f, 30.2f), espacoPublico);
+            paint(new Rect(-8f, vertice - 58.9f, 40f, 10.8f), espacoPublico);
             paint(CostaCity.AreaResortVice, new Color(.23f, .34f, .37f));
             paint(CostaCity.ConexaoParqueResortVice, espacoPublico);
             for (int lado = -1; lado <= 1; lado += 2)

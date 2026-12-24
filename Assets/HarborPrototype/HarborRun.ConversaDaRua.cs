@@ -34,7 +34,7 @@ namespace CostaLivre
             new(PosicaoDaFeira(CostaFeiraDoBeco.Etapa.Conversa),4,"Maré night market","Feirinha do Beco da Maré",feiraNoturna:true),
             new(CostaCity.EntradaTerminalCalado,0,"Calado freight terminal","Entreposto Calado"),
             new(CostaCity.EntradaDoParque(1),1,"Breeze Grove","Bosque da Brisa",true),
-            new(CostaCity.MarcoDoEixoCorporativoAntutu,1,"Vértice business district","Eixo Corporativo Vértice"),
+            new(CostaCity.MarcoDoEixoCorporativoVertice,1,"Vértice business district","Eixo Corporativo Vértice"),
             new(CostaCity.EntradaDoParque(2),2,"Ribbon Park","Parque das Fitas"),
             new(CostaCity.EntradaResortVice,2,"Nacre Resort","Resort Nácar"),
             new(CostaCity.VisitaFarol,5,"Copper Lighthouse","Farol do Cobre")

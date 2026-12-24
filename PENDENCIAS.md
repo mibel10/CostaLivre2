@@ -1,5 +1,12 @@
 # PENDENCIAS — Costa Livre 2
 
+## Polimento Real & Protocolo 61 (24/12)
+
+- **Builds alinhadas ao Protocolo 61**: clientes no Protocolo 60 serão recusados em salas do Protocolo 61. Validar em sessão real **host + cliente** a sincronização visual de sujeira (`sj`), brilho de disco de freio (`bf`), pulso de backfire (`bk`) e ignição dos faróis (`fi`), além da recusa limpa de versões antigas.
+- **Inspeção visual PC/Xbox (sem Unity local nesta rodada)**: conferir volumetria (raios solares no crepúsculo e cones noturnos), Eye Adaptation em interiores/túneis, tour do Benchmark Visual alternando hora/chuva nas 4 cenas e restaurando ao final/Esc, cápsulas/fumaça ao disparar, rolamento de queda média (solo), faíscas elétricas ao derrubar postes e jato de água ao derrubar hidrantes.
+- **Controles & HUD**: confirmar `LB` segurado (`> 0,22 s`) abrindo Roda Radial com analógico direito vs toque curto trocando arma anterior (sem disparo duplo), `V` segurado (`> 0,30 s`) alternando Câmera Cinema vs toque curto trocando ombro, inclinação 3D suave do minimapa por velocidade real (zerada com `reduzirMovimento`) e Cartão de Missão Concluída na campanha/corridas/missões criadas.
+- **Android**: confirmar que o perfil leve mantém FPS, memória e temperatura sem regressão com o gating `!Application.isMobilePlatform` aplicado aos efeitos pesados.
+
 ## Beta v0.9 (Windows + Android)
 
 - **Playtest real pós-build do CI**: baixar as builds **Windows** e **Android** (`versao=0.9.0`, SHA final após Ondas 1–4) em `main` e validar em PC e celular físico (direção, mira no toque, combate/PIT/SWAT, acabamento/lavagem, campanha, FPS/temperatura, salvar/reabrir, migração `DefaultCompany` → `Costa Livre` e multiplayer real).

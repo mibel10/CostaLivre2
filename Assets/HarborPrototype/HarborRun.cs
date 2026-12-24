@@ -6359,7 +6359,8 @@ namespace CostaLivre
                 drivingBlend, 1f - Mathf.Exp(-dt * 8f));
             bool rolling = !driving && rollClock > 0;
             bool sliding = !driving && Sliding;
-            float height = sliding ? .72f : rolling ? 1.03f : crouching ? 0.97f : AlturaEmPe;
+            bool emProne = !driving && !rolling && !sliding && posturaTatica.Estado == EstadoPosturaTatica.DeitadoProne;
+            float height = sliding ? .72f : rolling ? 1.03f : emProne ? 0.58f : crouching ? 0.97f : AlturaEmPe;
             height = Mathf.Lerp(height, assinatura.Altura, vehicleCameraBlend);
             float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
@@ -6602,13 +6603,16 @@ namespace CostaLivre
                     crouching = !CanStand();
                 }
 
-                float height = Mathf.MoveTowards(player.height, crouching ? CostaSlide.Height : 1.8f, step * 6f);
+                bool emProne = posturaTatica.Estado == EstadoPosturaTatica.DeitadoProne;
+                float alturaAlvo = emProne ? CostaPosturaTatica.AlturaDeitado : crouching ? CostaSlide.Height : 1.8f;
+                float height = Mathf.MoveTowards(player.height, alturaAlvo, step * 6f);
                 if (height != player.height)
                     ResizeController(height);
             }
 
+            bool deitadoProne = posturaTatica.Estado == EstadoPosturaTatica.DeitadoProne;
             direction = LinhaDaCobertura(direction, heading * Vector3.forward, aiming);
-            if (grounded && !crouching && !sliding && knockbackTimer <= 0f && rollClock <= 0f &&
+            if (grounded && !crouching && !deitadoProne && !sliding && knockbackTimer <= 0f && rollClock <= 0f &&
                 rollCooldown <= 0f && stamina >= CostaRoll.Cost && now < rollBufferedUntil)
                 BeginFootRoll(direction.sqrMagnitude > 0.01f ? direction.normalized : heading * Vector3.forward);
 
@@ -6637,7 +6641,7 @@ namespace CostaLivre
                 lastGroundedAt = now;
             }
             if (CostaLocomocao.PodePular(now, jumpBufferedUntil, lastGroundedAt, grounded,
-                rolling || crouching || sliding || knockbackTimer > 0f))
+                rolling || crouching || deitadoProne || sliding || knockbackTimer > 0f))
             {
                 jumpBufferedUntil = 0;
                 lastGroundedAt = -1f;
@@ -6657,7 +6661,7 @@ namespace CostaLivre
                 player.stepOffset = limiteDegrau;
             float caminhada = HarborArsenal.WalkSpeed(arsenal.Slot, aiming);
             float sprintSpeed = HarborArsenal.SprintSpeed(arsenal.Slot);
-            float speed = crouching ? 2f : sprintando ? sprintSpeed :
+            float speed = deitadoProne ? caminhada * CostaPosturaTatica.VelocidadeRastejo : crouching ? 2f : sprintando ? sprintSpeed :
                 running ? Mathf.Lerp(caminhada, sprintSpeed, .56f * Mathf.InverseLerp(.90f, 1f, input.magnitude)) : caminhada;
             speed = CostaPassoLeve.Velocidade(speed, passoLeve, grounded, running || sprintToggled, crouching,
                 aiming, rolling, sliding, knockbackTimer > 0f);
@@ -7017,8 +7021,12 @@ namespace CostaLivre
 
         private void ResizeController(float height)
         {
-            player.height = height;
-            player.center = Vector3.up * (height * 0.5f);
+            float raioAlvo = height < 0.90f ? 0.26f : 0.36f;
+            float alturaSegura = Mathf.Max(raioAlvo * 2f + 0.02f, height);
+            if (!Mathf.Approximately(player.radius, raioAlvo))
+                player.radius = raioAlvo;
+            player.height = alturaSegura;
+            player.center = Vector3.up * (alturaSegura * 0.5f);
         }
 
         private void UpdateThreaten(bool aiming)

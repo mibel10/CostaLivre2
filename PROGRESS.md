@@ -1,5 +1,27 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Conexão dos 9 Sistemas Desconectados + Polimento Gameplay/URP (`main` · Protocolo 60) — Concluído
+
+- **16 commits pequenos e atômicos em `origin/main`** (`9474ae59`..Commit 16), mantendo `main` 100% URP (branch `hdrp-path-tracing` intocada), zero smartphone/OrlaGram visível e zero compilação Unity local:
+  1. `9474ae59` — Bypass veicular jogável em carros estacionados de terceiros (`0,8 s` popular / `1,6 s` luxo ou quebra de vidro com alarme; usa `jobs.Account.ownedVehicles`).
+  2. `bec9bb65` — Postura Prone real (`radius = 0,26`, `height = 0,56`, velocidade `0,34x` e câmera `0,58 m`, bloqueando pulo/rolamento direto do chão).
+  3. `28812ba0` — Balística por zona de acerto no combate solo (`ResolveSoloHit`, `HitGuard` e `CostaPoliceSystem.EhElite` para colete/cabeça/perna).
+  4. `563edd6e` — Recarga tática (`0,72x` com câmara carregada) sincronizada no solo (`HarborArsenal.cs` autocontido) e no host online (`CostaSession.cs` com `ReloadDurations`).
+  5. `ef96aed5` — Disfarce policial real (`-60%` via `RaioComDisfarce` em `CostaPoliceSystem.Update`, `Observar` e `VerificarPlacaProcurada`).
+  6. `7fbe08d8` — Interdição real de lojas assaltadas com cena de perícia, fita 3D, manchete de rádio e saque na bolsa tática (`CostaRobberies.cs`, `HarborRun.cs`).
+  7. `05b72152` — Transferência interativa da Bolsa Tática 3D via tecla `B` com porta-malas e parceiro IA (`HarborRun.Gta6Gameplay.cs`).
+  8. `c8b8e5d6` — Pool zero-GC de cacos de vidro (`CostaWorldDamage.BreakGlassAtBumper` retornando `bool`, impactos/tiros/bypass) com som e háptica em cooldown `0,55 s`.
+  9. `fbc10d80` — IK procedural (inclinação lateral, olhar da cabeça e pose Prone reversível em `HarborCharacter.cs`, amostragem de pés só no desktop).
+  10. `ae4e918d` — Câmera cinematográfica orbital (`V`) com `CameraClearance` cedendo ao mouse/analógico direito e enquadramento *over-the-shoulder* social.
+  11. `41f6f93c` — Estabilidade de mira por postura (`EstabilidadeMira` em `HarborArsenal.cs` reduzindo cone/recuo em Prone e agachado).
+  12. `ac980c40` — Peso de suspensão, frenagem e rolagem visual dos veículos (`CostaConducao.cs` preservando teto `<= 0,074` + `CostaVehicle.cs`).
+  13. `e479879c` — Fade real do HUD dinâmico nas barras (`CostaHudMeters.cs`), saldo/dinheiro sujo e equipamento (`HarborHud.cs`), mantendo minimapa/objetivo/estrelas em alfa `1,0`.
+  14. `e25fe9fc` — Inclinação 3D e look-ahead dinâmico no minimapa ao dirigir (`CostaMap.DrawMini`, respeitando `reduzirMovimento`).
+  15. `befae571` — Polimento gráfico URP (`CostaLuzDaRua.cs` anti-acne/contraste noturno/bloom + `HarborBlockout.Escala.cs` brilho de asfalto e concreto molhados no PC/Xbox, mantendo Android leve).
+  16. Testes smoke expandidos em `Tools/Gta6AaaaSmokeTests/Program.cs` (`Integracoes: PASS`) e registro em `PROGRESS.md`.
+- **Validação (zero Unity local)**: `Gta6AaaaSmokeTests` (Lotes 1–4 + Integrações: PASS), `CombatSmokeTests` (249 + 3.129 + 256 + 2.889), `HudSmokeTests` (628.869 + 78 + 9), `RadarSmokeTests` (315.109 + 476), `VehicleSmokeTests` (53.395), `ChassiSmokeTests` (2.750.382; 0 B), `CameraSmokeTests` (79.072), `LocomocaoSmokeTests` (56.427), `RigSmokeTests` (17.149; 0 B), `FotografiaSmokeTests` (120.000 + 203.940), `PursuitSmokeTests` (42.477 + 92.494), `NetworkSmokeTests` (96.465), `OpticaSmokeTests` (60.000 + 165.976 + 168.000), `LuzTests` (537.495; 0 B gerenciados), `validar_meta_unity.py Assets` (1.370 GUIDs válidos e únicos) e auditoria estática Python (`Protocol = 60`, `STATIC_AUDIT_ERRORS=0`).
+- **Limitações**: verificação em Play/Editor e sessão host+cliente aguardam abertura em máquina mais forte (não compilamos Unity localmente a pedido do usuário). `HorizonteTests` apresentou falha pré-existente em `CostaHorizonte.cs` (não editado neste trabalho).
+
 ## 24/12 — Ligação 100% no Gameplay (main/URP · Protocolo 60) · Etapa C — Concluído
 
 - **HUD Dinâmico + Minimapa 3D (`HarborHud.cs`)**: integrado `CostaHudDinamico` (lendo `CostaHudSempreVisivel`, padrão `0`), `CostaRadar.Inclinacao3D` e indicador de altura `↑`/`↓` (`CostaRadar.IndicadorDeAltura`) junto ao minimapa.

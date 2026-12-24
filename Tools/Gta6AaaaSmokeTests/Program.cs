@@ -206,3 +206,47 @@ while (bench.AvancarEtapa(out _)) etapas++;
 Assert(etapas == CostaBenchmarkVisual.TotalEtapas - 1 && !bench.Ativo, "benchmark percorre etapas e finaliza");
 
 Console.WriteLine("Gta6AaaaSmokeTests Lote 4: PASS");
+
+// 21. Integrações conectadas no gameplay (verificações dos contratos puros)
+// Bypass: carro próprio imediato; popular ~0.8s; luxo ~1.6s; cancelamento ao afastar
+var bInt = new CostaBypassVeicular();
+Assert(bInt.Iniciar(0, false, carroDoJogador: true) == CostaBypassVeicular.Resultado.AbertoSilencioso && !bInt.Ativo, "bypass ignorado em carro proprio");
+Assert(bInt.Iniciar(12, false, carroDoJogador: false) == CostaBypassVeicular.Resultado.EmProgresso && bInt.DuracaoAtual == CostaBypassVeicular.DuracaoPopular, "bypass popular 0.8s");
+bInt.Cancelar();
+Assert(!bInt.Ativo && bInt.Razao == 0f, "bypass cancela limpo ao afastar");
+Assert(bInt.Iniciar(4, true, carroDoJogador: false) == CostaBypassVeicular.Resultado.EmProgresso && bInt.DuracaoAtual == CostaBypassVeicular.DuracaoLuxo, "bypass luxo 1.6s");
+Assert(bInt.Avancar(0.1f, true, true, out bool alarmeInt) == CostaBypassVeicular.Resultado.QuebrouVidro && alarmeInt, "bypass quebra vidro dispara alarme");
+
+// Prone: altura segura (2*0.26+0.02=0.54 <= 0.56), velocidade e estabilidade
+Assert(CostaPosturaTatica.AlturaDeitado >= 0.54f && CostaPosturaTatica.VelocidadeRastejo > 0f && CostaPosturaTatica.VelocidadeRastejo < 0.4f, "prone capsula e velocidade");
+var pInt = new CostaPosturaTatica();
+pInt.Definir(EstadoPosturaTatica.DeitadoProne);
+pInt.Atualizar(1f, true);
+Assert(MathF.Abs(pInt.AlturaAtual - CostaPosturaTatica.AlturaDeitado) < 0.001f && MathF.Abs(pInt.EstabilidadeMira - 1.45f) < 0.001f, "prone estabilidade 1.45x");
+
+// Recarga tática e balística por zona
+Assert(MathF.Abs(CostaBalisticaTatil.MultiplicadorRecarga(1) - 0.78f) < 0.1f && CostaBalisticaTatil.MultiplicadorRecarga(0) == 1f, "recarga tatica menor que seca");
+Assert(CostaBalisticaTatil.AvaliarAcerto(ZonaAcerto.Cabeca, false).MultiplicadorDano > CostaBalisticaTatil.AvaliarAcerto(ZonaAcerto.Tronco, false).MultiplicadorDano, "cabeca > tronco");
+Assert(CostaBalisticaTatil.AvaliarAcerto(ZonaAcerto.TroncoColete, true).Reacao == ReacaoAcerto.RecuoColete, "colete absorve");
+
+// Pool de cacos zero-GC + wrap circular + cooldown/alcance
+var cacosInt = new CostaMicroFisicaMundo(android: false);
+for (int i = 0; i < 70; i++) cacosInt.RegistrarCaco(i * 10f, 0f);
+Assert(cacosInt.Ativos == CostaMicroFisicaMundo.CapacidadeDesktop, "pool cacos limitado sem crescer");
+Assert(cacosInt.RangidoAoPassar(690f, 0.2f) && !cacosInt.RangidoAoPassar(0f, 0f), "pool cacos sobrescreve mais antigo");
+
+// HUD dinâmico: atividade reinicia opacidade, compra/combate seguram 1.0 e minimapa permanece sempre visivel
+var hudInt = new CostaHudDinamico();
+for (int i = 0; i < 30; i++) hudInt.Atualizar(false, 0.25f);
+Assert(hudInt.OpacidadeBarras < 0.05f && hudInt.MinimapaVisivel, "hud dinamico recolhe fora de combate");
+hudInt.Atualizar(true, 0.05f);
+Assert(hudInt.OpacidadeBarras == 1f && hudInt.MinimapaVisivel, "hud dinamico reabre instantaneo em combate/compra");
+
+// Câmera cinema + Over-the-Shoulder social
+var camInt = new CostaCameraCinematicaAaaa();
+camInt.AlternarModoCinema(false);
+for (int i = 0; i < 10; i++) camInt.Atualizar(false, true, false, 0.1f);
+Assert(camInt.ModoCinemaAtivo && camInt.PesoOverShoulder > 0.8f, "camera cinema e over-the-shoulder ativos");
+Assert(camInt.ProcessarInputCamera(true) && !camInt.ModoCinemaAtivo, "analogico/mouse cede controle");
+
+Console.WriteLine("Gta6AaaaSmokeTests Integracoes: PASS");

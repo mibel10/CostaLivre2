@@ -23,7 +23,7 @@ namespace CostaLivre
         }
 
         internal static readonly Vector3 SantaLuzShowroom = new(-16f, 0f, 36f);
-        internal static readonly Vector3 AntutuShowroom = new(18f, 0f, CostaCity.Districts[1].Center + 13f);
+        internal static readonly Vector3 VerticeShowroom = new(18f, 0f, CostaCity.Districts[1].Center + 13f);
 
         internal static readonly Listing[] Catalog =
         {
@@ -73,7 +73,7 @@ namespace CostaLivre
         internal static bool AtDealership(Vector3 point) =>
             Mathf.Abs(point.y) < 1.5f &&
             ((point - SantaLuzShowroom).sqrMagnitude < 4.5f * 4.5f
-             || (point - AntutuShowroom).sqrMagnitude < 4.8f * 4.8f);
+             || (point - VerticeShowroom).sqrMagnitude < 4.8f * 4.8f);
 
         private static CostaLugares.Posto PatioRegional(Vector3 ponto)
         {

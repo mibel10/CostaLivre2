@@ -8,7 +8,7 @@ namespace CostaLivre
     internal sealed class CostaReflexosEspeciais
     {
         internal const int Mapas=4, Faces=6, Mips=6, Lado=32, BytesPorFace=5460;
-        private const int CostaMotors=0, Oficina=1, Antutu=2, Estudio=3;
+        private const int CostaMotors=0, Oficina=1, Vertice=2, Estudio=3;
         private readonly Cubemap[] mapas=new Cubemap[Mapas];
         private readonly ReflectionProbe[] zonas=new ReflectionProbe[Mapas];
         private readonly int[] brilho = { -1,-1,-1,-1 };
@@ -39,7 +39,7 @@ namespace CostaLivre
             CriarSePerto(Oficina,oficina,new(12.54f,5.44f,8.78f),1.2f,6,51f,interior:true);
             // Inclui Costa Motors de Vértice e o Pátio do Brasil. O perímetro
             // misturado devolve aos cubos de rua/orla quanto mais se afasta.
-            CriarSePerto(Antutu,escritorio,new(61f,35f,135f),11f,4,112f,interior:false);
+            CriarSePerto(Vertice,escritorio,new(61f,35f,135f),11f,4,112f,interior:false);
 
             void CriarSePerto(int i,Vector3 p,Vector3 volume,float mistura,int peso,float r,bool interior)
             {

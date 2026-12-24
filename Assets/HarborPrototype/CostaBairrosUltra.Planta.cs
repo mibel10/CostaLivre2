@@ -42,11 +42,11 @@ namespace CostaLivre
         }
 
         internal static Vector3 LojaDoMorro => new(-122.2f,0,-13.8f);
-        internal static Vector3 GaleriaAntutu(float z) => new(-3.8f,0,z-50.7f);
-        internal static Vector3 GaragemAntutu(float z) => new(32f,0,z-50.9f);
-        internal static Vector3 PracaAntutu(float z)=>new(12f,0,z-53.5f);
+        internal static Vector3 GaleriaVertice(float z) => new(-3.8f,0,z-50.7f);
+        internal static Vector3 GaragemVertice(float z) => new(32f,0,z-50.9f);
+        internal static Vector3 PracaVertice(float z)=>new(12f,0,z-53.5f);
         internal static Vector3 EixoMorro => new(-96f,3f,-31f);
-        internal static Vector3 EixoAntutu(float z)=>new(12f,8f,z-42f);
+        internal static Vector3 EixoVertice(float z)=>new(12f,8f,z-42f);
 
         internal static void Casa(Lote lote,Vector3 pe,int i)
         {
@@ -77,7 +77,7 @@ namespace CostaLivre
 
         internal static Lote Torres(float z)
         {
-            var t=new Lote("Vértice Ultra · coroamentos e fachadas",EixoAntutu(z));
+            var t=new Lote("Vértice Ultra · coroamentos e fachadas",EixoVertice(z));
             for(int i=0;i<CostaVerticeRemake.Torres.Length;i++)
             {
                 var torre=CostaVerticeRemake.Torres[i];
@@ -155,7 +155,7 @@ namespace CostaLivre
 
         internal static Lote Galeria(float z)
         {
-            var t=new Lote("Galeria Pública do Pátio",GaleriaAntutu(z),true);
+            var t=new Lote("Galeria Pública do Pátio",GaleriaVertice(z),true);
             Sala(t,6.8f,4.15f,3.47f,2.64f,Cor.Azul,frente:-1);
             t.Placas.Add(new("GALERIA DO PÁTIO",t.Centro+new Vector3(0,3.15f,-2.235f),.138f,0));
             t.C(0,3.71f,0,6.99f,.11f,4.36f,Cor.Cobre);
@@ -176,7 +176,7 @@ namespace CostaLivre
 
         internal static Lote Garagem(float z)
         {
-            var t=new Lote("Garagem do Eixo · Vértice",GaragemAntutu(z),true);
+            var t=new Lote("Garagem do Eixo · Vértice",GaragemVertice(z),true);
             Sala(t,7.55f,5.27f,3.67f,4.82f,Cor.Sombra,frente:-1);
             t.Placas.Add(new("GARAGEM DO EIXO",t.Centro+new Vector3(0,3.29f,-2.798f),.168f,0));
             t.C(0,3.89f,0,7.80f,.15f,5.49f,Cor.Aco);
@@ -196,7 +196,7 @@ namespace CostaLivre
 
         internal static Lote Passagem(float z)
         {
-            var t=new Lote("Pátio do Brasil · galeria aberta",PracaAntutu(z),true);
+            var t=new Lote("Pátio do Brasil · galeria aberta",PracaVertice(z),true);
             // Só o bordo norte da praça, sem tocar seu marco, vasos existentes
             // ou eixo de chegada que fica em x=4.
             const float x=-.22f, zz=3.05f;

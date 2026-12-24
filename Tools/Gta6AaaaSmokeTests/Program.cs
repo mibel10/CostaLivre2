@@ -108,7 +108,7 @@ noite.AtualizarBoate(22f, true, 0f);
 Assert(noite.GraveExternoAbafado == 0f, "dentro da boate sem abafamento externo");
 Assert(noite.SortearEvento(23f, 0, out string tag) == EventoNoiteViral.ParedaoPraia && tag == "#ParedaoSantaLuz", "evento noturno paredao");
 
-// 10. Cultura de Rua de Vice/Leonida
+// 10. Cultura de Rua de Costa Livre
 var cultura = new CostaCulturaDeRua();
 Assert(cultura.AvaliarTuning(2, 3, 4, 5, 3) > 200, "avaliacao de tuning");
 cultura.AtualizarOrla(21f, true);

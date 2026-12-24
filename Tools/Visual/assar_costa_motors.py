@@ -147,7 +147,7 @@ def oficina(x,y,z):
     return (.147,.187,.174)
 
 
-def antutu(x,y,z):
+def vertice(x,y,z):
     if y<-.16:
         return (.19,.205,.20) if (x/-y)%1.42>.043 else (.09,.12,.126)
     # Três massas altas, finas, com cores e silhuetas independentes.
@@ -180,7 +180,7 @@ def vitrine(x,y,z):
 
 def cubos():
     out=bytearray(b"CLR2")
-    for cena in (motos,oficina,antutu,vitrine):
+    for cena in (motos,oficina,vertice,vitrine):
         for face in range(6):
             for n in range(6):
                 lado=LADO>>n

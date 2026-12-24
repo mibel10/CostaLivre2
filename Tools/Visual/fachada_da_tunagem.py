@@ -1,4 +1,4 @@
-"""Pinta o atlas da cabine de Antutu (sem fontes, fotos ou material externo)."""
+"""Pinta o atlas da cabine de Vértice (sem fontes, fotos ou material externo)."""
 from pathlib import Path
 from random import Random
 from PIL import Image, ImageDraw

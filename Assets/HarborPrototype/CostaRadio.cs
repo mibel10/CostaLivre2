@@ -187,9 +187,6 @@ namespace CostaLivre
                 return L("NEWS: Police search in Santa Luz.", "PLANTÃO: Buscas policiais em Santa Luz.");
             if (storming)
                 return L("NEWS: Heavy rain in Santa Luz.", "PLANTÃO: Chuva forte em Santa Luz.");
-            if (viralFame >= 60)
-                return L("NEWS: Viral outlaw trending on OrlaGram — bounty active!",
-                         "PLANTÃO: Foragido viralizando no OrlaGram — recompensa ativa!");
             return StationNames[4];
         }
 

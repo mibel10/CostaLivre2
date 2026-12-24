@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 59; // As rampas e a superfície navegável do Alto da Maré precisam existir nos dois lados.
+        internal const int Protocol = 60; // Protocolo 60: postura tática (Prone), tiro 360° janela, bolsa estética e disfarce policial.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         // Campo opcional do snapshot. Um cliente anterior exibe o impacto de
         // antes; quando ausente, não inventar a origem nem a quantidade de HP.
@@ -94,6 +94,11 @@ namespace CostaLivre
             public FaseProcura procuraFase;
             public int procuraSegundos;
             public bool carryingLoot;
+            public int posturaTatica;
+            public bool inclinadoJanela;
+            public float anguloTiro360;
+            public float bolsaPreenchimento;
+            public int statusDisfarce;
             public float arrestProgress;
             public float arrestThreat;
             public int outfit;
@@ -3787,6 +3792,12 @@ namespace CostaLivre
             avatar.pos = acceptedPoint;
             avatar.yaw = Mathf.Repeat(acceptedYaw, 360);
             avatar.crouched = pose.crouched && avatar.vehicle < 0;
+            avatar.posturaTatica = avatar.vehicle < 0 ? Mathf.Clamp(pose.posturaTatica, 0, 2) : 0;
+            avatar.inclinadoJanela = avatar.vehicle >= 0 && pose.inclinadoJanela;
+            avatar.anguloTiro360 = avatar.inclinadoJanela && Finite(pose.anguloTiro360)
+                ? Mathf.Repeat(pose.anguloTiro360, 360f) : 0f;
+            avatar.bolsaPreenchimento = Finite(pose.bolsaPreenchimento) ? Mathf.Clamp01(pose.bolsaPreenchimento) : 0f;
+            avatar.statusDisfarce = Mathf.Clamp(pose.statusDisfarce, 0, 3);
             if (avatar.vehicle >= 0)
                 avatar.moving = pose.moving;
             avatar.aiming = pose.aiming;

@@ -89,27 +89,34 @@ namespace CostaLivre
 
     internal struct CostaBypassVeicular
     {
+        internal const float DuracaoPopular = 0.8f;
         internal const float DuracaoLuxo = 1.6f;
 
         internal enum Resultado { Nenhum, EmProgresso, AbertoSilencioso, QuebrouVidro }
 
         internal bool Ativo { get; private set; }
         internal bool EhLuxo { get; private set; }
+        internal float DuracaoAtual { get; private set; }
         internal float Progresso { get; private set; }
         internal int VeiculoId { get; private set; }
 
-        internal float Razao => EhLuxo ? Math.Clamp(Progresso / DuracaoLuxo, 0f, 1f) : (Ativo ? 1f : 0f);
+        internal float Razao => DuracaoAtual > 0f ? Math.Clamp(Progresso / DuracaoAtual, 0f, 1f) : (Ativo ? 1f : 0f);
 
-        internal Resultado Iniciar(int veiculoId, bool luxoEstacionado)
+        internal Resultado Iniciar(int veiculoId, bool luxoEstacionado) =>
+            Iniciar(veiculoId, luxoEstacionado, carroDoJogador: !luxoEstacionado);
+
+        internal Resultado Iniciar(int veiculoId, bool luxo, bool carroDoJogador)
         {
             VeiculoId = veiculoId;
-            EhLuxo = luxoEstacionado;
+            EhLuxo = luxo;
             Progresso = 0f;
-            if (!luxoEstacionado)
+            if (carroDoJogador)
             {
+                DuracaoAtual = 0f;
                 Ativo = false;
                 return Resultado.AbertoSilencioso;
             }
+            DuracaoAtual = luxo ? DuracaoLuxo : DuracaoPopular;
             Ativo = true;
             return Resultado.EmProgresso;
         }
@@ -132,10 +139,11 @@ namespace CostaLivre
             }
             if (!float.IsFinite(dt) || dt <= 0f) return Resultado.EmProgresso;
             Progresso += Math.Min(dt, 0.2f);
-            if (Progresso >= DuracaoLuxo)
+            float meta = DuracaoAtual > 0f ? DuracaoAtual : DuracaoLuxo;
+            if (Progresso >= meta)
             {
                 Ativo = false;
-                Progresso = DuracaoLuxo;
+                Progresso = meta;
                 return Resultado.AbertoSilencioso;
             }
             return Resultado.EmProgresso;
@@ -145,6 +153,7 @@ namespace CostaLivre
         {
             Ativo = false;
             Progresso = 0f;
+            DuracaoAtual = 0f;
             EhLuxo = false;
             VeiculoId = -1;
         }

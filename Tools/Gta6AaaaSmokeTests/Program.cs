@@ -20,8 +20,13 @@ postura.Definir(EstadoPosturaTatica.Agachado, emCorridaOuQueda: true);
 Assert(postura.Estado == EstadoPosturaTatica.EmPe, "corrida/queda levanta postura");
 
 var bypass = new CostaBypassVeicular();
-Assert(bypass.Iniciar(1, false) == CostaBypassVeicular.Resultado.AbertoSilencioso, "carro popular abre direto");
-Assert(bypass.Iniciar(2, true) == CostaBypassVeicular.Resultado.EmProgresso, "carro de luxo exige bypass");
+Assert(bypass.Iniciar(1, false, carroDoJogador: true) == CostaBypassVeicular.Resultado.AbertoSilencioso, "carro proprio abre direto");
+Assert(bypass.Iniciar(11, false, carroDoJogador: false) == CostaBypassVeicular.Resultado.EmProgresso, "popular de terceiros exige bypass 0.8s");
+var resPop = CostaBypassVeicular.Resultado.EmProgresso;
+for (int i = 0; i < 6 && resPop == CostaBypassVeicular.Resultado.EmProgresso; i++)
+    resPop = bypass.Avancar(0.16f, true, false, out _);
+Assert(resPop == CostaBypassVeicular.Resultado.AbertoSilencioso, "popular de terceiros destrava em ~0.8s");
+Assert(bypass.Iniciar(2, true, carroDoJogador: false) == CostaBypassVeicular.Resultado.EmProgresso, "carro de luxo exige bypass 1.6s");
 Assert(bypass.Avancar(0.15f, true, false, out bool alarme) == CostaBypassVeicular.Resultado.EmProgresso && !alarme, "bypass parcial sem alarme");
 var resBypass = CostaBypassVeicular.Resultado.EmProgresso;
 for (int i = 0; i < 12 && resBypass == CostaBypassVeicular.Resultado.EmProgresso; i++)

@@ -1,5 +1,12 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Ligação 100% no Gameplay (main/URP · Protocolo 60) · Etapa A
+
+- **Remoção total do OrlaGram visível e zero smartphone**: removido `DesenharPainelOrlaGram` de `HarborMenu.cs`; removida notícia de OrlaGram em `CostaRadio.cs`; `CostaWitnessPhone.cs` agora denuncia direto à polícia; `HarborRun.cs` desativa publicações visíveis do OrlaGram (campo legado `orlaGram` preservado silencioso no `CostaLedger` para retrocompatibilidade de saves).
+- **Protocolo `CostaSession.Protocol = 60`**: replicados explicitamente `posturaTatica`, `inclinadoJanela`, `anguloTiro360`, `bolsaPreenchimento` e `statusDisfarce` no `Avatar` com validação autoritativa no anfitrião; `CostaRemoteView.cs` exibe bolsa remota quando `bolsaPreenchimento > 0.01f`.
+- **Gameplay GTA VI (`HarborRun.Gta6Gameplay.cs` + `.meta` GUID `e5b09c6d3f8e426ec027f4d9b5302c86`)**: segurar Agachar = Prone; toque rápido em `K` = chama/alterna Parceiro IA físico (`HarborCharacter`) e segurar `K` = troca de dupla; bypass em todos os carros estacionados de terceiros (`0,8 s` popular / `1,6 s` luxo, ou quebra imediata com alarme; carros próprios instantâneos); Bolsa Tática 3D estética; interação social `E`/`G` com NPCs; tiro 360° e salto contextual `R` em comboio; disfarce policial (`-60%` visão) e rendição por megafone (`R` em 1 estrela).
+- **Validação**: `Gta6AaaaSmokeTests` (Lotes 1–4: PASS), `NetworkSmokeTests` (96.465), `LocomocaoSmokeTests` (56.427), `PursuitSmokeTests` (42.477 + 92.494), `validar_meta_unity.py Assets` (1.369 GUIDs válidos e únicos). Sem compilação Unity local.
+
 ## 24/12 — Plano GTA VI + Polimento AAAA (main/URP) · Lote 4 (Itens 16 a 20) — Plano Concluído
 
 - **Modelos puros (`CostaPolimentoAaaaFinal.cs` + `.meta` GUID `d4af8b5c2e7d415db916e3c8a42f1b75`)**: criados `CostaArteUrpTropical` (paleta tropical URP por bairro/horário + *eye adaptation*), `CostaBalisticaTatil` (zonas autoritativas `Cabeca`/`TroncoColete`/`Braco`/`Perna`, resposta por material com ricochete no metal e recarga tática `-22%`), `CostaHudDinamico` (fade após `5 s` mantendo minimapa sempre visível, toggle `SempreVisivel`, inclinação 3D por velocidade, seta de altura `↑`/`↓` e `SmartphoneAtivo = false`), `CostaMemoriaCidade` (ciclo `1080 s` in-game: fita zebrada/perícia, manchete citando bairro/carro e loja fechada por 1 turno reabrindo com segurança extra), `CostaHapticsRicos` e `CostaBenchmarkVisual`.

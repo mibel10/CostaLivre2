@@ -285,6 +285,9 @@ namespace CostaLivre
             return true;
         }
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser || style == Style.Flecha;
+        private Color corBaseAtual;
+        internal int EstiloId => (int)style;
+        internal int AssinaturaCor => ((int)(corBaseAtual.r * 31f) << 10) | ((int)(corBaseAtual.g * 31f) << 5) | (int)(corBaseAtual.b * 31f);
         internal float ExitOffset => IsBike ? .91f : Servico21(style) ? DimensoesServico21(style).x * .5f + .65f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
         // O ajuste de sobreposição sincroniza a pose, mas não é percurso de atropelamento.
@@ -326,6 +329,7 @@ namespace CostaLivre
         {
             using var acabamentoHd = art.EscopoDoCarroHd(!traffic && !service);
             this.style = style;
+            corBaseAtual = paint;
             handling = CategoryHandling(style);
             balanco = Distribuicao(style);
             mapaDaPista = art;

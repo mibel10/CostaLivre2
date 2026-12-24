@@ -2570,6 +2570,7 @@ namespace CostaLivre
             pose.boosting = car != null && car.NitroActive && !inMenu && overlay == FieldOverlay.None && !vehicleMotion.Active;
             pose.braking = car != null && vehicleBraking;
             pose.held = car != null ? CostaVehicle.EncodeSpeed(car.SignedSpeed) : 0;
+            AplicarCamposGta6NaPose(pose);
             CaptureParkour(pose);
             return pose;
         }
@@ -3600,12 +3601,9 @@ namespace CostaLivre
                         jobs?.Account?.crew, session.Online, effects);
                     if (car == null && !pausedForFocus && !deathScreen.BlocksGameplay)
                     {
-                        if (switchKey.WasPressedThisFrame() && grounded && prisao?.Ativa != true &&
-                            jobs.Account.duo is { } protagonista)
-                            duoSystem.OpenWheel(protagonista.activeIndex);
                         if (duoSystem.WheelOpen)
                             duoSystem.HandleWheelInput(move.ReadValue<Vector2>());
-                        if (switchKey.WasReleasedThisFrame())
+                        if (switchKey.WasReleasedThisFrame() && duoSystem.WheelOpen)
                             duoSystem.CloseWheel(grounded && prisao?.Ativa != true, jobs.Account.duo, player.transform.position, yaw,
                                 encounter.Health, arsenal.Slot, effects, AplicarPerfilProtagonistaAtual);
                     }
@@ -3629,29 +3627,25 @@ namespace CostaLivre
                         }
                     }
                     AtualizarRodaRadialECartao();
+                    AtualizarGameplayGta6(Time.deltaTime);
                     bool emSolo = IsSinglePlayer && !CenaLocalIsolada;
                     bool noticiaSolo = emSolo && secondPlayer == null;
                     Vector3 pontoDesvio = default;
                     bool desvio = emSolo && traffic.DesvioNaOrla(out pontoDesvio);
-                    bool presenciou = orlaGram.InicioDoDesvio(desvio) && noticiaSolo && ViDesvioDaOrla(pontoDesvio);
-                    if (presenciou) orlaGram.PublicarDesvio();
-                    orlaGram.AcompanharFoto(noticiaSolo ? noticiaSantaLuz : 0);
+                    bool presenciou = desvio && noticiaSolo && ViDesvioDaOrla(pontoDesvio);
                     // Notícia da volta à orla: só o final confirmado no perfil solo, nunca uma decisão de replay.
                     string desfechoNaOrla = noticiaSolo && car != null && replayRecord == null &&
                         CostaCampaign.TryPoint("praia", out var praiaDoEpilogo) &&
                         CostaJobs.Near(car.Root.position, praiaDoEpilogo, 85f)
                         ? CostaCampaignConsequences.FinalConfirmado(jobs?.Account?.campaign) : null;
                     radio?.Tick(car != null, session.Online ? session.Local.wantedLevel : wantedLevel,
-                        worldWeather.Rain > 0.6f, (session.Online ? session.OrlaGramState : jobs?.Account?.orlaGram)?.viralFame ?? 0,
+                        worldWeather.Rain > 0.6f, 0,
                         noticiaSolo && desvio, presenciou, desfechoNaOrla);
                     if (!session.Online && !CenaLocalIsolada)
                     {
                         if (witnessPhone.Tick(Time.deltaTime, player.transform.position,
                             Held(threatenKey, TouchControl.Threaten), out string witnessNotice))
                         {
-                            orlaGram.RegisterEvent(jobs.Account.orlaGram, "#CostaCrime", 12,
-                                "@santa_luz_live", "Suspect caught on phone camera in Santa Luz!",
-                                "Suspeito flagrado no celular em Santa Luz!");
                             StartPursuit(0.3f, combat: true);
                             ShowWorldNotice(witnessNotice);
                         }
@@ -3687,11 +3681,9 @@ namespace CostaLivre
                         if (!string.IsNullOrEmpty(encAnnouncement))
                             ShowWorldNotice(encAnnouncement);
                         if (streetEncounters.TryResolve(player.transform.position, Time.time, gravarEncontroDeRua,
-                            out _, out int fameDelta, out string encNotice))
+                            out _, out _, out string encNotice))
                         {
                             CostaBodyStats.AddRespect(jobs.Account.bodyStats, 2);
-                            orlaGram.RegisterEvent(jobs.Account.orlaGram, "#StreetHero", fameDelta,
-                                "@orla_watch", "Action on the streets of Santa Luz!", "Movimento intenso nas ruas de Santa Luz!");
                             effects.Play(Cue.Reward, 0.35f);
                             ShowWorldNotice(encNotice);
                         }
@@ -7117,8 +7109,7 @@ namespace CostaLivre
             if (armoredTruck == null || !armoredTruck.ConfirmarSaque(jobs.Account.bodyStats?.respect ?? 10,
                 effects, gravarSaqueDoBlindado, out string truckNotice))
                 return;
-            orlaGram.RegisterEvent(jobs.Account.orlaGram, "#ArmoredHeist", 18,
-                "@vice_breaking", "Armored truck hit on the coastal highway!", "Carro-forte assaltado na rodovia costeira!");
+            RegistrarSaqueBolsaTatica(0.45f);
             StartPursuit(0.2f, combat: true, nivelDaMissao: 3);
             ShowWorldNotice(truckNotice);
         }
@@ -7594,7 +7585,6 @@ namespace CostaLivre
             vozFrete?.Parar();
             EncerrarAberturaDaOrla(false);
             CancelarChamado();
-            orlaGram.ReiniciarNoticias(traffic?.DesvioNaOrla(out _) == true);
             radio?.LimparAviso();
             mergulhoSolo = false;
             EncerrarJet();
@@ -8131,6 +8121,7 @@ namespace CostaLivre
         {
             if (DesenharTransicaoDaCena())
                 return;
+            DesenharHudGta6();
             if (TransicaoDaSala)
             {
                 if (Event.current.type == EventType.Repaint)

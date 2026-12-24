@@ -7301,13 +7301,14 @@ namespace CostaLivre
             // a ocorrência. O P1 não herda dano nem prisão com a dupla ativa.
             bool perseguirP2 = wantedLevel > 0 && secondPlayer != null && alvoPolicialP2 == secondPlayer;
             Vector3 posicaoDaBusca = perseguirP2 ? secondPlayer.transform.position : player.transform.position;
+            float fatorDeteccao = perseguirP2 ? 1f : FatorDeteccaoPolicial;
             bool active = policeSystem.Update(posicaoDaBusca, perseguirP2 ? carroP2 : car,
                 !perseguirP2 && (rollClock > 0 || vehicleMotion.Active || EstouNaLancha || Mergulhando),
                 !perseguirP2 && car == null && crouching,
-                perseguirP2 ? secondCamera : followCamera, ref wantedLevel, out bool arrested);
+                perseguirP2 ? secondCamera : followCamera, ref wantedLevel, out bool arrested, fatorDeteccao);
             if (!active && !session.Online && car != null &&
                 policeSystem.VerificarPlacaProcurada(car, player.transform.position, car == null && crouching,
-                    ref wantedLevel, out string avisoPlaca))
+                    ref wantedLevel, out string avisoPlaca, FatorDeteccaoPolicial))
             {
                 pursuit = true;
                 ShowWorldNotice(avisoPlaca);

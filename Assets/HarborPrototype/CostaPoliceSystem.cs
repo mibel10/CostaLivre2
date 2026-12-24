@@ -541,7 +541,7 @@ namespace CostaLivre
         }
 
         internal bool Update(Vector3 posicao, CostaVehicle veiculo, bool protegido, bool agachado,
-            Camera camera, ref int nivel, out bool preso)
+            Camera camera, ref int nivel, out bool preso, float fatorDeteccao = 1f)
         {
             if (modoRede != ModoPoliciaRede.Solo)
             {
@@ -565,7 +565,7 @@ namespace CostaLivre
             {
                 nextAiTick = agora + .18f;
                 if (nivel > 0 && fase != FaseProcura.Aviso)
-                    Observar(posicao, olho, veiculo, nivel, agora);
+                    Observar(posicao, olho, veiculo, nivel, agora, fatorDeteccao);
                 else
                     contatoAereoEm = 0f;
             }
@@ -658,7 +658,7 @@ namespace CostaLivre
             return helicopter.gameObject.activeInHierarchy && contatoAereoEm > 0f && agora >= contatoAereoEm;
         }
 
-        internal bool VerificarPlacaProcurada(CostaVehicle veiculo, Vector3 posicao, bool agachado, ref int nivel, out string aviso)
+        internal bool VerificarPlacaProcurada(CostaVehicle veiculo, Vector3 posicao, bool agachado, ref int nivel, out string aviso, float fatorDeteccao = 1f)
         {
             aviso = null;
             if (modoRede != ModoPoliciaRede.Solo || nivel > 0 || veiculo == null || veiculo.PlateHeat <= 0)
@@ -666,7 +666,7 @@ namespace CostaLivre
             float agora = Time.time;
             if (agora < proximaPlacaEm) return false;
             proximaPlacaEm = agora + CostaRitmoDaPatrulha.IntervaloDaPlaca;
-            float alcance = 16f + veiculo.PlateHeat * 3.5f;
+            float alcance = CostaRitmoDaPatrulha.RaioComDisfarce(16f + veiculo.PlateHeat * 3.5f, fatorDeteccao);
             Vector3 olho = posicao + Vector3.up * (agachado ? .92f : 1.45f);
             foreach (Officer agente in officers)
             {
@@ -702,12 +702,15 @@ namespace CostaLivre
                 ResetAll();
         }
 
-        private void Observar(Vector3 posicao, Vector3 olho, CostaVehicle veiculo, int nivel, float agora)
+        private void Observar(Vector3 posicao, Vector3 olho, CostaVehicle veiculo, int nivel, float agora, float fatorDeteccao = 1f)
         {
             bool viu = false;
             bool contato = rastro.Fase(agora) == FaseProcura.Contato;
             bool novoAspecto = veiculoDescrito != veiculo;
-            float alcance = (contato ? 38f : novoAspecto ? 15f : 25f) + (veiculo != null ? veiculo.PlateHeat * 3f : 0f);
+            float alcance = CostaRitmoDaPatrulha.RaioComDisfarce(
+                (contato ? 38f : novoAspecto ? 15f : 25f) + (veiculo != null ? veiculo.PlateHeat * 3f : 0f),
+                fatorDeteccao);
+            float alcanceViatura = CostaRitmoDaPatrulha.RaioComDisfarce(20f, fatorDeteccao);
             float reacao = PerfilProcurado.Para(nivel).Reacao;
             foreach (Officer agente in officers)
             {
@@ -725,7 +728,7 @@ namespace CostaLivre
             foreach (PatrolCar carro in patrolCars)
             {
                 bool sinal = carro.Active && carro.EmApoio &&
-                    SinalVisivel(carro.Root, 1.64f, olho, 20f, contato, veiculo);
+                    SinalVisivel(carro.Root, 1.64f, olho, alcanceViatura, contato, veiculo);
                 viu |= CostaRitmoDaPatrulha.ConfirmarSinal(ref carro.ConfirmarEm, sinal, agora, reacao);
             }
 

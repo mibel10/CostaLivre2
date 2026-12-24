@@ -376,7 +376,7 @@ namespace CostaLivre
                 GUI.color = Fade(color, mapVisibility);
                 map.DrawMini(mapa, player, heading,
                     view != null ? ultimoOlharMinimapa : heading, navegacao, wantedLevel, safe.Scale,
-                    driving, reduzirMovimento);
+                    driving, reduzirMovimento, inclinacao3D: InclinacaoMinimapaAtual);
                 if (AlturaAlvoAtual != 0)
                 {
                     Label(new Rect(mapa.xMax - 22f, mapa.y + 4f, 18f, 18f),

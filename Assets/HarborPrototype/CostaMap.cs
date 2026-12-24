@@ -684,7 +684,8 @@ namespace CostaLivre
 
         internal void DrawMini(Rect rect, Vector3 player, float heading, float olhar,
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, int wantedLevel, float escalaHud,
-            bool veiculo, bool reduzirMovimento, bool segundo = false, Vector3? parceiro = null)
+            bool veiculo, bool reduzirMovimento, bool segundo = false, Vector3? parceiro = null,
+            float inclinacao3D = 0f)
         {
             if (Event.current.type != EventType.Repaint || rect.width < 92f || rect.height < 65f ||
                 !float.IsFinite(rect.width)||!float.IsFinite(rect.height)||
@@ -708,7 +709,11 @@ namespace CostaLivre
             // some mais embaixo do texto. O norte permanece no cabeçalho.
             float rodape = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 19f : 16f;
             Vector2 size = new(rect.width, rect.height - rodape);
-            var planta = leitura.Lente.Amostrar(player.x, player.z, Time.unscaledTimeAsDouble,
+            float fator3D = !reduzirMovimento && inclinacao3D > 0.5f ? Mathf.Clamp01(inclinacao3D / 25f) : 0f;
+            Vector3 focoRadar = fator3D > 0f
+                ? player + Quaternion.Euler(0f, heading, 0f) * Vector3.forward * (14f * fator3D)
+                : player;
+            var planta = leitura.Lente.Amostrar(focoRadar.x, focoRadar.z, Time.unscaledTimeAsDouble,
                 veiculo, reduzirMovimento, size.x, size.y,CostaTvSettings.LenteDoRadar);
             var projection = new Projection(planta);
             Vector2 centro = projection.Point(player);
@@ -823,6 +828,8 @@ namespace CostaLivre
                 }
                 PlayerArrow(centro, heading, escalaHud);
                 IndicadorDaCamera(centro, olhar, heading, escalaHud);
+                if (fator3D > 0f)
+                    Fill(new Rect(0f, 0f, size.x, 12f * fator3D), new Color(0.01f, 0.03f, 0.06f, 0.34f * fator3D));
             }
             finally { GUI.EndGroup(); }
 

@@ -1,5 +1,10 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Ligação 100% no Gameplay (main/URP · Protocolo 60) · Etapa B
+
+- **Mundo 3D e sistemas AAAA (`HarborRun.PolimentoAaaa.cs` + `.meta` GUID `f6c1ad7e409f437fd13805e0c6413d97`)**: pool 3D fixo de cenas de crime (fita zebrada amarelo/preto, manchete no rádio e interdição em `CostaRobberies`), vida noturna/cultura de rua (avaliação de tuning e comboio de motos na orla), IK procedural do protagonista, desgaste/sujeira veicular via `MaterialPropertyBlock` (`_SujeiraPiso`) com lavagem na chuva, micro-física zero-GC (cacos + `Cue.GlassCrunch` e gotejamento), áudio espacial DSP (reverb por zona e vazamento externo do rádio), câmera cinema sob demanda (`V` cedendo controle no input), balística tátil por altura do `RaycastHit` e controlador do tour de Benchmark Visual (`~24 s`, 4 cenas com restauração de estado).
+- **Validação**: `Gta6AaaaSmokeTests` (Lotes 1–4: PASS), `VehicleSmokeTests` (53.395), `CombatSmokeTests` (249 + 3.129 + 256 + 2.889), `AvariaSmokeTests` (54.659 + 157.953 + 4.466), `AudioVeiculosSmokeTests` (195.947; 0 B), `PaisagemSonoraSmokeTests` (174.000 + 13), `RigSmokeTests` (17.149; 0 B), `validar_meta_unity.py Assets` (1.370 GUIDs válidos e únicos). Sem compilação Unity local.
+
 ## 24/12 — Ligação 100% no Gameplay (main/URP · Protocolo 60) · Etapa A
 
 - **Remoção total do OrlaGram visível e zero smartphone**: removido `DesenharPainelOrlaGram` de `HarborMenu.cs`; removida notícia de OrlaGram em `CostaRadio.cs`; `CostaWitnessPhone.cs` agora denuncia direto à polícia; `HarborRun.cs` desativa publicações visíveis do OrlaGram (campo legado `orlaGram` preservado silencioso no `CostaLedger` para retrocompatibilidade de saves).

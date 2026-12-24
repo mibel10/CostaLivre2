@@ -3628,6 +3628,7 @@ namespace CostaLivre
                     }
                     AtualizarRodaRadialECartao();
                     AtualizarGameplayGta6(Time.deltaTime);
+                    AtualizarPolimentoAaaa(Time.deltaTime);
                     bool emSolo = IsSinglePlayer && !CenaLocalIsolada;
                     bool noticiaSolo = emSolo && secondPlayer == null;
                     Vector3 pontoDesvio = default;
@@ -7110,6 +7111,7 @@ namespace CostaLivre
                 effects, gravarSaqueDoBlindado, out string truckNotice))
                 return;
             RegistrarSaqueBolsaTatica(0.45f);
+            RegistrarCrimeMemoriaCidade(0, "Santa Luz", "carro-forte blindado", lojaAssaltada: false, armoredTruck.Position);
             StartPursuit(0.2f, combat: true, nivelDaMissao: 3);
             ShowWorldNotice(truckNotice);
         }

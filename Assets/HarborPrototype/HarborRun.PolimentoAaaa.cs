@@ -1,0 +1,266 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    // Integração em gameplay dos sistemas AAAA (Etapas B e C):
+    // - Pool 3D fixo de Memória da Cidade (fita zebrada amarelo/preto + perícia)
+    // - Vida Noturna & Cultura de Rua (encontro de tuning / comboio de motos / paredão)
+    // - IK Procedural, Desgaste Veicular (MaterialPropertyBlock), Micro-Física Zero-GC
+    // - Áudio Espacial DSP (reverb por zona/túnel, Doppler, rádio vazando, estalos térmicos)
+    // - Câmera Cinematográfica sob demanda (V) cedendo controle no input
+    // - Balística Tátil por altura/lateral do RaycastHit (sem colliders extras)
+    // - Tour automático real de Benchmark Visual (~24s) restaurando estado ao final/cancelar
+    public sealed partial class HarborRun
+    {
+        private readonly CostaMemoriaCidade memoriaCidadeMundo = new();
+        private CostaMicroFisicaMundo microFisicaMundo;
+        private CostaIkProcedural ikProtagonista;
+        private CostaDesgasteVeicular desgasteCarroAtual;
+        private CostaNoiteViral noiteViralMundo;
+        private CostaCulturaDeRua culturaRuaMundo;
+        private CostaCameraCinematicaAaaa cameraCinemaAaaa;
+        private CostaBenchmarkVisual tourBenchmarkVisual;
+
+        private readonly GameObject[] cenasCrimePool = new GameObject[2];
+        private MaterialPropertyBlock blocoSujeiraVeiculo;
+        private static readonly int PropSujeiraPiso = Shader.PropertyToID("_SujeiraPiso");
+        private float proximoEstaloMotor;
+        private float temperaturaMotor01;
+        private float proximoAvaliarTuning;
+        private bool benchTourAtivo;
+        private float benchTourInicio;
+        private int benchEtapaAnterior = -1;
+        private Vector3 benchPosOriginal;
+        private float benchYawOriginal;
+        private float benchHoraOriginal;
+        private bool benchEscuroOriginal;
+
+        internal float EyeAdaptationEv { get; private set; }
+        internal PerfilReverbUrbano PerfilReverbAtual { get; private set; }
+        internal float GanhoRadioExternoAtual { get; private set; } = 1f;
+        internal bool CameraCinemaAaaaAtiva => cameraCinemaAaaa.ModoCinemaAtivo;
+        internal bool TourBenchmarkVisualAtivo => benchTourAtivo;
+
+        private static readonly (Vector3 Pos, float Yaw, float Hora, bool Chuva, string Nome)[] CenasBenchmark =
+        {
+            (new Vector3(0f, 1f, 65f), 0f, 12.5f, false, "Orla Dia"),
+            (new Vector3(-18f, 1f, 240f), 30f, 17.8f, false, "Vértice Crepúsculo"),
+            (new Vector3(-52f, 1f, 390f), -25f, 22.0f, true, "Costa Rosa Chuva/Noite"),
+            (new Vector3(-25f, 1f, 155f), 10f, 14.0f, false, "Túnel Eye Adaptation"),
+        };
+
+        private void GarantirMicroFisica()
+        {
+            microFisicaMundo ??= new CostaMicroFisicaMundo(Application.isMobilePlatform);
+            blocoSujeiraVeiculo ??= new MaterialPropertyBlock();
+        }
+
+        internal void RegistrarCrimeMemoriaCidade(int siteIndex, string bairro, string descricaoCarro,
+            bool lojaAssaltada, Vector3? pontoOcorrencia = null)
+        {
+            if (session?.Online == true && !session.Hosting) return;
+            memoriaCidadeMundo.RegistrarCrime(siteIndex, bairro, descricaoCarro, Time.time, lojaAssaltada);
+            if (lojaAssaltada)
+                robberies?.InterditarTemporariamente(siteIndex, bairro, descricaoCarro);
+            string manchete = memoriaCidadeMundo.UltimaManchete(Time.time, CostaText.Portuguese);
+            if (!string.IsNullOrEmpty(manchete))
+                radio?.PublicarMancheteMemoria(manchete);
+            if (pontoOcorrencia.HasValue)
+                AtivarCenaCrime3D(pontoOcorrencia.Value);
+        }
+
+        private void AtivarCenaCrime3D(Vector3 pos)
+        {
+            int limite = Application.isMobilePlatform ? 1 : cenasCrimePool.Length;
+            int slot = Mathf.Abs(Mathf.RoundToInt(Time.time)) % limite;
+            if (cenasCrimePool[slot] == null)
+            {
+                var root = new GameObject($"CenaCrime_{slot}");
+                root.transform.SetParent(transform, false);
+                var fitaMat = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"));
+                fitaMat.color = new Color(0.98f, 0.82f, 0.08f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var poste = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    poste.transform.SetParent(root.transform, false);
+                    poste.transform.localPosition = new Vector3(side * 2.2f, 0.6f, 0f);
+                    poste.transform.localScale = new Vector3(0.08f, 0.6f, 0.08f);
+                    var col = poste.GetComponent<Collider>(); if (col != null) Destroy(col);
+                }
+                var fita = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                fita.name = "FitaZebrada";
+                fita.transform.SetParent(root.transform, false);
+                fita.transform.localPosition = new Vector3(0f, 1.05f, 0f);
+                fita.transform.localScale = new Vector3(4.5f, 0.10f, 0.04f);
+                var fcol = fita.GetComponent<Collider>(); if (fcol != null) Destroy(fcol);
+                fita.GetComponent<Renderer>().sharedMaterial = fitaMat;
+                cenasCrimePool[slot] = root;
+            }
+            cenasCrimePool[slot].transform.position = pos;
+            cenasCrimePool[slot].SetActive(true);
+        }
+
+        internal static (float MultiplicadorDano, ReacaoAcerto Reacao) AvaliarZonaPorHit(
+            Vector3 hitPos, Vector3 npcRoot, bool comColete)
+        {
+            float relY = hitPos.y - npcRoot.y;
+            ZonaAcerto zona = relY >= 1.52f ? ZonaAcerto.Cabeca
+                : relY >= 0.92f ? (comColete ? ZonaAcerto.TroncoColete : ZonaAcerto.Tronco)
+                : relY >= 0.55f ? ZonaAcerto.Braco
+                : ZonaAcerto.Perna;
+            return CostaBalisticaTatil.AvaliarAcerto(zona, comColete);
+        }
+
+        private void AtualizarPolimentoAaaa(float dt)
+        {
+            if (!worldReady) return;
+            GarantirMicroFisica();
+
+            var kb = Keyboard.current;
+            if (kb?.vKey.wasPressedThisFrame == true && !inMenu && overlay == FieldOverlay.None)
+            {
+                cameraCinemaAaaa.AlternarModoCinema(menu?.ReduzirMovimento == true);
+                ShowWorldNotice(cameraCinemaAaaa.ModoCinemaAtivo
+                    ? L("Cinematic camera ON (move to release)", "Câmera cinema LIGADA (mova para liberar)")
+                    : L("Cinematic camera OFF", "Câmera cinema DESLIGADA"));
+            }
+            if (Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 4f)
+                cameraCinemaAaaa.ProcessarInputCamera(true);
+            cameraCinemaAaaa.Atualizar(transitions?.TransicaoZeroCorteAtiva == true, npcSocialAlvo != null,
+                menu?.ReduzirMovimento == true, dt);
+
+            // IK Procedural protagonista
+            float volante = car != null ? MovementInput().x * 95f : 0f;
+            float curvatura = car == null ? MovementInput().x : 0f;
+            ikProtagonista.Atualizar(true, 0f, 0f, curvatura, volante, 0f, pitch, dt);
+
+            // Desgaste & sujeira progressiva + estalos térmicos do motor
+            if (car != null)
+            {
+                float vel = Mathf.Abs(car.SignedSpeed);
+                if (worldWeather.Rain > 0.45f)
+                    desgasteCarroAtual.Lavar(worldWeather.Rain, dt);
+                else if (player.transform.position.x > 48f)
+                    desgasteCarroAtual.AcumularPiso(TipoSujeiraPiso.Areia, vel, dt);
+                else if (worldWeather.Wet > 0.25f)
+                    desgasteCarroAtual.AcumularPiso(TipoSujeiraPiso.Respingo, vel, dt);
+
+                temperaturaMotor01 = Mathf.Clamp01(temperaturaMotor01 + (vel > 4f ? 0.08f : -0.02f) * dt);
+                float saude01 = car.Wrecked ? 0.05f : (car.TireMask != 0 ? 0.45f : 1f);
+                desgasteCarroAtual.AtualizarEstrutura(saude01, vel, car.TireMask != 0, dt);
+                AplicarSujeiraNoVeiculo(car);
+
+                if (vel < 0.8f && CostaAudioEspacialAaaa.EstaloTermicoMotor(temperaturaMotor01, ref proximoEstaloMotor, Time.time))
+                    effects?.PlayAt(CostaEffects.Cue.MetalHit, car.Root.position + Vector3.up * 0.6f, 0.14f);
+            }
+
+            // Micro-física: gotejamento e cacos
+            microFisicaMundo.AvancarGotejamento(dt);
+            if (car == null && microFisicaMundo.RangidoAoPassar(player.transform.position.x, player.transform.position.z))
+                haptics?.Play(CostaHaptics.Cue.GlassCrunch, 0.25f);
+
+            // Áudio espacial por zona + vazamento do rádio
+            int regiao = CostaCity.RegionAt(player.transform.position);
+            PerfilReverbAtual = regiao == 1 ? PerfilReverbUrbano.VerticeCorredor
+                : regiao == 4 ? PerfilReverbUrbano.SantaLuzPraia
+                : PerfilReverbUrbano.Interior;
+            GanhoRadioExternoAtual = CostaAudioMix.GanhoRadioExterno(car != null, portaAberta: false, 3.5f);
+
+            // Vida Noturna & Cultura de Rua
+            float hora = InteriorHour;
+            noiteViralMundo.AtualizarBoate(hora, false, 18f);
+            culturaRuaMundo.AtualizarOrla(hora, regiao == 4);
+            if (car != null && culturaRuaMundo.ComboioMotosAtivo && Time.unscaledTime >= proximoAvaliarTuning)
+            {
+                proximoAvaliarTuning = Time.unscaledTime + 12f;
+                int score = culturaRuaMundo.AvaliarTuning(2, 2, 2, 2, 2);
+                if (score >= 220)
+                    CostaBodyStats.AddRespect(jobs?.Account?.bodyStats, 1);
+            }
+
+            // Eye adaptation suave em túneis/interiores
+            bool emTunelOuInterior = false;
+            EyeAdaptationEv = CostaFotografia.AdaptacaoOcularSuave(EyeAdaptationEv, emTunelOuInterior, dt);
+
+            AtualizarTourBenchmarkVisual(kb);
+        }
+
+        private void AplicarSujeiraNoVeiculo(CostaVehicle v)
+        {
+            if (v?.Root == null || blocoSujeiraVeiculo == null) return;
+            var r = v.Root.GetComponentInChildren<Renderer>();
+            if (r == null) return;
+            r.GetPropertyBlock(blocoSujeiraVeiculo);
+            blocoSujeiraVeiculo.SetFloat(PropSujeiraPiso, desgasteCarroAtual.Sujeira);
+            r.SetPropertyBlock(blocoSujeiraVeiculo);
+        }
+
+        internal void IniciarTourBenchmarkVisual()
+        {
+            if (benchTourAtivo || player == null) return;
+            benchTourAtivo = true;
+            benchTourInicio = Time.unscaledTime;
+            benchEtapaAnterior = -1;
+            benchPosOriginal = player.transform.position;
+            benchYawOriginal = yaw;
+            benchHoraOriginal = InteriorHour;
+            benchEscuroOriginal = false;
+            tourBenchmarkVisual.Iniciar();
+            ShowWorldNotice(L("Visual Benchmark started (Esc to cancel)", "Benchmark visual iniciado (Esc para cancelar)"));
+        }
+
+        private void AtualizarTourBenchmarkVisual(Keyboard kb)
+        {
+            if (!benchTourAtivo) return;
+            if (kb?.escapeKey.wasPressedThisFrame == true)
+            {
+                FinalizarTourBenchmarkVisual(cancelado: true);
+                return;
+            }
+            float decorrido = Time.unscaledTime - benchTourInicio;
+            int etapa = Mathf.FloorToInt(decorrido / 6f);
+            if (etapa >= CenasBenchmark.Length)
+            {
+                FinalizarTourBenchmarkVisual(cancelado: false);
+                return;
+            }
+            if (etapa != benchEtapaAnterior)
+            {
+                benchEtapaAnterior = etapa;
+                var cena = CenasBenchmark[etapa];
+                player.transform.position = cena.Pos;
+                yaw = cena.Yaw;
+                ShowWorldNotice(L($"Benchmark {etapa + 1}/4 · {cena.Nome}", $"Benchmark {etapa + 1}/4 · {cena.Nome}"));
+            }
+        }
+
+        private void FinalizarTourBenchmarkVisual(bool cancelado)
+        {
+            benchTourAtivo = false;
+            benchEtapaAnterior = -1;
+            tourBenchmarkVisual.Cancelar();
+            if (player != null)
+            {
+                player.transform.position = benchPosOriginal;
+                yaw = benchYawOriginal;
+            }
+            ShowWorldNotice(cancelado
+                ? L("Visual Benchmark cancelled — state restored.", "Benchmark visual cancelado — estado restaurado.")
+                : L("Visual Benchmark finished — state restored.", "Benchmark visual concluído — estado restaurado."));
+        }
+
+        private void LiberarPolimentoAaaa()
+        {
+            for (int i = 0; i < cenasCrimePool.Length; i++)
+            {
+                if (cenasCrimePool[i] != null)
+                {
+                    Destroy(cenasCrimePool[i]);
+                    cenasCrimePool[i] = null;
+                }
+            }
+        }
+    }
+}

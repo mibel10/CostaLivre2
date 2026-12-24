@@ -4796,6 +4796,7 @@ namespace CostaLivre
             }
             bool contractCombat = !session.Online && encounter.Combat;
             bool shotFiredThisFrame = false;
+            arsenal.EstabilidadeMira = car == null ? posturaTatica.EstabilidadeMira : 1f;
             if (arsenal.Update(followCamera, playerBody, pitch, firePressed,
                 fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, ProgressoDeRecargaOnline(),
                 !travaDeAcaoAPe, espiada, moving: walking, running: runningPose))

@@ -184,6 +184,7 @@ namespace CostaLivre
         internal RaycastHit? AcertoCentral { get; private set; }
         internal Vector3 ShotDirection { get; private set; }
         internal float ReloadSpeed { get; set; } = 1f;
+        internal float EstabilidadeMira { get; set; } = 1f;
         internal float ReloadProgress => HasFirearm && !onlineWeapons.HasValue
             ? CostaTempoRecarga.Progresso(reloadedAt, Time.time, duracaoDaRecarga) : -1;
         internal bool Reloading => Armed && (onlineWeapons.HasValue ? hostReloading?[slot] == true : reloadedAt > 0);
@@ -437,7 +438,8 @@ namespace CostaLivre
             effects.PlayShot(weapon.Shot, muzzle, resposta.Volume);
             effects.PlayLocalShotLayer(muzzle, resposta.Volume, weapon.Pellets > 1 || slot == 4);
             RegistrarRecuo(resposta, aiming);
-            recuoCamera.Disparar(resposta.RecuoDeMira, resposta.Recuperacao, aiming, Time.unscaledTime);
+            float fatorEstabilidade = Mathf.Clamp(EstabilidadeMira, 0.8f, 1.6f);
+            recuoCamera.Disparar(resposta.RecuoDeMira / fatorEstabilidade, resposta.Recuperacao, aiming, Time.unscaledTime);
             // Start collision checks at the shoulder so the visual barrel cannot bypass cover.
             Vector3 origin = mount.parent.position + Vector3.up * (crouching ? 0.90f : 1.22f);
             if (peek != Vector3.zero && !Physics.Linecast(origin, origin + peek,
@@ -454,7 +456,7 @@ namespace CostaLivre
             Vector3 tracerEnd = origin + forward * weapon.Range;
             int visualPellets = onlineWeapons.HasValue ? 1 : weapon.Pellets;
             float cone = onlineWeapons.HasValue ? 0f :
-                pulsoDisparo.Disparar(slot, Time.time, weapon.Spread, moving, running, crouching);
+                pulsoDisparo.Disparar(slot, Time.time, weapon.Spread, moving, running, crouching) / fatorEstabilidade;
             bool firstHit = true;
             for (int i = 0; i < visualPellets; i++)
             {

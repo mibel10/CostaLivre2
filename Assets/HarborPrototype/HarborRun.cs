@@ -6894,6 +6894,10 @@ namespace CostaLivre
             playerBody.PoseDeSetor(player, groundVelocity, grounded && !aiming && !knockbackWasActive && landing <= 0f,
                 !arsenal.HasFirearm && !arsenal.KnifeEquipped);
             playerBody.BraceLanding(compression, !arsenal.KnifeEquipped && !arsenal.HasFirearm);
+            if (!knockbackWasActive)
+                playerBody.AplicarIkProcedural(ikProtagonista.InclinacaoTroncoGraus,
+                    ikProtagonista.OlharYawGraus, ikProtagonista.OlharPitchGraus,
+                    posturaTatica.Estado == EstadoPosturaTatica.DeitadoProne ? 1f : 0f);
             bool freeToReach = !aiming && grounded && groundVelocity.sqrMagnitude < 10;
             if (session.Online)
             {

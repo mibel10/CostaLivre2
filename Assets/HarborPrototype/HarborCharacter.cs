@@ -1295,6 +1295,34 @@ namespace CostaLivre
                 ResolverMembro(shoulder, elbow, hand, target, Root.TransformDirection(dobra), origem, orientacao, meio, ponta);
         }
 
+        private bool poseProneAplicada;
+
+        internal void AplicarIkProcedural(float inclinacaoTroncoGraus, float olharYawGraus, float olharPitchGraus, float pesoProne)
+        {
+            if (Chest != null && Mathf.Abs(inclinacaoTroncoGraus) > 0.05f)
+                Chest.rotation = Quaternion.AngleAxis(Mathf.Clamp(inclinacaoTroncoGraus * 0.45f, -10f, 10f), Root.forward) * Chest.rotation;
+            if (Head != null && (Mathf.Abs(olharYawGraus) > 0.05f || Mathf.Abs(olharPitchGraus) > 0.05f))
+            {
+                Head.rotation = Quaternion.AngleAxis(Mathf.Clamp(olharYawGraus * 0.55f, -36f, 36f), Root.up) *
+                    Quaternion.AngleAxis(Mathf.Clamp(olharPitchGraus * 0.45f, -20f, 20f), Root.right) * Head.rotation;
+            }
+            if (meshVisual != null)
+            {
+                float p = Mathf.Clamp01(pesoProne);
+                if (p > 0.01f)
+                {
+                    poseProneAplicada = true;
+                    meshVisual.localPosition = new Vector3(0f, Mathf.Lerp(meshVisual.localPosition.y, -0.52f, p), 0f);
+                    meshVisual.localRotation = Quaternion.Euler(78f * p, 0f, 0f);
+                }
+                else if (poseProneAplicada)
+                {
+                    poseProneAplicada = false;
+                    meshVisual.localRotation = Quaternion.identity;
+                }
+            }
+        }
+
         private static void AlignLimb(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 bendDirection)
         {
             shoulder.GetPositionAndRotation(out Vector3 origem, out Quaternion orientacao);

@@ -148,7 +148,19 @@ namespace CostaLivre
             // IK Procedural protagonista
             float volante = car != null ? MovementInput().x * 95f : 0f;
             float curvatura = car == null ? MovementInput().x : 0f;
-            ikProtagonista.Atualizar(true, 0f, 0f, curvatura, volante, 0f, pitch, dt);
+            float alvoOlharYaw = car == null && playerModel != null
+                ? Mathf.DeltaAngle(playerModel.eulerAngles.y, yaw) : 0f;
+            float pisoEsq = 0f, pisoDir = 0f;
+            if (car == null && !Application.isMobilePlatform && playerBody?.LeftFoot != null && playerBody.RightFoot != null)
+            {
+                if (Physics.Raycast(playerBody.LeftFoot.position + Vector3.up * 0.35f, Vector3.down, out RaycastHit he, 0.7f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    pisoEsq = Mathf.Clamp(he.point.y - player.transform.position.y, -0.25f, 0.25f);
+                if (Physics.Raycast(playerBody.RightFoot.position + Vector3.up * 0.35f, Vector3.down, out RaycastHit hd, 0.7f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    pisoDir = Mathf.Clamp(hd.point.y - player.transform.position.y, -0.25f, 0.25f);
+            }
+            ikProtagonista.Atualizar(true, pisoEsq, pisoDir, curvatura, volante, alvoOlharYaw, pitch, dt);
 
             // Desgaste & sujeira progressiva + estalos térmicos do motor
             if (car != null)

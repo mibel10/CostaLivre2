@@ -29,6 +29,8 @@ namespace CostaLivre
         private float proximoEstaloMotor;
         private float temperaturaMotor01;
         private float proximoAvaliarTuning;
+        private int marchaHapticaAnterior;
+        private bool benchHookVinculado;
         private bool benchTourAtivo;
         private float benchTourInicio;
         private int benchEtapaAnterior = -1;
@@ -117,6 +119,11 @@ namespace CostaLivre
         {
             if (!worldReady) return;
             GarantirMicroFisica();
+            if (!benchHookVinculado && menu != null)
+            {
+                benchHookVinculado = true;
+                menu.AoIniciarBenchmarkVisual = IniciarTourBenchmarkVisual;
+            }
 
             var kb = Keyboard.current;
             if (kb?.vKey.wasPressedThisFrame == true && !inMenu && overlay == FieldOverlay.None)
@@ -154,6 +161,15 @@ namespace CostaLivre
 
                 if (vel < 0.8f && CostaAudioEspacialAaaa.EstaloTermicoMotor(temperaturaMotor01, ref proximoEstaloMotor, Time.time))
                     effects?.PlayAt(CostaEffects.Cue.MetalHit, car.Root.position + Vector3.up * 0.6f, 0.14f);
+
+                int marchaAtual = vel < 5f ? 0 : vel < 12f ? 1 : vel < 20f ? 2 : 3;
+                if (marchaAtual != marchaHapticaAnterior && marchaAtual > 0)
+                    haptics?.Play(CostaHaptics.Cue.GearShift, 0.2f);
+                marchaHapticaAnterior = marchaAtual;
+            }
+            else
+            {
+                marchaHapticaAnterior = 0;
             }
 
             // Micro-física: gotejamento e cacos

@@ -2276,7 +2276,11 @@ namespace CostaLivre
             if (MenuButton(new Rect(x + 296, y + (MenuSimplificado ? 112 : 326), 285, 34), rotBenchVis, benchmarkVisual.Ativo))
             {
                 if (benchmarkVisual.Ativo) benchmarkVisual.Cancelar();
-                else benchmarkVisual.Iniciar();
+                else
+                {
+                    benchmarkVisual.Iniciar();
+                    AoIniciarBenchmarkVisual?.Invoke();
+                }
             }
             string comparacao=benchmark.ComparacaoDasMedicoes(Portuguese);
             if (MenuSimplificado)
@@ -2311,6 +2315,7 @@ namespace CostaLivre
         }
 
         private CostaBenchmarkVisual benchmarkVisual;
+        internal System.Action AoIniciarBenchmarkVisual { get; set; }
         internal bool HudSempreVisivel => PlayerPrefs.GetInt("CostaHudSempreVisivel", 0) != 0;
 
         private string caminhoBenchmarkCopiado, caminhoBenchmarkFalha;

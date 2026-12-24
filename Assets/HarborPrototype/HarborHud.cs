@@ -8,6 +8,9 @@ namespace CostaLivre
     {
         internal enum Mode { Full, Contextual, Minimal }
         private float mapVisibility = 1, kitVisibility;
+        private CostaHudDinamico hudDinamico;
+        internal float InclinacaoMinimapaAtual { get; private set; }
+        internal int AlturaAlvoAtual { get; private set; }
         private float equipmentUntil;
         private bool navegacaoAdaptada = true;
         private CostaRadar.Exploracao exploracao;
@@ -334,6 +337,10 @@ namespace CostaLivre
             bool full = mode == Mode.Full;
             bool contextual = mode == Mode.Contextual;
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
+            hudDinamico.SempreVisivel = CostaPreferencias.GetInt("CostaHudSempreVisivel", 0) != 0;
+            hudDinamico.Atualizar(danger || arsenal.Reloading || Time.unscaledTime < equipmentUntil, Time.unscaledDeltaTime);
+            InclinacaoMinimapaAtual = CostaRadar.Inclinacao3D(driving ? 20f : 0f);
+            AlturaAlvoAtual = destination.HasValue ? CostaRadar.IndicadorDeAltura(destination.Value.y - player.y) : 0;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
             navegacaoAdaptada = exploracao.EmCurso(player.x, player.z, Time.unscaledTimeAsDouble) ||
                 destination.HasValue || driving;
@@ -368,6 +375,11 @@ namespace CostaLivre
                 map.DrawMini(mapa, player, heading,
                     view != null ? ultimoOlharMinimapa : heading, navegacao, wantedLevel, safe.Scale,
                     driving, reduzirMovimento);
+                if (AlturaAlvoAtual != 0)
+                {
+                    Label(new Rect(mapa.xMax - 22f, mapa.y + 4f, 18f, 18f),
+                        AlturaAlvoAtual > 0 ? "↑" : "↓", centered, Paper);
+                }
                 GUI.color = color;
             }
 

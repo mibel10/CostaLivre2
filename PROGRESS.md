@@ -1,5 +1,12 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Ligação 100% no Gameplay (main/URP · Protocolo 60) · Etapa C — Concluído
+
+- **HUD Dinâmico + Minimapa 3D (`HarborHud.cs`)**: integrado `CostaHudDinamico` (lendo `CostaHudSempreVisivel`, padrão `0`), `CostaRadar.Inclinacao3D` e indicador de altura `↑`/`↓` (`CostaRadar.IndicadorDeAltura`) junto ao minimapa.
+- **Direção de Arte URP Tropical + Eye Adaptation (`HarborGraphics.cs`)**: blend sutil da paleta `CostaArteUrpTropical` no `ApplyWeatherVolume` e curva suave `CostaFotografia.AdaptacaoOcularSuave` em `AdaptarExposicao`.
+- **Benchmark Visual real & Haptics (`HarborMenu.cs`, `HarborRun.PolimentoAaaa.cs`)**: botão `Benchmark visual` no Diagnóstico aciona `IniciarTourBenchmarkVisual()` (~24 s, 4 cenas, restaura posição/yaw ao terminar ou cancelar com `Esc`); disparos de `CostaHaptics.Cue.GearShift` nas trocas de marcha e `GlassCrunch` sobre cacos.
+- **Validação**: `Gta6AaaaSmokeTests` (Lotes 1–4: PASS), `HudSmokeTests` (628.869 + 78 + 9 + 779), `RadarSmokeTests` (315.109 + 476), `OpticaSmokeTests` (60.000 + 165.976 + 168.000), `SaveSmokeTests` (PASS), `PerformanceSmokeTests` (386.261), `NetworkSmokeTests` (96.465), `validar_meta_unity.py Assets` (1.370 GUIDs válidos e únicos) e checagem estática dos 12 arquivos C# (0 erros). Sem compilação Unity local.
+
 ## 24/12 — Ligação 100% no Gameplay (main/URP · Protocolo 60) · Etapa B
 
 - **Mundo 3D e sistemas AAAA (`HarborRun.PolimentoAaaa.cs` + `.meta` GUID `f6c1ad7e409f437fd13805e0c6413d97`)**: pool 3D fixo de cenas de crime (fita zebrada amarelo/preto, manchete no rádio e interdição em `CostaRobberies`), vida noturna/cultura de rua (avaliação de tuning e comboio de motos na orla), IK procedural do protagonista, desgaste/sujeira veicular via `MaterialPropertyBlock` (`_SujeiraPiso`) com lavagem na chuva, micro-física zero-GC (cacos + `Cue.GlassCrunch` e gotejamento), áudio espacial DSP (reverb por zona e vazamento externo do rádio), câmera cinema sob demanda (`V` cedendo controle no input), balística tátil por altura do `RaycastHit` e controlador do tour de Benchmark Visual (`~24 s`, 4 cenas com restauração de estado).

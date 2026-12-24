@@ -950,6 +950,13 @@ namespace CostaLivre
             weatherBloom.highQualityFiltering.Override(cor.FiltragemFina);
             weatherBloom.maxIterations.Override(cor.FiltragemFina ? 4 : 2);
             var estilo=CostaFotografia.CorDoEstilo(estiloDaFoto,cor.Contraste,cor.Saturacao,cor.Temperatura,cor.Matiz);
+            if (!Extreme && camera != null)
+            {
+                var paleta = CostaArteUrpTropical.Para(hour.Value, weather.Rain, CostaCity.RegionAt(camera.transform.position));
+                estilo = (Mathf.Lerp(estilo.Contraste, paleta.Contraste, 0.25f),
+                    Mathf.Lerp(estilo.Saturacao, paleta.Saturacao, 0.25f),
+                    Mathf.Lerp(estilo.Temperatura, paleta.Temperatura, 0.25f), estilo.Matiz);
+            }
             weatherColor.contrast.Override(estilo.Contraste);
             weatherColor.saturation.Override(estilo.Saturacao);
             weatherColor.colorFilter.Override(Color.white);
@@ -992,8 +999,11 @@ namespace CostaLivre
             if (weatherColor == null)
                 return;
             float target = Extreme ? 0f : exposure;
-            weatherColor.postExposure.Override(CostaFotografia.Exposicao(weatherColor.postExposure.value,
-                target, Time.unscaledDeltaTime, cena));
+            float baseEv = CostaFotografia.Exposicao(weatherColor.postExposure.value,
+                target, Time.unscaledDeltaTime, cena);
+            if (!Extreme && !cena)
+                baseEv = CostaFotografia.AdaptacaoOcularSuave(baseEv, exposure > 0.01f, Time.unscaledDeltaTime);
+            weatherColor.postExposure.Override(baseEv);
         }
 
         internal static float AdaptedExposure(float current, float target, float unscaledDelta) =>

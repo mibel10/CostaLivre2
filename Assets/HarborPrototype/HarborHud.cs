@@ -108,7 +108,7 @@ namespace CostaLivre
             mapVisibility = Approach(mapVisibility, mapa, damping);
             bool fixarMedidores = adaptativo && CostaHudContexto.Fixado(HudFixo.Medidores);
             meters.Update(speed,stamina,health,armor,mode,danger,touch,mapVisibility,damping,velocimetro,fixarMedidores,
-                limitePasseio);
+                limitePasseio, hudDinamico.OpacidadeBarras);
         }
 
         private GUIStyle fonteDiagnostico;
@@ -337,8 +337,10 @@ namespace CostaLivre
             bool full = mode == Mode.Full;
             bool contextual = mode == Mode.Contextual;
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
+            float agoraSaldo = Time.unscaledTime;
+            bool compraRecente = cash >= 0 && saldo.Restante(agoraSaldo) > 0f;
             hudDinamico.SempreVisivel = CostaPreferencias.GetInt("CostaHudSempreVisivel", 0) != 0;
-            hudDinamico.Atualizar(danger || arsenal.Reloading || Time.unscaledTime < equipmentUntil, Time.unscaledDeltaTime);
+            hudDinamico.Atualizar(danger || compraRecente || arsenal.Reloading || Time.unscaledTime < equipmentUntil, Time.unscaledDeltaTime);
             InclinacaoMinimapaAtual = CostaRadar.Inclinacao3D(driving ? 20f : 0f);
             AlturaAlvoAtual = destination.HasValue ? CostaRadar.IndicadorDeAltura(destination.Value.y - player.y) : 0;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
@@ -515,8 +517,10 @@ namespace CostaLivre
                 saldo.Atualizar(cash, agora);
                 float restante = saldo.Restante(agora);
                 bool cashAnim = restante > 0f;
-                if (CostaHudContexto.Mostrar(adaptativo, true, cashAnim, HudFixo.Dinheiro))
+                float opacidadeSaldo = cashAnim ? 1f : hudDinamico.OpacidadeBarras;
+                if (opacidadeSaldo > 0.01f && CostaHudContexto.Mostrar(adaptativo, true, cashAnim, HudFixo.Dinheiro))
                 {
+                    GUI.color = Fade(color, opacidadeSaldo);
                     Rect cartao = layout.Saldo(touch, mapVisibility, meters.StackHeight);
                     if (cartao.width > 0f)
                     {
@@ -553,11 +557,13 @@ namespace CostaLivre
                                 cachedDirtyText, small, HarborBlockout.Amber);
                         }
                     }
+                    GUI.color = color;
                 }
             }
-            if (kitVisibility > 0)
+            float kitAlfa = kitVisibility * hudDinamico.OpacidadeBarras;
+            if (kitAlfa > 0.01f)
             {
-                GUI.color = Fade(color, kitVisibility);
+                GUI.color = Fade(color, kitAlfa);
                 DrawLoadout(width, height + (reduzirMovimento ? 0f : (1 - kitVisibility) * 8f), arsenal, touch, gamepad, Mathf.Max(44, statusY + 42), layout.Android);
             }
             GUI.color = color;

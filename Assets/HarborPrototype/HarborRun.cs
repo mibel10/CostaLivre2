@@ -3298,8 +3298,8 @@ namespace CostaLivre
             }
             if (car.Drifting || car.NitroActive || car.RiscandoAoFrear || car.Slip > 2.5f || car.Speed > 18f)
                 tireTracks.Emit(car);
-            if (!session.Online)
-                harbor.Damage.BreakGlassAtBumper(car.Root.position, car.Root.eulerAngles.y, car.SignedSpeed, car.BodyLength);
+            if (!session.Online && harbor.Damage.BreakGlassAtBumper(car.Root.position, car.Root.eulerAngles.y, car.SignedSpeed, car.BodyLength))
+                RegistrarCacoVidroMundo(car.Root.position + car.Root.forward * (Mathf.Sign(car.SignedSpeed) * car.BodyLength * 0.5f));
         }
 
         private Light reflexoDaLanterna;
@@ -7192,6 +7192,8 @@ namespace CostaLivre
 
             var surface = harbor.Damage.Resolve(hit.collider);
             bool broken = harbor.Damage.Hit(hit.collider, surface == CostaWorldDamage.Surface.Glass ? int.MaxValue : damage);
+            if (broken && surface == CostaWorldDamage.Surface.Glass)
+                RegistrarCacoVidroMundo(hit.point);
             if (primary || broken)
                 effects.SurfaceHit(surface, hit.point, hit.normal, broken,
                     followCamera.transform.position);

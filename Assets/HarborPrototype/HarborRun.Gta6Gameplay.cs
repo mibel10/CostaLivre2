@@ -139,6 +139,7 @@ namespace CostaLivre
                         carroEmBypass = null;
                         carrosDestravadosSessao.Add(alvo);
                         alvo.QuebrarJanelaDoCondutor(effects);
+                        RegistrarCacoVidroMundo(alvo.Root.position - alvo.Root.right * 1.1f);
                         effects?.Play(Cue.Glass, 0.5f);
                         witnessPhone.OnCrimeCommitted(player.transform.position);
                         StartPursuit(0.25f, combat: false);

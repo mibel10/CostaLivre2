@@ -27,6 +27,7 @@ namespace CostaLivre
         private MaterialPropertyBlock blocoSujeiraVeiculo;
         private static readonly int PropSujeiraPiso = Shader.PropertyToID("_SujeiraPiso");
         private float proximoEstaloMotor;
+        private float proximoRangidoCaco;
         private float temperaturaMotor01;
         private float proximoAvaliarTuning;
         private int marchaHapticaAnterior;
@@ -52,6 +53,12 @@ namespace CostaLivre
             (new Vector3(-52f, 1f, 390f), -25f, 22.0f, true, "Costa Rosa Chuva/Noite"),
             (new Vector3(-25f, 1f, 155f), 10f, 14.0f, false, "Túnel Eye Adaptation"),
         };
+
+        internal void RegistrarCacoVidroMundo(Vector3 ponto)
+        {
+            GarantirMicroFisica();
+            microFisicaMundo.RegistrarCaco(ponto.x, ponto.z);
+        }
 
         private void GarantirMicroFisica()
         {
@@ -174,8 +181,13 @@ namespace CostaLivre
 
             // Micro-física: gotejamento e cacos
             microFisicaMundo.AvancarGotejamento(dt);
-            if (car == null && microFisicaMundo.RangidoAoPassar(player.transform.position.x, player.transform.position.z))
-                haptics?.Play(CostaHaptics.Cue.GlassCrunch, 0.25f);
+            if (car == null && groundVelocity.sqrMagnitude > 0.25f && Time.unscaledTime >= proximoRangidoCaco &&
+                microFisicaMundo.RangidoAoPassar(player.transform.position.x, player.transform.position.z))
+            {
+                proximoRangidoCaco = Time.unscaledTime + 0.55f;
+                effects?.PlayAt(CostaEffects.Cue.Glass, player.transform.position, 0.14f);
+                haptics?.Play(CostaHaptics.Cue.GlassCrunch, 0.22f);
+            }
 
             // Áudio espacial por zona + vazamento do rádio
             int regiao = CostaCity.RegionAt(player.transform.position);

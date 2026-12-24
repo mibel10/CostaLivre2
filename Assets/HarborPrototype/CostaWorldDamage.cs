@@ -57,20 +57,22 @@ namespace CostaLivre
         private int[] snapshot;
         private readonly Collider[] vehicleGlassHits = new Collider[24];
 
-        internal void BreakGlassAtBumper(Vector3 position, float yaw, float speed, float length)
+        internal bool BreakGlassAtBumper(Vector3 position, float yaw, float speed, float length)
         {
             if (Mathf.Abs(speed) <= 8f)
-                return;
+                return false;
             Vector3 bumper = position + Vector3.up * .75f +
                 Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * (Mathf.Sign(speed) * length * .5f);
             int count = Physics.OverlapSphereNonAlloc(bumper, .8f, vehicleGlassHits,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool quebrou = false;
             for (int i = 0; i < count; i++)
             {
                 Collider hit = vehicleGlassHits[i];
-                if (Resolve(hit) == Surface.Glass)
-                    Hit(hit, int.MaxValue);
+                if (Resolve(hit) == Surface.Glass && Hit(hit, int.MaxValue))
+                    quebrou = true;
             }
+            return quebrou;
         }
 
         // Para sólidos já configurados pelo criador do mapa, sem acrescentar

@@ -9,21 +9,33 @@ namespace CostaLivre
     // gera posts virais sobre as ações do jogador; acima de 60 de fama ativa caçadores.
     internal sealed class CostaOrlaGram
     {
+        internal const int MaxPosts = 6;
+        internal const int ThumbWidth = 160;
+        internal const int ThumbHeight = 90;
+        internal const int FamaReconhecimentoRua = 35;
+
         internal readonly struct Post
         {
             internal readonly string Author;
             internal readonly string En;
             internal readonly string Pt;
             internal readonly int Likes;
+            internal readonly string Hashtag;
+            internal readonly string Bairro;
+            internal readonly Texture2D Thumbnail;
 
             internal string Text => L(En, Pt);
 
-            internal Post(string author, string en, string pt, int likes)
+            internal Post(string author, string en, string pt, int likes,
+                string hashtag = "#CostaLivre", string bairro = "Orla", Texture2D thumbnail = null)
             {
                 Author = author;
                 En = en;
                 Pt = pt;
                 Likes = likes;
+                Hashtag = hashtag ?? "#CostaLivre";
+                Bairro = bairro ?? "Orla";
+                Thumbnail = thumbnail;
             }
         }
 
@@ -76,12 +88,42 @@ namespace CostaLivre
 
         private void Publicar(Post post)
         {
-            if (feed.Count >= 6) feed.RemoveAt(feed.Count - 1);
+            if (feed.Count >= MaxPosts)
+            {
+                var antigo = feed[feed.Count - 1];
+                if (antigo.Thumbnail != null)
+                    UnityEngine.Object.Destroy(antigo.Thumbnail);
+                feed.RemoveAt(feed.Count - 1);
+            }
             feed.Insert(0, post);
         }
 
+        internal static bool DeveReconhecerNaRua(int fama, float distancia2) =>
+            fama >= FamaReconhecimentoRua && float.IsFinite(distancia2) && distancia2 >= 0f && distancia2 <= 18f * 18f;
+
+        internal static string ComentarioDoBairro(string bairro, int fama, bool portugues)
+        {
+            if (fama >= 70)
+                return portugues ? $"“É a lenda de {bairro}!”" : $"“That's the {bairro} legend!”";
+            if (fama >= FamaReconhecimentoRua)
+                return portugues ? $"“Vi esse cara no OrlaGram ontem em {bairro}.”" : $"“Saw them on OrlaGram yesterday in {bairro}.”";
+            return portugues ? $"Movimento tranquilo em {bairro}." : $"Quiet day in {bairro}.";
+        }
+
+        internal void LiberarMiniaturas()
+        {
+            for (int i = 0; i < feed.Count; i++)
+                if (feed[i].Thumbnail != null)
+                    UnityEngine.Object.Destroy(feed[i].Thumbnail);
+            feed.Clear();
+        }
+
         internal void RegisterEvent(CostaOrlaGramSave save, string tag, int fameDelta,
-            string author, string en, string pt)
+            string author, string en, string pt) =>
+            RegisterEvent(save, tag, fameDelta, author, en, pt, "Orla", null);
+
+        internal void RegisterEvent(CostaOrlaGramSave save, string tag, int fameDelta,
+            string author, string en, string pt, string bairro, Texture2D thumbnail)
         {
             if (save == null) return;
             save.viralFame = Mathf.Clamp(save.viralFame + fameDelta, 0, 100);
@@ -90,7 +132,8 @@ namespace CostaLivre
             save.bountyActive = save.viralFame >= 60;
 
             int likes = 120 + save.viralFame * 38 + (save.postsCount % 97);
-            Publicar(new Post(author, en, pt, likes));
+            string hashtag = string.IsNullOrWhiteSpace(tag) ? "#CostaLivre" : (tag.StartsWith("#") ? tag : "#" + tag);
+            Publicar(new Post(author, en, pt, likes, hashtag, string.IsNullOrWhiteSpace(bairro) ? "Orla" : bairro, thumbnail));
         }
 
         internal static bool TryCollectViralBounty(CostaOrlaGramSave save, out int reward)

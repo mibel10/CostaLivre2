@@ -2302,6 +2302,39 @@ namespace CostaLivre
                 Text(new Rect(x+12,y+247,564,20),comparacao,label,Grey);
         }
 
+        // Painel vertical do OrlaGram 2.0 integrado ao menu/diário (sem moldura de smartphone).
+        internal void DesenharPainelOrlaGram(Rect area, CostaOrlaGram feed, CostaOrlaGramSave save)
+        {
+            Fill(area, Rail);
+            int fama = save != null ? save.viralFame : 0;
+            Text(new Rect(area.x + 12, area.y + 8, area.width - 24, 24),
+                L($"OrlaGram 2.0 · Fame {fama}/100", $"OrlaGram 2.0 · Fama {fama}/100"), subhead, Paper);
+            if (feed == null || feed.Feed.Count == 0)
+            {
+                Text(new Rect(area.x + 12, area.y + 42, area.width - 24, 28),
+                    L("No viral clips yet.", "Nenhum clipe viral ainda."), label, Grey);
+                return;
+            }
+            float py = area.y + 38f;
+            float rowH = 54f;
+            int max = Mathf.Min(feed.Feed.Count, Mathf.FloorToInt((area.height - 44f) / rowH));
+            for (int i = 0; i < max; i++)
+            {
+                var post = feed.Feed[i];
+                float textX = area.x + 12f;
+                if (post.Thumbnail != null)
+                {
+                    GUI.DrawTexture(new Rect(textX, py + 4f, 64f, 36f), post.Thumbnail, ScaleMode.ScaleToFit);
+                    textX += 72f;
+                }
+                Text(new Rect(textX, py, area.xMax - textX - 10f, 20f),
+                    $"{post.Author} · {post.Hashtag} · {post.Bairro}", label, Paper);
+                Text(new Rect(textX, py + 19f, area.xMax - textX - 10f, 22f),
+                    $"{post.Text} ({post.Likes})", label, Grey);
+                py += rowH;
+            }
+        }
+
         private string caminhoBenchmarkCopiado, caminhoBenchmarkFalha;
         private bool? resumoBenchmarkCopiado;
         private void DesenharBenchmark(float x, float y)

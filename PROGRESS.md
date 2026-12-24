@@ -1,5 +1,11 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Plano GTA VI + Polimento AAAA (main/URP) · Lote 1 (Itens 1 a 5)
+
+- **Modelos puros (`CostaTaticaGta6.cs` + `.meta` GUID `a17c5d2e9b4f482aa6e3d0b5f19c8e42`)**: criados `CostaPosturaTatica` (`EmPe`/`Agachado`/`DeitadoProne` + troca de ombro), `CostaBypassVeicular` (luxo exige bypass `1,6 s` ou quebra de vidro com alarme), `CostaParceiroIa` (3 ordens, passageiro + *drive-by*, desativa com 2º jogador humano), `CostaIdentidadeProcurada` (`-60%` no raio ao trocar carro/repintar/disfarçar) e `CostaPoliciaTatica` (megafone/rendição com fiança em 1 estrela mantendo armas legais, cerco/negociação em loja com refém e *open carry* balanceado `3,5 s`).
+- **Integrações (`main`/URP, zero smartphone)**: `CostaOrlaGram.cs` expandido para OrlaGram 2.0 (ring buffer de até `6` thumbnails `160×90`, hashtags/bairro e `DeveReconhecerNaRua` acima de fama `35`); painel limpo `DesenharPainelOrlaGram` em `HarborMenu.cs` (sem moldura de smartphone); `CostaDuoSystem.cs` ligado a `CostaParceiroIa`; `CostaPoliceSystemRitmo.cs` ganhou `RaioComDisfarce`.
+- **Validação**: `Gta6AaaaSmokeTests` (Lote 1: PASS), `LocomocaoSmokeTests` (56.427), `PursuitSmokeTests` (42.477 + 92.494), `CameraSmokeTests` (79.072), `NetworkSmokeTests` (96.465), `validar_meta_unity.py Assets` (1.365 GUIDs válidos e únicos). Sem compilação Unity local (a pedido do usuário).
+
 ## 23/12 — Polimento AAA inédito (PC/Xbox) · Lote 3 (Ideias 7, 8 e 9) — Plano Concluído
 
 - **Modelo puro C# (`CostaAtmosferaAcustica.cs` + `.meta` GUID `3d8e9c740d58429c9c6bd44f84a6ee2d`)**: criados `CostaJatoHidrante`, `CostaVolumetriaAtmosferica` e `CostaOclusaoCabine` (independentes de FPS, `NaN`-safe e com gating `altaQualidade` para PC/Xbox).

@@ -16,6 +16,16 @@ namespace CostaLivre
         internal int HoveredIndex { get; private set; }
         internal SwitchPhase Phase { get; private set; }
         internal bool IsSwitching => Phase != SwitchPhase.None;
+        internal CostaParceiroIa ParceiroIa { get; } = new();
+
+        internal bool ChamarParceiro(int jogadoresHumanos, Vector3 pos) =>
+            ParceiroIa.Chamar(jogadoresHumanos, pos.x, pos.z);
+
+        internal OrdemParceiroIa AlternarOrdemParceiro(Vector3 ancora) =>
+            ParceiroIa.AlternarOrdem(ancora.x, ancora.z);
+
+        internal void SincronizarParceiro(int jogadoresHumanos) =>
+            ParceiroIa.SincronizarSessao(jogadoresHumanos);
 
         private float phaseElapsed;
         private CostaDuoSave trocaPendente;

@@ -1,5 +1,21 @@
 # PROGRESS — Costa Livre 2
 
+## 24/12 — Limpeza Pré-Lançamento & Correção de Bancadas (`main` · Protocolo 60) — Concluído
+
+- **10 commits pequenos e atômicos em `origin/main`** (`1f96fccc`..`85223788` + Commit de documentação), mantendo `main` 100% URP, GUIDs `.meta` preservados e zero compilação Unity local:
+  1. `1f96fccc` — `CostaHorizonte.cs`: ajustado `corte` de Vértice (`5.85f` → `4.80f`) corrigindo normal do telhado (`HorizonteTests`: 7.955 verificações PASS).
+  2. `1c637b3f` — `CostaTouch.cs`: corrigida perda de captura do manche ao mudar apenas `Screen.height` (`recorteDaCaptura` compara área/controles/escala) e corrigida sobreposição real de `Map`/`Bag`/`Menu` ao dirigir em `640×360` escala `3` no Android.
+  3. `9ebf04d5` — `Tools/InterfaceRebornSmokeTests`: adicionados 4 stubs faltantes (`Time.unscaledTimeAsDouble`, `Rect.position`, `TextAnchor.MiddleRight`, `Vector2 / float`) e atualizado rótulo `Mochila cheia` / `Backpack full` (Xbox: 43.081, Android: 52.813, Padrão: 42.952 — PASS).
+  4. `3aac3d76` — `Tools/QuadrasSmokeTests`: atualizadas 7 chamadas `Oclusor.Cobre(min, max)` (880.866 verificações; 0 B — PASS).
+  5. `de9432e7` — Renomeados símbolos do remake de Vértice em 11 arquivos (`CostaAntutuRemake` → `CostaVerticeRemake`, `MontarRemakeAntutu` → `MontarRemakeVertice`, `MarcoDoEixoCorporativoAntutu` → `MarcoDoEixoCorporativoVertice`, `PlacaParaPostalAntutu` → `PlacaParaPostalVertice`, `AntutuPalette` → `VerticePalette`, `LetreirosComerciaisAntutu` → `LetreirosComerciaisVertice`) preservando nomes `.cs` e `.meta`.
+  6. `33e77fbb` — Renomeados símbolos `Antutu` → `Vertice` em bairros Ultra, concessionária, contratos, reflexos e checkpoints (7 arquivos).
+  7. `c11c22d2` — Renomeados parâmetros `antutu`/`vice` em `CostaSomDeConducao.cs`, `placaDeAntutu` → `placaDeVertice` e `"dealer_antutu"` → `"dealer_vertice"` em `CostaWorldInteractive.cs` + `Tools/CostaCarros/ver_arquitetura.py`.
+  8. `80c1bfc4` — Aliases `"vertice"`, `"costa_rosa"`, `"mare_desvio_vertice"`, `"mare_desvio_costa_rosa"` em `CostaCampaign.cs`, `CostaCampaignDefinition.cs` e `CostaMareDeVirada.cs`, preservando fallback para saves/checkpoints antigos.
+  9. `3f11d62f` — Limpos comentários e referências antigas em `Tools/Gta6AaaaSmokeTests/Program.cs`, `Tools/Visual/assar_costa_motors.py` e `Tools/Visual/fachada_da_tunagem.py`.
+  10. `85223788` — Renomeados os 4 helpers internos restantes em `CostaCity.RemakeAntutu.cs` (`DetalharPortariaVertice`, `MontarVidroVertice`, `MarcoDeVertice`, `ColisaoVertice`).
+- **Validação (zero Unity local)**: `HorizonteTests` (7.955), `InterfaceRebornSmokeTests` (Xbox 43.081 / Android 52.813 / Padrão 42.952), `HudSmokeTests` (628.869 + 78 + 9), `QuadrasSmokeTests` (880.866; 0 B), `ContatoPesSmokeTests` (205.424; 0 B), `RemakeAntutu/verificar.py` (10.429), `RadarSmokeTests` (315.109 + 476), `SaveSmokeTests` (PASS), `HeistSmokeTests` (PASS), `Dia22Esportes/verificar.py` (14/14), `AudioVeiculosSmokeTests` (195.947; 0 B), `PaisagemSonoraSmokeTests` (174.000 + 13), `CampaignSmokeTests` (643), `MareDeViradaSmokeTests` (16.214), `Gta6AaaaSmokeTests` (Lotes 1–4 + Integrações: PASS), `NetworkSmokeTests` (96.465; 0 B), `validar_meta_unity.py Assets` (1.370 GUIDs válidos e únicos) e auditoria estática Python (`Protocol = 60`, `STATIC_BALANCE_ERRORS=0`, apenas os 3 fallbacks intencionais de save restando em `Assets/HarborPrototype/*.cs`).
+- **Limitações**: `SessionIntegrationTests` e `LeonidaGta6Tests` exigem DLLs de Player compilado (InputSystem/UGS/Cinemachine).
+
 ## 24/12 — Conexão dos 9 Sistemas Desconectados + Polimento Gameplay/URP (`main` · Protocolo 60) — Concluído
 
 - **16 commits pequenos e atômicos em `origin/main`** (`9474ae59`..Commit 16), mantendo `main` 100% URP (branch `hdrp-path-tracing` intocada), zero smartphone/OrlaGram visível e zero compilação Unity local:

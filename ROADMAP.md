@@ -4,7 +4,7 @@
 
 - **Beta v0.9 (10/01/2027 · Windows + Android):** Ondas 1–5 fechadas em código e bancadas em 22/12/2026 (Game Feel/mira no toque/PIT/SWAT/dano, streaming/oclusores/zero-GC no HUD, acabamento/lavagem/HUD/layout Android, relay/MPS/campanha/recados de voz da Duda, migração `DefaultCompany` → `Costa Livre`, verificador Dia 22 e novas builds Windows/Android no CI). Restam apenas a síntese externa dos WAVs com `piper` e o playtest real nos aparelhos físicos em `PENDENCIAS.md`.
 - Lançamento em **10/02/2027** para Windows, Linux, Android e Xbox, com distribuição direta e sem custo (sem Play Store e sem Steam), executado por desenvolvedor solo com apoio de agentes de IA.
-- Renomear "Vice City", "Antutu", "Leonida" e resíduos de KATSEYE antes de qualquer material público; congelar novas funcionalidades após 24/12 e validar tudo em build real.
+- [x] Limpeza cirúrgica de marcas antigas em código concluída ("Vice City", "Antutu", "Leonida", "KATSEYE" limpos em `Assets/HarborPrototype/*.cs` e comentários de `Tools/`, mantendo apenas 3 aliases de fallback de save/campanha); congelar novas funcionalidades após 24/12 e validar tudo em build real.
 
 ## Polimento de O Preço da Liberdade
 
@@ -29,7 +29,7 @@ Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (ht
 - [x] 19/12: Tuning visual e mecânico na oficina: pintura, rodas, suspensão, turbo, escapes, neon e envelopamento. Validação em bancada concluída; Play no Unity pendente.
 - [x] 20/12: Corridas clandestinas, arrancada, drift, encontro de carros, combustível, manutenção e desgaste. Implementação e testes em bancada; validação no Player pendente.
 - [x] 21/12: Taxista, entregador, motorista particular, caminhoneiro (carga leve), guincho, mecânico e serviços de emergência. Guia no Modo Livre, presença online e pagamentos validados em bancada (protocolo 54); pendente teste no Player.
-- [x] 22/12: Esportes (basquete, skate, bike, academia). Código e bancadas localizados (`CostaMinigames`, `HarborRun.Dia22*`, `CostaBoliche22`); validação no Player pendente. O verificador `Tools/QA/Dia22Esportes/verificar.py` está desatualizado e falha em uma checagem de chamada em `HarborRun.cs`.
+- [x] 22/12: Esportes (basquete, skate, bike, academia). Código e bancadas localizados (`CostaMinigames`, `HarborRun.Dia22*`, `CostaBoliche22`); validação no Player pendente. `Tools/QA/Dia22Esportes/verificar.py` passa (`14/14` ligações estáticas).
 - [x] 23/12: Editor de missões, diretor, foto livre, câmera livre, criador de corridas. Código e bancadas concluídos; validadores estáticos passaram (9/9 e 4/4); validação no Player pendente.
 - [x] 24/12: Segredos, veículos raros, colecionáveis, persistência e testes. Código e bancada concluídos (`validar_catalogo.py`: 20/20 IDs estáveis); validação no Player pendente.
 

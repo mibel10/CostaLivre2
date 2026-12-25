@@ -409,7 +409,10 @@ namespace CostaLivre
                     if (CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
                         anchor = stagePoint;
                     if (node.id == "cl2_10" && idx <= 1 && CostaTraffic.Current?.Incident is { } fluxo &&
-                        fluxo.escolta.z > 0) anchor = fluxo.escolta;
+                        fluxo.escolta.z > 0)
+                        anchor = idx == 0 && !fluxo.interceptado && fluxo.escolta.z <= 330f
+                            ? fluxo.escolta + Vector3.forward * 10f
+                            : fluxo.escolta;
                     var etapa = stages[idx];
                     if (aPeNaCampanha && agachadoNaCampanha && alertaNaCampanha == 0 &&
                         CostaCampaignExecution.PatamarDiscreto(node, etapa, out var patamar))
@@ -1245,8 +1248,11 @@ namespace CostaLivre
                             stage.limiteDeLeituraKmh > 0 && speed > stage.limiteDeLeituraKmh / 3.6f)
                         {
                             portaoAvisado = true;
-                            notice?.Invoke(L($"Signal lost. Cross again below {stage.limiteDeLeituraKmh} km/h.",
-                                $"Sinal perdido. Cruze outra vez abaixo de {stage.limiteDeLeituraKmh} km/h."));
+                            notice?.Invoke(node.id == "cl2_08"
+                                ? L("Too fast for the dark lane. Cross west below 45 km/h or take east.",
+                                    "Rápido demais na via apagada. Cruze a oeste abaixo de 45 km/h ou use a leste.")
+                                : L($"Signal lost. Cross again below {stage.limiteDeLeituraKmh} km/h.",
+                                    $"Sinal perdido. Cruze outra vez abaixo de {stage.limiteDeLeituraKmh} km/h."));
                         }
                         else if (!portaoArmado && near && !portaoAvisado && driving)
                         {
@@ -1509,6 +1515,22 @@ namespace CostaLivre
         private void AtualizarFalasEmTransito(CostaCampaign.Node node, CostaCampaign.Stage stage, Vector3 player, float delta)
         {
             if (node == null || stage == null || failed || complete) return;
+            if (node.id == "cl2_10" && stageIndex == 0 && CostaTraffic.Current?.Incident is { } fluxo && fluxo.escolta.z > 0)
+            {
+                if (fluxo.escolta.z > 330f && (falasDaEtapa & 1) == 0)
+                {
+                    falasDaEtapa |= 1;
+                    notice?.Invoke(L("Duda: The lead van is empty — it's a decoy! Switch targets and intercept the escort sedan!",
+                        "Duda: A van da frente está vazia — é isca! Mude o plano e intercepte o sedã da escolta!"));
+                }
+                else if (fluxo.interceptado && (falasDaEtapa & 2) == 0)
+                {
+                    falasDaEtapa |= 2;
+                    notice?.Invoke(L("Duda: Escort stopped! Pull up beside it and grab the manifest.",
+                        "Duda: Escolta parada! Encoste o carro e pegue o manifesto."));
+                }
+                return;
+            }
             if (stage.type != CostaCampaign.StageType.VehicleDelivery ||
                 node.id is not (CostaCampaignDefinition.InicioLiberdade or "cl2_03")) return;
             var viagem = IsReplica ? CorridaDaSala?.Invoke(stage.vehicleId) : escoltaSolo?.Current;
@@ -1597,6 +1619,51 @@ namespace CostaLivre
                         "Duda: Chegamos a Calado. Sem patrulhas na cola, desça e confirme os carimbos do pedágio."),
                     (4, _) => L("Duda: The receipts prove Varela's link to Calado. Meet the crew at the lookout.",
                         "Duda: Elo entre Varela e Calado confirmado pelos recibos. Reúna a equipe no mirante."),
+                    _ => null
+                },
+                "cl2_06" => (etapaAnterior, proxima) switch
+                {
+                    (0, _) => L("Rui: The dashcam is still recording — bring the car in one piece to the drop.",
+                        "Rui: A câmera do painel ainda grava — traga o carro inteiro até a entrega."),
+                    (1, _) => L("Rui: Recording recovered! It points straight to the office tower in Vértice.",
+                        "Rui: Gravação recuperada! Ela aponta direto para a torre de escritórios em Vértice."),
+                    (4, _) => L("Rui: Floor 2 access key copied — head up to floor 5 to unlock the server.",
+                        "Rui: Chave de acesso do 2º andar copiada — suba ao 5º andar para destravar o servidor."),
+                    (5, _) => L("Rui: Varela's transfers downloaded! Get the documents out of the tower.",
+                        "Rui: Transferências do Varela baixadas! Saia da torre com os documentos."),
+                    _ => null
+                },
+                "cl2_07" => (etapaAnterior, proxima) switch
+                {
+                    (0, _) => L("Duda: Célia and the crew are pinned on the pier. We only have one boat — push through.",
+                        "Duda: Célia e a tripulação ficaram presas no píer. Só temos um barco — abra caminho."),
+                    (1, _) => L("Célia: Thanks for holding the line! Free the boat at the pier or grab the cargo keys at the yard.",
+                        "Célia: Obrigado por segurar o cerco! Solte o barco no píer ou pegue as chaves da carga no estaleiro."),
+                    (2, _) => L("Duda: At the yard, choose: evacuating brings the crew to the score; keeping the cargo pays more, but costs us Célia.",
+                        "Duda: No estaleiro, decida: evacuar garante a tripulação no golpe; a carga paga mais, mas perdemos Célia."),
+                    _ => null
+                },
+                "cl2_08" => (etapaAnterior, proxima) switch
+                {
+                    (0, _) => L("Rui: Relay's down. West lane under 45 km/h stays dark and quiet; east lane is fast, but watched.",
+                        "Rui: Relé desligado. Via oeste abaixo de 45 km/h segue no escuro sem alerta; a leste é rápida, mas vigiada."),
+                    (1, _) => alertaNaCampanha == 0
+                        ? L("Rui: Too quiet in this blackout... only our crew knew this detour. Take the vault to Vértice.",
+                            "Rui: Silêncio demais nesse apagão... só a nossa equipe sabia do desvio. Leve o cofre a Vértice.")
+                        : L("Rui: They were waiting on the east lane! Someone leaked our detour — take the vault to Vértice.",
+                            "Rui: Já estavam esperando na via leste! Alguém vazou o desvio — leve o cofre a Vértice."),
+                    (2, _) => L("Rui: Vault's in Vértice. With no patrols nearby, step out to confirm the drop.",
+                        "Rui: Cofre em Vértice. Sem patrulhas por perto, desça para confirmar a entrega."),
+                    (3, _) => L("Rui: Vault is safe, but that leak wasn't luck. Meet the crew at the bridge.",
+                        "Rui: Cofre seguro, mas esse vazamento não foi acaso. Encontre a equipe na ponte."),
+                    _ => null
+                },
+                "cl2_09" => (etapaAnterior, proxima) switch
+                {
+                    (0, _) => L("Clue · Call log: a call went out to Varela 3 minutes after the blackout, from an internal port dispatch line.",
+                        "Pista · Registro: uma ligação saiu para Varela 3 min após o apagão, de um ramal interno do despacho portuário."),
+                    (1, _) => L("Clue · Recording: the quay radio hiss isn't from the garage — the voice came from the dispatch desk. Bring it to Lia.",
+                        "Pista · Gravação: o chiado de rádio do cais no fundo não é da oficina — a voz veio do balcão de despacho. Leve à Lia."),
                     _ => null
                 },
                 _ => null

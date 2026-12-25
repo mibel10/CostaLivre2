@@ -137,6 +137,31 @@ namespace CostaLivre
                 return etapa;
             }
 
+            CostaCampaign.Stage ViasDoApagao()
+            {
+                var etapa = Via(4, "desvio_oeste", 0,
+                    "Blackout · west <45 km/h (quiet) / east (fast, 3 stars)",
+                    "Apagão · oeste <45 km/h (discreta) / leste (rápida, 3★)", "desvio_leste");
+                etapa.limiteDeLeituraKmh = 45;
+                etapa.alertaPortaoAlternativo = 3;
+                return etapa;
+            }
+
+            CostaCampaign.Stage ChegarEmVertice()
+            {
+                var etapa = Levar(4, "vertice", "Bring the vault to Vértice", "Leve o cofre a Vértice");
+                etapa.wantedStars = 0;
+                return etapa;
+            }
+
+            CostaCampaign.Stage FecharApagao()
+            {
+                var etapa = Escape(3, "Confirm the vault drop in Vértice without patrols",
+                    "Confirme a entrega do cofre em Vértice sem patrulhas");
+                etapa.anchor = "vertice";
+                return etapa;
+            }
+
             CostaCampaign.Stage Fuga(int nivel) => Escape(nivel, "Lose the pursuit", "Despiste a perseguição");
             CostaCampaign.Stage FecharHotel()
             {
@@ -250,8 +275,8 @@ namespace CostaLivre
                     Via(13, "curva_oficina", 2, "Recover the marked car and cross the avenue", "Recupere o carro marcado e cruze a avenida"),
                     Levar(13, "delivery", "Deliver the car with its recording", "Entregue o carro com a gravação"), Fuga(2),
                     Reach("entrada_escritorio", "Infiltrate the office tower", "Infiltre-se na torre de escritórios"),
-                    Terminal("terminal_escritorio_2", "Copy the records on floor 2", "Copie os registros no segundo andar"),
-                    Terminal("terminal_escritorio_5", "Unlock the server on floor 5", "Desbloqueie o servidor no quinto andar"),
+                    Terminal("terminal_escritorio_2", "Extract the server access key on floor 2", "Extraia a chave de acesso do servidor no 2º andar"),
+                    Terminal("terminal_escritorio_5", "Download Varela's transfer ledger on floor 5", "Baixe o registro de transferências de Varela no 5º andar"),
                     Reach("entrada_escritorio", "Bring the documents out", "Retire os documentos da torre")),
                 MissaoOndaCurta(),
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
@@ -262,8 +287,8 @@ namespace CostaLivre
                 Capitulo(8, "ponte", "Blackout Night", "A Noite do Apagão", "Rui",
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
-                    Via(4, "desvio_oeste", 3, "Blackout: use either parallel lane", "Apagão: passe por uma das vias laterais", "desvio_leste"),
-                    Levar(4, "vertice", "Bring the vault to Vértice", "Leve o cofre a Vértice"), Fuga(3)),
+                    ViasDoApagao(),
+                    ChegarEmVertice(), FecharApagao()),
                 Capitulo(9, "press", "Friend or Foe", "Amigo ou Inimigo", "Lia",
                     "Only our crew knew the detour. Find out who called Varela.", "Só a equipe sabia do desvio. Descubra quem ligou pro Varela.",
                     Loot("station", "Collect the call log", "Recolha o registro de chamadas"),

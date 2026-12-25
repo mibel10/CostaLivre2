@@ -340,6 +340,63 @@ static class Program
         Check(retomada4.Data.stage == 5 && novosAlertas == 0, "Checkpoint anterior do Cap 4 retoma e conclui limpo");
     }
 
+    static void TestarPolimentoMeio(Campaign campanha)
+    {
+        var cap6 = campanha.Current(new Campaign.Progress { node = "cl2_06" });
+        Check(cap6.edicaoEtapas == 3 &&
+            cap6.stages[4].terminal && cap6.stages[4].anchor == "terminal_escritorio_2" &&
+            cap6.stages[5].terminal && cap6.stages[5].anchor == "terminal_escritorio_5" &&
+            cap6.stages[4].pt != cap6.stages[5].pt,
+            "Cap 6 diferencia os dois terminais da torre");
+
+        var progresso8 = new Campaign.Progress { node = "cl2_08" };
+        var cap8 = campanha.Current(progresso8);
+        Check(cap8.edicaoEtapas == 3 && cap8.stages[1].limiteDeLeituraKmh == 45 &&
+            cap8.stages[1].alertaPortaoAlternativo == 3 && cap8.stages[2].wantedStars == 0 &&
+            Execution.ConclusaoLimpaDaFuga(cap8, cap8.stages[3]) && cap8.stages[3].anchor == "vertice",
+            "Cap 8 diferencia vias do apagão e fecha em Vértice");
+        Check(Campaign.TryPoint("desvio_oeste", out var oeste), "Via oeste do apagão existe");
+        Check(Campaign.TryPoint("desvio_leste", out var leste), "Via leste do apagão existe");
+
+        int alertasOesteRapido = 0;
+        var execOesteRapido = new Execution(cap8);
+        execOesteRapido.Data.stage = 1;
+        execOesteRapido.Step(Actor(oeste + Vector3.back * 10f, vehicle: 4, speed: 15f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteRapido += e);
+        execOesteRapido.Step(Actor(oeste, vehicle: 4, speed: 15f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteRapido += e);
+        Check(execOesteRapido.Data.stage == 1 && alertasOesteRapido == 0,
+            "Via oeste acima de 45 km/h é rejeitada sem estrelas");
+
+        int alertasOesteLento = 0;
+        var execOesteLento = new Execution(cap8);
+        execOesteLento.Data.stage = 1;
+        execOesteLento.Step(Actor(oeste + Vector3.back * 10f, vehicle: 4, speed: 10f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteLento += e);
+        execOesteLento.Step(Actor(oeste, vehicle: 4, speed: 10f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteLento += e);
+        Check(execOesteLento.Data.stage == 2 && alertasOesteLento == 0,
+            "Via oeste abaixo de 45 km/h é aceita no escuro sem estrelas");
+
+        int alertasLeste = 0;
+        var execLeste = new Execution(cap8);
+        execLeste.Data.stage = 1;
+        execLeste.Step(Actor(leste + Vector3.back * 10f, vehicle: 4, speed: 18f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasLeste += e);
+        execLeste.Step(Actor(leste, vehicle: 4, speed: 18f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasLeste += e);
+        Check(execLeste.Data.stage == 2 && alertasLeste == 3,
+            "Via leste rápida aceita acima de 45 km/h e dispara 3 estrelas");
+
+        Check(Campaign.TryPoint("vertice", out var vertice), "Marco de Vértice existe");
+        var rota8 = new Execution(cap8);
+        rota8.Data.stage = 3;
+        int novosAlertas8 = 0;
+        rota8.Step(Actor(vertice, wanted: 1), progresso8, .1f, false, p => p, (_, _) => true, e => novosAlertas8 += e);
+        Check(rota8.Data.stage == 3 && novosAlertas8 == 0, "Cap 8 bloqueia fechamento com alerta ativo");
+        rota8.Step(Actor(vertice), progresso8, .1f, false, p => p, (_, _) => true, e => novosAlertas8 += e);
+        Check(rota8.Data.stage == 4 && novosAlertas8 == 0, "Cap 8 conclui limpo em Vértice sem fabricar estrelas");
+
+        var cap9 = campanha.Current(new Campaign.Progress { node = "cl2_09" });
+        foreach (var etapa in cap9.stages)
+            Check(!etapa.en.Contains("Bento") && !etapa.pt.Contains("Bento"),
+                "Cap 9 não antecipa o nome de Bento antes do contato com Lia");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -351,6 +408,7 @@ static class Program
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         TestarElenco(liberdade);
         TestarPolimentoAto1(liberdade);
+        TestarPolimentoMeio(liberdade);
         TestarFechamento(liberdade);
         TestarFurtividadeDoHotel(liberdade);
         TestarResgateAntecipado(liberdade);

@@ -346,7 +346,7 @@ namespace CostaLivre
 
         internal static bool ConclusaoLimpaDaFuga(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
             etapa?.type == CostaCampaign.StageType.EscapePolice &&
-            (SaidaDiscretaDoHotel(no, etapa) || no?.id == "cl2_04");
+            (SaidaDiscretaDoHotel(no, etapa) || no?.id is "cl2_04" or "cl2_08");
 
         internal static bool ChegouLimpoAoFechamento(CostaCampaign.Node no, CostaCampaign.Stage etapa,
             Vector3 posicao, bool aPe, int alerta) =>

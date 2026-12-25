@@ -29,15 +29,15 @@ namespace CostaLivre
             bool dourada = (h >= 5.5f && h < 7.8f) || (h >= 16.5f && h < 19.2f);
             bool noite = h < 5.5f || h >= 19.2f;
 
-            float temp = dourada ? 18f : noite ? -8f : 6f;
-            float sat = dourada ? 14f : noite ? 10f : 11f;
-            float cont = noite ? 14f : dourada ? 10f : 6f;
-            float bloom = noite ? 0.36f : dourada ? 0.28f : 0.16f;
-            float reflexo = Math.Clamp(0.25f + c * 0.65f + (noite ? 0.10f : 0f), 0f, 1f);
+            float temp = dourada ? 22f : noite ? -10f : 10f;
+            float sat = Math.Max(8f, (dourada ? 26f : noite ? 22f : 24f) - c * 6f);
+            float cont = noite ? 18f : dourada ? 16f : 13f;
+            float bloom = noite ? 0.44f : dourada ? 0.34f : 0.22f;
+            float reflexo = Math.Clamp(0.32f + c * 0.58f + (noite ? 0.10f : 0f), 0f, 1f);
 
-            // Sutil assinatura regional (0 Calado, 1 Vértice, 2 Costa Rosa, 4 Santa Luz)
+            // Assinatura regional solar vibrante (0 Calado, 1 Vértice, 2 Costa Rosa, 4 Santa Luz)
             if (regiao == 1) temp -= 4f;      // vidro marinho
-            else if (regiao == 2) sat += 5f;  // néon Costa Rosa
+            else if (regiao == 2) sat += 6f;  // néon Costa Rosa
             else if (regiao == 4) temp += 4f; // areia e sol Santa Luz
 
             return new PaletaTropicalUrp(temp, sat, cont, bloom, reflexo);

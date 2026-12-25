@@ -160,10 +160,15 @@ Assert(!camA.ModoCinemaAtivo, "reduzir movimento bloqueia camera cinema");
 
 Console.WriteLine("Gta6AaaaSmokeTests Lote 3: PASS");
 
-// 16. Direção de Arte URP Tropical & Eye Adaptation
+// 16. Direção de Arte URP Tropical & Eye Adaptation (Solar Ultra-Vibrante)
 var pDia = CostaArteUrpTropical.Para(12f, 0f, 4);
+var pDourada = CostaArteUrpTropical.Para(17.5f, 0f, 4);
 var pNoite = CostaArteUrpTropical.Para(22f, 0.9f, 2);
+var pNan = CostaArteUrpTropical.Para(float.NaN, float.NaN, 0);
+Assert(pDia.Saturacao >= 20f && pDia.Contraste >= 10f, "dia solar ultra-vibrante");
+Assert(pDourada.Temperatura > pDia.Temperatura && pDourada.Bloom > pDia.Bloom, "hora dourada mais quente e brilhante");
 Assert(pNoite.ReflexoMolhado > pDia.ReflexoMolhado && pNoite.Bloom > pDia.Bloom, "noite chuvosa eleva reflexo molhado e bloom");
+Assert(float.IsFinite(pNan.Temperatura + pNan.Saturacao + pNan.Contraste + pNan.Bloom + pNan.ReflexoMolhado), "paleta NaN-safe");
 float ev = CostaArteUrpTropical.AdaptacaoOcular(0f, true, 0.2f);
 Assert(ev > 0f && ev < 0.35f, "eye adaptation suave entrando em tunel");
 

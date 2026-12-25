@@ -953,9 +953,11 @@ namespace CostaLivre
             if (!Extreme && camera != null)
             {
                 var paleta = CostaArteUrpTropical.Para(hour.Value, weather.Rain, CostaCity.RegionAt(camera.transform.position));
-                estilo = (Mathf.Lerp(estilo.Contraste, paleta.Contraste, 0.25f),
-                    Mathf.Lerp(estilo.Saturacao, paleta.Saturacao, 0.25f),
-                    Mathf.Lerp(estilo.Temperatura, paleta.Temperatura, 0.25f), estilo.Matiz);
+                estilo = (Mathf.Lerp(estilo.Contraste, paleta.Contraste, 0.65f),
+                    Mathf.Lerp(estilo.Saturacao, paleta.Saturacao, 0.65f),
+                    Mathf.Lerp(estilo.Temperatura, paleta.Temperatura, 0.65f), estilo.Matiz);
+                if (haloDoClima > 0f)
+                    haloDoClima = Mathf.Min(0.28f, haloDoClima * (1f + paleta.Bloom * 0.95f));
             }
             bool altaVolumetria = !Application.isMobilePlatform && !Extreme && Preset >= 2 && PressaoGrafica < 2;
             HarborAtmosphereFeature.AtualizarVolumetria(hour.Value, weather.Rain, weather.Mist, altaVolumetria);
@@ -1083,7 +1085,7 @@ namespace CostaLivre
                 var taa = cameraData.taaSettings;
                 taa.baseBlendFactor = .72f;
                 taa.jitterScale = .78f;
-                taa.contrastAdaptiveSharpening = 0f;
+                taa.contrastAdaptiveSharpening = 0.28f;
                 cameraData.taaSettings = taa;
             }
         }
@@ -1357,7 +1359,7 @@ namespace CostaLivre
             AplicarOrcamentoDeTexturas();
             if (QualitySettings.globalTextureMipmapLimit != 3 - TextureQuality)
                 QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
-            var filtro = TextureQuality >= 2 ? AnisotropicFiltering.Enable : originalAnisotropic;
+            var filtro = TextureQuality >= 1 ? AnisotropicFiltering.Enable : originalAnisotropic;
             if (QualitySettings.anisotropicFiltering != filtro)
                 QualitySettings.anisotropicFiltering = filtro;
         }

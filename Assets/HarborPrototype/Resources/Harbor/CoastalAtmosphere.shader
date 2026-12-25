@@ -15,6 +15,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         TEXTURE2D(_CostaScattering);
         TEXTURE2D_X(_CostaMotionVectors);
         float _CostaObjectBlur;
+        float _CostaGodRayWeight, _CostaConeDensity;
         float4 _CostaMist, _CostaMistColor, _CostaMeterParams, _CostaOcasoPorAltitude;
 
         // A cor da câmera pode ser R11G11B10, não necessariamente FP16.
@@ -230,7 +231,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float cone = smoothstep(_CostaFogLightColor[i].w, 0.866, direction);
                     radiance += _CostaFogLightColor[i].rgb * saturate(_CostaFogWeights[i]) * cone * rangeFade * rangeFade / max(1, squared);
                 }
-                return radiance * 0.42;
+                return radiance * (0.42 + saturate(_CostaConeDensity) * 0.36);
             }
 
             // Interseção de um segmento da câmera com a bruma. Integra as
@@ -385,7 +386,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                             shadow = lerp(MainLightRealtimeShadow(shadowCoord), 1, shadowFade);
                         }
                     }
-                    float3 light = _CostaMistColor.rgb * 0.67 + sunlight.color * (0.095 * phase * shadow);
+                    float godRayBoost = 1.0 + saturate(_CostaGodRayWeight) * 1.35;
+                    float3 light = _CostaMistColor.rgb * 0.67 + sunlight.color * (0.095 * phase * shadow * godRayBoost);
                     if (_CostaFogLightCount > 0)
                         light += LampScattering(samplePoint);
                     airlight += transmittance * (1 - through) * light;

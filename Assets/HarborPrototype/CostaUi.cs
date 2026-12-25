@@ -115,6 +115,7 @@ namespace CostaLivre
         private static bool menuTouchClick, toqueIniciou, toqueTerminou;
         internal static bool TouchPointer { get; private set; }
         internal static event System.Action Clicked;
+        internal static event System.Action FocusMoved;
         private static float clickedAt = -10;
         private static int lastButton;
         private const float DoubleClickWindow = .18f;
@@ -325,6 +326,8 @@ namespace CostaLivre
                 pointer.y = Mathf.Clamp(pointer.y, 2, Screen.height - 2);
             }
             previousDirection = direction;
+            if (!changedScreen && focoAnterior.HasValue && focusedId.HasValue && focoAnterior.Value != focusedId.Value)
+                FocusMoved?.Invoke();
             // Reconectar, trocar tela ou acordar o controle nunca confirma um botão no mesmo quadro.
             click = !changedScreen && !enteredWithPad && !iniciouTeclado && focoAnterior == focusedId &&
                 limite == 0 && passoTab == 0 &&

@@ -2028,6 +2028,7 @@ namespace CostaLivre
             InputSystem.onActionChange += TrackPromptDevice;
             InputSystem.onDeviceChange += HandleHudDeviceChange;
             CostaUi.Clicked += uiClickAudio.Play;
+            CostaUi.FocusMoved += uiClickAudio.PlayFocus;
             move.actionMap.Enable();
         }
 
@@ -2222,7 +2223,10 @@ namespace CostaLivre
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
             if (uiClickAudio != null)
+            {
                 CostaUi.Clicked -= uiClickAudio.Play;
+                CostaUi.FocusMoved -= uiClickAudio.PlayFocus;
+            }
             if (!bootReady)
                 return;
             haptics.Stop();
@@ -8369,7 +8373,9 @@ namespace CostaLivre
                 city?.Interiors?.DesenharPassagem();
                 if (!inMenu && overlay == FieldOverlay.None)
                 {
-                    rodaRadial.Desenhar(Screen.width, Screen.height, radio?.CurrentTicker, arsenal.Heavy >= 0 && arsenal.Owned(arsenal.Heavy), PodeSlowMoSolo, rodaAbertaPorControle);
+                    rodaRadial.Desenhar(Screen.width, Screen.height, radio?.CurrentTicker,
+                        arsenal.Heavy >= 0 && arsenal.Owned(arsenal.Heavy), PodeSlowMoSolo, rodaAbertaPorControle,
+                        padBindings.PlayStation ? "L1" : "LB", CostaTvSettings.ContrasteNaTv);
                     cartaoMissao.Desenhar(Screen.width, Screen.height);
                 }
                 transitions.Draw();

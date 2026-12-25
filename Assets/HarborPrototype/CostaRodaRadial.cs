@@ -84,7 +84,7 @@ namespace CostaLivre
         }
 
         internal void Desenhar(float w, float h, string radioAtual, bool armaPesadaPossuida, bool soloSlowMo,
-            bool usandoControle = false)
+            bool usandoControle = false, string botaoAbertura = "LB", bool altoContraste = false)
         {
             if (abertura <= .01f || Event.current.type != EventType.Repaint) return;
 
@@ -110,42 +110,62 @@ namespace CostaLivre
             }
 
             Color anterior = GUI.color;
-            GUI.color = new Color(.03f, .05f, .08f, abertura * .52f);
+            GUI.color = new Color(.03f, .05f, .08f, abertura * (altoContraste ? .76f : .52f));
             GUI.DrawTexture(new Rect(0, 0, w, h), fundoEscuro);
 
             float cx = w * .5f;
             float cy = h * .5f;
             float raio = Mathf.Min(w, h) * .17f * (.85f + .15f * abertura);
 
-            DesenharCartao(cx - raio, cy, L("Pistol", "Pistola"), "1", Selecionada == 0, true);
-            DesenharCartao(cx, cy - raio * .85f, L("Heavy", "Pesada"), armaPesadaPossuida ? "2" : L("Locked", "Bloq."), Selecionada == 1, armaPesadaPossuida);
-            DesenharCartao(cx + raio, cy, L("Knife", "Faca"), "3", Selecionada == 2, true);
-            DesenharCartao(cx, cy + raio * .85f, L("Radio +", "Rádio +"), string.IsNullOrEmpty(radioAtual) ? "]" : radioAtual, Selecionada == 3, true);
+            string dicaPistola = usandoControle ? "←" : "1";
+            string dicaPesada = armaPesadaPossuida ? (usandoControle ? "↑" : "2") : L("Locked", "Bloq.");
+            string dicaFaca = usandoControle ? "→" : "3";
+            string dicaRadio = usandoControle
+                ? (string.IsNullOrEmpty(radioAtual) ? "↓" : "↓ · " + radioAtual)
+                : (string.IsNullOrEmpty(radioAtual) ? "]" : radioAtual);
 
-            estiloSub.normal.textColor = new Color(.92f, .94f, .97f, abertura * .85f);
+            DesenharCartao(cx - raio, cy, L("Pistol", "Pistola"), dicaPistola, Selecionada == 0, true, altoContraste);
+            DesenharCartao(cx, cy - raio * .85f, L("Heavy", "Pesada"), dicaPesada, Selecionada == 1, armaPesadaPossuida, altoContraste);
+            DesenharCartao(cx + raio, cy, L("Knife", "Faca"), dicaFaca, Selecionada == 2, true, altoContraste);
+            DesenharCartao(cx, cy + raio * .85f, L("Radio +", "Rádio +"), dicaRadio, Selecionada == 3, true, altoContraste);
+
+            estiloSub.normal.textColor = altoContraste
+                ? new Color(1f, 1f, 1f, abertura)
+                : new Color(.92f, .94f, .97f, abertura * .85f);
+            string botao = string.IsNullOrEmpty(botaoAbertura) ? "LB" : botaoAbertura;
             string dica = usandoControle
                 ? (soloSlowMo
-                    ? L("Release LB to confirm · Slow-mo", "Solte LB para confirmar · Câmera lenta")
-                    : L("Release LB to confirm", "Solte LB para confirmar"))
+                    ? L($"Release {botao} · Right stick · Slow-mo", $"Solte {botao} · Analógico Dir. · Câmera lenta")
+                    : L($"Release {botao} · Right stick", $"Solte {botao} · Analógico Dir."))
                 : (soloSlowMo
                     ? L("Release Alt to confirm · Slow-mo", "Solte Alt para confirmar · Câmera lenta")
                     : L("Release Alt to confirm", "Solte Alt para confirmar"));
-            GUI.Label(new Rect(cx - 170f, cy - 14f, 340f, 28f), dica, estiloSub);
+            GUI.Label(new Rect(cx - 190f, cy - 14f, 380f, 28f), dica, estiloSub);
 
             GUI.color = anterior;
         }
 
-        private void DesenharCartao(float x, float y, string titulo, string detalhe, bool ativo, bool disponivel)
+        private void DesenharCartao(float x, float y, string titulo, string detalhe, bool ativo, bool disponivel, bool altoContraste)
         {
             const float largura = 136f;
             const float altura = 58f;
             Rect r = new(x - largura * .5f, y - altura * .5f, largura, altura);
 
-            Color fundo = ativo
-                ? new Color(.95f, .76f, .28f, abertura * .90f)
-                : new Color(.07f, .10f, .14f, abertura * (disponivel ? .78f : .45f));
+            Color fundo = altoContraste
+                ? (ativo ? new Color(1f, .90f, .35f, abertura * .98f)
+                    : new Color(0f, 0f, 0f, abertura * (disponivel ? .94f : .62f)))
+                : (ativo ? new Color(.95f, .76f, .28f, abertura * .90f)
+                    : new Color(.07f, .10f, .14f, abertura * (disponivel ? .78f : .45f)));
             GUI.color = fundo;
             GUI.DrawTexture(r, fundoEscuro);
+            if (altoContraste && (ativo || disponivel))
+            {
+                GUI.color = ativo ? new Color(1f, 1f, 1f, abertura) : new Color(.85f, .88f, .92f, abertura * .78f);
+                GUI.DrawTexture(new Rect(r.x, r.y, r.width, 2f), fundoEscuro);
+                GUI.DrawTexture(new Rect(r.x, r.yMax - 2f, r.width, 2f), fundoEscuro);
+                GUI.DrawTexture(new Rect(r.x, r.y, 2f, r.height), fundoEscuro);
+                GUI.DrawTexture(new Rect(r.xMax - 2f, r.y, 2f, r.height), fundoEscuro);
+            }
 
             Color texto = ativo
                 ? new Color(.08f, .07f, .05f, abertura)

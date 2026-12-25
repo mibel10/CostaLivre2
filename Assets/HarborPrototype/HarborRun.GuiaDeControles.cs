@@ -126,6 +126,16 @@ namespace CostaLivre
                 if (tocando)
                     GUI.DrawTexture(new Rect(cartao.xMax - 22f * escala, yy + escala, 14f * escala, 14f * escala),
                         touch.IconeDaGuia(iconesGuiaControle[i], noVeiculo && !lancha), ScaleMode.ScaleToFit, true);
+                else if (controle)
+                {
+                    float alturaIcone = 14f * escala;
+                    float larguraIcone = Mathf.Min(67f * escala, CostaPadBindings.LarguraIcone(teclasGuiaControle[i]) * escala * .72f);
+                    Rect iconeArea = new(cartao.xMax - larguraIcone - 8f * escala, yy + escala, larguraIcone, alturaIcone);
+                    int tamanhoFonte = teclaGuiaControle.fontSize;
+                    teclaGuiaControle.fontSize = Mathf.Max(9, Mathf.RoundToInt(10f * escala));
+                    CostaPadBindings.DesenharIcone(iconeArea, teclasGuiaControle[i], teclaGuiaControle);
+                    teclaGuiaControle.fontSize = tamanhoFonte;
+                }
                 else
                 {
                     GUI.color = contraste ? Color.white : new Color(.70f, .95f, .89f);

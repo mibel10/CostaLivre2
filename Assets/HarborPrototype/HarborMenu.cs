@@ -1431,8 +1431,8 @@ namespace CostaLivre
                     Text(new Rect(18, 12, 143, 34), L("SETTINGS", "OPÇÕES"), subhead, Paper);
                 if (GuiasPeloPad && CostaUi.DicasDeControle && CostaUi.MenuPad != null)
                 {
-                    CostaPadBindings.DesenharIcone(new Rect(178, 17, 36, 24), "LB", centeredButton);
-                    CostaPadBindings.DesenharIcone(new Rect(area.Width - 323, 17, 36, 24), "RB", centeredButton);
+                    CostaPadBindings.DesenharIcone(new Rect(178, 17, 36, 24), padBindings.PlayStation ? "L1" : "LB", centeredButton);
+                    CostaPadBindings.DesenharIcone(new Rect(area.Width - 323, 17, 36, 24), padBindings.PlayStation ? "R1" : "RB", centeredButton);
                     var faixa = new Rect(221, 12, area.Width - 550, 34);
                     Text(faixa, area.Sidebar ? NomeGuia(settings) : L("Tabs", "Guias"), centeredButton,
                         CostaTvSettings.ContrasteNaTv ? Color.white : Espuma);
@@ -1910,13 +1910,15 @@ namespace CostaLivre
                 float row = y + 34 + (i % pageSize) * (MenuXbox ? 37f : 28f);
                 Text(new Rect(x, row, MenuXbox ? 272 : 205, rowHeight), actions[i], label, Grey);
                 string mapeado = padBindings.Name(i);
+                bool comIcone = MenuXbox || CostaUi.MenuPad != null;
                 Rect alvo = new(x + (MenuXbox ? 278 : 211), row, MenuXbox ? 168 : 128, rowHeight);
-                if (MenuButton(alvo, MenuXbox ? "" : mapeado, false))
+                if (MenuButton(alvo, comIcone ? "" : mapeado, false))
                     padBindings.Begin(i);
-                if (MenuXbox)
+                if (comIcone)
                 {
-                    float largura = CostaPadBindings.LarguraIcone(mapeado);
-                    CostaPadBindings.DesenharIcone(new Rect(alvo.center.x - largura * .5f, alvo.center.y - 12f, largura, 24f),
+                    float alturaIcone = MenuXbox ? 24f : 20f;
+                    float largura = CostaPadBindings.LarguraIcone(mapeado) * (MenuXbox ? 1f : .85f);
+                    CostaPadBindings.DesenharIcone(new Rect(alvo.center.x - largura * .5f, alvo.center.y - alturaIcone * .5f, largura, alturaIcone),
                         mapeado, centeredButton);
                 }
             }

@@ -344,6 +344,15 @@ namespace CostaLivre
         internal static bool SaidaDiscretaDoHotel(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
             no?.id == "cl2_11" && etapa?.type == CostaCampaign.StageType.EscapePolice;
 
+        internal static bool ConclusaoLimpaDaFuga(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
+            etapa?.type == CostaCampaign.StageType.EscapePolice &&
+            (SaidaDiscretaDoHotel(no, etapa) || no?.id == "cl2_04");
+
+        internal static bool ChegouLimpoAoFechamento(CostaCampaign.Node no, CostaCampaign.Stage etapa,
+            Vector3 posicao, bool aPe, int alerta) =>
+            aPe && alerta == 0 && Point(posicao) && CostaCampaign.StagePoint(no, etapa, out var destino) &&
+            CostaJobs.Near(posicao, destino, 4.5f) && Math.Abs(posicao.y - destino.y) <= 1.5f;
+
         internal static bool ChegouDiscretoARedacao(Vector3 posicao, bool aPe, int alerta) =>
             aPe && alerta == 0 && Point(posicao) && CostaCampaign.TryPoint("press", out var redacao) &&
             CostaJobs.Near(posicao, redacao, 4.5f) && Math.Abs(posicao.y - redacao.y) <= 1.5f;
@@ -413,10 +422,14 @@ namespace CostaLivre
             fora = false;
             // A leitura é feita ao cruzar: não vale entrar rápido e só frear
             // dentro da marca. É preciso sair e fazer outra passagem.
-            if (velocidade < .8f || (etapa.limiteDeLeituraKmh > 0 && velocidade > etapa.limiteDeLeituraKmh / 3.6f))
+            bool exigirLimite = etapa.limiteDeLeituraKmh > 0 &&
+                (etapa.alertaPortaoAlternativo == 0 || leitura.CruzouPrincipal);
+            if (velocidade < .8f || (exigirLimite && velocidade > etapa.limiteDeLeituraKmh / 3.6f))
                 return false;
             if (leitura.CruzouPrincipal && etapa.alertaPortaoPrincipal > 0)
                 escalar?.Invoke(contexto, etapa.alertaPortaoPrincipal);
+            else if (!leitura.CruzouPrincipal && etapa.alertaPortaoAlternativo > 0)
+                escalar?.Invoke(contexto, etapa.alertaPortaoAlternativo);
             return true;
         }
 
@@ -680,11 +693,11 @@ namespace CostaLivre
                         (escoltaConcluida || !EmbarqueDaHistoria(node.id, Data.stage, Data.resgatado, out _))) FinishStage();
                     break;
                 case CostaCampaign.StageType.EscapePolice:
-                    if (SaidaDiscretaDoHotel(node, stage))
+                    if (ConclusaoLimpaDaFuga(node, stage))
                     {
                         // Não dê estrelas só porque a etapa se chama fuga. Uma
                         // patrulha já ativa ainda precisa ser despistada.
-                        if (ChegouDiscretoARedacao(actor.Position, actor.Vehicle < 0, actor.Wanted))
+                        if (ChegouLimpoAoFechamento(node, stage, actor.Position, actor.Vehicle < 0, actor.Wanted))
                             FinishStage();
                         break;
                     }

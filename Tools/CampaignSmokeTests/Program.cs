@@ -310,6 +310,36 @@ static class Program
         Check(Execution.EtapaDoMarco(noAtual, outraEtapa) == -1, "Formato futuro rejeitado");
     }
 
+    static void TestarPolimentoAto1(Campaign campanha)
+    {
+        var cap1 = campanha.Current(new Campaign.Progress { node = "cl2_01" });
+        Check(cap1.edicaoEtapas == 3 && cap1.stages[3].anchor == "entrada_eletronicos" && cap1.stages[3].targetCount == 2 &&
+            cap1.stages[5].anchor == "terminal_eletronicos" && cap1.stages[5].targetCount == 3,
+            "Cap 1 concentra confronto no cofre preservando edicaoEtapas 3");
+
+        var progresso4 = new Campaign.Progress { node = "cl2_04" };
+        var cap4 = campanha.Current(progresso4);
+        Check(cap4.edicaoEtapas == 3 && cap4.stages[3].wantedStars == 0 &&
+            Execution.ConclusaoLimpaDaFuga(cap4, cap4.stages[4]) && cap4.stages[4].anchor == "calado",
+            "Cap 4 fecha em Calado com conclusão limpa");
+        var rota4 = new Execution(cap4);
+        rota4.Data.stage = 4;
+        var antesDaFuga = rota4.Data.Copy();
+        Check(Campaign.TryPoint("calado", out var calado), "Marco de Calado existe");
+        int novosAlertas = 0;
+        void Fechar(Execution exec, Execution.Observation observacao) =>
+            exec.Step(observacao, progresso4, .1f, false, p => p, (_, _) => true, _ => novosAlertas++);
+        Fechar(rota4, Actor(calado, vehicle: 9));
+        Fechar(rota4, Actor(calado + Vector3.up * 3.3f));
+        Fechar(rota4, Actor(calado, wanted: 1));
+        Check(rota4.Data.stage == 4 && novosAlertas == 0, "Cap 4 não fecha no carro, em outro andar ou com alerta ativo");
+        Fechar(rota4, Actor(calado));
+        Check(rota4.Data.stage == 5 && novosAlertas == 0, "Cap 4 conclui limpo em Calado sem fabricar estrelas");
+        var retomada4 = new Execution(cap4, antesDaFuga);
+        Fechar(retomada4, Actor(calado));
+        Check(retomada4.Data.stage == 5 && novosAlertas == 0, "Checkpoint anterior do Cap 4 retoma e conclui limpo");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -320,6 +350,7 @@ static class Program
             "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         TestarElenco(liberdade);
+        TestarPolimentoAto1(liberdade);
         TestarFechamento(liberdade);
         TestarFurtividadeDoHotel(liberdade);
         TestarResgateAntecipado(liberdade);

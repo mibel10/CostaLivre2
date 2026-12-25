@@ -117,8 +117,23 @@ namespace CostaLivre
                 // Mesmo portão e índice dos saves anteriores. A outra saída evita
                 // o radar, não dispensa o táxi nem a fuga confirmada pelo anfitrião.
                 var etapa = Via(2, "curva_taxi", 1,
-                    "Cab · north: 1 star / east: 2 stars", "Táxi · norte: 1 estrela / leste: 2 estrelas", "curva_oficina");
+                    "Cab · north: clear (1 star) / east: watched (2 stars)", "Táxi · norte: livre (1★) / leste: vigiada (2★)", "curva_oficina");
                 etapa.alertaPortaoPrincipal = 2;
+                return etapa;
+            }
+
+            CostaCampaign.Stage FecharCalado()
+            {
+                var etapa = Escape(2, "Confirm the toll receipt in Calado without patrols",
+                    "Confirme o recibo do pedágio em Calado sem patrulhas");
+                etapa.anchor = "calado";
+                return etapa;
+            }
+
+            CostaCampaign.Stage ChegarEmCalado()
+            {
+                var etapa = Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira");
+                etapa.wantedStars = 0;
                 return etapa;
             }
 
@@ -204,7 +219,7 @@ namespace CostaLivre
                     Levar(2, "plaza", "Pick up the passenger and take her to the square", "Busque a passageira e leve-a à praça"),
                     SaidaDaPraca(),
                     Reach("entrada_eletronicos", "Reach the electronics center", "Chegue ao Centro de Eletrônicos"),
-                    Combat("entrada_eletronicos", 3, "Stop the guards at the entrance", "Contenha os seguranças na entrada"),
+                    Combat("entrada_eletronicos", 2, "Clear the entrance guards", "Passe pelos seguranças da entrada"),
                     Terminal("terminal_eletronicos", "Hack the data vault on floor 3", "Hackeie o cofre de dados no terceiro andar"),
                     Inserida(Combat("terminal_eletronicos", 3, "Hold off the reinforcements around the vault",
                         "Contenha os reforços ao redor do cofre")),
@@ -224,7 +239,7 @@ namespace CostaLivre
                     Reunir("workshop", "Duda", "Meet Duda, your lookout", "Combine a rota com Duda, sua olheira"),
                     Loot("exchange", "Collect the cash bag", "Recolha o malote"),
                     Via(9, "saida_santa_luz", 2, "Enter the coastal highway in the crew car", "Entre na rodovia costeira com o carro da equipe"),
-                    Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira"), Fuga(2)),
+                    ChegarEmCalado(), FecharCalado()),
                 Capitulo(5, "calado", "Welcome to Calado", "Bem-vindo a Calado", "Lia",
                     "The parade is cover. Find the courier before the last float passes.", "O desfile é fachada. Ache o mensageiro antes do último carro alegórico.",
                     Reach("calado", "Enter Calado City", "Entre em Calado City"),

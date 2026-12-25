@@ -1,5 +1,13 @@
 # PENDENCIAS — Costa Livre 2
 
+## Upgrade Gráfico Arcade / Solar Ultra-Vibrante (24/12 · commits `e5d1c3a8`, `dfffa73e`, `9b71e659`)
+
+- **Inspeção visual e FPS em hardware (PC HD 4400 + GPU dedicada, Android físico e Xbox)**:
+  - Conferir céu azul-royal, pôr-do-sol violeta-coral, brilho diurno/noturno, mar turquesa cintilante, poças espelhadas e letreiros noturnos em Santa Luz, Calado, Vértice e Costa Rosa.
+  - Conferir raios solares no crepúsculo e cones de poste à noite (`_CostaGodRayWeight`/`_CostaConeDensity`) em PC Médio/Alto/Ultra, nitidez do **TAA CAS (`0,28`)** e filtragem anisotrópica no asfalto em ângulo rasante (`TextureQuality >= 1`).
+  - Conferir reflexos na lataria de fábrica (`Finish.Paint`) e nas pinturas metálica/perolizada da oficina (`CostaVernizVeicular`), inclusive em solo e tela dividida.
+  - Confirmar que **Bloom permanece desligado** no Android, Preset Baixo (`0–1`), `Extreme` e com `ReduzirClaroes` ativo, e comparar p95/p99 de frametime antes/depois para confirmar zero regressão de FPS.
+
 ## Polimento Real & Protocolo 61 (24/12)
 
 - **Builds alinhadas ao Protocolo 61**: clientes no Protocolo 60 serão recusados em salas do Protocolo 61. Validar em sessão real **host + cliente** a sincronização visual de sujeira (`sj`), brilho de disco de freio (`bf`), pulso de backfire (`bk`) e ignição dos faróis (`fi`), além da recusa limpa de versões antigas.

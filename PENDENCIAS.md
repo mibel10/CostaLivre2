@@ -1,5 +1,17 @@
 # PENDENCIAS — Costa Livre 2
 
+## Trilha Dinâmica, Rádio Policial Vivo (Protocolo 62) & Pacote Console Xbox (25/12 · commits `9db26a82`, `dc9caf48`, `15b4e74b`, `5820aa00`)
+
+- **Builds alinhadas ao Protocolo 62**: clientes no Protocolo `61` serão recusados em salas do Protocolo `62` (`[CL2-02]`). Testar em sessão real **host + cliente** que ambos recebem o mesmo despacho (`CostaDespachoNet` em `CostaPoliceFrame`) citando bairro real, veículo/a pé/armado, SWAT, helicóptero e `Código 4` na fuga limpa, e confirmar recusa limpa de pacotes de versão antiga.
+- **Trilha Sonora Dinâmica & Rádio Policial (PC / Xbox / Android)**:
+  - Testar transições suaves entre `Stealth`, `Tensão/Busca`, `Perseguição 1★–2★`, `Ação Pesada 3★+` e `Alta Velocidade/Racha`, além dos 3 stingers (`EscalouPesada`, `EscapouLimpo`, `MissaoConcluida`).
+  - Confirmar convivência com o Rádio FM ligado (rádio domina no passeio; em `3★+`/tiroteio/raid a trilha assume e abafa o rádio suavemente para `0,25×`) e conferir o equilíbrio sonoro do squelch de abertura/fechamento PTT.
+  - No Android físico, confirmar limite de 2 vozes ativas, ausência de estalos nos loops e zero regressão de FPS/temperatura.
+- **Pacote Console Xbox (Dev Mode & Controle)**:
+  - Testar alternância de curva da câmera (`Linear` / `Precisa` / `Ágil`) e toggle **Trava LT (Solo)** (confirmar atuação suave em solo e bloqueio total em sessão online).
+  - Desconectar o controle físico em **solo** (pausa automática + cartão modal `[A]` exigindo reconexão neutra antes de retomar) e em **online** (aviso no topo sem congelar a sala).
+  - Conferir orçamento pleno de áudio espacial no Xbox solo (reduzindo apenas na tela dividida ou pressão de memória) e leitura do rodapé TV (`[A]`/`[B]`/`[LB]`/`[RB]`) na aba Opções.
+
 ## Polimento Xbox & PC (24/12 · commits `b935634d`, `679d9145`, `7fcae4fc`, `21759103`)
 
 - **Xbox One / Series Dev Mode**:

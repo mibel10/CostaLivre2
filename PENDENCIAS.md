@@ -15,7 +15,14 @@
 
 ## Polimento de O Preço da Liberdade
 
-- Conferir no Player a leitura do desfile, as duas rotas do hotel, as duas escolhas da evacuação, a volta à orla após os finais e a retomada dos checkpoints. Repetir as etapas compartilhadas com anfitrião e cliente na mesma revisão. Não houve nova build de distribuição.
+- **Onda 1 (Caps. 5, 11, 12 e 16)**: conferir no Player a leitura do desfile, as duas rotas do hotel, as duas escolhas da evacuação, a volta à orla após os finais e a retomada dos checkpoints.
+- **Onda 2 (Caps. 1–4, 6–10 e 13–15 · commits `8578382d`, `ef5d66aa`, `633fdb30`)**: validar em solo e em sessão **host + cliente** (`Protocolo 61`):
+  - Falas no carro da passageira (Cap. 1) e de Nando (Cap. 3) sem repetir ao recarregar checkpoint ou reconectar; confronto concentrado no cofre (Cap. 1).
+  - Conclusão limpa sem estrelas forçadas em Calado (Cap. 4) e Vértice (Cap. 8), e bloqueio quando qualquer jogador da sala estiver procurado.
+  - Diferença prática entre `desvio_oeste` (`< 45 km/h`, silenciosa) e `desvio_leste` (rápida com `3★`) no Cap. 8, além da pista sem spoiler de Bento no Cap. 9.
+  - Virada do GPS e aviso da van isca para a escolta no Cap. 10.
+  - Ritmo da testemunha e ondas reduzidas no hospital (Cap. 13), aliados físicos presentes/ausentes no mirante (Cap. 14) e apoios visíveis/táticos no píer + fuga decisiva (Cap. 15).
+- Não houve nova build de distribuição nesta rodada; `Tools/SessionIntegrationTests` continua aguardando DLLs do Player compilado.
 
 ## Pacote Ultra no Xbox One
 

@@ -9,7 +9,7 @@
 
 ## Polimento de O Preço da Liberdade
 
-- Polir a campanha existente em ondas, sem trocar trama, personagens, IDs ou finais. [Escopo, critérios e ordem](docs/campanha-preco-da-liberdade-polimento.md).
+- [x] **16/16 capítulos polidos em código e bancadas** (`Protocolo 61`, `edicaoEtapas = 3`, sem trocar trama, personagens, IDs ou finais): Onda 1 (Caps. 5, 11, 12 e 16) + Onda 2 (Caps. 1–4, 6–10 e 13–15 — commits `8578382d`, `ef5d66aa`, `633fdb30`). Validação no Player/hardware (solo e host+cliente) pendente em `PENDENCIAS.md`.
 
 Fonte oficial: Notion "Costa Livre 2 - Roadmap de Desenvolvimento 2026-2027" (https://app.notion.com/p/439f9b8ee97c80d595d8e9565e640907). Período: 18/12/2026 a 10/02/2027 (55 dias, 8 fases).
 

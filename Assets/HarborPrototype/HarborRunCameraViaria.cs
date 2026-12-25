@@ -135,7 +135,7 @@ namespace CostaLivre
                     if (olhar.sqrMagnitude > .01f)
                         rotacao = Quaternion.Slerp(rotacao, Quaternion.LookRotation(olhar, Vector3.up),
                             Mathf.Clamp01(transicaoAerea.Inclinacao / 74f));
-                    fov = Mathf.Lerp(fov, DefaultFov + 10f, transicaoAerea.Desfoque * .5f);
+                    fov = Mathf.Lerp(fov, FovBaseAtual + 10f, transicaoAerea.Desfoque * .5f);
                     HarborAtmosphereFeature.SetObjectBlur(followCamera, transicaoAerea.Desfoque * .45f);
                 }
             }

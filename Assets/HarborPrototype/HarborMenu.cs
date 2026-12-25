@@ -317,6 +317,10 @@ namespace CostaLivre
         private float cameraHorizontal = GanhoLegado("CostaCameraHorizontal");
         private float cameraVertical = GanhoLegado("CostaCameraVertical");
         private float assistenciaMira = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaAssistenciaMira", .55f));
+        internal bool InverterY { get; private set; } = PlayerPrefs.GetInt("CostaInverterY", 0) != 0;
+        private float sensibilidadeMira = CostaControlesHud.MultiplicadorMiraValido(PlayerPrefs.GetFloat("CostaSensibilidadeMira", .78f));
+        internal float SensibilidadeMira => sensibilidadeMira;
+        internal float FovBase { get; private set; } = CostaControlesHud.FovBaseValido(PlayerPrefs.GetFloat("CostaFovBase", CostaControlesHud.FovBasePadrao));
 
         private static float GanhoLegado(string chave) =>
             Mathf.Clamp(PlayerPrefs.GetFloat(chave, PlayerPrefs.GetFloat("CostaCameraGanho", 1f)), .35f, 2.1f);
@@ -1528,6 +1532,16 @@ namespace CostaLivre
                             DesenharVibracao(x + 250, y + 240);
                             AjusteControle(x, y + 297, L("Movement curve", "Curva do movimento"),
                                 "CostaControleCurvaAPe", ref curvaControleAPe, 0f, 1f);
+                            AjusteControle(x + 262, y + 297, L("Aim sensitivity (ADS)", "Sensibilidade ao mirar"),
+                                "CostaSensibilidadeMira", ref sensibilidadeMira, .35f, 1.50f);
+                            if (MenuButton(new Rect(x, y + 346, 228, 34),
+                                InverterY ? L("Invert Y · On", "Inverter Y · Ligado") : L("Invert Y · Off", "Inverter Y · Desligado"),
+                                InverterY, true))
+                            {
+                                InverterY = !InverterY;
+                                PlayerPrefs.SetInt("CostaInverterY", InverterY ? 1 : 0);
+                                PlayerPrefs.Save();
+                            }
                         }
                         break;
                     }
@@ -1800,22 +1814,32 @@ namespace CostaLivre
                     bindings.Cancel();
                 return;
             }
-            if (MenuButton(new Rect(x + direita, y + 49, 231, 38),
+            if (MenuButton(new Rect(x + direita, y + 44, 231, 30),
                     L("Show touch controls", "Mostrar controles de toque"), CostaTouch.ForceEnabled))
                 CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
-            if (CostaTouch.Available && MenuButton(new Rect(x + direita, y + 94, 231, 38),
-                    L("Touch layout", "Layout de toque"), false))
-                editTouch = true;
-            float sensitivity = GraphicsSlider(new Rect(x + direita, y + 196, 231, 34), Sensitivity, 0.35f, 2.1f);
-            Text(new Rect(x + direita, y + 162, 231, 27),
-                L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
+            if (MenuButton(new Rect(x + direita, y + 78, 231, 30),
+                    InverterY ? L("Invert Y · On", "Inverter Y · Ligado") : L("Invert Y · Off", "Inverter Y · Desligado"),
+                    InverterY, true))
+            {
+                InverterY = !InverterY;
+                PlayerPrefs.SetInt("CostaInverterY", InverterY ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            AjusteControle(x + direita, y + 112, L("Aim sensitivity (ADS)", "Sensibilidade ao mirar"),
+                "CostaSensibilidadeMira", ref sensibilidadeMira, .35f, 1.50f);
+            Text(new Rect(x + direita, y + 158, 231, 20),
+                L($"Mouse   {Sensitivity:0.00}", $"Sensibilidade   {Sensitivity:0.00}"), label, Paper);
+            float sensitivity = GraphicsSlider(new Rect(x + direita, y + 178, 231, 22), Sensitivity, 0.35f, 2.1f);
             if (!Mathf.Approximately(Sensitivity, sensitivity))
             {
                 Sensitivity = sensitivity;
                 PlayerPrefs.SetFloat("HarborSensitivity", sensitivity);
             }
-            Text(new Rect(x + direita, y + 239, 231, 27), bindings.DicaDaSala(doChat: true), label, Grey);
-            Text(new Rect(x + direita, y + 268, 231, 27), bindings.DicaDaSala(doChat: false), label, Grey);
+            if (CostaTouch.Available && MenuButton(new Rect(x + direita, y + 204, 231, 28),
+                    L("Touch layout", "Layout de toque"), false))
+                editTouch = true;
+            Text(new Rect(x + direita, y + 238, 231, 24), bindings.DicaDaSala(doChat: true), label, Grey);
+            Text(new Rect(x + direita, y + 264, 231, 24), bindings.DicaDaSala(doChat: false), label, Grey);
             if (MenuButton(new Rect(x + direita, y + 314, 231, 43), L("Reset keys", "Restaurar teclas"), false, true, 7895))
                 bindings.Reset();
         }
@@ -1918,6 +1942,16 @@ namespace CostaLivre
                     "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
                 AjusteControle(coluna, y + 265, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
                 DesenharVibracao(x, y + 273);
+                if (MenuButton(new Rect(x, y + 308, 164, 32),
+                    InverterY ? L("Invert Y · On", "Inverter Y · Ligado") : L("Invert Y · Off", "Inverter Y · Desligado"),
+                    InverterY, true))
+                {
+                    InverterY = !InverterY;
+                    PlayerPrefs.SetInt("CostaInverterY", InverterY ? 1 : 0);
+                    PlayerPrefs.Save();
+                }
+                AjusteControle(coluna, y + 306, L("Aim sensitivity (ADS)", "Sensibilidade ao mirar"),
+                    "CostaSensibilidadeMira", ref sensibilidadeMira, .35f, 1.50f);
             }
             GUI.enabled = old;
         }
@@ -2618,6 +2652,25 @@ namespace CostaLivre
                 PlayerPrefs.SetInt("CostaHudSempreVisivel", sempre ? 0 : 1);
                 PlayerPrefs.Save();
             }
+            Text(new Rect(x + 298, hudY + 207, 74, 34), "FOV", label, Paper);
+            bool fovHabilitado = GUI.enabled;
+            GUI.enabled = fovHabilitado && FovBase > CostaControlesHud.FovBaseMinimo;
+            if (MenuButton(new Rect(x + 372, hudY + 207, 50, 34), "−", false, true))
+            {
+                FovBase = CostaControlesHud.FovBaseValido(FovBase - 2f);
+                PlayerPrefs.SetFloat("CostaFovBase", FovBase);
+                PlayerPrefs.Save();
+            }
+            GUI.enabled = fovHabilitado;
+            Text(new Rect(x + 428, hudY + 207, 98, 34), $"{FovBase:0}°", centeredButton, Paper);
+            GUI.enabled = fovHabilitado && FovBase < CostaControlesHud.FovBaseMaximo;
+            if (MenuButton(new Rect(x + 532, hudY + 207, 56, 34), "+", false, true))
+            {
+                FovBase = CostaControlesHud.FovBaseValido(FovBase + 2f);
+                PlayerPrefs.SetFloat("CostaFovBase", FovBase);
+                PlayerPrefs.Save();
+            }
+            GUI.enabled = fovHabilitado;
         }
 
         private void DesenharHudFixo(float x, float y)

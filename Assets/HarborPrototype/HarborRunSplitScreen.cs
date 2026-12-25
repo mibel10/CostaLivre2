@@ -14,6 +14,7 @@ namespace CostaLivre
         private HarborArsenal secondArsenal;
         private Camera secondCamera;
         private Gamepad secondPad, primeiroPad;
+        private readonly CostaHaptics hapticsP2 = new();
         private bool miraAlternadaP2, duplaP1Teclado, filtroDoConvite;
         private bool entradaP1Suspensa, entradaP2Suspensa;
         private CostaControlesHud.ControleLocal vinculoP1, vinculoP2;
@@ -389,6 +390,7 @@ namespace CostaLivre
             menu?.VincularVistaSecundaria(null);
             miraAlternadaP2 = false;
             primeiroPad = secondPad = null;
+            hapticsP2.Stop();
             tecladoLocalP1 = null;
             mouseLocalP1 = null;
             duplaP1Teclado = false;
@@ -559,7 +561,10 @@ namespace CostaLivre
             if (secondPlayer == null)
                 return;
             if (inMenu || pausedForFocus || overlay != FieldOverlay.None || deathScreen.BlocksGameplay)
+            {
+                hapticsP2.Stop();
                 return;
+            }
 
             float delta = Time.deltaTime;
             if (!(delta > 0f) || state is RunState.Delivered or RunState.Caught) return;
@@ -579,6 +584,7 @@ namespace CostaLivre
             }
             if (entradaP2Suspensa)
             {
+                hapticsP2.Stop();
                 velocidadeP2 = Vector3.zero;
                 secondFall = secondPlayer.isGrounded ? -1f : Mathf.Max(-35f, secondFall - 18f * delta);
                 secondPlayer.Move(Vector3.up * (secondFall * delta));
@@ -592,7 +598,8 @@ namespace CostaLivre
             bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
                 && secondArsenal.HasFirearm && !secondArsenal.Reloading;
             Vector2 lookInput = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2), menu.GanhoCameraP2);
-            Vector2 giro = new(lookInput.x * 150f * delta, lookInput.y * 108f * delta);
+            if (aiming) lookInput *= menu.SensibilidadeMira;
+            Vector2 giro = new(lookInput.x * 150f * delta, CostaControlesHud.AplicarInversaoY(lookInput.y * 108f * delta, menu.InverterY));
             if (aiming)
                 giro = AplicarAssistenciaMira(giro, secondCamera.transform);
             giro=EntradaFinita(giro);
@@ -664,7 +671,11 @@ namespace CostaLivre
             }
             if (apoiado) secondBody.PlantFeet(secondPlayer);
             if (compressao > 0f)
+            {
                 secondBody.BraceLanding(compressao, !secondArsenal.HasFirearm && !secondArsenal.KnifeEquipped);
+                if (compressao > .2f)
+                    hapticsP2.Play(CostaHaptics.Cue.Land, Mathf.Clamp01(compressao) * menu.GanhoVibracaoPiso);
+            }
             PositionSecondCamera(!reapareceu && aiming, reapareceu);
             // Comandos lidos no quadro da queda não pertencem à posição de retorno.
             if (reapareceu) return;
@@ -700,7 +711,16 @@ namespace CostaLivre
             if (secondArsenal.Update(secondCamera, secondBody, secondPitch, secondPad.rightTrigger.wasPressedThisFrame,
                 secondPad.rightTrigger.isPressed, aiming, false, ResolveSecondHit, effects, -1f, true,
                 moving: moveInput.sqrMagnitude > .02f) && secondArsenal.HasFirearm)
+            {
                 secondBody.BatidaDaAcao(secondArsenal.Slot);
+                hapticsP2.Play(secondArsenal.Slot == secondArsenal.Heavy ? CostaHaptics.Cue.CaliberHeavy : CostaHaptics.Cue.Shot,
+                    .72f * menu.GanhoVibracaoDisparo);
+            }
+            if (Application.isFocused && Time.timeScale > 0f)
+                hapticsP2.Update(secondPad, secondHealth, menu.IntensidadeVibracao, 0f, false, 0f,
+                    allowMobile: false, ganhoDeImpacto: menu.GanhoVibracaoChoque);
+            else
+                hapticsP2.Stop();
         }
 
         private void ResolveSecondHit(RaycastHit hit, int damage, bool primary)
@@ -733,7 +753,7 @@ namespace CostaLivre
             float livre = AlcanceAPe(pivot, direcao, alcance + CameraWallCushion, RaioDaCamera);
             bracoP2 = SmoothCameraBoom(bracoP2, alcance, livre, dt, aiming, corte);
             secondCamera.transform.SetPositionAndRotation(pivot + direcao * bracoP2, aimRotation);
-            secondCamera.fieldOfView = Mathf.Lerp(DefaultFov, secondArsenal.AimFov, focoP2);
+            secondCamera.fieldOfView = Mathf.Lerp(FovBaseAtual, secondArsenal.AimFov, focoP2);
         }
 
         private void DrawSplitHud()

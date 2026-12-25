@@ -27,6 +27,7 @@ namespace CostaLivre
         private const float InteractionRadius = 1.8f;
         internal const float FullStamina = 3.8f;
         private const float DefaultFov = 66f;
+        private float FovBaseAtual => menu != null ? menu.FovBase : DefaultFov;
         private const float CameraWallCushion = .45f;
         [Header("Aceleração a pé")]
         [SerializeField] private AnimationCurve footAcceleration = new(
@@ -2276,6 +2277,7 @@ namespace CostaLivre
             sombrasContatoP2.Liberar();
             cicloDaCena.Dispose();
             haptics.Release();
+            hapticsP2.Release();
             deathScreen.Release();
             LiberarNotasDaBanda();
             sideJobs?.Liberar();
@@ -2392,6 +2394,7 @@ namespace CostaLivre
             if (!focused)
             {
                 haptics.Stop();
+                hapticsP2.Stop();
                 SalvarNaInterrupcao();
             }
             if (photoActive)
@@ -5938,6 +5941,7 @@ namespace CostaLivre
                 menu?.InterromperMedicaoEmAndamento();
                 SilenciarAmbiencia();
                 haptics.Stop();
+                hapticsP2.Stop();
                 hud?.HideMeters();
                 effects?.UpdateCriticalHealth(-1);
                 urbanAudio?.SetCriticalHealth(0f);
@@ -6042,7 +6046,10 @@ namespace CostaLivre
                     allowMobile: CostaTouch.Available, ganhoDeImpacto: menu.GanhoVibracaoChoque);
             }
             else
+            {
                 haptics.Stop();
+                hapticsP2.Stop();
+            }
             menu.UpdateFocus(cinematics?.FocusActive == true, cinematics?.FocoDoPlano ?? Vector3.zero);
             if (!worldReady)
                 return;
@@ -6517,7 +6524,7 @@ namespace CostaLivre
             float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * ConfortoViario + viaria.Lente + fovExtraPc +
                 aberturaDePerseguicao * 6f * CostaCameraViaria.FolgaDaLente(boomDistance, distance),
                 vehicleCameraBlend);
-            float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
+            float fov = Mathf.Lerp(FovBaseAtual + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
             // Não realimente o filtro da câmera externa com a lente já misturada da cabine.
             if (!snap) fov = Mathf.Lerp(fovDaRua > 0f ? fovDaRua : followCamera.fieldOfView, fov, quick);
             fovDaRua = CabineEmUso ? fov : 0f;

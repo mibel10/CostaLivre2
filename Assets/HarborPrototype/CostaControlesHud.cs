@@ -544,5 +544,27 @@ namespace CostaLivre
         // Só substitui um pulso por outro mais fraco se o primeiro já decaiu.
         internal static bool ManterPico(float anterior, float novo, float idade, float duracao) =>
             anterior > novo && idade >= 0f && idade < Math.Min(.07f, duracao * .3f);
+
+        internal const float FovBasePadrao = 66f, FovBaseMinimo = 56f, FovBaseMaximo = 84f;
+
+        internal static float FovBaseValido(float valor) =>
+            float.IsFinite(valor) ? Math.Clamp(valor, FovBaseMinimo, FovBaseMaximo) : FovBasePadrao;
+
+        internal static float MultiplicadorMiraValido(float valor) =>
+            float.IsFinite(valor) ? Math.Clamp(valor, .35f, 1.50f) : .78f;
+
+        internal static float AplicarInversaoY(float y, bool inverter) =>
+            float.IsFinite(y) ? (inverter ? -y : y) : 0f;
+
+        internal static int ModoTelaDesktopValido(int valor) =>
+            valor is >= 0 and <= 2 ? valor : 1;
+
+        internal static int ProximoIndiceResolucao(int atual, int total, int passo)
+        {
+            if (total <= 0) return -1;
+            int baseIndice = atual >= 0 && atual < total ? atual : 0;
+            int proximo = (baseIndice + passo) % total;
+            return proximo < 0 ? proximo + total : proximo;
+        }
     }
 }

@@ -174,7 +174,7 @@ namespace CostaLivre
                 CameraClearance(pivo, direcao, distancia + CameraWallCushion, veiculo),
                 Mathf.Min(Time.deltaTime, .1f), false, cortar);
             secondCamera.transform.SetPositionAndRotation(pivo + direcao * vistaCarroP2, rotacao);
-            secondCamera.fieldOfView = DefaultFov;
+            secondCamera.fieldOfView = FovBaseAtual;
         }
 
         private void DirigirCarroP2(float delta, bool suspenso)
@@ -183,12 +183,14 @@ namespace CostaLivre
             var veiculo = carroP2;
             if (!ProfissoesDaDuplaDisponiveis || veiculo.Wrecked || !veiculo.Root.gameObject.activeInHierarchy)
             {
+                hapticsP2.Stop();
                 ReiniciarProfissoesP2();
                 return;
             }
             if(CostaDanoVeicular.PriorizarSaidaDeIncendio(veiculo.FuelBurning,!suspenso,false,
                 !suspenso&&secondPad.buttonWest.wasPressedThisFrame,false))
             {
+                hapticsP2.Stop();
                 if(veiculo.TryBestExit(-1,out _,out Vector3 emergencial))SairDoCarroP2(emergencial);
                 else AvisarProfissaoP2(L("No safe space to exit.","Sem espaço seguro para sair."));
                 return;
@@ -196,6 +198,7 @@ namespace CostaLivre
             Vector2 giro = suspenso ? Vector2.zero : Vector2.Scale(
                 ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2), menu.GanhoCameraP2);
             giro=EntradaFinita(giro);
+            giro.y = CostaControlesHud.AplicarInversaoY(giro.y, menu.InverterY);
             if (!float.IsFinite(secondYaw)) secondYaw=veiculo.Root.eulerAngles.y;
             if (!float.IsFinite(secondPitch)) secondPitch=12f;
             if (giro.sqrMagnitude > .015f)
@@ -234,8 +237,24 @@ namespace CostaLivre
             {
                 float impacto = veiculo.ImpactNormalSpeed;
                 veiculo.AvaliarIncendioPorImpacto(impacto);
-                if (impacto > 2.6f) effects.VehicleContact(veiculo, impacto);
+                if (impacto > 2.6f)
+                {
+                    effects.VehicleContact(veiculo, impacto);
+                    if (!suspenso && menu.VibracaoColisao)
+                        hapticsP2.Colisao(impacto, impacto * .6f, menu.GanhoVibracaoChoque);
+                }
             }
+            if (!suspenso && Application.isFocused && Time.timeScale > 0f)
+            {
+                float motorP2 = Mathf.Clamp01(.28f * Mathf.Abs(comando.y) + .72f * veiculo.Speed / Mathf.Max(1f, veiculo.TopSpeed));
+                float derrapeP2 = menu.VibracaoAderencia
+                    ? Mathf.InverseLerp(2f, 13f, Mathf.Abs(veiculo.Slip)) * Mathf.InverseLerp(4f, 13f, veiculo.Speed) * menu.GanhoVibracaoPiso
+                    : 0f;
+                hapticsP2.Update(secondPad, secondHealth, menu.IntensidadeVibracao, motorP2 * menu.GanhoVibracaoMotor,
+                    false, derrapeP2, allowMobile: false, ganhoDeImpacto: menu.GanhoVibracaoChoque);
+            }
+            else
+                hapticsP2.Stop();
             livingWorld?.ReagirAVeiculo(veiculo);
             VistaCarroP2(veiculo);
 

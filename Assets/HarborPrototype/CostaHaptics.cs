@@ -273,6 +273,12 @@ namespace CostaLivre
                 Cue.Abs => new Vector2(.16f * decay, Mathf.Sin(t * Mathf.PI * 3f) > 0f ? .32f * decay : 0f),
                 Cue.VehicleImpact => new Vector2(decay * decay,
                     .69f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .48f, t)))),
+                Cue.GearShift => new Vector2(.34f * decay * decay, .28f * decay * (1f - .5f * t)),
+                Cue.CaliberHeavy => new Vector2(.88f * decay, .64f * decay * decay),
+                Cue.CobbleRoad => new Vector2(.28f * decay * (.65f + .35f * Mathf.Sin(t * 28f)),
+                    .46f * decay * (.55f + .45f * Mathf.Sin(t * 41f))),
+                Cue.GlassCrunch => new Vector2(.18f * decay * decay,
+                    .72f * decay * (.5f + .5f * Mathf.Sin(t * 62f))),
                 _ => Vector2.zero
             };
         }

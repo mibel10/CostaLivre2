@@ -113,18 +113,25 @@ namespace CostaLivre
                 cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue(), menu.ZonaCamera);
                 cameraInput = Vector2.Scale(cameraInput, menu.GanhoCamera);
                 cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
+                if(aimingPose) cameraInput *= menu.SensibilidadeMira;
                 if(assistencia&&aimingPose&&touch.Look==Vector2.zero)
                     cameraInput = AplicarAssistenciaMira(cameraInput, followCamera.transform);
             }
             else
+            {
                 cameraInput *= look.activeControl?.device is not Touchscreen &&
                     Cursor.lockState == CursorLockMode.Locked && !recapturing ? .14f * menu.Sensitivity : 0;
+                if(aimingPose) cameraInput *= menu.SensibilidadeMira;
+            }
             Vector2 deslize=touch.Look*(100f/Mathf.Max(1,Screen.height));
             Vector2 olharToque=CostaHudLayout.Atual==CostaHudLayout.Plataforma.Android?
                 Vector2.Scale(deslize,menu.GanhoCameraToque):deslize*menu.Sensitivity;
+            if(aimingPose) olharToque *= menu.SensibilidadeMira;
             if(assistencia&&aimingPose&&olharToque.sqrMagnitude>.0001f)
                 olharToque = AplicarAssistenciaMira(olharToque, followCamera.transform);
-            return EntradaFinita(cameraInput+olharToque);
+            Vector2 final = EntradaFinita(cameraInput+olharToque);
+            final.y = CostaControlesHud.AplicarInversaoY(final.y, menu.InverterY);
+            return final;
         }
 
         private void ReadGameplayLook(bool recapturing)

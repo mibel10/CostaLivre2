@@ -2092,8 +2092,8 @@ namespace CostaLivre
                     SetConsoleGraphicsMode(quality: false);
                 if (MenuButton(new Rect(x + 302, y + 25, 285, 44), L("Quality", "Qualidade"), quality))
                     SetConsoleGraphicsMode(quality: true);
-                Text(new Rect(x, y + 72, 285, 24), L("60 FPS target", "Meta de 60 FPS"), label, Grey);
-                Text(new Rect(x + 302, y + 72, 285, 24), L("30 FPS target", "Meta de 30 FPS"), label, Grey);
+                Text(new Rect(x, y + 72, 285, 24), L("60 FPS target · Lightweight", "Meta de 60 FPS · Leve"), label, Grey);
+                Text(new Rect(x + 302, y + 72, 285, 24), L("30 FPS target · Volumetrics + HD Shadows", "Meta de 30 FPS · Volumetria + Sombras HD"), label, Grey);
                 if (!graphics.MatchesConsoleProfile(quality) || frameCap != HarborGraphics.MetaConsole(quality))
                     Text(new Rect(x, y + 100, 588, 25), L("Custom settings active", "Ajustes personalizados ativos"), label, Copper);
             }
@@ -2305,7 +2305,7 @@ namespace CostaLivre
             DesenharBenchmark(x, y + 64);
             string textoHud = mostrarDiagnostico ? L("Performance HUD · On", "HUD de diagnóstico · Ligado")
                 : L("Performance HUD · Off", "HUD de diagnóstico · Desligado");
-            if (MenuButton(new Rect(x, y + (MenuSimplificado ? 112 : 278), 285, 42), textoHud, mostrarDiagnostico, true, 7824))
+            if (MenuButton(new Rect(x, y + (MenuAndroid ? 112 : 278), 285, 42), textoHud, mostrarDiagnostico, true, 7824))
             {
                 mostrarDiagnostico = !mostrarDiagnostico;
                 if (!mostrarDiagnostico) SuspenderDiagnostico();
@@ -2313,12 +2313,12 @@ namespace CostaLivre
                 PlayerPrefs.Save();
             }
             if (mostrarDiagnostico)
-                Text(new Rect(x + 296, y + (MenuSimplificado ? 112 : 278), 292, 42),
+                Text(new Rect(x + 296, y + (MenuAndroid ? 112 : 278), 292, 42),
                     L("Unity MiB · DC: draw calls", "MiB da Unity · DC: draw calls"), label, Grey);
             string rotBenchVis = benchmarkVisual.Ativo
                 ? L("Visual Benchmark · Stop", "Benchmark visual · Parar")
                 : L("Visual Benchmark", "Benchmark visual");
-            if (MenuButton(new Rect(x + 296, y + (MenuSimplificado ? 112 : 326), 285, 34), rotBenchVis, benchmarkVisual.Ativo))
+            if (MenuButton(new Rect(x + 296, y + (MenuAndroid ? 112 : 326), 285, 34), rotBenchVis, benchmarkVisual.Ativo))
             {
                 if (benchmarkVisual.Ativo) benchmarkVisual.Cancelar();
                 else
@@ -2328,13 +2328,10 @@ namespace CostaLivre
                 }
             }
             string comparacao=benchmark.ComparacaoDasMedicoes(Portuguese);
-            if (MenuSimplificado)
+            if (MenuAndroid)
             {
                 if(comparacao.Length>0)
                     Text(new Rect(x,y+160f,588,24),comparacao,label,Grey);
-                else if(MenuXbox&&UltimaEtapaXbox.Length>0)
-                    Text(new Rect(x,y+160f,588,24),AjustarLinha(
-                        L("Previous boot · ","Arranque anterior · ")+UltimaEtapaXbox,label,588f),label,Grey);
                 return;
             }
 

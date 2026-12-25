@@ -316,3 +316,26 @@ Verificar(Math.Abs(indicador.Angulo(0) - 36.87f) < .2f, "quinta entrada substitu
 indicador.Registrar(3.1f, 3.9f, 0f, 0f, 0f, 1f, 1.9f);
 Verificar(indicador.Alfa(0, 2.4f) == 1f && indicador.Alfa(0, 2.91f) == 0f, "mesma direção renova sem duplicar");
 Console.WriteLine($"Indicador de dano: {total - inicioIndicador} verificações OK.");
+
+int inicioPcXbox = total;
+Verificar(CostaControlesHud.FovBaseValido(float.NaN) == CostaControlesHud.FovBasePadrao &&
+    CostaControlesHud.FovBaseValido(40f) == CostaControlesHud.FovBaseMinimo &&
+    CostaControlesHud.FovBaseValido(120f) == CostaControlesHud.FovBaseMaximo &&
+    CostaControlesHud.FovBaseValido(72f) == 72f, "FOV base clamp e NaN-safe");
+Verificar(CostaControlesHud.MultiplicadorMiraValido(float.NaN) == .78f &&
+    CostaControlesHud.MultiplicadorMiraValido(.1f) == .35f &&
+    CostaControlesHud.MultiplicadorMiraValido(3f) == 1.50f &&
+    CostaControlesHud.MultiplicadorMiraValido(.9f) == .9f, "multiplicador ADS clamp e NaN-safe");
+Verificar(CostaControlesHud.AplicarInversaoY(2.5f, false) == 2.5f &&
+    CostaControlesHud.AplicarInversaoY(2.5f, true) == -2.5f &&
+    CostaControlesHud.AplicarInversaoY(float.NaN, true) == 0f, "inversão Y segura");
+Verificar(CostaControlesHud.ModoTelaDesktopValido(0) == 0 &&
+    CostaControlesHud.ModoTelaDesktopValido(1) == 1 &&
+    CostaControlesHud.ModoTelaDesktopValido(2) == 2 &&
+    CostaControlesHud.ModoTelaDesktopValido(99) == 1 &&
+    CostaControlesHud.ModoTelaDesktopValido(-1) == 1, "modo de tela desktop válido");
+Verificar(CostaControlesHud.ProximoIndiceResolucao(0, 0, 1) == -1 &&
+    CostaControlesHud.ProximoIndiceResolucao(2, 3, 1) == 0 &&
+    CostaControlesHud.ProximoIndiceResolucao(0, 3, -1) == 2 &&
+    CostaControlesHud.ProximoIndiceResolucao(9, 4, 1) == 1, "ciclo circular de resoluções");
+Console.WriteLine($"Polimento PC/Xbox: {total - inicioPcXbox} verificações OK.");

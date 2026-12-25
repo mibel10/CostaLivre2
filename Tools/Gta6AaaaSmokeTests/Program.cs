@@ -286,3 +286,142 @@ for (int i = 0; i < 100; i++) jato.Avancar(0.1f);
 Assert(!jato.Ativo && jato.Pressao == 0f, "jato hidrante encerra ao fim da duracao");
 
 Console.WriteLine("Gta6AaaaSmokeTests Integracoes: PASS");
+
+// 21. Trilha Sonora Dinâmica, Rádio Policial Vivo (Protocolo 62) & Controle Xbox
+TestarTrilhaDespachoXbox();
+Console.WriteLine("Gta6AaaaSmokeTests Trilha/Despacho/Xbox: PASS");
+
+static void TestarTrilhaDespachoXbox()
+{
+    void Check(bool ok, string msg)
+    {
+        if (!ok) throw new Exception("FAIL [Trilha/Despacho/Xbox]: " + msg);
+    }
+
+    // --- Trilha Dinâmica ---
+    var trilha = new CostaTrilhaDinamicaCore();
+    trilha.Atualizar(new EntradaTrilhaDinamica(true, true, true, 0, FaseProcura.Nenhuma, false, false, false, false, false, false, 0.1f));
+    for (int i = 0; i < 30; i++)
+        trilha.Atualizar(new EntradaTrilhaDinamica(true, true, true, 0, FaseProcura.Nenhuma, false, false, false, false, false, false, 0.1f));
+    Check(trilha.EstadoAtual == EstadoTrilhaDinamica.Stealth && trilha.PesoStealth > 0.9f && trilha.CamadaDominante == 0, "camada stealth ativa");
+
+    // Rádio ligado no passeio cede a trilha
+    for (int i = 0; i < 30; i++)
+        trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 0, FaseProcura.Nenhuma, false, false, true, true, false, false, 0.1f));
+    Check(trilha.GanhoGlobalTrilha < 0.05f && MathF.Abs(trilha.FatorAbafamentoRadio - 1f) < 0.05f, "radio domina fora de perigo critico");
+
+    // Escalar para 3★ aciona AcaoPesada, stinger EscalouPesada e abafa o rádio
+    bool stingerEscalou = false;
+    for (int i = 0; i < 30; i++)
+    {
+        trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 3, FaseProcura.Contato, true, false, false, true, false, false, 0.1f));
+        if (trilha.ConsumirStinger() == TipoStingerMusical.EscalouPesada) stingerEscalou = true;
+    }
+    Check(stingerEscalou && trilha.EstadoAtual == EstadoTrilhaDinamica.AcaoPesada &&
+        trilha.PesoAcaoPesada > 0.9f && trilha.FatorAbafamentoRadio < 0.30f, "acao pesada domina radio e toca stinger");
+
+    // Perseguição 1★ em contato
+    trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 1, FaseProcura.Contato, false, false, false, false, false, false, 0.1f));
+    Check(trilha.EstadoAtual == EstadoTrilhaDinamica.PerseguicaoLeve, "perseguicao leve 1-2 estrelas");
+
+    // Escapar limpo aciona EscapouLimpo
+    trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 0, FaseProcura.Nenhuma, false, false, false, false, false, false, 0.1f));
+    Check(trilha.ConsumirStinger() == TipoStingerMusical.EscapouLimpo, "stinger escapou limpo");
+
+    // MissaoConcluida manual
+    trilha.DispararStinger(TipoStingerMusical.MissaoConcluida);
+    Check(trilha.ConsumirStinger() == TipoStingerMusical.MissaoConcluida && trilha.ConsumirStinger() == TipoStingerMusical.Nenhum, "stinger missao concluida consumido uma vez");
+
+    // Modo leve Android: no máximo 2 vozes ativas durante crossfade
+    var androidTrilha = new CostaTrilhaDinamicaCore();
+    androidTrilha.Atualizar(new EntradaTrilhaDinamica(true, true, true, 0, FaseProcura.Nenhuma, false, false, false, false, false, true, 0.1f));
+    androidTrilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 1, FaseProcura.Busca, false, false, false, false, false, true, 0.1f));
+    androidTrilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 3, FaseProcura.Contato, true, false, false, false, false, true, 0.1f));
+    int vozesAtivas = 0;
+    for (int i = 0; i < CostaTrilhaDinamicaCore.NumeroCamadas; i++)
+        if (androidTrilha.PesoCamada(i) > 0f) vozesAtivas++;
+    Check(vozesAtivas <= 2, "android limita a no maximo 2 vozes");
+
+    // Alta velocidade sem rádio
+    trilha.Reset();
+    trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 0, FaseProcura.Nenhuma, false, false, true, false, false, false, 0.1f));
+    Check(trilha.EstadoAtual == EstadoTrilhaDinamica.AltaVelocidade, "alta velocidade sem radio");
+
+    // NaN safety
+    trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 0, FaseProcura.Nenhuma, false, false, false, false, false, false, float.NaN));
+    Check(float.IsFinite(trilha.GanhoGlobalTrilha) && float.IsFinite(trilha.FatorAbafamentoRadio), "trilha NaN-safe");
+
+    // --- Despacho Policial ---
+    var dp = new CostaDespachoPolicial();
+    Check(dp.Atualizar(1, FaseProcura.Aviso, 1, CategoriaVeiculoDespacho.Esportivo, true, false, false, 1f), "alerta inicial");
+    Check(dp.Atual.evento == (int)EventoDespachoPolicial.AlertaInicial && dp.Atual.seq == 1, "evento alerta inicial seq 1");
+    string ptAlerta = CostaDespachoPolicial.FormatarTexto(dp.Atual, true);
+    string enAlerta = CostaDespachoPolicial.FormatarTexto(dp.Atual, false);
+    Check(ptAlerta.Contains("Vértice") && ptAlerta.Contains("esportivo") && ptAlerta.Contains("armado"), "despacho PT completo");
+    Check(enAlerta.Contains("Vértice") && enAlerta.Contains("sports car") && enAlerta.Contains("armed"), "despacho EN completo");
+    Check(!dp.Atualizar(1, FaseProcura.Contato, 1, CategoriaVeiculoDespacho.Esportivo, true, false, false, 2f), "cooldown anti-spam bloqueia");
+    Check(dp.Atualizar(2, FaseProcura.Contato, 2, CategoriaVeiculoDespacho.Moto, false, false, false, 5f), "troca veiculo apos cooldown");
+    Check(dp.Atual.evento == (int)EventoDespachoPolicial.TrocaVeiculo && CostaDespachoPolicial.FormatarTexto(dp.Atual, true).Contains("Costa Rosa"), "troca veiculo Costa Rosa");
+    Check(dp.Atualizar(4, FaseProcura.Contato, 5, CategoriaVeiculoDespacho.Suv4x4, true, true, false, 6f), "SWAT tem prioridade imediata");
+    Check(dp.Atual.evento == (int)EventoDespachoPolicial.ReforcoSwat && CostaDespachoPolicial.FormatarTexto(dp.Atual, true).Contains("Ilha das Garças"), "SWAT Ilha das Garças");
+    Check(dp.Atualizar(5, FaseProcura.Contato, 3, CategoriaVeiculoDespacho.Suv4x4, true, true, true, 7f), "helicoptero tem prioridade imediata");
+    Check(dp.Atual.evento == (int)EventoDespachoPolicial.Helicoptero && CostaDespachoPolicial.FormatarTexto(dp.Atual, false).Contains("Coastal Highway"), "heli rodovia");
+    Check(dp.Atualizar(0, FaseProcura.Nenhuma, 3, CategoriaVeiculoDespacho.APe, false, false, false, 9f), "fuga confirmada");
+    Check(dp.Atual.evento == (int)EventoDespachoPolicial.FugaConfirmada && CostaDespachoPolicial.FormatarTexto(dp.Atual, true).Contains("Código 4"), "codigo 4 fuga");
+    Check(CostaDespachoPolicial.ValidarDespachoNet(dp.Atual), "despacho valido");
+    Check(!CostaDespachoPolicial.ValidarDespachoNet(new CostaDespachoNet { seq = -1 }), "rejeita seq negativo");
+    Check(!CostaDespachoPolicial.ValidarDespachoNet(new CostaDespachoNet { evento = 99 }), "rejeita evento invalido");
+    Check(!CostaDespachoPolicial.ValidarDespachoNet(new CostaDespachoNet { regiao = 9 }), "rejeita regiao invalida");
+    Check(!CostaDespachoPolicial.ValidarDespachoNet(new CostaDespachoNet { categoria = -1 }), "rejeita categoria invalida");
+    Check(!CostaDespachoPolicial.ValidarDespachoNet(new CostaDespachoNet { estrelas = 9 }), "rejeita estrelas invalidas");
+    Check(!CostaDespachoPolicial.ValidarDespachoNet(new CostaDespachoNet { flags = 255 }), "rejeita flags invalidas");
+
+    // --- Controle Xbox: Curvas + Trava Suave LT (só solo) ---
+    var dz = CostaControleXbox.ModelarCamera(0.05f, 0.05f, 0.16f, CurvaCameraControle.Precisa);
+    Check(dz.X == 0f && dz.Y == 0f, "zona morta zera entrada");
+    var cLin = CostaControleXbox.ModelarCamera(0.5f, 0f, 0.12f, CurvaCameraControle.Linear);
+    var cPre = CostaControleXbox.ModelarCamera(0.5f, 0f, 0.12f, CurvaCameraControle.Precisa);
+    var cAgi = CostaControleXbox.ModelarCamera(0.5f, 0f, 0.12f, CurvaCameraControle.Agil);
+    Check(cPre.X < cAgi.X && cAgi.X < cLin.X && cPre.X > 0f, "ordem das curvas no meio do curso");
+    var cNan = CostaControleXbox.ModelarCamera(float.NaN, float.PositiveInfinity, 0.16f, CurvaCameraControle.Agil);
+    Check(cNan.X == 0f && cNan.Y == 0f, "curva NaN-safe");
+    Check(CostaControleXbox.CurvaValida(99) == CurvaCameraControle.Precisa, "curva padrao Precisa");
+
+    var tOnline = CostaControleXbox.CalcularTravaSuave(4f, 1f, 0.016f, 0.15f, online: true, habilitada: true);
+    Check(tOnline.DeltaYaw == 0f && tOnline.DeltaPitch == 0f, "trava LT bloqueada online");
+    var tFora = CostaControleXbox.CalcularTravaSuave(12f, 0f, 0.016f, 0.15f, online: false, habilitada: true);
+    Check(tFora.DeltaYaw == 0f && tFora.DeltaPitch == 0f, "trava LT ignora fora do cone 9 graus");
+    var tSolo = CostaControleXbox.CalcularTravaSuave(5f, -2f, 0.016f, 0.15f, online: false, habilitada: true);
+    Check(tSolo.DeltaYaw > 0f && tSolo.DeltaPitch < 0f, "trava LT atua suavemente em solo");
+
+    // --- Desconexão de controle ---
+    var dc = new CostaDesconexaoControle();
+    dc.AoDesconectar(online: false);
+    Check(dc.Ativo && dc.PausaAutomatica && dc.AguardandoNeutro, "desconexao solo pausa");
+    Check(!dc.AtualizarReconexao(true, false, true, false) && dc.AguardandoNeutro, "solo nao retoma com botao preso");
+    Check(!dc.AtualizarReconexao(true, true, false, false) && !dc.AguardandoNeutro, "solo libera neutro mas exige A");
+    Check(dc.AtualizarReconexao(true, true, true, false) && !dc.Ativo, "solo retoma ao confirmar A neutro");
+    dc.AoDesconectar(online: true);
+    Check(dc.Ativo && !dc.PausaAutomatica, "desconexao online nao pausa sala");
+    Check(!dc.AtualizarReconexao(true, false, false, true), "online aguarda neutro");
+    Check(dc.AtualizarReconexao(true, true, false, true) && !dc.Ativo, "online retoma automaticamente neutro");
+
+    // --- Zero-GC hot-loop check ---
+    for (int i = 0; i < 10; i++)
+    {
+        trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 2, FaseProcura.Contato, false, false, false, false, false, false, 0.016f));
+        dp.Atualizar(2, FaseProcura.Contato, 0, CategoriaVeiculoDespacho.Seda, false, false, false, 100f + i * 0.016f);
+        _ = CostaControleXbox.ModelarCamera(0.4f, -0.3f, 0.15f, CurvaCameraControle.Precisa);
+        _ = CostaControleXbox.CalcularTravaSuave(2f, 1f, 0.016f, 0.1f, false, true);
+    }
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 1000; i++)
+    {
+        trilha.Atualizar(new EntradaTrilhaDinamica(true, true, false, 2, FaseProcura.Contato, false, false, false, false, false, false, 0.016f));
+        dp.Atualizar(2, FaseProcura.Contato, 0, CategoriaVeiculoDespacho.Seda, false, false, false, 101f + i * 0.005f);
+        _ = CostaControleXbox.ModelarCamera(0.4f, -0.3f, 0.15f, CurvaCameraControle.Precisa);
+        _ = CostaControleXbox.CalcularTravaSuave(2f, 1f, 0.016f, 0.1f, false, true);
+    }
+    long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+    Check(alloc == 0, $"hot-loop alocou {alloc} B (esperado 0 B)");
+}

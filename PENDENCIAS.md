@@ -1,5 +1,17 @@
 # PENDENCIAS — Costa Livre 2
 
+## Polimento Xbox & PC (24/12 · commits `b935634d`, `679d9145`, `7fcae4fc`, `21759103`)
+
+- **Xbox One / Series Dev Mode**:
+  - Testar alternância **Desempenho (60 FPS · Leve)** vs **Qualidade (30 FPS · Volumetria + Sombras HD)** com controle físico; conferir uso de RAM/GPU (`AppMemoryUsageLimit`), FPS real e que a tela dividida/pressão de memória volta ao orçamento leve automaticamente.
+  - Conferir painel completo de Diagnóstico no Xbox (sem sobreposição de texto) e Roda Radial em modo Alto Contraste na TV (`LB` + analógico direito).
+- **PC (Windows / Linux)**:
+  - Testar modos **Janela / Sem bordas / Tela cheia exclusiva**, seletor de resolução (`>= 960×540`), atalho `Alt+Enter`, e **Silenciar em 2º plano** no `Alt+Tab` (inclusive voltando para o volume exato do canal `Geral`).
+  - Conferir badges coloridos com controle **Xbox** e **PlayStation** (`×/○/□/△`, `L1/R1`) no HUD, Roda Radial e menu de abas, além do som sutil de navegação (`FocusMoved`) e respeito ao volume de `Interface`.
+- **Controles & Tela Dividida (P1 + P2)**:
+  - Validar `Inverter Y`, `Sensibilidade ao mirar (ADS)` e `FOV base` (`56°–84°`) em solo e tela dividida.
+  - Validar vibração dos 4 efeitos corrigidos (`GearShift`, `CaliberHeavy`, `CobbleRoad`, `GlassCrunch`) e vibração dedicada no controle do **P2** (tiro, pouso, motor/derrapagem, colisão e parada ao pausar/perder foco).
+
 ## Upgrade Gráfico Arcade / Solar Ultra-Vibrante (24/12 · commits `e5d1c3a8`, `dfffa73e`, `9b71e659`)
 
 - **Inspeção visual e FPS em hardware (PC HD 4400 + GPU dedicada, Android físico e Xbox)**:

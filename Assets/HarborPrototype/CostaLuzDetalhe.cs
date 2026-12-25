@@ -127,8 +127,8 @@ namespace CostaLivre
         internal static (float Metal, float Polimento, float Verniz) ReflexoDaPintura(int pintura) => pintura switch
         {
             2 => (.12f, .19f, 0f),     // Fosca: reflexo difuso, não preto lavado.
-            3 => (.48f, .91f, .93f),   // Perolizada: destacar verniz sem cromar a base.
-            _ => (.60f, .84f, .42f)    // Metálica: resposta clara sem virar espelho.
+            3 => (.52f, .95f, .96f),   // Perolizada: verniz espelhado solar vibrante.
+            _ => (.66f, .90f, .58f)    // Metálica: reflexo arcade forte sem virar espelho cromado.
         };
 
         // O polimento do pigmento e o brilho da camada externa são independentes.

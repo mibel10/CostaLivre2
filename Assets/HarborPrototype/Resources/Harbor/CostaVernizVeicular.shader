@@ -78,6 +78,8 @@ Shader "CostaLivre/Verniz Veicular"
                     // autoritativa existente; a lente só modula a cor difusa.
                 #else
                     dados.albedo = CostaPerola(dados.albedo, ndv);
+                    dados.clearCoatMask = max(dados.clearCoatMask, .82h);
+                    dados.clearCoatSmoothness = max(dados.clearCoatSmoothness, .96h);
                 #endif
                 return UniversalFragmentPBR(entrada, dados);
             }

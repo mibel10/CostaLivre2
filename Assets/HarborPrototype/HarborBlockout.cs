@@ -2301,13 +2301,13 @@ namespace CostaLivre
                 material.color = color;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => .92f, Finish.Paint => .74f, Finish.Metal => .46f,
+                    Finish.Glass => .96f, Finish.Paint => .88f, Finish.Metal => .68f,
                     Finish.Rubber => .095f, Finish.Tecido => .16f, Finish.Jeans => .10f, Finish.Couro => .36f,
-                    Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
+                    Finish.VidroTransparente => .84f, Finish.VidroPredio => .95f, _ => .25f
                 };
                 material.SetFloat("_Smoothness", smoothness);
                 // Paint is a dielectric coating; its smoother outer surface still reflects the sky.
-                material.SetFloat("_Metallic", finish == Finish.Metal ? .93f : finish == Finish.Paint ? .10f : 0f);
+                material.SetFloat("_Metallic", finish == Finish.Metal ? .93f : finish == Finish.Paint ? .24f : 0f);
                 if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber or Finish.Jeans or Finish.Couro)
                 {
                     detailTemplate = ModeloUltra();
@@ -2318,7 +2318,7 @@ namespace CostaLivre
                             Finish.Jeans => new Vector2(8f, 13f), Finish.Couro => new Vector2(4f, 4f),
                             Finish.Paint or Finish.Tecido => Vector2.one * 6f, _ => Vector2.one * 2f });
                         material.SetFloat("_BumpScale", finish switch {
-                            Finish.Paint => .085f, Finish.Metal => .17f, Finish.Tecido => .29f,
+                            Finish.Paint => .045f, Finish.Metal => .17f, Finish.Tecido => .29f,
                             Finish.Jeans => .36f, Finish.Couro => .16f, _ => .23f });
                         material.EnableKeyword("_NORMALMAP");
                     }

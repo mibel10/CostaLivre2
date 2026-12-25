@@ -13,8 +13,8 @@ half3 CostaPerola(half3 rgb, half ndv)
     half3 filme = lerp(quente, frio, obliquo);
     // Um tom escuro revela o pigmento no filete sem ficar cinza pintado.
     half irradiado = dot(rgb, half3(.2126h,.7152h,.0722h));
-    half3 nacar = (.023h + .047h * irradiado) * (filme - .56h);
-    return saturate(lerp(rgb, rgb * filme + nacar, peso * .70h));
+    half3 nacar = (.032h + .062h * irradiado) * (filme - .52h);
+    return saturate(lerp(rgb, rgb * filme + nacar, peso * .85h));
 }
 
 half CostaEstriaDaLente(float p, float largura)

@@ -144,7 +144,7 @@ Shader "CostaLivre/CoastalPuddle"
                     }
                 #endif
                 reflexo = lerp(reflexo, CostaTetoDaGaleria(direcao), CostaAbrigoDaGaleria(input.positionWS));
-                half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
+                half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.38h + fresnel * 0.58h);
                 #ifndef SHADER_API_MOBILE
                     UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5)
                     {
@@ -175,7 +175,7 @@ Shader "CostaLivre/CoastalPuddle"
                     float2 distPoste = abs(poste - input.positionWS.xz);
                     half brilho = (half)((1.0h - smoothstep(0.3h, 5.5h, distPoste.x)) *
                         (1.0h - smoothstep(0.6h, 8.0h, distPoste.y)));
-                    agua += (half3)(half3(0.48h, 0.31h, 0.13h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
+                    agua += (half3)(half3(0.64h, 0.40h, 0.16h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
                 }
                 half alfaAgua = mascara * molhado * (0.44h + fresnel * 0.49h);
                 half alfa = alfaAgua + alfaHalo;

@@ -738,7 +738,7 @@ namespace CostaLivre
                         if (!avistado) FinishStage();
                         break;
                     }
-                    TickGuards(actor, dt, visible);
+                    TickGuards(actor, dt, visible, progress);
                     if (Data.guards.Length > 0 && Array.TrueForAll(Data.guards, guard => guard.health == 0)) FinishStage();
                     break;
                 case CostaCampaign.StageType.PortSwitch:
@@ -787,8 +787,9 @@ namespace CostaLivre
             Changed();
         }
 
-        private void TickGuards(Observation actor, float dt, Func<Vector3, Vector3, bool> visible)
+        private void TickGuards(Observation actor, float dt, Func<Vector3, Vector3, bool> visible, CostaCampaign.Progress progress)
         {
+            float cadencia = CostaCampaignConsequences.FatorCadenciaGuardas(node, progress);
             for (int i = 0; i < Data.guards.Length; i++)
             {
                 var guard = Data.guards[i];
@@ -798,7 +799,7 @@ namespace CostaLivre
                 if (delta.sqrMagnitude > 24f * 24f || visible?.Invoke(guard.position + Vector3.up * 1.3f,
                     actor.Position + Vector3.up * 1.1f) != true) { aim[i] = 0f; continue; }
                 aim[i] += dt;
-                if (aim[i] < 1.65f + .18f * i) continue;
+                if (aim[i] < (1.65f + .18f * i) * cadencia) continue;
                 aim[i] = 0f;
                 DamageTaken += 6;
                 DamageSource = guard.position + Vector3.up;

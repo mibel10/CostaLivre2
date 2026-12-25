@@ -397,6 +397,52 @@ static class Program
                 "Cap 9 não antecipa o nome de Bento antes do contato com Lia");
     }
 
+    static void TestarPolimentoClimax(Campaign campanha)
+    {
+        var cap13 = campanha.Current(new Campaign.Progress { node = "cl2_13" });
+        Check(cap13.edicaoEtapas == 3 &&
+            cap13.stages[1].anchor == "entrada_hospital" && cap13.stages[1].targetCount == 2 &&
+            cap13.stages[3].anchor == "enfermaria_hospital" && cap13.stages[3].targetCount == 2 &&
+            cap13.stages[5].escoltarTestemunha,
+            "Cap 13 reduz ondas do hospital e mantém escolta da testemunha");
+
+        var vazia = new Campaign.Progress { node = "cl2_14" };
+        var parcial = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_03_equipe", "cl2_12_equipe" } };
+        var cheiaLia = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_03_equipe", "cl2_07_equipe", "cl2_09_equipe", "cl2_12_equipe", "cl2_14_equipe" } };
+        var comRuiEChefes = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_03_equipe", "cl2_07_equipe", "cl2_12_negocio", "cl2_14_negocio" } };
+
+        Check(CostaCampaignConsequences.AliadosNoMirante(vazia) == 0 &&
+            CostaCampaignConsequences.ResumoDoMirante(vazia).Contains("Ausentes"),
+            "Mirante vazio lista ausentes");
+        Check(CostaCampaignConsequences.AliadosNoMirante(parcial) == CostaCampaignConsequences.MiranteNando &&
+            CostaCampaignConsequences.ResumoDoMirante(parcial).Contains("Nando") &&
+            CostaCampaignConsequences.ResumoDoMirante(parcial).Contains("Lia"),
+            "Mirante parcial exclui Lia sem escuta e nomeia presentes/ausentes");
+
+        var cap15 = campanha.Current(new Campaign.Progress { node = "cl2_15" });
+        var pier = cap15.stages[2];
+        var portao = cap15.stages[4];
+        var fugaFinal = cap15.stages[6];
+        Check(CostaCampaignConsequences.GuardCount(cap15, pier, vazia) == 6 &&
+            CostaCampaignConsequences.GuardCount(cap15, pier, comRuiEChefes) == 5 &&
+            CostaCampaignConsequences.GuardCount(cap15, pier, cheiaLia) == 3,
+            "Apoios no píer reduzem guardas cumulativamente (Célia, Lia e Testemunhas)");
+        Check(CostaCampaignConsequences.FatorCadenciaGuardas(cap15, comRuiEChefes) == 1.25f &&
+            CostaCampaignConsequences.FatorCadenciaGuardas(cap15, vazia) == 1f,
+            "Nando desacelera tiros dos guardas no Grande Golpe");
+        Check(CostaCampaignConsequences.Wanted(cap15, portao, vazia) == 4 &&
+            CostaCampaignConsequences.Wanted(cap15, portao, comRuiEChefes) == 2 &&
+            CostaCampaignConsequences.Wanted(cap15, fugaFinal, comRuiEChefes) == 3,
+            "Rui e Chefes do Porto aliviam o portão preservando a perseguição final");
+        Check(CostaCampaignConsequences.ResumoApoioDoGolpe(vazia).Contains("Sem reforços") &&
+            CostaCampaignConsequences.ResumoApoioDoGolpe(cheiaLia).Contains("Testemunhas") &&
+            CostaCampaignConsequences.ResumoApoioDoGolpe(comRuiEChefes).Contains("Chefes do porto"),
+            "Resumo de apoio do golpe reflete cada escolha");
+        Check(cap15.stages[2].anchor == "porto" &&
+            CostaCampaignConsequences.GuardCount(cap15, new Campaign.Stage { type = Campaign.StageType.CombatEliminate, targetCount = 1 }, cheiaLia) == 2,
+            "Piso mínimo de guardas no píer é preservado");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -409,6 +455,7 @@ static class Program
         TestarElenco(liberdade);
         TestarPolimentoAto1(liberdade);
         TestarPolimentoMeio(liberdade);
+        TestarPolimentoClimax(liberdade);
         TestarFechamento(liberdade);
         TestarFurtividadeDoHotel(liberdade);
         TestarResgateAntecipado(liberdade);

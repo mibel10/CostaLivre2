@@ -63,6 +63,10 @@ namespace CostaLivre
         private GameObject scene;
         private HarborCharacter worldContact;
         private HarborCharacter liaAguardando, ruiAguardando;
+        private readonly List<HarborCharacter> aliadosEmCena = new(4);
+        private int mascaraAliadosEmCena = -1;
+        private string cenaAliadosNo;
+        private int cachedEscortFaixa = -1;
         private int resgatado;
         internal int PessoaResgatada => nodeId == "cl2_12" ? resgatado : 0;
         private Transform ultimoCarroAlegorico;
@@ -548,6 +552,28 @@ namespace CostaLivre
             if (!complete && CostaCampaignExecution.EtapaDeResgate(node.id, clampedStage))
                 return resgatado == 0 ? L("One seat left. Approach Lia or Rui", "Uma vaga no carro. Vá até Lia ou Rui") :
                     resgatado == 1 ? L("Get Lia to the square", "Leve Lia até a praça") : L("Get Rui to the square", "Leve Rui até a praça");
+            if (!complete && currentStage?.escoltarTestemunha == true && testemunha?.Root != null)
+            {
+                float dist2 = (posicaoDaEscolha - testemunha.Root.position).sqrMagnitude;
+                int faixa = dist2 > 30f * 30f ? 2 : dist2 > 12f * 12f ? 1 : 0;
+                int restante = currentStage.timeLimit > 0f ? Mathf.CeilToInt(Mathf.Max(0f, currentStage.timeLimit - elapsed)) : -1;
+                if (cachedEscortStatus == null || cachedEscortNode != node.id || cachedEscortStage != clampedStage ||
+                    cachedEscortSeconds != restante || cachedEscortFaixa != faixa || cachedEscortPortuguese != pt)
+                {
+                    cachedEscortNode = node.id;
+                    cachedEscortStage = clampedStage;
+                    cachedEscortSeconds = restante;
+                    cachedEscortFaixa = faixa;
+                    cachedEscortPortuguese = pt;
+                    string texto = faixa == 2
+                        ? L("Go back for the witness — she stopped far behind", "Volte buscar a testemunha — ela parou longe")
+                        : faixa == 1
+                            ? L("Slow down · the witness fell behind", "Reduza o passo · a testemunha ficou para trás")
+                            : L("Escort the witness to the hospital exit", "Acompanhe a testemunha até a saída do hospital");
+                    cachedEscortStatus = restante >= 0 ? $"{restante}s · {texto}" : texto;
+                }
+                return cachedEscortStatus;
+            }
             if (!complete && CostaCampaignExecution.ConclusaoLimpaDaFuga(node, currentStage) && alertaNaCampanha > 0)
                 return node.id switch
                 {
@@ -788,6 +814,8 @@ namespace CostaLivre
                         MostrarSegundoPortao(combate, patamar);
                     else segundoPortaoMare?.Set(null);
                     if (etapa.anchor == "cais_calado") ApresentarMensageiro(player);
+                    if (state.node == "cl2_14" && state.stage >= 5) ApresentarAliadosNoMirante(player);
+                    else if (state.node == "cl2_15" && state.stage == 2) ApresentarApoioNoPier(player);
                     if (nodeId == Current?.id) AtualizarFalasEmTransito(Current, etapa, player, delta);
                     if (state.node == CostaCampaignDefinition.MareDeTinta &&
                         CostaCampaign.StagePoint(Current, etapa, out var pista))
@@ -1010,6 +1038,8 @@ namespace CostaLivre
             if ((stage.type == CostaCampaign.StageType.WorldContact || !string.IsNullOrEmpty(stage.protegido)) && stage.type != CostaCampaign.StageType.KeyChoice &&
                 (player - anchor).sqrMagnitude <= 68f * 68f)
                 ApresentarContato(stage, anchor, player);
+            if (node.id == "cl2_14" && stageIndex >= 5) ApresentarAliadosNoMirante(player);
+            else if (node.id == "cl2_15" && stageIndex == 2) ApresentarApoioNoPier(player);
             AtualizarFalasEmTransito(node, stage, player, delta);
             switch (stage.type)
             {
@@ -1666,6 +1696,24 @@ namespace CostaLivre
                         "Pista · Gravação: o chiado de rádio do cais no fundo não é da oficina — a voz veio do balcão de despacho. Leve à Lia."),
                     _ => null
                 },
+                "cl2_13" => (etapaAnterior, proxima) switch
+                {
+                    (4, _) => L("Witness found! Keep a steady pace near her until the hospital exit.",
+                        "Testemunha localizada! Mantenha o ritmo perto dela até a saída do hospital."),
+                    (5, _) => L("Witness is out! Grab the car and cross the district line to draw the patrols.",
+                        "Testemunha fora do hospital! Pegue o carro e cruze a divisa para atrair as patrulhas."),
+                    _ => null
+                },
+                "cl2_14" => etapaAnterior == 5 ? CostaCampaignConsequences.ResumoDoMirante(prog) : null,
+                "cl2_15" => (etapaAnterior, proxima) switch
+                {
+                    (1, _) => CostaCampaignConsequences.ResumoApoioDoGolpe(prog),
+                    (4, _) => L("Duda: Waterfront checkpoint cleared! Get the evidence to the marina.",
+                        "Duda: Portão da orla rompido! Leve as provas até a marina."),
+                    (5, _) => L("Duda: Full lockdown on the waterfront — this is the decisive chase! Lose every patrol with the evidence!",
+                        "Duda: Cerco fechado na orla — esta é a fuga decisiva! Despiste todas as viaturas com as provas!"),
+                    _ => null
+                },
                 _ => null
             };
             if (string.IsNullOrEmpty(aviso)) return false;
@@ -1918,7 +1966,8 @@ namespace CostaLivre
                 if (toward.sqrMagnitude > .001f)
                     enemy.rotation = Quaternion.LookRotation(toward);
                 guard.AimTime += delta;
-                float demora = guard.AimInterval * (taticaSolo ? 1.66f - .08f * nivel : 1f);
+                float demora = guard.AimInterval * (taticaSolo ? 1.66f - .08f * nivel : 1f) *
+                    CostaCampaignConsequences.FatorCadenciaGuardas(Current, progress?.Invoke());
                 if (guard.AimTime < demora)
                     continue;
                 guard.AimTime = 0f;
@@ -2148,6 +2197,7 @@ namespace CostaLivre
             worldContact = null;
             ultimoCarroAlegorico = null;
             RetirarEscolhaDoResgate();
+            LiberarAliadosEmCena();
             foreach (Guard guard in guards)
                 if (guard.Character != null)
                     guard.Character.Release();
@@ -2175,6 +2225,104 @@ namespace CostaLivre
             liaAguardando?.Release();
             ruiAguardando?.Release();
             liaAguardando = ruiAguardando = null;
+        }
+
+        private void LiberarAliadosEmCena()
+        {
+            foreach (var aliado in aliadosEmCena)
+                aliado?.Release();
+            aliadosEmCena.Clear();
+            mascaraAliadosEmCena = -1;
+            cenaAliadosNo = null;
+        }
+
+        private static readonly Vector3[] ArcoDoMirante =
+        {
+            new(-2.4f, 0f, 1.4f), new(2.4f, 0f, 1.4f),
+            new(-3.2f, 0f, -1.2f), new(3.2f, 0f, -1.2f)
+        };
+
+        private static readonly Vector3[] ApoioDoPier =
+        {
+            new(-2.6f, 0f, -2.2f), new(2.6f, 0f, -2.2f)
+        };
+
+        private static readonly (int Bit, string Nome)[] OrdemAliados =
+        {
+            (CostaCampaignConsequences.MiranteCelia, "Célia"),
+            (CostaCampaignConsequences.MiranteLia, "Lia"),
+            (CostaCampaignConsequences.MiranteNando, "Nando"),
+            (CostaCampaignConsequences.MiranteRui, "Rui")
+        };
+
+        private void ApresentarAliadosNoMirante(Vector3 jogador)
+        {
+            if (!CostaCampaign.TryPoint("mirante", out var mirante) || !CostaJobs.Near(jogador, mirante, 68f)) return;
+            int presentes = CostaCampaignConsequences.AliadosNoMirante(progress?.Invoke());
+            if (cenaAliadosNo != "cl2_14" || mascaraAliadosEmCena != presentes)
+            {
+                LiberarAliadosEmCena();
+                cenaAliadosNo = "cl2_14";
+                mascaraAliadosEmCena = presentes;
+                if (scene == null)
+                {
+                    scene = new GameObject("Mirante · Equipe");
+                    scene.transform.SetParent(root, false);
+                }
+                int slot = 0;
+                foreach (var (bit, nome) in OrdemAliados)
+                {
+                    if ((presentes & bit) == 0 || slot >= ArcoDoMirante.Length) continue;
+                    Vector3 candidato = mirante + ArcoDoMirante[slot++];
+                    Vector3 ponto = PisoDoContato(candidato) ?? Walkable(candidato);
+                    var corpo = art.CriarAliadoDaCampanha(nome, scene.transform, ponto);
+                    corpo?.Animate(HarborCharacter.Motion.Idle);
+                    if (corpo != null) aliadosEmCena.Add(corpo);
+                }
+            }
+            VirarAliadosPara(jogador);
+        }
+
+        private void ApresentarApoioNoPier(Vector3 jogador)
+        {
+            Vector3 baseApoio = CostaCampaign.EntradaPorto;
+            if (!CostaJobs.Near(jogador, baseApoio, 80f)) return;
+            int presentes = CostaCampaignConsequences.AliadosNoMirante(progress?.Invoke());
+            if (cenaAliadosNo != "cl2_15" || mascaraAliadosEmCena != presentes)
+            {
+                LiberarAliadosEmCena();
+                cenaAliadosNo = "cl2_15";
+                mascaraAliadosEmCena = presentes;
+                if (scene == null)
+                {
+                    scene = new GameObject("Píer · Apoio");
+                    scene.transform.SetParent(root, false);
+                }
+                int slot = 0;
+                foreach (var (bit, nome) in OrdemAliados)
+                {
+                    if ((presentes & bit) == 0 || slot >= ApoioDoPier.Length) continue;
+                    Vector3 candidato = baseApoio + ApoioDoPier[slot++];
+                    Vector3 ponto = PisoDoContato(candidato) ?? Walkable(candidato);
+                    var corpo = art.CriarAliadoDaCampanha(nome, scene.transform, ponto);
+                    corpo?.Animate(HarborCharacter.Motion.Idle);
+                    if (corpo != null) aliadosEmCena.Add(corpo);
+                }
+            }
+            VirarAliadosPara(jogador);
+        }
+
+        private void VirarAliadosPara(Vector3 jogador)
+        {
+            foreach (var aliado in aliadosEmCena)
+            {
+                if (aliado?.Root == null) continue;
+                Vector3 olhar = jogador - aliado.Root.position;
+                olhar.y = 0f;
+                if (olhar.sqrMagnitude > .04f)
+                    aliado.Root.rotation = Quaternion.RotateTowards(aliado.Root.rotation,
+                        Quaternion.LookRotation(olhar), 140f * Time.deltaTime);
+            }
         }
 
         private void ApresentarTestemunha(Vector3 destino)

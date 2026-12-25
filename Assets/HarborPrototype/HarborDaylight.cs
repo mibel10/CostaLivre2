@@ -294,7 +294,7 @@ namespace CostaLivre
                 float nightFactor = 1f - skyLight;
                 bool needsExposureLift = !volumetric;
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
-                float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
+                float direct = 1.78f * SmoothRange(0f, 0.50f, height) + 0.34f * moonlight * mobileLift;
                 sun.intensity = direct * CostaClimaVisual.TransmissaoSolarDasNuvens(weather.Clouds) + 3.0f * weather.Flash;
                 float forca = filtroDaRua == LightShadows.None ? 0f :
                     CostaLuzDaRua.Sombra(height, weather.Clouds, weather.Rain, sombraDaLua, filtroDaRua == LightShadows.Soft);
@@ -306,10 +306,10 @@ namespace CostaLivre
 
             float nightBoost = (!volumetric)
                 ? Mathf.Lerp(1f, 1.65f, 1f - skyLight) : 1f;
-            Color blueSky = Color.Lerp(new Color(.45f, .66f, .845f), new Color(.415f, .50f, .56f), weather.Clouds);
+            Color blueSky = Color.Lerp(new Color(.36f, .64f, .92f), new Color(.415f, .50f, .56f), weather.Clouds);
             Color horizon = Color.Lerp(new Color(.475f, .535f, .56f), new Color(.355f, .39f, .41f), weather.Clouds);
             Color warmHorizon = Color.Lerp(horizon, new Color(0.68f, 0.44f, 0.34f), sunset * (1 - weather.Clouds));
-            Color ceuDifuso = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
+            Color ceuDifuso = Color.Lerp(new Color(0.16f, 0.25f, 0.44f) * nightBoost,
                 Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight) * regionSky;
             Color horizonteDifuso = Color.Lerp(new Color(.171f, .198f, .25f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
             // Na aurora seca, um leve pêssego junto ao horizonte, sem luz ou passe adicional.
@@ -387,13 +387,13 @@ namespace CostaLivre
             if (corNevoaMemo.Mudou(haze)) Shader.SetGlobalColor(MistColor, haze);
             Global(Mist, new Vector4(volumetric ? 1 : 0, Mathf.Lerp(.00075f, .0045f, humidity),
                 CostaClimaVisual.QuedaVerticalDaNevoa(brumaRegional), 6f), ref nevoaMemo);
-            RenderSettings.reflectionIntensity = originalReflections *
-                CostaClimaVisual.Reflexo(skyLight, weather.Wet, weather.Clouds);
+            RenderSettings.reflectionIntensity = Mathf.Min(1.5f,
+                originalReflections * CostaClimaVisual.Reflexo(skyLight, weather.Wet, weather.Clouds) * 1.22f);
 
             if (skybox != null)
             {
-                Color tropicalZenith = Color.Lerp(new Color(0.15f, 0.46f, 0.84f), new Color(0.36f, 0.46f, 0.58f), weather.Clouds);
-                Color sunsetZenith = new Color(0.54f, 0.34f, 0.58f);
+                Color tropicalZenith = Color.Lerp(new Color(0.06f, 0.34f, 0.92f), new Color(0.36f, 0.46f, 0.58f), weather.Clouds);
+                Color sunsetZenith = new Color(0.46f, 0.22f, 0.68f);
                 Color zenith = Color.Lerp(new Color(0.08f, 0.14f, 0.30f),
                     Color.Lerp(tropicalZenith, sunsetZenith, sunset * (1 - weather.Clouds)), skyLight) * regionSky;
                 // Amanhecer em azul-rosa; o poente mantém a base violeta.
@@ -402,8 +402,8 @@ namespace CostaLivre
                 zenith = Color.Lerp(zenith, new Color(.075f, .25f, .34f), azul * .76f);
                 zenith = Color.Lerp(zenith, new Color(.108f, .208f, .425f) * regionSky, alvorada * .62f);
                 SetColor(SkyTint, zenith);
-                Color tropicalHorizon = Color.Lerp(new Color(0.68f, 0.86f, 0.92f), new Color(0.48f, 0.56f, 0.64f), weather.Clouds);
-                Color sunsetHorizon = new Color(0.98f, 0.58f, 0.38f);
+                Color tropicalHorizon = Color.Lerp(new Color(0.56f, 0.86f, 0.98f), new Color(0.48f, 0.56f, 0.64f), weather.Clouds);
+                Color sunsetHorizon = new Color(1.00f, 0.50f, 0.24f);
                 Color ceuNoHorizonte = Color.Lerp(new Color(0.08f, 0.12f, 0.22f),
                     Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, new Color(.97f, .72f, .59f) *
@@ -416,7 +416,7 @@ namespace CostaLivre
                 SetColor(SkyGround, ceuNoHorizonte);
                 SetColor(SunRadiance, solDaRua * CostaLuzDaRua.Radiancia(height, weather.Clouds, weather.Rain));
                 float cobertura = Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight));
-                float exposicao = Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds);
+                float exposicao = Mathf.Lerp(0.36f, 1.24f, skyLight) * Mathf.Lerp(1f, 0.76f, weather.Clouds);
                 if (skybox.HasProperty(CamadasDoCeu))
                 {
                     // Reentrada começa no perfil selecionado. Se o orçamento

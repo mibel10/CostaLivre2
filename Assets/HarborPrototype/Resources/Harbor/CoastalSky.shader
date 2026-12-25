@@ -103,7 +103,7 @@ Shader "CostaLivre/CoastalSky"
                 ceu *= lerp(float3(1,1,1), float3(.68,.95,1.07), ocaso * saturate(-cosSol) * limpo);
                 float disco = smoothstep(1 - _SunSize * _SunSize * .83, 1 - _SunSize * _SunSize * .42, a);
                 float halo = .16 * a8 * a4 + .08 * a4 * horizonte + .27 * a8 * a8 * a8 * a8;
-                ceu += _SunRadiance.rgb * (disco * 2.7 + halo * (1.0 + .7 * ocaso));
+                ceu += _SunRadiance.rgb * (disco * 3.1 + halo * (1.15 + .85 * ocaso));
                 UNITY_BRANCH if (luar > .001)
                 {
                     float lua = smoothstep(.99898, .99930, -cosSol);
@@ -211,7 +211,7 @@ Shader "CostaLivre/CoastalSky"
                     float prata = saturate(4.0 * densidade * (1.0 - densidade)) * a8 *
                         (1.0 - chuva) * (1.0 - .65 * ocaso) * (1.0 - luar);
                     float3 nuvem = base * lerp(float3(1,1,1), float3(.71,.78,.92), chuvaDensa * .56)
-                        + luz * (.58 + .79 * borda) + _SunRadiance.rgb * float3(.035,.055,.075) * prata;
+                        + luz * (.66 + .88 * borda) + _SunRadiance.rgb * float3(.048,.072,.095) * prata;
                     float opacidade = densidade * lerp(.81, .995, _CloudCover);
                     ceu = lerp(ceu, nuvem, opacidade * smoothstep(.008,.125,altitude));
                     }

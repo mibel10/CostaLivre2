@@ -103,14 +103,14 @@ Shader "CostaLivre/CoastalWater"
                 half baixio = (half)(1 - smoothstep(.85, 8.2, distanciaDaAreia));
                 half plataforma = (half)(1 - smoothstep(5.2, 28.0, distanciaDaAreia));
                 half3 azul = lerp(_Deep.rgb, half3(.074h,.211h,.305h), temporal * .56h);
-                half3 plataformaAzul = lerp(azul, half3(.06h,.45h,.40h), .7h * plataforma);
+                half3 plataformaAzul = lerp(azul, half3(.03h,.54h,.52h), .74h * plataforma);
                 half3 raso = lerp(_Shallow.rgb, half3(.13h,.485h,.525h), temporal * .5h);
                 half3 cor = lerp(plataformaAzul, raso, baixio);
                 // A faixa de transição recebe a claridade turquesa do baixio
                 // em dia limpo, sem clarear todo o mar profundo nem a areia seca.
                 half transluz = baixio * (1.0h - baixio) * saturate(_Daylight) *
                     (1.0h - saturate(temporal));
-                cor += half3(.035h,.14h,.12h) * transluz;
+                cor += half3(.04h,.20h,.18h) * transluz;
                 return cor * matiz;
             }
 
@@ -206,8 +206,8 @@ Shader "CostaLivre/CoastalWater"
                 // o mesmo ponto de brilho de mar calmo. Mesmas duas lobas e
                 // mesma intensidade no centro, sem mais amostras do céu.
                 half dispersao = (half)saturate(_Coast.y) * .28h;
-                half sparkle = (0.32h + dispersao) * pow(alignment, 32.0h) +
-                    (0.52h - dispersao) * pow(alignment, 110.0h);
+                half sparkle = (0.40h + dispersao) * pow(alignment, 30.0h) +
+                    (0.68h - dispersao) * pow(alignment, 100.0h);
                 half tint = 0.92h + 0.10h * sin(dot(waterPosition, float2(0.44, -0.23)) + time * 0.35);
                 float z = waterPosition.y;
                 float costa = lerp(78.0, 25.0, 1.0 - smoothstep(20.0, 26.0, z));
@@ -304,11 +304,11 @@ Shader "CostaLivre/CoastalWater"
                 // O céu já inclui a exposição noturna. Não atenuá-lo duas vezes.
                 // Creme no sol, branca/fria quando a chuva encontra a espuma.
                 half3 espumaDoMar = half3(0.96h - 0.16h * (half)_Coast.y, 0.96h, 0.95h) * (half)(espuma * (0.29h + _Coast.y * 0.46h));
-                half3 color = lerp(waterBase * luz, CeuNaAgua((half3)refletido, luz), fresnel * 0.82h)
+                half3 color = lerp(waterBase * luz, CeuNaAgua((half3)refletido, luz), fresnel * 0.88h)
                     + (sun.color * sparkle + espumaDoMar) * luz;
                 UNITY_BRANCH if (_CostaLuaNoMar.w > .006)
                     color += half3(.43h,.68h,.98h) * CostaTrilhaDaLua(refletido, view, slope, fresnel) * .67h;
-                color += half3(0.30h, 0.16h, 0.055h) * (orla * faixa * _Coast.w *
+                color += half3(0.42h, 0.22h, 0.08h) * (orla * faixa * _Coast.w *
                     (0.28h + fresnel * 0.62h) * (1.0h - _Coast.y * 0.40h));
                 #if defined(COSTA_AGUA_PROFUNDIDADE)
                 UNITY_BRANCH if (temFundo && coluna < 3.5)

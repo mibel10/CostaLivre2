@@ -46,7 +46,7 @@ Shader "CostaLivre/LetreiroNoturno"
                 // Esmalte inclinado: topo mais claro, base em sombra mesmo de dia.
                 half3 metal = _BaseColor.rgb * lerp(.78h, .30h, night) * (.79h + .21h * centro + .08h * eixo.y);
                 // Um painel opaco, sem halo transparente, luz real ou animação intermitente.
-                half3 luz = _CostaLuzLetreiro.rgb * night * (.11h * centro + .57h * tubo);
+                half3 luz = _CostaLuzLetreiro.rgb * night * (.16h * centro + .88h * tubo);
                 return half4(MixFog(metal + luz, i.neblina), 1);
             }
             ENDHLSL

@@ -67,6 +67,9 @@ namespace CostaLivre
         private int cachedDirtyCash = -1;
         private bool cachedDirtyPt;
         private string cachedDirtyText;
+        private string cachedDespachoTexto;
+        private bool cachedDespachoPt;
+        private string cachedDespachoRotulo;
         private int bannerTimer = int.MinValue;
         internal static readonly Color Foam = new(.38f, .94f, .8f);
         private string timerChipText;
@@ -313,7 +316,8 @@ namespace CostaLivre
             FaseProcura faseDaBusca = FaseProcura.Nenhuma,
             CostaPerseguicaoCinema.Tom beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum,
             bool avisoUrgente = false,
-            float velocidadeVeiculo = 0f)
+            float velocidadeVeiculo = 0f,
+            string despachoPolicial = null)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -434,6 +438,26 @@ namespace CostaLivre
             }
             else
                 lastWantedLevel = 0;
+            if (!string.IsNullOrEmpty(despachoPolicial) && mode != Mode.Minimal && !aiming && !avisoUrgente)
+            {
+                float hDesp = layout.Xbox ? 36f : 30f;
+                float wDesp = layout.Android ? statusMaxW : Mathf.Max(statusMaxW, 240f);
+                float xDesp = layout.Android ? statusX : width - wDesp - 18f;
+                Color fundoDesp = CostaTvSettings.ContrasteNaTv ? Color.black : Panel;
+                Color acentoDesp = wantedLevel >= 4 ? Danger : new Color(.35f, .72f, .98f);
+                Rect rDesp = new(xDesp, statusY, wDesp, hDesp);
+                Box(rDesp, fundoDesp);
+                Box(new Rect(rDesp.x + 2f, rDesp.y + 4f, 3f, rDesp.height - 8f), acentoDesp);
+                if (!ReferenceEquals(cachedDespachoTexto, despachoPolicial) || cachedDespachoPt != Portuguese)
+                {
+                    cachedDespachoTexto = despachoPolicial;
+                    cachedDespachoPt = Portuguese;
+                    cachedDespachoRotulo = L("DISPATCH · ", "RÁDIO PM · ") + despachoPolicial;
+                }
+                Label(new Rect(rDesp.x + 9f, rDesp.y + 2f, rDesp.width - 13f, rDesp.height - 4f),
+                    cachedDespachoRotulo, textoComQuebra ?? small, CostaTvSettings.ContrasteNaTv ? Color.white : Paper);
+                statusY += hDesp + 5f;
+            }
             float fimObjetivo = 0f;
             float faixaToque = layout.Android
                 ? Mathf.Min(height - 24f, arrest > 0 ? 176f : CostaHudLayout.FaixaAndroid - 6f) : height;

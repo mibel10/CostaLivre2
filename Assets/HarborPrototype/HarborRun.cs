@@ -2317,6 +2317,7 @@ namespace CostaLivre
             Destroy(controls);
             arsenal?.Dispose();
             radio?.Dispose();
+            score?.Release();
             urbanAudio?.Release();
             effects?.Release();
             bagPanel?.Release();
@@ -3298,8 +3299,30 @@ namespace CostaLivre
             arsenal.ReloadSpeed = HasSoloPerk(CostaProgression.Perk.FastHands) ? 1.3f : 1f;
             if (audioDirector == null)
                 audioDirector = gameObject.AddComponent<CostaAudioDirector>();
-            audioDirector.Tick(heat,
-                session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma);
+            FaseProcura faseAtual = session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma;
+            if (!session.Online)
+            {
+                CategoriaVeiculoDespacho catDesp = car != null
+                    ? CostaPoliceSystem.CategoriaDeEstilo(car.VisualStyle)
+                    : CategoriaVeiculoDespacho.APe;
+                bool armadoDesp = arsenal?.Armed == true;
+                bool permitirSomDesp = !inMenu && !pausedForFocus && !aplicativoSuspenso && overlay == FieldOverlay.None;
+                bool presoOuMortoDesp = deathScreen.BlocksGameplay || state == RunState.Caught || prisao?.Ativa == true;
+                audioDirector.TickDespachoSolo(
+                    heat,
+                    faseAtual,
+                    RegiaoParaDespacho(player.transform.position),
+                    catDesp,
+                    armadoDesp,
+                    policeSystem?.SwatAtiva == true,
+                    policeSystem?.HelicopteroAtivo == true,
+                    permitirSomDesp,
+                    presoOuMortoDesp);
+            }
+            else
+            {
+                audioDirector.Tick(heat, faseAtual);
+            }
             achievements.OnCash(CurrentCash);
             achievements.OnWanted(heat, session.Online ? CostaSession.MaxWanted : PerfilProcurado.MaxSolo);
             if (CampanhaAtual?.Current(CampaignProgress)?.ending > 0)
@@ -3669,9 +3692,12 @@ namespace CostaLivre
                         CostaCampaign.TryPoint("praia", out var praiaDoEpilogo) &&
                         CostaJobs.Near(car.Root.position, praiaDoEpilogo, 85f)
                         ? CostaCampaignConsequences.FinalConfirmado(jobs?.Account?.campaign) : null;
+                    string setorRadio = car != null
+                        ? CostaDespachoPolicial.NomeRegiao(RegiaoParaDespacho(car.Root.position), Portuguese)
+                        : null;
                     radio?.Tick(car != null, session.Online ? session.Local.wantedLevel : wantedLevel,
                         worldWeather.Rain > 0.6f, 0,
-                        noticiaSolo && desvio, presenciou, desfechoNaOrla);
+                        noticiaSolo && desvio, presenciou, desfechoNaOrla, setorRadio);
                     if (!session.Online && !CenaLocalIsolada)
                     {
                         if (witnessPhone.Tick(Time.deltaTime, player.transform.position,
@@ -5144,6 +5170,7 @@ namespace CostaLivre
         internal void ExibirCartaoMissaoConcluida(string titulo, string subtitulo)
         {
             cartaoMissao.Exibir(titulo, subtitulo);
+            score?.DispararStinger(TipoStingerMusical.MissaoConcluida);
         }
 
         private void FecharPainelAtual()
@@ -6017,7 +6044,30 @@ namespace CostaLivre
             bool gameplay = !quiet && !aplicativoSuspenso;
             bool radioEmUso = gameplay && Application.isFocused && !closeShot && car != null &&
                 football == null && minigames?.BlocksWorld != true;
-            radio?.AjustarVolume(radioEmUso ? ganhoDeFundo : 0f);
+            FaseProcura faseTrilha = online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma;
+            bool furtivoTrilha = car == null && (crouching || posturaTatica.Estado == EstadoPosturaTatica.DeitadoProne ||
+                !online && stealthHeist?.ContextoDeEntrada == true);
+            bool combateTrilha = encounter?.Combat == true || score.CombatBlend > 0.15f;
+            bool assaltoTrilha = UsandoPlanoSolo || empireSystem?.ActiveRaidScheme >= 0;
+            bool velocidadeTrilha = (car != null && car.Speed >= 37.5f) || RachaEmCurso || CorridaCriada23Ativa;
+            bool trilhaAtiva = TrilhaDinamicaAtiva();
+            bool radioTocando = radioEmUso && radio?.Station > 0;
+            score.AtualizarDinamica(
+                new EntradaTrilhaDinamica(
+                    trilhaAtiva,
+                    gameplay && !fala && football == null && minigames?.BlocksWorld != true,
+                    furtivoTrilha,
+                    heat,
+                    faseTrilha,
+                    combateTrilha,
+                    assaltoTrilha,
+                    velocidadeTrilha,
+                    radioTocando,
+                    deathScreen.BlocksGameplay || state == RunState.Caught,
+                    Application.isMobilePlatform,
+                    Time.unscaledDeltaTime),
+                CostaAudioMix.GanhoLocalDaMusica);
+            radio?.AjustarVolume(radioEmUso ? ganhoDeFundo : 0f, score.FatorAbafamentoRadio);
             score.Update(CostaAudioMix.GanhoLocalDaMusica,
                 inMenu && !pauseMenu && !worldLoading && !aplicativoSuspenso && !pausedForFocus && Application.isFocused,
                 gameplay, encounter?.Combat == true);
@@ -6113,6 +6163,7 @@ namespace CostaLivre
         private void SilenciarAmbiencia()
         {
             radio?.AjustarVolume(0f);
+            score?.PausarStems();
             policeSystem?.DefinirSirenesSuspensas(true);
             effects?.PararVeiculo();
             sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false, false);
@@ -9120,7 +9171,8 @@ namespace CostaLivre
                 session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma,
                 overlay == FieldOverlay.None && !inMenu && !pausedForFocus && !photoActive ? batidaDaHistoria.Visivel : default,
                 avisoUrgente: car?.FuelBurning == true||perigoVizinho,
-                velocidadeVeiculo: car != null ? Mathf.Abs(car.SignedSpeed) : 0f);
+                velocidadeVeiculo: car != null ? Mathf.Abs(car.SignedSpeed) : 0f,
+                despachoPolicial: audioDirector?.TextoDespachoAtual);
             if (!duoSystem.WheelOpen)
             {
                 Rect segura = SafeAreaFitter.AreaDaTela;
@@ -9182,6 +9234,26 @@ namespace CostaLivre
         private int segundosDeBusca = -1;
         private bool idiomaDaBusca, saqueNoAvisoDaBusca;
         private string avisoDaBusca = "";
+
+        private float proximaLeituraTrilha = -1f;
+        private bool trilhaDinamicaCache = true;
+        private bool TrilhaDinamicaAtiva()
+        {
+            if (Time.unscaledTime >= proximaLeituraTrilha)
+            {
+                proximaLeituraTrilha = Time.unscaledTime + 0.5f;
+                trilhaDinamicaCache = CostaPreferencias.GetInt("CostaTrilhaDinamica", 1) != 0;
+            }
+            return trilhaDinamicaCache;
+        }
+
+        private static int RegiaoParaDespacho(Vector3 pos)
+        {
+            Vector2 plano = new(pos.x, pos.z);
+            if (CostaArquipelago.Ilha.Contains(plano) || CostaArquipelago.Passarela.Contains(plano))
+                return 5;
+            return CostaCity.RegionAt(pos);
+        }
 
         private string AvisoDaProcuraOnline()
         {

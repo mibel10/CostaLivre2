@@ -71,11 +71,12 @@ namespace CostaLivre
             AjustarVolume(0f);
         }
 
-        internal void AjustarVolume(float ganhoDeFundo)
+        internal void AjustarVolume(float ganhoDeFundo, float fatorTrilha = 1f)
         {
             // A fonte procedural fica fora do mixer, como o rádio do frete.
             const CostaAudioMix.Canal canal = CostaAudioMix.Canal.Radio;
-            float volume = .22f * CostaAudioMix.ComFoco(canal, CostaAudioMix.Nivel(canal), ganhoDeFundo);
+            float volume = .22f * CostaAudioMix.ComFoco(canal, CostaAudioMix.Nivel(canal), ganhoDeFundo)
+                * Mathf.Clamp01(fatorTrilha);
             if (source.volume != volume) source.volume = volume;
             bool eraAudivel = audivel;
             audivel = volume > .0001f && CostaAudioMix.Nivel(CostaAudioMix.Canal.Geral) > .0001f;
@@ -134,7 +135,7 @@ namespace CostaLivre
         }
 
         internal void Tick(bool inVehicle, int wantedLevel, bool storming, int viralFame,
-            bool desvio, bool presenciou, string desfechoNaOrla = null)
+            bool desvio, bool presenciou, string desfechoNaOrla = null, string setorAtual = null)
         {
             if (desvioAte > 0f || presenciou)
                 desvioAte = ValidadeDoAviso(Time.time, desvioAte, inVehicle, Station, desvio, presenciou);
@@ -158,7 +159,7 @@ namespace CostaLivre
             {
                 nextNewsAt = Time.unscaledTime + 14f;
                 if (Station == 4 || wantedLevel >= 2 || storming || viralFame >= 50)
-                    CurrentTicker = BuildLiveBulletin(wantedLevel, storming, viralFame);
+                    CurrentTicker = BuildLiveBulletin(wantedLevel, storming, viralFame, setorAtual);
                 else
                     CurrentTicker = StationNames[Station];
             }
@@ -181,12 +182,13 @@ namespace CostaLivre
             _ => ""
         };
 
-        internal static string BuildLiveBulletin(int wantedLevel, bool storming, int viralFame)
+        internal static string BuildLiveBulletin(int wantedLevel, bool storming, int viralFame, string setor = null)
         {
+            string local = string.IsNullOrWhiteSpace(setor) ? "Santa Luz" : setor;
             if (wantedLevel >= 3)
-                return L("NEWS: Police search in Santa Luz.", "PLANTÃO: Buscas policiais em Santa Luz.");
+                return L($"NEWS: Police search in {local}.", $"PLANTÃO: Buscas policiais em {local}.");
             if (storming)
-                return L("NEWS: Heavy rain in Santa Luz.", "PLANTÃO: Chuva forte em Santa Luz.");
+                return L($"NEWS: Heavy rain in {local}.", $"PLANTÃO: Chuva forte em {local}.");
             return StationNames[4];
         }
 

@@ -1354,6 +1354,23 @@ namespace CostaLivre
             };
         }
 
+        internal bool HelicopteroAtivo => helicopter != null && helicopter.gameObject.activeSelf;
+
+        internal static CategoriaVeiculoDespacho CategoriaDeEstilo(CostaVehicle.Style style) => style switch
+        {
+            CostaVehicle.Style.Compact or CostaVehicle.Style.Brasa or CostaVehicle.Style.Lince => CategoriaVeiculoDespacho.Compacto,
+            CostaVehicle.Style.Executive => CategoriaVeiculoDespacho.Seda,
+            CostaVehicle.Style.Super or CostaVehicle.Style.Track or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or
+                CostaVehicle.Style.Arraia or CostaVehicle.Style.Vento or CostaVehicle.Style.Furia or
+                CostaVehicle.Style.Corvo or CostaVehicle.Style.Falcao => CategoriaVeiculoDespacho.Esportivo,
+            CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser or CostaVehicle.Style.Flecha => CategoriaVeiculoDespacho.Moto,
+            CostaVehicle.Style.Caminhao or CostaVehicle.Style.Guincho => CategoriaVeiculoDespacho.Caminhao,
+            CostaVehicle.Style.Ambulancia => CategoriaVeiculoDespacho.Ambulancia,
+            CostaVehicle.Style.Kombi or CostaVehicle.Style.Samba or CostaVehicle.Style.Vila => CategoriaVeiculoDespacho.Utilitario,
+            CostaVehicle.Style.Duna or CostaVehicle.Style.Serra => CategoriaVeiculoDespacho.Suv4x4,
+            _ => CategoriaVeiculoDespacho.Seda
+        };
+
         private static string Descricao(CostaVehicle vehicle)
         {
             if (vehicle == null)

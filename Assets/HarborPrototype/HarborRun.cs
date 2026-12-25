@@ -135,6 +135,9 @@ namespace CostaLivre
         private Vector3 soloDrivenPosition;
         private float soloDrivenYaw;
         private bool pausedForFocus;
+        private CostaDesconexaoControle desconexaoControle;
+        private float escalaAntesDesconexao = 1f;
+        private GUIStyle estiloDesconexao;
         private bool wasPolice;
         private bool crouching;
         private bool walking;
@@ -2545,6 +2548,20 @@ namespace CostaLivre
             padBindings.SetDevice(null);
             haptics.Stop();
             ClearFootInput();
+            if (secondPlayer == null && (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox || IsSinglePlayer) &&
+                worldReady && enteredRun && !inMenu && overlay == FieldOverlay.None && !photoActive &&
+                cinematics?.Active != true && !deathScreen.BlocksGameplay && !FalhaDaCampanhaAtiva &&
+                football == null && minigames?.BlocksWorld != true && state is not (RunState.Delivered or RunState.Caught))
+            {
+                desconexaoControle.AoDesconectar(session?.Online == true);
+                if (desconexaoControle.PausaAutomatica)
+                {
+                    escalaAntesDesconexao = Time.timeScale > 0f ? Time.timeScale : 1f;
+                    Time.timeScale = 0f;
+                    SilenciarAmbiencia();
+                }
+                return;
+            }
             if (secondPlayer == null)
                 PauseForInterruption();
         }
@@ -3505,6 +3522,39 @@ namespace CostaLivre
             {
                 AtualizarFalhaDaCampanha();
                 return;
+            }
+            if (desconexaoControle.Ativo)
+            {
+                Gamepad reconectado = CostaUi.PadValido(Gamepad.current) ? Gamepad.current : null;
+                if (reconectado == null)
+                {
+                    foreach (Gamepad g in Gamepad.all)
+                        if (CostaUi.PadValido(g)) { reconectado = g; break; }
+                }
+                bool neutro = false;
+                bool confirmou = false;
+                if (reconectado != null)
+                {
+                    bool botoes = reconectado.buttonSouth.isPressed || reconectado.buttonEast.isPressed ||
+                        reconectado.buttonWest.isPressed || reconectado.buttonNorth.isPressed ||
+                        reconectado.leftShoulder.isPressed || reconectado.rightShoulder.isPressed ||
+                        reconectado.startButton.isPressed || reconectado.selectButton.isPressed;
+                    bool gatilhos = reconectado.leftTrigger.ReadValue() > 0.1f || reconectado.rightTrigger.ReadValue() > 0.1f;
+                    neutro = CostaControlesHud.ControleNeutro(botoes, gatilhos,
+                        reconectado.leftStick.ReadValue().sqrMagnitude, reconectado.rightStick.ReadValue().sqrMagnitude);
+                    confirmou = reconectado.buttonSouth.wasPressedThisFrame;
+                }
+                bool estavaPausado = desconexaoControle.PausaAutomatica;
+                if (desconexaoControle.AtualizarReconexao(reconectado != null, neutro, confirmou, session?.Online == true))
+                {
+                    if (reconectado != null) SelecionarControleParaDicas(reconectado);
+                    if (estavaPausado && !inMenu && overlay == FieldOverlay.None && !pausedForFocus)
+                        Time.timeScale = escalaAntesDesconexao;
+                }
+                else if (desconexaoControle.PausaAutomatica)
+                {
+                    return;
+                }
             }
             if (XboxDevMode && blockingWorldLoad)
                 return;
@@ -6052,7 +6102,7 @@ namespace CostaLivre
             bool combateTrilha = encounter?.Combat == true || score.CombatBlend > 0.15f;
             bool assaltoTrilha = UsandoPlanoSolo || empireSystem?.ActiveRaidScheme >= 0;
             bool velocidadeTrilha = (car != null && car.Speed >= 37.5f) || RachaEmCurso || CorridaCriada23Ativa;
-            bool trilhaAtiva = TrilhaDinamicaAtiva();
+            bool trilhaAtiva = menu.TrilhaDinamica;
             bool radioTocando = radioEmUso && radio?.Station > 0;
             score.AtualizarDinamica(
                 new EntradaTrilhaDinamica(
@@ -6134,6 +6184,7 @@ namespace CostaLivre
                 && state != RunState.Caught && state != RunState.Delivered;
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
             float alturaOuvido = car != null ? 1.28f : crouching ? .96f : 1.55f;
+            effects?.DefinirAudioEspacialReduzido(menu.MemoriaPressionada || secondCamera != null);
             effects.UpdateWorldAudio((!inMenu || pauseMenu) && !pausedForFocus, listenerArea + Vector3.up * alturaOuvido);
             CostaVehicle veiculoSonoro = driving && !aplicativoSuspenso && !worldLoading ? car : null;
             if(driving&&!aplicativoSuspenso&&!worldLoading&&EstouNaLancha)
@@ -8322,6 +8373,12 @@ namespace CostaLivre
         {
             if (DesenharTransicaoDaCena())
                 return;
+            if (desconexaoControle.Ativo)
+            {
+                DesenharAvisoDesconexaoControle();
+                if (desconexaoControle.PausaAutomatica)
+                    return;
+            }
             DesenharHudGta6();
             if (TransicaoDaSala)
             {
@@ -9238,16 +9295,64 @@ namespace CostaLivre
         private bool idiomaDaBusca, saqueNoAvisoDaBusca;
         private string avisoDaBusca = "";
 
-        private float proximaLeituraTrilha = -1f;
-        private bool trilhaDinamicaCache = true;
-        private bool TrilhaDinamicaAtiva()
+        private void DesenharAvisoDesconexaoControle()
         {
-            if (Time.unscaledTime >= proximaLeituraTrilha)
+            if (Event.current.type != EventType.Repaint) return;
+            estiloDesconexao ??= new GUIStyle(GUI.skin.label)
             {
-                proximaLeituraTrilha = Time.unscaledTime + 0.5f;
-                trilhaDinamicaCache = CostaPreferencias.GetInt("CostaTrilhaDinamica", 1) != 0;
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                fontStyle = FontStyle.Bold,
+                fontSize = 18
+            };
+            Rect tela = SafeAreaFitter.AreaDaTela;
+            float cx = tela.center.x;
+            float topY = Screen.height - tela.yMax;
+            if (desconexaoControle.PausaAutomatica)
+            {
+                Color oldCol = GUI.color;
+                GUI.color = new Color(0f, 0f, 0f, 0.72f);
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+                float w = Mathf.Min(560f, tela.width * 0.86f);
+                float h = 152f;
+                Rect card = new(cx - w * 0.5f, topY + tela.height * 0.5f - h * 0.5f, w, h);
+                GUI.color = CostaTvSettings.ContrasteNaTv ? Color.black : new Color(0.05f, 0.09f, 0.14f, 0.96f);
+                GUI.DrawTexture(card, Texture2D.whiteTexture);
+                GUI.color = new Color(0.95f, 0.65f, 0.25f, 1f);
+                GUI.DrawTexture(new Rect(card.x, card.y, card.width, 4f), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                estiloDesconexao.normal.textColor = Color.white;
+                string texto = desconexaoControle.AguardandoNeutro
+                    ? L("Controller disconnected\nReconnect your controller to resume.",
+                        "Controle desconectado\nReconecte o controle para continuar.")
+                    : L("Controller reconnected\nPress A to resume.",
+                        "Controle reconectado\nPressione A para continuar.");
+                GUI.Label(new Rect(card.x + 24f, card.y + 18f, card.width - 48f, 76f), texto, estiloDesconexao);
+                if (!desconexaoControle.AguardandoNeutro)
+                {
+                    CostaPadBindings.DesenharIcone(new Rect(cx - 16f, card.yMax - 46f, 32f, 30f), "A", estiloDesconexao);
+                }
+                GUI.color = oldCol;
             }
-            return trilhaDinamicaCache;
+            else
+            {
+                float w = Mathf.Min(460f, tela.width * 0.75f);
+                Rect bar = new(cx - w * 0.5f, topY + 14f, w, 40f);
+                Color oldCol = GUI.color;
+                GUI.color = new Color(0.05f, 0.09f, 0.14f, 0.92f);
+                GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 0.52f, 0.34f, 1f);
+                GUI.DrawTexture(new Rect(bar.x, bar.y, 4f, bar.height), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                estiloDesconexao.fontSize = 15;
+                estiloDesconexao.normal.textColor = Color.white;
+                GUI.Label(new Rect(bar.x + 12f, bar.y, bar.width - 24f, bar.height),
+                    L("Controller disconnected · Reconnect to resume control",
+                      "Controle desconectado · Reconecte para retomar o comando"),
+                    estiloDesconexao);
+                estiloDesconexao.fontSize = 18;
+                GUI.color = oldCol;
+            }
         }
 
         private static int RegiaoParaDespacho(Vector3 pos)

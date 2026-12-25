@@ -323,6 +323,9 @@ namespace CostaLivre
         private float cameraVertical = GanhoLegado("CostaCameraVertical");
         private float assistenciaMira = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaAssistenciaMira", .55f));
         internal bool InverterY { get; private set; } = PlayerPrefs.GetInt("CostaInverterY", 0) != 0;
+        internal bool TrilhaDinamica { get; private set; } = PlayerPrefs.GetInt("CostaTrilhaDinamica", 1) != 0;
+        internal CurvaCameraControle CurvaCamera { get; private set; } = CostaControleXbox.CurvaValida(PlayerPrefs.GetInt("CostaCameraCurva", (int)CurvaCameraControle.Precisa));
+        internal bool TravaMiraSolo { get; private set; } = PlayerPrefs.GetInt("CostaTravaMiraSolo", 1) != 0;
         private float sensibilidadeMira = CostaControlesHud.MultiplicadorMiraValido(PlayerPrefs.GetFloat("CostaSensibilidadeMira", .78f));
         internal float SensibilidadeMira => sensibilidadeMira;
         internal float FovBase { get; private set; } = CostaControlesHud.FovBaseValido(PlayerPrefs.GetFloat("CostaFovBase", CostaControlesHud.FovBasePadrao));
@@ -1482,6 +1485,17 @@ namespace CostaLivre
                 if (CostaPreferencias.SomenteNestaSessao)
                     Text(new Rect(x, area.Height - 24, 588, 22),
                         L("Session only · Your backup is safe.", "Só nesta sessão · Cópia das preferências preservada."), label, Copper);
+                else if (MenuXbox && !CapturingKey && !testMode)
+                {
+                    float fy = area.Height - 28f;
+                    CostaPadBindings.DesenharIcone(new Rect(x, fy, 24f, 22f), "A", centeredButton);
+                    Text(new Rect(x + 28f, fy, 110f, 22f), L("Select", "Selecionar"), label, Grey);
+                    CostaPadBindings.DesenharIcone(new Rect(x + 144f, fy, 24f, 22f), "B", centeredButton);
+                    Text(new Rect(x + 172f, fy, 92f, 22f), L("Back", "Voltar"), label, Grey);
+                    CostaPadBindings.DesenharIcone(new Rect(x + 272f, fy, 36f, 22f), padBindings.PlayStation ? "L1" : "LB", centeredButton);
+                    CostaPadBindings.DesenharIcone(new Rect(x + 312f, fy, 36f, 22f), padBindings.PlayStation ? "R1" : "RB", centeredButton);
+                    Text(new Rect(x + 354f, fy, 110f, 22f), L("Tabs", "Abas"), label, Grey);
+                }
             }
             finally
             {
@@ -1543,12 +1557,28 @@ namespace CostaLivre
                                 "CostaControleCurvaAPe", ref curvaControleAPe, 0f, 1f);
                             AjusteControle(x + 262, y + 297, L("Aim sensitivity (ADS)", "Sensibilidade ao mirar"),
                                 "CostaSensibilidadeMira", ref sensibilidadeMira, .35f, 1.50f);
-                            if (MenuButton(new Rect(x, y + 346, 228, 34),
+                            if (MenuButton(new Rect(x, y + 346, 188, 34),
                                 InverterY ? L("Invert Y · On", "Inverter Y · Ligado") : L("Invert Y · Off", "Inverter Y · Desligado"),
                                 InverterY, true))
                             {
                                 InverterY = !InverterY;
                                 PlayerPrefs.SetInt("CostaInverterY", InverterY ? 1 : 0);
+                                PlayerPrefs.Save();
+                            }
+                            if (MenuButton(new Rect(x + 197, y + 346, 194, 34),
+                                L("Curve · ", "Curva · ") + CostaControleXbox.NomeCurva(CurvaCamera, Portuguese),
+                                false, true))
+                            {
+                                CurvaCamera = CostaControleXbox.CurvaValida(((int)CurvaCamera + 1) % 3);
+                                PlayerPrefs.SetInt("CostaCameraCurva", (int)CurvaCamera);
+                                PlayerPrefs.Save();
+                            }
+                            if (MenuButton(new Rect(x + 399, y + 346, 188, 34),
+                                TravaMiraSolo ? L("LT snap (Solo) · On", "Trava LT (Solo) · Lig.") : L("LT snap (Solo) · Off", "Trava LT (Solo) · Desl."),
+                                TravaMiraSolo, true))
+                            {
+                                TravaMiraSolo = !TravaMiraSolo;
+                                PlayerPrefs.SetInt("CostaTravaMiraSolo", TravaMiraSolo ? 1 : 0);
                                 PlayerPrefs.Save();
                             }
                         }
@@ -1959,6 +1989,22 @@ namespace CostaLivre
                 {
                     InverterY = !InverterY;
                     PlayerPrefs.SetInt("CostaInverterY", InverterY ? 1 : 0);
+                    PlayerPrefs.Save();
+                }
+                if (MenuButton(new Rect(x + 172, y + 308, 172, 32),
+                    L("Curve · ", "Curva · ") + CostaControleXbox.NomeCurva(CurvaCamera, Portuguese),
+                    false, true))
+                {
+                    CurvaCamera = CostaControleXbox.CurvaValida(((int)CurvaCamera + 1) % 3);
+                    PlayerPrefs.SetInt("CostaCameraCurva", (int)CurvaCamera);
+                    PlayerPrefs.Save();
+                }
+                if (MenuButton(new Rect(x, y + 344, 164, 32),
+                    TravaMiraSolo ? L("LT snap · Solo", "Trava LT · Solo") : L("LT snap · Off", "Trava LT · Desl."),
+                    TravaMiraSolo, true))
+                {
+                    TravaMiraSolo = !TravaMiraSolo;
+                    PlayerPrefs.SetInt("CostaTravaMiraSolo", TravaMiraSolo ? 1 : 0);
                     PlayerPrefs.Save();
                 }
                 AjusteControle(coluna, y + 306, L("Aim sensitivity (ADS)", "Sensibilidade ao mirar"),
@@ -2761,19 +2807,28 @@ namespace CostaLivre
                 DesenharSintoniaFM(x + 300f, y + 300f, estacao);
             else
                 DesenharResumoDoAudio(x + 300f, y + 300f);
-            if(MenuButton(new Rect(x,y+375f,288f,36f),AvisoSonoroEstacionamento?
-                L("Parking beep · On","Sensor sonoro · Ligado"):
-                L("Parking beep · Off","Sensor sonoro · Desligado"),AvisoSonoroEstacionamento,true))
-            {
-                AvisoSonoroEstacionamento=!AvisoSonoroEstacionamento;
-                PlayerPrefs.SetInt("CostaSomEstacionamento",AvisoSonoroEstacionamento?1:0);
-                PlayerPrefs.Save();
-            }
             if (!MenuSimplificado && !Application.isMobilePlatform)
             {
-                if (MenuButton(new Rect(x + 300f, y + 375f, 288f, 36f),
-                    SilenciarSegundoPlano ? L("Mute in background · On", "Silenciar em 2º plano · Ligado")
-                        : L("Mute in background · Off", "Silenciar em 2º plano · Desligado"),
+                if (MenuButton(new Rect(x, y + 375f, 190f, 36f), AvisoSonoroEstacionamento ?
+                    L("Parking beep · On", "Sensor sonoro · Lig.") :
+                    L("Parking beep · Off", "Sensor sonoro · Desl."), AvisoSonoroEstacionamento, true))
+                {
+                    AvisoSonoroEstacionamento = !AvisoSonoroEstacionamento;
+                    PlayerPrefs.SetInt("CostaSomEstacionamento", AvisoSonoroEstacionamento ? 1 : 0);
+                    PlayerPrefs.Save();
+                }
+                if (MenuButton(new Rect(x + 199f, y + 375f, 190f, 36f),
+                    TrilhaDinamica ? L("Dynamic score · On", "Trilha dinâmica · Lig.")
+                        : L("Dynamic score · Off", "Trilha dinâmica · Desl."),
+                    TrilhaDinamica, true))
+                {
+                    TrilhaDinamica = !TrilhaDinamica;
+                    PlayerPrefs.SetInt("CostaTrilhaDinamica", TrilhaDinamica ? 1 : 0);
+                    PlayerPrefs.Save();
+                }
+                if (MenuButton(new Rect(x + 398f, y + 375f, 190f, 36f),
+                    SilenciarSegundoPlano ? L("Mute BG · On", "Silenciar 2º pl. · Lig.")
+                        : L("Mute BG · Off", "Silenciar 2º pl. · Desl."),
                     SilenciarSegundoPlano, true))
                 {
                     SilenciarSegundoPlano = !SilenciarSegundoPlano;
@@ -2782,7 +2837,25 @@ namespace CostaLivre
                 }
             }
             else
-                Text(new Rect(x+300f,y+375f,288f,36f),L("Visual warning stays on.","O aviso visual continua."),label,Grey);
+            {
+                if (MenuButton(new Rect(x, y + 375f, 288f, 36f), AvisoSonoroEstacionamento ?
+                    L("Parking beep · On", "Sensor sonoro · Ligado") :
+                    L("Parking beep · Off", "Sensor sonoro · Desligado"), AvisoSonoroEstacionamento, true))
+                {
+                    AvisoSonoroEstacionamento = !AvisoSonoroEstacionamento;
+                    PlayerPrefs.SetInt("CostaSomEstacionamento", AvisoSonoroEstacionamento ? 1 : 0);
+                    PlayerPrefs.Save();
+                }
+                if (MenuButton(new Rect(x + 300f, y + 375f, 288f, 36f),
+                    TrilhaDinamica ? L("Dynamic score · On", "Trilha dinâmica · Ligada")
+                        : L("Dynamic score · Off", "Trilha dinâmica · Desligada"),
+                    TrilhaDinamica, true))
+                {
+                    TrilhaDinamica = !TrilhaDinamica;
+                    PlayerPrefs.SetInt("CostaTrilhaDinamica", TrilhaDinamica ? 1 : 0);
+                    PlayerPrefs.Save();
+                }
+            }
         }
 
         internal Func<int> ConsultarEstacaoFM;

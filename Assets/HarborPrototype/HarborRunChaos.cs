@@ -110,7 +110,7 @@ namespace CostaLivre
             if (stick?.device is Gamepad)
             {
                 // Apply the gameplay deadzone once, before the stick's default processor.
-                cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue(), menu.ZonaCamera);
+                cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue(), menu.ZonaCamera, menu.CurvaCamera);
                 cameraInput = Vector2.Scale(cameraInput, menu.GanhoCamera);
                 cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
                 if(aimingPose) cameraInput *= menu.SensibilidadeMira;
@@ -134,12 +134,21 @@ namespace CostaLivre
             return final;
         }
 
+        private bool estavaMirandoTrava;
+        private float travaMiraRestante;
+
         private void ReadGameplayLook(bool recapturing)
         {
             Vector2 cameraInput=LerEntradaDaCamera(recapturing,true);
             if (!float.IsFinite(yaw)) yaw=0f;
             if (!float.IsFinite(pitch)) pitch=12f;
             if (!float.IsFinite(olharCabine.x) || !float.IsFinite(olharCabine.y)) olharCabine=Vector2.zero;
+            if (aimingPose && !estavaMirandoTrava && gamepad && menu.TravaMiraSolo &&
+                !session.Online && !session.Hosting && !session.Connecting)
+                travaMiraRestante = 0.18f;
+            else if (!aimingPose)
+                travaMiraRestante = 0f;
+            estavaMirandoTrava = aimingPose;
             if(touch.RecentrarCamera&&car!=null&&!car.Wrecked&&!car.AcrobaciaPendente&&
                 !EntradaDeMira()&&!touch.Down(CostaTouch.Control.Fire)&&cameraInput.sqrMagnitude<=.0001f)
             {
@@ -162,6 +171,22 @@ namespace CostaLivre
                 vehicleLookUntil = Time.unscaledTime + CostaTvSettings.RetornoCameraSegundos;
             yaw = Mathf.Repeat(yaw + cameraInput.x, 360f);
             pitch = Mathf.Clamp(pitch - cameraInput.y, -25f, 55f);
+            if (travaMiraRestante > 0f && aimingPose && !session.Online && !session.Hosting && !session.Connecting && menu.TravaMiraSolo)
+            {
+                if (cameraInput.sqrMagnitude > 2.25f)
+                    travaMiraRestante = 0f;
+                else
+                {
+                    if (BuscarMelhorAlvoTrava(followCamera.transform, out float erroYaw, out float erroPitch))
+                    {
+                        var (dy, dp) = CostaControleXbox.CalcularTravaSuave(
+                            erroYaw, erroPitch, Time.deltaTime, travaMiraRestante, online: false, habilitada: true);
+                        yaw = Mathf.Repeat(yaw + dy, 360f);
+                        pitch = Mathf.Clamp(pitch - dp, -25f, 55f);
+                    }
+                    travaMiraRestante = Mathf.Max(0f, travaMiraRestante - Time.deltaTime);
+                }
+            }
         }
 
         private static Vector2 EntradaFinita(Vector2 v)
@@ -170,17 +195,11 @@ namespace CostaLivre
             return new Vector2(segura.X,segura.Y);
         }
 
-        private static Vector2 ShapeGamepadLook(Vector2 stick, float inner)
+        private static Vector2 ShapeGamepadLook(Vector2 stick, float inner,
+            CurvaCameraControle curva = CurvaCameraControle.Precisa)
         {
-            const float outer = .96f;
-            stick=EntradaFinita(stick);
-            if (!float.IsFinite(inner)) inner=.16f;
-            float magnitude = stick.magnitude;
-            if (!float.IsFinite(magnitude) || magnitude <= inner)
-                return Vector2.zero;
-            float range = Mathf.InverseLerp(inner, outer, magnitude);
-            float gain = Mathf.SmoothStep(.34f, 1f, range);
-            return stick * (range * gain / magnitude);
+            var modelado = CostaControleXbox.ModelarCamera(stick.x, stick.y, inner, curva);
+            return new Vector2(modelado.X, modelado.Y);
         }
 
         private CostaSession.ChaosScore LocalChaosScore()

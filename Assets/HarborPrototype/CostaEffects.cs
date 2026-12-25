@@ -120,6 +120,7 @@ namespace CostaLivre
         }
 
         internal CostaSpatialAudio WorldAudio => spatialAudio;
+        internal void DefinirAudioEspacialReduzido(bool reduzido) => spatialAudio?.DefinirOrcamentoReduzido(reduzido);
 
         internal bool AlertaSonoroAtivo
         {

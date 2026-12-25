@@ -313,6 +313,9 @@ namespace CostaLivre
                     return false;
             }
 
+            if (!CostaDespachoPolicial.ValidarDespachoNet(in frame.despacho))
+                return false;
+
             return true;
         }
 
@@ -346,6 +349,7 @@ namespace CostaLivre
         public int sequence;
         public bool swatActive;
         public CostaPoliceCarNet[] cars;
+        public CostaDespachoNet despacho;
     }
 
     internal sealed class CostaCooldownPit

@@ -237,4 +237,19 @@ Check(antes29 == GC.GetAllocatedBytesForCurrentThread(), "HUD estável sem aloca
 Check(!CostaHudProcura.BuscaSemPrazo(false, true).Contains("mochila") &&
     CostaHudProcura.BuscaSemPrazo(true, true).Contains("mochila") &&
     !CostaHudProcura.BuscaSemPrazo(false, false).Contains("bag"), "saque só quando confirmado");
+
+// Protocolo 62: validação do despacho policial em CostaPoliceFrame
+var frameComDespacho = new CostaPoliceFrame
+{
+    sequence = 10,
+    swatActive = true,
+    cars = new[] { new CostaPoliceCarNet { active = true, blindado = true, siren = true, x = 1f, y = 0f, z = 2f, yaw = 45f, speed = 18f } },
+    despacho = new CostaDespachoNet { seq = 3, evento = (int)EventoDespachoPolicial.ReforcoSwat, regiao = 1, categoria = (int)CategoriaVeiculoDespacho.Esportivo, estrelas = 4, flags = CostaDespachoPolicial.FlagArmado | CostaDespachoPolicial.FlagSwat }
+};
+Check(R.ValidarQuadroPolicial(frameComDespacho), "quadro policial com despacho valido");
+Check(!R.ValidarQuadroPolicial(new CostaPoliceFrame { cars = frameComDespacho.cars, despacho = new CostaDespachoNet { evento = 99 } }), "rejeita despacho evento invalido");
+Check(!R.ValidarQuadroPolicial(new CostaPoliceFrame { cars = frameComDespacho.cars, despacho = new CostaDespachoNet { regiao = -1 } }), "rejeita despacho regiao invalida");
+Check(!R.ValidarQuadroPolicial(new CostaPoliceFrame { cars = frameComDespacho.cars, despacho = new CostaDespachoNet { estrelas = 9 } }), "rejeita despacho estrelas invalidas");
+Check(!R.ValidarQuadroPolicial(new CostaPoliceFrame { cars = frameComDespacho.cars, despacho = new CostaDespachoNet { flags = 99 } }), "rejeita despacho flags invalidas");
+Check(!R.ValidarQuadroPolicial(new CostaPoliceFrame { cars = frameComDespacho.cars, despacho = new CostaDespachoNet { seq = -1 } }), "rejeita despacho seq negativa");
 Console.WriteLine($"Perseguição e HUD: {checks} verificações.");

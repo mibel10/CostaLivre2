@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 61; // Protocolo 61: estado cosmético veicular (sujeira, brilho de freio, backfire e ignição dos faróis).
+        internal const int Protocol = 62; // Protocolo 62: despacho policial autoritativo sincronizado no CostaPoliceFrame.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         // Campo opcional do snapshot. Um cliente anterior exibe o impacto de
         // antes; quando ausente, não inventar a origem nem a quantidade de HP.

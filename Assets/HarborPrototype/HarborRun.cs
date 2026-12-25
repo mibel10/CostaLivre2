@@ -2880,6 +2880,7 @@ namespace CostaLivre
                 harborJob = false;
                 cargo.SetActive(false);
                 policeSystem?.SetActiveForOnline(true);
+                audioDirector?.ResetDespacho();
                 session.Request("outfit", onlinePanel.Outfit);
                 // A connection can finish while a solo session is active.
                 CloseOverlay();
@@ -3321,7 +3322,8 @@ namespace CostaLivre
             }
             else
             {
-                audioDirector.Tick(heat, faseAtual);
+                bool permitirSomDesp = !inMenu && !pausedForFocus && !aplicativoSuspenso && overlay == FieldOverlay.None;
+                audioDirector.AplicarDespachoRemoto(session.DespachoPolicialAtual, permitirSomDesp);
             }
             achievements.OnCash(CurrentCash);
             achievements.OnWanted(heat, session.Online ? CostaSession.MaxWanted : PerfilProcurado.MaxSolo);
@@ -7815,6 +7817,7 @@ namespace CostaLivre
             effects.ResetCombat();
             juicePerseguicao.Reset();
             score.Reset();
+            audioDirector?.ResetDespacho();
             EncerrarRetirada();
             vehicleMotion.Clear();
             soloSeat = soloLift = -1;

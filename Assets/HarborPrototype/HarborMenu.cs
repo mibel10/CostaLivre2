@@ -115,6 +115,11 @@ namespace CostaLivre
         private readonly HarborGraphics graphics;
         private int frameCap = FrameCapValido(PlayerPrefs.GetInt("CostaFrameCap", 60));
         private bool vsync = PlayerPrefs.GetInt("CostaVSync", 0) != 0;
+        private int modoTela = CostaControlesHud.ModoTelaDesktopValido(
+            PlayerPrefs.GetInt("CostaModoTela", PlayerPrefs.GetInt("CostaFullscreen", 1) > 0 ? 1 : 0));
+        private int ultimoModoTelaCheia = 1;
+        internal bool SilenciarSegundoPlano { get; private set; } = PlayerPrefs.GetInt("CostaSilenciarSegundoPlano", 1) != 0;
+        private List<(int Width, int Height)> resolucoesDisponiveis;
         private readonly CostaBindings bindings;
 
         private readonly CostaPadBindings padBindings;
@@ -395,11 +400,15 @@ namespace CostaLivre
                 MirrorQuality = 1; // Explicitly off; do not override the saved mirror preference.
                 Screen.SetResolution(960, 540, FullScreenMode.Windowed);
             }
-            else if (!Application.isMobilePlatform)
+            else if (!Application.isMobilePlatform && !MenuXbox)
             {
-                int fullscreen = PlayerPrefs.GetInt("CostaFullscreen", -1);
-                if (fullscreen >= 0)
-                    Screen.fullScreenMode = fullscreen > 0 ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+                if (modoTela > 0) ultimoModoTelaCheia = modoTela;
+                int resL = PlayerPrefs.GetInt("CostaResolucaoL", 0);
+                int resA = PlayerPrefs.GetInt("CostaResolucaoA", 0);
+                if (resL >= 960 && resA >= 540)
+                    Screen.SetResolution(resL, resA, ModoTelaParaUnity(modoTela));
+                else if (PlayerPrefs.HasKey("CostaModoTela") || PlayerPrefs.GetInt("CostaFullscreen", -1) >= 0)
+                    Screen.fullScreenMode = ModoTelaParaUnity(modoTela);
             }
             gradient = new Texture2D(64, 32, TextureFormat.RGBA32, false)
             {
@@ -2525,11 +2534,25 @@ namespace CostaLivre
             }
             if (!MenuSimplificado && !Application.isMobilePlatform)
             {
-                Text(new Rect(x, y, 115, 32), L("Display", "Tela"), label, Paper);
-                if (MenuButton(new Rect(x + 113, y, 115, 34), L("Windowed", "Janela"), !Screen.fullScreen))
-                    SetFullscreen(false);
-                if (MenuButton(new Rect(x + 234, y, 126, 34), L("Fullscreen", "Tela cheia"), Screen.fullScreen))
-                    SetFullscreen(true);
+                string rotuloModo = modoTela switch
+                {
+                    0 => L("Windowed", "Janela"),
+                    2 => L("Exclusive FS", "Tela cheia"),
+                    _ => L("Borderless", "Sem bordas")
+                };
+                if (MenuButton(new Rect(x, y, 198, 34), L("Mode · ", "Modo · ") + rotuloModo, modoTela > 0))
+                    AplicarModoTela((modoTela + 1) % 3);
+                var listaRes = ObterResolucoes();
+                int atualRes = IndiceResolucaoAtual(listaRes);
+                string rotuloRes = atualRes >= 0
+                    ? $"{listaRes[atualRes].Width}×{listaRes[atualRes].Height}"
+                    : $"{Screen.width}×{Screen.height}";
+                if (MenuButton(new Rect(x + 204, y, 156, 34), rotuloRes, false, true))
+                {
+                    int proximo = CostaControlesHud.ProximoIndiceResolucao(atualRes, listaRes.Count, 1);
+                    if (proximo >= 0)
+                        AplicarResolucao(listaRes[proximo].Width, listaRes[proximo].Height);
+                }
             }
 
             float frame = y + (MenuSimplificado || Application.isMobilePlatform ? 0 : 48);
@@ -2749,7 +2772,20 @@ namespace CostaLivre
                 PlayerPrefs.SetInt("CostaSomEstacionamento",AvisoSonoroEstacionamento?1:0);
                 PlayerPrefs.Save();
             }
-            Text(new Rect(x+300f,y+375f,288f,36f),L("Visual warning stays on.","O aviso visual continua."),label,Grey);
+            if (!MenuSimplificado && !Application.isMobilePlatform)
+            {
+                if (MenuButton(new Rect(x + 300f, y + 375f, 288f, 36f),
+                    SilenciarSegundoPlano ? L("Mute in background · On", "Silenciar em 2º plano · Ligado")
+                        : L("Mute in background · Off", "Silenciar em 2º plano · Desligado"),
+                    SilenciarSegundoPlano, true))
+                {
+                    SilenciarSegundoPlano = !SilenciarSegundoPlano;
+                    PlayerPrefs.SetInt("CostaSilenciarSegundoPlano", SilenciarSegundoPlano ? 1 : 0);
+                    PlayerPrefs.Save();
+                }
+            }
+            else
+                Text(new Rect(x+300f,y+375f,288f,36f),L("Visual warning stays on.","O aviso visual continua."),label,Grey);
         }
 
         internal Func<int> ConsultarEstacaoFM;
@@ -2830,12 +2866,68 @@ namespace CostaLivre
             }
         }
 
-        private static void SetFullscreen(bool fullscreen)
+        private static FullScreenMode ModoTelaParaUnity(int modo) => modo switch
         {
-            Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            0 => FullScreenMode.Windowed,
+            2 => FullScreenMode.ExclusiveFullScreen,
+            _ => FullScreenMode.FullScreenWindow
+        };
+
+        private void AplicarModoTela(int modo)
+        {
+            modoTela = CostaControlesHud.ModoTelaDesktopValido(modo);
+            if (modoTela > 0) ultimoModoTelaCheia = modoTela;
+            Screen.fullScreenMode = ModoTelaParaUnity(modoTela);
             CostaPressaoDeQuadro.InvalidarRefresh();
             if (!HarborGraphics.PerfilLeveDoLauncher)
-                PlayerPrefs.SetInt("CostaFullscreen", fullscreen ? 1 : 0);
+            {
+                PlayerPrefs.SetInt("CostaModoTela", modoTela);
+                PlayerPrefs.SetInt("CostaFullscreen", modoTela > 0 ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
+        internal void AlternarTelaCheiaAtalho()
+        {
+            if (MenuSimplificado || Application.isMobilePlatform) return;
+            AplicarModoTela(modoTela == 0 ? ultimoModoTelaCheia : 0);
+        }
+
+        private List<(int Width, int Height)> ObterResolucoes()
+        {
+            if (resolucoesDisponiveis != null) return resolucoesDisponiveis;
+            var lista = new List<(int Width, int Height)>();
+            foreach (var res in Screen.resolutions)
+            {
+                if (res.width < 960 || res.height < 540) continue;
+                var par = (res.width, res.height);
+                if (!lista.Contains(par)) lista.Add(par);
+            }
+            if (lista.Count == 0 && Screen.width > 0 && Screen.height > 0)
+                lista.Add((Screen.width, Screen.height));
+            lista.Sort((a, b) => a.Width != b.Width ? a.Width.CompareTo(b.Width) : a.Height.CompareTo(b.Height));
+            resolucoesDisponiveis = lista;
+            return lista;
+        }
+
+        private static int IndiceResolucaoAtual(List<(int Width, int Height)> lista)
+        {
+            for (int i = 0; i < lista.Count; i++)
+                if (lista[i].Width == Screen.width && lista[i].Height == Screen.height)
+                    return i;
+            return lista.Count > 0 ? lista.Count - 1 : -1;
+        }
+
+        private void AplicarResolucao(int largura, int altura)
+        {
+            Screen.SetResolution(largura, altura, ModoTelaParaUnity(modoTela));
+            CostaPressaoDeQuadro.InvalidarRefresh();
+            if (!HarborGraphics.PerfilLeveDoLauncher)
+            {
+                PlayerPrefs.SetInt("CostaResolucaoL", largura);
+                PlayerPrefs.SetInt("CostaResolucaoA", altura);
+                PlayerPrefs.Save();
+            }
         }
 
         internal void Release()

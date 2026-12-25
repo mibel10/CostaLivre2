@@ -2303,6 +2303,7 @@ namespace CostaLivre
             remotes?.Dispose();
             menu?.Release();
             CostaPreferencias.Encerrar();
+            CostaAudioMix.DefinirSilencioSegundoPlano(false);
             uiClickAudio?.Release();
             loadingScreen?.Release();
             touch?.Release();
@@ -2363,6 +2364,8 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (!Application.isMobilePlatform && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox)
+                CostaAudioMix.DefinirSilencioSegundoPlano(!focused && menu?.SilenciarSegundoPlano == true);
             if(!focused)
             {
                 LimparSensorDeRe();LimparPedidoDosAbrigos();
@@ -3453,6 +3456,10 @@ namespace CostaLivre
             using (PerfilObservadores22.Auto())
                 harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
+            if (!Application.isMobilePlatform && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+                !chatOpen && menu != null && !menu.CapturingKey && Keyboard.current is { } kbAtalho &&
+                (kbAtalho.leftAltKey.isPressed || kbAtalho.rightAltKey.isPressed) && kbAtalho.enterKey.wasPressedThisFrame)
+                menu.AlternarTelaCheiaAtalho();
             CostaAudioMix.Aplicar();
             AtualizarNoiteDoMirante();
             if (aplicativoSuspenso || trocandoSlot)

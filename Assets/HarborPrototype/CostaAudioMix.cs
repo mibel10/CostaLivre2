@@ -213,6 +213,15 @@ namespace CostaLivre
             return baseGanho * Mathf.Clamp01(1f - d / 18f);
         }
 
+        private static bool silenciadoSegundoPlano;
+
+        internal static void DefinirSilencioSegundoPlano(bool ativo)
+        {
+            Carregar();
+            silenciadoSegundoPlano = ativo;
+            AudioListener.volume = silenciadoSegundoPlano ? 0f : Niveis[(int)Canal.Geral];
+        }
+
         internal static void Aplicar()
         {
             Carregar();
@@ -220,7 +229,7 @@ namespace CostaLivre
                 return;
             sujo = false;
             // O volume geral também cobre saídas que não passam pelo mixer, como o chat.
-            AudioListener.volume = Niveis[(int)Canal.Geral];
+            AudioListener.volume = silenciadoSegundoPlano ? 0f : Niveis[(int)Canal.Geral];
             if (mixer == null)
                 return;
             // Rádio tem ganho local e segue diretamente para o volume geral.

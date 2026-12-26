@@ -1,5 +1,13 @@
 # PENDENCIAS — Costa Livre 2
 
+## Varredura 360° de Bugs & Polimento Cirúrgico (25/12 · Protocolo 62 preservado)
+
+- **Validar em Player/hardware (PC, Xbox Dev Mode, Android e host+cliente)**:
+  - Prompts **GTA VI** em cartão contrastado dentro da `SafeArea` (teclado `[E]/[G]/[B]/[R]` e controle Xbox `[→]/[←]/[↓]/[↑]`), chip `Disfarçado (-60% visão)` sem colidir com estrelas/despacho e bolsa tática 3D visível apenas fora do carro ou com o parceiro.
+  - Cancelar o tour do **Benchmark Visual** no controle Xbox com `B`, testar que abrir o **chat** bloqueia `E`/`G`/`B`/`K`/`R`/`V`/`Alt`, e confirmar que no **online** (inclusive como host) bypass solo, polícia tática solo e comboio (`25 s` cooldown) não interferem no saldo/estrelas da sessão.
+  - Em **tela dividida**, confirmar que o controle do P2 não fecha a Câmera Cinema nem abre a Roda Radial do P1, e que P2 + *Último Depósito* seguem a mesma curva de câmera (`Linear`/`Precisa`/`Ágil`) e `Inverter Y`.
+  - Desconectar o controle com a **Roda Radial** aberta em slow-mo, fazer `Alt+Tab` e retomar com `A` sem ficar preso em câmera lenta nem disparar pulo involuntário; confirmar ausência de clique PTT atrasado ao pausar/suspender.
+
 ## Trilha Dinâmica, Rádio Policial Vivo (Protocolo 62) & Pacote Console Xbox (25/12 · commits `9db26a82`, `dc9caf48`, `15b4e74b`, `5820aa00`)
 
 - **Builds alinhadas ao Protocolo 62**: clientes no Protocolo `61` serão recusados em salas do Protocolo `62` (`[CL2-02]`). Testar em sessão real **host + cliente** que ambos recebem o mesmo despacho (`CostaDespachoNet` em `CostaPoliceFrame`) citando bairro real, veículo/a pé/armado, SWAT, helicóptero e `Código 4` na fuga limpa, e confirmar recusa limpa de pacotes de versão antiga.

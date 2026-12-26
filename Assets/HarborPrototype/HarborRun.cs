@@ -2278,6 +2278,7 @@ namespace CostaLivre
             rodaRadial.Liberar();
             cartaoMissao.Liberar();
             LiberarPolimentoAaaa();
+            LiberarGameplayGta6();
             CancelarMinigameDoMundo(capturar:false);
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             sombrasContato.Liberar();
@@ -2898,6 +2899,7 @@ namespace CostaLivre
                 cargo.SetActive(false);
                 policeSystem?.SetActiveForOnline(true);
                 audioDirector?.ResetDespacho();
+                ResetBypassVeicular();
                 session.Request("outfit", onlinePanel.Outfit);
                 // A connection can finish while a solo session is active.
                 CloseOverlay();

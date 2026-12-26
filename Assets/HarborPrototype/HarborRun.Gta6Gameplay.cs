@@ -38,6 +38,7 @@ namespace CostaLivre
         private float proximoScanSocial;
         private bool pertoPortaMalasBolsa;
         private bool pertoParceiroBolsa;
+        private float proximoAssaltoComboioEm;
 
         internal CostaPosturaTatica PosturaTatica => posturaTatica;
         internal CostaBolsaTatica BolsaTatica => bolsaTatica;
@@ -62,7 +63,7 @@ namespace CostaLivre
 
         private void AtualizarGameplayGta6(float dt)
         {
-            if (!worldReady || inMenu || overlay != FieldOverlay.None || pausedForFocus || deathScreen.BlocksGameplay)
+            if (!worldReady || inMenu || overlay != FieldOverlay.None || pausedForFocus || deathScreen.BlocksGameplay || chatOpen)
                 return;
 
             var kb = Keyboard.current;
@@ -118,7 +119,12 @@ namespace CostaLivre
             }
 
             // 4. Bypass em carros estacionados de terceiros (0,8s popular / 1,6s luxo).
-            if (bypassVeicular.Ativo)
+            if (session?.Online == true)
+            {
+                if (bypassVeicular.Ativo || carroEmBypass != null)
+                    ResetBypassVeicular();
+            }
+            else if (bypassVeicular.Ativo)
             {
                 if (carroEmBypass == null || car != null || carroEmBypass.Wrecked || carroEmBypass.FuelBurning ||
                     !carroEmBypass.Root.gameObject.activeSelf ||
@@ -212,11 +218,13 @@ namespace CostaLivre
             {
                 bool inclinar = aimingPose && arsenal.HasFirearm;
                 acaoVeicularExtrema.AtualizarInclinacao(inclinar, yaw);
-                podeSaltarVeiculo = armoredTruck is { EmMovimentoAssaltavel: true } &&
+                podeSaltarVeiculo = !session.Online && Time.time >= proximoAssaltoComboioEm &&
+                    armoredTruck is { EmMovimentoAssaltavel: true } &&
                     CostaAcaoVeicularExtrema.PodeSaltarEntreVeiculos(
-                        Vector3.Distance(car.Root.position, armoredTruck.Position), 2f, true, !session.Online || session.Hosting);
+                        Vector3.Distance(car.Root.position, armoredTruck.Position), 2f, true, true);
                 if (podeSaltarVeiculo && kb?.rKey.wasPressedThisFrame == true)
                 {
+                    proximoAssaltoComboioEm = Time.time + 25f;
                     RegistrarSaqueBolsaTatica(0.35f);
                     ShowWorldNotice(L("Boarded convoy!", "A bordo do comboio!"));
                 }
@@ -227,8 +235,8 @@ namespace CostaLivre
                 podeSaltarVeiculo = false;
             }
 
-            // 7. Memória policial & polícia tática (anfitrião / solo).
-            if (!session.Online || session.Hosting)
+            // 7. Memória policial & polícia tática (exclusivo solo; online usa autoridade da sessão).
+            if (!session.Online)
             {
                 AtualizarPoliciaEDisfarce(dt, kb);
             }
@@ -336,7 +344,8 @@ namespace CostaLivre
             float escala = Mathf.Lerp(0.75f, 1.15f, bolsaTatica.Preenchimento);
             bolsaProp3D.transform.localPosition = new Vector3(0f, 1.12f, -0.22f);
             bolsaProp3D.transform.localScale = new Vector3(0.38f * escala, 0.28f * escala, 0.22f * escala);
-            if (!bolsaProp3D.activeSelf) bolsaProp3D.SetActive(car == null);
+            bool mostrarBolsa = car == null || bolsaTatica.Portador == PortadorBolsa.Parceiro;
+            if (bolsaProp3D.activeSelf != mostrarBolsa) bolsaProp3D.SetActive(mostrarBolsa);
         }
 
         private CostaNpcReactions BuscarNpcSocialProximo()

@@ -24,6 +24,7 @@ namespace CostaLivre
         private CostaBenchmarkVisual tourBenchmarkVisual;
 
         private readonly GameObject[] cenasCrimePool = new GameObject[2];
+        private Material matFitaCenaCrime;
         private MaterialPropertyBlock blocoSujeiraVeiculo;
         private float proximoEstaloMotor;
         private float proximoRangidoCaco;
@@ -91,8 +92,15 @@ namespace CostaLivre
             {
                 var root = new GameObject($"CenaCrime_{slot}");
                 root.transform.SetParent(transform, false);
-                var fitaMat = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"));
-                fitaMat.color = new Color(0.98f, 0.82f, 0.08f);
+                if (matFitaCenaCrime == null)
+                {
+                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+                    if (sh != null)
+                    {
+                        matFitaCenaCrime = new Material(sh);
+                        matFitaCenaCrime.color = new Color(0.98f, 0.82f, 0.08f);
+                    }
+                }
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var poste = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -107,7 +115,8 @@ namespace CostaLivre
                 fita.transform.localPosition = new Vector3(0f, 1.05f, 0f);
                 fita.transform.localScale = new Vector3(4.5f, 0.10f, 0.04f);
                 var fcol = fita.GetComponent<Collider>(); if (fcol != null) Destroy(fcol);
-                fita.GetComponent<Renderer>().sharedMaterial = fitaMat;
+                if (matFitaCenaCrime != null)
+                    fita.GetComponent<Renderer>().sharedMaterial = matFitaCenaCrime;
                 cenasCrimePool[slot] = root;
             }
             cenasCrimePool[slot].transform.position = pos;
@@ -136,7 +145,7 @@ namespace CostaLivre
             }
 
             var kb = Keyboard.current;
-            if (kb != null && !inMenu && overlay == FieldOverlay.None)
+            if (kb != null && !inMenu && overlay == FieldOverlay.None && !chatOpen)
             {
                 if (kb.vKey.isPressed)
                 {
@@ -166,7 +175,10 @@ namespace CostaLivre
             }
             if (Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 4f)
                 cameraCinemaAaaa.ProcessarInputCamera(true);
-            if (Gamepad.current != null && Gamepad.current.rightStick.ReadValue().sqrMagnitude > 0.04f)
+            Gamepad padP1 = P1VinculadoLocal
+                ? (VinculoLocalUsaTeclado ? null : ControleVinculadoLocal)
+                : promptGamepad ?? Gamepad.current;
+            if (padP1 != null && padP1.rightStick.ReadValue().sqrMagnitude > 0.04f)
                 cameraCinemaAaaa.ProcessarInputCamera(true);
             cameraCinemaAaaa.Atualizar(transitions?.TransicaoZeroCorteAtiva == true, npcSocialAlvo != null,
                 menu?.ReduzirMovimento == true, dt);
@@ -212,8 +224,9 @@ namespace CostaLivre
                     effects?.PlayAt(CostaEffects.Cue.MetalHit, car.Root.position + Vector3.up * 0.6f, 0.14f);
 
                 int marchaAtual = vel < 5f ? 0 : vel < 12f ? 1 : vel < 20f ? 2 : 3;
-                if (marchaAtual != marchaHapticaAnterior && marchaAtual > 0)
-                    haptics?.Play(CostaHaptics.Cue.GearShift, 0.2f);
+                if (marchaAtual != marchaHapticaAnterior && marchaAtual > 0 &&
+                    !inMenu && !pausedForFocus && overlay == FieldOverlay.None && menu.GanhoVibracaoMotor > 0f)
+                    haptics?.Play(CostaHaptics.Cue.GearShift, 0.2f * menu.GanhoVibracaoMotor);
                 marchaHapticaAnterior = marchaAtual;
             }
             else
@@ -228,7 +241,9 @@ namespace CostaLivre
             {
                 proximoRangidoCaco = Time.unscaledTime + 0.55f;
                 effects?.PlayAt(CostaEffects.Cue.Glass, player.transform.position, 0.14f);
-                haptics?.Play(CostaHaptics.Cue.GlassCrunch, 0.22f);
+                if (!inMenu && !pausedForFocus && overlay == FieldOverlay.None &&
+                    menu.VibracaoAderencia && menu.GanhoVibracaoPiso > 0f)
+                    haptics?.Play(CostaHaptics.Cue.GlassCrunch, 0.22f * menu.GanhoVibracaoPiso);
             }
 
             // Áudio espacial por zona + vazamento do rádio
@@ -295,13 +310,15 @@ namespace CostaLivre
             benchHoraOriginal = InteriorHour;
             benchEscuroOriginal = false;
             tourBenchmarkVisual.Iniciar();
-            ShowWorldNotice(L("Visual Benchmark started (Esc to cancel)", "Benchmark visual iniciado (Esc para cancelar)"));
+            ShowWorldNotice(L("Visual Benchmark started (Esc / B to cancel)", "Benchmark visual iniciado (Esc / B para cancelar)"));
         }
 
         private void AtualizarTourBenchmarkVisual(Keyboard kb)
         {
             if (!benchTourAtivo) return;
-            if (kb?.escapeKey.wasPressedThisFrame == true)
+            Gamepad padBench = promptGamepad ?? Gamepad.current;
+            bool cancelarPad = padBench?.buttonEast.wasPressedThisFrame == true;
+            if (kb?.escapeKey.wasPressedThisFrame == true || cancelarPad)
             {
                 FinalizarTourBenchmarkVisual(cancelado: true);
                 return;
@@ -354,6 +371,11 @@ namespace CostaLivre
                     Destroy(cenasCrimePool[i]);
                     cenasCrimePool[i] = null;
                 }
+            }
+            if (matFitaCenaCrime != null)
+            {
+                Destroy(matFitaCenaCrime);
+                matFitaCenaCrime = null;
             }
         }
     }

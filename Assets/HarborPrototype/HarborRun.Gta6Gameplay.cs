@@ -39,6 +39,7 @@ namespace CostaLivre
         private bool pertoPortaMalasBolsa;
         private bool pertoParceiroBolsa;
         private float proximoAssaltoComboioEm;
+        private GUIStyle estiloHudGta6;
 
         internal CostaPosturaTatica PosturaTatica => posturaTatica;
         internal CostaBolsaTatica BolsaTatica => bolsaTatica;
@@ -67,6 +68,10 @@ namespace CostaLivre
                 return;
 
             var kb = Keyboard.current;
+            Gamepad padP1 = P1VinculadoLocal
+                ? (VinculoLocalUsaTeclado ? null : ControleVinculadoLocal)
+                : promptGamepad ?? Gamepad.current;
+            bool dpadLivre = padP1 != null && !rodaRadial.Aberta && !duoSystem.WheelOpen;
 
             // 1. Postura Tática: segurar Agachar (>= 0,45s) entra em Prone; correr/pular levanta.
             bool correndoOuNoAr = car != null || !grounded || runningPose || rollClock > 0f;
@@ -168,15 +173,15 @@ namespace CostaLivre
                 proximoScanSocial = Time.unscaledTime + 0.18f;
                 npcSocialAlvo = BuscarNpcSocialProximo();
             }
-            if (car == null && npcSocialAlvo != null && kb != null)
+            if (car == null && npcSocialAlvo != null)
             {
-                if (kb.eKey.wasPressedThisFrame)
+                if (kb?.eKey.wasPressedThisFrame == true || (dpadLivre && padP1.dpad.right.wasPressedThisFrame))
                     ExecutarInteracaoSocial(IntencaoSocialNpc.Cumprimentar);
-                else if (kb.gKey.wasPressedThisFrame)
+                else if (kb?.gKey.wasPressedThisFrame == true || (dpadLivre && padP1.dpad.left.wasPressedThisFrame))
                     ExecutarInteracaoSocial(IntencaoSocialNpc.Provocar);
             }
 
-            // 5b. Transferência interativa da Bolsa Tática 3D (porta-malas ou parceiro IA, tecla B).
+            // 5b. Transferência interativa da Bolsa Tática 3D (porta-malas ou parceiro IA, tecla B / D-Pad ↓).
             pertoPortaMalasBolsa = false;
             pertoParceiroBolsa = false;
             if (car == null && bolsaTatica.Visivel)
@@ -186,7 +191,7 @@ namespace CostaLivre
                 pertoParceiroBolsa = !pertoPortaMalasBolsa && duoSystem.ParceiroIa.Ativo &&
                     parceiroIaCorpo?.Root != null && parceiroIaCorpo.Root.gameObject.activeInHierarchy &&
                     (player.transform.position - parceiroIaCorpo.Root.position).sqrMagnitude <= 3.2f * 3.2f;
-                if (kb?.bKey.wasPressedThisFrame == true)
+                if (kb?.bKey.wasPressedThisFrame == true || (dpadLivre && padP1.dpad.down.wasPressedThisFrame))
                 {
                     if (pertoPortaMalasBolsa && CostaTrunkSystem.AlternarBolsaNoPortaMalas(ref bolsaTatica))
                     {
@@ -222,7 +227,7 @@ namespace CostaLivre
                     armoredTruck is { EmMovimentoAssaltavel: true } &&
                     CostaAcaoVeicularExtrema.PodeSaltarEntreVeiculos(
                         Vector3.Distance(car.Root.position, armoredTruck.Position), 2f, true, true);
-                if (podeSaltarVeiculo && kb?.rKey.wasPressedThisFrame == true)
+                if (podeSaltarVeiculo && (kb?.rKey.wasPressedThisFrame == true || (dpadLivre && padP1.dpad.up.wasPressedThisFrame)))
                 {
                     proximoAssaltoComboioEm = Time.time + 25f;
                     RegistrarSaqueBolsaTatica(0.35f);
@@ -238,7 +243,7 @@ namespace CostaLivre
             // 7. Memória policial & polícia tática (exclusivo solo; online usa autoridade da sessão).
             if (!session.Online)
             {
-                AtualizarPoliciaEDisfarce(dt, kb);
+                AtualizarPoliciaEDisfarce(dt, kb, dpadLivre ? padP1 : null);
             }
 
             SincronizarPropBolsa3D();
@@ -393,7 +398,7 @@ namespace CostaLivre
             ShowWorldNotice(msg);
         }
 
-        private void AtualizarPoliciaEDisfarce(float dt, Keyboard kb)
+        private void AtualizarPoliciaEDisfarce(float dt, Keyboard kb, Gamepad padP1 = null)
         {
             int roupa = jobs?.Account?.outfit ?? 0;
             bool mascara = false;
@@ -410,7 +415,9 @@ namespace CostaLivre
             FatorDeteccaoPolicial = fator;
 
             policiaTatica.Atualizar(dt, wantedLevel, pursuit, false, false);
-            if (policiaTatica.MegafoneAtivo && kb?.rKey.wasPressedThisFrame == true && jobs?.Account != null)
+            bool pedirRendicao = kb?.rKey.wasPressedThisFrame == true ||
+                (padP1 != null && !pertoPortaMalasBolsa && !pertoParceiroBolsa && padP1.dpad.down.wasPressedThisFrame);
+            if (policiaTatica.MegafoneAtivo && pedirRendicao && jobs?.Account != null)
             {
                 if (policiaTatica.TentarRender(wantedLevel, jobs.Account.cash, out int fianca, out _))
                 {
@@ -427,62 +434,110 @@ namespace CostaLivre
                 StartPursuit(0.2f, combat: false);
         }
 
+        private void DesenharCartaoGta6(Rect r, string texto, Color acento)
+        {
+            estiloHudGta6 ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                wordWrap = false
+            };
+            Color fundo = CostaTvSettings.ContrasteNaTv
+                ? Color.black
+                : new Color(0.03f, 0.07f, 0.11f, 0.90f);
+            GUI.color = fundo;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = acento;
+            GUI.DrawTexture(new Rect(r.x, r.y + 3f, 3f, r.height - 6f), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            estiloHudGta6.normal.textColor = CostaTvSettings.ContrasteNaTv ? Color.white : new Color(0.96f, 0.98f, 1f);
+            GUI.Label(new Rect(r.x + 8f, r.y, r.width - 12f, r.height), texto, estiloHudGta6);
+        }
+
         private void DesenharHudGta6()
         {
             if (inMenu || overlay != FieldOverlay.None || Event.current.type != EventType.Repaint)
                 return;
 
-            float w = Screen.width;
-            float h = Screen.height;
+            Color corAnterior = GUI.color;
+            Rect tela = SafeAreaFitter.AreaDaTela;
+            float cx = tela.center.x;
+            float topY = Screen.height - tela.yMax;
+            float bottomY = topY + tela.height;
+            bool padAtivo = CostaUi.DicasDeControle;
+            Color espuma = new(0.38f, 0.94f, 0.80f, 1f);
+            Color ambar = new(0.98f, 0.72f, 0.22f, 1f);
 
             if (bypassVeicular.Ativo)
             {
-                float bw = 220f, bh = 18f;
-                float bx = (w - bw) * 0.5f, by = h * 0.62f;
-                GUI.color = new Color(0f, 0f, 0f, 0.65f);
+                float bw = Mathf.Min(232f, tela.width * 0.65f);
+                float bh = 20f;
+                float bx = cx - bw * 0.5f;
+                float by = topY + tela.height * 0.62f;
+                DesenharCartaoGta6(new Rect(bx, by - 26f, bw, 22f),
+                    bypassVeicular.EhLuxo ? L("Bypassing luxury lock…", "Destravando carro de luxo…") : L("Unlocking…", "Destravando…"),
+                    ambar);
+                GUI.color = new Color(0f, 0f, 0f, 0.75f);
                 GUI.DrawTexture(new Rect(bx, by, bw, bh), Texture2D.whiteTexture);
-                GUI.color = new Color(0.98f, 0.72f, 0.22f, 0.95f);
+                GUI.color = ambar;
                 GUI.DrawTexture(new Rect(bx + 2f, by + 2f, (bw - 4f) * bypassVeicular.Razao, bh - 4f), Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                GUI.Label(new Rect(bx, by - 22f, bw, 20f),
-                    bypassVeicular.EhLuxo ? L("Bypassing luxury lock…", "Destravando carro de luxo…") : L("Unlocking…", "Destravando…"));
             }
 
+            float promptY = bottomY - (CostaTouch.Available ? 236f : 138f);
             if (car == null && npcSocialAlvo != null)
             {
                 string prompt = witnessPhone.Active
-                    ? L("[E] Calm Witness  ·  [G] Intimidate", "[E] Acalmar testemunha  ·  [G] Intimidar")
-                    : L("[E] Greet  ·  [G] Antagonize", "[E] Cumprimentar  ·  [G] Provocar");
-                GUI.Label(new Rect(w * 0.5f - 180f, h * 0.74f, 360f, 24f), prompt);
+                    ? (padAtivo ? L("[→] Calm Witness  ·  [←] Intimidate", "[→] Acalmar testemunha  ·  [←] Intimidar")
+                                : L("[E] Calm Witness  ·  [G] Intimidate", "[E] Acalmar testemunha  ·  [G] Intimidar"))
+                    : (padAtivo ? L("[→] Greet  ·  [←] Antagonize", "[→] Cumprimentar  ·  [←] Provocar")
+                                : L("[E] Greet  ·  [G] Antagonize", "[E] Cumprimentar  ·  [G] Provocar"));
+                float pw = Mathf.Min(356f, tela.width - 32f);
+                DesenharCartaoGta6(new Rect(cx - pw * 0.5f, promptY, pw, 28f), prompt, espuma);
             }
             else if (podeSaltarVeiculo)
             {
-                GUI.Label(new Rect(w * 0.5f - 150f, h * 0.74f, 300f, 24f),
-                    L("[R] Jump to convoy", "[R] Saltar para o comboio"));
+                string txt = padAtivo ? L("[↑] Jump to convoy", "[↑] Saltar para o comboio")
+                                      : L("[R] Jump to convoy", "[R] Saltar para o comboio");
+                float pw = Mathf.Min(260f, tela.width - 32f);
+                DesenharCartaoGta6(new Rect(cx - pw * 0.5f, promptY, pw, 28f), txt, ambar);
             }
             else if (policiaTatica.MegafoneAtivo)
             {
-                GUI.Label(new Rect(w * 0.5f - 170f, h * 0.74f, 340f, 24f),
-                    L("[R] Surrender (bail, keep legal weapons)", "[R] Render-se (fiança, mantém armas)"));
+                string txt = padAtivo ? L("[↓] Surrender (bail, keep weapons)", "[↓] Render-se (fiança, mantém armas)")
+                                      : L("[R] Surrender (bail, keep weapons)", "[R] Render-se (fiança, mantém armas)");
+                float pw = Mathf.Min(340f, tela.width - 32f);
+                DesenharCartaoGta6(new Rect(cx - pw * 0.5f, promptY, pw, 28f), txt, ambar);
             }
             else if (car == null && pertoPortaMalasBolsa)
             {
-                GUI.Label(new Rect(w * 0.5f - 170f, h * 0.78f, 340f, 24f),
-                    bolsaTatica.Portador == PortadorBolsa.PortaMalas
-                        ? L("[B] Take tactical bag from trunk", "[B] Retirar bolsa do porta-malas")
-                        : L("[B] Stow tactical bag in trunk", "[B] Guardar bolsa no porta-malas"));
+                string txt = bolsaTatica.Portador == PortadorBolsa.PortaMalas
+                    ? (padAtivo ? L("[↓] Take bag from trunk", "[↓] Retirar bolsa do porta-malas")
+                                : L("[B] Take bag from trunk", "[B] Retirar bolsa do porta-malas"))
+                    : (padAtivo ? L("[↓] Stow bag in trunk", "[↓] Guardar bolsa no porta-malas")
+                                : L("[B] Stow bag in trunk", "[B] Guardar bolsa no porta-malas"));
+                float pw = Mathf.Min(312f, tela.width - 32f);
+                DesenharCartaoGta6(new Rect(cx - pw * 0.5f, promptY, pw, 28f), txt, espuma);
             }
             else if (car == null && pertoParceiroBolsa)
             {
-                GUI.Label(new Rect(w * 0.5f - 170f, h * 0.78f, 340f, 24f),
-                    bolsaTatica.Portador == PortadorBolsa.Parceiro
-                        ? L("[B] Retrieve tactical bag from partner", "[B] Pegar bolsa com o parceiro")
-                        : L("[B] Pass tactical bag to partner", "[B] Passar bolsa ao parceiro"));
+                string txt = bolsaTatica.Portador == PortadorBolsa.Parceiro
+                    ? (padAtivo ? L("[↓] Take bag from partner", "[↓] Pegar bolsa com parceiro")
+                                : L("[B] Take bag from partner", "[B] Pegar bolsa com parceiro"))
+                    : (padAtivo ? L("[↓] Pass bag to partner", "[↓] Passar bolsa ao parceiro")
+                                : L("[B] Pass bag to partner", "[B] Passar bolsa ao parceiro"));
+                float pw = Mathf.Min(300f, tela.width - 32f);
+                DesenharCartaoGta6(new Rect(cx - pw * 0.5f, promptY, pw, 28f), txt, espuma);
             }
-            else if (StatusDisfarceAtual == StatusIdentidadePolicial.Disfarcado)
+
+            if (StatusDisfarceAtual == StatusIdentidadePolicial.Disfarcado)
             {
-                GUI.Label(new Rect(w - 190f, 52f, 172f, 22f), L("Disguised (-60% sight)", "Disfarçado (-60% visão)"));
+                float dw = Mathf.Min(214f, tela.width - 32f);
+                DesenharCartaoGta6(new Rect(cx - dw * 0.5f, bottomY - (CostaTouch.Available ? 204f : 96f), dw, 24f),
+                    L("Disguised (-60% sight)", "Disfarçado (-60% visão)"), espuma);
             }
+
+            GUI.color = corAnterior;
         }
 
         internal bool PrecisaBypassVeicular(CostaVehicle v, out int indice, out bool ehLuxo)

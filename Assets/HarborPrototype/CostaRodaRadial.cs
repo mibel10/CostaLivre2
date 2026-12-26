@@ -19,6 +19,8 @@ namespace CostaLivre
         private Vector2 direcaoAcumulada;
         private GUIStyle estiloTitulo, estiloSub;
         private Texture2D fundoEscuro;
+        private string cacheRadioTexto, cacheRadioRotulo, cacheBotao, cacheDicaTexto;
+        private bool cacheRadioControle, cacheDicaControle, cacheDicaSlowMo, cacheDicaPt;
 
         internal void Abrir()
         {
@@ -120,9 +122,16 @@ namespace CostaLivre
             string dicaPistola = usandoControle ? "←" : "1";
             string dicaPesada = armaPesadaPossuida ? (usandoControle ? "↑" : "2") : L("Locked", "Bloq.");
             string dicaFaca = usandoControle ? "→" : "3";
-            string dicaRadio = usandoControle
-                ? (string.IsNullOrEmpty(radioAtual) ? "↓" : "↓ · " + radioAtual)
-                : (string.IsNullOrEmpty(radioAtual) ? "]" : radioAtual);
+            string radioNorm = radioAtual ?? "";
+            if (!ReferenceEquals(cacheRadioTexto, radioNorm) || cacheRadioControle != usandoControle)
+            {
+                cacheRadioTexto = radioNorm;
+                cacheRadioControle = usandoControle;
+                cacheRadioRotulo = usandoControle
+                    ? (radioNorm.Length == 0 ? "↓" : "↓ · " + radioNorm)
+                    : (radioNorm.Length == 0 ? "]" : radioNorm);
+            }
+            string dicaRadio = cacheRadioRotulo;
 
             DesenharCartao(cx - raio, cy, L("Pistol", "Pistola"), dicaPistola, Selecionada == 0, true, altoContraste);
             DesenharCartao(cx, cy - raio * .85f, L("Heavy", "Pesada"), dicaPesada, Selecionada == 1, armaPesadaPossuida, altoContraste);
@@ -133,14 +142,23 @@ namespace CostaLivre
                 ? new Color(1f, 1f, 1f, abertura)
                 : new Color(.92f, .94f, .97f, abertura * .85f);
             string botao = string.IsNullOrEmpty(botaoAbertura) ? "LB" : botaoAbertura;
-            string dica = usandoControle
-                ? (soloSlowMo
-                    ? L($"Release {botao} · Right stick · Slow-mo", $"Solte {botao} · Analógico Dir. · Câmera lenta")
-                    : L($"Release {botao} · Right stick", $"Solte {botao} · Analógico Dir."))
-                : (soloSlowMo
-                    ? L("Release Alt to confirm · Slow-mo", "Solte Alt para confirmar · Câmera lenta")
-                    : L("Release Alt to confirm", "Solte Alt para confirmar"));
-            GUI.Label(new Rect(cx - 190f, cy - 14f, 380f, 28f), dica, estiloSub);
+            bool pt = Portuguese;
+            if (!ReferenceEquals(cacheBotao, botao) || cacheDicaControle != usandoControle ||
+                cacheDicaSlowMo != soloSlowMo || cacheDicaPt != pt)
+            {
+                cacheBotao = botao;
+                cacheDicaControle = usandoControle;
+                cacheDicaSlowMo = soloSlowMo;
+                cacheDicaPt = pt;
+                cacheDicaTexto = usandoControle
+                    ? (soloSlowMo
+                        ? L($"Release {botao} · Right stick · Slow-mo", $"Solte {botao} · Analógico Dir. · Câmera lenta")
+                        : L($"Release {botao} · Right stick", $"Solte {botao} · Analógico Dir."))
+                    : (soloSlowMo
+                        ? L("Release Alt to confirm · Slow-mo", "Solte Alt para confirmar · Câmera lenta")
+                        : L("Release Alt to confirm", "Solte Alt para confirmar"));
+            }
+            GUI.Label(new Rect(cx - 190f, cy - 14f, 380f, 28f), cacheDicaTexto, estiloSub);
 
             GUI.color = anterior;
         }
@@ -193,6 +211,7 @@ namespace CostaLivre
         private const float Duracao = 3.6f;
         private float tempo = -1f;
         private string titulo = "";
+        private string tituloCaixaAlta = "";
         private string subtitulo = "";
         private Texture2D barra;
         private GUIStyle estiloTitulo, estiloSub;
@@ -202,6 +221,7 @@ namespace CostaLivre
         internal void Exibir(string novoTitulo, string novoSubtitulo)
         {
             titulo = novoTitulo ?? "";
+            tituloCaixaAlta = titulo.ToUpperInvariant();
             subtitulo = novoSubtitulo ?? "";
             tempo = 0f;
         }
@@ -254,7 +274,7 @@ namespace CostaLivre
             GUI.color = Color.white;
             estiloTitulo.normal.textColor = new Color(.96f, .82f, .38f, alfa);
             estiloSub.normal.textColor = new Color(.95f, .95f, .93f, alfa * .92f);
-            GUI.Label(new Rect(0, cy - 30f, w, 36f), titulo.ToUpperInvariant(), estiloTitulo);
+            GUI.Label(new Rect(0, cy - 30f, w, 36f), tituloCaixaAlta, estiloTitulo);
             GUI.Label(new Rect(0, cy + 8f, w, 24f), subtitulo, estiloSub);
             GUI.color = anterior;
         }

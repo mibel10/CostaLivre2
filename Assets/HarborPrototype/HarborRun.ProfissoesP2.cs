@@ -196,7 +196,7 @@ namespace CostaLivre
                 return;
             }
             Vector2 giro = suspenso ? Vector2.zero : Vector2.Scale(
-                ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2), menu.GanhoCameraP2);
+                ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2, menu.CurvaCamera), menu.GanhoCameraP2);
             giro=EntradaFinita(giro);
             giro.y = CostaControlesHud.AplicarInversaoY(giro.y, menu.InverterY);
             if (!float.IsFinite(secondYaw)) secondYaw=veiculo.Root.eulerAngles.y;

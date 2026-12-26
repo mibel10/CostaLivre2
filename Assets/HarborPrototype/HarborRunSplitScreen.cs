@@ -449,7 +449,7 @@ namespace CostaLivre
                 pad.startButton.isPressed || pad.selectButton.isPressed || pad.dpad.ReadValue().sqrMagnitude > .01f;
             return CostaControlesHud.ControleNeutro(botoes, pad.leftTrigger.isPressed || pad.rightTrigger.isPressed,
                 MoldarCaminhadaDoControle(pad.leftStick.ReadUnprocessedValue()).sqrMagnitude,
-                ShapeGamepadLook(pad.rightStick.ReadUnprocessedValue(), segundo ? menu.ZonaCameraP2 : menu.ZonaCamera).sqrMagnitude);
+                ShapeGamepadLook(pad.rightStick.ReadUnprocessedValue(), segundo ? menu.ZonaCameraP2 : menu.ZonaCamera, menu.CurvaCamera).sqrMagnitude);
         }
 
         private void AtualizarControlesLocais()
@@ -597,7 +597,7 @@ namespace CostaLivre
                 miraAlternadaP2 = !miraAlternadaP2;
             bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
                 && secondArsenal.HasFirearm && !secondArsenal.Reloading;
-            Vector2 lookInput = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2), menu.GanhoCameraP2);
+            Vector2 lookInput = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCameraP2, menu.CurvaCamera), menu.GanhoCameraP2);
             if (aiming) lookInput *= menu.SensibilidadeMira;
             Vector2 giro = new(lookInput.x * 150f * delta, CostaControlesHud.AplicarInversaoY(lookInput.y * 108f * delta, menu.InverterY));
             if (aiming)

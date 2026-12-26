@@ -2292,7 +2292,7 @@ namespace CostaLivre
             civilDoChamado?.Release();
             LiberarMoradoresDaOrla();
             football?.Release();
-            if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true || FalhaDaCampanhaAtiva)
+            if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true || FalhaDaCampanhaAtiva || desconexaoControle.PausaAutomatica)
                 Time.timeScale = 1;
             cinematics?.Release();
             LiberarContatoDaHistoria();
@@ -2447,7 +2447,7 @@ namespace CostaLivre
             if (!pausedForFocus || aplicativoSuspenso || !Application.isFocused)
                 return;
             pausedForFocus = false;
-            if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true)
+            if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true && !desconexaoControle.PausaAutomatica)
                 Time.timeScale = escalaAntesDaSuspensao;
         }
 
@@ -2474,6 +2474,8 @@ namespace CostaLivre
                 policeSystem?.DefinirSirenesSuspensas(true);
                 effects?.PararVeiculo();
                 radio?.AjustarVolume(0f);
+                score?.PausarStems();
+                audioDirector?.CancelarPttPendente();
                 sedeDaOrla?.PararVentoDaVila();
                 urbanAudio?.Silenciar(imediato: true);
                 city?.Interiors?.SilenciarAmbiencia(imediato: true);
@@ -2557,7 +2559,12 @@ namespace CostaLivre
                 desconexaoControle.AoDesconectar(session?.Online == true);
                 if (desconexaoControle.PausaAutomatica)
                 {
-                    escalaAntesDesconexao = Time.timeScale > 0f ? Time.timeScale : 1f;
+                    rodaRadial.Cancelar();
+                    rodaAbertaPorControle = false;
+                    lbSeguradoPor = 0f;
+                    lbAbriuRoda = false;
+                    escalaTempoRoda = 1f;
+                    escalaAntesDesconexao = 1f;
                     Time.timeScale = 0f;
                     SilenciarAmbiencia();
                 }
@@ -3550,8 +3557,15 @@ namespace CostaLivre
                 if (desconexaoControle.AtualizarReconexao(reconectado != null, neutro, confirmou, session?.Online == true))
                 {
                     if (reconectado != null) SelecionarControleParaDicas(reconectado);
-                    if (estavaPausado && !inMenu && overlay == FieldOverlay.None && !pausedForFocus)
-                        Time.timeScale = escalaAntesDesconexao;
+                    if (estavaPausado)
+                    {
+                        if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus)
+                        {
+                            Time.timeScale = escalaAntesDesconexao;
+                            AtualizarEscalaTempoSolo();
+                        }
+                        return;
+                    }
                 }
                 else if (desconexaoControle.PausaAutomatica)
                 {
@@ -5126,7 +5140,7 @@ namespace CostaLivre
         private void AtualizarRodaRadialECartao()
         {
             cartaoMissao.Atualizar(Time.unscaledDeltaTime);
-            bool podeAbrir = !inMenu && !pauseMenu && overlay == FieldOverlay.None &&
+            bool podeAbrir = !inMenu && !pauseMenu && overlay == FieldOverlay.None && !chatOpen &&
                 !deathScreen.BlocksGameplay && !blockingWorldLoad && !photoActive &&
                 minigames?.BlocksWorld != true && !CostaTouch.Available;
             if (!podeAbrir)
@@ -5142,7 +5156,9 @@ namespace CostaLivre
                 }
                 return;
             }
-            var pad = Gamepad.current;
+            Gamepad pad = P1VinculadoLocal
+                ? (VinculoLocalUsaTeclado ? null : ControleVinculadoLocal)
+                : promptGamepad ?? Gamepad.current;
             bool altPressionado = Keyboard.current != null && Keyboard.current.leftAltKey.isPressed;
             bool lbPressionado = pad != null && pad.leftShoulder.isPressed;
             if (lbPressionado)
@@ -6219,6 +6235,7 @@ namespace CostaLivre
         {
             radio?.AjustarVolume(0f);
             score?.PausarStems();
+            audioDirector?.CancelarPttPendente();
             policeSystem?.DefinirSirenesSuspensas(true);
             effects?.PararVeiculo();
             sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false, false);

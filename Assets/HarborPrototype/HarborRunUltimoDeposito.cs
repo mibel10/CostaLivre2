@@ -327,8 +327,8 @@ namespace CostaLivre
                 if (segundo || pad != null && look.activeControl?.device == pad)
                 {
                     var ajuste = Vector2.Scale(ShapeGamepadLook(pad.rightStick.ReadUnprocessedValue(),
-                        segundo ? menu.ZonaCameraP2 : menu.ZonaCamera), segundo ? menu.GanhoCameraP2 : menu.GanhoCamera);
-                    visao = new Vector2(ajuste.x * 150, ajuste.y * 108) * dt;
+                        segundo ? menu.ZonaCameraP2 : menu.ZonaCamera, menu.CurvaCamera), segundo ? menu.GanhoCameraP2 : menu.GanhoCamera);
+                    visao = new Vector2(ajuste.x * 150, CostaControlesHud.AplicarInversaoY(ajuste.y * 108, menu.InverterY)) * dt;
                 }
                 else visao = look.ReadValue<Vector2>() * .115f;
             }

@@ -53,9 +53,11 @@ namespace CostaLivre
             ultimaFase = FaseProcura.Nenhuma;
         }
 
+        internal void CancelarPttPendente() => fecharPttEm = 0f;
+
         internal void Tick(int wantedLevel, FaseProcura fase)
         {
-            AtualizarFechamentoPtt();
+            AtualizarFechamentoPtt(true);
             if (wantedLevel > 0 && (wantedLevel != lastWanted || fase != ultimaFase))
                 nextRadio = Time.unscaledTime + (fase == FaseProcura.Contato ? 1f : 2.6f);
             lastWanted = wantedLevel;
@@ -78,7 +80,7 @@ namespace CostaLivre
             bool permitirSom,
             bool presoOuMorto)
         {
-            AtualizarFechamentoPtt();
+            AtualizarFechamentoPtt(permitirSom);
             lastWanted = estrelas;
             ultimaFase = fase;
             if (despachoLocal.Atualizar(estrelas, fase, regiao, categoria, armado, swatAtiva, heliAtivo,
@@ -88,7 +90,7 @@ namespace CostaLivre
 
         internal void AplicarDespachoRemoto(in CostaDespachoNet despacho, bool permitirSom)
         {
-            AtualizarFechamentoPtt();
+            AtualizarFechamentoPtt(permitirSom);
             if (!CostaDespachoPolicial.ValidarDespachoNet(in despacho))
                 return;
             if (despacho.evento == (int)EventoDespachoPolicial.Nenhum || despacho.seq <= ultimaSeqRecebida)
@@ -109,8 +111,13 @@ namespace CostaLivre
             }
         }
 
-        private void AtualizarFechamentoPtt()
+        private void AtualizarFechamentoPtt(bool permitirSom = true)
         {
+            if (!permitirSom)
+            {
+                fecharPttEm = 0f;
+                return;
+            }
             if (fecharPttEm > 0f && Time.unscaledTime >= fecharPttEm)
             {
                 fecharPttEm = 0f;

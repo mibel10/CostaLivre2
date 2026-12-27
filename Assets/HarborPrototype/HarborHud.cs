@@ -317,7 +317,10 @@ namespace CostaLivre
             CostaPerseguicaoCinema.Tom beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum,
             bool avisoUrgente = false,
             float velocidadeVeiculo = 0f,
-            string despachoPolicial = null)
+            string despachoPolicial = null,
+            string faixaContrato = null,
+            float progressoContrato = -1f,
+            bool destaqueContrato = false)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -457,6 +460,27 @@ namespace CostaLivre
                 Label(new Rect(rDesp.x + 9f, rDesp.y + 2f, rDesp.width - 13f, rDesp.height - 4f),
                     cachedDespachoRotulo, textoComQuebra ?? small, CostaTvSettings.ContrasteNaTv ? Color.white : Paper);
                 statusY += hDesp + 5f;
+            }
+            if (!string.IsNullOrEmpty(faixaContrato) && mode != Mode.Minimal && !aiming && !avisoUrgente)
+            {
+                float hCt = layout.Xbox ? 34f : 28f;
+                float wCt = layout.Android ? statusMaxW : Mathf.Max(statusMaxW, 250f);
+                float xCt = layout.Android ? statusX : width - wCt - 18f;
+                Color fundoCt = CostaTvSettings.ContrasteNaTv ? Color.black : Panel;
+                Color acentoCt = destaqueContrato ? new Color(0.98f, 0.78f, 0.26f) : Foam;
+                Rect rCt = new(xCt, statusY, wCt, hCt);
+                Box(rCt, fundoCt);
+                Box(new Rect(rCt.x + 2f, rCt.y + 4f, 3f, rCt.height - 8f), acentoCt);
+                Label(new Rect(rCt.x + 9f, rCt.y + 1f, rCt.width - 13f, rCt.height - (progressoContrato >= 0f ? 8f : 2f)),
+                    faixaContrato, textoComQuebra ?? small, CostaTvSettings.ContrasteNaTv ? Color.white : Paper);
+                if (progressoContrato >= 0f)
+                {
+                    float frac = Mathf.Clamp01(progressoContrato);
+                    Box(new Rect(rCt.x + 9f, rCt.yMax - 6f, rCt.width - 15f, 3f), Edge);
+                    Box(new Rect(rCt.x + 9f, rCt.yMax - 6f, (rCt.width - 15f) * frac, 3f),
+                        destaqueContrato ? new Color(0.98f, 0.78f, 0.26f) : (frac < 0.45f ? Danger : Foam));
+                }
+                statusY += hCt + 5f;
             }
             float fimObjetivo = 0f;
             float faixaToque = layout.Android

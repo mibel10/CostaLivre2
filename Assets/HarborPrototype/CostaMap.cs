@@ -581,6 +581,10 @@ namespace CostaLivre
         internal Vector3? PoliceSearchCenter { get; set; }
         internal Vector3? EmpireRaidPoint { get; set; }
         internal Vector3? ArmoredTruckPoint { get; set; }
+        internal Vector3? BountyTargetPoint { get; set; }
+        internal Vector3? ExportVehiclePoint { get; set; }
+        internal Vector3? ExportDockPoint { get; set; }
+        internal Vector3? StreetEncounterPoint { get; set; }
         internal Vector3? RefugioDaBusca { get; set; }
         internal CostaTerritorySystem Territories { get; set; }
         private static readonly Color EventColor = new(.80f, .55f, 1f);
@@ -653,6 +657,12 @@ namespace CostaLivre
                 TrackCompassPoint(yaw, halfFov, observer, eventPoint, EventColor, false, distances, positions, inks);
             if (EventoPonto31 is Vector3 urbano)
                 TrackCompassPoint(yaw, halfFov, observer, urbano, EventColor, false, distances, positions, inks);
+            if (BountyTargetPoint is Vector3 bPt)
+                TrackCompassPoint(yaw, halfFov, observer, bPt, AlarmColor, false, distances, positions, inks);
+            if (ExportDockPoint is Vector3 dPt)
+                TrackCompassPoint(yaw, halfFov, observer, dPt, HarborHud.Foam, false, distances, positions, inks);
+            if (StreetEncounterPoint is Vector3 sePt)
+                TrackCompassPoint(yaw, halfFov, observer, sePt, new Color(.35f, .72f, 1f), false, distances, positions, inks);
             if (objective is Vector3 target)
                 TrackCompassPoint(yaw, halfFov, observer, target, gps ? Route : Accent, true, distances, positions, inks);
 
@@ -737,6 +747,29 @@ namespace CostaLivre
                 if (ArmoredTruckPoint is Vector3 truckPt)
                     PinDot(Limitar(projection.Point(truckPt), centro, size, 12f),
                         new Color(0.26f, 0.84f, 0.44f, 0.9f), 9);
+                if (BountyTargetPoint is Vector3 bountyPt)
+                {
+                    float pulsoB = reduzirMovimento ? 0.9f : 0.65f + 0.35f * Mathf.PingPong(Time.unscaledTime * 2.5f, 1f);
+                    Vector2 bp = Limitar(projection.Point(bountyPt), centro, size, 12f);
+                    PinDot(bp, new Color(0.96f, 0.28f, 0.26f, pulsoB), 16, ring: true);
+                    PinDot(bp, new Color(1f, 0.68f, 0.24f, 0.95f), 6);
+                }
+                if (ExportVehiclePoint is Vector3 expVehPt)
+                    PinDot(Limitar(projection.Point(expVehPt), centro, size, 12f),
+                        new Color(0.22f, 0.88f, 0.90f, 0.95f), 10);
+                if (ExportDockPoint is Vector3 expDockPt)
+                {
+                    Vector2 dp = Limitar(projection.Point(expDockPt), centro, size, 12f);
+                    PinDot(dp, new Color(0.98f, 0.78f, 0.26f, 0.95f), 15, ring: true);
+                    PinDot(dp, new Color(0.22f, 0.88f, 0.90f, 0.95f), 6);
+                }
+                if (StreetEncounterPoint is Vector3 encPt)
+                {
+                    float pulsoE = reduzirMovimento ? 0.9f : 0.60f + 0.40f * Mathf.PingPong(Time.unscaledTime * 2f, 1f);
+                    Vector2 ep = Limitar(projection.Point(encPt), centro, size, 12f);
+                    PinDot(ep, new Color(0.32f, 0.70f, 1f, pulsoE), 14, ring: true);
+                    PinDot(ep, new Color(0.98f, 0.82f, 0.32f, 0.95f), 5);
+                }
                 if (goal is Vector3 alvo)
                     DrawRoute(player, alvo, projection, prioridade, size, leitura);
 
@@ -1286,7 +1319,7 @@ namespace CostaLivre
                     Label(new Rect(mark.x + 9, mark.y - 20, 180, 16), EventTitle, markerText, EventColor);
                 }
             }
-            if (EventoPonto31 is Vector3 urbano)
+                if (EventoPonto31 is Vector3 urbano)
             {
                 Vector2 marca = projection.Point(urbano);
                 if (Inside(marca, size, 9))
@@ -1295,6 +1328,47 @@ namespace CostaLivre
                     PinDot(marca, EventColor, 5);
                     float x = marca.x + 12f + 156f <= size.x ? marca.x + 12f : Mathf.Max(2f, marca.x - 166f);
                     Label(new Rect(x, Mathf.Max(2f, marca.y - 19f), 156f, 16f), EventoTitulo31, markerText, EventColor);
+                }
+            }
+            if (BountyTargetPoint is Vector3 bountyFull)
+            {
+                Vector2 mark = projection.Point(bountyFull);
+                if (Inside(mark, size, 9))
+                {
+                    PinDot(mark, AlarmColor, 14, ring: true);
+                    PinDot(mark, new Color(1f, 0.68f, 0.24f), 6);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Bounty target", "Fugitivo"), markerText, AlarmColor);
+                }
+            }
+            if (ExportVehiclePoint is Vector3 expVehFull)
+            {
+                Vector2 mark = projection.Point(expVehFull);
+                if (Inside(mark, size, 9))
+                {
+                    PinDot(mark, HarborHud.Foam, 10);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Export car", "Carro de exportação"), markerText, HarborHud.Foam);
+                }
+            }
+            if (ExportDockPoint is Vector3 expDockFull)
+            {
+                Vector2 mark = projection.Point(expDockFull);
+                if (Inside(mark, size, 9))
+                {
+                    Color dourado = new(0.98f, 0.78f, 0.26f);
+                    PinDot(mark, dourado, 14, ring: true);
+                    PinDot(mark, HarborHud.Foam, 5);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Port dock", "Cais do Porto"), markerText, dourado);
+                }
+            }
+            if (StreetEncounterPoint is Vector3 encFull)
+            {
+                Vector2 mark = projection.Point(encFull);
+                if (Inside(mark, size, 9))
+                {
+                    Color azulEnc = new(0.35f, 0.72f, 1f);
+                    PinDot(mark, azulEnc, 13, ring: true);
+                    PinDot(mark, new Color(0.98f, 0.82f, 0.32f), 5);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Street event", "Encontro de rua"), markerText, azulEnc);
                 }
             }
             for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)

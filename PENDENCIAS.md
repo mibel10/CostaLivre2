@@ -1,5 +1,15 @@
 # PENDENCIAS — Costa Livre 2
 
+## Mundo Aberto Vivo & Contratos Emergentes (27/12 · Protocolo 63)
+
+- **Builds alinhadas ao Protocolo 63**: clientes no Protocolo `62` serão recusados de forma limpa em salas no Protocolo `63` (`[CL2-02]`). Testar em sessão real **host + cliente** que ambos veem o mesmo fugitivo, carro de exportação e encontro de rua 2.0, e confirmar pagamento único (sem duplicar em reconexão/spam).
+- **Validar em Player/hardware (PC, Xbox Dev Mode e Android)**:
+  - **Quadro físico no Porto** (`14.5, 22.5`) e atalho **Contratos** na Pausa (Modo Livre), conferindo que não aparecem durante campanha/golpe e que apenas 1 contrato ativo (Fugitivo ou Exportação) roda por vez.
+  - **Caça a Recompensas**: captura viva (`[E]`/`[X]`, `100% + 20%`) vs neutralizado (`[G]`/`[Y]`, `60%`), timeout, atualização do rádio e `CostaCartaoMissao`.
+  - **Exportação Portuária**: coleta do carro no bairro, procura policial (`1★–2★`), entrega na zona iluminada do Cais (`22.5, 12.0`), bônus **Impecável** (`>= 90%`, `+25%`), combo crescente ao entregar em sequência e reset ao cancelar/destruir.
+  - **Encontros de Rua 2.0**: renderização 3D leve (pool fixo), escolha `Ajudar` (`[E]`/`[X]`) vs `Saque/Confrontar` (`[G]`/`[Y]`), bloqueio com chat aberto e ausência de regressão de FPS no Android.
+  - **HUD, Radar & Áudio**: marcadores no minimapa/bússola/mapa completo (`reduzirMovimento`), faixa compacta com barra de integridade dentro da `SafeArea` (Android e alto contraste TV), manchetes no rádio, escalada na trilha dinâmica e háptica.
+
 ## Varredura 360° de Bugs & Polimento Cirúrgico (25/12 · Protocolo 62 preservado)
 
 - **Validar em Player/hardware (PC, Xbox Dev Mode, Android e host+cliente)**:

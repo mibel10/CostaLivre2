@@ -6110,7 +6110,7 @@ namespace CostaLivre
             bool furtivoTrilha = car == null && (crouching || posturaTatica.Estado == EstadoPosturaTatica.DeitadoProne ||
                 !online && stealthHeist?.ContextoDeEntrada == true);
             bool combateTrilha = encounter?.Combat == true || score.CombatBlend > 0.15f;
-            bool assaltoTrilha = UsandoPlanoSolo || empireSystem?.ActiveRaidScheme >= 0;
+            bool assaltoTrilha = UsandoPlanoSolo || empireSystem?.ActiveRaidScheme >= 0 || (TemContratoEmergenteAtivo && heat > 0);
             bool velocidadeTrilha = (car != null && car.Speed >= 37.5f) || RachaEmCurso || CorridaCriada23Ativa;
             bool trilhaAtiva = menu.TrilhaDinamica;
             bool radioTocando = radioEmUso && radio?.Station > 0;
@@ -9245,7 +9245,10 @@ namespace CostaLivre
                 overlay == FieldOverlay.None && !inMenu && !pausedForFocus && !photoActive ? batidaDaHistoria.Visivel : default,
                 avisoUrgente: car?.FuelBurning == true||perigoVizinho,
                 velocidadeVeiculo: car != null ? Mathf.Abs(car.SignedSpeed) : 0f,
-                despachoPolicial: audioDirector?.TextoDespachoAtual);
+                despachoPolicial: audioDirector?.TextoDespachoAtual,
+                faixaContrato: faixaContratoHud,
+                progressoContrato: progressoContratoHud,
+                destaqueContrato: destaqueContratoHud);
             if (!duoSystem.WheelOpen)
             {
                 Rect segura = SafeAreaFitter.AreaDaTela;

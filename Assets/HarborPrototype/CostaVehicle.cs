@@ -1532,6 +1532,8 @@ namespace CostaLivre
             return moveu;
         }
 
+        internal float IntegridadeVisual01 => Wrecked ? 0f : FuelBurning ? 0.10f : Mathf.Clamp01(1f - Mathf.Max(frontDamage, rearDamage) * 0.85f);
+
         private bool PassoDeConducao(Vector2 input, bool braking, bool nitro, bool infiniteNitro,
             float dt, float nitroMultiplier, bool acrobacias, bool predicaoDeRede, CostaCondicaoVeicular.Estado condicao,
             int limitePasseio, out float turnoVisual, out float aceleracaoVisual, out bool orientarRodas, out bool amostrarPlano)

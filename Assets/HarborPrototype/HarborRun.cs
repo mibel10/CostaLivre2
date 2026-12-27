@@ -2279,6 +2279,7 @@ namespace CostaLivre
             cartaoMissao.Liberar();
             LiberarPolimentoAaaa();
             LiberarGameplayGta6();
+            LiberarContratosEmergentes();
             CancelarMinigameDoMundo(capturar:false);
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             sombrasContato.Liberar();
@@ -3802,16 +3803,7 @@ namespace CostaLivre
                         if (cityMap != null)
                             cityMap.ArmoredTruckPoint = armoredTruck is { Active: true } ? armoredTruck.Position : null;
 
-                        streetEncounters.Tick(Time.time, player.transform.position, out string encAnnouncement);
-                        if (!string.IsNullOrEmpty(encAnnouncement))
-                            ShowWorldNotice(encAnnouncement);
-                        if (streetEncounters.TryResolve(player.transform.position, Time.time, gravarEncontroDeRua,
-                            out _, out _, out string encNotice))
-                        {
-                            CostaBodyStats.AddRespect(jobs.Account.bodyStats, 2);
-                            effects.Play(Cue.Reward, 0.35f);
-                            ShowWorldNotice(encNotice);
-                        }
+                        AtualizarContratosEmergentes(Time.deltaTime);
 
                         if (wildlife != null)
                         {
@@ -8399,6 +8391,7 @@ namespace CostaLivre
                     return;
             }
             DesenharHudGta6();
+            DesenharPainelContratos();
             if (TransicaoDaSala)
             {
                 if (Event.current.type == EventType.Repaint)
@@ -8824,7 +8817,8 @@ namespace CostaLivre
                         ProgressoDaPausa(), tutorialDaBalsaAtivo ? PularTutorialDaBalsa : null,
                         PodeConsultarProfissoes ? AbrirGuiaDeProfissoes : null,
                         ContextoCriativo23 && CanResume() ? AbrirEstudioCriativo23 : null,
-                        tutorialDaBalsaAtivo ? ObjetivoTutorialDaBalsa() : null, tutorialDaBalsaAvulso);
+                        tutorialDaBalsaAtivo ? ObjetivoTutorialDaBalsa() : null, tutorialDaBalsaAvulso,
+                        ContratosPermitidosAgora && CanResume() ? AbrirContratosEmergentes : null);
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)

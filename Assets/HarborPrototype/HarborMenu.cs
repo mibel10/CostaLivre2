@@ -530,7 +530,7 @@ namespace CostaLivre
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
             Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao, Action planejarGolpe,
             CostaCampaign historia, CostaCampaign.Progress progresso, Action pularTutorial = null, Action profissoes = null, Action estudioCriativo = null,
-            string objetivoTutorial = null, bool tutorialAvulso = false)
+            string objetivoTutorial = null, bool tutorialAvulso = false, Action contratos = null)
         {
             if (editTouch)
             {
@@ -618,7 +618,7 @@ namespace CostaLivre
 
             folhaAtiva = DeployPage;
             var folha = new CostaControlesHud.FolhaDePausa(frame.Width, frame.Height, MenuAndroid, MenuXbox,
-                DeployPage, splitScreen != null, profissoes != null || estudioCriativo != null);
+                DeployPage, splitScreen != null, profissoes != null || estudioCriativo != null || contratos != null);
             float lateral = CostaPainelDaOrla.ColunaDePausa(folha, frame.Width, DeployPage);
             var matrizDaTela = GUI.matrix;
             GUI.matrix = matrizDaTela * Matrix4x4.TRS(new Vector3(folha.X - lateral * folha.Escala * .5f, folha.Y + PageOffset(), 0),
@@ -682,13 +682,26 @@ namespace CostaLivre
                     else DefinirOrientacaoDaDupla(!duplaLadoALado);
                 }
                 float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
-                if (profissoes != null || estudioCriativo != null)
+                if (profissoes != null || estudioCriativo != null || contratos != null)
                 {
-                    if (profissoes != null && MenuButton(new Rect(x, ultima, estudioCriativo == null ? largura : coluna, alturaBotao),
-                        L("Professions", "Profissões"), false, true, 7852)) profissoes();
-                    if (estudioCriativo != null && MenuButton(new Rect(profissoes == null ? x : direita, ultima,
-                            profissoes == null ? largura : coluna, alturaBotao),
-                        L("Creator Studio", "Estúdio de criação"), false, true, 7853)) estudioCriativo();
+                    int qtdLinha = (profissoes != null ? 1 : 0) + (estudioCriativo != null ? 1 : 0) + (contratos != null ? 1 : 0);
+                    float esp = 8f;
+                    float lItem = qtdLinha == 1 ? largura : (largura - esp * (qtdLinha - 1)) / qtdLinha;
+                    float cx = x;
+                    if (profissoes != null)
+                    {
+                        if (MenuButton(new Rect(cx, ultima, lItem, alturaBotao),
+                            L("Professions", "Profissões"), false, true, 7852)) profissoes();
+                        cx += lItem + esp;
+                    }
+                    if (estudioCriativo != null)
+                    {
+                        if (MenuButton(new Rect(cx, ultima, lItem, alturaBotao),
+                            L("Creator Studio", "Estúdio de criação"), false, true, 7853)) estudioCriativo();
+                        cx += lItem + esp;
+                    }
+                    if (contratos != null && MenuButton(new Rect(cx, ultima, lItem, alturaBotao),
+                        L("Contracts", "Contratos"), false, true, 7854)) contratos();
                     ultima += passo;
                 }
                 bool separarHistoria = lateral > 0 && historia != null;

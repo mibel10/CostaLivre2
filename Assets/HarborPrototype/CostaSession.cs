@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 62; // Protocolo 62: despacho policial autoritativo sincronizado no CostaPoliceFrame.
+        internal const int Protocol = 63; // Protocolo 63: contratos emergentes (fugitivo/exportação) e encontros de rua 2.0 autoritativos.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         // Campo opcional do snapshot. Um cliente anterior exibe o impacto de
         // antes; quando ausente, não inventar a origem nem a quantidade de HP.
@@ -279,6 +279,7 @@ namespace CostaLivre
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
             public CostaEventoCidadeFrame eventoCidade;
+            public CostaMundoVivoNet mundoVivo;
             public CostaCampaignExecution.State campaignAuthority;
             public int grupoHistoria, cenaHistoria, votoHistoria, atorHistoria;
             public int harmSequence;
@@ -1946,6 +1947,7 @@ namespace CostaLivre
                 ApplyCitizens(presentation.citizens);
                 ApplyPolice(presentation.police);
                 ApplyEventoCidade(presentation.eventoCidade);
+                ApplyMundoVivo(presentation.mundoVivo);
                 interiors?.Read(presentation.interiors);
                 scenery?.Apply(presentation.scenery);
                 trafficTarget = presentation.traffic;
@@ -2412,6 +2414,7 @@ namespace CostaLivre
             TickCitizensHost(now, delta);
             TickPoliceHost(now, delta);
             TickEventosHost(now, delta);
+            TickContratosHost(now, delta);
             TickEmpireHost(delta);
             if (traffic != null)
             {
@@ -2570,6 +2573,7 @@ namespace CostaLivre
             world.cityEvent = traffic?.Incident;
             world.citizens = CaptureCitizens(now);
             world.police = CapturePolice(now);
+            world.mundoVivo = CaptureMundoVivo();
             // Clientes anteriores rejeitam tipos desconhecidos e encerram a sessão.
             // Mantenha a chave no JSON final, mas filtre-a antes do envio a cada jogador.
             var evento = CaptureEventoCidade();
@@ -2907,6 +2911,7 @@ namespace CostaLivre
             if (HandleCitizenCommand(peer, msg, now)) return;
             if (ComandoDePit(peer, msg, now)) return;
             if (ComandoDeEvento(peer, msg, now)) return;
+            if (ComandoDeContrato(peer, msg, now)) return;
             if (msg.type == "ping")
             {
                 peer.Snapshot.pong = msg.index;
@@ -5115,6 +5120,7 @@ namespace CostaLivre
             if (policiaDaSessao != null) policiaDaSessao.ContatoDeViatura = null;
             ResetPoliceBridge();
             ResetEventosBridge();
+            ResetContratosBridge();
             UltimoSinal = default;
             ResetCargoEvent();
             LimparAtividadesDaSala();

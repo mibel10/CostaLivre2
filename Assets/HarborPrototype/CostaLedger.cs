@@ -73,6 +73,9 @@ namespace CostaLivre
             public int trunkMask;
             public CostaBodyStatsSave bodyStats;
             public CostaOrlaGramSave orlaGram;
+            // Contratos emergentes (Caça a Recompensas, Exportação Portuária, Encontros 2.0).
+            // Saves antigos não possuem este campo (null = zerado de forma retrocompatível).
+            public CostaContratosSave contratosEmergentes;
             public int motelsMask;
             public int ownedVehicles;
             public int activeGarageVehicle = -1;

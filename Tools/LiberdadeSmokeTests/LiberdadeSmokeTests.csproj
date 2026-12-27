@@ -34,5 +34,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaHeistCoopRegras.cs" Link="CostaHeistCoopRegras.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPerseguicao.cs" Link="CostaPerseguicao.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaTrilhaEDespacho.cs" Link="CostaTrilhaEDespacho.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaContratosEmergentes.cs" Link="CostaContratosEmergentes.cs" />
   </ItemGroup>
 </Project>

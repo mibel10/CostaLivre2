@@ -291,6 +291,131 @@ Console.WriteLine("Gta6AaaaSmokeTests Integracoes: PASS");
 TestarTrilhaDespachoXbox();
 Console.WriteLine("Gta6AaaaSmokeTests Trilha/Despacho/Xbox: PASS");
 
+// 22. Mundo Aberto Vivo & Contratos Emergentes (Protocolo 63)
+TestarContratosEmergentes();
+Console.WriteLine("Gta6AaaaSmokeTests ContratosEmergentes: PASS");
+
+static void TestarContratosEmergentes()
+{
+    void Check(bool ok, string msg)
+    {
+        if (!ok) throw new Exception("FAIL [ContratosEmergentes]: " + msg);
+    }
+
+    // --- Caça a Recompensas ---
+    var caca = new CostaCacaRecompensasCore();
+    Check(caca.Iniciar(0, 10f) && caca.Ativo && caca.Estado == EstadoFugitivo.EmFuga, "inicia fugitivo");
+    Check(!caca.Iniciar(1, 11f), "bloqueia segundo fugitivo simultaneo");
+    caca.AtualizarEstadoCombate(true);
+    Check(caca.Estado == EstadoFugitivo.EmCombate, "entra em combate");
+    Check(caca.MarcarRendido() && caca.Estado == EstadoFugitivo.Rendido, "marca rendido");
+    int baseF0 = caca.Ficha.RecompensaBase;
+    Check(caca.Concluir(vivo: true, 20f, out int premioVivo, out int bonusVivo), "conclui captura viva");
+    Check(bonusVivo == (int)MathF.Round(baseF0 * 0.20f) && premioVivo == baseF0 + bonusVivo, "vivo paga 100% + 20%");
+    Check(!caca.Iniciar(1, 25f), "respeita cooldown apos captura");
+    Check(caca.Iniciar(2, 35f), "inicia novo fugitivo apos cooldown");
+    int baseF2 = caca.Ficha.RecompensaBase;
+    Check(caca.Concluir(vivo: false, 40f, out int premioNeut, out int bonusNeut) && bonusNeut == 0 &&
+        premioNeut == (int)MathF.Round(baseF2 * 0.60f), "neutralizado paga 60% sem bonus");
+    Check(caca.Iniciar(3, 60f), "inicia para timeout");
+    Check(!caca.Atualizar(215f, 275f, out bool expirouCaca) && expirouCaca && !caca.Ativo, "timeout encerra fugitivo");
+    caca.Iniciar(4, 300f);
+    caca.AtualizarPosicao(float.NaN, float.PositiveInfinity, 100f);
+    Check(float.IsFinite(caca.X) && float.IsFinite(caca.Y) && caca.Z == 100f, "fugitivo NaN-safe");
+
+    // --- Exportação Portuária ---
+    var exp = new CostaExportacaoPortuariaCore();
+    Check(exp.Iniciar(0, 0, 0, 10f) && exp.Ativo && exp.AlvoId == 0, "inicia exportacao 0");
+    int baseExp = exp.Ficha.RecompensaBase;
+    Check(exp.ConcluirEntrega(0.95f, 50f, out int pImp, out bool imp, out int bImp, out int bCombo) &&
+        imp && bImp == (int)MathF.Round(baseExp * 0.25f) && bCombo == 0 && pImp == baseExp + bImp,
+        "exportacao impecavel >= 90% paga +25%");
+    int p50 = CostaExportacaoPortuariaCore.CalcularPremio(2000, 0.45f, 0, out bool imp50, out int b50, out _);
+    Check(!imp50 && b50 == 0 && p50 > 1300 && p50 < 1400, "exportacao 45% paga proporcional");
+    int p0 = CostaExportacaoPortuariaCore.CalcularPremio(2000, 0f, 0, out _, out _, out _);
+    Check(p0 == 700, "exportacao destruida respeita piso 35%");
+    int pComboMax = CostaExportacaoPortuariaCore.CalcularPremio(2000, 1f, 99, out bool impC, out int bImpC, out int bComboMax);
+    Check(impC && bImpC == 500 && bComboMax == 1000 && pComboMax == 3500, "combo limitado em +50%");
+    Check(exp.Iniciar(0, 1, 1, 70f) && exp.AlvoId == 1, "rotacao pula veiculo ja entregue");
+    exp.Falhar(80f);
+    Check(!exp.Ativo && exp.ComboAtual == 0, "falha zera combo");
+
+    // --- Save retrocompatível ---
+    CostaContratosSave saveLegado = null;
+    CostaContratosSave.RegistrarFugitivo(ref saveLegado, true);
+    CostaContratosSave.RegistrarFugitivo(ref saveLegado, false);
+    for (int i = 0; i < 5; i++)
+        CostaContratosSave.RegistrarExportacao(ref saveLegado, i, i == 0);
+    CostaContratosSave.RegistrarEncontro(ref saveLegado);
+    Check(saveLegado.fugitivosVivos == 1 && saveLegado.fugitivosNeutralizados == 1 &&
+        saveLegado.carrosExportados == 5 && saveLegado.exportacoesImpecaveis == 1 &&
+        saveLegado.encontrosResolvidos == 1 && saveLegado.sequenciaExportacao == 5 &&
+        saveLegado.listaExportacaoMascara == 0 && saveLegado.listaExportacaoSeed == 1,
+        "save legado normaliza e rotaciona lista de 5 carros");
+    CostaContratosSave.ZerarSequenciaExportacao(ref saveLegado);
+    Check(saveLegado.sequenciaExportacao == 0, "reset combo no save");
+
+    // --- Encontros de Rua 2.0 ---
+    var enc = new CostaEncontrosRua2Core();
+    enc.Inicializar(0f);
+    Check(!enc.Tick(10f, 0.1f, 0f, 0f, true, out _), "nao spawna antes de 35s");
+    Check(enc.Tick(40f, 0.1f, 5f, 10f, true, out bool surgiu) && surgiu && enc.Ativo, "spawna apos 35s");
+    var tipoEnc = enc.Tipo;
+    Check(CostaEncontrosRua2Core.Descricao(tipoEnc, true).Length > 0 &&
+        CostaEncontrosRua2Core.RotuloAjudar(tipoEnc, true).Length > 0 &&
+        CostaEncontrosRua2Core.RotuloConfrontar(tipoEnc, false).Length > 0, "rotulos PT/EN encontro");
+    Check(enc.Resolver(EscolhaEncontroRua2.Ajudar, 45f, out int prAj, out int respAj, out int famaAj, out int estAj) &&
+        prAj > 0 && respAj == 2 && famaAj == 4 && estAj == 0 && !enc.Ativo, "escolha Ajudar sem procura");
+    enc.ForcarSpawn(TipoEncontroRua2.RachaIlegal, 10f, 20f, 130f);
+    Check(enc.Resolver(EscolhaEncontroRua2.SaqueOuConfronto, 135f, out int prSq, out _, out int famaSq, out int estSq) &&
+        prSq > prAj && famaSq == 10 && estSq == 1, "escolha Saque/Confronto paga mais com 1 estrela");
+
+    // --- Validação CostaMundoVivoNet ---
+    var valido = new CostaMundoVivoNet
+    {
+        sequenciaContrato = 1,
+        tipoContrato = (int)TipoContratoEmergente.ExportacaoPortuaria,
+        alvoId = 2,
+        regiao = 1,
+        estadoFugitivo = 0,
+        x = 24f,
+        y = 0f,
+        z = 502f,
+        destinoX = CostaContratosEmergentesRegras.CaisEntregaX,
+        destinoZ = CostaContratosEmergentesRegras.CaisEntregaZ,
+        integridade = 0.92f,
+        restante = 180f,
+        recompensaBase = 3600,
+        comboExportacao = 2,
+        sequenciaEncontro = 1,
+        tipoEncontro = (int)TipoEncontroRua2.MotoristaParado,
+        encontroX = 12f,
+        encontroZ = 34f,
+        encontroRestante = 60f
+    };
+    Check(CostaContratosEmergentesRegras.ValidarQuadro(valido), "quadro valido aprovado");
+    Check(!CostaContratosEmergentesRegras.ValidarQuadro(null), "rejeita null");
+    var nanQ = new CostaMundoVivoNet { x = float.NaN };
+    Check(!CostaContratosEmergentesRegras.ValidarQuadro(nanQ), "rejeita NaN");
+    Check(!CostaContratosEmergentesRegras.ValidarQuadro(new CostaMundoVivoNet { integridade = 1.5f }), "rejeita integridade > 1");
+    Check(!CostaContratosEmergentesRegras.ValidarQuadro(new CostaMundoVivoNet { tipoContrato = 99 }), "rejeita tipo invalido");
+    Check(!CostaContratosEmergentesRegras.ValidarQuadro(new CostaMundoVivoNet { recompensaBase = 999999 }), "rejeita recompensa fora faixa");
+    Check(!CostaContratosEmergentesRegras.ValidarQuadro(new CostaMundoVivoNet { tipoEncontro = -1 }), "rejeita encontro negativo");
+
+    // --- Zero-GC hot-loop ---
+    var cache = new CostaContratosHudCache();
+    _ = cache.ObterTexto(TipoContratoEmergente.ExportacaoPortuaria, 0, EstadoFugitivo.Inativo, 0.95f, 2, true);
+    long antes = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 1000; i++)
+    {
+        _ = cache.ObterTexto(TipoContratoEmergente.ExportacaoPortuaria, 0, EstadoFugitivo.Inativo, 0.95f, 2, true);
+        _ = CostaContratosEmergentesRegras.ValidarQuadro(valido);
+        _ = CostaExportacaoPortuariaCore.CalcularPremio(3000, 0.92f, 2, out _, out _, out _);
+    }
+    long alocado = GC.GetAllocatedBytesForCurrentThread() - antes;
+    Check(alocado == 0, $"hot-loop contratos alocou {alocado} B (esperado 0 B)");
+}
+
 static void TestarTrilhaDespachoXbox()
 {
     void Check(bool ok, string msg)

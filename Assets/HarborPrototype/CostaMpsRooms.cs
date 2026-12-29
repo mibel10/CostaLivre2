@@ -22,7 +22,7 @@ namespace CostaLivre
         internal const string ModeProperty = "costa_mode";
         internal const string HostPulseProperty = "costa_host_pulse";
         internal const float HostPulseIntervalSeconds = 12f;
-        private const long HostPulseMaxAgeMs = 45000, HostPulseClockSkewMs = 15000;
+        private const long HostPulseMaxAgeMs = 28000, HostPulseClockSkewMs = 15000;
 
         internal static bool TentarLerPulso(string valor, long agora, out long pulso) =>
             long.TryParse(valor, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
@@ -70,6 +70,15 @@ namespace CostaLivre
                 await session.DeleteAsync();
                 return true;
             },()=>AtualizarPulso(session,false),()=>Leave(session));
+        }
+
+        internal static void EncerrarAnfitriaoComEspera(IHostSession session, Task pulso, int timeoutMs = 800)
+        {
+            if (session == null) return;
+            Task encerrar = EncerrarAnfitriao(session, pulso);
+            if (timeoutMs <= 0 || encerrar.IsCompleted) return;
+            try { encerrar.Wait(timeoutMs); }
+            catch (Exception) { }
         }
 
         private static readonly SemaphoreSlim initialization = new(1, 1);

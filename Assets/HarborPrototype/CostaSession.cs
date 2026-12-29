@@ -745,6 +745,12 @@ namespace CostaLivre
         private int sessionHostId;
         private string joinedRelayAddress = "";
         private string joinedRoomCode = "";
+        private const int MaxJoinRetries = 3;
+        private int joinRetryAttempt;
+        private float joinRetryAt = -1f;
+        private (string Name, string Address, int Port, string Relay, string Room, bool Listed, string Password,
+            (string Relay, string Code)? Rota) joinRetryTarget;
+        internal Action<string, string> SalaFechadaNaRede;
         private bool explicitLeave;
         private float migrationAt = -1f;
         private bool migrationWillHost;
@@ -933,7 +939,7 @@ namespace CostaLivre
         internal int[] Loaded { get; private set; }
         internal bool[] Reloading { get; private set; }
         internal bool Online => Local != null && connection != null && !connection.Closed;
-        internal bool Connecting => connecting != null || (connection != null && !connection.Closed && Local == null);
+        internal bool Connecting => connecting != null || joinRetryAt >= 0f || (connection != null && !connection.Closed && Local == null);
         internal bool[] Alarms { get; private set; }
         internal bool Hosting => listener != null;
         internal string RelayAddress { get; private set; } = "";
@@ -1161,6 +1167,10 @@ namespace CostaLivre
             bool useNoray = relayAddress == CostaNorayRoom.Service;
             bool useMps = relayAddress == CostaMpsRooms.Service;
             bool mpsByCode = CostaMpsRooms.TryCode(address, out string mpsCode);
+            if (!host && !string.IsNullOrWhiteSpace(address) && (relayAddress != null || port > 0))
+                joinRetryTarget = (name, address, port, relayAddress, roomName, publicRoom, password, rotaMps);
+            else
+                joinRetryTarget = default;
             if (useMps)
                 RelayAddress = CostaMpsRooms.Service;
             if (useNoray)
@@ -1476,6 +1486,24 @@ namespace CostaLivre
 
         private void TickClient(float now, Avatar localPose)
         {
+            if (connecting == null && connection == null && joinRetryAt >= 0f && now >= joinRetryAt)
+            {
+                if (explicitLeave || joinRetryTarget.Address == null)
+                {
+                    joinRetryAt = -1f;
+                    joinRetryAttempt = 0;
+                    joinRetryTarget = default;
+                    return;
+                }
+                int tentativa = joinRetryAttempt;
+                var alvo = joinRetryTarget;
+                joinRetryAt = -1f;
+                StartInternal(alvo.Name, alvo.Address, alvo.Port, false, alvo.Relay,
+                    alvo.Room, alvo.Listed, alvo.Password, null, rotaMps: alvo.Rota);
+                joinRetryAttempt = tentativa;
+                joinRetryTarget = alvo;
+                return;
+            }
             if (connecting != null)
             {
                 if (connecting.Status == TaskStatus.RanToCompletion)
@@ -1488,10 +1516,15 @@ namespace CostaLivre
                     {
                         if (TentarReconectarDaSuspensao(now))
                             return;
+                        if (TentarRepetirEntrada(now, CostaInternetRoom.JoinFailureKind.Transient))
+                            return;
                         Dispose();
                         status = L("Connection failed.", "A conexão falhou.");
                         return;
                     }
+                    joinRetryAttempt = 0;
+                    joinRetryAt = -1f;
+                    joinRetryTarget = default;
                     migrationRetryUntil = 0f;
                     nextWatchdog = retomandoConexao ? Mathf.Min(janelaRetomada, now + 5f) : now + 10f;
                     if (requestedHost && internetRoom != null && !mpsHostAttempted)
@@ -1512,32 +1545,55 @@ namespace CostaLivre
                     }
                     Exception causa = connecting.Exception?.GetBaseException();
                     var recusada = ErroDaSalaMps(causa);
-                    if (recusada == MotivoSalaMps.Fechada)
+                    var tipoFalha = CostaInternetRoom.ClassifyJoinError(causa);
+                    bool expirou = now >= connectDeadline;
+                    bool semRede = (RelayAddress.Length > 0 || norayRoom != null) &&
+                        Application.internetReachability == NetworkReachability.NotReachable;
+                    if (recusada == MotivoSalaMps.Fechada || tipoFalha == CostaInternetRoom.JoinFailureKind.Closed)
                     {
+                        string codigoFechado = joinedRoomCode;
+                        string relayFechado = joinedRelayAddress;
                         EsquecerSalaAnterior();
+                        joinRetryAttempt = 0;
+                        joinRetryAt = -1f;
+                        joinRetryTarget = default;
                         Dispose();
                         SalaDeEntradaFechada = true;
+                        SalaFechadaNaRede?.Invoke(codigoFechado, relayFechado);
                         status = L("The room has closed or its code expired.", "A sala fechou ou o código expirou.");
                         return;
                     }
                     if (TentarReconectarDaSuspensao(now))
                         return;
+                    if (!semRede && recusada != MotivoSalaMps.Lotada && tipoFalha != CostaInternetRoom.JoinFailureKind.Full &&
+                        (expirou || tipoFalha is CostaInternetRoom.JoinFailureKind.Transient or CostaInternetRoom.JoinFailureKind.Migrating) &&
+                        TentarRepetirEntrada(now, tipoFalha))
+                        return;
                     bool internet = RelayAddress.Length > 0 || norayRoom != null;
                     bool creatingRoom = requestedHost;
-                    bool expirou = now >= connectDeadline;
-                    bool semRede = internet && Application.internetReachability == NetworkReachability.NotReachable;
                     bool indisponivel = causa is SocketException socket &&
                         (socket.SocketErrorCode == SocketError.NetworkUnreachable ||
                          socket.SocketErrorCode == SocketError.HostUnreachable ||
                          socket.SocketErrorCode == SocketError.NetworkDown);
+                    string codigoFinal = joinedRoomCode;
+                    string relayFinal = joinedRelayAddress;
+                    bool esgotouRetries = !requestedHost && joinRetryAttempt >= MaxJoinRetries && internet;
+                    joinRetryAttempt = 0;
+                    joinRetryAt = -1f;
+                    joinRetryTarget = default;
                     Dispose();
-                    SalaDeEntradaFechada = false;
+                    SalaDeEntradaFechada = esgotouRetries;
+                    if (esgotouRetries)
+                        SalaFechadaNaRede?.Invoke(codigoFinal, relayFinal);
                     status = recusada == MotivoSalaMps.Fechada
                         ? L("The room has closed or its code expired.", "A sala fechou ou o código expirou.")
-                        : recusada == MotivoSalaMps.Lotada
+                        : recusada == MotivoSalaMps.Lotada || tipoFalha == CostaInternetRoom.JoinFailureKind.Full
                             ? L("Room full [CL2-28]. Wait for a slot.","Sala cheia [CL2-28]. Aguarde uma vaga.")
                         : semRede || indisponivel
                         ? L("No network route. Check Wi-Fi or mobile data.", "Sem acesso à rede. Confira o Wi-Fi ou os dados móveis.")
+                        : esgotouRetries
+                        ? L("Could not reach the room after retries. It was removed from the list.",
+                            "Não foi possível entrar após novas tentativas. A sala foi removida da lista.")
                         : expirou ? L("The room did not answer in time. Try again.", "A sala demorou para responder. Tente de novo.")
                         : !internet ? L("Could not reach the host. Check the address.", "Não deu pra achar o anfitrião. Confira o endereço.")
                         : creatingRoom ? L("Room server unavailable.", "Servidor de salas indisponível.")
@@ -5070,6 +5126,9 @@ namespace CostaLivre
 
         public void Dispose()
         {
+            joinRetryAt = -1f;
+            joinRetryAttempt = 0;
+            joinRetryTarget = default;
             try{EncerrarAnuncioLan();}
             finally{DisposeInternal(terminando:false);}
         }
@@ -5081,13 +5140,51 @@ namespace CostaLivre
             EncerrarAnuncioMps();
         }
 
+        private bool TentarRepetirEntrada(float now, CostaInternetRoom.JoinFailureKind kind)
+        {
+            if (requestedHost || explicitLeave || retomandoConexao ||
+                joinRetryTarget.Address == null || joinRetryAttempt >= MaxJoinRetries)
+                return false;
+            var alvo = joinRetryTarget;
+            int tentativa = joinRetryAttempt + 1;
+            float espera = tentativa == 1 ? 1.0f : tentativa == 2 ? 2.0f : 3.5f;
+            Dispose();
+            joinRetryTarget = alvo;
+            joinRetryAttempt = tentativa;
+            joinRetryAt = now + espera;
+            status = kind == CostaInternetRoom.JoinFailureKind.Migrating
+                ? L($"Room transitioning… retrying ({tentativa}/{MaxJoinRetries})",
+                    $"Sala em transição… tentando novamente ({tentativa}/{MaxJoinRetries})")
+                : L($"Server waking up… retrying ({tentativa}/{MaxJoinRetries})",
+                    $"Servidor acordando… tentando novamente ({tentativa}/{MaxJoinRetries})");
+            return true;
+        }
+
         internal void DisposeForShutdown()
         {
-            try{PrepararSaidaDaSala();}
+            var relay = internetRoom;
+            var mpsHost = mpsAnuncioDoHost;
+            var ultimoPulso = pulsoDoHostMps;
+            try
+            {
+                EncerrarAnuncioLan();
+                relay?.PrepararSaidaVoluntaria();
+                if (mpsHost != null)
+                {
+                    mpsAnuncioDoHost = null;
+                    pulsoDoHostMps = null;
+                    if (ReferenceEquals(mpsSession, mpsHost)) mpsSession = null;
+                    CostaFriends.SetFriendsRoom(null, null, 0, 0);
+                    CostaFriends.RetirarConvitesDaSala(CostaMpsRooms.InvitePrefix + mpsHost.Code);
+                }
+            }
             finally
             {
                 EsquecerSalaAnterior();
-                DisposeInternal(terminando:true);
+                DisposeInternal(terminando: true);
+                relay?.FlushShutdown(800);
+                if (mpsHost != null)
+                    CostaMpsRooms.EncerrarAnfitriaoComEspera(mpsHost, ultimoPulso, 800);
             }
         }
 

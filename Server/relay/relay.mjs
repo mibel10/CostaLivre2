@@ -20,11 +20,10 @@ const claimWindowMs = 10000;
 const claimMaxPerWindow = 6;
 const migrateMs = 12000;
 const ticketWaitMs = 8000;
-const heartbeatMs = 25000;
-// O host anuncia a cada 12 s. Três intervalos deixam tolerância
-// para congelamento transitório, mas não exibem para sempre um jogo
-// congelado cujo socket ainda responde ao ping.
-const listingLeaseMs=36000;
+const heartbeatMs = 12000;
+// O host anuncia a cada 12 s. Dois intervalos mantêm tolerância para
+// congelamento transitório sem deixar sala fantasma por muito tempo em /rooms.
+const listingLeaseMs = 24000;
 
 const rooms = new Map();
 const tickets = new Map();
@@ -180,9 +179,10 @@ server.on('clientError', (err, socket) => {
     try { socket.destroy(); } catch { /* ignore */ }
 });
 
-function reject(socket, status) {
+function reject(socket, status, reason) {
     try {
-        socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n', () => {
+        const extra = reason ? 'X-Costa-Reason: ' + reason + '\r\n' : '';
+        socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\n' + extra + 'Content-Length: 0\r\n\r\n', () => {
             try { socket.destroy(); } catch { /* ignore */ }
         });
     } catch {
@@ -218,6 +218,13 @@ function attachHostHandlers(code, room, host, ip) {
             return;
         }
         const text = data.toString('utf8');
+        if (text === 'close') {
+            room.closingVoluntarily = true;
+            room.isPublic = false;
+            room.lastMetaAt = -Infinity;
+            safeClose(host, 1000, 'room closed');
+            return;
+        }
         if (!text.startsWith('meta ')) {
             const loggedAt = Date.now();
             if (!host._invalidControlLoggedAt || loggedAt - host._invalidControlLoggedAt >= 10000) {
@@ -262,17 +269,20 @@ function attachHostHandlers(code, room, host, ip) {
         }
     });
 
-    const cleanupHost = () => {
+    const cleanupHost = (closeCode, closeReason) => {
         if (room.host !== host) return;
+        const reasonText = Buffer.isBuffer(closeReason) ? closeReason.toString('utf8') : String(closeReason || '');
+        const voluntary = room.closingVoluntarily === true || (closeCode === 1000 && reasonText === 'room closed');
         // A conexão ainda à espera de um peer não é uma sessão que possa migrar.
-        // Só um par de transporte realmente formado pode manter o código vivo.
-        const hadGuests = room.migTokens.size > 0;
+        // Fechamento voluntário encerra a sala imediatamente sem migração fantasma.
+        const hadGuests = !voluntary && room.migTokens.size > 0;
         // Retém os tokens de migração: os closes dos guests abaixo não podem apagá-los.
         const retainedMigTokens = room.migTokens;
         // Marcar antes de terminar pares: os callbacks de close são livres
         // para chegar imediatamente. Não perca os tokens de migração.
         room.migrating = hadGuests;
         room.isPublic = false;
+        room.lastMetaAt = -Infinity;
         for (const guest of room.guests) safeTerminate(guest);
         room.guests.clear();
         if (hadGuests) {
@@ -286,8 +296,9 @@ function attachHostHandlers(code, room, host, ip) {
             }, migrateMs);
             log('info', 'room_migrating', { code, migrateMs });
         } else {
+            if (room.migTokens) room.migTokens.clear();
             rooms.delete(code);
-            log('info', 'room_closed', { code });
+            log('info', voluntary ? 'room_closed_voluntary' : 'room_closed', { code });
         }
     };
     host.on('close', cleanupHost);
@@ -524,8 +535,19 @@ server.on('upgrade', (request, socket, head) => {
             }
         } else if (join) {
             kind = 'join';
-            if (room && !room.migrating && room.host.readyState === WebSocket.OPEN && room.guests.size < maxGuests)
-                handle = (guest) => addGuest(room, guest, ip);
+            if (!room || room.closingVoluntarily || room.host.readyState !== WebSocket.OPEN) {
+                reject(socket, '404 Not Found', 'closed');
+                return;
+            }
+            if (room.migrating) {
+                reject(socket, '409 Conflict', 'migrating');
+                return;
+            }
+            if (room.guests.size >= maxGuests) {
+                reject(socket, '409 Conflict', 'full');
+                return;
+            }
+            handle = (guest) => addGuest(room, guest, ip);
         } else if (peer) {
             kind = 'peer';
             if (tickets.has(peer[1]))

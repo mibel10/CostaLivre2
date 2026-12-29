@@ -664,9 +664,11 @@ namespace CostaLivre
                         && !string.IsNullOrEmpty(session?.Status)
                         && session.Status != L("Connecting…", "Conectando…"))
                     {
+                        var salaTentada = joiningListedRoom;
                         joiningListedRoom = null;
                         if (session?.SalaDeEntradaFechada == true)
                         {
+                            browser.MarcarSalaEncerrada(salaTentada.Address, salaTentada.LegacyRelay ?? salaTentada.RelayEndpoint);
                             CostaFriends.MarcarSalaDeConviteFechada(pendingRoomInvite);
                             proximaLeituraAmigos = 0;
                         }

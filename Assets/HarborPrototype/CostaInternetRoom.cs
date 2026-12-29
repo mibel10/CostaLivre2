@@ -26,6 +26,43 @@ namespace CostaLivre
         private byte[] anuncioPendente;
         private bool enviandoAnuncio;
         private bool saidaVoluntaria;
+        private Task encerramentoEmCurso;
+
+        internal enum JoinFailureKind { Transient, Migrating, Full, Closed, Invalid }
+
+        internal sealed class JoinException : Exception
+        {
+            internal readonly JoinFailureKind Kind;
+            internal JoinException(JoinFailureKind kind, string message, Exception inner = null)
+                : base(message, inner) => Kind = kind;
+        }
+
+        internal static JoinFailureKind ClassifyJoinError(Exception error)
+        {
+            if (error == null) return JoinFailureKind.Transient;
+            Exception baseError = error.GetBaseException();
+            if (baseError is JoinException join) return join.Kind;
+            if (baseError is TimeoutException or TaskCanceledException or OperationCanceledException)
+                return JoinFailureKind.Transient;
+            string msg = baseError.Message ?? "";
+            if (msg.Contains("404", StringComparison.Ordinal) ||
+                msg.Contains("Not Found", StringComparison.OrdinalIgnoreCase))
+                return JoinFailureKind.Closed;
+            if (msg.Contains("409", StringComparison.Ordinal) ||
+                msg.Contains("Conflict", StringComparison.OrdinalIgnoreCase))
+            {
+                if (msg.Contains("full", StringComparison.OrdinalIgnoreCase))
+                    return JoinFailureKind.Full;
+                return JoinFailureKind.Migrating;
+            }
+            if (msg.Contains("502", StringComparison.Ordinal) ||
+                msg.Contains("503", StringComparison.Ordinal) ||
+                msg.Contains("504", StringComparison.Ordinal) ||
+                msg.Contains("429", StringComparison.Ordinal) ||
+                baseError is HttpRequestException or SocketException or IOException or WebSocketException)
+                return JoinFailureKind.Transient;
+            return JoinFailureKind.Invalid;
+        }
 
         private readonly SemaphoreSlim guestSlots = new(CostaSession.MaxPlayers - 1);
         private readonly SemaphoreSlim controlSend = new(1, 1);
@@ -123,6 +160,7 @@ namespace CostaLivre
         private async Task WaitForRelay(CancellationToken token)
         {
             Uri health = HttpEndpoint(relay, "/health");
+            int delayMs = 1000;
             while (true)
             {
                 try
@@ -136,7 +174,8 @@ namespace CostaLivre
                 {
                     token.ThrowIfCancellationRequested();
                 }
-                await Task.Delay(1500, token).ConfigureAwait(false);
+                await Task.Delay(delayMs, token).ConfigureAwait(false);
+                if (delayMs < 2000) delayMs = Math.Min(2000, delayMs + 500);
             }
         }
 
@@ -399,6 +438,11 @@ namespace CostaLivre
                     if (ocultar != null)
                         await control.SendAsync(new ArraySegment<byte>(ocultar), WebSocketMessageType.Text, true, prazo.Token).ConfigureAwait(false);
                     if (control.State == WebSocketState.Open)
+                    {
+                        byte[] closeCmd = Encoding.ASCII.GetBytes("close");
+                        await control.SendAsync(new ArraySegment<byte>(closeCmd), WebSocketMessageType.Text, true, prazo.Token).ConfigureAwait(false);
+                    }
+                    if (control.State == WebSocketState.Open)
                         await control.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "room closed", prazo.Token).ConfigureAwait(false);
                 }
                 finally { controlSend.Release(); }
@@ -411,8 +455,18 @@ namespace CostaLivre
             }
         }
 
+        internal void FlushShutdown(int timeoutMs = 800)
+        {
+            Task pendente;
+            lock (gate) pendente = encerramentoEmCurso;
+            if (pendente == null || pendente.IsCompleted || timeoutMs <= 0) return;
+            try { pendente.Wait(timeoutMs); }
+            catch (Exception) { }
+        }
+
         public void Dispose()
         {
+            Task encerrar = null;
             lock (gate)
             {
                 if (disposed)
@@ -421,14 +475,10 @@ namespace CostaLivre
                 anuncioPendente = null;
                 while (incoming.TryDequeue(out var wire))
                     wire.Dispose();
+                if (saidaVoluntaria && Code.Length != 0 && control.State == WebSocketState.Open)
+                    encerrar = encerramentoEmCurso = EncerrarControleAsync(ocultarAnuncio);
             }
-            if (saidaVoluntaria && Code.Length != 0 && control.State == WebSocketState.Open)
-            {
-                // O servidor já atende à mesma atualização usada pelo botão de
-                // visibilidade. Remover da lista antes de fechar sem travar a UI.
-                _ = EncerrarControleAsync(ocultarAnuncio);
-            }
-            else
+            if (encerrar == null)
             {
                 close.Cancel();
                 control.Dispose();

@@ -2549,8 +2549,8 @@ namespace CostaLivre
         private void OnApplicationQuit()
         {
             if(rastroDeCargaXbox!=null)MarcaCargaXbox("Encerramento solicitado pelo sistema");
-            // Inicia a remoção do anúncio antes de sair; a expiração cobre encerramento abrupto.
-            session?.PrepararSaidaDaSala();
+            // Encerra e aguarda um flush curto para não deixar sala fantasma no Relay/MPS.
+            session?.DisposeForShutdown();
             // Se ainda houver conectividade, limpar também o estado Em partida.
             // Encerramento abrupto continua coberto pela expiração do anúncio.
             CostaFriends.LimparPresencaDaSala(ausente: true);

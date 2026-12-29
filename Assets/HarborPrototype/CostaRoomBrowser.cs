@@ -23,8 +23,8 @@ namespace CostaLivre
         private const int MaxInternetRooms = 256;
         private const string Magic = "CL2ROOM";
         private const string MagicEncerrada="CL2ROOM-END";
-        private const long MpsMaxAgeMs = 30000;
-        private const long RelayMaxAgeMs = 15000;
+        private const long MpsMaxAgeMs = 22000;
+        private const long RelayMaxAgeMs = 12000;
         private const long LanMaxAgeMs = 5500;
         private const int MaxLanRooms = 128;
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(CostaInternetRoom.DiscoveryTimeout) };
@@ -847,6 +847,42 @@ namespace CostaLivre
             finally
             {
                 refreshingMps = false;
+            }
+        }
+
+        internal void MarcarSalaEncerrada(string codeOrAddress, string relayEndpoint)
+        {
+            if (string.IsNullOrWhiteSpace(codeOrAddress)) return;
+            string code = codeOrAddress.Trim().ToUpperInvariant();
+            CostaInternetRoom.TryEndpoint(relayEndpoint, out Uri endpoint);
+            lock (gate)
+            {
+                if (disposed) return;
+                bool changed = false;
+                for (int i = internetRooms.Count - 1; i >= 0; i--)
+                {
+                    var sala = internetRooms[i];
+                    if (string.Equals(sala.Address, code, StringComparison.OrdinalIgnoreCase) &&
+                        (endpoint == null || (CostaInternetRoom.TryEndpoint(sala.RelayEndpoint, out Uri r) && endpoint.Equals(r))))
+                    {
+                        internetRooms.RemoveAt(i);
+                        changed = true;
+                    }
+                }
+                for (int i = mpsRooms.Count - 1; i >= 0; i--)
+                {
+                    var sala = mpsRooms[i];
+                    bool match = string.Equals(sala.Address, codeOrAddress, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(sala.LegacyCode, code, StringComparison.OrdinalIgnoreCase);
+                    if (match && (endpoint == null || (TryLegacyKey(sala.LegacyCode, sala.LegacyRelay, out var chave) && endpoint.Equals(chave.Item2))))
+                    {
+                        if (TryLegacyKey(sala.LegacyCode, sala.LegacyRelay, out var chaveMps))
+                            pulsosRefutados[chaveMps] = sala.PulsoDoHostMps;
+                        mpsRooms.RemoveAt(i);
+                        changed = true;
+                    }
+                }
+                if (changed) roomsDirty = true;
             }
         }
 

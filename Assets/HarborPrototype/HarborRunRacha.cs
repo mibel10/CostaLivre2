@@ -111,7 +111,7 @@ namespace CostaLivre
             {
                 int modelo = System.Array.IndexOf(cars, car);
                 bool medirParciais = IsSinglePlayer && CampanhaPrincipalPausada && secondPlayer == null &&
-                    modelo >= 0 && modelo < CostaVehicle.GarageSize && PossuiNaColecao(jobs.Account.ownedVehicles, modelo) &&
+                    modelo >= 0 && modelo < CostaVehicle.GarageSize && PossuiNaColecao(jobs.Account.OwnedVehiclesMask, modelo) &&
                     CostaRacha.Pistas[id].Modo == CostaRacha.Modalidade.Rua;
                 if (!rachaSolo.Iniciar(id, 0, car.Root.position, Time.time, InteriorHour, medirParciais))
                 {

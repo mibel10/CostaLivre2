@@ -552,7 +552,7 @@ namespace CostaLivre
                     $"Lataria: {statusLataria} · Desg. {desgaste}% · Tanque {tanque}%")
                 : L($"Body: {statusLataria} · No fuel/wear tracking",
                     $"Lataria: {statusLataria} · Sem consumo neste modelo");
-            if (!session.Online && temCondicao && jobs?.Account != null && PossuiNaColecao(jobs.Account.ownedVehicles, workshopCar))
+            if (!session.Online && temCondicao && jobs?.Account != null && PossuiNaColecao(jobs.Account.OwnedVehiclesMask, workshopCar))
             {
                 int odo = CostaCondicaoVeicular.MetrosNoMostrador(condicao.odometroMetros);
                 diag += odo < 1000 ? $" · {odo} m" : $" · {odo / 1000d:0.0} km";

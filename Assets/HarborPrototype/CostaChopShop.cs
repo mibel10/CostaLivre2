@@ -40,7 +40,13 @@ namespace CostaLivre
             new(CostaVehicle.Style.Lince, 3000),
             new(CostaVehicle.Style.Furia, 5200),
             new(CostaVehicle.Style.Corvo, 5900),
-            new(CostaVehicle.Style.Flecha, 2450)
+            new(CostaVehicle.Style.Flecha, 2450),
+            new(CostaVehicle.Style.Scooter, 1300),
+            new(CostaVehicle.Style.Cross, 2300),
+            new(CostaVehicle.Style.Superbike, 4200),
+            new(CostaVehicle.Style.Picape, 2900),
+            new(CostaVehicle.Style.Conversivel, 3800),
+            new(CostaVehicle.Style.Muscle, 4100)
         };
 
         internal static int CurrentDay() => (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 86400L);
@@ -75,6 +81,12 @@ namespace CostaLivre
             CostaVehicle.Style.Furia => L("V10 Supercar", "Supercarro V10"),
             CostaVehicle.Style.Corvo => L("V12 Hypercar", "Hipercarro V12"),
             CostaVehicle.Style.Flecha => L("Sport Bike", "Moto Esportiva"),
+            CostaVehicle.Style.Scooter => L("Coastal Scooter", "Scooter da Orla"),
+            CostaVehicle.Style.Cross => L("Trail Bike", "Moto Trail"),
+            CostaVehicle.Style.Superbike => L("Superbike RR", "Superbike RR"),
+            CostaVehicle.Style.Picape => L("Coastal Pickup", "Picape Costeira"),
+            CostaVehicle.Style.Conversivel => L("Convertible", "Conversível"),
+            CostaVehicle.Style.Muscle => L("Muscle V8", "Muscle V8"),
             _ => L("Sedan", "Sedã")
         };
 

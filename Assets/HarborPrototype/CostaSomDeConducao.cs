@@ -51,6 +51,12 @@ namespace CostaLivre
             Estilo.StreetBike => new(.93f, .63f, 1f, .105f, .02f),
             Estilo.Cruiser => new(.61f, .41f, 1.11f, .095f, .03f),
             Estilo.Flecha => new(.98f, .69f, 1.05f, .11f, .01f),
+            Estilo.Scooter => new(1.06f, .48f, .84f, .09f, .01f),
+            Estilo.Cross => new(.88f, .58f, 1.04f, .11f, .02f),
+            Estilo.Superbike => new(1.04f, .76f, 1.12f, .14f, .01f),
+            Estilo.Picape => new(.63f, .48f, 1.09f, .12f, .92f),
+            Estilo.Conversivel => new(.82f, .62f, 1.05f, .135f, -.76f),
+            Estilo.Muscle => new(.62f, .64f, 1.20f, .165f, .88f),
             _ => new(.74f, .45f, 1f, .12f, .72f)
         };
 
@@ -58,10 +64,12 @@ namespace CostaLivre
 
         internal static Gravacao FamiliaSonora(Estilo estilo) => estilo switch
         {
-            Estilo.Cruiser or Estilo.StreetBike or Estilo.Flecha => Gravacao.Moto,
+            Estilo.Cruiser or Estilo.StreetBike or Estilo.Flecha or
+                Estilo.Scooter or Estilo.Cross or Estilo.Superbike => Gravacao.Moto,
             Estilo.Caminhao or Estilo.Guincho or Estilo.Ambulancia or Estilo.Kombi => Gravacao.Pesado,
             Estilo.Super or Estilo.Track or Estilo.Vento or Estilo.Voluta or Estilo.Vertice or
-                Estilo.Arraia or Estilo.Furia or Estilo.Corvo or Estilo.Falcao => Gravacao.Esportivo,
+                Estilo.Arraia or Estilo.Furia or Estilo.Corvo or Estilo.Falcao or
+                Estilo.Conversivel or Estilo.Muscle => Gravacao.Esportivo,
             _ => Gravacao.Rua
         };
 

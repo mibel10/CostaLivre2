@@ -4,19 +4,19 @@ namespace CostaLivre
 {
     internal static class CostaPostosVeiculares
     {
-        private static readonly int Civis = MascaraDosCivis();
+        private static readonly long Civis = MascaraDosCivis();
 
-        private static int MascaraDosCivis()
+        private static long MascaraDosCivis()
         {
-            int mascara = 0;
+            long mascara = 0;
             foreach (var modelo in CostaDealership.Catalog)
                 if ((uint)modelo.VehicleIndex < CostaVehicle.GarageSize)
-                    mascara |= 1 << modelo.VehicleIndex;
+                    mascara |= 1L << modelo.VehicleIndex;
             return mascara;
         }
 
         internal static bool Civil(int indice) =>
-            (uint)indice < CostaVehicle.GarageSize && (Civis & (1 << indice)) != 0;
+            (uint)indice < CostaVehicle.GarageSize && (Civis & (1L << indice)) != 0;
 
         internal static Vector3 Ponto(int regiao, bool manutencao)
         {

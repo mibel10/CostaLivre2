@@ -93,7 +93,8 @@ namespace CostaLivre
                 Style.Samba => (.986f, .76f), Style.Furia => (1.009f, .710f),
                 Style.Corvo => (1.019f, .702f), Style.Falcao => (1.007f, .727f),
                 Style.Lince => (.994f, .744f), Style.Brasa => (.987f, .760f),
-                Style.Vila => (.997f, .756f), Style.Serra => (1.024f, .772f),
+                Style.Vila => (.997f, .756f), Style.Serra or Style.Picape => (1.024f, .772f),
+                Style.Conversivel => (.998f, .722f), Style.Muscle => (1.006f, .736f),
                 _ => (.993f, .76f)
             };
             return new Vector3(lado * x, y, -.2695f) - doors[DoorIndex(lado)].localPosition;

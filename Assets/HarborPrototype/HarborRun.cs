@@ -1334,6 +1334,25 @@ namespace CostaLivre
                 loadingPhase = L($"Preparing vehicles 28/{CostaVehicle.GarageSize}", $"Preparando veículos 28/{CostaVehicle.GarageSize}");
                 yield return 0.788000f;
             }
+            // Novos modelos locais (slots 28..33) fora de NetworkGarageSize para manter o protocolo de rede intacto.
+            cars[CostaVehicle.ScooterIndex] = new(harbor, transform, new Vector3(-38.5f, 0, 31.5f), 0,
+                new Color(.18f, .82f, .78f), style: CostaVehicle.Style.Scooter);
+            cars[CostaVehicle.CrossIndex] = new(harbor, transform, new Vector3(-42f, 0, 31.5f), 0,
+                new Color(.96f, .48f, .16f), style: CostaVehicle.Style.Cross);
+            cars[CostaVehicle.SuperbikeIndex] = new(harbor, transform, new Vector3(-45.5f, 0, 31.5f), 0,
+                new Color(.14f, .52f, .96f), style: CostaVehicle.Style.Superbike);
+            cars[CostaVehicle.PicapeIndex] = new(harbor, transform, new Vector3(-52f, 0, CostaCity.Districts[0].Center + 14), 90,
+                new Color(.18f, .44f, .62f), style: CostaVehicle.Style.Picape);
+            cars[CostaVehicle.ConversivelIndex] = new(harbor, transform, new Vector3(-52f, 0, CostaCity.Districts[1].Center + 14), 90,
+                new Color(.94f, .32f, .58f), style: CostaVehicle.Style.Conversivel);
+            cars[CostaVehicle.MuscleIndex] = new(harbor, transform, new Vector3(-52f, 0, CostaCity.Districts[2].Center + 14), 90,
+                new Color(.88f, .68f, .14f), style: CostaVehicle.Style.Muscle);
+            if (veiculosEmFatias)
+            {
+                loadingPhase = L($"Preparing vehicles {CostaVehicle.GarageSize}/{CostaVehicle.GarageSize}",
+                    $"Preparando veículos {CostaVehicle.GarageSize}/{CostaVehicle.GarageSize}");
+                yield return 0.7882f;
+            }
             prisao = new CostaPrisonEscape(harbor, transform);
             cars[CostaVehicle.GarageSize] = prisao.Carro;
             if (veiculosEmFatias) { loadingPhase = L("Preparing service vehicles", "Preparando veículos de serviço"); yield return .7885f; }
@@ -6707,7 +6726,8 @@ namespace CostaLivre
                 CostaVehicle.Style.Brasa => (1.96f, 6.02f, .040f, .84f, .90f),
                 CostaVehicle.Style.Vila => (2.00f, 6.28f, .032f, .90f, .90f),
                 CostaVehicle.Style.Serra => (2.18f, 6.72f, .042f, 1.14f, 1.02f),
-                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser or CostaVehicle.Style.Flecha => (1.78f, 5.35f, .035f, 1f, .95f),
+                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser or CostaVehicle.Style.Flecha or
+                    CostaVehicle.Style.Scooter or CostaVehicle.Style.Cross or CostaVehicle.Style.Superbike => (1.78f, 5.35f, .035f, 1f, .95f),
                 _ => (2.05f, 6.45f, .035f, 1f, 1f)
             };
 

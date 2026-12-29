@@ -66,9 +66,10 @@ namespace CostaLivre
             // Os seis núcleos dão origem e destino distintos sem ocupar o asfalto.
             for (int i = 0; i < CostaDensidadeDaCidade.PerfisExtras; ++i)
             {
-                int grupo = i / 8, pessoa = i % 8;
-                float faixa = (pessoa % 4 - 1.5f) * .94f;
-                float linha = pessoa / 4 * 2.45f;
+                int onda = i / 48;
+                int grupo = (i / 8) % 6, pessoa = i % 8;
+                float faixa = (pessoa % 4 - 1.5f) * .94f + onda * .55f;
+                float linha = pessoa / 4 * 2.45f + onda * 1.15f;
                 Vector3 casa, trabalho, lazer, abrigo;
                 switch (grupo)
                 {

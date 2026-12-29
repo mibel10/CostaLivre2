@@ -86,7 +86,7 @@ namespace CostaLivre
             }
 
             int indice = menu.FavoritoDaCapa;
-            if ((uint)indice >= (uint)cars.Length || (jobs.Account.ownedVehicles & (1 << indice)) == 0)
+            if ((uint)indice >= (uint)cars.Length || !jobs.Account.OwnsVehicle(indice))
                 indice = FindFirstOwnedVehicle();
             if (indice < 0) indice = 8;
             if (modeloEmExibicao != indice)

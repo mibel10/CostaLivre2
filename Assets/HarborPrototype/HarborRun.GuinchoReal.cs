@@ -44,7 +44,7 @@ namespace CostaLivre
                     if (!session.CarRelevant(i) || (uint)i >= (uint)session.Cars.Length ||
                         session.Cars[i] is not { driver: 0 }) continue;
                 }
-                else if ((jobs.Account.ownedVehicles & (1 << i)) == 0 || encounter.ReservesVehicle(i))
+                else if (!jobs.Account.OwnsVehicle(i) || encounter.ReservesVehicle(i))
                     continue;
                 float distancia = (carro.Root.position - car.Root.position).sqrMagnitude;
                 if (distancia >= menor || !CostaGuinchoReal.Alinhar(car.Root.position, car.Root.eulerAngles.y, car.BodyLength,

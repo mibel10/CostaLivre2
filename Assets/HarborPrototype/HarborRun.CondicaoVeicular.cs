@@ -93,7 +93,7 @@ namespace CostaLivre
         private void RegistrarViagemDaGaragem(int indice,float metros,float velocidade,float antes,float depois,bool eco)
         {
             if (!ContextoDasViagens || (uint)indice>=CostaVehicle.GarageSize ||
-                !PossuiNaColecao(jobs.Account.ownedVehicles,indice)) return;
+                !PossuiNaColecao(jobs.Account.OwnedVehiclesMask,indice)) return;
             if (!DonoDasViagens)
             {
                 contaDasViagens=jobs.Account;
@@ -112,7 +112,7 @@ namespace CostaLivre
 
         private bool PodeZerarViagem(int indice) => ContextoDasViagens && DonoDasViagens &&
             viagensDaGaragem != null && (uint)indice < (uint)viagensDaGaragem.Length &&
-            PossuiNaColecao(jobs.Account.ownedVehicles, indice) && viagensDaGaragem[indice].TemLeitura;
+            PossuiNaColecao(jobs.Account.OwnedVehiclesMask, indice) && viagensDaGaragem[indice].TemLeitura;
 
         private void ZerarViagemSelecionada(int indice)
         {
@@ -125,7 +125,7 @@ namespace CostaLivre
 
         private string ResumoDaViagemDaGaragem(int indice)
         {
-            if (!ContextoDasViagens || !PossuiNaColecao(jobs.Account.ownedVehicles,indice)) return null;
+            if (!ContextoDasViagens || !PossuiNaColecao(jobs.Account.OwnedVehiclesMask,indice)) return null;
             var viagem = DonoDasViagens && viagensDaGaragem != null &&
                 (uint)indice < (uint)viagensDaGaragem.Length ? viagensDaGaragem[indice] : default;
             double odometro = CostaLedger.EstadoDaFrota(jobs.Account,indice).odometroMetros;
@@ -154,7 +154,7 @@ namespace CostaLivre
         {
             if (!ContextoDasViagens || !DonoDasViagens || viagensDaGaragem == null ||
                 (uint)indice >= (uint)viagensDaGaragem.Length ||
-                !PossuiNaColecao(jobs.Account.ownedVehicles, indice)) return null;
+                !PossuiNaColecao(jobs.Account.OwnedVehiclesMask, indice)) return null;
             float tanque = CostaLedger.EstadoDaFrota(jobs.Account, indice).Combustivel;
             var viagem=viagensDaGaragem[indice];
             int estimativa=viagem.AutonomiaEstimada(tanque),eco=viagem.PercentualEco,marco=viagem.MarcoEconomico;
@@ -184,7 +184,7 @@ namespace CostaLivre
         private string textoDaMetaEco;
         private string DicaDaMetaEco(int indice)
         {
-            if(!ContextoDasViagens||!PossuiNaColecao(jobs.Account.ownedVehicles,indice))return null;
+            if(!ContextoDasViagens||!PossuiNaColecao(jobs.Account.OwnedVehiclesMask,indice))return null;
             double metros=DonoDasViagens&&viagensDaGaragem!=null&&(uint)indice<(uint)viagensDaGaragem.Length?
                 viagensDaGaragem[indice].MetrosEco:0d;
             int meta=CostaCondicaoVeicular.ProximoMarcoEco(metros);
@@ -227,7 +227,7 @@ namespace CostaLivre
             float antes = estado.combustivelConsumido;
             bool mudou = estado.Rodar(metros, car.Speed, car.NitroActive, car.IsBike, car.Drifting);
             int marcoNovo = 0;
-            if (ContextoDasViagens && PossuiNaColecao(jobs.Account.ownedVehicles, indice))
+            if (ContextoDasViagens && PossuiNaColecao(jobs.Account.OwnedVehiclesMask, indice))
             {
                 int marcoAnterior = CostaCondicaoVeicular.MarcoDaRodagem(estado.odometroMetros);
                 if (estado.RegistrarOdometro(metros, car.Speed))
@@ -331,7 +331,7 @@ namespace CostaLivre
                 !CondicaoVeicularAtiva||vehicleMotion.Active||car.Wrecked||car.FuelBurning||
                 car.AcrobaciaPendente||!car.PodeLavarPintura)return false;
             int indice=IndiceCivilDaCondicao();
-            return indice>=0&&(CurrentOwnedVehicles&(1<<indice))!=0&&
+            return indice>=0&&(CurrentOwnedVehicles&(1L<<indice))!=0&&
                 CostaPostosVeiculares.NoPontoLavagem(car.Root.position,car.Speed);
         }
 

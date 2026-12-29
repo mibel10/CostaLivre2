@@ -4,7 +4,7 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba, Furia, Corvo, Falcao, Lince, Brasa, Vila, Serra, Flecha, Caminhao, Guincho, Ambulancia }
+        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba, Furia, Corvo, Falcao, Lince, Brasa, Vila, Serra, Flecha, Caminhao, Guincho, Ambulancia, Scooter, Cross, Superbike, Picape, Conversivel, Muscle }
 
         internal const float BrakeAcceleration = 20f;
         internal const float NitroSpeedMultiplier = 1.32f;
@@ -25,6 +25,12 @@ namespace CostaLivre
             Style.Vila => (22, 8.6f, 1.10f),
             Style.Serra => (30, 10.8f, 1.00f),
             Style.Flecha => (39, 22.5f, 1.46f),
+            Style.Scooter => (24f, 13.2f, 1.54f),
+            Style.Cross => (33f, 18.8f, 1.48f),
+            Style.Superbike => (47f, 24.5f, 1.42f),
+            Style.Picape => (31f, 11.8f, 1.01f),
+            Style.Conversivel => (37f, 14.6f, 1.12f),
+            Style.Muscle => (41f, 16.4f, 1.04f),
             Style.Voluta => (36, 14.1f, 1.16f),
             Style.Vento => (60, 22.5f, 1.03f),
             Style.Duna => (23, 9.9f, 1.02f),
@@ -88,6 +94,12 @@ namespace CostaLivre
             Style.Vila => new(17f, 84f, .96f, .96f, 4.2f, .96f, .99f, 1.02f, .95f, .92f, 1.02f, 1.00f, 29f),
             Style.Serra => new(15f, 74f, .88f, .93f, 4.0f, .98f, 1.12f, 1.00f, .86f, .88f, 1.10f, 1.14f, 30f),
             Style.Flecha => new(23f, 74f, 1.06f, .98f, 3.8f, .98f, 1.12f, 1.12f, .94f, 1.10f, 1.08f, 1f, 30f),
+            Style.Scooter => new(26f, 80f, 1.02f, 1.12f, 3.6f, 1.04f, 1.18f, 1.02f, .78f, 1.04f, 1.05f, 1f, 34f),
+            Style.Cross => new(22f, 76f, 1.00f, 1.08f, 3.8f, 1.02f, 1.20f, 1.08f, .86f, 1.14f, 1.12f, 1f, 33f),
+            Style.Superbike => new(24f, 71f, 1.16f, 1.04f, 4.1f, 1.12f, 1.14f, 1.18f, 1.04f, 1.24f, 1.14f, 1f, 28f),
+            Style.Picape => new(15f, 74f, .91f, .96f, 4.0f, .98f, 1.16f, 1.02f, .84f, .90f, 1.12f, 1.14f, 30f),
+            Style.Conversivel => new(21f, 78f, 1.14f, 1.06f, 4.5f, 1.16f, 1.05f, 1.14f, .98f, 1.18f, 1.12f, .76f, 29f),
+            Style.Muscle => new(18f, 72f, 1.06f, .94f, 4.6f, 1.08f, 1.24f, 1.16f, .96f, 1.12f, 1.08f, .84f, 28f),
             Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f, .91f, 1.18f, .90f, 1.17f, 1.10f, .79f, 29f),
             Style.Vento => new(23f, 52f, 1.48f, 1.38f, 5.1f, 1.88f, 1.18f, 1.28f, 1.14f, 1.39f, 1.29f, .49f, 26f),
             Style.Duna => new(15f, 71f, .92f, .98f, 4.0f, .95f, 1.18f, 1.02f, .82f, .86f, 1.08f, 1.18f, 31f),
@@ -142,6 +154,12 @@ namespace CostaLivre
             Style.StreetBike => new(0f, .51f, 0f, .98f),
             Style.Cruiser    => new(0f, .44f, 0f, 1.04f),
             Style.Flecha     => new(0f, .49f, 0f, .98f),
+            Style.Scooter    => new(0f, .46f, 0f, .96f),
+            Style.Cross      => new(0f, .48f, 0f, .52f),
+            Style.Superbike  => new(0f, .50f, 0f, 1.04f),
+            Style.Picape     => new(.42f, .54f, .18f, .60f),
+            Style.Conversivel => new(0f, .48f, .46f, 1.04f),
+            Style.Muscle     => new(0f, .44f, .42f, 1.08f),
             Style.Kombi      => new(0f, .46f, .18f, .80f),
             Style.Caminhao   => new(0f, .40f, .22f, 1.12f),
             Style.Guincho    => new(0f, .48f, .26f, 1.02f),

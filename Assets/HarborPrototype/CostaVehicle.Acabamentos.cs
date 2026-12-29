@@ -121,8 +121,8 @@ namespace CostaLivre
         {
             Style.Executive or Style.Vila => (new(.49f,.29f,.20f),Finish.Couro),
             Style.Corvo or Style.Furia or Style.Falcao or Style.Lince or Style.Vento or Style.Track or Style.Super or
-                Style.Voluta or Style.Vertice or Style.Arraia => (new(.115f,.148f,.177f),Finish.Couro),
-            Style.Serra or Style.Duna => (new(.23f,.28f,.26f),Finish.Jeans),
+                Style.Voluta or Style.Vertice or Style.Arraia or Style.Conversivel or Style.Muscle => (new(.115f,.148f,.177f),Finish.Couro),
+            Style.Serra or Style.Duna or Style.Picape => (new(.23f,.28f,.26f),Finish.Jeans),
             Style.Samba => (new(.39f,.34f,.27f),Finish.Tecido),
             _ => (original,Finish.Tecido)
         };

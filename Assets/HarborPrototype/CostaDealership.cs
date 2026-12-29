@@ -53,7 +53,14 @@ namespace CostaLivre
             new(CostaVehicle.SerraIndex, "Serra SUV", "Serra SUV", 13200),
             new(CostaVehicle.FuriaIndex, "Furia V10", "Furia V10", 27600),
             new(CostaVehicle.CorvoIndex, "Corvo V12", "Corvo V12", 31800),
-            new(CostaVehicle.FlechaIndex, "Flecha Moto", "Flecha Moto", 7400)
+            new(CostaVehicle.FlechaIndex, "Flecha Moto", "Flecha Moto", 7400),
+            // Slots locais solo (28..33) fora de NetworkGarageSize para manter o protocolo de rede inalterado.
+            new(CostaVehicle.ScooterIndex, "Brisa Scooter", "Brisa Scooter", 3200),
+            new(CostaVehicle.CrossIndex, "Duna Cross", "Duna Cross", 6200),
+            new(CostaVehicle.SuperbikeIndex, "Lightning RR", "Relâmpago RR", 11400),
+            new(CostaVehicle.PicapeIndex, "Quay Pickup", "Cais Picape", 9400),
+            new(CostaVehicle.ConversivelIndex, "Sol Convertible", "Sol Conversível", 14800),
+            new(CostaVehicle.MuscleIndex, "Thunder V8", "Trovão V8", 16900)
         };
 
         internal static bool FindListing(int vehicleIndex, out Listing result)

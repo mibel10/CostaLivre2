@@ -78,7 +78,24 @@ namespace CostaLivre
             public CostaContratosSave contratosEmergentes;
             public int motelsMask;
             public int ownedVehicles;
+            // Slots locais solo (28..33) separados para preservar compatibilidade com saves e rede (0..27).
+            public int ownedVehiclesLocal;
             public int activeGarageVehicle = -1;
+
+            internal long OwnedVehiclesMask =>
+                ((long)(uint)ownedVehicles & ((1L << CostaVehicle.NetworkGarageSize) - 1L)) |
+                (((long)(uint)ownedVehiclesLocal & ((1L << (CostaVehicle.GarageSize - CostaVehicle.NetworkGarageSize)) - 1L))
+                    << CostaVehicle.NetworkGarageSize);
+
+            internal bool OwnsVehicle(int index) =>
+                (uint)index < (uint)CostaVehicle.GarageSize && (OwnedVehiclesMask & (1L << index)) != 0;
+
+            internal void SetOwnedVehicle(int index)
+            {
+                if (index < 0 || index >= CostaVehicle.GarageSize) return;
+                if (index < CostaVehicle.NetworkGarageSize) ownedVehicles |= 1 << index;
+                else ownedVehiclesLocal |= 1 << (index - CostaVehicle.NetworkGarageSize);
+            }
             public CostaRacha.Recordes recordesRacha;
             public int territoryMask;
             public int territoryVault;
@@ -202,7 +219,9 @@ namespace CostaLivre
                             || entry.utc < 0 || entry.utc > 253402300799L || !Enum.IsDefined(typeof(Operation), entry.operation))
                         || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
                         return null;
-                    if (a.territoryVault is < 0 or > Limit || (a.segredos24 & ~CostaLedger.MascaraSegredos24) != 0 || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
+                    if (a.territoryVault is < 0 or > Limit || (a.segredos24 & ~CostaLedger.MascaraSegredos24) != 0
+                        || (a.ownedVehicles & ~((1 << CostaVehicle.NetworkGarageSize) - 1)) != 0
+                        || (a.ownedVehiclesLocal & ~((1 << (CostaVehicle.GarageSize - CostaVehicle.NetworkGarageSize)) - 1)) != 0)
                         return null;
                     // Álbum opcional: save antigo começa em zero; descarte bits desconhecidos.
                     a.postaisFoto = CostaFotografia.NormalizarPostais(a.postaisFoto);
@@ -234,7 +253,7 @@ namespace CostaLivre
                     if (a.trunkMask < 0) a.trunkMask = 0;
                     a.motelsMask &= 7;
                     if (a.activeGarageVehicle is < -1 or >= CostaVehicle.GarageSize ||
-                        a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
+                        a.activeGarageVehicle >= 0 && !a.OwnsVehicle(a.activeGarageVehicle))
                         a.activeGarageVehicle = -1;
                     if (a.checkpoint != null && !a.checkpoint.Valid(a.campaign?.node ?? a.checkpoint.node))
                         a.checkpoint = null;
@@ -1460,22 +1479,22 @@ namespace CostaLivre
                 if (!available || bankWrite != null || !ContainsAccount(account)
                     || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize
                     || price <= 0 || price > Limit || serial < 0 || serial != 0 && serial <= account.serial
-                    || (account.ownedVehicles & (1 << vehicleIndex)) != 0)
+                    || account.OwnsVehicle(vehicleIndex))
                     return false;
                 int cash = account.cash, personal = account.personal;
                 if (fromBank) personal -= price; else cash -= price;
                 if (cash < 0 || personal < 0)
                     return false;
-                var prev = (account.cash, account.personal, account.serial, account.history, account.ownedVehicles, account.activeGarageVehicle);
+                var prev = (account.cash, account.personal, account.serial, account.history, account.ownedVehicles, account.ownedVehiclesLocal, account.activeGarageVehicle);
                 account.cash = cash;
                 account.personal = personal;
                 if (serial != 0) account.serial = serial;
-                account.ownedVehicles |= 1 << vehicleIndex;
+                account.SetOwnedVehicle(vehicleIndex);
                 account.activeGarageVehicle = vehicleIndex;
                 Append(account, Operation.Dealer, -price, Guid.NewGuid().ToString("N"));
                 if (Write())
                     return true;
-                (account.cash, account.personal, account.serial, account.history, account.ownedVehicles, account.activeGarageVehicle) = prev;
+                (account.cash, account.personal, account.serial, account.history, account.ownedVehicles, account.ownedVehiclesLocal, account.activeGarageVehicle) = prev;
                 return false;
             }
         }
@@ -1485,7 +1504,7 @@ namespace CostaLivre
             lock (gate)
             {
                 if (!available || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize ||
-                    !ContainsAccount(account) || (account.ownedVehicles & (1 << vehicleIndex)) == 0)
+                    !ContainsAccount(account) || !account.OwnsVehicle(vehicleIndex))
                     return false;
                 if (account.activeGarageVehicle == vehicleIndex)
                     return true;

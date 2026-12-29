@@ -295,27 +295,44 @@ namespace CostaLivre
         internal void InvalidarObservadores()=>observers.Invalidar();
         internal void SetCitizenObstacles(ICostaCitizenObstacles provider) => citizens = provider;
 
-        // Protocol 35 derives the first ten styles by index. Only local slots can
-        // introduce different collision profiles. No per-spawn mesh construction.
+        // Protocol 35 derives the first ten styles by index. Local slots (>= SharedCars)
+        // misturam toda a frota atual + os 6 novos modelos (~22% de motos com pilotos visíveis).
+        private static readonly CostaVehicle.Style[] LocalFleetStyles =
+        {
+            CostaVehicle.Style.Picape, CostaVehicle.Style.Scooter, CostaVehicle.Style.Compact, CostaVehicle.Style.Brasa,
+            CostaVehicle.Style.Conversivel, CostaVehicle.Style.Cross, CostaVehicle.Style.Vila, CostaVehicle.Style.Sedan,
+            CostaVehicle.Style.Muscle, CostaVehicle.Style.Serra, CostaVehicle.Style.StreetBike, CostaVehicle.Style.Lince,
+            CostaVehicle.Style.Kombi, CostaVehicle.Style.Superbike, CostaVehicle.Style.Executive, CostaVehicle.Style.Duna,
+            CostaVehicle.Style.Samba, CostaVehicle.Style.Falcao, CostaVehicle.Style.Cruiser, CostaVehicle.Style.Voluta,
+            CostaVehicle.Style.Vertice, CostaVehicle.Style.Super, CostaVehicle.Style.Flecha, CostaVehicle.Style.Track,
+            CostaVehicle.Style.Arraia, CostaVehicle.Style.Vento, CostaVehicle.Style.Furia, CostaVehicle.Style.Corvo,
+            CostaVehicle.Style.Scooter, CostaVehicle.Style.Picape, CostaVehicle.Style.Muscle, CostaVehicle.Style.Cross,
+            CostaVehicle.Style.Conversivel, CostaVehicle.Style.Superbike, CostaVehicle.Style.Brasa, CostaVehicle.Style.Vila
+        };
+
+        private static readonly Color[] ExtraFleetPaints =
+        {
+            new(.09f, .52f, .68f), new(.92f, .34f, .28f), new(.95f, .76f, .18f), new(.16f, .58f, .38f),
+            new(.92f, .91f, .86f), new(.72f, .12f, .18f), new(.14f, .78f, .76f), new(.64f, .68f, .72f),
+            new(.96f, .48f, .16f), new(.18f, .22f, .28f), new(.56f, .24f, .62f), new(.84f, .74f, .56f),
+            new(.22f, .44f, .82f), new(.88f, .28f, .54f), new(.36f, .62f, .24f), new(.90f, .58f, .42f),
+            new(.28f, .32f, .38f), new(.78f, .82f, .24f), new(.46f, .18f, .22f), new(.12f, .36f, .42f),
+            new(.86f, .86f, .88f), new(.68f, .42f, .20f), new(.30f, .68f, .90f), new(.94f, .22f, .36f)
+        };
+
         private static CostaVehicle.Style FleetStyle(int i)
         {
             if (i < LegacySharedCars)
                 return i % 2 == 0 ? CostaVehicle.Style.Compact : CostaVehicle.Style.Sedan;
-            return i switch
-            {
-                6 or 20 => CostaVehicle.Style.Kombi,
-                7 or 19 => CostaVehicle.Style.Executive,
-                8 or 15 or 22 => CostaVehicle.Style.Compact,
-                10 => CostaVehicle.Style.Duna,
-                11 => CostaVehicle.Style.Samba,
-                12 => CostaVehicle.Style.Vento,
-                13 => CostaVehicle.Style.Voluta,
-                14 => CostaVehicle.Style.Vertice,
-                16 => CostaVehicle.Style.Super,
-                17 => CostaVehicle.Style.Track,
-                18 => CostaVehicle.Style.Arraia,
-                _ => CostaVehicle.Style.Sedan
-            };
+            if (i < SharedCars)
+                return i switch
+                {
+                    6 => CostaVehicle.Style.Kombi,
+                    7 => CostaVehicle.Style.Executive,
+                    8 => CostaVehicle.Style.Compact,
+                    _ => CostaVehicle.Style.Sedan
+                };
+            return LocalFleetStyles[(i - SharedCars) % LocalFleetStyles.Length];
         }
 
         private static Color FleetPaint(int i) => i switch
@@ -332,7 +349,7 @@ namespace CostaLivre
             10 or 18 => new(.94f, .49f, .20f),
             11 => new(.50f, .19f, .40f),
             12 => new(.65f, .94f, .12f),
-            _ => new(.67f, .66f, .61f)
+            _ => ExtraFleetPaints[Math.Abs(i) % ExtraFleetPaints.Length]
         };
 
         // Interleave local models even on small phones; rotate after each
@@ -342,17 +359,18 @@ namespace CostaLivre
         private int nextModel;
         private int FreeModel()
         {
-            for (int n = 0; n < SoloOrder.Length; n++)
+            int limit = Math.Min(cars.Length, vagasQuePodemSurgir);
+            if (limit <= 0) return -1;
+            for (int n = 0; n < limit; n++)
             {
-                int index = (nextModel + n) % SoloOrder.Length;
-                int slot = SoloOrder[index];
-                if (slot < Math.Min(capacidadeAnterior, vagasQuePodemSurgir) && !activeLocal[slot])
+                int slot = (nextModel + n) % limit;
+                if (!activeLocal[slot])
                 {
-                    nextModel = index;
+                    nextModel = (slot + 1) % limit;
                     return slot;
                 }
             }
-            return Array.IndexOf(activeLocal, false, 0, vagasQuePodemSurgir);
+            return -1;
         }
 
         private readonly HarborBlockout arteDoFluxo;

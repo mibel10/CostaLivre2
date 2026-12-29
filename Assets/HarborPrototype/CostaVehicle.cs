@@ -10,7 +10,7 @@ namespace CostaLivre
         private readonly Transform shell;
         private readonly Style style;
         private bool BespokeSuper => style is Style.Voluta or Style.Vertice or Style.Arraia;
-        private bool IsSportsBody => style is Style.Super or Style.Track or Style.Vento or Style.Furia or Style.Corvo or Style.Falcao or Style.Lince || BespokeSuper;
+        private bool IsSportsBody => style is Style.Super or Style.Track or Style.Vento or Style.Furia or Style.Corvo or Style.Falcao or Style.Lince or Style.Conversivel or Style.Muscle || BespokeSuper;
         private bool HasTrackHardware => style is Style.Track or Style.Vertice or Style.Arraia or Style.Furia or Style.Corvo or Style.Falcao;
         private readonly float topSpeed;
         private readonly float engine;
@@ -284,7 +284,8 @@ namespace CostaLivre
             livre = proposto;
             return true;
         }
-        internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser || style == Style.Flecha;
+        internal bool IsBike => style is Style.StreetBike or Style.Cruiser or Style.Flecha
+            or Style.Scooter or Style.Cross or Style.Superbike;
         private Color corBaseAtual;
         internal int EstiloId => (int)style;
         internal int AssinaturaCor => ((int)(corBaseAtual.r * 31f) << 10) | ((int)(corBaseAtual.g * 31f) << 5) | (int)(corBaseAtual.b * 31f);
@@ -366,15 +367,19 @@ namespace CostaLivre
                     Style.Lince => new Vector3(0.92f, 1.00f, 0.90f),
                     Style.Furia => new Vector3(0.99f, 0.96f, 1.01f),
                     Style.Corvo => new Vector3(1.01f, 0.94f, 1.03f),
+                    Style.Picape => new Vector3(1.04f, 1.08f, 1.10f),
+                    Style.Conversivel => new Vector3(0.99f, 0.92f, 1.00f),
+                    Style.Muscle => new Vector3(1.04f, 0.95f, 1.05f),
                     _ => Vector3.one
                 };
                 shell.localScale = scale;
                 float altura = style switch
                 {
                     Style.Kombi => 1.98f,
-                    Style.Duna or Style.Serra => 1.73f,
+                    Style.Duna or Style.Serra or Style.Picape => 1.73f,
                     Style.Vento or Style.Furia or Style.Corvo => 1.18f,
-                    Style.Falcao or Style.Lince => 1.30f,
+                    Style.Falcao or Style.Lince or Style.Muscle => 1.30f,
+                    Style.Conversivel => 1.16f,
                     _ => 1.40f
                 };
                 collisionSize = Vector3.Scale(new Vector3(2.06f, altura, 4.44f), scale);
@@ -521,6 +526,51 @@ namespace CostaLivre
                     for (int montante = -1; montante <= 1; montante++)
                         Part(art, shell, PrimitiveType.Cube, "Montante", new(lado * .887f, 1.50f, montante * 1.19f),
                             new(.055f,.64f,.12f), paint);
+            }
+            else if (style == Style.Picape)
+            {
+                // Picape costeira: cabine curta à frente e caçamba aberta traseira com tampa.
+                art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                    new(-2.22f, 0.78f, 0.42f, 1.02f), new(-0.52f, 0.92f, 0.34f, 1.02f),
+                    new(1.06f, 0.94f, 0.32f, 0.98f), new(1.94f, 0.89f, 0.36f, 0.90f),
+                    new(2.20f, 0.78f, 0.40f, 0.78f));
+                art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window, vidro,
+                    new(-0.22f, 0.76f, 1.01f, 1.56f), new(0.68f, 0.75f, 1.00f, 1.56f),
+                    new(1.12f, 0.80f, 0.98f, 1.06f));
+                art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
+                    new(-0.32f, 0.75f, 1.54f, 1.62f), new(0.68f, 0.74f, 1.54f, 1.62f));
+                Part(art, shell, PrimitiveType.Cube, "Bed liner", new(0, 0.70f, -1.34f), new(1.56f, 0.14f, 1.62f), trim);
+                for (int lado = -1; lado <= 1; lado += 2)
+                    Part(art, shell, PrimitiveType.Cube, "Bed rail", new(lado * 0.82f, 1.02f, -1.34f), new(0.11f, 0.22f, 1.66f), paint);
+                Part(art, shell, PrimitiveType.Cube, "Tailgate", new(0, 0.94f, -2.14f), new(1.74f, 0.34f, 0.10f), paint);
+            }
+            else if (style == Style.Conversivel)
+            {
+                // Conversível tropical sem teto: para-brisa inclinado e bancos expostos.
+                art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                    new(-2.16f, 0.76f, 0.32f, 0.74f), new(-1.72f, 0.94f, 0.25f, 0.82f),
+                    new(-0.62f, 0.95f, 0.24f, 0.80f), new(1.06f, 0.95f, 0.24f, 0.80f),
+                    new(1.94f, 0.90f, 0.28f, 0.72f), new(2.20f, 0.72f, 0.32f, 0.56f));
+                art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window, vidro,
+                    new(0.42f, 0.78f, 0.84f, 1.18f), new(0.92f, 0.80f, 0.82f, 0.88f));
+                Part(art, shell, PrimitiveType.Cube, "Windshield header", new(0, 1.19f, 0.42f), new(1.52f, 0.06f, 0.09f), trim);
+                Part(art, shell, PrimitiveType.Cube, "Roll hoop", new(0, 0.97f, -0.78f), new(1.36f, 0.08f, 0.14f), trim);
+                Part(art, shell, PrimitiveType.Cube, "Interior deck", new(0, 0.74f, -0.22f), new(1.48f, 0.16f, 1.38f), new Color(0.32f, 0.22f, 0.16f));
+            }
+            else if (style == Style.Muscle)
+            {
+                // Muscle V8 clássico: capô longo, tomada de ar central e traseira larga.
+                art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                    new(-2.26f, 0.78f, 0.32f, 0.82f), new(-1.74f, 0.99f, 0.24f, 0.90f),
+                    new(-0.58f, 1.00f, 0.22f, 0.88f), new(1.22f, 0.98f, 0.23f, 0.86f),
+                    new(2.04f, 0.94f, 0.27f, 0.78f), new(2.28f, 0.78f, 0.31f, 0.64f));
+                art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window, vidro,
+                    new(-1.38f, 0.76f, 0.84f, 0.92f), new(-0.74f, 0.75f, 0.86f, 1.29f),
+                    new(0.28f, 0.74f, 0.84f, 1.29f), new(0.84f, 0.80f, 0.82f, 0.89f));
+                art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
+                    new(-0.80f, 0.71f, 1.28f, 1.34f), new(0.34f, 0.71f, 1.28f, 1.34f));
+                Part(art, shell, PrimitiveType.Cube, "Hood scoop", new(0, 0.92f, 1.34f), new(0.58f, 0.12f, 0.84f), trim);
+                Part(art, shell, PrimitiveType.Cube, "Ducktail spoiler", new(0, 0.93f, -2.06f), new(1.56f, 0.10f, 0.24f), trim);
             }
             else if (BespokeSuper)
                 BuildSignatureBody(art, paint, window, vidro);
@@ -909,17 +959,22 @@ namespace CostaLivre
             if (manoplasDoAtelie) return;
             bool cruiser = style == Style.Cruiser;
             bool flecha = style == Style.Flecha;
+            bool scooter = style == Style.Scooter;
+            bool cross = style == Style.Cross;
+            bool superbike = style == Style.Superbike;
             Color rubber = new(0.067f, 0.073f, 0.076f);
             Color engineColor = new(0.27f, 0.29f, 0.30f);
-            float axle = cruiser ? 0.91f : flecha ? 0.86f : 0.83f;
+            float wheelDiam = scooter ? 0.48f : cross ? 0.74f : 0.68f;
+            float wheelY = wheelDiam * 0.5f;
+            float axle = cruiser ? 0.91f : scooter ? 0.68f : cross ? 0.89f : superbike ? 0.85f : flecha ? 0.86f : 0.83f;
             for (int i = 0; i < wheels.Length; i++)
             {
                 Transform wheel = new GameObject("Motorcycle wheel").transform;
                 wheel.SetParent(shell, false);
-                wheel.localPosition = new Vector3(0, 0.34f, i == 0 ? -axle : axle);
+                wheel.localPosition = new Vector3(0, wheelY, i == 0 ? -axle : axle);
                 wheels[i] = wheel;
-                Part(art, wheel, PrimitiveType.Cylinder, "Tire", Vector3.zero, new(0.68f, 0.092f, 0.68f), rubber, 90);
-                Part(art, wheel, PrimitiveType.Cylinder, "Brake rotor", Vector3.zero, new(0.45f, 0.100f, 0.45f), engineColor, 90);
+                Part(art, wheel, PrimitiveType.Cylinder, "Tire", Vector3.zero, new(wheelDiam, superbike ? 0.115f : scooter ? 0.078f : 0.092f, wheelDiam), rubber, 90);
+                Part(art, wheel, PrimitiveType.Cylinder, "Brake rotor", Vector3.zero, new(wheelDiam * 0.66f, 0.100f, wheelDiam * 0.66f), engineColor, 90);
             }
 
             if (cruiser)
@@ -927,6 +982,32 @@ namespace CostaLivre
                 art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
                     new(-.20f, .11f, .66f, .77f), new(.14f, .24f, .61f, .95f),
                     new(.39f, .22f, .61f, .99f), new(.61f, .095f, .67f, .81f));
+            }
+            else if (scooter)
+            {
+                // Scooter da orla: assoalho plano e escudo frontal alto.
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-.76f, .18f, .38f, .78f), new(-.24f, .22f, .32f, .76f),
+                    new(.26f, .19f, .28f, .38f), new(.52f, .23f, .28f, .98f), new(.76f, .14f, .44f, .92f));
+                Part(art, shell, PrimitiveType.Cube, "Floorboard", new(0, 0.30f, 0.06f), new(0.42f, 0.06f, 0.62f), rubber);
+            }
+            else if (cross)
+            {
+                // Moto trail: tanque esguio alto e para-lama dianteiro elevado.
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-1.02f, .08f, .86f, 1.00f), new(-.40f, .14f, .76f, .98f),
+                    new(.22f, .18f, .60f, 1.12f), new(.66f, .13f, .64f, 1.08f));
+                Part(art, shell, PrimitiveType.Cube, "High fender", new(0, 0.80f, axle - 0.04f), new(0.16f, 0.05f, 0.56f), paint);
+            }
+            else if (superbike)
+            {
+                // Superbike RR: carenagem frontal cheia, bolha escura e rabeta afiada.
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-1.06f, .09f, .88f, 1.02f), new(-.42f, .22f, .66f, .92f),
+                    new(.28f, .31f, .34f, 1.04f), new(.82f, .24f, .36f, 1.00f), new(1.12f, .08f, .68f, .82f));
+                art.FinishedModel(shell, "Windshield", new Color(.14f, .22f, .28f),
+                    detailed ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass,
+                    new(.42f, .17f, .98f, 1.24f), new(.70f, .16f, .94f, 1.14f), new(.98f, .13f, .82f, .94f));
             }
             else
             {

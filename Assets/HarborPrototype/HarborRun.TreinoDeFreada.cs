@@ -25,7 +25,7 @@ namespace CostaLivre
         {
             if(!DonoDosSelos||cars==null||(uint)indice>=(uint)selosDaFrota.Length||
                 (uint)indice>=(uint)cars.Length||cars[indice]==null||
-                !PossuiNaColecao(jobs.Account.ownedVehicles,indice))return -1;
+                !PossuiNaColecao(jobs.Account.OwnedVehiclesMask,indice))return -1;
             PrepararSelosDeTreino();
             return selosDaFrota[indice].Total(cars[indice].Build);
         }

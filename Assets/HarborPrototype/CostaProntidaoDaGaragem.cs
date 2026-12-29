@@ -74,10 +74,13 @@ namespace CostaLivre
             return -1;
         }
 
-        internal static bool NoFiltroDoCatalogo(int possuidos,int veiculo,int filtro)
+        internal static bool NoFiltroDoCatalogo(int possuidos,int veiculo,int filtro)=>
+            NoFiltroDoCatalogo((long)(uint)possuidos,veiculo,filtro);
+
+        internal static bool NoFiltroDoCatalogo(long possuidos,int veiculo,int filtro)
         {
-            if((uint)veiculo>=32u||filtro<0||filtro>2)return false;
-            bool proprio=(possuidos&(1<<veiculo))!=0;
+            if((uint)veiculo>=64u||filtro<0||filtro>2)return false;
+            bool proprio=(possuidos&(1L<<veiculo))!=0;
             return filtro==0||filtro==1&&!proprio||filtro==2&&proprio;
         }
 
@@ -102,16 +105,25 @@ namespace CostaLivre
             destroco&&!emChamas&&noGuiche&&!oficina;
 
         internal static bool FavoritoValido(int possuidos, int indice, int total) =>
-            indice >= 0 && indice < total && indice < 32 && (possuidos & (1 << indice)) != 0;
+            FavoritoValido((long)(uint)possuidos, indice, total);
+
+        internal static bool FavoritoValido(long possuidos, int indice, int total) =>
+            indice >= 0 && indice < total && indice < 64 && (possuidos & (1L << indice)) != 0;
 
         // Nunca leia a preparação instalada por outra pessoa na rua. O modo
         // de oficina compara somente o registro do carro próprio do slot solo.
         internal static long PreparoComparado(bool usarMeusAjustes,int possuidos,int indice,long[] mods)=>
+            PreparoComparado(usarMeusAjustes,(long)(uint)possuidos,indice,mods);
+
+        internal static long PreparoComparado(bool usarMeusAjustes,long possuidos,int indice,long[] mods)=>
             usarMeusAjustes&&mods!=null&&FavoritoValido(possuidos,indice,mods.Length)?mods[indice]:0L;
 
         // No online a réplica do carro físico pode pertencer a outro piloto.
         // A confirmação explícita da oficina continua sendo a fonte confiável.
         internal static long PreparoDaPrevia(bool online,int possuidos,int indice,long[] mods,long? confirmado)=>
+            confirmado??PreparoComparado(!online,(long)(uint)possuidos,indice,mods);
+
+        internal static long PreparoDaPrevia(bool online,long possuidos,int indice,long[] mods,long? confirmado)=>
             confirmado??PreparoComparado(!online,possuidos,indice,mods);
 
         internal const float ComparacaoTopo = 171f, ComparacaoLinha = 18f, ComparacaoRodape = 247f;

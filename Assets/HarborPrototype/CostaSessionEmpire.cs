@@ -125,18 +125,30 @@ namespace CostaLivre
             int reqArmor = CostaBuildExtras.GetArmor(reqExtras);
             bool curBp = CostaBuildExtras.HasBulletproofTires(currentExtras);
             bool reqBp = CostaBuildExtras.HasBulletproofTires(reqExtras);
+            var curSetup = CostaBuildExtras.GetSetup(currentExtras);
+            var reqSetup = CostaBuildExtras.GetSetup(reqExtras);
 
             int cost = 0;
             int nextExtras = currentExtras;
-            if (reqArmor == curArmor + 1 && reqArmor <= CostaBuildExtras.MaxArmor && reqBp == curBp)
+            if (reqArmor == curArmor + 1 && reqArmor <= CostaBuildExtras.MaxArmor && reqBp == curBp && reqSetup == curSetup)
             {
                 cost = CostaBuildExtras.PriceArmor(reqArmor);
                 nextExtras = CostaBuildExtras.SetArmor(currentExtras, reqArmor);
             }
-            else if (!curBp && reqBp && reqArmor == curArmor)
+            else if (!curBp && reqBp && reqArmor == curArmor && reqSetup == curSetup)
             {
                 cost = CostaBuildExtras.BulletproofTiresPrice;
                 nextExtras = CostaBuildExtras.SetBulletproofTires(currentExtras, true);
+            }
+            else if (reqArmor == curArmor && reqBp == curBp && reqSetup != curSetup)
+            {
+                if (!CostaBuildExtras.SetupAllowed(reqSetup, sceneVehicles[i].IsBike))
+                {
+                    SetNotice(peer, 37);
+                    return;
+                }
+                cost = CostaBuildExtras.PriceSetup(curSetup, reqSetup);
+                nextExtras = CostaBuildExtras.SetSetup(currentExtras, reqSetup);
             }
             else
             {

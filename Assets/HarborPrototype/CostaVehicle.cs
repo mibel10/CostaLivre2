@@ -1115,13 +1115,24 @@ namespace CostaLivre
         private float AccelerationForBuild(long build) => engine * CostaBuildTuning.Engine(build);
 
         // Valores de referência em piso seco, sem dano nem nitro, usando a física de condução.
-        internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build)
+        internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build) =>
+            WorkshopPerformance(build, Setup);
+
+        internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build,
+            CostaBuildExtras.SetupProfile setup)
         {
-            float aderencia = TireGripForBuild(build, 1f);
-            float motorFrio = AccelerationForBuild(build) * EntregaDoMotor(CostaBuildTuning.Option(build, TipoDeAcerto.Engine), 0f);
-            return (SpeedForBuild(build) * 3.6f, motorFrio * handling.PowerAt(0f) * Mathf.Lerp(.64f, 1f, aderencia),
-                BrakePowerForBuild(build) * aderencia, CorneringForGrip(aderencia));
+            var mod = CostaBuildExtras.SetupModifiers(setup, IsBike);
+            float aderencia = TireGripForBuild(build, 1f) * mod.Grip;
+            float motorFrio = AccelerationForBuild(build) * mod.Accel *
+                EntregaDoMotor(CostaBuildTuning.Option(build, TipoDeAcerto.Engine), 0f);
+            float arranque = motorFrio * handling.PowerAt(0f) * Mathf.Lerp(.64f, 1f, Mathf.Clamp01(aderencia)) *
+                mod.LowEndLaunch;
+            return (SpeedForBuild(build) * mod.TopSpeed * 3.6f, arranque,
+                BrakePowerForBuild(build) * mod.Brake * aderencia, CorneringForGrip(aderencia) * mod.Corner);
         }
+
+        internal static int PerdaPercentualDaCondicao(CostaCondicaoVeicular.Estado estado) =>
+            Mathf.RoundToInt((1f - Mathf.Clamp01(Mathf.Min(estado.Motor, estado.Velocidade))) * 100f);
 
         private float CorneringForGrip(float grip) =>
             ForcaEmCurva(IsBike, handling.Cornering, grip);
@@ -1567,16 +1578,26 @@ namespace CostaLivre
                 return false;
             }
             AtualizarContatoDosEixos(dt);
-            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor * condicao.Velocidade;
+            var setupMod = CostaBuildExtras.SetupModifiers(Setup, IsBike);
+            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor * condicao.Velocidade * setupMod.TopSpeed;
             if(limitePasseio!=0&&!braking)
                 input.y=CostaControlesHud.PedalDePasseio(input.y,effectiveTop,limitePasseio,boosting);
             int nivelTurbo = condicao.TemNitro ? CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) : 0;
             turbina.Avancar(nivelTurbo, speed, effectiveTop, input.y, braking, dt);
             float respostaDoMotor = input.y > 0f && speed >= 0f ? EntregaDoMotor(nivelTurbo, turbina.Pressao) : 1f;
+            float launchSetup = setupMod.LowEndLaunch > 1f
+                ? Mathf.Lerp(setupMod.LowEndLaunch, 1f, Mathf.Clamp01(Speed / Mathf.Max(6f, effectiveTop * 0.45f)))
+                : 1f;
+            float motorSetup = Mathf.Min(1f, setupMod.Accel * launchSetup);
+            // Em Arrancada, o ganho de saída vem da tração extra (Grip) e resposta mais cheia
+            // em baixa rotação, sem ultrapassar o teto nominal de aceleração do anfitrião.
+            float gripEfetivo = TireGrip * CombatGripFactor * setupMod.Grip;
             int suspensaoAjustada = CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Suspension);
-            var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask) * respostaDoMotor * condicao.Motor,
-                BrakePower, steeringStrength, TireGrip * CombatGripFactor, CombatSteerDrift, IsBike, TireMask != 0,
-                RespostaDosAros(CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Wheels)), RecuperacaoDoAcerto(suspensaoAjustada));
+            var parametros = new ParametrosDeMarcha(effectiveTop,
+                Acceleration * TracaoDanificada(TireMask) * respostaDoMotor * condicao.Motor * motorSetup,
+                BrakePower * setupMod.Brake, steeringStrength, gripEfetivo, CombatSteerDrift, IsBike, TireMask != 0,
+                RespostaDosAros(CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Wheels)) * setupMod.SteerResp,
+                RecuperacaoDoAcerto(suspensaoAjustada) * setupMod.Recovery);
             float comandoDirecao = IsBike && grau > 0f ? input.x * Mathf.Lerp(1f, .80f, grau / 30f) : input.x;
             var marcha = Integrar(handling, balanco, parametros, pisoDosEixos, ref speed, ref steeringInput, ref slip,
                 dt, comandoDirecao, input.y, braking, boosting, pitK, predicaoDeRede);
@@ -2084,6 +2105,7 @@ namespace CostaLivre
         internal int ArmorLevel => CostaBuildExtras.GetArmor(ExtrasMask);
         internal bool BulletproofTires => CostaBuildExtras.HasBulletproofTires(ExtrasMask);
         internal int PlateHeat => CostaBuildExtras.GetPlateHeat(ExtrasMask);
+        internal CostaBuildExtras.SetupProfile Setup => CostaBuildExtras.GetSetup(ExtrasMask);
         internal string PlateCode(int index) => CostaBuildExtras.GetPlateCode(ExtrasMask, index);
 
         internal void ApplyExtras(int extras) => ExtrasMask = extras;

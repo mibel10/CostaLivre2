@@ -19,6 +19,7 @@ namespace CostaLivre
 
         private static readonly int GodRayWeightId = Shader.PropertyToID("_CostaGodRayWeight");
         private static readonly int ConeDensityId = Shader.PropertyToID("_CostaConeDensity");
+        private static readonly int CinemaAoId = Shader.PropertyToID("_CostaCinemaAo");
         private static CostaVolumetriaAtmosferica volumetria;
 
         // Ideia 8 (PC/Xbox): publica pesos volumétricos de raios solares e cones noturnos.
@@ -28,6 +29,13 @@ namespace CostaLivre
             volumetria.Atualizar(horaDoDia, chuva, neblina, permitir);
             Shader.SetGlobalFloat(GodRayWeightId, volumetria.IntensidadeRaiosSol);
             Shader.SetGlobalFloat(ConeDensityId, volumetria.DensidadeConesNoturnos);
+        }
+
+        // Micro-AO de contato reaproveitando o loop de profundidade existente (zero taps extras).
+        internal static void AtualizarOclusaoCinematografica(float peso)
+        {
+            float efetivo = Enabled && !Reduced ? Mathf.Clamp01(peso) : 0f;
+            Shader.SetGlobalFloat(CinemaAoId, efetivo);
         }
 
         internal static void ResetCameraHistory(Camera camera)
@@ -104,6 +112,7 @@ namespace CostaLivre
             secondaryOwner = null;
             CoreUtils.Destroy(material);
             material = null;
+            Shader.SetGlobalFloat(CinemaAoId, 0f);
         }
 
         private sealed class AtmospherePass : ScriptableRenderPass

@@ -115,6 +115,16 @@ Shader "CostaLivre/MarcasDeRua"
                             }
                         }
                     #endif
+                    // Reflexo analítico sutil de neons noturnos nas poças (PC, Xbox e Android).
+                    UNITY_BRANCH if (n > 0.05h && area * chuva > 0.05h)
+                    {
+                        float ondaNeon = sin(i.mundo.x * 0.23 + i.mundo.z * 0.17);
+                        half3 corNeon = ondaNeon > 0.33
+                            ? half3(.10h, .72h, .88h)
+                            : ondaNeon < -0.33 ? half3(.88h, .18h, .58h) : half3(.92h, .46h, .14h);
+                        half pulsoPoca = (half)(0.55 + 0.45 * sin(i.mundo.x * 2.1 - i.mundo.z * 1.9 + _Time.y * 1.4));
+                        agua += corNeon * (n * reflexo * area * chuva * pulsoPoca * 0.26h);
+                    }
                     agua = lerp(agua, CostaTetoDaGaleria(half3(0,1,0)), CostaAbrigoDaGaleria(i.mundo));
                     #ifndef SHADER_API_MOBILE
                         UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5 && area * chuva > .015h)

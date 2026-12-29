@@ -967,6 +967,10 @@ namespace CostaLivre
             bool altaVolumetria = !Application.isMobilePlatform && (!xboxDaSessao || XboxQualidadeDesktop) &&
                 !Extreme && Preset >= 2 && PressaoGrafica < 2;
             HarborAtmosphereFeature.AtualizarVolumetria(hour.Value, weather.Rain, weather.Mist, altaVolumetria);
+            float pesoAo = Application.isMobilePlatform || Extreme || PressaoGrafica >= 2 || Preset < 2
+                ? 0f
+                : Preset >= 3 && (!xboxDaSessao || XboxQualidadeDesktop) ? 1f : 0.50f;
+            HarborAtmosphereFeature.AtualizarOclusaoCinematografica(pesoAo);
             weatherColor.contrast.Override(estilo.Contraste);
             weatherColor.saturation.Override(estilo.Saturacao);
             weatherColor.colorFilter.Override(Color.white);

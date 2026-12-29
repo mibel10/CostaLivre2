@@ -47,6 +47,16 @@ Shader "CostaLivre/JanelaDistante"
                 return lerp(antiga, faixa, _CostaVidroFaixa.w * smoothstep(-.34h, .06h, altura));
             }
 
+            // Brilho especular direcional do sol/ocaso nos vidros sem texturas extras.
+            half3 ReflexoSolarVidro(float3 ray, half night)
+            {
+                half brilhoSol = saturate((half)dot(-ray, _CostaVidroSol.xyz));
+                half s = brilhoSol * brilhoSol;
+                s = s * s;
+                s = s * s;
+                return _CostaVidroFaixa.rgb * (s * s * 0.55h * (1.0h - night) * _CostaVidroFaixa.w);
+            }
+
             Varyings Vert(Attributes i)
             {
                 Varyings o;
@@ -128,7 +138,7 @@ Shader "CostaLivre/JanelaDistante"
                 room += luzLocal * (faixaDeLuz * night);
                 half grazing = 1 - saturate(abs(ray.z));
                 half3 reflexo = Lamina(lerp(half3(.24,.37,.43),half3(.052,.081,.144),night), ray.y);
-                half3 vidro = lerp(room, reflexo, .085h + .54h * grazing * grazing);
+                half3 vidro = lerp(room, reflexo, .085h + .54h * grazing * grazing) + ReflexoSolarVidro(ray, night);
                 float2 aa = clamp(fwidth(i.uv), .002, .16);
                 half moldura = CaixilhoDaJanela(i.uv, aa, .025);
                 half travessa = (1 - smoothstep(.008-aa.x,.008+aa.x,abs(i.uv.x-.5))) * saturate(.016 / aa.x);
@@ -153,7 +163,7 @@ Shader "CostaLivre/JanelaDistante"
                 half3 luz = quadro.rgb * (quadro.a * i.roomLight.z * night * 1.05h);
                 half3 reflexo = Lamina(lerp(half3(.23h,.37h,.42h), half3(.038h,.062h,.116h), night), raio.y);
                 half lado = 1 - abs(raio.z);
-                half3 vidro = lerp(sombra + luz, reflexo, .08h + .53h * lado * lado);
+                half3 vidro = lerp(sombra + luz, reflexo, .08h + .53h * lado * lado) + ReflexoSolarVidro(raio, night);
                 half caixilho = CaixilhoDaJanela(i.uv, pix, .0115);
                 half meio = (1 - smoothstep(.009 - pix.x, .009 + pix.x, abs(i.uv.x - .5))) *
                     saturate(.024 / max(.024,pix.x));

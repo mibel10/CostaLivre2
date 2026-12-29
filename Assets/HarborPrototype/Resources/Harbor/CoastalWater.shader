@@ -208,6 +208,10 @@ Shader "CostaLivre/CoastalWater"
                 half dispersao = (half)saturate(_Coast.y) * .28h;
                 half sparkle = (0.40h + dispersao) * pow(alignment, 30.0h) +
                     (0.68h - dispersao) * pow(alignment, 100.0h);
+                // Cintilação solar nítida (sun glitter) analítica, sem texturas extras.
+                half glitter = (0.85h - dispersao * 1.4h) * pow(alignment, 260.0h) *
+                    (0.65h + 0.35h * (half)sin(dot(waterPosition, float2(7.3, -5.9)) + time * 4.2));
+                sparkle += max(0.0h, glitter) * (0.35h + 0.65h * (half)distanceFade);
                 half tint = 0.92h + 0.10h * sin(dot(waterPosition, float2(0.44, -0.23)) + time * 0.35);
                 float z = waterPosition.y;
                 float costa = lerp(78.0, 25.0, 1.0 - smoothstep(20.0, 26.0, z));
@@ -258,9 +262,12 @@ Shader "CostaLivre/CoastalWater"
                         // fases já calculadas para o movimento das cristas.
                         // A chuva e a noite apagam a diferença no leito.
                         half cabeca=(half)smoothstep(.52,.94,trace);
+                        half cabeca2=(half)smoothstep(.45,.92,sin(origemDaOnda*1.9-d*2.1-time*1.1));
                         half brilhoDaAreia=cabeca*cabeca*_Daylight*
                             saturate((half)usarAreia)*(1.0h-saturate((half)_Coast.y));
-                        corDoLeito+=half3(.055h,.065h,.034h)*brilhoDaAreia;
+                        half brilhoCaustico2=cabeca2*cabeca2*_Daylight*
+                            saturate((half)usarAreia)*(1.0h-saturate((half)_Coast.y))*.65h;
+                        corDoLeito+=half3(.085h,.115h,.082h)*(brilhoDaAreia+brilhoCaustico2);
                         waterBase = lerp(waterBase, corDoLeito * sedimento, leito * .68h * pesoGeometria);
                         espuma = (1.0h - smoothstep(0.10, 1.34 + _Coast.y * 1.20, abs(d - quebra)))
                             * smoothstep(-0.42, 0.70, trace);
@@ -310,6 +317,18 @@ Shader "CostaLivre/CoastalWater"
                     color += half3(.43h,.68h,.98h) * CostaTrilhaDaLua(refletido, view, slope, fresnel) * .67h;
                 color += half3(0.42h, 0.22h, 0.08h) * (orla * faixa * _Coast.w *
                     (0.28h + fresnel * 0.62h) * (1.0h - _Coast.y * 0.40h));
+                // Reflexo neon noturno ao longo da orla (ciano tropical, rosa-flamingo e âmbar).
+                half faixaOrlaNoite = (1.0h - (half)smoothstep(0.0, 24.0, abs(d))) *
+                    (1.0h - _Daylight) * (0.30h + 0.70h * fresnel) * (1.0h - (half)_Coast.y * 0.35h);
+                UNITY_BRANCH if (faixaOrlaNoite > 0.004h)
+                {
+                    float misturaNeon = sin(waterPosition.y * 0.14);
+                    float misturaQuente = 0.5 + 0.5 * cos(waterPosition.y * 0.09 + 1.2);
+                    half3 corOrla = lerp(half3(.08h, .52h, .68h), half3(.68h, .14h, .46h), (half)(0.5 + 0.5 * misturaNeon));
+                    corOrla = lerp(corOrla, half3(.64h, .34h, .10h), (half)(misturaQuente * 0.38));
+                    half tremulacao = smoothstep(.35h, .90h, (half)(0.5 + 0.5 * sin(waterPosition.y * 1.3 + slope.x * 14.0 - time * 1.8)));
+                    color += corOrla * (faixaOrlaNoite * tremulacao * 0.42h);
+                }
                 #if defined(COSTA_AGUA_PROFUNDIDADE)
                 UNITY_BRANCH if (temFundo && coluna < 3.5)
                 {

@@ -262,6 +262,15 @@ namespace CostaLivre
                             yield return requests[i, j];
                     maps[nome] = (requests[i, 0]?.asset as Texture2D, requests[i, 1]?.asset as Texture2D,
                         requests[i, 2]?.asset as Texture2D);
+                    if ((maps[nome].Color == null || maps[nome].Normal == null || maps[nome].Response == null)
+                        && CostaPbrProcedural.Suporta(nome))
+                    {
+                        var pbr = CostaPbrProcedural.Gerar(nome);
+                        var atual = maps[nome];
+                        maps[nome] = (atual.Color != null ? atual.Color : pbr.Color,
+                            atual.Normal != null ? atual.Normal : pbr.Normal,
+                            atual.Response != null ? atual.Response : pbr.Response);
+                    }
                 }
                 // Mesmo com cache quente, distribuir a primeira montagem do porto.
                 if (leve && inicio + lote < names.Length)
@@ -828,6 +837,7 @@ namespace CostaLivre
             Object.Destroy(muralMaterial);
             Object.Destroy(muralTexture);
             streetLights?.Release();
+            CostaPbrProcedural.Liberar();
             // Unity já pode ter invalidado o material durante a troca de cena.
             // A inscrição no evento estático, porém, continua viva até removê-la.
             Font.textureRebuilt -= RefreshSignAtlas;
@@ -1974,9 +1984,18 @@ namespace CostaLivre
                 surface is "ConcretoExposto" or "AreiaExposta" ? "Concrete" : surface == "CaisMadeiraExposta" ? "CaisMadeira" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
-                textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
-                    Resources.Load<Texture2D>($"Harbor/{textureSet}Normal"),
-                    CarregarResposta(textureSet) ? Resources.Load<Texture2D>($"Harbor/{textureSet}Response") : null);
+                var cor = Resources.Load<Texture2D>($"Harbor/{textureSet}Color");
+                var norm = Resources.Load<Texture2D>($"Harbor/{textureSet}Normal");
+                var resp = CarregarResposta(textureSet) ? Resources.Load<Texture2D>($"Harbor/{textureSet}Response") : null;
+                // Texturas PBR procedurais (asfalto gasto/trincado, tijolo com argamassa e concreto com sujeira).
+                if ((cor == null || norm == null || resp == null) && CostaPbrProcedural.Suporta(textureSet))
+                {
+                    var pbr = CostaPbrProcedural.Gerar(textureSet);
+                    if (cor == null) cor = pbr.Color;
+                    if (norm == null) norm = pbr.Normal;
+                    if (resp == null) resp = pbr.Response;
+                }
+                textures = (cor, norm, resp);
                 maps.Add(textureSet, textures);
             }
             // A areia usa somente o microrelevo do concreto que já está em

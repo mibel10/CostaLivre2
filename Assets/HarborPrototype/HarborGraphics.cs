@@ -955,6 +955,9 @@ namespace CostaLivre
             weatherBloom.highQualityFiltering.Override(cor.FiltragemFina);
             weatherBloom.maxIterations.Override(cor.FiltragemFina ? 4 : 2);
             var estilo=CostaFotografia.CorDoEstilo(estiloDaFoto,cor.Contraste,cor.Saturacao,cor.Temperatura,cor.Matiz);
+            float filmeChuva = Mathf.SmoothStep(0.05f, 0.85f, weather.Rain);
+            Color sombraFinal = cor.Sombras;
+            Color luzFinal = cor.Luzes;
             if (!Extreme && camera != null)
             {
                 var paleta = CostaArteUrpTropical.Para(hour.Value, weather.Rain, CostaCity.RegionAt(camera.transform.position));
@@ -963,6 +966,19 @@ namespace CostaLivre
                     Mathf.Lerp(estilo.Temperatura, paleta.Temperatura, 0.65f), estilo.Matiz);
                 if (haloDoClima > 0f)
                     haloDoClima = Mathf.Min(0.28f, haloDoClima * (1f + paleta.Bloom * 0.95f));
+            }
+            // Color grading cinematográfico Neo-Noir Tropical na chuva (dias secos seguem vibrantes).
+            if (!Extreme && filmeChuva > 0.001f)
+            {
+                estilo = (Mathf.Min(30f, estilo.Contraste + filmeChuva * 9.5f),
+                    estilo.Saturacao,
+                    estilo.Temperatura - filmeChuva * 11f,
+                    estilo.Matiz);
+                sombraFinal = Color.Lerp(sombraFinal, new Color(0.18f, 0.42f, 0.56f), filmeChuva * 0.68f);
+                luzFinal = Color.Lerp(luzFinal, new Color(1.00f, 0.80f, 0.62f), filmeChuva * 0.55f);
+                if (haloDoClima > 0f)
+                    haloDoClima = Mathf.Min(0.34f, haloDoClima * (1f + filmeChuva * 0.24f));
+                vinhetaDoClima = Mathf.Min(0.36f, vinhetaDoClima + filmeChuva * 0.07f);
             }
             bool altaVolumetria = !Application.isMobilePlatform && (!xboxDaSessao || XboxQualidadeDesktop) &&
                 !Extreme && Preset >= 2 && PressaoGrafica < 2;
@@ -976,8 +992,8 @@ namespace CostaLivre
             weatherColor.colorFilter.Override(Color.white);
             balancoDeBranco.temperature.Override(estilo.Temperatura);
             balancoDeBranco.tint.Override(estilo.Matiz);
-            tonsDaCosta.shadows.Override(cor.Sombras);
-            tonsDaCosta.highlights.Override(cor.Luzes);
+            tonsDaCosta.shadows.Override(sombraFinal);
+            tonsDaCosta.highlights.Override(luzFinal);
             tonsDaCosta.balance.Override(cor.Balanco);
             faixasDeLuz.shadows.Override(cor.Base);
             faixasDeLuz.midtones.Override(new Vector4(1, 1, 1, 0));

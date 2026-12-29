@@ -26,6 +26,9 @@ Shader "CostaLivre/CoastalPuddle"
             #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
             #include "CostaAguaDetalhes.hlsl"
+            TEXTURE2D(_CostaPlanarRoadTex);
+            SAMPLER(sampler_CostaPlanarRoadTex);
+            float _CostaPlanarRoadWeight;
             CBUFFER_START(UnityPerMaterial)
                 half _Molhado;
                 half _Chuva;
@@ -144,6 +147,16 @@ Shader "CostaLivre/CoastalPuddle"
                     }
                 #endif
                 reflexo = lerp(reflexo, CostaTetoDaGaleria(direcao), CostaAbrigoDaGaleria(input.positionWS));
+                // Reflexo planar real da rua molhada (High/Ultra quando molhado; SSR nos demais).
+                #if !defined(SHADER_API_MOBILE)
+                    UNITY_BRANCH if (_CostaPlanarRoadWeight > 0.01h)
+                    {
+                        float2 planarUV = saturate(GetNormalizedScreenSpaceUV(input.positionCS) + normal.xz * 0.045);
+                        half3 planar = SAMPLE_TEXTURE2D_LOD(_CostaPlanarRoadTex, sampler_CostaPlanarRoadTex, planarUV, 0).rgb;
+                        if (all(isfinite(planar)))
+                            reflexo = lerp(reflexo, planar, saturate((half)_CostaPlanarRoadWeight) * (0.48h + 0.44h * fresnel));
+                    }
+                #endif
                 half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.38h + fresnel * 0.58h);
                 #ifndef SHADER_API_MOBILE
                     UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5)

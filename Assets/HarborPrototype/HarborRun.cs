@@ -44,6 +44,7 @@ namespace CostaLivre
 
         private readonly InputAction[] weaponSlots = new InputAction[3];
         private HarborBlockout harbor;
+        private CostaPlanarRoadReflection planarRoadReflection;
         private CostaTraffic traffic;
         private CostaVenueLife venues;
         private CostaWorldInteractive worldInteractive;
@@ -458,6 +459,7 @@ namespace CostaLivre
                 CapricharFigurino = DetalhesDoElencoAprovados
             };
             harbor.Mirrors = new CostaMirrors(followCamera);
+            planarRoadReflection = new CostaPlanarRoadReflection();
             atmosphere = new HarborWeather(transform);
             onlinePanel = new CostaOnlinePanel(Connect)
             {
@@ -2284,6 +2286,8 @@ namespace CostaLivre
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             sombrasContato.Liberar();
             sombrasContatoP2.Liberar();
+            planarRoadReflection?.Dispose();
+            planarRoadReflection = null;
             cicloDaCena.Dispose();
             haptics.Release();
             hapticsP2.Release();
@@ -6217,6 +6221,9 @@ namespace CostaLivre
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQualityEfetiva,
                 !quiet && cinematics?.Active != true && secondCamera == null, car,
                 sobPressao: menu.AdiarPreviaDoSave);
+            planarRoadReflection?.Tick(followCamera, Mathf.Max(worldWeather.Wet, worldWeather.Rain),
+                menu.GraphicsPreset, quiet || inMenu || cinematics?.Active == true || secondCamera != null ||
+                menu.PressaoGrafica >= 2 || menu.AdiarPreviaDoSave);
         }
 
         private float ganhoDeFundo = 1f;

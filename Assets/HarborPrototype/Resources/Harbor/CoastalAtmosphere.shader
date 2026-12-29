@@ -213,14 +213,15 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
             float4 _CostaBrumaLocal; // xy: xz; z: raio; w: intensidade
 
             float _CostaFogLightCount;
-            float4 _CostaFogLights[2];
-            float4 _CostaFogLightColor[2];
-            float4 _CostaFogWeights;
+            float4 _CostaFogLights[6];
+            float4 _CostaFogLightColor[6];
+            float4 _CostaFogWeights, _CostaFogWeightsB;
 
             float3 LampScattering(float3 positionWS)
             {
                 float3 radiance = 0;
-                [loop] for (int i = 0; i < min(2, (int)_CostaFogLightCount); i++)
+                int total = min(6, (int)_CostaFogLightCount);
+                [loop] for (int i = 0; i < total; i++)
                 {
                     float3 offset = positionWS - _CostaFogLights[i].xyz;
                     float squared = dot(offset, offset);
@@ -228,10 +229,14 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float range2 = max(.001, range * range);
                     float rangeFade = saturate(1 - squared / range2);
                     float direction = -offset.y * rsqrt(max(0.001, squared));
-                    float cone = smoothstep(_CostaFogLightColor[i].w, 0.866, direction);
-                    radiance += _CostaFogLightColor[i].rgb * saturate(_CostaFogWeights[i]) * cone * rangeFade * rangeFade / max(1, squared);
+                    float cone = smoothstep(_CostaFogLightColor[i].w, 0.88, direction);
+                    // Núcleo de feixe nítido + halo suave no ar úmido.
+                    float feixe = cone * cone + cone * 0.45;
+                    float peso = i < 4 ? _CostaFogWeights[i] : _CostaFogWeightsB[i - 4];
+                    radiance += _CostaFogLightColor[i].rgb * saturate(peso) * feixe * rangeFade * rangeFade / max(1, squared);
                 }
-                return radiance * (0.42 + saturate(_CostaConeDensity) * 0.36);
+                float ganho = 0.58 + saturate(_CostaConeDensity) * 0.62 + saturate(_CostaMist.y * 28.0) * 0.45;
+                return radiance * ganho;
             }
 
             // Interseção de um segmento da câmera com a bruma. Integra as

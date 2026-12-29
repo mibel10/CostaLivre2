@@ -114,6 +114,16 @@ namespace CostaLivre
                 // são quads no lote da quadra, sem colisão contra os pneus.
                 Vector3 linha = Escala(passo,0,chegada ? .25f : .095f);
                 art.MosaicoUrbano(Pos(s,.106f,chegada ? .23f : .25f),linha.x,linha.z,Marinho);
+                // Sarjeta escura junto ao meio-fio na pista para transição real asfalto → guia.
+                Vector3 sarjeta = Escala(passo, 0, .34f);
+                art.MosaicoUrbano(Pos(s, .005f, -.25f), sarjeta.x, sarjeta.z, new Color(.14f, .15f, .16f));
+                // Grelha de bueiro periódica nas avenidas (sem colisor).
+                if (avenida && (i % 2 == 0) && passo > 4f)
+                {
+                    art.MosaicoUrbano(Pos(s, .008f, -.27f), .42f, .86f, Zinco);
+                    for (int g = -1; g <= 1; g++)
+                        art.MosaicoUrbano(Pos(s + g * .22f, .010f, -.27f), .32f, .10f, new Color(.06f, .065f, .075f));
+                }
             }
             if (avenida && (eixo == 18f || eixo == 67f))
                 MosaicoDasAvenidas(eixo,lado,inicio,fim,largura,RuaLeve);
@@ -127,6 +137,13 @@ namespace CostaLivre
                 Vector3 friso = Escala(.045f,0,largura - .87f);
                 for (int f = -1; f <= 1; f++)
                     art.MosaicoUrbano(Pos(s + f*.13f,.11f,largura*.5f+.06f),friso.x,friso.z,Stone);
+                // Balizadores urbanos (bollards) nas esquinas das avenidas principais.
+                if (avenida && extensao > 10f)
+                {
+                    Vector3 bollard = Pos(s, .46f, .32f);
+                    art.BatchDecoration(bollard, new(.14f, .72f, .14f), Marinho, fine: true);
+                    art.BatchDecoration(bollard + Vector3.up * .34f, new(.16f, .07f, .16f), Brass, fine: true);
+                }
             }
         }
 

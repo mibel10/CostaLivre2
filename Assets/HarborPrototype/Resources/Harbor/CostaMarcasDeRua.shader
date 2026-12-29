@@ -21,6 +21,9 @@ Shader "CostaLivre/MarcasDeRua"
             #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
             #include "CostaAguaDetalhes.hlsl"
+            TEXTURE2D(_CostaPlanarRoadTex);
+            SAMPLER(sampler_CostaPlanarRoadTex);
+            float _CostaPlanarRoadWeight;
             CBUFFER_START(UnityPerMaterial)
                 float _ChuvaNaRua;
             CBUFFER_END
@@ -113,6 +116,18 @@ Shader "CostaLivre/MarcasDeRua"
                                     agua = lerp(agua,cor,peso * reflexo * .88h * transicao);
                                 }
                             }
+                        }
+                    #endif
+                    // Reflexo planar inteligente no asfalto molhado (High/Ultra quando chove/molhado).
+                    #if !defined(SHADER_API_MOBILE)
+                        UNITY_BRANCH if (_CostaPlanarRoadWeight > 0.01h && area * chuva > 0.10h)
+                        {
+                            float2 planarUV = saturate(GetNormalizedScreenSpaceUV(i.pos) +
+                                float2(sin(i.mundo.x * 3.1 + _Time.y) * 0.004, 0));
+                            half3 planar = SAMPLE_TEXTURE2D_LOD(_CostaPlanarRoadTex, sampler_CostaPlanarRoadTex, planarUV, 0).rgb;
+                            if (all(isfinite(planar)))
+                                agua = lerp(agua, planar, saturate((half)_CostaPlanarRoadWeight) * reflexo * 0.65h *
+                                    smoothstep(0.10h, 0.35h, area * chuva));
                         }
                     #endif
                     // Reflexo analítico sutil de neons noturnos nas poças (PC, Xbox e Android).

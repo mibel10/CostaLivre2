@@ -24,6 +24,7 @@ Shader "Costa Livre/City Sign"
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_TexelSize;
             CBUFFER_END
+            float _CostaJanelaNoite;
             Output Vert(Input input)
             {
                 Output result;
@@ -35,6 +36,9 @@ Shader "Costa Livre/City Sign"
             half4 Frag(Output input) : SV_Target
             {
                 half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a;
+                // Impulso HDR para acionar o Bloom da URP em todas as placas à noite e na chuva.
+                half night = saturate(_CostaJanelaNoite);
+                half boost = lerp(1.18h, 2.35h, night);
                 #if defined(_COSTA_RAISED_SIGN)
                     // Grade com a própria borda do glifo: não cria outra malha nem outro draw call.
                     float2 d = _MainTex_TexelSize.xy * float2(-1.10, 1.10);
@@ -43,9 +47,10 @@ Shader "Costa Livre/City Sign"
                     float pixels = max(length(ddx(input.uv)), length(ddy(input.uv)));
                     float fade = 1.0 - smoothstep(_MainTex_TexelSize.x * 1.15, _MainTex_TexelSize.x * 4.0, pixels);
                     half bevel = (below - above) * fade;
-                    return half4(saturate(input.color.rgb * (1 + bevel * .45) + max(0, bevel) * .12), input.color.a * alpha);
+                    half3 lit = (input.color.rgb * (1 + bevel * .45h) + max(0, bevel) * .12h) * boost;
+                    return half4(max(0, lit), input.color.a * alpha);
                 #else
-                    return half4(input.color.rgb, input.color.a * alpha);
+                    return half4(input.color.rgb * boost, input.color.a * alpha);
                 #endif
             }
             ENDHLSL

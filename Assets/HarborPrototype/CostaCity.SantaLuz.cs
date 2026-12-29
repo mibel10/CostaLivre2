@@ -24,6 +24,23 @@ namespace CostaLivre
             bool padaria = local && centro.x == -12 && centro.z == 139;
             Vector3 frente = centro + Vector3.back * (fundo * .5f);
             var beiral = centro + Vector3.up * (altura + .28f);
+            // Pilastras de canto e friso horizontal acima do térreo para quebrar a silhueta de caixa lisa.
+            if (!leve && largura >= 6f && altura >= 5f)
+            {
+                for (int s = -1; s <= 1; s += 2)
+                    art.BatchDecoration(frente + new Vector3(s * (largura * .5f - .08f), altura * .5f, -.07f),
+                        new(.24f, altura, .16f), Stone, fine: true);
+                if (altura >= 6.4f)
+                    art.BatchDecoration(frente + new Vector3(0, 3.85f, -.11f),
+                        new(largura + .12f, .18f, .24f), Stone, fine: true);
+                // Unidade técnica / AC na metade frontal da cobertura (sem conflito com o recinto traseiro).
+                if (fundo >= 7f && (chave & 1) == 0)
+                {
+                    Vector3 ac = beiral + new Vector3(-largura * .18f, .34f, -fundo * .18f);
+                    art.BatchDecoration(ac, new(1.25f, .62f, .92f), LinenSign, fine: true);
+                    art.BatchDecoration(ac + Vector3.up * .33f, new(1.06f, .05f, .74f), Zinco, fine: true);
+                }
+            }
             if (local || (chave % (leve ? 4 : 2) == 0))
             {
                 float lado = (chave & 2) == 0 ? -1 : 1;

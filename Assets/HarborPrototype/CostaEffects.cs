@@ -313,6 +313,18 @@ namespace CostaLivre
             PlayAt(Cue.MetalHit, ponto, .18f);
         }
 
+        internal void ChamaEscapamento(Vector3 ponto, Vector3 tras, bool azul)
+        {
+            particles.ChamaEscapamento(ponto, tras, azul, Application.isMobilePlatform);
+            PlayAt(Cue.MetalHit, ponto, azul ? .26f : .21f);
+        }
+
+        internal void FumacaDePneu(Vector3 ponto, Vector3 direcao, Piso piso, float intensidade) =>
+            particles.FumacaDePneu(ponto, direcao, piso, intensidade, Application.isMobilePlatform);
+
+        internal void FaiscasDeContato(Vector3 ponto, Vector3 tras, float intensidade) =>
+            particles.FaiscasDeContato(ponto, tras, intensidade, Application.isMobilePlatform);
+
         internal void Explosion(Vector3 point)
         {
             particles.Blast(point, Application.isMobilePlatform, CostaTvSettings.ReduzirClaroes);

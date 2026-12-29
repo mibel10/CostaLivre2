@@ -14,6 +14,8 @@ namespace CostaLivre
         internal float Frenagem { get; private set; }
         internal float Inclinacao { get; private set; }
         internal float FovExtra { get; private set; }
+        internal float PulsoNitro { get; private set; }
+        internal float Vibracao { get; private set; }
         private float ultimaVelocidade, velocidadeDaCurva, velocidadeDoBraco, velocidadeDaInclinacao;
         private bool comAmostra;
 
@@ -35,7 +37,7 @@ namespace CostaLivre
         }
 
         internal void Avancar(float dt, float velocidade, float rumoPorSegundo, float deriva,
-            float antecipacao, float rodovia, float conforto)
+            float antecipacao, float rodovia, float conforto, bool nitro = false, float aceleracao = 0f)
         {
             if (conforto <= 0f || !float.IsFinite(dt + velocidade + rumoPorSegundo + deriva + antecipacao + rodovia + conforto))
             {
@@ -70,15 +72,19 @@ namespace CostaLivre
             float carga = Math.Clamp((giro + volante * .5f + curso * correcao * .35f) * .055f, -1f, 1f) * leitura;
             float rapido = Suave(5f, 37f, velocidade) * conforto;
             float reta = Math.Clamp(rodovia, 0f, 1f) * rapido * (1f - Math.Abs(carga));
+            // Pulso elástico de Nitro / arrancada forte e micro-vibração acima de ~130 km/h.
+            float alvoNitro = (nitro ? 1f : Suave(10f, 22f, aceleracao) * .45f) * conforto;
+            PulsoNitro += (alvoNitro - PulsoNitro) * (1f - (float)Math.Exp(-dt * (alvoNitro > PulsoNitro ? 8.5f : 3.8f)));
+            Vibracao = Suave(36f, 54f, velocidade) * conforto;
             // A lente vê mais longe no trecho livre. Na esquina o braço sobe para ler a pista.
             Lado = Acompanhar(Lado, .46f * carga, ref velocidadeDoBraco, dt, retencao);
             Elevacao += (.22f * Math.Abs(carga) + .16f * rapido - Elevacao) * fator;
             Horizonte += (2.25f * rapido + 1.30f * reta - 1.14f * Math.Abs(carga) - Horizonte) * fator;
-            Lente += (2.4f * rapido + .6f * reta - Lente) * fator;
+            Lente += (2.4f * rapido + .6f * reta + PulsoNitro * .48f - Lente) * fator;
             // Roll sutil de horizonte nas curvas e FOV extra em alta velocidade (PC/Xbox).
             Inclinacao = Acompanhar(Inclinacao, Math.Clamp(carga * 2.8f, -2.8f, 2.8f),
                 ref velocidadeDaInclinacao, dt, retencao);
-            float fovAlvo = Suave(18f, 48f, velocidade) * conforto * 6.5f;
+            float fovAlvo = Suave(18f, 48f, velocidade) * conforto * 6.5f + PulsoNitro * 5.2f;
             FovExtra += (fovAlvo - FovExtra) * (1f - (float)Math.Exp(-dt * 4.5f));
         }
 

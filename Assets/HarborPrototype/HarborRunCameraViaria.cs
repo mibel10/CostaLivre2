@@ -176,7 +176,8 @@ namespace CostaLivre
                 Mathf.InverseLerp(CostaCity.HighwayStart, CostaCity.HighwayStart + 22f, atual.z) *
                 Mathf.InverseLerp(CostaCity.HighwayEnd, CostaCity.HighwayEnd - 22f, atual.z) *
                 Mathf.InverseLerp(.75f, .98f, Mathf.Abs(frente.z));
-            viaria.Avancar(dt, car.SignedSpeed, giro, deriva, antecipacao, rodovia, ConfortoViario);
+            viaria.Avancar(dt, car.SignedSpeed, giro, deriva, antecipacao, rodovia, ConfortoViario,
+                car.NitroActive, car.NitroActive ? 18f : (car.Acceleration * Mathf.Max(0f, engineThrottle)));
         }
 
         // Sob um viaduto, prevalece o braço conhecido se a vista por cima

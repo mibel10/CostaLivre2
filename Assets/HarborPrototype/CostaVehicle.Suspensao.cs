@@ -101,8 +101,12 @@ namespace CostaLivre
                 : PulsoBackfire;
             if (pulso > 0.05f && efeitos != null && Root != null && Time.time >= proximoBackfireVisual)
             {
-                proximoBackfireVisual = Time.time + 0.22f;
-                efeitos.PulsoBackfire(Root.TransformPoint(new Vector3(0f, 0.34f, -BodyLength * 0.5f)));
+                proximoBackfireVisual = Time.time + 0.095f;
+                Vector3 saida = Root.TransformPoint(new Vector3(0f, 0.34f, -BodyLength * 0.5f));
+                bool azul = NitroActive ||
+                    CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Exhaust) >= 3 ||
+                    CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) >= 3;
+                efeitos.ChamaEscapamento(saida, -Root.forward, azul);
             }
         }
 
@@ -124,7 +128,7 @@ namespace CostaLivre
         }
 
         // Atualiza freio incandescente, backfire e ignição apenas em PC/Xbox.
-        internal bool AtualizarDetalhesMecanicos(float dt, float freio, float acelerador)
+        internal bool AtualizarDetalhesMecanicos(float dt, float freio, float acelerador, bool nitro = false)
         {
             if (Application.isMobilePlatform)
             {
@@ -133,10 +137,13 @@ namespace CostaLivre
                 ignicao.Resetar();
                 return false;
             }
-            bool esportivo = IsSportsBody || style == Style.StreetBike || style == Style.Flecha;
+            bool esportivo = IsSportsBody ||
+                style is Style.StreetBike or Style.Flecha or Style.Superbike or Style.Cross ||
+                CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Exhaust) >= 2 ||
+                CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) >= 2;
             termicaFreio.Avancar(dt, speed, freio, esportivo);
             ignicao.Avancar(dt);
-            return backfire.Avancar(dt, speed, acelerador, esportivo);
+            return backfire.Avancar(dt, speed, acelerador, esportivo, nitro);
         }
 
         private float RaioDaRoda(int i) =>

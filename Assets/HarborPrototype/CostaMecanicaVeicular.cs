@@ -43,20 +43,24 @@ namespace CostaLivre
         }
     }
 
-    // Ideia 3: clarão e estalo de backfire no escapamento em desaceleração esportiva.
+    // Ideia 3: rajada de estalos (pops & bangs) e clarão no escapamento em desaceleração esportiva ou corte de nitro.
     internal struct CostaBackfireEscapamento
     {
         internal const float CooldownMinimo = .85f;
         internal const float DuracaoPulso = .14f;
+        internal const float IntervaloEntrePops = .105f;
 
         internal float Pulso { get; private set; }
         private float cooldown;
         private float aceleradorAnterior;
+        private float proximoPop;
+        private int popsRestantes;
+        private bool nitroAnterior;
         private bool temAmostra;
 
         internal void Resetar() => this = default;
 
-        internal bool Avancar(float dt, float velocidade, float acelerador, bool esportivo)
+        internal bool Avancar(float dt, float velocidade, float acelerador, bool esportivo, bool nitro = false)
         {
             if (!float.IsFinite(dt + velocidade + acelerador))
             {
@@ -68,21 +72,38 @@ namespace CostaLivre
 
             if (cooldown > 0f) cooldown = Math.Max(0f, cooldown - dt);
             if (Pulso > 0f)
-            {
                 Pulso = Math.Max(0f, Pulso - dt / DuracaoPulso);
-            }
 
             float accel = Math.Clamp(acelerador, 0f, 1f);
             bool disparou = false;
-            if (temAmostra && esportivo && cooldown <= 0f && Math.Abs(velocidade) >= 22f &&
-                aceleradorAnterior >= .65f && accel <= .15f)
+            if (popsRestantes > 0)
             {
-                Pulso = 1f;
-                cooldown = CooldownMinimo;
-                disparou = true;
+                proximoPop -= dt;
+                if (proximoPop <= 0f)
+                {
+                    Pulso = 1f;
+                    popsRestantes--;
+                    proximoPop = IntervaloEntrePops;
+                    disparou = true;
+                }
+            }
+            else if (temAmostra && esportivo && cooldown <= 0f)
+            {
+                float vel = Math.Abs(velocidade);
+                bool desacelerando = vel >= 16f && aceleradorAnterior >= .55f && accel <= .18f;
+                bool corteNitro = nitroAnterior && !nitro && vel >= 14f;
+                if (desacelerando || corteNitro)
+                {
+                    Pulso = 1f;
+                    popsRestantes = vel >= 28f || corteNitro ? 2 : 1;
+                    proximoPop = IntervaloEntrePops;
+                    cooldown = CooldownMinimo;
+                    disparou = true;
+                }
             }
 
             aceleradorAnterior = accel;
+            nitroAnterior = nitro;
             temAmostra = true;
             return disparou;
         }

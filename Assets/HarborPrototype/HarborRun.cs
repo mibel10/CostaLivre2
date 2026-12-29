@@ -3388,7 +3388,44 @@ namespace CostaLivre
             wasHitVisible = arsenal.HitVisible;
             wasKillVisible = arsenal.ReacaoDeBaixaAtiva;
 
-            if (car == null || car.Speed <= 5f)
+            if (car == null)
+            {
+                carroEmSaltoAntes = false;
+                return;
+            }
+            bool noArAgora = car.AcrobaciaPendente;
+            if (carroEmSaltoAntes && !noArAgora && car.Speed > 6f)
+            {
+                // Faíscas no chassi e nuvem de poeira ao pousar forte de salto.
+                Vector3 baseCarro = car.Root.position + Vector3.up * .18f;
+                effects.FaiscasDeContato(baseCarro, -car.Root.forward, .85f);
+                effects.FumacaDePneu(baseCarro, car.Root.forward, CostaAcousticScene.Floor.Asphalt, .9f);
+                if (!menu.ReduzirMovimento && menu.GanhoVibracaoMotor > 0f)
+                    haptics?.Play(CostaHaptics.Cue.VehicleImpact, .28f * menu.GanhoVibracaoMotor);
+            }
+            carroEmSaltoAntes = noArAgora;
+            bool querFumacaPneu = car.Drifting || car.RiscandoAoFrear ||
+                (car.NitroActive && car.Speed > 2f && car.Speed < 24f) ||
+                (car.Setup == CostaBuildExtras.SetupProfile.Arrancada && engineThrottle > .85f && car.Speed > .5f && car.Speed < 12f);
+            if (querFumacaPneu && Time.time >= proximaFumacaPneu)
+            {
+                proximaFumacaPneu = Time.time + (Application.isMobilePlatform ? .085f : .048f);
+                int inicioRoda = car.IsBike ? 0 : 2;
+                var pisoAtual = CostaAcousticScene.Floor.Asphalt;
+                int sonda = inicioRoda;
+                if (car.ContatoSonoro(ref sonda, out _, out var pisoLido))
+                    pisoAtual = pisoLido;
+                float forcaFumaca = car.Drifting ? 1f : car.RiscandoAoFrear ? .85f : car.NitroActive ? .75f : .65f;
+                if (car.IsBike && car.LerPegada(0, out var rodaMoto, out _))
+                    effects.FumacaDePneu(rodaMoto, car.Root.forward, pisoAtual, forcaFumaca);
+                else
+                {
+                    for (int r = 0; r < 4; r++)
+                        if ((r & 1) == 0 && car.LerPegada(r, out var pontoRoda, out _))
+                            effects.FumacaDePneu(pontoRoda, car.Root.forward, pisoAtual, forcaFumaca);
+                }
+            }
+            if (car.Speed <= 5f)
                 return;
             if (tireTracks == null)
             {
@@ -6311,17 +6348,19 @@ namespace CostaLivre
             else playerBody.Animate(HarborCharacter.Motion.Idle);
         }
 
-        private float proximaFaiscaDoGrau;
+        private float proximaFaiscaDoGrau, proximaFumacaPneu;
+        private bool carroEmSaltoAntes;
 
         private void PositionBikeRider(int lugar)
         {
-            if (lugar == 0 && car.GrauVisual >= 28f && car.Speed >= 5f && Time.unscaledTime >= proximaFaiscaDoGrau)
+            if (lugar == 0 && car.GrauVisual >= 19f && car.Speed >= 6f && Time.unscaledTime >= proximaFaiscaDoGrau)
             {
-                proximaFaiscaDoGrau = Time.unscaledTime + .23f;
-                Vector3 rabeta = car.Root.position - car.Root.forward * .98f + Vector3.up * .32f;
-                if (Physics.Raycast(rabeta, Vector3.down, out RaycastHit piso, .39f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && !car.OwnsCollider(piso.collider))
-                    effects.SurfaceHit(CostaWorldDamage.Surface.Metal, piso.point, piso.normal, false, car.RaizOcupante(lugar));
+                proximaFaiscaDoGrau = Time.unscaledTime + (Application.isMobilePlatform ? .09f : .055f);
+                float intensidade = Mathf.InverseLerp(19f, 30f, car.GrauVisual);
+                Vector3 rabeta = car.Root.position - car.Root.forward * 1.02f + Vector3.up * .12f;
+                effects.FaiscasDeContato(rabeta, -car.Root.forward, Mathf.Max(.35f, intensidade));
+                if (!menu.ReduzirMovimento && menu.GanhoVibracaoMotor > 0f)
+                    haptics?.Play(CostaHaptics.Cue.VehicleImpact, .14f * menu.GanhoVibracaoMotor);
             }
             var poseDaMoto=car.PoseOcupanteDaMoto(lugar);
             playerModel.SetPositionAndRotation(poseDaMoto.Posicao,poseDaMoto.Rotacao);
@@ -6682,6 +6721,18 @@ namespace CostaLivre
             fovDaRua = CabineEmUso ? fov : 0f;
             if (externa && Mathf.Abs(viaria.Inclinacao) > .01f)
                 rotation *= Quaternion.Euler(0f, 0f, -viaria.Inclinacao);
+            if (externa && viaria.Vibracao > .01f && !menu.ReduzirMovimento)
+            {
+                // Micro-vibração orgânica acima de ~130 km/h (zero quando Reduzir movimento está ativo).
+                float tVib = Time.unscaledTime;
+                float vib = viaria.Vibracao;
+                posicao += rotation * new Vector3(
+                    Mathf.Sin(tVib * 43f) * .018f * vib,
+                    Mathf.Cos(tVib * 37f) * .014f * vib, 0f);
+                rotation *= Quaternion.Euler(
+                    Mathf.Sin(tVib * 39f) * .18f * vib,
+                    Mathf.Cos(tVib * 41f) * .16f * vib, 0f);
+            }
             if (CabineEmUso && cameraVehicle != null)
                 EnquadrarCabine(cameraVehicle, cameraLivre, ref posicao, ref rotation, ref fov);
             else

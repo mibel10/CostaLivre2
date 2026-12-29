@@ -358,7 +358,7 @@ namespace CostaLivre
             hudDinamico.SempreVisivel = hudSempreVisivelCache;
             hudDinamico.Atualizar(danger || compraRecente || arsenal.Reloading || Time.unscaledTime < equipmentUntil, Time.unscaledDeltaTime);
             float alvoInclinacao = driving && !reduzirMovimento ? CostaRadar.Inclinacao3D(velocidadeVeiculo) : 0f;
-            inclinacaoMinimapaSuave = Approach(inclinacaoMinimapaSuave, alvoInclinacao, FadeDamping);
+            inclinacaoMinimapaSuave = Mathf.Lerp(inclinacaoMinimapaSuave, alvoInclinacao, FadeDamping);
             InclinacaoMinimapaAtual = inclinacaoMinimapaSuave;
             AlturaAlvoAtual = destination.HasValue ? CostaRadar.IndicadorDeAltura(destination.Value.y - player.y) : 0;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);

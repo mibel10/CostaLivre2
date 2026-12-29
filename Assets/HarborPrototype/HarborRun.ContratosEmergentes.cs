@@ -403,7 +403,7 @@ namespace CostaLivre
                 {
                     session.PedirAcaoContrato(q.sequenciaContrato, 1, 1f);
                     effects?.Play(Cue.Cuffs, 0.45f);
-                    haptics.Play(CostaHaptics.Cue.Reward, 0.5f);
+                    haptics.Play(CostaHaptics.Cue.DriveKick, 0.5f);
                 }
                 else if (apertaSec && distFug <= 32f)
                 {
@@ -431,7 +431,7 @@ namespace CostaLivre
                 if (distCais <= CostaContratosEmergentesRegras.RaioCaisEntrega && car != null && apertaAcao)
                 {
                     session.PedirAcaoContrato(q.sequenciaContrato, 3, car.IntegridadeVisual01);
-                    haptics.Play(CostaHaptics.Cue.Reward, 0.6f);
+                    haptics.Play(CostaHaptics.Cue.DriveKick, 0.6f);
                 }
                 if (cityMap != null)
                 {
@@ -491,7 +491,7 @@ namespace CostaLivre
                         pursuit = true;
                     }
                     effects?.Play(Cue.Reward, 0.40f);
-                    haptics.Play(CostaHaptics.Cue.Reward, 0.45f);
+                    haptics.Play(CostaHaptics.Cue.DriveKick, 0.45f);
                     ShowWorldNotice(encNotice);
                     apertaAcao = apertaSec = false;
                 }
@@ -542,7 +542,7 @@ namespace CostaLivre
                     else if (apertaSec && distFug <= 28f && arsenal?.HasFirearm == true)
                     {
                         fugitivoVidaSolo -= 50;
-                        effects?.PlayAt(Cue.Impact, fPos + Vector3.up * 1.2f, 0.45f);
+                        effects?.PlayAt(Cue.Hurt, fPos + Vector3.up * 1.2f, 0.45f);
                         haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f);
                         if (fugitivoVidaSolo <= 0)
                             ConcluirFugitivoSolo(vivo: false);
@@ -657,7 +657,7 @@ namespace CostaLivre
             }
             OcultarFugitivo3D();
             effects?.Play(vivo ? Cue.Cuffs : Cue.Reward, 0.5f);
-            haptics.Play(CostaHaptics.Cue.Reward, 0.65f);
+            haptics.Play(CostaHaptics.Cue.DriveKick, 0.65f);
             string titulo = vivo
                 ? L("BOUNTY CAPTURED ALIVE", "FUGITIVO CAPTURADO VIVO")
                 : L("BOUNTY NEUTRALIZED", "FUGITIVO NEUTRALIZADO");
@@ -684,7 +684,7 @@ namespace CostaLivre
                 car = null;
             LimparCarroExportacao3D();
             effects?.Play(Cue.Reward, 0.55f);
-            haptics.Play(CostaHaptics.Cue.Reward, 0.7f);
+            haptics.Play(CostaHaptics.Cue.DriveKick, 0.7f);
             string titulo = L("EXPORT DELIVERED", "EXPORTAÇÃO ENTREGUE");
             string tag = impecavel ? L("PRISTINE +25%", "IMPECÁVEL +25%") : $"{Mathf.RoundToInt(integridade * 100f)}%";
             string comboTag = bonusCombo > 0 ? $" · Combo +${bonusCombo:N0}" : "";

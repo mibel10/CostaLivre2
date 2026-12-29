@@ -1618,7 +1618,7 @@ namespace CostaLivre
             ImpactDirection = rumo;
             ImpactPoint = ponto;
             ImpactNormal = normal;
-            AtualizarDetalhesMecanicos(dt, braking ? 1f : 0f, Mathf.Max(0f, input.y), boosting || NitroActive);
+            AtualizarDetalhesMecanicos(dt, braking ? 1f : 0f, Mathf.Max(0f, input.y), nitro || NitroActive);
             float saude01 = Wrecked ? 0f : FuelBurning ? 0.10f : Mathf.Clamp01(1f - Mathf.Max(frontDamage, rearDamage) * 0.85f);
             EstagioFumacaAtual = CostaAvariaVisual.EstagioDeFumaca(saude01);
             return moveu;

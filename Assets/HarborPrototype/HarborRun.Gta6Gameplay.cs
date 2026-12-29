@@ -400,7 +400,7 @@ namespace CostaLivre
 
         private void AtualizarPoliciaEDisfarce(float dt, Keyboard kb, Gamepad padP1 = null)
         {
-            int roupa = jobs?.Account?.outfit ?? 0;
+            int roupa = (int)((jobs?.Account?.fashionEquipped ?? 0L) & 0x7fffffffL);
             bool mascara = false;
             int modelo = car != null ? car.EstiloId : 0;
             int cor = car != null ? car.AssinaturaCor : 0;

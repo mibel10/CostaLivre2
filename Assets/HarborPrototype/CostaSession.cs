@@ -410,6 +410,7 @@ namespace CostaLivre
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
+            public CostaMundoVivoNet mundoVivo;
             public ChaosView chaos;
         }
 

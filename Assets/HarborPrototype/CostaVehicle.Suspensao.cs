@@ -104,8 +104,8 @@ namespace CostaLivre
                 proximoBackfireVisual = Time.time + 0.095f;
                 Vector3 saida = Root.TransformPoint(new Vector3(0f, 0.34f, -BodyLength * 0.5f));
                 bool azul = NitroActive ||
-                    CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Exhaust) >= 3 ||
-                    CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) >= 3;
+                    CostaBuildTuning.Option(appliedBuild, CostaBuildTuning.Part.Exhaust) >= 3 ||
+                    CostaBuildTuning.Option(appliedBuild, CostaBuildTuning.Part.Engine) >= 3;
                 efeitos.ChamaEscapamento(saida, -Root.forward, azul);
             }
         }
@@ -139,8 +139,8 @@ namespace CostaLivre
             }
             bool esportivo = IsSportsBody ||
                 style is Style.StreetBike or Style.Flecha or Style.Superbike or Style.Cross ||
-                CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Exhaust) >= 2 ||
-                CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) >= 2;
+                CostaBuildTuning.Option(appliedBuild, CostaBuildTuning.Part.Exhaust) >= 2 ||
+                CostaBuildTuning.Option(appliedBuild, CostaBuildTuning.Part.Engine) >= 2;
             termicaFreio.Avancar(dt, speed, freio, esportivo);
             ignicao.Avancar(dt);
             return backfire.Avancar(dt, speed, acelerador, esportivo, nitro);

@@ -7455,12 +7455,12 @@ namespace CostaLivre
             {
                 var (multZona, reacaoZona) = AvaliarZonaPorHit(hit.point, npc.transform.position, comColete: false);
                 int danoFinal = Mathf.Max(1, Mathf.RoundToInt(damage * multZona));
-                float forcaImpulso = arsenal.KnifeEquipped ? 4.5f : reacaoZona == ReacaoAcerto.MancarPerna ? 9.5f : 7.5f;
+                float forcaImpulso = arsenal.KnifeEquipped ? 4.5f : reacaoZona == ReacaoAcerto.Mancar ? 9.5f : 7.5f;
                 Vector3 impulse = (hit.point - player.transform.position).normalized * forcaImpulso;
                 bool wasAlive = npc.Alive;
 
                 npc.TakeHit(danoFinal, hit.point, hit.normal, impulse);
-                if (reacaoZona == ReacaoAcerto.CriticoCabeca)
+                if (reacaoZona == ReacaoAcerto.Fatal)
                     haptics?.Play(CostaHaptics.Cue.CaliberHeavy, 0.35f);
                 CostaBodyStats.AddShooting(jobs?.Account?.bodyStats, 1);
                 RegisterCombatHit(wasAlive && !npc.Alive);
@@ -7528,9 +7528,9 @@ namespace CostaLivre
             bool comColete = policeSystem?.EhElite(hit) == true;
             var (multZona, reacaoZona) = AvaliarZonaPorHit(hitPoint, hit.transform.position, comColete);
             int danoFinal = Mathf.Max(1, Mathf.RoundToInt(damage * multZona));
-            if (reacaoZona == ReacaoAcerto.ImpactoColete)
+            if (reacaoZona == ReacaoAcerto.RecuoColete)
                 effects?.PlayAt(Cue.MetalHit, hitPoint, 0.28f);
-            else if (reacaoZona == ReacaoAcerto.CriticoCabeca)
+            else if (reacaoZona == ReacaoAcerto.Fatal)
                 haptics?.Play(CostaHaptics.Cue.CaliberHeavy, 0.35f);
             if (!session.Online && encounter.Hit(hit, danoFinal, out bool contractKill))
             {

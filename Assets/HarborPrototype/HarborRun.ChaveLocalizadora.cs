@@ -22,7 +22,7 @@ namespace CostaLivre
                 v.Wrecked || v.FuelBurning || v.AcrobaciaPendente || v == RebocadoGuinchoRealSolo ||
                 !CostaSinalDeParada.Parado(v.SignedSpeed)) return false;
             int i = System.Array.IndexOf(cars, v);
-            return CostaPostosVeiculares.Civil(i) && PossuiNaColecao(jobs.Account.ownedVehicles, i);
+            return CostaPostosVeiculares.Civil(i) && PossuiNaColecao(jobs.Account.OwnedVehiclesMask, i);
         }
 
         private bool DoLadoParaSinalizar(CostaVehicle v, Vector3 pos)
@@ -86,7 +86,7 @@ namespace CostaLivre
         {
             alvo = null;
             if (overlay != FieldOverlay.Garage || !ContextoDaChaveLocalizadora() || !CanOpenGarage() ||
-                cars == null || (uint)indice >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.ownedVehicles,indice))
+                cars == null || (uint)indice >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.OwnedVehiclesMask,indice))
                 return false;
             CostaVehicle v = cars[indice];
             if (!VeiculoDaChaveDisponivel(v)) return false;

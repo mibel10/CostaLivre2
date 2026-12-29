@@ -8,6 +8,12 @@ namespace CostaLivre
     {
         internal enum Mode { Full, Contextual, Minimal }
         private float mapVisibility = 1, kitVisibility;
+        private CostaHudDinamico hudDinamico;
+        private float inclinacaoMinimapaSuave;
+        private float proximaLeituraPreferenciaHud = -1f;
+        private bool hudSempreVisivelCache;
+        internal float InclinacaoMinimapaAtual { get; private set; }
+        internal int AlturaAlvoAtual { get; private set; }
         private float equipmentUntil;
         private bool navegacaoAdaptada = true;
         private CostaRadar.Exploracao exploracao;
@@ -61,6 +67,9 @@ namespace CostaLivre
         private int cachedDirtyCash = -1;
         private bool cachedDirtyPt;
         private string cachedDirtyText;
+        private string cachedDespachoTexto;
+        private bool cachedDespachoPt;
+        private string cachedDespachoRotulo;
         private int bannerTimer = int.MinValue;
         internal static readonly Color Foam = new(.38f, .94f, .8f);
         private string timerChipText;
@@ -105,7 +114,7 @@ namespace CostaLivre
             mapVisibility = Approach(mapVisibility, mapa, damping);
             bool fixarMedidores = adaptativo && CostaHudContexto.Fixado(HudFixo.Medidores);
             meters.Update(speed,stamina,health,armor,mode,danger,touch,mapVisibility,damping,velocimetro,fixarMedidores,
-                limitePasseio);
+                limitePasseio, hudDinamico.OpacidadeBarras);
         }
 
         private GUIStyle fonteDiagnostico;
@@ -306,7 +315,12 @@ namespace CostaLivre
             bool reduzirMovimento = false, int dirtyCash = 0, bool procuraOnline = false,
             FaseProcura faseDaBusca = FaseProcura.Nenhuma,
             CostaPerseguicaoCinema.Tom beatDaCampanha = CostaPerseguicaoCinema.Tom.Nenhum,
-            bool avisoUrgente = false)
+            bool avisoUrgente = false,
+            float velocidadeVeiculo = 0f,
+            string despachoPolicial = null,
+            string faixaContrato = null,
+            float progressoContrato = -1f,
+            bool destaqueContrato = false)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -334,6 +348,19 @@ namespace CostaLivre
             bool full = mode == Mode.Full;
             bool contextual = mode == Mode.Contextual;
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
+            float agoraSaldo = Time.unscaledTime;
+            bool compraRecente = cash >= 0 && saldo.Restante(agoraSaldo) > 0f;
+            if (proximaLeituraPreferenciaHud < 0f || agoraSaldo >= proximaLeituraPreferenciaHud)
+            {
+                proximaLeituraPreferenciaHud = agoraSaldo + 0.5f;
+                hudSempreVisivelCache = CostaPreferencias.GetInt("CostaHudSempreVisivel", 0) != 0;
+            }
+            hudDinamico.SempreVisivel = hudSempreVisivelCache;
+            hudDinamico.Atualizar(danger || compraRecente || arsenal.Reloading || Time.unscaledTime < equipmentUntil, Time.unscaledDeltaTime);
+            float alvoInclinacao = driving && !reduzirMovimento ? CostaRadar.Inclinacao3D(velocidadeVeiculo) : 0f;
+            inclinacaoMinimapaSuave = Mathf.Lerp(inclinacaoMinimapaSuave, alvoInclinacao, FadeDamping);
+            InclinacaoMinimapaAtual = inclinacaoMinimapaSuave;
+            AlturaAlvoAtual = destination.HasValue ? CostaRadar.IndicadorDeAltura(destination.Value.y - player.y) : 0;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
             navegacaoAdaptada = exploracao.EmCurso(player.x, player.z, Time.unscaledTimeAsDouble) ||
                 destination.HasValue || driving;
@@ -367,7 +394,12 @@ namespace CostaLivre
                 GUI.color = Fade(color, mapVisibility);
                 map.DrawMini(mapa, player, heading,
                     view != null ? ultimoOlharMinimapa : heading, navegacao, wantedLevel, safe.Scale,
-                    driving, reduzirMovimento);
+                    driving, reduzirMovimento, inclinacao3D: InclinacaoMinimapaAtual);
+                if (AlturaAlvoAtual != 0)
+                {
+                    Label(new Rect(mapa.xMax - 22f, mapa.y + 4f, 18f, 18f),
+                        AlturaAlvoAtual > 0 ? "↑" : "↓", centered, Paper);
+                }
                 GUI.color = color;
             }
 
@@ -409,6 +441,47 @@ namespace CostaLivre
             }
             else
                 lastWantedLevel = 0;
+            if (!string.IsNullOrEmpty(despachoPolicial) && mode != Mode.Minimal && !aiming && !avisoUrgente)
+            {
+                float hDesp = layout.Xbox ? 36f : 30f;
+                float wDesp = layout.Android ? statusMaxW : Mathf.Max(statusMaxW, 240f);
+                float xDesp = layout.Android ? statusX : width - wDesp - 18f;
+                Color fundoDesp = CostaTvSettings.ContrasteNaTv ? Color.black : Panel;
+                Color acentoDesp = wantedLevel >= 4 ? Danger : new Color(.35f, .72f, .98f);
+                Rect rDesp = new(xDesp, statusY, wDesp, hDesp);
+                Box(rDesp, fundoDesp);
+                Box(new Rect(rDesp.x + 2f, rDesp.y + 4f, 3f, rDesp.height - 8f), acentoDesp);
+                if (!ReferenceEquals(cachedDespachoTexto, despachoPolicial) || cachedDespachoPt != Portuguese)
+                {
+                    cachedDespachoTexto = despachoPolicial;
+                    cachedDespachoPt = Portuguese;
+                    cachedDespachoRotulo = L("DISPATCH · ", "RÁDIO PM · ") + despachoPolicial;
+                }
+                Label(new Rect(rDesp.x + 9f, rDesp.y + 2f, rDesp.width - 13f, rDesp.height - 4f),
+                    cachedDespachoRotulo, textoComQuebra ?? small, CostaTvSettings.ContrasteNaTv ? Color.white : Paper);
+                statusY += hDesp + 5f;
+            }
+            if (!string.IsNullOrEmpty(faixaContrato) && mode != Mode.Minimal && !aiming && !avisoUrgente)
+            {
+                float hCt = layout.Xbox ? 34f : 28f;
+                float wCt = layout.Android ? statusMaxW : Mathf.Max(statusMaxW, 250f);
+                float xCt = layout.Android ? statusX : width - wCt - 18f;
+                Color fundoCt = CostaTvSettings.ContrasteNaTv ? Color.black : Panel;
+                Color acentoCt = destaqueContrato ? new Color(0.98f, 0.78f, 0.26f) : Foam;
+                Rect rCt = new(xCt, statusY, wCt, hCt);
+                Box(rCt, fundoCt);
+                Box(new Rect(rCt.x + 2f, rCt.y + 4f, 3f, rCt.height - 8f), acentoCt);
+                Label(new Rect(rCt.x + 9f, rCt.y + 1f, rCt.width - 13f, rCt.height - (progressoContrato >= 0f ? 8f : 2f)),
+                    faixaContrato, textoComQuebra ?? small, CostaTvSettings.ContrasteNaTv ? Color.white : Paper);
+                if (progressoContrato >= 0f)
+                {
+                    float frac = Mathf.Clamp01(progressoContrato);
+                    Box(new Rect(rCt.x + 9f, rCt.yMax - 6f, rCt.width - 15f, 3f), Edge);
+                    Box(new Rect(rCt.x + 9f, rCt.yMax - 6f, (rCt.width - 15f) * frac, 3f),
+                        destaqueContrato ? new Color(0.98f, 0.78f, 0.26f) : (frac < 0.45f ? Danger : Foam));
+                }
+                statusY += hCt + 5f;
+            }
             float fimObjetivo = 0f;
             float faixaToque = layout.Android
                 ? Mathf.Min(height - 24f, arrest > 0 ? 176f : CostaHudLayout.FaixaAndroid - 6f) : height;
@@ -503,8 +576,10 @@ namespace CostaLivre
                 saldo.Atualizar(cash, agora);
                 float restante = saldo.Restante(agora);
                 bool cashAnim = restante > 0f;
-                if (CostaHudContexto.Mostrar(adaptativo, true, cashAnim, HudFixo.Dinheiro))
+                float opacidadeSaldo = cashAnim ? 1f : hudDinamico.OpacidadeBarras;
+                if (opacidadeSaldo > 0.01f && CostaHudContexto.Mostrar(adaptativo, true, cashAnim, HudFixo.Dinheiro))
                 {
+                    GUI.color = Fade(color, opacidadeSaldo);
                     Rect cartao = layout.Saldo(touch, mapVisibility, meters.StackHeight);
                     if (cartao.width > 0f)
                     {
@@ -541,11 +616,13 @@ namespace CostaLivre
                                 cachedDirtyText, small, HarborBlockout.Amber);
                         }
                     }
+                    GUI.color = color;
                 }
             }
-            if (kitVisibility > 0)
+            float kitAlfa = kitVisibility * hudDinamico.OpacidadeBarras;
+            if (kitAlfa > 0.01f)
             {
-                GUI.color = Fade(color, kitVisibility);
+                GUI.color = Fade(color, kitAlfa);
                 DrawLoadout(width, height + (reduzirMovimento ? 0f : (1 - kitVisibility) * 8f), arsenal, touch, gamepad, Mathf.Max(44, statusY + 42), layout.Android);
             }
             GUI.color = color;

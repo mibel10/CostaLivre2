@@ -15,6 +15,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         TEXTURE2D(_CostaScattering);
         TEXTURE2D_X(_CostaMotionVectors);
         float _CostaObjectBlur;
+        float _CostaGodRayWeight, _CostaConeDensity, _CostaCinemaAo;
         float4 _CostaMist, _CostaMistColor, _CostaMeterParams, _CostaOcasoPorAltitude;
 
         // A cor da câmera pode ser R11G11B10, não necessariamente FP16.
@@ -150,8 +151,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                         {
                             float roof = smoothstep(_CostaOcasoPorAltitude.y, _CostaOcasoPorAltitude.z, world.y);
                             float separation = smoothstep(5, 28, depth);
-                            float3 coastShade = float3(.86, .90, .98);
-                            float3 rooftopGold = float3(1.23, 1.045, .78);
+                            float3 coastShade = float3(.82, .87, 1.01);
+                            float3 rooftopGold = float3(1.28, 1.01, .84);
                             scene *= lerp(1, lerp(coastShade, rooftopGold, roof),
                                 _CostaOcasoPorAltitude.x * separation);
                         }
@@ -212,14 +213,15 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
             float4 _CostaBrumaLocal; // xy: xz; z: raio; w: intensidade
 
             float _CostaFogLightCount;
-            float4 _CostaFogLights[2];
-            float4 _CostaFogLightColor[2];
-            float4 _CostaFogWeights;
+            float4 _CostaFogLights[6];
+            float4 _CostaFogLightColor[6];
+            float4 _CostaFogWeights, _CostaFogWeightsB;
 
             float3 LampScattering(float3 positionWS)
             {
                 float3 radiance = 0;
-                [loop] for (int i = 0; i < min(2, (int)_CostaFogLightCount); i++)
+                int total = min(6, (int)_CostaFogLightCount);
+                [loop] for (int i = 0; i < total; i++)
                 {
                     float3 offset = positionWS - _CostaFogLights[i].xyz;
                     float squared = dot(offset, offset);
@@ -227,10 +229,14 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float range2 = max(.001, range * range);
                     float rangeFade = saturate(1 - squared / range2);
                     float direction = -offset.y * rsqrt(max(0.001, squared));
-                    float cone = smoothstep(_CostaFogLightColor[i].w, 0.866, direction);
-                    radiance += _CostaFogLightColor[i].rgb * saturate(_CostaFogWeights[i]) * cone * rangeFade * rangeFade / max(1, squared);
+                    float cone = smoothstep(_CostaFogLightColor[i].w, 0.88, direction);
+                    // Núcleo de feixe nítido + halo suave no ar úmido.
+                    float feixe = cone * cone + cone * 0.45;
+                    float peso = i < 4 ? _CostaFogWeights[i] : _CostaFogWeightsB[i - 4];
+                    radiance += _CostaFogLightColor[i].rgb * saturate(peso) * feixe * rangeFade * rangeFade / max(1, squared);
                 }
-                return radiance * 0.42;
+                float ganho = 0.58 + saturate(_CostaConeDensity) * 0.62 + saturate(_CostaMist.y * 28.0) * 0.45;
+                return radiance * ganho;
             }
 
             // Interseção de um segmento da câmera com a bruma. Integra as
@@ -311,12 +317,13 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 return dot(normal, _WorldSpaceCameraPos - center) < 0 ? -normal : normal;
             }
 
-            float3 DiffuseBounce(float2 uv, float3 surface, float eyeDepth)
+            float3 DiffuseBounce(float2 uv, float3 surface, float eyeDepth, out float occlusion)
             {
                 float3 receiver = SurfaceNormal(uv, surface, eyeDepth);
                 float2 radius = float2(_ScaledScreenParams.y / _ScaledScreenParams.x, 1) *
                     min(0.085, 1.1 / max(eyeDepth, 1));
                 float3 irradiance = 0;
+                float occ = 0;
                 [unroll] for (int i = 0; i < 4; i++)
                 {
                     float angle = (i + 0.23) * 1.570796;
@@ -336,6 +343,9 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float receive = saturate(dot(receiver, direction));
                     if (receive <= 0)
                         continue;
+                    // Micro-AO de contato reaproveitando os mesmos 4 taps de profundidade (0 leituras extras).
+                    if (separation < 2.6 && receive > 0.18)
+                        occ += saturate((receive - 0.18) * 1.25) * (1.0 - smoothstep(0.18, 2.6, separation));
                     float3 sourceNormal = SurfaceNormal(tap, emitter, sampleDepth);
                     float emit = saturate(dot(sourceNormal, -direction));
                     float middleDepth = EyeDepth((uv + tap) * 0.5);
@@ -344,6 +354,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     irradiance += min(3.0, SceneColor(tap)) *
                         (receive * emit * visibility / (1 + separation * separation));
                 }
+                occlusion = saturate(occ * 0.28 * saturate(_CostaCinemaAo));
                 return irradiance * min(0.75, SceneColor(uv)) * 0.14;
             }
 
@@ -385,7 +396,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                             shadow = lerp(MainLightRealtimeShadow(shadowCoord), 1, shadowFade);
                         }
                     }
-                    float3 light = _CostaMistColor.rgb * 0.67 + sunlight.color * (0.095 * phase * shadow);
+                    float godRayBoost = 1.0 + saturate(_CostaGodRayWeight) * 1.35;
+                    float3 light = _CostaMistColor.rgb * 0.67 + sunlight.color * (0.095 * phase * shadow * godRayBoost);
                     if (_CostaFogLightCount > 0)
                         light += LampScattering(samplePoint);
                     airlight += transmittance * (1 - through) * light;
@@ -394,11 +406,16 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 UNITY_BRANCH if (_CostaMeterParams.x > .5 && (_CostaBrumaLocal.w > .01 || _CostaFarolEnergia.w > .01))
                     CostaBruma(direction, rayLength, lerp(.20, .80, jitter), airlight, transmittance);
                 float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
+                float occlusion = 0.0;
                 if (_CostaMeterParams.x > 0.5 && depth < min(100, _ProjectionParams.z * 0.99))
-                    airlight += transmittance * DiffuseBounce(uv, positionWS, depth);
+                {
+                    airlight += transmittance * DiffuseBounce(uv, positionWS, depth, occlusion);
+                    occlusion *= 1.0 - smoothstep(32.0, 72.0, depth);
+                }
                 // Bound extinction to avoid swallowing the skyline even in rain.
                 float visible = clamp(transmittance, 0.57, 1.0);
                 airlight *= (1 - visible) / max(0.001, 1 - transmittance);
+                visible = max(0.42, visible * (1.0 - occlusion * 0.24));
                 // A interpolação bilinear espalharia um único texel inválido
                 // da bruma para a vizinhança. Sem leitura válida, não velar a cena.
                 if (!CostaFinito3(airlight) || !IsFinite(transmittance))

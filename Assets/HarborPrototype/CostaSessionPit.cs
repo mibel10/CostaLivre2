@@ -8,6 +8,7 @@ namespace CostaLivre
         private readonly CostaCooldownPit pitCooldownOnline = new CostaCooldownPit();
         private int sequenciaPolicia, ultimoAlvoDasViaturas;
         private CostaPoliceFrame quadroPoliciaRecebido, quadroPoliciaHost;
+        private CostaDespachoPolicial despachoPoliciaHost;
         private bool temPitRecebido, temPitFxRecebido;
         private Vector3 pitDirecaoRecebida, pitFxPonto;
         private PitImpulso pitImpulsoRecebido;
@@ -15,6 +16,9 @@ namespace CostaLivre
         private float proximoPedidoPitLocal;
 
         internal CostaPoliceFrame PoliciaRecebida => quadroPoliciaRecebido;
+        internal CostaDespachoNet DespachoPolicialAtual => Hosting
+            ? despachoPoliciaHost.Atual
+            : quadroPoliciaRecebido != null ? quadroPoliciaRecebido.despacho : default;
 
         internal void AttachPoliceSystem(CostaPoliceSystem police) => policiaDaSessao = police;
 
@@ -22,6 +26,7 @@ namespace CostaLivre
         {
             sequenciaPolicia = ultimoAlvoDasViaturas = 0;
             quadroPoliciaRecebido = quadroPoliciaHost = null;
+            despachoPoliciaHost.Reset();
             pitCooldownOnline.Limpar();
             temPitRecebido = false;
             temPitFxRecebido = false;
@@ -89,10 +94,24 @@ namespace CostaLivre
             ultimoAlvoDasViaturas = alvo?.Pose.id ?? 0;
             if (alvo == null)
             {
+                despachoPoliciaHost.Atualizar(0, FaseProcura.Nenhuma, 4,
+                    CategoriaVeiculoDespacho.APe, false, false, false, now);
                 policiaDaSessao.TickOnlineHost(delta, now, Vector3.zero, default, 0, 0, default,
                     out _, out _, out _);
                 return;
             }
+
+            Vector2 planoAlvo = new(alvo.Pose.pos.x, alvo.Pose.pos.z);
+            int regiaoAlvo = CostaArquipelago.Ilha.Contains(planoAlvo) || CostaArquipelago.Passarela.Contains(planoAlvo)
+                ? 5
+                : CostaCity.RegionAt(alvo.Pose.pos);
+            CategoriaVeiculoDespacho catAlvo = alvo.Pose.vehicle >= 0 && alvo.Pose.vehicle < sceneVehicles.Length &&
+                sceneVehicles[alvo.Pose.vehicle] != null
+                ? CostaPoliceSystem.CategoriaDeEstilo(sceneVehicles[alvo.Pose.vehicle].VisualStyle)
+                : CategoriaVeiculoDespacho.APe;
+            bool armadoAlvo = alvo.Pose.equipped > 0;
+            despachoPoliciaHost.Atualizar(alvo.Pose.wantedLevel, alvo.Rastro.Fase(now), regiaoAlvo,
+                catAlvo, armadoAlvo, policiaDaSessao.SwatAtiva, policiaDaSessao.HelicopteroAtivo, now);
 
             if (policiaDaSessao.TickOnlineHost(delta, now, alvo.Pose.pos, targetCar, alvo.Pose.id,
                     alvo.Pose.wantedLevel, alvo.Rastro, out PitEvento ev,
@@ -110,6 +129,7 @@ namespace CostaLivre
             // não se compartilha esta referência mutável com o transporte.
             quadroPoliciaHost ??= new CostaPoliceFrame();
             policiaDaSessao.PreencherQuadroDaPatrulha(quadroPoliciaHost, ++sequenciaPolicia);
+            quadroPoliciaHost.despacho = despachoPoliciaHost.Atual;
             return quadroPoliciaHost;
         }
 

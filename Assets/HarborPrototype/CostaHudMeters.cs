@@ -81,9 +81,11 @@ namespace CostaLivre
                 }
             }
 
-            internal void Show(bool show, float damping)
+            internal void Show(bool show, float damping, float fatorAlfa = 1f)
             {
-                float alpha = HarborHud.Approach(Alpha, show, damping);
+                float alvo = show ? Mathf.Clamp01(fatorAlfa) : 0f;
+                float alpha = alvo <= 0f ? HarborHud.Approach(Alpha, false, damping)
+                    : Mathf.Abs(Alpha - alvo) < 0.002f ? alvo : Mathf.Lerp(Alpha, alvo, damping);
                 if (alpha != Alpha)
                 {
                     group.alpha = alpha;
@@ -174,18 +176,21 @@ namespace CostaLivre
 
         internal void Update(float speedMeters, float staminaRatio, int healthValue, int armorValue,
             HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping, int velocimetro, bool fixados = false,
-            int limitePasseio=0)
+            int limitePasseio=0, float opacidadeDinamica = 1f)
         {
             float now = Time.time;
             bool driving = speedMeters >= 0f;
             bool full = mode == HarborHud.Mode.Full;
             bool contextual = mode == HarborHud.Mode.Contextual;
             SampleDamage(healthValue, armorValue, now);
+            float opacidade = Mathf.Clamp01(opacidadeDinamica);
             speed.Show(driving && velocimetro != 2, driving ? damping : 1f);
             speed.MarcarLimite(driving&&velocimetro!=2?limitePasseio:0);
-            stamina.Show(!driving && (full || fixados || staminaRatio < .97f), damping);
-            health.Show(healthValue >= 0 && (full || fixados || now < damageVisibleUntil || contextual && danger), damping);
-            armor.Show(armorValue >= 0 && (full || fixados || now < armorVisibleUntil || contextual && danger), damping);
+            stamina.Show(!driving && (full || fixados || staminaRatio < .97f), damping, staminaRatio < .97f ? 1f : opacidade);
+            bool alertaVida = now < damageVisibleUntil || danger;
+            bool alertaColete = now < armorVisibleUntil || danger;
+            health.Show(healthValue >= 0 && (full || fixados || now < damageVisibleUntil || contextual && danger), damping, alertaVida ? 1f : opacidade);
+            armor.Show(armorValue >= 0 && (full || fixados || now < armorVisibleUntil || contextual && danger), damping, alertaColete ? 1f : opacidade);
 
             if (driving)
                 displayedSpeed = FiltrarVelocidade(displayedSpeed, speedMeters, Time.unscaledDeltaTime, !displayedDriving);

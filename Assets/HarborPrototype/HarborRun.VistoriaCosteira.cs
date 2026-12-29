@@ -28,7 +28,7 @@ namespace CostaLivre
             float outraDistancia = float.PositiveInfinity;
             for (int i = 0; i < Mathf.Min(cars.Length, CostaVehicle.GarageSize); i++)
             {
-                if (!PossuiNaColecao(jobs.Account.ownedVehicles, i) || !CostaPostosVeiculares.Civil(i)) continue;
+                if (!PossuiNaColecao(jobs.Account.OwnedVehiclesMask, i) || !CostaPostosVeiculares.Civil(i)) continue;
                 CostaVehicle v = cars[i];
                 if (v?.Root == null || !v.Root.gameObject.activeInHierarchy) continue;
                 Vector3 n = v.Root.position - CentroDaVagaDeVistoria;

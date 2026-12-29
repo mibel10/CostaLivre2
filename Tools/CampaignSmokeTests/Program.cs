@@ -310,6 +310,139 @@ static class Program
         Check(Execution.EtapaDoMarco(noAtual, outraEtapa) == -1, "Formato futuro rejeitado");
     }
 
+    static void TestarPolimentoAto1(Campaign campanha)
+    {
+        var cap1 = campanha.Current(new Campaign.Progress { node = "cl2_01" });
+        Check(cap1.edicaoEtapas == 3 && cap1.stages[3].anchor == "entrada_eletronicos" && cap1.stages[3].targetCount == 2 &&
+            cap1.stages[5].anchor == "terminal_eletronicos" && cap1.stages[5].targetCount == 3,
+            "Cap 1 concentra confronto no cofre preservando edicaoEtapas 3");
+
+        var progresso4 = new Campaign.Progress { node = "cl2_04" };
+        var cap4 = campanha.Current(progresso4);
+        Check(cap4.edicaoEtapas == 3 && cap4.stages[3].wantedStars == 0 &&
+            Execution.ConclusaoLimpaDaFuga(cap4, cap4.stages[4]) && cap4.stages[4].anchor == "calado",
+            "Cap 4 fecha em Calado com conclusão limpa");
+        var rota4 = new Execution(cap4);
+        rota4.Data.stage = 4;
+        var antesDaFuga = rota4.Data.Copy();
+        Check(Campaign.TryPoint("calado", out var calado), "Marco de Calado existe");
+        int novosAlertas = 0;
+        void Fechar(Execution exec, Execution.Observation observacao) =>
+            exec.Step(observacao, progresso4, .1f, false, p => p, (_, _) => true, _ => novosAlertas++);
+        Fechar(rota4, Actor(calado, vehicle: 9));
+        Fechar(rota4, Actor(calado + Vector3.up * 3.3f));
+        Fechar(rota4, Actor(calado, wanted: 1));
+        Check(rota4.Data.stage == 4 && novosAlertas == 0, "Cap 4 não fecha no carro, em outro andar ou com alerta ativo");
+        Fechar(rota4, Actor(calado));
+        Check(rota4.Data.stage == 5 && novosAlertas == 0, "Cap 4 conclui limpo em Calado sem fabricar estrelas");
+        var retomada4 = new Execution(cap4, antesDaFuga);
+        Fechar(retomada4, Actor(calado));
+        Check(retomada4.Data.stage == 5 && novosAlertas == 0, "Checkpoint anterior do Cap 4 retoma e conclui limpo");
+    }
+
+    static void TestarPolimentoMeio(Campaign campanha)
+    {
+        var cap6 = campanha.Current(new Campaign.Progress { node = "cl2_06" });
+        Check(cap6.edicaoEtapas == 3 &&
+            cap6.stages[4].terminal && cap6.stages[4].anchor == "terminal_escritorio_2" &&
+            cap6.stages[5].terminal && cap6.stages[5].anchor == "terminal_escritorio_5" &&
+            cap6.stages[4].pt != cap6.stages[5].pt,
+            "Cap 6 diferencia os dois terminais da torre");
+
+        var progresso8 = new Campaign.Progress { node = "cl2_08" };
+        var cap8 = campanha.Current(progresso8);
+        Check(cap8.edicaoEtapas == 3 && cap8.stages[1].limiteDeLeituraKmh == 45 &&
+            cap8.stages[1].alertaPortaoAlternativo == 3 && cap8.stages[2].wantedStars == 0 &&
+            Execution.ConclusaoLimpaDaFuga(cap8, cap8.stages[3]) && cap8.stages[3].anchor == "vertice",
+            "Cap 8 diferencia vias do apagão e fecha em Vértice");
+        Check(Campaign.TryPoint("desvio_oeste", out var oeste), "Via oeste do apagão existe");
+        Check(Campaign.TryPoint("desvio_leste", out var leste), "Via leste do apagão existe");
+
+        int alertasOesteRapido = 0;
+        var execOesteRapido = new Execution(cap8);
+        execOesteRapido.Data.stage = 1;
+        execOesteRapido.Step(Actor(oeste + Vector3.back * 10f, vehicle: 4, speed: 15f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteRapido += e);
+        execOesteRapido.Step(Actor(oeste, vehicle: 4, speed: 15f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteRapido += e);
+        Check(execOesteRapido.Data.stage == 1 && alertasOesteRapido == 0,
+            "Via oeste acima de 45 km/h é rejeitada sem estrelas");
+
+        int alertasOesteLento = 0;
+        var execOesteLento = new Execution(cap8);
+        execOesteLento.Data.stage = 1;
+        execOesteLento.Step(Actor(oeste + Vector3.back * 10f, vehicle: 4, speed: 10f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteLento += e);
+        execOesteLento.Step(Actor(oeste, vehicle: 4, speed: 10f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasOesteLento += e);
+        Check(execOesteLento.Data.stage == 2 && alertasOesteLento == 0,
+            "Via oeste abaixo de 45 km/h é aceita no escuro sem estrelas");
+
+        int alertasLeste = 0;
+        var execLeste = new Execution(cap8);
+        execLeste.Data.stage = 1;
+        execLeste.Step(Actor(leste + Vector3.back * 10f, vehicle: 4, speed: 18f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasLeste += e);
+        execLeste.Step(Actor(leste, vehicle: 4, speed: 18f), progresso8, .1f, false, p => p, (_, _) => true, e => alertasLeste += e);
+        Check(execLeste.Data.stage == 2 && alertasLeste == 3,
+            "Via leste rápida aceita acima de 45 km/h e dispara 3 estrelas");
+
+        Check(Campaign.TryPoint("vertice", out var vertice), "Marco de Vértice existe");
+        var rota8 = new Execution(cap8);
+        rota8.Data.stage = 3;
+        int novosAlertas8 = 0;
+        rota8.Step(Actor(vertice, wanted: 1), progresso8, .1f, false, p => p, (_, _) => true, e => novosAlertas8 += e);
+        Check(rota8.Data.stage == 3 && novosAlertas8 == 0, "Cap 8 bloqueia fechamento com alerta ativo");
+        rota8.Step(Actor(vertice), progresso8, .1f, false, p => p, (_, _) => true, e => novosAlertas8 += e);
+        Check(rota8.Data.stage == 4 && novosAlertas8 == 0, "Cap 8 conclui limpo em Vértice sem fabricar estrelas");
+
+        var cap9 = campanha.Current(new Campaign.Progress { node = "cl2_09" });
+        foreach (var etapa in cap9.stages)
+            Check(!etapa.en.Contains("Bento") && !etapa.pt.Contains("Bento"),
+                "Cap 9 não antecipa o nome de Bento antes do contato com Lia");
+    }
+
+    static void TestarPolimentoClimax(Campaign campanha)
+    {
+        var cap13 = campanha.Current(new Campaign.Progress { node = "cl2_13" });
+        Check(cap13.edicaoEtapas == 3 &&
+            cap13.stages[1].anchor == "entrada_hospital" && cap13.stages[1].targetCount == 2 &&
+            cap13.stages[3].anchor == "enfermaria_hospital" && cap13.stages[3].targetCount == 2 &&
+            cap13.stages[5].escoltarTestemunha,
+            "Cap 13 reduz ondas do hospital e mantém escolta da testemunha");
+
+        var vazia = new Campaign.Progress { node = "cl2_14" };
+        var parcial = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_03_equipe", "cl2_12_equipe" } };
+        var cheiaLia = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_03_equipe", "cl2_07_equipe", "cl2_09_equipe", "cl2_12_equipe", "cl2_14_equipe" } };
+        var comRuiEChefes = new Campaign.Progress { node = "cl2_14", decisions = new[] { "cl2_03_equipe", "cl2_07_equipe", "cl2_12_negocio", "cl2_14_negocio" } };
+
+        Check(CostaCampaignConsequences.AliadosNoMirante(vazia) == 0 &&
+            CostaCampaignConsequences.ResumoDoMirante(vazia).Contains("Ausentes"),
+            "Mirante vazio lista ausentes");
+        Check(CostaCampaignConsequences.AliadosNoMirante(parcial) == CostaCampaignConsequences.MiranteNando &&
+            CostaCampaignConsequences.ResumoDoMirante(parcial).Contains("Nando") &&
+            CostaCampaignConsequences.ResumoDoMirante(parcial).Contains("Lia"),
+            "Mirante parcial exclui Lia sem escuta e nomeia presentes/ausentes");
+
+        var cap15 = campanha.Current(new Campaign.Progress { node = "cl2_15" });
+        var pier = cap15.stages[2];
+        var portao = cap15.stages[4];
+        var fugaFinal = cap15.stages[6];
+        Check(CostaCampaignConsequences.GuardCount(cap15, pier, vazia) == 6 &&
+            CostaCampaignConsequences.GuardCount(cap15, pier, comRuiEChefes) == 5 &&
+            CostaCampaignConsequences.GuardCount(cap15, pier, cheiaLia) == 3,
+            "Apoios no píer reduzem guardas cumulativamente (Célia, Lia e Testemunhas)");
+        Check(CostaCampaignConsequences.FatorCadenciaGuardas(cap15, comRuiEChefes) == 1.25f &&
+            CostaCampaignConsequences.FatorCadenciaGuardas(cap15, vazia) == 1f,
+            "Nando desacelera tiros dos guardas no Grande Golpe");
+        Check(CostaCampaignConsequences.Wanted(cap15, portao, vazia) == 4 &&
+            CostaCampaignConsequences.Wanted(cap15, portao, comRuiEChefes) == 2 &&
+            CostaCampaignConsequences.Wanted(cap15, fugaFinal, comRuiEChefes) == 3,
+            "Rui e Chefes do Porto aliviam o portão preservando a perseguição final");
+        Check(CostaCampaignConsequences.ResumoApoioDoGolpe(vazia).Contains("Sem reforços") &&
+            CostaCampaignConsequences.ResumoApoioDoGolpe(cheiaLia).Contains("Testemunhas") &&
+            CostaCampaignConsequences.ResumoApoioDoGolpe(comRuiEChefes).Contains("Chefes do porto"),
+            "Resumo de apoio do golpe reflete cada escolha");
+        Check(cap15.stages[2].anchor == "porto" &&
+            CostaCampaignConsequences.GuardCount(cap15, new Campaign.Stage { type = Campaign.StageType.CombatEliminate, targetCount = 1 }, cheiaLia) == 2,
+            "Piso mínimo de guardas no píer é preservado");
+    }
+
     static void Main()
     {
         var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
@@ -320,6 +453,9 @@ static class Program
             "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         TestarElenco(liberdade);
+        TestarPolimentoAto1(liberdade);
+        TestarPolimentoMeio(liberdade);
+        TestarPolimentoClimax(liberdade);
         TestarFechamento(liberdade);
         TestarFurtividadeDoHotel(liberdade);
         TestarResgateAntecipado(liberdade);

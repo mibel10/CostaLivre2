@@ -147,7 +147,7 @@ namespace CostaLivre {
         internal void Lamp(Vector3 p,Vector3 rumo){}
         internal void Palm(Vector3 p,bool litoral=false,float giroDaCopa=0,float porteDaCopa=1){}
         internal IEnumerable<float> Gerar(CostaWorldBuildSlice s, int regiao) => regiao switch {
-            0=>MontarRemakeSantaLuz(s),1=>MontarRemakeCalado(s),2=>MontarRemakeAntutu(s),
+            0=>MontarRemakeSantaLuz(s),1=>MontarRemakeCalado(s),2=>MontarRemakeVertice(s),
             3=>MontarRemakeVice(s),4=>MontarRemakeLigacoes(s),_=>throw new ArgumentOutOfRangeException()
         };
         internal HarborBlockout Arte=>art;

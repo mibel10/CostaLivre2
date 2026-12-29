@@ -24,6 +24,8 @@ namespace CostaLivre
             public int wantedStars;
             // Alerta adicional apenas quando o motorista cruza a saída vigiada.
             [NonSerialized] public int alertaPortaoPrincipal;
+            // Alerta adicional quando o motorista escolhe a saída alternativa rápida/vigiada.
+            [NonSerialized] public int alertaPortaoAlternativo;
             public float timeLimit;
             // Zero preserva a travessia livre dos demais portões.
             public int limiteDeLeituraKmh;
@@ -848,8 +850,8 @@ namespace CostaLivre
                 "regional" => new(-31,0,CostaCity.Districts[1].Center),
                 "cais" => HarborBlockout.Cargo,
                 "calado" => new(CostaCity.HighwayX,0,CostaCity.Districts[0].Center),
-                "antutu" => new(CostaCity.HighwayX,0,CostaCity.Districts[1].Center),
-                "vice" => new(CostaCity.HighwayX,0,CostaCity.Districts[2].Center),
+                "vertice" or "antutu" => new(CostaCity.HighwayX,0,CostaCity.Districts[1].Center),
+                "costa_rosa" or "vice" => new(CostaCity.HighwayX,0,CostaCity.Districts[2].Center),
                 "hotel" => CostaCity.Hotel + new Vector3(-4.2f,0,-3.6f),
                 "museu" => CostaCity.Museum + new Vector3(3.2f,0,-4.5f),
                 "oficina" => CostaBuildTuning.CityWorkshop + new Vector3(.9f,0,-5.4f),

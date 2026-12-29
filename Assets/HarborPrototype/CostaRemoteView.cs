@@ -174,7 +174,7 @@ namespace CostaLivre
                         effects.PlayAt(CostaEffects.Cue.ReloadDone, fonte, .46f);
                 }
                 model.Look.AplicarOnline(avatar.visualSlot, avatar.id, avatar.outfit, avatar.police, avatar.fashion);
-                bool mochila=avatar.carryingLoot && !avatar.police && (avatar.vehicle < 0 ||
+                bool mochila=(avatar.carryingLoot || avatar.bolsaPreenchimento > 0.01f) && !avatar.police && (avatar.vehicle < 0 ||
                     carroDisponivel && carroRemoto.IsBike);
                 if(model.MochilaAtiva.Mudou(mochila))model.Pack.SetActive(mochila);
                 const float doorAudioRange = 31f;

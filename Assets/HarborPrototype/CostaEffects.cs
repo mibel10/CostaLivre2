@@ -120,6 +120,7 @@ namespace CostaLivre
         }
 
         internal CostaSpatialAudio WorldAudio => spatialAudio;
+        internal void DefinirAudioEspacialReduzido(bool reduzido) => spatialAudio?.DefinirOrcamentoReduzido(reduzido);
 
         internal bool AlertaSonoroAtivo
         {
@@ -304,6 +305,25 @@ namespace CostaLivre
             particles.SpawnShellCasing(origemCapsula, direita);
             particles.SpawnBarrelSmoke(bocaCano, frente);
         }
+
+        internal void PulsoBackfire(Vector3 ponto)
+        {
+            if (Application.isMobilePlatform) return;
+            particles.SpawnElectricalSparks(ponto);
+            PlayAt(Cue.MetalHit, ponto, .18f);
+        }
+
+        internal void ChamaEscapamento(Vector3 ponto, Vector3 tras, bool azul)
+        {
+            particles.ChamaEscapamento(ponto, tras, azul, Application.isMobilePlatform);
+            PlayAt(Cue.MetalHit, ponto, azul ? .26f : .21f);
+        }
+
+        internal void FumacaDePneu(Vector3 ponto, Vector3 direcao, Piso piso, float intensidade) =>
+            particles.FumacaDePneu(ponto, direcao, piso, intensidade, Application.isMobilePlatform);
+
+        internal void FaiscasDeContato(Vector3 ponto, Vector3 tras, float intensidade) =>
+            particles.FaiscasDeContato(ponto, tras, intensidade, Application.isMobilePlatform);
 
         internal void Explosion(Vector3 point)
         {

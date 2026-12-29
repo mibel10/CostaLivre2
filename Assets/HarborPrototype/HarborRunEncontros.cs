@@ -57,7 +57,7 @@ namespace CostaLivre
         {
             if (!CanUseDrivingControls || cars == null) return -1;
             int id = Array.IndexOf(cars, car);
-            return CostaEncontros.Admite(id, CurrentOwnedVehicles, car.SignedSpeed, car.Wrecked || car.FuelBurning)
+            return CostaEncontros.Admite(id, (int)(CurrentOwnedVehicles & ((1L << CostaVehicle.NetworkGarageSize) - 1L)), car.SignedSpeed, car.Wrecked || car.FuelBurning)
                 ? id : -1;
         }
 

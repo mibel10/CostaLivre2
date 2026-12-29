@@ -50,6 +50,8 @@ namespace CostaLivre
 
         private string Key(int i) => "CostaPad." + actions[i].name;
 
+        internal bool PlayStation => playStation;
+
         internal void SetDevice(Gamepad pad)
         {
             if (device == pad)
@@ -101,19 +103,24 @@ namespace CostaLivre
             };
         }
 
-        internal static float LarguraIcone(string botao) => botao.Length == 1 ? 24f : botao.Length > 2 ? 42f : 32f;
+        internal static float LarguraIcone(string botao) =>
+            string.IsNullOrEmpty(botao) ? 24f : botao.Length == 1 ? 24f : botao.Length > 2 ? 44f : 32f;
 
         internal static void DesenharIcone(Rect area, string botao, GUIStyle estilo)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            bool face = botao is "A" or "B" or "X" or "Y";
+            bool face = botao is "A" or "B" or "X" or "Y" or "×" or "○" or "□" or "△";
             Color contorno = botao switch
             {
                 "A" => new(.60f, .88f, .39f),
                 "B" => new(.99f, .49f, .49f),
                 "X" => new(.48f, .77f, 1f),
                 "Y" => new(1f, .84f, .40f),
+                "×" => new(.45f, .72f, 1f),
+                "○" => new(1f, .44f, .44f),
+                "□" => new(.95f, .52f, .86f),
+                "△" => new(.38f, .92f, .74f),
                 _ => new(.81f, .89f, .96f)
             };
             float curva = face ? area.height * .5f : 5f;

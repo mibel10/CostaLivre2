@@ -59,7 +59,7 @@ namespace CostaLivre
             new(CostaCity.Vendors[0], "Boardwalk vendor", "Vendedor do Calçadão", 5, 80, 0, 24, produtos: new[] { 1, 10 }),
             new(CostaCity.Vendors[1], "Market vendor", "Vendedor do Mercado", 5, 80, 0, 24, produtos: new[] { 1, 9 }),
             new(CostaDealership.SantaLuzShowroom, "Santa Luz dealership", "Concessionária Santa Luz", 8, 110, 7, 23, produtos: new[] { 8, 10 }),
-            new(CostaDealership.AntutuShowroom, "Vértice dealership", "Concessionária Vértice", 9, 110, 7, 23, produtos: new[] { 6, 10 }),
+            new(CostaDealership.VerticeShowroom, "Vértice dealership", "Concessionária Vértice", 9, 110, 7, 23, produtos: new[] { 6, 10 }),
             new(CostaBuildTuning.CityWorkshop + Vector3.back * 2.4f, "City workshop", "Oficina Santa Luz", 7, 95, 6, 23, produtos: new[] { 7, 7 }),
             new(CostaComercio.Pontos[0], "Waterfront snack bar", "Lanchonete da Orla", 5, 75, 6, 23, 0, new[] { 10 }),
             new(CostaComercio.Pontos[1], "Lookout market", "Mercado do Mirante", 5, 75, 6, 23, 1, new[] { 9, 10 }),
@@ -341,6 +341,7 @@ namespace CostaLivre
         private bool Disponivel(int site, bool[] network, ref float? tempoDoQuadro)
         {
             if (network != null) return site < network.Length && network[site];
+            if (EstaInterditada(site)) return false;
             if (availableUtc[site] > 0)
                 return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= availableUtc[site];
             return (tempoDoQuadro ??= Time.time) >= available[site];
@@ -374,6 +375,11 @@ namespace CostaLivre
         internal bool Take(int site, CostaJobs account)
         {
             AplicarSaquePersistido(account);
+            if (EstaInterditada(site))
+            {
+                Message("Shop cordoned off by police.", "Loja interditada pela perícia.");
+                return false;
+            }
             if (!Ready(site))
                 return false;
             long restauraEmUtc = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + Sites[site].Reposicao;
@@ -410,5 +416,17 @@ namespace CostaLivre
             noticePt = pt;
             messageUntil = Time.time + 4.8f;
         }
+
+        private readonly CostaMemoriaCidade memoriaCidade = new();
+        internal CostaMemoriaCidade MemoriaCidade => memoriaCidade;
+
+        internal void InterditarTemporariamente(int siteIndex, string bairro, string descricaoCarro)
+        {
+            if ((uint)siteIndex < (uint)Sites.Length)
+                memoriaCidade.RegistrarCrime(siteIndex, bairro, descricaoCarro, Time.time, lojaAssaltada: true);
+        }
+
+        internal bool EstaInterditada(int siteIndex) =>
+            (uint)siteIndex < (uint)Sites.Length && memoriaCidade.LojaEstaInterditada(siteIndex, Time.time);
     }
 }

@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 59; // As rampas e a superfície navegável do Alto da Maré precisam existir nos dois lados.
+        internal const int Protocol = 63; // Protocolo 63: contratos emergentes (fugitivo/exportação) e encontros de rua 2.0 autoritativos.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         // Campo opcional do snapshot. Um cliente anterior exibe o impacto de
         // antes; quando ausente, não inventar a origem nem a quantidade de HP.
@@ -94,6 +94,11 @@ namespace CostaLivre
             public FaseProcura procuraFase;
             public int procuraSegundos;
             public bool carryingLoot;
+            public int posturaTatica;
+            public bool inclinadoJanela;
+            public float anguloTiro360;
+            public float bolsaPreenchimento;
+            public int statusDisfarce;
             public float arrestProgress;
             public float arrestThreat;
             public int outfit;
@@ -137,6 +142,7 @@ namespace CostaLivre
             public long t;
             public bool f, w, na;
             public float nc = 1f;
+            public float sj, bf, bk, fi = 1f;
             public CostaSideJobs.View j;
 
             internal float yaw { get => y; set => y = value; }
@@ -157,6 +163,10 @@ namespace CostaLivre
             internal float nitroCharge { get => nc; set => nc = value; }
             internal bool nitroActive { get => na; set => na = value; }
             internal int extrasMask { get => ex; set => ex = value; }
+            internal float sujeira { get => sj; set => sj = value; }
+            internal float brilhoDiscoFreio { get => bf; set => bf = value; }
+            internal float pulsoBackfire { get => bk; set => bk = value; }
+            internal float intensidadeFaroisIgnicao { get => fi; set => fi = value; }
 
             [NonSerialized] internal int GeracaoDeUso;
             [NonSerialized] internal float abandonadoDesde, proximoImpacto, verificarEncaixe;
@@ -269,6 +279,7 @@ namespace CostaLivre
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
             public CostaEventoCidadeFrame eventoCidade;
+            public CostaMundoVivoNet mundoVivo;
             public CostaCampaignExecution.State campaignAuthority;
             public int grupoHistoria, cenaHistoria, votoHistoria, atorHistoria;
             public int harmSequence;
@@ -399,6 +410,7 @@ namespace CostaLivre
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
+            public CostaMundoVivoNet mundoVivo;
             public ChaosView chaos;
         }
 
@@ -583,6 +595,7 @@ namespace CostaLivre
             internal float RespawnProtection;
             internal readonly int[] UsedRounds = new int[HarborArsenal.WeaponNames.Length];
             internal readonly float[] ReloadEnds = new float[HarborArsenal.WeaponNames.Length];
+            internal readonly float[] ReloadDurations = new float[HarborArsenal.WeaponNames.Length];
             internal readonly CostaBag Bag = new();
             internal readonly PlayerSnapshot Snapshot = new();
             internal (ReservaDeVetor<Avatar> jogadores, ReservaDeVetor<Vehicle> carros, ReservaDeVetor<int> ids) ReservaFatia;
@@ -1935,6 +1948,7 @@ namespace CostaLivre
                 ApplyCitizens(presentation.citizens);
                 ApplyPolice(presentation.police);
                 ApplyEventoCidade(presentation.eventoCidade);
+                ApplyMundoVivo(presentation.mundoVivo);
                 interiors?.Read(presentation.interiors);
                 scenery?.Apply(presentation.scenery);
                 trafficTarget = presentation.traffic;
@@ -2092,7 +2106,11 @@ namespace CostaLivre
             for (int j = 0; j < frame.vehicles.Length; j++)
             {
                 var carro = frame.vehicles[j];
-                if (!PassageiroValido(carro.corrida) || (uint)carro.tireMask > 15 || (uint)carro.glassMask > 15)
+                if (!PassageiroValido(carro.corrida) || (uint)carro.tireMask > 15 || (uint)carro.glassMask > 15 ||
+                    !Finite(carro.sj) || carro.sj < 0f || carro.sj > 1f ||
+                    !Finite(carro.bf) || carro.bf < 0f || carro.bf > 1f ||
+                    !Finite(carro.bk) || carro.bk < 0f || carro.bk > 1f ||
+                    !Finite(carro.fi) || carro.fi < 0f || carro.fi > 1f)
                     return false;
                 if (carro.corrida == null || !CostaSideJobs.IsPassengerJob(carro.corrida.job)) continue;
                 foreach (var pessoa in frame.players)
@@ -2360,6 +2378,10 @@ namespace CostaLivre
                         DesembarcarAposIncendio(i, now);
                     }
                 }
+                vehicle.sujeira = Mathf.Clamp01(sceneVehicles[i].SujeiraAtual);
+                vehicle.brilhoDiscoFreio = Mathf.Clamp01(sceneVehicles[i].BrilhoDiscoFreio);
+                vehicle.pulsoBackfire = Mathf.Clamp01(sceneVehicles[i].PulsoBackfire);
+                vehicle.intensidadeFaroisIgnicao = Mathf.Clamp01(sceneVehicles[i].IntensidadeFaroisIgnicao);
                 if (vehicle.driver != 0 || Mathf.Abs(vehicle.speed) < 0.05f || EstaRebocado21(i))
                     continue;
 
@@ -2393,6 +2415,7 @@ namespace CostaLivre
             TickCitizensHost(now, delta);
             TickPoliceHost(now, delta);
             TickEventosHost(now, delta);
+            TickContratosHost(now, delta);
             TickEmpireHost(delta);
             if (traffic != null)
             {
@@ -2495,8 +2518,10 @@ namespace CostaLivre
                 if (PodeRecarregar(heldWeapon))
                 {
                     ConcluirRecarga(peer, heldWeapon, now);
+                    float duracaoRecarga = peer.ReloadDurations[heldWeapon] > 0f
+                        ? peer.ReloadDurations[heldWeapon] : HarborArsenal.ShotRules(heldWeapon).reload;
                     peer.Pose.reloadProgress = CostaTempoRecarga.Progresso(
-                        peer.ReloadEnds[heldWeapon], now, HarborArsenal.ShotRules(heldWeapon).reload);
+                        peer.ReloadEnds[heldWeapon], now, duracaoRecarga);
                 }
                 else
                     peer.Pose.reloadProgress = -1f;
@@ -2549,6 +2574,7 @@ namespace CostaLivre
             world.cityEvent = traffic?.Incident;
             world.citizens = CaptureCitizens(now);
             world.police = CapturePolice(now);
+            world.mundoVivo = CaptureMundoVivo();
             // Clientes anteriores rejeitam tipos desconhecidos e encerram a sessão.
             // Mantenha a chave no JSON final, mas filtre-a antes do envio a cada jogador.
             var evento = CaptureEventoCidade();
@@ -2886,6 +2912,7 @@ namespace CostaLivre
             if (HandleCitizenCommand(peer, msg, now)) return;
             if (ComandoDePit(peer, msg, now)) return;
             if (ComandoDeEvento(peer, msg, now)) return;
+            if (ComandoDeContrato(peer, msg, now)) return;
             if (msg.type == "ping")
             {
                 peer.Snapshot.pong = msg.index;
@@ -3195,7 +3222,12 @@ namespace CostaLivre
                     {
                         ConcluirRecarga(peer, msg.index, now);
                         if (peer.UsedRounds[msg.index] > 0)
-                            CostaTempoRecarga.Iniciar(ref peer.ReloadEnds[msg.index], now, HarborArsenal.ShotRules(msg.index).reload);
+                        {
+                            var rules = HarborArsenal.ShotRules(msg.index);
+                            float duracao = rules.reload * (peer.UsedRounds[msg.index] < rules.magazine ? 0.72f : 1f);
+                            if (CostaTempoRecarga.Iniciar(ref peer.ReloadEnds[msg.index], now, duracao))
+                                peer.ReloadDurations[msg.index] = duracao;
+                        }
                     }
                     break;
                 case "arrest":
@@ -3787,6 +3819,12 @@ namespace CostaLivre
             avatar.pos = acceptedPoint;
             avatar.yaw = Mathf.Repeat(acceptedYaw, 360);
             avatar.crouched = pose.crouched && avatar.vehicle < 0;
+            avatar.posturaTatica = avatar.vehicle < 0 ? Mathf.Clamp(pose.posturaTatica, 0, 2) : 0;
+            avatar.inclinadoJanela = avatar.vehicle >= 0 && pose.inclinadoJanela;
+            avatar.anguloTiro360 = avatar.inclinadoJanela && Finite(pose.anguloTiro360)
+                ? Mathf.Repeat(pose.anguloTiro360, 360f) : 0f;
+            avatar.bolsaPreenchimento = Finite(pose.bolsaPreenchimento) ? Mathf.Clamp01(pose.bolsaPreenchimento) : 0f;
+            avatar.statusDisfarce = Mathf.Clamp(pose.statusDisfarce, 0, 3);
             if (avatar.vehicle >= 0)
                 avatar.moving = pose.moving;
             avatar.aiming = pose.aiming;
@@ -3832,6 +3870,12 @@ namespace CostaLivre
                 RegistrarRodagemDaSala(peer, avatar.vehicle, car, car.pos - previousCarPosition, acceptedSpeed, car.nitroActive, car.yaw);
                 car.lean = sceneVehicles[avatar.vehicle].IsBike && Finite(pose.bikeLean)
                     ? Mathf.Clamp(pose.bikeLean, -24, 24) : 0;
+                sceneVehicles[avatar.vehicle].AtualizarDetalhesMecanicos(elapsed, pose.braking ? 1f : 0f,
+                    acceptedSpeed > oldSpeed + 0.1f ? 1f : 0f);
+                car.sujeira = Mathf.Clamp01(sceneVehicles[avatar.vehicle].SujeiraAtual);
+                car.brilhoDiscoFreio = Mathf.Clamp01(sceneVehicles[avatar.vehicle].BrilhoDiscoFreio);
+                car.pulsoBackfire = Mathf.Clamp01(sceneVehicles[avatar.vehicle].PulsoBackfire);
+                car.intensidadeFaroisIgnicao = Mathf.Clamp01(sceneVehicles[avatar.vehicle].IntensidadeFaroisIgnicao);
             }
             if (fallDamage > 0)
             {
@@ -5077,6 +5121,7 @@ namespace CostaLivre
             if (policiaDaSessao != null) policiaDaSessao.ContatoDeViatura = null;
             ResetPoliceBridge();
             ResetEventosBridge();
+            ResetContratosBridge();
             UltimoSinal = default;
             ResetCargoEvent();
             LimparAtividadesDaSala();

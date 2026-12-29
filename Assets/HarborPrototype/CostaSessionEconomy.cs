@@ -407,6 +407,8 @@ namespace CostaLivre
                 estado.wrecked=estado.fuelBurning=false;
                 estado.frontDamage=estado.rearDamage=0f;
                 estado.tireMask=estado.glassMask=0;
+                estado.sujeira=estado.brilhoDiscoFreio=estado.pulsoBackfire=0f;
+                estado.intensidadeFaroisIgnicao=1f;
                 sceneVehicles[idx].ResetCombat();
                 sceneVehicles[idx].SetDamage(Vector2.zero);
             }

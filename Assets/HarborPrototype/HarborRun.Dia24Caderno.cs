@@ -178,7 +178,7 @@ namespace CostaLivre
             3 => CostaCity.EntradaTerminalCalado,
             4 => CostaCity.VisitaDaAlameda(1),
             5 => CostaCity.VisitaDaAlameda(2),
-            6 => CostaCity.MarcoDoEixoCorporativoAntutu,
+            6 => CostaCity.MarcoDoEixoCorporativoVertice,
             7 => CostaCity.PlacaParaPostalVice + new Vector3(0,-3.16f,-3.6f),
             _ => default
         };

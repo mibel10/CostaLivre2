@@ -72,7 +72,11 @@ namespace CostaLivre
             if (clip == null) novaTentativa = Time.unscaledTime + 5f;
         }
 
-        internal void Play()
+        internal void Play() => TocarInterno(.20f, 1f);
+
+        internal void PlayFocus() => TocarInterno(.095f, 1.18f);
+
+        private void TocarInterno(float baseGain, float pitchMultiplier)
         {
             if (clip == null)
             {
@@ -85,8 +89,8 @@ namespace CostaLivre
             {
                 if (voice.isPlaying)
                     continue;
-                float gain = .20f;
-                voice.pitch = variation.Next(ref gain);
+                float gain = baseGain;
+                voice.pitch = variation.Next(ref gain) * pitchMultiplier;
                 voice.volume = gain;
                 voice.Play();
                 return;

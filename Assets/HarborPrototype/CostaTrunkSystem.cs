@@ -56,5 +56,13 @@ namespace CostaLivre
                 : L("None", "Nenhuma");
             return L($"{useKey} Trunk Arsenal ({weapon})", $"{useKey} Porta-Malas ({weapon})");
         }
+
+        internal static bool AlternarBolsaNoPortaMalas(ref CostaBolsaTatica bolsa)
+        {
+            if (!bolsa.Visivel) return false;
+            return bolsa.Portador == PortadorBolsa.PortaMalas
+                ? bolsa.RetirarDoPortaMalas()
+                : bolsa.GuardarNoPortaMalas();
+        }
     }
 }

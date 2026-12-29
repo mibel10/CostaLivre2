@@ -135,7 +135,7 @@ namespace CostaLivre
                     if (olhar.sqrMagnitude > .01f)
                         rotacao = Quaternion.Slerp(rotacao, Quaternion.LookRotation(olhar, Vector3.up),
                             Mathf.Clamp01(transicaoAerea.Inclinacao / 74f));
-                    fov = Mathf.Lerp(fov, DefaultFov + 10f, transicaoAerea.Desfoque * .5f);
+                    fov = Mathf.Lerp(fov, FovBaseAtual + 10f, transicaoAerea.Desfoque * .5f);
                     HarborAtmosphereFeature.SetObjectBlur(followCamera, transicaoAerea.Desfoque * .45f);
                 }
             }
@@ -176,7 +176,8 @@ namespace CostaLivre
                 Mathf.InverseLerp(CostaCity.HighwayStart, CostaCity.HighwayStart + 22f, atual.z) *
                 Mathf.InverseLerp(CostaCity.HighwayEnd, CostaCity.HighwayEnd - 22f, atual.z) *
                 Mathf.InverseLerp(.75f, .98f, Mathf.Abs(frente.z));
-            viaria.Avancar(dt, car.SignedSpeed, giro, deriva, antecipacao, rodovia, ConfortoViario);
+            viaria.Avancar(dt, car.SignedSpeed, giro, deriva, antecipacao, rodovia, ConfortoViario,
+                car.NitroActive, car.NitroActive ? 18f : (car.Acceleration * Mathf.Max(0f, engineThrottle)));
         }
 
         // Sob um viaduto, prevalece o braço conhecido se a vista por cima
@@ -310,8 +311,10 @@ namespace CostaLivre
 
         private void ProcessarAtalhosDeCamera(bool alterouSinalMareAlta)
         {
+            bool vTecladoPressionado = UnityEngine.InputSystem.Keyboard.current?.vKey.wasPressedThisFrame == true;
+            bool toqueCurtoV = !alterouSinalMareAlta && TryConsumirToqueCurtoV();
             bool trocaOmbro = !alterouSinalMareAlta &&
-                Pressed(shoulderSwap, CostaTouch.Control.Shoulder);
+                (toqueCurtoV || (!vTecladoPressionado && Pressed(shoulderSwap, CostaTouch.Control.Shoulder)));
             bool motoristaComCabine = CanUseDrivingControls && !car.IsBike;
             bool teclaDaCabine = motoristaComCabine && cameraModeKey.WasPressedThisFrame();
             if (motoristaComCabine && (teclaDaCabine || trocaOmbro))

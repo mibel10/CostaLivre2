@@ -386,6 +386,45 @@ namespace CostaLivre
                 Mathf.Lerp(.72f, 2.5f, strength), .35f, .7f, 1);
         }
 
+        // Chama e micro-fumaça na saída do escapamento (pops & bangs).
+        internal void ChamaEscapamento(Vector3 posicao, Vector3 tras, bool azul, bool mobile)
+        {
+            if (sparks == null) return;
+            Vector3 eixo = tras.sqrMagnitude > .01f ? tras.normalized : Vector3.back;
+            Color corChama = azul ? new Color(.35f, .74f, 1f, 1f) : new Color(1f, .52f, .12f, 1f);
+            Emit(sparks, mobile ? 5 : 10, posicao, eixo, corChama, 4.2f, .095f, .13f, 2);
+            if (dust != null)
+                Emit(dust, mobile ? 2 : 4, posicao, eixo, new Color(.65f, .67f, .70f, .24f), 1.3f, .22f, .34f, 1);
+        }
+
+        // Fumaça densa de pneu no drift/burnout ou poeira dourada/terrosa na areia e terra.
+        internal void FumacaDePneu(Vector3 posicao, Vector3 direcao, Floor piso, float intensidade, bool mobile)
+        {
+            if (dust == null || (mobile && mobileTier >= 3)) return;
+            float t = Mathf.Clamp01(intensidade);
+            Color cor = piso switch
+            {
+                Floor.Sand => new Color(.76f, .63f, .42f, Mathf.Lerp(.20f, .46f, t)),
+                Floor.Earth or Floor.Grass => new Color(.52f, .40f, .27f, Mathf.Lerp(.20f, .46f, t)),
+                _ => new Color(.82f, .84f, .87f, Mathf.Lerp(.22f, .54f, t))
+            };
+            Vector3 normal = (Vector3.up * .75f - direcao * .45f).normalized;
+            int qtd = mobile ? 2 : (t > .65f ? 5 : 3);
+            Emit(dust, qtd, posicao, normal, cor,
+                Mathf.Lerp(.6f, 1.9f, t), Mathf.Lerp(.34f, .72f, t), Mathf.Lerp(.55f, 1.15f, t), 1);
+        }
+
+        // Faíscas douradas de atrito (grau alto de moto e pousos fortes de salto).
+        internal void FaiscasDeContato(Vector3 posicao, Vector3 tras, float intensidade, bool mobile)
+        {
+            if (sparks == null) return;
+            float t = Mathf.Clamp01(intensidade);
+            Vector3 eixo = ((tras.sqrMagnitude > .01f ? tras.normalized : Vector3.back) + Vector3.up * .35f).normalized;
+            int qtd = mobile ? 4 : Mathf.Clamp(Mathf.RoundToInt(6 + 8 * t), 6, 14);
+            Emit(sparks, qtd, posicao, eixo, new Color(1f, .74f, .24f, 1f),
+                Mathf.Lerp(3.2f, 6.8f, t), .055f, .28f, 2);
+        }
+
         internal void Footfall(Floor floor, Vector3 position, Vector3 normal, bool mobile)
         {
             if (chips == null || floor is Floor.Metal or Floor.Carpet || mobile && mobileTier >= 3)

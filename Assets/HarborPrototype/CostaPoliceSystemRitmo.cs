@@ -29,5 +29,12 @@ namespace CostaLivre
             float passo = Math.Min(dt, .15f);
             return Math.Clamp(atual + passo * (aoAlcance ? 1f / 1.35f : -.95f), 0f, 1f);
         }
+
+        internal static float RaioComDisfarce(float raioBase, float fatorIdentidade)
+        {
+            if (!float.IsFinite(raioBase) || raioBase <= 0f) return 0f;
+            float fator = float.IsFinite(fatorIdentidade) ? Math.Clamp(fatorIdentidade, 0.25f, 1.5f) : 1f;
+            return raioBase * fator;
+        }
     }
 }

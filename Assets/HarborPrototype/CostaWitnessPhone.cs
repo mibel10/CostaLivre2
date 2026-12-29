@@ -66,10 +66,21 @@ namespace CostaLivre
                 witness = null;
                 progress = 0f;
                 cooldownUntil = Time.time + 22f;
-                notice = L("Witness filmed your crime on OrlaGram!", "Testemunha filmou você no OrlaGram!");
+                notice = L("Witness reported your crime to the police!", "Testemunha denunciou você à polícia!");
                 return true;
             }
             return false;
+        }
+
+        internal bool TentarAcalmar(bool sucesso, out string notice)
+        {
+            notice = null;
+            if (!Active || !sucesso) return false;
+            witness = null;
+            progress = 0f;
+            cooldownUntil = Time.time + 16f;
+            notice = L("Witness calmed down and stopped recording.", "Testemunha acalmada — parou de gravar.");
+            return true;
         }
     }
 }

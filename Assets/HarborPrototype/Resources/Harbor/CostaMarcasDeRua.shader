@@ -21,6 +21,9 @@ Shader "CostaLivre/MarcasDeRua"
             #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
             #include "CostaAguaDetalhes.hlsl"
+            TEXTURE2D(_CostaPlanarRoadTex);
+            SAMPLER(sampler_CostaPlanarRoadTex);
+            float _CostaPlanarRoadWeight;
             CBUFFER_START(UnityPerMaterial)
                 float _ChuvaNaRua;
             CBUFFER_END
@@ -115,6 +118,28 @@ Shader "CostaLivre/MarcasDeRua"
                             }
                         }
                     #endif
+                    // Reflexo planar inteligente no asfalto molhado (High/Ultra quando chove/molhado).
+                    #if !defined(SHADER_API_MOBILE)
+                        UNITY_BRANCH if (_CostaPlanarRoadWeight > 0.01h && area * chuva > 0.10h)
+                        {
+                            float2 planarUV = saturate(GetNormalizedScreenSpaceUV(i.pos) +
+                                float2(sin(i.mundo.x * 3.1 + _Time.y) * 0.004, 0));
+                            half3 planar = SAMPLE_TEXTURE2D_LOD(_CostaPlanarRoadTex, sampler_CostaPlanarRoadTex, planarUV, 0).rgb;
+                            if (all(isfinite(planar)))
+                                agua = lerp(agua, planar, saturate((half)_CostaPlanarRoadWeight) * reflexo * 0.65h *
+                                    smoothstep(0.10h, 0.35h, area * chuva));
+                        }
+                    #endif
+                    // Reflexo analítico sutil de neons noturnos nas poças (PC, Xbox e Android).
+                    UNITY_BRANCH if (n > 0.05h && area * chuva > 0.05h)
+                    {
+                        float ondaNeon = sin(i.mundo.x * 0.23 + i.mundo.z * 0.17);
+                        half3 corNeon = ondaNeon > 0.33
+                            ? half3(.10h, .72h, .88h)
+                            : ondaNeon < -0.33 ? half3(.88h, .18h, .58h) : half3(.92h, .46h, .14h);
+                        half pulsoPoca = (half)(0.55 + 0.45 * sin(i.mundo.x * 2.1 - i.mundo.z * 1.9 + _Time.y * 1.4));
+                        agua += corNeon * (n * reflexo * area * chuva * pulsoPoca * 0.26h);
+                    }
                     agua = lerp(agua, CostaTetoDaGaleria(half3(0,1,0)), CostaAbrigoDaGaleria(i.mundo));
                     #ifndef SHADER_API_MOBILE
                         UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5 && area * chuva > .015h)

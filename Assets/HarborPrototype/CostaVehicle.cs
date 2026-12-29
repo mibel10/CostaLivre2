@@ -10,7 +10,7 @@ namespace CostaLivre
         private readonly Transform shell;
         private readonly Style style;
         private bool BespokeSuper => style is Style.Voluta or Style.Vertice or Style.Arraia;
-        private bool IsSportsBody => style is Style.Super or Style.Track or Style.Vento or Style.Furia or Style.Corvo or Style.Falcao or Style.Lince || BespokeSuper;
+        private bool IsSportsBody => style is Style.Super or Style.Track or Style.Vento or Style.Furia or Style.Corvo or Style.Falcao or Style.Lince or Style.Conversivel or Style.Muscle || BespokeSuper;
         private bool HasTrackHardware => style is Style.Track or Style.Vertice or Style.Arraia or Style.Furia or Style.Corvo or Style.Falcao;
         private readonly float topSpeed;
         private readonly float engine;
@@ -284,7 +284,11 @@ namespace CostaLivre
             livre = proposto;
             return true;
         }
-        internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser || style == Style.Flecha;
+        internal bool IsBike => style is Style.StreetBike or Style.Cruiser or Style.Flecha
+            or Style.Scooter or Style.Cross or Style.Superbike;
+        private Color corBaseAtual;
+        internal int EstiloId => (int)style;
+        internal int AssinaturaCor => ((int)(corBaseAtual.r * 31f) << 10) | ((int)(corBaseAtual.g * 31f) << 5) | (int)(corBaseAtual.b * 31f);
         internal float ExitOffset => IsBike ? .91f : Servico21(style) ? DimensoesServico21(style).x * .5f + .65f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
         // O ajuste de sobreposição sincroniza a pose, mas não é percurso de atropelamento.
@@ -326,6 +330,7 @@ namespace CostaLivre
         {
             using var acabamentoHd = art.EscopoDoCarroHd(!traffic && !service);
             this.style = style;
+            corBaseAtual = paint;
             handling = CategoryHandling(style);
             balanco = Distribuicao(style);
             mapaDaPista = art;
@@ -362,15 +367,19 @@ namespace CostaLivre
                     Style.Lince => new Vector3(0.92f, 1.00f, 0.90f),
                     Style.Furia => new Vector3(0.99f, 0.96f, 1.01f),
                     Style.Corvo => new Vector3(1.01f, 0.94f, 1.03f),
+                    Style.Picape => new Vector3(1.04f, 1.08f, 1.10f),
+                    Style.Conversivel => new Vector3(0.99f, 0.92f, 1.00f),
+                    Style.Muscle => new Vector3(1.04f, 0.95f, 1.05f),
                     _ => Vector3.one
                 };
                 shell.localScale = scale;
                 float altura = style switch
                 {
                     Style.Kombi => 1.98f,
-                    Style.Duna or Style.Serra => 1.73f,
+                    Style.Duna or Style.Serra or Style.Picape => 1.73f,
                     Style.Vento or Style.Furia or Style.Corvo => 1.18f,
-                    Style.Falcao or Style.Lince => 1.30f,
+                    Style.Falcao or Style.Lince or Style.Muscle => 1.30f,
+                    Style.Conversivel => 1.16f,
                     _ => 1.40f
                 };
                 collisionSize = Vector3.Scale(new Vector3(2.06f, altura, 4.44f), scale);
@@ -517,6 +526,51 @@ namespace CostaLivre
                     for (int montante = -1; montante <= 1; montante++)
                         Part(art, shell, PrimitiveType.Cube, "Montante", new(lado * .887f, 1.50f, montante * 1.19f),
                             new(.055f,.64f,.12f), paint);
+            }
+            else if (style == Style.Picape)
+            {
+                // Picape costeira: cabine curta à frente e caçamba aberta traseira com tampa.
+                art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                    new(-2.22f, 0.78f, 0.42f, 1.02f), new(-0.52f, 0.92f, 0.34f, 1.02f),
+                    new(1.06f, 0.94f, 0.32f, 0.98f), new(1.94f, 0.89f, 0.36f, 0.90f),
+                    new(2.20f, 0.78f, 0.40f, 0.78f));
+                art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window, vidro,
+                    new(-0.22f, 0.76f, 1.01f, 1.56f), new(0.68f, 0.75f, 1.00f, 1.56f),
+                    new(1.12f, 0.80f, 0.98f, 1.06f));
+                art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
+                    new(-0.32f, 0.75f, 1.54f, 1.62f), new(0.68f, 0.74f, 1.54f, 1.62f));
+                Part(art, shell, PrimitiveType.Cube, "Bed liner", new(0, 0.70f, -1.34f), new(1.56f, 0.14f, 1.62f), trim);
+                for (int lado = -1; lado <= 1; lado += 2)
+                    Part(art, shell, PrimitiveType.Cube, "Bed rail", new(lado * 0.82f, 1.02f, -1.34f), new(0.11f, 0.22f, 1.66f), paint);
+                Part(art, shell, PrimitiveType.Cube, "Tailgate", new(0, 0.94f, -2.14f), new(1.74f, 0.34f, 0.10f), paint);
+            }
+            else if (style == Style.Conversivel)
+            {
+                // Conversível tropical sem teto: para-brisa inclinado e bancos expostos.
+                art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                    new(-2.16f, 0.76f, 0.32f, 0.74f), new(-1.72f, 0.94f, 0.25f, 0.82f),
+                    new(-0.62f, 0.95f, 0.24f, 0.80f), new(1.06f, 0.95f, 0.24f, 0.80f),
+                    new(1.94f, 0.90f, 0.28f, 0.72f), new(2.20f, 0.72f, 0.32f, 0.56f));
+                art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window, vidro,
+                    new(0.42f, 0.78f, 0.84f, 1.18f), new(0.92f, 0.80f, 0.82f, 0.88f));
+                Part(art, shell, PrimitiveType.Cube, "Windshield header", new(0, 1.19f, 0.42f), new(1.52f, 0.06f, 0.09f), trim);
+                Part(art, shell, PrimitiveType.Cube, "Roll hoop", new(0, 0.97f, -0.78f), new(1.36f, 0.08f, 0.14f), trim);
+                Part(art, shell, PrimitiveType.Cube, "Interior deck", new(0, 0.74f, -0.22f), new(1.48f, 0.16f, 1.38f), new Color(0.32f, 0.22f, 0.16f));
+            }
+            else if (style == Style.Muscle)
+            {
+                // Muscle V8 clássico: capô longo, tomada de ar central e traseira larga.
+                art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                    new(-2.26f, 0.78f, 0.32f, 0.82f), new(-1.74f, 0.99f, 0.24f, 0.90f),
+                    new(-0.58f, 1.00f, 0.22f, 0.88f), new(1.22f, 0.98f, 0.23f, 0.86f),
+                    new(2.04f, 0.94f, 0.27f, 0.78f), new(2.28f, 0.78f, 0.31f, 0.64f));
+                art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window, vidro,
+                    new(-1.38f, 0.76f, 0.84f, 0.92f), new(-0.74f, 0.75f, 0.86f, 1.29f),
+                    new(0.28f, 0.74f, 0.84f, 1.29f), new(0.84f, 0.80f, 0.82f, 0.89f));
+                art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
+                    new(-0.80f, 0.71f, 1.28f, 1.34f), new(0.34f, 0.71f, 1.28f, 1.34f));
+                Part(art, shell, PrimitiveType.Cube, "Hood scoop", new(0, 0.92f, 1.34f), new(0.58f, 0.12f, 0.84f), trim);
+                Part(art, shell, PrimitiveType.Cube, "Ducktail spoiler", new(0, 0.93f, -2.06f), new(1.56f, 0.10f, 0.24f), trim);
             }
             else if (BespokeSuper)
                 BuildSignatureBody(art, paint, window, vidro);
@@ -905,17 +959,22 @@ namespace CostaLivre
             if (manoplasDoAtelie) return;
             bool cruiser = style == Style.Cruiser;
             bool flecha = style == Style.Flecha;
+            bool scooter = style == Style.Scooter;
+            bool cross = style == Style.Cross;
+            bool superbike = style == Style.Superbike;
             Color rubber = new(0.067f, 0.073f, 0.076f);
             Color engineColor = new(0.27f, 0.29f, 0.30f);
-            float axle = cruiser ? 0.91f : flecha ? 0.86f : 0.83f;
+            float wheelDiam = scooter ? 0.48f : cross ? 0.74f : 0.68f;
+            float wheelY = wheelDiam * 0.5f;
+            float axle = cruiser ? 0.91f : scooter ? 0.68f : cross ? 0.89f : superbike ? 0.85f : flecha ? 0.86f : 0.83f;
             for (int i = 0; i < wheels.Length; i++)
             {
                 Transform wheel = new GameObject("Motorcycle wheel").transform;
                 wheel.SetParent(shell, false);
-                wheel.localPosition = new Vector3(0, 0.34f, i == 0 ? -axle : axle);
+                wheel.localPosition = new Vector3(0, wheelY, i == 0 ? -axle : axle);
                 wheels[i] = wheel;
-                Part(art, wheel, PrimitiveType.Cylinder, "Tire", Vector3.zero, new(0.68f, 0.092f, 0.68f), rubber, 90);
-                Part(art, wheel, PrimitiveType.Cylinder, "Brake rotor", Vector3.zero, new(0.45f, 0.100f, 0.45f), engineColor, 90);
+                Part(art, wheel, PrimitiveType.Cylinder, "Tire", Vector3.zero, new(wheelDiam, superbike ? 0.115f : scooter ? 0.078f : 0.092f, wheelDiam), rubber, 90);
+                Part(art, wheel, PrimitiveType.Cylinder, "Brake rotor", Vector3.zero, new(wheelDiam * 0.66f, 0.100f, wheelDiam * 0.66f), engineColor, 90);
             }
 
             if (cruiser)
@@ -923,6 +982,32 @@ namespace CostaLivre
                 art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
                     new(-.20f, .11f, .66f, .77f), new(.14f, .24f, .61f, .95f),
                     new(.39f, .22f, .61f, .99f), new(.61f, .095f, .67f, .81f));
+            }
+            else if (scooter)
+            {
+                // Scooter da orla: assoalho plano e escudo frontal alto.
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-.76f, .18f, .38f, .78f), new(-.24f, .22f, .32f, .76f),
+                    new(.26f, .19f, .28f, .38f), new(.52f, .23f, .28f, .98f), new(.76f, .14f, .44f, .92f));
+                Part(art, shell, PrimitiveType.Cube, "Floorboard", new(0, 0.30f, 0.06f), new(0.42f, 0.06f, 0.62f), rubber);
+            }
+            else if (cross)
+            {
+                // Moto trail: tanque esguio alto e para-lama dianteiro elevado.
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-1.02f, .08f, .86f, 1.00f), new(-.40f, .14f, .76f, .98f),
+                    new(.22f, .18f, .60f, 1.12f), new(.66f, .13f, .64f, 1.08f));
+                Part(art, shell, PrimitiveType.Cube, "High fender", new(0, 0.80f, axle - 0.04f), new(0.16f, 0.05f, 0.56f), paint);
+            }
+            else if (superbike)
+            {
+                // Superbike RR: carenagem frontal cheia, bolha escura e rabeta afiada.
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-1.06f, .09f, .88f, 1.02f), new(-.42f, .22f, .66f, .92f),
+                    new(.28f, .31f, .34f, 1.04f), new(.82f, .24f, .36f, 1.00f), new(1.12f, .08f, .68f, .82f));
+                art.FinishedModel(shell, "Windshield", new Color(.14f, .22f, .28f),
+                    detailed ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass,
+                    new(.42f, .17f, .98f, 1.24f), new(.70f, .16f, .94f, 1.14f), new(.98f, .13f, .82f, .94f));
             }
             else
             {
@@ -1111,13 +1196,24 @@ namespace CostaLivre
         private float AccelerationForBuild(long build) => engine * CostaBuildTuning.Engine(build);
 
         // Valores de referência em piso seco, sem dano nem nitro, usando a física de condução.
-        internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build)
+        internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build) =>
+            WorkshopPerformance(build, Setup);
+
+        internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build,
+            CostaBuildExtras.SetupProfile setup)
         {
-            float aderencia = TireGripForBuild(build, 1f);
-            float motorFrio = AccelerationForBuild(build) * EntregaDoMotor(CostaBuildTuning.Option(build, TipoDeAcerto.Engine), 0f);
-            return (SpeedForBuild(build) * 3.6f, motorFrio * handling.PowerAt(0f) * Mathf.Lerp(.64f, 1f, aderencia),
-                BrakePowerForBuild(build) * aderencia, CorneringForGrip(aderencia));
+            var mod = CostaBuildExtras.SetupModifiers(setup, IsBike);
+            float aderencia = TireGripForBuild(build, 1f) * mod.Grip;
+            float motorFrio = AccelerationForBuild(build) * mod.Accel *
+                EntregaDoMotor(CostaBuildTuning.Option(build, TipoDeAcerto.Engine), 0f);
+            float arranque = motorFrio * handling.PowerAt(0f) * Mathf.Lerp(.64f, 1f, Mathf.Clamp01(aderencia)) *
+                mod.LowEndLaunch;
+            return (SpeedForBuild(build) * mod.TopSpeed * 3.6f, arranque,
+                BrakePowerForBuild(build) * mod.Brake * aderencia, CorneringForGrip(aderencia) * mod.Corner);
         }
+
+        internal static int PerdaPercentualDaCondicao(CostaCondicaoVeicular.Estado estado) =>
+            Mathf.RoundToInt((1f - Mathf.Clamp01(Mathf.Min(estado.Motor, estado.Velocidade))) * 100f);
 
         private float CorneringForGrip(float grip) =>
             ForcaEmCurva(IsBike, handling.Cornering, grip);
@@ -1522,8 +1618,13 @@ namespace CostaLivre
             ImpactDirection = rumo;
             ImpactPoint = ponto;
             ImpactNormal = normal;
+            AtualizarDetalhesMecanicos(dt, braking ? 1f : 0f, Mathf.Max(0f, input.y), nitro || NitroActive);
+            float saude01 = Wrecked ? 0f : FuelBurning ? 0.10f : Mathf.Clamp01(1f - Mathf.Max(frontDamage, rearDamage) * 0.85f);
+            EstagioFumacaAtual = CostaAvariaVisual.EstagioDeFumaca(saude01);
             return moveu;
         }
+
+        internal float IntegridadeVisual01 => Wrecked ? 0f : FuelBurning ? 0.10f : Mathf.Clamp01(1f - Mathf.Max(frontDamage, rearDamage) * 0.85f);
 
         private bool PassoDeConducao(Vector2 input, bool braking, bool nitro, bool infiniteNitro,
             float dt, float nitroMultiplier, bool acrobacias, bool predicaoDeRede, CostaCondicaoVeicular.Estado condicao,
@@ -1558,16 +1659,26 @@ namespace CostaLivre
                 return false;
             }
             AtualizarContatoDosEixos(dt);
-            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor * condicao.Velocidade;
+            var setupMod = CostaBuildExtras.SetupModifiers(Setup, IsBike);
+            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor * condicao.Velocidade * setupMod.TopSpeed;
             if(limitePasseio!=0&&!braking)
                 input.y=CostaControlesHud.PedalDePasseio(input.y,effectiveTop,limitePasseio,boosting);
             int nivelTurbo = condicao.TemNitro ? CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Engine) : 0;
             turbina.Avancar(nivelTurbo, speed, effectiveTop, input.y, braking, dt);
             float respostaDoMotor = input.y > 0f && speed >= 0f ? EntregaDoMotor(nivelTurbo, turbina.Pressao) : 1f;
+            float launchSetup = setupMod.LowEndLaunch > 1f
+                ? Mathf.Lerp(setupMod.LowEndLaunch, 1f, Mathf.Clamp01(Speed / Mathf.Max(6f, effectiveTop * 0.45f)))
+                : 1f;
+            float motorSetup = Mathf.Min(1f, setupMod.Accel * launchSetup);
+            // Em Arrancada, o ganho de saída vem da tração extra (Grip) e resposta mais cheia
+            // em baixa rotação, sem ultrapassar o teto nominal de aceleração do anfitrião.
+            float gripEfetivo = TireGrip * CombatGripFactor * setupMod.Grip;
             int suspensaoAjustada = CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Suspension);
-            var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask) * respostaDoMotor * condicao.Motor,
-                BrakePower, steeringStrength, TireGrip * CombatGripFactor, CombatSteerDrift, IsBike, TireMask != 0,
-                RespostaDosAros(CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Wheels)), RecuperacaoDoAcerto(suspensaoAjustada));
+            var parametros = new ParametrosDeMarcha(effectiveTop,
+                Acceleration * TracaoDanificada(TireMask) * respostaDoMotor * condicao.Motor * motorSetup,
+                BrakePower * setupMod.Brake, steeringStrength, gripEfetivo, CombatSteerDrift, IsBike, TireMask != 0,
+                RespostaDosAros(CostaBuildTuning.Option(appliedBuild, TipoDeAcerto.Wheels)) * setupMod.SteerResp,
+                RecuperacaoDoAcerto(suspensaoAjustada) * setupMod.Recovery);
             float comandoDirecao = IsBike && grau > 0f ? input.x * Mathf.Lerp(1f, .80f, grau / 30f) : input.x;
             var marcha = Integrar(handling, balanco, parametros, pisoDosEixos, ref speed, ref steeringInput, ref slip,
                 dt, comandoDirecao, input.y, braking, boosting, pitK, predicaoDeRede);
@@ -2042,11 +2153,11 @@ namespace CostaLivre
                 // Acelerar levanta a frente, frear comprime a dianteira.
                 float transferencia = CostaConducao.Transferencia(eixo, acceleration, rolagem);
                 float lado = IsBike ? 0f : Mathf.Sign(rest.x);
-                float cargaLateral = lado * lateral * .003f;
+                float cargaLateral = lado * lateral * .0036f;
                 ref var mola = ref suspensao[i];
                 float piso = balanco.Apoio(mola.Piso, lado, rest.z > 0f ? desnivelFrontal : desnivelTraseiro);
                 float target = piso + transferencia + cargaLateral +
-                    (rest.z < 0 && NitroActive ? .045f : 0f);
+                    (rest.z < 0 && NitroActive ? .058f : 0f);
                 float suporteDoEixo = (IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f)
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
                 CostaMolaNumerica.Avancar(ref mola.Curso, ref mola.Velocidade, target, dt,
@@ -2057,8 +2168,8 @@ namespace CostaLivre
             }
             float alpha = 1 - Mathf.Exp(-dt * 9f);
             chassisPitch = Mathf.Lerp(chassisPitch, CostaConducao.Arfagem(rear - front, acceleration), alpha);
-            float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.85f, -24, 24)
-                : Mathf.Clamp(((right - left) * 11 + lateral * .13f) * rolagem, -9, 9);
+            float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.95f, -25, 25)
+                : Mathf.Clamp(((right - left) * 12f + lateral * .16f) * rolagem, -10, 10);
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             float compressao = assentamento.Avancar(dt, speed, acceleration, springRate, damping,
                 !corte && !IsBike && !PousoPendente && sentidoDoTombo == 0f && apoioDePneu != null);
@@ -2075,6 +2186,7 @@ namespace CostaLivre
         internal int ArmorLevel => CostaBuildExtras.GetArmor(ExtrasMask);
         internal bool BulletproofTires => CostaBuildExtras.HasBulletproofTires(ExtrasMask);
         internal int PlateHeat => CostaBuildExtras.GetPlateHeat(ExtrasMask);
+        internal CostaBuildExtras.SetupProfile Setup => CostaBuildExtras.GetSetup(ExtrasMask);
         internal string PlateCode(int index) => CostaBuildExtras.GetPlateCode(ExtrasMask, index);
 
         internal void ApplyExtras(int extras) => ExtrasMask = extras;
@@ -2205,8 +2317,9 @@ namespace CostaLivre
         {
             float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
                 tras ? ladoTraseiro : ladoFrontal, lateral);
+            float fatorIgnicao = tras ? 1f : farolIgnicaoAplicado;
             Color cor = tras ? new Color(.90f,.06f,.025f) : farol;
-            Color luz = cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao);
+            Color luz = cor * (Mathf.Max(0, lampsLevel) / 16f * 1.8f * emissao * fatorIgnicao);
             // A segunda intensidade é visível também de dia. A mesma avaria
             // atenua o sinal de freio e a luz de posição da peça atingida.
             if (tras && nivelFreio > 0)

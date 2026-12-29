@@ -125,7 +125,7 @@ namespace CostaLivre
             new(CostaRampas.PrimeiraRampa, Kind.Landmark, "Stunt ramp", "Rampa de acrobacias"),
             new(CostaSede.Boteco, Kind.Landmark, "Billiards at the bar", "Sinuca no Boteco", idHistorico: "sinuca22"),
             new(CostaCity.EntradaTerminalCalado, Kind.Landmark, "Calado freight terminal", "Entreposto Calado"),
-            new(CostaCity.MarcoDoEixoCorporativoAntutu, Kind.Landmark, "Vértice business district", "Eixo Corporativo Vértice"),
+            new(CostaCity.MarcoDoEixoCorporativoVertice, Kind.Landmark, "Vértice business district", "Eixo Corporativo Vértice"),
             new(CostaCity.EntradaResortVice, Kind.Landmark, "Costa Rosa coastal resort", "Resort Costa Rosa"),
             MarcoDoPasseio(0), MarcoDoPasseio(2), MarcoDoPasseio(4), MarcoDoPasseio(6), MarcoDoPasseio(8),
             new(CostaCity.VisitaDaAlameda(1), Kind.Landmark, "Salt Astrolabe", "Astrolábio do Sal"),
@@ -581,6 +581,10 @@ namespace CostaLivre
         internal Vector3? PoliceSearchCenter { get; set; }
         internal Vector3? EmpireRaidPoint { get; set; }
         internal Vector3? ArmoredTruckPoint { get; set; }
+        internal Vector3? BountyTargetPoint { get; set; }
+        internal Vector3? ExportVehiclePoint { get; set; }
+        internal Vector3? ExportDockPoint { get; set; }
+        internal Vector3? StreetEncounterPoint { get; set; }
         internal Vector3? RefugioDaBusca { get; set; }
         internal CostaTerritorySystem Territories { get; set; }
         private static readonly Color EventColor = new(.80f, .55f, 1f);
@@ -653,6 +657,12 @@ namespace CostaLivre
                 TrackCompassPoint(yaw, halfFov, observer, eventPoint, EventColor, false, distances, positions, inks);
             if (EventoPonto31 is Vector3 urbano)
                 TrackCompassPoint(yaw, halfFov, observer, urbano, EventColor, false, distances, positions, inks);
+            if (BountyTargetPoint is Vector3 bPt)
+                TrackCompassPoint(yaw, halfFov, observer, bPt, AlarmColor, false, distances, positions, inks);
+            if (ExportDockPoint is Vector3 dPt)
+                TrackCompassPoint(yaw, halfFov, observer, dPt, HarborHud.Foam, false, distances, positions, inks);
+            if (StreetEncounterPoint is Vector3 sePt)
+                TrackCompassPoint(yaw, halfFov, observer, sePt, new Color(.35f, .72f, 1f), false, distances, positions, inks);
             if (objective is Vector3 target)
                 TrackCompassPoint(yaw, halfFov, observer, target, gps ? Route : Accent, true, distances, positions, inks);
 
@@ -684,7 +694,8 @@ namespace CostaLivre
 
         internal void DrawMini(Rect rect, Vector3 player, float heading, float olhar,
             (Vector3? Principal, Vector3? Secundario, bool Gps) navegacao, int wantedLevel, float escalaHud,
-            bool veiculo, bool reduzirMovimento, bool segundo = false, Vector3? parceiro = null)
+            bool veiculo, bool reduzirMovimento, bool segundo = false, Vector3? parceiro = null,
+            float inclinacao3D = 0f)
         {
             if (Event.current.type != EventType.Repaint || rect.width < 92f || rect.height < 65f ||
                 !float.IsFinite(rect.width)||!float.IsFinite(rect.height)||
@@ -708,7 +719,11 @@ namespace CostaLivre
             // some mais embaixo do texto. O norte permanece no cabeçalho.
             float rodape = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 19f : 16f;
             Vector2 size = new(rect.width, rect.height - rodape);
-            var planta = leitura.Lente.Amostrar(player.x, player.z, Time.unscaledTimeAsDouble,
+            float fator3D = !reduzirMovimento && inclinacao3D > 0.5f ? Mathf.Clamp01(inclinacao3D / 25f) : 0f;
+            Vector3 focoRadar = fator3D > 0f
+                ? player + Quaternion.Euler(0f, heading, 0f) * Vector3.forward * (14f * fator3D)
+                : player;
+            var planta = leitura.Lente.Amostrar(focoRadar.x, focoRadar.z, Time.unscaledTimeAsDouble,
                 veiculo, reduzirMovimento, size.x, size.y,CostaTvSettings.LenteDoRadar);
             var projection = new Projection(planta);
             Vector2 centro = projection.Point(player);
@@ -732,6 +747,29 @@ namespace CostaLivre
                 if (ArmoredTruckPoint is Vector3 truckPt)
                     PinDot(Limitar(projection.Point(truckPt), centro, size, 12f),
                         new Color(0.26f, 0.84f, 0.44f, 0.9f), 9);
+                if (BountyTargetPoint is Vector3 bountyPt)
+                {
+                    float pulsoB = reduzirMovimento ? 0.9f : 0.65f + 0.35f * Mathf.PingPong(Time.unscaledTime * 2.5f, 1f);
+                    Vector2 bp = Limitar(projection.Point(bountyPt), centro, size, 12f);
+                    PinDot(bp, new Color(0.96f, 0.28f, 0.26f, pulsoB), 16, ring: true);
+                    PinDot(bp, new Color(1f, 0.68f, 0.24f, 0.95f), 6);
+                }
+                if (ExportVehiclePoint is Vector3 expVehPt)
+                    PinDot(Limitar(projection.Point(expVehPt), centro, size, 12f),
+                        new Color(0.22f, 0.88f, 0.90f, 0.95f), 10);
+                if (ExportDockPoint is Vector3 expDockPt)
+                {
+                    Vector2 dp = Limitar(projection.Point(expDockPt), centro, size, 12f);
+                    PinDot(dp, new Color(0.98f, 0.78f, 0.26f, 0.95f), 15, ring: true);
+                    PinDot(dp, new Color(0.22f, 0.88f, 0.90f, 0.95f), 6);
+                }
+                if (StreetEncounterPoint is Vector3 encPt)
+                {
+                    float pulsoE = reduzirMovimento ? 0.9f : 0.60f + 0.40f * Mathf.PingPong(Time.unscaledTime * 2f, 1f);
+                    Vector2 ep = Limitar(projection.Point(encPt), centro, size, 12f);
+                    PinDot(ep, new Color(0.32f, 0.70f, 1f, pulsoE), 14, ring: true);
+                    PinDot(ep, new Color(0.98f, 0.82f, 0.32f, 0.95f), 5);
+                }
                 if (goal is Vector3 alvo)
                     DrawRoute(player, alvo, projection, prioridade, size, leitura);
 
@@ -823,6 +861,8 @@ namespace CostaLivre
                 }
                 PlayerArrow(centro, heading, escalaHud);
                 IndicadorDaCamera(centro, olhar, heading, escalaHud);
+                if (fator3D > 0f)
+                    Fill(new Rect(0f, 0f, size.x, 12f * fator3D), new Color(0.01f, 0.03f, 0.06f, 0.34f * fator3D));
             }
             finally { GUI.EndGroup(); }
 
@@ -1279,7 +1319,7 @@ namespace CostaLivre
                     Label(new Rect(mark.x + 9, mark.y - 20, 180, 16), EventTitle, markerText, EventColor);
                 }
             }
-            if (EventoPonto31 is Vector3 urbano)
+                if (EventoPonto31 is Vector3 urbano)
             {
                 Vector2 marca = projection.Point(urbano);
                 if (Inside(marca, size, 9))
@@ -1288,6 +1328,47 @@ namespace CostaLivre
                     PinDot(marca, EventColor, 5);
                     float x = marca.x + 12f + 156f <= size.x ? marca.x + 12f : Mathf.Max(2f, marca.x - 166f);
                     Label(new Rect(x, Mathf.Max(2f, marca.y - 19f), 156f, 16f), EventoTitulo31, markerText, EventColor);
+                }
+            }
+            if (BountyTargetPoint is Vector3 bountyFull)
+            {
+                Vector2 mark = projection.Point(bountyFull);
+                if (Inside(mark, size, 9))
+                {
+                    PinDot(mark, AlarmColor, 14, ring: true);
+                    PinDot(mark, new Color(1f, 0.68f, 0.24f), 6);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Bounty target", "Fugitivo"), markerText, AlarmColor);
+                }
+            }
+            if (ExportVehiclePoint is Vector3 expVehFull)
+            {
+                Vector2 mark = projection.Point(expVehFull);
+                if (Inside(mark, size, 9))
+                {
+                    PinDot(mark, HarborHud.Foam, 10);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Export car", "Carro de exportação"), markerText, HarborHud.Foam);
+                }
+            }
+            if (ExportDockPoint is Vector3 expDockFull)
+            {
+                Vector2 mark = projection.Point(expDockFull);
+                if (Inside(mark, size, 9))
+                {
+                    Color dourado = new(0.98f, 0.78f, 0.26f);
+                    PinDot(mark, dourado, 14, ring: true);
+                    PinDot(mark, HarborHud.Foam, 5);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Port dock", "Cais do Porto"), markerText, dourado);
+                }
+            }
+            if (StreetEncounterPoint is Vector3 encFull)
+            {
+                Vector2 mark = projection.Point(encFull);
+                if (Inside(mark, size, 9))
+                {
+                    Color azulEnc = new(0.35f, 0.72f, 1f);
+                    PinDot(mark, azulEnc, 13, ring: true);
+                    PinDot(mark, new Color(0.98f, 0.82f, 0.32f), 5);
+                    Label(new Rect(mark.x + 10, mark.y - 18, 160, 16), L("Street event", "Encontro de rua"), markerText, azulEnc);
                 }
             }
             for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
@@ -1690,9 +1771,9 @@ namespace CostaLivre
             paint(CostaCity.AcessoLesteTerminalCalado, espacoPublico);
             paint(CostaCity.PatioTerminalCalado, espacoPublico);
             paint(CostaCity.FaixaTerminalCalado, espacoPublico);
-            float antutu = CostaCity.Districts[1].Center;
-            paint(new Rect(1.92f, antutu - 52f, 4.16f, 30.2f), espacoPublico);
-            paint(new Rect(-8f, antutu - 58.9f, 40f, 10.8f), espacoPublico);
+            float vertice = CostaCity.Districts[1].Center;
+            paint(new Rect(1.92f, vertice - 52f, 4.16f, 30.2f), espacoPublico);
+            paint(new Rect(-8f, vertice - 58.9f, 40f, 10.8f), espacoPublico);
             paint(CostaCity.AreaResortVice, new Color(.23f, .34f, .37f));
             paint(CostaCity.ConexaoParqueResortVice, espacoPublico);
             for (int lado = -1; lado <= 1; lado += 2)

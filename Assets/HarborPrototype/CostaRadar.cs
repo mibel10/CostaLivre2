@@ -213,6 +213,12 @@ namespace CostaLivre
             return ultimaBusca < 0 || idade < 0 || idade >= .55 && (origemAoQuadrado > 25f ||
                 destinoAoQuadrado > 4f || !rotaValida && idade >= 2);
         }
+
+        internal static float Inclinacao3D(float velocidadeMs) =>
+            !float.IsFinite(velocidadeMs) ? 0f : Math.Clamp(Math.Abs(velocidadeMs) / 30f, 0f, 1f) * 32f;
+
+        internal static int IndicadorDeAltura(float deltaY) =>
+            !float.IsFinite(deltaY) || MathF.Abs(deltaY) < 2.2f ? 0 : (deltaY > 0f ? 1 : -1);
     }
     // Confirmação de transporte local entre pontos reais do passeio.
     // Estado só de uma escolha em curso, sem moeda, save ou rede.

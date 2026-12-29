@@ -205,6 +205,23 @@ namespace CostaLivre
         internal static float Decibeis(float nivel, float margem)
             => nivel <= .0001f ? -80f : Mathf.Max(-80f, 20f * Mathf.Log10(nivel) + margem);
 
+        internal static float GanhoRadioExterno(bool dentroDoCarro, bool portaAberta, float distancia)
+        {
+            if (dentroDoCarro) return 1f;
+            float d = float.IsFinite(distancia) ? Mathf.Max(0f, distancia) : 99f;
+            float baseGanho = portaAberta ? .62f : .24f;
+            return baseGanho * Mathf.Clamp01(1f - d / 18f);
+        }
+
+        private static bool silenciadoSegundoPlano;
+
+        internal static void DefinirSilencioSegundoPlano(bool ativo)
+        {
+            Carregar();
+            silenciadoSegundoPlano = ativo;
+            AudioListener.volume = silenciadoSegundoPlano ? 0f : Niveis[(int)Canal.Geral];
+        }
+
         internal static void Aplicar()
         {
             Carregar();
@@ -212,7 +229,7 @@ namespace CostaLivre
                 return;
             sujo = false;
             // O volume geral também cobre saídas que não passam pelo mixer, como o chat.
-            AudioListener.volume = Niveis[(int)Canal.Geral];
+            AudioListener.volume = silenciadoSegundoPlano ? 0f : Niveis[(int)Canal.Geral];
             if (mixer == null)
                 return;
             // Rádio tem ganho local e segue diretamente para o volume geral.

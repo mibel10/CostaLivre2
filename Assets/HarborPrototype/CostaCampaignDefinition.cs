@@ -27,7 +27,7 @@ namespace CostaLivre
                 etapa.wantedStars = destino switch
                 {
                     "calado" or "delivery" => 2,
-                    "antutu" or "ponte" => 3,
+                    "vertice" or "antutu" or "ponte" => 3,
                     "regional" or "marina" => 4,
                     _ => 0
                 };
@@ -117,8 +117,48 @@ namespace CostaLivre
                 // Mesmo portão e índice dos saves anteriores. A outra saída evita
                 // o radar, não dispensa o táxi nem a fuga confirmada pelo anfitrião.
                 var etapa = Via(2, "curva_taxi", 1,
-                    "Cab · north: 1 star / east: 2 stars", "Táxi · norte: 1 estrela / leste: 2 estrelas", "curva_oficina");
+                    "Cab · north: clear (1 star) / east: watched (2 stars)", "Táxi · norte: livre (1★) / leste: vigiada (2★)", "curva_oficina");
                 etapa.alertaPortaoPrincipal = 2;
+                return etapa;
+            }
+
+            CostaCampaign.Stage FecharCalado()
+            {
+                var etapa = Escape(2, "Confirm the toll receipt in Calado without patrols",
+                    "Confirme o recibo do pedágio em Calado sem patrulhas");
+                etapa.anchor = "calado";
+                return etapa;
+            }
+
+            CostaCampaign.Stage ChegarEmCalado()
+            {
+                var etapa = Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira");
+                etapa.wantedStars = 0;
+                return etapa;
+            }
+
+            CostaCampaign.Stage ViasDoApagao()
+            {
+                var etapa = Via(4, "desvio_oeste", 0,
+                    "Blackout · west <45 km/h (quiet) / east (fast, 3 stars)",
+                    "Apagão · oeste <45 km/h (discreta) / leste (rápida, 3★)", "desvio_leste");
+                etapa.limiteDeLeituraKmh = 45;
+                etapa.alertaPortaoAlternativo = 3;
+                return etapa;
+            }
+
+            CostaCampaign.Stage ChegarEmVertice()
+            {
+                var etapa = Levar(4, "vertice", "Bring the vault to Vértice", "Leve o cofre a Vértice");
+                etapa.wantedStars = 0;
+                return etapa;
+            }
+
+            CostaCampaign.Stage FecharApagao()
+            {
+                var etapa = Escape(3, "Confirm the vault drop in Vértice without patrols",
+                    "Confirme a entrega do cofre em Vértice sem patrulhas");
+                etapa.anchor = "vertice";
                 return etapa;
             }
 
@@ -204,7 +244,7 @@ namespace CostaLivre
                     Levar(2, "plaza", "Pick up the passenger and take her to the square", "Busque a passageira e leve-a à praça"),
                     SaidaDaPraca(),
                     Reach("entrada_eletronicos", "Reach the electronics center", "Chegue ao Centro de Eletrônicos"),
-                    Combat("entrada_eletronicos", 3, "Stop the guards at the entrance", "Contenha os seguranças na entrada"),
+                    Combat("entrada_eletronicos", 2, "Clear the entrance guards", "Passe pelos seguranças da entrada"),
                     Terminal("terminal_eletronicos", "Hack the data vault on floor 3", "Hackeie o cofre de dados no terceiro andar"),
                     Inserida(Combat("terminal_eletronicos", 3, "Hold off the reinforcements around the vault",
                         "Contenha os reforços ao redor do cofre")),
@@ -224,7 +264,7 @@ namespace CostaLivre
                     Reunir("workshop", "Duda", "Meet Duda, your lookout", "Combine a rota com Duda, sua olheira"),
                     Loot("exchange", "Collect the cash bag", "Recolha o malote"),
                     Via(9, "saida_santa_luz", 2, "Enter the coastal highway in the crew car", "Entre na rodovia costeira com o carro da equipe"),
-                    Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira"), Fuga(2)),
+                    ChegarEmCalado(), FecharCalado()),
                 Capitulo(5, "calado", "Welcome to Calado", "Bem-vindo a Calado", "Lia",
                     "The parade is cover. Find the courier before the last float passes.", "O desfile é fachada. Ache o mensageiro antes do último carro alegórico.",
                     Reach("calado", "Enter Calado City", "Entre em Calado City"),
@@ -235,8 +275,8 @@ namespace CostaLivre
                     Via(13, "curva_oficina", 2, "Recover the marked car and cross the avenue", "Recupere o carro marcado e cruze a avenida"),
                     Levar(13, "delivery", "Deliver the car with its recording", "Entregue o carro com a gravação"), Fuga(2),
                     Reach("entrada_escritorio", "Infiltrate the office tower", "Infiltre-se na torre de escritórios"),
-                    Terminal("terminal_escritorio_2", "Copy the records on floor 2", "Copie os registros no segundo andar"),
-                    Terminal("terminal_escritorio_5", "Unlock the server on floor 5", "Desbloqueie o servidor no quinto andar"),
+                    Terminal("terminal_escritorio_2", "Extract the server access key on floor 2", "Extraia a chave de acesso do servidor no 2º andar"),
+                    Terminal("terminal_escritorio_5", "Download Varela's transfer ledger on floor 5", "Baixe o registro de transferências de Varela no 5º andar"),
                     Reach("entrada_escritorio", "Bring the documents out", "Retire os documentos da torre")),
                 MissaoOndaCurta(),
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
@@ -247,8 +287,8 @@ namespace CostaLivre
                 Capitulo(8, "ponte", "Blackout Night", "A Noite do Apagão", "Rui",
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
-                    Via(4, "desvio_oeste", 3, "Blackout: use either parallel lane", "Apagão: passe por uma das vias laterais", "desvio_leste"),
-                    Levar(4, "antutu", "Bring the vault to Vértice", "Leve o cofre a Vértice"), Fuga(3)),
+                    ViasDoApagao(),
+                    ChegarEmVertice(), FecharApagao()),
                 Capitulo(9, "press", "Friend or Foe", "Amigo ou Inimigo", "Lia",
                     "Only our crew knew the detour. Find out who called Varela.", "Só a equipe sabia do desvio. Descubra quem ligou pro Varela.",
                     Loot("station", "Collect the call log", "Recolha o registro de chamadas"),
@@ -277,10 +317,10 @@ namespace CostaLivre
                 Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
                     "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
                     Reach("entrada_hospital", "Reach the hospital", "Chegue ao hospital"),
-                    Combat("entrada_hospital", 4, "Secure the hospital entrance", "Garanta o acesso ao hospital"),
-                    Terminal("terminal_hospital", "Unlock the witness records on floor 3", "Libere a ficha da testemunha no terceiro andar"),
-                    Inserida(Proteger(Combat("enfermaria_hospital", 3, "Clear the ward before moving the witness",
-                        "Libere a enfermaria antes de retirar a testemunha"), "Testemunha")),
+                    Combat("entrada_hospital", 2, "Clear the triage guards", "Libere os guardas da triagem"),
+                    Terminal("terminal_hospital", "Pull the witness's ward code on floor 3", "Puxe o código do quarto da testemunha no 3º andar"),
+                    Inserida(Proteger(Combat("enfermaria_hospital", 2, "Protect the witness while clearing the ward",
+                        "Proteja a testemunha ao liberar a enfermaria"), "Testemunha")),
                     Proteger(Loot("enfermaria_hospital", "Find the witness on floor 2", "Encontre a testemunha na enfermaria do segundo andar"), "Testemunha"),
                     ExtrairTestemunha(),
                     Via(9, "saida_santa_luz", 4, "The team split up. Leave Santa Luz", "A equipe se dividiu. Saia de Santa Luz"),

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaTaticaGta6.cs" Link="CostaTaticaGta6.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMundoVivoGta6.cs" Link="CostaMundoVivoGta6.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPolimentoAaaaCore.cs" Link="CostaPolimentoAaaaCore.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPolimentoAaaaFinal.cs" Link="CostaPolimentoAaaaFinal.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaAtmosferaAcustica.cs" Link="CostaAtmosferaAcustica.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaAvariaVisual.cs" Link="CostaAvariaVisual.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMecanicaVeicular.cs" Link="CostaMecanicaVeicular.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaRadar.cs" Link="CostaRadar.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPerseguicao.cs" Link="CostaPerseguicao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaTrilhaEDespacho.cs" Link="CostaTrilhaEDespacho.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaContratosEmergentes.cs" Link="CostaContratosEmergentes.cs" />
+  </ItemGroup>
+</Project>

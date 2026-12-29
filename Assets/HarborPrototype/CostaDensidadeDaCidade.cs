@@ -5,11 +5,11 @@ namespace CostaLivre
 {
     internal static class CostaDensidadeDaCidade
     {
-        internal const int PerfisOriginais = 64, PerfisExtras = 48;
-        internal static int PedestresOriginais(bool mobile, bool xbox) => mobile ? 24 : xbox ? 36 : 52;
-        internal static int CarrosOriginais(bool mobile, bool xbox) => mobile ? 18 : xbox ? 26 : 38;
-        internal static int Pedestres(bool mobile, bool xbox) => mobile ? 34 : xbox ? 52 : 76;
-        internal static int Carros(bool mobile, bool xbox) => mobile ? 26 : xbox ? 38 : 54;
+        internal const int PerfisOriginais = 64, PerfisExtras = 96;
+        internal static int PedestresOriginais(bool mobile, bool xbox) => mobile ? 26 : xbox ? 42 : 64;
+        internal static int CarrosOriginais(bool mobile, bool xbox) => mobile ? 20 : xbox ? 30 : 46;
+        internal static int Pedestres(bool mobile, bool xbox) => mobile ? 44 : xbox ? 74 : 112;
+        internal static int Carros(bool mobile, bool xbox) => mobile ? 34 : xbox ? 52 : 76;
 
         // Automático conserva exatamente o comportamento anterior.
         // Base só desativa a população adicional; Cheia ainda respeita

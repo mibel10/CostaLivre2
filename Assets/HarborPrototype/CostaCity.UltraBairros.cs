@@ -10,7 +10,7 @@ namespace CostaLivre
     {
         private CostaBairrosUltra bairrosUltra;
 
-        private static Planta.Lote[] PrepararBairrosUltra(float antutu)
+        private static Planta.Lote[] PrepararBairrosUltra(float vertice)
         {
             var lotes=new Planta.Lote[8];
             // Mesmas cotas da rotina base: o detalhe segue o que já existe.
@@ -30,14 +30,14 @@ namespace CostaLivre
                         (lado<0 ? 24 : 27)+i);
             lotes[3]=casasBaixas;
             lotes[4]=Planta.Loja();
-            lotes[5]=Planta.Torres(antutu);
-            lotes[6]=Planta.Galeria(antutu);
-            lotes[7]=Planta.Garagem(antutu);
+            lotes[5]=Planta.Torres(vertice);
+            lotes[6]=Planta.Galeria(vertice);
+            lotes[7]=Planta.Garagem(vertice);
             // O pátio pertence ao mesmo campus, mas é construído separado
             // para manter a liberação das colisões independente dos interiores.
             var todos=new Planta.Lote[lotes.Length+1];
             System.Array.Copy(lotes,todos,lotes.Length);
-            todos[lotes.Length]=Planta.Passagem(antutu);
+            todos[lotes.Length]=Planta.Passagem(vertice);
             return todos;
         }
 
@@ -51,11 +51,11 @@ namespace CostaLivre
             }
             if(bairrosUltra==null)
             {
-                float antutu=Districts[1].Center;
+                float vertice=Districts[1].Center;
                 if(CostaPlantaDaOrlaCinematica.Distancia2(Planta.EixoMorro,vista,segunda)>155f*155f &&
-                    CostaPlantaDaOrlaCinematica.Distancia2(Planta.EixoAntutu(antutu),vista,segunda)>155f*155f)
+                    CostaPlantaDaOrlaCinematica.Distancia2(Planta.EixoVertice(vertice),vista,segunda)>155f*155f)
                     return;
-                bairrosUltra=new CostaBairrosUltra(art,root,PrepararBairrosUltra(antutu));
+                bairrosUltra=new CostaBairrosUltra(art,root,PrepararBairrosUltra(vertice));
             }
             bairrosUltra.Atualizar(compartilhado,vista,segunda,pessoa,pessoa2,noite,limitarLuzes);
         }

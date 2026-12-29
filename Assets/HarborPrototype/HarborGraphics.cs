@@ -89,7 +89,7 @@ namespace CostaLivre
         private SplitToning tonsDaCosta;
         private bool ultimoReduzirClaroes;
         private Vignette weatherVignette;
-        private float haloDoClima, vinhetaDoClima, pesoDaLente;
+        private float haloDoClima, vinhetaDoClima, pesoDaLente, adaptacaoOcularEv;
         private bool divididoNaLente;
         private MotionBlur motionBlur;
         private readonly bool janelaModerna, gpuDeHardware;
@@ -136,6 +136,8 @@ namespace CostaLivre
         private float avisoDeMemoriaAte;
         private bool pressaoDeMemoria;
         private readonly bool xboxDaSessao = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+        private bool XboxQualidadeDesktop => xboxDaSessao && Preset >= MaxPreset && !Extreme &&
+            !MemoriaPressionada && vistaSecundaria == null;
         private CostaMemoriaProcessoXbox memoriaDoXbox;
         private float consultaMemoriaXboxEm = -1f;
 #if UNITY_WSA && ENABLE_WINMD_SUPPORT && !UNITY_EDITOR
@@ -198,7 +200,8 @@ namespace CostaLivre
         internal bool OclusaoDisponivel => oclusao?.Suportada == true;
         internal int OclusaoAtiva => CostaLuzDetalhe.OclusaoDaRua(OclusaoPedida, OclusaoDisponivel,
             Extreme || PerfilLeveDoLauncher, Mathf.Min(Preset, VisualTier), GpuTierAtivo,
-            MemoriaPressionada, CostaOclusaoPipelines.CameraValida(camera, camera) && vistaSecundaria == null);
+            MemoriaPressionada, CostaOclusaoPipelines.CameraValida(camera, camera) && vistaSecundaria == null &&
+            (!xboxDaSessao || XboxQualidadeDesktop));
         internal bool SombrasDePoste => (HdrpAtivo || (pipeline != null && pipeline.supportsAdditionalLightShadows)) &&
             !Extreme && Preset >= 3 && ShadowQuality >= 3 && GpuTierAtivo < 2;
         internal int TextureQuality { get; private set; }
@@ -879,7 +882,7 @@ namespace CostaLivre
                 camera.farClipPlane = horizonte;
             if (vistaSecundaria != null && !Mathf.Approximately(vistaSecundaria.farClipPlane, horizonte))
                 vistaSecundaria.farClipPlane = horizonte;
-            bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            bool leve = Application.isMobilePlatform || (xboxDaSessao && !XboxQualidadeDesktop);
             float lodScale = AdaptiveResolution && !WorldLocked
                 ? Mathf.Max(leve ? .65f : .78f, 1f - (WorldTier + GpuTierAtivo) * (leve ? .045f : .025f))
                 : 1f;
@@ -951,16 +954,18 @@ namespace CostaLivre
         {
             // Mantém a névoa analítica do ciclo climático quando o passo volumétrico
             // excede o orçamento. Preset alto não deve exigir o efeito para desenhar a cidade.
-            HarborAtmosphereFeature.Enabled = featureMode == VolumeFeatureMode.Desktop && !Extreme &&
+            bool permitirAtmosfera = !xboxDaSessao || XboxQualidadeDesktop;
+            HarborAtmosphereFeature.Enabled = permitirAtmosfera && featureMode == VolumeFeatureMode.Desktop && !Extreme &&
                 Distance >= Distances[2] && ResolutionPercent >= 65 && cameraData.renderPostProcessing &&
                 PressaoGrafica < 6;
             HarborAtmosphereFeature.Reduced = Preset <= 2 || PressaoGrafica >= 2;
             // O renderer estável do desktop usa a mesma família em todos os
             // presets. Não deixar o flag de um asset impedir a bruma do Alto.
-            HarborAtmosphereFeature.Refined = HarborAtmosphereFeature.Enabled && janelaModerna &&
-                Preset >= 3 && !MemoriaPressionada && PressaoGrafica < 2 && ramMiB >= 8192 && vramMiB >= 2048;
+            HarborAtmosphereFeature.Refined = HarborAtmosphereFeature.Enabled &&
+                ((janelaModerna && ramMiB >= 8192 && vramMiB >= 2048) || XboxQualidadeDesktop) &&
+                Preset >= 3 && !MemoriaPressionada && PressaoGrafica < 2;
             int detalhe = CostaLuzDaRua.DetalheDoCeu(Extreme ? 0 : Preset, PressaoGrafica,
-                Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
+                Application.isMobilePlatform || (xboxDaSessao && !XboxQualidadeDesktop));
             daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane, detalhe,
                 cortarDetalhe: Extreme || PressaoGrafica > 0);
         }
@@ -1028,13 +1033,45 @@ namespace CostaLivre
             weatherBloom.highQualityFiltering.Override(cor.FiltragemFina);
             weatherBloom.maxIterations.Override(cor.FiltragemFina ? 4 : 2);
             var estilo=CostaFotografia.CorDoEstilo(estiloDaFoto,cor.Contraste,cor.Saturacao,cor.Temperatura,cor.Matiz);
+            float filmeChuva = Mathf.SmoothStep(0.05f, 0.85f, weather.Rain);
+            Color sombraFinal = cor.Sombras;
+            Color luzFinal = cor.Luzes;
+            if (!Extreme && camera != null)
+            {
+                var paleta = CostaArteUrpTropical.Para(hour.Value, weather.Rain, CostaCity.RegionAt(camera.transform.position));
+                estilo = (Mathf.Lerp(estilo.Contraste, paleta.Contraste, 0.65f),
+                    Mathf.Lerp(estilo.Saturacao, paleta.Saturacao, 0.65f),
+                    Mathf.Lerp(estilo.Temperatura, paleta.Temperatura, 0.65f), estilo.Matiz);
+                if (haloDoClima > 0f)
+                    haloDoClima = Mathf.Min(0.28f, haloDoClima * (1f + paleta.Bloom * 0.95f));
+            }
+            // Color grading cinematográfico Neo-Noir Tropical na chuva (dias secos seguem vibrantes).
+            if (!Extreme && filmeChuva > 0.001f)
+            {
+                estilo = (Mathf.Min(30f, estilo.Contraste + filmeChuva * 9.5f),
+                    estilo.Saturacao,
+                    estilo.Temperatura - filmeChuva * 11f,
+                    estilo.Matiz);
+                sombraFinal = Color.Lerp(sombraFinal, new Color(0.18f, 0.42f, 0.56f), filmeChuva * 0.68f);
+                luzFinal = Color.Lerp(luzFinal, new Color(1.00f, 0.80f, 0.62f), filmeChuva * 0.55f);
+                if (haloDoClima > 0f)
+                    haloDoClima = Mathf.Min(0.34f, haloDoClima * (1f + filmeChuva * 0.24f));
+                vinhetaDoClima = Mathf.Min(0.36f, vinhetaDoClima + filmeChuva * 0.07f);
+            }
+            bool altaVolumetria = !Application.isMobilePlatform && (!xboxDaSessao || XboxQualidadeDesktop) &&
+                !Extreme && Preset >= 2 && PressaoGrafica < 2;
+            HarborAtmosphereFeature.AtualizarVolumetria(hour.Value, weather.Rain, weather.Mist, altaVolumetria);
+            float pesoAo = Application.isMobilePlatform || Extreme || PressaoGrafica >= 2 || Preset < 2
+                ? 0f
+                : Preset >= 3 && (!xboxDaSessao || XboxQualidadeDesktop) ? 1f : 0.50f;
+            HarborAtmosphereFeature.AtualizarOclusaoCinematografica(pesoAo);
             weatherColor.contrast.Override(estilo.Contraste);
             weatherColor.saturation.Override(estilo.Saturacao);
             weatherColor.colorFilter.Override(Color.white);
             balancoDeBranco.temperature.Override(estilo.Temperatura);
             balancoDeBranco.tint.Override(estilo.Matiz);
-            tonsDaCosta.shadows.Override(cor.Sombras);
-            tonsDaCosta.highlights.Override(cor.Luzes);
+            tonsDaCosta.shadows.Override(sombraFinal);
+            tonsDaCosta.highlights.Override(luzFinal);
             tonsDaCosta.balance.Override(cor.Balanco);
             faixasDeLuz.shadows.Override(cor.Base);
             faixasDeLuz.midtones.Override(new Vector4(1, 1, 1, 0));
@@ -1051,8 +1088,8 @@ namespace CostaLivre
         {
             if (weatherVolume == null || weatherVolume.weight <= 0f)
                 return;
-            bool podeUsar = CostaFotografia.LenteDeCenaDisponivel(janelaModerna &&
-                !Application.isMobilePlatform && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox,
+            bool podeUsar = CostaFotografia.LenteDeCenaDisponivel(
+                (janelaModerna && !Application.isMobilePlatform && !xboxDaSessao) || XboxQualidadeDesktop,
                 Extreme || MemoriaPressionada || !cameraData.renderPostProcessing,
                 CostaTvSettings.ReduzirClaroes, telaDividida, Preset, PressaoGrafica, contexto);
             float proximo = CostaFotografia.PesoDaLente(pesoDaLente, podeUsar, contexto == 1, dt);
@@ -1070,8 +1107,20 @@ namespace CostaLivre
             if (weatherColor == null)
                 return;
             float target = Extreme ? 0f : exposure;
-            weatherColor.postExposure.Override(CostaFotografia.Exposicao(weatherColor.postExposure.value,
-                target, Time.unscaledDeltaTime, cena));
+            float baseEv = CostaFotografia.Exposicao(weatherColor.postExposure.value,
+                target, Time.unscaledDeltaTime, cena);
+            if (!Extreme && !cena)
+            {
+                // Mantém o alvo de Exposicao (inclusive negativo) e soma adaptação ocular suave em interiores/túneis.
+                adaptacaoOcularEv = CostaFotografia.AdaptacaoOcularSuave(adaptacaoOcularEv,
+                    exposure > 0.05f, Time.unscaledDeltaTime);
+                baseEv = Mathf.Clamp(baseEv + adaptacaoOcularEv * 0.25f, -0.24f, 0.26f);
+            }
+            else
+            {
+                adaptacaoOcularEv = 0f;
+            }
+            weatherColor.postExposure.Override(baseEv);
         }
 
         internal static float AdaptedExposure(float current, float target, float unscaledDelta) =>
@@ -1140,7 +1189,7 @@ namespace CostaLivre
                 var taa = cameraData.taaSettings;
                 taa.baseBlendFactor = .72f;
                 taa.jitterScale = .78f;
-                taa.contrastAdaptiveSharpening = 0f;
+                taa.contrastAdaptiveSharpening = 0.28f;
                 cameraData.taaSettings = taa;
             }
         }
@@ -1318,10 +1367,7 @@ namespace CostaLivre
             originalAtmosphereRefined = HarborAtmosphereFeature.Refined;
             janelaOriginal = Shader.GetGlobalFloat(JanelaEconomica);
             originalPipeline = QualitySettings.renderPipeline;
-            bool mobileRenderer = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
-#if UNITY_WSA
-            mobileRenderer = true;
-#endif
+            bool mobileRenderer = Application.isMobilePlatform;
             int baseLevel = Mathf.Clamp(mobileRenderer ? 1 : 2, 0, QualitySettings.names.Length - 1);
             presetLodBias = QualitySettings.lodBias;
             RenderPipelineAsset stableAsset = QualitySettings.GetRenderPipelineAssetAt(baseLevel)
@@ -1390,7 +1436,7 @@ namespace CostaLivre
                 }
                 return;
             }
-            bool mobile = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            bool mobile = Application.isMobilePlatform || (xboxDaSessao && !XboxQualidadeDesktop);
             int gpuTier = GpuTierAtivo;
             int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;
             int nivel = Extreme || PerfilLeveDoLauncher ? 0 : Mathf.Max(0, ShadowQuality - reduction);
@@ -1424,7 +1470,7 @@ namespace CostaLivre
             AplicarOrcamentoDeTexturas();
             if (QualitySettings.globalTextureMipmapLimit != 3 - TextureQuality)
                 QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
-            var filtro = TextureQuality >= 2 ? AnisotropicFiltering.Enable : originalAnisotropic;
+            var filtro = TextureQuality >= 1 ? AnisotropicFiltering.Enable : originalAnisotropic;
             if (QualitySettings.anisotropicFiltering != filtro)
                 QualitySettings.anisotropicFiltering = filtro;
         }

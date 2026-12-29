@@ -110,7 +110,7 @@ namespace CostaLivre
                     Volume(predios, x, z + 1.5f, 8, l - 4, corpo, h, h);
                 }
                 // Galpões baixos em Calado; torres mais recortadas em Vértice.
-                float corte = bairro == 0 ? 2.62f : bairro == 1 ? 5.85f : 4f;
+                float corte = bairro == 0 ? 2.62f : bairro == 1 ? 4.80f : 4f;
                 float sul = corpo - (lote.Topo == Coroa.Proa ? corte : 0f);
                 float norte = corpo - (lote.Topo == Coroa.Popa ? corte : 0f);
                 Volume(predios, x, z, 10, l, -2, sul, norte);

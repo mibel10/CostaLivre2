@@ -12,7 +12,11 @@ namespace CostaLivre
             CostaCondicaoVeicular.Decodificar(CondicaoVeicularDoPiloto - 1);
 
         internal void PedirServicoVeicular(bool manutencao) =>
-            Send(new Frame { type = "servico_veicular", index = manutencao ? 1 : 0, transaction = NextTransaction() });
+            PedirServicoOficina(manutencao ? 1 : 0, banco: false);
+
+        // modo: 0 = abastecer, 1 = revisão de desgaste, 2 = reparo limpo (sem trocar cor/placa), 3 = revisão total 1-clique.
+        internal void PedirServicoOficina(int modo, bool banco) =>
+            Send(new Frame { type = "servico_veicular", index = modo, amount = banco ? 1 : 0, transaction = NextTransaction() });
 
         private bool UsaCondicaoVeicular(Peer peer, int veiculo) =>
             !HostUsesChaosRounds && peer.Pose.playing && !peer.Pose.police && CostaPostosVeiculares.Civil(veiculo);
@@ -67,8 +71,8 @@ namespace CostaLivre
         private void ReceberServicoVeicular(Peer peer, Frame pedido, float agora)
         {
             if (peer?.Pose == null || ledger == null || !peer.Pose.playing || peer.Pose.health <= 0 ||
-                peer.Pose.seatIndex != 0 || pedido.index is < 0 or > 1 || pedido.transaction <= 0 ||
-                agora < peer.DoorUntil || agora < peer.HeldUntil)
+                peer.Pose.seatIndex != 0 || pedido.index is < 0 or > 3 || pedido.amount is not (0 or 1) ||
+                pedido.transaction <= 0 || agora < peer.DoorUntil || agora < peer.HeldUntil)
                 return;
             int indice = peer.Pose.vehicle;
             if ((uint)indice >= (uint)hostCars.Length || !UsaCondicaoVeicular(peer, indice))
@@ -77,17 +81,57 @@ namespace CostaLivre
             if (carro == null || carro.driver != peer.Pose.id || carro.wrecked || carro.fuelBurning ||
                 Mathf.Abs(carro.capotamento) > 1f || Mathf.Abs(carro.chaosVerticalSpeed) > .05f)
                 return;
-            bool manutencao = pedido.index == 1;
+            bool naOficina = CostaBuildTuning.AtWorkshop(carro.pos) &&
+                CostaBuildTuning.AtWorkshop(peer.Pose.pos) && Mathf.Abs(carro.speed) <= .52f;
+            bool fromBank = naOficina && pedido.amount == 1;
+            int modo = pedido.index;
             AtualizarDonoDaCondicao(peer, indice, carro);
-            if (!CostaPostosVeiculares.Cotar(carro.pos, carro.speed, manutencao, carro.CondicaoVeicular, out _)
-                || !ledger.ComprarServicoVeicular(peer.Account, DonoDaCondicao(peer, indice), carro.CondicaoVeicular,
-                    manutencao, pedido.transaction, out var estado))
+
+            if (modo is 0 or 1)
+            {
+                bool manutencao = modo == 1;
+                bool autorizado = CostaPostosVeiculares.Cotar(carro.pos, carro.speed, manutencao, carro.CondicaoVeicular, out _)
+                    || (naOficina && carro.CondicaoVeicular.Preco(manutencao) > 0);
+                if (!autorizado || !ledger.ComprarServicoVeicular(peer.Account, DonoDaCondicao(peer, indice),
+                        carro.CondicaoVeicular, manutencao, pedido.transaction, out var estado, fromBank: fromBank))
+                {
+                    SetNotice(peer, AvisoServicoRecusado);
+                    return;
+                }
+                carro.CondicaoVeicular = estado;
+                SetNotice(peer, manutencao ? AvisoRevisado : AvisoAbastecido);
+                return;
+            }
+
+            if (!naOficina)
             {
                 SetNotice(peer, AvisoServicoRecusado);
                 return;
             }
-            carro.CondicaoVeicular = estado;
-            SetNotice(peer, manutencao ? AvisoRevisado : AvisoAbastecido);
+            bool bodyDamaged = carro.frontDamage > 0f || carro.rearDamage > 0f;
+            bool tiresBroken = carro.tireMask != 0;
+            bool glassBroken = carro.glassMask != 0;
+            bool hacker = CostaCrewSystem.HasActiveRole(peer.Account.crew, CostaCrewSystem.RoleHacker);
+            int custoReparo = CostaBuildExtras.PriceCleanRepair(bodyDamaged, tiresBroken, glassBroken, hacker);
+            bool incluirAbastecer = modo == 3;
+            bool incluirRevisao = modo == 3;
+
+            if (!ledger.ComprarPacoteOficina(peer.Account, DonoDaCondicao(peer, indice), carro.CondicaoVeicular,
+                    incluirAbastecer, incluirRevisao, custoReparo, fromBank, pedido.transaction, out var novoEstado))
+            {
+                SetNotice(peer, AvisoServicoRecusado);
+                return;
+            }
+            carro.CondicaoVeicular = novoEstado;
+            if (custoReparo > 0)
+            {
+                carro.frontDamage = carro.rearDamage = 0f;
+                carro.tireMask = carro.glassMask = 0;
+                carro.sujeira = 0f;
+                sceneVehicles[indice].ResetCombat();
+                sceneVehicles[indice].SetDamage(Vector2.zero);
+            }
+            SetNotice(peer, modo == 3 ? AvisoRevisado : 36);
         }
     }
 }

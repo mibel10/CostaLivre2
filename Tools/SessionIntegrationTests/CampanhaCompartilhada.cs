@@ -425,7 +425,7 @@ namespace CostaLivre
                             carro.speed = 0;
                             break;
                         case CostaCampaign.StageType.EscapePolice:
-                            if (CostaCampaignExecution.SaidaDiscretaDoHotel(no, etapa))
+                            if (CostaCampaignExecution.ConclusaoLimpaDaFuga(no, etapa))
                             {
                                 l.Par(1).Pose.wantedLevel = 1;
                                 l.Posicionar(0, ponto);

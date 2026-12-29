@@ -172,7 +172,7 @@ namespace CostaLivre
             3 => (new Vector3(20.24f, 3.57f, CostaCity.Districts[CostaCity.RegiaoCalado].Center + 51.59f), 4f, 30f, .7f),
             4 => (CostaCity.MarcoParaPostal(1), 4f, 35f, 2.6f),
             5 => (CostaCity.MarcoParaPostal(2), 5f, 38f, 2.5f),
-            6 => (CostaCity.PlacaParaPostalAntutu, 3f, 25f, .8f),
+            6 => (CostaCity.PlacaParaPostalVertice, 3f, 25f, .8f),
             7 => (CostaCity.PlacaParaPostalVice, 3f, 26f, .9f),
             _ => default
         };

@@ -117,7 +117,7 @@ namespace CostaLivre
             new(0.88f, 0.81f, 0.68f)  // Reboco solar
         };
 
-        private static readonly Color[] AntutuPalette =
+        private static readonly Color[] VerticePalette =
         {
             new(0.89f, 0.91f, 0.90f), // Branco costeiro moderno
             new(0.66f, 0.78f, 0.84f), // Vidro-azul claro
@@ -376,7 +376,7 @@ namespace CostaLivre
                 yield return Mathf.Lerp(.8345f, .8350f, parte);
             foreach (float parte in MontarRemakeCalado(fatia))
                 yield return Mathf.Lerp(.8350f, .8355f, parte);
-            foreach (float parte in MontarRemakeAntutu(fatia))
+            foreach (float parte in MontarRemakeVertice(fatia))
                 yield return Mathf.Lerp(.8355f, .8360f, parte);
             foreach (float parte in MontarRemakeVice(fatia))
                 yield return Mathf.Lerp(.8360f, .8365f, parte);
@@ -1282,7 +1282,7 @@ namespace CostaLivre
             Color[] palette = district switch
             {
                 0 => CaladoPalette,
-                1 => AntutuPalette,
+                1 => VerticePalette,
                 2 => VicePalette,
                 _ => SantaLuzPalette
             };
@@ -1390,7 +1390,7 @@ namespace CostaLivre
             {
                 string[] shopNames = district switch
                 {
-                    1 => LetreirosComerciaisAntutu,
+                    1 => LetreirosComerciaisVertice,
                     2 => LetreirosComerciaisMirante,
                     _ => StoreSigns
                 };
@@ -1442,7 +1442,7 @@ namespace CostaLivre
             Windows(center, width, depth, height, walkableRoof ? -1 : PartidoDaQuadra(center,district));
         }
 
-        private static readonly string[] LetreirosComerciaisAntutu =
+        private static readonly string[] LetreirosComerciaisVertice =
         {
             "ATELIÊ CIRCUITO", "LIVRARIA PIXEL", "CAFÉ TERMINAL", "ÓTICA VETOR", "OFICINA RADAR", "ESTÚDIO LINHA"
         };
@@ -1603,8 +1603,32 @@ namespace CostaLivre
             bool alongX = arm.x != 0;
             art.CarenagemDoPoste(lampRoot, arm, Color.Lerp(Glass, new Color(.28f, .36f, .38f), .65f));
             var poste = CostaKnockdownProp.Attach(lampRoot.gameObject, pole.GetComponent<Collider>());
+            poste.MarcarTipo(CostaKnockdownProp.TipoProp.Poste);
             art.StreetLampDiffuser(point + Vector3.up * 4.574f + arm * 0.67f,
                 alongX ? new Vector3(0.68f, 0.034f, 0.26f) : new Vector3(0.26f, 0.034f, 0.68f), poste);
+            if (BlockHash(point) % 7 == 0)
+            {
+                Vector3 deslocamento = alongX ? new Vector3(0f, 0f, 1.4f) : new Vector3(1.4f, 0f, 0f);
+                Hidrante(point + deslocamento);
+            }
+        }
+
+        private void Hidrante(Vector3 point)
+        {
+            Transform hydrantRoot = new GameObject("Street hydrant").transform;
+            hydrantRoot.SetParent(root, false);
+            hydrantRoot.localPosition = point;
+            Color vermelho = new Color(0.76f, 0.14f, 0.12f);
+            GameObject corpo = art.Part(hydrantRoot, PrimitiveType.Cylinder, "Hydrant body",
+                Vector3.up * 0.36f, new Vector3(0.24f, 0.36f, 0.24f), vermelho, true);
+            art.Part(hydrantRoot, PrimitiveType.Cylinder, "Hydrant cap",
+                Vector3.up * 0.72f, new Vector3(0.30f, 0.05f, 0.30f), vermelho, false);
+            var col = corpo.GetComponent<Collider>();
+            if (col != null)
+            {
+                var h = CostaKnockdownProp.Attach(hydrantRoot.gameObject, col);
+                h.MarcarTipo(CostaKnockdownProp.TipoProp.Hidrante);
+            }
         }
 
         private void Tree(Vector3 point)

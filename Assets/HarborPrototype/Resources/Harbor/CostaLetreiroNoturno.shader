@@ -45,8 +45,8 @@ Shader "CostaLivre/LetreiroNoturno"
                 half tubo = smoothstep(.73h,.93h,contorno) * (1 - smoothstep(.94h,1.0h,contorno));
                 // Esmalte inclinado: topo mais claro, base em sombra mesmo de dia.
                 half3 metal = _BaseColor.rgb * lerp(.78h, .30h, night) * (.79h + .21h * centro + .08h * eixo.y);
-                // Um painel opaco, sem halo transparente, luz real ou animação intermitente.
-                half3 luz = _CostaLuzLetreiro.rgb * night * (.11h * centro + .57h * tubo);
+                // Um painel opaco em emissão HDR para atravessar o limiar do Bloom à noite e na chuva.
+                half3 luz = _CostaLuzLetreiro.rgb * night * (.42h * centro + 2.45h * tubo);
                 return half4(MixFog(metal + luz, i.neblina), 1);
             }
             ENDHLSL

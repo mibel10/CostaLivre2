@@ -42,19 +42,31 @@ namespace CostaLivre
 
         internal void PrepararCondutor(HarborBlockout arte, int perfil)
         {
-            if (IsBike || condutorDoTrafego != null) return;
+            if (condutorDoTrafego != null) return;
             condutorDoTrafego = arte.BustoDeCondutor(shell, perfil);
             var t = condutorDoTrafego.transform;
-            t.localPosition = RaizNoBanco(0);
-            float estatura = .963f + (perfil % 3) * .015f;
-            t.localScale = new Vector3(1f, estatura * (CabineBaixa ? .866f : 1f),
-                style == Style.Kombi ? .78f : 1f);
-            condutorDoTrafego.SetActive(false);
+            if (IsBike)
+            {
+                // Motos no trânsito sempre exibem piloto no assento (sem motos fantasmas).
+                t.localPosition = new Vector3(0f, .62f, -.18f);
+                t.localRotation = Quaternion.Euler(14f, 0f, 0f);
+                t.localScale = new Vector3(.95f, .95f, .95f);
+                condutorDoTrafego.SetActive(true);
+            }
+            else
+            {
+                t.localPosition = RaizNoBanco(0);
+                float estatura = .963f + (perfil % 3) * .015f;
+                t.localScale = new Vector3(1f, estatura * (CabineBaixa ? .866f : 1f),
+                    style == Style.Kombi ? .78f : 1f);
+                condutorDoTrafego.SetActive(false);
+            }
         }
 
         internal void ApresentarCondutor(float distancia2, float alcance)
         {
             if (condutorDoTrafego == null) return;
+            if (IsBike) alcance *= 1.35f;
             if (condutorDoTrafego.activeSelf) alcance += 4.5f;
             bool perto = !Wrecked && distancia2 <= alcance * alcance;
             if (perto == condutorDoTrafego.activeSelf) return;

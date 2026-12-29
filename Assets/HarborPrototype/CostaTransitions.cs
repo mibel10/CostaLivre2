@@ -7,6 +7,8 @@ namespace CostaLivre
         private float began = -20;
         private float length = 1;
         private float cover;
+        internal bool TransicaoZeroCorteAtiva { get; private set; }
+        internal void MarcarZeroCorte(bool ativa) => TransicaoZeroCorteAtiva = ativa;
         private string title = "";
         private GUIStyle heading, resultadoDetalhe;
         private string resultado = "";

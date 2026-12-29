@@ -11,7 +11,7 @@ namespace CostaLivre
         private const int MaxLights = 48;
         private const int MaxHdrpRtShadows = 10;
         private const float HdrpLumenScale = 320f;
-        private const int ScatteringLights = 2;
+        private const int ScatteringLights = 6;
         private const float Range = 18f;
         private const float Intensity = 11f;
         private const float OuterCone = 110;
@@ -20,6 +20,7 @@ namespace CostaLivre
         private static readonly int FogLights = Shader.PropertyToID("_CostaFogLights");
         private static readonly int FogLightColor = Shader.PropertyToID("_CostaFogLightColor");
         private static readonly int FogWeights = Shader.PropertyToID("_CostaFogWeights");
+        private static readonly int FogWeightsB = Shader.PropertyToID("_CostaFogWeightsB");
         private const float ScanRange = CostaIndiceDePostes.Alcance;
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         private static readonly Color[] CorDosPostes =
@@ -52,7 +53,7 @@ namespace CostaLivre
         private static object donoDoHalo;
         private readonly object publicacaoDosHalos = new();
         private int halosPublicados = -1;
-        private Vector4 pesosDosHalos;
+        private Vector4 pesosDosHalos, pesosDosHalosB;
         private int activeLights;
         private int previousBudget;
         private int posteComSombra = -1;
@@ -276,15 +277,27 @@ namespace CostaLivre
                 }
                 // Cada halo segue a intensidade real, mesmo na troca de orçamento.
                 float baseIntensidade = hdrpAtivo ? Intensity * HdrpLumenScale : Intensity;
-                var pesos = new Vector4(lights[0].intensity / baseIntensidade,
-                    count > 1 ? lights[1].intensity / baseIntensidade : 0f, 0f, 0f);
+                float W(int idx) => idx < count && lights[idx] != null ? lights[idx].intensity / baseIntensidade : 0f;
+                var pesos = new Vector4(W(0), W(1), W(2), W(3));
+                var pesosB = new Vector4(W(4), W(5), 0f, 0f);
                 if (!mesmoDono || halosPublicados <= 0 || !pesosDosHalos.Equals(pesos))
                 {
                     Shader.SetGlobalVector(FogWeights, pesos);
                     pesosDosHalos = pesos;
                 }
+                if (!mesmoDono || halosPublicados <= 0 || !pesosDosHalosB.Equals(pesosB))
+                {
+                    Shader.SetGlobalVector(FogWeightsB, pesosB);
+                    pesosDosHalosB = pesosB;
+                }
                 if (enviarCores) Shader.SetGlobalVectorArray(FogLightColor, coresDosHalos);
                 if (enviarLuzes) Shader.SetGlobalVectorArray(FogLights, fogLights);
+            }
+            else if (!mesmoDono || halosPublicados != 0)
+            {
+                Shader.SetGlobalVector(FogWeights, Vector4.zero);
+                Shader.SetGlobalVector(FogWeightsB, Vector4.zero);
+                pesosDosHalos = pesosDosHalosB = Vector4.zero;
             }
             if (!mesmoDono || halosPublicados != count)
                 Shader.SetGlobalFloat(FogLightCount, count);

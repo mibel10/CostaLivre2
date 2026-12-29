@@ -103,7 +103,7 @@ Shader "CostaLivre/CoastalSky"
                 ceu *= lerp(float3(1,1,1), float3(.68,.95,1.07), ocaso * saturate(-cosSol) * limpo);
                 float disco = smoothstep(1 - _SunSize * _SunSize * .83, 1 - _SunSize * _SunSize * .42, a);
                 float halo = .16 * a8 * a4 + .08 * a4 * horizonte + .27 * a8 * a8 * a8 * a8;
-                ceu += _SunRadiance.rgb * (disco * 2.7 + halo * (1.0 + .7 * ocaso));
+                ceu += _SunRadiance.rgb * (disco * 3.1 + halo * (1.15 + .85 * ocaso));
                 UNITY_BRANCH if (luar > .001)
                 {
                     float lua = smoothstep(.99898, .99930, -cosSol);
@@ -152,6 +152,11 @@ Shader "CostaLivre/CoastalSky"
                     }
                     ceu += float3(.59,.79,1.0) * luar * (lua * .75 + brilho * .061 + estrelas) *
                         (1.0 - .9 * _CloudCover);
+                    // Halo urbano noturno suave rente ao horizonte.
+                    float cityGlow = exp2(-altitude * 14.0) * (1.0 - 0.55 * chuva);
+                    float3 corUrbana = lerp(float3(.09, .18, .28), float3(.24, .11, .18),
+                        0.5 + 0.5 * sin(ray.x * 3.2 + ray.z * 2.1));
+                    ceu += corUrbana * (luar * cityGlow * 0.34);
                 }
 
                 // Duas altitudes e derivas distintas. A base comum evita trocar a
@@ -211,7 +216,12 @@ Shader "CostaLivre/CoastalSky"
                     float prata = saturate(4.0 * densidade * (1.0 - densidade)) * a8 *
                         (1.0 - chuva) * (1.0 - .65 * ocaso) * (1.0 - luar);
                     float3 nuvem = base * lerp(float3(1,1,1), float3(.71,.78,.92), chuvaDensa * .56)
-                        + luz * (.58 + .79 * borda) + _SunRadiance.rgb * float3(.035,.055,.075) * prata;
+                        + luz * (.66 + .88 * borda) + _SunRadiance.rgb * float3(.048,.072,.095) * prata;
+                    // Rim dourado/magenta no entardecer reaproveitando densidade e borda já calculadas.
+                    float ocasoLimpo = ocaso * (1.0 - chuva * 0.75) * (1.0 - luar);
+                    float3 rimOcaso = lerp(float3(.88, .24, .46), float3(1.18, .58, .22), saturate(a8 * 1.4 + borda * 0.35));
+                    nuvem = nuvem * lerp(float3(1,1,1), float3(.78, .72, .94), ocasoLimpo * densidade * 0.42)
+                        + rimOcaso * (ocasoLimpo * borda * (0.22 + 0.48 * a8));
                     float opacidade = densidade * lerp(.81, .995, _CloudCover);
                     ceu = lerp(ceu, nuvem, opacidade * smoothstep(.008,.125,altitude));
                     }

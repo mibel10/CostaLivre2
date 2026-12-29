@@ -39,22 +39,28 @@ namespace CostaLivre
         private int quadroDaVitrine = -2;
         private Vector3 enquadramentoDaVitrine = new(.78f, 1.48f, 5.25f);
 
-        private int CurrentOwnedVehicles => session.Online ? session.OwnedVehicles : jobs.Account.ownedVehicles;
+        private long CurrentOwnedVehicles => session.Online ? (long)(uint)session.OwnedVehicles : jobs.Account.OwnedVehiclesMask;
 
         private static int AvailableListings => CostaDealership.Catalog.Length;
         private readonly int[] indicesDaColecao = new int[AvailableListings];
         private readonly int[] indicesDaVenda=new int[AvailableListings];
-        private int filtroDaVenda,chaveMascaraDaVenda,chaveFiltroDaVenda,totalDaVenda;
+        private int filtroDaVenda,chaveFiltroDaVenda,totalDaVenda;
+        private long chaveMascaraDaVenda;
         private bool vendaProjetada;
 
-        private void ProjetarVenda(int possuidos)
+        private void ProjetarVenda(long possuidos)
         {
             if(vendaProjetada&&chaveMascaraDaVenda==possuidos&&chaveFiltroDaVenda==filtroDaVenda)return;
             vendaProjetada=true;chaveMascaraDaVenda=possuidos;chaveFiltroDaVenda=filtroDaVenda;
             totalDaVenda=0;
             for(int i=0;i<AvailableListings;i++)
-                if(CostaProntidaoDaGaragem.NoFiltroDoCatalogo(possuidos,CostaDealership.Catalog[i].VehicleIndex,filtroDaVenda))
-                    indicesDaVenda[totalDaVenda++]=i;
+            {
+                int vIdx = CostaDealership.Catalog[i].VehicleIndex;
+                // Slots locais (> NetworkGarageSize - 1) ficam disponíveis apenas no modo solo.
+                if (session.Online && vIdx >= CostaVehicle.NetworkGarageSize) continue;
+                if (CostaProntidaoDaGaragem.NoFiltroDoCatalogo(possuidos, vIdx, filtroDaVenda))
+                    indicesDaVenda[totalDaVenda++] = i;
+            }
         }
 
         private int OrdinalDaVenda()
@@ -62,7 +68,7 @@ namespace CostaLivre
             return CostaProntidaoDaGaragem.OrdemDaSelecao(indicesDaVenda,totalDaVenda,dealerSelection);
         }
 
-        private bool AjustarVenda(int possuidos,bool abrir)
+        private bool AjustarVenda(long possuidos,bool abrir)
         {
             ProjetarVenda(possuidos);
             if(totalDaVenda==0)
@@ -89,18 +95,22 @@ namespace CostaLivre
             return true;
         }
 
-        private int chaveDaColecao, mascaraListada, totalDaColecao;
+        private int totalDaColecao;
+        private long chaveDaColecao, mascaraListada;
         private bool colecaoProjetada;
 
-        private void ProjetarColecao(int possuidos)
+        private void ProjetarColecao(long possuidos)
         {
             if (colecaoProjetada && chaveDaColecao == possuidos) return;
             colecaoProjetada = true;
             chaveDaColecao = possuidos;
-            totalDaColecao = mascaraListada = 0;
+            totalDaColecao = 0;
+            mascaraListada = 0;
             for (int i = 0; i < AvailableListings; i++)
             {
-                int bit = 1 << CostaDealership.Catalog[i].VehicleIndex;
+                int vIdx = CostaDealership.Catalog[i].VehicleIndex;
+                if (session.Online && vIdx >= CostaVehicle.NetworkGarageSize) continue;
+                long bit = 1L << vIdx;
                 if ((possuidos & bit) == 0) continue;
                 mascaraListada |= bit;
                 indicesDaColecao[totalDaColecao++] = i;
@@ -146,7 +156,7 @@ namespace CostaLivre
                 AjustarVenda(CurrentOwnedVehicles,abrir:true);
                 return;
             }
-            int possuidos = CurrentOwnedVehicles;
+            long possuidos = CurrentOwnedVehicles;
             if (PossuiNaColecao(possuidos, preferido) && CostaDealership.FindListing(preferido, out _)) garageSelection = preferido;
             else if (!PossuiNaColecao(possuidos, garageSelection) || !CostaDealership.FindListing(garageSelection, out _))
                 garageSelection = FindFirstOwnedVehicle();
@@ -155,11 +165,11 @@ namespace CostaLivre
             SetupVehiclePreview(garageSelection);
         }
 
-        private static bool PossuiNaColecao(int possuidos, int veiculo) =>
-            (uint)veiculo < 32u && (possuidos & (1 << veiculo)) != 0;
+        private static bool PossuiNaColecao(long possuidos, int veiculo) =>
+            (uint)veiculo < 64u && (possuidos & (1L << veiculo)) != 0;
 
         private static (int Ordinal, int Total) PosicaoNaColecao(
-            CostaDealership.Listing[] catalogo, int possuidos, int selecionado)
+            CostaDealership.Listing[] catalogo, long possuidos, int selecionado)
         {
             int ordinal = -1, total = 0;
             foreach (var item in catalogo)
@@ -184,14 +194,15 @@ namespace CostaLivre
 
         private int FindFirstOwnedVehicle()
         {
-            int mask = CurrentOwnedVehicles;
+            long mask = CurrentOwnedVehicles;
             int ativo = session.Online ? -1 : jobs.Account.activeGarageVehicle;
             if (!session.Online && PossuiNaColecao(mask, ativo) && CostaDealership.FindListing(ativo, out _))
                 return ativo;
             for (int i = 0; i < AvailableListings; i++)
             {
                 int idx = CostaDealership.Catalog[i].VehicleIndex;
-                if ((mask & (1 << idx)) != 0)
+                if (session.Online && idx >= CostaVehicle.NetworkGarageSize) continue;
+                if ((mask & (1L << idx)) != 0)
                     return idx;
             }
             return -1;
@@ -206,7 +217,7 @@ namespace CostaLivre
             }
             CostaVehicle source=cars[vehicleIndex];
             long build=CostaProntidaoDaGaragem.PreparoDaPrevia(session.Online,
-                session.Online?0:jobs?.Account?.ownedVehicles??0,vehicleIndex,
+                session.Online?0L:jobs?.Account?.OwnedVehiclesMask??0L,vehicleIndex,
                 session.Online?null:jobs?.Account?.mods,preparoConfirmado);
             arrastaVitrine=arrastaVitrineMouse=false;
             bool prateleira=!preparoConfirmado.HasValue&&overlay is FieldOverlay.Dealership or FieldOverlay.Garage;
@@ -342,7 +353,7 @@ namespace CostaLivre
                     return;
                 }
 
-                int ownedMask = CurrentOwnedVehicles;
+                long ownedMask = CurrentOwnedVehicles;
                 if(myCars)ProjetarColecao(ownedMask);
                 else
                 {
@@ -508,7 +519,7 @@ namespace CostaLivre
         private void DrawVehicleForSale(bool enabled, bool busy)
         {
             var item = CostaDealership.Catalog[dealerSelection];
-            bool own = (CurrentOwnedVehicles & (1 << item.VehicleIndex)) != 0;
+            bool own = (CurrentOwnedVehicles & (1L << item.VehicleIndex)) != 0;
             bool aqui = CanOpenDealership();
             bool canBuy = !own && aqui;
             int preco = session.Online ? item.Price : CotarNaCidade(item.Price, 2);
@@ -583,7 +594,7 @@ namespace CostaLivre
             var referencia = cars[referenciaDaVitrine];
             var atual = cars[selecionado];
             bool solo=IsSinglePlayer&&jobs?.Account?.mods!=null&&!trocandoSlot;
-            int possuidos=solo?jobs.Account.ownedVehicles:0;
+            long possuidos=solo?jobs.Account.OwnedVehiclesMask:0L;
             bool podeAjustar=solo&&(PossuiNaColecao(possuidos,referenciaDaVitrine)||PossuiNaColecao(possuidos,selecionado));
             if(!podeAjustar)compararMeusAjustes=false;
             if(podeAjustar)
@@ -636,7 +647,7 @@ namespace CostaLivre
             string descricao = achado ? L("Special discovery", "Achado especial") : L("Owned", "Veículo próprio");
             var estadoFisico=(uint)item.VehicleIndex<(uint)cars.Length?cars[item.VehicleIndex]:null;
             bool destroco=estadoFisico?.Wrecked==true,emChamas=estadoFisico?.FuelBurning==true;
-            if (!achado && ContextoDasViagens && PossuiNaColecao(jobs.Account.ownedVehicles, item.VehicleIndex))
+            if (!achado && ContextoDasViagens && PossuiNaColecao(jobs.Account.OwnedVehiclesMask, item.VehicleIndex))
             {
                 double metros = CostaLedger.EstadoDaFrota(jobs.Account, item.VehicleIndex).odometroMetros;
                 int marco = CostaCondicaoVeicular.MarcoDaRodagem(metros);
@@ -663,7 +674,7 @@ namespace CostaLivre
             // O carro escolhido aparece na capa e já vem selecionado ao
             // abrir uma garagem. Preferência local do slot, não compra nem entrega.
             if (!session.Online && IsSinglePlayer && !trocandoSlot && jobs?.Account != null &&
-                CostaProntidaoDaGaragem.FavoritoValido(jobs.Account.ownedVehicles, item.VehicleIndex, CostaVehicle.GarageSize))
+                CostaProntidaoDaGaragem.FavoritoValido(jobs.Account.OwnedVehiclesMask, item.VehicleIndex, CostaVehicle.GarageSize))
             {
                 bool favorito = menu.FavoritoDaCapa == item.VehicleIndex;
                 GUI.enabled = enabled && !busy;
@@ -724,7 +735,7 @@ namespace CostaLivre
             pos = default;
             if (overlay != FieldOverlay.Garage || !ContextoDaChaveLocalizadora() ||
                 (!CanOpenGarage() && !CanOpenDealership()) || cityMap == null || cars == null ||
-                (uint)indice >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.ownedVehicles,indice) ||
+                (uint)indice >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.OwnedVehiclesMask,indice) ||
                 !CostaDealership.FindListing(indice,out _)) return false;
             var v = cars[indice];
             if (v?.Root == null || !v.Root.gameObject.activeInHierarchy || v.Wrecked || v.FuelBurning ||
@@ -806,7 +817,7 @@ namespace CostaLivre
             foreach (var modelo in CostaDealership.Catalog)
             {
                 int i = modelo.VehicleIndex;
-                if ((uint)i >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.ownedVehicles,i)) continue;
+                if ((uint)i >= (uint)cars.Length || !PossuiNaColecao(jobs.Account.OwnedVehiclesMask,i)) continue;
                 var carro = cars[i];
                 if (carro?.Root == null || !carro.Root.gameObject.activeInHierarchy || carro.Wrecked ||
                     carro.FuelBurning || carro.AcrobaciaPendente || carro == RebocadoGuinchoRealSolo ||
@@ -925,7 +936,7 @@ namespace CostaLivre
                 // A ficha acompanha exatamente a preparação exibida, não o
                 // carro físico emprestado por outra pessoa da sala.
                 bool solo=IsSinglePlayer&&jobs?.Account?.mods!=null;
-                int possuidos=solo?jobs.Account.ownedVehicles:0;
+                long possuidos=solo?jobs.Account.OwnedVehiclesMask:0L;
                 long[] mods=solo?jobs.Account.mods:null;
                 long build=mostrarVitrine?CostaProntidaoDaGaragem.PreparoDaPrevia(!solo,possuidos,item.VehicleIndex,mods,null):
                     CostaProntidaoDaGaragem.PreparoComparado(solo&&compararMeusAjustes,possuidos,item.VehicleIndex,mods);
@@ -970,7 +981,7 @@ namespace CostaLivre
         private void SummonOwnedVehicle(int vehicleIndex, bool enterAfter = false)
         {
             if (vehicleIndex < 0 || vehicleIndex >= cars.Length || !CanOpenGarage() ||
-                !CostaDealership.FindListing(vehicleIndex, out _) || (CurrentOwnedVehicles & (1 << vehicleIndex)) == 0)
+                !CostaDealership.FindListing(vehicleIndex, out _) || (CurrentOwnedVehicles & (1L << vehicleIndex)) == 0)
             {
                 ShowWorldNotice(L("Buy a vehicle at Costa Motors first!", "Compre um veículo na Concessionária primeiro!"));
                 return;

@@ -26,6 +26,9 @@ Shader "CostaLivre/CoastalPuddle"
             #include "CostaSsrMeia.hlsl"
             #include "CostaAmbienteSuperficie.hlsl"
             #include "CostaAguaDetalhes.hlsl"
+            TEXTURE2D(_CostaPlanarRoadTex);
+            SAMPLER(sampler_CostaPlanarRoadTex);
+            float _CostaPlanarRoadWeight;
             CBUFFER_START(UnityPerMaterial)
                 half _Molhado;
                 half _Chuva;
@@ -144,7 +147,17 @@ Shader "CostaLivre/CoastalPuddle"
                     }
                 #endif
                 reflexo = lerp(reflexo, CostaTetoDaGaleria(direcao), CostaAbrigoDaGaleria(input.positionWS));
-                half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.30h + fresnel * 0.56h);
+                // Reflexo planar real da rua molhada (High/Ultra quando molhado; SSR nos demais).
+                #if !defined(SHADER_API_MOBILE)
+                    UNITY_BRANCH if (_CostaPlanarRoadWeight > 0.01h)
+                    {
+                        float2 planarUV = saturate(GetNormalizedScreenSpaceUV(input.positionCS) + normal.xz * 0.045);
+                        half3 planar = SAMPLE_TEXTURE2D_LOD(_CostaPlanarRoadTex, sampler_CostaPlanarRoadTex, planarUV, 0).rgb;
+                        if (all(isfinite(planar)))
+                            reflexo = lerp(reflexo, planar, saturate((half)_CostaPlanarRoadWeight) * (0.48h + 0.44h * fresnel));
+                    }
+                #endif
+                half3 agua = (half3)lerp(half3(0.035h, 0.047h, 0.053h), reflexo, 0.38h + fresnel * 0.58h);
                 #ifndef SHADER_API_MOBILE
                     UNITY_BRANCH if (_CostaApresentacaoMolhada.x > .5)
                     {
@@ -175,7 +188,7 @@ Shader "CostaLivre/CoastalPuddle"
                     float2 distPoste = abs(poste - input.positionWS.xz);
                     half brilho = (half)((1.0h - smoothstep(0.3h, 5.5h, distPoste.x)) *
                         (1.0h - smoothstep(0.6h, 8.0h, distPoste.y)));
-                    agua += (half3)(half3(0.48h, 0.31h, 0.13h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
+                    agua += (half3)(half3(0.64h, 0.40h, 0.16h) * brilho * _Noite * (0.4h + 0.6h * fresnel));
                 }
                 half alfaAgua = mascara * molhado * (0.44h + fresnel * 0.49h);
                 half alfa = alfaAgua + alfaHalo;

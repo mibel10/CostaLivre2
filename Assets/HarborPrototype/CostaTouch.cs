@@ -60,9 +60,9 @@ namespace CostaLivre
                 Control.Fire => new(.94f, .56f),
                 Control.Aim => new(.81f, .55f),
                 Control.Reload => new(.69f, .56f),
-                Control.Map => new(.68f, .42f),
-                Control.Bag => new(.54f, .42f),
-                Control.Menu => new(.56f, .59f),
+                Control.Map => new(.55f, .42f),
+                Control.Bag => new(.26f, .42f),
+                Control.Menu => new(.50f, .70f),
                 _ => CentrosAndroid[i]
             };
         }
@@ -181,7 +181,7 @@ namespace CostaLivre
         private readonly CostaTouchIcons icons = new();
         private Vector2 stickOffset;
         private Rect layoutArea, areaDosControles;
-        private (Rect Area, Rect Controles, ulong Revisao) recorteDaCaptura;
+        private (Rect Area, Rect Controles, float Escala) recorteDaCaptura;
         private (Rect Area, int Largura, int Altura, float Escala) entradaDoRecorte;
         private bool recorteCalculado;
         private ulong revisaoDoRecorte;
@@ -346,7 +346,7 @@ namespace CostaLivre
 
             int contexto = retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
             FitLayout();
-            var recorteAtual = (layoutArea, areaDosControles, revisaoDoRecorte);
+            var recorteAtual = (layoutArea, areaDosControles, escalaHudDoRecorte);
             // Draw também reajusta a geometria, mas só Update possui os dedos.
             // Compare com o recorte que capturou o gesto, não com o último desenho.
             if (telaAnterior != screen.deviceId || Android && contexto != contextoAnterior ||

@@ -133,8 +133,12 @@ namespace CostaLivre
             farolMissaoCriada23?.Set(PontoMissaoCriada23, 2.5f);
             farolMissaoCriada23?.Update(Time.unscaledTime);
             if (resultado == CostaCriacaoMissoes23.Resultado.Concluida)
-                ShowWorldNotice(L($"Created mission complete · {criadorMissao23.Decorrido:F1}s",
-                    $"Missão criada concluída · {criadorMissao23.Decorrido:F1}s"));
+            {
+                string msgMissao = L($"Created mission complete · {criadorMissao23.Decorrido:F1}s",
+                    $"Missão criada concluída · {criadorMissao23.Decorrido:F1}s");
+                ShowWorldNotice(msgMissao);
+                ExibirCartaoMissaoConcluida(L("Mission complete", "Missão concluída"), msgMissao);
+            }
             else if (resultado == CostaCriacaoMissoes23.Resultado.Esgotada)
                 ShowWorldNotice(L($"Time up · {criadorMissao23.Proximo}/{totalNoTeste} objectives completed",
                     $"Tempo esgotado · {criadorMissao23.Proximo}/{totalNoTeste} objetivos concluídos"));

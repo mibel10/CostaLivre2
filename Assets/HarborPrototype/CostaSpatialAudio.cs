@@ -175,7 +175,7 @@ namespace CostaLivre
         private CostaAcousticScene.RespostaDaSala targetRoom;
         private Vector3 ouvido, ultimaSondagem;
         private bool noMundo;
-        private readonly bool orcamentoReduzido;
+        private bool orcamentoReduzido;
         private float roomSampleAt;
         private int quadroRaios = -1;
         private int raiosEfeitos, raiosContinuos;
@@ -185,7 +185,7 @@ namespace CostaLivre
             this.listener = listener;
             this.scene = scene;
             this.surfaces = surfaces;
-            orcamentoReduzido = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            orcamentoReduzido = Application.isMobilePlatform;
             root = new GameObject("World sound").transform;
             root.SetParent(parent, false);
             reverb = new GameObject("Acoustic room").AddComponent<AudioReverbZone>();
@@ -209,6 +209,8 @@ namespace CostaLivre
         }
 
         internal float Enclosure => enclosure;
+        internal void DefinirOrcamentoReduzido(bool reduzido) =>
+            orcamentoReduzido = Application.isMobilePlatform || reduzido;
         internal CostaAcousticScene Cena => scene;
         internal Vector3? Goteira => targetRoom.Goteira;
         internal float TransmissaoExterior => exterior;

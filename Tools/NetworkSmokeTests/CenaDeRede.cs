@@ -185,6 +185,7 @@ namespace CostaLivre
             internal CostaSideJobs.View corrida;
             internal int driver, tireMask, glassMask, GeracaoDeUso;
             internal float speed, yaw, lean, frontDamage, rearDamage, nitroCharge, chaosVerticalSpeed, chaosNextHop;
+            internal float sujeira, brilhoDiscoFreio, pulsoBackfire, intensidadeFaroisIgnicao = 1f;
             internal bool nitroActive, wrecked, fuelBurning, chaosBraking, chaosRebounded;
             internal Vector3 pos;
         }

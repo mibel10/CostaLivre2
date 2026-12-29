@@ -6,11 +6,11 @@ namespace CostaLivre
 {
     internal sealed class CostaHaptics
     {
-        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact, Shot, DriveKick, RoughRoad, Abs }
+        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact, Shot, DriveKick, RoughRoad, Abs, GearShift, CaliberHeavy, CobbleRoad, GlassCrunch }
 
-        private const int CueCount = (int)Cue.Abs + 1;
+        private const int CueCount = (int)Cue.GlassCrunch + 1;
         private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f, CostaSlide.Duration,
-            .13f, .16f, .19f, .33f, .10f, .18f, .08f, .09f };
+            .13f, .16f, .19f, .33f, .10f, .18f, .08f, .09f, .07f, .14f, .06f, .08f };
         private readonly Pulse[] pulses = new Pulse[CueCount];
         private Gamepad device;
         private float nextBeat, proximoImpacto, ladoDoImpacto;
@@ -273,6 +273,12 @@ namespace CostaLivre
                 Cue.Abs => new Vector2(.16f * decay, Mathf.Sin(t * Mathf.PI * 3f) > 0f ? .32f * decay : 0f),
                 Cue.VehicleImpact => new Vector2(decay * decay,
                     .69f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .48f, t)))),
+                Cue.GearShift => new Vector2(.34f * decay * decay, .28f * decay * (1f - .5f * t)),
+                Cue.CaliberHeavy => new Vector2(.88f * decay, .64f * decay * decay),
+                Cue.CobbleRoad => new Vector2(.28f * decay * (.65f + .35f * Mathf.Sin(t * 28f)),
+                    .46f * decay * (.55f + .45f * Mathf.Sin(t * 41f))),
+                Cue.GlassCrunch => new Vector2(.18f * decay * decay,
+                    .72f * decay * (.5f + .5f * Mathf.Sin(t * 62f))),
                 _ => Vector2.zero
             };
         }

@@ -100,9 +100,9 @@ namespace CostaLivre
                 float ambar = ocaso * (1f - .69f * nuvens);
                 float frio = .55f * chuva + .45f * neblina;
                 float ativo = extremo ? 0f : 1f;
-                Contraste = ativo * (Mathf.Lerp(4.8f, .6f, noite) * (1f - .41f * nuvens)
-                    + 1.3f * ambar - .9f * neblina);
-                Saturacao = ativo * (Mathf.Lerp(3.7f, -.7f, noite) + 1.19f * ambar - 2.7f * frio);
+                Contraste = ativo * (Mathf.Lerp(5.1f, 1.3f, noite) * (1f - .41f * nuvens)
+                    + 1.55f * ambar - .9f * neblina);
+                Saturacao = ativo * (Mathf.Lerp(4.2f, 0.4f, noite) + 1.6f * ambar - 2.6f * frio);
                 Temperatura = ativo * (1.6f + 3.25f * ambar - 3.1f * frio - 2.5f * noite);
                 Matiz = ativo * (-.9f + 1.6f * ambar + .78f * nuvens);
 
@@ -118,9 +118,9 @@ namespace CostaLivre
 
                 bool haloAtivo = !extremo && !movel && perfil >= 2 && pressao < 3 && !reduzirClaroes;
                 FiltragemFina = haloAtivo && perfil >= 3 && pressao == 0;
-                Halo = haloAtivo ? (.085f + .053f * noite + .037f * umidade + .019f * neblina) *
+                Halo = haloAtivo ? (.090f + .058f * noite + .035f * umidade + .012f * neblina) *
                     (FiltragemFina ? 1f : .82f) : 0f;
-                Limiar = 1.24f - .15f * noite + .08f * ambar;
+                Limiar = 1.22f - .18f * noite + .06f * ambar;
                 Difusao = .41f + .14f * neblina + .06f * chuva;
                 Vinheta = ativo * ((movel || perfil < 2) ? .051f : .076f + .023f * noite);
             }
@@ -150,8 +150,8 @@ namespace CostaLivre
             int texels = faixas == 1 ? lado : lado / 2;
             float passo = alcance * primeira / texels;
             float grosso = Mathf.InverseLerp(.011f, .052f, passo);
-            float profundidade = Mathf.Lerp(.36f, .23f, grosso) + (mobile ? .12f : 0f);
-            float normal = Mathf.Lerp(.53f, .34f, grosso) + (mobile ? .14f : 0f);
+            float profundidade = Mathf.Lerp(.33f, .21f, grosso) + (mobile ? .12f : 0f);
+            float normal = Mathf.Lerp(.48f, .31f, grosso) + (mobile ? .14f : 0f);
             float borda = Mathf.Clamp((mobile ? 10f : 14f) / alcance, .12f, .28f);
             return (alcance, lado, faixas, divisao, borda, profundidade, normal);
         }

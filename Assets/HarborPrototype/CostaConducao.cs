@@ -279,9 +279,9 @@ namespace CostaLivre
                    : Math.Clamp(1.8f / Math.Max(1f, velocidade), .045f, .095f);
 
         internal static float Transferencia(float eixo, float aceleracao, float rolagem) =>
-            Math.Clamp(eixo * aceleracao * .0024f * rolagem, -.074f, .074f);
+            Math.Clamp(eixo * aceleracao * .0029f * rolagem, -.074f, .074f);
 
         internal static float Arfagem(float diferenca, float aceleracao) =>
-            Math.Clamp(diferenca * 10f - aceleracao * .08f, -8f, 8f);
+            Math.Clamp(diferenca * 11.5f - aceleracao * .10f, -9.2f, 9.2f);
     }
 }

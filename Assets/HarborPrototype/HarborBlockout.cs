@@ -267,6 +267,15 @@ namespace CostaLivre
                             yield return requests[i, j];
                     maps[nome] = (requests[i, 0]?.asset as Texture2D, requests[i, 1]?.asset as Texture2D,
                         requests[i, 2]?.asset as Texture2D);
+                    if ((maps[nome].Color == null || maps[nome].Normal == null || maps[nome].Response == null)
+                        && CostaPbrProcedural.Suporta(nome))
+                    {
+                        var pbr = CostaPbrProcedural.Gerar(nome);
+                        var atual = maps[nome];
+                        maps[nome] = (atual.Color != null ? atual.Color : pbr.Color,
+                            atual.Normal != null ? atual.Normal : pbr.Normal,
+                            atual.Response != null ? atual.Response : pbr.Response);
+                    }
                 }
                 // Mesmo com cache quente, distribuir a primeira montagem do porto.
                 if (leve && inicio + lote < names.Length)
@@ -833,6 +842,7 @@ namespace CostaLivre
             Object.Destroy(muralMaterial);
             Object.Destroy(muralTexture);
             streetLights?.Release();
+            CostaPbrProcedural.Liberar();
             // Unity já pode ter invalidado o material durante a troca de cena.
             // A inscrição no evento estático, porém, continua viva até removê-la.
             Font.textureRebuilt -= RefreshSignAtlas;
@@ -2029,9 +2039,18 @@ namespace CostaLivre
                 surface is "ConcretoExposto" or "AreiaExposta" ? "Concrete" : surface == "CaisMadeiraExposta" ? "CaisMadeira" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
-                textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
-                    Resources.Load<Texture2D>($"Harbor/{textureSet}Normal"),
-                    CarregarResposta(textureSet) ? Resources.Load<Texture2D>($"Harbor/{textureSet}Response") : null);
+                var cor = Resources.Load<Texture2D>($"Harbor/{textureSet}Color");
+                var norm = Resources.Load<Texture2D>($"Harbor/{textureSet}Normal");
+                var resp = CarregarResposta(textureSet) ? Resources.Load<Texture2D>($"Harbor/{textureSet}Response") : null;
+                // Texturas PBR procedurais (asfalto gasto/trincado, tijolo com argamassa e concreto com sujeira).
+                if ((cor == null || norm == null || resp == null) && CostaPbrProcedural.Suporta(textureSet))
+                {
+                    var pbr = CostaPbrProcedural.Gerar(textureSet);
+                    if (cor == null) cor = pbr.Color;
+                    if (norm == null) norm = pbr.Normal;
+                    if (resp == null) resp = pbr.Response;
+                }
+                textures = (cor, norm, resp);
                 maps.Add(textureSet, textures);
             }
             // A areia usa somente o microrelevo do concreto que já está em
@@ -2362,11 +2381,11 @@ namespace CostaLivre
                 bool hdrp = CostaHdrpRayTracing.HdrpAtivo;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => hdrp ? .95f : .92f,
-                    Finish.Paint => hdrp ? .86f : .74f,
-                    Finish.Metal => hdrp ? .68f : .46f,
+                    Finish.Glass => hdrp ? .95f : .96f,
+                    Finish.Paint => hdrp ? .86f : .88f,
+                    Finish.Metal => .68f,
                     Finish.Rubber => .095f, Finish.Tecido => .16f, Finish.Jeans => .10f, Finish.Couro => .36f,
-                    Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
+                    Finish.VidroTransparente => .84f, Finish.VidroPredio => .95f, _ => .25f
                 };
                 material.SetFloat("_Smoothness", smoothness);
                 if (hdrp && finish == Finish.Paint && material.HasProperty("_CoatMask"))
@@ -2375,7 +2394,7 @@ namespace CostaLivre
                     material.EnableKeyword("_MATERIAL_FEATURE_CLEAR_COAT");
                 }
                 // Paint is a dielectric coating; its smoother outer surface still reflects the sky.
-                material.SetFloat("_Metallic", finish == Finish.Metal ? .93f : finish == Finish.Paint ? .10f : 0f);
+                material.SetFloat("_Metallic", finish == Finish.Metal ? .93f : finish == Finish.Paint ? .24f : 0f);
                 if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber or Finish.Jeans or Finish.Couro)
                 {
                     detailTemplate = ModeloUltra();
@@ -2386,7 +2405,7 @@ namespace CostaLivre
                             Finish.Jeans => new Vector2(8f, 13f), Finish.Couro => new Vector2(4f, 4f),
                             Finish.Paint or Finish.Tecido => Vector2.one * 6f, _ => Vector2.one * 2f };
                         float detailBump = finish switch {
-                            Finish.Paint => .085f, Finish.Metal => .17f, Finish.Tecido => .29f,
+                            Finish.Paint => hdrp ? .085f : .045f, Finish.Metal => .17f, Finish.Tecido => .29f,
                             Finish.Jeans => .36f, Finish.Couro => .16f, _ => .23f };
                         DefinirNormal(material, detailNormal, detailBump);
                         if (material.HasProperty("_BaseColorMap")) material.SetTextureScale("_BaseColorMap", detailScale);

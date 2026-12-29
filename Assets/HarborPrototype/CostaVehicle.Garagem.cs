@@ -5,10 +5,13 @@ namespace CostaLivre
     {
         internal const int ArraiaIndex = 16, LegacyGarageSize = 16,
             VentoIndex = 17, DunaIndex = 18, SambaIndex = 19, FuriaIndex = 20, CorvoIndex = 21, FalcaoIndex = 22,
-            LinceIndex = 23, BrasaIndex = 24, VilaIndex = 25, SerraIndex = 26, FlechaIndex = 27, GarageSize = 28;
+            LinceIndex = 23, BrasaIndex = 24, VilaIndex = 25, SerraIndex = 26, FlechaIndex = 27,
+            ScooterIndex = 28, CrossIndex = 29, SuperbikeIndex = 30, PicapeIndex = 31, ConversivelIndex = 32, MuscleIndex = 33,
+            GarageSize = 34;
 
-        internal const int NetworkGarageSize = GarageSize;
-        private const int PreviousNetworkGarageSize = 17, PreviousLocalGarageSize = 20;
+        // Mantém o protocolo de rede inalterado (0..27); slots 28..33 são veículos locais solo.
+        internal const int NetworkGarageSize = 28;
+        private const int PreviousNetworkGarageSize = 17, PreviousLocalGarageSize = 20, PreviousGarageSize28 = 28;
 
         // 0–27 continuam no livro; 28–37 são fluxo online (28 no solo
         // é o carro da prisão). Os três veículos de serviço vêm depois.
@@ -37,7 +40,7 @@ namespace CostaLivre
             };
 
         internal static bool ValidGarageSize(int count) =>
-            count is LegacyGarageSize or PreviousNetworkGarageSize or PreviousLocalGarageSize or GarageSize;
+            count is LegacyGarageSize or PreviousNetworkGarageSize or PreviousLocalGarageSize or PreviousGarageSize28 or GarageSize;
 
         internal static void ExpandGarage(ref long[] mods)
         {

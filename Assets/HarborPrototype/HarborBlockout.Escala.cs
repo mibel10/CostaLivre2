@@ -131,20 +131,20 @@ namespace CostaLivre
                 // Interiores usam as superfícies existentes, não esta classificação.
                 float absorcao = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.04f, .62f, chuva));
                 float filmeConcreto = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.36f, .98f, chuva));
-                return (Color.Lerp(tinta, tinta * new Color(.67f, .73f, .75f, 1f), absorcao),
-                    Mathf.Lerp(.22f, android ? .55f : .72f, filmeConcreto) * (mascara ? 1f : .82f),
-                    Mathf.Lerp(detalhe ? .82f : .64f, .43f, filmeConcreto));
+                return (Color.Lerp(tinta, tinta * (android ? new Color(.67f, .73f, .75f, 1f) : new Color(.61f, .68f, .73f, 1f)), absorcao),
+                    Mathf.Lerp(.22f, android ? .55f : .78f, filmeConcreto) * (mascara ? 1f : .82f),
+                    Mathf.Lerp(detalhe ? .82f : .64f, .40f, filmeConcreto));
             }
             if (piso == Piso.Passeio)
                 return CostaLuzDetalhe.FilmeDoPasseio(tinta, chuva, mascara, detalhe);
             if (piso == Piso.Faixa)
                 return CostaLuzDetalhe.FilmeDaTintaViaria(tinta, chuva, mascara, detalhe, android);
-            Color agua = android ? new Color(.72f, .75f, .77f, 1) : new Color(.66f, .71f, .75f, 1);
+            Color agua = android ? new Color(.72f, .75f, .77f, 1) : new Color(.59f, .65f, .72f, 1);
             float filme = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.24f, .92f, chuva));
             float saturacao = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.02f, .69f, chuva));
             return (Color.Lerp(tinta, tinta * agua, saturacao),
-                Mathf.Lerp(.28f, android ? .67f : .96f, filme) * (mascara ? 1f : .70f),
-                Mathf.Lerp(detalhe ? .82f : android ? .46f : .65f, .36f, chuva));
+                Mathf.Lerp(.28f, android ? .67f : .98f, filme) * (mascara ? 1f : .70f),
+                Mathf.Lerp(detalhe ? .82f : android ? .46f : .65f, .33f, chuva));
         }
 
         internal static Vector3 Fase(Vector3 centro, Vector2 modulo)

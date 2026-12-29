@@ -28,6 +28,8 @@ namespace CostaLivre
             { 0, 0xe8ebeb, 0x12151b, 0xda4538, 0xefb630, 0x167dd8, 0x159b82, 0x7e50ad };
         private bool workshopBank = true;
         private bool mostrarInstaladoNaOficina, zoomDaOficina, ultimoZoomDaOficina;
+        private CostaBuildExtras.SetupProfile selectedSetup;
+        private float workshopRevUntil, workshopRevCooldown;
         private int quadroDaOficina = -2;
         private float cameraOrbit;
         private float lastWorkshopHeading = float.NaN;
@@ -66,6 +68,8 @@ namespace CostaLivre
             workshopCategory = 0;
             selectedPart = Part.Color;
             selectedValue = CostaBuildTuning.Option(car.Build,selectedPart);
+            selectedSetup = car.Setup;
+            workshopRevUntil = workshopRevCooldown = 0f;
             workshopModel = new CostaVehicle(harbor, transform, PreviewSite, 0, car.OriginalPaint,
                 style: car.VisualStyle, preview: true, entregaOrla: car.TemAcabamentoDaOrla);
             PrepararImagemDaOficina();
@@ -131,12 +135,25 @@ namespace CostaLivre
                 }
                 proximaRecuperacaoDaOficina = 0f;
             }
-            bool redraw = recuperarImagem || lastWorkshopHeading != cameraOrbit ||
+            bool revAtivo = Time.unscaledTime < workshopRevUntil && !menu.ReduzirMovimento;
+            bool redraw = recuperarImagem || revAtivo || lastWorkshopHeading != cameraOrbit ||
                 lastWorkshopPart != selectedPart || lastWorkshopBuild != build || ultimoZoomDaOficina != zoomDaOficina;
             if (redraw) quadroDaOficina = Time.frameCount;
             workshopCamera.enabled = redraw || Time.frameCount <= quadroDaOficina + 1;
             if (!redraw)
                 return;
+            if (workshopModel?.Root != null)
+            {
+                if (revAtivo)
+                {
+                    float restante = Mathf.Clamp01((workshopRevUntil - Time.unscaledTime) / 0.45f);
+                    float pulso = Mathf.Sin(Time.unscaledTime * 52f) * 1.15f * restante;
+                    float empinar = -1.6f * Mathf.Sin(restante * Mathf.PI);
+                    workshopModel.Root.localRotation = Quaternion.Euler(empinar, 0f, pulso);
+                }
+                else
+                    workshopModel.Root.localRotation = Quaternion.identity;
+            }
             bool styleChanged = float.IsNaN(lastWorkshopHeading) || lastWorkshopBuild != build;
             lastWorkshopHeading = cameraOrbit;
             lastWorkshopPart = selectedPart;
@@ -286,20 +303,27 @@ namespace CostaLivre
             DrawServiceFrame(L("COASTAL MOTOR WORKS", "OFICINA COSTEIRA"), CostaInterfaceNativa.AlturaDaOficina);
             if (overlay != FieldOverlay.Workshop) { EndServiceFrame(); return; }
             bool enabled = GUI.enabled;
-            for (int i = 0; i < workshopParts.Length; i++)
+            for (int i = 0; i < 4; i++)
             {
-                string name = i == 0 ? L("Style", "Visual") : i == 1 ? L("Performance", "Mecânica") : L("Details", "Detalhes");
-                if (CostaUi.Button(new Rect(14 + i * 198, 50, 192, 34),
+                string name = i == 0 ? L("Style", "Visual") : i == 1 ? L("Performance", "Mecânica")
+                    : i == 2 ? L("Details", "Detalhes") : L("Service & Setup", "Revisão & Setup");
+                if (CostaUi.Button(new Rect(14 + i * 148, 50, 142, 34),
                     (workshopCategory == i ? "● " : "") + name, serviceButton, focusId: 0x3D2000 + i)
                     && workshopCategory != i)
                 {
                     workshopCategory = i;
-                    foreach (Part item in workshopParts[i])
-                        if (CostaBuildTuning.Allowed(item, 0, vehicle.IsBike))
-                        {
-                            SelecionarPecaOficina(vehicle, item);
-                            break;
-                        }
+                    CancelarConfirmacaoCompra();
+                    if (i == 3)
+                        selectedSetup = vehicle.Setup;
+                    else
+                    {
+                        foreach (Part item in workshopParts[i])
+                            if (CostaBuildTuning.Allowed(item, 0, vehicle.IsBike))
+                            {
+                                SelecionarPecaOficina(vehicle, item);
+                                break;
+                            }
+                    }
                 }
             }
             if (workshopImage != null)
@@ -313,67 +337,80 @@ namespace CostaLivre
                     zoomDaOficina = !zoomDaOficina;
                     UpdateWorkshopCamera();
                 }
-                long atual = vehicle.Build;
-                long previa = CostaBuildTuning.Change(atual, selectedPart, selectedValue);
-                if (PodeCompararVisualDaOficina(atual, previa) &&
-                    CostaUi.Button(new Rect(443, 242, 153, 31), MostraInstaladoNaOficina(atual, previa)
-                        ? L("Show preview", "Ver prévia") : L("Show installed", "Ver instalado"),
-                        serviceButton, focusId: 0x3D2203))
-                    AlternarVisualDaOficina(atual, previa);
+                if (CostaUi.Button(new Rect(476, 93, 120, 31), L("Rev engine", "Acelerar"),
+                    serviceButton, focusId: 0x3D2205))
+                    AcelerarPreviaOficina(vehicle);
+                if (workshopCategory < 3)
+                {
+                    long atual = vehicle.Build;
+                    long previa = CostaBuildTuning.Change(atual, selectedPart, selectedValue);
+                    if (PodeCompararVisualDaOficina(atual, previa) &&
+                        CostaUi.Button(new Rect(443, 242, 153, 31), MostraInstaladoNaOficina(atual, previa)
+                            ? L("Show preview", "Ver prévia") : L("Show installed", "Ver instalado"),
+                            serviceButton, focusId: 0x3D2203))
+                        AlternarVisualDaOficina(atual, previa);
+                }
             }
-            int linha = 0;
-            foreach (Part part in workshopParts[workshopCategory])
+            if (workshopCategory == 3)
             {
-                if (!CostaBuildTuning.Allowed(part, 0, vehicle.IsBike)) continue;
-                int instalada = CostaBuildTuning.Option(vehicle.Build, part);
-                string rotulo = (part == selectedPart ? "● " : "") + WorkshopLabel(part)
-                    + (instalada > 0 ? "  ✓" : "");
-                if (CostaUi.Button(new Rect(14, 91 + linha++ * 31, 187, 29), rotulo, serviceButton,
-                    focusId: 0x3D2100 + (int)part) && part != selectedPart)
-                    SelecionarPecaOficina(vehicle, part);
+                DrawWorkshopServiceTab(vehicle, enabled);
             }
-            bool imagemInstalada = workshopImage != null && MostraInstaladoNaOficina(vehicle.Build,
-                CostaBuildTuning.Change(vehicle.Build, selectedPart, selectedValue));
-            GUI.Label(new Rect(215, 278, 385, 24), WorkshopLabel(selectedPart) + " · " +
-                (imagemInstalada ? L("Installed view", "Visual instalado") : VariantName()));
-            if (selectedPart == Part.Color)
-                DrawWorkshopColors(vehicle.OriginalPaint);
             else
             {
-                int count = CostaBuildTuning.MaxOption(selectedPart) + 1;
-                if (CostaUi.Button(new Rect(215, 307, 68, 34), "‹", serviceButton, focusId: 0x3D2201))
-                    SelecionarVarianteOficina((selectedValue + count - 1) % count);
-                if (CostaUi.Button(new Rect(532, 307, 68, 34), "›", serviceButton, focusId: 0x3D2202))
-                    SelecionarVarianteOficina((selectedValue + 1) % count);
-                GUI.Label(new Rect(292, 307, 232, 34), WorkshopHint(selectedPart), serviceButton);
-            }
+                int linha = 0;
+                foreach (Part part in workshopParts[workshopCategory])
+                {
+                    if (!CostaBuildTuning.Allowed(part, 0, vehicle.IsBike)) continue;
+                    int instalada = CostaBuildTuning.Option(vehicle.Build, part);
+                    string rotulo = (part == selectedPart ? "● " : "") + WorkshopLabel(part)
+                        + (instalada > 0 ? "  ✓" : "");
+                    if (CostaUi.Button(new Rect(14, 91 + linha++ * 31, 187, 29), rotulo, serviceButton,
+                        focusId: 0x3D2100 + (int)part) && part != selectedPart)
+                        SelecionarPecaOficina(vehicle, part);
+                }
+                bool imagemInstalada = workshopImage != null && MostraInstaladoNaOficina(vehicle.Build,
+                    CostaBuildTuning.Change(vehicle.Build, selectedPart, selectedValue));
+                GUI.Label(new Rect(215, 278, 385, 24), WorkshopLabel(selectedPart) + " · " +
+                    (imagemInstalada ? L("Installed view", "Visual instalado") : VariantName()));
+                if (selectedPart == Part.Color)
+                    DrawWorkshopColors(vehicle.OriginalPaint);
+                else
+                {
+                    int count = CostaBuildTuning.MaxOption(selectedPart) + 1;
+                    if (CostaUi.Button(new Rect(215, 307, 68, 34), "‹", serviceButton, focusId: 0x3D2201))
+                        SelecionarVarianteOficina((selectedValue + count - 1) % count);
+                    if (CostaUi.Button(new Rect(532, 307, 68, 34), "›", serviceButton, focusId: 0x3D2202))
+                        SelecionarVarianteOficina((selectedValue + 1) % count);
+                    GUI.Label(new Rect(292, 307, 232, 34), WorkshopHint(selectedPart), serviceButton);
+                }
 
-            long old = vehicle.Build;
-            long next = CostaBuildTuning.Change(old, selectedPart, selectedValue);
-            if (selectedPart == Part.Color)
-                GUI.Label(new Rect(215, 379, 385, 23), L("Stock paint is always available.", "A pintura de fábrica sempre está disponível."));
-            else
-                MostrarComparacaoOficina(vehicle, old, next);
+                long old = vehicle.Build;
+                long next = CostaBuildTuning.Change(old, selectedPart, selectedValue);
+                if (selectedPart == Part.Color)
+                    GUI.Label(new Rect(215, 379, 385, 23), L("Stock paint is always available.", "A pintura de fábrica sempre está disponível."));
+                else
+                    MostrarComparacaoOficina(vehicle, old, next, vehicle.Setup, vehicle.Setup, 345f);
 
-            if (CostaUi.Button(new Rect(14, 409, 149, 34), workshopBank ? L("Bank account", "Conta bancária") :
-                L("Cash", "Dinheiro"), serviceButton, focusId: 0x3D2300))
-            {
-                workshopBank = !workshopBank;
-                CancelarConfirmacaoCompra();
+                if (CostaUi.Button(new Rect(14, 409, 149, 34), workshopBank ? L("Bank account", "Conta bancária") :
+                    L("Cash", "Dinheiro"), serviceButton, focusId: 0x3D2300))
+                {
+                    workshopBank = !workshopBank;
+                    CancelarConfirmacaoCompra();
+                }
+                int preco = PrecoDaOficina(selectedPart, selectedValue);
+                bool liberada = session.Online || CostaSession.CanTune(old, selectedPart, selectedValue, jobs.Account);
+                bool verInstalado = MostraInstaladoNaOficina(old, next);
+                bool confirmar = CompraAguardando(CompraImportante.Oficina, workshopCar, next, workshopBank, preco);
+                GUI.enabled = enabled && old != next && liberada && !verInstalado;
+                string acao = old == next ? L("Installed", "Instalado") : verInstalado ? L("Viewing installed", "Vendo instalado") : !liberada ? L("Previous tier first", "Instale o nível anterior") :
+                    (confirmar ? L("Confirm", "Confirmar") : L("Buy", "Comprar")) + $"  ${preco:N0}";
+                if (CostaUi.Button(new Rect(171, 409, 190, 34), acao, serviceButton, focusId: 0x3D2301)
+                    && ConfirmarCompraImportante(CompraImportante.Oficina, workshopCar, next, workshopBank, preco))
+                    BuyWorkshop(vehicle, old, next, preco);
+                GUI.enabled = enabled;
+                string aviso = string.IsNullOrEmpty(workshopMessage) && session.Online ? session.CurrentNotice : workshopMessage;
+                GUI.Label(new Rect(370, 405, 231, 41), aviso ?? "", serviceButton);
             }
-            int preco = PrecoDaOficina(selectedPart, selectedValue);
-            bool liberada = session.Online || CostaSession.CanTune(old, selectedPart, selectedValue, jobs.Account);
-            bool verInstalado = MostraInstaladoNaOficina(old, next);
-            bool confirmar = CompraAguardando(CompraImportante.Oficina, workshopCar, next, workshopBank, preco);
-            GUI.enabled = enabled && old != next && liberada && !verInstalado;
-            string acao = old == next ? L("Installed", "Instalado") : verInstalado ? L("Viewing installed", "Vendo instalado") : !liberada ? L("Previous tier first", "Instale o nível anterior") :
-                (confirmar ? L("Confirm", "Confirmar") : L("Buy", "Comprar")) + $"  ${preco:N0}";
-            if (CostaUi.Button(new Rect(171, 409, 190, 34), acao, serviceButton, focusId: 0x3D2301)
-                && ConfirmarCompraImportante(CompraImportante.Oficina, workshopCar, next, workshopBank, preco))
-                BuyWorkshop(vehicle, old, next, preco);
-            GUI.enabled = enabled;
-            string aviso = string.IsNullOrEmpty(workshopMessage) && session.Online ? session.CurrentNotice : workshopMessage;
-            GUI.Label(new Rect(370, 405, 231, 41), aviso ?? "", serviceButton);
 
             int extras = vehicle.ExtrasMask;
             int armorAtual = CostaBuildExtras.GetArmor(extras);
@@ -414,10 +451,217 @@ namespace CostaLivre
 
         private readonly string[] textosDaComparacaoOficina = new string[4];
         private readonly int[] sentidoDaComparacaoOficina = new int[4];
+        private readonly float[] barraAntesOficina = new float[4];
+        private readonly float[] barraDepoisOficina = new float[4];
         private readonly int[] fonteDaComparacaoOficina = new int[4];
         private readonly GUIContent medidaDaComparacaoOficina = new();
-        private (CostaVehicle veiculo, long atual, long previa, bool pt) chaveDaComparacaoOficina;
+        private (CostaVehicle veiculo, long atual, long previa, CostaBuildExtras.SetupProfile setupAtual,
+            CostaBuildExtras.SetupProfile setupPrevio, bool pt) chaveDaComparacaoOficina;
         private GUIStyle textoComparacaoOficina;
+
+        private bool CondicaoDisponivelNaOficina =>
+            workshopCar >= 0 && (session.Online ? session.TemCondicaoVeicular
+                : CostaPostosVeiculares.Civil(workshopCar) && jobs?.Account != null);
+
+        private CostaCondicaoVeicular.Estado CondicaoNaOficina() =>
+            !CondicaoDisponivelNaOficina ? default
+                : session.Online ? session.CondicaoDoPiloto : CostaLedger.EstadoDaFrota(jobs.Account, workshopCar);
+
+        private void AcelerarPreviaOficina(CostaVehicle vehicle)
+        {
+            float agora = Time.unscaledTime;
+            if (agora < workshopRevCooldown || vehicle == null || effects == null) return;
+            workshopRevCooldown = agora + 0.65f;
+            workshopRevUntil = agora + 0.45f;
+            long previa = workshopCategory < 3
+                ? CostaBuildTuning.Change(vehicle.Build, selectedPart, selectedValue)
+                : vehicle.Build;
+            int escape = CostaBuildTuning.Option(previa, Part.Exhaust);
+            int turbo = CostaBuildTuning.Option(previa, Part.Engine);
+            var timbre = CostaSomDeConducao.Perfil(vehicle.VisualStyle);
+            var afinacao = CostaSomDeConducao.PerfilDoEscape(escape);
+            float pitch = Mathf.Clamp((timbre.Base + timbre.Faixa * 0.65f) * afinacao.Tom + 0.35f, 0.72f, 1.55f);
+            effects.PlayWithPitch(vehicle.IsBike ? CostaEffects.Cue.BikeEngine : CostaEffects.Cue.CarEngine, 0.34f, pitch);
+            if (turbo > 0)
+                effects.PlayWithPitch(CostaEffects.Cue.ValvulaTurbo, 0.24f, 0.98f + turbo * 0.06f);
+            quadroDaOficina = Time.frameCount;
+        }
+
+        private static string NomeDoSetup(CostaBuildExtras.SetupProfile setup) => setup switch
+        {
+            CostaBuildExtras.SetupProfile.Drift => "Drift",
+            CostaBuildExtras.SetupProfile.Arrancada => L("Drag", "Arrancada"),
+            _ => L("Street", "Rua")
+        };
+
+        private static string DicaDoSetup(CostaBuildExtras.SetupProfile setup, bool isBike) => setup switch
+        {
+            CostaBuildExtras.SetupProfile.Drift => isBike
+                ? L("Unavailable on bikes.", "Indisponível para motos.")
+                : L("Looser rear grip, quick steering, easy slides.", "Traseira mais solta, direção rápida e drift fácil."),
+            CostaBuildExtras.SetupProfile.Arrancada =>
+                L("Stronger launch traction; heavier brake and cornering.", "Saída mais forte e tração; freio e curva mais pesados."),
+            _ => L("Balanced factory calibration. Free to restore.", "Calibragem equilibrada de fábrica. Grátis para voltar.")
+        };
+
+        private void DrawWorkshopServiceTab(CostaVehicle vehicle, bool enabled)
+        {
+            var atualSetup = vehicle.Setup;
+            if (!CostaBuildExtras.SetupAllowed(selectedSetup, vehicle.IsBike))
+                selectedSetup = CostaBuildExtras.SetupProfile.Rua;
+
+            GUI.Label(new Rect(14, 91, 187, 22), L("Setup profile", "Perfil de setup"));
+            for (int i = 0; i < 3; i++)
+            {
+                var perfil = (CostaBuildExtras.SetupProfile)i;
+                bool permitido = CostaBuildExtras.SetupAllowed(perfil, vehicle.IsBike);
+                GUI.enabled = enabled && permitido;
+                string rotulo = (selectedSetup == perfil ? "● " : "") + NomeDoSetup(perfil)
+                    + (atualSetup == perfil ? "  ✓" : !permitido ? L("  (Car)", "  (Carro)") : "");
+                if (CostaUi.Button(new Rect(14, 115 + i * 35, 187, 32), rotulo, serviceButton,
+                    focusId: 0x3D2500 + i) && selectedSetup != perfil)
+                {
+                    selectedSetup = perfil;
+                    CancelarConfirmacaoCompra();
+                }
+            }
+            GUI.enabled = enabled;
+            GUI.Label(new Rect(14, 224, 187, 66), DicaDoSetup(selectedSetup, vehicle.IsBike), serviceButton);
+
+            int precoSetup = CostaBuildExtras.PriceSetup(atualSetup, selectedSetup);
+            bool setupPermitido = CostaBuildExtras.SetupAllowed(selectedSetup, vehicle.IsBike);
+            GUI.enabled = enabled && setupPermitido && selectedSetup != atualSetup;
+            string textoSetup = selectedSetup == atualSetup ? L("Active setup", "Setup ativo")
+                : precoSetup == 0 ? L("Apply Street · Free", "Voltar p/ Rua · Grátis")
+                : $"{L("Apply", "Aplicar")} {NomeDoSetup(selectedSetup)}  ${precoSetup:N0}";
+            if (CostaUi.Button(new Rect(14, 298, 187, 34), textoSetup, serviceButton, focusId: 0x3D2510))
+                ApplyWorkshopSetup(vehicle, selectedSetup, precoSetup);
+            GUI.enabled = enabled;
+
+            bool bodyDamaged = vehicle.Damage != Vector2.zero;
+            bool tiresBroken = vehicle.TireMask != 0;
+            bool glassBroken = vehicle.GlassMask != 0;
+            bool avariado = bodyDamaged || tiresBroken || glassBroken;
+            bool temCondicao = CondicaoDisponivelNaOficina;
+            var condicao = CondicaoNaOficina();
+            int tanque = temCondicao ? Mathf.RoundToInt(condicao.Combustivel * 100f) : 100;
+            int desgaste = temCondicao ? Mathf.RoundToInt(condicao.desgaste * 100f) : 0;
+            string statusLataria = avariado ? L("Damaged", "Avariado") : "OK";
+            string diag = temCondicao
+                ? L($"Body: {statusLataria} · Wear {desgaste}% · Fuel {tanque}%",
+                    $"Lataria: {statusLataria} · Desg. {desgaste}% · Tanque {tanque}%")
+                : L($"Body: {statusLataria} · No fuel/wear tracking",
+                    $"Lataria: {statusLataria} · Sem consumo neste modelo");
+            if (!session.Online && temCondicao && jobs?.Account != null && PossuiNaColecao(jobs.Account.OwnedVehiclesMask, workshopCar))
+            {
+                int odo = CostaCondicaoVeicular.MetrosNoMostrador(condicao.odometroMetros);
+                diag += odo < 1000 ? $" · {odo} m" : $" · {odo / 1000d:0.0} km";
+            }
+            GUI.Label(new Rect(215, 278, 385, 22), diag);
+
+            MostrarComparacaoOficina(vehicle, vehicle.Build, vehicle.Build, atualSetup, selectedSetup, 302f);
+
+            bool descHacker = !session.Online && crewSystem != null && crewSystem.TemHackerAtivo;
+            int precoReparo = CostaBuildExtras.PriceCleanRepair(bodyDamaged, tiresBroken, glassBroken, descHacker);
+            int precoRevisao = temCondicao ? condicao.Preco(manutencao: true) : 0;
+            int precoTanque = temCondicao ? condicao.Preco(manutencao: false) : 0;
+            int precoTotal = precoReparo + precoRevisao + precoTanque;
+
+            GUI.enabled = enabled && precoReparo > 0;
+            if (CostaUi.Button(new Rect(215, 368, 125, 32),
+                precoReparo > 0 ? $"{L("Repair", "Reparar")} ${precoReparo}" : L("Body OK", "Lataria OK"),
+                serviceButton, focusId: 0x3D2520))
+                ExecutarServicoOficina(vehicle, 2, precoReparo, precoRevisao, precoTanque);
+
+            GUI.enabled = enabled && precoRevisao > 0;
+            if (CostaUi.Button(new Rect(345, 368, 125, 32),
+                precoRevisao > 0 ? $"{L("Service", "Revisão")} ${precoRevisao}" : L("Wear OK", "Desg. OK"),
+                serviceButton, focusId: 0x3D2521))
+                ExecutarServicoOficina(vehicle, 1, precoReparo, precoRevisao, precoTanque);
+
+            GUI.enabled = enabled && precoTanque > 0;
+            if (CostaUi.Button(new Rect(475, 368, 125, 32),
+                precoTanque > 0 ? $"{L("Refuel", "Tanque")} ${precoTanque}" : L("Tank 100%", "Tanque 100%"),
+                serviceButton, focusId: 0x3D2522))
+                ExecutarServicoOficina(vehicle, 0, precoReparo, precoRevisao, precoTanque);
+
+            GUI.enabled = enabled;
+            if (CostaUi.Button(new Rect(14, 409, 149, 34), workshopBank ? L("Bank account", "Conta bancária") :
+                L("Cash", "Dinheiro"), serviceButton, focusId: 0x3D2300))
+            {
+                workshopBank = !workshopBank;
+                CancelarConfirmacaoCompra();
+            }
+
+            GUI.enabled = enabled && precoTotal > 0;
+            string totalTxt = precoTotal > 0
+                ? $"{L("Full service", "Revisão Total")}  ${precoTotal:N0}"
+                : L("All 100%", "Tudo 100%");
+            if (CostaUi.Button(new Rect(171, 409, 190, 34), totalTxt, serviceButton, focusId: 0x3D2523))
+                ExecutarServicoOficina(vehicle, 3, precoReparo, precoRevisao, precoTanque);
+            GUI.enabled = enabled;
+            string aviso = string.IsNullOrEmpty(workshopMessage) && session.Online ? session.CurrentNotice : workshopMessage;
+            GUI.Label(new Rect(370, 405, 231, 41), aviso ?? "", serviceButton);
+        }
+
+        private void ApplyWorkshopSetup(CostaVehicle v, CostaBuildExtras.SetupProfile perfil, int preco)
+        {
+            if (!CanOpenWorkshop() || car != v || !CostaBuildExtras.SetupAllowed(perfil, v.IsBike)) return;
+            if (perfil == v.Setup) return;
+            int nextExtras = CostaBuildExtras.SetSetup(v.ExtrasMask, perfil);
+            if (session.Online)
+            {
+                session.WorkshopExtraRequest(workshopCar, nextExtras, preco, workshopBank);
+                return;
+            }
+            if (jobs.Ledger.ApplyExtraWorkshop(jobs.Account, workshopCar, nextExtras, preco, workshopBank))
+            {
+                v.ApplyExtras(nextExtras);
+                effects.Play(CostaEffects.Cue.Purchase, .28f);
+                workshopMessage = preco == 0
+                    ? L("Setup reset to Street.", "Setup restaurado para Rua.")
+                    : L($"Setup set to {NomeDoSetup(perfil)}.", $"Setup calibrado: {NomeDoSetup(perfil)}.");
+            }
+            else
+                workshopMessage = L("Insufficient funds", "Saldo insuficiente");
+        }
+
+        private void ExecutarServicoOficina(CostaVehicle v, int modo, int precoReparo, int precoRevisao, int precoTanque)
+        {
+            if (!CanOpenWorkshop() || car != v) return;
+            if (session.Online)
+            {
+                session.PedirServicoOficina(modo, workshopBank);
+                return;
+            }
+            var estado = CondicaoNaOficina();
+            bool incAbastecer = modo is 0 or 3;
+            bool incRevisao = modo is 1 or 3;
+            int custoReparo = modo is 2 or 3 ? precoReparo : 0;
+            int custoPrevisto = (incAbastecer ? precoTanque : 0) + (incRevisao ? precoRevisao : 0) + custoReparo;
+            if (custoPrevisto <= 0) return;
+            int indicePersistente = CostaPostosVeiculares.Civil(workshopCar) ? workshopCar : -1;
+            if (jobs.Ledger.ComprarPacoteOficina(jobs.Account, indicePersistente, estado,
+                    incAbastecer, incRevisao, custoReparo, workshopBank, 0, out _))
+            {
+                if (custoReparo > 0)
+                {
+                    v.SetDamage(Vector2.zero);
+                    v.ResetCombat();
+                    v.LavarPintura();
+                }
+                effects.Play(CostaEffects.Cue.Purchase, .30f);
+                workshopMessage = modo switch
+                {
+                    0 => L("Tank refilled!", "Tanque completo!"),
+                    1 => L("Engine wear serviced!", "Desgaste revisado!"),
+                    2 => L("Repaired (paint & plate kept)!", "Reparado mantendo cor e placa!"),
+                    _ => L("Full service complete!", "Revisão total concluída!")
+                };
+            }
+            else
+                workshopMessage = L("Insufficient funds", "Saldo insuficiente");
+        }
 
         private static (int Antes, int Depois, int Sentido) CompararMedidaOficina(float antes, float depois, bool inteiro)
         {
@@ -429,55 +673,80 @@ namespace CostaLivre
             return (a, b, b.CompareTo(a));
         }
 
-        private void MostrarComparacaoOficina(CostaVehicle veiculo, long atual, long previa)
+        private void MostrarComparacaoOficina(CostaVehicle veiculo, long atual, long previa,
+            CostaBuildExtras.SetupProfile setupAtual, CostaBuildExtras.SetupProfile setupPrevio, float topoY)
         {
             if (Event.current.type != EventType.Repaint) return;
             textoComparacaoOficina ??= new GUIStyle(serviceButton)
             {
                 alignment = TextAnchor.MiddleLeft, wordWrap = false, padding = new RectOffset(1, 1, 0, 0)
             };
-            int fontePadrao = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 14 : 13;
-            var chave = (veiculo, atual, previa, Portuguese);
+            int fontePadrao = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 12 : 11;
+            var chave = (veiculo, atual, previa, setupAtual, setupPrevio, Portuguese);
             if (chaveDaComparacaoOficina != chave)
             {
                 chaveDaComparacaoOficina = chave;
-                var antes = veiculo.WorkshopPerformance(atual);
-                var depois = atual == previa ? antes : veiculo.WorkshopPerformance(previa);
-                Guardar(0, L("Speed", "Velocidade"), antes.Kmh, depois.Kmh, "km/h", inteiro: true);
-                Guardar(1, L("Launch", "Arranque"), antes.Accel, depois.Accel, "m/s²");
-                Guardar(2, L("Brake", "Freio"), antes.Brake, depois.Brake, "m/s²");
-                Guardar(3, L("Corner", "Curva"), antes.Corner, depois.Corner, "m/s²");
+                var antes = veiculo.WorkshopPerformance(atual, setupAtual);
+                var depois = atual == previa && setupAtual == setupPrevio ? antes : veiculo.WorkshopPerformance(previa, setupPrevio);
+                Guardar(0, L("Top", "Vel."), antes.Kmh, depois.Kmh, "km/h", 240f, inteiro: true);
+                Guardar(1, L("Launch", "Arr."), antes.Accel, depois.Accel, "m/s²", 32f);
+                Guardar(2, L("Brake", "Freio"), antes.Brake, depois.Brake, "m/s²", 36f);
+                Guardar(3, L("Corner", "Curva"), antes.Corner, depois.Corner, "m/s²", 18f);
             }
 
             bool contraste = CostaTvSettings.ContrasteNaTv;
-            textoComparacaoOficina.fontSize = 12;
-            textoComparacaoOficina.normal.textColor = contraste ? Color.white : HarborHud.Muted;
-            GUI.Label(new Rect(215, 346, 385, 18),
-                L("Current → Preview · Dry road, no damage/nitro", "Atual → Prévia · Piso seco, sem dano/nitro"),
-                textoComparacaoOficina);
-            for (int i = 0; i < textosDaComparacaoOficina.Length; i++)
+            int perda = CondicaoDisponivelNaOficina
+                ? CostaVehicle.PerdaPercentualDaCondicao(CondicaoNaOficina()) : 0;
+            textoComparacaoOficina.fontSize = 11;
+            textoComparacaoOficina.normal.textColor = contraste ? Color.white
+                : perda > 0 ? HarborBlockout.Amber : HarborHud.Muted;
+            string cabecalho = perda > 0
+                ? L($"Wear/fuel penalty −{perda}% · Check Service tab", $"Desgaste/tanque −{perda}% · Veja Revisão & Setup")
+                : L("Current → Preview · Dry road, no nitro", "Atual → Prévia · Piso seco, sem nitro");
+            GUI.Label(new Rect(215, topoY, 385, 16), cabecalho, textoComparacaoOficina);
+
+            Color fundoTrilha = new(1f, 1f, 1f, contraste ? 0.25f : 0.14f);
+            Color corBase = contraste ? new Color(0.85f, 0.88f, 0.92f, 0.9f) : new Color(0.68f, 0.78f, 0.84f, 0.85f);
+            for (int i = 0; i < 4; i++)
             {
+                float x = 215f + (i % 2) * 195f;
+                float y = topoY + 17f + (i / 2) * 23f;
                 int sentido = sentidoDaComparacaoOficina[i];
                 textoComparacaoOficina.fontSize = fonteDaComparacaoOficina[i];
                 textoComparacaoOficina.normal.textColor = contraste ? Color.white :
                     sentido > 0 ? HarborHud.Foam : sentido < 0 ? HarborBlockout.Amber : HarborHud.Paper;
-                GUI.Label(new Rect(215f + (i % 2) * 195f, 365f + (i / 2) * 19f, 190f, 18f),
-                    textosDaComparacaoOficina[i], textoComparacaoOficina);
+                GUI.Label(new Rect(x, y, 189f, 14f), textosDaComparacaoOficina[i], textoComparacaoOficina);
+
+                Rect trilha = new(x, y + 14f, 186f, 5f);
+                GUI.DrawTexture(trilha, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, fundoTrilha, 0, 0);
+                float baseFrac = Mathf.Clamp01(Mathf.Min(barraAntesOficina[i], barraDepoisOficina[i]));
+                float maxFrac = Mathf.Clamp01(Mathf.Max(barraAntesOficina[i], barraDepoisOficina[i]));
+                GUI.DrawTexture(new Rect(trilha.x, trilha.y, trilha.width * baseFrac, trilha.height),
+                    Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, corBase, 0, 0);
+                if (maxFrac > baseFrac + 0.002f)
+                {
+                    Color corDelta = sentido > 0 ? HarborHud.Foam : HarborBlockout.Amber;
+                    GUI.DrawTexture(new Rect(trilha.x + trilha.width * baseFrac, trilha.y,
+                        trilha.width * (maxFrac - baseFrac), trilha.height),
+                        Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, corDelta, 0, 0);
+                }
             }
 
-            void Guardar(int i, string nome, float de, float para, string unidade, bool inteiro = false)
+            void Guardar(int i, string nome, float de, float para, string unidade, float escalaMax, bool inteiro = false)
             {
                 var valor = CompararMedidaOficina(de, para, inteiro);
                 sentidoDaComparacaoOficina[i] = valor.Sentido;
+                barraAntesOficina[i] = Mathf.Clamp01(de / escalaMax);
+                barraDepoisOficina[i] = Mathf.Clamp01(para / escalaMax);
                 string Formatar(int n) => inteiro ? n.ToString() : (n / 10f).ToString("0.0");
                 string original = Formatar(valor.Antes);
-                textosDaComparacaoOficina[i] = valor.Sentido == 0 ? $"{nome}  {original} {unidade}" :
-                    $"{nome} {(valor.Sentido > 0 ? "↑" : "↓")}  {original} → {Formatar(valor.Depois)} {unidade}";
+                textosDaComparacaoOficina[i] = valor.Sentido == 0 ? $"{nome} {original} {unidade}" :
+                    $"{nome} {(valor.Sentido > 0 ? "↑" : "↓")} {original} → {Formatar(valor.Depois)} {unidade}";
                 textoComparacaoOficina.fontSize = fontePadrao;
                 medidaDaComparacaoOficina.text = textosDaComparacaoOficina[i];
                 float necessario = Mathf.Max(1f, textoComparacaoOficina.CalcSize(medidaDaComparacaoOficina).x);
-                fonteDaComparacaoOficina[i] = Mathf.Clamp(Mathf.FloorToInt(fontePadrao * 187f / necessario),
-                    11, fontePadrao);
+                fonteDaComparacaoOficina[i] = Mathf.Clamp(Mathf.FloorToInt(fontePadrao * 186f / necessario),
+                    10, fontePadrao);
             }
         }
 

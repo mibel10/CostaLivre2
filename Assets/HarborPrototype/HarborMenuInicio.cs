@@ -73,7 +73,7 @@ namespace CostaLivre
 
         internal bool MarcarFavoritoDaCapa(CostaLedger.Account conta, int indice)
         {
-            if (conta == null || !CostaProntidaoDaGaragem.FavoritoValido(conta.ownedVehicles, indice,
+            if (conta == null || !CostaProntidaoDaGaragem.FavoritoValido(conta.OwnedVehiclesMask, indice,
                 CostaVehicle.GarageSize) || !CostaDealership.FindListing(indice, out _))
                 return false;
             // Carrega o slot atual mesmo se a capa ainda não foi desenhada.
@@ -90,7 +90,7 @@ namespace CostaLivre
             for (int i = 1; i <= CostaDealership.Catalog.Length; i++)
             {
                 int indice = CostaDealership.Catalog[(inicio + i) % CostaDealership.Catalog.Length].VehicleIndex;
-                if ((conta.ownedVehicles & (1 << indice)) == 0) continue;
+                if (!conta.OwnsVehicle(indice)) continue;
                 if (MarcarFavoritoDaCapa(conta, indice)) return;
             }
         }

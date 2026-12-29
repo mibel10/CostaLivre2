@@ -59,6 +59,17 @@ namespace CostaLivre
             return corpo;
         }
 
+        internal HarborCharacter CriarAliadoDaCampanha(string nome, Transform pai, Vector3 ponto)
+        {
+            if (nome == "Lia") return CriarPassageiroDoResgate(1, pai, ponto);
+            if (nome == "Rui") return CriarPassageiroDoResgate(2, pai, ponto);
+            bool celia = nome == "Célia";
+            Color tinta = celia ? new Color(.20f, .44f, .52f) : new Color(.56f, .39f, .22f);
+            var corpo = Person(nome, pai, ponto, tinta);
+            VestirCena(corpo, celia ? "Marujo" : "Estafeta", tinta);
+            return corpo;
+        }
+
         private GameObject[] FardaDaRonda(HarborCharacter corpo, bool elite)
         {
             string album = Application.isMobilePlatform ? "RondaLeve" : "Ronda";

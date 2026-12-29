@@ -13,11 +13,78 @@ namespace CostaLivre
         private const int HeatMask = 7 << HeatShift; // bits 3..5 (0..5)
         private const int SeedShift = 6;
         private const int SeedMask = 0x3ff << SeedShift; // bits 6..15 (0..1023)
+        private const int SetupShift = 16;
+        private const int SetupMask = 3 << SetupShift; // bits 16..17 (0..2)
+
+        internal enum SetupProfile { Rua = 0, Drift = 1, Arrancada = 2 }
+
+        internal readonly struct SetupTuning
+        {
+            internal readonly float TopSpeed, Accel, Brake, Grip, Corner, SteerResp, Recovery, LowEndLaunch;
+
+            internal SetupTuning(float topSpeed, float accel, float brake, float grip,
+                float corner, float steerResp, float recovery, float lowEndLaunch)
+            {
+                TopSpeed = topSpeed;
+                Accel = accel;
+                Brake = brake;
+                Grip = grip;
+                Corner = corner;
+                SteerResp = steerResp;
+                Recovery = recovery;
+                LowEndLaunch = lowEndLaunch;
+            }
+        }
 
         internal const int MaxArmor = 3;
         internal const int MaxPlateHeat = 5;
         internal const int MaxSeed = 1023;
         internal const int BulletproofTiresPrice = 1650;
+        internal const int SetupCalibrationPrice = 150;
+        internal const int CleanRepairBasePrice = 140;
+
+        internal static SetupProfile GetSetup(int extras)
+        {
+            int raw = (extras & SetupMask) >> SetupShift;
+            return raw is >= (int)SetupProfile.Rua and <= (int)SetupProfile.Arrancada
+                ? (SetupProfile)raw : SetupProfile.Rua;
+        }
+
+        internal static int SetSetup(int extras, SetupProfile profile)
+        {
+            int clamped = Mathf.Clamp((int)profile, (int)SetupProfile.Rua, (int)SetupProfile.Arrancada);
+            return (extras & ~SetupMask) | (clamped << SetupShift);
+        }
+
+        internal static bool SetupAllowed(SetupProfile profile, bool isBike) =>
+            profile is >= SetupProfile.Rua and <= SetupProfile.Arrancada &&
+            !(isBike && profile == SetupProfile.Drift);
+
+        internal static int PriceSetup(SetupProfile current, SetupProfile next) =>
+            next == current || next == SetupProfile.Rua ? 0 : SetupCalibrationPrice;
+
+        internal static int PriceCleanRepair(bool bodyDamaged, bool tiresBroken, bool glassBroken,
+            bool hackerDiscount = false)
+        {
+            if (!bodyDamaged && !tiresBroken && !glassBroken) return 0;
+            int baseCost = CleanRepairBasePrice
+                + (bodyDamaged ? 60 : 0)
+                + (tiresBroken ? 70 : 0)
+                + (glassBroken ? 40 : 0);
+            return hackerDiscount ? Mathf.RoundToInt(baseCost * 0.75f) : baseCost;
+        }
+
+        internal static SetupTuning SetupModifiers(SetupProfile profile, bool isBike)
+        {
+            if (!SetupAllowed(profile, isBike))
+                profile = SetupProfile.Rua;
+            return profile switch
+            {
+                SetupProfile.Drift => new(0.96f, 0.99f, 0.94f, 0.80f, 0.90f, 1.16f, 1.12f, 1f),
+                SetupProfile.Arrancada => new(1.00f, 1.00f, 0.92f, 1.08f, 0.91f, 0.90f, 0.96f, 1.12f),
+                _ => new(1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f)
+            };
+        }
 
         internal static int GetArmor(int extras) => Mathf.Clamp(extras & ArmorMask, 0, MaxArmor);
 

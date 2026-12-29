@@ -256,7 +256,7 @@ namespace CostaLivre
                 int pessoal = CostaCampaignConsequences.Wanted(no, etapa, membro.Account.campaign);
                 // Só o host sabe por qual saída o carro da equipe passou. O
                 // alerta alcança também quem não dirigia, sem apagar agravantes.
-                EscalateCampaignAuthority(membro, etapa.alertaPortaoPrincipal > 0 ? Math.Max(pessoal, estrelas) : pessoal);
+                EscalateCampaignAuthority(membro, (etapa.alertaPortaoPrincipal > 0 || etapa.alertaPortaoAlternativo > 0) ? Math.Max(pessoal, estrelas) : pessoal);
             }
         }
 
@@ -329,7 +329,7 @@ namespace CostaLivre
                     if (!Campaign.Checkpoint(membro.Account.campaign, membro.Pose.pos, membro.Pose.vehicle >= 0, membro.Bag)) return null;
                 return membros[0];
             }
-            if (CostaCampaignExecution.SaidaDiscretaDoHotel(no, etapa))
+            if (CostaCampaignExecution.ConclusaoLimpaDaFuga(no, etapa))
             {
                 Peer naRedacao = null;
                 foreach (var membro in membros)
@@ -337,7 +337,7 @@ namespace CostaLivre
                     var observacao = CampaignObservation(membro);
                     if (observacao.Wanted != 0) return null;
                     if (naRedacao == null && observacao.CanAct &&
-                        CostaCampaignExecution.ChegouDiscretoARedacao(observacao.Position, observacao.Vehicle < 0, observacao.Wanted))
+                        CostaCampaignExecution.ChegouLimpoAoFechamento(no, etapa, observacao.Position, observacao.Vehicle < 0, observacao.Wanted))
                         naRedacao = membro;
                 }
                 return naRedacao;

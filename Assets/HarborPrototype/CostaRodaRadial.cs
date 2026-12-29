@@ -24,6 +24,8 @@ namespace CostaLivre
         private Texture2D anelBase;
         private Texture2D[] fatiasAtivas;
         private Texture2D pontoDirecao;
+        private string cacheRadioTexto, cacheRadioRotulo, cacheBotao, cacheDicaTexto;
+        private bool cacheRadioControle, cacheDicaControle, cacheDicaSlowMo, cacheDicaPt;
 
         internal void Abrir()
         {
@@ -52,7 +54,8 @@ namespace CostaLivre
             direcaoAcumulada = Vector2.zero;
         }
 
-        internal bool Atualizar(float dt, Vector2 deltaPonteiro, int armaAtual)
+        internal bool Atualizar(float dt, Vector2 deltaPonteiro, int armaAtual,
+            Vector2 eixoControle = default, bool usandoControle = false)
         {
             float alvo = Aberta ? 1f : 0f;
             float velocidade = Aberta ? 10f : 12f;
@@ -71,18 +74,29 @@ namespace CostaLivre
                 ultimaSelecionada = Selecionada;
             }
 
-            direcaoAcumulada += deltaPonteiro;
-            if (direcaoAcumulada.magnitude > 80f)
-                direcaoAcumulada = direcaoAcumulada.normalized * 80f;
-
-            if (direcaoAcumulada.sqrMagnitude < 144f) return false;
-
             int nova;
-            // No Input System, +Y do mouse é para cima na tela (Pesada no topo, Rádio embaixo).
-            if (Mathf.Abs(direcaoAcumulada.y) >= Mathf.Abs(direcaoAcumulada.x))
-                nova = direcaoAcumulada.y > 0f ? (int)Fatia.Pesada : (int)Fatia.Radio;
+            if (usandoControle)
+            {
+                if (eixoControle.sqrMagnitude < 0.20f) return false;
+                if (Mathf.Abs(eixoControle.y) >= Mathf.Abs(eixoControle.x))
+                    nova = eixoControle.y > 0f ? (int)Fatia.Pesada : (int)Fatia.Radio;
+                else
+                    nova = eixoControle.x < 0f ? (int)Fatia.Pistola : (int)Fatia.Faca;
+            }
             else
-                nova = direcaoAcumulada.x < 0f ? (int)Fatia.Pistola : (int)Fatia.Faca;
+            {
+                direcaoAcumulada += deltaPonteiro;
+                if (direcaoAcumulada.magnitude > 90f)
+                    direcaoAcumulada = direcaoAcumulada.normalized * 90f;
+
+                if (direcaoAcumulada.sqrMagnitude < 196f) return false;
+
+                // No Input System, +Y do mouse é para cima na tela (Pesada no topo, Rádio embaixo).
+                if (Mathf.Abs(direcaoAcumulada.y) >= Mathf.Abs(direcaoAcumulada.x))
+                    nova = direcaoAcumulada.y > 0f ? (int)Fatia.Pesada : (int)Fatia.Radio;
+                else
+                    nova = direcaoAcumulada.x < 0f ? (int)Fatia.Pistola : (int)Fatia.Faca;
+            }
 
             if (nova == Selecionada) return false;
             Selecionada = nova;
@@ -91,7 +105,8 @@ namespace CostaLivre
         }
 
         internal void Desenhar(float w, float h, string radioAtual, bool armaPesadaPossuida, bool soloSlowMo,
-            string nomePesada = null, string municaoPistola = null, string municaoPesada = null)
+            string nomePesada = null, string municaoPistola = null, string municaoPesada = null,
+            bool usandoControle = false, string botaoAbertura = "LB", bool altoContraste = false)
         {
             if (abertura <= .01f || Event.current.type != EventType.Repaint) return;
 
@@ -107,7 +122,7 @@ namespace CostaLivre
             Color anterior = GUI.color;
 
             // Escurecimento suave de fundo
-            GUI.color = new Color(.02f, .04f, .07f, suavizada * .44f);
+            GUI.color = new Color(.02f, .04f, .07f, suavizada * (altoContraste ? .72f : .44f));
             GUI.DrawTexture(new Rect(0, 0, w, h), fundoEscuro);
 
             // Anel circular base com divisórias e cubo central
@@ -145,12 +160,21 @@ namespace CostaLivre
             string subPesada = armaPesadaPossuida
                 ? (string.IsNullOrEmpty(municaoPesada) ? "2" : municaoPesada)
                 : L("Locked", "Bloq.");
-            string subRadio = string.IsNullOrEmpty(radioAtual) ? "]" : Encurtar(radioAtual, 16);
+            string radioNorm = radioAtual ?? "";
+            if (!ReferenceEquals(cacheRadioTexto, radioNorm) || cacheRadioControle != usandoControle)
+            {
+                cacheRadioTexto = radioNorm;
+                cacheRadioControle = usandoControle;
+                cacheRadioRotulo = radioNorm.Length == 0
+                    ? (usandoControle ? "↓" : "]")
+                    : Encurtar(radioNorm, 16);
+            }
+            string subRadio = cacheRadioRotulo;
 
-            DesenharRotuloFatia(cx - raioTexto, cy, L("Pistol", "Pistola"), subPistola, "1", ativa == 0, true, suavizada);
-            DesenharRotuloFatia(cx, cy - raioTexto, tituloPesada, subPesada, "2", ativa == 1, armaPesadaPossuida, suavizada);
-            DesenharRotuloFatia(cx + raioTexto, cy, L("Knife", "Faca"), L("Melee", "Corpo"), "3", ativa == 2, true, suavizada);
-            DesenharRotuloFatia(cx, cy + raioTexto, L("Radio +", "Rádio +"), subRadio, "]", ativa == 3, true, suavizada);
+            DesenharRotuloFatia(cx - raioTexto, cy, L("Pistol", "Pistola"), subPistola, usandoControle ? "←" : "1", ativa == 0, true, suavizada);
+            DesenharRotuloFatia(cx, cy - raioTexto, tituloPesada, subPesada, usandoControle ? "↑" : "2", ativa == 1, armaPesadaPossuida, suavizada);
+            DesenharRotuloFatia(cx + raioTexto, cy, L("Knife", "Faca"), L("Melee", "Corpo"), usandoControle ? "→" : "3", ativa == 2, true, suavizada);
+            DesenharRotuloFatia(cx, cy + raioTexto, L("Radio +", "Rádio +"), subRadio, usandoControle ? "↓" : "]", ativa == 3, true, suavizada);
 
             // Centro da roda: item selecionado + dica
             string nomeCentro = ativa switch
@@ -166,13 +190,29 @@ namespace CostaLivre
             estiloCentroTitulo.normal.textColor = new Color(.96f, .98f, 1f, suavizada);
             GUI.Label(new Rect(cx - larguraCentro * .5f, cy - 22f, larguraCentro, 24f), nomeCentro, estiloCentroTitulo);
 
-            estiloCentroSub.normal.textColor = soloSlowMo
-                ? new Color(.96f, .80f, .36f, suavizada * .92f)
-                : new Color(.74f, .82f, .88f, suavizada * .86f);
-            string dica = soloSlowMo
-                ? L("Release Alt · Slow-mo", "Solte Alt · Lenta")
-                : L("Release Alt", "Solte Alt");
-            GUI.Label(new Rect(cx - larguraCentro * .5f, cy + 3f, larguraCentro, 20f), dica, estiloCentroSub);
+            estiloCentroSub.normal.textColor = altoContraste
+                ? new Color(1f, 1f, 1f, suavizada)
+                : soloSlowMo
+                    ? new Color(.96f, .80f, .36f, suavizada * .92f)
+                    : new Color(.74f, .82f, .88f, suavizada * .86f);
+            string botao = string.IsNullOrEmpty(botaoAbertura) ? "LB" : botaoAbertura;
+            bool pt = Portuguese;
+            if (!ReferenceEquals(cacheBotao, botao) || cacheDicaControle != usandoControle ||
+                cacheDicaSlowMo != soloSlowMo || cacheDicaPt != pt)
+            {
+                cacheBotao = botao;
+                cacheDicaControle = usandoControle;
+                cacheDicaSlowMo = soloSlowMo;
+                cacheDicaPt = pt;
+                cacheDicaTexto = usandoControle
+                    ? (soloSlowMo
+                        ? L($"Release {botao} · Slow-mo", $"Solte {botao} · Lenta")
+                        : L($"Release {botao}", $"Solte {botao}"))
+                    : (soloSlowMo
+                        ? L("Release Alt · Slow-mo", "Solte Alt · Lenta")
+                        : L("Release Alt", "Solte Alt"));
+            }
+            GUI.Label(new Rect(cx - larguraCentro * .5f, cy + 3f, larguraCentro, 20f), cacheDicaTexto, estiloCentroSub);
 
             GUI.color = anterior;
         }
@@ -376,6 +416,15 @@ namespace CostaLivre
                 (frente.b * frente.a + fundo.b * fundo.a * (1f - frente.a)) / a,
                 a);
         }
+
+        internal void Liberar()
+        {
+            if (fundoEscuro != null)
+            {
+                Object.Destroy(fundoEscuro);
+                fundoEscuro = null;
+            }
+        }
     }
 
     // Faixa cinematográfica de conclusão de missão (estilo Rockstar).
@@ -384,6 +433,7 @@ namespace CostaLivre
         private const float Duracao = 3.6f;
         private float tempo = -1f;
         private string titulo = "";
+        private string tituloCaixaAlta = "";
         private string subtitulo = "";
         private Texture2D barra;
         private GUIStyle estiloTitulo, estiloSub;
@@ -393,6 +443,7 @@ namespace CostaLivre
         internal void Exibir(string novoTitulo, string novoSubtitulo)
         {
             titulo = novoTitulo ?? "";
+            tituloCaixaAlta = titulo.ToUpperInvariant();
             subtitulo = novoSubtitulo ?? "";
             tempo = 0f;
         }
@@ -445,9 +496,18 @@ namespace CostaLivre
             GUI.color = Color.white;
             estiloTitulo.normal.textColor = new Color(.96f, .82f, .38f, alfa);
             estiloSub.normal.textColor = new Color(.95f, .95f, .93f, alfa * .92f);
-            GUI.Label(new Rect(0, cy - 30f, w, 36f), titulo.ToUpperInvariant(), estiloTitulo);
+            GUI.Label(new Rect(0, cy - 30f, w, 36f), tituloCaixaAlta, estiloTitulo);
             GUI.Label(new Rect(0, cy + 8f, w, 24f), subtitulo, estiloSub);
             GUI.color = anterior;
+        }
+
+        internal void Liberar()
+        {
+            if (barra != null)
+            {
+                Object.Destroy(barra);
+                barra = null;
+            }
         }
     }
 }

@@ -786,7 +786,10 @@ namespace CostaLivre
             }
             if (session.Online)
                 return;
-            int damage = CostaParkour.FallDamage(fall, rolled);
+            bool rolouFisico = playerBody != null && playerBody.AvaliarRolamentoQueda(fall);
+            int damage = CostaParkour.FallDamage(fall, rolled || rolouFisico);
+            if (damage > 0 && playerBody != null)
+                damage = Mathf.RoundToInt(damage * playerBody.FatorAmortecimentoQueda);
             if (damage == 0)
                 return;
             encounter.TakeDamage(damage,FonteDanoSolo.Queda);

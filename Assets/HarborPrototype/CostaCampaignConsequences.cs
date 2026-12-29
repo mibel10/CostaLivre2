@@ -114,6 +114,62 @@ namespace CostaLivre
             _ => ""
         };
 
+        internal const int MiranteNando = 1 << 0, MiranteCelia = 1 << 1, MiranteLia = 1 << 2, MiranteRui = 1 << 3;
+
+        internal static int AliadosNoMirante(CostaCampaign.Progress p) =>
+            (Decided(p, "cl2_03_equipe") ? MiranteNando : 0) |
+            (Decided(p, "cl2_07_equipe") ? MiranteCelia : 0) |
+            (LiaDisponivel(p) ? MiranteLia : 0) |
+            (RuiDisponivel(p) ? MiranteRui : 0);
+
+        internal static string ResumoDoMirante(CostaCampaign.Progress p)
+        {
+            int presentes = AliadosNoMirante(p);
+            if (presentes == (MiranteNando | MiranteCelia | MiranteLia | MiranteRui))
+                return L("Duda: Everyone answered the call at the lookout — Nando, Célia, Lia and Rui are with us.",
+                    "Duda: Todos responderam ao chamado no mirante — Nando, Célia, Lia e Rui estão com a gente.");
+            string listaPresentes = "Duda";
+            string listaAusentes = "";
+            void Marcar(int bit, string nome)
+            {
+                if ((presentes & bit) != 0) listaPresentes += " · " + nome;
+                else listaAusentes = listaAusentes.Length == 0 ? nome : listaAusentes + " · " + nome;
+            }
+            Marcar(MiranteNando, "Nando");
+            Marcar(MiranteCelia, "Célia");
+            Marcar(MiranteLia, "Lia");
+            Marcar(MiranteRui, "Rui");
+            if (presentes == 0)
+                return L($"Duda: Only us left at the lookout. Missing: {listaAusentes}.",
+                    $"Duda: Só sobramos nós no mirante. Ausentes: {listaAusentes}.");
+            return L($"Duda: At the lookout: {listaPresentes}. Missing: {listaAusentes}.",
+                $"Duda: Presentes no mirante: {listaPresentes}. Ausentes: {listaAusentes}.");
+        }
+
+        internal static float FatorCadenciaGuardas(CostaCampaign.Node node, CostaCampaign.Progress progress) =>
+            node?.id == "cl2_15" && Decided(progress, "cl2_03_equipe") ? 1.25f : 1f;
+
+        internal static string ResumoApoioDoGolpe(CostaCampaign.Progress p)
+        {
+            string apoios = "";
+            void Somar(string en, string pt)
+            {
+                string item = L(en, pt);
+                apoios = apoios.Length == 0 ? item : apoios + " · " + item;
+            }
+            if (Decided(p, "cl2_07_equipe")) Somar("Célia (-1 guard)", "Célia (-1 guarda)");
+            if (LiaDisponivel(p)) Somar("Lia (-1 guard)", "Lia (-1 guarda)");
+            if (Decided(p, "cl2_14_equipe")) Somar("Witnesses (-1 guard)", "Testemunhas (-1 guarda)");
+            if (Decided(p, "cl2_03_equipe")) Somar("Nando (slower fire)", "Nando (tiros mais lentos)");
+            if (RuiDisponivel(p)) Somar("Rui (-1 star)", "Rui (-1 estrela)");
+            if (Decided(p, "cl2_14_negocio")) Somar("Dock bosses (-1 gate star)", "Chefes do porto (-1 estrela no portão)");
+            return apoios.Length == 0
+                ? L("Duda: No backup left — we're taking the pier on our own!",
+                    "Duda: Sem reforços externos — vamos segurar o píer por conta própria!")
+                : L($"Duda: Crew support active — {apoios}.",
+                    $"Duda: Apoio da equipe ativo — {apoios}.");
+        }
+
         internal static int GuardCount(CostaCampaign.Node node, CostaCampaign.Stage stage, CostaCampaign.Progress progress)
         {
             int count = Mathf.Clamp(stage?.targetCount ?? 1, 1, 8);
@@ -123,14 +179,16 @@ namespace CostaLivre
                 count = Math.Max(1, count - 1);
             if (node?.id == "cl2_15" && Decided(progress, "cl2_07_equipe")) count--;
             if (node?.id == "cl2_15" && LiaDisponivel(progress)) count--;
+            if (node?.id == "cl2_15" && Decided(progress, "cl2_14_equipe")) count--;
             if (node?.id == "cl2_16" && Decided(progress, "cl2_14_equipe")) count--;
-            return Math.Max(1, count);
+            return node?.id == "cl2_15" ? Math.Max(2, count) : Math.Max(1, count);
         }
 
         internal static int Wanted(CostaCampaign.Node node, CostaCampaign.Stage stage, CostaCampaign.Progress progress)
         {
             int stars = Math.Max(1, stage?.wantedStars ?? 1);
             if (node?.id == "cl2_15" && RuiDisponivel(progress)) stars--;
+            if (node?.id == "cl2_15" && stage?.anchor == "curva_pier" && Decided(progress, "cl2_14_negocio")) stars--;
             if (node?.id == "m11_livro_varela" && Decided(progress, "c10_guerra"))
                 stars++;
             if (node?.id == "m13_sangue_marina" && Decided(progress, "c12_capturar"))
@@ -138,7 +196,8 @@ namespace CostaLivre
             if (node?.id == "cl2_04" && Decided(progress, "cl2_03_equipe") ||
                 node?.id == "cl2_10" && Decided(progress, "cl2_09_equipe") ||
                 node?.id == "cl2_13" && Decided(progress, "cl2_12_negocio")) stars--;
-            return Mathf.Clamp(stars, 1, 5);
+            int piso = node?.id == "cl2_15" && stage?.type == CostaCampaign.StageType.EscapePolice ? 2 : 1;
+            return Mathf.Clamp(stars, piso, 5);
         }
 
         // Reputação projetada a partir de escolhas já gravadas. Saves antigos recuperam

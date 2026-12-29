@@ -72,9 +72,9 @@ namespace CostaLivre
             {
                 Style.Compact or Style.Brasa => (.17f, .57f, .10f),
                 Style.Executive or Style.Vila => (.39f, .88f, .36f),
-                Style.Serra => (.24f, .69f, .18f),
-                Style.Arraia or Style.Vento or Style.Furia or Style.Corvo => (.52f, .92f, .68f),
-                Style.Voluta or Style.Vertice or Style.Super or Style.Track or Style.Falcao or Style.Lince => (.42f, .89f, .47f),
+                Style.Serra or Style.Picape => (.24f, .69f, .18f),
+                Style.Arraia or Style.Vento or Style.Furia or Style.Corvo or Style.Superbike => (.52f, .92f, .68f),
+                Style.Voluta or Style.Vertice or Style.Super or Style.Track or Style.Falcao or Style.Lince or Style.Conversivel or Style.Muscle => (.42f, .89f, .47f),
                 _ => (.25f, .73f, .20f)
             };
             // Sol e maresia: só no verniz original de carros comuns. A cor de

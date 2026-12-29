@@ -60,7 +60,7 @@ namespace CostaLivre
             }
             indice = IndiceCivilDaCondicao();
             if (indice < 0) return false;
-            return tipo != CostaServicos21.Mecanica || (CurrentOwnedVehicles & (1 << indice)) != 0;
+            return tipo != CostaServicos21.Mecanica || (CurrentOwnedVehicles & (1L << indice)) != 0;
         }
 
         private CostaVehicle AmbulanciaDisponivel21()
